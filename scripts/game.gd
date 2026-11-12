@@ -3,6 +3,7 @@ const Actor=preload("res://scripts/actor.gd")
 const Projectile=preload("res://scripts/projectile.gd")
 const Level=preload("res://scripts/level.gd")
 const Audio=preload("res://scripts/audio.gd")
+var controls=preload("res://scripts/input_router.gd").new()
 var mode="menu"
 var player
 var level
@@ -58,7 +59,7 @@ func style(color:Color,radius:int)->StyleBoxFlat:
 func start_level():
  if world:
   remove_child(world); world.queue_free()
- particles.clear(); coins.clear()
+ particles.clear(); coins.clear();controls.reset()
  touch_move=-1; touch_aim=-1; move_vector=Vector2.ZERO; aim_vector=Vector2.ZERO
  kills=0; money=0; elapsed=0
  world=Node2D.new(); add_child(world)
@@ -89,40 +90,23 @@ func start_level():
 
 func move_input()->Vector2:
  var key=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
- return move_vector if touch_move>=0 else key.limit_length()
+ return controls.movement if controls.left_id>=0 else key.limit_length()
 func aim_input()->Vector2:
- if touch_aim>=0: return aim_vector
- if mouse_aim: return player.get_global_mouse_position()-player.global_position
+ if controls.right_id>=0:return controls.aiming
+ if controls.mouse_active:return player.get_global_mouse_position()-player.global_position
  return player.aim
-func firing()->bool:
- return (touch_aim>=0 and aim_vector.length()>0.2) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-
+func firing()->bool:return controls.firing()
 func _notification(what):
- if what==NOTIFICATION_APPLICATION_FOCUS_OUT and mode=="playing" and is_instance_valid(panel):
-  show_screen("paused")
- if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="playing": show_screen("paused")
-
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(panel):show_screen("paused")
 func _input(event):
- if event is InputEventMouseMotion: mouse_aim=true
+ controls.release(event)
  if event is InputEventKey and event.pressed:
   if event.keycode==KEY_ESCAPE:
-   if mode=="playing": show_screen("paused")
-   elif mode=="paused": resume()
-  if event.keycode==KEY_R and mode in ["dead","victory"]: restart()
- if mode!="playing": return
- if event is InputEventScreenTouch:
-  var p=event.position
-  if event.pressed and p.y>430:
-   if p.x<270 and touch_move<0:
-    touch_move=event.index; move_origin=p; move_vector=Vector2.ZERO
-   elif p.x>=270 and touch_aim<0:
-    touch_aim=event.index; aim_origin=p; aim_vector=Vector2.ZERO
-  elif not event.pressed:
-   if event.index==touch_move: touch_move=-1; move_vector=Vector2.ZERO
-   if event.index==touch_aim: touch_aim=-1; aim_vector=Vector2.ZERO
- if event is InputEventScreenDrag:
-  if event.index==touch_move: move_vector=((event.position-move_origin)/55).limit_length()
-  if event.index==touch_aim: aim_vector=((event.position-aim_origin)/55).limit_length()
+   if mode=="playing":show_screen("paused")
+   elif mode=="paused":resume()
+  if event.keycode==KEY_R and mode in ["dead","victory"]:restart()
+func _unhandled_input(event):
+ if mode=="playing":controls.feed(event)
 
 func _process(dt):
  rain_clock+=dt
@@ -203,6 +187,7 @@ func button(parent,text,pos,size,action):
 
 func show_screen(next_mode):
  mode=next_mode
+ controls.reset()
  move_vector=Vector2.ZERO; aim_vector=Vector2.ZERO; touch_move=-1; touch_aim=-1
  for c in panel.get_children(): panel.remove_child(c); c.queue_free()
  panel.show()
@@ -235,8 +220,8 @@ func draw_hud():
  if mode!="playing": return
  # restrained fixed rings serve as hints; active sticks float under each thumb.
  for right in [false,true]:
-  var origin=(aim_origin if touch_aim>=0 else Vector2(423,820)) if right else (move_origin if touch_move>=0 else Vector2(117,820))
-  var value=aim_vector if right else move_vector
+  var origin=(controls.right_origin if controls.right_id>=0 else Vector2(423,820)) if right else (controls.left_origin if controls.left_id>=0 else Vector2(117,820))
+  var value=controls.aiming if right else controls.movement
   hud.draw_circle(origin,58,Color(0.03,0.09,0.1,0.24))
   hud.draw_arc(origin,58,0,TAU,48,Color(0.72,0.84,0.76,0.25),2)
   hud.draw_circle(origin+value*42,19,Color(0.83,0.77,0.56,0.35))

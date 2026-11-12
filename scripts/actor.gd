@@ -103,7 +103,7 @@ func update_enemy(dt):
    fire_anim=0.18
    recoil=0.5
    if kind == "lumberjack" and distance<57:
-    game.player.damage(cfg.damage)
+    game.player.damage(cfg.melee)
     game.burst(position+aim*25,Color.ORANGE,8)
    else:
     var projectile = {"lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]

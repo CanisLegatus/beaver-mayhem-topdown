@@ -1,4 +1,5 @@
 extends Node2D
+const Balance=preload("res://scripts/balance.gd")
 var game
 var direction = Vector2.RIGHT
 var kind = "log"
@@ -8,12 +9,12 @@ var age = 0.0
 var spent = false
 var phase = 0
 var trail = []
-const TURN_RATE = 1.65
-const HOMING_END = 1.45
+const TURN_RATE = Balance.TURN_RATE
+const HOMING_END = Balance.ROCKET_LOCK
 
 func setup(g,pos,dir,type,is_friendly):
  game=g; position=pos; direction=dir.normalized(); kind=type; friendly=is_friendly
- speed={"log":720.0,"axe":270.0,"blueprint":380.0,"rocket":110.0}[kind]
+ speed=Balance.SPEEDS[kind]
  z_index=350
 
 func _physics_process(dt):
@@ -25,18 +26,18 @@ func _physics_process(dt):
   phase=rocket_phase(age)
   if old_phase==0 and phase>0: game.sound.play_sfx("rocket_ignite")
   if old_phase<2 and phase==2: game.sound.play_sfx("rocket_flight")
-  if phase>0: speed=move_toward(speed,410,dt*420)
+  if phase>0: speed=move_toward(speed,Balance.ROCKET_SPEED,dt*Balance.ROCKET_ACCEL)
   if phase==2:
    var desired=(game.player.position-position).angle()
    direction=Vector2.from_angle(rotate_toward(direction.angle(),desired,TURN_RATE*dt))
   if phase>0 and Engine.get_physics_frames()%3==0: game.burst(position-direction*14,Color("e5a953"),1)
  var next=position+direction*speed*dt
- var query=PhysicsRayQueryParameters2D.create(position,next,1 | (4 if friendly else 2))
+ var query=PhysicsRayQueryParameters2D.create(position,next,(2 if kind=="rocket" else 1 | (4 if friendly else 2)))
  var hit=game.get_world_2d().direct_space_state.intersect_ray(query)
  if hit:
   spent=true
   position=hit.position
-  if hit.collider.has_method("damage"): hit.collider.damage(28 if friendly else {"axe":22,"blueprint":18,"rocket":32}[kind])
+  if hit.collider.has_method("damage"): hit.collider.damage(Balance.LOG_DAMAGE if friendly else Balance.ENEMIES[{"axe":"lumberjack","blueprint":"engineer","rocket":"musk"}[kind]].damage)
   if kind=="rocket":
    game.burst(position,Color("ff9b50"),24)
    game.sound.play_sfx("explosion")
@@ -50,8 +51,8 @@ func _physics_process(dt):
  queue_redraw()
 
 static func rocket_phase(t:float)->int:
- if t<0.28: return 0
- if t<0.48: return 1
+ if t<Balance.ROCKET_IGNITE: return 0
+ if t<Balance.ROCKET_GUIDE: return 1
  if t<HOMING_END: return 2
  return 3
 
