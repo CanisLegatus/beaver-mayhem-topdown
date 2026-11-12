@@ -1,0 +1,56 @@
+extends Node2D
+var game
+var clock=0.0
+var intensity=.5
+var lights=[]
+var texture:GradientTexture2D
+var ambient:AudioStreamPlayer
+var refresh=0.0
+func setup(g):
+ game=g;z_index=3900
+ var mod=CanvasModulate.new();mod.color=Color(.63,.72,.8);add_child(mod)
+ var gradient=Gradient.new();gradient.offsets=PackedFloat32Array([0,.35,1]);gradient.colors=PackedColorArray([Color(1,1,1,.9),Color(1,1,1,.4),Color(1,1,1,0)])
+ texture=GradientTexture2D.new();texture.gradient=gradient;texture.width=256;texture.height=256;texture.fill=GradientTexture2D.FILL_RADIAL;texture.fill_from=Vector2(.5,.5);texture.fill_to=Vector2(1,.5)
+ for i in range(14):
+  var light=PointLight2D.new();light.texture=texture;light.texture_scale=1.4;light.energy=.85;light.color=Color("ffc982");light.visible=false;light.range_z_min=-4096;light.range_z_max=4096;add_child(light)
+  lights.append({"node":light,"life":0.0})
+ if ResourceLoader.exists("res://assets/rain.wav"):
+  ambient=AudioStreamPlayer.new();ambient.stream=load("res://assets/rain.wav");ambient.volume_db=-29;add_child(ambient);ambient.finished.connect(ambient.play);ambient.play()
+func flash(pos:Vector2,color:Color,duration=.1,scale_value=1.2):
+ for i in range(10,14):
+  if lights[i].life<=0:
+   var light=lights[i].node;light.position=pos;light.color=color;light.texture_scale=scale_value;light.visible=true;lights[i].life=duration;return
+func _process(dt):
+ clock+=dt;intensity=.3+.7*(sin(clock*.06+game.world_seed*.1)*.5+.5)
+ if ambient:ambient.stream_paused=game.sound.muted;ambient.volume_db=-33+intensity*7
+ if not is_instance_valid(game.player):return
+ refresh-=dt
+ if refresh<=0:
+  refresh=.4
+  var candidates=[]
+  for chunk in game.level.loaded.values():
+   for b in chunk.buildings:
+    candidates.append(b.position+Vector2(120,295));candidates.append(b.position+Vector2(245,110))
+  candidates.sort_custom(func(a,b):return a.distance_squared_to(game.player.position)<b.distance_squared_to(game.player.position))
+  for i in range(10):
+   var light=lights[i].node
+   light.visible=i<candidates.size()
+   if light.visible:
+    light.position=candidates[i];light.color=Color("ffc982");light.texture_scale=1.6
+    light.shadow_enabled=i<3
+ for i in range(10,14):
+  lights[i].life=maxf(0,lights[i].life-dt);lights[i].node.visible=lights[i].life>0
+ queue_redraw()
+func _draw():
+ if not is_instance_valid(game.player):return
+ var center=game.player.position
+ var count=int(40+intensity*100)
+ for i in range(count):
+  var p=center+Vector2(fposmod(i*79.31+clock*80,850)-425,fposmod(i*147.71+clock*620,1300)-650)
+  draw_line(p,p+Vector2(-5,16),Color(.65,.83,.87,.12+intensity*.08),1)
+ # Low drifting fog, deliberately faint so windups remain readable.
+ for i in range(3):
+  var y=center.y+sin(clock*.03+i*2)*420
+  draw_line(Vector2(center.x-500,y),Vector2(center.x+500,y-25),Color(.55,.7,.75,.025),75)
+func _exit_tree():
+ if ambient:ambient.stop();ambient.stream=null

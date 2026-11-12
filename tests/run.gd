@@ -1,148 +1,181 @@
 extends SceneTree
 const Game=preload("res://scripts/game.gd")
+const Data=preload("res://scripts/world/world_data.gd")
+const Balance=preload("res://scripts/balance.gd")
 const Projectile=preload("res://scripts/projectile.gd")
-var game
+const Trade=preload("res://scripts/systems/trade.gd")
 var checks=0
-var failures=0
-func check(value:bool,message:String):
+var errors=0
+var game
+func check(ok,msg):
  checks+=1
- if value: print("PASS ",message)
- else: failures+=1; push_error("FAIL "+message)
-func frames(count:int):
- for i in range(count): await physics_frame
-func _initialize(): call_deferred("run")
+ if ok:print("PASS ",msg)
+ else:errors+=1;push_error("FAIL "+msg)
+func frames(n):
+ for i in range(n):await physics_frame
+func clear_enemies():
+ for a in game.level.active_enemies:
+  if is_instance_valid(a):a.queue_free()
+ game.level.active_enemies=[]
+func _initialize():call_deferred("run")
 func run():
- game=Game.new(); root.add_child(game)
+ var d=Data.new();d.generate(42)
+ var signature=d.signature();d.generate(42)
+ check(signature==d.signature(),"same seed reproduces geography, props, buildings and unique NPC")
+ d.generate(43);check(signature!=d.signature(),"different seed changes world")
+ var layout_ok=true
+ var biome_ok=true
+ for seed_value in range(1,41):
+  d.generate(seed_value)
+  var biomes={}
+  for chunk in d.chunks.values():
+   biomes[chunk.biome]=true
+   for prop in chunk.props:
+    var local=prop.position-Vector2(chunk.cell)*800
+    if absf(local.x-400)<75 or absf(local.y-440)<85:layout_ok=false
+  if biomes.size()<4:biome_ok=false
+  if d.biome_at(d.spawn)!="forest" or d.spawn.y>11800:layout_ok=false
+  if d.trump.position.x<0 or d.trump.position.y>11600:layout_ok=false
+ check(biome_ok,"40 seeds contain all four first-level biomes")
+ check(layout_ok,"40 seeds preserve forest river spawn and connected clear crossroads")
+ game=Game.new();root.add_child(game);game.start_level(42);game.view.panel.hide()
  await frames(3)
- check(game.mode=="menu","main menu loads")
- game.restart()
- await frames(3)
- check(game.world.get_child_count()==21,"level contains player, camera owner, 17 enemies, systems")
- check(game.player.hp==75,"initial HP")
- check(game.player.frames.size()==6,"player has six original animation poses")
- var complete_frames=true
- for actor in game.world.get_children():
-  if actor is CharacterBody2D and actor.frames.size()!=6: complete_frames=false
- check(complete_frames,"every enemy has idle, walk, windup, attack and death artwork")
- game.player.velocity=Vector2.RIGHT*100
- game.touch_move=9;game.move_vector=Vector2.RIGHT
- await frames(3)
- check(game.player.visual.texture in [game.player.frames[1],game.player.frames[2]],"walk frames run during gameplay")
- game.touch_move=-1;game.move_vector=Vector2.ZERO
- game.player.fire_anim=.1
- await frames(2)
- check(game.player.visual.texture==game.player.frames[4],"shoot pose runs during gameplay")
- game.player.damage(22)
- check(game.player.hp==53 and game.hp_label.text.contains("53"),"damage and HUD update")
- var before=game.player.position
- Input.action_press("ui_right")
- # Physical key events exercise same path as desktop input.
- var key=InputEventKey.new(); key.physical_keycode=KEY_D; key.pressed=true
- Input.parse_input_event(key)
- await frames(15)
- key=InputEventKey.new(); key.physical_keycode=KEY_D; key.pressed=false; Input.parse_input_event(key)
- Input.action_release("ui_right")
- check(game.player.position.x>before.x+20,"free horizontal movement")
- game.player.position=Vector2(770,2000)
- game.move_vector=Vector2.RIGHT; game.touch_move=0
+ check(game.level.loaded.size()<=9 and game.level.enemy_count()<=48,"only nearby chunks and bounded enemy population instantiated")
+ check(game.player.position==game.level.model.spawn and game.player.hp==75,"safe forest spawn and full HP")
+ var spawn_cell=Vector2i(game.player.position/800)
+ var spawn_chunk=game.level.loaded[spawn_cell]
+ var base=Vector2(spawn_cell)*800
+ check(spawn_chunk.steer(base+Vector2(400,20),base+Vector2(400,-400)).y<0 and spawn_chunk.steer(base+Vector2(20,440),base+Vector2(-400,440)).x<0,"navigation exits north/west chunk edges without oscillating")
+ var safe=true
+ for a in game.level.active_enemies:
+  if a.position.distance_to(game.player.position)<690:safe=false
+ check(safe,"no immediate attack population near spawn")
+ check(game.trump.kind=="trump" and game.keeper.kind=="keeper" and not game.trump.has_method("damage"),"friendly NPCs are visible distinct invulnerable characters")
+ check(game.trump.frames.size()==3 and game.keeper.frames.size()==3,"both friendly NPCs have original animation frames")
+ clear_enemies();await frames(2)
+ var p=game.player.position
+ var aim=game.player.aim
+ var touch=InputEventScreenTouch.new();touch.index=4;touch.pressed=true;touch.position=Vector2(100,800);game._unhandled_input(touch)
+ var drag=InputEventScreenDrag.new();drag.index=4;drag.position=Vector2(155,800);game._unhandled_input(drag)
+ var emu=InputEventMouseButton.new();emu.device=InputEvent.DEVICE_ID_EMULATION;emu.button_index=MOUSE_BUTTON_LEFT;emu.pressed=true;game._unhandled_input(emu)
+ await frames(12)
+ check(game.player.position.x>p.x and game.shots.get_child_count()==0 and game.player.aim==aim,"actual game: left stick moves without shots or weapon turning despite emulated mouse")
+ game.controls.reset()
+ # Stream a tavern, enter through a real collision doorway, and fade the roof.
+ game.player.position=game.level.model.tavern.outside;game.level.stream_at(game.player.position,true);clear_enemies();await frames(3)
+ var tavern=game.level.loaded[game.level.model.tavern.cell].buildings[0]
+ var door=tavern.position+Vector2(120,320)
+ game.player.position=door;game.controls.left_id=0;game.controls.movement=Vector2.UP
  await frames(35)
- check(game.player.position.x<779,"shed blocks player motion")
- game.touch_move=-1; game.move_vector=Vector2.ZERO
- # Touch independence and release order.
- var touch=InputEventScreenTouch.new(); touch.index=2; touch.position=Vector2(110,800); touch.pressed=true; game._input(touch)
- touch=InputEventScreenTouch.new(); touch.index=3; touch.position=Vector2(420,800); touch.pressed=true; game._input(touch)
- var drag=InputEventScreenDrag.new(); drag.index=2; drag.position=Vector2(150,800); game._input(drag)
- drag=InputEventScreenDrag.new(); drag.index=3; drag.position=Vector2(420,740); game._input(drag)
- check(game.move_input().x>0.5 and game.aim_input().y< -0.5 and game.firing(),"simultaneous twin sticks aim and move independently")
- touch=InputEventScreenTouch.new(); touch.index=2; touch.pressed=false; game._input(touch)
- check(game.touch_move==-1 and game.touch_aim==3,"releasing movement preserves firing finger")
- game.touch_aim=-1; game.aim_vector=Vector2.ZERO
- game.mode="paused"
- var frozen=game.player.position
- await frames(10)
- check(game.player.position==frozen,"pause freezes simulation")
- game.restart(); await frames(3)
- # Freeze enemies to isolate physics collision cases.
- for a in game.world.get_children():
-  if a is CharacterBody2D and a!=game.player: a.set_physics_process(false)
- for kind in ["log","axe","blueprint"]:
-  var p=Projectile.new(); p.setup(game,Vector2(500,2300),Vector2.UP,kind,kind=="log"); game.shots.add_child(p)
-  var original=p.direction
-  game.player.position=Vector2(700,2300)
-  await frames(10)
-  check(is_instance_valid(p) and p.direction==original and absf(p.position.x-500)<0.01,kind+" fixed straight trajectory without homing")
-  p.queue_free()
- check(Projectile.rocket_phase(.1)==0 and Projectile.rocket_phase(.35)==1 and Projectile.rocket_phase(.8)==2 and Projectile.rocket_phase(1.6)==3,"all four rocket phases")
- var rocket=Projectile.new(); rocket.setup(game,Vector2(540,2200),Vector2.RIGHT,"rocket",false); game.shots.add_child(rocket)
- rocket.age=.6
- var original_angle=rocket.direction.angle()
- await frames(1)
- check(absf(angle_difference(original_angle,rocket.direction.angle()))<=Projectile.TURN_RATE/60.0+.001,"rocket angular speed is bounded")
- rocket.age=1.6
- var locked=rocket.direction
- game.player.position=Vector2(400,2200)
- await frames(8)
- check(is_instance_valid(rocket) and rocket.direction==locked,"rocket stops homing and can miss moving target")
- rocket.queue_free()
- var victim
- for a in game.world.get_children():
-  if a is CharacterBody2D and a!=game.player: victim=a; break
- victim.position=Vector2(540,2270)
- victim.hp=55; victim.max_hp=55
- game.launch(Vector2(540,2370),Vector2.UP,"log",true)
- await frames(15)
- check(victim.hp==27,"swept log collision applies damage once")
- await frames(10)
- check(victim.hp==27,"same projectile never damages twice")
- game.launch(Vector2(540,2370),Vector2.UP,"log",true)
- await frames(15)
- check(victim.dead and game.kills==1,"enemy death advances finite encounter")
- check(victim.visual.texture==victim.frames[5],"death frame is used by actual dead enemy")
- check(game.money==0 and game.coins.size()==1,"money only appears as physical pickup")
- game.player.position=victim.position
- await frames(3)
- check(game.money==5 and game.coins.is_empty(),"coin is collected by proximity")
- # Enemy projectiles hit the player through the same swept collision path.
- for kind in ["axe","blueprint"]:
-  game.player.position=Vector2(700,2300)
-  var old_hp=game.player.hp
-  game.launch(Vector2(700,2390),Vector2.UP,kind,false)
-  await frames(25)
-  check(game.player.hp==old_hp-(22 if kind=="axe" else 18),kind+" collision damages player once")
- var temporary=Projectile.new();temporary.setup(game,Vector2(600,2300),Vector2.DOWN,"log",true);game.shots.add_child(temporary)
- temporary.age=5.01
+ game.controls.reset()
+ check(game.player.position.y<tavern.position.y+285,"player physically walks through building doorway")
+ await frames(24)
+ check(tavern.roof_alpha<.1,"roof fades away near and inside building")
+ game.player.position=tavern.position+Vector2(-230,400)
+ await frames(30)
+ check(tavern.roof_alpha>.9,"roof returns after departure with hysteresis")
+ var interiors_ok=true
+ for chunk in game.level.loaded.values():
+  for building in chunk.buildings:
+   for y in range(150,340,20):
+    if building.blocked(building.position+Vector2(120,y),15):interiors_ok=false
+ check(interiors_ok,"generated room aisles and door approaches stay free of furniture")
+ game.player.position=game.keeper.position+Vector2(0,55);await frames(2)
+ check(game.nearby_npc()==game.keeper,"keeper can be reached inside tavern")
+ game.view.refresh_values();game.controls.reset()
+ touch=InputEventScreenTouch.new();touch.index=8;touch.pressed=true;touch.position=game.view.interact.get_global_rect().get_center();game._unhandled_input(touch)
+ check(game.controls.right_id==-1 and not game.firing(),"interaction button touch cannot capture aim or fire")
+ game.interact();check(game.mode=="trade" and game.rumor_known,"explicit NPC interaction opens paused trade and reveals rumour")
+ var hp=game.player.hp;game.player.hp=30;game.money=60
+ check(Trade.buy(game,"heal").begins_with("Deal") and game.player.hp==75 and game.money==45,"paid heal restores HP and deducts exact price")
+ var before=game.money
+ Trade.buy(game,"damage");check(game.damage_level==1 and game.money==before-25,"damage upgrade is purchased")
+ game.money=0;Trade.buy(game,"rate");check(game.rate_level==0 and game.money==0,"insufficient funds never become negative")
+ game.money=200;game.purchase("rate");game.purchase("rate");check(game.rate_level==1,"same-frame double purchase is debounced")
+ game.resume();clear_enemies();await frames(2)
+ var test_pos=game.level.model.tavern.outside
+ # Missile must pass through a real wall while ordinary logs collide.
+ var body=StaticBody2D.new();body.position=test_pos+Vector2(70,0);body.collision_layer=1;body.collision_mask=0
+ var c=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=Vector2(12,120);c.shape=shape;body.add_child(c);game.world.add_child(body)
+ game.player.position=test_pos+Vector2(180,0);game.player.hp=75;await frames(3)
+ game.launch(test_pos,Vector2.RIGHT,"rocket",false)
+ var rocket=game.shots.get_child(-1);rocket.age=1.2;rocket.speed=490
+ await frames(27)
+ check(game.player.hp==13,"rocket ignores ordinary wall and applies actual contact damage")
+ game.player.hp=75;game.launch(test_pos,Vector2.RIGHT,"log",true);var log=game.shots.get_child(-1)
+ await frames(12);check(not is_instance_valid(log),"ordinary log remains blocked by same wall")
+ body.queue_free();await frames(2)
+ for kind in ["axe","blueprint","log"]:
+  game.launch(test_pos+Vector2(-60,70),Vector2.DOWN,kind,kind=="log");var shot=game.shots.get_child(-1);var direction=shot.direction
+  game.player.position+=Vector2(20,0);await frames(3)
+  check(is_instance_valid(shot) and shot.direction==direction,kind+" has no homing")
+  if is_instance_valid(shot):shot.queue_free()
+ check(Balance.ENEMIES.lumberjack.melee>=75 and Balance.SPEEDS.axe==480 and Balance.SPEEDS.blueprint==590,"dangerous melee and new projectile configuration")
+ # Purchased upgrades must change actual shots and the actual weapon clock.
+ var victim=game.create_enemy("engineer",test_pos+Vector2(0,-115));victim.set_physics_process(false)
+ game.launch(test_pos,Vector2.UP,"log",true);await frames(12)
+ check(victim.hp==84-35,"purchased damage changes real projectile damage")
+ victim.queue_free();game.player.position=test_pos;game.player.cooldown=0
+ game.controls.right_id=2;game.controls.aiming=Vector2.DOWN
  await frames(2)
- check(not is_instance_valid(temporary),"expired projectile is removed")
- var path=game.nav.get_point_path(Vector2i(17,76),Vector2i(17,4))
- check(path.size()>30,"navigation connects all yards through fence openings")
- var wall_shot=Projectile.new();wall_shot.setup(game,Vector2(770,2000),Vector2.RIGHT,"log",true);game.shots.add_child(wall_shot)
- await frames(5)
- check(not is_instance_valid(wall_shot),"wall destroys log")
- for a in game.world.get_children():
-  if a is CharacterBody2D and a!=game.player and not a.dead: a.damage(999)
- check(game.kills==17,"all three enemy types die and level clears")
+ check(game.player.cooldown>0 and game.player.cooldown<Balance.FIRE_INTERVAL,"purchased rate reduces real weapon cooldown")
+ game.controls.reset()
+ check(Projectile.rocket_phase(.05)==0 and Projectile.rocket_phase(.15)==1 and Projectile.rocket_phase(.5)==2 and Projectile.rocket_phase(1.2)==3,"rocket phases follow compact launch timing")
+ game.launch(test_pos,Vector2.RIGHT,"rocket",false);rocket=game.shots.get_child(-1);rocket.age=.4
+ var angle=rocket.direction.angle();await frames(1)
+ check(absf(angle_difference(angle,rocket.direction.angle()))<=Balance.TURN_RATE/60+.01,"rocket turn rate stays bounded")
+ rocket.age=1.2;var locked=rocket.direction;game.player.position+=Vector2(0,150);await frames(4)
+ check(is_instance_valid(rocket) and rocket.direction==locked,"locked rocket can miss a moving player")
+ rocket.queue_free()
+ # LOS and memory must never be replaced with hidden player coordinates.
+ game.player.position=test_pos+Vector2(100,0)
+ var enemy=game.create_enemy("engineer",test_pos);enemy.aim=Vector2.RIGHT;enemy.set_physics_process(false)
+ await frames(2);enemy.update_enemy(.2)
+ check(enemy.alerted and enemy.last_seen==game.player.position,"visible player creates permanent hostility and last-seen memory")
+ body=StaticBody2D.new();body.position=test_pos+Vector2(45,0);body.collision_layer=1;body.collision_mask=0
+ c=CollisionShape2D.new();shape=RectangleShape2D.new();shape.size=Vector2(12,200);c.shape=shape;body.add_child(c);game.world.add_child(body)
+ var memory=enemy.last_seen;game.player.position=test_pos+Vector2(130,30);await frames(3);enemy.update_enemy(.2)
+ check(enemy.alerted and not enemy.visible_target and enemy.last_seen==memory,"hostility persists but hidden target does not update memory")
+ var fresh=game.create_enemy("lumberjack",test_pos);fresh.aim=Vector2.RIGHT;fresh.set_physics_process(false);fresh.update_enemy(.2)
+ check(not fresh.alerted,"unaware enemy cannot detect through wall")
+ enemy.queue_free();fresh.queue_free();body.queue_free()
+ # Stream far away, then revisit and check repopulation without duplication.
+ var old_cell=game.level.model.tavern.cell
+ var epoch=game.level.populations[old_cell].epoch
+ var unique=game.trump.get_instance_id()
+ game.player.position=Vector2(9200,4400);game.level.stream_at(game.player.position,true);await frames(3)
+ check(not game.level.loaded.has(old_cell) and game.trump.get_instance_id()==unique,"chunks unload but unique Trump persists")
+ game.player.position=Vector2(old_cell)*800+Vector2(400,440);game.level.stream_at(game.player.position,true);await frames(3)
+ check(game.level.populations[old_cell].epoch>epoch,"distant revisit creates new biome population epoch")
+ check(game.level.loaded.size()<=9 and game.level.enemy_count()<=48,"revisit retains object/population bounds")
+ # Move to the unique NPC for scripted finale acceptance; this is fixture setup, not a playthrough claim.
+ game.player.position=game.trump.position+Vector2(0,55);game.level.stream_at(game.player.position,true);clear_enemies();await frames(3)
+ check(game.mode=="playing","approaching Trump alone does not win")
+ game.interact();check(game.mode=="comic","explicit Trump interaction opens visual comic")
+ var page=game.finale.page;game.finale.advance();check(game.finale.page==page+1 and game.mode=="comic","comic advances through distinct panels")
+ while game.mode=="comic":game.finale.advance()
+ check(game.mode=="cutscene" and is_instance_valid(game.finale.car),"comic starts actual Roadster sequence")
+ var car_start=game.finale.car.position
+ # Advance the real cutscene update, including exterior boarding and takeoff.
+ for i in range(240):game.finale._process(1.0/30)
+ check(game.mode=="victory" and game.finale.boarded,"boarding and vertical takeoff complete before victory")
+ # Death resets every run subsystem with a different seed.
+ game.restart();await frames(3)
+ var lumber=game.create_enemy("lumberjack",game.player.position+Vector2(0,50));lumber.aim=Vector2.UP;lumber.set_physics_process(false)
+ lumber.update_enemy(.2);lumber.update_enemy(.5)
+ check(game.player.dead and game.mode=="dead","actual lumberjack melee kills full-health player after windup")
+ game.restart();await frames(3);var old_seed=game.world_seed
+ game.money=100;game.damage_level=3;game.rate_level=2;game.rumor_known=true
+ game.player.damage(999);check(game.mode=="dead","lethal damage opens death screen")
+ game.restart();await frames(3)
+ check(game.world_seed!=old_seed and game.money==0 and game.damage_level==0 and game.rate_level==0 and not game.rumor_known and game.player.hp==75,"death retry creates new seed and resets money, upgrades and progress")
+ check(game.level.explored.size()==1 and game.coins.is_empty() and game.shots.get_child_count()==0,"new world has clean exploration loot and shots")
+ for i in range(3):game.restart();await frames(2)
+ check(game.get_child_count()==3,"restarts do not accumulate world roots")
  for i in range(100):
-  game.launch(Vector2(540,2300),Vector2.DOWN,"log",true)
-  game.shots.get_child(-1).age=5.01
- await frames(3)
- check(game.shots.get_child_count()==0,"100 expired projectiles leave no retained shot objects")
- game.player.position=Vector2(540,110)
- await frames(3)
- check(game.mode=="victory","clearing level and reaching exit wins")
- game.restart(); await frames(3)
- game.player.damage(999)
- check(game.mode=="dead","player death opens retry screen")
- for i in range(8):
-  game.restart(); await frames(2)
- check(game.shots.get_child_count()==0 and game.coins.is_empty() and game.kills==0 and game.player.hp==75,"restarts discard projectiles, loot, deaths, and damage")
- check(game.get_child_count()==3,"repeated restart does not accumulate worlds")
- # Every enemy spawn must be outside obstacles and connected to the exit.
- var accessible=true
- for a in game.world.get_children():
-  if a is CharacterBody2D:
-   if game.level.blocked(a.position,16): accessible=false
- check(accessible,"all actor spawns avoid obstacles")
- print("RESULT: ",checks-failures,"/",checks," checks passed")
- game.queue_free(); await frames(3)
- await create_timer(0.6).timeout
- quit(1 if failures else 0)
+  game.launch(game.player.position,Vector2.UP,"log",true)
+  game.shots.get_child(-1).age=6
+ await frames(3);check(game.shots.get_child_count()==0,"100 expired shots are freed")
+ check(game.atmosphere.lights.size()==14,"dynamic lighting pool remains bounded")
+ print("RESULT ",checks-errors,"/",checks)
+ game.queue_free();await frames(4);await create_timer(.6).timeout;quit(1 if errors else 0)

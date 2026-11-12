@@ -18,6 +18,13 @@ var patrol_origin = Vector2.ZERO
 var visual: Sprite2D
 var frames=[]
 var fire_anim=0.0
+var last_seen=Vector2.ZERO
+var visible_target=false
+var perception_clock=0.0
+var route_clock=0.0
+var steering=Vector2.ZERO
+var home_cell=Vector2i.ZERO
+var melee_attack=false
 
 func setup(owner_game, type: String, pos: Vector2):
  game = owner_game
@@ -36,11 +43,11 @@ func setup(owner_game, type: String, pos: Vector2):
  visual = Sprite2D.new()
  var path = "res://assets/" + kind + ".png"
  if ResourceLoader.exists(path):
-  visual.texture = load(path)
+  visual.texture = game.assets.get_texture(kind)
   visual.scale = Vector2.ONE * (88.0 / visual.texture.get_width())
  for i in range(6):
   var frame_path="res://assets/"+kind+"_"+str(i)+".png"
-  if ResourceLoader.exists(frame_path): frames.append(load(frame_path))
+  if ResourceLoader.exists(frame_path): frames.append(game.assets.get_texture(kind+"_"+str(i)))
  if frames.size()==6:
   visual.texture=frames[0]
   visual.scale=Vector2.ONE*(96.0/visual.texture.get_width())
@@ -59,7 +66,7 @@ func _physics_process(dt):
   if input_aim.length() > 0.15: aim = input_aim.normalized()
   if game.firing() and cooldown <= 0:
    game.launch(global_position + aim*27, aim, "log", true)
-   cooldown = Balance.FIRE_INTERVAL
+   cooldown = Balance.FIRE_INTERVAL/(1.0+game.rate_level*.2)
    recoil = 1.0
    fire_anim=0.14
    game.sound.play_sfx("shot")
@@ -79,52 +86,59 @@ func _physics_process(dt):
   visual.scale = Vector2(size*(1+bob),size*(1-bob-recoil*0.1))
   visual.position = -aim * recoil*5
   visual.modulate = Color(3,1.2,1.0) if flash>0 else Color.WHITE
- z_index = int(position.y/10)+20
+ z_index = int(position.y/32)+20
  queue_redraw()
 
 func update_enemy(dt):
+ var cfg=Balance.ENEMIES[kind]
+ perception_clock-=dt
+ if perception_clock<=0:
+  perception_clock=.12
+  var observed=game.player.position-position
+  var within=observed.length()<cfg.vision
+  var facing=aim.dot(observed.normalized())>-.12 or observed.length()<75
+  visible_target=within and facing and game.line_clear(position,game.player.position)
+  if visible_target:
+   last_seen=game.player.position
+   alerted=true
  if flash>0:
-  state="Hit"; velocity=Vector2.ZERO; return
- var delta = game.player.position-position
- var distance = delta.length()
- var cfg = Balance.ENEMIES[kind]
- if not alerted and distance < 500 and game.line_clear(position,game.player.position): alerted = true; state="Alert"
+  state="Hit";velocity=Vector2.ZERO;return
  if not alerted:
   state="Patrol"
-  var target = patrol_origin+Vector2(sin(age*0.45)*35,cos(age*0.45)*24)
-  velocity = (target-position).limit_length(25)
+  var patrol=patrol_origin+Vector2(sin(age*.6+patrol_origin.x)*48,cos(age*.6+patrol_origin.y)*40)
+  velocity=(patrol-position).limit_length(35)
+  if velocity.length()>4:aim=velocity.normalized()
   return
- aim = delta.normalized()
- if windup > 0:
-  velocity = Vector2.ZERO
-  windup -= dt
-  state = "Attack"
-  if windup <= 0:
-   fire_anim=0.18
-   recoil=0.5
-   if kind == "lumberjack" and distance<57:
-    game.player.damage(cfg.melee)
-    game.burst(position+aim*25,Color.ORANGE,8)
+ var delta=last_seen-position
+ var distance=delta.length()
+ if distance>2:aim=delta.normalized()
+ if windup>0:
+  velocity=Vector2.ZERO;windup-=dt;state="Attack"
+  if windup<=0:
+   fire_anim=.18;recoil=.6
+   if melee_attack:
+    if position.distance_to(game.player.position)<76 and game.line_clear(position,game.player.position):
+     game.player.damage(cfg.melee);game.burst(position+aim*28,Color.ORANGE,12)
    else:
-    var projectile = {"lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]
-    var direction = Vector2(-aim.y,aim.x) if kind=="musk" else attack_direction
-    game.launch(position+direction*30,direction,projectile,false)
-   cooldown=cfg.cooldown
-   state="Recover"
+    var type={"lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]
+    var direction=Vector2(-attack_direction.y,attack_direction.x) if kind=="musk" else attack_direction
+    game.launch(position+direction*25,direction,type,false)
+   cooldown=cfg.cooldown;state="Recover"
   return
- if distance < cfg.range and cooldown<=0 and game.line_clear(position,game.player.position):
-  windup=cfg.windup
-  attack_direction=aim
-  velocity=Vector2.ZERO
-  state="Attack"
-  game.sound.play_sfx("windup")
-  return
- var desired = Vector2.ZERO
- if distance>cfg.range*0.76: desired=aim
- elif kind!="lumberjack" and distance<cfg.range*0.48: desired=-aim
- elif kind=="lumberjack": desired=aim
- state="Chase" if desired.length()>0 else "Recover"
- velocity=game.navigate(position,desired)*cfg.speed
+ if visible_target and distance<cfg.range and cooldown<=0:
+  melee_attack=kind=="lumberjack" and distance<76
+  windup=cfg.windup;attack_direction=aim;velocity=Vector2.ZERO;state="Attack";game.sound.play_sfx("windup");return
+ if distance<28 and not visible_target:
+  state="Search";velocity=Vector2.from_angle(age*.6)*22;return
+ var target=last_seen
+ if visible_target and kind!="lumberjack" and distance<cfg.range*.55:
+  target=position-aim*125
+  if game.level.blocked(target,22):target=position+aim.rotated(PI/2)*100
+ route_clock-=dt
+ if route_clock<=0:
+  route_clock=.18;steering=game.navigate_to(position,target)
+ velocity=steering*cfg.speed
+ state="Chase" if visible_target else "Search"
 
 func damage(amount):
  if dead: return

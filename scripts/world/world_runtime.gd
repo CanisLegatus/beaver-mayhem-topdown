@@ -1,0 +1,132 @@
+extends Node2D
+const Data=preload("res://scripts/world/world_data.gd")
+const Chunk=preload("res://scripts/world/chunk.gd")
+var model=Data.new()
+var game
+var loaded={}
+var populations={}
+var explored={}
+var previous_cell=Vector2i(-99,-99)
+var active_enemies=[]
+var max_enemies=48
+var refresh=0.0
+var water_texture
+var generation_ms=0
+var pending=[]
+var max_chunk_ms=0.0
+var max_build_ms=0.0
+var max_population_ms=0.0
+func setup(g,seed_value):
+ game=g
+ var time=Time.get_ticks_msec();model.generate(seed_value);generation_ms=Time.get_ticks_msec()-time
+ if ResourceLoader.exists("res://assets/water.png"):water_texture=game.assets.get_texture("water")
+ # Boundary and visible winding river are real geometry.
+ for r in [Rect2(-40,-40,12880,40),Rect2(-40,0,40,12800),Rect2(12800,0,40,12800),Rect2(0,12800,12800,40)]:solid(r)
+ for i in range(model.river_points.size()-1):
+  var p=model.river_points[i];var q=model.river_points[i+1]
+  if i not in [10,30,50]:solid(Rect2(p.x,minf(p.y,q.y)-55,205,110+absf(p.y-q.y)))
+ stream_at(model.spawn,true)
+ var river=Node2D.new();river.z_index=2;river.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;add_child(river);river.draw.connect(func():draw_river(river))
+func solid(r):
+ var b=StaticBody2D.new();b.position=r.get_center();b.collision_layer=1;b.collision_mask=0
+ var c=CollisionShape2D.new();var s=RectangleShape2D.new();s.size=r.size;c.shape=s;b.add_child(c);add_child(b)
+func _process(dt):
+ if game.mode!="playing" or not is_instance_valid(game.player):return
+ if not pending.is_empty():
+  var key=pending.pop_front()
+  var distance=maxi(absi(key.x-previous_cell.x),absi(key.y-previous_cell.y))
+  if distance<=1 and not loaded.has(key):load_chunk(key,game.player.position)
+ refresh-=dt
+ if refresh<=0:
+  refresh=.4;stream_at(game.player.position)
+func stream_at(pos:Vector2,force=false):
+ var cell=Vector2i(clampi(int(pos.x/800),0,15),clampi(int(pos.y/800),0,15))
+ explored[cell]=true
+ if cell==previous_cell and not force:return
+ previous_cell=cell
+ for key in loaded.keys():
+  if maxi(absi(key.x-cell.x),absi(key.y-cell.y))>1:
+   loaded[key].queue_free();loaded.erase(key)
+   if populations.has(key):
+    for actor in populations[key].actors:
+     if is_instance_valid(actor):actor.queue_free()
+    populations[key].actors=[]
+    populations[key].unloaded_at=cell
+ for key in populations:
+  if maxi(absi(key.x-cell.x),absi(key.y-cell.y))>=3:populations[key].eligible=true
+ for y in range(maxi(0,cell.y-1),mini(16,cell.y+2)):
+  for x in range(maxi(0,cell.x-1),mini(16,cell.x+2)):
+   var key=Vector2i(x,y)
+   if not loaded.has(key):
+    if force:load_chunk(key,pos)
+    elif not key in pending:pending.append(key)
+ active_enemies=active_enemies.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
+func load_chunk(key:Vector2i,pos:Vector2):
+ var started=Time.get_ticks_usec()
+ var node=Chunk.new();loaded[key]=node;add_child(node);node.setup(game,model.chunks[key])
+ var built=Time.get_ticks_usec()
+ populate(key,pos)
+ max_build_ms=maxf(max_build_ms,(built-started)/1000.0)
+ max_population_ms=maxf(max_population_ms,(Time.get_ticks_usec()-built)/1000.0)
+ max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-started)/1000.0)
+func populate(cell:Vector2i,player_pos:Vector2):
+ var population=populations.get(cell,{"epoch":0,"eligible":true,"actors":[],"unloaded_at":cell})
+ if not population.eligible:return
+ population.eligible=false;population.epoch+=1;population.actors=[];populations[cell]=population
+ var data=model.chunks[cell];var cfg=Data.BIOMES[data.biome]
+ var rng=RandomNumberGenerator.new();rng.seed=model.cell_seed(cell,population.epoch)
+ var count=cfg.count+rng.randi_range(0,1)
+ for i in range(count):
+  var pos=data.enemy_spawns[(i+population.epoch)%6]+Vector2(rng.randf_range(-12,12),0)
+  if pos.distance_to(model.spawn)<780 or spawn_in_view(pos,player_pos) or blocked(pos,20):continue
+  if enemy_count()>=max_enemies:return
+  var type=cfg.population[rng.randi_range(0,cfg.population.size()-1)]
+  var actor=game.create_enemy(type,pos)
+  actor.home_cell=cell
+  population.actors.append(actor);active_enemies.append(actor)
+func spawn_in_view(pos:Vector2,viewer:Vector2)->bool:
+ var half=game.get_viewport_rect().size/0.9*.5+Vector2(100,100)
+ if Rect2(viewer-half,half*2).has_point(pos):return true
+ if is_instance_valid(game.camera) and game.camera.is_inside_tree():
+  var center=game.camera.get_screen_center_position()
+  if Rect2(center-half,half*2).has_point(pos):return true
+ return false
+func enemy_count()->int:
+ active_enemies=active_enemies.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
+ return active_enemies.size()
+func blocked(pos:Vector2,padding=18.0)->bool:
+ if pos.x<padding or pos.y<padding or pos.x>12800-padding or pos.y>12800-padding:return true
+ var cell=Vector2i(int(pos.x/800),int(pos.y/800))
+ for y in range(cell.y-1,cell.y+2):
+  for x in range(cell.x-1,cell.x+2):
+   var key=Vector2i(x,y)
+   if loaded.has(key) and loaded[key].blocked(pos,padding):return true
+ return false
+func direction_to(pos:Vector2,target:Vector2)->Vector2:
+ var cell=Vector2i(clampi(int(pos.x/800),0,15),clampi(int(pos.y/800),0,15))
+ if loaded.has(cell):return loaded[cell].steer(pos,target)
+ return (target-pos).normalized()
+func _draw():
+ draw_rect(Rect2(0,0,12800,12800),Color("142c32"))
+func draw_river(river):
+ # River remains clearly visible behind the forest spawn.
+ var points=model.river_points
+ if points.size()>1:
+  river.draw_polyline(points,Color("536c5c"),185,true)
+  if water_texture:
+   var vertices=PackedVector2Array();var uv=PackedVector2Array()
+   for p in points:
+    vertices.append(p+Vector2(0,-75));uv.append((p+Vector2(0,-75))/256.0)
+   for i in range(points.size()-1,-1,-1):
+    vertices.append(points[i]+Vector2(0,75));uv.append((points[i]+Vector2(0,75))/256.0)
+   river.draw_polygon(vertices,PackedColorArray([Color(.65,.85,1)]),uv,water_texture)
+  else:river.draw_polyline(points,Color("163d50"),150,true)
+  river.draw_polyline(points,Color("366978"),8,true)
+  for i in range(points.size()):
+   river.draw_arc(points[i]+Vector2(30,18),25,0,PI,10,Color(.4,.7,.74,.35),2)
+
+ for index in [10,30,50]:
+  var p=points[index]+Vector2(100,0)
+  river.draw_rect(Rect2(p-Vector2(108,112),Vector2(216,224)),Color("6f5a3e"))
+  for y in range(-108,112,14):river.draw_line(p+Vector2(-105,y),p+Vector2(105,y),Color("b39764"),3)
+  for x in [-106,106]:river.draw_line(p+Vector2(x,-115),p+Vector2(x,115),Color("d1b77e"),5)

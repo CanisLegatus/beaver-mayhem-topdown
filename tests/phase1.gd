@@ -1,34 +1,28 @@
 extends SceneTree
 const Game=preload("res://scripts/game.gd")
 const Balance=preload("res://scripts/balance.gd")
+var game
 var errors=0
 func check(ok,msg):
- if not ok:errors+=1;push_error(msg)
- else:print("PASS ",msg)
-func _initialize():call_deferred("run")
-func wait_frames(n):
+ if ok:print("PASS ",msg)
+ else:errors+=1;push_error(msg)
+func frames(n):
  for i in range(n):await physics_frame
+func _initialize():call_deferred("run")
 func run():
- var game=Game.new();root.add_child(game);game.restart()
- await wait_frames(3)
- for a in game.world.get_children():
-  if a is CharacterBody2D and a!=game.player:a.set_physics_process(false)
- check(Balance.ENEMIES.lumberjack.melee>=Balance.PLAYER_HP,"melee can kill full HP beaver")
- check(Balance.SPEEDS.axe>270 and Balance.SPEEDS.blueprint>380,"enemy projectiles accelerated")
- # Shot passes through the actual sawmill collision and reaches player behind it.
- game.player.position=Vector2(1020,2000)
- game.launch(Vector2(750,2000),Vector2.RIGHT,"rocket",false)
- var rocket=game.shots.get_child(-1);rocket.age=1.2;rocket.speed=490
- await wait_frames(38)
- check(game.player.hp==13,"rocket ignores shed and damages player on contact")
- game.restart();await wait_frames(2)
- for a in game.world.get_children():
-  if a is CharacterBody2D and a!=game.player:a.set_physics_process(false)
- game.player.position=Vector2(540,2300)
- game.launch(Vector2(540,2100),Vector2.RIGHT,"rocket",false)
- rocket=game.shots.get_child(-1)
- var start=rocket.position
- await wait_frames(45)
- check(not is_instance_valid(rocket) or rocket.position.distance_to(start)<310,"rocket startup remains compact")
- game.queue_free();await wait_frames(3);await create_timer(.6).timeout
- quit(errors)
+ game=Game.new();root.add_child(game);game.start_level(1);game.view.panel.hide()
+ for a in game.level.active_enemies:
+  if is_instance_valid(a):a.set_physics_process(false)
+ check(Balance.ENEMIES.lumberjack.melee>=75,"full-health melee is lethal")
+ var start=game.player.position
+ game.launch(start,Vector2.RIGHT,"rocket",false)
+ var rocket=game.shots.get_child(-1);game.player.position=start+Vector2(0,240)
+ var max_side=0.0
+ for i in range(48):
+  await frames(1)
+  if is_instance_valid(rocket):max_side=maxf(max_side,absf(rocket.position.x-start.x))
+ check(max_side<180,"startup arc remains on-screen and compact")
+ if is_instance_valid(rocket):rocket.age=6
+ await frames(2)
+ check(not is_instance_valid(rocket),"rocket lifetime is finite")
+ game.queue_free();await frames(3);await create_timer(.6).timeout;quit(errors)

@@ -9,13 +9,16 @@ var age = 0.0
 var spent = false
 var phase = 0
 var trail = []
+var texture
+var vfx_clock=0.0
 const TURN_RATE = Balance.TURN_RATE
 const HOMING_END = Balance.ROCKET_LOCK
 
 func setup(g,pos,dir,type,is_friendly):
  game=g; position=pos; direction=dir.normalized(); kind=type; friendly=is_friendly
  speed=Balance.SPEEDS[kind]
- z_index=350
+ z_index=3800 if kind=="rocket" else 3000
+ if kind=="rocket" and ResourceLoader.exists("res://assets/rocket.png"):texture=load("res://assets/rocket.png")
 
 func _physics_process(dt):
  if spent or game.mode!="playing": return
@@ -30,16 +33,20 @@ func _physics_process(dt):
   if phase==2:
    var desired=(game.player.position-position).angle()
    direction=Vector2.from_angle(rotate_toward(direction.angle(),desired,TURN_RATE*dt))
-  if phase>0 and Engine.get_physics_frames()%3==0: game.burst(position-direction*14,Color("e5a953"),1)
+  vfx_clock-=dt
+  if phase>0 and vfx_clock<=0:
+   vfx_clock=.07;game.smoke(position-direction*23)
+   game.burst(position-direction*22,Color("ffc56a"),2)
+   game.atmosphere.flash(position,Color("ffac54"),.1,.7)
  var next=position+direction*speed*dt
  var query=PhysicsRayQueryParameters2D.create(position,next,(2 if kind=="rocket" else 1 | (4 if friendly else 2)))
  var hit=game.get_world_2d().direct_space_state.intersect_ray(query)
  if hit:
   spent=true
   position=hit.position
-  if hit.collider.has_method("damage"): hit.collider.damage(Balance.LOG_DAMAGE if friendly else Balance.ENEMIES[{"axe":"lumberjack","blueprint":"engineer","rocket":"musk"}[kind]].damage)
+  if hit.collider.has_method("damage"): hit.collider.damage(int(Balance.LOG_DAMAGE*(1.0+game.damage_level*.25)) if friendly else Balance.ENEMIES[{"axe":"lumberjack","blueprint":"engineer","rocket":"musk"}[kind]].damage)
   if kind=="rocket":
-   game.burst(position,Color("ff9b50"),24)
+   game.explode(position)
    game.sound.play_sfx("explosion")
   else:
    game.burst(position,Color("bdae77"),6)
@@ -74,6 +81,8 @@ func _draw():
    draw_rect(Rect2(-4,-4,8,9),Color("e0f8eb"),false,1)
   "rocket":
    if phase>0:
-    draw_colored_polygon(PackedVector2Array([Vector2(-12,-5),Vector2(-30-randf()*14,0),Vector2(-12,5)]),Color("ffc66d"))
-   draw_colored_polygon(PackedVector2Array([Vector2(18,0),Vector2(7,-6),Vector2(-12,-6),Vector2(-17,-11),Vector2(-16,11),Vector2(-12,6),Vector2(7,6)]),Color("e4e6dc"))
-   draw_line(Vector2(-6,0),Vector2(5,0),Color("3b5b63"),3)
+    var length=28+sin(age*75)*9
+    draw_circle(Vector2(-20,0),17,Color(1,.5,.2,.1))
+    draw_colored_polygon(PackedVector2Array([Vector2(-17,-6),Vector2(-26-length,0),Vector2(-17,6)]),Color("ff8b3d"))
+    draw_colored_polygon(PackedVector2Array([Vector2(-19,-3),Vector2(-21-length*.65,0),Vector2(-19,3)]),Color("fff2b0"))
+   if texture:draw_texture_rect(texture,Rect2(-26,-10,52,20),false)
