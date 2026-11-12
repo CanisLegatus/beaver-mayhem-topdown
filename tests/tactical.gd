@@ -25,7 +25,7 @@ func enemy(type,pos):
  return a
 func run():
  game=Game.new();root.add_child(game);game.start_level(42);game.view.panel.hide();game.sound.muted=true
- origin=Vector2(5200,6040);game.player.position=origin;game.level.stream_at(origin,true)
+ origin=Vector2(5200,6040);game.player.position=origin;game.level.stream_at(origin,true);game.camera.reset_smoothing()
  # Empty a real chunk's geometry for isolated physics fixtures only.
  for node in game.level.loaded.values():
   for child in node.get_children():

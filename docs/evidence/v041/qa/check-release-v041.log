@@ -1,0 +1,24 @@
+ART ASSETS generated=59 expected=59 world_kinds=28 missing=[]
+PASS complete generated artwork, preserved actor frames and visible world references
+PASS real Linux mouse still shoots
+PASS focus loss resets all input
+PASS startup arc remains on-screen and compact
+PASS rocket lifetime is finite
+PASS dynamic lighting pool remains bounded
+RESULT 51/51
+
+NPC reachability: 40/40 paths across 20 seeds
+STREAM visits=96 peak_nodes=2158 peak_enemies=62 peak_chunks=9 generation_ms=98 peak_chunk_ms=7.223 build_ms=6.495 population_ms=1.987 memory_start=135004656.0 memory_end=129456882.0
+PASS streaming bounds and unique NPC
+PASS global hazard budget prevents unbounded object growth
+TACTICAL RESULT 40/40
+PASS lethal charge damage bypasses ordinary hit grace
+PURSUIT RESULT 54 passed / 0 failed
+ENDURANCE seconds=119.999999999994 distance=23816.6417165736 visited_chunks=22 virtual_seen=true peak_enemies=64 peak_cars=2 invariants=true
+PASS continuous input pursuit, unique wounded identity and zero unload rewards
+PASS all sampled navigable rooms connect to the exterior
+PASS real streamed building doors and residents are reachable without blocked spawns
+
+REGIONS 20 seeds interior: old_components=1051 new_components=81 average_region_area_ratio=12.9753086419753 characteristic_linear_ratio=3.60212557276607
+BOT time=25.9666666666665 pos=(4123.144, 11204.38) hp=59 money=16 upgrades=0 objective=keeper seed=66 goal=(3000.0, 10735.0) move=(-0.980785, 0.19509) desired=(-0.919376, 0.393379) waypoint=(4110.0, 11210.0)
+INPUT PLAYTHROUGH WIN seed=66 seconds=64.633333333331 hp=59 kills=23 explored=10 attempts=2

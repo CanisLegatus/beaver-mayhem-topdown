@@ -1,0 +1,12 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PLAYER BODY physics=true mode=playing parent=true velocity=(225.5806, 44.87077) impacts=(0.0, 0.0) bodies=[]
+BOT time=29.9833333333329 pos=(5568.447, 9490.74) hp=75 money=0 upgrades=0 objective=trump seed=42 goal=(7600.0, 5310.0) move=(0.980785, 0.19509) desired=(0.039532, 0.999218) waypoint=(5570.0, 9530.0)
+BOT DEATH at=(5269.544, 9930.079) time=33.9999999999994 kills=17 previous_hp=75 lethal_amount=90
+LETHAL NEAR kind=engineer distance=107.876167297363 charge=0 windup=0 melee=false
+LETHAL NEAR kind=lumberjack distance=48.8264312744141 charge=0 windup=-0.00666666666667 melee=true
+LETHAL NEAR kind=lumberjack distance=116.156150817871 charge=0 windup=0 melee=false
+LETHAL NEAR kind=engineer distance=147.130722045898 charge=0 windup=0 melee=false
+PLAYER BODY physics=true mode=playing parent=true velocity=(-230.0, -0.00002) impacts=(0.0, 0.0) bodies=[]
+BOT time=25.9666666666665 pos=(4123.144, 11204.38) hp=59 money=16 upgrades=0 objective=keeper seed=66 goal=(3000.0, 10735.0) move=(-0.980785, 0.19509) desired=(-0.919376, 0.393379) waypoint=(4110.0, 11210.0)
+INPUT PLAYTHROUGH WIN seed=66 seconds=64.633333333331 hp=59 kills=23 explored=10 attempts=2

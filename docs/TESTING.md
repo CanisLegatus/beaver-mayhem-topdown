@@ -61,3 +61,11 @@ The quest controller uses real movement, aiming, purchases and interactions. It 
 
 
 The v0.4 graphical benchmark measures callback-to-callback wall time with `Time.get_ticks_usec()` rather than treating engine-smoothed process delta as a literal frame interval. Its wall median/p95, engine FPS and process/physics monitors are reported separately. Run it after other Godot jobs exit; fixed-FPS CLI fixtures are not performance measurements.
+
+## Squad awareness and player projectile boundary correction (2026-11-12)
+
+The user's corrected scope replaces the v0.4 cross-squad sighting broadcast with squad-only awareness. Members of the same squad share contact immediately, including distant/virtual members; other squads need their own perception, damage or nearby projectile. The existing bounded trail mechanic remains available to confirmed pursuers.
+
+Friendly projectile movement is clipped to the actual viewport using the canvas transform, preserving collision checks up to the edge and deleting the projectile in that physics step. Already offscreen friendly shots are removed before collision/awareness processing. The boundary refers to the projectile center, with no offscreen lifetime allowance.
+
+Validation: `tools/check.sh` completed successfully (headless editor import and all thirteen CLI suites); pursuit 54/54 and tactical 40/40. The input-driven quest bot won on seed 1 on its fourth attempt in 80.817 simulated seconds (HP 59, 48 kills, 12 explored chunks). The 120-second endurance check traversed 22 chunks with at most 64 enemies and two vehicles, and all lifecycle invariants passed. New pursuit assertions cover isolation of a neighboring squad and its contact/trail state, immediate same-squad contact beyond the old broadcast radius, damage isolation, camera-edge deletion, no hits/alarms farther along the clipped-away trajectory, and deletion of already offscreen shots. The tactical fixture now resets camera smoothing after teleporting the player so its projectile tests begin inside the view. QA logs are in `builds/qa/`. No graphical or physical-device playtest or Android export was performed for this correction; no phone performance claim is made.

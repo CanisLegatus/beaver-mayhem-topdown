@@ -1,3 +1,10 @@
+# v0.4.1 — Squad awareness correction (2026-11-12)
+
+- Share sighting/damage/projectile awareness only within the affected squad; nearby independent squads receive neither contact nor access to the player trail.
+- Remove player projectiles at the actual camera boundary in the same physics step; clip collision and near-miss checks to the visible part of their trajectory.
+- Add squad-isolation and projectile-boundary regression checks; align the tactical fixture camera after its player teleport.
+- Android versionCode 6; prior releases and signing identity preserved. No physical-device performance measurement.
+
 # v0.4.0 — The Pursuit (2026-11-12)
 
 - Persistent squads survive streaming with identity, health, hostility and finite ability budgets; returning chunks cannot regenerate killed enemies.

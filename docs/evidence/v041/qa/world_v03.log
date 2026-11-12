@@ -1,0 +1,12 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+WORLD 100 seeds: biome_chunks={ "forest": 12077, "field": 5160, "suburb": 4159, "town": 4204 } forms={ "T": 4677, "wings": 5711, "rectangle": 4854, "U": 4656, "L": 4559 } kinds=["cabin", "barn", "tavern", "shop", "house", "workshop", "mansion"] props=1096979 mansions=1060
+PASS seed reproduces complete world and content
+PASS ground samples are continuous across every horizontal chunk boundary
+PASS 100 seeds provide all five footprints, varied uses and rare large mansions
+PASS all eight tree silhouettes and substantial world population are generated
+PASS four large coherent primary biomes are represented
+WORLD actual streamed interiors doors=118 residents=163 failures=0 first=
+WORLD floor samples=2284 disconnected=0
+PASS all sampled navigable rooms connect to the exterior
+PASS real streamed building doors and residents are reachable without blocked spawns

@@ -53,16 +53,12 @@ func alert(actor,where:Vector2,confirmed=true):
  if not broadcast:return
  group.broadcast=now
  alerts+=1
- # One local broadcast, no recursive chain across the whole world.
- for ally in game.combatants:
+ # Awareness belongs to this squad, including distant/virtual members.
+ # Other squads must detect the player or a nearby projectile themselves.
+ for id in group.ids:
+  var ally=members[id].actor
   if not is_instance_valid(ally) or ally.dead or ally.is_queued_for_deletion():continue
-  if ally.position.distance_to(actor.position)>B.ALARM_RADIUS:continue
-  if ally.pursuit_id=="":register(ally)
-  var other=groups[ally.group_id]
-  if confirmed or other.contact< -99 or now-other.contact>.7:other.last_seen=where
-  other.alerted=true
-  if confirmed:other.contact=now;other.trace=group.trace
-  ally.alerted=true;ally.last_seen=other.last_seen
+  ally.alerted=true;ally.last_seen=where
 func near_miss(a:Vector2,b:Vector2):
  for actor in game.combatants:
   if not is_instance_valid(actor) or actor.dead or actor.is_queued_for_deletion():continue

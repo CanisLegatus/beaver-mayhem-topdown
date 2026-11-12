@@ -1,0 +1,4 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+STREAM visits=96 peak_nodes=2158 peak_enemies=62 peak_chunks=9 generation_ms=98 peak_chunk_ms=7.223 build_ms=6.495 population_ms=1.987 memory_start=135004656.0 memory_end=129456882.0
+PASS streaming bounds and unique NPC

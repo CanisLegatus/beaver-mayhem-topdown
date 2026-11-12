@@ -41,6 +41,23 @@ func _physics_process(dt):
    game.burst(position-direction*22,Color("ffc56a"),2)
    game.atmosphere.flash(position,Color("ffac54"),.1,.7)
  var next=position+direction*speed*dt
+ var leaves_view=false
+ if friendly:
+  # Use the actual canvas transform: camera smoothing, limits, zoom and resize.
+  var canvas=get_viewport_transform()
+  var view=game.get_viewport_rect()
+  var start=canvas*global_position
+  if not view.has_point(start):
+   spent=true;queue_free();return
+  var finish=canvas*(get_parent().to_global(next))
+  if not view.has_point(finish):
+   var delta=finish-start
+   var fraction=1.0
+   for axis in range(2):
+    if delta[axis]>0:fraction=minf(fraction,(view.end[axis]-start[axis])/delta[axis])
+    elif delta[axis]<0:fraction=minf(fraction,(view.position[axis]-start[axis])/delta[axis])
+   next=position.lerp(next,fraction)
+   leaves_view=true
  if game.fields.intercept(self,next):
   spent=true;queue_free();return
  var query=PhysicsRayQueryParameters2D.create(position,next,(2 if kind=="rocket" else 1 | (4 if friendly else 2)))
@@ -66,6 +83,8 @@ func _physics_process(dt):
   queue_free()
   return
  position=next
+ if leaves_view:
+  spent=true;queue_free();return
  rotation=direction.angle()
  queue_redraw()
 

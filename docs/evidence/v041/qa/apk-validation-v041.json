@@ -1,0 +1,9 @@
+{
+  "zip_integrity": true,
+  "matching_v040_certificate": true,
+  "version": "0.4.1",
+  "code": 6,
+  "arm64_only": true,
+  "runtime_permissions": false,
+  "excluded_development_payload": true
+}
