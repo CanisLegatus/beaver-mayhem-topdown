@@ -1,6 +1,6 @@
 # Beaver Mayhem v0.5.0 — The Hunt for Trump
 
-Release URL: https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.5.0
+Published 2026-11-12T20:29:25Z as [v0.5.0](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.5.0). All four uploaded assets match local size and SHA-256; the tag resolves to 60020df789dd2b6f7b5354841e28be8156618ca0. Previous six releases were verified present. Receipt: [release-receipt.json](evidence/v05/release-receipt.json).
 
 ## Implemented
 

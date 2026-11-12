@@ -1,6 +1,6 @@
 # Beaver Mayhem delivery reports
 
-Current: [v0.5.0 — The Hunt for Trump](REPORT-v05.md).
+Published and verified 2026-11-12: [v0.5.0 — The Hunt for Trump](REPORT-v05.md).
 
 Preserved prior delivery reports: [v0.4.1](REPORT-v041.md), [v0.4](REPORT-v04.md), [v0.3.1](REPORT-v031.md), [v0.3](REPORT-v03.md), [v0.2](REPORT-v02.md).
 

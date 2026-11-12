@@ -12,6 +12,6 @@ Current scope: instruct05.md; prior specifications document retained systems.
 - [x] Atomic versioned save/load and safe unknown-version handling.
 - [x] 100-seed validation and physical investigation playthrough.
 - [x] Complete final regression gate and graphical stress measurement.
-- [ ] Export, validate and publish v0.5.0 Linux/ARM64 artifacts and SHA-256.
+- [x] Export, validate and publish v0.5.0 Linux/ARM64 artifacts and SHA-256; verify all four remote asset digests and tag commit.
 
 No connected Android device: physical input ergonomics, thermal behavior and phone FPS are unmeasured.
