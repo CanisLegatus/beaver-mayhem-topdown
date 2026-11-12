@@ -1,5 +1,7 @@
 # Beaver Mayhem v0.3.1 — Illustrated World
 
+Published: [GitHub v0.3.1](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.3.1), 2026-11-12T12:26:15Z. All four uploaded assets match local SHA-256 and size.
+
 Completes the interrupted art refresh on top of the published v0.3 tactical combat and living world. Prior reports and release artifacts remain preserved; v0.3.0 report is `REPORT-v03.md`.
 
 ## Delivered

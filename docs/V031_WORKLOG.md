@@ -20,3 +20,5 @@ The final standalone Linux stress fixture, run after all CLI/capture jobs exited
 Android and Linux exports completed. Verified ARM64-only APK native libraries, no runtime permissions, excluded development resources and matching v0.3.0 signing certificate. Exported Linux passed standalone headless 600-frame and graphical 600-frame startup. Created versioned archives/checksums. Neither APK nor signing keys enter source control.
 
 The first very short forced-quit startup (120 frames) produced transient resource-in-use cleanup warnings. Both exported headless and graphical launches were rechecked for 600 frames with verbose logs: no script errors, engine errors or resource-leak warnings in those completed runs.
+
+Published v0.3.1 at 2026-11-12T12:26:15Z. Verified all four GitHub asset digests and sizes against local files. Prior v0.1.0/v0.2.0/v0.3.0 releases remain present. Source commit: 89dbee885930b60c63d0edf48acaf20f1a4a0b92.

@@ -21,4 +21,4 @@ Preserve v0.1/v0.2 releases. No device attached: phone performance remains unver
 - [x] Complete 59-image imagegen set and provenance audit.
 - [x] Full check.sh, graphical scene inspection and desktop stress.
 - [x] Versioned APK/Linux builds, signature/payload/startup verification.
-- [ ] Commit sources and publish v0.3.1 while preserving previous releases.
+- [x] Commit sources and publish v0.3.1 while preserving previous releases.
