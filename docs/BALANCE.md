@@ -22,3 +22,14 @@ Musk channels radio/orbital/shield actions for 0.8 s. Convoys: two vehicles, fou
 Forest/field/town/suburb groups start at 6/7/9/7 plus 0–1, with safe-start and off-screen rejection, 64 population ceiling, 28 deployables and 32 hazards globally. Rare Musk weight is 1/10 in suburbs. Limits can suppress a deployment in an already saturated fight; they never disable an entire ability type.
 
 A predictive input bot can complete the quest, purchase healing and finish the actual Roadster sequence. This proves an input-driven route, not human difficulty, comfortable touchscreen play or phone FPS. Those need real playtesting.
+
+
+## v0.4 pursuit changes
+
+Patrol speed is 70 units/s and sprint is 315 versus player 230; sprint stops at the visible screen edge and suppresses shooting/deployments. Pickup sprint also stops within 180 units of the player; leaving sprint imposes 0.45 seconds before a new attack/charge. A local 550-unit alarm and 105-unit swept near-miss radius activate neighboring squads. After a confirmed sighting, lost-sight groups can follow the player's sequential recorded trail. Unconfirmed near-miss/damage alarms only share local last-known information. Far separation (1250 units), long trail backlog or lack of movement can request transport. Pursuit cars move at 440, warn stationary for 1.2 seconds, carry existing wounded members and reserve up to four active slots; two pursuit cars maximum, two successful rides per squad per run, and 24-second group cooldown. Car routes cannot overlap admitted pursuit routes or a Musk convoy. No despawn kills/coins and no population regeneration on distant revisit.
+
+This increases encounter persistence substantially. Previous bot difficulty observations do not apply to this version. Input-bot evasion is not a human difficulty rating. Weapon damage/cadence, enemy weapon damage and physical lethal charges remain unchanged from v0.3.1.
+
+Within a squad, new ranged windups are admitted 0.30 seconds apart; melee/charge rules are unchanged. This separates the initial alarm volley without changing individual weapon damage, speed or cooldown.
+
+Player ordinary-hit grace is 0.18 seconds, preventing multiple projectiles draining health in the same physics step. Existing lethal lumberjack melee/charges (90) and vehicle hits bypass it. This gives mobile reaction time without reducing enemy pursuit speed, weapon damage or finite group pressure.

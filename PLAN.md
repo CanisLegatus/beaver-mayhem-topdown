@@ -1,24 +1,14 @@
-# v0.3 migration
+# v0.4 — The Pursuit
 
-Baseline v0.2: all six CLI suites passed before changes (2026-11-12).
+- [x] Audit v0.3.1 and identify chunk-reset pursuit exploit.
+- [x] Persistent identities, finite squads, health/cooldown/ability budgets, no unload loot or revisit respawn.
+- [x] Local alarms, swept near-miss detection, sprint closure and recorded-trail following.
+- [x] Shared loaded-world routing, obstacle clearance, stuck recovery and transport fallback.
+- [x] Existing-crew Cybertruck pickup/travel/unload, population seat reservations.
+- [x] Squad patrols, four civilian identities and routines, civilian shelter/conversation.
+- [x] Built-in imagegen road/crossroads/cook/farmer art and source provenance.
+- [x] Full CLI/seed/input/quest verification and graphical review.
+- [x] Separate desktop load measurement, ARM64/Linux exports and artifact validation.
+- [ ] Publish v0.4.0 without replacing older releases.
 
-- [x] Combat foundation: heavy weapon, impulse transfer, bounded collision damage.
-- [x] Tactical perception/positioning, evasion, lumberjack reflection and charge.
-- [x] Engineers: fan, turrets, drones, finite fire and shields.
-- [x] Musk: routed reinforcement convoys, orbital patterns, area shield.
-- [x] Continuous terrain, large regions, varied props, buildings and residents.
-- [x] Balance, visual QA, seeded reachability, streaming/stress/regression checks.
-- [x] Linux + ARM64 exports, provenance/docs and release artifact verification.
-- [x] Publish checked sources and GitHub v0.3.0 release; all four GitHub asset SHA-256 digests match local files.
-
-Preserve v0.1/v0.2 releases. No device attached: phone performance remains unverified.
-
-
-## v0.3.1 completion
-
-- [x] Audit interrupted art refresh against instruct03.md and prior release.
-- [x] Recheck integrated combat, world, reachability and quest baseline.
-- [x] Complete 59-image imagegen set and provenance audit.
-- [x] Full check.sh, graphical scene inspection and desktop stress.
-- [x] Versioned APK/Linux builds, signature/payload/startup verification.
-- [x] Commit sources and publish v0.3.1 while preserving previous releases.
+No connected Android device: phone performance and physical ergonomics remain unverified.

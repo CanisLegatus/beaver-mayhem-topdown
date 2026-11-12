@@ -17,6 +17,7 @@ func spawn(kind:String,pos:Vector2,owner_actor=null):
   if (child.kind in ["fire","strike","shell"])==hazard:number+=1
  if number>=(B.HAZARD_CAP if hazard else B.DEPLOYABLE_CAP):return null
  var object=ObjectScript.new();object.setup(game,kind,pos,owner_actor);add_child(object)
+ if kind=="turret":game.level.nav_revision+=1
  return object
 func free_position(center:Vector2,radius=24.0)->Vector2:
  for i in range(24):
@@ -34,7 +35,7 @@ func intercept(shot,next:Vector2)->bool:
  return false
 func convoy(owner_actor)->int:
  reinforcements=reinforcements.filter(func(a):return is_instance_valid(a) and not a.dead)
- if reinforcements.size()+B.REINFORCEMENT_CARS*4>16 or count("car")>0 or game.level.enemy_count()+B.REINFORCEMENT_CARS*4>B.ENEMY_CAP:return 0
+ if reinforcements.size()+B.REINFORCEMENT_CARS*4>16 or count("car")>0 or not game.pursuit.vehicles.is_empty() or game.level.enemy_count()+game.pursuit.reserved_seats()+B.REINFORCEMENT_CARS*4>B.ENEMY_CAP:return 0
  var cell=Vector2i(owner_actor.last_seen/800)
  var center=Vector2(cell)*800+Vector2(400,440)
  var created=0
@@ -69,5 +70,5 @@ func orbital(owner_actor,pattern:int):
 func _physics_process(_dt):
  if not is_instance_valid(game.player):return
  for a in reinforcements:
-  if is_instance_valid(a) and a.position.distance_to(game.player.position)>1900:a.queue_free()
+  if is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion() and a.position.distance_to(game.player.position)>1900:game.pursuit.virtualize(a)
  reinforcements=reinforcements.filter(func(a):return is_instance_valid(a) and not a.is_queued_for_deletion() and not a.dead)

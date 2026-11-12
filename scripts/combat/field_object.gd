@@ -21,6 +21,7 @@ var impacted=false
 var route=[]
 var route_index=0
 var wave_slot=0
+var navigation=preload("res://scripts/world/agent_route.gd").new()
 func setup(g,type,pos,owner_node=null):
  game=g;kind=type;position=pos;owner_actor=owner_node
  z_index=2000 if kind in ["car","turret","guard","electric"] else 5
@@ -53,7 +54,7 @@ func damage(amount):
 func expire():
  game.burst(position,Color("72d7ed"),9);queue_free()
 func _physics_process(dt):
- if game.mode!="playing":return
+ if game.mode!="playing" or is_queued_for_deletion() or get_parent()!=game.fields:return
  age+=dt;tick-=dt
  visible=position.distance_to(game.player.position)<(950 if game.low_quality else 1600)
  if age>lifetime or position.distance_to(game.player.position)>2200:
@@ -95,7 +96,7 @@ func _physics_process(dt):
    var delta=game.player.position-position
    direction=delta.normalized()
    if delta.length()>58:
-    position+=game.navigate_to(position,game.player.position)*190*dt
+    position+=navigation.direction(game,position,game.player.position,dt)*190*dt
    elif tick<=0:
     tick=1.5;game.player.damage(5);game.player.slow_time=1.2
     game.burst(game.player.position,Color("85ecff"),14);game.sound.play_sfx("electric")
@@ -128,6 +129,7 @@ func update_car(dt):
     var enemy=game.create_enemy("engineer",pos)
     enemy.alerted=true;enemy.last_seen=owner_actor.last_seen;enemy.home_cell=Vector2i(pos/800)
     game.level.active_enemies.append(enemy)
+    game.pursuit.register(enemy,"reinforcement-"+str(get_instance_id()))
     game.fields.reinforcements.append(enemy)
    game.sound.play_sfx("radio")
   return
@@ -193,3 +195,6 @@ func _draw():
     var end=route[1]-position if route.size()>1 else Vector2.ZERO
     draw_line(Vector2.ZERO,end,Color(1,.55,.2,.22),5)
     draw_string(ThemeDB.fallback_font,Vector2(-65,-105),"CONVOY — CLEAR THE ROAD",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("ffd394"))
+
+func _exit_tree():
+ if kind=="turret" and is_instance_valid(game) and is_instance_valid(game.level) and get_parent()==game.fields:game.level.nav_revision+=1

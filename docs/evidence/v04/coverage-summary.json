@@ -1,0 +1,9 @@
+{
+  "generated": 63,
+  "replaced_programmatic": 30,
+  "new": 33,
+  "retained_original": 51,
+  "runtime_png_count": 114,
+  "tool": "built-in image_gen.imagegen",
+  "artistic_pixel_edits_after_generation": false
+}

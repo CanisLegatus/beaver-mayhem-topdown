@@ -6,6 +6,7 @@ var samples=[]
 var process_times=[]
 var physics_times=[]
 var count=0
+var last_frame_us=0
 func _initialize():call_deferred("start")
 func start():
  game=Game.new();root.add_child(game);game.start_level(42);game.view.panel.hide()
@@ -22,13 +23,15 @@ func start():
  game.sound.muted=true
  process_frame.connect(sample)
 func sample():
- var dt=root.get_process_delta_time();age+=dt;count+=1
+ var now=Time.get_ticks_usec()
+ var dt=(now-last_frame_us)/1000000.0 if last_frame_us>0 else root.get_process_delta_time()
+ last_frame_us=now;age+=dt;count+=1
  game.controls.right_id=1;game.controls.aiming=Vector2.from_angle(age*1.4)
  if age>2:
   samples.append(dt*1000);process_times.append(Performance.get_monitor(Performance.TIME_PROCESS)*1000);physics_times.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000)
  if age>15:
   process_frame.disconnect(sample);samples.sort();process_times.sort();physics_times.sort()
-  print("LINUX GRAPHICAL STRESS: 64 initial live enemies + bounded abilities, rain, shadows and rockets; frame_ms_median=",samples[samples.size()/2]," frame_ms_p95=",samples[int(samples.size()*.95)]," process_ms_p95=",process_times[int(process_times.size()*.95)]," physics_ms_p95=",physics_times[int(physics_times.size()*.95)]," fps=",Engine.get_frames_per_second()," fields=",game.fields.get_child_count()," population=",game.level.enemy_count()," nodes=",Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+  print("LINUX GRAPHICAL STRESS: 64 initial live enemies + bounded abilities, rain, shadows and rockets; wall_frame_ms_median=",samples[samples.size()/2]," wall_frame_ms_p95=",samples[int(samples.size()*.95)]," process_ms_p95=",process_times[int(process_times.size()*.95)]," physics_ms_p95=",physics_times[int(physics_times.size()*.95)]," fps=",Engine.get_frames_per_second()," fields=",game.fields.get_child_count()," population=",game.level.enemy_count()," nodes=",Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
   game.queue_free();call_deferred("finish")
 func finish():
  await create_timer(.6).timeout;quit()

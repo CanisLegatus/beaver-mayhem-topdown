@@ -16,15 +16,26 @@ static func draw_ground(canvas,model,cell):
  var mesh=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
  canvas.ground_mesh=mesh;canvas.ground_texture=tex
  canvas.draw_mesh(mesh,tex)
- # Sinuous paths retain the tested collision-free corridor, without ruler-straight edges.
+ # Painted road ribbons share world-space UVs across chunk boundaries.
+ var road=canvas.game.assets.get_texture("road_dirt")
+ if road==null:return
+ canvas.road_meshes.clear()
  for axis in range(2):
-  var points=PackedVector2Array()
+  var points=[]
   for i in range(21):
-   var t=i*40.0
-   var global_t=(base.y if axis==0 else base.x)+t
+   var t=i*40.0;var global_t=(base.y if axis==0 else base.x)+t
    var bend=sin(global_t*.006)*12+sin(global_t*.019)*3
    points.append(base+(Vector2(400+bend,t) if axis==0 else Vector2(t,440+bend)))
-  var width=30 if model.chunks[cell].biome=="forest" else 54
-  canvas.draw_polyline(points,Color(.12,.17,.13,.45),width+10,true)
-  canvas.draw_polyline(points,Color(.46,.4,.27,.65),width,true)
-  canvas.draw_polyline(points,Color(.61,.53,.35,.15),width-14,true)
+  var width=88.0
+  var road_vertices=PackedVector2Array();var road_uv=PackedVector2Array();var road_indices=PackedInt32Array()
+  for i in range(points.size()):
+   var side=Vector2.RIGHT if axis==0 else Vector2.DOWN
+   road_vertices.append(points[i]-side*width/2);road_vertices.append(points[i]+side*width/2)
+   var along=((base.y if axis==0 else base.x)+i*40)/180.0
+   road_uv.append(Vector2(0,along));road_uv.append(Vector2(1,along))
+   if i<points.size()-1:
+    var n=i*2;road_indices.append_array(PackedInt32Array([n,n+1,n+2,n+1,n+3,n+2]))
+  var road_arrays=[];road_arrays.resize(Mesh.ARRAY_MAX);road_arrays[Mesh.ARRAY_VERTEX]=road_vertices;road_arrays[Mesh.ARRAY_TEX_UV]=road_uv;road_arrays[Mesh.ARRAY_INDEX]=road_indices
+  var ribbon=ArrayMesh.new();ribbon.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,road_arrays);canvas.road_meshes.append(ribbon);canvas.draw_mesh(ribbon,road,Transform2D.IDENTITY,Color(.8,.83,.8))
+ var crossing=canvas.game.assets.get_texture("road_crossing")
+ if crossing:canvas.draw_texture_rect(crossing,Rect2(base+Vector2(332,372),Vector2(136,136)),false,Color(.8,.83,.8))

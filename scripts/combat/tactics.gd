@@ -29,7 +29,7 @@ func observe(dt):
  var facing=actor.aim.dot(rel.normalized())>-.12 or rel.length()<100 or actor.alerted
  actor.visible_target=within and facing and actor.game.line_clear(actor.position,actor.game.player.position)
  if actor.visible_target:
-  actor.last_seen=actor.game.player.position;actor.alerted=true
+  actor.game.pursuit.alert(actor,actor.game.player.position)
 func separation()->Vector2:
  if actor.age<spacing_clock:return spacing
  spacing_clock=actor.age+.15
@@ -37,6 +37,10 @@ func separation()->Vector2:
  for ally in actor.game.combatants:
   if not is_instance_valid(ally) or ally==actor or ally.dead:continue
   var rel=actor.position-ally.position
+  if rel.length_squared()<8100 and rel.length_squared()>1:result+=rel.normalized()*(1-rel.length()/90)
+ for field in actor.game.fields.get_children():
+  if field.kind not in ["turret","guard","electric"] or field.is_queued_for_deletion():continue
+  var rel=actor.position-field.position
   if rel.length_squared()<8100 and rel.length_squared()>1:result+=rel.normalized()*(1-rel.length()/90)
  spacing=result.limit_length(1.0)
  return spacing
@@ -83,7 +87,11 @@ func reflect(shot)->bool:
  return true
 func target(dt)->Vector2:
  phase_clock+=dt;position_clock-=dt
- if not actor.visible_target:return actor.last_seen
+ if not actor.visible_target:
+  if actor.position.distance_to(actor.last_seen)<75:
+   var search=actor.last_seen+Vector2.from_angle(slot+phase_clock*.5)*170
+   if not actor.game.level.blocked(search,22):return search
+  return actor.last_seen
  if actor.kind=="musk":
   for field in actor.game.fields.get_children():
    if field.kind=="shield" and field.owner_actor==actor and field.age<field.lifetime-.5:return field.position
@@ -108,6 +116,6 @@ func target(dt)->Vector2:
    var score=(210 if can_attack else -100)-p.distance_to(actor.position)*.35
    if shelter!=Vector2.ZERO:score+=55
    if score>best:best=score;chosen=p;cover=shelter
- if actor.cooldown>.65 and cover!=Vector2.ZERO:return cover
+ if actor.cooldown>.65 and cover!=Vector2.ZERO and actor.stuck_time<1:return cover
  if distance<150:return actor.position+(actor.position-actor.last_seen).normalized()*140
  return chosen if chosen!=Vector2.ZERO else actor.last_seen

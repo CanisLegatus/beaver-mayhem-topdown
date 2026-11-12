@@ -10,6 +10,9 @@ var previous_cell=Vector2i(-99,-99)
 var active_enemies=[]
 var max_enemies=preload("res://scripts/balance.gd").ENEMY_CAP
 var refresh=0.0
+var nav_revision=0
+var planner=preload("res://scripts/world/route_planner.gd").new()
+var river_rects=[]
 var water_texture
 var generation_ms=0
 var pending=[]
@@ -24,11 +27,13 @@ func setup(g,seed_value):
  for r in [Rect2(-40,-40,12880,40),Rect2(-40,0,40,12800),Rect2(12800,0,40,12800),Rect2(0,12800,12800,40)]:solid(r)
  for i in range(model.river_points.size()-1):
   var p=model.river_points[i];var q=model.river_points[i+1]
-  if i not in [10,30,50]:solid(Rect2(p.x,minf(p.y,q.y)-55,205,110+absf(p.y-q.y)))
+  if i not in [10,30,50]:
+   var rect=Rect2(p.x,minf(p.y,q.y)-55,205,110+absf(p.y-q.y))
+   river_rects.append(rect);solid(rect)
  stream_at(model.spawn,true)
  var river=Node2D.new();river.z_index=2;river.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;add_child(river);river.draw.connect(func():draw_river(river))
 func solid(r):
- var b=StaticBody2D.new();b.position=r.get_center();b.collision_layer=1;b.collision_mask=0
+ var b=StaticBody2D.new();b.set_meta("nav_rect",r);nav_revision+=1;b.position=r.get_center();b.collision_layer=1;b.collision_mask=0
  var c=CollisionShape2D.new();var s=RectangleShape2D.new();s.size=r.size;c.shape=s;b.add_child(c);add_child(b)
 func _process(dt):
  if game.mode!="playing" or not is_instance_valid(game.player):return
@@ -50,13 +55,15 @@ func stream_at(pos:Vector2,force=false):
  for key in loaded.keys():
   if maxi(absi(key.x-cell.x),absi(key.y-cell.y))>1:
    loaded[key].queue_free();loaded.erase(key)
-   if populations.has(key):
-    for actor in populations[key].actors:
-     if is_instance_valid(actor):actor.queue_free()
-    populations[key].actors=[]
-    populations[key].unloaded_at=cell
+   nav_revision+=1
+ for actor in active_enemies:
+  if not is_instance_valid(actor) or actor.is_queued_for_deletion():continue
+  if not loaded.has(Vector2i(actor.position/800)):
+   if actor.dead:actor.queue_free()
+   elif is_instance_valid(game.pursuit):game.pursuit.virtualize(actor)
  for key in populations:
-  if maxi(absi(key.x-cell.x),absi(key.y-cell.y))>=3:populations[key].eligible=true
+  populations[key].actors=populations[key].actors.filter(func(a):return is_instance_valid(a) and not a.is_queued_for_deletion())
+ game.combatants=game.combatants.filter(func(a):return is_instance_valid(a) and not a.is_queued_for_deletion())
  for y in range(maxi(0,cell.y-1),mini(16,cell.y+2)):
   for x in range(maxi(0,cell.x-1),mini(16,cell.x+2)):
    var key=Vector2i(x,y)
@@ -67,6 +74,7 @@ func stream_at(pos:Vector2,force=false):
 func load_chunk(key:Vector2i,pos:Vector2):
  var started=Time.get_ticks_usec()
  var node=Chunk.new();loaded[key]=node;add_child(node);node.setup(game,model.chunks[key])
+ nav_revision+=1
  var built=Time.get_ticks_usec()
  populate(key,pos)
  max_build_ms=maxf(max_build_ms,(built-started)/1000.0)
@@ -74,7 +82,7 @@ func load_chunk(key:Vector2i,pos:Vector2):
  max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-started)/1000.0)
 func populate(cell:Vector2i,player_pos:Vector2):
  var population=populations.get(cell,{"epoch":0,"eligible":true,"actors":[],"unloaded_at":cell})
- if not population.eligible:return
+ if population.epoch>0:return
  population.eligible=false;population.epoch+=1;population.actors=[];populations[cell]=population
  var data=model.chunks[cell];var cfg=Data.BIOMES[data.biome]
  var rng=RandomNumberGenerator.new();rng.seed=model.cell_seed(cell,population.epoch)
@@ -82,11 +90,17 @@ func populate(cell:Vector2i,player_pos:Vector2):
  for i in range(count):
   var pos=data.enemy_spawns[(i+population.epoch)%data.enemy_spawns.size()]+Vector2(rng.randf_range(-12,12),0)
   if pos.distance_to(model.spawn)<780 or spawn_in_view(pos,player_pos) or blocked(pos,20):continue
-  if enemy_count()>=max_enemies-game.fields.count("car")*4:return
+  var reserved=game.pursuit.reserved_seats() if is_instance_valid(game.pursuit) else 0
+  if enemy_count()>=max_enemies-game.fields.count("car")*4-reserved:return
   var type=cfg.population[rng.randi_range(0,cfg.population.size()-1)]
   var actor=game.create_enemy(type,pos)
   actor.home_cell=cell
   population.actors.append(actor);active_enemies.append(actor)
+  if is_instance_valid(game.pursuit):game.pursuit.register(actor,"chunk-%d-%d-squad-%d"%[cell.x,cell.y,i/3])
+func register_population():
+ for cell in populations:
+  for i in range(populations[cell].actors.size()):
+   game.pursuit.register(populations[cell].actors[i],"chunk-%d-%d-squad-%d"%[cell.x,cell.y,i/3])
 func spawn_in_view(pos:Vector2,viewer:Vector2)->bool:
  var half=game.get_viewport_rect().size/preload("res://scripts/balance.gd").CAMERA_ZOOM*.5+Vector2(100,100)
  if Rect2(viewer-half,half*2).has_point(pos):return true
@@ -98,6 +112,7 @@ func enemy_count()->int:
  active_enemies=active_enemies.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
  return active_enemies.size()
 func blocked(pos:Vector2,padding=18.0)->bool:
+ if river_blocked(pos,padding):return true
  if pos.x<padding or pos.y<padding or pos.x>12800-padding or pos.y>12800-padding:return true
  var cell=Vector2i(int(pos.x/800),int(pos.y/800))
  for y in range(cell.y-1,cell.y+2):
@@ -106,9 +121,11 @@ func blocked(pos:Vector2,padding=18.0)->bool:
    if loaded.has(key) and loaded[key].blocked(pos,padding):return true
  return false
 func direction_to(pos:Vector2,target:Vector2)->Vector2:
- var cell=Vector2i(clampi(int(pos.x/800),0,15),clampi(int(pos.y/800),0,15))
- if loaded.has(cell):return loaded[cell].steer(pos,target)
- return (target-pos).normalized()
+ return planner.direction(self,pos,target)
+func river_blocked(pos:Vector2,padding=18.0)->bool:
+ for rect in river_rects:
+  if rect.grow(padding).has_point(pos):return true
+ return false
 func _draw():
  draw_rect(Rect2(0,0,12800,12800),Color("142c32"))
 func draw_river(river):

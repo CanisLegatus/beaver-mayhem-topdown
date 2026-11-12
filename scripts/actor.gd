@@ -1,7 +1,14 @@
 extends CharacterBody2D
 const Balance = preload("res://scripts/balance.gd")
 var game
+var pursuit_id=""
+var group_id=""
+var stuck_time=0.0
+var progress_position=Vector2.ZERO
+var progress_clock=0.0
 var kind = "player"
+var hit_grace=0.0
+var last_damage=0
 var hp = 75
 var max_hp = 75
 var aim = Vector2.DOWN
@@ -23,6 +30,7 @@ var visible_target=false
 var perception_clock=0.0
 var route_clock=0.0
 var steering=Vector2.ZERO
+var navigation=preload("res://scripts/world/agent_route.gd").new()
 var home_cell=Vector2i.ZERO
 var melee_attack=false
 var tactics=preload("res://scripts/combat/tactics.gd").new()
@@ -41,6 +49,7 @@ func setup(owner_game, type: String, pos: Vector2):
  kind = type
  position = pos
  patrol_origin = pos
+ progress_position=pos
  if kind != "player": hp = Balance.ENEMIES[kind].hp
  tactics.setup(self);abilities.setup(self)
  max_hp = hp
@@ -65,13 +74,14 @@ func setup(owner_game, type: String, pos: Vector2):
  add_child(visual)
 
 func _physics_process(dt):
- if not game or game.mode != "playing":return
+ if not game or game.mode != "playing" or is_queued_for_deletion() or get_parent()!=game.world:return
  if dead:
   if impacts.velocity.length()>50:
    impacts.update(self,dt);velocity=impacts.velocity;move_and_slide()
   else:collision_layer=0;collision_mask=0
   return
  age += dt
+ hit_grace=maxf(0,hit_grace-dt)
  shield_time=maxf(0,shield_time-dt);slow_time=maxf(0,slow_time-dt)
  impacts.update(self,dt)
 
@@ -115,6 +125,7 @@ func _physics_process(dt):
 func update_enemy(dt):
  var cfg=Balance.ENEMIES[kind]
  tactics.observe(dt)
+ if alerted and pursuit_id=="":game.pursuit.register(self)
  charge_clock=maxf(0,charge_clock-dt)
  if charge_phase>0:
   update_charge(dt);return
@@ -122,22 +133,34 @@ func update_enemy(dt):
   state="Hit";velocity=Vector2.ZERO;return
  if not alerted:
   state="Patrol"
-  var patrol=patrol_origin+Vector2(sin(age*.6+patrol_origin.x)*48,cos(age*.6+patrol_origin.y)*40)
-  velocity=(patrol-position).limit_length(35)
+  var patrol=game.pursuit.patrol_target(self)
+  steering=navigation.direction(game,position,patrol,dt)
+  velocity=(steering+tactics.separation()*.65).limit_length()*Balance.PATROL_SPEED if position.distance_to(patrol)>30 else Vector2.ZERO
   if velocity.length()>4:aim=velocity.normalized()
   return
  var delta=last_seen-position
  var distance=delta.length()
  if distance>2:aim=delta.normalized()
+ progress_clock+=dt
+ if progress_clock>=.6:
+  if velocity.length()>30 and position.distance_to(progress_position)<10:stuck_time+=progress_clock;route_clock=0;navigation.clock=0;navigation.points.clear();tactics.position_clock=0
+  else:stuck_time=maxf(0,stuck_time-progress_clock)
+  progress_position=position;progress_clock=0
+ if (game.pursuit.sprinting(self) or game.pursuit.target(self)!=last_seen) and position.distance_to(game.player.position)>180:
+  windup=0;state="Sprint"
+  steering=navigation.direction(game,position,game.pursuit.target(self),dt)
+  velocity=(steering+tactics.separation()*.45).limit_length()*Balance.SPRINT_SPEED
+  return
+ if state=="Sprint":
+  cooldown=maxf(cooldown,Balance.SPRINT_ATTACK_RECOVERY)
+  charge_clock=maxf(charge_clock,Balance.SPRINT_ATTACK_RECOVERY)
  if tactics.react(dt):return
  if abilities.update(dt):return
  if kind=="lumberjack" and visible_target and distance>100 and distance<330 and charge_clock<=0:
   charge_phase=1;charge_time=Balance.CHARGE_WINDUP;charge_direction=aim;windup=0
   game.sound.play_sfx("charge");update_charge(0);return
  var target=tactics.target(dt)
- route_clock-=dt
- if route_clock<=0:
-  route_clock=.20;steering=game.navigate_to(position,target)
+ steering=navigation.direction(game,position,target,dt)
  velocity=(steering+tactics.separation()*.85).limit_length()*cfg.speed
  if windup>0:
   velocity*=.55;windup-=dt;state="Attack"
@@ -146,7 +169,7 @@ func update_enemy(dt):
    if melee_attack:
     if position.distance_to(game.player.position)<76 and game.line_clear(position,game.player.position):
      game.player.damage(cfg.melee);game.burst(position+aim*28,Color.ORANGE,12)
-   elif tactics.trajectory(position,last_seen):
+   elif tactics.trajectory(position,position+attack_direction*distance):
     var type={"lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]
     if kind=="engineer":
      for angle in [-.19,0,.19]:game.launch(position+attack_direction.rotated(angle)*27,attack_direction.rotated(angle),type,false)
@@ -155,7 +178,7 @@ func update_enemy(dt):
      game.launch(position+direction*25,direction,type,false)
    cooldown=cfg.cooldown;state="Recover"
   return
- if visible_target and distance<cfg.range and cooldown<=0 and tactics.trajectory(position,last_seen):
+ if visible_target and distance<cfg.range and cooldown<=0 and tactics.trajectory(position,last_seen) and ((kind=="lumberjack" and distance<76) or game.pursuit.attack_window(self)):
   melee_attack=kind=="lumberjack" and distance<76
   windup=cfg.windup;attack_direction=aim;state="Attack";game.sound.play_sfx("windup");return
  state="Flank" if kind=="lumberjack" and visible_target else "Reposition" if visible_target else "Search"
@@ -188,6 +211,13 @@ func receive_log(shot)->bool:
 
 func damage(amount):
  if dead: return
+ if kind=="player" and hit_grace>0 and amount<Balance.ENEMIES.lumberjack.melee:return
+ if kind=="player":hit_grace=Balance.PLAYER_HIT_GRACE
+ last_damage=amount
+ if kind!="player" and is_instance_valid(game.pursuit):
+  var observed=visible_target and position.distance_to(game.player.position)<Balance.ENEMIES[kind].vision and game.line_clear(position,game.player.position)
+  var where=game.player.position if observed else last_seen if alerted else position
+  game.pursuit.alert(self,where,observed)
  hp=maxi(0,hp-amount)
  if kind=="player": game.update_hud()
  flash=0.13

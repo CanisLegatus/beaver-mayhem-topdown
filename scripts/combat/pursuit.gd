@@ -1,0 +1,205 @@
+extends Node
+const B=preload("res://scripts/balance.gd")
+const Vehicle=preload("res://scripts/combat/pursuit_vehicle.gd")
+var game
+var groups={}
+var members={}
+var vehicles=[]
+var clock=0.0
+var serial=0
+var road=preload("res://scripts/world/road_network.gd").new()
+var alerts=0
+var trail=[]
+var trail_base=0
+func setup(g):
+ game=g
+ road.setup(game.level.model)
+func register(actor,group_id:String=""):
+ if actor.pursuit_id!="":return
+ serial+=1
+ if group_id=="":group_id="support-"+str(serial/4)
+ if not groups.has(group_id):
+  groups[group_id]={"ids":[],"alerted":false,"last_seen":actor.position,"contact":-100.0,"broadcast":-100.0,"patrol":posmod(int(actor.position.y/100)+actor.home_cell.x,4),"wait":5.0+fmod(actor.position.x,4),"car_cooldown":0.0,"rides_left":B.PURSUIT_RIDES_PER_GROUP,"trace":0,"transport_target":actor.position,"pickup":Vector2.ZERO,"board_wait":0.0,"next_attack":0.0}
+ var id="enemy-"+str(serial)
+ actor.pursuit_id=id;actor.group_id=group_id
+ members[id]={"kind":actor.kind,"hp":actor.hp,"position":actor.position,"actor":actor,"dead":false,"virtual":false,"group":group_id,"vehicle":null,"waves":0,"cooldowns":{},"combat":{},"shield":0.0,"slow":0.0}
+ groups[group_id].ids.append(id)
+ if groups[group_id].alerted:actor.alerted=true;actor.last_seen=groups[group_id].last_seen
+func sync(actor):
+ if not members.has(actor.pursuit_id):return
+ var record=members[actor.pursuit_id]
+ record.hp=actor.hp;record.position=actor.position;record.dead=actor.dead
+ record.combat={"cooldown":actor.cooldown,"charge_clock":actor.charge_clock,"reflect_clock":actor.tactics.reflect_clock,"evade_clock":actor.tactics.evade_clock}
+ record.waves=actor.abilities.waves;record.shield=actor.shield_time;record.slow=actor.slow_time
+ for key in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:record.cooldowns[key]=actor.abilities.get(key)
+func virtualize(actor):
+ if actor.pursuit_id=="":register(actor)
+ sync(actor);members[actor.pursuit_id].actor=null;members[actor.pursuit_id].virtual=true
+ actor.queue_free()
+func killed(actor):
+ if not members.has(actor.pursuit_id):return
+ sync(actor);members[actor.pursuit_id].dead=true;members[actor.pursuit_id].actor=null
+func alert(actor,where:Vector2,confirmed=true):
+ if actor.dead or actor.is_queued_for_deletion() or actor.get_parent()!=game.world:return
+ if actor.pursuit_id=="":register(actor)
+ var now=game.elapsed
+ if not groups.has(actor.group_id):return
+ var group=groups[actor.group_id]
+ var broadcast=not group.alerted or now-group.broadcast>.7
+ if confirmed or group.contact< -99 or now-group.contact>.7:group.last_seen=where
+ group.alerted=true;where=group.last_seen
+ if confirmed:group.contact=now;group.trace=trail_base+maxi(0,trail.size()-1)
+ actor.alerted=true;actor.last_seen=where
+ if not broadcast:return
+ group.broadcast=now
+ alerts+=1
+ # One local broadcast, no recursive chain across the whole world.
+ for ally in game.combatants:
+  if not is_instance_valid(ally) or ally.dead or ally.is_queued_for_deletion():continue
+  if ally.position.distance_to(actor.position)>B.ALARM_RADIUS:continue
+  if ally.pursuit_id=="":register(ally)
+  var other=groups[ally.group_id]
+  if confirmed or other.contact< -99 or now-other.contact>.7:other.last_seen=where
+  other.alerted=true
+  if confirmed:other.contact=now;other.trace=group.trace
+  ally.alerted=true;ally.last_seen=other.last_seen
+func near_miss(a:Vector2,b:Vector2):
+ for actor in game.combatants:
+  if not is_instance_valid(actor) or actor.dead or actor.is_queued_for_deletion():continue
+  var point=Geometry2D.get_closest_point_to_segment(actor.position,a,b)
+  if actor.position.distance_to(point)<B.NEAR_MISS_RADIUS and game.line_clear(point,actor.position) and game.line_clear(a,actor.position):alert(actor,a,false)
+func attack_window(actor)->bool:
+ if not groups.has(actor.group_id):return true
+ var group=groups[actor.group_id]
+ if game.elapsed<group.next_attack:return false
+ group.next_attack=game.elapsed+.3
+ return true
+func sprinting(actor)->bool:
+ if not actor.alerted:return false
+ var half=game.get_viewport_rect().size/B.CAMERA_ZOOM*.5
+ return not Rect2(game.player.position-half,half*2).grow(35).has_point(actor.position)
+func patrol_target(actor)->Vector2:
+ if not groups.has(actor.group_id):return actor.patrol_origin
+ var group=groups[actor.group_id]
+ var origin=Vector2(actor.home_cell)*800+Vector2(400,440)
+ var route=[origin+Vector2(-220,0),origin+Vector2(210,0),origin+Vector2(0,-230),origin+Vector2(0,210)]
+ var index=group.patrol%route.size()
+ var slot=groups[actor.group_id].ids.find(actor.pursuit_id)
+ return route[index]+Vector2((slot%2)*48-24,(slot/2)*46-23)
+func _physics_process(dt):
+ if game.mode!="playing" or game.pursuit!=self or is_queued_for_deletion() or not is_instance_valid(game.player):return
+ clock-=dt
+ if clock>0:return
+ clock=B.PURSUIT_TICK
+ update_groups(B.PURSUIT_TICK)
+func update_groups(dt):
+ if trail.is_empty() or trail[-1].distance_to(game.player.position)>40:trail.append(game.player.position)
+ if trail.size()>4096:trail.pop_front();trail_base+=1
+ vehicles=vehicles.filter(func(v):return is_instance_valid(v) and not v.is_queued_for_deletion())
+ for group_id in groups:
+  var group=groups[group_id]
+  group.car_cooldown=maxf(0,group.car_cooldown-dt)
+  var live=[];var centroid=Vector2.ZERO
+  for id in group.ids:
+   var record=members[id]
+   if record.dead:continue
+   var actor=record.actor
+   if not is_instance_valid(actor) and not record.virtual:record.dead=true;continue
+   if is_instance_valid(actor) and not actor.is_queued_for_deletion():sync(actor)
+   if record.dead:continue
+   live.append(id);centroid+=record.position
+  if live.is_empty():continue
+  centroid/=live.size()
+  var stuck=false
+  for id in live:
+   var actor=members[id].actor
+   if is_instance_valid(actor) and actor.stuck_time>2.5:stuck=true
+  if group.alerted and group.contact> -99 and game.elapsed-group.contact>.3 and not trail.is_empty():
+   var trace=clampi(group.trace-trail_base,0,trail.size()-1)
+   # Follow the recorded trail sequentially. Lost sight does not reveal a new direct target through walls.
+   for step in range(8):
+    if trace>=trail.size()-1 or centroid.distance_to(trail[trace])>400:break
+    trace+=1
+   group.trace=trace+trail_base;group.last_seen=trail[trace]
+   group.transport_target=trail[mini(trace+24,trail.size()-1)]
+  else:group.transport_target=group.last_seen
+  var behind=group.contact> -99 and not trail.is_empty() and trail_base+trail.size()-1-group.trace>20
+  if not group.alerted:
+   group.wait-=dt
+   if group.wait<=0:
+    group.wait=8.0;group.patrol+=1
+  elif group.contact> -99 and group.rides_left>0 and group.pickup==Vector2.ZERO and group.car_cooldown<=0 and vehicles.size()<B.PURSUIT_CAR_CAP and (centroid.distance_to(group.last_seen)>B.CAR_DISTANCE or behind or stuck):
+   var node=road.nearest(centroid)
+   if node>=0:
+    group.pickup=road.graph.get_point_position(node);group.board_wait=0
+  if group.pickup!=Vector2.ZERO:
+   group.board_wait+=dt
+   var ready=[]
+   for id in live:
+    if members[id].position.distance_to(group.pickup)<95 and members[id].vehicle==null:ready.append(id)
+   if not ready.is_empty() and (ready.size()==live.size() or group.board_wait>5):
+    var path=road.route(group.pickup,group.transport_target)
+    if path.size()>1 and vehicles.size()<B.PURSUIT_CAR_CAP and path_available(path):
+     group.rides_left-=1
+     var car=Vehicle.new();car.setup(self,group_id,ready.slice(0,4),path);game.world.add_child(car);vehicles.append(car)
+     for id in car.passengers:
+      var record=members[id]
+      if is_instance_valid(record.actor):virtualize(record.actor)
+      record.vehicle=car
+     game.sound.play_sfx("engine")
+    group.pickup=Vector2.ZERO;group.car_cooldown=B.PURSUIT_CAR_COOLDOWN
+   elif group.board_wait>18:
+    group.pickup=Vector2.ZERO;group.car_cooldown=5
+  for id in live:
+   var record=members[id]
+   if is_instance_valid(record.vehicle):continue
+   var actor=record.actor
+   if is_instance_valid(actor) and not actor.is_queued_for_deletion():
+    if group.alerted:actor.alerted=true;actor.last_seen=group.last_seen
+    continue
+   record.actor=null
+   var p=record.position
+   var cell=Vector2i(p/800)
+   if game.level.loaded.has(cell) and p.distance_to(game.player.position)<1450 and not game.level.spawn_in_view(p,game.player.position):
+    if materialize(id,p)!=null:continue
+   if group.alerted:
+    var target=group.pickup if group.pickup!=Vector2.ZERO else group.last_seen
+    # Offscreen movement follows reserved roads; no physical hits or loot while virtual.
+    var path=road.route(p,target)
+    var goal=target
+    if path.size()>1:
+     goal=path[0] if p.distance_to(path[0])>40 else path[1]
+    var next=p.move_toward(goal,B.SPRINT_SPEED*dt)
+    if not game.level.spawn_in_view(next,game.player.position):record.position=next
+func path_available(path:PackedVector2Array)->bool:
+ if game.fields.count("car")>0:return false
+ for car in vehicles:
+  if not is_instance_valid(car) or car.is_queued_for_deletion():continue
+  for point in path:
+   if point.distance_to(car.position)<220:return false
+   for other in car.route:
+    if point.distance_to(other)<180:return false
+ return true
+func reserved_seats()->int:
+ var seats=0
+ for car in vehicles:
+  if is_instance_valid(car) and not car.is_queued_for_deletion():seats+=car.passengers.size()
+ return seats
+func materialize(id:String,pos:Vector2,allow_visible=false):
+ var record=members[id]
+ if record.dead or is_instance_valid(record.actor) or game.level.enemy_count()>=B.ENEMY_CAP:return null
+ if not allow_visible and (game.level.spawn_in_view(pos,game.player.position) or game.level.enemy_count()>=B.ENEMY_CAP-reserved_seats()-game.fields.count("car")*4):return null
+ if game.level.blocked(pos,20):return null
+ var actor=game.create_enemy(record.kind,pos)
+ actor.pursuit_id=id;actor.group_id=record.group;actor.hp=record.hp
+ actor.home_cell=Vector2i(pos/800);actor.abilities.waves=record.waves
+ for key in record.cooldowns:actor.abilities.set(key,record.cooldowns[key])
+ actor.shield_time=record.shield;actor.slow_time=record.slow
+ actor.cooldown=record.combat.get("cooldown",0.0);actor.charge_clock=record.combat.get("charge_clock",6.0)
+ actor.tactics.reflect_clock=record.combat.get("reflect_clock",0.0);actor.tactics.evade_clock=record.combat.get("evade_clock",1.0)
+ var group=groups[record.group];actor.alerted=group.alerted;actor.last_seen=group.last_seen
+ record.actor=actor;record.virtual=false;game.level.active_enemies.append(actor)
+ return actor
+func target(actor)->Vector2:
+ if groups.has(actor.group_id) and groups[actor.group_id].pickup!=Vector2.ZERO:return groups[actor.group_id].pickup
+ return actor.last_seen

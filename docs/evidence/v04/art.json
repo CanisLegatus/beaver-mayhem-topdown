@@ -1,0 +1,34 @@
+[
+  {
+    "name": "road_dirt",
+    "prompt": "Use case: stylized-concept. One seamless repeating opaque overhead 2D game material tile: wet woodland dirt and gravel road, vertical travel TOP to BOTTOM. Two worn parallel wheel ruts along vertical axis, compact muted ochre brown earth, small gravel and puddled dark teal shadows, ragged natural grassy verges on left/right edges. Detailed hand-painted inked dark cartoon matching warm ochre/teal forest adventure game, subtle contrast, no objects, markings, text, perspective or lighting gradient. Top and bottom edges tile seamlessly. Full square image.",
+    "tool": "built-in image_gen.imagegen",
+    "source": "assets/source/v04/road_dirt.png",
+    "sha256": "0f4f5898637fc95b39f1ce67ff4751fac454172207247dad44ea73f9ad16ffcc",
+    "runtime": "assets/road_dirt.png"
+  },
+  {
+    "name": "road_crossing",
+    "prompt": "Use case: stylized-concept. One overhead 2D game ground sprite: rustic four-way crossroads of wet dirt and fine gravel, all four exits reach image edges at their centers. Double wheel ruts enter from north south east west, naturally scuffed junction in center. Irregular grassy corner verges. Detailed hand-painted ink dark cartoon warm muted ochre earth and deep teal shadows. No vehicles, buildings, objects, text, perspective or border. Transparent background outside cross shaped road and grassy verges. Entire square material sprite.",
+    "tool": "built-in image_gen.imagegen",
+    "source": "assets/source/v04/road_crossing.png",
+    "sha256": "38808272bff39beb54cc2c3bfe2901b2e628c5706b6f26cfdfba4f7a62e21fd6",
+    "runtime": "assets/road_crossing.png"
+  },
+  {
+    "name": "npc_cook",
+    "prompt": "One isolated full body friendly anthropomorphic female beaver village cook for an overhead cartoon adventure game, steep overhead camera face visible toward screen bottom. Cream apron over muted burgundy dress, small kerchief, wooden spoon held calmly, warm kind face, incisors and flat tail. Detailed hand-painted dark ink outlines, ochre highlights and teal shadows matching rustic forest game, readable silhouette. Entire centered character transparent background, no scene/text.",
+    "tool": "built-in image_gen.imagegen",
+    "source": "assets/source/v04/npc_cook.png",
+    "sha256": "e25ff9cd20253ac2584bc1fc306d5ff143eb6c79f2747c0b70e39349315fca1c",
+    "runtime": "assets/npc_cook.png"
+  },
+  {
+    "name": "npc_farmer",
+    "prompt": "One isolated full body friendly elderly human woman farmer for an overhead cartoon adventure game, steep overhead camera face visible toward screen bottom. Wide straw hat, olive shirt and indigo overalls, sturdy boots, a small canvas seed pouch, grey braided hair, weathered kind face. Relaxed idle empty hands. Detailed hand-painted dark ink contours, warm ochre highlights, muted teal shadows, rustic forest game style. Entire character centered on transparent background, no scene/text.",
+    "tool": "built-in image_gen.imagegen",
+    "source": "assets/source/v04/npc_farmer.png",
+    "sha256": "a21e1fcc76262a29da3737965a7deeb3b43ff8ddc270d50919218cb091e87564",
+    "runtime": "assets/npc_farmer.png"
+  }
+]

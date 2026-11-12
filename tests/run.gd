@@ -143,14 +143,14 @@ func run():
  var fresh=game.create_enemy("lumberjack",test_pos);fresh.aim=Vector2.RIGHT;fresh.set_physics_process(false);fresh.update_enemy(.2)
  check(not fresh.alerted,"unaware enemy cannot detect through wall")
  enemy.queue_free();fresh.queue_free();body.queue_free()
- # Stream far away, then revisit and check repopulation without duplication.
+ # Stream far away, then revisit: v0.4 preserves identities instead of farming respawn epochs.
  var old_cell=game.level.model.tavern.cell
  var epoch=game.level.populations[old_cell].epoch
  var unique=game.trump.get_instance_id()
  game.player.position=Vector2(9200,4400);game.level.stream_at(game.player.position,true);await frames(3)
  check(not game.level.loaded.has(old_cell) and game.trump.get_instance_id()==unique,"chunks unload but unique Trump persists")
  game.player.position=Vector2(old_cell)*800+Vector2(400,440);game.level.stream_at(game.player.position,true);await frames(3)
- check(game.level.populations[old_cell].epoch>epoch,"distant revisit creates new biome population epoch")
+ check(game.level.populations[old_cell].epoch==epoch,"distant revisit preserves population epoch without respawn farming")
  check(game.level.loaded.size()<=9 and game.level.enemy_count()<=Balance.ENEMY_CAP,"revisit retains object/population bounds")
  # Move to the unique NPC for scripted finale acceptance; this is fixture setup, not a playthrough claim.
  game.player.position=game.trump.position+Vector2(0,55);game.level.stream_at(game.player.position,true);clear_enemies();await frames(3)

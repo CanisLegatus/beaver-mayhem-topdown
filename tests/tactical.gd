@@ -18,7 +18,7 @@ func clean():
  for a in game.fields.get_children():a.queue_free()
  for s in game.shots.get_children():s.queue_free()
  game.level.active_enemies.clear();game.combatants.clear()
- game.player.hp=75;game.player.dead=false;game.mode="playing";game.player.set_physics_process(false)
+ game.player.hp=75;game.player.hit_grace=0;game.player.dead=false;game.mode="playing";game.player.set_physics_process(false)
  await frames(3)
 func enemy(type,pos):
  var a=game.create_enemy(type,pos);a.alerted=true;a.last_seen=game.player.position;a.visible_target=true

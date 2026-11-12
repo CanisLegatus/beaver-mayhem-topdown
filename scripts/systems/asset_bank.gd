@@ -14,6 +14,7 @@ func warm():
  names.append_array(["fallen_tree","roots","undergrowth","workbench","sawmill_machine","garden","projectile_log","projectile_axe","projectile_blueprint","turret_shell","fx_fire","fx_impact","fx_muzzle","fx_smoke","fx_jet","floor_wood","floor_stone","floor_workshop","wall_wood","coin","puddle","bridge","window_lamp"])
  for kind in ["resident","worker"]:
   for i in range(3):names.append(kind+"_"+str(i))
+ names.append_array(["road_dirt","road_crossing","npc_cook","npc_farmer"])
  for name in names:get_texture(name)
 func get_texture(name:String):
  if not textures.has(name):

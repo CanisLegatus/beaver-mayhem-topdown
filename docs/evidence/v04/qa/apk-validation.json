@@ -1,0 +1,16 @@
+{
+  "package": "org.canislegatus.beavermayhem",
+  "version": "0.4.0",
+  "version_code": 5,
+  "min_sdk": 24,
+  "abis": [
+    "arm64-v8a"
+  ],
+  "signature_v2_v3": true,
+  "certificate_matches_v031": true,
+  "certificate_sha256": "e4d1bfe409ce48efb1858dbe372dd256088f22c851e038e70701f330782e35c7",
+  "runtime_permissions": [],
+  "excluded_source_tests_tools_docs_keys": true,
+  "apk_zip_integrity": true,
+  "apk_entries": 448
+}

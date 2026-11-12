@@ -1,0 +1,43 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+BOT DEATH at=(3949.034, 10699.51) time=21.3500000000001 kills=15 previous_hp=11 lethal_amount=16
+LETHAL NEAR kind=engineer distance=67.0649185180664 charge=0 windup=-0.01 melee=false
+PLAYER BODY physics=true mode=playing parent=true velocity=(0.000003, -230.0) impacts=(0.0, 0.0) bodies=[]
+BOT time=8.61666666666667 pos=(2956.061, 11192.17) hp=75 money=8 upgrades=0 objective=keeper seed=66 goal=(3000.0, 10735.0) move=(0.0, -1.0) desired=(-0.263682, -0.96461) waypoint=(2950.0, 11170.0)
+PLAYER BODY physics=true mode=playing parent=true velocity=(144.9132, -288.5702) impacts=(56.89596, -76.07792) bodies=[]
+BOT time=50.4333333333318 pos=(2381.923, 10015.38) hp=35 money=0 upgrades=1 objective=trump seed=66 goal=(3600.0, 8510.0) move=(0.382684, -0.923879) desired=(0.457156, 0.889387) waypoint=(2410.0, 10070.0)
+BOT DEATH at=(2141.877, 9662.583) time=68.0666666666641 kills=41 previous_hp=14 lethal_amount=24
+LETHAL NEAR kind=lumberjack distance=142.457443237305 charge=0 windup=0 melee=false
+PLAYER BODY physics=true mode=playing parent=true velocity=(162.6304, 67.63455) impacts=(-0.004166, -95.0) bodies=[]
+BOT time=12.3333333333335 pos=(3033.038, 10678.12) hp=75 money=0 upgrades=0 objective=trump seed=60 goal=(4600.0, 7535.0) move=(0.382683, 0.92388) desired=(-0.247704, 0.968836) waypoint=(3030.0, 10690.0)
+PLAYER BODY physics=true mode=playing parent=true velocity=(-88.01722, -212.4923) impacts=(0.0, 0.0) bodies=[]
+BOT time=42.3333333333322 pos=(3075.231, 10634.47) hp=75 money=24 upgrades=0 objective=trump seed=60 goal=(4600.0, 7535.0) move=(-0.382684, -0.92388) desired=(-0.85161, 0.524176) waypoint=(3050.0, 10650.0)
+PLAYER BODY physics=true mode=playing parent=true velocity=(-88.01722, -212.4923) impacts=(0.0, 0.0) bodies=[]
+BOT time=93.9833333333293 pos=(3629.066, 9739.898) hp=75 money=47 upgrades=2 objective=trump seed=60 goal=(4600.0, 7535.0) move=(-0.382684, -0.92388) desired=(0.904032, -0.427466) waypoint=(3650.0, 9730.0)
+PLAYER BODY physics=true mode=playing parent=true velocity=(1.339665, -229.9961) impacts=(0.0, 0.0) bodies=[]
+BOT time=123.983333333328 pos=(4009.936, 8080.92) hp=75 money=63 upgrades=2 objective=trump seed=60 goal=(4600.0, 7535.0) move=(0.005835, -0.999983) desired=(0.005835, -0.999983) waypoint=(4010.0, 8070.0)
+PLAYER BODY physics=true mode=playing parent=true velocity=(0.0, 0.0) impacts=(0.0, 0.0) bodies=[]
+BOT time=153.983333333348 pos=(3851.683, 7336.182) hp=17 money=71 upgrades=2 objective=trump seed=60 goal=(4600.0, 7535.0) move=(0.0, 0.0) desired=(-0.064152, -0.99794) waypoint=(3850.0, 7310.0)
+BOT DEATH at=(3852.116, 7338.405) time=154.133333333348 kills=90 previous_hp=17 lethal_amount=24
+LETHAL NEAR kind=lumberjack distance=149.8466796875 charge=0 windup=0 melee=false
+LETHAL NEAR kind=engineer distance=96.90771484375 charge=0 windup=-0.01 melee=false
+LETHAL NEAR kind=lumberjack distance=136.003067016602 charge=0 windup=0.06 melee=false
+LETHAL NEAR kind=lumberjack distance=132.91845703125 charge=0 windup=0 melee=false
+LETHAL NEAR kind=lumberjack distance=140.350036621094 charge=0 windup=-0.00666666666667 melee=false
+PLAYER BODY physics=true mode=playing parent=true velocity=(44.87078, 225.5806) impacts=(0.0, 0.0) bodies=[]
+BOT time=29.8333333333329 pos=(2505.617, 10867.45) hp=75 money=0 upgrades=0 objective=keeper seed=1 goal=(2200.0, 10735.0) move=(0.19509, 0.980785) desired=(-0.158234, -0.987402) waypoint=(2490.0, 10770.0)
+BOT DEATH at=(2079.666, 10872.47) time=42.2333333333322 kills=15 previous_hp=75 lethal_amount=9999
+LETHAL NEAR kind=lumberjack distance=38.6435623168945 charge=3 windup=0 melee=false
+LETHAL NEAR kind=lumberjack distance=133.317825317383 charge=2 windup=0 melee=false
+LETHAL NEAR kind=engineer distance=101.985153198242 charge=0 windup=0.0 melee=false
+PLAYER BODY physics=true mode=playing parent=true velocity=(0.000003, -230.0) impacts=(0.0, 0.0) bodies=[]
+BOT time=17.566666666667 pos=(4009.999, 9460.138) hp=75 money=8 upgrades=0 objective=trump seed=26 goal=(4600.0, 8335.0) move=(0.0, -1.0) desired=(0.000072, -1.0) waypoint=(4010.0, 9450.0)
+PLAYER BODY physics=true mode=playing parent=true velocity=(-230.0, -0.00002) impacts=(0.0, 0.0) bodies=[]
+BOT time=47.5666666666652 pos=(3311.82, 9346.033) hp=75 money=64 upgrades=0 objective=trump seed=26 goal=(4600.0, 8335.0) move=(-1.0, -0.0) desired=(-0.075713, 0.99713) waypoint=(3310.0, 9370.0)
+PLAYER BODY physics=true mode=playing parent=true velocity=(44.87078, 225.5806) impacts=(0.0, 0.0) bodies=[]
+BOT time=77.5666666666636 pos=(3330.001, 9355.658) hp=44 money=152 upgrades=0 objective=keeper seed=26 goal=(3000.0, 10735.0) move=(0.0, -1.0) desired=(-0.259808, 0.96566) waypoint=(3310.0, 9430.0)
+PLAYER BODY physics=true mode=playing parent=true velocity=(-16.50649, 208.8301) impacts=(-20.84473, 82.40447) bodies=[]
+BOT time=107.566666666662 pos=(3089.34, 10242.27) hp=23 money=272 upgrades=0 objective=keeper seed=26 goal=(3000.0, 10735.0) move=(0.085034, 0.996378) desired=(0.085034, 0.996378) waypoint=(3090.0, 10250.0)
+PLAYER BODY physics=true mode=playing parent=true velocity=(187.9509, 132.5687) impacts=(0.0, 0.0) bodies=[]
+BOT time=113.933333333328 pos=(3178.915, 10802.18) hp=75 money=31 upgrades=4 objective=trump seed=26 goal=(4600.0, 8335.0) move=(0.707107, 0.707107) desired=(0.817193, 0.576364) waypoint=(3190.0, 10810.0)
+INPUT PLAYTHROUGH WIN seed=26 seconds=132.733333333331 hp=75 kills=62 explored=10 attempts=5

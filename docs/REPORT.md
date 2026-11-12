@@ -1,27 +1,35 @@
-# Beaver Mayhem v0.3.1 — Illustrated World
+# Beaver Mayhem v0.4.0 — The Pursuit
 
-Published: [GitHub v0.3.1](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.3.1), 2026-11-12T12:26:15Z. All four uploaded assets match local SHA-256 and size.
-
-Completes the interrupted art refresh on top of the published v0.3 tactical combat and living world. Prior reports and release artifacts remain preserved; v0.3.0 report is `REPORT-v03.md`.
+Delivery extends v0.3.1; previous reports and releases remain preserved in `REPORT-v031.md`, `REPORT-v03.md` and earlier evidence directories.
 
 ## Delivered
 
-All 59 planned built-in imagegen images are saved with prompts and original alpha in `assets/source/art-refresh/`. The set replaces 30 procedural v0.3 images and adds 29 missing images. Fifty-one original images remain byte-identical. Runtime has 110 PNGs, including overhead canopies, farm/woodland props, Cybertruck, drones/turrets, roofs/floors/walls, new vegetation/workshop props, projectiles, fire/impact/smoke/jet effects, villager/carpenter poses, bridge, windows, coins and puddles. Preparation only crops, scales and pads. Runtime prop proportions and canopy anchors are independent of physics/navigation.
+Persistent squad/member data retains identity, health, hostility, attack/ability cooldowns and finite Musk budgets across presentation unload. Confirmed death marks records before loot; unloading and revisiting cannot generate money or resurrect killed actors. Nearby damage, swept log near-misses and visible sightings share a local alarm. Lost-sight groups follow a bounded recorded movement trail, explicitly an abstract tracking mechanic rather than vision through walls.
 
-Heavy logs, tactical enemies, reflection/dashes, engineer abilities, reinforcement convoys, orbital patterns/shields, continuous large biomes, varied buildings/interiors, trading and the Trump/comic/Roadster ending remain functional.
+Screen-distance sprint suppresses attacks and ends before close combat, including pickup rendezvous; attacks/charges wait 0.45 seconds after sprint. Shared 20-unit navigation, retained agent routes, obstruction detection and physically checked firing lanes support loaded combat. A coarse world road graph advances virtual pursuers. Cybertrucks warn, board existing wounded identities, reserve active capacity, travel and unload those same members. Each squad has two successful rides per run; at most two pursuit cars are active. Musk reinforcement calls remain separate and finite.
 
-## Actual checks
+Squad patrols share waypoint phases with distinct formation slots. Villagers, carpenters, cooks and farmers walk, read, work, cook, tend plants, rest and seek shelter; only merchants offer trade. Original trading/upgrades, Trump search, comic and real Roadster takeoff remain. Original dirt/gravel wheel-rut roads and crossroads use continuous world coordinates. Four new built-in imagegen assets retain original sources/prompts and crop/scale-only preparation; provenance audit covers 63 generated sources, 114 runtime PNGs and 51 byte-identical retained originals.
 
-Headless editor import and all ten `tools/check.sh` suites passed after final changes. Art coverage 59/59; integrated 51/51; tactical 40/40; quest reachability 40/40; 96 streaming revisits with maximum nine chunks and 64 enemies. The 100-seed world checks and 25-seed streamed-interior checks passed: 118 entrances, 163 residents and 2284 connected room samples. Biome characteristic linear size remains 3.60× v0.2. Normal-input bot finished seed 1, one attempt, 68.767 simulated seconds, HP 59, 53 kills and ten explored areas.
+## Verification
 
-Inspected the game-scale gallery and real graphical output across 22 captured frames, including world biomes, three chunk-boundary zooms, interiors/NPC, combat abilities, cars and the ending. Puddle brightness was corrected with runtime tint and all scenes captured again. Evidence is stored separately under `evidence/art-refresh/`.
+Headless editor import and all twelve `tools/check.sh` suites passed on the final implementation. Integrated 51/51, tactical 40/40, pursuit 50/50 (including three hidden-player information checks), quest reachability 40/40, 96 streaming traversals with at most nine chunks/62 active enemies, 100 deterministic world seeds and 25 streamed-interior seed fixtures: 118 doors, 163 residents and 2284 connected room samples. The separate region comparison retains characteristic linear scale 3.60× v0.2.
 
-The isolated Linux stress fixture starts 64 real mixed enemies with abilities, rain and shadows. Final result: 60 FPS, median/p95 frame 16.667/16.667 ms, process p95 14.073 ms, physics p95 13.504 ms, 58 field objects and 52 remaining population actors. Extra HP retains test load only. Tests and captures were finished before this timing run.
+Final ordinary-health input bot: seed 26, fifth attempt, 132.733 simulated seconds, HP 75, 62 kills, ten explored areas and four paid damage upgrades; actual comic/boarding/takeoff/victory completed. No teleport, extra health or forced victory. Earlier attempts died normally; this is one completed integration route, not proof that every seed/attempt wins. The finite controller budget and failed-development observations are documented in `V04_WORKLOG.md`.
 
-Android: signed debug APK, package `org.canislegatus.beavermayhem`, version 0.3.1/code 4, Android 7+, ARM64 only. v2/v3 signature verification passed; certificate matches v0.3.0. No runtime permissions. Source atlases, documentation, tests, tools and keys are excluded. Linux x86_64 embedded-data executable passed headless (600 frames) and graphical (600 frames) startup; archive includes game/Godot/third-party notices. SHA-256 values are in the release checksum file and evidence directory.
+The separate continuous-input endurance fixture ran 120 simulated seconds over 23,119 world units and 22 chunks. It observed virtualization, retained a wounded pursuer's unique identity/HP, produced no rewards and stayed within 64 active enemies/two pursuit cars/nine chunks. Explicit high fixture HP keeps lifecycle observation alive; it is not ordinary-health survival or a timing measurement.
+
+Reviewed actual graphical output for roads/chunk boundaries, patrol/sprint, vehicle arrival/unloading and civilian art, plus the world/combat/finale capture set. Twenty-nine images are preserved under `evidence/v04/scenes/`. Staged captures use additional HP where documented and do not establish normal survival.
+
+Isolated Linux graphical stress, after other game/check jobs exited: 64 initial real mixed enemies, bounded abilities, rain/shadows/projectiles. Callback-to-callback wall frame median/p95 was 16.576/22.194 ms; engine-reported FPS 59, process p95 14.547 ms, physics p95 24.040 ms, 59 field objects and 56 remaining population actors. Godot 4.7.2 Compatibility / Mesa AMD Radeon Graphics. Fixture health sustains load only. Wall frame time and engine FPS are separate observations; this is not a sustained-60 or phone-performance claim.
+
+Android debug APK: package `org.canislegatus.beavermayhem`, version 0.4.0/code 5, Android 7+ (min SDK 24), ARM64 only, target SDK 36. APK ZIP integrity and v2/v3 signatures passed; signing certificate matches v0.3.1. No runtime permissions. Source art, docs, tests, tools, build output and signing keys are excluded. Linux x86_64 embedded-data executable passed headless and graphical 600-frame startup checks without script/Godot errors. Its archive contains the executable, run instructions and game/Godot/third-party notices. Artifact SHA-256 values are recorded in `evidence/v04/SHA256SUMS-v0.4.txt`.
+
+Prepared for a separate [v0.4.0 GitHub release](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.4.0); prior releases are preserved. Publication receipt is recorded after upload verification.
 
 ## Limits
 
-No Android device/emulator is connected. Physical installation/update, touch ergonomics, device audio/suspend behavior, battery/thermal effects and sustained POCO X7 Pro FPS remain unmeasured. Desktop timing and precise bots cannot establish these outcomes or human difficulty. Seed samples are broad but finite. The short pose sets use composite runtime motion rather than full hand-drawn directional animation.
+No Android device or emulator is connected. Physical installation/update, touch ergonomics, audio/suspend behavior, battery/thermal effects and POCO X7 Pro performance remain unmeasured. Desktop stress, fixed-FPS lifecycle fixtures and precise input bots do not establish these outcomes or human difficulty. Quest-bot failures and earlier timeouts are recorded in the work log; a completed bot route does not mean every attempt/seed wins. World/seed coverage is finite.
 
-APKs and signing keys are excluded from Git. Exact imagegen prompts and saved paths are recorded in `assets/source/art-refresh/manifest.json`; coverage, hashes, actual logs and screenshots are under `evidence/art-refresh/`.
+Offscreen travel is an abstract road-graph simulation without physical combat. Loaded physics and attack LOS remain separate. Civilian routines are short composite poses/movements, not a full daily-life simulation. Small-radius navigation can require obstruction recovery or transport; this is not a proof of perfect movement through every generated layout.
+
+APKs, executable archives and signing keys are excluded from Git. Source prompts, actual QA logs, capture evidence and artifact validation are preserved separately under `docs/evidence/v04/`.

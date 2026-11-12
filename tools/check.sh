@@ -5,10 +5,12 @@ GODOT_BIN="${GODOT_BIN:-$HOME/.local/bin/godot}"
 mkdir -p builds/qa
 "$GODOT_BIN" --headless --editor --path . --quit > builds/qa/import.log 2>&1
 if rg -n 'SCRIPT ERROR|ERROR:' builds/qa/import.log; then exit 1; fi
-for check in art_assets input_regression phase1 run reachability streaming tactical world_v03 region_metrics playthrough; do
+for check in art_assets input_regression phase1 run reachability streaming tactical pursuit pursuit_endurance world_v03 region_metrics playthrough; do
   args=()
-  if [[ "$check" == streaming || "$check" == playthrough || "$check" == tactical || "$check" == world_v03 ]]; then args=(--fixed-fps 60); fi
-  "$GODOT_BIN" --headless --path . "${args[@]}" --script "tests/$check.gd" > "builds/qa/$check.log" 2>&1
+  if [[ "$check" == streaming || "$check" == playthrough || "$check" == tactical || "$check" == pursuit || "$check" == pursuit_endurance || "$check" == world_v03 ]]; then args=(--fixed-fps 60); fi
+  user_args=()
+  if [[ "$check" == playthrough ]]; then user_args=(-- --seed=42); fi
+  "$GODOT_BIN" --headless --path . "${args[@]}" --script "tests/$check.gd" "${user_args[@]}" > "builds/qa/$check.log" 2>&1
   if rg -n 'SCRIPT ERROR|ERROR:|FAIL ' "builds/qa/$check.log"; then exit 1; fi
   tail -n 2 "builds/qa/$check.log"
 done

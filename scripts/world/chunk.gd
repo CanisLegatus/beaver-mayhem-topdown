@@ -9,6 +9,7 @@ var textures={}
 var decorations=[]
 var npcs=[]
 var reachable={}
+var road_meshes=[]
 var ground_mesh
 var ground_texture
 func setup(g,info):
@@ -28,7 +29,9 @@ func setup(g,info):
     var npc=preload("res://scripts/systems/npc.gd").new()
     npc.setup(game,"keeper",pos);npc.set_meta("shop_type",b.type)
     npc.role="merchant" if b.type in ["tavern","shop"] and i==0 else "worker" if b.type in ["workshop","barn"] else "resident"
-    if npc.role!="merchant":npc.set_art("worker" if npc.role=="worker" else "resident")
+    if npc.role!="merchant":
+     var identities=["resident","npc_farmer","npc_cook"]
+     npc.set_art("worker" if npc.role=="worker" else identities[posmod(int(pos.x+pos.y)+i,identities.size())])
     npc.room=node;npc.home=pos;npc.roam_target=pos
     npc.visual.modulate=Color.WHITE
     add_child(npc);npcs.append(npc)

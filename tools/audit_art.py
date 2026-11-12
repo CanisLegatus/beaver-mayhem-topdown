@@ -11,10 +11,16 @@ assert len(records)==len(manifest['records']),'duplicate records'
 missing=sorted(expected-records.keys());assert not missing,('imagegen jobs missing',missing)
 assert not records.keys()-expected,('unplanned records',records.keys()-expected)
 programmatic={'cybertruck','guard_drone','electric_drone','turret_base','turret_gun','hay','tractor','cart','stump','bush','rock','wheat','corn','fence','timber','flowers','well','terrain_v3'}|{f'tree_v3_{i}' for i in range(8)}|{f'roof_v3_{i}' for i in range(4)}
+v04={r['name']:r for r in json.loads((ROOT/'docs/evidence/v04/art.json').read_text())} if (ROOT/'docs/evidence/v04/art.json').exists() else {}
+if v04:OUT=ROOT/"docs/evidence/v04"
 coverage=[]
 for path in sorted(A.glob('*.png')):
  name=path.stem;row={'asset':str(path.relative_to(ROOT)),'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
- if name in records:
+ if name in v04:
+  r=v04[name];source=ROOT/r['source'];assert source.exists() and r['tool']=='built-in image_gen.imagegen'
+  assert hashlib.sha256(source.read_bytes()).hexdigest()==r['sha256']
+  row.update(classification='new-v04-imagegen',source=r['source'],source_sha256=r['sha256'],size=list(Image.open(path).size))
+ elif name in records:
   r=records[name];source=S/(name+'.png');assert source.exists()
   assert r['tool']=='built-in image_gen.imagegen' and r['prompt']
   im=Image.open(path);assert im.mode=='RGBA'
@@ -28,8 +34,8 @@ for path in sorted(A.glob('*.png')):
   assert original==path.read_bytes(),('original anchor unexpectedly changed',name)
   row.update(classification='retained-original-imagegen',reference_commit=BASE)
  coverage.append(row)
-assert {Path(r['asset']).stem for r in coverage}==expected|{Path(p).stem for p in subprocess.check_output(['git','ls-tree','-r','--name-only',BASE,'assets'],cwd=ROOT,text=True).splitlines() if p.count('/')==1 and p.endswith('.png')},'runtime image missing'
+assert {Path(r['asset']).stem for r in coverage}==expected|set(v04)|{Path(p).stem for p in subprocess.check_output(['git','ls-tree','-r','--name-only',BASE,'assets'],cwd=ROOT,text=True).splitlines() if p.count('/')==1 and p.endswith('.png')},'runtime image missing'
 (OUT/'coverage.json').write_text(json.dumps(coverage,indent=2)+'\n')
-summary={'generated':len(records),'replaced_programmatic':sum(r['classification']=='replaced-programmatic' for r in coverage),'new':sum(r['classification']=='new-imagegen' for r in coverage),'retained_original':sum(r['classification']=='retained-original-imagegen' for r in coverage),'runtime_png_count':len(coverage),'tool':'built-in image_gen.imagegen','artistic_pixel_edits_after_generation':False}
+summary={'generated':len(records)+len(v04),'replaced_programmatic':sum(r['classification']=='replaced-programmatic' for r in coverage),'new':sum(r['classification'] in ['new-imagegen','new-v04-imagegen'] for r in coverage),'retained_original':sum(r['classification']=='retained-original-imagegen' for r in coverage),'runtime_png_count':len(coverage),'tool':'built-in image_gen.imagegen','artistic_pixel_edits_after_generation':False}
 (OUT/'coverage-summary.json').write_text(json.dumps(summary,indent=2)+'\n')
 print('ART COVERAGE PASS',summary)

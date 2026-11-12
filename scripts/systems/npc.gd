@@ -12,6 +12,15 @@ var home=Vector2.ZERO
 var roam_target=Vector2.ZERO
 var roam_clock=0.0
 var art_size=80.0
+var identity="keeper"
+var activity="Rest"
+var routine_step=0
+var routine_clock=0.0
+var fear_clock=0.0
+var route_clock=0.0
+var walk_direction=Vector2.ZERO
+var navigation=preload("res://scripts/world/agent_route.gd").new()
+var afraid=false
 func setup(g,type:String,pos:Vector2):
  game=g;kind=type;position=pos;z_index=80
  for i in range(3):
@@ -21,35 +30,69 @@ func setup(g,type:String,pos:Vector2):
  if not frames.is_empty():visual.texture=frames[0];visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()))
  add_child(visual)
 func _process(dt):
- if game.mode not in ["playing","cutscene"]:return
+ if game.mode not in ["playing","cutscene"] or is_queued_for_deletion() or not game.world.is_ancestor_of(self):return
  age+=dt
  if is_instance_valid(room) and role!="merchant" and not talking:
-  roam_clock-=dt
-  if roam_clock<=0:
-   roam_clock=3.5+fmod(age,2)
-   if room.resident_positions.size()>0:
-    var candidate=room.position+room.resident_positions[int(age*.8)%room.resident_positions.size()]
-    if candidate.distance_to(home)<140 and game.line_clear(position,candidate):roam_target=candidate
-  walking=position.distance_to(roam_target)>6
-  if walking:
-   var next=position.move_toward(roam_target,dt*24)
-   if not room.blocked(next,18):position=next
+  routine(dt)
 
  if frames.size()==3:
-  visual.texture=frames[int(age*3)%3] if talking else frames[0]
+  visual.texture=frames[int(age*3)%3] if talking or activity in ["Work","Cook","Tend plants"] else frames[0]
   visual.scale=Vector2(1+sin(age*3)*.02,1-sin(age*3)*.02)*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()))
- visual.rotation=sin(age*12)*.07 if walking else 0
+ visual.rotation=sin(age*12)*.07 if walking else sin(age*4)*.06 if activity in ["Work","Cook","Tend plants"] else -.08 if activity=="Rest" else 0
  visual.position.y=sin(age*12)*2 if walking else 0
  queue_redraw()
 func _draw():
+ if activity=="Read" and role!="merchant":
+  var paper=game.assets.get_texture("projectile_blueprint")
+  if paper:draw_texture_rect(paper,Rect2(-12,4,24,24),false)
  draw_circle(Vector2(0,14),20,Color(0,0,0,.25))
+ if role!="merchant" and is_instance_valid(room):
+  draw_string(ThemeDB.fallback_font,Vector2(-30,-44),activity.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("c5c69b"))
  if is_instance_valid(game.player) and position.distance_to(game.player.position)<140:
   draw_string(ThemeDB.fallback_font,Vector2(-30,-57),("E / TALK" if role=="merchant" or kind=="trump" else "E / GREET"),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("f6d58d"))
 
-func set_art(identity:String):
+func set_art(art_identity:String):
+ identity=art_identity
  frames.clear()
  for i in range(3):
-  var texture=game.assets.get_texture(identity+"_"+str(i))
+  var texture=game.assets.get_texture(art_identity+"_"+str(i))
   if texture:frames.append(texture)
+ if frames.is_empty():
+  var texture=game.assets.get_texture(art_identity)
+  if texture:frames=[texture,texture,texture]
  art_size=68.0
  if not frames.is_empty():visual.texture=frames[0]
+
+func routine(dt):
+ fear_clock-=dt;routine_clock-=dt;route_clock-=dt
+ if fear_clock<=0:
+  fear_clock=.6;afraid=false
+  var threat=Vector2.ZERO
+  for actor in game.combatants:
+   if is_instance_valid(actor) and not actor.dead and actor.alerted and actor.position.distance_to(position)<300:threat=actor.position;afraid=true;break
+  if not afraid:
+   for shot in game.shots.get_children():
+    if shot.position.distance_to(position)<180:threat=shot.position;afraid=true;break
+  if afraid:
+   activity="Shelter";var best=-INF
+   for candidate in room.resident_positions:
+    var p=room.position+candidate
+    if room.blocked(p,18):continue
+    var score=p.distance_to(threat)-p.distance_to(home)*.2
+    if score>best:best=score;roam_target=p
+ if not afraid and routine_clock<=0:
+  routine_step+=1;routine_clock=4.0+fmod(home.x+home.y+routine_step,4.0)
+  var tasks=["Walk","Work","Rest"] if identity=="worker" else ["Walk","Cook","Rest"] if identity=="npc_cook" else ["Walk","Tend plants","Rest"] if identity=="npc_farmer" else ["Walk","Read","Rest"]
+  activity=tasks[routine_step%tasks.size()]
+  if not room.resident_positions.is_empty():
+   var index=posmod(int(home.x+home.y)+routine_step*7,room.resident_positions.size())
+   roam_target=room.position+room.resident_positions[index]
+ walking=position.distance_to(roam_target)>8
+ if walking:
+  walk_direction=navigation.direction(game,position,roam_target,dt)
+  var next=position+walk_direction*dt*(46 if afraid else 25)
+  if room.contains_floor(next) and not game.level.blocked(next,18):position=next
+ if not walking and activity=="Walk":activity="Rest"
+func dialogue()->String:
+ if afraid:return "Keep away from the windows. They're chasing someone outside!"
+ return {"worker":"I mend tools here. If engines approach, leave the road.","npc_cook":"Soup needs patience. Those patrols have none.","npc_farmer":"I tend the seedlings. Patrols follow the paths between our houses.","resident":"I was reading. The noise outside makes it hard to concentrate."}.get(identity,"Good evening, traveller.")

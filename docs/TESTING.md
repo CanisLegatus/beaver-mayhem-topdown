@@ -37,3 +37,27 @@ No phone or emulator is connected. Installation/update on physical Android, phys
 The independent provenance audit reports 30 procedural replacements, 29 additional images and 51 byte-identical retained original images. Actual graphical captures for this patch are kept separately in `evidence/art-refresh/scenes/`; historical v0.3 captures remain intact. `tests/capture_v03.gd -- --capture-dir=res://docs/evidence/art-refresh/scenes` selects the new output directory.
 
 Performance is measured separately after CLI/capture jobs exit. All phone/device limitations above still apply; `adb devices` lists no device.
+
+
+## v0.4 pursuit verification
+
+`tools/check.sh` now runs headless editor import and twelve suites, adding `tests/pursuit.gd`. Its 50 assertions cover sprint closure/return to combat, suppressed sprint firing and close-combat recovery, shared sightings/damage/swept near-misses, hidden-player alarm privacy, staggered ranged windups, persistent HP/identity/ability and attack clocks, no unload rewards or resurrection, complete wall detours and physical reacquisition, a 60-unit corridor, dynamic turret clearance, formation patrols, actual Cybertruck boarding/travel/disembarkation with reserved seats and a finite per-group ride budget, actual chunk-unload pursuit movement and unchanged population epochs, four civilian identities/routines, asset loading, deferred-restart isolation and player ordinary-hit grace with lethal bypass.
+
+`tests/capture_v04.gd` adds real graphical pursuit and civilian scenes. Its extra HP keeps staged actors alive; it is not a survival test. Captures and current provenance audit live under `docs/evidence/v04/`, preserving prior evidence. The recorded player trail is an explicit bounded tracking abstraction after lost sight. Offscreen travel uses a coarse road graph without physical combat; loaded actors use physical collision and fine shared navigation.
+
+Final CLI, quest-bot, timing and export results are recorded in `REPORT.md`; failed development bot attempts are not successful checks. No Android device is connected, so phone performance and ergonomics remain unmeasured.
+
+
+The v0.4 endurance suite is included in `tools/check.sh`; it can also run independently:
+
+```sh
+godot --headless --path . --fixed-fps 60 --script tests/pursuit_endurance.gd
+```
+
+This runs 120 simulated seconds of continuous real movement input around a multi-chunk road loop with live AI, attacks and vehicles. The player has explicit fixture HP and does not fire. It checks persistent wounded identity/HP, no duplicate active/car references, no rewards, active caps and actual traversal; this is lifecycle coverage, not ordinary-health survival or a timing benchmark. Completed result: 23,119 world units, 22 visited chunks, virtualization observed, 64 maximum enemies and two cars, all invariants passed.
+
+
+The quest controller uses real movement, aiming, purchases and interactions. It now considers electric drones/turrets, physical movement clearance, fatal vehicle trajectories for both transport systems, and nearby merchants. The script allows thirteen finite seed attempts with an overall 120,000-frame ceiling; it does not require every seed to win. `tools/check.sh` supplies `-- --seed=42` for deterministic initial menu-world allocation for the first actual run; the controller reuses that world instead of immediately starting a redundant second one. Successful and failed attempts remain visible in its log. This is a route/integration check, not a human difficulty assessment.
+
+
+The v0.4 graphical benchmark measures callback-to-callback wall time with `Time.get_ticks_usec()` rather than treating engine-smoothed process delta as a literal frame interval. Its wall median/p95, engine FPS and process/physics monitors are reported separately. Run it after other Godot jobs exit; fixed-FPS CLI fixtures are not performance measurements.

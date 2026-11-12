@@ -1,3 +1,14 @@
+# v0.4.0 — The Pursuit (2026-11-12)
+
+- Persistent squads survive streaming with identity, health, hostility and finite ability budgets; returning chunks cannot regenerate killed enemies.
+- Screen-distance sprint closure with close-combat recovery, confirmed-contact trail tracking and two Cybertruck rides per existing squad.
+- Shared cross-chunk routes, clearance, stuck detection, reserved transport capacity and checked attack lanes.
+- Damage/near-miss awareness without hidden-player position leaks, immediate local alarm sharing and squad formation patrols.
+- Four civilian identities, home routines, shelter and separate civilian conversations.
+- Original imagegen dirt/gravel roads, crossroads, cook and farmer source art.
+- Ranged squad windups are spaced by 0.30 seconds; ordinary player hits have 0.18 seconds of grace, with lethal melee/charges and vehicles bypassing it.
+- Android versionCode 5; earlier releases preserved. Device testing remains unmeasured.
+
 # v0.3.1 — Illustrated World (2026-11-12)
 
 - Complete the interrupted imagegen art refresh with production props, trees, roof/floor materials, projectiles, effects and distinct resident/worker poses.

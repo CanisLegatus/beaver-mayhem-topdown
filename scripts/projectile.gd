@@ -23,7 +23,7 @@ func setup(g,pos,dir,type,is_friendly):
  texture=game.assets.get_texture(image)
 
 func _physics_process(dt):
- if spent or game.mode!="playing": return
+ if spent or game.mode!="playing" or is_queued_for_deletion() or get_parent()!=game.shots:return
  age+=dt
  if age>5: queue_free(); return
  if kind=="rocket":
@@ -45,6 +45,7 @@ func _physics_process(dt):
   spent=true;queue_free();return
  var query=PhysicsRayQueryParameters2D.create(position,next,(2 if kind=="rocket" else 1 | (4 if friendly else 2)))
  var hit=game.get_world_2d().direct_space_state.intersect_ray(query)
+ if friendly:game.pursuit.near_miss(position,hit.position if not hit.is_empty() else next)
  if hit:
   position=hit.position
   var collider=hit.collider

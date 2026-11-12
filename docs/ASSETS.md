@@ -35,3 +35,8 @@ The procedural v0.3 prop/material set described above is superseded. New runtime
 Eight overhead canopies, farm/woodland equipment, vehicles, drones, turret parts and nine material tiles match the original illustrated characters. Additional vegetation, workshop equipment, separate projectiles, fire/smoke/impact/jet effects, bridge/window/coin/puddle illustrations and three poses each for a villager and carpenter fill previously missing images. Existing actors, Trump, keeper, Roadster and furniture remain original style anchors.
 
 `tools/audit_art.py` verifies the planned set, source provenance, transparency, all runtime PNGs and byte-identical preserved original assets. Coverage and import records are saved under `docs/evidence/art-refresh/`. Functional warnings, HUD geometry, lights, rain, shield boundaries and small particles remain native drawing effects for readability.
+
+
+## v0.4 original imagegen additions
+
+Four individual built-in imagegen calls produced `road_dirt`, `road_crossing`, `npc_cook` and `npc_farmer`. Source PNGs and exact prompts are in `assets/source/v04/`; `tools/import_v04.py` only crops alpha, scales and pads. The two civilian sprites use composite motion; no new full directional pose sets are claimed. The dirt/gravel material and crossroad sprite replace native drawn road strips, while bridge art remains original. `docs/evidence/v04/art.json` records source hashes and runtime destinations. Combined runtime coverage is 114 PNGs: 63 refreshed/new generated images and 51 unchanged original images.

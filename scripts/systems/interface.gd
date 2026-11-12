@@ -37,11 +37,11 @@ func screen(mode):
  map_open=false;clear_panel()
  label(panel,"PROCEDURAL WOODLAND REVENGE",Vector2(42,69),15,Color("7ea89e"))
  label(panel,"BEAVER\nMAYHEM",Vector2(38,108),62,Color("efca88"))
- label(panel,"TACTICAL MAYHEM  /  v0.3",Vector2(42,274),18,Color("91c9c2"))
+ label(panel,"THE PURSUIT  /  v0.4",Vector2(42,274),18,Color("91c9c2"))
  art(panel,"res://assets/player.png",Vector2(181,329),Vector2(178,178))
  var titles={"menu":"A NEW FOREST. A WORSE DEAL.","paused":"TAKE A BREATHER.","dead":"TIMBER. THE FOREST STARTS OVER.","victory":"THE DEAL HAS LEFT THE PLANET."}
  paragraph(panel,titles.get(mode,""),Vector2(42,534),455,22)
- var desc="Heavy logs. Deadly flanks. Living settlements.\nFind the tavern. Find Trump. Survive the deal."
+ var desc="Squads remember. Engines follow. Villages live.\nFind the tavern. Find Trump. Survive the deal."
  if mode=="dead":desc="Cash and upgrades are gone.\nA new seed means a new way through."
  if mode=="paused":desc="SEED %d\n%d areas explored · %d enemies defeated"%[game.world_seed,game.level.explored.size(),game.kills]
  if mode=="victory":desc="You survived the paperwork. He went orbital.\n$%d collected · %d areas explored."%[game.money,game.level.explored.size()]
@@ -64,6 +64,12 @@ func shop(message=""):
   button(panel,text+"  /  $%d"%trade.price(game,item),Vector2(38,580+i*68),Vector2(464,53),func():game.purchase(item))
  label(panel,"YOUR CASH  $%d"%game.money,Vector2(39,802),23,Color("efca88"))
  button(panel,"BACK TO THE FOREST",Vector2(38,861),Vector2(464,53),game.resume)
+func greet(npc):
+ clear_panel();label(panel,"A MOMENT IN THE VILLAGE",Vector2(36,100),28,Color("efca88"))
+ var picture=TextureRect.new();picture.texture=npc.frames[0] if not npc.frames.is_empty() else null
+ picture.position=Vector2(165,200);picture.size=Vector2(210,250);picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;panel.add_child(picture)
+ paragraph(panel,npc.dialogue(),Vector2(38,500),464,22)
+ button(panel,"BACK TO THE FOREST",Vector2(38,800),Vector2(464,53),game.resume)
 func comic(speaker:String,text:String,page:int,count:int,next):
  clear_panel()
  label(panel,"THE GREAT WOOD DEAL",Vector2(30,35),28,Color("efca88"));label(panel,"COMIC  %d / %d"%[page+1,count],Vector2(32,81),16,Color("91c9c2"))
@@ -118,6 +124,7 @@ func refresh_values():
  var delta=target-game.player.position
  objective.text="%s · %s · %dm"%["RUMOUR" if game.rumor_known else "TAVERN",game.compass(delta),int(delta.length()/10)]
  if game.mode=="playing" and is_instance_valid(game.fields) and game.fields.count("car")>0:objective.text+="\nCONVOY — CLEAR THE ROADS"
+ if game.mode=="playing" and is_instance_valid(game.pursuit) and not game.pursuit.vehicles.is_empty():objective.text+="\nPURSUIT — CLEAR THE ROADS"
  interact.visible=game.mode=="playing" and game.nearby_npc()!=null
  hud.queue_redraw()
 func draw_hud():

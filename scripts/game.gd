@@ -11,6 +11,7 @@ const Trade=preload("res://scripts/systems/trade.gd")
 var low_quality=false
 var combatants=[]
 var fields
+var pursuit
 var controls=preload("res://scripts/input_router.gd").new()
 var assets=preload("res://scripts/systems/asset_bank.gd").new()
 var mode="menu"
@@ -59,6 +60,7 @@ func style(color:Color,radius:int)->StyleBoxFlat:
 func start_level(seed_value=0):
  mode="loading";controls.reset()
  if world:remove_child(world);world.queue_free()
+ pursuit=null
  combatants.clear()
  particles.clear();coins.clear();explosions.clear();kills=0;money=0;damage_level=0;rate_level=0;rumor_known=false;elapsed=0;purchase_time=-10000
  restart_counter+=1
@@ -69,6 +71,8 @@ func start_level(seed_value=0):
  shots=Node2D.new();world.add_child(shots)
  fields=preload("res://scripts/combat/fields.gd").new();fields.setup(self);world.add_child(fields)
  level=Level.new();world.add_child(level);level.setup(self,world_seed)
+ pursuit=preload("res://scripts/combat/pursuit.gd").new();world.add_child(pursuit);pursuit.setup(self)
+ level.register_population()
  player=Actor.new();player.setup(self,"player",level.model.spawn);world.add_child(player);player.aim=Vector2.UP
  camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=12800;camera.limit_top=0;camera.limit_bottom=12800;camera.zoom=Vector2.ONE*preload("res://scripts/balance.gd").CAMERA_ZOOM;player.add_child(camera)
  atmosphere=Atmosphere.new();world.add_child(atmosphere);atmosphere.setup(self)
@@ -94,7 +98,7 @@ func _input(event):
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_ESCAPE:
    if mode=="playing":show_screen("paused")
-   elif mode in ["paused","map","trade"]:resume()
+   elif mode in ["paused","map","trade","greet"]:resume()
   if event.keycode==KEY_R and mode in ["dead","victory"]:restart()
   if event.keycode==KEY_E and mode=="playing":interact()
   if event.keycode==KEY_M and mode in ["playing","map"]:view.toggle_map()
@@ -138,13 +142,14 @@ func impact(pos):
 func actor_died(actor):
  if actor==player:show_screen("dead")
  else:
+  pursuit.killed(actor)
   kills+=1
   if coins.size()<160:coins.append(actor.position)
 func line_clear(a:Vector2,b:Vector2)->bool:return get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(a,b,1)).is_empty()
 func navigate_to(pos:Vector2,target:Vector2)->Vector2:
  var delta=target-pos
  if delta.length()<12:return Vector2.ZERO
- if line_clear(pos,target) and not level.blocked(pos+delta.normalized()*40,20):return delta.normalized()
+ if level.planner.clear_body(level,pos,target) and not level.blocked(pos+delta.normalized()*40,18):return delta.normalized()
  return level.direction_to(pos,target)
 func nearby_npc():
  if not is_instance_valid(player):return null
@@ -160,7 +165,10 @@ func interact():
  controls.reset()
  if npc==trump:finale.begin(self)
  else:
-  mode="trade";rumor_known=true;merchant=npc;merchant.talking=true
+  merchant=npc;merchant.talking=true
+  if npc.role!="merchant":
+   mode="greet";view.greet(npc);return
+  mode="trade";rumor_known=true
   view.shop("Stay off the roads when you hear engines. Watch the lumberjacks’ windup!" if npc.role!="merchant" else "Welcome, traveller.")
 func purchase(item):
  var now=Time.get_ticks_msec()
