@@ -1,5 +1,7 @@
 # Beaver Mayhem v0.4.1 — Squad awareness correction
 
+Published 2026-11-12T19:12:29Z; all three GitHub assets match local size and SHA-256. Receipt: `evidence/v041/release-receipt.json`.
+
 Release: [v0.4.1](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.4.1). Prior release reports and binaries remain preserved; v0.4.0 report is `REPORT-v04.md`.
 
 ## Changes

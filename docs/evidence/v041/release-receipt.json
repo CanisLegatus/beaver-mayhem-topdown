@@ -1,0 +1,52 @@
+{
+  "assets": [
+    {
+      "apiUrl": "https://api.github.com/repos/CanisLegatus/beaver-mayhem-topdown/releases/assets/740728169",
+      "contentType": "application/vnd.android.package-archive",
+      "createdAt": "2026-11-12T19:06:33Z",
+      "digest": "sha256:af343d3225ffcd829da3b0a6ebbb6cb649a51d4f6c2c15867777f692449984e5",
+      "downloadCount": 0,
+      "id": "RA_kwDOVrd02M4sJp1p",
+      "label": "",
+      "name": "beaver-mayhem-v0.4.1-arm64.apk",
+      "size": 50442747,
+      "state": "uploaded",
+      "updatedAt": "2026-11-12T19:12:05Z",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.4.1/beaver-mayhem-v0.4.1-arm64.apk"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/CanisLegatus/beaver-mayhem-topdown/releases/assets/740728180",
+      "contentType": "application/x-gtar",
+      "createdAt": "2026-11-12T19:06:34Z",
+      "digest": "sha256:d1fc3cb3f872cafdae63d4da278e051eae34058ef4871ee436bedba9ad5d5255",
+      "downloadCount": 0,
+      "id": "RA_kwDOVrd02M4sJp10",
+      "label": "",
+      "name": "beaver-mayhem-v0.4.1-linux-x86_64.tar.gz",
+      "size": 49786747,
+      "state": "uploaded",
+      "updatedAt": "2026-11-12T19:12:06Z",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.4.1/beaver-mayhem-v0.4.1-linux-x86_64.tar.gz"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/CanisLegatus/beaver-mayhem-topdown/releases/assets/740728179",
+      "contentType": "text/plain; charset=utf-8",
+      "createdAt": "2026-11-12T19:06:34Z",
+      "digest": "sha256:2daf76cdcfbfe4ecf4eb5e6f10eec550d8b79f6ec216e90e9ad9dc0b5e8c82ba",
+      "downloadCount": 0,
+      "id": "RA_kwDOVrd02M4sJp1z",
+      "label": "",
+      "name": "SHA256SUMS-v0.4.1.txt",
+      "size": 204,
+      "state": "uploaded",
+      "updatedAt": "2026-11-12T19:06:35Z",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.4.1/SHA256SUMS-v0.4.1.txt"
+    }
+  ],
+  "isDraft": false,
+  "isPrerelease": false,
+  "publishedAt": "2026-11-12T19:12:29Z",
+  "tagName": "v0.4.1",
+  "targetCommitish": "b87fd199907ef144c602a4bfb439f50ad6260fa3",
+  "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.4.1"
+}
