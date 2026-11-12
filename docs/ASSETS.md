@@ -1,0 +1,11 @@
+# Asset provenance and reproducibility
+
+Original character and environment atlases were created with the built-in imagegen tool using the project specification. No downloaded commercial or third-party game art. Source PNGs live under `assets/source/`; generated outputs are copied into this project. Raster generation itself is nondeterministic; the committed source atlases are the reproducible starting point.
+
+Character prompt: consistent dark inked cartoon sprites in a transparent 2×2 atlas, steep overhead view; beaver with incisors, flat tail and wooden log launcher; red plaid lumberjack with axe; white hardhat engineer with blueprints; satirical dark-jacket Musk with mini rocket launcher. Amber/teal accents, no labels or ground.
+
+Prop prompt: transparent 2×2 atlas of bark log bundle, weathered teal sawmill roof with amber lamps, overhead spruce canopy and rope-bound crossed wooden crate, dark cartoon painterly style, no characters or labels.
+
+`tools/build_assets.py` crops the saved atlases using Pillow, normalizes them for runtime import, and synthesizes original PCM WAV sound effects and a 16-second looping bass/percussion sequence using standard Python math and wave. Random audio noise uses a fixed seed. No external audio samples, protected music or paid assets are used.
+
+Projectile illustrations, particles, rain, HUD, puddles and fence details are drawn with Godot's native 2D API. Parameters are separate from combat state. The MIT license covers the source and authored asset preparation code; generated graphics are included for use with the project without claims of third-party authorship or exclusive copyright.
