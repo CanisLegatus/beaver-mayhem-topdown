@@ -1,0 +1,4 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 4.6 (Core Profile) Mesa 26.2.6-arch1.1 - Compatibility - Using Device: AMD - AMD Radeon Graphics (radeonsi, renoir, ACO, DRM 3.64, 7.2.15-arch1-1)
+
+LINUX GRAPHICAL STRESS: 64 initial live enemies + bounded abilities, rain, shadows and rockets; frame_ms_median=16.6666666666667 frame_ms_p95=16.6666666666667 process_ms_p95=14.15 physics_ms_p95=14.024 fps=60.0 fields=54 population=53 nodes=1332.0

@@ -8,7 +8,7 @@ var populations={}
 var explored={}
 var previous_cell=Vector2i(-99,-99)
 var active_enemies=[]
-var max_enemies=48
+var max_enemies=preload("res://scripts/balance.gd").ENEMY_CAP
 var refresh=0.0
 var water_texture
 var generation_ms=0
@@ -36,6 +36,9 @@ func _process(dt):
   var key=pending.pop_front()
   var distance=maxi(absi(key.x-previous_cell.x),absi(key.y-previous_cell.y))
   if distance<=1 and not loaded.has(key):load_chunk(key,game.player.position)
+ for node in loaded.values():
+  var center=Vector2(node.data.cell)*800+Vector2(400,400)
+  node.visible=center.distance_to(game.player.position)<(1250 if game.low_quality else 1800)
  refresh-=dt
  if refresh<=0:
   refresh=.4;stream_at(game.player.position)
@@ -77,15 +80,15 @@ func populate(cell:Vector2i,player_pos:Vector2):
  var rng=RandomNumberGenerator.new();rng.seed=model.cell_seed(cell,population.epoch)
  var count=cfg.count+rng.randi_range(0,1)
  for i in range(count):
-  var pos=data.enemy_spawns[(i+population.epoch)%6]+Vector2(rng.randf_range(-12,12),0)
+  var pos=data.enemy_spawns[(i+population.epoch)%data.enemy_spawns.size()]+Vector2(rng.randf_range(-12,12),0)
   if pos.distance_to(model.spawn)<780 or spawn_in_view(pos,player_pos) or blocked(pos,20):continue
-  if enemy_count()>=max_enemies:return
+  if enemy_count()>=max_enemies-game.fields.count("car")*4:return
   var type=cfg.population[rng.randi_range(0,cfg.population.size()-1)]
   var actor=game.create_enemy(type,pos)
   actor.home_cell=cell
   population.actors.append(actor);active_enemies.append(actor)
 func spawn_in_view(pos:Vector2,viewer:Vector2)->bool:
- var half=game.get_viewport_rect().size/0.9*.5+Vector2(100,100)
+ var half=game.get_viewport_rect().size/preload("res://scripts/balance.gd").CAMERA_ZOOM*.5+Vector2(100,100)
  if Rect2(viewer-half,half*2).has_point(pos):return true
  if is_instance_valid(game.camera) and game.camera.is_inside_tree():
   var center=game.camera.get_screen_center_position()

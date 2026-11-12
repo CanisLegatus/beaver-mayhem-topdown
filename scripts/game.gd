@@ -8,6 +8,9 @@ const Interface=preload("res://scripts/systems/interface.gd")
 const Atmosphere=preload("res://scripts/systems/atmosphere.gd")
 const Finale=preload("res://scripts/systems/finale.gd")
 const Trade=preload("res://scripts/systems/trade.gd")
+var low_quality=false
+var combatants=[]
+var fields
 var controls=preload("res://scripts/input_router.gd").new()
 var assets=preload("res://scripts/systems/asset_bank.gd").new()
 var mode="menu"
@@ -56,6 +59,7 @@ func style(color:Color,radius:int)->StyleBoxFlat:
 func start_level(seed_value=0):
  mode="loading";controls.reset()
  if world:remove_child(world);world.queue_free()
+ combatants.clear()
  particles.clear();coins.clear();explosions.clear();kills=0;money=0;damage_level=0;rate_level=0;rumor_known=false;elapsed=0;purchase_time=-10000
  restart_counter+=1
  var old_seed=world_seed
@@ -63,9 +67,10 @@ func start_level(seed_value=0):
  if seed_value==0 and world_seed==old_seed:world_seed+=1
  world=Node2D.new();add_child(world)
  shots=Node2D.new();world.add_child(shots)
+ fields=preload("res://scripts/combat/fields.gd").new();fields.setup(self);world.add_child(fields)
  level=Level.new();world.add_child(level);level.setup(self,world_seed)
  player=Actor.new();player.setup(self,"player",level.model.spawn);world.add_child(player);player.aim=Vector2.UP
- camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=12800;camera.limit_top=0;camera.limit_bottom=12800;camera.zoom=Vector2(.9,.9);player.add_child(camera)
+ camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=12800;camera.limit_top=0;camera.limit_bottom=12800;camera.zoom=Vector2.ONE*preload("res://scripts/balance.gd").CAMERA_ZOOM;player.add_child(camera)
  atmosphere=Atmosphere.new();world.add_child(atmosphere);atmosphere.setup(self)
  trump=NPC.new();trump.setup(self,"trump",level.model.trump.position);world.add_child(trump)
  keeper=NPC.new();keeper.setup(self,"keeper",level.model.tavern.position);world.add_child(keeper);merchant=keeper
@@ -73,7 +78,7 @@ func start_level(seed_value=0):
  effects=Node2D.new();effects.z_index=3900;world.add_child(effects);effects.draw.connect(draw_effects)
  mode="playing";update_hud()
 func create_enemy(kind:String,pos:Vector2):
- var enemy=Actor.new();enemy.setup(self,kind,pos);world.add_child(enemy);return enemy
+ var enemy=Actor.new();enemy.setup(self,kind,pos);world.add_child(enemy);combatants.append(enemy);return enemy
 func move_input()->Vector2:
  var key=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
  return controls.movement if controls.left_id>=0 else key.limit_length()
@@ -101,6 +106,7 @@ func _unhandled_input(event):
  controls.feed(event)
 func _process(dt):
  if mode=="playing":
+  combatants=combatants.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
   elapsed+=dt;shot_clock+=dt
   if move_input().length()>.2 and shot_clock>.28:sound.play_sfx("step");shot_clock=0
   for i in range(coins.size()-1,-1,-1):
@@ -121,9 +127,9 @@ func launch(pos,dir,kind,friendly):
  if friendly and is_instance_valid(atmosphere):atmosphere.flash(pos,Color("ffcb83"),.07,.85)
  if not friendly and kind!="rocket":sound.play_sfx(kind)
 func burst(pos,color,count):
- for i in range(mini(count,400-particles.size())):particles.append({"p":pos,"v":Vector2.from_angle(randf()*TAU)*randf_range(25,130),"life":randf_range(.15,.6),"c":color})
+ for i in range(mini(count,(140 if low_quality else 400)-particles.size())):particles.append({"p":pos,"v":Vector2.from_angle(randf()*TAU)*randf_range(25,130),"life":randf_range(.15,.6),"c":color})
 func smoke(pos):
- if particles.size()<400:particles.append({"p":pos,"v":Vector2(randf_range(-12,12),-15),"life":.8,"c":Color(.6,.66,.67,.4),"smoke":true})
+ if particles.size()<(140 if low_quality else 400):particles.append({"p":pos,"v":Vector2(randf_range(-12,12),-15),"life":.8,"c":Color(.6,.66,.67,.4),"smoke":true})
 func explode(pos):
  burst(pos,Color("ffac54"),28);explosions.append({"p":pos,"age":0.0})
  atmosphere.flash(pos,Color("ffbe73"),.3,2.2)
@@ -151,7 +157,9 @@ func interact():
  if npc==null:return
  controls.reset()
  if npc==trump:finale.begin(self)
- else:mode="trade";rumor_known=true;merchant=npc;merchant.talking=true;view.shop()
+ else:
+  mode="trade";rumor_known=true;merchant=npc;merchant.talking=true
+  view.shop("Stay off the roads when you hear engines. Watch the lumberjacks’ windup!" if npc.role!="merchant" else "Welcome, traveller.")
 func purchase(item):
  var now=Time.get_ticks_msec()
  if now-purchase_time<180:return

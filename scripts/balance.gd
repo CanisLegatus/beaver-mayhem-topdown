@@ -1,14 +1,14 @@
 extends RefCounted
 const PLAYER_HP=75
 const PLAYER_SPEED=230.0
-const LOG_DAMAGE=28
-const FIRE_INTERVAL=0.22
+const LOG_DAMAGE=44
+const FIRE_INTERVAL=0.52
 const ENEMIES={
- "lumberjack":{"hp":44,"speed":158.0,"range":255.0,"damage":38,"melee":90,"cooldown":0.9,"windup":0.38,"vision":480.0},
- "engineer":{"hp":84,"speed":125.0,"range":440.0,"damage":34,"cooldown":1.15,"windup":0.34,"vision":520.0},
+ "lumberjack":{"hp":44,"speed":158.0,"range":360.0,"damage":24,"melee":90,"cooldown":0.95,"windup":0.26,"vision":480.0},
+ "engineer":{"hp":84,"speed":125.0,"range":440.0,"damage":16,"cooldown":1.15,"windup":0.34,"vision":520.0},
  "musk":{"hp":190,"speed":100.0,"range":480.0,"damage":62,"cooldown":2.25,"windup":0.6,"vision":540.0}
 }
-const SPEEDS={"log":720.0,"axe":480.0,"blueprint":590.0,"rocket":55.0}
+const SPEEDS={"log":720.0,"axe":650.0,"blueprint":640.0,"rocket":55.0}
 const TURN_RATE=6.0
 const ROCKET_IGNITE=0.12
 const ROCKET_GUIDE=0.22
@@ -17,3 +17,33 @@ const ROCKET_SPEED=490.0
 const ROCKET_ACCEL=650.0
 const PRICES={"heal":15,"damage":25,"rate":30}
 const MAX_UPGRADES=4
+
+# All v0.3 combat budgets and timing live here.
+const CAMERA_ZOOM=0.82
+const LOG_IMPULSE=470.0
+const RECOIL_IMPULSE=95.0
+const RATE_STEP=0.10
+const DASH_SPEED=460.0
+const DASH_TIME=0.22
+const EVADE_COOLDOWN=2.5
+const REFLECT_CHANCE=0.32
+const REFLECT_COOLDOWN=4.0
+const CHARGE_WINDUP=0.65
+const CHARGE_SPEED=750.0
+const CHARGE_TIME=0.40
+const CHARGE_RECOVER=0.85
+const CHARGE_COOLDOWN=8.0
+const TURRET_COOLDOWN=8.0
+const DRONE_COOLDOWN=10.0
+const TURRETS_PER_ENGINEER=2
+const DEPLOYABLE_CAP=28
+const HAZARD_CAP=32
+const ENEMY_CAP=64
+const REINFORCEMENT_CARS=2
+const REINFORCEMENT_WAVES=2
+const REINFORCEMENT_COOLDOWN=30.0
+const ORBITAL_COOLDOWN=17.0
+const SHIELD_COOLDOWN=19.0
+const FIRE_LIFETIME=4.0
+const FIRE_TICK=0.6
+const FIRE_DAMAGE=5

@@ -20,3 +20,22 @@
 At most nine chunks, 48 population enemies, 100 projectiles, 400 transient particles and 160 coin positions. Population/visit metadata is bounded by 256 chunks. Three-chunk distance makes an unloaded territory eligible for a fresh epoch; rapid short revisits do not instantly refill a fight. Local merchants unload with their chunk. Trump and the main keeper belong to the persistent run subtree and are never replaced by ordinary population streaming. Trump has no damage endpoint. A later death destroys the whole old run intentionally.
 
 Texture caching retains immutable assets, not old actor/world instances. Original source atlases and documentation are excluded from APK resources. No runtime network services or LLM calls.
+
+# v0.3 migration
+
+The v0.2 module descriptions above describe the foundation. v0.3 adds:
+
+- `combat/tactics.gd`: seeded flank slots, cached separation, FOV/LOS memory updates, per-attack trajectory checks (all three fan rays), cover-adjacent firing positions, finite dodge and counter windows. It never refreshes hidden target coordinates. `actor.gd` orchestrates character animation and the lumberjack charge phases.
+- `combat/impacts.gd`: physical knockback independent of steering, relative-velocity collision damage and per-pair suppression. Dying enemies retain a short physical impulse rather than losing it on the killing log.
+- `combat/abilities.gd`: independent per-owner timers and channel arbitration for engineer deployables and Musk abilities.
+- `combat/fields.gd`: run-owned bounded object registry, shield interception, validated convoy routes, finite orbital patterns, reinforcement accounting and distance cleanup.
+- `combat/field_object.gd`: temporary object presentation/lifecycle and turret/drone/car/hazard behavior. Physics bodies on destructible deployables forward ray hits to their HP endpoint. Cars use cardinal collision-free road routes, with retries if routes are unavailable; they do not drive through obstacles or teleport to the landing site.
+- `world/layouts.gd`: connected tiled footprints and doorway placement. Quest interiors retain v0.2's proven exact boarding/doorway offsets.
+- `world/terrain.gd`: world-coordinate mesh colors and repeating UVs, shared at all boundaries; terrain meshes remain owned by chunks for the lifetime of render commands. No independently stretched edge blends.
+- `world/navigation.gd`: shared collision raster, connected-component flood and automatic removal of local furniture/divider chokes. Presentation and physical collision are repaired together. Streamed residents are assigned only reachable floor positions with clearance and separation.
+
+World data still precedes streamed presentation and uses deterministic seed-local RNGs. Four warped regional centers replace high-frequency biome sampling. Over 20 seeds the interior connected-region area increased 12.98×, characteristic linear size 3.60× versus the actual v0.2 noise rule. Roads stay within guaranteed free corridors but their rendered edges bend smoothly in world space. Decorative crops do not block navigation.
+
+Caps: nine loaded chunks, 64 streamed population actors, 100 projectiles, 400 particles (140 low quality), 28 deployables, 32 hazards, 160 coins. Reinforcements have a separate 16-actor wave budget within the live population cap and unload by distance. Persistent Trump/keeper and run reset semantics are preserved. Headless tests skip starting looping audio streams, avoiding Dummy backend playback retention; graphical game audio remains enabled normally.
+
+LOW quality reduces optional drawing distance, cereal/flower decoration, rain, particles and shadow/light budgets. It preserves physics, tactical behaviors and warnings. Immutable art remains cached across chunk unloads. Merged collinear walls reduce physical broadphase overhead; cached separation/threat planning avoids full tactical recomputation every tick.

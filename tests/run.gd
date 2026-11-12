@@ -40,7 +40,7 @@ func run():
  check(layout_ok,"40 seeds preserve forest river spawn and connected clear crossroads")
  game=Game.new();root.add_child(game);game.start_level(42);game.view.panel.hide()
  await frames(3)
- check(game.level.loaded.size()<=9 and game.level.enemy_count()<=48,"only nearby chunks and bounded enemy population instantiated")
+ check(game.level.loaded.size()<=9 and game.level.enemy_count()<=Balance.ENEMY_CAP,"only nearby chunks and bounded enemy population instantiated")
  check(game.player.position==game.level.model.spawn and game.player.hp==75,"safe forest spawn and full HP")
  var spawn_cell=Vector2i(game.player.position/800)
  var spawn_chunk=game.level.loaded[spawn_cell]
@@ -77,6 +77,10 @@ func run():
  var interiors_ok=true
  for chunk in game.level.loaded.values():
   for building in chunk.buildings:
+   if building.modular:
+    if building.blocked(building.position+building.door_position+Vector2(0,-22),15):
+     interiors_ok=false;print("BLOCKED DOOR ",building.data)
+    continue
    for y in range(150,340,20):
     if building.blocked(building.position+Vector2(120,y),15):interiors_ok=false
  check(interiors_ok,"generated room aisles and door approaches stay free of furniture")
@@ -110,11 +114,11 @@ func run():
   game.player.position+=Vector2(20,0);await frames(3)
   check(is_instance_valid(shot) and shot.direction==direction,kind+" has no homing")
   if is_instance_valid(shot):shot.queue_free()
- check(Balance.ENEMIES.lumberjack.melee>=75 and Balance.SPEEDS.axe==480 and Balance.SPEEDS.blueprint==590,"dangerous melee and new projectile configuration")
+ check(Balance.ENEMIES.lumberjack.melee>=75 and Balance.SPEEDS.axe>480 and Balance.SPEEDS.blueprint>590,"dangerous melee and new projectile configuration")
  # Purchased upgrades must change actual shots and the actual weapon clock.
  var victim=game.create_enemy("engineer",test_pos+Vector2(0,-115));victim.set_physics_process(false)
  game.launch(test_pos,Vector2.UP,"log",true);await frames(12)
- check(victim.hp==84-35,"purchased damage changes real projectile damage")
+ check(victim.hp==84-int(Balance.LOG_DAMAGE*1.25),"purchased damage changes real projectile damage")
  victim.queue_free();game.player.position=test_pos;game.player.cooldown=0
  game.controls.right_id=2;game.controls.aiming=Vector2.DOWN
  await frames(2)
@@ -147,7 +151,7 @@ func run():
  check(not game.level.loaded.has(old_cell) and game.trump.get_instance_id()==unique,"chunks unload but unique Trump persists")
  game.player.position=Vector2(old_cell)*800+Vector2(400,440);game.level.stream_at(game.player.position,true);await frames(3)
  check(game.level.populations[old_cell].epoch>epoch,"distant revisit creates new biome population epoch")
- check(game.level.loaded.size()<=9 and game.level.enemy_count()<=48,"revisit retains object/population bounds")
+ check(game.level.loaded.size()<=9 and game.level.enemy_count()<=Balance.ENEMY_CAP,"revisit retains object/population bounds")
  # Move to the unique NPC for scripted finale acceptance; this is fixture setup, not a playthrough claim.
  game.player.position=game.trump.position+Vector2(0,55);game.level.stream_at(game.player.position,true);clear_enemies();await frames(3)
  check(game.mode=="playing","approaching Trump alone does not win")

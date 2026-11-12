@@ -4,6 +4,7 @@ var game
 var direction = Vector2.RIGHT
 var kind = "log"
 var friendly = true
+var reflected=false
 var speed = 600.0
 var age = 0.0
 var spent = false
@@ -39,12 +40,20 @@ func _physics_process(dt):
    game.burst(position-direction*22,Color("ffc56a"),2)
    game.atmosphere.flash(position,Color("ffac54"),.1,.7)
  var next=position+direction*speed*dt
+ if game.fields.intercept(self,next):
+  spent=true;queue_free();return
  var query=PhysicsRayQueryParameters2D.create(position,next,(2 if kind=="rocket" else 1 | (4 if friendly else 2)))
  var hit=game.get_world_2d().direct_space_state.intersect_ray(query)
  if hit:
-  spent=true
   position=hit.position
-  if hit.collider.has_method("damage"): hit.collider.damage(int(Balance.LOG_DAMAGE*(1.0+game.damage_level*.25)) if friendly else Balance.ENEMIES[{"axe":"lumberjack","blueprint":"engineer","rocket":"musk"}[kind]].damage)
+  var collider=hit.collider
+  if collider.has_meta("field_object"):collider=collider.get_meta("field_object")
+  if friendly and kind=="log" and collider.has_method("receive_log"):
+   if not collider.receive_log(self):return
+  elif collider.has_method("damage"):
+   var amount=Balance.LOG_DAMAGE if kind=="log" else Balance.ENEMIES[{"axe":"lumberjack","blueprint":"engineer","rocket":"musk"}[kind]].damage
+   collider.damage(int(amount*(1.0+game.damage_level*.25)) if friendly else amount)
+  spent=true
   if kind=="rocket":
    game.explode(position)
    game.sound.play_sfx("explosion")
@@ -66,6 +75,9 @@ static func rocket_phase(t:float)->int:
 func _draw():
  match kind:
   "log":
+   if reflected:
+    draw_line(Vector2(-32,0),Vector2(0,0),Color("83f1ff"),6)
+    draw_arc(Vector2.ZERO,22,0,TAU,20,Color("83f1ff"),2)
    draw_style_box(game.log_style,Rect2(-17,-6,34,12))
    draw_circle(Vector2(14,0),6,Color("e9c98b"))
    draw_arc(Vector2(14,0),3,0,TAU,12,Color("976739"),1)

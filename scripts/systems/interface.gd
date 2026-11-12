@@ -37,11 +37,11 @@ func screen(mode):
  map_open=false;clear_panel()
  label(panel,"PROCEDURAL WOODLAND REVENGE",Vector2(42,69),15,Color("7ea89e"))
  label(panel,"BEAVER\nMAYHEM",Vector2(38,108),62,Color("efca88"))
- label(panel,"THE GREAT WOOD DEAL  /  v0.2",Vector2(42,274),18,Color("91c9c2"))
+ label(panel,"TACTICAL MAYHEM  /  v0.3",Vector2(42,274),18,Color("91c9c2"))
  art(panel,"res://assets/player.png",Vector2(181,329),Vector2(178,178))
  var titles={"menu":"A NEW FOREST. A WORSE DEAL.","paused":"TAKE A BREATHER.","dead":"TIMBER. THE FOREST STARTS OVER.","victory":"THE DEAL HAS LEFT THE PLANET."}
  paragraph(panel,titles.get(mode,""),Vector2(42,534),455,22)
- var desc="Explore the forest. Find the tavern.\nFind Trump. Ask about the rockets."
+ var desc="Heavy logs. Deadly flanks. Living settlements.\nFind the tavern. Find Trump. Survive the deal."
  if mode=="dead":desc="Cash and upgrades are gone.\nA new seed means a new way through."
  if mode=="paused":desc="SEED %d\n%d areas explored · %d enemies defeated"%[game.world_seed,game.level.explored.size(),game.kills]
  if mode=="victory":desc="You survived the paperwork. He went orbital.\n$%d collected · %d areas explored."%[game.money,game.level.explored.size()]
@@ -49,7 +49,8 @@ func screen(mode):
  button(panel,"START EXPLORING" if mode=="menu" else "RESUME" if mode=="paused" else "NEW WORLD",Vector2(42,689),Vector2(456,61),game.resume if mode in ["paused","menu"] else game.restart)
  button(panel,"SFX "+("OFF" if game.sound.muted else "ON"),Vector2(42,767),Vector2(217,45),func():game.sound.muted=not game.sound.muted;screen(mode))
  button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(281,767),Vector2(217,45),func():game.sound.toggle_music();screen(mode))
- paragraph(panel,"WASD + mouse / two thumbs\nE: talk · M: map · ESC: pause · R: new world",Vector2(42,849),455,16)
+ button(panel,"VISUALS: "+("LOW" if game.low_quality else "HIGH"),Vector2(150,823),Vector2(240,34),func():toggle_quality(mode))
+ paragraph(panel,"WASD + mouse / two thumbs\nE: talk · M: map · ESC: pause · R: new world",Vector2(42,870),455,14)
 func shop(message=""):
  if message!="":shop_message=message
  clear_panel();label(panel,"THE CROOKED DAM",Vector2(36,75),34,Color("efca88"));label(panel,"TAVERN & QUESTIONABLE ADVICE",Vector2(39,126),14,Color("91c9c2"))
@@ -59,7 +60,7 @@ func shop(message=""):
  var trade=preload("res://scripts/systems/trade.gd")
  for i in range(3):
   var item=["heal","damage","rate"][i]
-  var text=["FULL HEAL","LOG DAMAGE +25%","FIRE RATE +20%"][i]
+  var text=["FULL HEAL","LOG DAMAGE +25%","FIRE RATE +10%"][i]
   button(panel,text+"  /  $%d"%trade.price(game,item),Vector2(38,580+i*68),Vector2(464,53),func():game.purchase(item))
  label(panel,"YOUR CASH  $%d"%game.money,Vector2(39,802),23,Color("efca88"))
  button(panel,"BACK TO THE FOREST",Vector2(38,861),Vector2(464,53),game.resume)
@@ -112,10 +113,11 @@ func refresh_values():
  if game.controls.right_id<0:game.controls.right_origin=Vector2(size.x*.78,size.y-140)
  if not is_instance_valid(game.player):return
  hp.text="HP %02d"%game.player.hp;cash.text="$ %03d"%game.money
- progress.text="LOG +%d%%  /  RATE +%d%%  /  EXPLORED %d"%[game.damage_level*25,game.rate_level*20,game.level.explored.size()]
+ progress.text="LOG +%d%%  /  RATE +%d%%  /  EXPLORED %d"%[game.damage_level*25,game.rate_level*10,game.level.explored.size()]
  var target=game.trump.position if game.rumor_known else game.keeper.position
  var delta=target-game.player.position
  objective.text="%s · %s · %dm"%["RUMOUR" if game.rumor_known else "TAVERN",game.compass(delta),int(delta.length()/10)]
+ if game.mode=="playing" and is_instance_valid(game.fields) and game.fields.count("car")>0:objective.text+="\nCONVOY — CLEAR THE ROADS"
  interact.visible=game.mode=="playing" and game.nearby_npc()!=null
  hud.queue_redraw()
 func draw_hud():
@@ -130,3 +132,8 @@ func draw_hud():
 func blocks_gameplay(pos:Vector2)->bool:
  if Rect2(hud.position+Vector2(14,16),Vector2(512,140)).has_point(pos):return true
  return interact.visible and interact.get_global_rect().has_point(pos)
+
+func toggle_quality(mode):
+ game.low_quality=not game.low_quality;game.atmosphere.refresh=0
+ for chunk in game.level.loaded.values():chunk.queue_redraw()
+ screen(mode)

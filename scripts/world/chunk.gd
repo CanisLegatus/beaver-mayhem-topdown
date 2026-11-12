@@ -8,42 +8,65 @@ var nav:AStarGrid2D
 var textures={}
 var decorations=[]
 var npcs=[]
+var reachable={}
+var ground_mesh
+var ground_texture
 func setup(g,info):
- game=g;data=info
+ game=g;data=info;texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
  for name in ["tree","logs","crate","ground","forest_ground","field_ground","town_ground","water"]:
   if ResourceLoader.exists("res://assets/"+name+".png"):textures[name]=game.assets.get_texture(name)
  for b in data.buildings:
   var node=Building.new();node.setup(game,b);add_child(node);buildings.append(node)
-  if b.type in ["tavern","shop"]:
-   var pos=b.rect.position+Vector2(120,185)
-   if pos.distance_to(game.level.model.tavern.position)>10 and pos.distance_to(game.level.model.trump.position)>80:
-    var npc=preload("res://scripts/systems/npc.gd").new();npc.setup(game,"keeper",pos);npc.set_meta("shop_type",b.type);add_child(npc);npcs.append(npc)
+  if node.modular:
+   var candidates=node.resident_positions
+   var max_residents=3 if b.type in ["tavern","mansion"] else 1
+   for i in range(mini(max_residents,candidates.size())):
+    var index=int((i+1)*candidates.size()/float(max_residents+1))
+    index=mini(index,candidates.size()-1)
+    var pos=b.rect.position+candidates[index]
+    if pos.distance_to(game.level.model.trump.position)<90:continue
+    var npc=preload("res://scripts/systems/npc.gd").new()
+    npc.setup(game,"keeper",pos);npc.set_meta("shop_type",b.type)
+    npc.role="merchant" if b.type in ["tavern","shop"] and i==0 else "worker" if b.type in ["workshop","barn"] else "resident"
+    npc.room=node;npc.home=pos;npc.roam_target=pos
+    npc.visual.modulate=[Color("c7d9ca"),Color("d9ba97"),Color("94b7be")][i%3]
+    add_child(npc);npcs.append(npc)
  for p in data.props:
-  var size=Vector2(34,34) if p.type=="tree" else Vector2(77,30) if p.type=="logs" else Vector2(38,38)
+  var size=Vector2(26,26) if p.type.begins_with("tree") else Vector2(60,34) if p.type in ["logs","timber","tractor","cart"] else Vector2(30,30)
   var rect=Rect2(p.position-size/2,size)
-  props.append({"rect":rect,"type":p.type,"scale":p.scale})
+  props.append({"rect":rect,"type":p.type,"scale":p.scale,"angle":p.get("angle",0)})
+  textures[p.type]=game.assets.get_texture(p.type)
+  if p.type in ["wheat","corn","flowers"]:continue
   var body=StaticBody2D.new();body.position=p.position;body.collision_layer=1;body.collision_mask=0
   var c=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=size;c.shape=shape;body.add_child(c);add_child(body)
-  if p.type=="tree":
+  if p.type.begins_with("tree"):
    var oc=LightOccluder2D.new();var poly=OccluderPolygon2D.new();poly.polygon=PackedVector2Array([Vector2(-14,-10),Vector2(14,-10),Vector2(14,13),Vector2(-14,13)]);oc.occluder=poly;body.add_child(oc)
- nav=AStarGrid2D.new();nav.region=Rect2i(0,0,20,20);nav.cell_size=Vector2(40,40);nav.offset=Vector2(data.cell)*800+Vector2(20,20);nav.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES;nav.update()
- var rects=[]
- for prop in props:rects.append(prop.rect)
- for b in buildings:
-  for wall in b.walls:rects.append(Rect2(wall.position+b.position,wall.size))
-  for f in b.furniture:rects.append(Rect2(f.rect.position+b.position,f.rect.size))
- for rect in rects:
-  var r=rect.grow(17)
-  var first=Vector2i(ceili((r.position.x-nav.offset.x)/40),ceili((r.position.y-nav.offset.y)/40))
-  var last=Vector2i(floori((r.end.x-nav.offset.x-.001)/40),floori((r.end.y-nav.offset.y-.001)/40))
-  for y in range(maxi(0,first.y),mini(19,last.y)+1):
-   for x in range(maxi(0,first.x),mini(19,last.x)+1):nav.set_point_solid(Vector2i(x,y),true)
+ preload("res://scripts/world/navigation.gd").repair(self)
+ # Validate residents against the same navigation raster used by live actors.
+ var base=Vector2(data.cell)*800
+ for npc in npcs.duplicate():
+  var old=npc.position
+  var valid=false
+  var room=npc.room
+  for candidate in room.resident_positions:
+   var cell=Vector2i((room.position+candidate-base)/40)
+   if not nav.is_in_boundsv(cell) or nav.is_point_solid(cell):continue
+   var p=base+Vector2(cell)*40+Vector2(20,20)
+   if not room.contains_floor(p) or blocked(p,19):continue
+   if not reachable.has(cell):continue
+   var occupied=false
+   for other in npcs:
+    if other!=npc and other.position.distance_to(p)<50:occupied=true
+   if occupied:continue
+   npc.position=p;npc.home=p;npc.roam_target=p;valid=true;break
+  if not valid:
+   npcs.erase(npc);npc.queue_free()
  var rng=RandomNumberGenerator.new();rng.seed=game.level.model.cell_seed(data.cell,14)
  for i in range(15):decorations.append(Rect2(Vector2(data.cell)*800+Vector2(rng.randf_range(0,780),rng.randf_range(0,780)),Vector2(rng.randf_range(15,65),rng.randf_range(4,13))))
  queue_redraw()
 func blocked(p:Vector2,padding=18.0)->bool:
  for prop in props:
-  if prop.rect.grow(padding).has_point(p):return true
+  if prop.type not in ["wheat","corn","flowers"] and prop.rect.grow(padding).has_point(p):return true
  for b in buildings:
   if b.blocked(p,padding):return true
  return false
@@ -69,29 +92,15 @@ func steer(pos:Vector2,target:Vector2)->Vector2:
  return ((base+local_target if outside else target)-pos).normalized()
 func _draw():
  var base=Vector2(data.cell)*800
- var tint=game.level.model.BIOMES[data.biome].color
- var tex_name="forest_ground" if data.biome=="forest" else "field_ground" if data.biome=="field" else "town_ground"
- if textures.has(tex_name):
-  for x in range(4):
-   for y in range(4):draw_texture_rect(textures[tex_name],Rect2(base+Vector2(x,y)*200,Vector2.ONE*200),false,Color(.9,1,1))
- elif textures.has("ground"):draw_texture_rect(textures.ground,Rect2(base,Vector2.ONE*800),false,tint.lightened(.3))
- draw_rect(Rect2(base,Vector2.ONE*800),Color(tint,.16))
- for offset in [Vector2i(-1,0),Vector2i(1,0),Vector2i(0,-1),Vector2i(0,1)]:
-  var key=data.cell+offset
-  if not game.level.model.chunks.has(key):continue
-  var other=game.level.model.chunks[key].biome
-  if other==data.biome:continue
-  var adjacent="forest_ground" if other=="forest" else "field_ground" if other=="field" else "town_ground"
-  if not textures.has(adjacent):continue
-  for step in range(4):
-   var alpha=(4-step)*.08
-   var r=Rect2(base+Vector2(step*10 if offset.x<0 else 790-step*10,0),Vector2(10,800)) if offset.x!=0 else Rect2(base+Vector2(0,step*10 if offset.y<0 else 790-step*10),Vector2(800,10))
-   draw_texture_rect(textures[adjacent],r,false,Color(1,1,1,alpha))
- # Crossroads are guaranteed clear between neighboring chunks.
- draw_rect(Rect2(base+Vector2(350,0),Vector2(100,800)),Color(.31,.3,.23,.48))
- draw_rect(Rect2(base+Vector2(0,395),Vector2(800,90)),Color(.31,.3,.23,.48))
+ preload("res://scripts/world/terrain.gd").draw_ground(self,game.level.model,data.cell)
  for puddle in decorations:draw_style_box(game.puddle_style,puddle)
  for prop in props:
+  if game.low_quality and prop.type in ["flowers","wheat","corn"] and int(prop.rect.position.x)%3==0:continue
   var r=prop.rect
   draw_rect(Rect2(r.position+Vector2(6,7),r.size),Color(0,0,0,.25))
-  if textures.has(prop.type):draw_texture_rect(textures[prop.type],r.grow(45*prop.scale if prop.type=="tree" else 5),false)
+  if textures.has(prop.type) and textures[prop.type]:
+   var size=Vector2(115,145)*prop.scale if prop.type.begins_with("tree") else Vector2(66,66)*prop.scale
+   if prop.type in ["wheat","corn"]:size=Vector2(110,110)
+   draw_set_transform(r.get_center(),prop.angle)
+   draw_texture_rect(textures[prop.type],Rect2(-size/2,size),false)
+   draw_set_transform(Vector2.ZERO)

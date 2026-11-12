@@ -25,6 +25,16 @@ var route_clock=0.0
 var steering=Vector2.ZERO
 var home_cell=Vector2i.ZERO
 var melee_attack=false
+var tactics=preload("res://scripts/combat/tactics.gd").new()
+var abilities=preload("res://scripts/combat/abilities.gd").new()
+var impacts=preload("res://scripts/combat/impacts.gd").new()
+var shield_time=0.0
+var slow_time=0.0
+var charge_clock=6.0
+var charge_phase=0
+var charge_time=0.0
+var charge_direction=Vector2.ZERO
+
 
 func setup(owner_game, type: String, pos: Vector2):
  game = owner_game
@@ -32,6 +42,7 @@ func setup(owner_game, type: String, pos: Vector2):
  position = pos
  patrol_origin = pos
  if kind != "player": hp = Balance.ENEMIES[kind].hp
+ tactics.setup(self);abilities.setup(self)
  max_hp = hp
  collision_layer = 2 if kind == "player" else 4
  collision_mask = 1 | 2 | 4
@@ -54,25 +65,37 @@ func setup(owner_game, type: String, pos: Vector2):
  add_child(visual)
 
 func _physics_process(dt):
- if not game or game.mode != "playing" or dead: return
+ if not game or game.mode != "playing":return
+ if dead:
+  if impacts.velocity.length()>50:
+   impacts.update(self,dt);velocity=impacts.velocity;move_and_slide()
+  else:collision_layer=0;collision_mask=0
+  return
  age += dt
+ shield_time=maxf(0,shield_time-dt);slow_time=maxf(0,slow_time-dt)
+ impacts.update(self,dt)
+
  cooldown = maxf(0,cooldown-dt)
  flash = maxf(0,flash-dt)
  recoil = move_toward(recoil,0,dt*10)
  fire_anim=maxf(0,fire_anim-dt)
  if kind == "player":
-  velocity = game.move_input() * Balance.PLAYER_SPEED
+  velocity = game.move_input() * Balance.PLAYER_SPEED * (.6 if slow_time>0 else 1.0) * (.55 if recoil>.5 else 1.0)
   var input_aim = game.aim_input()
   if input_aim.length() > 0.15: aim = input_aim.normalized()
   if game.firing() and cooldown <= 0:
    game.launch(global_position + aim*27, aim, "log", true)
-   cooldown = Balance.FIRE_INTERVAL/(1.0+game.rate_level*.2)
+   cooldown = Balance.FIRE_INTERVAL/(1.0+game.rate_level*Balance.RATE_STEP)
+   impacts.velocity=-aim*Balance.RECOIL_IMPULSE
+   game.camera.offset=-aim*5
    recoil = 1.0
    fire_anim=0.14
    game.sound.play_sfx("shot")
  else:
   update_enemy(dt)
+ velocity+=impacts.velocity
  move_and_slide()
+ if kind=="player":game.camera.offset=game.camera.offset.move_toward(Vector2.ZERO,dt*40)
  if visual:
   if frames.size()==6:
    var frame_index=0
@@ -91,16 +114,10 @@ func _physics_process(dt):
 
 func update_enemy(dt):
  var cfg=Balance.ENEMIES[kind]
- perception_clock-=dt
- if perception_clock<=0:
-  perception_clock=.12
-  var observed=game.player.position-position
-  var within=observed.length()<cfg.vision
-  var facing=aim.dot(observed.normalized())>-.12 or observed.length()<75
-  visible_target=within and facing and game.line_clear(position,game.player.position)
-  if visible_target:
-   last_seen=game.player.position
-   alerted=true
+ tactics.observe(dt)
+ charge_clock=maxf(0,charge_clock-dt)
+ if charge_phase>0:
+  update_charge(dt);return
  if flash>0:
   state="Hit";velocity=Vector2.ZERO;return
  if not alerted:
@@ -112,33 +129,62 @@ func update_enemy(dt):
  var delta=last_seen-position
  var distance=delta.length()
  if distance>2:aim=delta.normalized()
+ if tactics.react(dt):return
+ if abilities.update(dt):return
+ if kind=="lumberjack" and visible_target and distance>100 and distance<330 and charge_clock<=0:
+  charge_phase=1;charge_time=Balance.CHARGE_WINDUP;charge_direction=aim;windup=0
+  game.sound.play_sfx("charge");update_charge(0);return
+ var target=tactics.target(dt)
+ route_clock-=dt
+ if route_clock<=0:
+  route_clock=.20;steering=game.navigate_to(position,target)
+ velocity=(steering+tactics.separation()*.85).limit_length()*cfg.speed
  if windup>0:
-  velocity=Vector2.ZERO;windup-=dt;state="Attack"
+  velocity*=.55;windup-=dt;state="Attack"
   if windup<=0:
    fire_anim=.18;recoil=.6
    if melee_attack:
     if position.distance_to(game.player.position)<76 and game.line_clear(position,game.player.position):
      game.player.damage(cfg.melee);game.burst(position+aim*28,Color.ORANGE,12)
-   else:
+   elif tactics.trajectory(position,last_seen):
     var type={"lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]
-    var direction=Vector2(-attack_direction.y,attack_direction.x) if kind=="musk" else attack_direction
-    game.launch(position+direction*25,direction,type,false)
+    if kind=="engineer":
+     for angle in [-.19,0,.19]:game.launch(position+attack_direction.rotated(angle)*27,attack_direction.rotated(angle),type,false)
+    else:
+     var direction=Vector2(-attack_direction.y,attack_direction.x) if kind=="musk" else attack_direction
+     game.launch(position+direction*25,direction,type,false)
    cooldown=cfg.cooldown;state="Recover"
   return
- if visible_target and distance<cfg.range and cooldown<=0:
+ if visible_target and distance<cfg.range and cooldown<=0 and tactics.trajectory(position,last_seen):
   melee_attack=kind=="lumberjack" and distance<76
-  windup=cfg.windup;attack_direction=aim;velocity=Vector2.ZERO;state="Attack";game.sound.play_sfx("windup");return
- if distance<28 and not visible_target:
-  state="Search";velocity=Vector2.from_angle(age*.6)*22;return
- var target=last_seen
- if visible_target and kind!="lumberjack" and distance<cfg.range*.55:
-  target=position-aim*125
-  if game.level.blocked(target,22):target=position+aim.rotated(PI/2)*100
- route_clock-=dt
- if route_clock<=0:
-  route_clock=.18;steering=game.navigate_to(position,target)
- velocity=steering*cfg.speed
- state="Chase" if visible_target else "Search"
+  windup=cfg.windup;attack_direction=aim;state="Attack";game.sound.play_sfx("windup");return
+ state="Flank" if kind=="lumberjack" and visible_target else "Reposition" if visible_target else "Search"
+
+func update_charge(dt):
+ charge_time-=dt
+ if charge_phase==1:
+  state="ChargeWarning";velocity=Vector2.ZERO
+  if charge_time<=0:charge_phase=2;charge_time=Balance.CHARGE_TIME
+ elif charge_phase==2:
+  state="Charge";velocity=charge_direction*Balance.CHARGE_SPEED
+  if position.distance_to(game.player.position)<42 and game.line_clear(position,game.player.position):
+   game.player.damage(Balance.ENEMIES.lumberjack.melee);charge_time=0
+  if charge_time<=0 or is_on_wall():charge_phase=3;charge_time=Balance.CHARGE_RECOVER
+ else:
+  state="Exhausted";velocity=Vector2.ZERO
+  if charge_time<=0:charge_phase=0;charge_clock=Balance.CHARGE_COOLDOWN
+
+func receive_impulse(force:Vector2):
+ impacts.velocity+=force
+ if kind!="player" and charge_phase==2:charge_phase=3;charge_time=Balance.CHARGE_RECOVER
+
+func receive_log(shot)->bool:
+ if tactics.reflect(shot):return false
+ if shield_time>0:
+  shield_time=0;game.sound.play_sfx("shield");game.burst(position,Color("7ce4ff"),20);return true
+ receive_impulse(shot.direction*Balance.LOG_IMPULSE)
+ damage(int(Balance.LOG_DAMAGE*(1.0+game.damage_level*.25)))
+ return true
 
 func damage(amount):
  if dead: return
@@ -151,8 +197,7 @@ func damage(amount):
   dead=true
   game.sound.play_sfx("death")
   state="Dead"
-  collision_layer=0
-  collision_mask=0
+  if kind=="player":collision_layer=0;collision_mask=0
   game.actor_died(self)
   if frames.size()==6: visual.texture=frames[5]
   if kind!="player":
@@ -165,6 +210,22 @@ func damage(amount):
 func _draw():
  if dead: return
  draw_ellipse_shadow()
+ if shield_time>0:
+  draw_arc(Vector2.ZERO,35,0,TAU,32,Color("83dfff"),3)
+  draw_circle(Vector2.ZERO,34,Color(.3,.7,1,.12))
+ if slow_time>0:draw_arc(Vector2.ZERO,26,age*8,age*8+PI,20,Color("9ceaff"),3)
+ if tactics.dash>0:
+  draw_line(-tactics.dash_direction*45,-tactics.dash_direction*15,Color(.6,.85,.8,.5),9)
+  draw_arc(Vector2.ZERO,26,0,TAU,20,Color(.6,.9,.9,.5),2)
+ if tactics.reflect_window>0:
+  draw_arc(aim*18,22,-PI/2,PI/2,20,Color("99eeff"),5)
+ if charge_phase==1:
+  draw_line(Vector2.ZERO,charge_direction*300,Color(1,.35,.15,.6),6)
+  draw_arc(Vector2.ZERO,38,0,TAU,28,Color("ffdf94"),3)
+ if charge_phase==3:draw_arc(Vector2.ZERO,32,age,age+PI,16,Color("afc1bf"),2)
+ if state=="Radio":
+  draw_line(Vector2(19,-26),Vector2(19,-45),Color("c2e3de"),3)
+  draw_arc(Vector2(19,-45),16,PI,TAU,12,Color("7de8f2"),2)
  if kind=="player":
   draw_line(aim*22,aim*38,Color("f8d67a"),3)
  elif windup>0:
@@ -176,5 +237,5 @@ func _draw():
 
 func draw_ellipse_shadow():
  draw_set_transform(Vector2(0,8),0,Vector2(1,0.5))
- draw_circle(Vector2.ZERO,23,Color(0,0,0,0.3))
+ draw_circle(Vector2.ZERO,23,Color(0,0,0,.3))
  draw_set_transform(Vector2.ZERO)

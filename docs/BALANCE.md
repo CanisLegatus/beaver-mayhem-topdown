@@ -1,16 +1,24 @@
-# v0.2 balance
+# v0.3 balance
 
-All combat parameters live in `scripts/balance.gd`.
+Combat tuning is in `scripts/balance.gd`; biome encounter profiles are in `world_data.gd`.
 
-| Entity | HP | Speed | Damage | Cooldown | Windup |
+| Entity | HP | Speed | Attack damage | Interval | Windup |
 |---|---:|---:|---:|---:|---:|
-| Beaver | 75 | 230 | log 28 | 0.22 s | immediate |
-| Lumberjack | 44 | 158 | axe 38 / melee 90 | 0.90 s | 0.38 s |
-| Engineer | 84 | 125 | blueprint 34 | 1.15 s | 0.34 s |
+| Beaver | 75 | 230 | log 44 | 0.52 s | immediate recoil |
+| Lumberjack | 44 | 158 | axe 24 / melee or charge 90 | 0.95 s | 0.26 s throw / 0.65 s charge |
+| Engineer | 84 | 125 | 16 per blueprint, three-projectile fan | 1.15 s | 0.34 s |
 | Musk | 190 | 100 | rocket 62 | 2.25 s | 0.60 s |
 
-Projectile speeds: log 720, axe 480, blueprint 590 units/s. Rocket lateral speed 55; ignition at 0.12 s, guidance at 0.22 s, lock at 1.10 s. Accelerates at 650 units/s² toward 490; turns at no more than 6 rad/s during guidance. Lifetime five seconds. Rockets pass scenery but collide with the player.
+Log/axe/blueprint speeds: 720/650/640 units/s. Existing finite-guidance rocket timing is preserved. Logs impart 470 units/s of velocity, decay at 600 units/s² and transfer 58% through sufficiently fast enemy contact. Relative speed sets bounded collision damage (4–15); pair cooldown 0.65 s prevents contact damage loops. Fatally struck bodies may still transfer their remaining physical impulse.
 
-Coins grant $8 only on pickup. Full heal costs $15. Damage upgrade starts at $25 and adds 25% of base damage per level; rate starts at $30 and adds 20% of base firing frequency per level. Upgrade prices multiply by next level, capped at four levels. Fire interval is `0.22 / (1 + level * 0.2)`. Purchases reject insufficient funds, full health/max levels and duplicate same-frame input. Death resets everything.
+Recoil pushes the beaver at 95 units/s, briefly lowers movement and offsets the camera. Rate upgrades add 10% of base frequency, four levels maximum: interval 0.52/(1+0.1*level), minimum about 0.371 s. Damage adds 25% of base per level. Coins remain physical, worth $8; healing starts at $15, damage $25, rate $30, upgrade costs scale by level.
 
-Actual melee, faster projectiles, real upgraded damage and real reduced weapon cooldown are tested. An extremely precise input bot can win without injury; this is an integration/reachability check, not proof of human difficulty or touchscreen balance. Human phone playtesting remains necessary.
+Flanking has independent seeded angle/radius variation plus cached local separation. Evasion is a 460 units/s, 0.22 s dash with 2.5+ s cooldown. Eligible lumberjack counters have 32% reaction chance, 0.28 s window and 4 s cooldown; logs change team and then travel without homing. Charges warn for 0.65 s, move at 750 for at most 0.4 s and recover for 0.85 s after missing. Projectile impact can interrupt a charge.
+
+Each engineer owns at most two 24-second turrets, with 8 s deployment cooldown. Turrets aim at a visible position, show a delayed 1.1 s shell impact and fire every 2.7 s. Shell damage 10; orbital damage 30. Fires last 4 s, dealing 5 per 0.6 s tick. Support shields block one log and last at most 6 s. Electric drones deal 5 and slow for 1.2 s, refreshing rather than multiplying the status. Drones have 24 HP and a 9 s life; turrets have 48 HP. Owner death/unloading cleans them up.
+
+Musk channels radio/orbital/shield actions for 0.8 s. Convoys: two vehicles, four engineers each, at most two successful calls per commander, 30 s cooldown, global concurrent convoy and reinforcement limits. Cars have a warned approach, dwell, depart; collisions use a swept oriented body approximation. Orbital patterns contain seven separated strikes with at least 1.35 s warning; patterns leave physical escape gaps. Area shields last 5.5 s, cooldown 19 s, and can be bypassed by moving inside. Musk prefers the shelter while active.
+
+Forest/field/town/suburb groups start at 6/7/9/7 plus 0–1, with safe-start and off-screen rejection, 64 population ceiling, 28 deployables and 32 hazards globally. Rare Musk weight is 1/10 in suburbs. Limits can suppress a deployment in an already saturated fight; they never disable an entire ability type.
+
+A predictive input bot can complete the quest, purchase healing and finish the actual Roadster sequence. This proves an input-driven route, not human difficulty, comfortable touchscreen play or phone FPS. Those need real playtesting.

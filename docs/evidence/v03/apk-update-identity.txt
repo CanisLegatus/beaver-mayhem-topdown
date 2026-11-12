@@ -1,0 +1,1 @@
+Same package org.canislegatus.beavermayhem, same signing certificate as v0.2, versionCode increased 2 -> 3. Physical device update not tested.

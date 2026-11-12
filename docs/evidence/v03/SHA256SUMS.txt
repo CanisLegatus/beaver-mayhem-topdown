@@ -1,0 +1,2 @@
+851c511e528880afd19ba6c511e8b72f14c044e92f3ec090011eea2bf89e9562  beaver-mayhem-v0.3-arm64.apk
+936c0ae63c0978d0d5cfb33bd8fe93b31e9ad339c4c30d1b8775d47094a07766  beaver-mayhem-v0.3-linux-x86_64.tar.gz

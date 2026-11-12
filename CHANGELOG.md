@@ -1,3 +1,15 @@
+# v0.3.0 — Tactical Mayhem & Living World (2026-11-12)
+
+- Heavy log launcher, recoil, knockback and bounded chain-collision damage.
+- Tactical flanking/evasion, probabilistic log counters and warned lethal charges.
+- Engineer blueprint fan, turrets, support/electric drones, temporary fire and shields.
+- Musk radio convoys with four engineers per car, three orbital patterns and area protection.
+- Continuous terrain, measured 3.6× biome scale, original varied props and five building forms including mansions.
+- Inhabited interiors, doorway selection, partial room dividers and navigation-driven choke repair.
+- Wider camera, LOW/HIGH visuals, preserved trading/quest/comic/Roadster/reset loop.
+- Expanded CLI/seed/graphical verification, Android ARM64 and Linux x86_64 delivery.
+- Phone FPS and physical touchscreen testing remain unverified without a device.
+
 # Changelog
 
 ## 0.2.0 — 2026-11-12

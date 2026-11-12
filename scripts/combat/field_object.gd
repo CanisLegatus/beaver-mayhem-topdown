@@ -1,0 +1,192 @@
+extends Node2D
+const B=preload("res://scripts/balance.gd")
+var game
+var owner_actor
+var kind="fire"
+var age=0.0
+var lifetime=8.0
+var hp=32
+var radius=42.0
+var delay=1.0
+var tick=0.0
+var target=Vector2.ZERO
+var start=Vector2.ZERO
+var direction=Vector2.RIGHT
+var stage=0
+var subject
+var visual:Sprite2D
+var collider:StaticBody2D
+var deployed=false
+var impacted=false
+var route=[]
+var route_index=0
+var wave_slot=0
+func setup(g,type,pos,owner_node=null):
+ game=g;kind=type;position=pos;owner_actor=owner_node
+ z_index=2000 if kind in ["car","turret","guard","electric"] else 5
+ if kind=="fire":lifetime=B.FIRE_LIFETIME;radius=46
+ if kind=="strike":lifetime=2.0;delay=1.25;radius=45
+ if kind=="shell":lifetime=2.0;delay=1.1;radius=38
+ if kind=="shield":lifetime=5.5;radius=100;hp=999
+ if kind=="turret":lifetime=24;hp=48;delay=1.4;tick=2
+ if kind in ["guard","electric"]:lifetime=9;hp=24
+ if kind=="car":lifetime=12;hp=9999;radius=29
+ if kind in ["turret","guard","electric","car"]:
+  visual=Sprite2D.new();visual.show_behind_parent=true;visual.texture=game.assets.get_texture({"turret":"turret_base","guard":"guard_drone","electric":"electric_drone","car":"cybertruck"}[kind]);add_child(visual)
+  if visual.texture:visual.scale=Vector2.ONE*((100.0 if kind=="car" else 56.0)/visual.texture.get_width())
+ if kind in ["turret","guard","electric"]:
+  collider=StaticBody2D.new();collider.collision_layer=4;collider.collision_mask=0
+  collider.set_meta("field_object",self)
+  var c=CollisionShape2D.new();var s=CircleShape2D.new();s.radius=17;c.shape=s;collider.add_child(c);add_child(collider)
+ if kind=="guard":
+  var best=INF
+  for ally in game.combatants:
+   if not is_instance_valid(ally) or ally.dead or ally==owner_actor or ally.shield_time>0:continue
+   var dist=position.distance_to(ally.position)
+   if dist<best:best=dist;subject=ally
+ if kind=="turret":start=position
+func damage(amount):
+ if kind in ["car","shield"]:return
+ hp-=amount
+ if hp<=0:
+  game.explode(position);game.sound.play_sfx("explosion");queue_free()
+func expire():
+ game.burst(position,Color("72d7ed"),9);queue_free()
+func _physics_process(dt):
+ if game.mode!="playing":return
+ age+=dt;tick-=dt
+ visible=position.distance_to(game.player.position)<(950 if game.low_quality else 1600)
+ if age>lifetime or position.distance_to(game.player.position)>2200:
+  expire();return
+ if kind in ["turret","guard","electric","car"] and (not is_instance_valid(owner_actor) or owner_actor.dead):
+  if kind=="car":stage=2
+  else:expire();return
+ match kind:
+  "fire":
+   if tick<=0:
+    tick=B.FIRE_TICK
+    if game.player.position.distance_to(position)<radius:game.player.damage(B.FIRE_DAMAGE)
+    game.atmosphere.flash(position,Color("ff7b36"),.2,.6)
+    game.burst(position+Vector2(randf_range(-25,25),0),Color("ffb346"),3)
+  "strike","shell":
+   if age>=delay and not impacted:
+    impacted=true
+    if game.player.position.distance_to(position)<radius:game.player.damage(30 if kind=="strike" else 10)
+    game.explode(position);game.sound.play_sfx("orbital" if kind=="strike" else "explosion")
+    game.fields.spawn("fire",position,owner_actor)
+  "turret":
+   if tick<=0 and age>1:
+    tick=2.7
+    if game.line_clear(position,game.player.position) and position.distance_to(game.player.position)<650:
+     target=game.player.position
+     var shell=game.fields.spawn("shell",target,owner_actor)
+     if shell:shell.start=position
+     game.sound.play_sfx("turret")
+   if is_instance_valid(game.player):direction=(game.player.position-position).normalized()
+   visual.scale=Vector2.ONE*(56.0/visual.texture.get_width())*minf(1,age)
+  "guard":
+   if not is_instance_valid(subject) or subject.dead:expire();return
+   var delta=subject.position-position
+   position+=delta.limit_length(210*dt)
+   if delta.length()<24:
+    subject.shield_time=6;game.sound.play_sfx("shield");expire();return
+  "electric":
+   var delta=game.player.position-position
+   direction=delta.normalized()
+   if delta.length()>58:
+    position+=game.navigate_to(position,game.player.position)*190*dt
+   elif tick<=0:
+    tick=1.5;game.player.damage(5);game.player.slow_time=1.2
+    game.burst(game.player.position,Color("85ecff"),14);game.sound.play_sfx("electric")
+  "car":update_car(dt)
+ if visual and kind in ["guard","electric"]:
+  visual.position.y=sin(age*12)*3
+  visual.rotation=sin(age*7)*.08
+ if visual and kind=="car":
+  visual.rotation=direction.angle()+PI/2
+  visual.position.y=sin(age*38)*.7
+ queue_redraw()
+func update_car(dt):
+ if route.is_empty():queue_free();return
+ if age<.9+wave_slot*1.5:return
+ if stage==1:
+  if tick>0:return
+  stage=2;route_index=2
+ if route_index>=route.size():queue_free();return
+ var goal=route[route_index]
+ var delta=goal-position
+ direction=delta.normalized()
+ if delta.length()<12:
+  route_index+=1
+  if route_index==2 and not deployed and stage!=2:
+   deployed=true;stage=1;tick=1.1
+   for i in range(4):
+    var pos=position+Vector2(-65 if i<2 else 65,-65 if i%2==0 else 65)
+    if game.level.blocked(pos,20):pos=game.fields.free_position(pos,24)
+    if pos==Vector2.ZERO or game.level.enemy_count()>=B.ENEMY_CAP:continue
+    var enemy=game.create_enemy("engineer",pos)
+    enemy.alerted=true;enemy.last_seen=owner_actor.last_seen;enemy.home_cell=Vector2i(pos/800)
+    game.level.active_enemies.append(enemy)
+    game.fields.reinforcements.append(enemy)
+   game.sound.play_sfx("radio")
+  return
+ var next=position+direction*minf(delta.length(),400*dt)
+ # Swept oriented rectangle matching the actual narrow body, not a broad radius.
+ var rel=game.player.position-position
+ var travel=next-position
+ var along=rel.dot(direction)
+ var across=absf(rel.cross(direction))
+ if across<36 and along> -72 and along<travel.length()+72:game.player.damage(9999)
+ position=next
+ if tick<=0:
+  tick=.13;game.smoke(position-direction*68)
+func _draw():
+ match kind:
+  "fire":
+   draw_circle(Vector2.ZERO,radius,Color(.12,.08,.05,.45))
+   for i in range(7):
+    var p=Vector2.from_angle(i*2.4)*sqrt(float(i)/7)*radius*.8
+    var h=13+sin(age*17+i)*6
+    draw_colored_polygon(PackedVector2Array([p+Vector2(-7,3),p+Vector2(0,-h),p+Vector2(8,4)]),Color("ff9b3f"))
+    draw_circle(p,4,Color("ffe19a"))
+  "strike","shell":
+   if age<delay:
+    var t=age/delay
+    draw_circle(Vector2.ZERO,radius,Color(1,.22,.10,.1+t*.12))
+    draw_arc(Vector2.ZERO,radius,0,TAU,36,Color("ffb062"),2)
+    draw_arc(Vector2.ZERO,radius*(1-t),0,TAU,32,Color("fff2b1"),2)
+    draw_line(Vector2(-radius,0),Vector2(radius,0),Color("ff735b"),2)
+    if kind=="shell":
+     var p=(start-position).lerp(Vector2.ZERO,t)+Vector2(0,-sin(t*PI)*90)
+     draw_circle(p,6,Color("ffe8aa"));draw_line(p,p+Vector2(0,18),Color("ff954e"),3)
+   elif kind=="strike" and age<delay+.3:
+    draw_line(Vector2(0,-1300),Vector2.ZERO,Color(.7,.9,1,.8),14)
+    draw_line(Vector2(0,-1300),Vector2.ZERO,Color.WHITE,4)
+  "shield":
+   var alpha=minf(1,minf(age*3,(lifetime-age)*2))
+   draw_circle(Vector2.ZERO,radius,Color(.2,.6,1,.12*alpha))
+   for i in range(12):
+    var a=i*TAU/12
+    draw_line(Vector2.from_angle(a)*radius,Vector2.from_angle(a+TAU/12)*radius,Color(.35,.8,1,.8*alpha),3)
+   draw_arc(Vector2.ZERO,radius-8,age,age+PI,32,Color(.7,.9,1,alpha),2)
+  "turret":
+   if visual and visual.texture:
+    draw_set_transform(Vector2.ZERO,direction.angle()+PI/2)
+    var tex=game.assets.get_texture("turret_gun")
+    if tex:draw_texture_rect(tex,Rect2(-22,-38,44,58),false)
+    draw_set_transform(Vector2.ZERO)
+   if hp<48:draw_line(Vector2(-20,-30),Vector2(-20+40*hp/48.0,-30),Color("ffbb77"),3)
+  "electric":
+   if position.distance_to(game.player.position)<70 and tick>1.15:
+    var p=game.player.position-position
+    draw_polyline(PackedVector2Array([Vector2.ZERO,p*.3+Vector2(8,-8),p*.6-Vector2(7,5),p]),Color("9bf2ff"),3)
+  "car":
+   # Headlight beams and wheel wakes reinforce approaching vehicle direction.
+   var front=direction*68
+   var side=direction.orthogonal()*23
+   for offset in [-side,side]:
+    draw_colored_polygon(PackedVector2Array([front+offset,front+direction*130+offset+side*.8,front+direction*130+offset-side*.8]),Color(1,.94,.62,.13))
+   if stage==0:
+    var end=route[1]-position if route.size()>1 else Vector2.ZERO
+    draw_line(Vector2.ZERO,end,Color(1,.55,.2,.22),5)
+    draw_string(ThemeDB.fallback_font,Vector2(-65,-105),"CONVOY — CLEAR THE ROAD",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("ffd394"))

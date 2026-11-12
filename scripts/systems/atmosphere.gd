@@ -14,7 +14,7 @@ func setup(g):
  for i in range(14):
   var light=PointLight2D.new();light.texture=texture;light.texture_scale=1.4;light.energy=.85;light.color=Color("ffc982");light.visible=false;light.range_z_min=-4096;light.range_z_max=4096;add_child(light)
   lights.append({"node":light,"life":0.0})
- if ResourceLoader.exists("res://assets/rain.wav"):
+ if DisplayServer.get_name()!="headless" and ResourceLoader.exists("res://assets/rain.wav"):
   ambient=AudioStreamPlayer.new();ambient.stream=load("res://assets/rain.wav");ambient.volume_db=-29;add_child(ambient);ambient.finished.connect(ambient.play);ambient.play()
 func flash(pos:Vector2,color:Color,duration=.1,scale_value=1.2):
  for i in range(10,14):
@@ -30,21 +30,21 @@ func _process(dt):
   var candidates=[]
   for chunk in game.level.loaded.values():
    for b in chunk.buildings:
-    candidates.append(b.position+Vector2(120,295));candidates.append(b.position+Vector2(245,110))
+    candidates.append(b.position+b.door_position);candidates.append(b.position+Vector2(b.data.rect.size.x,110))
   candidates.sort_custom(func(a,b):return a.distance_squared_to(game.player.position)<b.distance_squared_to(game.player.position))
   for i in range(10):
    var light=lights[i].node
-   light.visible=i<candidates.size()
+   light.visible=i<candidates.size() and i<(4 if game.low_quality else 10)
    if light.visible:
     light.position=candidates[i];light.color=Color("ffc982");light.texture_scale=1.6
-    light.shadow_enabled=i<3
+    light.shadow_enabled=i<3 and not game.low_quality
  for i in range(10,14):
   lights[i].life=maxf(0,lights[i].life-dt);lights[i].node.visible=lights[i].life>0
  queue_redraw()
 func _draw():
  if not is_instance_valid(game.player):return
  var center=game.player.position
- var count=int(40+intensity*100)
+ var count=int((20 if game.low_quality else 40)+intensity*(35 if game.low_quality else 100))
  for i in range(count):
   var p=center+Vector2(fposmod(i*79.31+clock*80,850)-425,fposmod(i*147.71+clock*620,1300)-650)
   draw_line(p,p+Vector2(-5,16),Color(.65,.83,.87,.12+intensity*.08),1)

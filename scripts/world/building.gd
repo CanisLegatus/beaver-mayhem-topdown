@@ -1,16 +1,24 @@
 extends Node2D
+const Layouts=preload("res://scripts/world/layouts.gd")
 var game
 var data={}
 var walls=[]
 var furniture=[]
+var dividers=[]
 var roof:Node2D
 var roof_alpha=1.0
 var reveal=false
 var textures={}
+var modular=false
+var door_position=Vector2(120,290)
+var resident_positions=[]
 func setup(g,info):
  game=g;data=info;position=data.rect.position
  for type in ["shed","bed","table","bar","wardrobe","chair","stove"]:
   if ResourceLoader.exists("res://assets/"+type+".png"):textures[type]=game.assets.get_texture(type)
+ modular=not data.get("cells",[]).is_empty()
+ if modular:
+  setup_modular();return
  var size=data.rect.size
  # South-facing 88-unit doorway and unobstructed central aisle.
  walls=[Rect2(0,0,size.x,12),Rect2(0,0,12,size.y),Rect2(size.x-12,0,12,size.y),Rect2(0,size.y-12,76,12),Rect2(164,size.y-12,size.x-164,12)]
@@ -32,10 +40,10 @@ func setup(g,info):
  for item in furniture:add_solid(item.rect,false)
  roof=Node2D.new();roof.z_index=3500;add_child(roof);roof.draw.connect(draw_roof)
 func add_solid(rect:Rect2,shadow:bool):
- var body=StaticBody2D.new();body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0
+ var body=StaticBody2D.new();body.set_meta("solid_rect",rect);body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0
  var collision=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=rect.size;collision.shape=shape;body.add_child(collision);add_child(body)
  if shadow:
-  var occ=LightOccluder2D.new();var polygon=OccluderPolygon2D.new()
+  var occ=LightOccluder2D.new();occ.set_meta("solid_rect",rect);var polygon=OccluderPolygon2D.new()
   polygon.polygon=PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
   occ.occluder=polygon;add_child(occ)
 func blocked(world_pos:Vector2,padding=18.0)->bool:
@@ -49,11 +57,13 @@ func _process(dt):
  if not is_instance_valid(game.player):return
  var rect=Rect2(position,data.rect.size)
  var distance=game.player.position.distance_to(rect.get_center())
- if rect.grow(40).has_point(game.player.position) or distance<185:reveal=true
- elif distance>230:reveal=false
+ if (contains_floor(game.player.position) if modular else rect.grow(40).has_point(game.player.position)) or distance<185:reveal=true
+ elif not rect.grow(90).has_point(game.player.position) and distance>230:reveal=false
  roof_alpha=move_toward(roof_alpha,0.0 if reveal else 1.0,dt*3.2)
  roof.modulate.a=roof_alpha
 func _draw():
+ if modular:
+  draw_modular();return
  draw_rect(Rect2(Vector2.ZERO,data.rect.size),Color("705b42"))
  for y in range(12,290,17):draw_line(Vector2(12,y),Vector2(228,y),Color("4b4032"),2)
  for f in furniture:
@@ -64,5 +74,126 @@ func _draw():
  draw_rect(Rect2(230,90,10,37),Color("edc780"))
  draw_line(Vector2(80,282),Vector2(160,282),Color("e5c58b"),3)
 func draw_roof():
+ if modular:
+  draw_modular_roof();return
  if textures.has("shed"):roof.draw_texture_rect(textures.shed,Rect2(-10,-10,260,310),false,Color("a3b9b1") if data.type=="tavern" else Color.WHITE)
  roof.draw_string(ThemeDB.fallback_font,Vector2(48,165),data.type.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("f2cd91"))
+
+func contains_floor(p:Vector2)->bool:
+ return Layouts.contains(data,p-position) if modular else data.rect.has_point(p)
+func setup_modular():
+ door_position=Layouts.door(data)
+ var rng=RandomNumberGenerator.new();rng.seed=data.seed
+ var estate=data.type=="mansion"
+ for cell in data.cells:
+  var p=Vector2(cell)*40
+  for offset in [Vector2i(0,-1),Vector2i(-1,0),Vector2i(1,0),Vector2i(0,1)]:
+   if cell+offset in data.cells:continue
+   var r=Rect2(p,Vector2(40,9)) if offset.y==-1 else Rect2(p+Vector2(0,31),Vector2(40,9)) if offset.y==1 else Rect2(p,Vector2(9,40)) if offset.x==-1 else Rect2(p+Vector2(31,0),Vector2(9,40))
+   var is_door=offset.y==1 and absf(r.get_center().x-door_position.x)<61 and absf(r.end.y-data.rect.size.y)<1
+   # Mansion courtyard has open, 150-unit arcades through the shared street corridors.
+   var global_r=Rect2(position+r.position,r.size)
+   var local=global_r.get_center()-Vector2(Vector2i(position/800))*800
+   var arcade=estate and (absf(local.x-400)<76 or absf(local.y-440)<86)
+   if not is_door and not arcade:walls.append(r)
+ # Partial room dividers have a three-tile doorway for real collision/navigation clearance.
+ for row in range(3,int(data.rect.size.y/40),3):
+  var run=[]
+  for x in range(int(data.rect.size.x/40)+1):
+   var present=Vector2i(x,row) in data.cells and Vector2i(x,row-1) in data.cells
+   if present:run.append(x)
+   if not present and not run.is_empty():
+    if run.size()>=5:
+     var middle=run[run.size()/2]*40+20
+     var left=run[0]*40+9
+     var right=(run[-1]+1)*40-9
+     for r in [Rect2(left,row*40,middle-60-left,8),Rect2(middle+60,row*40,right-middle-60,8)]:
+      var local=position+r.get_center()-Vector2(Vector2i(position/800))*800
+      if r.size.x>0 and not (estate and (absf(local.x-400)<100 or absf(local.y-440)<110)):
+       walls.append(r);dividers.append(r)
+    run=[]
+ # Furniture sits along outer room corners; wide halls remain empty.
+ for cell in data.cells:
+  var p=Vector2(cell)*40
+  if cell.x%3!=0 or cell.y%3!=0:continue
+  if cell+Vector2i(1,0) not in data.cells or cell+Vector2i(0,1) not in data.cells:continue
+  if p.distance_to(door_position)<115:continue
+  var local=position+p-Vector2(Vector2i(position/800))*800
+  if estate and (absf(local.x-400)<100 or absf(local.y-440)<110):continue
+  var type="bed" if data.type in ["house","cabin","mansion"] else "table" if data.type=="tavern" else "wardrobe" if data.type in ["shop","barn"] else "stove"
+  var room_width=0
+  for x in range(int(data.rect.size.x/40)):
+   if Vector2i(x,cell.y) in data.cells:room_width+=1
+  var width=24 if room_width<=3 else 39
+  # Wing rooms have a 120-unit width; compact furnishings preserve their raster aisle.
+  if cell+Vector2i(3,0) not in data.cells:width=24
+  var r=Rect2(p+Vector2(12,12),Vector2(width,42))
+  var clear=true
+  for wall in walls:
+   if wall.grow(20).intersects(r):clear=false
+  if clear:furniture.append({"rect":r,"type":type})
+ # Residents are placed in floor cells with actual actor clearance.
+ for cell in data.cells:
+  var p=Vector2(cell)*40+Vector2(20,20)
+  var clear=true
+  for wall in walls:
+   if wall.grow(18).has_point(p):clear=false
+  for f in furniture:
+   if f.rect.grow(22).has_point(p):clear=false
+  if clear and p.distance_to(door_position)>55:resident_positions.append(p)
+ merge_walls()
+ for r in walls:add_solid(r,true)
+ for f in furniture:add_solid(f.rect,false)
+ roof=Node2D.new();roof.z_index=3500;add_child(roof);roof.draw.connect(draw_roof)
+func draw_modular():
+ for cell in data.cells:
+  var p=Vector2(cell)*40
+  draw_rect(Rect2(p,Vector2(40,40)),Color("786348") if data.type!="workshop" else Color("586563"))
+  if (cell.x+cell.y)%4==0:draw_rect(Rect2(p+Vector2(3,4),Vector2(34,31)),Color(.72,.51,.27,.10))
+  for i in range(2):draw_line(p+Vector2(0,8+i*20),p+Vector2(40,8+i*20),Color("564937"),1)
+ for f in furniture:
+  if textures.has(f.type):draw_texture_rect(textures[f.type],f.rect.grow(3),false)
+ for r in walls:
+  draw_rect(r,Color("bca675"));draw_rect(r.grow(-2),Color("5a5947"))
+ for r in walls:
+  if r.size.x>=70:
+   for x in range(int(r.position.x)+24,int(r.end.x)-12,80):
+    draw_rect(Rect2(x,r.position.y-2,25,12),Color("d9b66d"))
+    draw_line(Vector2(x+12,r.position.y),Vector2(x+12,r.position.y+10),Color("5c634d"),2)
+  elif r.size.y>=70:
+   for y in range(int(r.position.y)+25,int(r.end.y)-12,80):draw_rect(Rect2(r.position.x-2,y,12,25),Color("d9b66d"))
+ for step in range(3):draw_line(door_position+Vector2(-43,step*5),door_position+Vector2(43,step*5),Color("c2a371"),3)
+ draw_line(door_position+Vector2(-35,-6),door_position+Vector2(35,-6),Color("f4d291"),3)
+func draw_modular_roof():
+ var tex=game.assets.get_texture("roof_v3_"+str(data.roof))
+ if not tex:return
+ # Continuous shingle UVs over each occupied footprint tile; no roof over courtyards.
+ for c in data.cells:
+  var p=Vector2(c)*40
+  roof.draw_texture_rect_region(tex,Rect2(p,Vector2(40,40)),Rect2(Vector2(posmod(c.x,6),posmod(c.y,7))*40,Vector2(40,40)))
+ for r in walls:roof.draw_rect(r.grow(3),Color("b29b70"))
+ roof.draw_string(ThemeDB.fallback_font,door_position+Vector2(-46,-26),data.type.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("ffe3b0"))
+
+func merge_walls():
+ var merged=[]
+ for rect in walls:
+  if rect in dividers:merged.append(rect);continue
+  var r=rect
+  var again=true
+  while again:
+   again=false
+   for i in range(merged.size()):
+    var other=merged[i]
+    if other in dividers:continue
+    var horizontal=is_equal_approx(r.position.y,other.position.y) and is_equal_approx(r.size.y,other.size.y) and (is_equal_approx(r.end.x,other.position.x) or is_equal_approx(other.end.x,r.position.x))
+    var vertical=is_equal_approx(r.position.x,other.position.x) and is_equal_approx(r.size.x,other.size.x) and (is_equal_approx(r.end.y,other.position.y) or is_equal_approx(other.end.y,r.position.y))
+    if horizontal or vertical:r=r.merge(other);merged.remove_at(i);again=true;break
+  merged.append(r)
+ walls=merged
+
+func remove_solid(rect:Rect2):
+ for child in get_children():
+  if child.get_meta("solid_rect",Rect2())==rect:
+   if child is StaticBody2D:child.collision_layer=0
+   child.queue_free()
+ queue_redraw()

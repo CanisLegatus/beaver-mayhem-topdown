@@ -1,30 +1,34 @@
-# BEAVER MAYHEM — THE GREAT WOOD DEAL (v0.2)
+# BEAVER MAYHEM — TACTICAL MAYHEM (v0.3)
 
-Offline portrait top-down action shooter for Android ARM64 and Linux, built with Godot 4.7.2 / GDScript / Compatibility renderer.
+Offline portrait top-down action shooter for Android ARM64 and Linux x86_64. Godot 4.7.2, GDScript, Compatibility renderer.
 
-[Download APK from GitHub Release v0.2.0](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.2.0). Repository and releases are private. The original v0.1 release is preserved.
+[Download v0.3.0 on GitHub](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.3.0). Private repository; sign in with access. Releases v0.1.0 and v0.2.0 remain available.
+
+Heavy log shots knock enemies into each other. Lumberjacks flank, dodge, occasionally punch logs back and telegraph lethal charges. Engineers throw three blueprints, deploy turrets and support/electric drones. Rare Musk commanders call Cybertruck engineers, orbital fire patterns and temporary shields.
+
+Explore large continuous biomes, varied forest/crop props, settlements and five building footprints, including large courtyard mansions. Inhabited interiors have real collision, furniture, partial room dividers and fading roofs. Follow the tavern rumour, find Trump, talk through the comic and watch the jet Roadster take off. Killing every enemy is not required. Death resets the world, money and upgrades.
 
 ## Play
 
-Install `builds/beaver-mayhem-v0.2-arm64.apk` on Android 7.0+ ARM64. Left thumb moves; right thumb aims and fires. HUD/action touches do not fire. Tap TALK near a friendly character, MAP to consult field notes, or pause in the upper-right corner.
+Android: install `beaver-mayhem-v0.3-arm64.apk` from the release. Same package/signing identity and version code 3 permit updating v0.2. Android 7.0+, ARM64. Left thumb moves; right thumb aims/fires. TALK opens interaction; MAP shows notes. Watch orange attack/impact warnings, cyan reflected logs and road convoys. Trucks can kill instantly.
 
-Start by the southern river. Follow the tavern compass, enter through the south door and talk to the keeper for a rumour. Loot coins physically; buy healing and log damage/fire rate upgrades. Find the unique Trump NPC and interact explicitly. Complete the illustrated comic and watch the rocket-powered Roadster depart. Killing every enemy is **not** required. Death loses cash, upgrades and exploration, and retry generates a new seed.
+Linux: extract the archive and run `./BeaverMayhem.x86_64`. WASD moves, mouse aims, left click fires, E talks, M opens map, Escape pauses, R restarts after death/victory. `./BeaverMayhem.x86_64 -- --seed=42` reproduces a world. The menu/pause VISUALS switch reduces rain, particles, shadows, light count, decorative crops and drawing distance without disabling combat.
 
-Linux: `godot --path .`; WASD, mouse aim, left click, E interact, M map, Escape pause, R new attempt after death/victory. Reproduce a starting world with `godot --path . -- --seed=42`.
-
-## Build and check
+## Build and verify
 
 ```sh
-python -m venv .venv
-.venv/bin/pip install pillow
 .venv/bin/python tools/build_assets.py
 .venv/bin/python tools/prepare_v02.py
+.venv/bin/python tools/build_v03.py
 GODOT_BIN=/path/to/godot tools/check.sh
-/path/to/godot --path . --script tests/capture.gd
+/path/to/godot --path . --script tests/capture_v03.gd
 /path/to/godot --path . --script tests/performance.gd
-/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.2-arm64.apk
+/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.3-arm64.apk
+/path/to/godot --headless --path . --export-release Linux builds/linux/BeaverMayhem.x86_64
 ```
 
-Export needs matching Godot templates, Java 17, Android SDK/build tools and a local debug keystore configured in Godot. No keys/APKs are committed. No network is used by the game. See [testing](docs/TESTING.md), [architecture](docs/ARCHITECTURE.md), [asset provenance](docs/ASSETS.md) and [delivery report](docs/REPORT.md).
+Asset tools require Python/Pillow. Export requires matching templates, Java 17, Android SDK and local debug signing configuration. Linux preset uses matching templates under ignored `builds/toolchain/`. APKs, binaries and keys are excluded from source control.
 
-Source code: MIT. Original generated art and original synthesized audio; no Hotline Miami assets or music.
+See [testing](docs/TESTING.md), [architecture](docs/ARCHITECTURE.md), [balance](docs/BALANCE.md), [assets](docs/ASSETS.md) and [delivery report](docs/REPORT.md). No phone was connected: POCO X7 Pro performance and physical touch ergonomics remain unverified. Desktop benchmarks and input bots do not establish phone performance or human difficulty.
+
+Source: MIT. Original generated and illustrated art, original synthesized audio; no third-party game assets or runtime network access.

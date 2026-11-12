@@ -18,7 +18,7 @@ func run():
   await frames(12)
   var actors=game.level.enemy_count()
   peak_nodes=maxi(peak_nodes,int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)));peak_enemies=maxi(peak_enemies,actors);peak_chunks=maxi(peak_chunks,game.level.loaded.size())
-  if actors>48 or game.level.loaded.size()>9 or game.trump.get_instance_id()!=trump_id:failed=true
+  if actors>game.level.max_enemies or game.level.loaded.size()>9 or game.trump.get_instance_id()!=trump_id:failed=true
   # Suppress only attacks during fixture traversal; ordinary live AI has separate coverage.
   for actor in game.level.active_enemies:
    if is_instance_valid(actor):actor.set_physics_process(false)
