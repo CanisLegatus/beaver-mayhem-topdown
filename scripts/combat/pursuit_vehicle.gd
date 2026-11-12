@@ -59,6 +59,7 @@ func disembark():
  var remaining=[]
  for i in range(passengers.size()):
   var id=passengers[i]
+  if manager.members[id].dead:continue
   var desired=position+direction.orthogonal()*(75 if i%2==0 else -75)+direction*(int(i/2)*48-24)
   var pos=desired if not game.level.blocked(desired,22) else game.fields.free_position(desired,22)
   var actor=null

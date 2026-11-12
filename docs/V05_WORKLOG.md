@@ -1,0 +1,13 @@
+# v0.5 implementation and QA record
+
+Baseline: main at 500a5b6, existing v0.4.1 release, Godot 4.7.2 Compatibility. The only initial untracked file was the supplied instruct05.md; it was retained. Git remote is the existing CanisLegatus/beaver-mayhem-topdown repository. No GitHub Actions directory was present; existing local export/check configuration was reused.
+
+A bare Linux viewport click already created a log in the baseline. A fuller viewport fixture exposed incorrect aiming when input event coordinates and the global mouse state differed. Another fixture reproduced lost gameplay input behind a GUI surface consuming pointer events. Gameplay routing now occurs at _input with explicit HUD exclusions, and aiming transforms the captured event coordinate through the canvas inverse. Actual swept log damage and independent touch movement/fire pass. This identifies reproducible input defects; the user's complete failure on their physical setup was not independently reproduced, and no phone-specific root cause is claimed.
+
+Districts and main investigation data are generated before presentation. Seven principal homes and paper sources use proven accessible room/road layouts. Generic residents acquire persistent identity after navigation repair. A weak model reference avoids an ownership cycle found during initial integration. The older pursuit fixture directly invoked civilian routines on every resident; new fixed-home witnesses have no room object, so routine() now safely returns for them. The final regression suite is clean.
+
+Graph links and non-introductory outcomes vary with seed. Real documents provide alternative access independent of living witnesses. Main target placement remains the existing physical world placement; text distinguishes an interior entrance from an outdoor crossroads. Generic residents do not claim a document exists immediately outside their own building.
+
+Graphical review found long dialogue clipping caused by setting Label text/minimum size before wrapping. Paragraph creation now enables wrapping before assigning text. Captures wait three frames for Control/container layout; this prevents an incomplete single-frame journal capture from omitting its return button. Actual atlas, dialogue, journal, resident home and evidence views were inspected.
+
+The full check gate, separate actual betrayal arrival/disembark test, graphical capture, desktop stress and exported-artifact checks are recorded under evidence/v05. Hunt traversal uses high fixture HP; the original quest bot also completed with ordinary starting HP. Neither establishes human difficulty. Android adb device enumeration was empty.

@@ -86,7 +86,7 @@ func populate(cell:Vector2i,player_pos:Vector2):
  population.eligible=false;population.epoch+=1;population.actors=[];populations[cell]=population
  var data=model.chunks[cell];var cfg=Data.BIOMES[data.biome]
  var rng=RandomNumberGenerator.new();rng.seed=model.cell_seed(cell,population.epoch)
- var count=cfg.count+rng.randi_range(0,1)
+ var count=encounter_size(rng,data.biome)
  for i in range(count):
   var pos=data.enemy_spawns[(i+population.epoch)%data.enemy_spawns.size()]+Vector2(rng.randf_range(-12,12),0)
   if pos.distance_to(model.spawn)<780 or spawn_in_view(pos,player_pos) or blocked(pos,20):continue
@@ -96,11 +96,11 @@ func populate(cell:Vector2i,player_pos:Vector2):
   var actor=game.create_enemy(type,pos)
   actor.home_cell=cell
   population.actors.append(actor);active_enemies.append(actor)
-  if is_instance_valid(game.pursuit):game.pursuit.register(actor,"chunk-%d-%d-squad-%d"%[cell.x,cell.y,i/3])
+  if is_instance_valid(game.pursuit):game.pursuit.register(actor,"chunk-%d-%d-squad-%d"%[cell.x,cell.y,0])
 func register_population():
  for cell in populations:
   for i in range(populations[cell].actors.size()):
-   game.pursuit.register(populations[cell].actors[i],"chunk-%d-%d-squad-%d"%[cell.x,cell.y,i/3])
+   game.pursuit.register(populations[cell].actors[i],"chunk-%d-%d-squad-%d"%[cell.x,cell.y,0])
 func spawn_in_view(pos:Vector2,viewer:Vector2)->bool:
  var half=game.get_viewport_rect().size/preload("res://scripts/balance.gd").CAMERA_ZOOM*.5+Vector2(100,100)
  if Rect2(viewer-half,half*2).has_point(pos):return true
@@ -149,3 +149,12 @@ func draw_river(river):
   var p=points[index]+Vector2(100,0)
   var tex=game.assets.get_texture("bridge")
   if tex:river.draw_texture_rect(tex,Rect2(p-Vector2(124,124),Vector2(248,248)),false)
+
+func encounter_size(rng:RandomNumberGenerator,biome:String)->int:
+ var cfg=preload("res://scripts/balance.gd")
+ var chance=cfg.ENCOUNTER_CHANCE.get(biome,.4)
+ if rng.randf()>chance:return 0
+ var roll=rng.randf()
+ var tier=0 if roll<cfg.GROUP_WEIGHTS[0] else 1 if roll<cfg.GROUP_WEIGHTS[0]+cfg.GROUP_WEIGHTS[1] else 2
+ if biome=="forest":tier=0
+ return rng.randi_range(cfg.GROUP_SIZES[tier].x,cfg.GROUP_SIZES[tier].y)

@@ -33,3 +33,8 @@ This increases encounter persistence substantially. Previous bot difficulty obse
 Within a squad, new ranged windups are admitted 0.30 seconds apart; melee/charge rules are unchanged. This separates the initial alarm volley without changing individual weapon damage, speed or cooldown.
 
 Player ordinary-hit grace is 0.18 seconds, preventing multiple projectiles draining health in the same physics step. Existing lethal lumberjack melee/charges (90) and vehicle hits bypass it. This gives mobile reaction time without reducing enemy pursuit speed, weapon damage or finite group pressure.
+
+
+## v0.5 exploration balance
+
+`Balance.GROUP_SIZES`, `GROUP_WEIGHTS` and `ENCOUNTER_CHANCE` configure encounter budgets. Tier weights are 50/35/15%; sizes 1–3, 4–7, 8–12. Forest forces the small tier. Forest/field/town/suburb encounter chances are 18/28/35/55%; remaining biome configurations are extension points. Safety, blockers and active-capacity checks can reduce actual deployed counts. Each populated chunk is one independent group. Betrayal support has three passengers and uses normal population reservations. Lost-contact chases can disengage after 180 seconds, no rides remaining and 2000 units separation. These are initial values, not device-performance or human-difficulty claims.

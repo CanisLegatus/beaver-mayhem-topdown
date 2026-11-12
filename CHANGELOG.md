@@ -1,3 +1,14 @@
+# v0.5.0 — The Hunt for Trump (2026-11-12)
+
+- Capture gameplay pointer input before GUI propagation; use event coordinates for mouse aim. Verify actual log movement/damage, two-thumb movement/fire and UI round trips.
+- Deterministic named 2×2 districts, physical lot signs and a four-sheet geographic atlas without player location, live markers or automatic navigation.
+- Named persistent witnesses, resident identities, offline topic dialogues, roadside evidence and a journal containing learned facts only.
+- Alternative witness/document routes to the existing physical Trump location; discovery preserves the comic and jet Roadster finale.
+- Delayed betrayal support arriving by road in a Cybertruck; defeat and escape outcomes keep alternative evidence available.
+- Configurable group sizes 1–3 / 4–7 / 8–12, quieter routes and eventual disengagement after prolonged lost contact and exhausted transport.
+- Atomic versioned save/load for player, upgrades, NPCs, evidence, groups, vehicles, projectiles and active fields; unknown save versions leave the live session intact.
+- 100-seed topology checks, critical-case tests and a physical input hunt route; ARM64 versionCode 7. Android-device performance remains unmeasured.
+
 # v0.4.1 — Squad awareness correction (2026-11-12)
 
 - Share sighting/damage/projectile awareness only within the affected squad; nearby independent squads receive neither contact nor access to the player trail.

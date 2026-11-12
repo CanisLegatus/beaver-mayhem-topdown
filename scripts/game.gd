@@ -71,7 +71,11 @@ func start_level(seed_value=0):
  shots=Node2D.new();world.add_child(shots)
  fields=preload("res://scripts/combat/fields.gd").new();fields.setup(self);world.add_child(fields)
  level=Level.new();world.add_child(level);level.setup(self,world_seed)
+ var case_errors=level.model.investigation.validate()
+ if not case_errors.is_empty():
+  view.notice("World validation failed: "+str(case_errors));return
  pursuit=preload("res://scripts/combat/pursuit.gd").new();world.add_child(pursuit);pursuit.setup(self)
+ var case_events=preload("res://scripts/investigation/events.gd").new();world.add_child(case_events);case_events.setup(self)
  level.register_population()
  player=Actor.new();player.setup(self,"player",level.model.spawn);world.add_child(player);player.aim=Vector2.UP
  camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=12800;camera.limit_top=0;camera.limit_bottom=12800;camera.zoom=Vector2.ONE*preload("res://scripts/balance.gd").CAMERA_ZOOM;player.add_child(camera)
@@ -88,7 +92,7 @@ func move_input()->Vector2:
  return controls.movement if controls.left_id>=0 else key.limit_length()
 func aim_input()->Vector2:
  if controls.right_id>=0:return controls.aiming
- if controls.mouse_active:return player.get_global_mouse_position()-player.global_position
+ if controls.mouse_active:return get_canvas_transform().affine_inverse()*controls.mouse_position-player.global_position
  return player.aim
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
@@ -98,15 +102,18 @@ func _input(event):
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_ESCAPE:
    if mode=="playing":show_screen("paused")
-   elif mode in ["paused","map","trade","greet"]:resume()
+   elif mode in ["paused","map","trade","greet","journal","dialogue","notice"]:resume()
   if event.keycode==KEY_R and mode in ["dead","victory"]:restart()
   if event.keycode==KEY_E and mode=="playing":interact()
+  if event.keycode==KEY_J and mode=="playing":view.journal()
+  if event.keycode==KEY_F5 and mode=="playing":save_game()
+  if event.keycode==KEY_F9 and mode in ["playing","paused","menu"]:load_game()
   if event.keycode==KEY_M and mode in ["playing","map"]:view.toggle_map()
-func _unhandled_input(event):
+ # Route gameplay pointer events before GUI propagation can swallow them.
+ # HUD presses remain owned by buttons; releases above always clear held input.
  controls.viewport_size=get_viewport_rect().size
  if mode!="playing":return
- if event is InputEventScreenTouch and event.pressed and view.blocks_gameplay(event.position):return
- if event is InputEventMouseButton and event.pressed and view.blocks_gameplay(event.position):return
+ if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed and view.blocks_gameplay(event.position):return
  controls.feed(event)
 func _process(dt):
  if mode=="playing":
@@ -160,12 +167,17 @@ func nearby_npc():
  return null
 func interact():
  if mode!="playing":return
+ var clue=nearby_clue()
+ if clue!="":view.notice(level.model.investigation.inspect(clue));return
  var npc=nearby_npc()
  if npc==null:return
  controls.reset()
- if npc==trump:finale.begin(self)
+ if npc==trump:
+  level.model.investigation.found=true;level.model.investigation.record("discovered","Trump was found at the residence.","Confirmed");finale.begin(self)
  else:
   merchant=npc;merchant.talking=true
+  if npc.role=="witness":
+   mode="dialogue";view.conversation(npc);return
   if npc.role!="merchant":
    mode="greet";view.greet(npc);return
   mode="trade";rumor_known=true
@@ -211,3 +223,15 @@ func resume():
  mode="playing";view.map_open=false;view.panel.hide()
 func update_hud():
  if is_instance_valid(view) and is_instance_valid(player):view.refresh_values()
+
+func nearby_clue()->String:
+ if not is_instance_valid(player):return ""
+ for clue in level.model.investigation.clues.values():
+  if not clue.found and player.position.distance_to(clue.position)<85 and line_clear(player.position,clue.position):return clue.id
+ return ""
+func save_game():
+ var result=preload("res://scripts/investigation/save_store.gd").new().save_game(self)
+ view.notice("Game saved." if result==OK else "Save failed: "+error_string(result))
+func load_game():
+ var result=preload("res://scripts/investigation/save_store.gd").new().load_game(self)
+ view.notice("Game restored." if result==OK else "Cannot load save: "+error_string(result))

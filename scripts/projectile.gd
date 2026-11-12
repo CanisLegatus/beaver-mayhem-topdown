@@ -66,6 +66,7 @@ func _physics_process(dt):
  if hit:
   position=hit.position
   var collider=hit.collider
+  if collider.has_meta("civilian"):collider=collider.get_meta("civilian")
   if collider.has_meta("field_object"):collider=collider.get_meta("field_object")
   if friendly and kind=="log" and collider.has_method("receive_log"):
    if not collider.receive_log(self):return

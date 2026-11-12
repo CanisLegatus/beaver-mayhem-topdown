@@ -11,6 +11,7 @@ const BIOMES={
  "junkyard":{"color":Color("51453b"),"population":["engineer","lumberjack"],"count":9},
  "camp":{"color":Color("3f5654"),"population":["engineer","engineer","lumberjack"],"count":9},
  "spacex":{"color":Color("374650"),"population":["engineer","musk"],"count":9}}
+var investigation=preload("res://scripts/investigation/case_data.gd").new()
 var terrain_noise=FastNoiseLite.new()
 var regions=[]
 var world_seed=1
@@ -41,6 +42,7 @@ func generate(value:int):
  var start_cell=Vector2i(spawn/CHUNK)
  for offset in [Vector2(-190,180),Vector2(210,180),Vector2(-190,-170)]:
   chunks[start_cell].props.append({"position":spawn+offset,"type":"logs" if offset.y<0 else "tree","scale":1.1})
+ investigation.generate(self)
 func cell_seed(cell:Vector2i,epoch=0)->int:return absi(world_seed*48271+cell.x*73856093+cell.y*19349663+epoch*83492791)
 func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
  var rng=RandomNumberGenerator.new();rng.seed=cell_seed(cell)

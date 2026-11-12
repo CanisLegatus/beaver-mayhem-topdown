@@ -62,3 +62,7 @@ const PURSUIT_CAR_COOLDOWN=24.0
 const PURSUIT_RIDES_PER_GROUP=2
 
 const PLAYER_HIT_GRACE=.18
+
+const GROUP_SIZES=[Vector2i(1,3),Vector2i(4,7),Vector2i(8,12)]
+const GROUP_WEIGHTS=[.50,.35,.15]
+const ENCOUNTER_CHANCE={"forest":.18,"field":.28,"town":.35,"suburb":.55,"camp":.65,"junkyard":.60,"spacex":.85}

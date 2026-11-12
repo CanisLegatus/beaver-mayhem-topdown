@@ -1,4 +1,5 @@
 extends Node2D
+var case_id=""
 var kind="trump"
 var game
 var frames=[]
@@ -49,7 +50,7 @@ func _draw():
  if role!="merchant" and is_instance_valid(room):
   draw_string(ThemeDB.fallback_font,Vector2(-30,-44),activity.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("c5c69b"))
  if is_instance_valid(game.player) and position.distance_to(game.player.position)<140:
-  draw_string(ThemeDB.fallback_font,Vector2(-30,-57),("E / TALK" if role=="merchant" or kind=="trump" else "E / GREET"),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("f6d58d"))
+  draw_string(ThemeDB.fallback_font,Vector2(-30,-57),(game.level.model.investigation.people[case_id].name if case_id!="" else "E / TALK" if role=="merchant" or kind=="trump" else "E / GREET"),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("f6d58d"))
 
 func set_art(art_identity:String):
  identity=art_identity
@@ -64,6 +65,7 @@ func set_art(art_identity:String):
  if not frames.is_empty():visual.texture=frames[0]
 
 func routine(dt):
+ if not is_instance_valid(room):return
  fear_clock-=dt;routine_clock-=dt;route_clock-=dt
  if fear_clock<=0:
   fear_clock=.6;afraid=false
@@ -96,3 +98,11 @@ func routine(dt):
 func dialogue()->String:
  if afraid:return "Keep away from the windows. They're chasing someone outside!"
  return {"worker":"I mend tools here. If engines approach, leave the road.","npc_cook":"Soup needs patience. Those patrols have none.","npc_farmer":"I tend the seedlings. Patrols follow the paths between our houses.","resident":"I was reading. The noise outside makes it hard to concentrate."}.get(identity,"Good evening, traveller.")
+
+func damage(_amount):
+ if case_id=="":return
+ var data=game.level.model.investigation
+ data.people[case_id].alive=false
+ data.record("lost-"+case_id,data.people[case_id].name+" is dead. Other witnesses and roadside documents remain available.","Source lost")
+ for chunk in game.level.loaded.values():chunk.npcs.erase(self)
+ game.burst(position,Color("bdae77"),8);queue_free()

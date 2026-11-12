@@ -106,6 +106,11 @@ func update_groups(dt):
    live.append(id);centroid+=record.position
   if live.is_empty():continue
   centroid/=live.size()
+  if group.alerted and game.elapsed-group.contact>180 and centroid.distance_to(game.player.position)>2000 and group.rides_left==0:
+   group.alerted=false;group.pickup=Vector2.ZERO
+   for id in live:
+    var actor=members[id].actor
+    if is_instance_valid(actor):actor.alerted=false;actor.windup=0;actor.state="Patrol"
   var stuck=false
   for id in live:
    var actor=members[id].actor

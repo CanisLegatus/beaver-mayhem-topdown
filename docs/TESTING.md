@@ -69,3 +69,16 @@ The user's corrected scope replaces the v0.4 cross-squad sighting broadcast with
 Friendly projectile movement is clipped to the actual viewport using the canvas transform, preserving collision checks up to the edge and deleting the projectile in that physics step. Already offscreen friendly shots are removed before collision/awareness processing. The boundary refers to the projectile center, with no offscreen lifetime allowance.
 
 Validation: `tools/check.sh` completed successfully (headless editor import and all thirteen CLI suites); pursuit 54/54 and tactical 40/40. The input-driven quest bot won on seed 1 on its fourth attempt in 80.817 simulated seconds (HP 59, 48 kills, 12 explored chunks). The 120-second endurance check traversed 22 chunks with at most 64 enemies and two vehicles, and all lifecycle invariants passed. New pursuit assertions cover isolation of a neighboring squad and its contact/trail state, immediate same-squad contact beyond the old broadcast radius, damage isolation, camera-edge deletion, no hits/alarms farther along the clipped-away trajectory, and deletion of already offscreen shots. The tactical fixture now resets camera smoothing after teleporting the player so its projectile tests begin inside the view. QA logs are in `builds/qa/`. No graphical or physical-device playtest or Android export was performed for this correction; no phone performance claim is made.
+
+
+## v0.5 checks
+
+Run `tools/check.sh` before Android export. It imports headlessly and executes the prior suite plus `weapon_input`, `investigation`, `investigation_edges` and `hunt_playthrough`.
+
+- Weapon fixture routes viewport events through GUI propagation, checks real log damage, modal round trips and two-finger movement/fire. Direct calls to `launch` are not its only evidence.
+- Investigation fixture covers 100 seeds, district determinism, road connectivity, references and target-document redundancy after all witnesses die; then checks actual delayed support and save/load.
+- Critical cases cover ambush escape, all-witness death, every configured enemy count, unknown save version and discovery without a mandatory quest chain.
+- Hunt fixture physically traverses the world by movement input, interviews two witnesses, escapes toward a real paper and reaches the pre-existing target. It uses high player HP and does not establish normal-health difficulty.
+- `tests/capture_v05.gd` records actual atlas, witness home, dialogue, lead, journal, evidence and document screens. `tests/performance.gd` measures graphical stress separately from fixed-FPS tests.
+
+Android APK export/integrity/signature/ABI validation is separate from physical-device testing. `adb devices` currently reports no devices; installation, real touch ergonomics, suspend/audio and Poco X7 Pro FPS/thermal behavior remain unmeasured.

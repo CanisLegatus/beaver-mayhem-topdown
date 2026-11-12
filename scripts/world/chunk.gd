@@ -65,6 +65,17 @@ func setup(g,info):
    npc.position=p;npc.home=p;npc.roam_target=p;valid=true;break
   if not valid:
    npcs.erase(npc);npc.queue_free()
+ for i in range(npcs.size()-1,-1,-1):
+  var npc=npcs[i]
+  var id="resident-%d-%d-%d"%[data.cell.x,data.cell.y,i]
+  var case_data=game.level.model.investigation
+  case_data.register_resident(id,data.cell,npc.home,npc.role.capitalize())
+  if not case_data.people[id].alive:npcs.erase(npc);npc.queue_free();continue
+  npc.case_id=id
+  if npc.role!="merchant":npc.role="witness"
+  var body=StaticBody2D.new();body.collision_layer=4;body.collision_mask=0;body.set_meta("civilian",npc)
+  var shape=CollisionShape2D.new();var circle=CircleShape2D.new();circle.radius=17;shape.shape=circle;body.add_child(shape);npc.add_child(body)
+ var case_view=preload("res://scripts/investigation/presentation.gd").new();add_child(case_view);case_view.setup(game,data.cell)
  var rng=RandomNumberGenerator.new();rng.seed=game.level.model.cell_seed(data.cell,14)
  for i in range(15):decorations.append(Rect2(Vector2(data.cell)*800+Vector2(rng.randf_range(0,780),rng.randf_range(0,780)),Vector2(rng.randf_range(15,65),rng.randf_range(4,13))))
  queue_redraw()

@@ -40,3 +40,8 @@ Eight overhead canopies, farm/woodland equipment, vehicles, drones, turret parts
 ## v0.4 original imagegen additions
 
 Four individual built-in imagegen calls produced `road_dirt`, `road_crossing`, `npc_cook` and `npc_farmer`. Source PNGs and exact prompts are in `assets/source/v04/`; `tools/import_v04.py` only crops alpha, scales and pads. The two civilian sprites use composite motion; no new full directional pose sets are claimed. The dirt/gravel material and crossroad sprite replace native drawn road strips, while bridge art remains original. `docs/evidence/v04/art.json` records source hashes and runtime destinations. Combined runtime coverage is 114 PNGs: 63 refreshed/new generated images and 51 unchanged original images.
+
+
+## v0.5
+
+The investigation reuses existing original resident/worker/keeper sprites, blueprint paper texture and Cybertruck artwork. Physical signboards and atlas geography are drawn in Godot from deterministic data. No third-party assets or new external licences were introduced. Screenshots under `evidence/v05/` are actual Godot Compatibility captures; scripted fixture HP is explicitly not gameplay difficulty evidence.

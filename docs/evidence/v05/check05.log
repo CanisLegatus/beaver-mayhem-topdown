@@ -1,0 +1,32 @@
+ART ASSETS generated=59 expected=59 world_kinds=28 missing=[]
+PASS complete generated artwork, preserved actor frames and visible world references
+PASS real Linux mouse still shoots
+PASS focus loss resets all input
+PASS shooting resumes after dialogue
+PASS viewport Android twin-stick movement and fire work together
+PASS atlas and journal return control
+INVESTIGATION RESULT 16/16
+PASS unknown save version is rejected without changing session
+PASS target can be found without a mandatory dialogue chain; original comic is preserved
+PASS startup arc remains on-screen and compact
+PASS rocket lifetime is finite
+PASS dynamic lighting pool remains bounded
+RESULT 51/51
+
+NPC reachability: 40/40 paths across 20 seeds
+STREAM visits=96 peak_nodes=2113 peak_enemies=26 peak_chunks=9 generation_ms=98 peak_chunk_ms=7.007 build_ms=6.958 population_ms=1.544 memory_start=132722277.0 memory_end=127642505.0
+PASS streaming bounds and unique NPC
+PASS global hazard budget prevents unbounded object growth
+TACTICAL RESULT 40/40
+PASS lethal charge damage bypasses ordinary hit grace
+PURSUIT RESULT 54 passed / 0 failed
+ENDURANCE seconds=119.999999999994 distance=27088.6642892662 visited_chunks=21 virtual_seen=true peak_enemies=34 peak_cars=2 invariants=true
+PASS continuous input pursuit, unique wounded identity and zero unload rewards
+PASS all sampled navigable rooms connect to the exterior
+PASS real streamed building doors and residents are reachable without blocked spawns
+
+REGIONS 20 seeds interior: old_components=1051 new_components=81 average_region_area_ratio=12.9753086419753 characteristic_linear_ratio=3.60212557276607
+HUNT stage=3 pos=(6790.0, 6174.724) goal=(6800.0, 6040.0) movement=(0.0, -1.0)
+HUNT TARGET FOUND
+BOT time=29.9833333333329 pos=(7174.98, 7624.231) hp=75 money=0 upgrades=0 objective=trump seed=42 goal=(7600.0, 5310.0) move=(-0.382684, -0.92388) desired=(-0.3303, -0.943876) waypoint=(7170.0, 7610.0)
+INPUT PLAYTHROUGH WIN seed=42 seconds=42.7833333333322 hp=75 kills=16 explored=14 attempts=1

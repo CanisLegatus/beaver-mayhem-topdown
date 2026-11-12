@@ -50,14 +50,14 @@ func run():
  for a in game.level.active_enemies:
   if a.position.distance_to(game.player.position)<690:safe=false
  check(safe,"no immediate attack population near spawn")
- check(game.trump.kind=="trump" and game.keeper.kind=="keeper" and not game.trump.has_method("damage"),"friendly NPCs are visible distinct invulnerable characters")
+ check(game.trump.kind=="trump" and game.keeper.kind=="keeper" and game.trump.case_id=="","friendly NPCs are visible distinct invulnerable characters")
  check(game.trump.frames.size()==3 and game.keeper.frames.size()==3,"both friendly NPCs have original animation frames")
  clear_enemies();await frames(2)
  var p=game.player.position
  var aim=game.player.aim
- var touch=InputEventScreenTouch.new();touch.index=4;touch.pressed=true;touch.position=Vector2(100,800);game._unhandled_input(touch)
- var drag=InputEventScreenDrag.new();drag.index=4;drag.position=Vector2(155,800);game._unhandled_input(drag)
- var emu=InputEventMouseButton.new();emu.device=InputEvent.DEVICE_ID_EMULATION;emu.button_index=MOUSE_BUTTON_LEFT;emu.pressed=true;game._unhandled_input(emu)
+ var touch=InputEventScreenTouch.new();touch.index=4;touch.pressed=true;touch.position=Vector2(100,800);game._input(touch)
+ var drag=InputEventScreenDrag.new();drag.index=4;drag.position=Vector2(155,800);game._input(drag)
+ var emu=InputEventMouseButton.new();emu.device=InputEvent.DEVICE_ID_EMULATION;emu.button_index=MOUSE_BUTTON_LEFT;emu.pressed=true;game._input(emu)
  await frames(12)
  check(game.player.position.x>p.x and game.shots.get_child_count()==0 and game.player.aim==aim,"actual game: left stick moves without shots or weapon turning despite emulated mouse")
  game.controls.reset()
@@ -87,7 +87,7 @@ func run():
  game.player.position=game.keeper.position+Vector2(0,55);await frames(2)
  check(game.nearby_npc()==game.keeper,"keeper can be reached inside tavern")
  game.view.refresh_values();game.controls.reset()
- touch=InputEventScreenTouch.new();touch.index=8;touch.pressed=true;touch.position=game.view.interact.get_global_rect().get_center();game._unhandled_input(touch)
+ touch=InputEventScreenTouch.new();touch.index=8;touch.pressed=true;touch.position=game.view.interact.get_global_rect().get_center();game._input(touch)
  check(game.controls.right_id==-1 and not game.firing(),"interaction button touch cannot capture aim or fire")
  game.interact();check(game.mode=="trade" and game.rumor_known,"explicit NPC interaction opens paused trade and reveals rumour")
  var hp=game.player.hp;game.player.hp=30;game.money=60

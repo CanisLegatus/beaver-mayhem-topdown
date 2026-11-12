@@ -1,0 +1,104 @@
+extends RefCounted
+# Persistent facts only. Nodes, UI and active combat belong to runtime systems.
+const FIRST=["Gerry","Martha","Elliot","Hazel","Walter","Nora","Arthur","Clara","Oscar","Edith","Felix","Rose"]
+const LAST=["Whitmore","Bennett","Hawthorne","Miller","Brooks","Fletcher","Reed","Sullivan","Hayes","Turner","Walsh","Cooper"]
+const PREFIX=["Pine","Cedar","Willow","Oak","Maple","Birch","Ash","Elm"]
+const SUFFIX=["Hollow","Ridge","Crossing","Valley","Heights","Grove","Meadow","Creek"]
+var districts={}
+var people={}
+var clues={}
+var journal={}
+var events={}
+var found=false
+var model_ref
+var model:
+ get:return model_ref.get_ref()
+ set(value):model_ref=weakref(value)
+func generate(data):
+ model=data;districts.clear();people.clear();clues.clear();journal.clear();events.clear();found=false
+ var rng=RandomNumberGenerator.new();rng.seed=model.world_seed
+ var a=rng.randi_range(0,7);var b=rng.randi_range(0,7)
+ for y in range(8):
+  for x in range(8):districts[Vector2i(x,y)]="%s %s"%[PREFIX[(x+a)%8],SUFFIX[(y+b)%8]]
+ var cells=[Vector2i(model.spawn/800)+Vector2i(1,-1)]
+ while cells.size()<7:
+  var cell=Vector2i(rng.randi_range(2,12),rng.randi_range(2,12))
+  if cell not in cells and cell!=model.trump.cell and cell!=model.tavern.cell:cells.append(cell)
+ for i in range(cells.size()):
+  var cell=cells[i];var id="witness-%d"%i
+  if cell!=model.tavern.cell:model.force_building(cell,["house","workshop","tavern"][i%3])
+  var base=Vector2(cell)*800
+  people[id]={"id":id,"name":"%s %s"%[FIRST[(i+a)%FIRST.size()],LAST[(i+b)%LAST.size()]],"cell":cell,"position":base+Vector2(600,285),"district":district(cell),"occupation":["Resident","Mechanic","Innkeeper"][i%3],"trust":0,"disposition":"Cautious","loyalty":"Corporation" if i==1 else "Local","knowledge":["deliveries","neighbors"],"alive":true,"state":"CALM","outcome":"help" if i==0 else "betray" if i==1 else ["help","evade","unknown"][rng.randi_range(0,2)],"next":"witness-%d"%(1 if i==0 else rng.randi_range(2,6)),"alternate":"witness-%d"%rng.randi_range(0,6),"talked":[]}
+  if people[id].get("next","")==id:people[id].next="witness-%d"%((i+1)%7)
+  if people[id].get("alternate","")==id:people[id].alternate="witness-%d"%((i+2)%7)
+  # Independent physical sources for every essential fact, available before dialogue.
+  clues["paper-%d"%i]={"id":"paper-%d"%i,"cell":cell,"position":base+Vector2(450,440),"found":false,"to":"witness-%d"%rng.randi_range(0,6),"target":i>=4}
+func district(cell:Vector2i)->String:return districts.get(Vector2i(floori(cell.x/2.0),floori(cell.y/2.0)),"Beyond the woodland")
+func address(id:String)->String:
+ var p=people[id]
+ return "%s, %s, %s — lot %d/%d"%[p.name,p.occupation,p.district,p.cell.x+1,p.cell.y+1]
+func target_description()->String:
+ return "The blond visitor is at %s — lot %d/%d. %s"%[district(model.trump.cell),model.trump.cell.x+1,model.trump.cell.y+1,"Look for the southern entrance." if model.trump.inside else "Look near the crossroads."]
+func record(id:String,text:String,status="Unverified"):
+ var category="Documents" if id.begins_with("paper-") else "People" if id.begins_with("witness-") or id.begins_with("lost-") else "Verified facts" if status=="Confirmed" else "Leads / rumours"
+ journal[id]={"text":text,"status":status,"category":category}
+func talk(id:String,topic:String)->String:
+ var p=people[id]
+ if not p.alive:return "The witness is dead. Search roadside documents or speak to another resident."
+ if topic not in p.talked:p.talked.append(topic)
+ p.trust+=1
+ if topic=="Who are you?":return address(id)
+ if topic=="What is this place?":return "This is %s. Road signs name the surrounding districts. Lot numbers count from the northwest, east first, then south."%p.district
+ if topic=="Anything unusual?":return "There is a document satchel by the road south of this building. Inspect it. Engines are a reason to leave the road." if id.begins_with("witness-") else "Look for roadside document satchels near the homes of the witnesses. Engines are a reason to leave the road."
+ var index=int(id.trim_prefix("witness-"))
+ if topic=="Where is another witness?":
+  var next=p.get("next","witness-0");var text="Ask "+address(next)+"."
+  record(next,text);return text
+ if p.outcome=="betray" and p.state=="CALM":
+  p.state="CALLED_SUPPORT";events[id]={"phase":"delay","remaining":5.0,"group":"betray-"+id}
+  record("warning-"+id,p.name+" paused and reached for a radio.","Unverified")
+  return "Wait here. I need to make a call… [A radio crackles behind the counter.]"
+ if p.state=="BETRAYAL_FAILED" or p.outcome=="help":
+  if index>=4:
+   var text=target_description();record("target",text);return text
+  var text="Ask "+address(p.get("next","witness-0"))+". Their papers may also help."
+  record("lead-"+id,text);return text
+ var text="I cannot tell you more. Search roadside documents, or ask "+address(p.get("alternate","witness-2"))+"."
+ record("lead-"+id,text);return text
+func inspect(id:String)->String:
+ var clue=clues[id];clue.found=true
+ var text=target_description() if clue.target else "Delivery ledger: contact "+address(clue.to)+"."
+ record(id,text,"Confirmed");return text
+func validate()->Array:
+ var errors=[]
+ if not model.chunks.has(model.trump.cell):errors.append("missing target")
+ var roads=preload("res://scripts/world/road_network.gd").new();roads.setup(model)
+ var origin=roads.nearest(model.spawn)
+ var target=roads.nearest(model.trump.position)
+ if roads.graph.get_id_path(origin,target).is_empty():errors.append("unreachable target")
+ var target_sources=0
+ for p in people.values():
+  if not model.chunks.has(p.cell) or model.chunks[p.cell].buildings.is_empty():errors.append("missing home")
+  if roads.graph.get_id_path(origin,roads.nearest(p.position)).is_empty():errors.append("unreachable witness")
+  for key in ["next","alternate"]:
+   if p.has(key) and not people.has(p[key]):errors.append("broken witness link")
+  if p.district!=district(p.cell):errors.append("wrong address")
+ for c in clues.values():
+  if roads.graph.get_id_path(origin,roads.nearest(c.position)).is_empty():errors.append("unreachable evidence")
+  if not people.has(c.to):errors.append("broken link")
+  if c.target:target_sources+=1
+ if target_sources<2:errors.append("no redundant physical source")
+ return errors
+func snapshot()->Dictionary:return {"people":people,"clues":clues,"journal":journal,"events":events,"found":found}
+func restore(state:Dictionary):
+ for id in state.get("people",{}):
+  if people.has(id):people[id].merge(state.people[id],true)
+  else:people[id]=state.people[id]
+ for id in state.get("clues",{}):
+  if clues.has(id):clues[id].found=state.clues[id].get("found",false)
+ journal=state.get("journal",{});events=state.get("events",{});found=state.get("found",false)
+
+func register_resident(id:String,cell:Vector2i,pos:Vector2,occupation:String):
+ if people.has(id):return
+ var hash_value=absi(id.hash()+model.world_seed)
+ people[id]={"id":id,"name":"%s %s"%[FIRST[hash_value%FIRST.size()],LAST[int(hash_value/FIRST.size())%LAST.size()]],"cell":cell,"position":pos,"district":district(cell),"occupation":occupation,"trust":0,"disposition":"Reserved","loyalty":"Local","knowledge":["neighbors"],"alive":true,"state":"CALM","outcome":"unknown","talked":[]}
