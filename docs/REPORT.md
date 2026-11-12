@@ -1,30 +1,27 @@
-# v0.1 delivery report
+# Beaver Mayhem v0.2 — delivery report
 
-Built an offline portrait Godot shooter with free movement and independent aim; physical swept-collision logs; animated lumberjacks, white-hardhat engineers and satirical rocket executives; fixed axe/paper flight and four-phase dodgeable rockets. A connected three-yard sawmill contains 17 finite enemies, cover, coins, an exit, pause, defeat, victory and immediate restart. Music and effects can be muted independently.
+Implemented the existing project's world/combat update: isolated Android touch IDs and mouse emulation, lethal close-range lumberjacks and stronger ranged attacks, detailed compact multi-phase rockets that ignore scenery but damage the player, and a seeded 12800×12800 streamed world.
 
-## Art and animations
+Four complete first-level biomes populate the square map: forest, fields, lumber settlement and suburb. The beaver starts safely by a winding river with bridges. Seeded buildings can be entered; room layouts, furniture and roof fades work in gameplay. Local neutral merchants and the main tavern support dialogue, physical-coin-funded healing, log damage and fire-rate upgrades. AI uses FOV/LOS and last-seen memory with permanent hostility; distant unloaded territories can repopulate. Death regenerates the world and clears money, improvements, exploration and loot.
 
-Original built-in imagegen atlases, retained in `assets/source/`, are processed by `tools/build_assets.py`. 33 runtime PNGs include 24 actual character poses, four portraits, four props and a floor tile. Gameplay uses idle breathing, alternating walk frames, weapon/body rotation for aim, distinct windup and release frames, recoil, hit flash and collapsed death frames. Fourteen synthesized WAVs provide 13 sound effects and a music loop. Prompts and asset provenance are in ASSETS.md and `assets/source/prompts.json`.
+The objective is now the unique invulnerable Trump NPC. Explicit interaction opens one of four illustrated offline comic scripts. The finale walks him outside when required, boards a detailed red sports Roadster, ignites two engines and animates takeoff with flame, smoke, light, sound, scale and shadow. Victory follows the completed flight, not enemy clearance.
 
-## Delivery
+Real CanvasModulate, pooled PointLight2D sources, tree/wall occluders, window/door lighting, muzzle/engine/explosion flashes, variable rain and rain ambience supply the nighttime setting. New original assets were made with built-in imagegen; source atlases, prompts and deterministic preparation scripts are committed. See ASSETS.md for all paths.
 
-Repository: https://github.com/CanisLegatus/beaver-mayhem-topdown (private).
-Release: https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.1.0
-APK: `builds/beaver-mayhem-v0.1-arm64.apk` (signed debug, Android ARM64).
-Gameplay: `builds/gameplay.mp4` (automated playthrough).
+## Delivery and play
 
-APK SHA-256: `d6cabd59dc8089720bca4b81ccf240406c7c8439f87d9f68552d22402a463efb`
+- Repository: https://github.com/CanisLegatus/beaver-mayhem-topdown (private).
+- Release: https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.2.0
+- APK: `builds/beaver-mayhem-v0.2-arm64.apk`, signed debug ARM64, version 0.2.0/code 2.
+- Android: left stick movement; right stick aim/fire; TALK near an NPC; MAP for exploration and the tavern's rumour. Linux: WASD/mouse/LMB, E, M, Escape, R.
+- v0.1 release remains available. APKs/keystores are not in source history.
 
-## Controls
+APK SHA-256: `69da7e2f53a1c7a7a6875e08ee39c705f46012323899242d0ebfa7bb73c0a684`
 
-Android: left drag moves, right drag aims and continuously fires; both fingers work simultaneously. PC: WASD, mouse, left button, Escape; R retries after defeat/victory. Kill every enemy, physically collect desired coins and enter the north EXIT.
+## Evidence and limits
 
-## Verified and remaining limits
+51 integration assertions, eight input regressions, three compact combat checks, 40 NPC paths across 20 seeds, 96-visit streaming stress and a normal full input-driven quest run passed. Linux graphical execution was inspected and a separate 48-enemy fixture measured 60 FPS. Details and raw logs are in TESTING.md and `docs/evidence/v02/`.
 
-37/37 CLI checks pass. An input-driven bot clears all enemies and reaches the exit. Actual Linux graphical execution was inspected and captured; menu layout and environment issues were fixed. Final APK export, independent signature verification, native ABI and lack of requested permissions were checked. See TESTING.md and evidence logs.
+A real phone/emulator was not connected: Android installation and real-touch/performance remain unverified. No claim of 60 FPS on Poco X7 Pro. Roads intentionally use connected crossroad corridors; the biome mix, objects, buildings, interiors and quest vary. Junkyard, camp and SpaceX are configuration extension points rather than three additional completed biome regions. UI/comic dialogue is English. No persistent saves or metaprogression. Human difficulty/touch feedback is still needed.
 
-No connected phone or Android emulator: installation and physical touchscreen, mobile audio/lifecycle and real-device performance are unverified. Stable 60 FPS on Poco X7 Pro is not claimed. This is a compact first prototype with short animation cycles, one music loop, no persistent progress and English UI. Difficulty has automated coverage but still needs human playtesting. Rocket explosions are visual/direct-hit damage rather than a separate blast-radius damage system. Dynamic destructible cover and advanced tactical AI are not implemented.
-
-## v0.2
-
-Prioritize real-phone feedback, touch ergonomics, profiling and human difficulty tuning. Then improve directional animation, navigation around moving crowds, optional weapon variants, destructible props and sound variety. Add the debt/upgrade/math economy only after the combat loop is validated by players.
+The next useful iteration is phone installation/playtesting, touch and difficulty tuning, then more organic road composition, expanded interior/animation variety and implementation of the remaining biome content.

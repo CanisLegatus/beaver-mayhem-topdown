@@ -17,7 +17,7 @@ func setup(g):
  button(hud,"MAP",Vector2(375,30),Vector2(68,49),toggle_map)
  button(hud,"Ⅱ",Vector2(459,30),Vector2(48,49),func():game.show_screen("paused"))
  interact=button(hud,"E / TALK",Vector2(325,665),Vector2(174,52),game.interact);interact.hide()
- panel=Control.new();panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(panel)
+ panel=Control.new();panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT);panel.size=Vector2(540,960);add_child(panel)
 func label(parent,text,pos,size,color=Color("d1d9cd"))->Label:
  var l=Label.new();l.text=text;l.position=pos;l.add_theme_font_size_override("font_size",size);l.add_theme_color_override("font_color",color);l.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(l);return l
 func paragraph(parent,text,pos,width,font_size=18)->Label:

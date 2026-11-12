@@ -13,3 +13,9 @@ Projectile illustrations, particles, rain, HUD, puddles and fence details are dr
 The final action atlas adds six poses per actor (24 transparent cells): idle, two alternating walk steps, attack preparation, release/recoil, collapsed death. Runtime selects these actual frames and adds breathing, recoil, rotation and hit modulation. This is a short animation set rather than eight hand-drawn directional sets. Aim rotates the character/weapon together on the top-down plane.
 
 A generated seamless wet-mud texture completes the floor. Runtime assets total 33 PNGs (four character portraits, four props, 24 action frames, one floor) and 14 original WAV files (13 effects plus one music loop). `assets/source/prompts.json` records the prompt set and tool mode. No external license dependencies were introduced.
+
+## v0.2 additions
+
+Built-in `image_gen.imagegen` produced four new original atlases, retained as `assets/source/npc-v02.png`, `vehicles-v02.png`, `furniture-v02.png`, `terrain-v02.png`. The first provides three expressive poses each for Trump and a friendly beaver keeper. Vehicles contain a detailed white/black rocket and a red overhead sports Roadster with two jet nozzles. Furniture contains bed, table/stools, bar, wardrobe, chair and stove. Terrain contains forest, meadow, cobblestone and river water.
+
+`tools/prepare_v02.py` deterministically crops/normalizes the 18 runtime images and synthesizes original rain ambience. There are now 51 runtime PNGs and 15 WAVs including music. Frame animation, roof alpha, steering, rocket flames/trails, comic layout and car boarding/takeoff are implemented in Godot. Prompts and source-to-output mappings are recorded in `assets/source/prompts-v02.json`. No CLI image API or external stock assets were used.

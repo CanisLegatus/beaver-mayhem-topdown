@@ -16,7 +16,7 @@ func setup(g,info):
   var node=Building.new();node.setup(game,b);add_child(node);buildings.append(node)
   if b.type in ["tavern","shop"]:
    var pos=b.rect.position+Vector2(120,185)
-   if pos.distance_to(game.level.model.tavern.position)>10:
+   if pos.distance_to(game.level.model.tavern.position)>10 and pos.distance_to(game.level.model.trump.position)>80:
     var npc=preload("res://scripts/systems/npc.gd").new();npc.setup(game,"keeper",pos);npc.set_meta("shop_type",b.type);add_child(npc);npcs.append(npc)
  for p in data.props:
   var size=Vector2(34,34) if p.type=="tree" else Vector2(77,30) if p.type=="logs" else Vector2(38,38)

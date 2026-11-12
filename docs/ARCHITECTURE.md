@@ -1,9 +1,22 @@
-# Architecture
+# v0.2 architecture
 
-`game.gd` orchestrates scene lifecycle, input routing, HUD/screens, transient effects, loot and navigation queries. `actor.gd` owns CharacterBody2D motion, enemy states, attack cooldowns, damage and sprite presentation. `projectile.gd` owns swept ray collision and flight, including the pure rocket phase function. `level.gd` builds static collision geometry, dressing and floor rendering. `audio.gd` loads the original synthesized bank and exposes music/SFX switches. `balance.gd` centralizes tunable combat parameters.
+`game.gd` owns run state and orchestration, not world generation or interface layout. New runs replace the world subtree and reset cash, weapon levels, exploration, loot, effects and controls. Explicit `--seed=N` reproduces the first world; death retry chooses a new seed.
 
-Collision layers: 1 world, 2 player, 4 enemies. Shots raycast each physics step from previous to next position and are marked spent before applying damage, preventing tunneling and repeated hits. Friendly fire is disabled. Log, axe and blueprint trajectories never consult the player after spawning. Rocket homing consults the player only during its finite guidance phase.
+## Modules
 
-Enemy states: Patrol, Alert, Chase, Attack (windup), Recover and Dead; hit presentation is an independent short flash. Sight uses world-only ray queries. AStarGrid2D provides static-obstacle paths; CharacterBody2D enforces actual collisions and body separation. Runtime state is independent of textures. Weapon variants and economy can be added by extending data/configuration without replacing collision logic.
+- `input_router.gd`: independently owned touch IDs; cancellation/release, real versus emulated mouse, viewport-relative touch regions. `_input` always receives releases; GUI consumes controls before `_unhandled_input`. An additional GUI geometry guard rejects HUD/TALK presses. Focus/application pause resets all input. Touch-to-mouse emulation remains available to GUI controls.
+- `world/world_data.gd`: deterministic pure seed data, 16×16 chunks at 800 units, four primary biomes, seven extensible configurations, river, mandatory NPC locations and guaranteed crossroads.
+- `world/world_runtime.gd`: nearby chunk lifetime, explored cells, population epochs, camera-aware spawn rejection, bounded actor counts and fixed river/boundary collision. Normal streaming creates at most one new outer chunk per frame; forced synchronous streaming exists for setup/debug fixtures.
+- `world/chunk.gd`: local presentation, collision, merchants, rasterized 40-unit AStar navigation and cross-chunk exit steering.
+- `world/building.gd`: seeded room partitions/furniture mirroring, open doorway/corridor, walls and occluders, roof visibility hysteresis/fade.
+- `actor.gd`: motion, damage, actual animation frames, attack windup, FOV/LOS observations, persistent hostility and last-seen search. Configurable perception/path update intervals bound AI cost.
+- `projectile.gd`: swept segment collisions; fixed log/axe/blueprint courses; compact lateral rocket launch, ignition, bounded guidance, course lock and finite lifetime. Rocket mask is player-only; ordinary projectiles also test world geometry. A spent flag prevents duplicate damage.
+- `systems/asset_bank.gd`: immutable textures retained across unloads to prevent repeated texture decoding during traversal.
+- `systems/atmosphere.gd`: CanvasModulate, variable rain/fog, rain audio, 14 pooled PointLight2D sources (10 building/window candidates, four short dynamic lights), three closest shadowed building lights.
+- `systems/npc.gd`, `trade.gd`, `interface.gd`, `finale.gd`: neutral animation, transactional upgrades, viewport-aware HUD/map/shop/comic, and the actual timed boarding/takeoff state.
 
-Restart removes the entire world subtree and creates a new one. UI/audio remain outside the world. Transient loot/effect arrays and touch ownership reset. Tests repeat this lifecycle to detect accumulation.
+## Bounds and persistence
+
+At most nine chunks, 48 population enemies, 100 projectiles, 400 transient particles and 160 coin positions. Population/visit metadata is bounded by 256 chunks. Three-chunk distance makes an unloaded territory eligible for a fresh epoch; rapid short revisits do not instantly refill a fight. Local merchants unload with their chunk. Trump and the main keeper belong to the persistent run subtree and are never replaced by ordinary population streaming. Trump has no damage endpoint. A later death destroys the whole old run intentionally.
+
+Texture caching retains immutable assets, not old actor/world instances. Original source atlases and documentation are excluded from APK resources. No runtime network services or LLM calls.

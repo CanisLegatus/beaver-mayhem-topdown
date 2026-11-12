@@ -1,7 +1,11 @@
-# Game design
+# v0.2 game design
 
-A compact, dangerous nighttime raid on a sawmill. Move freely, aim independently, keep moving through telegraphed enemy fire, collect dropped money and escape north after clearing the site. No endless waves, auto-targeting or automatic money awards.
+Explore a dangerous, procedurally generated woodland at night. A beaver launches wooden logs, dodges fixed-course axes and engineering documents, and escapes short-lived guided rockets. Lumberjack melee is lethal at starting HP. The goal is to find a unique satirical Trump NPC, interact, complete a four-panel comic and witness his Roadster takeoff.
 
-The loading yard introduces fragile axe throwers, timber works adds engineers that keep their distance, and executive clearance mixes these roles with rare rocket enemies. Log piles, crates, sheds and fences create cover and passages. Aiming commits each log/axe/blueprint to a fixed trajectory. Rockets launch sideways, ignite, accelerate and turn at a bounded rate, then lock direction so the player can dodge.
+The 12800×12800 world has a forest perimeter and noise-based forest, field, lumber town and suburb regions. Each 800-unit chunk has connected crossroad corridors and seeded vegetation, props and buildings. A visible winding river and bridges frame the safe southern spawn. Roads are regular by design for reliable connections; terrain, settlement density, props, interiors and quest location vary with the seed. Junkyard, engineering camp and SpaceX configurations are extension points, not claimed as fully realized additional first-level regions.
 
-Portrait 540×960 reference UI. Gold health and money, compact progress strip, two small translucent floating sticks. PC controls offer independent WASD and mouse input. Death and victory lead to immediate retries. All gameplay is offline. Economy upgrades, debts, quizzes and additional weapons are intentionally reserved for v0.2.
+Enemies acquire the player through range/FOV/LOS. They remain hostile after sighting, but search the last visible location when contact is lost. A new population may appear only after a territory was unloaded and the player traveled at least three chunks away; never in the visible camera/player area. Active population is capped.
+
+Enter buildings through their south doors. Roofs fade with proximity hysteresis. Houses/cabins have partitioned living space; taverns have counters and seating; shops and utility buildings have their own furniture. Merchants are visible animated characters. Physical coin pickup funds healing and capped log damage/rate upgrades. Merchants provide a district/direction rumour and mark a target area on the exploration map.
+
+Four short offline satirical comic scripts vary by seed. Dialogue pauses combat. The finale walks Trump through a clear exterior route if necessary, approaches the sports car, boards, ignites two engines, and scales/moves the car upward with shadow, flame, smoke, light and sound. Victory occurs after takeoff. No persistent metaprogression.
