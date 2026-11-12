@@ -8,6 +8,6 @@
 - [x] Phase 5: variable rain, fog, ambient sound, real 2D lighting and bounded shadows.
 - [x] Phase 6: unique Trump, offline multi-panel comic, animated boarding and Roadster takeoff.
 - [x] Phase 7 QA: all six CLI suites, graphical inspection, 48-enemy Linux stress and independently verified signed ARM64 APK.
-- [ ] Delivery: push checked sources and publish APK/checksum in GitHub Release v0.2.0.
+- [x] Delivery: checked sources pushed; APK and checksum published in GitHub Release v0.2.0. Uploaded APK SHA-256 matches local artifact.
 
 Preserve v0.1 release. No recording video unless needed to diagnose an animation. Real-phone 60 FPS remains unverified without a connected device.
