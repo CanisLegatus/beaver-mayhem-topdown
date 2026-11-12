@@ -6,4 +6,5 @@
 - Added log launcher, axe and blueprint projectiles, four-phase guided rockets.
 - Added three yards, finite encounters, physical coins, pause, defeat, victory and restart.
 - Added CLI combat/lifecycle tests, an input-driven automated playthrough, and graphical capture tools.
-- Produced an early signed Android ARM64 debug APK; final polish in progress.
+- Integrated 24 action frames, textured ground, forest dressing and 14 original audio files.
+- Passed 37/37 CLI checks, recorded a complete graphical playthrough and verified the final signed ARM64 APK.

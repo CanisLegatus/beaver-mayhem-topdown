@@ -11,7 +11,7 @@ const HEIGHT=2480
 func setup(g):
  game=g
  rng.seed=4871
- for n in ["logs","shed","tree","crate"]:
+ for n in ["logs","shed","tree","crate","ground"]:
   if ResourceLoader.exists("res://assets/"+n+".png"): textures[n]=load("res://assets/"+n+".png")
  add_block(Rect2(-40,-40,1160,40),"wall")
  add_block(Rect2(-40,0,40,HEIGHT),"wall")
@@ -24,6 +24,7 @@ func setup(g):
  for r in [Rect2(110,1860,210,260),Rect2(790,1840,190,300),Rect2(70,1030,220,235),Rect2(785,1100,220,250),Rect2(90,220,235,240),Rect2(800,220,210,260)]: add_block(r,"shed")
  for r in [Rect2(405,1940,165,65),Rect2(610,1740,160,65),Rect2(345,1360,165,65),Rect2(570,1130,165,65),Rect2(380,535,155,65),Rect2(620,350,155,65)]: add_block(r,"logs")
  for p in [Vector2(355,2190),Vector2(730,2160),Vector2(370,960),Vector2(720,740),Vector2(350,310)]: add_block(Rect2(p,Vector2(58,58)),"crate")
+ for p in [Vector2(320,2310),Vector2(755,2350),Vector2(320,1730),Vector2(745,1510),Vector2(320,880),Vector2(740,870),Vector2(320,160),Vector2(760,110)]: add_block(Rect2(p,Vector2(45,45)),"tree")
  for i in range(68):
   var p=Vector2(rng.randf_range(20,1060),rng.randf_range(30,2450))
   if p.x<85 or p.x>1010: decoration.append({"p":p,"size":rng.randf_range(95,160)})
@@ -51,7 +52,10 @@ func blocked(p:Vector2,padding=22.0)->bool:
 
 func _draw():
  draw_rect(Rect2(0,0,WIDTH,HEIGHT),Color("172a2b"))
- draw_rect(Rect2(335,0,430,HEIGHT),Color("263332"))
+ if textures.has("ground"):
+  for x in range(0,WIDTH,256):
+   for y in range(0,HEIGHT,256): draw_texture_rect(textures.ground,Rect2(x,y,256,256),false,Color(0.7,0.9,0.88))
+ draw_rect(Rect2(335,0,430,HEIGHT),Color(0.17,0.22,0.21,0.45))
  for p in grain:
   draw_line(p,p+Vector2(3,1),Color("35413b") if int(p.y)%2==0 else Color("203737"),1)
  for r in puddles:
@@ -64,7 +68,7 @@ func _draw():
   var type=ob.type
   draw_rect(Rect2(r.position+Vector2(10,13),r.size),Color(0,0,0,0.3))
   if textures.has(type):
-   draw_texture_rect(textures[type],r.grow(8),false)
+   draw_texture_rect(textures[type],r.grow(38 if type=="tree" else 8),false)
   elif type=="fence":
    draw_rect(r,Color("5a5941"))
    for x in range(int(r.position.x),int(r.end.x),15): draw_line(Vector2(x,r.position.y-3),Vector2(x,r.end.y+3),Color("9b8660"),5)

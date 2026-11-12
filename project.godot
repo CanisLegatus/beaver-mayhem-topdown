@@ -1,6 +1,7 @@
 config_version=5
 [application]
 config/name="Beaver Mayhem: Night Shift"
+config/icon="res://assets/player.png"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 [display]

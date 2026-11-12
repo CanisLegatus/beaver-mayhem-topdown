@@ -25,10 +25,11 @@ func run():
  game.launch(Vector2(650,1150),Vector2.DOWN,"blueprint",false)
  await create_timer(0.1).timeout
  await snap("timber-works")
- game.player.position=Vector2(540,650)
+ game.player.position=Vector2(540,740)
  game.camera.reset_smoothing()
- game.launch(Vector2(600,400),Vector2.RIGHT,"rocket",false)
+ game.launch(Vector2(650,600),Vector2.LEFT,"rocket",false)
  await create_timer(0.6).timeout
  await snap("executive-yard")
  game.queue_free();await process_frame
+ await create_timer(0.6).timeout
  quit()

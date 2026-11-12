@@ -4,7 +4,7 @@ var music_muted=false
 var bank={}
 var music_player: AudioStreamPlayer
 func _ready():
- for name in ["shot","hit","windup","explosion","coin","victory","step"]:
+ for name in ["shot","hit","windup","explosion","coin","victory","step","axe","blueprint","rocket_ignite","rocket_flight","death","wood"]:
   var p="res://assets/"+name+".wav"
   if ResourceLoader.exists(p): bank[name]=load(p)
  music_player=AudioStreamPlayer.new()
@@ -25,3 +25,10 @@ func play_sfx(name):
 func toggle_music():
  music_muted=not music_muted
  music_player.stream_paused=music_muted
+
+func _exit_tree():
+ for child in get_children():
+  if child is AudioStreamPlayer:
+   child.stop()
+   child.stream=null
+ bank.clear()

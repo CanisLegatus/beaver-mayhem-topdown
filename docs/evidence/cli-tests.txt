@@ -1,0 +1,40 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS main menu loads
+PASS level contains player, camera owner, 17 enemies, systems
+PASS initial HP
+PASS player has six original animation poses
+PASS every enemy has idle, walk, windup, attack and death artwork
+PASS walk frames run during gameplay
+PASS shoot pose runs during gameplay
+PASS damage and HUD update
+PASS free horizontal movement
+PASS shed blocks player motion
+PASS simultaneous twin sticks aim and move independently
+PASS releasing movement preserves firing finger
+PASS pause freezes simulation
+PASS log fixed straight trajectory without homing
+PASS axe fixed straight trajectory without homing
+PASS blueprint fixed straight trajectory without homing
+PASS all four rocket phases
+PASS rocket angular speed is bounded
+PASS rocket stops homing and can miss moving target
+PASS swept log collision applies damage once
+PASS same projectile never damages twice
+PASS enemy death advances finite encounter
+PASS death frame is used by actual dead enemy
+PASS money only appears as physical pickup
+PASS coin is collected by proximity
+PASS axe collision damages player once
+PASS blueprint collision damages player once
+PASS expired projectile is removed
+PASS navigation connects all yards through fence openings
+PASS wall destroys log
+PASS all three enemy types die and level clears
+PASS 100 expired projectiles leave no retained shot objects
+PASS clearing level and reaching exit wins
+PASS player death opens retry screen
+PASS restarts discard projectiles, loot, deaths, and damage
+PASS repeated restart does not accumulate worlds
+PASS all actor spawns avoid obstacles
+RESULT: 37/37 checks passed

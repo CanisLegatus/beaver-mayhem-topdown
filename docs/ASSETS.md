@@ -9,3 +9,7 @@ Prop prompt: transparent 2×2 atlas of bark log bundle, weathered teal sawmill r
 `tools/build_assets.py` crops the saved atlases using Pillow, normalizes them for runtime import, and synthesizes original PCM WAV sound effects and a 16-second looping bass/percussion sequence using standard Python math and wave. Random audio noise uses a fixed seed. No external audio samples, protected music or paid assets are used.
 
 Projectile illustrations, particles, rain, HUD, puddles and fence details are drawn with Godot's native 2D API. Parameters are separate from combat state. The MIT license covers the source and authored asset preparation code; generated graphics are included for use with the project without claims of third-party authorship or exclusive copyright.
+
+The final action atlas adds six poses per actor (24 transparent cells): idle, two alternating walk steps, attack preparation, release/recoil, collapsed death. Runtime selects these actual frames and adds breathing, recoil, rotation and hit modulation. This is a short animation set rather than eight hand-drawn directional sets. Aim rotates the character/weapon together on the top-down plane.
+
+A generated seamless wet-mud texture completes the floor. Runtime assets total 33 PNGs (four character portraits, four props, 24 action frames, one floor) and 14 original WAV files (13 effects plus one music loop). `assets/source/prompts.json` records the prompt set and tool mode. No external license dependencies were introduced.

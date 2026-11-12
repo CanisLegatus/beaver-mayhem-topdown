@@ -97,6 +97,11 @@ func aim_input()->Vector2:
 func firing()->bool:
  return (touch_aim>=0 and aim_vector.length()>0.2) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
+func _notification(what):
+ if what==NOTIFICATION_APPLICATION_FOCUS_OUT and mode=="playing" and is_instance_valid(panel):
+  show_screen("paused")
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="playing": show_screen("paused")
+
 func _input(event):
  if event is InputEventMouseMotion: mouse_aim=true
  if event is InputEventKey and event.pressed:
@@ -140,8 +145,7 @@ func _process(dt):
 
 func launch(pos,dir,kind,friendly):
  var p=Projectile.new(); p.setup(self,pos,dir,kind,friendly); shots.add_child(p)
- if kind=="rocket": sound.play_sfx("explosion")
- elif not friendly: sound.play_sfx("windup")
+ if not friendly and kind!="rocket": sound.play_sfx(kind)
 func burst(pos,color,count):
  for i in range(count): particles.append({"p":pos,"v":Vector2.from_angle(randf()*TAU)*randf_range(25,130),"life":randf_range(0.15,0.48),"c":color})
 func actor_died(actor):

@@ -4,6 +4,8 @@ Original offline Godot 4 top-down action shooter. A log-launching beaver clears 
 
 ## Play
 
+[Download v0.1.0](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.1.0) from the private repository.
+
 Android: install `builds/beaver-mayhem-v0.1-arm64.apk`. Portrait, ARM64. Drag with the left thumb to move; drag with the right thumb to aim and shoot. Both sticks float from the touch origin. Kill all 17 enemies, then enter the northern EXIT. Coins are picked up physically. Pause with the upper-right button.
 
 Linux: open `project.godot` in Godot 4.7.2 or run `godot --path .`. WASD moves, mouse aims, left button fires, Escape pauses; R retries after defeat or victory.

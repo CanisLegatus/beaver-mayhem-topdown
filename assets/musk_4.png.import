@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c0scvi8f76asw"
-path="res://.godot/imported/props.png-1e1bf500342cfe93338696cab7e5f25a.ctex"
+uid="uid://bpd0i1hkxdwrg"
+path="res://.godot/imported/musk_4.png-733d9cf818987bbde5d88fe68929dfc1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/source/props.png"
-dest_files=["res://.godot/imported/props.png-1e1bf500342cfe93338696cab7e5f25a.ctex"]
+source_file="res://assets/musk_4.png"
+dest_files=["res://.godot/imported/musk_4.png-733d9cf818987bbde5d88fe68929dfc1.ctex"]
 
 [params]
 

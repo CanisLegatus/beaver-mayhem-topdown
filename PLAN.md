@@ -5,7 +5,8 @@
 - [x] Core combat: desktop and simultaneous twin-stick controls, swept physical projectiles, collisions and HP.
 - [x] Enemies: three distinct roles, line of sight, grid navigation and telegraphed attacks, four-phase rockets.
 - [x] Level: three connected finite yards, 17 enemies, pickups, victory and quick retry.
-- [ ] Polish: complete action frame integration, improve floor and forest dressing, final visual capture.
-- [ ] QA and delivery: rerun CLI and graphical checks after polish, final APK verification, repository and release.
+- [x] Polish: 24 action frames integrated, textured floor and forest dressing, distinct audio, final graphical captures.
+- [x] QA: 37/37 CLI checks, successful input-driven playthrough, graphical inspection and gameplay movie, final signed ARM64 APK independently verified.
+- [ ] Delivery: attach final artifacts to the separate private GitHub repository Release.
 
 Real-phone performance and touchscreen ergonomics remain unverified until a device is connected.

@@ -21,7 +21,10 @@ func _physics_process(dt):
  age+=dt
  if age>5: queue_free(); return
  if kind=="rocket":
+  var old_phase=phase
   phase=rocket_phase(age)
+  if old_phase==0 and phase>0: game.sound.play_sfx("rocket_ignite")
+  if old_phase<2 and phase==2: game.sound.play_sfx("rocket_flight")
   if phase>0: speed=move_toward(speed,410,dt*420)
   if phase==2:
    var desired=(game.player.position-position).angle()
@@ -37,7 +40,9 @@ func _physics_process(dt):
   if kind=="rocket":
    game.burst(position,Color("ff9b50"),24)
    game.sound.play_sfx("explosion")
-  else: game.burst(position,Color("bdae77"),6)
+  else:
+   game.burst(position,Color("bdae77"),6)
+   game.sound.play_sfx("wood" if kind=="log" else "hit")
   queue_free()
   return
  position=next

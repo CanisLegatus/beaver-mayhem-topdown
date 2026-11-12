@@ -13,9 +13,20 @@ for atlas,names in [('characters',['player','lumberjack','engineer','musk']),('p
         if box: crop=crop.crop(box)
         crop.thumbnail((384,384),Image.Resampling.LANCZOS)
         crop.save(A/f'{name}.png')
+actions=A/'source'/'actions.png'
+if actions.exists():
+    im=Image.open(actions).convert('RGBA')
+    w,h=im.size
+    for row,name in enumerate(['player','lumberjack','engineer','musk']):
+        for col in range(6):
+            cell=im.crop((col*w//6,row*h//4,(col+1)*w//6,(row+1)*h//4))
+            cell.save(A/f'{name}_{col}.png')
+ground=A/'source'/'ground.png'
+if ground.exists():
+    im=Image.open(ground).convert('RGB');im.thumbnail((512,512));im.save(A/'ground.png')
 random.seed(471)
 RATE=22050
-for name,duration in [('shot',.16),('hit',.15),('windup',.2),('explosion',.55),('coin',.16),('victory',1.1),('step',.06),('music',16.0)]:
+for name,duration in [('shot',.16),('hit',.15),('windup',.2),('explosion',.55),('coin',.16),('victory',1.1),('step',.06),('music',16.0),('axe',.22),('blueprint',.25),('rocket_ignite',.35),('rocket_flight',.8),('death',.3),('wood',.18)]:
     data=[]
     for i in range(int(RATE*duration)):
         t=i/RATE
@@ -24,6 +35,11 @@ for name,duration in [('shot',.16),('hit',.15),('windup',.2),('explosion',.55),(
         if name=='shot': v=(noise*.6+math.sin(2*math.pi*(125*t-240*t*t))*.4)*env*.7
         elif name=='hit': v=noise*env*.55
         elif name=='explosion': v=(noise*.7+math.sin(2*math.pi*52*t)*.3)*env*.65
+        elif name in ('rocket_ignite','rocket_flight'): v=(noise*.6+math.sin(2*math.pi*(100*t+90*t*t))*.25)*env*.5
+        elif name=='axe': v=noise*math.sin(math.pi*t/duration)*env*.4
+        elif name=='blueprint': v=noise*env*abs(math.sin(2*math.pi*35*t))*.3
+        elif name=='death': v=math.sin(2*math.pi*(220*t-160*t*t))*env*.3
+        elif name=='wood': v=(noise*.7+math.sin(2*math.pi*800*t)*.3)*env*.4
         elif name=='windup': v=noise*math.sin(math.pi*t/duration)*.16
         elif name=='step': v=noise*env*.2
         elif name=='coin': v=math.sin(2*math.pi*(1100 if t<.08 else 1650)*t)*env*.28
@@ -37,4 +53,4 @@ for name,duration in [('shot',.16),('hit',.15),('windup',.2),('explosion',.55),(
         data.append(struct.pack('<h',int(max(-1,min(1,v))*32767)))
     with wave.open(str(A/f'{name}.wav'),'wb') as out:
         out.setnchannels(1);out.setsampwidth(2);out.setframerate(RATE);out.writeframes(b''.join(data))
-print('Rebuilt 8 sprites and 8 audio files')
+print('Rebuilt character frames, props, ground and original audio')

@@ -16,6 +16,8 @@ var dead = false
 var alerted = false
 var patrol_origin = Vector2.ZERO
 var visual: Sprite2D
+var frames=[]
+var fire_anim=0.0
 
 func setup(owner_game, type: String, pos: Vector2):
  game = owner_game
@@ -36,6 +38,12 @@ func setup(owner_game, type: String, pos: Vector2):
  if ResourceLoader.exists(path):
   visual.texture = load(path)
   visual.scale = Vector2.ONE * (88.0 / visual.texture.get_width())
+ for i in range(6):
+  var frame_path="res://assets/"+kind+"_"+str(i)+".png"
+  if ResourceLoader.exists(frame_path): frames.append(load(frame_path))
+ if frames.size()==6:
+  visual.texture=frames[0]
+  visual.scale=Vector2.ONE*(96.0/visual.texture.get_width())
  add_child(visual)
 
 func _physics_process(dt):
@@ -43,7 +51,8 @@ func _physics_process(dt):
  age += dt
  cooldown = maxf(0,cooldown-dt)
  flash = maxf(0,flash-dt)
- recoil = move_toward(recoil,0,dt*18)
+ recoil = move_toward(recoil,0,dt*10)
+ fire_anim=maxf(0,fire_anim-dt)
  if kind == "player":
   velocity = game.move_input() * Balance.PLAYER_SPEED
   var input_aim = game.aim_input()
@@ -52,14 +61,21 @@ func _physics_process(dt):
    game.launch(global_position + aim*27, aim, "log", true)
    cooldown = Balance.FIRE_INTERVAL
    recoil = 1.0
+   fire_anim=0.14
    game.sound.play_sfx("shot")
  else:
   update_enemy(dt)
  move_and_slide()
  if visual:
+  if frames.size()==6:
+   var frame_index=0
+   if velocity.length()>10: frame_index=1+int(age*9)%2
+   if windup>0: frame_index=3
+   if fire_anim>0: frame_index=4
+   visual.texture=frames[frame_index]
   visual.rotation = aim.angle()-PI/2
   var bob = sin(age*15)*0.05 if velocity.length()>10 else sin(age*3)*0.018
-  var size = 88.0 / visual.texture.get_width() if visual.texture else 1.0
+  var size = 96.0 / visual.texture.get_width() if visual.texture else 1.0
   visual.scale = Vector2(size*(1+bob),size*(1-bob-recoil*0.1))
   visual.position = -aim * recoil*5
   visual.modulate = Color(3,1.2,1.0) if flash>0 else Color.WHITE
@@ -67,6 +83,8 @@ func _physics_process(dt):
  queue_redraw()
 
 func update_enemy(dt):
+ if flash>0:
+  state="Hit"; velocity=Vector2.ZERO; return
  var delta = game.player.position-position
  var distance = delta.length()
  var cfg = Balance.ENEMIES[kind]
@@ -82,6 +100,8 @@ func update_enemy(dt):
   windup -= dt
   state = "Attack"
   if windup <= 0:
+   fire_anim=0.18
+   recoil=0.5
    if kind == "lumberjack" and distance<57:
     game.player.damage(cfg.damage)
     game.burst(position+aim*25,Color.ORANGE,8)
@@ -115,13 +135,15 @@ func damage(amount):
  game.sound.play_sfx("hit")
  if hp==0:
   dead=true
+  game.sound.play_sfx("death")
   state="Dead"
   collision_layer=0
   collision_mask=0
   game.actor_died(self)
+  if frames.size()==6: visual.texture=frames[5]
   if kind!="player":
    var tween=create_tween()
-   tween.tween_property(visual,"rotation",visual.rotation+1.3,0.2)
+   tween.tween_property(visual,"rotation",visual.rotation+0.1,0.2)
    tween.parallel().tween_property(visual,"modulate",Color(0.35,0.28,0.26,0.55),0.25)
    tween.tween_interval(2.0)
    tween.tween_callback(queue_free)
