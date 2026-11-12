@@ -70,7 +70,7 @@ func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
    var door=b.rect.position+Layouts.door(b)
    if b.rect.grow(60).has_point(p) or Rect2(door-Vector2(90,25),Vector2(180,225)).has_point(p):clear=false
   if not clear:continue
-  var types=["tree_v3_"+str(rng.randi_range(0,7)),"tree_v3_"+str(rng.randi_range(0,7)),"tree_v3_"+str(rng.randi_range(0,7)),"tree_v3_"+str(rng.randi_range(0,7)),"bush","bush","stump","rock","timber"] if biome=="forest" else ["wheat","wheat","corn","hay","tractor","cart","fence"] if biome=="field" else ["timber","cart","fence","well","flowers","bush"]
+  var types=["tree_v3_"+str(rng.randi_range(0,7)),"tree_v3_"+str(rng.randi_range(0,7)),"tree_v3_"+str(rng.randi_range(0,7)),"tree_v3_"+str(rng.randi_range(0,7)),"bush","bush","stump","rock","timber","fallen_tree","roots","undergrowth"] if biome=="forest" else ["wheat","wheat","corn","hay","tractor","cart","fence","garden"] if biome=="field" else ["timber","cart","fence","well","flowers","bush","workbench","sawmill_machine"] if biome=="town" else ["fence","well","flowers","bush","garden","cart"]
   var type=types[rng.randi_range(0,types.size()-1)]
   data.props.append({"position":p,"type":type,"scale":rng.randf_range(.75,1.3),"angle":rng.randf_range(-.2,.2)})
  for i in range(12):

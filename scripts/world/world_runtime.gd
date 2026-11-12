@@ -130,6 +130,5 @@ func draw_river(river):
 
  for index in [10,30,50]:
   var p=points[index]+Vector2(100,0)
-  river.draw_rect(Rect2(p-Vector2(108,112),Vector2(216,224)),Color("6f5a3e"))
-  for y in range(-108,112,14):river.draw_line(p+Vector2(-105,y),p+Vector2(105,y),Color("b39764"),3)
-  for x in [-106,106]:river.draw_line(p+Vector2(x,-115),p+Vector2(x,115),Color("d1b77e"),5)
+  var tex=game.assets.get_texture("bridge")
+  if tex:river.draw_texture_rect(tex,Rect2(p-Vector2(124,124),Vector2(248,248)),false)

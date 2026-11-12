@@ -27,3 +27,11 @@ Built-in `image_gen.imagegen` produced four new original atlases, retained as `a
 The same script synthesizes eleven new PCM effects: heavy shot, reflection, collision, charge, deployment, electricity, shield, radio, engine, orbital and turret cues. Existing character action frames are reused with real motion, recoil, counter/charge indicators and hit effects; this is a composite animation approach, not new full directional character sheets. Residents reuse the original keeper character with role/color/scale and movement variations.
 
 Runtime polygon effects provide headlights, orbital columns, impact warnings, temporary flames, personal/area shield boundaries and electric arcs. Actual graphical captures are preserved in `docs/evidence/v03/`. All new visuals were inspected at game display size; the style is deliberately inked and simplified. No third-party license dependency or licensing change was introduced.
+
+## v0.3.1 imagegen refresh
+
+The procedural v0.3 prop/material set described above is superseded. New runtime art is imported exclusively from built-in imagegen source PNGs in `assets/source/art-refresh/`. `manifest.json` preserves individual prompts; `jobs.json` defines expected coverage. `tools/import_imagegen.py` only crops alpha bounds, uniformly scales and pads transparent sprites, or downscales opaque material tiles. It does not paint content. `tools/build_v03.py` retains deterministic audio synthesis and runs this importer.
+
+Eight overhead canopies, farm/woodland equipment, vehicles, drones, turret parts and nine material tiles match the original illustrated characters. Additional vegetation, workshop equipment, separate projectiles, fire/smoke/impact/jet effects, bridge/window/coin/puddle illustrations and three poses each for a villager and carpenter fill previously missing images. Existing actors, Trump, keeper, Roadster and furniture remain original style anchors.
+
+`tools/audit_art.py` verifies the planned set, source provenance, transparency, all runtime PNGs and byte-identical preserved original assets. Coverage and import records are saved under `docs/evidence/art-refresh/`. Functional warnings, HUD geometry, lights, rain, shield boundaries and small particles remain native drawing effects for readability.

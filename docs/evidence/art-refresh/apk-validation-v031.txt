@@ -1,0 +1,1 @@
+PASS ARM64-only native ABI; no runtime permissions; source/docs/tests/tools/keys excluded; certificate matches v0.3.0; version 0.3.1/code 4

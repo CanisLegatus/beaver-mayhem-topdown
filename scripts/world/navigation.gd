@@ -4,7 +4,7 @@ static func rebuild(chunk):
  var nav=AStarGrid2D.new();nav.region=Rect2i(0,0,20,20);nav.cell_size=Vector2(40,40);nav.offset=Vector2(chunk.data.cell)*800+Vector2(20,20);nav.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES;nav.update()
  var rects=[]
  for prop in chunk.props:
-  if prop.type not in ["wheat","corn","flowers"]:rects.append(prop.rect)
+  if prop.type not in ["wheat","corn","flowers","roots","garden"]:rects.append(prop.rect)
  for b in chunk.buildings:
   for wall in b.walls:rects.append(Rect2(wall.position+b.position,wall.size))
   for f in b.furniture:rects.append(Rect2(f.rect.position+b.position,f.rect.size))

@@ -226,6 +226,11 @@ func _draw():
  if state=="Radio":
   draw_line(Vector2(19,-26),Vector2(19,-45),Color("c2e3de"),3)
   draw_arc(Vector2(19,-45),16,PI,TAU,12,Color("7de8f2"),2)
+ if kind=="player" and fire_anim>0:
+  var tex=game.assets.get_texture("fx_muzzle")
+  draw_set_transform(aim*35,aim.angle())
+  if tex:draw_texture_rect(tex,Rect2(-5,-22,44,44),false,Color(1,1,1,minf(1,fire_anim*10)))
+  draw_set_transform(Vector2.ZERO)
  if kind=="player":
   draw_line(aim*22,aim*38,Color("f8d67a"),3)
  elif windup>0:

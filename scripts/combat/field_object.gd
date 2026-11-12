@@ -33,7 +33,7 @@ func setup(g,type,pos,owner_node=null):
  if kind=="car":lifetime=12;hp=9999;radius=29
  if kind in ["turret","guard","electric","car"]:
   visual=Sprite2D.new();visual.show_behind_parent=true;visual.texture=game.assets.get_texture({"turret":"turret_base","guard":"guard_drone","electric":"electric_drone","car":"cybertruck"}[kind]);add_child(visual)
-  if visual.texture:visual.scale=Vector2.ONE*((100.0 if kind=="car" else 56.0)/visual.texture.get_width())
+  if visual.texture:visual.scale=Vector2.ONE*((180.0 if kind=="car" else 56.0)/visual.texture.get_width())
  if kind in ["turret","guard","electric"]:
   collider=StaticBody2D.new();collider.collision_layer=4;collider.collision_mask=0
   collider.set_meta("field_object",self)
@@ -87,6 +87,7 @@ func _physics_process(dt):
   "guard":
    if not is_instance_valid(subject) or subject.dead:expire();return
    var delta=subject.position-position
+   direction=delta.normalized()
    position+=delta.limit_length(210*dt)
    if delta.length()<24:
     subject.shield_time=6;game.sound.play_sfx("shield");expire();return
@@ -101,7 +102,7 @@ func _physics_process(dt):
   "car":update_car(dt)
  if visual and kind in ["guard","electric"]:
   visual.position.y=sin(age*12)*3
-  visual.rotation=sin(age*7)*.08
+  visual.rotation=direction.angle()+PI/2+sin(age*7)*.03
  if visual and kind=="car":
   visual.rotation=direction.angle()+PI/2
   visual.position.y=sin(age*38)*.7
@@ -144,11 +145,12 @@ func _draw():
  match kind:
   "fire":
    draw_circle(Vector2.ZERO,radius,Color(.12,.08,.05,.45))
-   for i in range(7):
-    var p=Vector2.from_angle(i*2.4)*sqrt(float(i)/7)*radius*.8
-    var h=13+sin(age*17+i)*6
-    draw_colored_polygon(PackedVector2Array([p+Vector2(-7,3),p+Vector2(0,-h),p+Vector2(8,4)]),Color("ff9b3f"))
-    draw_circle(p,4,Color("ffe19a"))
+   var tex=game.assets.get_texture("fx_fire")
+   if tex:
+    for i in range(4):
+     var p=Vector2.from_angle(i*2.4)*sqrt(float(i)/4)*radius*.55
+     var size=42+sin(age*13+i)*5
+     draw_texture_rect(tex,Rect2(p-Vector2(size,size)*.5,Vector2(size,size)),false)
   "strike","shell":
    if age<delay:
     var t=age/delay
@@ -158,7 +160,8 @@ func _draw():
     draw_line(Vector2(-radius,0),Vector2(radius,0),Color("ff735b"),2)
     if kind=="shell":
      var p=(start-position).lerp(Vector2.ZERO,t)+Vector2(0,-sin(t*PI)*90)
-     draw_circle(p,6,Color("ffe8aa"));draw_line(p,p+Vector2(0,18),Color("ff954e"),3)
+     var tex=game.assets.get_texture("turret_shell")
+     if tex:draw_texture_rect(tex,Rect2(p-Vector2(16,16),Vector2(32,32)),false)
    elif kind=="strike" and age<delay+.3:
     draw_line(Vector2(0,-1300),Vector2.ZERO,Color(.7,.9,1,.8),14)
     draw_line(Vector2(0,-1300),Vector2.ZERO,Color.WHITE,4)
@@ -173,7 +176,7 @@ func _draw():
    if visual and visual.texture:
     draw_set_transform(Vector2.ZERO,direction.angle()+PI/2)
     var tex=game.assets.get_texture("turret_gun")
-    if tex:draw_texture_rect(tex,Rect2(-22,-38,44,58),false)
+    if tex:draw_texture_rect(tex,Rect2(-34,-44,68,68),false)
     draw_set_transform(Vector2.ZERO)
    if hp<48:draw_line(Vector2(-20,-30),Vector2(-20+40*hp/48.0,-30),Color("ffbb77"),3)
   "electric":

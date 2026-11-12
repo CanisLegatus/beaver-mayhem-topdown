@@ -13,7 +13,7 @@ var modular=false
 var door_position=Vector2(120,290)
 var resident_positions=[]
 func setup(g,info):
- game=g;data=info;position=data.rect.position
+ game=g;data=info;position=data.rect.position;texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
  for type in ["shed","bed","table","bar","wardrobe","chair","stove"]:
   if ResourceLoader.exists("res://assets/"+type+".png"):textures[type]=game.assets.get_texture(type)
  modular=not data.get("cells",[]).is_empty()
@@ -38,7 +38,7 @@ func setup(g,info):
   for f in furniture:f.rect.position.x=data.rect.size.x-f.rect.end.x
  for rect in walls:add_solid(rect,true)
  for item in furniture:add_solid(item.rect,false)
- roof=Node2D.new();roof.z_index=3500;add_child(roof);roof.draw.connect(draw_roof)
+ roof=Node2D.new();roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;roof.z_index=3500;add_child(roof);roof.draw.connect(draw_roof)
 func add_solid(rect:Rect2,shadow:bool):
  var body=StaticBody2D.new();body.set_meta("solid_rect",rect);body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0
  var collision=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=rect.size;collision.shape=shape;body.add_child(collision);add_child(body)
@@ -64,13 +64,12 @@ func _process(dt):
 func _draw():
  if modular:
   draw_modular();return
- draw_rect(Rect2(Vector2.ZERO,data.rect.size),Color("705b42"))
- for y in range(12,290,17):draw_line(Vector2(12,y),Vector2(228,y),Color("4b4032"),2)
+ draw_floor(Rect2(Vector2.ZERO,data.rect.size))
  for f in furniture:
   if textures.has(f.type):draw_texture_rect(textures[f.type],f.rect.grow(4),false)
   else:draw_style_box(game.log_style,f.rect)
  for rect in walls:
-  draw_rect(rect,Color("b69b6b"));draw_rect(rect.grow(-3),Color("5c4c37"))
+  draw_wall(rect)
  draw_rect(Rect2(230,90,10,37),Color("edc780"))
  draw_line(Vector2(80,282),Vector2(160,282),Color("e5c58b"),3)
 func draw_roof():
@@ -144,24 +143,21 @@ func setup_modular():
  merge_walls()
  for r in walls:add_solid(r,true)
  for f in furniture:add_solid(f.rect,false)
- roof=Node2D.new();roof.z_index=3500;add_child(roof);roof.draw.connect(draw_roof)
+ roof=Node2D.new();roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;roof.z_index=3500;add_child(roof);roof.draw.connect(draw_roof)
 func draw_modular():
  for cell in data.cells:
   var p=Vector2(cell)*40
-  draw_rect(Rect2(p,Vector2(40,40)),Color("786348") if data.type!="workshop" else Color("586563"))
-  if (cell.x+cell.y)%4==0:draw_rect(Rect2(p+Vector2(3,4),Vector2(34,31)),Color(.72,.51,.27,.10))
-  for i in range(2):draw_line(p+Vector2(0,8+i*20),p+Vector2(40,8+i*20),Color("564937"),1)
+  draw_floor(Rect2(p,Vector2(40,40)))
  for f in furniture:
   if textures.has(f.type):draw_texture_rect(textures[f.type],f.rect.grow(3),false)
  for r in walls:
-  draw_rect(r,Color("bca675"));draw_rect(r.grow(-2),Color("5a5947"))
+  draw_wall(r)
  for r in walls:
   if r.size.x>=70:
    for x in range(int(r.position.x)+24,int(r.end.x)-12,80):
-    draw_rect(Rect2(x,r.position.y-2,25,12),Color("d9b66d"))
-    draw_line(Vector2(x+12,r.position.y),Vector2(x+12,r.position.y+10),Color("5c634d"),2)
+    draw_window(Vector2(x+12,r.position.y+4),0)
   elif r.size.y>=70:
-   for y in range(int(r.position.y)+25,int(r.end.y)-12,80):draw_rect(Rect2(r.position.x-2,y,12,25),Color("d9b66d"))
+   for y in range(int(r.position.y)+25,int(r.end.y)-12,80):draw_window(Vector2(r.position.x+4,y+12),PI/2)
  for step in range(3):draw_line(door_position+Vector2(-43,step*5),door_position+Vector2(43,step*5),Color("c2a371"),3)
  draw_line(door_position+Vector2(-35,-6),door_position+Vector2(35,-6),Color("f4d291"),3)
 func draw_modular_roof():
@@ -170,7 +166,7 @@ func draw_modular_roof():
  # Continuous shingle UVs over each occupied footprint tile; no roof over courtyards.
  for c in data.cells:
   var p=Vector2(c)*40
-  roof.draw_texture_rect_region(tex,Rect2(p,Vector2(40,40)),Rect2(Vector2(posmod(c.x,6),posmod(c.y,7))*40,Vector2(40,40)))
+  roof.draw_texture_rect_region(tex,Rect2(p,Vector2(40,40)),Rect2(p,Vector2(40,40)),Color.WHITE,false,false)
  for r in walls:roof.draw_rect(r.grow(3),Color("b29b70"))
  roof.draw_string(ThemeDB.fallback_font,door_position+Vector2(-46,-26),data.type.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("ffe3b0"))
 
@@ -197,3 +193,20 @@ func remove_solid(rect:Rect2):
    if child is StaticBody2D:child.collision_layer=0
    child.queue_free()
  queue_redraw()
+
+func draw_floor(rect:Rect2):
+ var name="floor_workshop" if data.type in ["workshop","barn"] else "floor_stone" if data.type=="shop" else "floor_wood"
+ var tex=game.assets.get_texture(name)
+ if tex:draw_texture_rect_region(tex,rect,rect,Color.WHITE,false,false)
+func draw_wall(rect:Rect2):
+ var tex=game.assets.get_texture("wall_wood")
+ draw_rect(rect.grow(1),Color("26382f"))
+ if tex:draw_texture_rect_region(tex,rect,Rect2(rect.position,rect.size),Color.WHITE,false,false)
+ draw_rect(rect,Color("bd9969"),false,1)
+
+func draw_window(p:Vector2,angle:float):
+ var tex=game.assets.get_texture("window_lamp")
+ if not tex:return
+ draw_set_transform(p,angle)
+ draw_texture_rect(tex,Rect2(-17,-17,34,34),false)
+ draw_set_transform(Vector2.ZERO)

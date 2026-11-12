@@ -1,29 +1,25 @@
-# Beaver Mayhem v0.3.0 — release report
+# Beaver Mayhem v0.3.1 — Illustrated World
 
-Published: [GitHub v0.3.0](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.3.0), 2026-11-12 08:51:50 UTC. GitHub reports the same SHA-256 for both binaries, the checksum file and preview as the local artifacts. `evidence/v03/release-receipt.json` preserves the server receipt.
+Completes the interrupted art refresh on top of the published v0.3 tactical combat and living world. Prior reports and release artifacts remain preserved; v0.3.0 report is `REPORT-v03.md`.
 
-Tactical Mayhem & Living World continues the existing v0.2 game. The tavern economy, death reset, unique Trump quest, comic and jet Roadster ending remain intact. Earlier GitHub releases are preserved.
+## Delivered
 
-## Delivered behavior
+All 59 planned built-in imagegen images are saved with prompts and original alpha in `assets/source/art-refresh/`. The set replaces 30 procedural v0.3 images and adds 29 missing images. Fifty-one original images remain byte-identical. Runtime has 110 PNGs, including overhead canopies, farm/woodland props, Cybertruck, drones/turrets, roofs/floors/walls, new vegetation/workshop props, projectiles, fire/impact/smoke/jet effects, villager/carpenter poses, bridge, windows, coins and puddles. Preparation only crops, scales and pads. Runtime prop proportions and canopy anchors are independent of physics/navigation.
 
-Heavy 0.52-second log shots recoil, knock enemies back and transfer impulse/damage through collisions. Lumberjacks flank and evade, sometimes counter a log and warn before lethal charges. Engineers use three-projectile fans, real firing-lane evaluation, two owned turrets and support/electric drones. Musk channels limited two-car reinforcement calls, three orbital patterns and temporary area protection while retaining the existing rocket attack. Warnings, temporary fire, projectile teams, owner cleanup and object caps are part of the actual game loop.
+Heavy logs, tactical enemies, reflection/dashes, engineer abilities, reinforcement convoys, orbital patterns/shields, continuous large biomes, varied buildings/interiors, trading and the Trump/comic/Roadster ending remain functional.
 
-The generator now has continuous world-coordinate terrain, large connected biome regions, eight tree variants and themed field/settlement equipment. Five connected footprint forms include large courtyard mansions. Physical interiors contain furniture/dividers and reachable role-based residents. Camera zoom changed from 0.90 to 0.82; LOW visuals reduce optional rendering cost without removing combat abilities.
+## Actual checks
 
-## Actual verification
+Headless editor import and all ten `tools/check.sh` suites passed after final changes. Art coverage 59/59; integrated 51/51; tactical 40/40; quest reachability 40/40; 96 streaming revisits with maximum nine chunks and 64 enemies. The 100-seed world checks and 25-seed streamed-interior checks passed: 118 entrances, 163 residents and 2284 connected room samples. Biome characteristic linear size remains 3.60× v0.2. Normal-input bot finished seed 1, one attempt, 68.767 simulated seconds, HP 59, 53 kills and ten explored areas.
 
-Headless import and all nine CLI suites passed. The maintained integrated suite has 51 assertions; the additional tactical suite passes 40/40, including two non-overlapping arriving cars and exactly eight deployed engineers. Quest reachability is 40/40 paths. Streaming covers 96 revisits, maximum nine chunks and 64 population actors; memory in the final recorded fixture declined from approximately 92.2 MB to 82.8 MB rather than growing with visits.
+Inspected the game-scale gallery and real graphical output across 22 captured frames, including world biomes, three chunk-boundary zooms, interiors/NPC, combat abilities, cars and the ending. Puddle brightness was corrected with runtime tint and all scenes captured again. Evidence is stored separately under `evidence/art-refresh/`.
 
-World data was sampled across 100 seeds: four biomes, five footprint forms, seven building uses, eight tree silhouettes, 1,096,979 props and 1,060 mansions across those 100 worlds. Actual interiors across 25 further seeds yielded 118 reachable entrances, 163 reachable residents and 2,284 connected navigable room samples. Twenty-seed comparison against the exact v0.2 rule measured a 3.60× characteristic linear region size.
+The isolated Linux stress fixture starts 64 real mixed enemies with abilities, rain and shadows. Final result: 60 FPS, median/p95 frame 16.667/16.667 ms, process p95 14.073 ms, physics p95 13.504 ms, 58 field objects and 52 remaining population actors. Extra HP retains test load only. Tests and captures were finished before this timing run.
 
-The final input-driven quest run completed seed 1 on attempt 1 in 89.383 simulated seconds, HP 59, 48 kills and ten explored areas. It used actual input, projectiles, physical movement, paid trade, explicit interaction, comic and takeoff; no extra HP, teleports or forced win. The bot's predictive precision is not a human difficulty assessment.
-
-Actual Godot graphical captures cover the new scenes and old ending, plus chunk boundaries at three zoom levels. A separate Linux stress fixture runs 64 mixed enemies with actual abilities, rain, lights and shadows. Final stress: 60 FPS; frame median/p95 16.67/16.67 ms, process p95 14.15 ms, physics p95 14.024 ms, 54 active field objects. Raw renderer/device identification are preserved in `evidence/v03/performance-v03.log`. The fixture uses extra HP only to retain the load and does not claim normal survival.
-
-Android is a signed **debug APK**, ARM64 only, package `org.canislegatus.beavermayhem`, version 0.3.0/code 3. Its signing certificate matches v0.2. Signature verification, manifest/ABI and payload checks passed; no runtime permissions are requested. Source atlases, tests, documentation and keys are excluded. The Linux x86_64 archive contains an embedded-data executable, instructions and game/Godot/third-party notices; exported headless and graphical startup checks are recorded. Artifact SHA-256 values are published in the release's SHA256SUMS.txt.
+Android: signed debug APK, package `org.canislegatus.beavermayhem`, version 0.3.1/code 4, Android 7+, ARM64 only. v2/v3 signature verification passed; certificate matches v0.3.0. No runtime permissions. Source atlases, documentation, tests, tools and keys are excluded. Linux x86_64 embedded-data executable passed headless (600 frames) and graphical (600 frames) startup; archive includes game/Godot/third-party notices. SHA-256 values are in the release checksum file and evidence directory.
 
 ## Limits
 
-No Android phone/emulator is connected. Physical installation/update, thumb ergonomics, device audio routing, suspend/resume, thermal/battery behavior and sustained 60 FPS on POCO X7 Pro have not been measured. Desktop timing is not a phone guarantee. Seed samples and bot playthroughs are finite; human difficulty and long play sessions still need hands-on feedback. Resident art reuses the original keeper with role/palette/motion variations, while new props/vehicles/drones are locally authored. Convoys use validated cardinal road routes and retry when no safe route/capacity exists.
+No Android device/emulator is connected. Physical installation/update, touch ergonomics, device audio/suspend behavior, battery/thermal effects and sustained POCO X7 Pro FPS remain unmeasured. Desktop timing and precise bots cannot establish these outcomes or human difficulty. Seed samples are broad but finite. The short pose sets use composite runtime motion rather than full hand-drawn directional animation.
 
-No licensing changes, APKs or signing keys are committed. See `TESTING.md`, `BALANCE.md`, `ARCHITECTURE.md`, `ASSETS.md` and `V03_WORKLOG.md` for reproducibility and implementation details. The previous release report is preserved as `REPORT-v02.md`.
+APKs and signing keys are excluded from Git. Exact imagegen prompts and saved paths are recorded in `assets/source/art-refresh/manifest.json`; coverage, hashes, actual logs and screenshots are under `evidence/art-refresh/`.

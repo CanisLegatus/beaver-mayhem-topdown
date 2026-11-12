@@ -1,0 +1,1187 @@
+[
+  {
+    "name": "tree_v3_0",
+    "source": "assets/source/art-refresh/tree_v3_0.png",
+    "runtime": "assets/tree_v3_0.png",
+    "source_sha256": "2232387710b73a41a536607e9bb72ae7f86bf78866045ee499693d5c0d41ddcc",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "alpha_bbox": [
+      47,
+      28,
+      1208,
+      1235
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "tree_v3_2",
+    "source": "assets/source/art-refresh/tree_v3_2.png",
+    "runtime": "assets/tree_v3_2.png",
+    "source_sha256": "8ee4ec852f8b7a92ad922d769a4c984188de6921049276f4d449af6b2e5a4bb5",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "alpha_bbox": [
+      49,
+      47,
+      1197,
+      1203
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "tree_v3_1",
+    "source": "assets/source/art-refresh/tree_v3_1.png",
+    "runtime": "assets/tree_v3_1.png",
+    "source_sha256": "33a5eb58f7f072c0da4692ed285a7f20cc4ddb6aff0b4686f9562c082e233d34",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "alpha_bbox": [
+      45,
+      44,
+      1218,
+      1227
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "tree_v3_3",
+    "source": "assets/source/art-refresh/tree_v3_3.png",
+    "runtime": "assets/tree_v3_3.png",
+    "source_sha256": "ed1ab5eeb620ddfab5ef183d7c5c6348d1dcac3abb50da6456bca0b317557847",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "alpha_bbox": [
+      84,
+      57,
+      1184,
+      1197
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "tree_v3_5",
+    "source": "assets/source/art-refresh/tree_v3_5.png",
+    "runtime": "assets/tree_v3_5.png",
+    "source_sha256": "fcc960f49eb08590b83caafe891c29c1db69c66440e05f3350e1ec5dd6846ea2",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "alpha_bbox": [
+      54,
+      82,
+      1204,
+      1185
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "tree_v3_4",
+    "source": "assets/source/art-refresh/tree_v3_4.png",
+    "runtime": "assets/tree_v3_4.png",
+    "source_sha256": "27f6a5ea0ef46a5ee029fd1580bc13ca65a571e5dba75eca57e080418b0e717c",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "alpha_bbox": [
+      37,
+      43,
+      1214,
+      1201
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "tree_v3_6",
+    "source": "assets/source/art-refresh/tree_v3_6.png",
+    "runtime": "assets/tree_v3_6.png",
+    "source_sha256": "107c0055c45dc564774c75d8d6b3ab31361c4a2b693f793949b864d4659bf8c4",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "alpha_bbox": [
+      26,
+      35,
+      1228,
+      1226
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "stump",
+    "source": "assets/source/art-refresh/stump.png",
+    "runtime": "assets/stump.png",
+    "source_sha256": "c9e968c8f460bfd4f513680c1a434296ca8fc2d464b70470f09a9319679594b1",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      80,
+      134,
+      1176,
+      1155
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "tree_v3_7",
+    "source": "assets/source/art-refresh/tree_v3_7.png",
+    "runtime": "assets/tree_v3_7.png",
+    "source_sha256": "5a0dcfa3152efca1b81fbd1072c3db1f764a7cbdad40d996a25a8a1af0df7484",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "alpha_bbox": [
+      68,
+      44,
+      1190,
+      1178
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "bush",
+    "source": "assets/source/art-refresh/bush.png",
+    "runtime": "assets/bush.png",
+    "source_sha256": "49cb9c4d681da1f3c45e2e012374fc1e6c5ad03267f29382fba24365c28133f5",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      70,
+      100,
+      1187,
+      1184
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "timber",
+    "source": "assets/source/art-refresh/timber.png",
+    "runtime": "assets/timber.png",
+    "source_sha256": "66f318a93d1d3764f7ecce0f258cad3279015a295b18097dc0302116201a2dc0",
+    "source_size": [
+      1774,
+      887
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      194,
+      101,
+      1574,
+      800
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "rock",
+    "source": "assets/source/art-refresh/rock.png",
+    "runtime": "assets/rock.png",
+    "source_sha256": "ff0fac0299e7a7d0cab2eb4cbaa0510a790f6f462365d6a6a3874df48b97066c",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      129,
+      107,
+      1123,
+      1137
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "flowers",
+    "source": "assets/source/art-refresh/flowers.png",
+    "runtime": "assets/flowers.png",
+    "source_sha256": "b07d7ba5c2ceea8e7ba863225f8c2d2a8dc8152bf09326a95d57a03fa0524c47",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      82,
+      97,
+      1143,
+      1182
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "tractor",
+    "source": "assets/source/art-refresh/tractor.png",
+    "runtime": "assets/tractor.png",
+    "source_sha256": "fbb03b61b46c5328a302a15bd2255d8c07439d2279c4e2499886bdbe0a5e9e7a",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      175,
+      36,
+      1078,
+      1218
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "hay",
+    "source": "assets/source/art-refresh/hay.png",
+    "runtime": "assets/hay.png",
+    "source_sha256": "12eb95b5c323a3675db2452384988c0895aefabb2869bc50da398f3678a90b82",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      50,
+      212,
+      1203,
+      1043
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "cart",
+    "source": "assets/source/art-refresh/cart.png",
+    "runtime": "assets/cart.png",
+    "source_sha256": "114b28e58b4f307da89d25e988fd4947d071e783765e7407d9d946469be87987",
+    "source_size": [
+      1199,
+      1312
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      190,
+      27,
+      1005,
+      1296
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "corn",
+    "source": "assets/source/art-refresh/corn.png",
+    "runtime": "assets/corn.png",
+    "source_sha256": "83dab456378ce0ccfbad3b0850c81a79827a75bb42dbad459293df52f5e44867",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      100,
+      130,
+      1162,
+      1137
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "wheat",
+    "source": "assets/source/art-refresh/wheat.png",
+    "runtime": "assets/wheat.png",
+    "source_sha256": "b5eb8f907d011b9de5ea044b887367fe7ec14278df021309f110bb93d4628a5a",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      113,
+      110,
+      1136,
+      1146
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "fence",
+    "source": "assets/source/art-refresh/fence.png",
+    "runtime": "assets/fence.png",
+    "source_sha256": "9e73dcbe4c167240606989afa97a1fc3d20aa1550060a0f9337d9c65fdf2402f",
+    "source_size": [
+      2172,
+      724
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      112,
+      118,
+      2054,
+      617
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "guard_drone",
+    "source": "assets/source/art-refresh/guard_drone.png",
+    "runtime": "assets/guard_drone.png",
+    "source_sha256": "33ea3c7d232b3202c0325fc30d9836abc5d45130cb817076e849b32a2e08e601",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      51,
+      100,
+      1202,
+      1159
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "well",
+    "source": "assets/source/art-refresh/well.png",
+    "runtime": "assets/well.png",
+    "source_sha256": "c7d9a5395fab87189d207289e4f68f239cd8a68049b95a86af5809866f858efc",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      116,
+      102,
+      1134,
+      1163
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "cybertruck",
+    "source": "assets/source/art-refresh/cybertruck.png",
+    "runtime": "assets/cybertruck.png",
+    "source_sha256": "bb5fd96294a63374ca622a567938f1d84066a5e64062a01486bda2d20dcd5a03",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      352,
+      53,
+      894,
+      1185
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "turret_base",
+    "source": "assets/source/art-refresh/turret_base.png",
+    "runtime": "assets/turret_base.png",
+    "source_sha256": "bfafa88a925173036d53cc9334dc1fe369ade0b4ed3959b5a25ddfad828f8888",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      75,
+      48,
+      1179,
+      1207
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "electric_drone",
+    "source": "assets/source/art-refresh/electric_drone.png",
+    "runtime": "assets/electric_drone.png",
+    "source_sha256": "950e8a0799f9cfb844d754d6436884c1c1ded5a625a80a63ca5842b7acaa4229",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      66,
+      98,
+      1188,
+      1180
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "turret_gun",
+    "source": "assets/source/art-refresh/turret_gun.png",
+    "runtime": "assets/turret_gun.png",
+    "source_sha256": "887a74f56b7431ac3c05d2c6d737bf5a7553251482683d46e2d4c48bfcec0254",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      349,
+      35,
+      902,
+      1221
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "roof_v3_0",
+    "source": "assets/source/art-refresh/roof_v3_0.png",
+    "runtime": "assets/roof_v3_0.png",
+    "source_sha256": "80ac27fa287439581f0ab336bc937fe4fd4cafd4ef3d3b8cd017787af8b888ca",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "preparation": "uniform material tile downscale only"
+  },
+  {
+    "name": "roof_v3_1",
+    "source": "assets/source/art-refresh/roof_v3_1.png",
+    "runtime": "assets/roof_v3_1.png",
+    "source_sha256": "bcb61d14bde95aa37fd39c65326aca1450b21b7763af6b5669902d140f8d6b51",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "preparation": "uniform material tile downscale only"
+  },
+  {
+    "name": "roof_v3_2",
+    "source": "assets/source/art-refresh/roof_v3_2.png",
+    "runtime": "assets/roof_v3_2.png",
+    "source_sha256": "d5f40b0f73f779826b380a3c868729a7848eb910a7d356c8b20cb48728e3b32d",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "preparation": "uniform material tile downscale only"
+  },
+  {
+    "name": "terrain_v3",
+    "source": "assets/source/art-refresh/terrain_v3.png",
+    "runtime": "assets/terrain_v3.png",
+    "source_sha256": "57b4c7d09e2510080f91281ba9e41bd1c794b1689f97b7c5c47938a5e01bb111",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "preparation": "uniform material tile downscale only"
+  },
+  {
+    "name": "roof_v3_3",
+    "source": "assets/source/art-refresh/roof_v3_3.png",
+    "runtime": "assets/roof_v3_3.png",
+    "source_sha256": "91a89dc5fbe49c4efd057b46aa555ab138c65d1e33cd67ad10fb26ea23f7cb17",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "preparation": "uniform material tile downscale only"
+  },
+  {
+    "name": "floor_wood",
+    "source": "assets/source/art-refresh/floor_wood.png",
+    "runtime": "assets/floor_wood.png",
+    "source_sha256": "e1178f99321f77b3861a6d963dccce41a96de895461e9f90e63bce773a1aee71",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "preparation": "uniform material tile downscale only"
+  },
+  {
+    "name": "floor_workshop",
+    "source": "assets/source/art-refresh/floor_workshop.png",
+    "runtime": "assets/floor_workshop.png",
+    "source_sha256": "f00091eafe19323f90120a768f22871af1a273f0a05e76512b1a9cecd4a19682",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "preparation": "uniform material tile downscale only"
+  },
+  {
+    "name": "floor_stone",
+    "source": "assets/source/art-refresh/floor_stone.png",
+    "runtime": "assets/floor_stone.png",
+    "source_sha256": "22a23b9696cb739fcac255d0653e95e68fc23f220d4e4509fb7c87d8af9cb2b2",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "preparation": "uniform material tile downscale only"
+  },
+  {
+    "name": "wall_wood",
+    "source": "assets/source/art-refresh/wall_wood.png",
+    "runtime": "assets/wall_wood.png",
+    "source_sha256": "e77d99a2259b0edf443b97217f3fe59e3b6ca0cc47aa6b396dd3700a59ee7d19",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      512,
+      512
+    ],
+    "preparation": "uniform material tile downscale only"
+  },
+  {
+    "name": "fallen_tree",
+    "source": "assets/source/art-refresh/fallen_tree.png",
+    "runtime": "assets/fallen_tree.png",
+    "source_sha256": "161d42f50d01fccaaa7fd1bf175299259abf4ebef9f246b2809c99bf1b104d10",
+    "source_size": [
+      1774,
+      887
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      41,
+      70,
+      1715,
+      822
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "roots",
+    "source": "assets/source/art-refresh/roots.png",
+    "runtime": "assets/roots.png",
+    "source_sha256": "c953ae7462c567d1e6d2f505f6bb27c3fadc2b1ac62cc110b9483b8946123111",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      79,
+      120,
+      1172,
+      1152
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "undergrowth",
+    "source": "assets/source/art-refresh/undergrowth.png",
+    "runtime": "assets/undergrowth.png",
+    "source_sha256": "d08b0382c4fa3115896e1202b92b679bd4900c88782cf8122e37453469b1c46b",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      76,
+      80,
+      1183,
+      1207
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "sawmill_machine",
+    "source": "assets/source/art-refresh/sawmill_machine.png",
+    "runtime": "assets/sawmill_machine.png",
+    "source_sha256": "a61b97edb5cbfbf62dd68eb51bf91da948074b33ba209cc831159f6edd43a81d",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      53,
+      142,
+      1201,
+      1125
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "workbench",
+    "source": "assets/source/art-refresh/workbench.png",
+    "runtime": "assets/workbench.png",
+    "source_sha256": "d4a900899c159340af35b6118656f326e0272024370ff7a64f716d4751e9070d",
+    "source_size": [
+      1774,
+      887
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      178,
+      109,
+      1596,
+      777
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "garden",
+    "source": "assets/source/art-refresh/garden.png",
+    "runtime": "assets/garden.png",
+    "source_sha256": "3304971aefafae8d12b4bf4729b02edee369b5abc57735c374c9cbe1f1ccd20b",
+    "source_size": [
+      1254,
+      1254
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      101,
+      96,
+      1146,
+      1121
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "projectile_log",
+    "source": "assets/source/art-refresh/projectile_log.png",
+    "runtime": "assets/projectile_log.png",
+    "source_sha256": "ed6fc096d9bf24e54b4c7af93cdd618b00df8b1263e12e3e4f58f852eb4340ed",
+    "source_size": [
+      2172,
+      724
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      44,
+      97,
+      2126,
+      628
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "projectile_axe",
+    "source": "assets/source/art-refresh/projectile_axe.png",
+    "runtime": "assets/projectile_axe.png",
+    "source_sha256": "dd52c6550dc69234427423735799ea571764be8d57292284cfb1f76ff19ab30a",
+    "source_size": [
+      1920,
+      819
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      96,
+      15,
+      1821,
+      797
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "turret_shell",
+    "source": "assets/source/art-refresh/turret_shell.png",
+    "runtime": "assets/turret_shell.png",
+    "source_sha256": "c9bbeb79545dc69e8918387b57016bb1a8762965c2d34957d7e902b1aeb2ea68",
+    "source_size": [
+      1774,
+      887
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      44,
+      31,
+      1713,
+      855
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "projectile_blueprint",
+    "source": "assets/source/art-refresh/projectile_blueprint.png",
+    "runtime": "assets/projectile_blueprint.png",
+    "source_sha256": "dba74d376299d57285079bb2a13095543e0a4da178102db7e4c4c8d1e06920de",
+    "source_size": [
+      1536,
+      1024
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      97,
+      19,
+      1433,
+      994
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "fx_fire",
+    "source": "assets/source/art-refresh/fx_fire.png",
+    "runtime": "assets/fx_fire.png",
+    "source_sha256": "0e7867e2ceb03e73c063f5c0a394e806143914ab913b4981c4f3e436eadd6afe",
+    "source_size": [
+      1289,
+      1221
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      79,
+      0,
+      1202,
+      1208
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "fx_impact",
+    "source": "assets/source/art-refresh/fx_impact.png",
+    "runtime": "assets/fx_impact.png",
+    "source_sha256": "51e7eeb96f60587858268ec57c0d6f22c12b560ffbb43a00044466a77e65212f",
+    "source_size": [
+      1536,
+      1024
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      211,
+      42,
+      1313,
+      993
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "fx_muzzle",
+    "source": "assets/source/art-refresh/fx_muzzle.png",
+    "runtime": "assets/fx_muzzle.png",
+    "source_sha256": "04f6807162dbf0884ebb4c98a14882a1b0630be8f28d5c6a6278b606d06e19e2",
+    "source_size": [
+      1942,
+      809
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      190,
+      110,
+      1811,
+      667
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "fx_smoke",
+    "source": "assets/source/art-refresh/fx_smoke.png",
+    "runtime": "assets/fx_smoke.png",
+    "source_sha256": "bb314d2cd2457d0207b30c17466fdb534c976ab7d7319997c9233304b13ac720",
+    "source_size": [
+      1536,
+      1024
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      205,
+      0,
+      1391,
+      1003
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "resident_0",
+    "source": "assets/source/art-refresh/resident_0.png",
+    "runtime": "assets/resident_0.png",
+    "source_sha256": "dea80f80977ad7264e54afb373915b33f23e92a0c99cbdec360dfca158b27da9",
+    "source_size": [
+      1312,
+      1199
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      197,
+      16,
+      1072,
+      1184
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "fx_jet",
+    "source": "assets/source/art-refresh/fx_jet.png",
+    "runtime": "assets/fx_jet.png",
+    "source_sha256": "d5e653a98bf02725cebaf42f76c2f64b9bd1a573595849cec1cc4d528777f941",
+    "source_size": [
+      2172,
+      724
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      8,
+      146,
+      2155,
+      593
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "resident_1",
+    "source": "assets/source/art-refresh/resident_1.png",
+    "runtime": "assets/resident_1.png",
+    "source_sha256": "93aa1e1044528041654f28a5a9dd390dc19049bd5056bfe17cf940a30dfcd733",
+    "source_size": [
+      1194,
+      1317
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      58,
+      19,
+      1014,
+      1287
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "resident_2",
+    "source": "assets/source/art-refresh/resident_2.png",
+    "runtime": "assets/resident_2.png",
+    "source_sha256": "6160c4ca43aaa4b076f8ef1fc8bbe02d11a01d9f0294903caa175f21ec7a84b8",
+    "source_size": [
+      1199,
+      1312
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      116,
+      78,
+      1132,
+      1269
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "worker_0",
+    "source": "assets/source/art-refresh/worker_0.png",
+    "runtime": "assets/worker_0.png",
+    "source_sha256": "cef8fabf9198caf7675d8fffe90b32ef8597dc7e2748ee1d1df448800e1b7a05",
+    "source_size": [
+      1199,
+      1312
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      138,
+      3,
+      1028,
+      1300
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "worker_1",
+    "source": "assets/source/art-refresh/worker_1.png",
+    "runtime": "assets/worker_1.png",
+    "source_sha256": "db3a9878024ddfc06ac658f057a26741d0a612ed8e19eb34c5081b8d20ad333a",
+    "source_size": [
+      1145,
+      1374
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      52,
+      28,
+      1122,
+      1350
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "worker_2",
+    "source": "assets/source/art-refresh/worker_2.png",
+    "runtime": "assets/worker_2.png",
+    "source_sha256": "4cf90b19ecfa9ccf92e58ee0345ca91d38fa01d00c0903dcda85fece74a74311",
+    "source_size": [
+      1200,
+      1310
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      132,
+      14,
+      1038,
+      1290
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "coin",
+    "source": "assets/source/art-refresh/coin.png",
+    "runtime": "assets/coin.png",
+    "source_sha256": "225f31ddbcd380ff602a97c85fa09aed5a4cd8af518af809fb221b97b13eafbd",
+    "source_size": [
+      1536,
+      1024
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      308,
+      37,
+      1190,
+      974
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "puddle",
+    "source": "assets/source/art-refresh/puddle.png",
+    "runtime": "assets/puddle.png",
+    "source_sha256": "19789b1a8696e296bcb5a5fad23f626633c24d35230f8c7c5a8eb465a008471b",
+    "source_size": [
+      1536,
+      1024
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      70,
+      108,
+      1482,
+      932
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "bridge",
+    "source": "assets/source/art-refresh/bridge.png",
+    "runtime": "assets/bridge.png",
+    "source_sha256": "3589791861c5e186140b60b0335ba296e0f9b47563f281b3218f87f2583310bf",
+    "source_size": [
+      1263,
+      1246
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      149,
+      10,
+      1116,
+      1231
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  },
+  {
+    "name": "window_lamp",
+    "source": "assets/source/art-refresh/window_lamp.png",
+    "runtime": "assets/window_lamp.png",
+    "source_sha256": "6ef9f7406e5375e80d65271dd2675660fb9fba20dc3095ba3d1367d3fe723d8a",
+    "source_size": [
+      2172,
+      724
+    ],
+    "runtime_size": [
+      384,
+      384
+    ],
+    "alpha_bbox": [
+      38,
+      93,
+      2135,
+      640
+    ],
+    "preparation": "crop, uniform downscale, transparent padding only"
+  }
+]

@@ -1,0 +1,427 @@
+{
+  "tool": "built-in image_gen.imagegen",
+  "records": [
+    {
+      "name": "tree_v3_0",
+      "prompt": "Use case: stylized-concept. Asset type: ONE production transparent top-down 2D game sprite, young spruce canopy for Beaver Mayhem. Input image 1 is the original game prop STYLE REFERENCE ONLY (do not reproduce its atlas); input image 2 is character STYLE REFERENCE ONLY. Match their rich hand-painted bark/needle detail, dark hand-inked contours, warm ochre highlights and muted deep teal-green shadows. Subject: one asymmetrical healthy young Norway spruce, entire dense uneven spiky crown seen from directly vertically above, branching needle sprays radiating from its center, individual twig clusters, slight natural gaps, organic layered silhouette. The trunk sits underneath the exact center of canopy; no side-view trunk extending down, no triangular Christmas-tree silhouette. Object centered fully visible with generous transparent margin, no terrain, no ground patch, no cast ground shadow, no text, no frame, no other objects. This is a game-scale sprite read at roughly 100 world units; coherent readable large masses with painted details, not thin vector lines, not circles, not low-poly. Create a genuinely alpha-transparent background.",
+      "source": "tree_v3_0.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "tree_v3_2",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one old Scots pine canopy seen straight from above, weathered broad irregular crown, a few orange-brown branching limbs visible underneath tufted blue-green needles, gaps and broken boughs; trunk directly under center, no side-view tall trunk.",
+      "source": "tree_v3_2.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "tree_v3_1",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one mature broad Norway spruce canopy, dense spiky asymmetrical radial branches viewed strictly from above, rugged dark green needles, lichen twigs visible through layered sprays. A canopy, NOT a triangular side-view tree; trunk hidden under center.",
+      "source": "tree_v3_1.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "tree_v3_3",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one young larch canopy straight overhead, delicate radiating warm sage needles, asymmetric drooping bough tips, a narrow but bushy organic crown, tiny cones. No triangle silhouette and no long visible side-view trunk.",
+      "source": "tree_v3_3.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "tree_v3_5",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one birch crown strictly overhead, light airy layered sage-green leaves, small gaps revealing branching white bark, asymmetrical wind-shaped foliage, no long vertical trunk, center-bottom anchor is the same as crown center.",
+      "source": "tree_v3_5.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "tree_v3_4",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one lush deciduous oak crown strictly overhead, irregular lobed dark green foliage in interlocking organic leafy tufts, sculpted painterly light, occasional visible gnarled branch. No circles-as-leaf-clusters; paint real clusters of oak leaves. Trunk hidden directly below canopy center.",
+      "source": "tree_v3_4.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "tree_v3_6",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one old weathered beech canopy straight overhead, broad irregular deep olive leaf crown, visible forked dark limbs, some pale moss and few warm autumn leaves, organically ragged silhouette; not circular vector bubbles, no long side-view trunk.",
+      "source": "tree_v3_6.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "stump",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one old saw-cut tree stump viewed strictly vertically from above, irregular cracked honey-brown annual rings, crumbling rough dark bark around perimeter, a few short radial roots and moss, solid wood filled center, not a hollow ring and not a well.",
+      "source": "stump.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "tree_v3_7",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one small rowan tree canopy straight overhead, branching pointed compound leaves, deep teal green with restrained little rusty berry bunches, uneven young crown, trunk below center, not a side view.",
+      "source": "tree_v3_7.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "bush",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one dense wild woodland shrub viewed straight overhead, interlacing tiny branches, varied broad dark green leaves with damp glossy warm edge light, a few pale leaf undersides, naturally ragged asymmetrical compact silhouette. No circular bubbles or ground.",
+      "source": "bush.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "timber",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one low bundle of three bark-covered felled logs lying horizontally east-west, rough scaly brown bark, splinters and lichen, two thick rope bindings, warm saw-cut growth rings at RIGHT ends. Strict overhead with slight depth as in original logs reference, rectangular wide footprint, not flat planks, no floor.",
+      "source": "timber.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "rock",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one irregular low mossy granite boulder strictly overhead, natural rounded fractures and weathered chipped edges, dark blue-grey stone, patches of lichen and moss, hand-painted mineral grain. No faceted low-poly polygon, no dramatic shiny crystal, no ground.",
+      "source": "rock.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "flowers",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one small irregular clump of woodland flowers and tangled foliage viewed directly above, tiny cream and muted purple wildflower heads, fern-like leaves and stems, rich dark greens, natural asymmetrical outline without a square soil tile.",
+      "source": "flowers.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "tractor",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one complete old red-orange farm tractor, nose toward TOP, orthographic directly overhead, engine hood, worn metal grille, small front tires and massive deeply treaded rear tires, exposed seat and steering wheel, exhaust stack, little chipped ochre trim and teal steel shadows. No ground, all wheels fully contained.",
+      "source": "tractor.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "hay",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one rustic rectangular hay bale viewed vertically above, densely woven golden straw with stray strands and two coarse twine bindings, rounded compressed edges, rich hand-painted straw detail and dark ink silhouette. No flat yellow box.",
+      "source": "hay.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "cart",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one complete rustic two-wheeled wooden farm cart seen vertically above, long drawbar toward BOTTOM, empty open plank bed, iron rims and spokes, rope and brackets, richly painted weathered wood. Clear rectangular footprint and separate detailed wheels. No ground.",
+      "source": "cart.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "corn",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one small clump of planted corn viewed directly above, three short rows, overlapping broad blade-shaped dark olive leaves, pale tassels and a few small ochre cobs visible between leaves. Transparent gaps and ragged organic outline, no soil tile, no triangle icons.",
+      "source": "corn.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "wheat",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one small rectangular clump of standing ripe wheat viewed directly above, four short parallel planting rows, richly textured golden seed heads, intertwined thin stalks and muted olive leaves, irregular soft plant silhouette at edges, transparent gaps between rows. No soil rectangle, no flat repeated dotted pattern.",
+      "source": "wheat.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "fence",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one rustic short wooden farm fence segment viewed straight overhead, long axis horizontally east-west, two rough irregular crossrails and three thick timber posts with visible worn end grain, iron nails, a few moss flecks. Narrow footprint, actual top faces, no frontal elevation, no ground.",
+      "source": "fence.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "guard_drone",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one small defensive quadrotor drone seen strictly overhead, four mechanically detailed ducted rotors, chunky worn teal-white metal casing, four articulated arms, cyan glass central energy lens with shield-shaped housing, little amber navigation lamps and wiring. Clearly readable mechanical silhouette, not four plain circles. Nose toward TOP; no ground.",
+      "source": "guard_drone.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "well",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one old circular stone village well viewed vertically from above, irregular mossy masonry ring, genuinely dark opening with a small hint of teal water, a wooden crossbeam and bucket rope, warm hand-painted stone highlights. No roof hiding the opening, no ground patch.",
+      "source": "well.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "cybertruck",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one recognizable stylized Tesla Cybertruck pickup seen STRICTLY vertically above, nose toward TOP, full vehicle wheels contained, signature angular wedge steel body, stainless panels with scratches, broad front white light bar, dark glass windshield and geometric roof, ridged rear cargo bed, four black tires. Detailed hand-painted ink style MATCHING original Roadster-quality game art, no logos or text, no flat silver rectangle, no perspective side view. Reference image 3 is the original game's Roadster and is a paint/detail/lighting style reference ONLY; render a Cybertruck pickup, not a sports car, with a similarly rich inked material finish.",
+      "source": "cybertruck.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "turret_base",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one deployable automated gun turret BASE ONLY seen strictly vertically above: sturdy circular teal-grey armored turntable with central dark mounting socket, three short splayed folding legs, braced feet, bolts, hinges and cable spool, worn metal and amber status lamps. Complete mechanically convincing base, no gun barrel, no ground.",
+      "source": "turret_base.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "electric_drone",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one small attacking quadrotor drone seen strictly overhead, four detailed open rotors with protective brackets, rugged dark teal and brass-orange body, two projecting copper electrical prongs at front TOP, visible glowing cyan coil and insulators, worn rivets and cables. Distinct aggressive silhouette, not a circle icon, no lightning extending beyond sprite.",
+      "source": "electric_drone.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "turret_gun",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one automated turret upper gun assembly ONLY, strictly overhead, long barrel points TOP, sturdy rectangular breech at bottom, ribbed barrel with dark muzzle, teal steel armored housing, bolts, small amber aiming optic, ammo feed and recoil rails. Separate rotatable upper sprite, no tripod, no ground.",
+      "source": "turret_gun.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "roof_v3_0",
+      "prompt": "Use case: stylized-concept. Production SEAMLESS TILEABLE SQUARE material texture for Beaver Mayhem 2D top-down game. Input 1 original prop atlas and input 2 character atlas are STYLE REFERENCES only. Match their rich hand-painted dark cartoon material detail and crisp fine ink texture. Fill the entire square edge to edge with ONE continuous surface: warm weathered brown cedar roof shingles, small overlapping uneven rectangular shakes with fine wood grain, tiny moss spots in a few seams, subtle ochre top-edge light, dark teal cracks. Strictly flat overhead orthographic view, uniform restrained lighting across the WHOLE tile, same brightness on opposite edges. Small-scale material detail, realistic wear interpreted with painted ink, warm ochre and muted teal accents. Opposite edges must tile seamlessly. No border, no margin, no transparent pixels, no whole roof/building, no chimney, no central emblem, no strong vignette, no cast shadow, no text, no objects.",
+      "source": "roof_v3_0.png",
+      "opaque": true,
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "roof_v3_1",
+      "prompt": "Use case: stylized-concept. Production SEAMLESS TILEABLE SQUARE material texture for Beaver Mayhem 2D top-down game. Input 1 original prop atlas and input 2 character atlas are STYLE REFERENCES only. Match their rich hand-painted dark cartoon material detail and crisp fine ink texture. Fill the entire square edge to edge with ONE continuous surface: old muted blue-green corrugated metal roofing, narrow parallel ridges, little rust scars and rivets, hand-painted worn steel with warm edge glints, no strong reflections. Strictly flat overhead orthographic view, uniform restrained lighting across the WHOLE tile, same brightness on opposite edges. Small-scale material detail, realistic wear interpreted with painted ink, warm ochre and muted teal accents. Opposite edges must tile seamlessly. No border, no margin, no transparent pixels, no whole roof/building, no chimney, no central emblem, no strong vignette, no cast shadow, no text, no objects.",
+      "source": "roof_v3_1.png",
+      "opaque": true,
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "roof_v3_2",
+      "prompt": "Use case: stylized-concept. Production SEAMLESS TILEABLE SQUARE material texture for Beaver Mayhem 2D top-down game. Input 1 original prop atlas and input 2 character atlas are STYLE REFERENCES only. Match their rich hand-painted dark cartoon material detail and crisp fine ink texture. Fill the entire square edge to edge with ONE continuous surface: weathered muted blue-grey slate roof tiles, organically chipped overlapping small slate rectangles, subtle warm grey lichen, fine dark ink seams. Strictly flat overhead orthographic view, uniform restrained lighting across the WHOLE tile, same brightness on opposite edges. Small-scale material detail, realistic wear interpreted with painted ink, warm ochre and muted teal accents. Opposite edges must tile seamlessly. No border, no margin, no transparent pixels, no whole roof/building, no chimney, no central emblem, no strong vignette, no cast shadow, no text, no objects.",
+      "source": "roof_v3_2.png",
+      "opaque": true,
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "terrain_v3",
+      "prompt": "Use case: stylized-concept. Production SEAMLESS TILEABLE SQUARE material texture for Beaver Mayhem 2D top-down game. Input 1 original prop atlas and input 2 character atlas are STYLE REFERENCES only. Match their rich hand-painted dark cartoon material detail and crisp fine ink texture. Fill the entire square edge to edge with ONE continuous surface: fine neutral light-grey/desaturated sage mud and leaf litter, tiny damp gravel and thin pine needles only, very low contrast evenly lit texture intended to be multiplied by regional forest/meadow colors in-game. Overall mean brightness around light grey #bdc4b7, no large stones, no grass clumps, no focal object. Strictly flat overhead orthographic view, uniform restrained lighting across the WHOLE tile, same brightness on opposite edges. Small-scale material detail, warm ochre and muted teal accents. Opposite edges must tile seamlessly. No border, no margin, no transparent pixels, no whole roof/building, no chimney, no central emblem, no strong vignette, no cast shadow, no text, no objects.",
+      "source": "terrain_v3.png",
+      "opaque": true,
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "roof_v3_3",
+      "prompt": "Use case: stylized-concept. Production SEAMLESS TILEABLE SQUARE material texture for Beaver Mayhem 2D top-down game. Input 1 original prop atlas and input 2 character atlas are STYLE REFERENCES only. Match their rich hand-painted dark cartoon material detail and crisp fine ink texture. Fill the entire square edge to edge with ONE continuous surface: rustic muted terracotta roof tiles, small curved overlapping baked clay pieces with worn brown-orange glaze and a little moss, restrained warm highlights. Strictly flat overhead orthographic view, uniform restrained lighting across the WHOLE tile, same brightness on opposite edges. Small-scale material detail, warm ochre and muted teal accents. Opposite edges must tile seamlessly. No border, no margin, no transparent pixels, no whole roof/building, no chimney, no central emblem, no strong vignette, no cast shadow, no text, no objects.",
+      "source": "roof_v3_3.png",
+      "opaque": true,
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "floor_wood",
+      "prompt": "Use case: stylized-concept. Production SEAMLESS TILEABLE SQUARE material texture for Beaver Mayhem 2D top-down game. Input 1 original prop atlas and input 2 character atlas are STYLE REFERENCES only. Match their rich hand-painted dark cartoon material detail and crisp fine ink texture. Fill the entire square edge to edge with ONE continuous surface: warm aged oak floorboards with rich fine grain, small nail heads, subtle worn knots and restrained dark cracks, small-scale repeating parallel planks, no rugs or furniture. Strictly flat overhead orthographic view, uniform restrained lighting across the WHOLE tile, same brightness on opposite edges. Small-scale material detail, warm ochre and muted teal accents. Opposite edges must tile seamlessly. No border, no margin, no transparent pixels, no whole roof/building, no chimney, no central emblem, no strong vignette, no cast shadow, no text, no objects.",
+      "source": "floor_wood.png",
+      "opaque": true,
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "floor_workshop",
+      "prompt": "Use case: stylized-concept. Production SEAMLESS TILEABLE SQUARE material texture for Beaver Mayhem 2D top-down game. Input 1 original prop atlas and input 2 character atlas are STYLE REFERENCES only. Match their rich hand-painted dark cartoon material detail and crisp fine ink texture. Fill the entire square edge to edge with ONE continuous surface: rustic dark ochre plank floor with small tool scuffs, thin sawdust caught in fine board seams and nail heads, uniformly lit, fine hand-painted grain, no tools or objects. Strictly flat overhead orthographic view, uniform restrained lighting across the WHOLE tile, same brightness on opposite edges. Small-scale material detail, warm ochre and muted teal accents. Opposite edges must tile seamlessly. No border, no margin, no transparent pixels, no whole roof/building, no chimney, no central emblem, no strong vignette, no cast shadow, no text, no objects.",
+      "source": "floor_workshop.png",
+      "opaque": true,
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "floor_stone",
+      "prompt": "Use case: stylized-concept. Production SEAMLESS TILEABLE SQUARE material texture for Beaver Mayhem 2D top-down game. Input 1 original prop atlas and input 2 character atlas are STYLE REFERENCES only. Match their rich hand-painted dark cartoon material detail and crisp fine ink texture. Fill the entire square edge to edge with ONE continuous surface: small worn desaturated blue-grey cobblestone floor, irregular fitted rounded stones, subtle fine ink outlines, restrained warm edge highlights, no large stones or focal motifs. Strictly flat overhead orthographic view, uniform restrained lighting across the WHOLE tile, same brightness on opposite edges. Small-scale material detail, warm ochre and muted teal accents. Opposite edges must tile seamlessly. No border, no margin, no transparent pixels, no whole roof/building, no chimney, no central emblem, no strong vignette, no cast shadow, no text, no objects.",
+      "source": "floor_stone.png",
+      "opaque": true,
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "wall_wood",
+      "prompt": "Use case: stylized-concept. Production SEAMLESS TILEABLE SQUARE material texture for Beaver Mayhem 2D top-down game. Input 1 original prop atlas and input 2 character atlas are STYLE REFERENCES only. Match their rich hand-painted dark cartoon material detail and crisp fine ink texture. Fill the entire square edge to edge with ONE continuous surface: a close repeating material of rugged dark brown timber beam top faces, fine barkless grain, short dark cracks and small metal nails, subtle ochre lighting and teal crevices, no whole wall elevation, no perspective building. Strictly flat overhead orthographic view, uniform restrained lighting across the WHOLE tile, same brightness on opposite edges. Small-scale material detail, warm ochre and muted teal accents. Opposite edges must tile seamlessly. No border, no margin, no transparent pixels, no whole roof/building, no chimney, no central emblem, no strong vignette, no cast shadow, no text, no objects.",
+      "source": "wall_wood.png",
+      "opaque": true,
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "fallen_tree",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one fallen old tree trunk lying east-west viewed vertically above, long split bark, a few short broken branches, one mossy root butt and a warm snapped end, detailed organic silhouette, no soil or leafy canopy.",
+      "source": "fallen_tree.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "roots",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one small exposed tangled root cluster viewed directly above, branching twisted dark bark roots with pale scraped wood and moss between forks, flat enough to walk over, no surrounding soil rectangle.",
+      "source": "roots.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "undergrowth",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one dense low patch of woodland ferns and brambles viewed directly above, curled fronds, broad leaves and tangled thin twigs, layered deep green foliage, organic outline, transparent gaps, no soil tile.",
+      "source": "undergrowth.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "sawmill_machine",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one small weathered sawmill machine viewed directly above, squat cast-iron teal frame, circular saw blade partly exposed in a timber feed table, rollers, toothed controls and a belt housing, worn yellow safety paint. Compact coherent single machine, no floor.",
+      "source": "sawmill_machine.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "workbench",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one rustic carpenter's workbench viewed directly above, scarred wooden tabletop with a small vise, hand saw, mallet and a few shavings, sturdy iron corner brackets, long rectangular footprint, no people or floor.",
+      "source": "workbench.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "garden",
+      "prompt": "Use case: stylized-concept. ONE production 2D overhead game sprite for Beaver Mayhem, genuinely transparent alpha background. Image 1 is original prop STYLE REFERENCE only; image 2 original character STYLE REFERENCE only, do NOT reproduce their atlases. Match their detailed hand-painted dark cartoon texture, crisp dark ink contour, amber/ochre highlights and deep muted teal shadows. Organic worn materials and convincing volumes, not vector geometry, not low-poly, not photorealistic. Orthographic camera vertically above, entire subject centered with 8% transparent margin, no ground patch, no cast ground shadow, no text, no labels, no panels, no other unrelated objects. Must remain readable at 60-120 game pixels. Subject: one small planted kitchen-garden vegetation patch viewed directly above: parallel short rows of cabbage heads, carrot fronds and herb leaves with transparent gaps between plants, varied natural shapes, no soil rectangle, no fence.",
+      "source": "garden.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "projectile_log",
+      "prompt": "Use case: stylized-concept. One transparent 2D top-down game sprite in detailed hand-painted dark cartoon style with crisp ink edges, amber highlights and teal shadows. Single heavy bark covered log horizontal, cut growth-ring end at RIGHT, length three times thickness. Organic rugged bark, no rope, no trail, no scene or text. Entire object centered with transparent margin. Save this project asset under /home/max/code/game-projects/beaver-mayhem-topdown/assets/source/art-refresh/projectile_log.png.",
+      "source": "projectile_log.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "projectile_axe",
+      "prompt": "Use case: stylized-concept. ONE production transparent 2D game sprite for Beaver Mayhem. Detailed hand-painted dark cartoon, rich texture, crisp dark ink silhouette, amber ochre highlights, muted deep teal shadows, convincing volumes. Entire object centered fully visible with transparent margins, no ground or scene, no text or labels. Readable at 40-100 game pixels. Subject: one thrown lumberjack axe seen from above, scarred pale steel axehead at RIGHT, short dark warm wooden handle extending toward LEFT, leather grip and metal wedge, clearly readable weapon silhouette, no motion trail or hands.",
+      "source": "projectile_axe.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "turret_shell",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one squat steel explosive turret shell viewed directly above, horizontal long axis NOSE toward RIGHT, worn brass casing, teal fins, small amber hot tip, chunky readable silhouette, no fire or motion trail.",
+      "source": "turret_shell.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "projectile_blueprint",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. A folded curled blue sheet of architectural drafting paper seen overhead, fine pale cyan technical lines, torn corners, no readable words, no hands.",
+      "source": "projectile_blueprint.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "fx_fire",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one painted game flame cluster viewed from a steep overhead camera, several connected curling amber-orange flame tongues around a hot pale yellow core, dark burnt fragments visible at base, transparent irregular outer silhouette, convincing fire with painterly ink edges, no circular badge, no background or cast shadow. Whole cluster, not an atlas.",
+      "source": "fx_fire.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "fx_impact",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one compact overhead game impact burst, jagged warm ivory flash center surrounded by a few ochre splinters and loose bark fragments, irregular energetic silhouette, restrained grey smoke wisps, no text, no victim, no circular badge. Readable at 40 game pixels.",
+      "source": "fx_impact.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "fx_muzzle",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one compact side-oriented painted weapon muzzle puff pointing RIGHT, a bright amber flash mixed with wood dust and a few bark flecks, warm pale core and thin curling grey-brown smoke, isolated transparent effect, no weapon or character. Readable at 35 game pixels.",
+      "source": "fx_muzzle.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "fx_smoke",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one isolated soft curling overhead plume of dusty charcoal and warm grey smoke, painterly layered wisps with a broken translucent edge, faint warm reflected light, subtle opacity falloff, no fire core, no scene, no flat circular bubble.",
+      "source": "fx_smoke.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "resident_0",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one friendly elderly anthropomorphic beaver villager NPC, full body, sturdy round silhouette, brown fur and large incisors, olive-green knitted vest over cream rolled-sleeve shirt, simple brown trousers and boots, small canvas pouch, calm welcoming face. Neutral idle pose empty hands held comfortably. For this CHARACTER use the same steep overhead camera as a top-down adventure character with face visible toward screen BOTTOM, not a vertical view of just the scalp. No weapon, no helmet, no chair.",
+      "source": "resident_0.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "fx_jet",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one long isolated rocket exhaust flame pointing LEFT from a dark nozzle origin at RIGHT (do not draw nozzle), tapered amber-orange fire with bright warm ivory core, ragged turbulent painted edges, few tiny sparks, transparent alpha around flame; no rocket, no machine or smoke background.",
+      "source": "fx_jet.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "resident_1",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. the SAME elderly beaver villager identity as the character description, same fur, olive vest, cream shirt, trousers, pouch and proportions. Talking pose: one open palm raised in a friendly greeting, gentle smile. Full body at the exact same steep overhead angle, facing screen BOTTOM, same scale and transparent margin. No weapon or extra objects.",
+      "source": "resident_1.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "resident_2",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. the SAME elderly beaver villager identity as the character description, same fur, olive vest, cream shirt, trousers, pouch and proportions. Brief conversational pose with one hand on chest and the other gesturing outward, friendly smile. Full body at the exact same steep overhead angle, facing screen BOTTOM, same scale and transparent margin. No weapon or extra objects.",
+      "source": "resident_2.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "worker_0",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one friendly middle-aged human carpenter NPC, full body, kind weathered face and short greying beard, brown cloth work cap (NOT hardhat), faded teal dungarees over ochre rolled-sleeve shirt, leather utility belt, heavy boots, a little wooden mallet tucked in belt. Relaxed neutral idle with empty hands. For this CHARACTER use the steep overhead camera of a top-down adventure character, face visible toward screen BOTTOM. No gun, no white hardhat, no axe.",
+      "source": "worker_0.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "worker_1",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. the SAME friendly human carpenter identity as the character description: greying beard, brown cloth cap, teal dungarees, ochre shirt, tool belt and boots, identical face and proportions. Welcoming talking gesture with one open hand, friendly calm expression. Full body at same steep overhead camera, facing screen BOTTOM, same scale. No weapons.",
+      "source": "worker_1.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "worker_2",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. the SAME friendly human carpenter identity as the character description: greying beard, brown cloth cap, teal dungarees, ochre shirt, tool belt and boots, identical face and proportions. Short working gesture examining the small wooden mallet in one hand, the other hand at waist, friendly expression. Full body at same steep overhead camera, facing screen BOTTOM, same scale. No weapons.",
+      "source": "worker_2.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "coin",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one small game loot coin viewed steeply from above, thick worn gold rim, embossed simple stylized beaver tail emblem with no letters or numbers, warm amber face and dark teal shadowed milled edge, visibly a three-dimensional coin at game icon scale, no glows or ground.",
+      "source": "coin.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "puddle",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one irregular shallow rainwater puddle seen exactly from overhead, asymmetrical broken watery outline, subtle muted teal reflections, a few delicate painted concentric raindrop ripples and tiny warm reflections at edge, mostly translucent alpha water, NO mud rectangle and NO stone border.",
+      "source": "puddle.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "bridge",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one complete small rustic wooden footbridge viewed STRICTLY vertically above, nearly square deck of worn warm brown planks running horizontally, foot traffic goes TOP to BOTTOM, sturdy low wooden rails and posts along LEFT and RIGHT edges only, mossy bolt heads, rich grain and warm ochre highlights. No river, no ground, no surrounding scene, no perspective view. Full isolated bridge with transparent margins.",
+      "source": "bridge.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    },
+    {
+      "name": "window_lamp",
+      "prompt": "Use case: stylized-concept. One isolated illustrated sprite for a cartoon forest adventure game. Hand-painted ink contours, warm ochre highlights, muted teal shadows, detailed worn materials. Transparent background, centered full object with margin, no labels or scene. one narrow horizontal wooden window frame seen from steeply overhead for a top-down building wall, three small amber glowing glass panes separated by dark timber mullions, weathered wood sill and iron hinge, tiny cyan edge reflection, overall long rectangle about 3:1 ratio. Isolated object only, no wall or light glow rectangle, no text.",
+      "source": "window_lamp.png",
+      "status": "generated",
+      "tool": "built-in image_gen.imagegen"
+    }
+  ]
+}

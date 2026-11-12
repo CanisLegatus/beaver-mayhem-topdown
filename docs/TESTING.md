@@ -28,3 +28,12 @@ Android APK checks include signature, package/version, ARM64-only native ABI, pe
 ## Limits
 
 No phone or emulator is connected. Installation/update on physical Android, physical twin-stick feel, audio routing, suspend/resume on device, thermal/battery effects and sustained 60 FPS on POCO X7 Pro remain unverified. Generated-world samples are broad but finite, not a proof over all seeds. Human combat difficulty and extended listening/play sessions remain to be tested. Existing v0.2 measurements remain preserved in `docs/evidence/v02/` and the prior release report.
+
+
+## v0.3.1 revalidation
+
+`tools/check.sh` now includes `art_assets` ahead of the previous nine suites. The completed run has 59/59 generated images, all 28 generated world-prop kinds loadable, original actor action frames present, integrated 51/51, tactical 40/40, quest reachability 40/40 and 96 streaming traversals. The 100-seed diversity and 25-seed actual-interior checks still pass (118 doors, 163 residents, 2284 connected room samples). Final normal-input quest bot: seed 1, attempt 1, 68.767 simulated seconds, HP 59, 53 kills, ten explored areas.
+
+The independent provenance audit reports 30 procedural replacements, 29 additional images and 51 byte-identical retained original images. Actual graphical captures for this patch are kept separately in `evidence/art-refresh/scenes/`; historical v0.3 captures remain intact. `tests/capture_v03.gd -- --capture-dir=res://docs/evidence/art-refresh/scenes` selects the new output directory.
+
+Performance is measured separately after CLI/capture jobs exit. All phone/device limitations above still apply; `adb devices` lists no device.

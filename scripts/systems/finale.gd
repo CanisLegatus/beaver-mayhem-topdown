@@ -45,8 +45,11 @@ func takeoff():
   var width=car.texture.get_width();var height=car.texture.get_height()
   for side in [-1,1]:
    var x=side*width*.18
-   var points=PackedVector2Array([Vector2(x-width*.06,height*.43),Vector2(x,height*(.76+sin(age*35)*.05)),Vector2(x+width*.06,height*.43)])
-   flame.draw_colored_polygon(points,Color("ffbf6c")))
+   var tex=game.assets.get_texture("fx_jet")
+   var length=height*(.4+sin(age*35)*.025)
+   flame.draw_set_transform(Vector2(x,height*.43),-PI/2)
+   if tex:flame.draw_texture_rect(tex,Rect2(-length,-length/2,length,length),false)
+  flame.draw_set_transform(Vector2.ZERO))
  set_process(true)
 func _process(dt):
  if not is_instance_valid(game) or game.mode!="cutscene":return

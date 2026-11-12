@@ -133,6 +133,8 @@ func smoke(pos):
 func explode(pos):
  burst(pos,Color("ffac54"),28);explosions.append({"p":pos,"age":0.0})
  atmosphere.flash(pos,Color("ffbe73"),.3,2.2)
+func impact(pos):
+ if explosions.size()<60:explosions.append({"p":pos,"age":0.0,"impact":true})
 func actor_died(actor):
  if actor==player:show_screen("dead")
  else:
@@ -174,15 +176,21 @@ func compass(delta:Vector2)->String:
  return vertical+horizontal
 func draw_effects():
  for c in coins:
-  effects.draw_circle(c,7,Color("eabc62"));effects.draw_circle(c,4,Color("8b602d"),false,1)
+  var tex=assets.get_texture("coin")
+  if tex:effects.draw_texture_rect(tex,Rect2(c-Vector2(10,10),Vector2(20,20)),false)
  for p in particles:
-  if p.has("smoke"):effects.draw_circle(p.p,4+(1-p.life)*9,Color(p.c,p.life*.25))
+  if p.has("smoke"):
+   var tex=assets.get_texture("fx_smoke")
+   var size=16+(1-p.life)*16
+   if tex:effects.draw_texture_rect(tex,Rect2(p.p-Vector2.ONE*size/2,Vector2.ONE*size),false,Color(1,1,1,p.life*.6))
   else:effects.draw_line(p.p,p.p-p.v*.025,p.c,2)
  for explosion in explosions:
   var t=explosion.age/.4
-  effects.draw_circle(explosion.p,10+t*35,Color(1,.5,.16,(1-t)*.35))
+  var tex=assets.get_texture("fx_impact")
+  var size=(38 if explosion.has("impact") else 90)*(1+t*.4)
+  if tex:effects.draw_texture_rect(tex,Rect2(explosion.p-Vector2.ONE*size/2,Vector2.ONE*size),false,Color(1,1,1,1-t))
   effects.draw_arc(explosion.p,8+t*62,0,TAU,32,Color(1,.78,.4,1-t),4*(1-t)+1)
-  effects.draw_circle(explosion.p,12*(1-t),Color(1,.95,.75,1-t))
+
  if mode=="playing":
   var point=player.position+player.aim*100
   effects.draw_arc(point,7,0,TAU,16,Color(.8,.9,.7,.45),1)

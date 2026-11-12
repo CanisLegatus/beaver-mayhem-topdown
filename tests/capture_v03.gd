@@ -1,13 +1,14 @@
 extends SceneTree
 const Game=preload("res://scripts/game.gd")
 var game
+var capture_dir="res://docs/evidence/v03"
 func _initialize():call_deferred("run")
 func snap(name):
  if name in ["reinforcements","roadster","comic"]:
   var expected="playing" if name=="reinforcements" else "cutscene" if name=="roadster" else "comic"
   assert(game.mode==expected,"Capture state mismatch: "+name+" "+game.mode)
  await process_frame;await RenderingServer.frame_post_draw
- root.get_texture().get_image().save_png("res://docs/evidence/v03/"+name+".png")
+ root.get_texture().get_image().save_png(capture_dir+"/"+name+".png")
 func clean():
  for a in game.combatants:
   if is_instance_valid(a):a.queue_free()
@@ -23,7 +24,9 @@ func biome(type):
    await move_to(Vector2(cell)*800+Vector2(400,400));return
 func run():
  root.content_scale_size=Vector2i(540,960);root.content_scale_mode=Window.CONTENT_SCALE_MODE_CANVAS_ITEMS;root.size=Vector2i(540,960)
- DirAccess.make_dir_recursive_absolute("res://docs/evidence/v03")
+ for arg in OS.get_cmdline_user_args():
+  if arg.begins_with("--capture-dir="):capture_dir=arg.trim_prefix("--capture-dir=")
+ DirAccess.make_dir_recursive_absolute(capture_dir)
  game=Game.new();root.add_child(game);game.start_level(73421);game.sound.muted=true
  game.show_screen("menu");await create_timer(.3).timeout;await snap("menu")
  game.resume();game.player.set_physics_process(false);clean();await create_timer(.3).timeout;await snap("forest")

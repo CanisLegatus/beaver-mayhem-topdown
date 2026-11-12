@@ -1,8 +1,8 @@
-# BEAVER MAYHEM — TACTICAL MAYHEM (v0.3)
+# BEAVER MAYHEM — TACTICAL MAYHEM (v0.3.1)
 
 Offline portrait top-down action shooter for Android ARM64 and Linux x86_64. Godot 4.7.2, GDScript, Compatibility renderer.
 
-[Download v0.3.0 on GitHub](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.3.0). Private repository; sign in with access. Releases v0.1.0 and v0.2.0 remain available.
+[Download v0.3.1 on GitHub](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.3.1). Private repository; sign in with access. Releases v0.1.0, v0.2.0 and v0.3.0 remain available.
 
 Heavy log shots knock enemies into each other. Lumberjacks flank, dodge, occasionally punch logs back and telegraph lethal charges. Engineers throw three blueprints, deploy turrets and support/electric drones. Rare Musk commanders call Cybertruck engineers, orbital fire patterns and temporary shields.
 
@@ -10,7 +10,7 @@ Explore large continuous biomes, varied forest/crop props, settlements and five 
 
 ## Play
 
-Android: install `beaver-mayhem-v0.3-arm64.apk` from the release. Same package/signing identity and version code 3 permit updating v0.2. Android 7.0+, ARM64. Left thumb moves; right thumb aims/fires. TALK opens interaction; MAP shows notes. Watch orange attack/impact warnings, cyan reflected logs and road convoys. Trucks can kill instantly.
+Android: install `beaver-mayhem-v0.3.1-arm64.apk` from the release. Same package/signing identity and version code 4 permit updating v0.2/v0.3.0. Android 7.0+, ARM64. Left thumb moves; right thumb aims/fires. TALK opens interaction; MAP shows notes. Watch orange attack/impact warnings, cyan reflected logs and road convoys. Trucks can kill instantly.
 
 Linux: extract the archive and run `./BeaverMayhem.x86_64`. WASD moves, mouse aims, left click fires, E talks, M opens map, Escape pauses, R restarts after death/victory. `./BeaverMayhem.x86_64 -- --seed=42` reproduces a world. The menu/pause VISUALS switch reduces rain, particles, shadows, light count, decorative crops and drawing distance without disabling combat.
 
@@ -20,10 +20,11 @@ Linux: extract the archive and run `./BeaverMayhem.x86_64`. WASD moves, mouse ai
 .venv/bin/python tools/build_assets.py
 .venv/bin/python tools/prepare_v02.py
 .venv/bin/python tools/build_v03.py
+.venv/bin/python tools/audit_art.py
 GODOT_BIN=/path/to/godot tools/check.sh
 /path/to/godot --path . --script tests/capture_v03.gd
 /path/to/godot --path . --script tests/performance.gd
-/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.3-arm64.apk
+/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.3.1-arm64.apk
 /path/to/godot --headless --path . --export-release Linux builds/linux/BeaverMayhem.x86_64
 ```
 

@@ -1,3 +1,12 @@
+# v0.3.1 — Illustrated World (2026-11-12)
+
+- Complete the interrupted imagegen art refresh with production props, trees, roof/floor materials, projectiles, effects and distinct resident/worker poses.
+- Match canopy anchors and prop proportions to the overhead camera; keep collision and navigation separate from art dimensions.
+- Preserve tactical combat, trading, seeded world, Trump quest, comic and Roadster finale.
+- Add source prompts, alpha/coverage audit and runtime asset verification.
+- Android versionCode 4 supports updating the previous signed debug build.
+- Physical Android performance and ergonomics remain unmeasured.
+
 # v0.3.0 — Tactical Mayhem & Living World (2026-11-12)
 
 - Heavy log launcher, recoil, knockback and bounded chain-collision damage.
