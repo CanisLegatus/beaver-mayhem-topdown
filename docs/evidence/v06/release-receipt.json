@@ -1,0 +1,49 @@
+{
+  "verified_at": "2026-11-12T22:25:14.849562+00:00",
+  "release_url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.6.0",
+  "tag": "v0.6.0",
+  "tag_commit": "01d8e1c4a7ed74f66f364b8e60a387a4c79aa6e6",
+  "published_at": "2026-11-12T22:21:35Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+    {
+      "name": "beaver-mayhem-v0.6.0-arm64.apk",
+      "bytes": 50522317,
+      "sha256": "9c3a45a64a01e17f8706f8fe28901851e70deb3ec250152909460ade1801185c",
+      "remote_digest": "sha256:9c3a45a64a01e17f8706f8fe28901851e70deb3ec250152909460ade1801185c",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.6.0/beaver-mayhem-v0.6.0-arm64.apk"
+    },
+    {
+      "name": "beaver-mayhem-v0.6.0-linux-x86_64.tar.gz",
+      "bytes": 49828188,
+      "sha256": "da50bd561e236e3f4663f31a60034244a3d6f632b0334d712e94389be6dfc48d",
+      "remote_digest": "sha256:da50bd561e236e3f4663f31a60034244a3d6f632b0334d712e94389be6dfc48d",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.6.0/beaver-mayhem-v0.6.0-linux-x86_64.tar.gz"
+    },
+    {
+      "name": "REPORT-v0.6.0.md",
+      "bytes": 7491,
+      "sha256": "2b2e198f7e401acd0a3bd432eba32cdbddef1281f33fba9de422565982f5ed18",
+      "remote_digest": "sha256:2b2e198f7e401acd0a3bd432eba32cdbddef1281f33fba9de422565982f5ed18",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.6.0/REPORT-v0.6.0.md"
+    },
+    {
+      "name": "SHA256SUMS-v0.6.0.txt",
+      "bytes": 287,
+      "sha256": "2f46c7d407dc00f5d701ec055fcf48b52a7aaac758adac5e8878a23885901b0f",
+      "remote_digest": "sha256:2f46c7d407dc00f5d701ec055fcf48b52a7aaac758adac5e8878a23885901b0f",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.6.0/SHA256SUMS-v0.6.0.txt"
+    }
+  ],
+  "prior_releases_retained": [
+    "v0.1.0",
+    "v0.2.0",
+    "v0.3.0",
+    "v0.3.1",
+    "v0.4.0",
+    "v0.4.1",
+    "v0.5.0",
+    "v0.5.1"
+  ]
+}

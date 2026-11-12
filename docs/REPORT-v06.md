@@ -47,3 +47,5 @@ Release files:
 - `beaver-mayhem-v0.6.0-linux-x86_64.tar.gz` — SHA-256 `da50bd561e236e3f4663f31a60034244a3d6f632b0334d712e94389be6dfc48d`
 
 `SHA256SUMS-v0.6.0.txt` also covers the attached report. New release: [v0.6.0 — Faction Wars: The Living World](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.6.0). Publication/tag/remote artifact verification is recorded in `docs/evidence/v06/release-receipt.json` after upload. Prior releases are retained.
+
+Publication verified at 2026-11-12T22:25:14.849562+00:00. Release published at 2026-11-12T22:21:35Z; tag commit `01d8e1c4a7ed74f66f364b8e60a387a4c79aa6e6`. All four uploaded asset sizes and GitHub SHA-256 digests match local files. Prior releases v0.1.0 through v0.5.1 remain available. The attached report/checksum are immutable preparation artifacts; this paragraph and the receipt record the subsequent publication verification.
