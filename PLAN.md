@@ -7,6 +7,6 @@
 - [x] Level: three connected finite yards, 17 enemies, pickups, victory and quick retry.
 - [x] Polish: 24 action frames integrated, textured floor and forest dressing, distinct audio, final graphical captures.
 - [x] QA: 37/37 CLI checks, successful input-driven playthrough, graphical inspection and gameplay movie, final signed ARM64 APK independently verified.
-- [ ] Delivery: attach final artifacts to the separate private GitHub repository Release.
+- [x] Delivery: final signed APK, SHA256SUMS and gameplay.mp4 uploaded to private GitHub Release v0.1.0; remote APK digest matches the local checksum.
 
 Real-phone performance and touchscreen ergonomics remain unverified until a device is connected.
