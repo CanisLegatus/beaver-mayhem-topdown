@@ -21,7 +21,8 @@ func start():
  # Lifecycle/load fixture only: survive real attacks/vehicles without firing or rewards.
  # This is not normal-health survival, human difficulty or performance evidence.
  game.player.hp=1000000;game.player.max_hp=1000000;previous=game.player.position
- var enemy=game.create_enemy("engineer",Vector2(4500,10440));enemy.hp=63
+  # Start one row behind to exercise streaming before the sprint catches up.
+ var enemy=game.create_enemy("engineer",Vector2(4500,11240));enemy.hp=63
  game.level.active_enemies.append(enemy);game.pursuit.register(enemy,"endurance")
  member_id=enemy.pursuit_id;game.pursuit.alert(enemy,game.player.position)
  physics_frame.connect(step)

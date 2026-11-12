@@ -15,7 +15,7 @@ func setup(g):
  game=g
  road.setup(game.level.model)
 func register(actor,group_id:String=""):
- if actor.pursuit_id!="":return
+ if actor.pursuit_id!="" or actor.strategic_id!="":return
  serial+=1
  if group_id=="":group_id="support-"+str(serial/4)
  if not groups.has(group_id):
@@ -29,6 +29,7 @@ func sync(actor):
  if not members.has(actor.pursuit_id):return
  var record=members[actor.pursuit_id]
  record.hp=actor.hp;record.position=actor.position;record.dead=actor.dead
+ record.faction=actor.faction
  record.combat={"cooldown":actor.cooldown,"charge_clock":actor.charge_clock,"reflect_clock":actor.tactics.reflect_clock,"evade_clock":actor.tactics.evade_clock}
  record.waves=actor.abilities.waves;record.shield=actor.shield_time;record.slow=actor.slow_time
  for key in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:record.cooldowns[key]=actor.abilities.get(key)
@@ -40,7 +41,8 @@ func killed(actor):
  if not members.has(actor.pursuit_id):return
  sync(actor);members[actor.pursuit_id].dead=true;members[actor.pursuit_id].actor=null
 func alert(actor,where:Vector2,confirmed=true):
- if actor.dead or actor.is_queued_for_deletion() or actor.get_parent()!=game.world:return
+ if actor.dead or actor.strategic_id!="" or actor.is_queued_for_deletion() or actor.get_parent()!=game.world:return
+ if is_instance_valid(game.strategy) and not game.strategy.state.hostile(actor.faction,"player"):return
  if actor.pursuit_id=="":register(actor)
  var now=game.elapsed
  if not groups.has(actor.group_id):return
@@ -192,7 +194,7 @@ func materialize(id:String,pos:Vector2,allow_visible=false):
  if not allow_visible and (game.level.spawn_in_view(pos,game.player.position) or game.level.enemy_count()>=B.ENEMY_CAP-reserved_seats()-game.fields.count("car")*4):return null
  if game.level.blocked(pos,20):return null
  var actor=game.create_enemy(record.kind,pos)
- actor.pursuit_id=id;actor.group_id=record.group;actor.hp=record.hp
+ actor.pursuit_id=id;actor.group_id=record.group;actor.hp=record.hp;actor.faction=record.get("faction",actor.faction)
  actor.home_cell=Vector2i(pos/800);actor.abilities.waves=record.waves
  for key in record.cooldowns:actor.abilities.set(key,record.cooldowns[key])
  actor.shield_time=record.shield;actor.slow_time=record.slow

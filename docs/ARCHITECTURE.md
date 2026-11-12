@@ -1,3 +1,7 @@
+# Current architecture
+
+v0.6 strategic state, persistence, death and sandbox continuation supersede the historical lifecycle descriptions below. See [STRATEGY.md](STRATEGY.md) for the current implementation. Earlier sections are retained as architecture history, including the pre-v0.6 world-reset behavior.
+
 # v0.2 architecture
 
 `game.gd` owns run state and orchestration, not world generation or interface layout. New runs replace the world subtree and reset cash, weapon levels, exploration, loot, effects and controls. Explicit `--seed=N` reproduces the first world; death retry chooses a new seed.

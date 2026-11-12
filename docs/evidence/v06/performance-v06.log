@@ -1,0 +1,6 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.6 (Core Profile) Mesa 26.2.6-arch1.1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 23.1.4, 256 bits)
+
+LINUX GRAPHICAL STRESS: 64 initial live enemies + bounded abilities, rain, shadows and rockets; wall_frame_ms_median=81.943 wall_frame_ms_p95=112.018 process_ms_p95=257.866 physics_ms_p95=25.193 fps=10.0 fields=43 population=27 nodes=1307.0

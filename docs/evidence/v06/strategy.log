@@ -1,0 +1,20 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS 100 full-size seeds preserve world, investigation, economy, routes, unique IDs and deterministic save continuation []
+PASS autonomous war creates real battles and persistent territorial outcomes
+PASS paid assault reserves finite soldiers and faction resources
+PASS A/C: army travels to adjacent territory and opens intervention window
+PASS physical ownership suspends abstract combat resolution
+PASS B: annihilated physical attackers cannot win by abstract resolution
+PASS D: pact prevents hostility
+PASS betrayal breaks pact and remembered trust
+PASS repeated reward ID cannot farm reputation
+PASS E: construction costs resources and rejects duplicate concurrent queue
+PASS fort completes on world time
+PASS damaged fort can be repaired
+PASS physical hold requires configured 75 seconds and changes territory
+PASS F: autonomous unique target transport uses an existing connected road route
+PASS F: convoy movement delivers the same unique entity and preserves control
+PASS multiple treaty effects persist and a real player coalition grants its achievement
+PASS 24 world hours preserve invariants with bounded operation and news history
+STRATEGY seeds=100 world_hours_per_seed=3.33 wars=537 territorial_outcomes=472 elapsed_ms=99668

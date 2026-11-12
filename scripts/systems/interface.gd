@@ -1,5 +1,6 @@
 extends CanvasLayer
 var game
+var strategy_view
 var hud:Control
 var panel:Control
 var hp:Label
@@ -15,6 +16,7 @@ func setup(g):
  hud=Control.new();hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);hud.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(hud);hud.draw.connect(draw_hud)
  var top=Panel.new();top.position=Vector2(14,16);top.size=Vector2(512,88);top.add_theme_stylebox_override("panel",game.style(Color(.025,.065,.075,.95),12));top.mouse_filter=Control.MOUSE_FILTER_IGNORE;hud.add_child(top)
  hp=label(hud,"",Vector2(29,25),25,Color("f1ce88"));cash=label(hud,"",Vector2(200,29),20,Color("f1ce88"));progress=label(hud,"",Vector2(29,70),14,Color("a6c1bc"));objective=label(hud,"",Vector2(25,114),15,Color("d1c79d"))
+ button(hud,"FACTIONS",Vector2(25,164),Vector2(229,44),strategy_menu)
  button(hud,"JOURNAL",Vector2(270,164),Vector2(229,44),journal)
  button(hud,"MAP",Vector2(375,30),Vector2(68,49),toggle_map)
  button(hud,"Ⅱ",Vector2(459,30),Vector2(48,49),func():game.show_screen("paused"))
@@ -39,21 +41,21 @@ func screen(mode):
  map_open=false;clear_panel()
  label(panel,"PROCEDURAL WOODLAND REVENGE",Vector2(42,69),15,Color("7ea89e"))
  label(panel,"BEAVER\nMAYHEM",Vector2(38,108),62,Color("efca88"))
- label(panel,"THE HUNT FOR TRUMP  /  v0.5",Vector2(42,274),18,Color("91c9c2"))
+ label(panel,"FACTION WARS  /  v0.6",Vector2(42,274),18,Color("91c9c2"))
  if mode=="paused":
   button(panel,"SAVE GAME",Vector2(42,340),Vector2(217,54),game.save_game)
   button(panel,"LOAD GAME",Vector2(281,340),Vector2(217,54),game.load_game)
  else:
   art(panel,"res://assets/player.png",Vector2(181,329),Vector2(178,178))
   if mode=="menu":button(panel,"LOAD SAVED GAME",Vector2(100,470),Vector2(340,50),game.load_game)
- var titles={"menu":"A NEW FOREST. A WORSE DEAL.","paused":"TAKE A BREATHER.","dead":"TIMBER. THE FOREST STARTS OVER.","victory":"THE DEAL HAS LEFT THE PLANET."}
+ var titles={"menu":"A NEW FOREST. A WORSE DEAL.","paused":"TAKE A BREATHER.","dead":"TIMBER. THE WORLD CONTINUES.","victory":"THE DEAL HAS LEFT THE PLANET."}
  paragraph(panel,titles.get(mode,""),Vector2(42,534),455,22)
  var desc="Witnesses talk. Documents endure. Engines follow.\nFind the tavern. Find Trump. Survive the deal."
- if mode=="dead":desc="Cash and upgrades are gone.\nA new seed means a new way through."
+ if mode=="dead":desc="Lose half your carried cash.\nYour world, evidence and upgrades remain."
  if mode=="paused":desc="SEED %d\n%d areas explored · %d enemies defeated"%[game.world_seed,game.level.explored.size(),game.kills]
  if mode=="victory":desc="You survived the paperwork. He went orbital.\n$%d collected · %d areas explored."%[game.money,game.level.explored.size()]
  paragraph(panel,desc,Vector2(42,602),455,17)
- button(panel,"START EXPLORING" if mode=="menu" else "RESUME" if mode=="paused" else "NEW WORLD",Vector2(42,689),Vector2(456,61),game.resume if mode in ["paused","menu"] else game.restart)
+ button(panel,"START EXPLORING" if mode=="menu" else "RESUME" if mode=="paused" else "RESPAWN" if mode=="dead" else "CONTINUE",Vector2(42,689),Vector2(456,61),game.resume if mode in ["paused","menu"] else game.restart)
  button(panel,"SFX "+("OFF" if game.sound.muted else "ON"),Vector2(42,767),Vector2(217,45),func():game.sound.muted=not game.sound.muted;screen(mode))
  button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(281,767),Vector2(217,45),func():game.sound.toggle_music();screen(mode))
  button(panel,"VISUALS: "+("LOW" if game.low_quality else "HIGH"),Vector2(150,823),Vector2(240,34),func():toggle_quality(mode))
@@ -127,7 +129,7 @@ func draw_hud():
   hud.draw_string(ThemeDB.fallback_font,origin+Vector2(-23,83),"FIRE" if right else "MOVE",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(.7,.8,.75,.5))
 
 func blocks_gameplay(pos:Vector2)->bool:
- if Rect2(hud.position+Vector2(270,164),Vector2(229,44)).has_point(pos):return true
+ if Rect2(hud.position+Vector2(25,164),Vector2(474,44)).has_point(pos):return true
  if Rect2(hud.position+Vector2(14,16),Vector2(512,140)).has_point(pos):return true
  return interact.visible and interact.get_global_rect().has_point(pos)
 
@@ -211,3 +213,8 @@ func notice(text):
  game.mode="notice";game.controls.reset();clear_panel()
  label(panel,"EVIDENCE",Vector2(30,90),32,Color("efca88"));paragraph(panel,text,Vector2(30,210),480,23)
  button(panel,"RETURN",Vector2(30,865),Vector2(480,54),game.resume)
+
+func strategy_menu():
+ if strategy_view==null:
+  strategy_view=preload("res://scripts/strategy/interface.gd").new();strategy_view.setup(self)
+ strategy_view.open()

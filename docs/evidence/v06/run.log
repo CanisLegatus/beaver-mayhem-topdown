@@ -1,0 +1,54 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS same seed reproduces geography, props, buildings and unique NPC
+PASS different seed changes world
+PASS 40 seeds contain all four first-level biomes
+PASS 40 seeds preserve forest river spawn and connected clear crossroads
+PASS only nearby chunks and bounded enemy population instantiated
+PASS safe forest spawn and full HP
+PASS navigation exits north/west chunk edges without oscillating
+PASS no immediate attack population near spawn
+PASS friendly NPCs are visible distinct invulnerable characters
+PASS both friendly NPCs have original animation frames
+PASS actual game: left stick moves without shots or weapon turning despite emulated mouse
+PASS player physically walks through building doorway
+PASS roof fades away near and inside building
+PASS roof returns after departure with hysteresis
+PASS generated room aisles and door approaches stay free of furniture
+PASS keeper can be reached inside tavern
+PASS interaction button touch cannot capture aim or fire
+PASS explicit NPC interaction opens paused trade and reveals rumour
+PASS paid heal restores HP and deducts exact price
+PASS damage upgrade is purchased
+PASS insufficient funds never become negative
+PASS same-frame double purchase is debounced
+PASS rocket ignores ordinary wall and applies actual contact damage
+PASS ordinary log remains blocked by same wall
+PASS axe has no homing
+PASS blueprint has no homing
+PASS log has no homing
+PASS dangerous melee and new projectile configuration
+PASS purchased damage changes real projectile damage
+PASS purchased rate reduces real weapon cooldown
+PASS rocket phases follow compact launch timing
+PASS rocket turn rate stays bounded
+PASS locked rocket can miss a moving player
+PASS visible player creates permanent hostility and last-seen memory
+PASS hostility persists but hidden target does not update memory
+PASS unaware enemy cannot detect through wall
+PASS chunks unload but unique Trump persists
+PASS distant revisit preserves population epoch without respawn farming
+PASS revisit retains object/population bounds
+PASS approaching Trump alone does not win
+PASS explicit Trump interaction opens visual comic
+PASS comic advances through distinct panels
+PASS comic starts actual Roadster sequence
+PASS boarding and vertical takeoff complete before victory
+PASS actual lumberjack melee kills full-health player after windup
+PASS lethal damage opens death screen
+PASS death respawns in the same world, retains upgrades and loses half carried cash
+PASS respawn retains explored geography
+PASS restarts do not accumulate world roots
+PASS 100 expired shots are freed
+PASS dynamic lighting pool remains bounded
+RESULT 51/51

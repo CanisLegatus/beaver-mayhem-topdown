@@ -10,6 +10,7 @@ var last_frame_us=0
 func _initialize():call_deferred("start")
 func start():
  game=Game.new();root.add_child(game);game.start_level(42);game.view.panel.hide()
+ game.low_quality=OS.get_cmdline_user_args().has("--low");game.atmosphere.refresh=0
  var pos=Vector2(6000,6000);game.player.position=pos;game.level.stream_at(pos,true);game.camera.reset_smoothing()
  for actor in game.level.active_enemies:
   if is_instance_valid(actor):actor.queue_free()
@@ -31,7 +32,7 @@ func sample():
   samples.append(dt*1000);process_times.append(Performance.get_monitor(Performance.TIME_PROCESS)*1000);physics_times.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000)
  if age>15:
   process_frame.disconnect(sample);samples.sort();process_times.sort();physics_times.sort()
-  print("LINUX GRAPHICAL STRESS: 64 initial live enemies + bounded abilities, rain, shadows and rockets; wall_frame_ms_median=",samples[samples.size()/2]," wall_frame_ms_p95=",samples[int(samples.size()*.95)]," process_ms_p95=",process_times[int(process_times.size()*.95)]," physics_ms_p95=",physics_times[int(physics_times.size()*.95)]," fps=",Engine.get_frames_per_second()," fields=",game.fields.get_child_count()," population=",game.level.enemy_count()," nodes=",Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+  print("QUALITY=",("LOW" if game.low_quality else "HIGH")," framebuffer=",root.size," logical_viewport=",game.get_viewport_rect().size," LINUX GRAPHICAL STRESS: 64 initial live enemies + bounded abilities, rain, shadows and rockets; wall_frame_ms_median=",samples[samples.size()/2]," wall_frame_ms_p95=",samples[int(samples.size()*.95)]," process_ms_p95=",process_times[int(process_times.size()*.95)]," physics_ms_p95=",physics_times[int(physics_times.size()*.95)]," fps=",Engine.get_frames_per_second()," fields=",game.fields.get_child_count()," population=",game.level.enemy_count()," nodes=",Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
   game.queue_free();call_deferred("finish")
 func finish():
  await create_timer(.6).timeout;quit()

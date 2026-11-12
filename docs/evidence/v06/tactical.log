@@ -1,0 +1,43 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS weapon and max shop rate remain deliberate
+PASS real shot pushes beaver backward and animates recoil
+PASS counter changes real projectile team and reverses ordinary trajectory
+PASS reflected log actually hits player without damaging reflector
+PASS reflection cooldown leaves lumberjack vulnerable to next log
+PASS group chooses distinct varied flanking positions
+PASS approaching log triggers actual lateral evasion
+PASS lethal charge has stationary readable warning
+PASS charge uses finite fast motion instead of teleportation
+PASS missed charge enters vulnerable recovery
+PASS physical log knockback transfers damage and impulse to second enemy
+PASS resting contact cannot repeatedly deal collision damage
+PASS engineer releases three separate fan projectiles
+PASS fan has three distinct non-homing trajectories
+PASS blocked engineer retains memory and moves instead of firing fan into wall
+PASS engineer cannot exceed two active turrets
+PASS deployed turret produces delayed explosive attacks
+PASS support drone reaches ally and grants finite shield
+PASS one-hit shield consumes one real log without HP damage
+PASS next log passes broken personal shield
+PASS electric drone damages and applies bounded slow
+PASS slow expires after drone is destroyed
+PASS temporary fire deals actual periodic damage
+PASS fire expires and frees its object
+PASS owner death removes dependent deployables
+PASS area shield intercepts incoming real log
+PASS orbital shield has finite lifetime
+PASS orbital pattern 0 creates seven telegraphed zones
+PASS orbital pattern 0 cannot deal damage before warning expires
+PASS orbital warning resolves into real area damage and finite fires
+PASS orbital pattern 1 creates seven telegraphed zones
+PASS orbital pattern 1 cannot deal damage before warning expires
+PASS orbital pattern 2 creates seven telegraphed zones
+PASS orbital pattern 2 cannot deal damage before warning expires
+PASS Musk summons multiple validated routes from different directions
+PASS staggered convoy routes avoid overlapping physical vehicle bodies
+PASS two arriving cars deploy exactly four real engineers each
+PASS convoy departs and frees cars
+PASS actual moving car collision is lethal
+PASS global hazard budget prevents unbounded object growth
+TACTICAL RESULT 40/40

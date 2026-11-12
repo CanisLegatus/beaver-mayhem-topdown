@@ -163,7 +163,7 @@ func run():
  # Advance the real cutscene update, including exterior boarding and takeoff.
  for i in range(240):game.finale._process(1.0/30)
  check(game.mode=="victory" and game.finale.boarded,"boarding and vertical takeoff complete before victory")
- # Death resets every run subsystem with a different seed.
+ # Death preserves world progress and loses half the carried cash.
  game.restart();await frames(3)
  var lumber=game.create_enemy("lumberjack",game.player.position+Vector2(0,50));lumber.aim=Vector2.UP;lumber.set_physics_process(false)
  lumber.update_enemy(.2);lumber.update_enemy(.5)
@@ -172,8 +172,8 @@ func run():
  game.money=100;game.damage_level=3;game.rate_level=2;game.rumor_known=true
  game.player.damage(999);check(game.mode=="dead","lethal damage opens death screen")
  game.restart();await frames(3)
- check(game.world_seed!=old_seed and game.money==0 and game.damage_level==0 and game.rate_level==0 and not game.rumor_known and game.player.hp==75,"death retry creates new seed and resets money, upgrades and progress")
- check(game.level.explored.size()==1 and game.coins.is_empty() and game.shots.get_child_count()==0,"new world has clean exploration loot and shots")
+ check(game.world_seed==old_seed and game.money==50 and game.damage_level==3 and game.rate_level==2 and game.rumor_known and game.player.hp==75,"death respawns in the same world, retains upgrades and loses half carried cash")
+ check(not game.level.explored.is_empty(),"respawn retains explored geography")
  for i in range(3):game.restart();await frames(2)
  check(game.get_child_count()==3,"restarts do not accumulate world roots")
  for i in range(100):

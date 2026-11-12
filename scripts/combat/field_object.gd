@@ -62,6 +62,7 @@ func _physics_process(dt):
  if kind in ["turret","guard","electric","car"] and (not is_instance_valid(owner_actor) or owner_actor.dead):
   if kind=="car":stage=2
   else:expire();return
+ var peaceful=is_instance_valid(owner_actor) and is_instance_valid(game.strategy) and not game.strategy.state.hostile(owner_actor.faction,"player")
  match kind:
   "fire":
    if tick<=0:
@@ -76,7 +77,7 @@ func _physics_process(dt):
     game.explode(position);game.sound.play_sfx("orbital" if kind=="strike" else "explosion")
     game.fields.spawn("fire",position,owner_actor)
   "turret":
-   if tick<=0 and age>1:
+   if tick<=0 and age>1 and not peaceful:
     tick=2.7
     if game.line_clear(position,game.player.position) and position.distance_to(game.player.position)<650:
      target=game.player.position
@@ -93,6 +94,7 @@ func _physics_process(dt):
    if delta.length()<24:
     subject.shield_time=6;game.sound.play_sfx("shield");expire();return
   "electric":
+   if peaceful:return
    var delta=game.player.position-position
    direction=delta.normalized()
    if delta.length()>58:

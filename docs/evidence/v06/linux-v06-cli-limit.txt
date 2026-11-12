@@ -1,0 +1,1 @@
+Release template --help does not expose --script. An external weapon fixture attempt produced no result and was stopped. Source CLI input/damage tests pass; the exported release was independently launched headlessly and graphically for 120 frames each, with exit 0. No exported-build input replay is claimed.

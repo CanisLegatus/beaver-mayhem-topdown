@@ -59,6 +59,7 @@ func stream_at(pos:Vector2,force=false):
  for actor in active_enemies:
   if not is_instance_valid(actor) or actor.is_queued_for_deletion():continue
   if not loaded.has(Vector2i(actor.position/800)):
+   if actor.strategic_id!="":continue
    if actor.dead:actor.queue_free()
    elif is_instance_valid(game.pursuit):game.pursuit.virtualize(actor)
  for key in populations:
@@ -93,8 +94,14 @@ func populate(cell:Vector2i,player_pos:Vector2):
   var reserved=game.pursuit.reserved_seats() if is_instance_valid(game.pursuit) else 0
   if enemy_count()>=max_enemies-game.fields.count("car")*4-reserved:return
   var type=cfg.population[rng.randi_range(0,cfg.population.size()-1)]
+  if type=="musk" and is_instance_valid(game.pursuit):
+   for record in game.pursuit.members.values():
+    if record.kind=="musk":type="engineer";break
   var actor=game.create_enemy(type,pos)
   actor.home_cell=cell
+  if is_instance_valid(game.strategy):
+   var owner=game.strategy.state.territories[game.strategy.state.key(cell)].owner
+   if owner!="neutral":actor.faction=owner
   population.actors.append(actor);active_enemies.append(actor)
   if is_instance_valid(game.pursuit):game.pursuit.register(actor,"chunk-%d-%d-squad-%d"%[cell.x,cell.y,0])
 func register_population():
@@ -113,6 +120,10 @@ func enemy_count()->int:
  return active_enemies.size()
 func blocked(pos:Vector2,padding=18.0)->bool:
  if river_blocked(pos,padding):return true
+ if is_instance_valid(game.strategy):
+  for structure in game.strategy.structures.values():
+   for rect in structure.navigation_rects():
+    if rect.grow(padding).has_point(pos):return true
  if pos.x<padding or pos.y<padding or pos.x>12800-padding or pos.y>12800-padding:return true
  var cell=Vector2i(int(pos.x/800),int(pos.y/800))
  for y in range(cell.y-1,cell.y+2):

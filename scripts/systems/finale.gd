@@ -79,5 +79,6 @@ func _process(dt):
    game.atmosphere.flash(car.position,Color("ffba69"),.12,2.2)
   if t>1.5:car.modulate.a=maxf(0,1-(t-1.5)/1.8)
   if age>6.8:
+   game.strategy.state.achievements["roadster"]=true;game.strategy.state.target.state="Awaiting Transfer";game.strategy.state.target.last_move=game.strategy.state.time;game.strategy.state.event("The Roadster deal was completed. The sandbox continues.")
    game.sound.play_sfx("victory");game.show_screen("victory");car.queue_free();shadow.queue_free();set_process(false)
  game.camera.global_position=game.camera.global_position.lerp(exterior,1-exp(-dt*3))

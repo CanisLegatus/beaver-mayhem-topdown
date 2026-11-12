@@ -1,3 +1,16 @@
+# v0.6.0 — Faction Wars: The Living World
+
+- Preserve the 16×16 world; add persistent territory control, three faction treasuries, upkeep, construction, technology and autonomous road-connected operations.
+- Share soldier identities/HP/losses between strategic and physical combat; add finite garrisons, 75-second flag capture and paid 3/6/10-soldier assaults.
+- Add physical, destructible/reparable fort cover, distinct infrastructure art, reputation/trust, expiring agreements, intelligence and bounded world news.
+- Add state-backed defense/repair contracts, long-term construction/coalition/technology rewards and unique Trump escort/convoy custody.
+- Preserve investigation evidence, trade, rich patrol abilities, pursuit, comic and Roadster; continue the same sandbox after the Roadster reward.
+- Death respawns without resetting geography, upgrades, investigation, wars or diplomacy; lose half carried money.
+- Save format 2 adds atomic strategic persistence, structural validation and version-1 migration.
+- Keep working input-to-log damage and fix faction attribution of reflected projectiles. Reuse existing art for infrastructure.
+- Add 100-seed strategic/extended validation, physical faction scenarios, convoy interception/migration tests and a real-input capture playthrough. Extend the required check script.
+- Android remains a debug/test APK; no phone measurements. Software-rendered Linux performance does not establish the 60 FPS target. See the delivery report for actual checks and compact-simulation limitations.
+
 # v0.5.1 — Projectile viewport coordinates
 
 - Fix immediate log removal under viewport stretching: camera-edge clipping now uses the canvas-to-logical-viewport transform, matching get_viewport_rect(), rather than the embedder/stretch transform.

@@ -1,0 +1,19 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS seed changes witness connections and conversation outcomes
+PASS 100 seeds have valid homes, addresses and linked evidence
+PASS 100 seeds connect spawn, every witness and target by road
+PASS 100 seeds reproduce district names
+PASS 100 seeds retain physical target evidence after all witnesses die
+PASS journal reveals no undiscovered information
+PASS dialogue names an existing procedural witness
+PASS betrayal schedules a finite delay
+PASS delayed betrayal creates routed Cybertruck with saved passenger identities
+PASS defeating support changes witness state
+PASS failed betrayal unlocks a further lead
+PASS atomic save writes complete state
+PASS versioned save restores
+PASS dead witness, collected paper and journal survive reload
+PASS weapon upgrades, money and persistent squads survive reload
+PASS atlas and journal return control
+INVESTIGATION RESULT 16/16

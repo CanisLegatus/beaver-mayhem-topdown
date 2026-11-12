@@ -12,6 +12,7 @@ var low_quality=false
 var combatants=[]
 var fields
 var pursuit
+var strategy
 var controls=preload("res://scripts/input_router.gd").new()
 var assets=preload("res://scripts/systems/asset_bank.gd").new()
 var mode="menu"
@@ -60,7 +61,7 @@ func style(color:Color,radius:int)->StyleBoxFlat:
 func start_level(seed_value=0):
  mode="loading";controls.reset()
  if world:remove_child(world);world.queue_free()
- pursuit=null
+ pursuit=null;strategy=null
  combatants.clear()
  particles.clear();coins.clear();explosions.clear();kills=0;money=0;damage_level=0;rate_level=0;rumor_known=false;elapsed=0;purchase_time=-10000
  restart_counter+=1
@@ -83,6 +84,7 @@ func start_level(seed_value=0):
  trump=NPC.new();trump.setup(self,"trump",level.model.trump.position);world.add_child(trump)
  keeper=NPC.new();keeper.setup(self,"keeper",level.model.tavern.position);world.add_child(keeper);merchant=keeper
  finale=Finale.new();world.add_child(finale);finale.set_process(false)
+ strategy=preload("res://scripts/strategy/runtime.gd").new();world.add_child(strategy);strategy.setup(self)
  effects=Node2D.new();effects.z_index=3900;world.add_child(effects);effects.draw.connect(draw_effects)
  mode="playing";update_hud()
 func create_enemy(kind:String,pos:Vector2):
@@ -102,10 +104,11 @@ func _input(event):
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_ESCAPE:
    if mode=="playing":show_screen("paused")
-   elif mode in ["paused","map","trade","greet","journal","dialogue","notice"]:resume()
+   elif mode in ["paused","map","trade","greet","journal","dialogue","notice","strategy"]:resume()
   if event.keycode==KEY_R and mode in ["dead","victory"]:restart()
   if event.keycode==KEY_E and mode=="playing":interact()
   if event.keycode==KEY_J and mode=="playing":view.journal()
+  if event.keycode==KEY_F and mode=="playing":view.strategy_menu()
   if event.keycode==KEY_F5 and mode=="playing":save_game()
   if event.keycode==KEY_F9 and mode in ["playing","paused","menu"]:load_game()
   if event.keycode==KEY_M and mode in ["playing","map"]:view.toggle_map()
@@ -132,9 +135,11 @@ func _process(dt):
    explosions[i].age+=dt
    if explosions[i].age>.4:explosions.remove_at(i)
  if effects:effects.queue_redraw()
-func launch(pos,dir,kind,friendly):
+func launch(pos,dir,kind,friendly,allegiance=""):
  if shots.get_child_count()>=100:return
- var p=Projectile.new();p.setup(self,pos,dir,kind,friendly);shots.add_child(p)
+ var p=Projectile.new();p.setup(self,pos,dir,kind,friendly)
+ if allegiance!="":p.faction=allegiance
+ shots.add_child(p)
  if friendly and is_instance_valid(atmosphere):atmosphere.flash(pos,Color("ffcb83"),.07,.85)
  if not friendly and kind!="rocket":sound.play_sfx(kind)
 func burst(pos,color,count):
@@ -148,6 +153,9 @@ func impact(pos):
  if explosions.size()<60:explosions.append({"p":pos,"age":0.0,"impact":true})
 func actor_died(actor):
  if actor==player:show_screen("dead")
+ elif actor.strategic_id!="":
+  strategy.died(actor);kills+=1
+  if coins.size()<160:coins.append(actor.position)
  else:
   pursuit.killed(actor)
   kills+=1
@@ -216,7 +224,11 @@ func draw_effects():
   effects.draw_arc(point,7,0,TAU,16,Color(.8,.9,.7,.45),1)
 func show_screen(next_mode):
  mode=next_mode;controls.reset();view.screen(mode)
-func restart():start_level();view.panel.hide()
+func restart():
+ if mode=="dead" and is_instance_valid(strategy):strategy.respawn()
+ elif mode=="victory":
+  trump.visual.modulate.a=1;resume()
+ else:start_level();view.panel.hide()
 func resume():
  controls.reset();
  if is_instance_valid(merchant):merchant.talking=false

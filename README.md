@@ -1,40 +1,43 @@
-# BEAVER MAYHEM — THE HUNT FOR TRUMP (v0.5.1)
+# BEAVER MAYHEM — FACTION WARS (v0.6.0)
 
-v0.5.1 hotfix: correct logical viewport coordinates for camera-edge log removal. Tests were explicitly skipped at the user’s request; phone gameplay remains unverified for this build.
+Offline portrait top-down action sandbox for Linux x86_64 and Android ARM64. Godot 4.7.2, GDScript, Compatibility renderer. The existing 12,800×12,800 world (16×16 chunks) is preserved.
 
-Offline portrait top-down action shooter for Android ARM64 and Linux x86_64. Godot 4.7.2, GDScript, Compatibility renderer.
+Three factions now earn resources, pay upkeep, construct infrastructure, research technology and launch finite military operations over existing road connections. Distant battles resolve strategically; nearby armies become physical actors whose actual wounds and losses determine the result. Fight for a control flag, eliminate its garrison and hold it for 75 seconds, or commission a 3/6/10-soldier assault. Build and repair forts, improve relations, sign agreements and follow dated political reports. Death loses half carried cash and respawns at a friendly functioning fort or the original safe start; the world, upgrades, investigation and diplomacy remain.
 
-[Download v0.5.1 on GitHub](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.5.1). Private repository; sign in with access. Prior releases through v0.5.0 remain available.
+The original polenomyot, lumberjack combat, engineer/Musk abilities, Cybertrucks, persistent pursuit, trade, interiors, seven-witness investigation, redundant physical papers, comic and Roadster remain. Trump is one persistent entity: take control of his territory, escort him to a friendly fort or intercept a faction transport. A functioning protective fort provides a strategic bonus. Complete the Roadster reward and continue the same world.
 
-A deterministic investigation places seven principal witnesses and seven physical document satchels in the real world. Districts cover 2×2 chunks. Read road signs and lot numbers to navigate; the atlas never shows player/NPC locations or quest markers. Betrayal calls a road-routed Cybertruck after a delay. Documents and other witnesses keep the hunt available after escape or civilian death. Save/load preserves the seed, upgrades, evidence, dialogue, squads and transport.
-
-Squads patrol together, share alarms only within their own squad and react to incoming logs. Player logs disappear at the camera edge. Once discovered, they sprint after you and can board Cybertrucks to catch up. Squad identities, wounds and finite ability budgets survive chunk unloading; killed enemies cannot respawn on revisits. Heavy log shots knock enemies into each other. Lumberjacks flank, dodge, occasionally punch logs back and telegraph lethal charges. Engineers throw three blueprints, deploy turrets and support/electric drones. Rare Musk commanders call Cybertruck engineers, orbital fire patterns and temporary shields.
-
-Explore large continuous biomes, varied forest/crop props, settlements and five building footprints, including large courtyard mansions. Inhabited interiors have real collision, furniture, partial room dividers and fading roofs. Villagers, carpenters, cooks and farmers follow short routines and shelter from nearby combat. Only merchants trade. Painted dirt/gravel roads and crossroads replace the old strips. Ask named residents, investigate roadside documents and follow alternative leads to Trump, then talk through the comic and watch the jet Roadster take off. Killing every enemy is not required. Death resets the world, money and upgrades.
+The static geographic atlas never shows the player, GPS, live people or quest markers. Read district signs and lot numbers. The separate political screen shows dated observed/allied reports rather than omniscient enemy garrisons. Autonomous war does not erase witnesses or their redundant evidence.
 
 ## Play
 
-Android: install `beaver-mayhem-v0.5.1-arm64.apk` from the release. Same package/signing identity and version code 8 permit updating previous releases. Android 7.0+, ARM64. Left thumb moves; right thumb aims/fires. TALK inspects evidence or opens interaction; MAP opens a four-sheet static atlas without GPS. JOURNAL records learned leads. Pause offers SAVE / LOAD. Watch orange attack/impact warnings, cyan reflected logs and road convoys. Trucks can kill instantly.
+[Release v0.6.0](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.6.0) (private repository; access required). Previous releases are retained.
 
-Linux: extract the archive and run `./BeaverMayhem.x86_64`. WASD moves, mouse aims, left click fires, E talks/inspects, M opens atlas, J opens journal, F5 saves, F9 loads, Escape pauses, R restarts after death/victory. `./BeaverMayhem.x86_64 -- --seed=42` reproduces a world. The menu/pause VISUALS switch reduces rain, particles, shadows, light count, decorative crops and drawing distance without disabling combat.
+Linux: extract `beaver-mayhem-v0.6.0-linux-x86_64.tar.gz` and run `./BeaverMayhem.x86_64`. WASD moves, mouse aims, left click fires, E talks/inspects, M opens atlas, J journal, F factions. Escape closes menus/pauses; F5/F9 save/load; R respawns after death or continues after the Roadster reward. `./BeaverMayhem.x86_64 -- --seed=42` reproduces geography.
+
+Android: install `beaver-mayhem-v0.6.0-arm64.apk`, Android 7.0+, ARM64. Same application identity, version code 9. This is a **debug-signed test APK**, not production signing. Left thumb moves; right thumb aims/fires. TALK, MAP, JOURNAL, FACTIONS and pause are touch buttons. Strategic panels scroll; BACK TO WORLD returns control. No runtime network access.
+
+FACTIONS → LAND selects a geographic lot, command faction, construction/investment, capture or a paid assault. Capture requires approaching the actual flag. Faction funds and carried player cash are separate. Build friendly relations through contributions and contracts; donations have a five-world-minute reputation cooldown. Pacts expire, and attacking a faction breaks its agreements. Trade agreements discount shops; military access/alliance provide intelligence.
 
 ## Build and verify
 
 ```sh
-# Runtime PNGs are checked in; optional re-import from saved generated sources:
-.venv/bin/python tools/import_imagegen.py
-.venv/bin/python tools/import_v04.py
-.venv/bin/python tools/audit_art.py
 GODOT_BIN=/path/to/godot tools/check.sh
-/path/to/godot --headless --path . --fixed-fps 60 --script tests/pursuit_endurance.gd
-/path/to/godot --path . --script tests/capture_v05.gd
-/path/to/godot --path . --script tests/performance.gd
-/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.5.1-arm64.apk
-/path/to/godot --headless --path . --export-release Linux builds/linux/BeaverMayhem.x86_64
+xvfb-run -a /path/to/godot --path . --script tests/capture_v06.gd
+xvfb-run -a /path/to/godot --path . --script tests/performance.gd
+/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.6.0-arm64.apk
+/path/to/godot --headless --path . --export-release Linux builds/linux-v06/BeaverMayhem.x86_64
 ```
 
-Asset tools require Python/Pillow. Export requires matching templates, Java 17, Android SDK and local debug signing configuration. Linux preset uses matching templates under ignored `builds/toolchain/`. APKs, binaries and keys are excluded from source control.
+`tools/check.sh` imports headlessly, checks original combat/input/world/pursuit/investigation, runs the physical hunt, validates 100 full-size strategic worlds, simulates 24 world hours, exercises physical faction/persistence scenarios and performs the input-driven capture playthrough. Export needs matching templates, Java 17, Android SDK and the existing local signing configuration. Never commit APKs, binaries or keys.
 
-See [testing](docs/TESTING.md), [architecture](docs/ARCHITECTURE.md), [balance](docs/BALANCE.md), [assets](docs/ASSETS.md) and [v0.5 delivery report](docs/REPORT-v05.md). No phone was connected: POCO X7 Pro performance and physical touch ergonomics remain unverified. Desktop benchmarks and input bots do not establish phone performance or human difficulty.
+Save version 2 retains existing progress and adds strategic state. Version 1 saves migrate on load; malformed/unknown files are rejected before changing the session. Saving flushes and checks the temporary file before atomic rename.
 
-Source: MIT. Original generated and illustrated art, original synthesized audio; no third-party game assets or runtime network access.
+## Scope and measurements
+
+This is a compact strategic simulation. Physical army soldiers use basic faction combat; established patrols retain the richer special abilities. Separate contract types currently cover defense and fort repair. Witness relocation, a detailed logistics network, advanced alliance negotiation and further mission archetypes are not implemented. Escort navigation requires keeping the passenger within the streamed region. Menus pause world time, and the application does not simulate offline time.
+
+The 60 FPS target is **not established**. A Linux llvmpipe software-rendering stress test is documented with its actual results; no Android device is connected, so Poco X7 Pro startup, performance and physical touch ergonomics remain unmeasured. Headless fixtures and high-HP bots do not establish human difficulty.
+
+See [strategy architecture](docs/STRATEGY.md), [testing](docs/TESTING.md), [delivery report](docs/REPORT-v06.md), [prior architecture](docs/ARCHITECTURE.md), [balance](docs/BALANCE.md) and [assets](docs/ASSETS.md).
+
+Source: MIT. Original generated/illustrated art and synthesized audio. No third-party game assets or runtime network services.

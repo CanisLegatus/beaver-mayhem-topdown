@@ -106,3 +106,8 @@ func damage(_amount):
  data.record("lost-"+case_id,data.people[case_id].name+" is dead. Other witnesses and roadside documents remain available.","Source lost")
  for chunk in game.level.loaded.values():chunk.npcs.erase(self)
  game.burst(position,Color("bdae77"),8);queue_free()
+
+func record_attacker(allegiance):
+ if allegiance!="player" or case_id=="" or not is_instance_valid(game.strategy):return
+ var person=game.level.model.investigation.people[case_id]
+ game.strategy.state.aggression(game.strategy.state.territories[game.strategy.state.key(person.cell)].owner)

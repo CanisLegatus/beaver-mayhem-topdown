@@ -1,0 +1,8 @@
+{
+  "zip_integrity": "pass",
+  "native_libraries": [
+    "lib/arm64-v8a/libc++_shared.so",
+    "lib/arm64-v8a/libgodot_android.so"
+  ],
+  "bytes": 50522317
+}

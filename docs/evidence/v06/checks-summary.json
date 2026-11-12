@@ -1,0 +1,31 @@
+{
+  "utc": "2026-11-12T22:16:30.695938+00:00",
+  "command": "tools/check.sh",
+  "exit_code": 0,
+  "suite_count": 19,
+  "suites": [
+    "art_assets",
+    "input_regression",
+    "weapon_input",
+    "investigation",
+    "investigation_edges",
+    "phase1",
+    "run",
+    "reachability",
+    "streaming",
+    "tactical",
+    "pursuit",
+    "pursuit_endurance",
+    "world_v03",
+    "region_metrics",
+    "hunt_playthrough",
+    "playthrough",
+    "strategy",
+    "strategy_physical",
+    "strategy_playthrough"
+  ],
+  "strategy_seeds": 100,
+  "world_seconds_per_seed": 12000,
+  "extended_world_seconds": 86400,
+  "map_chunks": 256
+}

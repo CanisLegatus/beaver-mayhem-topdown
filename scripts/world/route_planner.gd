@@ -22,6 +22,9 @@ func rebuild(level):
    for furniture in building.furniture:block(Rect2(furniture.rect.position+building.position,furniture.rect.size))
  for field in level.game.fields.get_children():
   if field.kind=="turret" and not field.is_queued_for_deletion():block(Rect2(field.position-Vector2(17,17),Vector2(34,34)))
+ if is_instance_valid(level.game.strategy):
+  for structure in level.game.strategy.structures.values():
+   for rect in structure.navigation_rects():block(rect)
  for body in level.get_children():
   if body.has_meta("nav_rect"):block(body.get_meta("nav_rect"))
 func block(rect:Rect2):

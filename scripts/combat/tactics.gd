@@ -78,7 +78,7 @@ func react(dt)->bool:
 func reflect(shot)->bool:
  if actor.kind!="lumberjack" or reflect_window<=0 or reflect_clock>0:return false
  reflect_window=0;reflect_clock=B.REFLECT_COOLDOWN
- shot.friendly=false;shot.reflected=true
+ shot.friendly=false;shot.reflected=true;shot.faction=actor.faction
  shot.direction=(actor.game.player.position-actor.position).normalized()
  shot.position=actor.position+shot.direction*42
  actor.fire_anim=.22

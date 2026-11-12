@@ -1,3 +1,17 @@
+# v0.6 verification
+
+Run `GODOT_BIN=/path/to/godot tools/check.sh` before export. Each CLI test has a configurable 300-second wall-clock timeout (`CHECK_TIMEOUT`). Logs are retained in `builds/qa`; verified release evidence is copied to `docs/evidence/v06`.
+
+New checks: `strategy.gd` validates 100 full 256-territory seeds, advances each through 12,000 world seconds in 50-second steps, checks schema/invariants and seeded save continuation, and runs a separate 86,400-second (24-hour) simulation. `strategy_physical.gd` exercises actual faction projectiles, army unload/reload, physical defeat, pact behavior, fort collision/damage/repair, unique NPC delivery, convoy physics/interception, death, save v2, malformed-save rejection and v1 migration. Its scene placement/time/budgets are controlled fixtures and player HP is elevated; it is not a human playthrough or performance benchmark.
+
+`strategy_playthrough.gd` traverses the full-size world using actual movement/fire controls, kills a finite two-defender fixture and holds the real flag for 75 seconds. Elevated HP isolates completion from human difficulty. `hunt_playthrough.gd` still physically visits witnesses/evidence/target. The normal-health original playthrough remains separate.
+
+`run.gd` now asserts persistent-world respawn instead of the superseded reset-on-death behavior. `pursuit_endurance.gd` starts its wounded pursuer one row behind the moving player, ensuring the streaming lifecycle is exercised before sprint/transport catches up; its identity/wounds/zero-loot assertions remain intact.
+
+Graphical captures: `xvfb-run -a GODOT --path . --script tests/capture_v06.gd`. Software rendering under Xvfb/llvmpipe is recorded explicitly. Physical Android device testing and 60 FPS on Poco X7 Pro remain unmeasured.
+
+---
+
 # v0.3 verification — 2026-11-12
 
 `GODOT_BIN=/path/to/godot tools/check.sh` performs headless editor import and nine CLI suites, failing on script errors, Godot errors, failed assertions or nonzero exit. It preserves individual logs in `builds/qa/`. Graphical capture and stress are separate because a headless run cannot validate rendered output.

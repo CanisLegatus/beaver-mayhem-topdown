@@ -38,6 +38,7 @@ func address(id:String)->String:
  var p=people[id]
  return "%s, %s, %s — lot %d/%d"%[p.name,p.occupation,p.district,p.cell.x+1,p.cell.y+1]
 func target_description()->String:
+ if model.trump.get("state","")=="Awaiting Transfer":return "The visitor left by Roadster. The residence expects his return for further paperwork."
  return "The blond visitor is at %s — lot %d/%d. %s"%[district(model.trump.cell),model.trump.cell.x+1,model.trump.cell.y+1,"Look for the southern entrance." if model.trump.inside else "Look near the crossroads."]
 func record(id:String,text:String,status="Unverified"):
  var category="Documents" if id.begins_with("paper-") else "People" if id.begins_with("witness-") or id.begins_with("lost-") else "Verified facts" if status=="Confirmed" else "Leads / rumours"

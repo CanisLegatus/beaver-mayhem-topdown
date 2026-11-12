@@ -1,6 +1,8 @@
 extends Node2D
 const Balance=preload("res://scripts/balance.gd")
 var game
+var faction=""
+var target_actor
 var direction = Vector2.RIGHT
 var kind = "log"
 var friendly = true
@@ -16,7 +18,7 @@ const TURN_RATE = Balance.TURN_RATE
 const HOMING_END = Balance.ROCKET_LOCK
 
 func setup(g,pos,dir,type,is_friendly):
- game=g; position=pos; direction=dir.normalized(); kind=type; friendly=is_friendly
+ game=g; faction="player" if is_friendly else "";position=pos; direction=dir.normalized(); kind=type; friendly=is_friendly
  speed=Balance.SPEEDS[kind]
  z_index=3800 if kind=="rocket" else 3000
  var image="rocket" if kind=="rocket" else "projectile_"+kind
@@ -62,7 +64,13 @@ func _physics_process(dt):
    leaves_view=true
  if game.fields.intercept(self,next):
   spent=true;queue_free();return
- var query=PhysicsRayQueryParameters2D.create(position,next,(2 if kind=="rocket" else 1 | (4 if friendly else 2)))
+ var mask=(2 if kind=="rocket" else 1 | (4 if friendly else 2))
+ var exclude=[]
+ if faction!="" and is_instance_valid(game.strategy):
+  mask=2 if kind=="rocket" else 7
+  for a in [game.player]+game.combatants:
+   if is_instance_valid(a) and (a==game.player if faction=="player" else not game.strategy.state.hostile(faction,a.faction)):exclude.append(a.get_rid())
+ var query=PhysicsRayQueryParameters2D.create(position,next,mask,exclude)
  var hit=game.get_world_2d().direct_space_state.intersect_ray(query)
  if friendly:game.pursuit.near_miss(position,hit.position if not hit.is_empty() else next)
  if hit:
@@ -70,10 +78,12 @@ func _physics_process(dt):
   var collider=hit.collider
   if collider.has_meta("civilian"):collider=collider.get_meta("civilian")
   if collider.has_meta("field_object"):collider=collider.get_meta("field_object")
+  if collider.has_method("record_attacker"):collider.record_attacker(faction)
   if friendly and kind=="log" and collider.has_method("receive_log"):
    if not collider.receive_log(self):return
   elif collider.has_method("damage"):
    var amount=Balance.LOG_DAMAGE if kind=="log" else Balance.ENEMIES[{"axe":"lumberjack","blueprint":"engineer","rocket":"musk"}[kind]].damage
+   if not friendly and faction in ["beaver","redneck","spacex"] and is_instance_valid(game.strategy):amount=int(amount*(1+.12*game.strategy.state.factions[faction].tech))
    collider.damage(int(amount*(1.0+game.damage_level*.25)) if friendly else amount)
   spent=true
   if kind=="rocket":

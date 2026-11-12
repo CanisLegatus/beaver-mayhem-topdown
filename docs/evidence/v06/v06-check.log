@@ -1,0 +1,38 @@
+ART ASSETS generated=59 expected=59 world_kinds=28 missing=[]
+PASS complete generated artwork, preserved actor frames and visible world references
+PASS real Linux mouse still shoots
+PASS focus loss resets all input
+PASS shooting resumes after dialogue
+PASS viewport Android twin-stick movement and fire work together
+PASS atlas and journal return control
+INVESTIGATION RESULT 16/16
+PASS unknown save version is rejected without changing session
+PASS target can be found without a mandatory dialogue chain; original comic is preserved
+PASS startup arc remains on-screen and compact
+PASS rocket lifetime is finite
+PASS dynamic lighting pool remains bounded
+RESULT 51/51
+
+NPC reachability: 40/40 paths across 20 seeds
+STREAM visits=96 peak_nodes=2115 peak_enemies=26 peak_chunks=9 generation_ms=101 peak_chunk_ms=7.087 build_ms=7.08 population_ms=1.585 memory_start=135237915.0 memory_end=129291787.0
+PASS streaming bounds and unique NPC
+PASS global hazard budget prevents unbounded object growth
+TACTICAL RESULT 40/40
+PASS lethal charge damage bypasses ordinary hit grace
+PURSUIT RESULT 54 passed / 0 failed
+ENDURANCE seconds=119.999999999994 distance=16226.8609139323 visited_chunks=21 virtual_seen=true peak_enemies=33 peak_cars=1 invariants=true
+PASS continuous input pursuit, unique wounded identity and zero unload rewards
+PASS all sampled navigable rooms connect to the exterior
+PASS real streamed building doors and residents are reachable without blocked spawns
+
+REGIONS 20 seeds interior: old_components=1051 new_components=81 average_region_area_ratio=12.9753086419753 characteristic_linear_ratio=3.60212557276607
+HUNT stage=3 pos=(7220.735, 6090.0) goal=(7600.0, 6040.0) movement=(1.0, 0.0)
+HUNT TARGET FOUND
+BOT time=29.9833333333329 pos=(6933.012, 8733.824) hp=75 money=8 upgrades=0 objective=trump seed=42 goal=(7600.0, 5310.0) move=(0.980785, -0.19509) desired=(0.580581, -0.814202) waypoint=(6950.0, 8710.0)
+INPUT PLAYTHROUGH WIN seed=42 seconds=55.2833333333315 hp=13 kills=14 explored=16 attempts=1
+PASS 24 world hours preserve invariants with bounded operation and news history
+STRATEGY seeds=100 world_hours_per_seed=3.33 wars=537 territorial_outcomes=472 elapsed_ms=99668
+PASS strategic interface blocks gameplay input
+PASS all strategic panels return to gameplay
+STRATEGY INPUT pos=(5173.713, 8467.535) capture=35.9333333333326 soldiers=0
+STRATEGY INPUT CAPTURE COMPLETE ticks=5945 seconds=99.083333333329 kills=2 visited=7 world_size=256

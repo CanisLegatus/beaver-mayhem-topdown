@@ -1,6 +1,10 @@
 extends CharacterBody2D
 const Balance = preload("res://scripts/balance.gd")
 var game
+var strategic_id=""
+var operation_id=""
+var faction="player"
+var last_attacker=""
 var pursuit_id=""
 var group_id=""
 var stuck_time=0.0
@@ -47,6 +51,7 @@ var charge_direction=Vector2.ZERO
 func setup(owner_game, type: String, pos: Vector2):
  game = owner_game
  kind = type
+ faction="player" if kind=="player" else "redneck" if kind=="lumberjack" else "spacex"
  position = pos
  patrol_origin = pos
  progress_position=pos
@@ -123,6 +128,12 @@ func _physics_process(dt):
  queue_redraw()
 
 func update_enemy(dt):
+ if strategic_id!="":
+  game.strategy.combat(self,dt);return
+ if is_instance_valid(game.strategy) and not game.strategy.state.hostile(faction,"player"):
+  visible_target=false;alerted=false;windup=0
+  velocity=navigation.direction(game,position,patrol_origin,dt)*40 if position.distance_to(patrol_origin)>40 else Vector2.ZERO
+  return
  var cfg=Balance.ENEMIES[kind]
  tactics.observe(dt)
  if alerted and pursuit_id=="":game.pursuit.register(self)
@@ -172,10 +183,10 @@ func update_enemy(dt):
    elif tactics.trajectory(position,position+attack_direction*distance):
     var type={"lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]
     if kind=="engineer":
-     for angle in [-.19,0,.19]:game.launch(position+attack_direction.rotated(angle)*27,attack_direction.rotated(angle),type,false)
+     for angle in [-.19,0,.19]:game.launch(position+attack_direction.rotated(angle)*27,attack_direction.rotated(angle),type,false,faction)
     else:
      var direction=Vector2(-attack_direction.y,attack_direction.x) if kind=="musk" else attack_direction
-     game.launch(position+direction*25,direction,type,false)
+     game.launch(position+direction*25,direction,type,false,faction)
    cooldown=cfg.cooldown;state="Recover"
   return
  if visible_target and distance<cfg.range and cooldown<=0 and tactics.trajectory(position,last_seen) and ((kind=="lumberjack" and distance<76) or game.pursuit.attack_window(self)):
@@ -214,7 +225,7 @@ func damage(amount):
  if kind=="player" and hit_grace>0 and amount<Balance.ENEMIES.lumberjack.melee:return
  if kind=="player":hit_grace=Balance.PLAYER_HIT_GRACE
  last_damage=amount
- if kind!="player" and is_instance_valid(game.pursuit):
+ if kind!="player" and strategic_id=="" and is_instance_valid(game.pursuit):
   var observed=visible_target and position.distance_to(game.player.position)<Balance.ENEMIES[kind].vision and game.line_clear(position,game.player.position)
   var where=game.player.position if observed else last_seen if alerted else position
   game.pursuit.alert(self,where,observed)
@@ -239,6 +250,8 @@ func damage(amount):
 
 func _draw():
  if dead: return
+ if kind!="player" and is_instance_valid(game.strategy):
+  draw_circle(Vector2(0,-45),5,game.strategy.State.COLORS.get(faction,Color.WHITE))
  draw_ellipse_shadow()
  if shield_time>0:
   draw_arc(Vector2.ZERO,35,0,TAU,32,Color("83dfff"),3)
@@ -274,3 +287,7 @@ func draw_ellipse_shadow():
  draw_set_transform(Vector2(0,8),0,Vector2(1,0.5))
  draw_circle(Vector2.ZERO,23,Color(0,0,0,.3))
  draw_set_transform(Vector2.ZERO)
+
+func record_attacker(allegiance):
+ last_attacker=allegiance
+ if allegiance=="player" and is_instance_valid(game.strategy):game.strategy.state.aggression(faction)

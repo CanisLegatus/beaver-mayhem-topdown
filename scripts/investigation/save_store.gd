@@ -1,5 +1,5 @@
 extends RefCounted
-const VERSION=1
+const VERSION=2
 const PATH="user://woodland-save.dat"
 func clean(value):
  if value is Object:return null
@@ -13,6 +13,7 @@ func clean(value):
   return result
  return value
 func save_game(game,path=PATH)->Error:
+ game.strategy.sync()
  for actor in game.combatants:
   if is_instance_valid(actor):game.pursuit.sync(actor)
  var cars=[]
@@ -22,17 +23,18 @@ func save_game(game,path=PATH)->Error:
  var shots=[]
  for shot in game.shots.get_children():
   if shot.is_queued_for_deletion():continue
-  shots.append({"position":shot.position,"direction":shot.direction,"kind":shot.kind,"friendly":shot.friendly,"age":shot.age,"speed":shot.speed,"phase":shot.phase,"reflected":shot.reflected})
+  shots.append({"position":shot.position,"direction":shot.direction,"kind":shot.kind,"friendly":shot.friendly,"age":shot.age,"speed":shot.speed,"phase":shot.phase,"reflected":shot.reflected,"faction":shot.faction})
  var fields=[]
  for field in game.fields.get_children():
   if field.is_queued_for_deletion():continue
   var item={"kind":field.kind,"position":field.position,"owner":field.owner_actor.pursuit_id if is_instance_valid(field.owner_actor) else "","subject":field.subject.pursuit_id if is_instance_valid(field.subject) else ""}
   for key in ["age","lifetime","hp","radius","delay","tick","target","start","direction","stage","deployed","impacted","route","route_index","wave_slot"]:item[key]=field.get(key)
   fields.append(item)
- var state={"version":VERSION,"shots":shots,"fields":fields,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
+ var state={"version":VERSION,"strategy":game.strategy.state.snapshot(),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
  var file=FileAccess.open(path+".tmp",FileAccess.WRITE)
  if file==null:return FileAccess.get_open_error()
- file.store_var(state);file.flush();file.close()
+ file.store_var(state);file.flush();var write_error=file.get_error();file.close()
+ if write_error!=OK:return write_error
  return DirAccess.rename_absolute(path+".tmp",path)
 func load_game(game,path=PATH)->Error:
  if not FileAccess.file_exists(path):return ERR_FILE_NOT_FOUND
@@ -40,7 +42,7 @@ func load_game(game,path=PATH)->Error:
  if file==null:return FileAccess.get_open_error()
  var state=file.get_var(false);file.close()
  # Validate before touching the running session; unknown versions remain untouched.
- if not state is Dictionary or state.get("version",0)!=VERSION:return ERR_FILE_UNRECOGNIZED
+ if not state is Dictionary or state.get("version",0) not in [1,VERSION]:return ERR_FILE_UNRECOGNIZED
  for key in ["seed","player","hp","case","groups","members","populations","serial","money","damage","rate","kills","elapsed","rumor"]:
   if not state.has(key):return ERR_FILE_CORRUPT
  if not state.player is Vector2 or not state.case is Dictionary or not state.groups is Dictionary or not state.members is Dictionary:return ERR_FILE_CORRUPT
@@ -51,7 +53,20 @@ func load_game(game,path=PATH)->Error:
   if not group is Dictionary or not group.get("ids") is Array:return ERR_FILE_CORRUPT
   for id in group.ids:
    if not state.members.has(id):return ERR_FILE_CORRUPT
+ if state.version==2:
+  if not state.get("strategy") is Dictionary:return ERR_FILE_CORRUPT
+  if not preload("res://scripts/strategy/world_state.gd").valid_payload(state.strategy):return ERR_FILE_CORRUPT
+  var strategic=preload("res://scripts/strategy/world_state.gd").new()
+  for key in ["seed","time","accumulator","serial","territories","factions","operations","treaties","reputation","trust","rewards","news","intel","achievements","target","rng"]:
+   if not state.strategy.has(key):return ERR_FILE_CORRUPT
+  strategic.restore(state.strategy.duplicate(true))
+  if not strategic.validate().is_empty():return ERR_FILE_CORRUPT
  game.start_level(state.seed)
+ if state.version==2:
+  game.strategy.state.restore(state.strategy)
+  game.trump.position=game.strategy.state.target.position
+  var runtime_state=state.get("strategy_runtime",{})
+  game.strategy.held=runtime_state.get("held","");game.strategy.selected_faction=runtime_state.get("faction","beaver");game.strategy.respawns=runtime_state.get("respawns",0)
  for actor in game.combatants:
   if is_instance_valid(actor):actor.queue_free()
  game.combatants=[];game.level.active_enemies=[]
@@ -79,6 +94,7 @@ func load_game(game,path=PATH)->Error:
   game.launch(info.position,info.direction,info.kind,info.friendly)
   var shot=game.shots.get_child(-1)
   for key in ["age","speed","phase","reflected"]:shot.set(key,info[key])
+  shot.faction=info.get("faction","player" if info.friendly else "")
  for info in state.get("fields",[]):
   var owner_actor=game.pursuit.members.get(info.owner,{}).get("actor",null)
   var field=game.fields.spawn(info.kind,info.position,owner_actor)

@@ -1,0 +1,27 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS C: commissioned soldiers physically march before the battle
+BATTLE status=Assaulting physical=true count=12 rosters=6/6 control=(6800.0, 4440.0) player=(6800.0, 4680.0) cap=34
+PASS A/B/C: contested territory materializes distinct finite attacker and defender rosters
+PASS physical to strategic transition retains wounds and frees presentation
+PASS revisiting battle restores existing roster without cloning
+PASS physical faction projectile damages a hostile faction soldier
+PASS B: physical elimination of attackers determines actual battle outcome
+PASS D: neutral patrol does not target player after pact
+PASS E: completed fort creates visible physical colliders in loaded world
+PASS E: physical fort damage and repair change persistent state
+PASS F: nearby unique Trump can be escorted to a friendly fort
+PASS F: delivery transfers strategic control and grants persistent achievement
+PASS G: real damage enters death state
+PASS G: respawn preserves same world, diplomacy, building, upgrades and elapsed time
+PASS version 2 atomic save succeeds
+PASS version 2 world save loads
+PASS save restores territory, money, unique target and repaired fort
+PASS F: convoy starts on existing friendly road route
+PASS F: physical convoy advances through actual physics
+PASS F: actual player log damages physical convoy without cloning passenger
+PASS F: intercepted convoy leaves the same persistent passenger available for recovery
+PASS malformed world save is rejected before changing the live session
+PASS version 1 save migrates by adding faction state while preserving existing progress
+PASS strategic interface blocks gameplay input
+PASS all strategic panels return to gameplay

@@ -1,0 +1,29 @@
+{
+  "Linux_export_exit": 0,
+  "Android_export_exit": 0,
+  "Linux_headless_smoke_exit": 0,
+  "Linux_graphical_smoke_exit": 0,
+  "Linux_archive_extracted_smoke_exit": 0,
+  "APK_signature_verified": true,
+  "APK_zip_integrity": true,
+  "Android_device_connected": false,
+  "Android_device_performance_measured": false,
+  "artifacts": {
+    "beaver-mayhem-v0.6.0-arm64.apk": {
+      "bytes": 50522317,
+      "sha256": "9c3a45a64a01e17f8706f8fe28901851e70deb3ec250152909460ade1801185c"
+    },
+    "beaver-mayhem-v0.6.0-linux-x86_64.tar.gz": {
+      "bytes": 49828188,
+      "sha256": "da50bd561e236e3f4663f31a60034244a3d6f632b0334d712e94389be6dfc48d"
+    },
+    "REPORT-v0.6.0.md": {
+      "bytes": 7491,
+      "sha256": "2b2e198f7e401acd0a3bd432eba32cdbddef1281f33fba9de422565982f5ed18"
+    },
+    "SHA256SUMS-v0.6.0.txt": {
+      "bytes": 287,
+      "sha256": "2f46c7d407dc00f5d701ec055fcf48b52a7aaac758adac5e8878a23885901b0f"
+    }
+  }
+}
