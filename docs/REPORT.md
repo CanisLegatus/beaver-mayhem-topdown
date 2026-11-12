@@ -1,5 +1,7 @@
 # Beaver Mayhem v0.3.0 — release report
 
+Published: [GitHub v0.3.0](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.3.0), 2026-11-12 08:51:50 UTC. GitHub reports the same SHA-256 for both binaries, the checksum file and preview as the local artifacts. `evidence/v03/release-receipt.json` preserves the server receipt.
+
 Tactical Mayhem & Living World continues the existing v0.2 game. The tavern economy, death reset, unique Trump quest, comic and jet Roadster ending remain intact. Earlier GitHub releases are preserved.
 
 ## Delivered behavior

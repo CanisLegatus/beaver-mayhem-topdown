@@ -14,3 +14,5 @@
 - Exported Android ARM64 with versionCode 3; verified its same package/certificate as v0.2, native ABI, absent permissions and excluded development resources. Exported a standalone Linux x86_64 binary using the matching 4.7.2 template with embedded game data and Godot/third-party notices.
 
 Phone installation, touch ergonomics, audio/device suspend behavior and POCO X7 Pro thermal/FPS testing require a physical device. Linux captures/performance fixtures and bots cannot establish those outcomes.
+
+Published GitHub v0.3.0 at 08:51:50 UTC. Server SHA-256 digests and sizes match all four local release assets. Earlier v0.1.0/v0.2.0 releases remain present. APKs and signing keys remain outside Git.

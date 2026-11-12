@@ -9,6 +9,6 @@ Baseline v0.2: all six CLI suites passed before changes (2026-11-12).
 - [x] Continuous terrain, large regions, varied props, buildings and residents.
 - [x] Balance, visual QA, seeded reachability, streaming/stress/regression checks.
 - [x] Linux + ARM64 exports, provenance/docs and release artifact verification.
-- [ ] Publish checked sources and GitHub v0.3.0 release.
+- [x] Publish checked sources and GitHub v0.3.0 release; all four GitHub asset SHA-256 digests match local files.
 
 Preserve v0.1/v0.2 releases. No device attached: phone performance remains unverified.
