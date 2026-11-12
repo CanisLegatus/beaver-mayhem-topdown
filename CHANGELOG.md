@@ -1,3 +1,8 @@
+# v0.5.1 — Projectile viewport coordinates
+
+- Fix immediate log removal under viewport stretching: camera-edge clipping now uses the canvas-to-logical-viewport transform, matching get_viewport_rect(), rather than the embedder/stretch transform.
+- Android versionCode 8. Tests and tools/check.sh deliberately skipped at the user’s explicit request; no device-performance claim.
+
 # v0.5.0 — The Hunt for Trump (2026-11-12)
 
 - Capture gameplay pointer input before GUI propagation; use event coordinates for mouse aim. Verify actual log movement/damage, two-thumb movement/fire and UI round trips.

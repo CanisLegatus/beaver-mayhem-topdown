@@ -1,8 +1,10 @@
-# BEAVER MAYHEM — THE HUNT FOR TRUMP (v0.5.0)
+# BEAVER MAYHEM — THE HUNT FOR TRUMP (v0.5.1)
+
+v0.5.1 hotfix: correct logical viewport coordinates for camera-edge log removal. Tests were explicitly skipped at the user’s request; phone gameplay remains unverified for this build.
 
 Offline portrait top-down action shooter for Android ARM64 and Linux x86_64. Godot 4.7.2, GDScript, Compatibility renderer.
 
-[Download v0.5.0 on GitHub](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.5.0). Private repository; sign in with access. Prior releases through v0.4.1 remain available.
+[Download v0.5.1 on GitHub](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.5.1). Private repository; sign in with access. Prior releases through v0.5.0 remain available.
 
 A deterministic investigation places seven principal witnesses and seven physical document satchels in the real world. Districts cover 2×2 chunks. Read road signs and lot numbers to navigate; the atlas never shows player/NPC locations or quest markers. Betrayal calls a road-routed Cybertruck after a delay. Documents and other witnesses keep the hunt available after escape or civilian death. Save/load preserves the seed, upgrades, evidence, dialogue, squads and transport.
 
@@ -12,7 +14,7 @@ Explore large continuous biomes, varied forest/crop props, settlements and five 
 
 ## Play
 
-Android: install `beaver-mayhem-v0.5.0-arm64.apk` from the release. Same package/signing identity and version code 7 permit updating previous releases. Android 7.0+, ARM64. Left thumb moves; right thumb aims/fires. TALK inspects evidence or opens interaction; MAP opens a four-sheet static atlas without GPS. JOURNAL records learned leads. Pause offers SAVE / LOAD. Watch orange attack/impact warnings, cyan reflected logs and road convoys. Trucks can kill instantly.
+Android: install `beaver-mayhem-v0.5.1-arm64.apk` from the release. Same package/signing identity and version code 8 permit updating previous releases. Android 7.0+, ARM64. Left thumb moves; right thumb aims/fires. TALK inspects evidence or opens interaction; MAP opens a four-sheet static atlas without GPS. JOURNAL records learned leads. Pause offers SAVE / LOAD. Watch orange attack/impact warnings, cyan reflected logs and road convoys. Trucks can kill instantly.
 
 Linux: extract the archive and run `./BeaverMayhem.x86_64`. WASD moves, mouse aims, left click fires, E talks/inspects, M opens atlas, J opens journal, F5 saves, F9 loads, Escape pauses, R restarts after death/victory. `./BeaverMayhem.x86_64 -- --seed=42` reproduces a world. The menu/pause VISUALS switch reduces rain, particles, shadows, light count, decorative crops and drawing distance without disabling combat.
 
@@ -27,7 +29,7 @@ GODOT_BIN=/path/to/godot tools/check.sh
 /path/to/godot --headless --path . --fixed-fps 60 --script tests/pursuit_endurance.gd
 /path/to/godot --path . --script tests/capture_v05.gd
 /path/to/godot --path . --script tests/performance.gd
-/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.5.0-arm64.apk
+/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.5.1-arm64.apk
 /path/to/godot --headless --path . --export-release Linux builds/linux/BeaverMayhem.x86_64
 ```
 

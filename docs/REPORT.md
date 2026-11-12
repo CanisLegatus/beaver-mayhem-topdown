@@ -1,3 +1,7 @@
+# Current hotfix: [v0.5.1](REPORT-v051.md)
+
+Tests explicitly skipped at the user’s request.
+
 # Beaver Mayhem delivery reports
 
 Published and verified 2026-11-12: [v0.5.0 — The Hunt for Trump](REPORT-v05.md).

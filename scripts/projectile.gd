@@ -43,8 +43,10 @@ func _physics_process(dt):
  var next=position+direction*speed*dt
  var leaves_view=false
  if friendly:
-  # Use the actual canvas transform: camera smoothing, limits, zoom and resize.
-  var canvas=get_viewport_transform()
+  # Compare in logical viewport coordinates. get_viewport_transform() also
+  # includes the embedder/stretch transform, unlike get_viewport_rect().
+  # Mixing those spaces can delete a newly spawned log before its first draw.
+  var canvas=get_canvas_transform()
   var view=game.get_viewport_rect()
   var start=canvas*global_position
   if not view.has_point(start):
