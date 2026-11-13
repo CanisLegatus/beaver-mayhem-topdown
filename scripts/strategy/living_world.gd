@@ -50,7 +50,22 @@ func advance(s,dt):
   if p.evac_index>=p.evac_route.size():arrive(s,p)
 func arrive(s,p):
  var m=model();var t=s.territories[p.refuge_zone]
- p.position=t.control+Vector2(45,30);p.cell=t.cell;p.district=m.investigation.district(t.cell);p.state=p.get("state_before_war","CALM");p.physical=false
+ var chosen=t.control+Vector2(45,30)
+ for row in range(9):
+  var found=false
+  for column in range(9):
+   var point=t.control+Vector2((column-4)*80,35+row*80);var cell=Vector2i(point/800)
+   if not m.chunks.has(cell) or not t.bounds.grow(-30).has_point(point):continue
+   var clear=true
+   for building in m.chunks[cell].buildings:
+    if building.rect.grow(24).has_point(point):clear=false
+   for prop in m.chunks[cell].props:
+    if prop.type not in ["wheat","corn","flowers","roots","garden"] and prop.position.distance_to(point)<42:clear=false
+   for other in m.investigation.people.values():
+    if other.id!=p.id and other.alive and other.position.distance_to(point)<36:clear=false
+   if clear:chosen=point;found=true;break
+  if found:break
+ p.position=chosen;p.cell=Vector2i(chosen/800);p.district=m.investigation.district(p.cell);p.state=p.get("state_before_war","CALM");p.physical=false
  s.event(p.name+" registered at the refugee quarters of "+s.place(t.id))
 func on_tick(s):
  # Autonomous special raids prefer custody/convoys over ordinary economic targets.

@@ -1,3 +1,9 @@
+# v0.7.1 — Refugee interaction follow-up (NO-TEST build)
+
+- Assign separate refugee camp positions around HQs, avoiding occupied positions, homes and blocking scenery; persist the actual destination chunk/address.
+- Interact with the closest reachable NPC so a nearby resident does not permanently mask another dialogue.
+- Android versionCode 11; resource compilation/export only, no tests or device runs.
+
 # v0.7.0 — Living Provinces (NO-TEST build)
 
 - Replace chunk-level conquest with 25 full 3x3-chunk provinces and central physical HQ computers, retaining the full world and neutral fringe.

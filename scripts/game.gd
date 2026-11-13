@@ -170,9 +170,12 @@ func nearby_npc():
  if not is_instance_valid(player):return null
  var npcs=[trump,keeper]
  for chunk in level.loaded.values():npcs.append_array(chunk.npcs)
+ var closest=null;var distance=93.0
  for npc in npcs:
-  if is_instance_valid(npc) and npc.visible and player.position.distance_to(npc.position)<93 and line_clear(player.position,npc.position):return npc
- return null
+  if not is_instance_valid(npc) or not npc.visible:continue
+  var d=player.position.distance_to(npc.position)
+  if d<distance and line_clear(player.position,npc.position):closest=npc;distance=d
+ return closest
 func nearby_terminal()->String:
  if not is_instance_valid(strategy):return ""
  for id in strategy.bases:
