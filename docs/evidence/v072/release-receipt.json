@@ -1,0 +1,30 @@
+{
+  "utc": "2026-11-13T21:44:54.483450+00:00",
+  "release": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.7.2",
+  "tag": "v0.7.2",
+  "commit": "9f576397128d961a8d39ffa3b9e89a77da1b8b99",
+  "published_at": "2026-11-13T21:41:45Z",
+  "prerelease": true,
+  "tests_run": false,
+  "note": "Publication metadata/digests and tag compared only; no app, gameplay, device or performance checks.",
+  "assets": [
+    {
+      "name": "beaver-mayhem-v0.7.2-arm64.apk",
+      "bytes": 50577297,
+      "sha256": "ef1ec2652781091c67f69d3b514cd0b34a804e2b890df39768f19c99a44a528d",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.7.2/beaver-mayhem-v0.7.2-arm64.apk"
+    },
+    {
+      "name": "REPORT-v0.7.2.md",
+      "bytes": 3557,
+      "sha256": "b77a19da8e12b74da861b5207755d13414ae5cb7438e2a030580b6c665080590",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.7.2/REPORT-v0.7.2.md"
+    },
+    {
+      "name": "SHA256SUMS-v0.7.2.txt",
+      "bytes": 180,
+      "sha256": "e2f746dced22be3394118f2bf4416b2422e157f3696f626802d8a7dd72e3916e",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.7.2/SHA256SUMS-v0.7.2.txt"
+    }
+  ]
+}
