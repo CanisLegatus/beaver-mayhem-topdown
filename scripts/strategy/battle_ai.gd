@@ -3,7 +3,7 @@ var runtime
 func setup(r):runtime=r
 func update(a,dt):
  var g=runtime.game;var s=runtime.state;var victim=null;var nearest=650.0
- var vehicles=runtime.delivery_nodes.values()
+ var vehicles=runtime.delivery_nodes.values()+runtime.troop_vehicles.values()
  if is_instance_valid(runtime.convoy):vehicles.append(runtime.convoy)
  for other in [g.player]+g.combatants+vehicles:
   if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion() or not s.hostile(a.faction,other.faction):continue
@@ -12,13 +12,16 @@ func update(a,dt):
  a.combat_target=victim;a.visible_target=victim!=null;a.alerted=victim!=null
  if victim==null:
   var o=s.operations.get(a.operation_id,{})
-  var goal=a.patrol_origin+Vector2(sin(a.age*.35+float(a.strategic_id.hash()%10))*125,cos(a.age*.3)*85)
+  var goal=a.patrol_origin
   if a.operation_id.begins_with("patrol:"):
    var id=a.operation_id.trim_prefix("patrol:")
-   if s.territories[id].status=="Contested":goal=s.territories[id].control
+   var t=s.territories[id]
+   for record in t.militia:
+    if record.id==a.strategic_id:goal=s.streets.goal(record,id,a.position);break
+   if t.get("attack_last",-100.0)+20>s.time:goal=t.get("attack_position",t.control)
   if o.get("status","") in ["Traveling","Intercepting"]:goal=o.position
-  elif o.get("status","")=="Assaulting":goal=s.territories[o.target].control
-  a.velocity=a.navigation.direction(g,a.position,goal,dt)*(115 if a.operation_id=="custody-guards" else 70)
+  elif o.get("status","")=="Assaulting":goal=s.territories[o.target].get("attack_position",s.territories[o.target].control)
+  a.velocity=a.navigation.direction(g,a.position,goal,dt)*(120 if s.territories[s.key(a.home_cell)].get("attack_last",-100.0)+20>s.time else 70)
   if a.velocity.length()>2:a.aim=a.velocity.normalized()
   a.state="Patrol";a.abilities.update(dt)
   if o.get("status","")=="Assaulting" and s.territories[o.target].owner!=a.faction:

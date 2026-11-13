@@ -38,16 +38,15 @@ func evacuate(s,zone,old_owner):
 func advance(s,dt):
  var m=model()
  if m==null:return
- for id in displaced:
-  var p=m.investigation.people.get(id,{})
-  if p.is_empty() or not p.alive or p.state!="EVACUATING" or p.get("physical",false):continue
-  var budget=dt*85
-  while budget>0 and p.evac_index<p.evac_route.size():
-   var point=Vector2(p.evac_route[p.evac_index]);var d=p.position.distance_to(point)
-   if d<=budget:p.position=point;budget-=d;p.evac_index+=1
-   else:p.position=p.position.move_toward(point,budget);budget=0
+ for p in m.investigation.people.values():
+  if not p.alive:continue
+  # Older saves retain refugee identities/archives, but stop mandatory evacuation.
+  if p.state=="EVACUATING":p.state=p.get("state_before_war","CALM");p.erase("evac_route");p.erase("evac_index")
+  if p.get("physical",false) or p.get("merchant",false):continue
+  var zone=s.streets.person_zone(p)
+  if zone=="frontier":continue
+  s.streets.advance(p,zone,dt,48)
   p.cell=Vector2i(p.position/800);p.district=m.investigation.district(p.cell)
-  if p.evac_index>=p.evac_route.size():arrive(s,p)
 func arrive(s,p):
  var m=model();var t=s.territories[p.refuge_zone]
  var chosen=t.control+Vector2(45,30)

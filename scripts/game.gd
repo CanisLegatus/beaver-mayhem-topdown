@@ -140,6 +140,7 @@ func launch(pos,dir,kind,friendly,allegiance=""):
  var p=Projectile.new();p.setup(self,pos,dir,kind,friendly)
  if allegiance!="":p.faction=allegiance
  shots.add_child(p)
+ if is_instance_valid(strategy):strategy.state.streets.gunfire(pos,p.faction)
  if friendly and is_instance_valid(atmosphere):atmosphere.flash(pos,Color("ffcb83"),.07,.85)
  if not friendly and kind!="rocket":sound.play_sfx(kind)
 func burst(pos,color,count):

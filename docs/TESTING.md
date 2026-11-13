@@ -1,3 +1,7 @@
+# v0.7.2: no-test APK release
+
+The user explicitly prohibited tests for v0.7.2. Only resource import/GDScript compilation and ARM64 Android debug export were performed. No CLI suite, playthrough, device check or performance benchmark was run. Export success is not a gameplay or phone-reliability claim. See [delivery report](REPORT-v072.md).
+
 # v0.7 current user override
 
 See [REPORT-v07.md](REPORT-v07.md) for the current 3x3-province/live-map implementation. This version was built without tests at the explicit user request. The v0.6 descriptions and test results below are historical and do not validate v0.7.

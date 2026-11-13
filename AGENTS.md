@@ -2,6 +2,8 @@
 
 Work only in this project. Godot 4, GDScript, Compatibility renderer, offline Android ARM64 and Linux. Preserve working combat, investigation, trade, comics and Roadster.
 
+Current street/defense override (v0.7.2): no occupation-driven resident evacuation. Residents tour their own province streets and temporarily flee local gunfire; merchants retain their service posts. Guards patrol all nine chunks and respond to local attacks. Start reserve dispatch 30 seconds after fighting begins; trucks take 50–75% of a donor garrison, leaving at least 25% of normal capacity. Donors may be distant but need a friendly/access road route. Preserve actual soldier IDs/wounds through boarding, transit and edge disembarkation.
+
 Current requirements: `instruct6.md` plus the latest user override (v0.7 Living Provinces). The override supersedes conflicting old map, capture and verification requirements.
 
 Keep the 16x16 world at 800 units per chunk. There are 25 full 3x3-chunk provinces with one physical HQ/computer in the central chunk. The outer row/column remain accessible neutral frontier; no partial provinces. Province ownership/capture, economy and news operate on all nine chunks together. The map shows live complete information, player, NPCs, target, headquarters and red battles/deadlines. Time continues in the live map/command panels.

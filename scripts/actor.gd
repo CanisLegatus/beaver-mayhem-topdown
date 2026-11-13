@@ -225,6 +225,8 @@ func damage(amount):
  if dead: return
  if kind=="player" and hit_grace>0 and amount<Balance.ENEMIES.lumberjack.melee:return
  if kind=="player":hit_grace=Balance.PLAYER_HIT_GRACE
+ if kind!="player" and is_instance_valid(game.strategy) and game.strategy.state.hostile(last_attacker,faction):
+  game.strategy.state.report_attack(game.strategy.state.key(Vector2i(position/800)),position)
  last_damage=amount
  if kind!="player" and strategic_id=="" and is_instance_valid(game.pursuit):
   var observed=visible_target and position.distance_to(game.player.position)<Balance.ENEMIES[kind].vision and game.line_clear(position,game.player.position)

@@ -1,3 +1,17 @@
+# Current overrides: v0.7.2
+
+The historical specification below describes v0.6; current v0.7 province/map/save requirements in AGENTS.md supersede it.
+
+`street_life.gd` caches tours covering both road axes in all nine chunks. Person/soldier records persist positions, province and tour cursor. Loaded actors use obstacle-aware navigation; unloaded movement follows abstract waypoints. The world remains 16x16 chunks, with 25 complete 3x3 provinces. Merchants keep shop positions. Occupation does not initiate evacuation or move evidence; old refugee/archive/forwarding records are retained. Gunfire triggers a short local fear response, followed by ordinary street walking.
+
+`world_state.gd` records the first hostile shot/damage or faction assault as a defense alarm. After 30 simulation seconds, it chooses up to two eligible provinces of the defending faction, including distant provinces. A donor sends 50–75% of its current roster and retains at least ceil(25% of max(current roster, normal capacity)); normal capacity is 9 + 3 per barracks level. The route must use friendly or military-access roads. Dispatch does not create replacement soldiers or require a recruitment payment. The alarm rearms after 90 seconds without fighting and without active operations. Already contested provinces do not donate.
+
+Reinforcement operations travel with soldiers boarded (no parallel walking actors), keeping IDs, HP and ability state. `troop_vehicle.gd` provides physical collision/movement/damage; abstract travel stops while the vehicle is physical. Unload at the first road waypoint inside the target province, then join its garrison or the active operation's defender roster. Truck destruction disembarks the surviving roster at the wreck. Ordinary guards materialize outside the camera and run to the most recent attack location; legitimate truck disembarkation can be visible. Physical province battles suspend abstract casualties.
+
+New alarm/tour/truck fields use existing format-3 dictionaries. Prior saves retain their refugee identities and documents; any in-progress mandatory evacuation stops at the current location. No validation suites or gameplay/device/performance runs were executed for this release.
+
+---
+
 # v0.7 current user override
 
 See [REPORT-v07.md](REPORT-v07.md) for the current 3x3-province/live-map implementation. This version was built without tests at the explicit user request. The v0.6 descriptions and test results below are historical and do not validate v0.7.

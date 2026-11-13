@@ -35,19 +35,9 @@ func _process(dt):
  age+=dt
  if case_id!="" and game.level.model.investigation.people.has(case_id):
   var person=game.level.model.investigation.people[case_id]
-  if person.state=="EVACUATING":
-   if person.evac_index<person.evac_route.size():
-    var goal=Vector2(person.evac_route[person.evac_index]);var dir=navigation.direction(game,position,goal,dt)
-    var next=position+dir*85*dt
-    if not game.level.blocked(next,17):position=next
-    if position.distance_to(goal)<30:person.evac_index+=1
-   person.position=position;person.cell=Vector2i(position/800);person.district=game.level.model.investigation.district(person.cell)
-   if person.evac_index>=person.evac_route.size():game.strategy.state.living.arrive(game.strategy.state,person)
-   walking=true;queue_redraw();return
- if is_instance_valid(room) and role!="merchant" and not talking:
-  routine(dt)
- if case_id!="" and game.level.model.investigation.people.has(case_id):
-  game.level.model.investigation.people[case_id].position=position
+  if role!="merchant" and not talking:street_routine(person,dt)
+  person.position=position;person.cell=Vector2i(position/800);person.district=game.level.model.investigation.district(person.cell)
+ elif is_instance_valid(room) and role!="merchant" and not talking:routine(dt)
 
  if frames.size()==3:
   visual.texture=frames[int(age*3)%3] if talking or activity in ["Work","Cook","Tend plants"] else frames[0]
@@ -108,6 +98,33 @@ func routine(dt):
   var next=position+walk_direction*dt*(46 if afraid else 25)
   if room.contains_floor(next) and not game.level.blocked(next,18):position=next
  if not walking and activity=="Walk":activity="Rest"
+func street_routine(person,dt):
+ if not is_instance_valid(game.strategy):return
+ var s=game.strategy.state;var streets=s.streets;var zone=streets.person_zone(person)
+ if zone=="frontier":return
+ fear_clock-=dt
+ var t=s.territories[zone]
+ if t.get("shot_until",0)>s.time and position.distance_to(t.get("shot_position",position))<650:
+  fear_clock=7.0
+  var threat=t.shot_position
+  if not afraid or roam_target.distance_to(threat)<650:
+   var best=-INF
+   for point in streets.tour(zone):
+    if not game.level.loaded.has(Vector2i(point/800)) or game.level.blocked(point,18):continue
+    var distance=position.distance_to(point)
+    if distance>1000:continue
+    var score=point.distance_to(threat)-distance*.25
+    if score>best:best=score;roam_target=point
+ afraid=fear_clock>0
+ if not afraid:roam_target=streets.goal(person,zone,position)
+ activity="Shelter" if afraid else "Walk"
+ var dir=navigation.direction(game,position,roam_target,dt)
+ walking=dir.length()>.1
+ var next=position+dir*dt*(150 if afraid else 42+posmod(case_id.hash(),18))
+ if t.bounds.grow(-20).has_point(next) and not game.level.blocked(next,18):position=next
+func _exit_tree():
+ if case_id!="" and is_instance_valid(game) and is_instance_valid(game.level) and game.level.model.investigation.people.has(case_id):
+  game.level.model.investigation.people[case_id].physical=false
 func dialogue()->String:
  if afraid:return "Keep away from the windows. They're chasing someone outside!"
  return {"worker":"I mend tools here. If engines approach, leave the road.","npc_cook":"Soup needs patience. Those patrols have none.","npc_farmer":"I tend the seedlings. Patrols follow the paths between our houses.","resident":"I was reading. The noise outside makes it hard to concentrate."}.get(identity,"Good evening, traveller.")

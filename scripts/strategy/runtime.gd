@@ -6,6 +6,7 @@ var soldiers={}
 var structures={}
 var bases={}
 var delivery_nodes={}
+var troop_vehicles={}
 var clock=0.0
 var held=""
 var selected_faction="beaver"
@@ -20,6 +21,9 @@ func _process(dt):
  if game.strategy!=self or game.mode not in ["playing","map","strategy"]:return
  sync()
  if game.mode!="playing":virtualize_all()
+ else:
+  for o in state.operations.values():
+   if o.status=="Assaulting":o.physical=state.territories[o.target].bounds.grow(300).has_point(game.player.position)
  state.advance(dt)
  if game.mode=="playing":
   update_capture(dt);update_work(dt);update_escort(dt)
@@ -40,6 +44,7 @@ func all_rosters()->Array:
   if t.owner!="neutral":result.append({"records":t.militia,"faction":t.owner,"operation":"patrol:"+t.id,"zone":t.id,"center":t.control})
  for o in state.operations.values():
   if o.status not in ["Traveling","Assaulting","Intercepting"]:continue
+  if o.get("purpose","")=="reinforce" and o.status=="Traveling":continue
   result.append({"records":o.soldiers,"faction":o.faction,"operation":o.id,"zone":o.target,"center":o.position})
   if o.status=="Assaulting":result.append({"records":o.defenders,"faction":state.territories[o.target].owner,"operation":o.id,"zone":o.target,"center":state.territories[o.target].control})
  if not state.target.get("guards",[]).is_empty():result.append({"records":state.target.guards,"faction":state.target.get("guard_faction",state.target.owner),"operation":"custody-guards","zone":state.key(state.target.cell),"center":state.target.position})
@@ -48,10 +53,16 @@ func sync():
  for roster in all_rosters():
   for r in roster.records:
    var a=soldiers.get(r.id)
-   if not is_instance_valid(a):continue
+   r["physical"]=is_instance_valid(a) and not a.is_queued_for_deletion()
+   if not r.physical:continue
    r.hp=a.hp;r.position=a.position;r.waves=a.abilities.waves;r["pattern"]=a.abilities.pattern;r["drone_type"]=a.abilities.drone_type;r.cooldowns={}
    for key in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:r.cooldowns[key]=a.abilities.get(key)
 func virtualize_all():
+ for roster in all_rosters():
+  for r in roster.records:r.physical=false
+ for node in troop_vehicles.values():
+  if is_instance_valid(node):node.queue_free()
+ troop_vehicles.clear()
  for a in soldiers.values():
   if is_instance_valid(a):a.queue_free()
  soldiers.clear()
@@ -66,22 +77,14 @@ func update_presence():
  var wanted={};var playing=game.mode=="playing"
  for roster in all_rosters():
   var o=state.operations.get(roster.operation,{})
-  if not o.is_empty():o.physical=playing and game.player.position.distance_to(state.territories[o.target].control if o.status=="Assaulting" else o.position)<1350
+  if not o.is_empty():o.physical=playing and (state.territories[o.target].bounds.grow(300).has_point(game.player.position) if o.status=="Assaulting" else game.player.position.distance_to(o.position)<1350)
   for i in range(roster.records.size()):
    var r=roster.records[i]
    var p=r.get("position",Vector2.INF)
    if roster.operation=="custody-guards" and not is_instance_valid(soldiers.get(r.id)):p=roster.center+Vector2((i%2)*55-25,i/2*45)
    if not p.is_finite():p=roster.center+Vector2(i%3*44,i/3*44)
-   if not is_instance_valid(soldiers.get(r.id)) and roster.operation.begins_with("patrol:"):
-    var anchor=Vector2(state.territories[roster.zone].cells[i%9])*800+Vector2(400,440)
-    var phase=state.time*.012+i*1.7
-    if held==roster.zone or state.territories[roster.zone].status=="Contested":p=p.move_toward(roster.center,70) if p.is_finite() else anchor
-    else:p=anchor+Vector2(sin(phase)*120,cos(phase)*80)
-    r.position=p
    var visible=playing and game.level.loaded.has(Vector2i(p/800)) and game.player.position.distance_to(p)<1600
-   if not o.is_empty() and o.physical:
-    visible=playing and game.level.loaded.has(Vector2i(p/800))
-    if not visible and game.level.loaded.has(Vector2i(roster.center/800)):p=roster.center+Vector2(i%3*42,i/3*42);visible=true
+   if not o.is_empty() and o.physical:visible=playing and game.level.loaded.has(Vector2i(p/800))
    if not visible:continue
    wanted[r.id]=true
    var a=soldiers.get(r.id)
@@ -89,6 +92,15 @@ func update_presence():
     if game.level.enemy_count()>=64:continue
     p=free_position(p)
     if not p.is_finite():continue
+    if game.level.spawn_in_view(p,game.player.position) and r.get("disembark_until",0)<state.time:
+     var entry=Vector2.INF;var distance=INF
+     for point in state.streets.tour(roster.zone) if roster.zone!="frontier" else []:
+      if not game.level.loaded.has(Vector2i(point/800)) or game.level.spawn_in_view(point,game.player.position) or game.level.blocked(point,20):continue
+      var d=point.distance_squared_to(p)
+      if d<distance:entry=point;distance=d
+     if not entry.is_finite():continue
+     p=entry
+    r.position=p
     a=game.create_enemy(r.kind,p);a.strategic_id=r.id;a.hp=r.hp;a.max_hp=maxi(preload("res://scripts/balance.gd").ENEMIES[r.kind].hp,r.hp)
     a.abilities.waves=r.get("waves",0);a.abilities.pattern=r.get("pattern",0);a.abilities.drone_type=r.get("drone_type",0)
     for key in r.get("cooldowns",{}):a.abilities.set(key,r.cooldowns[key])
@@ -170,9 +182,9 @@ func update_civilians():
    if not is_instance_valid(npc) or not data.people.has(npc.case_id):continue
    var p=data.people[npc.case_id]
    if p.cell!=chunk.data.cell:npc.queue_free();chunk.npcs.erase(npc);continue
-   p.physical=true;present[p.id]=true
- for id in state.living.displaced:
-  var p=data.people.get(id,{})
+   p.physical=game.mode=="playing";present[p.id]=true
+ for id in data.people:
+  var p=data.people[id]
   if p.is_empty() or not p.alive or present.has(id) or not game.level.loaded.has(p.cell):continue
   var node=preload("res://scripts/systems/npc.gd").new();node.setup(game,"keeper",p.position);node.role="witness";node.case_id=id;node.set_art("resident")
   var chunk=game.level.loaded[p.cell];chunk.add_child(node);chunk.npcs.append(node);p.physical=true
@@ -180,6 +192,19 @@ func update_civilians():
   var shape=CollisionShape2D.new();var circle=CircleShape2D.new();circle.radius=17;shape.shape=circle;body.add_child(shape);node.add_child(body)
 func update_transport():
  var playing=game.mode=="playing"
+ var active={}
+ for o in state.operations.values():
+  if o.get("purpose","")!="reinforce" or o.status!="Traveling":continue
+  var nearby=playing and game.level.loaded.has(Vector2i(o.position/800))
+  var node=troop_vehicles.get(o.id)
+  if nearby and not is_instance_valid(node) and not game.level.spawn_in_view(o.position,game.player.position):
+   node=preload("res://scripts/strategy/troop_vehicle.gd").new();node.setup(self,o.id);add_child(node);troop_vehicles[o.id]=node
+  o.physical=nearby and is_instance_valid(node)
+  if o.physical:active[o.id]=true
+ for id in troop_vehicles.keys():
+  if not active.has(id):
+   if is_instance_valid(troop_vehicles[id]):troop_vehicles[id].queue_free()
+   troop_vehicles.erase(id)
  for d in state.deliveries.values():
   var nearby=playing and d.status=="Traveling" and game.level.loaded.has(Vector2i(d.position/800))
   d.physical=nearby

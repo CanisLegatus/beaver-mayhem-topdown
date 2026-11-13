@@ -72,6 +72,9 @@ func setup(g,info):
   case_data.register_resident(id,data.cell,npc.home,npc.role.capitalize())
   if not case_data.people[id].alive or case_data.people[id].cell!=data.cell or case_data.people[id].has("refuge_zone"):npcs.erase(npc);npc.queue_free();continue
   npc.case_id=id
+  case_data.people[id]["merchant"]=npc.role=="merchant"
+  if not case_data.people[id].has("street_zone"):case_data.people[id]["street_zone"]=preload("res://scripts/strategy/geography.gd").province(data.cell)
+  npc.position=case_data.people[id].position
   if npc.role!="merchant":npc.role="witness"
   var body=StaticBody2D.new();body.collision_layer=4;body.collision_mask=0;body.set_meta("civilian",npc)
   var shape=CollisionShape2D.new();var circle=CircleShape2D.new();circle.radius=17;shape.shape=circle;body.add_child(shape);npc.add_child(body)

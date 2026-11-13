@@ -1,3 +1,12 @@
+# v0.7.2 — Street patrols and motorized defense (NO-TEST build)
+
+- Stop occupation-driven civilian evacuation; retain existing refugee IDs and physical archive/forwarding evidence.
+- Residents walk provincial streets, flee local gunfire and resume walking after the alarm fades. Merchants remain available at their shops.
+- Guards tour both street arms in all nine chunks and converge on local fighting. Newly materialized guards enter outside the camera view; truck passengers visibly disembark.
+- Start a persistent 30-second defense alarm on hostile gunfire/damage or an arriving faction assault. Up to two other friendly provinces send trucks carrying 50–75% of their available soldiers, preserving at least 25% of normal capacity at home. Donors are not restricted to the nearest provinces; connected friendly/access roads are required.
+- Physical trucks carry existing roster IDs/wounds and unload on approach roads at the province edge. A destroyed truck releases its surviving passengers at the wreck.
+- Android ARM64 debug APK, same package/signing configuration, versionCode 12. No tests, gameplay runs, device checks or performance measurements; resource import/compilation and APK export only.
+
 # v0.7.1 — Refugee interaction follow-up (NO-TEST build)
 
 - Assign separate refugee camp positions around HQs, avoiding occupied positions, homes and blocking scenery; persist the actual destination chunk/address.

@@ -22,6 +22,7 @@ func _draw():
   var combat=t.status=="Contested";var timer=maxf(0,s.capture_duration-t.capture) if combat else INF
   for o in s.operations.values():
    if o.target==t.id and o.status=="Assaulting":combat=true;timer=minf(timer,maxf(0,o.remaining))
+  if t.has("attack_started") and not t.get("reserves_sent",false):timer=minf(timer,maxf(0,30-(s.time-t.attack_started)))
   if t.capture>0:combat=true;timer=minf(timer,maxf(0,s.capture_duration-t.capture))
   if combat:
    draw_rect(rect,Color(1,.07,.04,.38+sin(s.time*5)*.12));draw_rect(rect,Color("ff6b52"),false,3)
