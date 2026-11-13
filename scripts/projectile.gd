@@ -35,7 +35,8 @@ func _physics_process(dt):
   if old_phase<2 and phase==2: game.sound.play_sfx("rocket_flight")
   if phase>0: speed=move_toward(speed,Balance.ROCKET_SPEED,dt*Balance.ROCKET_ACCEL)
   if phase==2:
-   var desired=(game.player.position-position).angle()
+   var homing=target_actor if is_instance_valid(target_actor) and not target_actor.dead else game.player
+   var desired=(homing.position-position).angle()
    direction=Vector2.from_angle(rotate_toward(direction.angle(),desired,TURN_RATE*dt))
   vfx_clock-=dt
   if phase>0 and vfx_clock<=0:
@@ -67,7 +68,7 @@ func _physics_process(dt):
  var mask=(2 if kind=="rocket" else 1 | (4 if friendly else 2))
  var exclude=[]
  if faction!="" and is_instance_valid(game.strategy):
-  mask=2 if kind=="rocket" else 7
+  mask=2 if kind=="rocket" and (not is_instance_valid(target_actor) or target_actor==game.player) else 7
   for a in [game.player]+game.combatants:
    if is_instance_valid(a) and (a==game.player if faction=="player" else not game.strategy.state.hostile(faction,a.faction)):exclude.append(a.get_rid())
  var query=PhysicsRayQueryParameters2D.create(position,next,mask,exclude)

@@ -36,7 +36,7 @@ func generate(data):
 func district(cell:Vector2i)->String:return districts.get(Vector2i(floori(cell.x/2.0),floori(cell.y/2.0)),"Beyond the woodland")
 func address(id:String)->String:
  var p=people[id]
- return "%s, %s, %s — lot %d/%d"%[p.name,p.occupation,p.district,p.cell.x+1,p.cell.y+1]
+ return "%s, %s, %s — lot %d/%d%s"%[p.name,p.occupation,p.district,p.cell.x+1,p.cell.y+1," (refugee headquarters)" if p.has("refuge_zone") else ""]
 func target_description()->String:
  if model.trump.get("state","")=="Awaiting Transfer":return "The visitor left by Roadster. The residence expects his return for further paperwork."
  return "The blond visitor is at %s — lot %d/%d. %s"%[district(model.trump.cell),model.trump.cell.x+1,model.trump.cell.y+1,"Look for the southern entrance." if model.trump.inside else "Look near the crossroads."]
@@ -68,6 +68,11 @@ func talk(id:String,topic:String)->String:
  record("lead-"+id,text);return text
 func inspect(id:String)->String:
  var clue=clues[id];clue.found=true
+ if clue.has("forward"):
+  var base=model.bases.get(clue.forward,{})
+  var text="The archive was evacuated. Other copies remain available."
+  if not base.is_empty():text="Original evidence: HQ at %s, central chunk %d/%d."%[district(base.cell),base.cell.x+1,base.cell.y+1]
+  record(id,text,"Confirmed");return text
  var text=target_description() if clue.target else "Delivery ledger: contact "+address(clue.to)+"."
  record(id,text,"Confirmed");return text
 func validate()->Array:
@@ -96,7 +101,8 @@ func restore(state:Dictionary):
   if people.has(id):people[id].merge(state.people[id],true)
   else:people[id]=state.people[id]
  for id in state.get("clues",{}):
-  if clues.has(id):clues[id].found=state.clues[id].get("found",false)
+  if clues.has(id):clues[id].merge(state.clues[id],true)
+  else:clues[id]=state.clues[id]
  journal=state.get("journal",{});events=state.get("events",{});found=state.get("found",false)
 
 func register_resident(id:String,cell:Vector2i,pos:Vector2,occupation:String):

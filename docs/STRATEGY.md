@@ -1,3 +1,7 @@
+# v0.7 current user override
+
+See [REPORT-v07.md](REPORT-v07.md) for the current 3x3-province/live-map implementation. This version was built without tests at the explicit user request. The v0.6 descriptions and test results below are historical and do not validate v0.7.
+
 # Faction Wars simulation (v0.6)
 
 The world remains 16×16 chunks, each 800 units. District names still cover 2×2 chunks. Geography and permanent investigation objects are generated before faction state. A political owner does not rename a district or delete its residents.

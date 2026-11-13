@@ -33,8 +33,21 @@ func setup(g,type:String,pos:Vector2):
 func _process(dt):
  if game.mode not in ["playing","cutscene"] or is_queued_for_deletion() or not game.world.is_ancestor_of(self):return
  age+=dt
+ if case_id!="" and game.level.model.investigation.people.has(case_id):
+  var person=game.level.model.investigation.people[case_id]
+  if person.state=="EVACUATING":
+   if person.evac_index<person.evac_route.size():
+    var goal=Vector2(person.evac_route[person.evac_index]);var dir=navigation.direction(game,position,goal,dt)
+    var next=position+dir*85*dt
+    if not game.level.blocked(next,17):position=next
+    if position.distance_to(goal)<30:person.evac_index+=1
+   person.position=position;person.cell=Vector2i(position/800);person.district=game.level.model.investigation.district(person.cell)
+   if person.evac_index>=person.evac_route.size():game.strategy.state.living.arrive(game.strategy.state,person)
+   walking=true;queue_redraw();return
  if is_instance_valid(room) and role!="merchant" and not talking:
   routine(dt)
+ if case_id!="" and game.level.model.investigation.people.has(case_id):
+  game.level.model.investigation.people[case_id].position=position
 
  if frames.size()==3:
   visual.texture=frames[int(age*3)%3] if talking or activity in ["Work","Cook","Tend plants"] else frames[0]

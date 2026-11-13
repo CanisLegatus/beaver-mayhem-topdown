@@ -1,43 +1,26 @@
-# BEAVER MAYHEM — FACTION WARS (v0.6.0)
+# Beaver Mayhem — Living Provinces (v0.7.0)
 
-Offline portrait top-down action sandbox for Linux x86_64 and Android ARM64. Godot 4.7.2, GDScript, Compatibility renderer. The existing 12,800×12,800 world (16×16 chunks) is preserved.
+Offline Godot 4.7.2 / GDScript / Compatibility action sandbox. Android ARM64 debug/test APK, versionCode 10. **This update was built without tests at the user's explicit request.** Successful compilation/export does not establish gameplay correctness or phone reliability.
 
-Three factions now earn resources, pay upkeep, construct infrastructure, research technology and launch finite military operations over existing road connections. Distant battles resolve strategically; nearby armies become physical actors whose actual wounds and losses determine the result. Fight for a control flag, eliminate its garrison and hold it for 75 seconds, or commission a 3/6/10-soldier assault. Build and repair forts, improve relations, sign agreements and follow dated political reports. Death loses half carried cash and respawns at a friendly functioning fort or the original safe start; the world, upgrades, investigation and diplomacy remain.
+The full 16x16 world remains. Capture 25 provinces of exactly 3x3 chunks; each has a physical headquarters and computer in the central chunk. The final outer row/column remain accessible neutral wilderness. A province capture changes ownership of all nine chunks.
 
-The original polenomyot, lumberjack combat, engineer/Musk abilities, Cybertrucks, persistent pursuit, trade, interiors, seven-witness investigation, redundant physical papers, comic and Roadster remain. Trump is one persistent entity: take control of his territory, escort him to a friendly fort or intercept a faction transport. A functioning protective fort provides a strategic bonus. Complete the Roadster reward and continue the same world.
+**M / MAP** opens a live map with complete real-time information: owner, armies, roaming guards, HQs, player, witnesses, evidence and Trump. Red areas show battle deadlines: reach the province in time to fight physically; unattended battles resolve automatically. **Strategic time continues while the live map/command panels are open.** The news feed reports actual ownership changes.
 
-The static geographic atlas never shows the player, GPS, live people or quest markers. Read district signs and lot numbers. The separate political screen shows dated observed/allied reports rather than omniscient enemy garrisons. Autonomous war does not erase witnesses or their redundant evidence.
+Beaver provinces have beaver soldiers using protagonist artwork and logs; redneck provinces have lumberjacks; SpaceX has engineers and one Musk. Troops patrol their defended territory and respond to HQ attacks. Approach the computer and press **E / TALK** for faction treasury, income/upkeep, supplies, technology, construction, military contracts and province actions. **F / FACTIONS** opens the same command interface remotely.
 
-## Play
+The update adds supply routes/trucks, defensive reinforcements, fort wall-section damage/repair, construction protection, sabotage, supply escort and displaced-witness contracts. Occupation evacuates civilians without changing their IDs and moves documents to HQ archives while leaving physical forwarding evidence. Custody raids/convoy interception preserve the unique target. Diplomacy includes fear, negotiated fees and timed terms. Existing investigation, trade, comic, Roadster and persistent-world death remain.
 
-[Release v0.6.0](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.6.0) (private repository; access required). Previous releases are retained.
+Save format 3 includes province/logistics/refugee state and implements v1/v2 migration. Legacy saves receive a backup before the first format-3 overwrite. Migration and gameplay have **not been tested** for this version.
 
-Linux: extract `beaver-mayhem-v0.6.0-linux-x86_64.tar.gz` and run `./BeaverMayhem.x86_64`. WASD moves, mouse aims, left click fires, E talks/inspects, M opens atlas, J journal, F factions. Escape closes menus/pauses; F5/F9 save/load; R respawns after death or continues after the Roadster reward. `./BeaverMayhem.x86_64 -- --seed=42` reproduces geography.
+APK: `builds/beaver-mayhem-v0.7.0-arm64.apk`. Same package/signing identity, Android 7.0+ / ARM64. Release: [v0.7.0](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.7.0). Prior releases, including the separately tested v0.6.0, remain available.
 
-Android: install `beaver-mayhem-v0.6.0-arm64.apk`, Android 7.0+, ARM64. Same application identity, version code 9. This is a **debug-signed test APK**, not production signing. Left thumb moves; right thumb aims/fires. TALK, MAP, JOURNAL, FACTIONS and pause are touch buttons. Strategic panels scroll; BACK TO WORLD returns control. No runtime network access.
-
-FACTIONS → LAND selects a geographic lot, command faction, construction/investment, capture or a paid assault. Capture requires approaching the actual flag. Faction funds and carried player cash are separate. Build friendly relations through contributions and contracts; donations have a five-world-minute reputation cooldown. Pacts expire, and attacking a faction breaks its agreements. Trade agreements discount shops; military access/alliance provide intelligence.
-
-## Build and verify
+Build only (the user explicitly requested no tests):
 
 ```sh
-GODOT_BIN=/path/to/godot tools/check.sh
-xvfb-run -a /path/to/godot --path . --script tests/capture_v06.gd
-xvfb-run -a /path/to/godot --path . --script tests/performance.gd
-/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.6.0-arm64.apk
-/path/to/godot --headless --path . --export-release Linux builds/linux-v06/BeaverMayhem.x86_64
+/path/to/godot --headless --path . --editor --quit
+/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.7.0-arm64.apk
 ```
 
-`tools/check.sh` imports headlessly, checks original combat/input/world/pursuit/investigation, runs the physical hunt, validates 100 full-size strategic worlds, simulates 24 world hours, exercises physical faction/persistence scenarios and performs the input-driven capture playthrough. Export needs matching templates, Java 17, Android SDK and the existing local signing configuration. Never commit APKs, binaries or keys.
+The first command imports resources/compiles scripts; it does not run the game or CLI tests. No phone startup, touch ergonomics, frame rate or thermal behavior is confirmed. The original CLI suites target the old chunk architecture and have not been adapted/run for this no-test request.
 
-Save version 2 retains existing progress and adds strategic state. Version 1 saves migrate on load; malformed/unknown files are rejected before changing the session. Saving flushes and checks the temporary file before atomic rename.
-
-## Scope and measurements
-
-This is a compact strategic simulation. Physical army soldiers use basic faction combat; established patrols retain the richer special abilities. Separate contract types currently cover defense and fort repair. Witness relocation, a detailed logistics network, advanced alliance negotiation and further mission archetypes are not implemented. Escort navigation requires keeping the passenger within the streamed region. Menus pause world time, and the application does not simulate offline time.
-
-The 60 FPS target is **not established**. A Linux llvmpipe software-rendering stress test is documented with its actual results; no Android device is connected, so Poco X7 Pro startup, performance and physical touch ergonomics remain unmeasured. Headless fixtures and high-HP bots do not establish human difficulty.
-
-See [strategy architecture](docs/STRATEGY.md), [testing](docs/TESTING.md), [delivery report](docs/REPORT-v06.md), [prior architecture](docs/ARCHITECTURE.md), [balance](docs/BALANCE.md) and [assets](docs/ASSETS.md).
-
-Source: MIT. Original generated/illustrated art and synthesized audio. No third-party game assets or runtime network services.
+[Implementation and skipped validation](docs/REPORT-v07.md). Source MIT; existing original artwork/audio reused. No runtime network access.

@@ -3,53 +3,61 @@ var runtime
 var territory_id=""
 var cell=Vector2i.ZERO
 var colliders=[]
+var segments={}
+var last_faction=""
 func setup(r,id):
- runtime=r;territory_id=id;cell=r.state.territories[id].cell;z_index=15
- # Use the existing free road corridor's edge, never overwrite a house or evidence.
- position=r.state.territories[id].site
+ runtime=r;territory_id=id;cell=r.state.territories[id].cell;position=r.state.territories[id].site;z_index=15
+func board_rect(i):return Rect2(Vector2(-80 if i<3 else 60,(i%3)*23-34),Vector2(20,22))
 func _process(_dt):
  var t=runtime.state.territories[territory_id]
- var fort=t.buildings.get("fort",{})
- var active=fort.get("hp",0)>0
- if active and colliders.is_empty():
-  for offset in [Vector2(-70,0),Vector2(70,0)]:
-   var p=global_position+offset
-   if runtime.game.level.blocked(p,16):continue
-   var body=StaticBody2D.new();body.position=offset;body.collision_layer=1;body.set_meta("field_object",self)
-   var c=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=Vector2(20,65);c.shape=shape;body.add_child(c);add_child(body);colliders.append(body)
-  runtime.game.level.nav_revision+=1
- elif not active and not colliders.is_empty():
-  for b in colliders:b.queue_free()
-  colliders.clear();runtime.game.level.nav_revision+=1
-func damage(amount):
- var t=runtime.state.territories[territory_id]
- if t.buildings.has("fort"):t.buildings.fort.hp=maxf(0,t.buildings.fort.hp-amount)
+ if not t.buildings.has("fort"):queue_redraw();return
+ var fort=t.buildings.fort;var maximum=25.0*fort.level
+ if not fort.has("segments"):fort.segments=[maximum,maximum,maximum,maximum,maximum,maximum]
+ var current=0.0
+ for hp in fort.segments:current+=hp
+ var desired=fort.hp/100.0*maximum*6
+ if desired<current-.1 and current>0:
+  for i in range(6):fort.segments[i]*=desired/current
+ for i in range(6):
+  if fort.segments[i]>0 and not segments.has(i):
+   var body=preload("res://scripts/strategy/fort_segment.gd").new();body.setup(self,i,board_rect(i));add_child(body);segments[i]=body;colliders.append(body);runtime.game.level.nav_revision+=1
+  elif fort.segments[i]<=0 and segments.has(i):
+   colliders.erase(segments[i]);segments[i].queue_free();segments.erase(i);runtime.game.level.nav_revision+=1
  queue_redraw()
-func _draw():
- var t=runtime.state.territories[territory_id];var i=0
- for kind in t.buildings:
-  var b=t.buildings[kind];var p=Vector2((i%2)*64-32,(i/2)*52)
-  var tint=Color.WHITE if b.hp>0 else Color(.3,.3,.3,.65)
-  if kind=="fort":
-   var timber=runtime.game.assets.get_texture("logs")
-   for x in [-70,70]:
-    for y in [-22,0,22]:
-     if timber:draw_texture_rect(timber,Rect2(Vector2(x-23,y-20),Vector2(46,40)),false,tint)
-    draw_line(Vector2(x,-32),Vector2(x,-58),Color("edcf96"),3)
-    draw_colored_polygon(PackedVector2Array([Vector2(x,-58),Vector2(x+20,-53),Vector2(x,-46)]),runtime.State.COLORS[t.owner])
-   draw_rect(Rect2(-46,-55,92,5),Color("49372e"))
-   draw_rect(Rect2(-46,-55,92*b.hp/100.0,5),Color("b5cc88"))
-  else:
-   var art={"barracks":"timber","workshop":"workbench","resource":"sawmill_machine","technology":"turret_base"}.get(kind,"logs")
-   var tex=runtime.game.assets.get_texture(art)
-   if tex:draw_texture_rect(tex,Rect2(p-Vector2(26,26),Vector2(52,52)),false,tint)
-  draw_string(ThemeDB.fallback_font,p+Vector2(-30,72+i*14),kind+" "+str(b.level),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("ead5a0"));i+=1
-
+func damage(amount):
+ var fort=runtime.state.territories[territory_id].buildings.get("fort",{})
+ if fort.is_empty():return
+ for i in range(fort.get("segments",[]).size()):
+  if fort.segments[i]>0:damage_segment(i,amount);return
+func damage_segment(i,amount):
+ var t=runtime.state.territories[territory_id];var fort=t.buildings.fort
+ fort.segments[i]=maxf(0,fort.segments[i]-amount)
+ var sum=0.0
+ for hp in fort.segments:sum+=hp
+ fort.hp=sum/(25.0*fort.level*6)*100.0
+ if fort.hp<=0:
+  runtime.state.event("Fort breached at "+runtime.state.place(territory_id))
+  if last_faction=="player":runtime.state.sabotage(territory_id)
 func navigation_rects()->Array:
  var result=[]
- for body in colliders:
-  if is_instance_valid(body) and not body.is_queued_for_deletion():result.append(Rect2(body.global_position-Vector2(10,32.5),Vector2(20,65)))
+ for i in segments:
+  if is_instance_valid(segments[i]) and not segments[i].is_queued_for_deletion():result.append(Rect2(position+board_rect(i).position,board_rect(i).size))
  return result
-
-func record_attacker(allegiance):
- if allegiance=="player":runtime.state.aggression(runtime.state.territories[territory_id].owner)
+func record_attacker(f):
+ last_faction=f
+ if f=="player":runtime.state.aggression(runtime.state.territories[territory_id].owner)
+func _draw():
+ var t=runtime.state.territories[territory_id];var logs=runtime.game.assets.get_texture("logs");var fort=t.buildings.get("fort",{})
+ if not fort.is_empty():
+  for i in range(6):
+   var hp=fort.get("segments",[25,25,25,25,25,25])[i];var color=Color.WHITE if hp>0 else Color(.3,.25,.2,.4)
+   if logs:draw_texture_rect(logs,board_rect(i).grow(6),false,color)
+   if hp>0 and hp<12:draw_line(board_rect(i).position,board_rect(i).end,Color("2b201b"),3)
+  draw_rect(Rect2(-70,-48,140,4),Color("523a2b"));draw_rect(Rect2(-70,-48,140*fort.hp/100.0,4),runtime.State.COLORS[t.owner])
+ var index=0
+ for kind in t.buildings:
+  if kind=="fort":continue
+  var image={"barracks":"timber","workshop":"workbench","resource":"sawmill_machine","technology":"turret_base"}.get(kind,"logs")
+  var texture=runtime.game.assets.get_texture(image);var point=Vector2(-30+index*58,35)
+  if texture:draw_texture_rect(texture,Rect2(point,Vector2(48,48)),false)
+  draw_string(ThemeDB.fallback_font,point+Vector2(0,62),kind+" "+str(t.buildings[kind].level),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("efd7a1"));index+=1

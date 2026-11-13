@@ -1,0 +1,31 @@
+{
+  "utc": "2026-11-13T00:37:02.985760+00:00",
+  "version": "0.7.0",
+  "version_code": 10,
+  "tests_run": false,
+  "user_requested_no_tests": true,
+  "resource_import_compile_exit": 0,
+  "android_export_exit": 0,
+  "device_run": false,
+  "gameplay_run": false,
+  "migration_tested": false,
+  "performance_measured": false,
+  "province_count": 25,
+  "chunks_per_province": 9,
+  "world_chunks": 256,
+  "neutral_fringe_chunks": 31,
+  "artifacts": {
+    "beaver-mayhem-v0.7.0-arm64.apk": {
+      "bytes": 50564655,
+      "sha256": "a037b1ed7e7de92fa59d929c73c5678e86456080273a97206a15a44d80c7bf44"
+    },
+    "REPORT-v0.7.0.md": {
+      "bytes": 5574,
+      "sha256": "21df9ea79afeae1bbcbe3c33023a8576066bce9d21780eb3f8562dea2411f5eb"
+    },
+    "SHA256SUMS-v0.7.0.txt": {
+      "bytes": 180,
+      "sha256": "c6b48506c1c1482eb331b956cf68a102684d9e9a6e22c3df230aa5ccd08e50bf"
+    }
+  }
+}

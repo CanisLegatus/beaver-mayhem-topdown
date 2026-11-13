@@ -70,7 +70,7 @@ func setup(g,info):
   var id="resident-%d-%d-%d"%[data.cell.x,data.cell.y,i]
   var case_data=game.level.model.investigation
   case_data.register_resident(id,data.cell,npc.home,npc.role.capitalize())
-  if not case_data.people[id].alive:npcs.erase(npc);npc.queue_free();continue
+  if not case_data.people[id].alive or case_data.people[id].cell!=data.cell or case_data.people[id].has("refuge_zone"):npcs.erase(npc);npc.queue_free();continue
   npc.case_id=id
   if npc.role!="merchant":npc.role="witness"
   var body=StaticBody2D.new();body.collision_layer=4;body.collision_mask=0;body.set_meta("civilian",npc)

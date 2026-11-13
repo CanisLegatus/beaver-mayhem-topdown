@@ -43,6 +43,7 @@ func setup(g,type,pos,owner_node=null):
   var best=INF
   for ally in game.combatants:
    if not is_instance_valid(ally) or ally.dead or ally==owner_actor or ally.shield_time>0:continue
+   if is_instance_valid(owner_actor) and ally.faction!=owner_actor.faction:continue
    var dist=position.distance_to(ally.position)
    if dist<best:best=dist;subject=ally
  if kind=="turret":start=position
@@ -62,29 +63,29 @@ func _physics_process(dt):
  if kind in ["turret","guard","electric","car"] and (not is_instance_valid(owner_actor) or owner_actor.dead):
   if kind=="car":stage=2
   else:expire();return
- var peaceful=is_instance_valid(owner_actor) and is_instance_valid(game.strategy) and not game.strategy.state.hostile(owner_actor.faction,"player")
+ var peaceful=is_instance_valid(owner_actor) and is_instance_valid(game.strategy) and not game.strategy.state.hostile(owner_actor.faction,victim().faction)
  match kind:
   "fire":
    if tick<=0:
     tick=B.FIRE_TICK
-    if game.player.position.distance_to(position)<radius:game.player.damage(B.FIRE_DAMAGE)
+    area_damage(B.FIRE_DAMAGE)
     game.atmosphere.flash(position,Color("ff7b36"),.2,.6)
     game.burst(position+Vector2(randf_range(-25,25),0),Color("ffb346"),3)
   "strike","shell":
    if age>=delay and not impacted:
     impacted=true
-    if game.player.position.distance_to(position)<radius:game.player.damage(30 if kind=="strike" else 10)
+    area_damage(30 if kind=="strike" else 10)
     game.explode(position);game.sound.play_sfx("orbital" if kind=="strike" else "explosion")
     game.fields.spawn("fire",position,owner_actor)
   "turret":
    if tick<=0 and age>1 and not peaceful:
     tick=2.7
-    if game.line_clear(position,game.player.position) and position.distance_to(game.player.position)<650:
-     target=game.player.position
+    if game.line_clear(position,victim().position) and position.distance_to(victim().position)<650:
+     target=victim().position
      var shell=game.fields.spawn("shell",target,owner_actor)
      if shell:shell.start=position
      game.sound.play_sfx("turret")
-   if is_instance_valid(game.player):direction=(game.player.position-position).normalized()
+   if is_instance_valid(game.player):direction=(victim().position-position).normalized()
    visual.scale=Vector2.ONE*(56.0/visual.texture.get_width())*minf(1,age)
   "guard":
    if not is_instance_valid(subject) or subject.dead:expire();return
@@ -95,13 +96,13 @@ func _physics_process(dt):
     subject.shield_time=6;game.sound.play_sfx("shield");expire();return
   "electric":
    if peaceful:return
-   var delta=game.player.position-position
+   var delta=victim().position-position
    direction=delta.normalized()
    if delta.length()>58:
-    position+=navigation.direction(game,position,game.player.position,dt)*190*dt
+    position+=navigation.direction(game,position,victim().position,dt)*190*dt
    elif tick<=0:
-    tick=1.5;game.player.damage(5);game.player.slow_time=1.2
-    game.burst(game.player.position,Color("85ecff"),14);game.sound.play_sfx("electric")
+    tick=1.5;victim().damage(5);victim().slow_time=1.2
+    game.burst(victim().position,Color("85ecff"),14);game.sound.play_sfx("electric")
   "car":update_car(dt)
  if visual and kind in ["guard","electric"]:
   visual.position.y=sin(age*12)*3
@@ -200,3 +201,24 @@ func _draw():
 
 func _exit_tree():
  if kind=="turret" and is_instance_valid(game) and is_instance_valid(game.level) and get_parent()==game.fields:game.level.nav_revision+=1
+
+func victim():
+ if is_instance_valid(owner_actor) and owner_actor.strategic_id!="":
+  if is_instance_valid(owner_actor.combat_target) and not owner_actor.combat_target.dead:return owner_actor.combat_target
+  var closest=INF;var chosen=null
+  for a in [game.player]+game.combatants:
+   if not is_instance_valid(a) or a.dead or not game.strategy.state.hostile(owner_actor.faction,a.faction):continue
+   var d=position.distance_squared_to(a.position)
+   if d<closest:closest=d;chosen=a
+  if chosen!=null:return chosen
+ return game.player
+func area_damage(amount):
+ for a in [game.player]+game.combatants:
+  if not is_instance_valid(a) or a.dead or a.position.distance_to(position)>=radius:continue
+  if is_instance_valid(owner_actor) and not game.strategy.state.hostile(owner_actor.faction,a.faction):continue
+  a.record_attacker(owner_actor.faction if is_instance_valid(owner_actor) else "");a.damage(amount)
+
+ for structure in game.strategy.structures.values():
+  if structure.position.distance_to(position)<radius+80 and is_instance_valid(owner_actor) and game.strategy.state.hostile(owner_actor.faction,game.strategy.state.territories[structure.territory_id].owner):structure.damage(amount)
+ for base in game.strategy.bases.values():
+  if base.global_position.distance_to(position)<radius+100 and is_instance_valid(owner_actor) and game.strategy.state.hostile(owner_actor.faction,game.strategy.state.territories[base.territory_id].owner):base.damage(amount)

@@ -82,6 +82,7 @@ func load_chunk(key:Vector2i,pos:Vector2):
  max_population_ms=maxf(max_population_ms,(Time.get_ticks_usec()-built)/1000.0)
  max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-started)/1000.0)
 func populate(cell:Vector2i,player_pos:Vector2):
+ if not model.bases.is_empty():return # Province rosters own all territorial defenders.
  var population=populations.get(cell,{"epoch":0,"eligible":true,"actors":[],"unloaded_at":cell})
  if population.epoch>0:return
  population.eligible=false;population.epoch+=1;population.actors=[];populations[cell]=population
@@ -121,9 +122,8 @@ func enemy_count()->int:
 func blocked(pos:Vector2,padding=18.0)->bool:
  if river_blocked(pos,padding):return true
  if is_instance_valid(game.strategy):
-  for structure in game.strategy.structures.values():
-   for rect in structure.navigation_rects():
-    if rect.grow(padding).has_point(pos):return true
+  for rect in game.strategy.navigation_rects():
+   if rect.grow(padding).has_point(pos):return true
  if pos.x<padding or pos.y<padding or pos.x>12800-padding or pos.y>12800-padding:return true
  var cell=Vector2i(int(pos.x/800),int(pos.y/800))
  for y in range(cell.y-1,cell.y+2):

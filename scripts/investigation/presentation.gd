@@ -6,6 +6,11 @@ func setup(g,key:Vector2i):
  game=g;cell=key;data=game.level.model.investigation;z_index=95
  for p in data.people.values():
   if p.cell!=cell or not p.alive:continue
+  var existing=false
+  for resident in get_parent().npcs:
+   if is_instance_valid(resident) and resident.case_id==p.id:existing=true;break
+  if existing:continue
+  p["physical"]=true
   var npc=preload("res://scripts/systems/npc.gd").new();npc.setup(game,"keeper",p.position);npc.role="witness";npc.case_id=p.id;npc.set_art("worker" if p.occupation=="Mechanic" else "resident")
   add_child(npc);get_parent().npcs.append(npc)
   var body=StaticBody2D.new();body.collision_layer=4;body.collision_mask=0;body.set_meta("civilian",npc)

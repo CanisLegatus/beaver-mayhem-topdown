@@ -173,8 +173,16 @@ func nearby_npc():
  for npc in npcs:
   if is_instance_valid(npc) and npc.visible and player.position.distance_to(npc.position)<93 and line_clear(player.position,npc.position):return npc
  return null
+func nearby_terminal()->String:
+ if not is_instance_valid(strategy):return ""
+ for id in strategy.bases:
+  if player.position.distance_to(strategy.bases[id].terminal_position())<80:return id
+ return ""
 func interact():
  if mode!="playing":return
+ var terminal=nearby_terminal()
+ if terminal!="":
+  view.strategy_menu();view.strategy_view.computer(terminal);return
  var clue=nearby_clue()
  if clue!="":view.notice(level.model.investigation.inspect(clue));return
  var npc=nearby_npc()
@@ -184,6 +192,9 @@ func interact():
   level.model.investigation.found=true;level.model.investigation.record("discovered","Trump was found at the residence.","Confirmed");finale.begin(self)
  else:
   merchant=npc;merchant.talking=true
+  if npc.case_id!="" and level.model.investigation.people.has(npc.case_id):
+   var person=level.model.investigation.people[npc.case_id]
+   if person.get("missing",false):person.missing=false;strategy.state.contracts.contribute("find-"+person.id)
   if npc.role=="witness":
    mode="dialogue";view.conversation(npc);return
   if npc.role!="merchant":

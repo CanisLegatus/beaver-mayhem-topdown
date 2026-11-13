@@ -1,3 +1,7 @@
+# v0.7 current user override
+
+See [REPORT-v07.md](REPORT-v07.md) for the current 3x3-province/live-map implementation. This version was built without tests at the explicit user request. The v0.6 descriptions and test results below are historical and do not validate v0.7.
+
 # v0.6 verification
 
 Run `GODOT_BIN=/path/to/godot tools/check.sh` before export. Each CLI test has a configurable 300-second wall-clock timeout (`CHECK_TIMEOUT`). Logs are retained in `builds/qa`; verified release evidence is copied to `docs/evidence/v06`.

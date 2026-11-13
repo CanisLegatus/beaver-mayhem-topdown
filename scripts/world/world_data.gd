@@ -15,6 +15,7 @@ var investigation=preload("res://scripts/investigation/case_data.gd").new()
 var terrain_noise=FastNoiseLite.new()
 var regions=[]
 var world_seed=1
+var bases={}
 var chunks={}
 var spawn=Vector2.ZERO
 var trump={}
@@ -43,6 +44,7 @@ func generate(value:int):
  for offset in [Vector2(-190,180),Vector2(210,180),Vector2(-190,-170)]:
   chunks[start_cell].props.append({"position":spawn+offset,"type":"logs" if offset.y<0 else "tree","scale":1.1})
  investigation.generate(self)
+ preload("res://scripts/strategy/geography.gd").reserve_bases(self)
 func cell_seed(cell:Vector2i,epoch=0)->int:return absi(world_seed*48271+cell.x*73856093+cell.y*19349663+epoch*83492791)
 func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
  var rng=RandomNumberGenerator.new();rng.seed=cell_seed(cell)

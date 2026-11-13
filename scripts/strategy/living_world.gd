@@ -1,0 +1,74 @@
+extends RefCounted
+var model_ref
+var displaced={}
+var archive={}
+func setup(model,_state):model_ref=weakref(model)
+func snapshot():return {"displaced":displaced.duplicate(true),"archive":archive.duplicate(true)}
+func restore(data):displaced=data.get("displaced",{});archive=data.get("archive",{})
+func model():return model_ref.get_ref() if model_ref!=null else null
+func evacuate(s,zone,old_owner):
+ var m=model()
+ if m==null:return
+ var destination="";var distance=INF
+ for t in s.territories.values():
+  if t.owner!=old_owner or t.id==zone:continue
+  var d=t.control.distance_to(s.territories[zone].control)
+  if d<distance:distance=d;destination=t.id
+ if destination=="":
+  for t in s.territories.values():
+   if t.owner=="beaver" and t.id!=zone:destination=t.id;break
+ if destination=="":return
+ var shelter=s.territories[destination]
+ for p in m.investigation.people.values():
+  if not p.alive or s.key(p.cell)!=zone:continue
+  var route=s.logistics.route(p.position,shelter.control)
+  if route.is_empty():continue
+  p["previous_address"]=m.investigation.address(p.id);p["refuge_zone"]=destination;p["home_origin"]=p.get("home_origin",p.position)
+  p["evac_route"]=Array(route);p["evac_index"]=0;p["physical"]=false;p["missing"]=true;p["state_before_war"]=p.state;p.state="EVACUATING"
+  displaced[p.id]={"destination":destination,"origin":zone,"time":s.time}
+  m.investigation.record("evac-"+p.id,p.name+" fled "+s.place(zone)+". Refugee registration is available at "+s.place(destination)+".","Displaced witness")
+ # Move original papers to a physical archive and leave a physical forwarding copy.
+ for id in m.investigation.clues.keys():
+  var paper=m.investigation.clues[id]
+  if s.key(paper.cell)!=zone or paper.has("forward"):continue
+  var duplicate=paper.duplicate(true);duplicate.id=id+"-forward-"+zone+"-"+str(int(s.time));duplicate["forward"]=destination;duplicate.found=false
+  m.investigation.clues[duplicate.id]=duplicate
+  paper.cell=shelter.cell;paper.position=shelter.control+Vector2(60,0);paper["archive"]=destination;paper.found=false;archive[id]=destination
+ s.event("Residents evacuated and evidence archived from "+s.place(zone)+" to "+s.place(destination))
+func advance(s,dt):
+ var m=model()
+ if m==null:return
+ for id in displaced:
+  var p=m.investigation.people.get(id,{})
+  if p.is_empty() or not p.alive or p.state!="EVACUATING" or p.get("physical",false):continue
+  var budget=dt*85
+  while budget>0 and p.evac_index<p.evac_route.size():
+   var point=Vector2(p.evac_route[p.evac_index]);var d=p.position.distance_to(point)
+   if d<=budget:p.position=point;budget-=d;p.evac_index+=1
+   else:p.position=p.position.move_toward(point,budget);budget=0
+  p.cell=Vector2i(p.position/800);p.district=m.investigation.district(p.cell)
+  if p.evac_index>=p.evac_route.size():arrive(s,p)
+func arrive(s,p):
+ var m=model();var t=s.territories[p.refuge_zone]
+ p.position=t.control+Vector2(45,30);p.cell=t.cell;p.district=m.investigation.district(t.cell);p.state=p.get("state_before_war","CALM");p.physical=false
+ s.event(p.name+" registered at the refugee quarters of "+s.place(t.id))
+func on_tick(s):
+ # Autonomous special raids prefer custody/convoys over ordinary economic targets.
+ if s.target.get("raid_cooldown",0)>0:return
+ s.target.raid_cooldown=300.0
+ var target_zone=s.key(s.target.cell)
+ for f in s.FACTIONS:
+  if not s.hostile(f,s.target.owner):continue
+  if s.target.state=="In Transit" and not s.target.route.is_empty():
+   var point=Vector2(s.target.route[mini(s.target.route_index+3,s.target.route.size()-1)])
+   var best="";var distance=INF
+   for t in s.territories.values():
+    if t.owner!=f or t.garrison<6:continue
+    for r in t.militia:
+     var d=r.get("position",t.control).distance_to(point)
+     if d<distance:distance=d;best=t.id
+   if best!="" and distance<3200:
+    if s.intercept_convoy(f,best)!="":s.target.raid_cooldown=150;return
+  if s.can_attack(f,target_zone):
+   var id=s.order(f,target_zone,6)
+   if id!="":s.operations[id].purpose="target-raid";s.event(f+" launches a custody operation at "+s.place(target_zone));return

@@ -5,6 +5,7 @@ var strategic_id=""
 var operation_id=""
 var faction="player"
 var last_attacker=""
+var combat_target
 var pursuit_id=""
 var group_id=""
 var stuck_time=0.0
@@ -66,13 +67,13 @@ func setup(owner_game, type: String, pos: Vector2):
  shape.shape = circle
  add_child(shape)
  visual = Sprite2D.new()
- var path = "res://assets/" + kind + ".png"
+ var path = "res://assets/" + ("player" if kind=="beaver" else kind) + ".png"
  if ResourceLoader.exists(path):
-  visual.texture = game.assets.get_texture(kind)
+  visual.texture = game.assets.get_texture("player" if kind=="beaver" else kind)
   visual.scale = Vector2.ONE * (88.0 / visual.texture.get_width())
  for i in range(6):
-  var frame_path="res://assets/"+kind+"_"+str(i)+".png"
-  if ResourceLoader.exists(frame_path): frames.append(game.assets.get_texture(kind+"_"+str(i)))
+  var frame_path="res://assets/"+("player" if kind=="beaver" else kind)+"_"+str(i)+".png"
+  if ResourceLoader.exists(frame_path): frames.append(game.assets.get_texture(("player" if kind=="beaver" else kind)+"_"+str(i)))
  if frames.size()==6:
   visual.texture=frames[0]
   visual.scale=Vector2.ONE*(96.0/visual.texture.get_width())

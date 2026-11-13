@@ -1,3 +1,7 @@
+# v0.7 current user override
+
+See [REPORT-v07.md](REPORT-v07.md) for the current 3x3-province/live-map implementation. This version was built without tests at the explicit user request. The v0.6 descriptions and test results below are historical and do not validate v0.7.
+
 # Current architecture
 
 v0.6 strategic state, persistence, death and sandbox continuation supersede the historical lifecycle descriptions below. See [STRATEGY.md](STRATEGY.md) for the current implementation. Earlier sections are retained as architecture history, including the pre-v0.6 world-reset behavior.

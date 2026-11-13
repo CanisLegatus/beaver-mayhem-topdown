@@ -1,5 +1,5 @@
 extends RefCounted
-const VERSION=2
+const VERSION=3
 const PATH="user://woodland-save.dat"
 func clean(value):
  if value is Object:return null
@@ -23,14 +23,23 @@ func save_game(game,path=PATH)->Error:
  var shots=[]
  for shot in game.shots.get_children():
   if shot.is_queued_for_deletion():continue
-  shots.append({"position":shot.position,"direction":shot.direction,"kind":shot.kind,"friendly":shot.friendly,"age":shot.age,"speed":shot.speed,"phase":shot.phase,"reflected":shot.reflected,"faction":shot.faction})
+  shots.append({"position":shot.position,"direction":shot.direction,"kind":shot.kind,"friendly":shot.friendly,"age":shot.age,"speed":shot.speed,"phase":shot.phase,"reflected":shot.reflected,"faction":shot.faction,"target":actor_id(shot.target_actor)})
  var fields=[]
  for field in game.fields.get_children():
   if field.is_queued_for_deletion():continue
-  var item={"kind":field.kind,"position":field.position,"owner":field.owner_actor.pursuit_id if is_instance_valid(field.owner_actor) else "","subject":field.subject.pursuit_id if is_instance_valid(field.subject) else ""}
+  var item={"kind":field.kind,"position":field.position,"owner":actor_id(field.owner_actor),"subject":actor_id(field.subject)}
   for key in ["age","lifetime","hp","radius","delay","tick","target","start","direction","stage","deployed","impacted","route","route_index","wave_slot"]:item[key]=field.get(key)
   fields.append(item)
  var state={"version":VERSION,"strategy":game.strategy.state.snapshot(),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
+ if FileAccess.file_exists(path):
+  var prior=FileAccess.open(path,FileAccess.READ)
+  if prior!=null:
+   var previous=prior.get_var(false);prior.close()
+   if previous is Dictionary and previous.get("version",VERSION)<VERSION:
+    var backup=path+".v%d.backup"%previous.version
+    if not FileAccess.file_exists(backup):
+     var backup_error=DirAccess.copy_absolute(path,backup)
+     if backup_error!=OK:return backup_error
  var file=FileAccess.open(path+".tmp",FileAccess.WRITE)
  if file==null:return FileAccess.get_open_error()
  file.store_var(state);file.flush();var write_error=file.get_error();file.close()
@@ -42,7 +51,7 @@ func load_game(game,path=PATH)->Error:
  if file==null:return FileAccess.get_open_error()
  var state=file.get_var(false);file.close()
  # Validate before touching the running session; unknown versions remain untouched.
- if not state is Dictionary or state.get("version",0) not in [1,VERSION]:return ERR_FILE_UNRECOGNIZED
+ if not state is Dictionary or state.get("version",0) not in [1,2,VERSION]:return ERR_FILE_UNRECOGNIZED
  for key in ["seed","player","hp","case","groups","members","populations","serial","money","damage","rate","kills","elapsed","rumor"]:
   if not state.has(key):return ERR_FILE_CORRUPT
  if not state.player is Vector2 or not state.case is Dictionary or not state.groups is Dictionary or not state.members is Dictionary:return ERR_FILE_CORRUPT
@@ -53,16 +62,18 @@ func load_game(game,path=PATH)->Error:
   if not group is Dictionary or not group.get("ids") is Array:return ERR_FILE_CORRUPT
   for id in group.ids:
    if not state.members.has(id):return ERR_FILE_CORRUPT
- if state.version==2:
+ if state.version>=2:
   if not state.get("strategy") is Dictionary:return ERR_FILE_CORRUPT
+  if state.version==2:
+   for key in ["factions","territories","target"]:
+    if not state.strategy.get(key) is Dictionary:return ERR_FILE_CORRUPT
+   var data=preload("res://scripts/world/world_data.gd").new();data.generate(state.seed)
+   var migrated=preload("res://scripts/strategy/world_state.gd").new();migrated.setup(data);migrated.migrate_legacy(state.strategy);migrated.import_patrols(state.members)
+   state.strategy=migrated.snapshot();state["strategy_runtime"]={}
   if not preload("res://scripts/strategy/world_state.gd").valid_payload(state.strategy):return ERR_FILE_CORRUPT
-  var strategic=preload("res://scripts/strategy/world_state.gd").new()
-  for key in ["seed","time","accumulator","serial","territories","factions","operations","treaties","reputation","trust","rewards","news","intel","achievements","target","rng"]:
-   if not state.strategy.has(key):return ERR_FILE_CORRUPT
-  strategic.restore(state.strategy.duplicate(true))
-  if not strategic.validate().is_empty():return ERR_FILE_CORRUPT
  game.start_level(state.seed)
- if state.version==2:
+ if state.version==1:game.strategy.state.import_patrols(state.members)
+ if state.version>=2:
   game.strategy.state.restore(state.strategy)
   game.trump.position=game.strategy.state.target.position
   var runtime_state=state.get("strategy_runtime",{})
@@ -75,6 +86,12 @@ func load_game(game,path=PATH)->Error:
  for pop in game.level.populations.values():pop.actors=[]
  game.level.explored=state.get("explored",{})
  game.pursuit.groups=state.groups;game.pursuit.members=state.members;game.pursuit.serial=state.serial
+ if state.version<3:
+  for id in game.pursuit.members.keys():
+   if game.pursuit.members[id].group.begins_with("chunk-"):
+    var group=game.pursuit.members[id].group
+    if game.pursuit.groups.has(group):game.pursuit.groups[group].ids.erase(id)
+    game.pursuit.members.erase(id)
  game.pursuit.trail=state.get("trail",[]);game.pursuit.trail_base=state.get("trail_base",0)
  for member in game.pursuit.members.values():member.actor=null;member.vehicle=null
  for chunk in game.level.loaded.values():game.level.remove_child(chunk);chunk.queue_free()
@@ -85,6 +102,7 @@ func load_game(game,path=PATH)->Error:
  for id in game.pursuit.members:
   var member=game.pursuit.members[id]
   if not member.dead and not member.virtual:game.pursuit.materialize(id,member.position,true)
+ game.strategy.update_presence();game.strategy.update_structures();game.strategy.update_transport()
  for info in state.get("cars",[]):
   var car=preload("res://scripts/combat/pursuit_vehicle.gd").new();car.setup(game.pursuit,info.group,info.passengers,info.route);game.world.add_child(car)
   car.position=info.position;car.index=info.index;car.age=info.age;car.deployed=info.deployed;car.depart_time=info.depart_time
@@ -94,11 +112,24 @@ func load_game(game,path=PATH)->Error:
   game.launch(info.position,info.direction,info.kind,info.friendly)
   var shot=game.shots.get_child(-1)
   for key in ["age","speed","phase","reflected"]:shot.set(key,info[key])
-  shot.faction=info.get("faction","player" if info.friendly else "")
+  shot.faction=info.get("faction","player" if info.friendly else "");shot.target_actor=resolve_actor(game,info.get("target",""))
  for info in state.get("fields",[]):
-  var owner_actor=game.pursuit.members.get(info.owner,{}).get("actor",null)
+  var owner_actor=resolve_actor(game,info.owner)
   var field=game.fields.spawn(info.kind,info.position,owner_actor)
   if field==null:continue
   for key in ["age","lifetime","hp","radius","delay","tick","target","start","direction","stage","deployed","impacted","route","route_index","wave_slot"]:field.set(key,info[key])
-  field.subject=game.pursuit.members.get(info.subject,{}).get("actor",null)
+  field.subject=resolve_actor(game,info.subject)
  game.resume();return OK
+
+func actor_id(actor)->String:
+ if not is_instance_valid(actor):return ""
+ if actor.get("delivery_id")!=null:return "delivery:"+str(actor.delivery_id)
+ if actor.get("boarding")!=null:return "trump-convoy"
+ if actor.kind=="player":return "player"
+ return actor.strategic_id if actor.strategic_id!="" else actor.pursuit_id
+func resolve_actor(game,id):
+ if id=="player":return game.player
+ if id=="trump-convoy":return game.strategy.convoy
+ if id.begins_with("delivery:"):return game.strategy.delivery_nodes.get(id.trim_prefix("delivery:"))
+ if game.strategy.soldiers.has(id):return game.strategy.soldiers[id]
+ return game.pursuit.members.get(id,{}).get("actor",null)

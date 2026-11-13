@@ -23,40 +23,36 @@ var news=[]
 var intel={}
 var achievements={}
 var target={}
+var fear={"beaver":0,"redneck":0,"spacex":0}
+var negotiations={}
+var logistics=preload("res://scripts/strategy/logistics.gd").new()
+var living=preload("res://scripts/strategy/living_world.gd").new()
+var deliveries={}
+var demand_clock=0.0
 var contracts=preload("res://scripts/strategy/contracts.gd").new()
 var rng=RandomNumberGenerator.new()
 func setup(model):
  seed_value=model.world_seed;rng.seed=seed_value
  for f in FACTIONS:
-  factions[f]={"cash":450.0,"wood":220.0,"industry":80.0,"tech":0,"research":0.0,"income":0.0,"expenses":0.0,"intent":"Growth","last_diplomacy":0.0}
- for cell in model.chunks:
-  var owner="beaver" if cell.y>=11 else "redneck" if cell.x<8 else "spacex"
-  if cell.y==0 or cell.x==0 or cell.x==15:owner="neutral"
-  var id=key(cell)
-  territories[id]={"id":id,"cell":cell,"district":model.investigation.district(cell),"owner":owner,"status":"Secure","garrison":6 if owner!="neutral" else 0,"militia":[],"buildings":{},"queue":[],"history":[],"resources":1+posmod(model.cell_seed(cell),3),"supplied":true,"capture":0.0,"claimant":"","control":Vector2(cell)*800+Vector2(400,440),"site":Vector2(cell)*800+Vector2(400,440),"buildable":false}
- var roads=preload("res://scripts/world/road_network.gd").new();roads.setup(model)
+  factions[f]={"cash":650.0,"wood":350.0,"industry":120.0,"tech":0,"research":0.0,"income":0.0,"expenses":0.0,"intent":"Growth","last_diplomacy":0.0}
+ territories=preload("res://scripts/strategy/geography.gd").territories(model)
+ logistics.setup(model,self)
  for t in territories.values():
-  var links=[]
-  for node in roads.graph.get_point_connections(t.cell.y*16+t.cell.x):links.append(key(Vector2i(node%16,node/16)))
-  adjacency[t.id]=links
- target={"id":"trump-unique","position":model.trump.position,"cell":model.trump.cell,"home":model.trump.position,"home_cell":model.trump.cell,"state":"At Residence","owner":territories[key(model.trump.cell)].owner,"escort":"","destination":"","last_move":0.0,"route":[],"route_index":0,"physical":false,"transport_hp":180.0}
- for t in territories.values():
-  var base=Vector2(t.cell)*800
-  for offset in [Vector2(400,440),Vector2(400,740),Vector2(760,440),Vector2(400,20)]:
-   var p=base+offset;var clear=true
-   for building in model.chunks[t.cell].buildings:
-    if building.rect.grow(30).has_point(p):clear=false
-   if clear:t.control=p;break
-  for offset in [Vector2(400,440),Vector2(200,440),Vector2(600,440),Vector2(400,740),Vector2(400,250)]:
-   var p=base+offset;var clear=true
-   for building in model.chunks[t.cell].buildings:
-    if Rect2(p-Vector2(90,40),Vector2(180,80)).intersects(building.rect.grow(18)):clear=false
-   if clear:t.site=p;t.buildable=true;break
- event("The three factions established their territories.")
-func key(cell:Vector2i)->String:return "%d,%d"%[cell.x,cell.y]
+  adjacency[t.id]=[]
+  if t.id=="frontier":continue
+  for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+   var z=t.zone+d;var id="zone-%d-%d"%[z.x,z.y]
+   if territories.has(id) and not logistics.route(t.control,territories[id].control).is_empty():adjacency[t.id].append(id)
+ target={"id":"trump-unique","position":model.trump.position,"cell":model.trump.cell,"home":model.trump.position,"home_cell":model.trump.cell,"state":"At Residence","owner":territories[key(model.trump.cell)].owner,"escort":"","destination":"","last_move":0.0,"route":[],"route_index":0,"physical":false,"transport_hp":180.0,"guards":[],"raid_cooldown":300.0}
+ living.setup(model,self)
+ logistics.supply(self)
+ ensure_rosters()
+ refresh_economy_display()
+ event("25 provinces established. Each province contains 3x3 chunks and a central headquarters.")
+func key(cell:Vector2i)->String:return preload("res://scripts/strategy/geography.gd").province(cell)
 func place(id)->String:
  var t=territories[id]
- return "%s · lot %d/%d"%[t.district,t.cell.x+1,t.cell.y+1]
+ return "%s · province %d/%d"%[t.district,t.zone.x+1,t.zone.y+1] if id!="frontier" else "Border wilderness"
 func neighbors(id):return adjacency.get(id,[])
 func pair(a,b)->String:return a+":"+b if a<b else b+":"+a
 func has_agreement(f,kind)->bool:
@@ -83,6 +79,7 @@ func reward(f,id,amount):
  rewards[id]=true;reputation[f]=clampi(reputation[f]+amount,-100,100);trust[f]=clampi(trust[f]+maxi(1,amount/2),0,100)
 func aggression(f):
  if not factions.has(f):return
+ fear[f]=mini(100,fear[f]+4)
  reputation[f]=maxi(-100,reputation[f]-8);trust[f]=maxi(0,trust[f]-12)
  treaties.erase(pair("player",f))
 func agreement(f,kind)->bool:
@@ -110,9 +107,9 @@ func build(id,kind,f)->bool:
 func repair(id,f)->bool:
  var t=territories[id]
  if t.owner!=f or not t.buildings.has("fort") or t.buildings.fort.hp>=100 or factions[f].cash<40:return false
- factions[f].cash-=40;t.buildings.fort.hp=100;event(f+" repaired a fort at "+id);return true
+ factions[f].cash-=40;t.buildings.fort.hp=100;t.buildings.fort.erase("segments");event(f+" repaired a fort at "+id);return true
 func can_attack(f,id)->bool:
- if not territories.has(id) or not hostile(f,territories[id].owner):return false
+ if id=="frontier" or not territories.has(id) or not hostile(f,territories[id].owner):return false
  for n in neighbors(id):
   if territories[n].owner==f and territories[n].garrison>=4:return true
  return false
@@ -128,28 +125,34 @@ func order(f,id,size=6,paid=false)->String:
  if active>=2:return ""
  var source=""
  for n in neighbors(id):
-  if territories[n].owner==f and territories[n].garrison>=size:source=n;break
+  if territories[n].owner==f and territories[n].garrison>=size+2 and territories[n].supplied:source=n;break
  if source=="":return ""
- budget.cash-=size*14;budget.wood-=size*3;territories[source].garrison-=size
+ var march_route=logistics.route(territories[source].control,territories[id].control,f,id)
+ if march_route.is_empty():return ""
+ budget.cash-=size*14;budget.wood-=size*3;territories[source].garrison-=size;territories[source].stock=maxf(0,territories[source].stock-size*4)
  serial+=1;var oid="operation-%d"%serial
  var soldiers=[]
  for i in range(size):
   if not territories[source].militia.is_empty():soldiers.append(territories[source].militia.pop_back())
-  else:soldiers.append({"id":oid+"-"+str(i),"hp":75,"kind":"lumberjack" if f!="spacex" else "engineer"})
- operations[oid]={"id":oid,"faction":f,"source":source,"target":id,"paid":paid,"cost":size*14,"status":"Preparing","remaining":50.0,"soldiers":soldiers,"defenders":[],"physical":false,"outcome":"","position":territories[source].control,"morale":1.0,"supply":1.0}
+  else:soldiers.append({"id":oid+"-"+str(i),"hp":75,"kind":unit_kind(f)})
+ operations[oid]={"id":oid,"faction":f,"source":source,"target":id,"paid":paid,"cost":size*14,"status":"Preparing","remaining":50.0,"soldiers":soldiers,"defenders":[],"physical":false,"outcome":"","position":territories[source].control,"morale":1.0,"supply":1.0,"route":Array(march_route),"route_index":0,"purpose":"assault","destination":id}
  event(f+" prepares an assault on "+id);return oid
 func advance(dt):
  time+=dt;accumulator+=dt
+ living.advance(self,dt)
+ advance_deliveries(dt)
+ target.raid_cooldown=maxf(0,target.get("raid_cooldown",300.0)-dt)
  advance_transport(dt)
  if target.state=="Awaiting Transfer" and time-target.last_move>=120:
   target.state="At Residence";target.position=target.home;target.cell=target.home_cell;target.owner=territories[key(target.cell)].owner
   event("The Roadster returned: more woodland paperwork is required.")
  for t in territories.values():
-  if not t.queue.is_empty():
+  if not t.queue.is_empty() and t.sabotaged_until<=time and t.base_hp>0:
    t.queue[0].remaining-=dt
    if t.queue[0].remaining<=0:
     var kind=t.queue.pop_front().kind
     t.buildings[kind]={"level":level(t,kind)+1,"hp":100.0}
+    rewards["construction-"+t.id+"-"+kind]=true
     event(t.owner+" completed "+kind+" at "+place(t.id))
  for o in operations.values():
   if o.status in ["Completed","Failed","Cancelled","Garrison"]:continue
@@ -159,28 +162,35 @@ func advance(dt):
    if o.soldiers.is_empty():o.status="Failed";o.outcome="Army lost in transit";event(o.faction+" lost an army in transit");continue
    if not o.physical:
     for r in o.soldiers:r.erase("position")
-   o.position=territories[o.source].control.lerp(territories[o.target].control,clampf(1-o.remaining/70.0,0,1))
-   if o.remaining<=0:
+   advance_army(o,dt)
+   if o.route_index>=o.route.size():
+    if o.get("purpose","")=="intercept":o.status="Intercepting";o.remaining=150.0;continue
     if territories[o.target].owner==o.faction:
      territories[o.target].garrison+=o.soldiers.size();territories[o.target].militia.append_array(o.soldiers);o.soldiers=[];o.status="Completed";o.outcome="Reinforced friendly territory";continue
-    o.status="Assaulting";o.remaining=180.0
+    o.status="Assaulting";o.remaining=intervention_window(o)
     var t=territories[o.target];t.status="Contested"
     for i in range(t.garrison):
      if not t.militia.is_empty():o.defenders.append(t.militia.pop_back())
-     else:o.defenders.append({"id":o.id+"-def-"+str(i),"hp":75,"kind":"engineer" if t.owner=="spacex" else "lumberjack"})
+     else:o.defenders.append({"id":o.id+"-def-"+str(i),"hp":75,"kind":unit_kind(t.owner)})
     t.garrison=0;event(o.faction+" attacks "+place(o.target))
+  elif o.status=="Intercepting":
+   if target.state!="In Transit":
+    territories[o.source].militia.append_array(o.soldiers);territories[o.source].garrison=territories[o.source].militia.size();o.soldiers=[];o.status="Cancelled";continue
+   if o.position.distance_to(target.position)<450:
+    if not o.physical and not target.get("physical",false):
+     var rounds=0
+     while not o.soldiers.is_empty() and not target.guards.is_empty() and rounds<32:
+      var victims=o.soldiers if rng.randf()<.45 else target.guards
+      victims.pop_back();rounds+=1
+     finish_interception(o)
+   elif o.remaining<=0:
+    territories[o.source].militia.append_array(o.soldiers);territories[o.source].garrison=territories[o.source].militia.size();o.soldiers=[];o.status="Failed";o.outcome="Convoy escaped"
   elif o.status=="Assaulting" and not o.physical:
    for r in o.soldiers+o.defenders:
     if r.has("position"):r.position=r.position.move_toward(territories[o.target].control,dt*45)
    if o.soldiers.is_empty() or o.defenders.is_empty():finish(o)
    elif o.remaining<=0:
-    var t=territories[o.target]
-    var attack=o.soldiers.size()*(1+.12*factions[o.faction].tech)*o.supply
-    var defense=o.defenders.size()*(1+fort_strength(t)*.4)*(1+.12*factions.get(t.owner,{"tech":0}).tech)
-    if rng.randf()*(attack+defense)<attack:o.defenders.pop_back()
-    else:o.soldiers.pop_back()
-    if t.buildings.has("fort"):t.buildings.fort.hp=maxf(0,t.buildings.fort.hp-8)
-    o.remaining=12.0
+    resolve_offscreen(o)
  while accumulator>=tick_interval:
   accumulator-=tick_interval;economic_tick()
 func finish(o):
@@ -192,11 +202,17 @@ func finish(o):
   if o.paid:reward(o.faction,o.id,12)
  t.status="Recovering";t.history.append({"time":time,"operation":o.id,"outcome":o.outcome})
  o.soldiers.clear();o.defenders.clear()
- event(o.faction+": "+o.outcome+" at "+place(o.target))
+ if o.outcome!="Territory captured":event(o.faction+": "+o.outcome+" at "+place(o.target))
 func change_owner(id,f):
- var t=territories[id];t.owner=f;t.capture=0.0;t.claimant=""
- if target.cell==t.cell and target.state!="Escorted":target.owner=f;target.state="Captured"
+ var t=territories[id];var old=t.owner;t.owner=f;t.capture=0.0;t.claimant=""
+ if old!=f:
+  living.evacuate(self,id,old)
+  event(f+" captured "+place(id)+" from "+old)
+ if key(target.cell)==id and target.state!="Escorted":target.owner=f;target.state="Captured"
 func economic_tick():
+ logistics.supply(self)
+ living.on_tick(self)
+ maintain_diplomacy()
  if operations.size()>100:
   for id in operations.keys():
    if operations[id].status in ["Completed","Failed","Cancelled"]:operations.erase(id)
@@ -205,23 +221,21 @@ func economic_tick():
   var b=factions[f];var income=0.0;var expense=0.0;var wood=0.0;var labs=0
   for t in territories.values():
    if t.owner!=f:continue
-   var connected=0
-   for n in neighbors(t.id):
-    if territories[n].owner==f:connected+=1
-   t.supplied=connected>0
-   income+=2.0+level(t,"workshop")*2.0+level(t,"resource")*2.0
-   wood+=t.resources*.4+level(t,"resource")
+   income+=(18.0+level(t,"workshop")*5.0+level(t,"resource")*5.0)*(1.0 if t.supplied else .35)*(0.3 if t.sabotaged_until>time else 1.0)
+   wood+=t.resources*1.2+level(t,"resource")*3
    expense+=t.garrison*(.3 if f=="redneck" else .42 if f=="spacex" else .35)+fort_strength(t)*(1.0 if f=="beaver" else 1.5)
    labs+=level(t,"technology")
    if t.status=="Recovering":t.status="Secure"
-   if t.status!="Contested" and t.garrison<6+level(t,"barracks")*2 and b.cash>70 and t.supplied:
+   if t.status!="Contested" and t.garrison<9+level(t,"barracks")*3 and b.cash>70 and t.supplied:
     b.cash-=14;t.garrison+=1
+    t.militia.append(soldier(f,t.id,Vector2(t.cells[rng.randi_range(0,8)])*800+Vector2(400,440)))
   for o in operations.values():
    if o.faction==f and o.status not in ["Completed","Failed","Cancelled","Garrison"]:
     expense+=o.soldiers.size()*.7
-    o.supply=1.0 if territories[o.source].owner==f and territories[o.source].supplied else .6
+    territories[o.source].stock=maxf(0,territories[o.source].stock-o.soldiers.size()*1.5)
+    o.supply=1.0 if territories[o.source].owner==f and territories[o.source].supplied and territories[o.source].stock>15 else .6
   if f=="beaver" and achievements.has("great-dam"):income+=10;wood+=20
-  if target.owner==f and target.state=="Under Protection" and fort_strength(territories[key(target.cell)])>0:
+  if target.owner==f and target.state=="Under Protection" and territories[key(target.cell)].base_hp>0 and territories[key(target.cell)].supplied:
    income+=15;expense+=6
   wood*=1.3 if f=="beaver" else 1.1 if f=="redneck" else .9
   b.income=income;b.expenses=expense;b.cash=clampf(b.cash+income-expense,0,10000);b.wood=minf(3000,b.wood+wood);b.industry=minf(1500,b.industry+income*(.16 if f=="redneck" else .12))
@@ -270,6 +284,7 @@ func route_ids(start,end)->Array:
  return route
 func advance_transport(dt):
  if target.state!="In Transit" or target.get("physical",false):return
+ target["boarding"]=false
  var remaining=dt*90.0
  while remaining>0 and target.route_index<target.route.size():
   var point=Vector2(target.route[target.route_index]);var distance=target.position.distance_to(point)
@@ -281,44 +296,74 @@ func advance_transport(dt):
   var t=territories[target.destination]
   target.owner=t.owner;target.state="Under Protection";target.last_move=time
   event(target.owner+" delivered Trump to "+t.id)
-func transport_start()->String:
- var best="";var distance=INF
- for id in territories:
-  if neighbors(id).is_empty():continue
-  var point=Vector2(territories[id].cell)*800+Vector2(400,440)
-  var d=target.position.distance_squared_to(point)
-  if d<distance:distance=d;best=id
- return best
+func transport_start()->String:return key(target.cell)
 func transport(destination)->bool:
  if target.state in ["Escorted","In Transit"] or not territories.has(destination):return false
- var route=route_ids(transport_start(),destination)
+ var route=logistics.route(target.position,territories[destination].control,target.owner)
  if route.size()<2:return false
- target.route=[]
- for id in route:
-  if territories[id].owner!=target.owner:return false
-  target.route.append(Vector2(territories[id].cell)*800+Vector2(400,440))
- target.route_index=0;target.state="In Transit";target.destination=destination;target.transport_hp=180.0;target.last_move=time
- event(target.owner+" begins a Trump convoy to "+destination);return true
+ var source=territories[key(target.cell)];target.guards=[];target["guard_faction"]=target.owner
+ for i in range(mini(4,maxi(0,source.militia.size()-2))):target.guards.append(source.militia.pop_back())
+ source.garrison=source.militia.size()
+ target["boarding"]=true
+ target.route=Array(route);target.route_index=0;target.state="In Transit";target.destination=destination;target.transport_hp=180.0;target.last_move=time
+ event(target.owner+" begins a protected Trump convoy to "+place(destination));return true
 func strategize(f):
- if target.owner==f and time-target.last_move>600 and target.state not in ["Escorted","In Transit"]:
-  for t in territories.values():
-   if t.owner==f and level(t,"fort")>0 and t.cell!=target.cell:
-    if transport(t.id):break
- var b=factions[f];var best="";var score=-INF
- for id in territories:
-  var t=territories[id]
-  if not can_attack(f,id):continue
-  var value=10+t.resources*2-t.garrison*1.5-fort_strength(t)*3
-  if value>score:score=value;best=id
- if best!="" and b.cash>350 and score>0:
-  b.intent="Territorial Assault";order(f,best,6);return
- b.intent="Defensive Consolidation" if b.cash<200 else "Economic Growth"
- var candidates=[]
+ var b=factions[f];var threatened=[];var owned=[]
  for t in territories.values():
-  if t.owner==f and t.queue.is_empty():candidates.append(t.id)
- if not candidates.is_empty():
-  var id=candidates[rng.randi_range(0,candidates.size()-1)]
-  var kinds=BUILDINGS.keys();build(id,kinds[rng.randi_range(0,kinds.size()-1)],f)
+  if t.owner==f:owned.append(t)
+ for o in operations.values():
+  if o.status in ["Preparing","Traveling","Assaulting"] and territories[o.target].owner==f and o.faction!=f:threatened.append(o.target)
+ if target.owner==f and time-target.last_move>600 and target.state not in ["Escorted","In Transit"]:
+  var safest="";var score=-INF
+  for t in owned:
+   var defense=t.garrison+fort_strength(t)*4+(10 if t.supplied else 0)-(20 if t.id in threatened else 0)
+   if t.id!=key(target.cell) and level(t,"fort")>0 and defense>score:safest=t.id;score=defense
+  if safest!="":transport(safest)
+ if not threatened.is_empty():
+  b.intent="Defend threatened headquarters"
+  for id in threatened:
+   var t=territories[id]
+   if t.queue.is_empty() and level(t,"fort")<2:build(id,"fort",f)
+   if t.base_hp<250 and b.cash>=60:b.cash-=60;t.base_hp=minf(400,t.base_hp+120)
+   for n in neighbors(id):
+    if territories[n].owner==f and territories[n].garrison>=8:
+     reinforce(n,id,f,4);break
+  return
+ var best="";var best_score=0.0
+ for id in territories:
+  if not can_attack(f,id):continue
+  var t=territories[id];var power=0.0
+  for n in neighbors(id):
+   if territories[n].owner==f and territories[n].supplied:power=maxf(power,float(territories[n].garrison-2))
+  var defense=(t.garrison+fort_strength(t)*4)*(1+.15*factions.get(t.owner,{"tech":0}).tech)
+  var score=(power*(1+.15*b.tech)-defense)*2+t.resources+(15 if key(target.cell)==id and target.owner!=f else 0)
+  if score>best_score:best=id;best_score=score
+ if best!="" and b.cash>230:
+  var amount=6 if b.cash<500 else 9
+  var id=order(f,best,amount)
+  if id!="":b.intent="Assault "+place(best);return
+ b.intent="Recovery" if b.cash<160 else "Secure supply and economy"
+ for t in owned:
+  if t.stock<45:
+   for source in owned:
+    if source.id!=t.id and source.supplied and source.stock>=60:
+     if dispatch_supply(source.id,t.id,f)!="":break
+  if not t.queue.is_empty():continue
+  var border=false
+  for n in neighbors(t.id):
+   if hostile(f,territories[n].owner):border=true
+  var kind="fort" if border and level(t,"fort")<1 else "barracks" if border and level(t,"barracks")<1 else "resource" if level(t,"resource")<1 else "workshop" if level(t,"workshop")<2 else "technology"
+  if build(t.id,kind,f):return
+func reinforce(source,destination,f,size)->String:
+ for o in operations.values():
+  if o.target==destination and o.get("purpose","")=="reinforce" and o.status=="Traveling":return ""
+ var from=territories[source];var route=logistics.route(from.control,territories[destination].control,f)
+ if route.is_empty() or from.militia.size()<size+2 or factions[f].cash<size*10:return ""
+ factions[f].cash-=size*10;var units=[]
+ for i in range(size):units.append(from.militia.pop_back())
+ from.garrison=from.militia.size();serial+=1;var id="reinforce-"+str(serial)
+ operations[id]={"id":id,"faction":f,"source":source,"target":destination,"status":"Traveling","remaining":0.0,"soldiers":units,"defenders":[],"paid":false,"cost":size*10,"position":from.control,"physical":false,"outcome":"","morale":1.0,"supply":1.0,"route":Array(route),"route_index":0,"purpose":"reinforce"}
+ event(f+" sends reserves to defend "+place(destination));return id
 func capture(id,f,dt,allowed)->bool:
  var t=territories[id]
  if not allowed or t.owner==f:t.capture=0.0;return false
@@ -327,16 +372,18 @@ func capture(id,f,dt,allowed)->bool:
  if t.capture<capture_duration:return false
  change_owner(id,f);t.garrison=2;t.status="Recovering";event(f+" secured "+id);reward(f,"capture-"+id,8);return true
 func snapshot():
- return {"seed":seed_value,"time":time,"tick_interval":tick_interval,"capture_duration":capture_duration,"accumulator":accumulator,"serial":serial,"territories":territories.duplicate(true),"adjacency":adjacency.duplicate(true),"factions":factions.duplicate(true),"operations":operations.duplicate(true),"treaties":treaties.duplicate(true),"reputation":reputation.duplicate(true),"trust":trust.duplicate(true),"rewards":rewards.duplicate(true),"news":news.duplicate(true),"intel":intel.duplicate(true),"achievements":achievements.duplicate(true),"target":target.duplicate(true),"rng":rng.state,"contracts":contracts.accepted.duplicate(true),"contributions":contracts.contributions.duplicate(true)}
+ return {"seed":seed_value,"time":time,"tick_interval":tick_interval,"capture_duration":capture_duration,"accumulator":accumulator,"serial":serial,"territories":territories.duplicate(true),"adjacency":adjacency.duplicate(true),"factions":factions.duplicate(true),"operations":operations.duplicate(true),"treaties":treaties.duplicate(true),"reputation":reputation.duplicate(true),"trust":trust.duplicate(true),"rewards":rewards.duplicate(true),"news":news.duplicate(true),"intel":intel.duplicate(true),"achievements":achievements.duplicate(true),"target":target.duplicate(true),"rng":rng.state,"layout":3,"logistics":logistics.snapshot(),"fear":fear.duplicate(true),"negotiations":negotiations.duplicate(true),"living":living.snapshot(),"deliveries":deliveries.duplicate(true),"contracts":contracts.accepted.duplicate(true),"contributions":contracts.contributions.duplicate(true)}
 func restore(s):
  seed_value=s.seed;time=s.time;tick_interval=s.get("tick_interval",50.0);capture_duration=s.get("capture_duration",75.0);accumulator=s.accumulator;serial=s.serial
  adjacency=s.get("adjacency",{});territories=s.territories;factions=s.factions;operations=s.operations;treaties=s.treaties;reputation=s.reputation;trust=s.trust;rewards=s.rewards;news=s.news;intel=s.intel;achievements=s.achievements;target=s.target;rng.state=s.rng
  target.physical=false
+ fear=s.get("fear",fear);negotiations=s.get("negotiations",{});deliveries=s.get("deliveries",{})
+ logistics.restore(s.get("logistics",{}),self);living.restore(s.get("living",{}))
  contracts.accepted=s.get("contracts",{});contracts.contributions=s.get("contributions",{})
  for o in operations.values():o.physical=false
 func validate()->Array:
  var errors=[];var ids={}
- if territories.size()!=256:errors.append("world size")
+ if territories.size()!=26:errors.append("world size")
  for t in territories.values():
   if t.get("militia",[]).size()>t.garrison:errors.append("garrison accounting")
   for soldier in t.get("militia",[]):
@@ -357,68 +404,242 @@ func validate()->Array:
  return errors
 
 static func valid_soldier(r)->bool:
- return r is Dictionary and r.get("id") is String and r.get("hp") is int and r.hp>0 and r.hp<=1000000 and r.get("kind") in ["lumberjack","engineer","musk"]
+ return r is Dictionary and r.get("id") is String and r.get("hp") is int and r.hp>0 and r.hp<=1000000 and r.get("kind") in ["beaver","lumberjack","engineer","musk"]
+
+func unit_kind(f)->String:return "beaver" if f=="beaver" else "lumberjack" if f=="redneck" else "engineer"
+func soldier(f,prefix,pos=Vector2.INF)->Dictionary:
+ serial+=1
+ return {"id":prefix+"-"+str(serial),"kind":unit_kind(f),"hp":75,"position":pos,"patrol":serial%9,"cooldowns":{},"waves":0}
+func ensure_rosters():
+ var commander_exists=false
+ for r in target.get("guards",[]):
+  if r.kind=="musk":commander_exists=true
+ for t in territories.values():
+  for r in t.militia:
+   if r.kind=="musk":commander_exists=true
+ for o in operations.values():
+  for r in o.soldiers+o.defenders:
+   if r.kind=="musk":commander_exists=true
+ for t in territories.values():
+  if t.owner=="neutral":continue
+  while t.militia.size()<t.garrison:
+   var cell=t.cells[t.militia.size()%t.cells.size()]
+   var r=soldier(t.owner,t.id,Vector2(cell)*800+Vector2(400,440))
+   if t.owner=="spacex" and not commander_exists and not achievements.has("musk-killed"):
+    r.kind="musk";r.hp=190;commander_exists=true
+   t.militia.append(r)
+func intervention_window(o)->float:
+ # Enough time to cross a neighboring province, shown live on the map.
+ return maxf(150.0,territories[o.source].control.distance_to(territories[o.target].control)/160.0+120.0)
+func advance_army(o,dt):
+ if not o.has("route"):o.route=Array(logistics.route(o.position,territories[o.target].control,o.faction,o.target));o.route_index=0
+ var budget=dt*85.0*(.6+.4*o.supply)
+ while budget>0 and o.route_index<o.route.size():
+  var point=Vector2(o.route[o.route_index]);var d=o.position.distance_to(point)
+  if d<=budget:o.position=point;o.route_index+=1;budget-=d
+  else:o.position=o.position.move_toward(point,budget);budget=0
+func resolve_offscreen(o):
+ var t=territories[o.target];var rounds=0
+ while not o.soldiers.is_empty() and not o.defenders.is_empty() and rounds<128:
+  var attack=o.soldiers.size()*(1+.15*factions[o.faction].tech)*o.supply*o.morale
+  var defense=o.defenders.size()*(1+fort_strength(t)*.45)*(1+.15*factions.get(t.owner,{"tech":0}).tech)*(1 if t.supplied else .7)
+  var victims=o.defenders if rng.randf()*(attack+defense)<attack else o.soldiers
+  var victim=victims[rng.randi_range(0,victims.size()-1)];victim.hp-=rng.randi_range(25,65)
+  if victim.hp<=0:victims.erase(victim)
+  if t.buildings.has("fort"):t.buildings.fort.hp=maxf(0,t.buildings.fort.hp-3)
+  t.base_hp=maxf(0,t.base_hp-2);rounds+=1
+ if not o.soldiers.is_empty() and not o.defenders.is_empty():
+  if o.soldiers.size()>o.defenders.size():o.defenders.clear()
+  else:o.soldiers.clear()
+ finish(o)
+func dispatch_supply(source,destination,f)->String:
+ if not territories.has(source) or not territories.has(destination) or source==destination:return ""
+ if territories[source].owner!=f or territories[destination].owner!=f or territories[source].stock<40 or factions[f].cash<35 or factions[f].wood<10:return ""
+ var route=logistics.route(territories[source].control,territories[destination].control,f)
+ if route.size()<2:return ""
+ for delivery in deliveries.values():
+  if delivery.destination==destination and delivery.status=="Traveling":return ""
+ serial+=1;var id="supply-"+str(serial);factions[f].cash-=35;factions[f].wood-=10;territories[source].stock-=40
+ deliveries[id]={"id":id,"faction":f,"source":source,"destination":destination,"position":route[0],"route":Array(route),"index":0,"status":"Traveling","hp":120.0,"cargo":40.0,"physical":false,"assisted":0.0,"distance":0.0}
+ event(f+" dispatched supplies to "+place(destination));return id
+func advance_deliveries(dt):
+ for d in deliveries.values():
+  if d.status!="Traveling" or d.get("physical",false):continue
+  var budget=dt*85
+  while budget>0 and d.index<d.route.size():
+   var point=Vector2(d.route[d.index]);var length=d.position.distance_to(point)
+   if length<=budget:d.position=point;budget-=length;d.distance+=length;d.index+=1
+   else:d.position=d.position.move_toward(point,budget);d.distance+=budget;budget=0
+  var province=territories[key(Vector2i(d.position/800))]
+  if hostile(d.faction,province.owner) and province.garrison>0:d.status="Failed";event("A supply convoy was seized by "+province.owner+" in "+place(province.id))
+  elif d.index>=d.route.size():complete_delivery(d)
+func complete_delivery(d):
+ var t=territories[d.destination]
+ if t.owner!=d.faction:d.status="Failed";event("Supplies lost after occupation of "+place(t.id));return
+ d.status="Completed";t.stock=minf(100,t.stock+d.cargo);factions[d.faction].wood+=25;factions[d.faction].cash+=25
+ event(d.faction+" delivered supplies to "+place(t.id))
+func maintain_diplomacy():
+ for f in FACTIONS:fear[f]=maxi(0,fear[f]-1)
+ for f in FACTIONS:
+  var q=negotiations.get(f,{})
+  if not q.is_empty() and q.expires<time:negotiations.erase(f)
+func propose(f,kind)->Dictionary:
+ var fee=maxi(20,100-trust[f]+maxi(0,-reputation[f]))
+ var minimum=AGREEMENT_MIN.get(kind,100)
+ var coercion=fear[f]>=65 and kind=="Non-Aggression"
+ var q={"faction":f,"kind":kind,"fee":fee,"expires":time+300,"coercion":coercion,"available":trust[f]>=5 and reputation[f]>=minimum or coercion}
+ negotiations[f]=q;return q
+func accept_terms(f)->bool:
+ if not negotiations.has(f):return false
+ var q=negotiations[f]
+ if q.expires<time or not q.available:return false
+ if q.coercion:
+  treaties[pair("player",f)]={"kind":"Non-Aggression","kinds":["Non-Aggression"],"until":time+450};trust[f]=maxi(0,trust[f]-4)
+  event(f+" accepted a temporary ceasefire under pressure")
+ else:
+  if not agreement(f,q.kind):return false
+ factions[f].cash+=q.fee;negotiations.erase(f);return true
+func sabotage(id)->bool:
+ if not territories.has(id) or id=="frontier":return false
+ var t=territories[id]
+ t.sabotaged_until=time+600;t.base_hp=maxf(0,t.base_hp-100);t.stock=maxf(0,t.stock-40)
+ event("Infrastructure sabotaged at "+place(id));contracts.contribute("sabotage-"+id);return true
 static func valid_payload(s)->bool:
- if not s is Dictionary:return false
+ if not s is Dictionary or s.get("layout",0)!=3:return false
+ for name in ["territories","adjacency","factions","operations","treaties","reputation","trust","fear","negotiations","target","intel","rewards","achievements","logistics","living","deliveries"]:
+  if not s.get(name) is Dictionary:return false
  for name in ["seed","serial","rng"]:
   if not s.get(name) is int:return false
  for name in ["time","accumulator","tick_interval","capture_duration"]:
-  if (not s.get(name) is float and not s.get(name) is int) or not is_finite(float(s[name])):return false
- if s.tick_interval<=0 or s.capture_duration<=0 or s.accumulator<0:return false
- for name in ["territories","adjacency","factions","operations","treaties","reputation","trust","rewards","intel","achievements","target"]:
-  if not s.get(name) is Dictionary:return false
- if not s.get("news") is Array or not s.get("time") is float or not is_finite(s.time) or s.time<0:return false
- if s.territories.size()!=256 or s.factions.size()!=3:return false
- for f in FACTIONS:
-  if not s.factions.has(f) or not s.reputation.has(f) or not s.trust.has(f):return false
-  var b=s.factions[f]
-  if not b is Dictionary:return false
-  for name in ["cash","wood","industry","tech","research","income","expenses","last_diplomacy"]:
-   if not b.get(name) is float and not b.get(name) is int:return false
-   if not is_finite(float(b[name])):return false
-  if not b.get("intent") is String:return false
+  if not (s.get(name) is float or s.get(name) is int) or not is_finite(float(s[name])):return false
+ if s.tick_interval<=0 or s.capture_duration<=0 or s.territories.size()!=26 or not s.get("news") is Array:return false
  for id in s.territories:
   var t=s.territories[id]
-  if not t is Dictionary:return false
-  for name in ["id","owner","status","claimant"]:
-   if not t.get(name) is String:return false
-  if t.id!=id or not t.get("cell") is Vector2i or not t.get("control") is Vector2:return false
-  if not t.get("garrison") is int or not t.get("buildings") is Dictionary or not t.get("queue") is Array or not t.get("history") is Array or not t.get("militia") is Array:return false
-  if not t.get("capture") is float or not t.get("resources") is int or not t.get("supplied") is bool:return false
-  if not t.get("site") is Vector2 or not t.get("buildable") is bool:return false
-  if t.cell.x<0 or t.cell.x>15 or t.cell.y<0 or t.cell.y>15 or id!="%d,%d"%[t.cell.x,t.cell.y]:return false
+  if not t is Dictionary or t.get("id")!=id or t.get("owner") not in FACTIONS+["neutral"]:return false
+  if not t.get("cell") is Vector2i or not t.get("cells") is Array or not t.get("control") is Vector2 or not t.get("militia") is Array or not t.get("buildings") is Dictionary or not t.get("queue") is Array:return false
+  if id!="frontier" and t.cells.size()!=9:return false
+  if not t.get("garrison") is int or t.garrison<0:return false
   for r in t.militia:
    if not valid_soldier(r):return false
-  if not s.adjacency.get(id) is Array:return false
-  for neighbor in s.adjacency[id]:
-   if not s.territories.has(neighbor):return false
-  for b in t.buildings.values():
-   if not b is Dictionary or not b.get("level") is int or (not b.get("hp") is float and not b.get("hp") is int):return false
-  for q in t.queue:
-   if not q is Dictionary or not BUILDINGS.has(q.get("kind","")) or not q.get("remaining") is float:return false
  for o in s.operations.values():
-  if not o is Dictionary:return false
-  for name in ["id","faction","source","target","status","outcome"]:
-   if not o.get(name) is String:return false
+  if not o is Dictionary or not s.territories.has(o.get("source","")) or not s.territories.has(o.get("target","")):return false
   if not o.get("soldiers") is Array or not o.get("defenders") is Array:return false
-  if not o.get("position") is Vector2 or not o.get("remaining") is float:return false
   for r in o.soldiers+o.defenders:
    if not valid_soldier(r):return false
- if s.target.get("owner") not in FACTIONS+["neutral"] or not s.target.get("cell") is Vector2i or not s.target.get("position") is Vector2:return false
- if not s.target.get("route") is Array or not s.target.get("route_index") is int:return false
- if not s.target.get("home") is Vector2 or not s.target.get("home_cell") is Vector2i:return false
- if not s.target.get("state") is String or not s.target.get("destination") is String or not s.target.get("escort") is String:return false
- if not s.target.get("last_move") is float:return false
- if s.target.route_index<0 or s.target.route_index>s.target.route.size():return false
- if s.target.destination!="" and not s.territories.has(s.target.destination):return false
- for p in s.target.route:
-  if not p is Vector2:return false
- for id in s.intel:
-  var report=s.intel[id]
-  if not s.territories.has(id) or not report is Dictionary:return false
-  if not report.get("owner") is String or not report.get("status") is String or not report.get("garrison") is int or not report.get("buildings") is Dictionary or not report.get("time") is float:return false
- for n in s.news:
-  if not n is Dictionary or not n.get("text") is String or not n.get("time") is float:return false
- for treaty in s.treaties.values():
-  if not treaty is Dictionary or not treaty.get("until") is float or not treaty.get("kind") is String:return false
+ if s.target.get("id","")!="trump-unique" or not s.target.get("position") is Vector2 or not s.target.get("cell") is Vector2i:return false
  return true
+
+func migrate_legacy(old):
+ time=float(old.get("time",0));accumulator=float(old.get("accumulator",0));serial=maxi(serial,old.get("serial",0));rng.state=old.get("rng",rng.state)
+ for f in FACTIONS:
+  if old.get("factions",{}).has(f):factions[f].merge(old.factions[f],true)
+ reputation=old.get("reputation",reputation);trust=old.get("trust",trust);treaties=old.get("treaties",{});rewards=old.get("rewards",{});achievements=old.get("achievements",{})
+ news=old.get("news",[])
+ var commander=false
+ for t in territories.values():
+  if t.id=="frontier":continue
+  var votes={};var survivors=[]
+  for cell in t.cells:
+   var previous=old.get("territories",{}).get("%d,%d"%[cell.x,cell.y],{})
+   if previous.is_empty():continue
+   var f=previous.get("owner",t.owner);votes[f]=votes.get(f,0)+1
+   for kind in previous.get("buildings",{}):
+    var b=previous.buildings[kind]
+    if level(t,kind)<b.level:t.buildings[kind]=b.duplicate(true)
+   for r in previous.get("militia",[]):
+    if not valid_soldier(r):continue
+    var copy=r.duplicate(true)
+    if f=="beaver" and copy.kind=="lumberjack":copy.kind="beaver"
+    if copy.kind=="musk":
+     if commander:copy.kind="engineer"
+     else:commander=true
+    survivors.append(copy)
+  var count=-1
+  for f in votes:
+   if f in FACTIONS and votes[f]>count:t.owner=f;count=votes[f]
+  t.militia=survivors.slice(0,18) if not survivors.is_empty() else []
+  for r in t.militia:
+   if r.kind!="musk" or t.owner!="spacex":r.kind=unit_kind(t.owner)
+  t.garrison=maxi(4,t.militia.size())
+ if old.get("target") is Dictionary:
+  target.merge(old.target,true);target.destination="";target.route=[];target.route_index=0;target.physical=false;target.guards=[]
+  if target.state in ["Escorted","In Transit"]:target.state="Captured"
+  target.owner=territories[key(target.cell)].owner
+ # Preserve every surviving active army identity by retiring it into the corresponding province.
+ var ids={}
+ for t in territories.values():
+  for r in t.militia:ids[r.id]=true
+ for o in old.get("operations",{}).values():
+  if o.get("status","") in ["Completed","Failed","Cancelled"]:continue
+  for r in o.get("soldiers",[])+o.get("defenders",[]):
+   if not valid_soldier(r) or ids.has(r.id):continue
+   var position=r.get("position",o.get("position",Vector2(400,440)));var id=key(Vector2i(position/800))
+   if id=="frontier":continue
+   var copy=r.duplicate(true)
+   if territories[id].owner=="beaver" and copy.kind=="lumberjack":copy.kind="beaver"
+   if copy.kind=="musk":
+    if commander:copy.kind="engineer"
+    else:commander=true
+   territories[id].militia.append(copy);territories[id].garrison=territories[id].militia.size();ids[r.id]=true
+ ensure_rosters();event("Save migrated to 3x3 provinces; surviving forces and permanent progress retained.")
+
+func intercept_convoy(f,source)->String:
+ var origin=territories[source]
+ if origin.militia.size()<6 or factions[f].cash<80:return ""
+ var point=Vector2(target.route[mini(target.route_index+3,target.route.size()-1)])
+ var ordered=origin.militia.duplicate();ordered.sort_custom(func(a,b):return a.get("position",origin.control).distance_squared_to(point)<b.get("position",origin.control).distance_squared_to(point))
+ var staging=ordered[0].get("position",origin.control)
+ var route=logistics.route(staging,point)
+ if route.is_empty():return ""
+ serial+=1;var id="intercept-"+str(serial);var units=[]
+ for i in range(4):units.append(ordered[i]);origin.militia.erase(ordered[i])
+ origin.garrison=origin.militia.size();factions[f].cash-=80
+ operations[id]={"id":id,"faction":f,"source":source,"target":key(Vector2i(point/800)),"status":"Traveling","remaining":90.0,"soldiers":units,"defenders":[],"paid":false,"cost":80,"position":staging,"physical":false,"outcome":"","morale":1.0,"supply":1.0,"route":Array(route),"route_index":0,"purpose":"intercept"}
+ event(f+" sends a road interception force against Trump's convoy");return id
+func finish_interception(o):
+ if o.soldiers.is_empty():o.status="Failed";o.outcome="Convoy defended";event(o.faction+" failed to intercept the convoy");return
+ if not target.guards.is_empty():return
+ target.owner=o.faction;target.guard_faction=o.faction;target.state="Captured";target.position=o.position;target.cell=Vector2i(o.position/800);target.guards=o.soldiers;target.last_move=time
+ o.soldiers=[];o.status="Completed";o.outcome="Custody seized";event(o.faction+" intercepted the convoy and took custody of Trump")
+
+func troop_count(id)->int:
+ var count=territories[id].garrison
+ for o in operations.values():
+  if o.target==id and o.status=="Assaulting":count+=o.defenders.size()
+ return count
+func refresh_economy_display():
+ for f in FACTIONS:
+  var income=0.0;var expense=0.0
+  for t in territories.values():
+   if t.owner!=f:continue
+   income+=(18+level(t,"workshop")*5+level(t,"resource")*5)*(1.0 if t.supplied else .35)
+   expense+=t.garrison*(.3 if f=="redneck" else .42 if f=="spacex" else .35)+fort_strength(t)*1.5
+  factions[f].income=income;factions[f].expenses=expense
+
+func import_patrols(members):
+ var existing={};var old_commander=null;var commander_dead=false
+ for t in territories.values():
+  for r in t.militia:existing[r.id]=true
+ for id in members:
+  var member=members[id]
+  if member.get("kind","")=="musk":
+   if member.get("dead",false):commander_dead=true
+   else:old_commander=member
+ if commander_dead or old_commander!=null:
+  for t in territories.values():
+   for r in t.militia:
+    if r.kind=="musk":r.kind="engineer"
+ if commander_dead:achievements["musk-killed"]=true
+ for id in members:
+  var member=members[id]
+  if not str(member.get("group","")).begins_with("chunk-") or member.get("dead",false) or existing.has(id):continue
+  var zid=key(Vector2i(member.position/800));var t=territories[zid]
+  if t.owner=="neutral":continue
+  var kind=unit_kind(t.owner);var position=member.position
+  if member.kind=="musk" and not commander_dead:
+   if t.owner!="spacex":
+    for candidate in territories.values():
+     if candidate.owner=="spacex":t=candidate;position=t.control;break
+   kind="musk"
+  var record={"id":id,"kind":kind,"hp":maxi(1,member.hp),"position":position,"patrol":t.militia.size()%9,"waves":member.get("waves",0),"cooldowns":member.get("cooldowns",{}).duplicate(true)}
+  t.militia.append(record);t.garrison=t.militia.size();existing[id]=true

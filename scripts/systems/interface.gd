@@ -41,7 +41,7 @@ func screen(mode):
  map_open=false;clear_panel()
  label(panel,"PROCEDURAL WOODLAND REVENGE",Vector2(42,69),15,Color("7ea89e"))
  label(panel,"BEAVER\nMAYHEM",Vector2(38,108),62,Color("efca88"))
- label(panel,"FACTION WARS  /  v0.6",Vector2(42,274),18,Color("91c9c2"))
+ label(panel,"LIVING PROVINCES  /  v0.7",Vector2(42,274),18,Color("91c9c2"))
  if mode=="paused":
   button(panel,"SAVE GAME",Vector2(42,340),Vector2(217,54),game.save_game)
   button(panel,"LOAD GAME",Vector2(281,340),Vector2(217,54),game.load_game)
@@ -97,7 +97,9 @@ func comic(speaker:String,text:String,page:int,count:int,next):
  for i in range(count):
   var p=Panel.new();p.position=Vector2(35+i*122,803);p.size=Vector2(108,5);p.add_theme_stylebox_override("panel",game.style(Color("edc17a") if i<=page else Color("31515a"),2));panel.add_child(p)
  button(panel,"NEXT PANEL →" if page<count-1 else "WATCH HIM FLY →",Vector2(34,849),Vector2(472,66),next)
-func _process(_dt):refresh_values()
+func _process(dt):
+ refresh_values()
+ if strategy_view!=null:strategy_view.refresh(dt)
 func refresh_values():
  hud.visible=game.mode=="playing"
  var size=game.get_viewport_rect().size
@@ -114,10 +116,12 @@ func refresh_values():
  if not is_instance_valid(game.player):return
  hp.text="HP %02d"%game.player.hp;cash.text="$ %03d"%game.money
  progress.text="LOG +%d%%  /  RATE +%d%%  /  EXPLORED %d"%[game.damage_level*25,game.rate_level*10,game.level.explored.size()]
- objective.text="Find witnesses. Read signs. Follow the evidence."
+ objective.text="3x3 PROVINCES · LIVE MAP · HQ COMPUTERS"
  if game.mode=="playing" and is_instance_valid(game.fields) and game.fields.count("car")>0:objective.text+="\nCONVOY — CLEAR THE ROADS"
  if game.mode=="playing" and is_instance_valid(game.pursuit) and not game.pursuit.vehicles.is_empty():objective.text+="\nPURSUIT — CLEAR THE ROADS"
- interact.visible=game.mode=="playing" and (game.nearby_npc()!=null or game.nearby_clue()!="")
+ interact.visible=game.mode=="playing" and (game.nearby_npc()!=null or game.nearby_clue()!="" or game.nearby_terminal()!="")
+ if game.mode=="playing" and is_instance_valid(game.strategy) and not game.strategy.state.news.is_empty():
+  objective.text+="\n"+str(game.strategy.state.news[-1].text).left(68)
  hud.queue_redraw()
 func draw_hud():
  if game.mode!="playing":return
@@ -143,47 +147,7 @@ func toggle_map():
  if game.mode!="playing":return
  game.controls.reset();game.mode="map";map_open=true;atlas()
 func atlas():
- clear_panel()
- label(panel,"WOODLAND ATLAS",Vector2(30,40),31,Color("efca88"))
- label(panel,"Sheet %d / 4 · North ↑ · lots count east, then south"%(atlas_page+1),Vector2(30,92),15)
- var offset=Vector2i(atlas_page%2,atlas_page/2)*8
- var canvas=Control.new();canvas.position=Vector2(30,160);canvas.size=Vector2(480,480);canvas.mouse_filter=Control.MOUSE_FILTER_IGNORE;panel.add_child(canvas)
- var road=preload("res://scripts/world/road_network.gd").new();road.setup(game.level.model)
- canvas.draw.connect(func():
-  var scale_value=480.0/6400
-  var origin=Vector2(offset)*800
-  for y in range(8):
-   for x in range(8):
-    var cell=offset+Vector2i(x,y)
-    canvas.draw_rect(Rect2(Vector2(x,y)*60,Vector2(60,60)),game.level.model.BIOMES[game.level.model.chunks[cell].biome].color)
-  for id in road.graph.get_point_ids():
-   var a=road.graph.get_point_position(id)
-   if not Rect2(origin,Vector2(6400,6400)).has_point(a):continue
-   for other in road.graph.get_point_connections(id):
-    var b=road.graph.get_point_position(other)
-    if Rect2(origin,Vector2(6400,6400)).has_point(b):canvas.draw_line((a-origin)*scale_value,(b-origin)*scale_value,Color("b4a884"),2)
-  for cell in game.level.model.chunks:
-   var center=Vector2(cell)*800+Vector2(400,440)
-   if not Rect2(origin,Vector2(6400,6400)).has_point(center):continue
-   for building in game.level.model.chunks[cell].buildings:
-    canvas.draw_rect(Rect2((building.rect.get_center()-origin)*scale_value-Vector2(2,2),Vector2(4,4)),Color("ead2a0"))
-  for i in range(game.level.model.river_points.size()-1):
-   var a=game.level.model.river_points[i];var b=game.level.model.river_points[i+1]
-   if Rect2(origin,Vector2(6400,6400)).has_point(a) and Rect2(origin,Vector2(6400,6400)).has_point(b):canvas.draw_line((a-origin)*scale_value,(b-origin)*scale_value,Color("72b8c9"),5)
-  for y in range(4):
-   for x in range(4):
-    var cell=offset+Vector2i(x,y)*2
-    var p=Vector2(x,y)*120
-    canvas.draw_rect(Rect2(p,Vector2(120,120)),Color("91c9c2"),false,1)
-    var name=game.level.model.investigation.district(cell).replace(" ","\n")
-    var lines=name.split("\n")
-    for i in range(lines.size()):canvas.draw_string(ThemeDB.fallback_font,p+Vector2(6,20+i*17),lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("fff0ca"))
-    canvas.draw_string(ThemeDB.fallback_font,p+Vector2(6,108),"Lots %d–%d / %d–%d"%[cell.x+1,cell.x+2,cell.y+1,cell.y+2],HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("fff0ca")))
- for i in range(4):
-  var page=i
-  button(panel,["NW","NE","SW","SE"][i],Vector2(30+i*122,670),Vector2(112,48),func():atlas_page=page;atlas())
- paragraph(panel,"Roads: tan · district borders: mint\nThis atlas contains no live locations.\nMatch road signs and lot numbers to the sheets.",Vector2(30,740),480,18)
- button(panel,"RETURN",Vector2(30,865),Vector2(480,54),game.resume)
+ strategy_menu();strategy_view.open("territory");game.mode="map";map_open=true
 func journal():
  if game.mode not in ["playing","journal"]:return
  game.mode="journal";game.controls.reset();clear_panel()

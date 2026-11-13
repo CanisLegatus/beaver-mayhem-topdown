@@ -1,3 +1,13 @@
+# v0.7.0 — Living Provinces (NO-TEST build)
+
+- Replace chunk-level conquest with 25 full 3x3-chunk provinces and central physical HQ computers, retaining the full world and neutral fringe.
+- Live omniscient map, red battle deadlines, complete faction/economic information and capture news.
+- Finite roaming beaver/engineer/Musk/lumberjack defenders, faction-targeted special abilities, defensive reserves and road logistics.
+- Supply trucks, construction/supply/sabotage/refugee contracts, civilian evacuation, physical archive forwarding and funded target raids/interception.
+- Negotiated diplomacy with fear; persistent fort wall-section destruction/repair; offscreen escort continuation.
+- Save format 3 and legacy migration/backup implementation; Android versionCode 10.
+- User explicitly requested NO TESTS. Only resource import/compilation/export performed; no gameplay, migration, device or performance validation. Prior v0.6 test results do not apply to v0.7.
+
 # v0.6.0 — Faction Wars: The Living World
 
 - Preserve the 16×16 world; add persistent territory control, three faction treasuries, upkeep, construction, technology and autonomous road-connected operations.
