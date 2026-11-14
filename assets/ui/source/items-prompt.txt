@@ -1,0 +1,7 @@
+Use case: stylized-concept
+Asset type: one production inventory UI icon atlas, 2x2 equal-cell grid on transparent background, for Beaver Mayhem mobile HUD.
+Reference image: ui_concept.png is style reference, especially its bottom medkit, flask, crossed tools and backpack buttons.
+Primary request: four isolated painted icons. Top left: white canvas first aid pouch with bold red medical cross, brown strap, readable at 40px. Top right: round olive green glass running tonic flask with warm amber cork, leather neck wrap and a little gold lightning charm, readable at 40px. Bottom left: crossed silver wrench and wooden-handled hammer, chunky simple silhouette. Bottom right: rugged light gray canvas backpack, dark outlines, straps and clasp, simple silhouette.
+Style: polished hand-painted casual action game UI, tactile materials, warm highlights, crisp dark outlines, premium cheerful clarity. Similar to reference concept bottom toolbar. Each icon centered inside its cell with 14% padding, no touching or overlap. No button frame or panels. 1024x1024 square, four equal 512px cells. Real alpha transparency surrounding icons. No text or numerals, no checkerboard, no watermarks.
+
+Generated using the built-in image_gen tool. Runtime assets are 128px atlas cells with generated alpha preserved.

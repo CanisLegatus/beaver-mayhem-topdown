@@ -1,0 +1,9 @@
+Use case: stylized-concept
+Asset type: production game UI emblem atlas for Beaver Mayhem, transparent PNG.
+Input image: reference ui_concept.png is a STYLE REFERENCE only, do not recreate the screenshot.
+Primary request: one coherent polished atlas containing SIX isolated illustrated UI emblems, precisely arranged in a 3-column x 2-row grid, equal square cells. Row 1: friendly brown beaver head wearing brass aviator goggles with blue side ribbon and gold metal shield surround; sleek silver space rocket / orbital X insignia on a dark blue enamel shield with icy blue edge; fierce redneck lumberjack bearded head in red plaid cap with crossed axes behind a red copper shield. Row 2: brown beaver adventurer portrait wearing goggles and leather helmet framed in a thick golden rounded-square metal rim; chunky wooden log launcher weapon pointing right, brass fittings and blue steel barrel; small yellow military reinforcement truck side view pointing right with a dark silhouette of soldiers in open bed.
+Style: premium hand-painted mobile action strategy HUD icons, crisp substantial silhouettes, rich amber gold highlights, dark navy outlines, tactile enamel and metal, cheerful and fresh but rugged. Match quality, shading, playful animal design and golden accents of the supplied game UI concept.
+Composition: 1536x1024 landscape atlas, equal 512x512 cells, each icon centered in its cell with 12% transparent padding, strictly isolated no overlapping cells. Frontal heads. All six assets comparable visual weight. Only the weapon and truck are horizontal within their cells.
+Constraints: actual alpha transparency around each emblem, no background, no lettering, no numbers, no UI panels, no checkerboard, no watermark.
+
+Generated with the built-in image_gen tool. Runtime assets are 256px atlas cells, resized with original alpha preserved.

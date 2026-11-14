@@ -1,3 +1,11 @@
+# v0.9.2 — Complete concept HUD
+
+- Include all pending concept HUD code and generated assets: faction/battle banner, reinforcement information, circular minimap, quick items and weapon/inventory controls.
+- Apply the dark metal/gold theme to existing menus; preserve pause, journal, map, inventory and test options.
+- Retain the immortality indicator and prevent million-cash/armor overlap.
+- Scale the HUD and input hit testing for portrait and landscape viewports; preserve twin-stick and mouse firing.
+- Keep every v0.9.1 simulation fix, signing identity and format-4 save compatibility. ARM64 release, versionCode 16.
+
 # v0.9.1 — Persistent movement and playtest fixes
 
 - Fix accumulating log knockback and class movement/dodge timing; restore provincial lumberjack charges.

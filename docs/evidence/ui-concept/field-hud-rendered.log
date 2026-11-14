@@ -1,0 +1,39 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.6 (Core Profile) Mesa 26.2.7-arch1.1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 23.1.4, 256 bits)
+
+PASS HUD reads real health and cash
+PASS quick slots show actual inventory
+PASS battle counters are hidden outside combat
+PASS real HUD touch uses healing once (items 2, hp 75, disabled true, mode playing)
+PASS consumable touch never claims a stick or shoots
+PASS both visible stick areas accept simultaneous movement and firing
+PASS both finger releases reset gameplay input
+PASS battle counter and capture use the actual ticket ledger
+PASS reinforcement presentation uses a real road-connected fleet dispatch
+PASS incoming panel reads the real operation and fleet route
+PASS battle presentation supports either pair of factions
+PASS interactive controls remain within (540, 1200)
+PASS scaled UI blocks gameplay at (540, 1200)
+PASS interactive controls remain within (540, 880)
+PASS scaled UI blocks gameplay at (540, 880)
+PASS interactive controls remain within (960, 540)
+PASS scaled UI blocks gameplay at (960, 540)
+PASS minimap opens the existing complete live world map
+PASS strategic time continues in the live map
+PASS gameplay HUD stays hidden over map and dialogs
+PASS journal remains accessible with hidden twin sticks
+PASS generated beaver texture retains transparency
+PASS generated spacex texture retains transparency
+PASS generated redneck texture retains transparency
+PASS generated portrait texture retains transparency
+PASS generated launcher texture retains transparency
+PASS generated reinforcement texture retains transparency
+PASS generated medkit texture retains transparency
+PASS generated tonic texture retains transparency
+PASS generated tools texture retains transparency
+PASS generated backpack texture retains transparency
+PASS active effects keep their actual timers
+HUD PROFILE 120 full data/minimap refreshes: mean 1.12 ms; markers=1069 (desktop CPU, excludes draw and simulation)
+FIELD HUD errors=0

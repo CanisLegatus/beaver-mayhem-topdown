@@ -13,24 +13,15 @@ var atlas_page=0
 var shop_message="Warm soup, sharp logs, honest prices."
 func setup(g):
  game=g
- hud=Control.new();hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);hud.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(hud);hud.draw.connect(draw_hud)
- var top=Panel.new();top.position=Vector2(14,16);top.size=Vector2(512,70);top.add_theme_stylebox_override("panel",game.style(Color(.025,.065,.075,.95),12));top.mouse_filter=Control.MOUSE_FILTER_IGNORE;hud.add_child(top)
- hp=label(hud,"",Vector2(29,25),20,Color("f1ce88"));cash=label(hud,"",Vector2(200,29),20,Color("f1ce88"));progress=label(hud,"",Vector2(29,70),14,Color("a6c1bc"));objective=label(hud,"",Vector2(25,181),15,Color("d1c79d"))
- button(hud,"FACTIONS",Vector2(25,130),Vector2(150,42),strategy_menu)
- button(hud,"JOURNAL",Vector2(195,130),Vector2(150,42),journal)
- button(hud,"BAG",Vector2(365,130),Vector2(135,42),inventory_panel)
- button(hud,"MAP",Vector2(375,30),Vector2(68,49),toggle_map)
- button(hud,"Ⅱ",Vector2(459,30),Vector2(48,49),func():game.show_screen("paused"))
- objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;objective.size=Vector2(490,65)
- interact=button(hud,"E / TALK",Vector2(325,665),Vector2(174,52),game.interact);interact.hide()
- panel=Control.new();panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT);panel.size=Vector2(540,960);add_child(panel)
+ hud=preload("res://scripts/systems/field_hud.gd").new();add_child(hud);hud.setup(self)
+ hp=hud.hp;cash=hud.cash;progress=hud.progress;objective=hud.objective;interact=hud.interact
+ panel=Control.new();panel.theme=hud.menu_theme();panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT);panel.size=Vector2(540,960);add_child(panel)
 func label(parent,text,pos,size,color=Color("d1d9cd"))->Label:
  var l=Label.new();l.text=text;l.position=pos;l.add_theme_font_size_override("font_size",size);l.add_theme_color_override("font_color",color);l.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(l);return l
 func paragraph(parent,text,pos,width,font_size=18)->Label:
  var l=label(parent,"",pos,font_size);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.custom_minimum_size=Vector2(width,0);l.size=Vector2(width,10);l.text=text;return l
 func button(parent,text,pos,size,action)->Button:
- var b=Button.new();b.text=text;b.position=pos;b.size=size;b.add_theme_font_size_override("font_size",18);b.add_theme_color_override("font_color",Color("152b2d"))
- for state in ["normal","hover","pressed"]:b.add_theme_stylebox_override(state,game.style(Color("edc17a") if state=="normal" else Color("ffe0a1") if state=="hover" else Color("a6c9b3"),8))
+ var b=Button.new();b.text=text;b.position=pos;b.size=size;b.add_theme_font_size_override("font_size",18)
  b.pressed.connect(action);parent.add_child(b);return b
 func clear_panel():
  for child in panel.get_children():panel.remove_child(child);child.queue_free()
@@ -39,6 +30,10 @@ func clear_panel():
 func art(parent,path:String,pos:Vector2,size:Vector2,mod=Color.WHITE):
  if not ResourceLoader.exists(path):return
  var t=TextureRect.new();t.texture=load(path);t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;t.position=pos;t.size=size;t.modulate=mod;t.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(t)
+func item_texture(item)->String:
+ if item=="heal":return "res://assets/ui/medkit.png"
+ if item=="speed":return "res://assets/ui/tonic.png"
+ return "res://assets/item_"+item+".png"
 var test_return="menu"
 func open_test_options(origin):
  test_return=origin;game.show_screen("test_options")
@@ -55,7 +50,7 @@ func screen(mode):
  if mode=="menu":
   art(panel,"res://assets/menu_v09.png",Vector2(10,35),Vector2(520,440))
   label(panel,"BEAVER MAYHEM",Vector2(38,490),43,Color("efca88"))
-  label(panel,"LIVING WORLD INTELLIGENCE · v0.9.1",Vector2(38,552),18,Color("91c9c2"))
+  label(panel,"LIVING WORLD INTELLIGENCE · v0.9.2",Vector2(38,552),18,Color("91c9c2"))
   paragraph(panel,"Three factions. Living streets. Unforgettable warnings.\nFind Trump. Survive the world's worst deal.",Vector2(38,594),464,17)
   button(panel,"START EXPLORING",Vector2(38,680),Vector2(464,55),game.resume)
   button(panel,"LOAD SAVED GAME",Vector2(38,746),Vector2(464,46),game.load_game)
@@ -66,7 +61,7 @@ func screen(mode):
   return
  label(panel,"PROCEDURAL WOODLAND REVENGE",Vector2(42,69),15,Color("7ea89e"))
  label(panel,"BEAVER\nMAYHEM",Vector2(38,108),62,Color("efca88"))
- label(panel,"LIVING WORLD INTELLIGENCE  /  v0.9.1",Vector2(42,274),18,Color("91c9c2"))
+ label(panel,"LIVING WORLD INTELLIGENCE  /  v0.9.2",Vector2(42,274),18,Color("91c9c2"))
  if mode=="paused":
   button(panel,"TEST OPTIONS",Vector2(42,420),Vector2(456,54),func():open_test_options(mode))
   button(panel,"SAVE GAME",Vector2(42,340),Vector2(217,54),game.save_game)
@@ -99,7 +94,7 @@ func shop(message=""):
  for item in catalog:
   if catalog[item].shop!=service:continue
   var y=230+index*190;index+=1
-  art(panel,"res://assets/item_"+item+".png",Vector2(30,y),Vector2(80,80))
+  art(panel,item_texture(item),Vector2(30,y),Vector2(80,80))
   paragraph(panel,catalog[item].name+"\n"+catalog[item].description,Vector2(125,y),380,18)
   var reason=trade.unavailable(game,item)
   var b=button(panel,"$%d · %d / %d  —  BUY"%[trade.price(game,item),game.inventory.quantity(item),catalog[item].limit],Vector2(30,y+90),Vector2(480,48),func():game.purchase(item))
@@ -117,7 +112,7 @@ func inventory_panel():
  var index=0
  for item in ["heal","speed","resurrection"]:
   var y=160+index*190;index+=1
-  art(panel,"res://assets/item_"+item+".png",Vector2(30,y),Vector2(80,80))
+  art(panel,item_texture(item),Vector2(30,y),Vector2(80,80))
   paragraph(panel,items[item].name+" · %d / %d\n"%[game.inventory.quantity(item),items[item].limit]+items[item].description,Vector2(125,y),380,18)
   if item!="resurrection":button(panel,"USE",Vector2(125,y+90),Vector2(280,48),func():game.resume();game.inventory.use(item))
  paragraph(panel,"Maximum HP: %d · armor %d / 4\nRunning tonic remaining: %.1fs"%[game.player.max_hp,game.inventory.armor,game.inventory.boost],Vector2(30,760),480,18)
@@ -145,52 +140,22 @@ func comic(speaker:String,text:String,page:int,count:int,next):
  button(panel,"NEXT PANEL →" if page<count-1 else "WATCH HIM FLY →",Vector2(34,849),Vector2(472,66),next)
 func _process(dt):
  refresh_values()
+ if hud.visible:hud.refresh(dt)
  if strategy_view!=null:strategy_view.refresh(dt)
 func refresh_values():
  hud.visible=game.mode=="playing"
- var size=game.get_viewport_rect().size
- game.controls.viewport_size=size
- hud.position=Vector2((size.x-540)/2,0)
- interact.position=Vector2(325,size.y-295)
- var panel_scale=minf(size.x/540.0,size.y/960.0)
+ var viewport_size=game.get_viewport_rect().size
+ game.controls.viewport_size=viewport_size
+ hud.layout(viewport_size)
+ var panel_scale=minf(viewport_size.x/540.0,viewport_size.y/960.0)
  panel.scale=Vector2.ONE*panel_scale
- panel.position=(size-Vector2(540,960)*panel_scale)/2
+ panel.position=(viewport_size-Vector2(540,960)*panel_scale)/2
  panel.size=Vector2(540,960)
  if panel.get_child_count()>0:
   var background=panel.get_child(0)
-  if background is ColorRect:background.set_anchors_preset(Control.PRESET_TOP_LEFT);background.position=-panel.position/panel_scale;background.size=size/panel_scale
- if game.controls.left_id<0:game.controls.left_origin=Vector2(size.x*.22,size.y-140)
- if game.controls.right_id<0:game.controls.right_origin=Vector2(size.x*.78,size.y-140)
- if not is_instance_valid(game.player):return
- hp.text=("GOD · " if game.immortal else "")+"HP %d/%d"%[game.player.hp,game.player.max_hp];cash.text="$ %03d"%game.money
- progress.text="LOG +%d%%  /  RATE +%d%%  /  EXPLORED %d"%[game.damage_level*25,game.rate_level*10,game.level.explored.size()]
- objective.text=""
- if game.inventory.boost>0:objective.text+="RUNNING TONIC %.1fs  "%game.inventory.boost
- if game.inventory.reviving>0:objective.text+="RESURRECTION %.1fs"%game.inventory.reviving
- if game.player.confused_time>0:objective.text+="REPENTANCE %.1fs — AIM DISTORTED"%game.player.confused_time
- if is_instance_valid(game.strategy):
-  var battle_text=game.strategy.state.battles.summary(game.strategy.state.key(Vector2i(game.player.position/800)))
-  if battle_text!="":objective.text+="\n"+battle_text.left(60)
- if game.mode=="playing" and is_instance_valid(game.fields) and game.fields.count("car")>0:objective.text+="\nCONVOY — CLEAR THE ROADS"
- if game.mode=="playing" and is_instance_valid(game.pursuit) and not game.pursuit.vehicles.is_empty():objective.text+="\nPURSUIT — CLEAR THE ROADS"
- interact.visible=game.mode=="playing" and (game.nearby_npc()!=null or game.nearby_clue()!="" or game.nearby_terminal()!="" or not game.nearby_service().is_empty())
- if game.mode=="playing" and is_instance_valid(game.strategy) and not game.strategy.state.news.is_empty():
-  objective.text+="\n"+str(game.strategy.state.news[-1].text).left(55)
- hud.queue_redraw()
-func draw_hud():
- if game.mode!="playing":return
- var c=game.controls
- for right in [false,true]:
-  var origin=(c.right_origin if right else c.left_origin)-hud.position
-  var value=c.aiming if right else c.movement
-  hud.draw_circle(origin,56,Color(.03,.09,.1,.25));hud.draw_arc(origin,56,0,TAU,40,Color(.72,.84,.76,.24),2);hud.draw_circle(origin+value*42,18,Color(.83,.77,.56,.35))
-  hud.draw_string(ThemeDB.fallback_font,origin+Vector2(-23,83),"FIRE" if right else "MOVE",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(.7,.8,.75,.5))
-
+  if background is ColorRect:background.set_anchors_preset(Control.PRESET_TOP_LEFT);background.position=-panel.position/panel_scale;background.size=viewport_size/panel_scale
 func blocks_gameplay(pos:Vector2)->bool:
- for child in hud.get_children():
-  if child is Button and child.visible and child.get_global_rect().has_point(pos):return true
- if Rect2(hud.position+Vector2(14,16),Vector2(512,140)).has_point(pos):return true
- return interact.visible and interact.get_global_rect().has_point(pos)
+ return hud.visible and hud.blocks(pos)
 
 func toggle_quality(mode):
  game.low_quality=not game.low_quality;game.atmosphere.refresh=0

@@ -1,0 +1,9 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS gameplay mouse press survives a GUI input-consuming surface
+PASS mouse press creates a live log
+PASS actual input creates moving log that damages physical enemy
+PASS shooting resumes after map
+PASS shooting resumes after journal
+PASS shooting resumes after dialogue
+PASS viewport Android twin-stick movement and fire work together
