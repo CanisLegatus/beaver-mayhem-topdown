@@ -10,7 +10,7 @@ Godot 4.7.2, GDScript, Compatibility renderer. Offline signed ARM64 **release** 
 - [SHA-256 checksums](../SHA256SUMS-v0.9.0.txt)
 - [Artifact metadata](evidence/v090/artifact.json), [asset verification](evidence/v090/assets.json), and [validation logs](evidence/v090/).
 
-Publication is confirmed separately by `evidence/v090/publication.json` after uploaded assets have been verified. Earlier releases, tags, reports and signing identity are preserved. Binaries, build caches and signing keys are excluded from Git.
+Publication and the authenticated APK re-download are verified in [publication.json](evidence/v090/publication.json). All three GitHub asset sizes/digests match local artifacts; the downloaded APK and checksum file match exactly. This repository is private: download links require an authorized GitHub login. Earlier releases, tags, reports and signing identity are preserved. Binaries, build caches and signing keys are excluded from Git.
 
 ## Implemented behavior
 

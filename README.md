@@ -4,6 +4,8 @@ Offline Godot 4.7.2 / GDScript / Compatibility action and strategy sandbox. Andr
 
 [Download v0.9.0](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.9.0) · [APK](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.9.0/beaver-mayhem-v0.9.0-arm64.apk) · [Technical report](docs/REPORT-v090.md) · [SHA-256](SHA256SUMS-v0.9.0.txt)
 
+This repository is private; sign into an authorized GitHub account before opening release downloads.
+
 Install the APK on Android 7.0+ ARM64, allowing installation from the browser/file manager. It can update previous builds with the same package and certificate. Keep your existing app data: saves v1–v3 migrate to format 4, with a backup before the first overwrite. Physical installation, FPS, heat and touchscreen comfort on Poco X7 Pro have not been measured.
 
 ## Play
