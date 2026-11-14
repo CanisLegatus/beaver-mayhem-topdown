@@ -5,8 +5,23 @@ var clock=0.0
 var target=Vector2.INF
 var revision=-1
 var direct=false
+var progress=Vector2.INF
+var progress_time=0.0
+var stalled=0.0
+var detour_time=0.0
 func direction(game,pos:Vector2,goal:Vector2,dt:float)->Vector2:
  var result=route_direction(game,pos,goal,dt)
+ progress_time+=dt;detour_time=maxf(0,detour_time-dt)
+ if not progress.is_finite():progress=pos
+ if progress_time>=.6:
+  stalled=stalled+progress_time if pos.distance_to(progress)<8 and pos.distance_to(goal)>60 else 0.0
+  progress=pos;progress_time=0.0
+  if stalled>1.8:
+   points.clear();index=0;clock=0;detour_time=.7;stalled=0.0
+ if detour_time>0:
+  var forward=(goal-pos).normalized()
+  for candidate in [forward.orthogonal(),-forward.orthogonal(),-forward]:
+   if not game.level.blocked(pos+candidate*38,18):return candidate
  if is_instance_valid(game.strategy):
   var avoided=game.strategy.avoid(pos,result)
   if not game.level.blocked(pos+avoided*30,18):return avoided

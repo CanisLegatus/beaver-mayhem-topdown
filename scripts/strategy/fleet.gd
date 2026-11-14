@@ -81,6 +81,10 @@ func reached(v):
  if v.status=="Returning":
   var s=state.get_ref();var t=s.territories[v.home]
   if t.owner!=v.faction:return_home(v);return
+  if v.task=="custody" and s.target.get("vehicle_id","")==v.id:
+   s.target.position=v.position;s.target.cell=Vector2i(v.position/800);s.target.state="Under Protection";s.target.owner=t.owner;s.target.erase("vehicle_id")
+   for r in s.target.guards:r.position=v.position;r["aboard"]=false;r.physical=false
+   t.militia.append_array(s.target.guards);s.target.guards=[];t.garrison=t.militia.size()
   # Aborted trips return their original passengers/cargo exactly once.
   if s.operations.has(v.task):
    var o=s.operations[v.task]
@@ -95,6 +99,8 @@ func arrive(v):
  if v.task.begins_with("pursuit-pickup:"):v.status="AwaitingBoarding";return
  if v.task=="custody":
   var t=s.territories[s.target.destination]
+  if t.owner!=v.faction and not s.allied(t.owner,v.faction):return_home(v);return
+  for r in s.target.guards:r.position=v.position;r["aboard"]=false;r.physical=false
   s.target.position=v.position;s.target.cell=Vector2i(v.position/800);s.target.state="Under Protection";s.target.owner=t.owner;s.target.last_move=s.time;s.target.erase("vehicle_id")
   t.militia.append_array(s.target.guards);t.garrison=t.militia.size();s.target.guards=[];v.passengers=[]
   s.event(t.owner+" delivered Trump by existing fleet vehicle")
@@ -149,8 +155,11 @@ func damage(id,amount):
  v.hp=maxf(0,v.hp-amount)
  if v.hp>0:return
  var s=state.get_ref();v.status="Destroyed";v.physical=false;v["destroyed_at"]=s.time
- if v.task=="custody":
+ if v.task=="custody" and s.target.get("vehicle_id","")==v.id:
   s.target.state="Escaped";s.target.owner="neutral";s.target.position=v.position;s.target.cell=Vector2i(v.position/800);s.target.erase("vehicle_id")
+  for r in s.target.guards.duplicate():
+   if absi(r.id.hash())%2==0:r.hp=maxi(1,r.hp-40);r.position=v.position;r["aboard"]=false;r.physical=false
+   else:s.target.guards.erase(r)
  if s.operations.has(v.task):
   var o=s.operations[v.task]
   for r in o.soldiers.duplicate():

@@ -27,6 +27,17 @@ func run():
  s=fresh();s.treaties[s.pair("beaver","redneck")]={"kind":"Alliance","until":10000.0}
  id=s.reinforce("zone-0-3","zone-0-2","beaver",6);o=s.operations[id];s.treaties.clear();step(s,400)
  check(o.status=="Cancelled" and s.territories["zone-0-3"].garrison==9,"revoked road access aborts the route and returns the same soldiers")
+ # Custody convoys also return or release their actual escorts instead of trapping them.
+ s=fresh();s.target.position=s.territories["zone-0-3"].control;s.target.cell=s.territories["zone-0-3"].cell;s.target.owner="beaver";s.target.state="Under Protection"
+ check(s.transport("zone-0-4"),"custody convoy uses available Infantry Transport and actual escorts")
+ s.change_owner("zone-0-4","redneck");step(s,400)
+ check(s.target.state=="Under Protection" and s.territories["zone-0-3"].garrison==9 and s.target.guards.is_empty() and s.validate().is_empty(),"aborted custody convoy returns Trump and every original escort to the home province")
+ s=fresh();s.target.position=s.territories["zone-0-3"].control;s.target.cell=s.territories["zone-0-3"].cell;s.target.owner="beaver";s.target.state="Under Protection";s.transport("zone-0-4")
+ var escorts=s.target.guards.map(func(r):return r.id);var custody=s.target.vehicle_id;s.fleet.damage(custody,999)
+ check(s.target.state=="Escaped" and s.target.guards.all(func(r):return r.id in escorts and r.hp<100 and not r.get("aboard",false)) and s.validate().is_empty(),"destroyed custody transport releases the same wounded survivors at the wreck without cloning Trump")
+ s=fresh();s.target.position=s.territories["zone-0-3"].control;s.target.cell=s.territories["zone-0-3"].cell;s.target.owner="beaver";s.target.state="Under Protection";s.transport("zone-0-4")
+ custody=s.target.vehicle_id;step(s,400);s.fleet.damage(custody,999)
+ check(s.key(s.target.cell)=="zone-0-4" and s.target.state=="Under Protection","returning or destroying an empty custody truck never moves the delivered target back home")
  # Saturate two battles from distinct existing rosters and inspect all three caps.
  s=fresh();var attackers=[];var defenders=[]
  for t in s.territories.values():

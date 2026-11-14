@@ -35,6 +35,12 @@ func run():
   for r in operation.soldiers:
    if r.id==soldier_id and r.hp==31:found=true
  check(found,"actual save/load preserves transported soldier wound")
+ # Reject malformed new fleet data before replacing the live session or original file.
+ var invalid_file=FileAccess.open(path,FileAccess.READ);var invalid=invalid_file.get_var(false);invalid_file.close()
+ var preserved_seed=game.world_seed;var bad_id=invalid.strategy.fleet.keys()[0];invalid.strategy.fleet[bad_id].model="unknown-car"
+ invalid_file=FileAccess.open(path+".invalid",FileAccess.WRITE);invalid_file.store_var(invalid);invalid_file.close()
+ check(store.load_game(game,path+".invalid")==ERR_FILE_CORRUPT and game.world_seed==preserved_seed,"malformed fleet is rejected before changing the running session")
+ DirAccess.remove_absolute(path+".invalid")
  # v3 file migration retains all actual in-flight IDs and creates a one-time backup.
  var file=FileAccess.open(path,FileAccess.READ);var legacy=file.get_var(false);file.close();legacy.version=3;legacy.strategy.erase("fleet");legacy.strategy.erase("battles");legacy.strategy.erase("security")
  file=FileAccess.open(path,FileAccess.WRITE);file.store_var(legacy);file.close()
@@ -85,6 +91,17 @@ func run():
   await frames(240)
   print("TRAFFIC ",ap," -> ",a.position," / ",bp," -> ",b.position," status=",a.status,"/",b.status)
   check(a.position.x>b.position.x and a.position.x>ap.x+150 and b.position.x<bp.x-150,"opposing vehicles pass on separate lanes without symmetric deadlock")
+ # Shared pedestrian routing must let two physical bodies pass in opposing directions.
+ game.strategy.virtualize_all();await frames(3)
+ var left=game.create_enemy("beaver",Vector2(1760,11640));var right=game.create_enemy("beaver",Vector2(2240,11640))
+ left.set_physics_process(false);right.set_physics_process(false)
+ for tick in range(540):
+  if tick%9==0:game.strategy.rebuild_grid()
+  left.velocity=left.navigation.direction(game,left.position,Vector2(2240,11640),1.0/60)*70
+  right.velocity=right.navigation.direction(game,right.position,Vector2(1760,11640),1.0/60)*70
+  left.move_and_slide();right.move_and_slide();await frames(1)
+ check(left.position.x>right.position.x,"opposing physical pedestrians avoid each other and resume their routes")
+ left.queue_free();right.queue_free();await frames(2)
  # Existing fort damage/repair, world-preserving death, trade and legacy progress.
  game.strategy.set_process(true);game.resume();game.player.position=s.territories[zone].control;game.level.stream_at(game.player.position,true)
  s.territories[zone].buildings.fort={"level":1,"hp":100.0};game.strategy.update_structures();await frames(4)

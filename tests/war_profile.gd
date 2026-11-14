@@ -27,6 +27,8 @@ func sample():
   var centers=[Vector2(2800,11600),Vector2(3600,5200),Vector2(6000,5200),Vector2(8400,7600)]
   game.player.position=centers[stage%centers.size()];game.level.stream_at(game.player.position,true);game.camera.reset_smoothing()
   var s=game.strategy.state;var zone=s.key(Vector2i(game.player.position/800));s.report_attack(zone,game.player.position)
+  if s.territories[zone].owner!="beaver":s.security.assault(zone,game.player.position)
+  game.resume()
  game.controls.right_id=2;game.controls.aiming=Vector2.from_angle(elapsed)
  if elapsed>5:
   process_times.append(Performance.get_monitor(Performance.TIME_PROCESS)*1000);times.append(wall);physics.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000)

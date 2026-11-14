@@ -689,6 +689,24 @@ static func valid_payload(s)->bool:
   if not o.get("soldiers") is Array or not o.get("defenders") is Array:return false
   for r in o.soldiers+o.defenders:
    if not valid_soldier(r):return false
+ if s.has("fleet"):
+  if not s.fleet is Dictionary:return false
+  var passenger_ids={};var models=preload("res://scripts/strategy/war_balance.gd").MODELS
+  for vid in s.fleet:
+   var v=s.fleet[vid]
+   if not v is Dictionary or v.get("id")!=vid or not models.has(v.get("model","")) or not s.territories.has(v.get("home","")):return false
+   if v.get("faction") not in FACTIONS or v.get("role") not in ["infantry","supply"] or v.model!=v.faction+"_"+v.role:return false
+   if not v.get("position") is Vector2 or not v.position.is_finite() or not v.get("route") is Array or not v.get("passengers") is Array:return false
+   if not v.get("index") is int or v.index<0 or v.index>v.route.size() or not v.get("slot") is int or v.slot<0 or v.slot>=3:return false
+   if not (v.get("hp") is float or v.get("hp") is int) or not is_finite(v.hp) or v.hp<0 or v.hp>models[v.model].hp:return false
+   if not (v.get("cargo") is float or v.get("cargo") is int) or not is_finite(v.cargo) or v.cargo<0 or v.cargo>models[v.model].cargo:return false
+   if v.get("status") not in ["Parked","Loading","Traveling","Unloading","Returning","Disabled","Destroyed","AwaitingBoarding","Leased"] or not v.get("task") is String:return false
+   if v.passengers.size()>models[v.model].capacity or (v.status=="Destroyed" and (v.hp!=0 or not v.passengers.is_empty() or v.cargo>0)):return false
+   for point in v.route:
+    if not point is Vector2 or not point.is_finite():return false
+   for passenger in v.passengers:
+    if not passenger is String or passenger_ids.has(passenger):return false
+    passenger_ids[passenger]=true
  if s.target.get("id","")!="trump-unique" or not s.target.get("position") is Vector2 or not s.target.get("cell") is Vector2i:return false
  return true
 
