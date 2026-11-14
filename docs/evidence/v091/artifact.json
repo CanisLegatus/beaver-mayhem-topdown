@@ -1,0 +1,20 @@
+{
+  "version": "0.9.1",
+  "version_code": 15,
+  "source_code_commit": "c9e3e63",
+  "package": "org.canislegatus.beavermayhem",
+  "size": 56411031,
+  "sha256": "36ce5df16ead2d624695bf0ab734d9037bfadfe68cf346e9b89ac38f176648d8",
+  "abis": [
+    "arm64-v8a"
+  ],
+  "certificate_sha256": "e4d1bfe409ce48efb1858dbe372dd256088f22c851e038e70701f330782e35c7",
+  "signature_matches_v090": true,
+  "zip_integrity": true,
+  "zipalign_16k": true,
+  "internet_permission": false,
+  "regression_assertions": 31,
+  "traffic_scenarios": 4,
+  "physical_android_device_tested": false,
+  "parallel_hud_included": false
+}

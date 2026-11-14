@@ -1,0 +1,11 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+TRAFFIC scenario=0 frames=394 people=[(1950.0, 11760.39)] cars=[(2519.325, 11686.0)] unsafe=false
+PASS one truck: yields, passes, resumes
+TRAFFIC scenario=1 frames=452 people=[(1950.0, 11780.39), (2000.0, 11780.39), (2050.0, 11760.55)] cars=[(2654.653, 11686.0)] unsafe=false
+PASS several pedestrians: finite crossing
+TRAFFIC scenario=2 frames=480 people=[(1950.0, 11760.13)] cars=[(2719.984, 11686.0), (2479.997, 11686.0)] unsafe=false
+PASS successive cars: waits for whole stream
+TRAFFIC scenario=3 frames=646 people=[(1950.0, 11760.69)] cars=[(2885.645, 11686.0), (1214.005, 11594.0)] unsafe=false
+PASS opposing lanes at crossroads: safe shoulder
+LIVING_TRAFFIC failures=0
