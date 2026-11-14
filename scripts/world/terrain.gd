@@ -24,9 +24,9 @@ static func draw_ground(canvas,model,cell):
   var points=[]
   for i in range(21):
    var t=i*40.0;var global_t=(base.y if axis==0 else base.x)+t
-   var bend=sin(global_t*.006)*12+sin(global_t*.019)*3
+   var bend=0.0
    points.append(base+(Vector2(400+bend,t) if axis==0 else Vector2(t,440+bend)))
-  var width=88.0
+  var width=preload("res://scripts/strategy/war_balance.gd").ROAD_WIDTH
   var road_vertices=PackedVector2Array();var road_uv=PackedVector2Array();var road_indices=PackedInt32Array()
   for i in range(points.size()):
    var side=Vector2.RIGHT if axis==0 else Vector2.DOWN
@@ -38,4 +38,4 @@ static func draw_ground(canvas,model,cell):
   var road_arrays=[];road_arrays.resize(Mesh.ARRAY_MAX);road_arrays[Mesh.ARRAY_VERTEX]=road_vertices;road_arrays[Mesh.ARRAY_TEX_UV]=road_uv;road_arrays[Mesh.ARRAY_INDEX]=road_indices
   var ribbon=ArrayMesh.new();ribbon.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,road_arrays);canvas.road_meshes.append(ribbon);canvas.draw_mesh(ribbon,road,Transform2D.IDENTITY,Color(.8,.83,.8))
  var crossing=canvas.game.assets.get_texture("road_crossing")
- if crossing:canvas.draw_texture_rect(crossing,Rect2(base+Vector2(332,372),Vector2(136,136)),false,Color(.8,.83,.8))
+ if crossing:canvas.draw_texture_rect(crossing,Rect2(base+Vector2(320,360),Vector2(160,160)),false,Color(.8,.83,.8))

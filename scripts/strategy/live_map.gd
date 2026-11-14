@@ -46,6 +46,20 @@ func _draw():
   if o.status in ["Preparing","Traveling","Assaulting"]:draw_circle(o.position*scale_value,3,s.COLORS[o.faction])
  for d in s.deliveries.values():
   if d.status=="Traveling":draw_rect(Rect2(d.position*scale_value-Vector2(2,2),Vector2(4,4)),Color("80efd7"))
+ for v in s.fleet.vehicles.values():
+  if v.status=="Destroyed":continue
+  var p=v.position*scale_value;var color=s.COLORS[v.faction]
+  if v.role=="supply":draw_rect(Rect2(p-Vector2(3,2),Vector2(6,4)),color)
+  else:draw_circle(p,2.5,color)
+  if v.status in ["Traveling","Returning","Loading"]:
+   var previous=p
+   for index in range(v.index,v.route.size()):
+    var next=Vector2(v.route[index])*scale_value;draw_line(previous,next,Color(color,.55),1);previous=next
+ for t in s.territories.values():
+  if t.id=="frontier":continue
+  draw_rect(Rect2(t.base.parking.position*scale_value,t.base.parking.size*scale_value),Color("b6c995"),false,1)
+  var text=s.battles.summary(t.id)
+  if text!="":draw_string(ThemeDB.fallback_font,t.bounds.position*scale_value+Vector2(4,67),text.get_slice("\n",0),HORIZONTAL_ALIGNMENT_LEFT,80,8,Color.WHITE)
  for person in game.level.model.investigation.people.values():
   if person.alive:draw_circle(person.position*scale_value,1.5,Color("dfb9f0"))
  for paper in game.level.model.investigation.clues.values():

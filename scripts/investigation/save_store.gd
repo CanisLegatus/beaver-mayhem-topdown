@@ -1,5 +1,5 @@
 extends RefCounted
-const VERSION=3
+const VERSION=4
 const PATH="user://woodland-save.dat"
 func clean(value):
  if value is Object:return null
@@ -51,7 +51,7 @@ func load_game(game,path=PATH)->Error:
  if file==null:return FileAccess.get_open_error()
  var state=file.get_var(false);file.close()
  # Validate before touching the running session; unknown versions remain untouched.
- if not state is Dictionary or state.get("version",0) not in [1,2,VERSION]:return ERR_FILE_UNRECOGNIZED
+ if not state is Dictionary or state.get("version",0) not in [1,2,3,VERSION]:return ERR_FILE_UNRECOGNIZED
  for key in ["seed","player","hp","case","groups","members","populations","serial","money","damage","rate","kills","elapsed","rumor"]:
   if not state.has(key):return ERR_FILE_CORRUPT
  if not state.player is Vector2 or not state.case is Dictionary or not state.groups is Dictionary or not state.members is Dictionary:return ERR_FILE_CORRUPT
@@ -123,11 +123,13 @@ func load_game(game,path=PATH)->Error:
 
 func actor_id(actor)->String:
  if not is_instance_valid(actor):return ""
+ if actor.get("vehicle_id")!=null:return "vehicle:"+str(actor.vehicle_id)
  if actor.get("delivery_id")!=null:return "delivery:"+str(actor.delivery_id)
  if actor.get("boarding")!=null:return "trump-convoy"
  if actor.kind=="player":return "player"
  return actor.strategic_id if actor.strategic_id!="" else actor.pursuit_id
 func resolve_actor(game,id):
+ if id.begins_with("vehicle:"):return game.strategy.vehicle_nodes.get(id.trim_prefix("vehicle:"))
  if id=="player":return game.player
  if id=="trump-convoy":return game.strategy.convoy
  if id.begins_with("delivery:"):return game.strategy.delivery_nodes.get(id.trim_prefix("delivery:"))

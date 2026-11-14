@@ -44,6 +44,8 @@ func person_zone(p)->String:
 func gunfire(pos,faction):
  var zone=state.key(Vector2i(pos/800))
  var t=state.territories[zone]
- if zone!="frontier" and state.hostile(faction,t.owner):state.report_attack(zone,pos)
+ if zone!="frontier" and state.hostile(faction,t.owner):
+  state.report_attack(zone,pos)
+  if faction=="player":state.security.assault(zone,pos)
  # Alarm expires after the last local shot; a contested province alone causes no fear.
  t["shot_position"]=pos;t["shot_until"]=state.time+7.0

@@ -17,6 +17,9 @@ var last_damage=0
 var hp = 75
 var max_hp = 75
 var aim = Vector2.DOWN
+var body_direction=Vector2.DOWN
+var strategic_ai_clock=0.0
+var strategic_ai_dt=0.0
 var cooldown = 0.0
 var windup = 0.0
 var attack_direction = Vector2.DOWN
@@ -110,7 +113,10 @@ func _physics_process(dt):
  else:
   update_enemy(dt)
  velocity+=impacts.velocity
+ var previous_position=position
  move_and_slide()
+ var actual=position-previous_position
+ if actual.length()>1.0:body_direction=actual.normalized()
  if kind=="player":game.camera.offset=game.camera.offset.move_toward(Vector2.ZERO,dt*40)
  if visual:
   if frames.size()==6:
@@ -119,7 +125,7 @@ func _physics_process(dt):
    if windup>0: frame_index=3
    if fire_anim>0: frame_index=4
    visual.texture=frames[frame_index]
-  visual.rotation = aim.angle()-PI/2
+  visual.rotation = (body_direction if kind in ["player","beaver"] else aim).angle()-PI/2
   var bob = sin(age*15)*0.05 if velocity.length()>10 else sin(age*3)*0.018
   var size = 96.0 / visual.texture.get_width() if visual.texture else 1.0
   visual.scale = Vector2(size*(1+bob),size*(1-bob-recoil*0.1))
@@ -130,7 +136,11 @@ func _physics_process(dt):
 
 func update_enemy(dt):
  if strategic_id!="":
-  game.strategy.combat(self,dt);return
+  strategic_ai_clock-=dt;strategic_ai_dt+=dt
+  if strategic_ai_clock<=0:
+   strategic_ai_clock=.1 if position.distance_to(game.player.position)<preload("res://scripts/strategy/war_balance.gd").NEAR_RADIUS else preload("res://scripts/strategy/war_balance.gd").MID_AI_INTERVAL
+   game.strategy.combat(self,strategic_ai_dt);strategic_ai_dt=0.0
+  return
  if is_instance_valid(game.strategy) and not game.strategy.state.hostile(faction,"player"):
   visible_target=false;alerted=false;windup=0
   velocity=navigation.direction(game,position,patrol_origin,dt)*40 if position.distance_to(patrol_origin)>40 else Vector2.ZERO
@@ -293,4 +303,6 @@ func draw_ellipse_shadow():
 
 func record_attacker(allegiance):
  last_attacker=allegiance
- if allegiance=="player" and is_instance_valid(game.strategy):game.strategy.state.aggression(faction)
+ if allegiance=="player" and is_instance_valid(game.strategy):
+  game.strategy.state.aggression(faction)
+  game.strategy.state.security.assault(game.strategy.state.key(home_cell),game.player.position)

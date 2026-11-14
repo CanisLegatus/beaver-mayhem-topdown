@@ -51,24 +51,25 @@ func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
  var data={"cell":cell,"biome":biome,"buildings":[],"props":[],"enemy_spawns":[]}
  var base=Vector2(cell)*CHUNK
  var amount=rng.randi_range(2,3) if biome in ["town","suburb"] else (1 if rng.randf()<.3 else 0)
- var corners=[Vector2(35,35),Vector2(470,35),Vector2(35,520),Vector2(470,520)]
+ var corners=[Vector2(35,35),Vector2(500,35),Vector2(35,540),Vector2(500,540)]
  for i in range(amount):
+  if cell.x%3==1 and cell.y%3==1 and i>=2:continue
   var type=(["house","workshop","barn"] if biome=="town" else ["house","shop","tavern"] if biome=="suburb" else ["cabin","barn"])[rng.randi_range(0,2) if biome in ["town","suburb"] else rng.randi_range(0,1)]
   var b=building(base+corners[i],type,rng.randi())
-  if i>=2:b.rect.size.y=240;b.cells=Layouts.make(b.rect.size,b.form)
+  b.rect.size.x=minf(b.rect.size.x,260);b.rect.size.y=minf(b.rect.size.y,290 if i<2 else 240);b.cells=Layouts.make(b.rect.size,b.form)
   data.buildings.append(b)
- if biome=="suburb" and rng.randf()<.25:
+ if false: # Large estates previously blocked both road axes.
   var estate=building(base+Vector2(40,40),"mansion",rng.randi())
   estate.rect.size=Vector2(720,640);estate.form="wings";estate.cells=Layouts.make(estate.rect.size,estate.form)
   data.buildings=[estate]
  var density=150 if biome=="forest" else 65 if biome=="field" else 36
  for i in range(density):
   var p=base+Vector2(rng.randf_range(12,788),rng.randf_range(12,788))
-  if absf(p.x-base.x-400)<75 or absf(p.y-base.y-440)<85:continue
+  if absf(p.x-base.x-400)<100 or absf(p.y-base.y-440)<100:continue
   if cell.y>=14 and p.y>11810:continue
   if biome=="field":
    p=base+Vector2(round((p.x-base.x)/65)*65,round((p.y-base.y)/60)*60)
-   if absf(p.x-base.x-400)<75 or absf(p.y-base.y-440)<85:continue
+   if absf(p.x-base.x-400)<100 or absf(p.y-base.y-440)<100:continue
   var clear=true
   for b in data.buildings:
    var door=b.rect.position+Layouts.door(b)

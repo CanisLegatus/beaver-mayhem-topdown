@@ -3,10 +3,12 @@ var runtime
 func setup(r):runtime=r
 func update(a,dt):
  var g=runtime.game;var s=runtime.state;var victim=null;var nearest=650.0
- var vehicles=runtime.delivery_nodes.values()+runtime.troop_vehicles.values()
+ var vehicles=runtime.vehicle_nodes.values()
  if is_instance_valid(runtime.convoy):vehicles.append(runtime.convoy)
  for other in [g.player]+g.combatants+vehicles:
   if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion() or not s.hostile(a.faction,other.faction):continue
+  if not s.security.may_chase(a.faction,other.position,a.operation_id):continue
+  if other==g.player and not s.security.hostile_player(s.key(a.home_cell)):continue
   var d=a.position.distance_to(other.position)
   if d<nearest and g.line_clear(a.position,other.position):victim=other;nearest=d
  a.combat_target=victim;a.visible_target=victim!=null;a.alerted=victim!=null
@@ -45,6 +47,8 @@ func update(a,dt):
  var goal=victim.position+flank
  a.velocity=a.navigation.direction(g,a.position,goal,dt)*(100 if nearest>range_value else 65)
  a.velocity+=a.tactics.separation()*45
+ if not s.security.may_chase(a.faction,a.position+a.velocity*.5,a.operation_id):
+  a.velocity=Vector2.ZERO;a.state="ReturnToPost"
  if a.cooldown<=0 and g.line_clear(a.position,victim.position):a.windup=.45 if a.kind=="musk" else .28;a.attack_direction=a.aim
 func fire(a,victim):
  var g=runtime.game

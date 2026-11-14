@@ -17,7 +17,7 @@ func live_text()->String:
  if current_tab in ["territory","computer"] and s.territories.has(selected):
   var t=s.territories[selected];var b=s.factions.get(t.owner,{})
   if t.id=="frontier":return "Unclaimed border wilderness. World remains 16x16 chunks."
-  return "%s\n%s · %s · troops %d\nHQ HP %d / 400 · stock %d%% · supply %s\nTreasury $%d · wood %d · industry %d\nIncome %.1f · upkeep %.1f / tick · tech %d\nBuildings: %s\nCoordinates: central chunk %d/%d"%[s.place(t.id),t.owner.to_upper(),t.status,s.troop_count(t.id),t.base_hp,t.stock,"connected" if t.supplied else "cut",b.get("cash",0),b.get("wood",0),b.get("industry",0),b.get("income",0),b.get("expenses",0),b.get("tech",0),str(t.buildings.keys()),t.cell.x+1,t.cell.y+1]
+  return fleet_text(t.id)+s.battles.summary(t.id)+"%s\n%s · %s · troops %d\nHQ HP %d / 400 · stock %d%% · supply %s\nTreasury $%d · wood %d · industry %d\nIncome %.1f · upkeep %.1f / tick · tech %d\nBuildings: %s\nCoordinates: central chunk %d/%d"%[s.place(t.id),t.owner.to_upper(),t.status,s.troop_count(t.id),t.base_hp,t.stock,"connected" if t.supplied else "cut",b.get("cash",0),b.get("wood",0),b.get("industry",0),b.get("income",0),b.get("expenses",0),b.get("tech",0),str(t.buildings.keys()),t.cell.x+1,t.cell.y+1]
  var text="LIVE WORLD  %02d:%02d · player $%d\n"%[int(s.time)/60,int(s.time)%60,game.money]
  for f in s.FACTIONS:
   var b=s.factions[f];var count=0
@@ -67,6 +67,10 @@ func open(tab="overview",message=""):
      if operation=="":open("computer","Need road-connected supplied reserves, faction materials and a free operation slot.");return
      game.money-=amount*20;open("computer","Army commissioned: "+operation))
    if not s.hostile("player",t.owner):
+    for role in ["supply","infantry"]:
+     var spec=preload("res://scripts/strategy/war_balance.gd").MODELS[t.owner+"_"+role]
+     row(list,"Buy "+spec.name+" / $%d · %d wood · %d industry"%[spec.cash,spec.wood,spec.industry],func():
+      var id=s.fleet.buy(selected,role);open("computer","Purchased "+id if id!="" else s.fleet.last_error))
     for kind in s.BUILDINGS:
      row(list,"Build / upgrade "+kind+" ($50 contribution)",func():
       if game.money>=50 and s.build(selected,kind,t.owner):game.money-=50;s.reward(t.owner,"build-"+selected+kind+str(s.level(t,kind)),5);open("computer","Construction started.")
@@ -122,3 +126,29 @@ func open(tab="overview",message=""):
  view.button(view.panel,"BACK TO WORLD — TIME CONTINUES",Vector2(30,860),Vector2(480,54),game.resume)
  refresh(1)
 func computer(id):selected=id;open("computer")
+
+func fleet_text(zone)->String:
+ var s=game.strategy.state;var text="FLEET
+"
+ for v in s.fleet.vehicles.values():
+  if v.home!=zone:continue
+  text+="%s · %s · HP %d · %d passengers
+"%[s.fleet.model(v).name,v.status,v.hp,v.passengers.size()]
+ return text+"
+"
+func guard_dialogue(zone,message=""):
+ game.controls.reset();game.mode="strategy";view.clear_panel()
+ var s=game.strategy.state;var r=s.security.record(zone);var f=s.territories[zone].owner
+ view.label(view.panel,"TERRITORY GUARD",Vector2(30,50),30,Color("efca88"))
+ view.paragraph(view.panel,"Stop! "+f.to_upper()+" territory. You need permission to enter. Leave the province or negotiate passage.
+
+Warning expires in %d seconds. Strategic time continues.
+%s"%[maxi(0,18-int(s.time-r.warned_at)),message],Vector2(30,120),470,20)
+ view.button(view.panel,"Comply / leave territory",Vector2(30,370),Vector2(480,60),func():r.state="EscortOut";game.resume())
+ view.button(view.panel,"Negotiate passage",Vector2(30,450),Vector2(480,60),func():
+  if s.security.negotiate(zone):game.resume()
+  else:guard_dialogue(zone,"No free passage. Paid transit remains available unless you attacked."))
+ view.button(view.panel,"Pay $35 / 5 minute local permit",Vector2(30,530),Vector2(480,60),func():
+  if s.security.pay(zone,game.money):game.money-=35;game.resume()
+  else:guard_dialogue(zone,"Insufficient money or an active attack record."))
+ view.button(view.panel,"Ignore warning / return to world",Vector2(30,610),Vector2(480,60),game.resume)

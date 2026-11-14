@@ -33,7 +33,7 @@ func route(from:Vector2,to:Vector2,f="",allow_target="")->PackedVector2Array:
   for other in links.get(id,[]):
    if prev.has(other):continue
    var zid=s.key(Vector2i(points[other]/800));var t=s.territories[zid]
-   if f!="" and zid!=allow_target and t.owner!=f and not s.pact(f,t.owner):continue
+   if f!="" and zid!=allow_target and t.owner!=f and not s.access(f,t.owner):continue
    prev[other]=id;queue.append(other)
  if not prev.has(b):return PackedVector2Array()
  var path=PackedVector2Array();var cursor=b

@@ -22,6 +22,14 @@ func damage(amount):
  if t.base_hp<=0:t.sabotaged_until=maxf(t.sabotaged_until,runtime.state.time+300)
 func _draw():
  var t=runtime.state.territories[territory_id];var color=runtime.State.COLORS[t.owner]
+ var parking=Rect2(t.base.parking.position-position,t.base.parking.size)
+ draw_rect(parking,Color("4a4c40"));draw_rect(parking,Color("abac85"),false,3)
+ var drive=Rect2(t.base.driveway.position-position,t.base.driveway.size)
+ draw_rect(drive,Color("68614a"))
+ for slot in t.base.slots:
+  var p=slot-position
+  draw_rect(Rect2(p-Vector2(32,61),Vector2(64,122)),Color("c5bc8a"),false,2)
+ draw_string(ThemeDB.fallback_font,parking.position+Vector2(8,18),"FLEET",HORIZONTAL_ALIGNMENT_LEFT,-1,14,color)
  draw_rect(Rect2(0,0,180,90),Color("3e3c31"));draw_rect(Rect2(8,8,164,74),Color("716247").darkened(.3 if t.base_hp>0 else .65))
  var logs=runtime.game.assets.get_texture("logs")
  for wall in walls:

@@ -41,7 +41,7 @@ func screen(mode):
  map_open=false;clear_panel()
  label(panel,"PROCEDURAL WOODLAND REVENGE",Vector2(42,69),15,Color("7ea89e"))
  label(panel,"BEAVER\nMAYHEM",Vector2(38,108),62,Color("efca88"))
- label(panel,"LIVING PROVINCES  /  v0.7",Vector2(42,274),18,Color("91c9c2"))
+ label(panel,"WHEELS OF WAR  /  v0.8.0",Vector2(42,274),18,Color("91c9c2"))
  if mode=="paused":
   button(panel,"SAVE GAME",Vector2(42,340),Vector2(217,54),game.save_game)
   button(panel,"LOAD GAME",Vector2(281,340),Vector2(217,54),game.load_game)
@@ -117,6 +117,9 @@ func refresh_values():
  hp.text="HP %02d"%game.player.hp;cash.text="$ %03d"%game.money
  progress.text="LOG +%d%%  /  RATE +%d%%  /  EXPLORED %d"%[game.damage_level*25,game.rate_level*10,game.level.explored.size()]
  objective.text="3x3 PROVINCES · LIVE MAP · HQ COMPUTERS"
+ if is_instance_valid(game.strategy):
+  var battle_text=game.strategy.state.battles.summary(game.strategy.state.key(Vector2i(game.player.position/800)))
+  if battle_text!="":objective.text=battle_text.left(160)
  if game.mode=="playing" and is_instance_valid(game.fields) and game.fields.count("car")>0:objective.text+="\nCONVOY — CLEAR THE ROADS"
  if game.mode=="playing" and is_instance_valid(game.pursuit) and not game.pursuit.vehicles.is_empty():objective.text+="\nPURSUIT — CLEAR THE ROADS"
  interact.visible=game.mode=="playing" and (game.nearby_npc()!=null or game.nearby_clue()!="" or game.nearby_terminal()!="")

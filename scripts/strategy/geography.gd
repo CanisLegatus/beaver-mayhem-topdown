@@ -8,33 +8,16 @@ static func reserve_bases(model):
  for y in range(5):
   for x in range(5):
    var cell=Vector2i(x*3+1,y*3+1);var data=model.chunks[cell];var base=Vector2(cell)*800
-   var chosen=Rect2(base+Vector2(310,690),Vector2(180,90));var placed=false
-   for py in [440,735,285,165,585,60]:
-    for px in [400,200,600]:
-     var r=Rect2(base+Vector2(px-90,py-45),Vector2(180,90));var clear=true
-     for building in data.buildings:
-      if building.rect.grow(12).intersects(r.grow(10)):clear=false
-     for person in model.investigation.people.values():
-      if r.grow(40).has_point(person.position):clear=false
-     for paper in model.investigation.clues.values():
-      if r.grow(35).has_point(paper.position):clear=false
-     if clear:chosen=r;placed=true;break
-    if placed:break
-   # Reserve only scenery; persistent homes, papers and people are never overwritten.
-   data.props=data.props.filter(func(p):return not chosen.grow(35).has_point(p.position))
-   var fort_site=Vector2.INF
-   for py in [450,735,285,165,585]:
-    for px in [200,400,650]:
-     var point=base+Vector2(px,py);var area=Rect2(point-Vector2(85,40),Vector2(170,80));var clear=not area.intersects(chosen.grow(20))
-     for building in data.buildings:
-      if area.intersects(building.rect.grow(18)):clear=false
-     for paper in model.investigation.clues.values():
-      if area.grow(30).has_point(paper.position):clear=false
-     if clear:fort_site=point;break
-    if fort_site.is_finite():break
-   if fort_site.is_finite():data.props=data.props.filter(func(p):return not Rect2(fort_site-Vector2(110,65),Vector2(220,130)).has_point(p.position))
+   # Generation reserves the lower half of every HQ chunk before investigation homes.
+   var chosen=Rect2(base+Vector2(105,530),Vector2(180,90))
+   var parking=Rect2(base+Vector2(490,515),Vector2(290,270))
+   var driveway=Rect2(base+Vector2(590,440),Vector2(160,345))
+   var fort_site=base+Vector2(180,730)
+   var slots=[]
+   for column in range(3):slots.append(base+Vector2(535+column*88,690))
+   data.props=data.props.filter(func(p):return not chosen.grow(35).has_point(p.position) and not parking.grow(30).has_point(p.position) and not driveway.has_point(p.position) and not Rect2(fort_site-Vector2(110,65),Vector2(220,130)).has_point(p.position))
    var id=province(cell)
-   model.bases[id]={"id":id,"cell":cell,"rect":chosen,"terminal":chosen.get_center()+Vector2(0,-15),"entrance":chosen.get_center()+Vector2(0,70),"fort_site":fort_site}
+   model.bases[id]={"id":id,"cell":cell,"rect":chosen,"terminal":chosen.get_center()+Vector2(0,-15),"entrance":chosen.get_center()+Vector2(0,70),"fort_site":fort_site,"parking":parking,"slots":slots,"driveway":driveway,"road_entry":base+Vector2(650,440)}
 static func territories(model)->Dictionary:
  var result={}
  for y in range(5):
