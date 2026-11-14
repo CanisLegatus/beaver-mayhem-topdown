@@ -1,3 +1,13 @@
+# v0.8.0 transport and simulation balance
+
+Authoritative values: `scripts/strategy/war_balance.gd`. Fleet limit 3 per base; start 1 supply + 2 infantry. Seats: Cybertruck 4, lumberjack troop truck 8, beaver carrier 6. Supply trucks carry cargo only; current supply dispatch loads 40 stock. HP: Semi 300, Cybertruck 200, logging supply 260/troop 220, beaver supply 240/carrier 260. Purchase cash/wood/industry: Semi 230/30/45; Cybertruck 140/15/30; logging supply 180/40/25, troop 160/40/20; beaver supply 150/80/15, carrier 145/65/20. AI replacement purchases require cash >=500, wood >=180, industry >=80 and a vacant bay; normal purchase still spends the model cost.
+
+Battle budgets: 12/side, 24/battle, 40 across physical battles; waves every 4 seconds. Physical fleet cap 12. Near radius 1000, medium 1700, medium AI interval 0.25s, strategic step 0.5s. Warning 18s; paid local permit $35 for 300s. Reserves dispatch after 30s, 50–75% of donor roster, preserving ceil(25% of max(current strength, 9+3*barracks level)). No available infantry seats means no troop dispatch. Small Cybertrucks can require multiple actual cars.
+
+Transport HP below 30% halves speed. Destroyed transport loses cargo; deterministic half of passenger IDs survive with up to 40 additional wounds and must walk to join a battle. Loss/arrival updates are idempotent. These are game balance rules, not a realistic crash model.
+
+Historical balance follows.
+
 # v0.3 balance
 
 Combat tuning is in `scripts/balance.gd`; biome encounter profiles are in `world_data.gd`.

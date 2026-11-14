@@ -1,0 +1,26 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS HQ parking and persistent vehicles materialize in loaded province
+PASS loaded Infantry Transport physically exits parking and advances along road
+PASS atomic format-4 save during active transport
+PASS format-4 load restores moving vehicles and passengers
+PASS loading moving fleet creates no duplicate vehicles or soldier IDs: []
+PASS actual save/load preserves transported soldier wound
+PASS malformed fleet is rejected before changing the running session
+PASS legacy v3 active transport migrates without duplicate passengers
+PASS first overwrite retains original v3 save backup
+PASS v3 pursuit car adopts one existing asset and retains wounded passenger ID
+PASS format-4 active pursuit lease reloads without a second vehicle
+PASS virtualization removes presentation while preserving every vehicle record
+PASS player turns toward actual running direction independently of twin-stick aim
+PASS Android guard dialogue presents leave, negotiate, pay and ignore controls
+PASS strategic time continues during warning and command interfaces
+TRAFFIC (1640.0, 11604.0) -> (2177.522, 11675.99) / (2360.0, 11676.0) -> (2063.066, 11604.01) status=Traveling/Traveling
+PASS opposing vehicles pass on separate lanes without symmetric deadlock
+PASS opposing physical pedestrians avoid each other and resume their routes
+PASS completed fort has a physical streamed structure
+PASS physical fort damage and repair change the persistent model
+PASS death retains world and upgrades while respawning with half cash
+PASS v1 migration preserves player progress and unique world entities
+PASS v2 migration preserves player progress and unique world entities
+WAR_PHYSICAL failures=0

@@ -1,0 +1,35 @@
+{
+  "artifact": "beaver-mayhem-v0.8.0-arm64.apk",
+  "size_bytes": 50837560,
+  "sha256": "17d3d72e18a59f23764db3512ddb676cc9d895e03062756e3ad2f044f2c80e5e",
+  "package": "org.canislegatus.beavermayhem",
+  "versionName": "0.8.0",
+  "versionCode": 13,
+  "build_type": "debug/test",
+  "min_sdk": 24,
+  "abi": [
+    "arm64-v8a"
+  ],
+  "internet_permission": false,
+  "signature_matches_v072": true,
+  "certificate_sha256": "e4d1bfe409ce48efb1858dbe372dd256088f22c851e038e70701f330782e35c7",
+  "zipalign_4_and_native_16k": "PASS",
+  "vehicle_imported_textures_sha256": {
+    "assets/.godot/imported/vehicle_beaver_infantry.png-ffed38b35263e5b182822a24d5bcc429.ctex": "6a0954dd1a1f1be2c1a464c6063e13f8e52b065e2bc2111b8c41b48b34be668c",
+    "assets/.godot/imported/vehicle_beaver_supply.png-27a06254e1f45c964a3e3b2e21865bd4.ctex": "7d3a792f77768e0b0b22cfdec1ddc50677b4eea455bc003d14fe670d1932895c",
+    "assets/.godot/imported/vehicle_redneck_infantry.png-a61c4a28a4ba2fca48cbfacdf5b1fcdc.ctex": "1924f8d85b926657703c8577071b54513f9592039bf3dd85332c33eb515392ff",
+    "assets/.godot/imported/vehicle_redneck_supply.png-c8f732088a8e1f8b3fd658e8e2c66af8.ctex": "d8258482e4d9c78d2a9c20958e87118540bdd2bafc4bdfacd5f934f5d6ba8abe",
+    "assets/.godot/imported/vehicle_spacex_infantry.png-530abb4452c62a05e820a8c80b0392c9.ctex": "03b3fe858705d1023cf98a5e113fd1dac6263582e7a5538182003c2083b77410",
+    "assets/.godot/imported/vehicle_spacex_supply.png-62cf8641bb180a1039d883e607e104df.ctex": "7da53d6edc253e6b8580486268c8a3be879df74fb414ae8e3c2822ad8d98808e"
+  },
+  "new_modules": [
+    "assets/scripts/investigation/events.gdc",
+    "assets/scripts/strategy/battle_tickets.gdc",
+    "assets/scripts/strategy/fleet.gdc",
+    "assets/scripts/strategy/security.gdc",
+    "assets/scripts/strategy/vehicle.gdc",
+    "assets/scripts/strategy/war_balance.gdc"
+  ],
+  "excluded_source_docs_tests_keys": true,
+  "installed_on_android_device": false
+}

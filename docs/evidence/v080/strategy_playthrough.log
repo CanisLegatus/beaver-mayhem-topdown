@@ -1,0 +1,7 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+STRATEGY INPUT pos=(1032.919, 6249.994) capture=0.0 soldiers=2
+STRATEGY INPUT pos=(1032.919, 6249.994) capture=0.0 soldiers=2
+STRATEGY INPUT pos=(1001.13, 6259.541) capture=0.0 soldiers=2
+STRATEGY INPUT pos=(958.671, 6259.533) capture=21.3333333333334 soldiers=0
+STRATEGY INPUT CAPTURE COMPLETE ticks=17621 seconds=293.683333333395 kills=2 visited=11 world_size=26

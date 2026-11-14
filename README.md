@@ -1,26 +1,33 @@
-# Beaver Mayhem — Living Provinces (v0.7.2)
+# Beaver Mayhem — Wheels of War (v0.8.0)
 
-Offline Godot 4.7.2 / GDScript / Compatibility action sandbox. Android ARM64 debug/test APK, versionCode 12. **This update was built without tests at the user's explicit request.** Successful compilation/export does not establish gameplay correctness or phone reliability.
+Offline Godot 4.7.2 / GDScript / Compatibility action and strategy sandbox. Android ARM64 **debug/test APK**, versionCode **13**, package `org.canislegatus.beavermayhem`; existing signing identity retained. No runtime Internet permission or LLM dependency.
 
-The full 16x16 world remains. Capture 25 provinces of exactly 3x3 chunks; each has a physical headquarters and computer in the central chunk. The final outer row/column remain accessible neutral wilderness. A province capture changes ownership of all nine chunks.
+[Download v0.8.0](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.8.0) · [APK](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.8.0/beaver-mayhem-v0.8.0-arm64.apk) · [Technical report](docs/REPORT-v080.md) · [SHA-256](SHA256SUMS-v0.8.0.txt)
 
-**M / MAP** opens a live map with complete real-time information: owner, armies, roaming guards, HQs, player, witnesses, evidence and Trump. Red areas show battle deadlines: reach the province in time to fight physically; unattended battles resolve automatically. **Strategic time continues while the live map/command panels are open.** The news feed reports actual ownership changes.
+Install the APK on Android 7.0+ ARM64, allowing installation from the browser/file manager. It can update previous builds with the same package and certificate. Keep your existing app data: saves v1–v3 migrate to format 4, with a backup before the first overwrite. This is a debug/test build; physical installation, FPS and heat on Poco X7 Pro have not been measured.
 
-Beaver provinces have beaver soldiers using protagonist artwork and logs; redneck provinces have lumberjacks; SpaceX has engineers and one Musk. Troops tour both street arms across all nine chunks and respond to local attacks. After 30 seconds, up to two other friendly provinces dispatch trucks with 50–75% of their available garrison, while keeping at least 25% of their normal capacity. Donors can be distant; a friendly/access road route is required. Passengers retain IDs and wounds, disembark at the province edge and run to the fight. Approach the computer and press **E / TALK** for faction treasury, income/upkeep, supplies, technology, construction, military contracts and province actions. **F / FACTIONS** opens the same command interface remotely.
+## Play
 
-The update adds supply routes/trucks, defensive reinforcements, fort wall-section damage/repair, construction protection, sabotage, supply escort and displaced-witness contracts. Occupation no longer evacuates civilians. Residents walk the streets of their own province, flee nearby gunfire temporarily and resume their walk after it stops. Existing refugee identities, archives and forwarding papers from older saves remain. Custody raids/convoy interception preserve the unique target. Diplomacy includes fear, negotiated fees and timed terms. Existing investigation, trade, comic, Roadster and persistent-world death remain.
+Move with WASD/left touch stick, aim/fire with mouse/right touch stick, interact with **E / TALK**. **M / MAP** opens the live world map; **F / FACTIONS** opens command. Both keep strategic time running. Visit witnesses and physical evidence, trade for weapon upgrades, find Trump, and continue after the comic/Roadster reward. Death preserves world progress and costs half your carried cash.
 
-Save format 3 includes province/logistics/refugee state and implements v1/v2 migration. Legacy saves receive a backup before the first format-3 overwrite. Migration and gameplay have **not been tested** for this version.
+The full 16×16 world uses 800-unit chunks, 25 complete 3×3 provinces and an accessible neutral outer row/column. Every province has one central HQ computer and three physical parking bays. Residents tour their own provincial streets, flee nearby shooting temporarily, and retain their identities; merchants remain at service posts.
 
-APK: `builds/beaver-mayhem-v0.7.2-arm64.apk`. Same package/signing identity, Android 7.0+ / ARM64. Release: [v0.7.2](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.7.2). Prior releases, including the separately tested v0.6.0, remain available.
+## Wheels of War
 
-Build only (the user explicitly requested no tests):
+- Six distinct ImageGen vehicles: Tesla Semi/Cybertruck, two industrial lumberjack trucks, and two timber-built beaver vehicles. Each province starts with one supply truck and two infantry transports. Fleet vehicles are persistent, damageable assets, purchased with faction cash, wood and industry; destroyed assets need funded replacements.
+- Only existing available vehicles dispatch troops or supplies. Soldiers retain real IDs and wounds; infantry seating is 4/8/6 by faction. Surviving vehicles return to their home bays. Interception loses cargo and leaves surviving passengers wounded at the wreck, walking toward their destination.
+- Local battle tickets count enrolled living soldiers. Confirmed deaths deduct once; reinforcements add tickets only after actual arrival. Physical battle budgets are 12 soldiers per side, 24 per battle, 40 globally; reserve waves are bounded.
+- Defense requests begin after 30 seconds. Eligible friendly/allied provinces need road access, actual spare transport and sufficient reserves; donors retain at least 25% of normal strength.
+- Guards warn, negotiate, accept paid temporary local passage, remember intrusions and attacks, and stop unauthorized pursuit at hostile borders. Military operations and access treaties retain their intended crossings.
+- Roads have opposing lanes; local yielding, recovery and shared pedestrian avoidance reduce head-on deadlocks. The beaver faces actual movement while weapon aim remains independent for twin-stick controls.
+- Near physics, reduced-rate medium AI and distant strategic simulation share authoritative records. Unloaded soldiers and cars continue to exist; physical battles suspend mathematical casualties.
+
+## Develop and verify
 
 ```sh
-/path/to/godot --headless --path . --editor --quit
-/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.7.2-arm64.apk
+GODOT_BIN=/path/to/godot tools/check.sh
+xvfb-run -a /path/to/godot --path . --max-fps 60 --script tests/war_profile.gd
+/path/to/godot --headless --path . --export-debug Android builds/beaver-mayhem-v0.8.0-arm64.apk
 ```
 
-The first command imports resources/compiles scripts; it does not run the game or CLI tests. No phone startup, touch ergonomics, frame rate or thermal behavior is confirmed. The original CLI suites target the old chunk architecture and have not been adapted/run for this no-test request.
-
-[Implementation and skipped validation](docs/REPORT-v072.md). Source MIT; existing original artwork/audio reused. No runtime network access.
+The check script imports resources and runs automated state, input, physical, migration, investigation, navigation and scripted playthrough suites. See the report for actual release evidence and fixture limitations. Linux software rendering is not a phone benchmark or a 60 FPS guarantee. All earlier releases and their historical test/no-test reports remain available. Source MIT; generated artwork provenance is in [ASSETS](docs/ASSETS.md).

@@ -1,0 +1,8 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS escape resolves event without requiring combat victory
+PASS critical mutation: all witnesses dead retains reachable evidence
+PASS physical target exists before clues and is never spawned by progress
+PASS configurable encounters cover all sizes 1–12 and quiet areas
+PASS unknown save version is rejected without changing session
+PASS target can be found without a mandatory dialogue chain; original comic is preserved

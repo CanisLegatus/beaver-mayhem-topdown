@@ -1,3 +1,13 @@
+# v0.8.0 current architecture
+
+`strategy/world_state.gd` owns persistent province/army/custody records. `fleet.gd` owns real vehicles and references passenger IDs; the roster is the sole soldier owner. `battle_tickets.gd` tracks enrolled/dead IDs and bounded physical waves. `security.gd` owns territorial guard memory/permits and pursuit admission. `war_balance.gd` centralizes budgets, model dimensions, costs, capacities and LOD distances.
+
+`strategy/runtime.gd` streams physical `vehicle.gd` and actor scenes, synchronizes cached physical soldier records, and suppresses abstract authority for loaded movement/battles. `pursuit_vehicle.gd` leases an existing fleet asset for the older pursuit lifecycle; its passengers remain in the pursuit registry. Save format 4 persists both registries without duplicating ownership. Legacy wrappers for troop/supply vehicle scripts extend the shared vehicle presentation. `street_life.gd` holds a weak state reference and cached nine-chunk tours. `agent_route.gd` combines cached routes, local spatial avoidance and timed stuck recovery for soldiers/civilians.
+
+HQ geometry includes three bays, 160-unit driveway and road access; roads are 160 wide with right-hand offsets of 36. Near actors use full motion/physics, medium AI updates at 0.25 seconds, distant records at strategic ticks of 0.5 seconds. Maximum physical battle soldiers are 12/side, 24/battle, 40/global; fleet vehicles 12. The existing global actor population cap also applies. Live map/command panels virtualize presentation while strategic time continues. See [REPORT-v080](REPORT-v080.md) for verification and limitations.
+
+The following sections are retained architecture history.
+
 # v0.7 current user override
 
 See [REPORT-v07.md](REPORT-v07.md) for the current 3x3-province/live-map implementation. This version was built without tests at the explicit user request. The v0.6 descriptions and test results below are historical and do not validate v0.7.

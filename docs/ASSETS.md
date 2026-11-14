@@ -1,3 +1,11 @@
+# v0.8.0 vehicle artwork
+
+All six vehicle models were generated with the built-in `image_gen.imagegen` tool during this update, one transparent overhead sprite per model. No external generation API or paid stock artwork was used. Original generated PNGs and exact prompts/tool/output hashes are committed in `assets/source/v080/` and `imagegen.json`. SpaceX uses recognizable silver Semi/Cybertruck silhouettes; rednecks use industrial wood-hauling/troop trucks; beavers use timber/log construction.
+
+`tools/prepare_war_assets.py` performs deterministic alpha-bounds cropping, downscaling and transparent padding using Pillow. It preserves originals; it does not synthesize substitute vehicle illustrations. Final sprites are `assets/vehicle_{spacex,redneck,beaver}_{supply,infantry}.png`. Physics/model dimensions are independent of source pixel dimensions. The APK includes imported final textures, while export excludes all source artwork, tools, test fixtures and documentation. Runtime vehicle asset loading and alpha are checked by `tests/art_assets.gd`.
+
+Older artwork provenance follows.
+
 # Asset provenance and reproducibility
 
 Original character and environment atlases were created with the built-in imagegen tool using the project specification. No downloaded commercial or third-party game art. Source PNGs live under `assets/source/`; generated outputs are copied into this project. Raster generation itself is nondeterministic; the committed source atlases are the reproducible starting point.

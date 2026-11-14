@@ -1,3 +1,17 @@
+# v0.8.0 — Wheels of War
+
+- Replace temporary military cars with province-owned persistent fleets: unique IDs, faction models, HP, home bays, routes, cargo, passenger references, operation states and funded purchases/replacements.
+- Integrate six transparent top-down ImageGen vehicle sprites with recorded prompts and original sources: Tesla Semi and Cybertruck, logging supply/troop trucks, beaver supply/armored carrier. Supply and infantry roles remain separate.
+- Reserve three accessible physical bays and wide driveways at all 25 central headquarters; widen roads to 160 units and keep generated homes/props clear. Preserve the full world and compact rare mansions.
+- Add local deduplicated battle tickets and bounded reinforcement waves: 12 per side, 24 per battle, 40 across physical battles. Actual delivered survivors add tickets; transport loss disrupts supply and reinforcement. Allied reserves retain their faction.
+- Keep the 30-second reserve delay and donor floor; require actual seating and road access. Reuse returning vehicles, cancel blocked deliveries safely, and preserve original passengers through capture/access changes. Trump custody and older pursuit transports also use real fleet assets.
+- Add territorial guard warnings, negotiation, $35/300-second local permits, compact persistent memory, immediate response to first attacks and treaty-aware pursuit boundaries. Android command dialogues keep world time running.
+- Add two-way lane acquisition, deterministic yielding and stuck recovery; share local pedestrian avoidance and route recovery with civilians. Separate actual body motion from weapon aim.
+- Add configurable simulation LOD (1000/1700-unit ranges), 0.25-second medium AI and 0.5-second strategic updates. Synchronize only physical soldier presentations each frame; fix a strategic reference cycle and bound ended battle history.
+- Add atomic save format 4 with v1/v2/v3 migration, legacy backups, malformed fleet rejection and active transport/leased pursuit restoration without free duplicate cars.
+- Adapt regression fixtures to the current province model; add fleet loss/return, allied tickets, custody, save migration, two-way physical traffic/pedestrian and state endurance checks. Preserve investigation, trade, comics, Roadster, fort repair, capture and persistent-world death.
+- Android ARM64 debug/test APK, versionName 0.8.0, versionCode 13, same package/certificate and offline permissions. Post-implementation automated checks and Linux profiling are documented in REPORT-v080; no Android device FPS/thermal claims. Prior release evidence is unchanged.
+
 # v0.7.2 — Street patrols and motorized defense (NO-TEST build)
 
 - Stop occupation-driven civilian evacuation; retain existing refugee IDs and physical archive/forwarding evidence.

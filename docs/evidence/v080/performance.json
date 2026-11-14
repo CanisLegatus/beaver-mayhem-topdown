@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-14",
+  "implementation_commit": "c3afd241de0ffde79164b3bf705d57c12f9f3622",
+  "renderer": "llvmpipe LLVM 23.1.4",
+  "host_cpu": "AMD Ryzen 7 5700U",
+  "viewport": [
+    540,
+    960
+  ],
+  "simulated_seconds": 120.010606060607,
+  "frames": 3422,
+  "wall_frame_ms": {
+    "median": 35.983,
+    "p95": 48.616
+  },
+  "physics_ms_p95": 9.159,
+  "process_ms_p95": 62.46,
+  "max_draw_calls": 803,
+  "max_collision_pairs": 11,
+  "max_projectiles": 26,
+  "max_enemy_actors": 15,
+  "max_fleet_vehicles": 7,
+  "max_nodes": 2479,
+  "end_static_memory_bytes": 64655726,
+  "state_errors": [],
+  "android_device_measurement": false,
+  "hardware_gpu_timing": null,
+  "phone_fps_thermal": null
+}

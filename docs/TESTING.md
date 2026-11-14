@@ -1,3 +1,15 @@
+# v0.8.0 post-implementation verification
+
+The user explicitly authorized and required testing after implementation for Wheels of War. This supersedes only the earlier no-test build restriction; historical v0.7.x reports below remain unchanged.
+
+Run `GODOT_BIN=/path/to/godot tools/check.sh`. It imports/compiles and runs 21 suites, stops on failures/errors and retains separate logs under `builds/qa/`. `strategy.gd` extends `war_state.gd` for 100 generated worlds, roster/fleet invariants, real transport, wound/ID preservation, deterministic reload, resource purchases, capture, agreements/rewards and 24 simulated strategic hours. `war_edges.gd` checks multiple Cybertrucks, partial convoy loss, allied tickets, busy fleets, revoked access, custody return/destruction and all physical battle budgets. `strategy_physical.gd` extends `war_physical.gd` for actual parking exit, disk migration/backup, active fleet/pursuit leases, malformed fleet rejection, twin-stick body/aim, live guard panels, two-way car/pedestrian traffic, fort repair and world-preserving death.
+
+Existing input, investigation, navigation, streaming, abilities, pursuit, 120-second pursuit lifecycle and hunt/comic/Roadster suites remain required. Province and finite-transport fixture assumptions replace obsolete per-chunk/free-car expectations. Physical strategic/custody fixtures use controlled rosters and elevated HP; the capture bot uses two actual defenders and a real 75-second hold. The pursuit endurance fixture is deliberately invulnerable to isolate identity lifecycle. These are automated scenarios, not a human difficulty or touchscreen usability assessment.
+
+Graphical Linux workload: `xvfb-run -a GODOT --path . --max-fps 60 --script tests/war_profile.gd`. It renders 540×960 for 120 simulated seconds, visits four areas, fires continuously, starts defense alarms, uses elevated HP and reports frame/physics/process percentiles and entity/render budgets. `tests/war_capture.gd` captures actual fleet/command/map views. Xvfb/llvmpipe is software rendering. No phone was connected; Poco X7 Pro installation, touch ergonomics, FPS and heat remain unmeasured. Final evidence and precise limitations are in [REPORT-v080](REPORT-v080.md).
+
+The following sections are historical release records.
+
 # v0.7.2: no-test APK release
 
 The user explicitly prohibited tests for v0.7.2. Only resource import/GDScript compilation and ARM64 Android debug export were performed. No CLI suite, playthrough, device check or performance benchmark was run. Export success is not a gameplay or phone-reliability claim. See [delivery report](REPORT-v072.md).

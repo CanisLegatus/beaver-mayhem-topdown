@@ -1,0 +1,1 @@
+17d3d72e18a59f23764db3512ddb676cc9d895e03062756e3ad2f044f2c80e5e  beaver-mayhem-v0.8.0-arm64.apk

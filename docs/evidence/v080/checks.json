@@ -1,0 +1,136 @@
+{
+  "date": "2026-11-14",
+  "implementation_commit": "bcfed8f1391c6c7608e4607d1bc0bd30ea16c105",
+  "command": "CHECK_TIMEOUT=240 bash tools/check.sh",
+  "exit_code": 0,
+  "suite_count": 21,
+  "suites": [
+    {
+      "suite": "art_assets",
+      "status": "PASS",
+      "log": "art_assets.log",
+      "sha256": "0fd378bd451e68d853b9cc53aad9abc63772e9b33e882243971e3f8629914577"
+    },
+    {
+      "suite": "input_regression",
+      "status": "PASS",
+      "log": "input_regression.log",
+      "sha256": "10e2e3544a096dbd65b4fc617b28007e66d71b0d944e7e155311c66b776fbc83"
+    },
+    {
+      "suite": "weapon_input",
+      "status": "PASS",
+      "log": "weapon_input.log",
+      "sha256": "36df10c018ec44ad9f032aa9df469308051da95b80957aa20a2b15f81bb36687"
+    },
+    {
+      "suite": "investigation",
+      "status": "PASS",
+      "log": "investigation.log",
+      "sha256": "ae640b48c0c248389c5f316d5aacfa2f96e8309d81264cbe4e761aea7ff7aed5"
+    },
+    {
+      "suite": "investigation_edges",
+      "status": "PASS",
+      "log": "investigation_edges.log",
+      "sha256": "53f4e0fb03c641da5e282a793c0cd38f189826fb0d66c952ec6ce46287ac9c33"
+    },
+    {
+      "suite": "phase1",
+      "status": "PASS",
+      "log": "phase1.log",
+      "sha256": "e5dc34241a03e8c1d2fab2b0694fb3daf1dbb098c9eeb503639481155407db5a"
+    },
+    {
+      "suite": "run",
+      "status": "PASS",
+      "log": "run.log",
+      "sha256": "b41480d433ddcf0633431ed5f5258b5013d08d236313ce1204078a96dc193254"
+    },
+    {
+      "suite": "reachability",
+      "status": "PASS",
+      "log": "reachability.log",
+      "sha256": "370982c74e92c95667f3452721e87ea839aa5144005fd352f3236b343c485581"
+    },
+    {
+      "suite": "streaming",
+      "status": "PASS",
+      "log": "streaming.log",
+      "sha256": "5c88b49e1f9ae6e182bae98bc45f9c2ab495a4d62a3718a08183a70da2eb0ded"
+    },
+    {
+      "suite": "tactical",
+      "status": "PASS",
+      "log": "tactical.log",
+      "sha256": "7b5c391498f2fda3e9cdc701130710f677d8977a81824dffbddc8158b449a531"
+    },
+    {
+      "suite": "pursuit",
+      "status": "PASS",
+      "log": "pursuit.log",
+      "sha256": "9c9beeff42ef89a680dc2341c74eaeeea81d5cbd37f8a83ba12ffa9eb3da2369"
+    },
+    {
+      "suite": "pursuit_endurance",
+      "status": "PASS",
+      "log": "pursuit_endurance.log",
+      "sha256": "7749e10174d9138f98899beb29158126cb41740250cc5541f08b8734652d33a2"
+    },
+    {
+      "suite": "world_v03",
+      "status": "PASS",
+      "log": "world_v03.log",
+      "sha256": "9167412582f8e025745c1ee9360dbd1d958f0061e69e4966f5a9896a02dc7995"
+    },
+    {
+      "suite": "region_metrics",
+      "status": "PASS",
+      "log": "region_metrics.log",
+      "sha256": "a64b64a199ac1a3875331fec93ebd4306d0e9e421d833677ed2967e69889e64b"
+    },
+    {
+      "suite": "hunt_playthrough",
+      "status": "PASS",
+      "log": "hunt_playthrough.log",
+      "sha256": "3d62eb59165c0f994771dd1b7861c8efb16cdcf7de31d37758f3de5eddd58dbd"
+    },
+    {
+      "suite": "playthrough",
+      "status": "PASS",
+      "log": "playthrough.log",
+      "sha256": "2de010ea23ba98fc5c1234160a9f01da4c348aa2f9203dcb580ff7a83e4c283c"
+    },
+    {
+      "suite": "war_edges",
+      "status": "PASS",
+      "log": "war_edges.log",
+      "sha256": "bbd386842242ec6383f4ca9d9b1a6f018db54050cb4d352c8591aa558e3b4686"
+    },
+    {
+      "suite": "war_navigation",
+      "status": "PASS",
+      "log": "war_navigation.log",
+      "sha256": "276813a4adcd60b636485a5df07f0a49550442e913fd0d87be40b309000e09c9"
+    },
+    {
+      "suite": "strategy",
+      "status": "PASS",
+      "log": "strategy.log",
+      "sha256": "ece39a645e23c9efa2df27b3f594dee8a6e10095b5223fb0bbab887b0af7f127"
+    },
+    {
+      "suite": "strategy_physical",
+      "status": "PASS",
+      "log": "strategy_physical.log",
+      "sha256": "b48f36b8da8f4b111961cbb13d8d430acdd333b53699ba378506a14ed9e209b8"
+    },
+    {
+      "suite": "strategy_playthrough",
+      "status": "PASS",
+      "log": "strategy_playthrough.log",
+      "sha256": "5059f02bf74eeea8cebf215623814e0374d94acda1507eaf4a4da49f1538b441"
+    }
+  ],
+  "device_connected": false
+}
