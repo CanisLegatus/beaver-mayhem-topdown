@@ -31,7 +31,7 @@ func sync(actor):
  record.hp=actor.hp;record.position=actor.position;record.dead=actor.dead
  record.faction=actor.faction
  record.combat={"cooldown":actor.cooldown,"charge_clock":actor.charge_clock,"reflect_clock":actor.tactics.reflect_clock,"evade_clock":actor.tactics.evade_clock}
- record.waves=actor.abilities.waves;record.shield=actor.shield_time;record.slow=actor.slow_time
+ record.waves=actor.abilities.waves;record.shield=actor.shield_time;record.slow=actor.slow_time;record["confused"]=actor.confused_time
  for key in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:record.cooldowns[key]=actor.abilities.get(key)
 func virtualize(actor):
  if actor.pursuit_id=="":register(actor)
@@ -215,7 +215,7 @@ func materialize(id:String,pos:Vector2,allow_visible=false):
  actor.pursuit_id=id;actor.group_id=record.group;actor.hp=record.hp;actor.faction=record.get("faction",actor.faction)
  actor.home_cell=Vector2i(pos/800);actor.abilities.waves=record.waves
  for key in record.cooldowns:actor.abilities.set(key,record.cooldowns[key])
- actor.shield_time=record.shield;actor.slow_time=record.slow
+ actor.shield_time=record.shield;actor.slow_time=record.slow;actor.confused_time=record.get("confused",0.0)
  actor.cooldown=record.combat.get("cooldown",0.0);actor.charge_clock=record.combat.get("charge_clock",6.0)
  actor.tactics.reflect_clock=record.combat.get("reflect_clock",0.0);actor.tactics.evade_clock=record.combat.get("evade_clock",1.0)
  var group=groups[record.group];actor.alerted=group.alerted;actor.last_seen=group.last_seen

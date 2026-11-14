@@ -1,0 +1,68 @@
+[
+  {
+    "name": "objects",
+    "prompt": "Use case: stylized-concept. Asset type: production 4 by 4 sprite atlas for Beaver Mayhem, top-down absurd faction war game. Transparent background. Exactly 16 equal square cells, no text, no borders, each object centered fully within its own cell with generous empty padding, no overlap. Consistent hand-painted detailed cartoon sprites viewed directly overhead, mobile-readable silhouettes. Row 1: full healing potion green bottle; running speed orange boots potion; Resurrection glowing golden feather talisman; steel armor vest. Row 2: log damage upgrade reinforced wooden log; fire rate upgrade clockwork trigger; ancient giant beaver elder with blue magic; Rodion Raskolnikov in shabby overcoat wielding enormous axe. Row 3: peaceful beaver villager; futuristic SpaceX civilian silver clothes blue visor; rural American redneck villager plaid shirt; tavern cook apron. Row 4: blue fire burst; concentric seismic earth shock ring; excavated dirt mound burrow eruption; glowing purple repentance book. No baked checkerboard. Actual transparent alpha. These are game sprites not an illustration scene.",
+    "grid": [
+      4,
+      4
+    ],
+    "opaque": false,
+    "source": "assets/source/v090/objects.png",
+    "tool": "built-in image_gen.imagegen"
+  },
+  {
+    "name": "buildings",
+    "prompt": "Use case: stylized-concept. Asset type: single top-down game environment sprite atlas 3 columns by 4 rows, 12 equal cells on genuinely transparent alpha background. Consistent hand-painted cartoon overhead game sprites, roofs clearly visible, north up, no perspective horizon. Every building self-contained and fully within its cell, no overlap, no labels. Row 1 SpaceX faction: futuristic neon blue corporate tavern cafe; high technology repair workshop; steel Grok armory. Row 2 beaver faction: muddy log lodge tavern; wet timber workshop; crude wood palisade armory. Row 3 rural American lumberjack faction: redneck country tavern; barn workshop; rustic American gun store. Row 4: futuristic SpaceX residential house; marshy beaver lodge; American farmhouse. Broad roof silhouettes with small south-facing entrance awnings, detailed architecture, no ground outside footprint, no checkerboard, no text. Designed as matching faction architecture assets in Beaver Mayhem Godot mobile game.",
+    "grid": [
+      3,
+      4
+    ],
+    "opaque": false,
+    "source": "assets/source/v090/buildings.png",
+    "tool": "built-in image_gen.imagegen"
+  },
+  {
+    "name": "terrain",
+    "prompt": "Use case: stylized-concept. Asset type: production terrain texture atlas for a top-down Godot game. Exactly 3 columns and 2 rows, six equal rectangular material samples filling the image, no margins, NO objects, NO text, NO horizon. Hand-painted detailed cartoon style subtle small scale texture without major features. Row1 col1 wet muddy beaver marsh ground tiny twigs, col2 SpaceX futuristic dark steel paved ground tiny cyan panel seams, col3 rural American dusty straw dirt ground. Row2 col1 rough muddy packed timber road running vertically with faint wheel ruts, col2 futuristic charcoal asphalt road with subtle cyan edge guides running vertically, col3 dusty gravel farm road running vertically. Each sample must tile along its edges without obvious large repeated features. Muted game colors, suitable mobile, texture only.",
+    "grid": [
+      3,
+      2
+    ],
+    "opaque": true,
+    "source": "assets/source/v090/terrain.png",
+    "tool": "built-in image_gen.imagegen"
+  },
+  {
+    "name": "humans",
+    "prompt": "Use case: stylized-concept. Production game character sprite sheet, 2 columns 2 rows, exactly four separate fully contained characters on actual transparent background. Top-down overhead camera looking down on heads shoulders bodies and feet, matching hand-painted cartoon mobile action RPG sprites. NO beavers or animal faces: all four must be HUMAN, realistic human facial anatomy. Row1 left: Rodion Raskolnikov, pale gaunt HUMAN nineteenth century man with messy black hair, shabby long dark overcoat, giant steel axe in both hands, visibly human face. Row1 right: HUMAN American rural lumberjack civilian in red plaid shirt, jeans, red baseball cap. Row2 left: HUMAN futuristic SpaceX civilian in silver jumpsuit blue visor. Row2 right: HUMAN rural workshop mechanic greasy overalls, work gloves and wrench. Empty transparent space between four equal cells, detailed expressive readable silhouettes, entire characters fully inside cells, no shadows or scenery or text.",
+    "grid": [
+      2,
+      2
+    ],
+    "opaque": false,
+    "source": "assets/source/v090/humans.png",
+    "tool": "built-in image_gen.imagegen"
+  },
+  {
+    "name": "menu",
+    "source": "assets/source/v090/menu.png",
+    "prompt": "Use case: illustration-story. Asset type: finished landscape key art for Beaver Mayhem v0.9 Living World Intelligence game main menu. Dynamic cohesive hand-painted cartoon poster composition with absurd humor, energy and faction warfare, no text or typography. Center foreground heroic anthropomorphic beaver gripping a wooden log weapon; upper left recognizable HUMAN Elon Musk in futuristic SpaceX armor amid cyan neon technology and rockets; upper right towering ancient mega-beaver elder with glowing blue magic and seismic earth cracks; right foreground unmistakably HUMAN Rodion Raskolnikov, pale gaunt nineteenth century young man in ragged overcoat swinging an enormous axe, scattered purple glowing books. Muddy timber civilization clashes with futuristic corporate city and rural American lumberjack township in background, convoy trucks, dramatic blue and orange lighting. All four main characters fully inside central 80 percent of composition, silhouette clarity, painted as one scene, expressive faces, polished game cover art. Broad lower dark area for readable menu overlay, landscape 3:2. No animal version of Musk or Raskolnikov, no collage, no watermarks.",
+    "grid": [
+      1,
+      1
+    ],
+    "opaque": true,
+    "tool": "built-in image_gen.imagegen"
+  },
+  {
+    "name": "decor",
+    "source": "assets/source/v090/decor.png",
+    "prompt": "Use case: stylized-concept. Production top-down decoration sprite atlas for hand-painted cartoon game Beaver Mayhem. Exactly four columns and three rows, twelve equal cells, each object fully contained in its cell, generous empty padding, real transparent alpha background. Overhead game camera, no labels or scenery. Row 1 beaver marsh faction: wooden logs with moss and reeds; muddy wooden lamp post with warm lantern; swamp willow tree; rustic wooden parking bay sign and short timber barrier. Row 2 futuristic SpaceX faction: small glowing cyan Grok data terminal; sleek blue street lamp; silver technology tower with small satellite dish; neon blue parking bay charger. Row 3 American rural lumberjack faction: stacked sawn timber and a saw; wooden utility pole lamp; large hay bale with farm tools; rustic American parking sign and barrel. Consistent detailed readable silhouettes, no baked checkerboard, no text or watermarks.",
+    "grid": [
+      4,
+      3
+    ],
+    "opaque": false,
+    "tool": "built-in image_gen.imagegen"
+  }
+]

@@ -7,6 +7,7 @@ var current_tab="overview"
 var live_label
 var feed_label
 var timer=0.0
+var guard_message=""
 func setup(v):view=v;game=v.game
 func row(container,text,action=null):
  if action==null:
@@ -14,6 +15,9 @@ func row(container,text,action=null):
  var b=Button.new();b.text=text;b.custom_minimum_size=Vector2(440,48);b.add_theme_font_size_override("font_size",16);b.pressed.connect(action);container.add_child(b);return b
 func live_text()->String:
  var s=game.strategy.state
+ if current_tab=="guard" and s.territories.has(selected):
+  var f=s.territories[selected].owner;var r=s.security.memory(f)
+  return "Stop! "+f.to_upper()+" territory. You need permission to enter. Leave restricted faction territory or negotiate local passage.\n\nWarning expires in %d seconds. Strategic time continues.\nState: %s · suspicion %d\n%s"%[maxi(0,ceili(r.deadline-s.time)),r.state,int(r.suspicion),guard_message]
  if current_tab in ["territory","computer"] and s.territories.has(selected):
   var t=s.territories[selected];var b=s.factions.get(t.owner,{})
   if t.id=="frontier":return "Unclaimed border wilderness. World remains 16x16 chunks."
@@ -137,14 +141,11 @@ func fleet_text(zone)->String:
  return text+"
 "
 func guard_dialogue(zone,message=""):
- game.controls.reset();game.mode="strategy";view.clear_panel()
+ game.controls.reset();game.mode="strategy";view.clear_panel();current_tab="guard";selected=zone;guard_message=message;live_label=null;feed_label=null
  var s=game.strategy.state;var r=s.security.record(zone);var f=s.territories[zone].owner
  view.label(view.panel,"TERRITORY GUARD",Vector2(30,50),30,Color("efca88"))
- view.paragraph(view.panel,"Stop! "+f.to_upper()+" territory. You need permission to enter. Leave the province or negotiate passage.
-
-Warning expires in %d seconds. Strategic time continues.
-%s"%[maxi(0,18-int(s.time-r.warned_at)),message],Vector2(30,120),470,20)
- view.button(view.panel,"Comply / leave territory",Vector2(30,370),Vector2(480,60),func():r.state="EscortOut";game.resume())
+ live_label=view.paragraph(view.panel,live_text(),Vector2(30,120),470,20)
+ view.button(view.panel,"Comply / leave territory",Vector2(30,370),Vector2(480,60),game.resume)
  view.button(view.panel,"Negotiate passage",Vector2(30,450),Vector2(480,60),func():
   if s.security.negotiate(zone):game.resume()
   else:guard_dialogue(zone,"No free passage. Paid transit remains available unless you attacked."))

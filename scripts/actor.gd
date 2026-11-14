@@ -46,6 +46,8 @@ var abilities=preload("res://scripts/combat/abilities.gd").new()
 var impacts=preload("res://scripts/combat/impacts.gd").new()
 var shield_time=0.0
 var slow_time=0.0
+var confused_time=0.0
+var boss=preload("res://scripts/combat/boss_abilities.gd").new()
 var charge_clock=6.0
 var charge_phase=0
 var charge_time=0.0
@@ -60,20 +62,20 @@ func setup(owner_game, type: String, pos: Vector2):
  patrol_origin = pos
  progress_position=pos
  if kind != "player": hp = Balance.ENEMIES[kind].hp
- tactics.setup(self);abilities.setup(self)
+ tactics.setup(self);abilities.setup(self);boss.setup(self)
  max_hp = hp
  collision_layer = 2 if kind == "player" else 4
  collision_mask = 1 | 2 | 4
  var shape = CollisionShape2D.new()
  var circle = CircleShape2D.new()
- circle.radius = 15 if kind == "player" else 17
+ circle.radius = 15 if kind == "player" else 34 if kind in ["elder","raskolnikov"] else 17
  shape.shape = circle
  add_child(shape)
  visual = Sprite2D.new()
  var path = "res://assets/" + ("player" if kind=="beaver" else kind) + ".png"
  if ResourceLoader.exists(path):
   visual.texture = game.assets.get_texture("player" if kind=="beaver" else kind)
-  visual.scale = Vector2.ONE * (88.0 / visual.texture.get_width())
+  visual.scale = Vector2.ONE * (88.0 / visual.texture.get_width())*(2.0 if kind in ["elder","raskolnikov"] else 1.0)
  for i in range(6):
   var frame_path="res://assets/"+("player" if kind=="beaver" else kind)+"_"+str(i)+".png"
   if ResourceLoader.exists(frame_path): frames.append(game.assets.get_texture(("player" if kind=="beaver" else kind)+"_"+str(i)))
@@ -84,6 +86,8 @@ func setup(owner_game, type: String, pos: Vector2):
 
 func _physics_process(dt):
  if not game or game.mode != "playing" or is_queued_for_deletion() or get_parent()!=game.world:return
+ if kind=="player" and game.inventory.reviving>0:
+  velocity=Vector2.ZERO;queue_redraw();return
  if dead:
   if impacts.velocity.length()>50:
    impacts.update(self,dt);velocity=impacts.velocity;move_and_slide()
@@ -91,7 +95,7 @@ func _physics_process(dt):
   return
  age += dt
  hit_grace=maxf(0,hit_grace-dt)
- shield_time=maxf(0,shield_time-dt);slow_time=maxf(0,slow_time-dt)
+ shield_time=maxf(0,shield_time-dt);slow_time=maxf(0,slow_time-dt);confused_time=maxf(0,confused_time-dt)
  impacts.update(self,dt)
 
  cooldown = maxf(0,cooldown-dt)
@@ -99,9 +103,17 @@ func _physics_process(dt):
  recoil = move_toward(recoil,0,dt*10)
  fire_anim=maxf(0,fire_anim-dt)
  if kind == "player":
-  velocity = game.move_input() * Balance.PLAYER_SPEED * (.6 if slow_time>0 else 1.0) * (.55 if recoil>.5 else 1.0)
+  velocity = game.move_input() * Balance.PLAYER_SPEED * (preload("res://scripts/systems/inventory.gd").BOOST_MULTIPLIER if game.inventory.boost>0 else 1.0) * (.6 if slow_time>0 else 1.0) * (.55 if recoil>.5 else 1.0)
   var input_aim = game.aim_input()
   if input_aim.length() > 0.15: aim = input_aim.normalized()
+  if confused_time>0:
+   var candidate=null;var nearest=500.0
+   for other in game.combatants:
+    if not is_instance_valid(other) or other.dead or not game.line_clear(position,other.position):continue
+    var distance=position.distance_to(other.position)
+    var weighted=distance*(.25 if other.faction=="beaver" else 1.0)
+    if weighted<nearest:candidate=other;nearest=weighted
+   if candidate!=null:aim=(candidate.position-position).normalized()
   if game.firing() and cooldown <= 0:
    game.launch(global_position + aim*27, aim, "log", true)
    cooldown = Balance.FIRE_INTERVAL/(1.0+game.rate_level*Balance.RATE_STEP)
@@ -112,8 +124,10 @@ func _physics_process(dt):
    game.sound.play_sfx("shot")
  else:
   update_enemy(dt)
+ if kind!="player" and slow_time>0:velocity*=.6
  if kind!="player" and is_instance_valid(game.strategy) and not game.strategy.state.security.may_chase(faction,position+velocity*.5,operation_id):
   velocity=Vector2.ZERO;state="ReturnToPost"
+ if kind!="player" and not alerted and is_instance_valid(game.strategy):velocity=game.strategy.traffic.pedestrian(str(get_instance_id()),position,velocity,dt)
  velocity+=impacts.velocity
  var previous_position=position
  move_and_slide()
@@ -127,12 +141,13 @@ func _physics_process(dt):
    if windup>0: frame_index=3
    if fire_anim>0: frame_index=4
    visual.texture=frames[frame_index]
-  visual.rotation = (body_direction if kind in ["player","beaver"] else aim).angle()-PI/2
+  visual.rotation = body_direction.angle()-PI/2
   var bob = sin(age*15)*0.05 if velocity.length()>10 else sin(age*3)*0.018
   var size = 96.0 / visual.texture.get_width() if visual.texture else 1.0
-  visual.scale = Vector2(size*(1+bob),size*(1-bob-recoil*0.1))
+  visual.scale = Vector2(size*(1+bob),size*(1-bob-recoil*0.1))*(2.0 if kind in ["elder","raskolnikov"] else 1.0)
   visual.position = -aim * recoil*5
   visual.modulate = Color(3,1.2,1.0) if flash>0 else Color.WHITE
+  if state=="Burrow":visual.modulate.a=0.0
  z_index = int(position.y/32)+20
  queue_redraw()
 
@@ -234,7 +249,7 @@ func receive_log(shot)->bool:
  return true
 
 func damage(amount):
- if dead: return
+ if dead or boss.burrow_time>0 or (kind=="player" and game.inventory.reviving>0): return
  if kind=="player" and hit_grace>0 and amount<Balance.ENEMIES.lumberjack.melee:return
  if kind=="player":hit_grace=Balance.PLAYER_HIT_GRACE
  if kind!="player" and is_instance_valid(game.strategy) and game.strategy.state.hostile(last_attacker,faction):
@@ -250,6 +265,8 @@ func damage(amount):
  game.burst(position,Color("e7ae62"),10)
  game.sound.play_sfx("hit")
  if hp==0:
+  if kind=="player" and game.inventory.lethal():return
+  boss.pending="";boss.burrow_time=0
   dead=true
   game.sound.play_sfx("death")
   state="Dead"
@@ -264,6 +281,15 @@ func damage(amount):
    tween.tween_callback(queue_free)
 
 func _draw():
+ if kind in ["elder","raskolnikov"] and boss.pending!="":
+  var radius=230 if boss.pending in ["seismic","depression"] else 80
+  draw_arc(Vector2.ZERO,radius,0,TAU,48,Color("c78bff"),4)
+  draw_line(Vector2.ZERO,attack_direction*150,Color("ffca7e"),5)
+ if confused_time>0:draw_arc(Vector2.ZERO,38,age,age+PI,24,Color("c78bff"),4)
+ if kind=="player" and game.inventory.reviving>0:
+  var tex=game.assets.get_texture("item_resurrection")
+  if tex:draw_texture_rect(tex,Rect2(-48,-65,96,96),false,Color(1,1,1,.65))
+  draw_arc(Vector2.ZERO,42,0,TAU*(1-game.inventory.reviving/5),40,Color("ffe18b"),5)
  if dead: return
  if kind!="player" and is_instance_valid(game.strategy):
   draw_circle(Vector2(0,-45),5,game.strategy.State.COLORS.get(faction,Color.WHITE))

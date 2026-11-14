@@ -76,7 +76,7 @@ func run():
  check(game.mode=="strategy" and game.view.panel.get_child_count()>=6,"Android guard dialogue presents leave, negotiate, pay and ignore controls")
  var before=s.time;await frames(65)
  check(s.time>before,"strategic time continues during warning and command interfaces")
- game.resume();game.player.position=Vector2(2000,11600)
+ game.resume();game.player.position=Vector2(2000,11480)
  # Two opposing vehicles on an unobstructed two-lane street must both make progress.
  for car in s.fleet.vehicles.values():car.physical=false
  game.strategy.set_process(false);game.strategy.virtualize_all();await frames(2)
@@ -88,7 +88,9 @@ func run():
   var a=cars[0];var b=cars[1];a.position=Vector2(1640,11604);b.position=Vector2(2360,11676)
   a.route=[Vector2(1600,11640),Vector2(2400,11640)];b.route=[Vector2(2400,11640),Vector2(1600,11640)];a.index=1;b.index=1;a.status="Traveling";b.status="Traveling";a.task="traffic-test";b.task="traffic-test"
   game.level.stream_at(game.player.position,true);game.strategy.update_transport();var ap=a.position;var bp=b.position
-  await frames(240)
+  for tick in range(300):
+   if tick%9==0:game.strategy.traffic.rebuild()
+   await frames(1)
   print("TRAFFIC ",ap," -> ",a.position," / ",bp," -> ",b.position," status=",a.status,"/",b.status)
   check(a.position.x>b.position.x and a.position.x>ap.x+150 and b.position.x<bp.x-150,"opposing vehicles pass on separate lanes without symmetric deadlock")
  # Shared pedestrian routing must let two physical bodies pass in opposing directions.

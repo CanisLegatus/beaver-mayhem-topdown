@@ -34,10 +34,10 @@ func takeoff():
  game.trump.walking=true
  car_ground=start_pos+Vector2(0,-210)
  car=Sprite2D.new();car.texture=game.assets.get_texture("roadster")
- car.position=car_ground;car.scale=Vector2.ONE*(130.0/car.texture.get_width());car.z_index=3800;game.world.add_child(car)
+ car.position=car_ground;car.scale=Vector2.ONE*(preload("res://scripts/balance.gd").ROADSTER_WIDTH/car.texture.get_width());car.z_index=3800;game.world.add_child(car)
  shadow=Node2D.new();shadow.position=car.position;shadow.z_index=4;game.world.add_child(shadow)
  shadow.draw.connect(func():
-  shadow.draw_set_transform(Vector2.ZERO,0,Vector2(1,.55));shadow.draw_circle(Vector2.ZERO,52,Color(0,0,0,.4)))
+  shadow.draw_set_transform(Vector2.ZERO,0,Vector2(1,.55));shadow.draw_circle(Vector2.ZERO,68,Color(0,0,0,.4)))
  # Preserve a clear exterior boarding route from every supported interior.
  flame=Node2D.new();car.add_child(flame);flame.z_index=-1
  flame.draw.connect(func():
@@ -70,7 +70,7 @@ func _process(dt):
   if jet_clock<=0:game.sound.play_sfx("rocket_flight");jet_clock=.75
   var t=age-3.2
   car.position=car_ground+Vector2(sin(t*16)*maxf(0,3-t),-t*t*50)
-  car.scale=Vector2.ONE*(130.0/car.texture.get_width())*(1+t*.35)
+  car.scale=Vector2.ONE*(preload("res://scripts/balance.gd").ROADSTER_WIDTH/car.texture.get_width())*(1+t*.35)
   shadow.scale=Vector2.ONE*maxf(.05,1-t*.23);shadow.modulate.a=maxf(0,1-t*.24)
   if int(age*60)%3==0:
    for side in [-1,1]:

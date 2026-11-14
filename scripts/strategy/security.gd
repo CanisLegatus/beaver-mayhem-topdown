@@ -1,52 +1,94 @@
 extends RefCounted
 const B=preload("res://scripts/strategy/war_balance.gd")
 var state
+# Province records retain permits and historical evidence. Faction records own enforcement.
 var records={}
+var memories={}
 var player_position=Vector2.ZERO
 var dialogue_zone=""
 func setup(s):state=weakref(s)
+func memory(f):
+ if not memories.has(f):memories[f]={"state":"Patrol","suspicion":0.0,"intrusions":0,"attacks":0,"warned_at":-100.0,"deadline":0.0,"hostile_until":0.0,"last_seen":Vector2.ZERO,"last_contact":-100.0,"reason":"","dialogue_at":-100.0,"guard":"","guard_contact":-100.0,"active":false,"search_until":0.0}
+ return memories[f]
 func record(zone):
- if not records.has(zone):records[zone]={"state":"Patrol","suspicion":0.0,"intrusions":0,"attacks":0,"payments":0,"negotiations":0,"permit_until":0.0,"warned_at":-100.0,"hostile_until":0.0,"last_seen":Vector2.ZERO,"last_contact":0.0,"reason":"","dialogue_at":-100.0}
- return records[zone]
+ if not records.has(zone):records[zone]={"permit_until":0.0,"payments":0,"negotiations":0}
+ var local=records[zone];var s=state.get_ref()
+ if not s.territories.has(zone):return local
+ var r=memory(s.territories[zone].owner)
+ # Keep the public province API compatible with command panels and old saves.
+ for key in r:local[key]=r[key]
+ return local
 func allowed(zone)->bool:
- var s=state.get_ref();var t=s.territories[zone]
- return t.owner in ["beaver","neutral"] or s.access("player",t.owner) or record(zone).permit_until>s.time
+ var s=state.get_ref()
+ if not s.territories.has(zone):return true
+ var t=s.territories[zone]
+ return t.owner in ["beaver","neutral"] or s.access("player",t.owner) or records.get(zone,{}).get("permit_until",0.0)>s.time
 func advance(dt):
+ var s=state.get_ref();var zone=s.key(Vector2i(player_position/800));var current=s.territories[zone].owner
+ for f in memories:
+  var r=memories[f]
+  var violating=current==f and not allowed(zone)
+  if r.active and not violating:
+   r.active=false;r.guard="";r.deadline=0.0
+   if r.hostile_until<=s.time:r.state="Suspicious"
+  if s.time-r.last_contact>45:
+   r.suspicion=maxf(0,r.suspicion-dt*.35)
+  if r.hostile_until>s.time:r.state="Hostile"
+  elif r.state=="Hostile":r.state="Suspicious";r.attacks=0
+  if r.active and r.deadline>0 and s.time>=r.deadline and violating:
+   r.state="Hostile";r.hostile_until=s.time+90;r.reason="Warning ignored";r.active=false;r.guard=""
+  if not r.active and r.hostile_until<=s.time and r.suspicion<=0:r.state="Patrol"
+  # An unloaded/dead guard relinquishes its lease; the original deadline survives.
+  if r.guard!="" and s.time-r.guard_contact>3:r.guard=""
+ for id in records:record(id)
+func observe(f,id,pos):
  var s=state.get_ref();var zone=s.key(Vector2i(player_position/800))
- for id in records:
-  var r=records[id]
-  if id!=zone:
-   r.suspicion=maxf(0,r.suspicion-dt*2)
-   if r.hostile_until<=s.time:r.state="ReturnToPost" if r.suspicion>0 else "Patrol"
- if zone=="frontier":return
- var r=record(zone)
- if allowed(zone) and r.hostile_until<=s.time:r.state="Patrol";return
- if r.hostile_until>s.time:r.state="Hostile";return
- if r.state in ["Patrol","ReturnToPost"]:
-  r.state="Notice";r.intrusions+=1;r.warned_at=s.time;r.reason="Unauthorized entry"
- # A guard starts the warning timer only after actual local contact.
- if r.state in ["Warn","Negotiate","EscortOut","Suspicious"]:
-  r.suspicion=minf(100,r.suspicion+dt*3)
-  if s.time-r.warned_at>B.WARNING_TIME:r.state="Hostile";r.hostile_until=s.time+90;r.reason="Warning ignored"
+ if s.territories[zone].owner!=f or allowed(zone):return false
+ var r=memory(f)
+ r.last_seen=player_position;r.last_contact=s.time
+ if r.hostile_until>s.time:return false
+ if r.guard!="" and r.guard!=id:return false
+ r.guard=id;r.guard_contact=s.time
+ if not r.active:
+  r.active=true;r.state="Notice";r.intrusions+=1;r.suspicion=minf(100,r.suspicion+20);r.reason="Guard observed unauthorized entry"
+ return true
+func warned(f):
+ var s=state.get_ref();var r=memory(f)
+ if not r.active or r.deadline>0:return false
+ r.state="EscortOut";r.warned_at=s.time;r.dialogue_at=s.time
+ r.deadline=s.time+maxf(8,B.WARNING_TIME-r.suspicion*.12)
+ return true
 func hostile_player(zone)->bool:
- return zone!="frontier" and record(zone).state=="Hostile"
+ var s=state.get_ref()
+ return zone!="frontier" and memory(s.territories[zone].owner).hostile_until>s.time
+func hostile_faction(f)->bool:
+ return memory(f).hostile_until>state.get_ref().time
 func assault(zone,pos):
  if zone=="frontier":return
- var s=state.get_ref();var r=record(zone)
- r.attacks+=1;r.state="Hostile";r.hostile_until=s.time+180;r.permit_until=0.0;r.last_seen=pos;r.last_contact=s.time;r.reason="Player attacked first"
+ var s=state.get_ref();var r=memory(s.territories[zone].owner)
+ r.attacks+=1;r.state="Hostile";r.hostile_until=s.time+180;r.suspicion=100.0;r.last_seen=pos;r.last_contact=s.time;r.reason="Player attacked first";r.active=false;r.guard=""
+ for id in records:
+  if s.territories[id].owner==s.territories[zone].owner:records[id].permit_until=0.0
 func negotiate(zone)->bool:
- var s=state.get_ref();var r=record(zone);var f=s.territories[zone].owner
+ var s=state.get_ref();var r=memory(s.territories[zone].owner);var local=record(zone);var f=s.territories[zone].owner
  if r.attacks>0 and r.hostile_until>s.time:return false
- r.negotiations+=1;r.state="Negotiate";r.warned_at=s.time
- if s.reputation[f]>=0:r.permit_until=s.time+60;r.suspicion=maxf(0,r.suspicion-20);return true
+ local.negotiations+=1
+ if s.reputation[f]>=0:
+  local.permit_until=s.time+60;r.suspicion=maxf(0,r.suspicion-10);r.active=false;r.guard="";r.deadline=0.0;r.state="Suspicious";return true
  return false
 func pay(zone,money)->bool:
- var s=state.get_ref();var r=record(zone)
+ var s=state.get_ref();var r=memory(s.territories[zone].owner);var local=record(zone)
  if money<B.PASS_FEE or (r.attacks>0 and r.hostile_until>s.time):return false
- r.payments+=1;r.permit_until=s.time+B.PASS_DURATION;r.suspicion=0;r.state="Patrol";s.factions[s.territories[zone].owner].cash+=B.PASS_FEE
+ local.payments+=1;local.permit_until=s.time+B.PASS_DURATION;r.active=false;r.guard="";r.deadline=0.0;r.state="Suspicious";s.factions[s.territories[zone].owner].cash+=B.PASS_FEE
  return true
 func may_chase(f,position,operation="")->bool:
  var s=state.get_ref();var zone=s.key(Vector2i(position/800))
  if s.access(f,s.territories[zone].owner):return true
  var o=s.operations.get(operation,{})
  return o.get("status","") in ["Assaulting","Intercepting","Traveling"] and zone==o.target
+func migrate():
+ var s=state.get_ref()
+ for zone in records:
+  if not s.territories.has(zone):continue
+  var old=records[zone];var r=memory(s.territories[zone].owner)
+  r.suspicion=maxf(r.suspicion,old.get("suspicion",0));r.hostile_until=maxf(r.hostile_until,old.get("hostile_until",0));r.attacks=maxi(r.attacks,old.get("attacks",0))

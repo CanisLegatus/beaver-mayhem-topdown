@@ -23,7 +23,7 @@ func setup(owner_manager,group,ids,path,fleet_id=""):
  if vehicle_id!="":
   var v=game.strategy.state.fleet.vehicles[vehicle_id];v.status="Leased";v.task="pursuit:"+group;v.passengers=passengers.duplicate();faction=v.faction
  position=route[0];index=1;z_index=2000
- visual=Sprite2D.new();visual.texture=game.assets.get_texture(game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id]).asset if vehicle_id!="" else "cybertruck");visual.scale=Vector2.ONE*(85.0/visual.texture.get_height());add_child(visual)
+ visual=Sprite2D.new();visual.texture=game.assets.get_texture(game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id]).asset if vehicle_id!="" else "cybertruck");visual.scale=Vector2.ONE*(game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id]).size.y/visual.texture.get_height());add_child(visual)
  var body=StaticBody2D.new();body.collision_layer=4;body.collision_mask=0;body.set_meta("field_object",self)
  var shape=CollisionShape2D.new();var rect=RectangleShape2D.new();rect.size=Vector2(46,82) if vehicle_id=="" else game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id]).size;shape.shape=rect;body.add_child(shape);add_child(body)
 func _physics_process(dt):
@@ -47,7 +47,9 @@ func _physics_process(dt):
  var goal=route[index]
  if position.distance_to(goal)<8:index+=1;return
  direction=(goal-position).normalized()
- var next=position.move_toward(goal,B.PURSUIT_CAR_SPEED*dt)
+ var spec=game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id])
+ var traffic_scale=game.strategy.traffic.speed_scale(vehicle_id,position,direction,spec.size,B.PURSUIT_CAR_SPEED)
+ var next=position.move_toward(goal,B.PURSUIT_CAR_SPEED*traffic_scale*dt)
  var clear=not game.level.blocked(next,36) if visible else true
  for offset in [-24,0,24]:
   if visible and not game.line_clear(position+direction.orthogonal()*offset,next+direction*72+direction.orthogonal()*offset):clear=false

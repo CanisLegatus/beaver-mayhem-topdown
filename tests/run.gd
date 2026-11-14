@@ -51,7 +51,7 @@ func run():
   if game.strategy.state.hostile(a.faction,"player") and a.position.distance_to(game.player.position)<690:safe=false
  check(safe,"no immediate attack population near spawn")
  check(game.trump.kind=="trump" and game.keeper.kind=="keeper" and game.trump.case_id=="","friendly NPCs are visible distinct invulnerable characters")
- check(game.trump.frames.size()==3 and game.keeper.frames.size()==3,"both friendly NPCs have original animation frames")
+ check(game.trump.frames.size()==3 and game.keeper.frames.size()>=1,"Trump retains comic frames and keeper has imported civilian art")
  clear_enemies();await frames(2)
  var p=game.player.position
  var aim=game.player.aim
@@ -84,6 +84,9 @@ func run():
    for y in range(150,340,20):
     if building.blocked(building.position+Vector2(120,y),15):interiors_ok=false
  check(interiors_ok,"generated room aisles and door approaches stay free of furniture")
+ var seller=game.level.model.investigation.people[game.keeper.case_id]
+ game.strategy.state.time=100-seller.schedule_offset
+ seller.position=game.level.model.civilians.work_point(seller);game.keeper.position=seller.position;game.keeper.set_process(false)
  game.player.position=game.keeper.position+Vector2(0,55);await frames(2)
  check(game.nearby_npc()==game.keeper,"keeper can be reached inside tavern")
  game.view.refresh_values();game.controls.reset()
@@ -91,21 +94,31 @@ func run():
  check(game.controls.right_id==-1 and not game.firing(),"interaction button touch cannot capture aim or fire")
  game.interact();check(game.mode=="trade" and game.rumor_known,"explicit NPC interaction opens paused trade and reveals rumour")
  var hp=game.player.hp;game.player.hp=30;game.money=60
- check(Trade.buy(game,"heal").begins_with("Deal") and game.player.hp==75 and game.money==45,"paid heal restores HP and deducts exact price")
+ check(Trade.buy(game,"heal").begins_with("Purchased") and game.inventory.counts.heal==1 and game.money==36,"paid healing adds one item and deducts exact price")
+ game.resume();game.inventory.use("heal");check(game.player.hp==75,"healing item restores full HP")
+ var armorer
+ for person in game.level.model.investigation.people.values():
+  if person.get("service","")=="armory" and person.faction=="beaver":armorer=person;break
+ game.strategy.state.time=100-armorer.schedule_offset;armorer.position=game.level.model.civilians.work_point(armorer);armorer.cell=Vector2i(armorer.position/800)
+ game.player.position=armorer.position+Vector2(0,55);game.level.stream_at(game.player.position,true);game.strategy.update_civilians()
+ for chunk in game.level.loaded.values():
+  for npc in chunk.npcs:
+   if npc.case_id==armorer.id:game.merchant=npc;npc.set_process(false)
+ game.mode="trade"
  var before=game.money
  Trade.buy(game,"damage");check(game.damage_level==1 and game.money==before-25,"damage upgrade is purchased")
  game.money=0;Trade.buy(game,"rate");check(game.rate_level==0 and game.money==0,"insufficient funds never become negative")
  game.money=200;game.purchase("rate");game.purchase("rate");check(game.rate_level==1,"same-frame double purchase is debounced")
  game.resume();clear_enemies();await frames(2)
  var test_pos=game.level.model.tavern.outside
- # Missile must pass through a real wall while ordinary logs collide.
+ # v0.9 projectiles, including missiles, respect real cover.
  var body=StaticBody2D.new();body.position=test_pos+Vector2(70,0);body.collision_layer=1;body.collision_mask=0
  var c=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=Vector2(12,120);c.shape=shape;body.add_child(c);game.world.add_child(body)
  game.player.position=test_pos+Vector2(180,0);game.player.hp=75;await frames(3)
  game.launch(test_pos,Vector2.RIGHT,"rocket",false)
  var rocket=game.shots.get_child(-1);rocket.age=1.2;rocket.speed=490
  await frames(27)
- check(game.player.hp==13,"rocket ignores ordinary wall and applies actual contact damage")
+ check(game.player.hp==75,"rocket respects real wall cover")
  game.player.hp=75;game.launch(test_pos,Vector2.RIGHT,"log",true);var log=game.shots.get_child(-1)
  await frames(12);check(not is_instance_valid(log),"ordinary log remains blocked by same wall")
  body.queue_free();await frames(2)

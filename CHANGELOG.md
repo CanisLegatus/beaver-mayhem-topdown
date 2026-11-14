@@ -1,3 +1,16 @@
+# v0.9.0 — Living World Intelligence
+
+- Move warning/hostility memory to factions while retaining local permits. Visual detection, a single approaching guard, escorting and an unchanged cross-province deadline replace entry-triggered dialogue. Compliant departure ends enforcement; suspicion fades over time.
+- Separate territorial movement from attack selection. Guards retain cross-border fire within weapon range and line of sight; missiles also respect cover.
+- Generate persistent civilian identities, homes/workplaces and staggered schedules before streaming. Sellers must actually be at work. Preserve investigation/refugee identities, redundant documents and safe service-door approaches.
+- Add a spatial traffic index, stable shoulder decisions, queued vehicle waiting, pedestrian-aware braking and bounded recovery. Enlarge each vehicle class, align bays and road lanes, and route around parked vehicles.
+- Add carried full healing, running tonics and automatic five-second Resurrection; permanent armor raises maximum HP. Tavern/workshop/armory catalogs retain the existing currency and weapon upgrades, with individual limits and no payment on failure.
+- Integrate 47 prepared sprites/tiles plus menu key art from six ImageGen outputs, with exact prompts and originals. Add faction-specific architecture, surfaces, roads, decorations and civilians. Convert captured territory in bounded edge-to-center batches without rebuilding collisions.
+- Give Musk, the ancient mega-beaver and Raskolnikov independent unique persistent records. Keep original Musk identity/wounds/abilities; prevent leader transport/offensive dispatch and regeneration after death. Add telegraphed blue fire, seismic strikes, moving underground attacks, axes, slowing depression and reversible book confusion.
+- Refresh HUD/inventory/shop/status panels and main menu. Keep twin-stick movement orientation independent of weapon aim, and resync civilians after live map/command simulation.
+- Extend atomic format-4 saves with optional civilian, memory, appearance, leader, inventory and effect state; retain v1/v2/v3 migration and first-overwrite backups.
+- Export signed offline Android ARM64 release APK, versionCode 14, same package/signing certificate. Validation, Linux profiling, publication and physical-device limitations are documented in REPORT-v090. Earlier release reports remain historical.
+
 # v0.8.0 — Wheels of War
 
 - Replace temporary military cars with province-owned persistent fleets: unique IDs, faction models, HP, home bays, routes, cargo, passenger references, operation states and funded purchases/replacements.

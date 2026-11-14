@@ -1,0 +1,7 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PLAYER BODY physics=true mode=playing parent=true velocity=(165.9178, -159.2836) impacts=(0.0, 0.0) bodies=[]
+BOT time=29.9833333333329 pos=(5348.134, 6250.991) hp=75 money=0 upgrades=0 objective=trump seed=42 goal=(7600.0, 5310.0) move=(0.721385, -0.692534) desired=(0.721385, -0.692534) waypoint=(5370.0, 6230.0)
+PLAYER BODY physics=true mode=playing parent=true velocity=(191.238, 127.7812) impacts=(0.0, 0.0) bodies=[]
+BOT time=59.9833333333312 pos=(5856.895, 6193.742) hp=70 money=0 upgrades=0 objective=trump seed=42 goal=(7600.0, 5310.0) move=(-0.92388, 0.382683) desired=(-0.990458, -0.137815) waypoint=(5830.0, 6190.0)
+INPUT PLAYTHROUGH WIN seed=42 seconds=75.849999999997 hp=70 kills=8 explored=14 attempts=1

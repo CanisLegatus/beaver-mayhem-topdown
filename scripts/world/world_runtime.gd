@@ -169,3 +169,16 @@ func encounter_size(rng:RandomNumberGenerator,biome:String)->int:
  var tier=0 if roll<cfg.GROUP_WEIGHTS[0] else 1 if roll<cfg.GROUP_WEIGHTS[0]+cfg.GROUP_WEIGHTS[1] else 2
  if biome=="forest":tier=0
  return rng.randi_range(cfg.GROUP_SIZES[tier].x,cfg.GROUP_SIZES[tier].y)
+
+func civilian_position(pos:Vector2)->Vector2:
+ var cell=Vector2i(pos/800)
+ if not loaded.has(cell):return pos
+ var chunk=loaded[cell];var base=Vector2(cell)*800;var raster=Vector2i((pos-base)/40)
+ if chunk.reachable.has(raster) and not blocked(pos,17):return pos
+ var chosen=pos;var distance=INF
+ for index in chunk.reachable:
+  var point=base+Vector2(index)*40+Vector2(20,20)
+  if blocked(point,17):continue
+  var d=pos.distance_squared_to(point)
+  if d<distance:distance=d;chosen=point
+ return chosen

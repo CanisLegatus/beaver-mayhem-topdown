@@ -25,6 +25,11 @@ var navigation=preload("res://scripts/world/agent_route.gd").new()
 func setup(g,type,pos,owner_node=null):
  game=g;kind=type;position=pos;owner_actor=owner_node
  z_index=2000 if kind in ["car","turret","guard","electric"] else 5
+ if kind in ["fireball","giant_axe","repentance"]:lifetime=3.0;radius=24;z_index=3000
+ if kind=="blue_fire":lifetime=4.0;radius=42;tick=.3
+ if kind=="seismic":lifetime=1.6;delay=.7;radius=230
+ if kind=="depression":lifetime=5.0;radius=250
+ if kind=="burrow_fx":lifetime=1.1;radius=65
  if kind=="fire":lifetime=B.FIRE_LIFETIME;radius=46
  if kind=="strike":lifetime=2.0;delay=1.25;radius=45
  if kind=="shell":lifetime=2.0;delay=1.1;radius=38
@@ -63,6 +68,8 @@ func _physics_process(dt):
  if kind in ["turret","guard","electric","car"] and (not is_instance_valid(owner_actor) or owner_actor.dead):
   if kind=="car":stage=2
   else:expire();return
+ if kind in ["fireball","giant_axe","repentance","blue_fire","seismic","depression","burrow_fx"]:
+  boss_effect(dt);queue_redraw();return
  var peaceful=is_instance_valid(owner_actor) and is_instance_valid(game.strategy) and not game.strategy.state.hostile(owner_actor.faction,victim().faction)
  match kind:
   "fire":
@@ -147,6 +154,8 @@ func update_car(dt):
  if tick<=0:
   tick=.13;game.smoke(position-direction*68)
 func _draw():
+ if kind in ["fireball","giant_axe","repentance","blue_fire","seismic","depression","burrow_fx"]:
+  draw_boss_effect();return
  match kind:
   "fire":
    draw_circle(Vector2.ZERO,radius,Color(.12,.08,.05,.45))
@@ -222,3 +231,45 @@ func area_damage(amount):
   if structure.position.distance_to(position)<radius+80 and is_instance_valid(owner_actor) and game.strategy.state.hostile(owner_actor.faction,game.strategy.state.territories[structure.territory_id].owner):structure.damage(amount)
  for base in game.strategy.bases.values():
   if base.global_position.distance_to(position)<radius+100 and is_instance_valid(owner_actor) and game.strategy.state.hostile(owner_actor.faction,game.strategy.state.territories[base.territory_id].owner):base.damage(amount)
+
+func boss_enemy(a)->bool:
+ if not is_instance_valid(owner_actor):return false
+ if a==owner_actor:return false
+ return owner_actor.confused_time>0 or game.strategy.state.hostile(owner_actor.faction,a.faction) or (a==game.player and game.strategy.state.security.hostile_faction(owner_actor.faction))
+func boss_area(amount,slow=false):
+ for a in [game.player]+game.combatants:
+  if not is_instance_valid(a) or a.dead or not boss_enemy(a) or a.position.distance_to(position)>radius or not game.line_clear(position,a.position):continue
+  if slow:a.slow_time=maxf(a.slow_time,.6)
+  else:a.record_attacker(owner_actor.faction);a.damage(amount)
+func boss_effect(dt):
+ if not is_instance_valid(owner_actor) or owner_actor.dead:expire();return
+ if kind in ["fireball","giant_axe","repentance"]:
+  var speed=340 if kind=="fireball" else 430 if kind=="giant_axe" else 270
+  var next=position+direction*speed*dt;var excludes=[]
+  for a in [game.player]+game.combatants:
+   if is_instance_valid(a) and not boss_enemy(a):excludes.append(a.get_rid())
+  var hit=game.get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(position,next,7,excludes))
+  if not hit.is_empty():
+   position=hit.position;var a=hit.collider
+   if a.has_meta("field_object"):a=a.get_meta("field_object")
+   if a.has_method("record_attacker"):a.record_attacker(owner_actor.faction)
+   if a.has_method("damage"):a.damage(45 if kind=="fireball" else 60 if kind=="giant_axe" else 12)
+   if kind=="repentance" and a.get("confused_time")!=null:a.confused_time=4.0
+   if kind=="fireball":game.fields.spawn("blue_fire",position,owner_actor)
+   expire();return
+  position=next
+  if kind=="fireball" and tick<=0:tick=.18;game.fields.spawn("blue_fire",position,owner_actor)
+ elif kind=="blue_fire" and tick<=0:tick=.6;boss_area(8)
+ elif kind=="depression" and tick<=0:tick=.25;boss_area(0,true)
+ elif kind=="seismic" and age>=delay and not impacted:impacted=true;boss_area(70);game.burst(position,Color("d5ba91"),30)
+func draw_boss_effect():
+ var name={"fireball":"fx_blue_fire","blue_fire":"fx_blue_fire","giant_axe":"projectile_axe","repentance":"fx_repentance","seismic":"fx_seismic","burrow_fx":"fx_burrow","depression":"fx_repentance"}[kind]
+ var tex=game.assets.get_texture(name);var size=radius*2
+ if kind=="giant_axe":size=120;draw_set_transform(Vector2.ZERO,age*11)
+ if kind=="depression":
+  draw_circle(Vector2.ZERO,radius,Color(.35,.12,.5,.16));draw_arc(Vector2.ZERO,radius,0,TAU,64,Color(.65,.35,.9,.6),3);size=90
+ if kind=="seismic":
+  if age<delay:draw_arc(Vector2.ZERO,radius,0,TAU,64,Color("ffc891"),3);size=radius*2*age/delay
+  else:size=radius*2*clampf((age-delay)/.4,0,1)
+ if tex:draw_texture_rect(tex,Rect2(-Vector2.ONE*size*.5,Vector2.ONE*size),false,Color(1,1,1,clampf((lifetime-age)*2,0,1)))
+ draw_set_transform(Vector2.ZERO)

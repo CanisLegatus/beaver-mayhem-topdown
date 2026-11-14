@@ -1,3 +1,26 @@
+# v0.9 balance overrides
+
+Authoritative new item values: `scripts/systems/inventory.gd`; fleet/battle budgets remain in `scripts/strategy/war_balance.gd`.
+
+| Item | Base price | Limit | Effect |
+| --- | ---: | ---: | --- |
+| Full healing | $24 | 5 | Restore maximum HP on use |
+| Running tonic | $35 | 3 | 1.45× movement for 20 seconds, composed with slows/recoil |
+| Resurrection | $110 | 2 | Automatic 5-second rise, 50% maximum HP, one item per lethal event |
+| Armor | $75 × (level + 1) | 4 | Permanent +25 maximum HP per level |
+| Log damage | $25 × (level + 1) | 4 | Existing +25% damage per level |
+| Fire rate | $30 × (level + 1) | 4 | Existing +10% frequency per level |
+
+Existing trade treaties retain their 15% price discount. Inventory is carried separately from permanent upgrades. A 360-second day uses per-person offsets and 180 seconds of working time. Far civilian planning is distributed over eight strategic slices (up to four seconds between updates); nearby motion uses cached physical navigation.
+
+Faction suspicion rises by 20 per detected intrusion and decays by 0.35/s after 45 seconds without contact. The nominal 18-second warning shortens modestly with accumulated suspicion (minimum 8 seconds). Ignored warnings cause 90 seconds of hostility; direct attacks cause 180 seconds. Local permits remain $35 for 300 seconds. Leaving in time clears active enforcement, not historical suspicion.
+
+Roads are 192 units wide with 46-unit lane offsets. Supply/infantry dimensions: SpaceX 68×176 / 60×112; redneck 66×150 / 66×142; beaver 66×142 / 68×130. Parking outlines are 78×190; actual three-bay geometry remains within the original reserved parking sites. Battle budgets remain 12/side, 24/battle, 40/physical battles, 12 physical fleet vehicles.
+
+Mega-beaver HP 850, Raskolnikov 750; both have twice the ordinary visual size. Musk retains 190 HP and existing special abilities. Blue fire ticks for 8 damage/0.6s over four seconds; seismic damage 70 within 230 units after a warning; giant axe 60; books 12 damage and four seconds of temporary confusion. Ability cooldowns are centralized in `boss_abilities.gd`. Slows refresh duration and multiply normal movement instead of altering permanent speed/faction.
+
+The following sections retain earlier balance history; newer values above take precedence.
+
 # v0.8.0 transport and simulation balance
 
 Authoritative values: `scripts/strategy/war_balance.gd`. Fleet limit 3 per base; start 1 supply + 2 infantry. Seats: Cybertruck 4, lumberjack troop truck 8, beaver carrier 6. Supply trucks carry cargo only; current supply dispatch loads 40 stock. HP: Semi 300, Cybertruck 200, logging supply 260/troop 220, beaver supply 240/carrier 260. Purchase cash/wood/industry: Semi 230/30/45; Cybertruck 140/15/30; logging supply 180/40/25, troop 160/40/20; beaver supply 150/80/15, carrier 145/65/20. AI replacement purchases require cash >=500, wood >=180, industry >=80 and a vacant bay; normal purchase still spends the model cost.

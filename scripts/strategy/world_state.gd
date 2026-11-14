@@ -31,6 +31,8 @@ var living=preload("res://scripts/strategy/living_world.gd").new()
 var deliveries={}
 var fleet=preload("res://scripts/strategy/fleet.gd").new()
 var battles=preload("res://scripts/strategy/battle_tickets.gd").new()
+var styles=preload("res://scripts/strategy/territory_style.gd").new()
+var leaders=preload("res://scripts/strategy/leaders.gd").new()
 var security=preload("res://scripts/strategy/security.gd").new()
 var demand_clock=0.0
 var contracts=preload("res://scripts/strategy/contracts.gd").new()
@@ -40,6 +42,7 @@ func setup(model):
  for f in FACTIONS:
   factions[f]={"cash":650.0,"wood":350.0,"industry":120.0,"tech":0,"research":0.0,"income":0.0,"expenses":0.0,"intent":"Growth","last_diplomacy":0.0}
  territories=preload("res://scripts/strategy/geography.gd").territories(model)
+ styles.setup(self)
  logistics.setup(model,self)
  streets.setup(self)
  for t in territories.values():
@@ -53,6 +56,7 @@ func setup(model):
  logistics.supply(self)
  ensure_rosters()
  fleet.setup(self);fleet.bootstrap();battles.setup(self);security.setup(self)
+ leaders.setup(self);leaders.bootstrap()
  refresh_economy_display()
  event("25 provinces established. Each province contains 3x3 chunks and a central headquarters.")
 func key(cell:Vector2i)->String:return preload("res://scripts/strategy/geography.gd").province(cell)
@@ -157,6 +161,8 @@ func order(f,id,size=6,paid=false)->String:
 func advance(dt):
  time+=dt;accumulator+=dt
  living.advance(self,dt)
+ leaders.advance(dt)
+ styles.advance()
  security.advance(dt)
  fleet.advance(dt)
  advance_defense(dt)
@@ -217,6 +223,9 @@ func advance(dt):
   accumulator-=tick_interval;economic_tick()
 func finish(o):
  if o.status!="Assaulting":return
+ if not o.soldiers.is_empty() and o.defenders.is_empty() and not leaders.defending(o).is_empty():
+  if not o.physical:resolve_offscreen(o)
+  return
  if battles.battles.has(o.id):battles.battles[o.id].status="Ended"
  var t=territories[o.target]
  if o.soldiers.is_empty():
@@ -230,6 +239,7 @@ func finish(o):
 func change_owner(id,f):
  var t=territories[id];var old=t.owner;t.owner=f;t.capture=0.0;t.claimant=""
  if old!=f:
+  styles.captured(t,old)
   t.erase("attack_started");t.erase("reserves_sent")
   event(f+" captured "+place(id)+" from "+old)
  if key(target.cell)==id and target.state!="Escorted":target.owner=f;target.state="Captured"
@@ -495,11 +505,12 @@ func capture(id,f,dt,allowed)->bool:
  if t.capture<capture_duration:return false
  change_owner(id,f);t.garrison=mini(2,floori(factions[f].cash/14));factions[f].cash-=t.garrison*14;ensure_rosters();t.status="Recovering";event(f+" secured "+id);reward(f,"capture-"+id,8);return true
 func snapshot():
- return {"seed":seed_value,"time":time,"tick_interval":tick_interval,"capture_duration":capture_duration,"accumulator":accumulator,"serial":serial,"territories":territories.duplicate(true),"adjacency":adjacency.duplicate(true),"factions":factions.duplicate(true),"operations":operations.duplicate(true),"treaties":treaties.duplicate(true),"reputation":reputation.duplicate(true),"trust":trust.duplicate(true),"rewards":rewards.duplicate(true),"news":news.duplicate(true),"intel":intel.duplicate(true),"achievements":achievements.duplicate(true),"target":target.duplicate(true),"rng":rng.state,"layout":3,"logistics":logistics.snapshot(),"fear":fear.duplicate(true),"negotiations":negotiations.duplicate(true),"living":living.snapshot(),"deliveries":deliveries.duplicate(true),"contracts":contracts.accepted.duplicate(true),"contributions":contracts.contributions.duplicate(true),"fleet":fleet.vehicles.duplicate(true),"battles":battles.battles.duplicate(true),"security":security.records.duplicate(true),"security_player":security.player_position}
+ return {"seed":seed_value,"time":time,"tick_interval":tick_interval,"capture_duration":capture_duration,"accumulator":accumulator,"serial":serial,"territories":territories.duplicate(true),"adjacency":adjacency.duplicate(true),"factions":factions.duplicate(true),"operations":operations.duplicate(true),"treaties":treaties.duplicate(true),"reputation":reputation.duplicate(true),"trust":trust.duplicate(true),"rewards":rewards.duplicate(true),"news":news.duplicate(true),"intel":intel.duplicate(true),"achievements":achievements.duplicate(true),"target":target.duplicate(true),"rng":rng.state,"layout":3,"logistics":logistics.snapshot(),"fear":fear.duplicate(true),"negotiations":negotiations.duplicate(true),"living":living.snapshot(),"deliveries":deliveries.duplicate(true),"contracts":contracts.accepted.duplicate(true),"contributions":contracts.contributions.duplicate(true),"fleet":fleet.vehicles.duplicate(true),"battles":battles.battles.duplicate(true),"leaders":leaders.records.duplicate(true),"faction_memories":security.memories.duplicate(true),"security":security.records.duplicate(true),"security_player":security.player_position}
 func restore(s):
+ styles.setup(self)
  seed_value=s.seed;time=s.time;tick_interval=s.get("tick_interval",50.0);capture_duration=s.get("capture_duration",75.0);accumulator=s.accumulator;serial=s.serial
  adjacency=s.get("adjacency",{});territories=s.territories;factions=s.factions;operations=s.operations;treaties=s.treaties;reputation=s.reputation;trust=s.trust;rewards=s.rewards;news=s.news;intel=s.intel;achievements=s.achievements;target=s.target;rng.state=s.rng
- fleet.setup(self);fleet.vehicles=s.get("fleet",{});battles.setup(self);battles.battles=s.get("battles",{});security.setup(self);security.records=s.get("security",{});security.player_position=s.get("security_player",Vector2.ZERO)
+ fleet.setup(self);fleet.vehicles=s.get("fleet",{});battles.setup(self);battles.battles=s.get("battles",{});security.setup(self);security.records=s.get("security",{});security.memories=s.get("faction_memories",{});security.migrate();security.player_position=s.get("security_player",Vector2.ZERO)
  target.physical=false
  fear=s.get("fear",fear);negotiations=s.get("negotiations",{});deliveries=s.get("deliveries",{})
  logistics.restore(s.get("logistics",{}),self);streets.setup(self);streets.tours.clear();living.restore(s.get("living",{}))
@@ -510,6 +521,7 @@ func restore(s):
   for t in territories.values():
    if t.id!="frontier":t.base=model.bases[t.id].duplicate(true)
  fleet.migrate();fleet.migrate_custody()
+ leaders.setup(self);leaders.records=s.get("leaders",{});leaders.bootstrap()
  for v in fleet.vehicles.values():v.physical=false
  for o in operations.values():
   if o.status=="Assaulting":battles.begin(o)
@@ -556,6 +568,9 @@ func validate()->Array:
  for b in battles.battles.values():
   for side in b.sides.values():
    if side.tickets!=side.enrolled.size()-side.dead.size():errors.append("ticket accounting")
+ for r in leaders.records.values():
+  if ids.has(r.id):errors.append("duplicate leader")
+  ids[r.id]=true
  for b in factions.values():
   if b.cash<0 or b.wood<0:errors.append("negative resources")
  if target.get("id","")!="trump-unique" or not territories.has(key(target.cell)):errors.append("unique target")
@@ -583,7 +598,7 @@ func ensure_rosters():
   while t.militia.size()<t.garrison:
    var cell=t.cells[t.militia.size()%t.cells.size()]
    var r=soldier(t.owner,t.id,Vector2(cell)*800+Vector2(400,440))
-   if t.owner=="spacex" and not commander_exists and not achievements.has("musk-killed"):
+   if t.owner=="spacex" and not commander_exists and not achievements.has("musk-killed") and not leaders.records.has("musk"):
     r.kind="musk";r.hp=190;commander_exists=true
    t.militia.append(r)
 func intervention_window(o)->float:
@@ -597,18 +612,28 @@ func advance_army(o,dt):
   if d<=budget:o.position=point;o.route_index+=1;budget-=d
   else:o.position=o.position.move_toward(point,budget);budget=0
 func resolve_offscreen(o):
- var t=territories[o.target];var rounds=0
- while not o.soldiers.is_empty() and not o.defenders.is_empty() and rounds<128:
+ if o.physical:return
+ var t=territories[o.target];var rounds=0;var defense_units=o.defenders.duplicate()
+ defense_units.append_array(leaders.defending(o))
+ while not o.soldiers.is_empty() and not defense_units.is_empty() and rounds<128:
   var attack=o.soldiers.size()*(1+.15*factions[o.faction].tech)*o.supply*o.morale
-  var defense=o.defenders.size()*(1+fort_strength(t)*.45)*(1+.15*factions.get(t.owner,{"tech":0}).tech)*(1 if t.supplied else .7)
-  var victims=o.defenders if rng.randf()*(attack+defense)<attack else o.soldiers
+  var strength=0.0
+  for r in defense_units:strength+=maxf(1,r.hp/80.0) if r.get("leader",false) else 1.0
+  var defense=strength*(1+fort_strength(t)*.45)*(1+.15*factions.get(t.owner,{"tech":0}).tech)*(1 if t.supplied else .7)
+  var victims=defense_units if rng.randf()*(attack+defense)<attack else o.soldiers
   var victim=victims[rng.randi_range(0,victims.size()-1)];victim.hp-=rng.randi_range(25,65)
-  if victim.hp<=0:battles.loss(o.id,victim.id,victim.get("faction",o.faction if victims==o.soldiers else t.owner));victims.erase(victim)
+  if victim.hp<=0:
+   battles.loss(o.id,victim.id,victim.get("faction",o.faction if victims==o.soldiers else t.owner));victims.erase(victim)
+   if victim.get("leader",false):leaders.kill(victim)
+   else:o.defenders.erase(victim)
   if t.buildings.has("fort"):t.buildings.fort.hp=maxf(0,t.buildings.fort.hp-3)
   t.base_hp=maxf(0,t.base_hp-2);rounds+=1
- if not o.soldiers.is_empty() and not o.defenders.is_empty():
-  var defeated=o.defenders if o.soldiers.size()>o.defenders.size() else o.soldiers
-  for r in defeated:battles.loss(o.id,r.id,t.owner if defeated==o.defenders else o.faction)
+ if not o.soldiers.is_empty() and not defense_units.is_empty():
+  var defeated=defense_units if o.soldiers.size()>defense_units.size() else o.soldiers
+  for r in defeated:
+   battles.loss(o.id,r.id,t.owner if defeated==defense_units else o.faction)
+   if r.get("leader",false):leaders.kill(r)
+   else:o.defenders.erase(r)
   defeated.clear()
  finish(o)
 func dispatch_supply(source,destination,f)->String:
@@ -689,6 +714,14 @@ static func valid_payload(s)->bool:
   if not o.get("soldiers") is Array or not o.get("defenders") is Array:return false
   for r in o.soldiers+o.defenders:
    if not valid_soldier(r):return false
+ if s.has("leaders"):
+  if not s.leaders is Dictionary:return false
+  for name in s.leaders:
+   if not preload("res://scripts/strategy/leaders.gd").SPECS.has(name):return false
+   var r=s.leaders[name]
+   if not r is Dictionary or not r.get("id") is String or not r.get("alive") is bool or not r.get("position") is Vector2 or not r.position.is_finite():return false
+   if not r.get("hp") is int or r.hp<0 or (r.alive and r.hp==0):return false
+   if r.get("kind")!=name or not r.get("route") is Array or not r.get("route_index") is int or r.route_index<0 or r.route_index>r.route.size():return false
  if s.has("fleet"):
   if not s.fleet is Dictionary:return false
   var passenger_ids={};var models=preload("res://scripts/strategy/war_balance.gd").MODELS
@@ -740,7 +773,7 @@ func migrate_legacy(old):
    if f in FACTIONS and votes[f]>count:t.owner=f;count=votes[f]
   t.militia=survivors
   for r in t.militia:
-   if r.kind!="musk" or t.owner!="spacex":r.kind=unit_kind(t.owner)
+   if r.kind!="musk":r.kind=unit_kind(t.owner)
   t.garrison=t.militia.size()
  if old.get("target") is Dictionary:
   target.merge(old.target,true);target.destination="";target.route=[];target.route_index=0;target.physical=false;target.guards=[]
@@ -764,6 +797,9 @@ func migrate_legacy(old):
     if commander:copy.kind="engineer"
     else:commander=true
    territories[id].militia.append(copy);territories[id].garrison=territories[id].militia.size();ids[r.id]=true
+ if commander:leaders.records.erase("musk")
+ leaders.bootstrap()
+ if achievements.has("musk-killed") and leaders.records.has("musk"):leaders.kill(leaders.records.musk)
  ensure_rosters();event("Save migrated to 3x3 provinces; surviving forces and permanent progress retained.")
 
 func intercept_convoy(f,source)->String:
@@ -820,10 +856,12 @@ func import_patrols(members):
   var zid=key(Vector2i(member.position/800));var t=territories[zid]
   if t.owner=="neutral":continue
   var kind=unit_kind(t.owner);var position=member.position
-  if member.kind=="musk" and not commander_dead:
-   if t.owner!="spacex":
-    for candidate in territories.values():
-     if candidate.owner=="spacex":t=candidate;position=t.control;break
-   kind="musk"
+  if member.kind=="musk" and not commander_dead:kind="musk"
   var record={"id":id,"kind":kind,"hp":maxi(1,member.hp),"position":position,"patrol":t.militia.size()%9,"waves":member.get("waves",0),"cooldowns":member.get("cooldowns",{}).duplicate(true)}
   t.militia.append(record);t.garrison=t.militia.size();existing[id]=true
+
+ # Adopt the unique old commander after importing legacy chunk patrol identities.
+ if old_commander!=null:
+  leaders.records.erase("musk");leaders.bootstrap()
+ elif commander_dead and leaders.records.has("musk"):
+  leaders.records.musk.alive=false;leaders.records.musk.hp=0

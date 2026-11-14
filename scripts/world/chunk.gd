@@ -18,23 +18,6 @@ func setup(g,info):
   if ResourceLoader.exists("res://assets/"+name+".png"):textures[name]=game.assets.get_texture(name)
  for b in data.buildings:
   var node=Building.new();node.setup(game,b);add_child(node);buildings.append(node)
-  if node.modular:
-   var candidates=node.resident_positions
-   var max_residents=3 if b.type in ["tavern","mansion"] else 1
-   for i in range(mini(max_residents,candidates.size())):
-    var index=int((i+1)*candidates.size()/float(max_residents+1))
-    index=mini(index,candidates.size()-1)
-    var pos=b.rect.position+candidates[index]
-    if pos.distance_to(game.level.model.trump.position)<90:continue
-    var npc=preload("res://scripts/systems/npc.gd").new()
-    npc.setup(game,"keeper",pos);npc.set_meta("shop_type",b.type)
-    npc.role="merchant" if b.type in ["tavern","shop"] and i==0 else "worker" if b.type in ["workshop","barn"] else "resident"
-    if npc.role!="merchant":
-     var identities=["resident","npc_farmer","npc_cook"]
-     npc.set_art("worker" if npc.role=="worker" else identities[posmod(int(pos.x+pos.y)+i,identities.size())])
-    npc.room=node;npc.home=pos;npc.roam_target=pos
-    npc.visual.modulate=Color.WHITE
-    add_child(npc);npcs.append(npc)
  for p in data.props:
   var size=Vector2(26,26) if p.type.begins_with("tree") else Vector2(60,34) if p.type in ["logs","timber","tractor","cart","fallen_tree","workbench","sawmill_machine"] else Vector2(30,30)
   var rect=Rect2(p.position-size/2,size)
@@ -46,38 +29,6 @@ func setup(g,info):
   if p.type.begins_with("tree"):
    var oc=LightOccluder2D.new();var poly=OccluderPolygon2D.new();poly.polygon=PackedVector2Array([Vector2(-14,-10),Vector2(14,-10),Vector2(14,13),Vector2(-14,13)]);oc.occluder=poly;body.add_child(oc)
  preload("res://scripts/world/navigation.gd").repair(self)
- # Validate residents against the same navigation raster used by live actors.
- var base=Vector2(data.cell)*800
- for npc in npcs.duplicate():
-  var old=npc.position
-  var valid=false
-  var room=npc.room
-  for candidate in room.resident_positions:
-   var cell=Vector2i((room.position+candidate-base)/40)
-   if not nav.is_in_boundsv(cell) or nav.is_point_solid(cell):continue
-   var p=base+Vector2(cell)*40+Vector2(20,20)
-   if not room.contains_floor(p) or blocked(p,19):continue
-   if not reachable.has(cell):continue
-   var occupied=false
-   for other in npcs:
-    if other!=npc and other.position.distance_to(p)<50:occupied=true
-   if occupied:continue
-   npc.position=p;npc.home=p;npc.roam_target=p;valid=true;break
-  if not valid:
-   npcs.erase(npc);npc.queue_free()
- for i in range(npcs.size()-1,-1,-1):
-  var npc=npcs[i]
-  var id="resident-%d-%d-%d"%[data.cell.x,data.cell.y,i]
-  var case_data=game.level.model.investigation
-  case_data.register_resident(id,data.cell,npc.home,npc.role.capitalize())
-  if not case_data.people[id].alive or case_data.people[id].cell!=data.cell or case_data.people[id].has("refuge_zone"):npcs.erase(npc);npc.queue_free();continue
-  npc.case_id=id
-  case_data.people[id]["merchant"]=npc.role=="merchant"
-  if not case_data.people[id].has("street_zone"):case_data.people[id]["street_zone"]=preload("res://scripts/strategy/geography.gd").province(data.cell)
-  npc.position=case_data.people[id].position
-  if npc.role!="merchant":npc.role="witness"
-  var body=StaticBody2D.new();body.collision_layer=4;body.collision_mask=0;body.set_meta("civilian",npc)
-  var shape=CollisionShape2D.new();var circle=CircleShape2D.new();circle.radius=17;shape.shape=circle;body.add_child(shape);npc.add_child(body)
  var case_view=preload("res://scripts/investigation/presentation.gd").new();add_child(case_view);case_view.setup(game,data.cell)
  var rng=RandomNumberGenerator.new();rng.seed=game.level.model.cell_seed(data.cell,14)
  for i in range(15):decorations.append(Rect2(Vector2(data.cell)*800+Vector2(rng.randf_range(0,780),rng.randf_range(0,780)),Vector2(rng.randf_range(15,65),rng.randf_range(4,13))))
@@ -124,10 +75,23 @@ func _draw():
   draw_set_transform(r.get_center()+Vector2(3,6),0,Vector2(1,.65))
   draw_circle(Vector2.ZERO,20*prop.scale,Color(0,0,0,.2))
   draw_set_transform(Vector2.ZERO)
-  if textures.has(prop.type) and textures[prop.type]:
+  var faction_style=preload("res://scripts/world/terrain.gd").style(self,r.get_center())
+  var replacement=""
+  if faction_style=="spacex" and prop.type in ["logs","timber","fallen_tree","workbench","sawmill_machine","tractor","cart","fence","well","hay"]:
+   replacement="decor_spacex_"+str(2 if prop.type in ["workbench","sawmill_machine","tractor","cart"] else 3 if prop.type in ["fence","well"] else 0)
+  elif faction_style=="beaver" and prop.type in ["tractor","cart","hay","workbench","sawmill_machine"]:replacement="decor_beaver_0"
+  var chosen=game.assets.get_texture(replacement) if replacement!="" else textures.get(prop.type)
+  if chosen:
    var extent=preload("res://scripts/systems/prop_art.gd").dimensions(prop.type)
-   var native=textures[prop.type].get_size()
+   var native=chosen.get_size()
    var size=native/maxf(native.x,native.y)*maxf(extent.x,extent.y)*prop.scale
    draw_set_transform(r.get_center(),prop.angle)
-   draw_texture_rect(textures[prop.type],Rect2(-size/2,size),false)
+   draw_texture_rect(chosen,Rect2(-size/2,size),false)
    draw_set_transform(Vector2.ZERO)
+
+ for offset in [Vector2(280,300),Vector2(520,330),Vector2(290,620),Vector2(610,490)]:
+  var point=base+offset
+  var f=preload("res://scripts/world/terrain.gd").style(self,point)
+  var index=[Vector2(280,300),Vector2(520,330),Vector2(290,620),Vector2(610,490)].find(offset)
+  var tex=game.assets.get_texture("decor_"+f+"_"+str(index))
+  if tex and not game.level.blocked(point,18):draw_texture_rect(tex,Rect2(point-Vector2(28,28),Vector2(56,56)),false)

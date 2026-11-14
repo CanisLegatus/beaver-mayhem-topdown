@@ -31,7 +31,8 @@ func setup(g,type:String,pos:Vector2):
   var path="res://assets/"+kind+"_"+str(i)+".png"
   if ResourceLoader.exists(path):frames.append(game.assets.get_texture(kind+"_"+str(i)))
  visual=Sprite2D.new()
- if not frames.is_empty():visual.texture=frames[0];visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()))
+ if not frames.is_empty():
+  visual.texture=frames[0];visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()));visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()))
  add_child(visual)
 func _process(dt):
  if game.mode not in ["playing","cutscene"] or is_queued_for_deletion() or not game.world.is_ancestor_of(self):return
@@ -39,16 +40,17 @@ func _process(dt):
  lod_clock-=dt;lod_dt+=dt
  if case_id!="" and game.level.model.investigation.people.has(case_id):
   var persistent=game.level.model.investigation.people[case_id]
+  if not persistent.alive:visible=false;return
   if distance>preload("res://scripts/strategy/war_balance.gd").MID_RADIUS:
    persistent.physical=false;lod_virtual=true;position=persistent.position;visible=false;return
-  visible=true
+  visible=true;persistent.physical=true
   if lod_virtual:position=persistent.position;lod_virtual=false
  if distance>preload("res://scripts/strategy/war_balance.gd").NEAR_RADIUS and lod_clock>0:return
  dt=lod_dt;lod_dt=0.0;lod_clock=.25
  age+=dt
  if case_id!="" and game.level.model.investigation.people.has(case_id):
   var person=game.level.model.investigation.people[case_id]
-  if role!="merchant" and not talking:street_routine(person,dt)
+  if not talking:street_routine(person,dt)
   person.position=position;person.cell=Vector2i(position/800);person.district=game.level.model.investigation.district(person.cell)
  elif is_instance_valid(room) and role!="merchant" and not talking:routine(dt)
 
@@ -78,7 +80,8 @@ func set_art(art_identity:String):
   var texture=game.assets.get_texture(art_identity)
   if texture:frames=[texture,texture,texture]
  art_size=68.0
- if not frames.is_empty():visual.texture=frames[0]
+ if not frames.is_empty():
+  visual.texture=frames[0];visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()))
 
 func routine(dt):
  if not is_instance_valid(room):return
@@ -129,12 +132,15 @@ func street_routine(person,dt):
     var score=point.distance_to(threat)-distance*.25
     if score>best:best=score;roam_target=point
  afraid=fear_clock>0
- if not afraid:roam_target=streets.goal(person,zone,position)
- activity="Shelter" if afraid else "Walk"
+ if not afraid:roam_target=game.level.model.civilians.goal(person,s)
+ person["fleeing"]=afraid
+ activity="Shelter" if afraid else person.get("task","Walk")
  var dir=navigation.direction(game,position,roam_target,dt)
  walking=dir.length()>.1
- var next=position+dir*dt*(150 if afraid else 42+posmod(case_id.hash(),18))
- if t.bounds.grow(-20).has_point(next) and not game.level.blocked(next,18):position=next
+ var travel=game.strategy.traffic.pedestrian(case_id,position,dir*(150 if afraid else 42+posmod(case_id.hash(),18)),dt)
+ walk_direction=travel.normalized();walking=travel.length()>1
+ var next=position+travel*dt
+ if not game.level.blocked(next,18):position=next
 func _exit_tree():
  if case_id!="" and is_instance_valid(game) and is_instance_valid(game.level) and game.level.model.investigation.people.has(case_id):
   game.level.model.investigation.people[case_id].physical=false
@@ -154,3 +160,10 @@ func record_attacker(allegiance):
  if allegiance!="player" or case_id=="" or not is_instance_valid(game.strategy):return
  var person=game.level.model.investigation.people[case_id]
  game.strategy.state.aggression(game.strategy.state.territories[game.strategy.state.key(person.cell)].owner)
+
+func configure_person(p):
+ role="merchant" if p.get("service","")!="" else "witness"
+ if role=="merchant":set_meta("shop_type",p.service)
+ var f=p.get("faction","beaver")
+ set_art("civilian_cook" if f=="beaver" and p.get("service","")=="tavern" else "civilian_worker" if f=="redneck" and p.get("service","")=="workshop" else "civilian_"+f)
+ visual.modulate=Color(1.0,.95+posmod(p.id.hash(),6)*.01,.92+posmod(p.id.hash(),8)*.01)

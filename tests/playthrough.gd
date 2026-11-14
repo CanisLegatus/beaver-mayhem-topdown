@@ -43,13 +43,18 @@ func step():
  if ticks>120000:print("BOT TIMEOUT pos=",game.player.position," seed=",game.world_seed," visited_keeper=",visited_keeper);end(1);return
  if game.mode=="comic":game.finale.advance();return
  if game.mode=="cutscene":return
- if game.mode in ["greet","strategy"]:game.resume();return
+ if game.mode in ["greet","strategy","notice","dialogue"]:game.resume();return
  if game.mode=="trade":
-  # Separate paid button actions: respect the real 180 ms purchase debounce.
-  if game.money>=15 and game.player.hp<75:game.purchase("heal");return
-  if game.damage_level<4 and game.money>=game.Trade.price(game,"damage"):game.purchase("damage");return
-  if game.damage_level>=2 and game.rate_level<4 and game.money>=game.Trade.price(game,"rate"):game.purchase("rate");return
-  visited_keeper=true;game.resume();return
+  var seller=game.level.model.investigation.people.get(game.merchant.case_id,{})
+  var service=seller.get("service","")
+  if service=="tavern" and game.inventory.counts.heal==0 and game.money>=game.Trade.price(game,"heal"):
+   game.purchase("heal")
+  if service=="armory":
+   for item in ["damage","rate"]:
+    if game.inventory.quantity(item)<4 and game.money>=game.Trade.price(game,item):game.purchase(item);break
+  visited_keeper=true;game.resume()
+  if game.player.hp<game.player.max_hp:game.inventory.use("heal")
+  return
  if game.mode!="playing":return
  last_hp=game.player.hp
  if game.elapsed<progress_time:progress_time=0;stuck_time=0;escape_until=0;progress_position=game.player.position
@@ -246,6 +251,7 @@ func safe_direction(goal:Vector2)->Vector2:
  if planner.grid==null:return game.navigate_to(game.player.position,goal)
  if nav==null or nav_revision!=game.level.nav_revision or game.elapsed-nav_time>.8 or game.elapsed<nav_time:
   if nav==null or nav_revision!=game.level.nav_revision or game.elapsed<nav_time:path_points.clear()
+  path_points.clear()
   nav_time=game.elapsed;nav_revision=game.level.nav_revision
   var original=planner.grid
   nav=AStarGrid2D.new();nav.region=original.region;nav.cell_size=original.cell_size;nav.offset=original.offset;nav.diagonal_mode=original.diagonal_mode;nav.update()
@@ -253,6 +259,16 @@ func safe_direction(goal:Vector2)->Vector2:
    for x in range(nav.region.position.x,nav.region.end.x):
     var cell=Vector2i(x,y)
     if original.is_point_solid(cell):nav.set_point_solid(cell,true)
+  # Persistent scheduled civilians can stand at work posts; plan around their bodies.
+  var civilians=[game.keeper]
+  for chunk in game.level.loaded.values():civilians.append_array(chunk.npcs)
+  for civilian in civilians:
+   if not is_instance_valid(civilian) or not civilian.visible or civilian.position.distance_to(goal)<100:continue
+   var base=planner.cell_at(civilian.position)
+   for y in range(-2,3):
+    for x in range(-2,3):
+     var cell=base+Vector2i(x,y)
+     if nav.is_in_boundsv(cell) and planner.center(cell).distance_to(civilian.position)<36:nav.set_point_solid(cell,true)
   for actor in game.combatants:
    if not is_instance_valid(actor) or actor.dead or actor.position.distance_to(game.player.position)>700 or not game.line_clear(game.player.position,actor.position):continue
    var base=planner.cell_at(actor.position)

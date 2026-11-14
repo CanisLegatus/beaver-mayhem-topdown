@@ -1,0 +1,48 @@
+PASS leader death and world accounting persist
+LIVING_WORLD failures=0 population=818
+PASS new bosses, services, items, faction terrain and menu have real imported textures
+LIVING_PHYSICAL failures=0
+PASS opposing lanes at crossroads: safe shoulder
+LIVING_TRAFFIC failures=0
+ART ASSETS generated=59 expected=59 world_kinds=27 missing=[]
+PASS complete generated artwork, preserved actor frames and visible world references
+PASS real Linux mouse still shoots
+PASS focus loss resets all input
+PASS shooting resumes after dialogue
+PASS viewport Android twin-stick movement and fire work together
+PASS atlas and journal return control
+INVESTIGATION RESULT 17/17
+PASS unknown save version is rejected without changing session
+PASS target can be found without a mandatory dialogue chain; original comic is preserved
+PASS startup arc remains on-screen and compact
+PASS rocket lifetime is finite
+PASS dynamic lighting pool remains bounded
+RESULT 52/52
+
+NPC reachability: 40/40 paths across 20 seeds
+STREAM visits=96 peak_nodes=1646 peak_enemies=12 peak_chunks=9 generation_ms=128 peak_chunk_ms=66.281 build_ms=66.279 population_ms=0.02 memory_start=140422551.0 memory_end=149078405.0
+PASS streaming bounds and unique NPC
+PASS global hazard budget prevents unbounded object growth
+TACTICAL RESULT 40/40
+PASS lethal charge damage bypasses ordinary hit grace
+PURSUIT RESULT 54 passed / 0 failed
+ENDURANCE seconds=119.999999999994 distance=18154.6706149521 visited_chunks=20 virtual_seen=true peak_enemies=1 peak_cars=1 invariants=true
+PASS continuous input pursuit, unique wounded identity and zero unload rewards
+PASS all sampled navigable rooms connect to the exterior
+PASS real streamed building doors and residents are reachable without blocked spawns
+
+REGIONS 20 seeds interior: old_components=1051 new_components=81 average_region_area_ratio=12.9753086419753 characteristic_linear_ratio=3.60212557276607
+HUNT evidence collected after ambush escape
+HUNT TARGET FOUND
+BOT time=59.9833333333312 pos=(5856.895, 6193.742) hp=70 money=0 upgrades=0 objective=trump seed=42 goal=(7600.0, 5310.0) move=(-0.92388, 0.382683) desired=(-0.990458, -0.137815) waypoint=(5830.0, 6190.0)
+INPUT PLAYTHROUGH WIN seed=42 seconds=75.849999999997 hp=70 kills=8 explored=14 attempts=1
+PASS dead active ID is removed immediately without an immediate unbounded replacement wave
+WAR_EDGES failures=0
+NARROW_PATROLS left=(2232.177, 11639.1) right=(1767.784, 11640.9) passed=true
+PASS opposing physical patrol bodies pass the narrow corridor and resume their route
+PASS 24 strategic hours preserve finite operations, fleet and identity invariants: []
+WAR_STATE elapsed_ms=61297 failures=0
+PASS v2 migration preserves player progress and unique world entities
+WAR_PHYSICAL failures=0
+STRATEGY INPUT pos=(960.1691, 6264.378) capture=59.0333333333313 soldiers=0
+STRATEGY INPUT CAPTURE COMPLETE ticks=15359 seconds=255.983333333429 kills=2 visited=11 world_size=26

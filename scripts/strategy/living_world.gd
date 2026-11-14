@@ -42,11 +42,12 @@ func advance(s,dt):
   if not p.alive:continue
   # Older saves retain refugee identities/archives, but stop mandatory evacuation.
   if p.state=="EVACUATING":p.state=p.get("state_before_war","CALM");p.erase("evac_route");p.erase("evac_index")
-  if p.get("physical",false) or p.get("merchant",false):continue
-  var zone=s.streets.person_zone(p)
-  if zone=="frontier":continue
-  s.streets.advance(p,zone,dt,48)
-  p.cell=Vector2i(p.position/800);p.district=m.investigation.district(p.cell)
+  # Spread distant schedules/path planning over eight strategic slices.
+  if not p.get("physical",false):
+   if posmod(p.id.hash(),8)!=posmod(int(s.time*2),8):continue
+   var elapsed=s.time-p.get("simulated_at",s.time-dt)
+   p["simulated_at"]=s.time;m.civilians.advance(p,s,minf(elapsed,8.0))
+  p.district=m.investigation.district(p.cell)
 func arrive(s,p):
  var m=model();var t=s.territories[p.refuge_zone]
  var chosen=t.control+Vector2(45,30)

@@ -11,6 +11,7 @@ var progress=Vector2.ZERO
 var stuck=0.0
 var avoid_clock=0.0
 var steer_scale=1.0
+var pedestrian_wait=0.0
 func setup(r,id):
  runtime=r;vehicle_id=id;var v=r.state.fleet.vehicles[id];var spec=r.state.fleet.model(v)
  faction=v.faction;position=v.position;rotation=v.heading;progress=position
@@ -54,7 +55,15 @@ func _physics_process(dt):
   var side=desired.orthogonal()*(1 if vehicle_id.hash()%2==0 else -1)
   desired=(side*.85-desired*.35).normalized();steer_scale=.4
   if stuck>4.0:stuck=0.0;avoid_clock=0
- velocity=desired*speed*steer_scale
+ var pedestrian_scale=runtime.traffic.speed_scale(vehicle_id,position,desired,spec.size,speed)
+ pedestrian_wait=pedestrian_wait+dt if pedestrian_scale<.1 else 0.0
+ if pedestrian_scale<.1:stuck=0.0
+ if pedestrian_wait>3.0 and pedestrian_wait<4.5:
+  var reverse=-desired
+  var rear_clear=runtime.traffic.speed_scale(vehicle_id,position,reverse,spec.size,speed)
+  if rear_clear>.9:desired=reverse;pedestrian_scale=.22
+ elif pedestrian_wait>=4.5:pedestrian_wait=0.0
+ velocity=desired*speed*minf(steer_scale,pedestrian_scale)
  rotation=rotate_toward(rotation,desired.angle()+PI/2,dt*2.8)
  var old=position;move_and_slide();v.position=position;v.heading=rotation
  runtime.state.fleet.sync_task(v)

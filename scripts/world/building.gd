@@ -20,6 +20,7 @@ func setup(g,info):
  if modular:
   setup_modular();return
  var size=data.rect.size
+ door_position=Vector2(120,size.y)
  # South-facing 88-unit doorway and unobstructed central aisle.
  walls=[Rect2(0,0,size.x,12),Rect2(0,0,12,size.y),Rect2(size.x-12,0,12,size.y),Rect2(0,size.y-12,76,12),Rect2(164,size.y-12,size.x-164,12)]
  var rng=RandomNumberGenerator.new();rng.seed=data.seed
@@ -73,6 +74,19 @@ func _draw():
  draw_rect(Rect2(230,90,10,37),Color("edc780"))
  draw_line(Vector2(80,282),Vector2(160,282),Color("e5c58b"),3)
 func draw_roof():
+ var f=preload("res://scripts/world/terrain.gd").style(self,position+data.rect.size*.5)
+ var category={"tavern":"tavern","workshop":"workshop","shop":"armory"}.get(data.type,"house")
+ var art=game.assets.get_texture("building_"+f+"_"+category)
+ if art!=null:
+  if modular:
+   # Clip the generated roof material to the existing footprint to retain readable walls.
+   for cell in data.cells:
+    var tile=Rect2(Vector2(cell)*40,Vector2(40,40))
+    var source=Rect2(tile.position/data.rect.size*art.get_size(),tile.size/data.rect.size*art.get_size())
+    roof.draw_texture_rect_region(art,tile,source)
+  else:roof.draw_texture_rect(art,Rect2(Vector2.ZERO,data.rect.size),false)
+  roof.draw_string(ThemeDB.fallback_font,Vector2(18,55),category.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("fff0cf"))
+  return
  if modular:
   draw_modular_roof();return
  if textures.has("shed"):roof.draw_texture_rect(textures.shed,Rect2(-10,-10,260,310),false,Color("a3b9b1") if data.type=="tavern" else Color.WHITE)

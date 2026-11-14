@@ -1,0 +1,472 @@
+[
+  {
+    "name": "item_heal",
+    "source": "assets/source/v090/objects.png",
+    "cell": 0,
+    "sha256": "6193a822f037a019c4bc499354fdc55214db25cf4d9df90e0aed1389e70e5753",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "item_speed",
+    "source": "assets/source/v090/objects.png",
+    "cell": 1,
+    "sha256": "1ebebfdfc5c7f618643aeafc61b4ffea37779bd8006ee792cff1b3f0f964e0a4",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "item_resurrection",
+    "source": "assets/source/v090/objects.png",
+    "cell": 2,
+    "sha256": "e65f82db6fe70ca7cc02f434967bf95cad185caa740f69b26cc5735226b03630",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "item_armor",
+    "source": "assets/source/v090/objects.png",
+    "cell": 3,
+    "sha256": "23e0f817f62aaa97d7493ab6488987b035e3eeb1a90b5a86b68c322b852aad47",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "item_damage",
+    "source": "assets/source/v090/objects.png",
+    "cell": 4,
+    "sha256": "6fe8be5be1ff749d44bb4db3128c81f61789cd8e1435d0390cbfdb56cf3aa9ef",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "item_rate",
+    "source": "assets/source/v090/objects.png",
+    "cell": 5,
+    "sha256": "000dab1edcc4bde85d6d6424a59875eadb73183cd42e54590c3db4fe20bd6a4b",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "elder",
+    "source": "assets/source/v090/objects.png",
+    "cell": 6,
+    "sha256": "b9433abe345d734c0c676e37a0a177d4beed3193526ea548b9b9898318cb4154",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "civilian_beaver",
+    "source": "assets/source/v090/objects.png",
+    "cell": 8,
+    "sha256": "f4c55fdb85881e03313366cc5e4ceb0a456471e52a42f3ebfceed7dde9e5593c",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "civilian_cook",
+    "source": "assets/source/v090/objects.png",
+    "cell": 11,
+    "sha256": "b63a2dedd6698c11019e6c8ae2340fc312a5090bd73bd3bbc275bd527bb16ae7",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "fx_blue_fire",
+    "source": "assets/source/v090/objects.png",
+    "cell": 12,
+    "sha256": "e53b93f4c7f09f459671479bd8c8c866bfba0aaae13bd8fc90cc4394340681fc",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "fx_seismic",
+    "source": "assets/source/v090/objects.png",
+    "cell": 13,
+    "sha256": "812651621803b941c7f64042339587b2d9e2df08ef4d407be440bd38a3c1a27e",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "fx_burrow",
+    "source": "assets/source/v090/objects.png",
+    "cell": 14,
+    "sha256": "ee252b7805313e23e15d60f78b02a10db8c0793d61fb1017529ffc4bac1181e4",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "fx_repentance",
+    "source": "assets/source/v090/objects.png",
+    "cell": 15,
+    "sha256": "0bb02d5290b3dbe107647205cf2d49e1df07abbea7110374451985161f1c05cf",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "building_spacex_tavern",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 0,
+    "sha256": "c8f8eefccdd7df37ca851c45002c82b8a84dd4ca6f23b69a10dc27a4def9b514",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "building_spacex_workshop",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 1,
+    "sha256": "275985dc5450f6542231e2f703778481587496a6bc19a32d29515638434eb866",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "building_spacex_armory",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 2,
+    "sha256": "d68c29abf1c0415b785ac42d94c91b75e913869f42bec9fe14972c94ffe50d55",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "building_beaver_tavern",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 3,
+    "sha256": "08f6840eee7e308f478df8e8e2f138d169cf7491275de569d0044f976ae4832f",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "building_beaver_workshop",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 4,
+    "sha256": "36bfacfe5b0716ac40a588f3e1e2c6114e865d75d156a8ad450b192e39892bf4",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "building_beaver_armory",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 5,
+    "sha256": "00571d5ce54a2340a32edb09731b2e5c778d950e749c3ef541b757ff7ace34f4",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "building_redneck_tavern",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 6,
+    "sha256": "800c618be640474a37fa2ffa49a79bf1cbb08ca7a4a841173c9fcf78b007249d",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "building_redneck_workshop",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 7,
+    "sha256": "e4bae77d0925d49f985a50870d86dd46fc1e586df0bae2410d3b41f6a5e7ecee",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "building_redneck_armory",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 8,
+    "sha256": "7c91954858145b8116b197d865e9eb0181ce3b5b0ee35646997670fdef5626d4",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "building_spacex_house",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 9,
+    "sha256": "3c8ed5d081d57856d19439eb4d51f0d9f1461333e607679dacf8744afda060a2",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "building_beaver_house",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 10,
+    "sha256": "45da8db4a56acaa52af316c383158061f30880581adc794df0799a5ea8c50229",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "building_redneck_house",
+    "source": "assets/source/v090/buildings.png",
+    "cell": 11,
+    "sha256": "4526e02e564bd344c3ed1369e9904dfc9a835080a31e844221abfa3db9cda00e",
+    "size": [
+      384,
+      384
+    ]
+  },
+  {
+    "name": "ground_beaver",
+    "source": "assets/source/v090/terrain.png",
+    "cell": 0,
+    "sha256": "7476f71793e99ca16e95dcedd6b6c8ff9ca55351dcb18e5fdeb0124f9c873fd6",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "ground_spacex",
+    "source": "assets/source/v090/terrain.png",
+    "cell": 1,
+    "sha256": "ac4479290cd7d319775ddc75b4659c2e36d2c370cb94f324bf67cbd666dd661f",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "ground_redneck",
+    "source": "assets/source/v090/terrain.png",
+    "cell": 2,
+    "sha256": "36b45763381ab338e32a721de7368b1b91f319001d0a65c00d8f74a2e21129c2",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "road_beaver",
+    "source": "assets/source/v090/terrain.png",
+    "cell": 3,
+    "sha256": "cfce929ef2082bf8736649f89f4c66352752f3992441d89ec254475b75282385",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "road_spacex",
+    "source": "assets/source/v090/terrain.png",
+    "cell": 4,
+    "sha256": "641da7a4362c164cffb78a0b36042daf45e9a84f2caa9952dd11c3211d6a85eb",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "road_redneck",
+    "source": "assets/source/v090/terrain.png",
+    "cell": 5,
+    "sha256": "a25e1ac722d3b1afe7dc78c2f455f962de92647d8ea5f6e8c1273c9bd1c9535c",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "raskolnikov",
+    "source": "assets/source/v090/humans.png",
+    "cell": 0,
+    "sha256": "9f2ccdbdfa09c5792181ae9b57b41eb58d9080aa056e99f016e0ab6a4ded4e42",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "civilian_redneck",
+    "source": "assets/source/v090/humans.png",
+    "cell": 1,
+    "sha256": "43ea4920f374b5bd66dff0ec772e265af9df95e5a354ed8e3f148149b69e8682",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "civilian_spacex",
+    "source": "assets/source/v090/humans.png",
+    "cell": 2,
+    "sha256": "bb6df6f77bf2b81d983700daca73f7b278cd63122d505e4b192d69d838b0e8df",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "civilian_worker",
+    "source": "assets/source/v090/humans.png",
+    "cell": 3,
+    "sha256": "269ae86756afc24650a596aa60c23f95adbbc89cf6049c90ccf8dea5a0a1413d",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_beaver_0",
+    "source": "assets/source/v090/decor.png",
+    "cell": 0,
+    "sha256": "ea479e9c3b13594a28947f20eb3dea0655285f34b941fa41edfa98b0033244fa",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_beaver_1",
+    "source": "assets/source/v090/decor.png",
+    "cell": 1,
+    "sha256": "aeec9facae0b5caa4004d66110435af0856542888dab9b00e18652bd60afd20b",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_beaver_2",
+    "source": "assets/source/v090/decor.png",
+    "cell": 2,
+    "sha256": "320138a7d446401be645254030c7e3d08dc403dfc3a26c7527e4db06ec448b1a",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_beaver_3",
+    "source": "assets/source/v090/decor.png",
+    "cell": 3,
+    "sha256": "50a0b60b0ed14c02c578dbf1d45aef6b85930bc5e6e488a254c40ac90e6a70ee",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_spacex_0",
+    "source": "assets/source/v090/decor.png",
+    "cell": 4,
+    "sha256": "96e2499395be7d0a15996f1e18ca3d77adafbf4825d071da8a5b18137be1d49a",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_spacex_1",
+    "source": "assets/source/v090/decor.png",
+    "cell": 5,
+    "sha256": "1545cd9df924d70e12c299647510612c85d0d31c3eae56968a006ea50b876e19",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_spacex_2",
+    "source": "assets/source/v090/decor.png",
+    "cell": 6,
+    "sha256": "84d125f0e38041bee9010d1be98ab64e27b1cd2d917c03a6ade149a1753c7fdd",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_spacex_3",
+    "source": "assets/source/v090/decor.png",
+    "cell": 7,
+    "sha256": "a6ee017d67167bd70ae7be6817de2082744fe9b02e5e798fd04784a08c71d195",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_redneck_0",
+    "source": "assets/source/v090/decor.png",
+    "cell": 8,
+    "sha256": "5ff587ab1fbceeb187a66dc6d8ee577610e73e48e19b0d9da0b497b38afa61ad",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_redneck_1",
+    "source": "assets/source/v090/decor.png",
+    "cell": 9,
+    "sha256": "349feeca76667c966926d4499721f717a917793614e7f62080fb7bbb1220e810",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_redneck_2",
+    "source": "assets/source/v090/decor.png",
+    "cell": 10,
+    "sha256": "b47f3d8f7f4cb8f0f8c27a509d6eb2f71e29cac322846a13c112daf0cc4facb3",
+    "size": [
+      256,
+      256
+    ]
+  },
+  {
+    "name": "decor_redneck_3",
+    "source": "assets/source/v090/decor.png",
+    "cell": 11,
+    "sha256": "8b39817a103735926f5b2908025fd42a9b8a193dee8c7aa507c241b680cc8512",
+    "size": [
+      256,
+      256
+    ]
+  }
+]

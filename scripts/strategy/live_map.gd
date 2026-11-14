@@ -64,6 +64,9 @@ func _draw():
   if person.alive:draw_circle(person.position*scale_value,1.5,Color("dfb9f0"))
  for paper in game.level.model.investigation.clues.values():
   if not paper.found:draw_rect(Rect2(paper.position*scale_value-Vector2(1,1),Vector2(2,2)),Color("f4eacd"))
+ for leader in s.leaders.records.values():
+  if leader.alive:
+   draw_circle(leader.position*scale_value,4,s.COLORS[leader.faction]);draw_arc(leader.position*scale_value,6,0,TAU,12,Color.WHITE,1)
  draw_circle(s.target.position*scale_value,4,Color("ffd249"))
  var p=game.player.position*scale_value
  draw_circle(p,5,Color("81e5ff"));draw_line(p,p+game.player.aim*11,Color.WHITE,2)

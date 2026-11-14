@@ -1,0 +1,41 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS construction spends faction resources and prevents duplicate queue
+PASS fort completes on strategic time
+PASS damaged fort can be repaired
+PASS 75-second physical hold changes all nine provincial chunks
+PASS capture preserves province and roster invariants
+PASS reward IDs prevent reputation farming
+PASS multiple treaty effects and real coalition achievement persist
+PASS attacking breaks remembered diplomacy
+PASS unique target convoy reserves an existing fleet vehicle
+PASS same unique Trump is delivered without copies
+PASS 100 seeds: 25 complete provinces, connected roads, accessible HQ/parking, no building overlap, finite fleet []
+PASS purchase atomically spends real faction resources and creates a unique vehicle
+PASS parking capacity prevents uncontrolled fleet growth
+PASS dispatch boards real soldiers and preserves donor floor
+PASS no reinforcement arrives or adds tickets before actual transport arrival
+PASS save/restore mid-loading retains fleet and soldier accounting
+PASS existing transport delivers real reserves at destination
+PASS mid-trip restore continues deterministically including tickets, AI and wounds
+PASS same soldier ID and wound survive boarding, transit, unload
+PASS surviving vehicles return to their assigned bays for reuse
+PASS soldiers and supply trucks cannot replace absent/occupied Infantry Transport
+PASS destroying a loaded transport loses the shipment once; no instant reserves
+PASS wreck survivors retain unique records and wounds
+PASS intercepted supply cargo never reaches recipient
+PASS supply delivery returns the same physical asset
+PASS recipient capture aborts transport and returns original passengers
+PASS military access allows lawful local presence
+PASS guard warning and paid territorial pass precede hostility
+PASS first attack immediately overrides permits and paid passage
+PASS ordinary patrol cannot chase across hostile border
+PASS authorized invasion may cross its operation target boundary
+PASS funded assault uses finite troop transport
+PASS army opens local battle after transported troops arrive
+PASS one confirmed loss deducts a local ticket exactly once
+PASS one delivered soldier adds one ticket exactly once
+PASS physical battle authority suspends mathematical casualties
+PASS v3 world migrates to one finite fleet without changing soldier identities
+PASS 24 strategic hours preserve finite operations, fleet and identity invariants: []
+WAR_STATE elapsed_ms=61297 failures=0

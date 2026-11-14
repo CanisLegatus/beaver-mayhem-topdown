@@ -1,41 +1,44 @@
 extends RefCounted
-# Shared world-space vertices and periodic UVs, independent of chunk identity.
-static func draw_ground(canvas,model,cell):
- var base=Vector2(cell)*800
- var tex=canvas.game.assets.get_texture("terrain_v3")
- var vertices=PackedVector2Array();var uv=PackedVector2Array();var colors=PackedColorArray();var indices=PackedInt32Array()
- for y in range(9):
-  for x in range(9):
-   var p=base+Vector2(x,y)*100
-   vertices.append(p);uv.append(p/256.0);colors.append(model.ground_color(p))
+# Batch independently textured ground/road quads by faction; world-space UVs join seams.
+static func style(canvas,pos)->String:
+ if is_instance_valid(canvas.game.strategy):return canvas.game.strategy.state.styles.at(pos)
+ var cell=Vector2i(pos/800)
+ return "neutral" if cell.x>=15 or cell.y>=15 else "beaver" if cell.y>=9 else "redneck" if cell.x<6 else "spacex"
+static func add_quad(groups,f,rect,uv_scale=256.0):
+ if not groups.has(f):groups[f]={"vertices":PackedVector2Array(),"uv":PackedVector2Array(),"indices":PackedInt32Array()}
+ var d=groups[f];var n=d.vertices.size()
+ for p in [rect.position,rect.position+Vector2(rect.size.x,0),rect.end,rect.position+Vector2(0,rect.size.y)]:
+  d.vertices.append(p);d.uv.append(p/uv_scale)
+ d.indices.append_array(PackedInt32Array([n,n+1,n+2,n,n+2,n+3]))
+static func add_road(groups,f,rect,axis):
+ if not groups.has(f):groups[f]={"vertices":PackedVector2Array(),"uv":PackedVector2Array(),"indices":PackedInt32Array()}
+ var d=groups[f];var n=d.vertices.size()
+ for p in [rect.position,rect.position+Vector2(rect.size.x,0),rect.end,rect.position+Vector2(0,rect.size.y)]:
+  d.vertices.append(p)
+  d.uv.append(Vector2((p.x-rect.position.x)/rect.size.x,p.y/256) if axis==0 else Vector2((p.y-rect.position.y)/rect.size.y,p.x/256))
+ d.indices.append_array(PackedInt32Array([n,n+1,n+2,n,n+2,n+3]))
+static func draw_groups(canvas,groups,prefix):
+ for f in groups:
+  var d=groups[f];var arrays=[];arrays.resize(Mesh.ARRAY_MAX);arrays[Mesh.ARRAY_VERTEX]=d.vertices;arrays[Mesh.ARRAY_TEX_UV]=d.uv;arrays[Mesh.ARRAY_INDEX]=d.indices
+  var mesh=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+  var tex=canvas.game.assets.get_texture(prefix+f)
+  if tex==null:tex=canvas.game.assets.get_texture("terrain_v3" if prefix=="ground_" else "road_dirt")
+  canvas.road_meshes.append(mesh);canvas.draw_mesh(mesh,tex)
+static func draw_ground(canvas,_model,cell):
+ var base=Vector2(cell)*800;var ground={};var roads={};canvas.road_meshes.clear()
  for y in range(8):
   for x in range(8):
-   var i=y*9+x
-   indices.append_array(PackedInt32Array([i,i+1,i+9,i+1,i+10,i+9]))
- var arrays=[];arrays.resize(Mesh.ARRAY_MAX);arrays[Mesh.ARRAY_VERTEX]=vertices;arrays[Mesh.ARRAY_TEX_UV]=uv;arrays[Mesh.ARRAY_COLOR]=colors;arrays[Mesh.ARRAY_INDEX]=indices
- var mesh=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
- canvas.ground_mesh=mesh;canvas.ground_texture=tex
- canvas.draw_mesh(mesh,tex)
- # Painted road ribbons share world-space UVs across chunk boundaries.
- var road=canvas.game.assets.get_texture("road_dirt")
- if road==null:return
- canvas.road_meshes.clear()
+   var rect=Rect2(base+Vector2(x,y)*100,Vector2(100,100))
+   add_quad(ground,style(canvas,rect.get_center()),rect)
+ draw_groups(canvas,ground,"ground_")
+ var width=preload("res://scripts/strategy/war_balance.gd").ROAD_WIDTH
  for axis in range(2):
-  var points=[]
-  for i in range(21):
-   var t=i*40.0;var global_t=(base.y if axis==0 else base.x)+t
-   var bend=0.0
-   points.append(base+(Vector2(400+bend,t) if axis==0 else Vector2(t,440+bend)))
-  var width=preload("res://scripts/strategy/war_balance.gd").ROAD_WIDTH
-  var road_vertices=PackedVector2Array();var road_uv=PackedVector2Array();var road_indices=PackedInt32Array()
-  for i in range(points.size()):
-   var side=Vector2.RIGHT if axis==0 else Vector2.DOWN
-   road_vertices.append(points[i]-side*width/2);road_vertices.append(points[i]+side*width/2)
-   var along=((base.y if axis==0 else base.x)+i*40)/180.0
-   road_uv.append(Vector2(0,along));road_uv.append(Vector2(1,along))
-   if i<points.size()-1:
-    var n=i*2;road_indices.append_array(PackedInt32Array([n,n+1,n+2,n+1,n+3,n+2]))
-  var road_arrays=[];road_arrays.resize(Mesh.ARRAY_MAX);road_arrays[Mesh.ARRAY_VERTEX]=road_vertices;road_arrays[Mesh.ARRAY_TEX_UV]=road_uv;road_arrays[Mesh.ARRAY_INDEX]=road_indices
-  var ribbon=ArrayMesh.new();ribbon.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,road_arrays);canvas.road_meshes.append(ribbon);canvas.draw_mesh(ribbon,road,Transform2D.IDENTITY,Color(.8,.83,.8))
- var crossing=canvas.game.assets.get_texture("road_crossing")
- if crossing:canvas.draw_texture_rect(crossing,Rect2(base+Vector2(320,360),Vector2(160,160)),false,Color(.8,.83,.8))
+  for i in range(8):
+   var rect=Rect2(base+(Vector2(400-width/2,i*100) if axis==0 else Vector2(i*100,440-width/2)),Vector2(width,100) if axis==0 else Vector2(100,width))
+   add_road(roads,style(canvas,rect.get_center()),rect,axis)
+ draw_groups(canvas,roads,"road_")
+ # Consistent crosswalks and shoulder markings, with no collision/nav changes.
+ var center=base+Vector2(400,440)
+ for i in range(6):
+  canvas.draw_rect(Rect2(center+Vector2(-85+i*30,-130),Vector2(15,32)),Color(1,.94,.77,.48))
+  canvas.draw_rect(Rect2(center+Vector2(-130,-85+i*30),Vector2(32,15)),Color(1,.94,.77,.48))

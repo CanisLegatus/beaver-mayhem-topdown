@@ -47,7 +47,7 @@ func record_attacker(f):
  last_faction=f
  if f=="player":runtime.state.aggression(runtime.state.territories[territory_id].owner)
 func _draw():
- var t=runtime.state.territories[territory_id];var logs=runtime.game.assets.get_texture("logs");var fort=t.buildings.get("fort",{})
+ var t=runtime.state.territories[territory_id];var appearance=runtime.state.styles.at(position);var logs=runtime.game.assets.get_texture("ground_spacex" if appearance=="spacex" else "logs");var fort=t.buildings.get("fort",{})
  if not fort.is_empty():
   for i in range(6):
    var hp=fort.get("segments",[25,25,25,25,25,25])[i];var color=Color.WHITE if hp>0 else Color(.3,.25,.2,.4)
@@ -58,6 +58,8 @@ func _draw():
  for kind in t.buildings:
   if kind=="fort":continue
   var image={"barracks":"timber","workshop":"workbench","resource":"sawmill_machine","technology":"turret_base"}.get(kind,"logs")
+  if appearance=="spacex":image="decor_spacex_"+str(index%4)
+  elif appearance=="beaver":image="decor_beaver_"+str(index%4)
   var texture=runtime.game.assets.get_texture(image);var point=Vector2(-30+index*58,35)
   if texture:draw_texture_rect(texture,Rect2(point,Vector2(48,48)),false)
   draw_string(ThemeDB.fallback_font,point+Vector2(0,62),kind+" "+str(t.buildings[kind].level),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("efd7a1"));index+=1

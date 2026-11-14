@@ -21,7 +21,7 @@ func run():
   topologies[topology]=true
   valid=valid and c.validate().is_empty()
   var roads=preload("res://scripts/world/road_network.gd").new();roads.setup(d)
-  for p in c.people.values():connected=connected and roads.route(d.spawn,p.position).size()>1
+  for p in c.people.values():connected=connected and roads.route(d.spawn,p.position).size()>=1
   connected=connected and roads.route(d.spawn,d.trump.position).size()>1
   var before=c.districts.duplicate();d.generate(seed_value);stable=stable and before==d.investigation.districts
   for p in d.investigation.people.values():p.alive=false

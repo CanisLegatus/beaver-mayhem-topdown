@@ -8,6 +8,7 @@ const Interface=preload("res://scripts/systems/interface.gd")
 const Atmosphere=preload("res://scripts/systems/atmosphere.gd")
 const Finale=preload("res://scripts/systems/finale.gd")
 const Trade=preload("res://scripts/systems/trade.gd")
+var inventory=preload("res://scripts/systems/inventory.gd").new()
 var low_quality=false
 var combatants=[]
 var fields
@@ -60,6 +61,7 @@ func style(color:Color,radius:int)->StyleBoxFlat:
  var s=StyleBoxFlat.new();s.bg_color=color;s.set_corner_radius_all(radius);return s
 func start_level(seed_value=0):
  mode="loading";controls.reset()
+ inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
  if world:remove_child(world);world.queue_free()
  pursuit=null;strategy=null
  combatants.clear()
@@ -82,9 +84,10 @@ func start_level(seed_value=0):
  camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=12800;camera.limit_top=0;camera.limit_bottom=12800;camera.zoom=Vector2.ONE*preload("res://scripts/balance.gd").CAMERA_ZOOM;player.add_child(camera)
  atmosphere=Atmosphere.new();world.add_child(atmosphere);atmosphere.setup(self)
  trump=NPC.new();trump.setup(self,"trump",level.model.trump.position);world.add_child(trump)
- keeper=NPC.new();keeper.setup(self,"keeper",level.model.tavern.position);world.add_child(keeper);merchant=keeper
+ keeper=NPC.new();keeper.setup(self,"keeper",level.model.tavern.position);world.add_child(keeper);keeper.hide();merchant=keeper
  finale=Finale.new();world.add_child(finale);finale.set_process(false)
  strategy=preload("res://scripts/strategy/runtime.gd").new();world.add_child(strategy);strategy.setup(self)
+ bind_keeper()
  effects=Node2D.new();effects.z_index=3900;world.add_child(effects);effects.draw.connect(draw_effects)
  mode="playing";update_hud()
 func create_enemy(kind:String,pos:Vector2):
@@ -104,9 +107,12 @@ func _input(event):
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_ESCAPE:
    if mode=="playing":show_screen("paused")
-   elif mode in ["paused","map","trade","greet","journal","dialogue","notice","strategy"]:resume()
+   elif mode in ["paused","map","trade","greet","journal","dialogue","notice","strategy","inventory"]:resume()
   if event.keycode==KEY_R and mode in ["dead","victory"]:restart()
   if event.keycode==KEY_E and mode=="playing":interact()
+  if event.keycode==KEY_1 and mode=="playing":inventory.use("heal")
+  if event.keycode==KEY_2 and mode=="playing":inventory.use("speed")
+  if event.keycode==KEY_I and mode=="playing":view.inventory_panel()
   if event.keycode==KEY_J and mode=="playing":view.journal()
   if event.keycode==KEY_F and mode=="playing":view.strategy_menu()
   if event.keycode==KEY_F5 and mode=="playing":save_game()
@@ -121,6 +127,7 @@ func _input(event):
 func _process(dt):
  if mode=="playing":
   combatants=combatants.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
+  inventory.advance(dt)
   elapsed+=dt;shot_clock+=dt
   if move_input().length()>.2 and shot_clock>.28:sound.play_sfx("step");shot_clock=0
   for i in range(coins.size()-1,-1,-1):
@@ -190,7 +197,10 @@ func interact():
  var clue=nearby_clue()
  if clue!="":view.notice(level.model.investigation.inspect(clue));return
  var npc=nearby_npc()
- if npc==null:return
+ if npc==null:
+  var service=nearby_service()
+  if not service.is_empty():view.notice(service.type.to_upper()+": seller is away from the service post. Services follow local working hours.")
+  return
  controls.reset()
  if npc==trump:
   level.model.investigation.found=true;level.model.investigation.record("discovered","Trump was found at the residence.","Confirmed");finale.begin(self)
@@ -203,6 +213,8 @@ func interact():
    mode="dialogue";view.conversation(npc);return
   if npc.role!="merchant":
    mode="greet";view.greet(npc);return
+  var person=level.model.investigation.people.get(npc.case_id,{})
+  if not level.model.civilians.available(person,strategy.state):view.notice("Service unavailable: seller is "+person.get("task","absent").to_lower()+". Come back during working hours.");return
   mode="trade";rumor_known=true
   view.shop("Stay off the roads when you hear engines. Watch the lumberjacks’ windup!" if npc.role!="merchant" else "Welcome, traveller.")
 func purchase(item):
@@ -262,3 +274,21 @@ func save_game():
 func load_game():
  var result=preload("res://scripts/investigation/save_store.gd").new().load_game(self)
  view.notice("Game restored." if result==OK else "Cannot load save: "+error_string(result))
+
+func nearby_service():
+ for chunk in level.loaded.values():
+  for building in chunk.data.buildings:
+   if building.type in ["tavern","shop","workshop"] and player.position.distance_to(level.model.civilians.door(building))<95:return building
+ return {}
+
+func bind_keeper():
+ var chosen={};var distance=INF
+ for p in level.model.investigation.people.values():
+  if p.get("service","")!="tavern":continue
+  var d=p.position.distance_to(level.model.tavern.position)
+  if d<distance:distance=d;chosen=p
+ if chosen.is_empty():return
+ keeper.case_id=chosen.id;keeper.position=chosen.position;keeper.configure_person(chosen);keeper.visible=chosen.alive;merchant=keeper
+ for chunk in level.loaded.values():
+  for npc in chunk.npcs.duplicate():
+   if is_instance_valid(npc) and npc.case_id==chosen.id:npc.queue_free();chunk.npcs.erase(npc)

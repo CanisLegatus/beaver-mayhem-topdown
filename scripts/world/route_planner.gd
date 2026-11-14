@@ -69,5 +69,6 @@ func direction(level,pos:Vector2,target:Vector2)->Vector2:
  if points.size()>1 and clear_body(level,pos,points[1]):return (points[1]-pos).normalized()
  return (points[0]-pos).normalized()
 func clear_body(level,a:Vector2,b:Vector2)->bool:
+ if is_instance_valid(level.game.strategy) and not level.game.strategy.vehicle_clear(a,b):return false
  var side=(b-a).normalized().orthogonal()*17
  return level.game.line_clear(a,b) and level.game.line_clear(a+side,b+side) and level.game.line_clear(a-side,b-side)

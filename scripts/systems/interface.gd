@@ -14,12 +14,14 @@ var shop_message="Warm soup, sharp logs, honest prices."
 func setup(g):
  game=g
  hud=Control.new();hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);hud.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(hud);hud.draw.connect(draw_hud)
- var top=Panel.new();top.position=Vector2(14,16);top.size=Vector2(512,88);top.add_theme_stylebox_override("panel",game.style(Color(.025,.065,.075,.95),12));top.mouse_filter=Control.MOUSE_FILTER_IGNORE;hud.add_child(top)
- hp=label(hud,"",Vector2(29,25),25,Color("f1ce88"));cash=label(hud,"",Vector2(200,29),20,Color("f1ce88"));progress=label(hud,"",Vector2(29,70),14,Color("a6c1bc"));objective=label(hud,"",Vector2(25,114),15,Color("d1c79d"))
- button(hud,"FACTIONS",Vector2(25,164),Vector2(229,44),strategy_menu)
- button(hud,"JOURNAL",Vector2(270,164),Vector2(229,44),journal)
+ var top=Panel.new();top.position=Vector2(14,16);top.size=Vector2(512,70);top.add_theme_stylebox_override("panel",game.style(Color(.025,.065,.075,.95),12));top.mouse_filter=Control.MOUSE_FILTER_IGNORE;hud.add_child(top)
+ hp=label(hud,"",Vector2(29,25),20,Color("f1ce88"));cash=label(hud,"",Vector2(200,29),20,Color("f1ce88"));progress=label(hud,"",Vector2(29,70),14,Color("a6c1bc"));objective=label(hud,"",Vector2(25,181),15,Color("d1c79d"))
+ button(hud,"FACTIONS",Vector2(25,130),Vector2(150,42),strategy_menu)
+ button(hud,"JOURNAL",Vector2(195,130),Vector2(150,42),journal)
+ button(hud,"BAG",Vector2(365,130),Vector2(135,42),inventory_panel)
  button(hud,"MAP",Vector2(375,30),Vector2(68,49),toggle_map)
  button(hud,"Ⅱ",Vector2(459,30),Vector2(48,49),func():game.show_screen("paused"))
+ objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;objective.size=Vector2(490,65)
  interact=button(hud,"E / TALK",Vector2(325,665),Vector2(174,52),game.interact);interact.hide()
  panel=Control.new();panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT);panel.size=Vector2(540,960);add_child(panel)
 func label(parent,text,pos,size,color=Color("d1d9cd"))->Label:
@@ -39,9 +41,20 @@ func art(parent,path:String,pos:Vector2,size:Vector2,mod=Color.WHITE):
  var t=TextureRect.new();t.texture=load(path);t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;t.position=pos;t.size=size;t.modulate=mod;t.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(t)
 func screen(mode):
  map_open=false;clear_panel()
+ if mode=="menu":
+  art(panel,"res://assets/menu_v09.png",Vector2(10,35),Vector2(520,440))
+  label(panel,"BEAVER MAYHEM",Vector2(38,490),43,Color("efca88"))
+  label(panel,"LIVING WORLD INTELLIGENCE · v0.9.0",Vector2(38,552),18,Color("91c9c2"))
+  paragraph(panel,"Three factions. Living streets. Unforgettable warnings.\nFind Trump. Survive the world's worst deal.",Vector2(38,600),464,19)
+  button(panel,"START EXPLORING",Vector2(38,690),Vector2(464,61),game.resume)
+  button(panel,"LOAD SAVED GAME",Vector2(38,770),Vector2(464,50),game.load_game)
+  button(panel,"SFX "+("OFF" if game.sound.muted else "ON"),Vector2(38,840),Vector2(220,45),func():game.sound.muted=not game.sound.muted;screen(mode))
+  button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(282,840),Vector2(220,45),func():game.sound.toggle_music();screen(mode))
+  paragraph(panel,"WASD / twin sticks · E: talk · I: inventory\n1 / 2: healing / running tonic · M: live map",Vector2(38,905),464,14)
+  return
  label(panel,"PROCEDURAL WOODLAND REVENGE",Vector2(42,69),15,Color("7ea89e"))
  label(panel,"BEAVER\nMAYHEM",Vector2(38,108),62,Color("efca88"))
- label(panel,"WHEELS OF WAR  /  v0.8.0",Vector2(42,274),18,Color("91c9c2"))
+ label(panel,"LIVING WORLD INTELLIGENCE  /  v0.9.0",Vector2(42,274),18,Color("91c9c2"))
  if mode=="paused":
   button(panel,"SAVE GAME",Vector2(42,340),Vector2(217,54),game.save_game)
   button(panel,"LOAD GAME",Vector2(281,340),Vector2(217,54),game.load_game)
@@ -62,20 +75,40 @@ func screen(mode):
  paragraph(panel,"WASD + mouse / two thumbs\nE: inspect / talk · M: atlas · J: journal\nESC: pause / save · F5 / F9: save / load",Vector2(42,870),455,14)
 func shop(message=""):
  if message!="":shop_message=message
- clear_panel();label(panel,"THE CROOKED DAM",Vector2(36,75),34,Color("efca88"));label(panel,"TAVERN & QUESTIONABLE ADVICE",Vector2(39,126),14,Color("91c9c2"))
- art(panel,"res://assets/keeper_1.png",Vector2(172,170),Vector2(195,215))
- paragraph(panel,"Keeper: A blond fellow was asking for rocket fuel.\nLocals may know more.\nRead road signs and ask witnesses.",Vector2(37,401),466,18)
- button(panel,"ASK ABOUT LOCAL WITNESSES",Vector2(38,450),Vector2(464,45),func():
+ clear_panel()
+ var p=game.level.model.investigation.people.get(game.merchant.case_id,{})
+ var service=p.get("service","tavern")
+ label(panel,service.to_upper(),Vector2(30,45),34,Color("efca88"))
+ paragraph(panel,p.get("name","Seller")+" · "+p.get("task","absent")+"\n"+shop_message,Vector2(30,100),480,18)
+ var catalog=preload("res://scripts/systems/inventory.gd").ITEMS
+ var trade=preload("res://scripts/systems/trade.gd")
+ var index=0
+ for item in catalog:
+  if catalog[item].shop!=service:continue
+  var y=230+index*190;index+=1
+  art(panel,"res://assets/item_"+item+".png",Vector2(30,y),Vector2(80,80))
+  paragraph(panel,catalog[item].name+"\n"+catalog[item].description,Vector2(125,y),380,18)
+  var reason=trade.unavailable(game,item)
+  var b=button(panel,"$%d · %d / %d  —  BUY"%[trade.price(game,item),game.inventory.quantity(item),catalog[item].limit],Vector2(30,y+90),Vector2(480,48),func():game.purchase(item))
+  b.disabled=reason!=""
+  if reason!="":paragraph(panel,reason,Vector2(30,y+143),480,14)
+ if service=="tavern":button(panel,"ASK ABOUT WITNESSES",Vector2(30,690),Vector2(480,45),func():
   var text="Ask "+game.level.model.investigation.address("witness-0")+"."
   game.level.model.investigation.record("witness-0",text);shop(text))
- paragraph(panel,shop_message,Vector2(38,509),464,18)
- var trade=preload("res://scripts/systems/trade.gd")
- for i in range(3):
-  var item=["heal","damage","rate"][i]
-  var text=["FULL HEAL","LOG DAMAGE +25%","FIRE RATE +10%"][i]
-  button(panel,text+"  /  $%d"%trade.price(game,item),Vector2(38,580+i*68),Vector2(464,53),func():game.purchase(item))
- label(panel,"YOUR CASH  $%d"%game.money,Vector2(39,802),23,Color("efca88"))
- button(panel,"BACK TO THE FOREST",Vector2(38,861),Vector2(464,53),game.resume)
+ label(panel,"YOUR CASH  $%d"%game.money,Vector2(30,770),23,Color("efca88"))
+ button(panel,"RETURN",Vector2(30,865),Vector2(480,54),game.resume)
+func inventory_panel():
+ game.mode="inventory";game.controls.reset();clear_panel()
+ label(panel,"INVENTORY",Vector2(30,65),32,Color("efca88"))
+ var items=preload("res://scripts/systems/inventory.gd").ITEMS
+ var index=0
+ for item in ["heal","speed","resurrection"]:
+  var y=160+index*190;index+=1
+  art(panel,"res://assets/item_"+item+".png",Vector2(30,y),Vector2(80,80))
+  paragraph(panel,items[item].name+" · %d / %d\n"%[game.inventory.quantity(item),items[item].limit]+items[item].description,Vector2(125,y),380,18)
+  if item!="resurrection":button(panel,"USE",Vector2(125,y+90),Vector2(280,48),func():game.resume();game.inventory.use(item))
+ paragraph(panel,"Maximum HP: %d · armor %d / 4\nRunning tonic remaining: %.1fs"%[game.player.max_hp,game.inventory.armor,game.inventory.boost],Vector2(30,760),480,18)
+ button(panel,"RETURN",Vector2(30,865),Vector2(480,54),game.resume)
 func greet(npc):
  clear_panel();label(panel,"A MOMENT IN THE VILLAGE",Vector2(36,100),28,Color("efca88"))
  var picture=TextureRect.new();picture.texture=npc.frames[0] if not npc.frames.is_empty() else null
@@ -106,25 +139,30 @@ func refresh_values():
  game.controls.viewport_size=size
  hud.position=Vector2((size.x-540)/2,0)
  interact.position=Vector2(325,size.y-295)
- panel.position=(size-Vector2(540,960))/2
+ var panel_scale=minf(size.x/540.0,size.y/960.0)
+ panel.scale=Vector2.ONE*panel_scale
+ panel.position=(size-Vector2(540,960)*panel_scale)/2
  panel.size=Vector2(540,960)
  if panel.get_child_count()>0:
   var background=panel.get_child(0)
-  if background is ColorRect:background.set_anchors_preset(Control.PRESET_TOP_LEFT);background.position=-panel.position;background.size=size
+  if background is ColorRect:background.set_anchors_preset(Control.PRESET_TOP_LEFT);background.position=-panel.position/panel_scale;background.size=size/panel_scale
  if game.controls.left_id<0:game.controls.left_origin=Vector2(size.x*.22,size.y-140)
  if game.controls.right_id<0:game.controls.right_origin=Vector2(size.x*.78,size.y-140)
  if not is_instance_valid(game.player):return
- hp.text="HP %02d"%game.player.hp;cash.text="$ %03d"%game.money
+ hp.text="HP %d/%d"%[game.player.hp,game.player.max_hp];cash.text="$ %03d"%game.money
  progress.text="LOG +%d%%  /  RATE +%d%%  /  EXPLORED %d"%[game.damage_level*25,game.rate_level*10,game.level.explored.size()]
- objective.text="3x3 PROVINCES · LIVE MAP · HQ COMPUTERS"
+ objective.text=""
+ if game.inventory.boost>0:objective.text+="RUNNING TONIC %.1fs  "%game.inventory.boost
+ if game.inventory.reviving>0:objective.text+="RESURRECTION %.1fs"%game.inventory.reviving
+ if game.player.confused_time>0:objective.text+="REPENTANCE %.1fs — AIM DISTORTED"%game.player.confused_time
  if is_instance_valid(game.strategy):
   var battle_text=game.strategy.state.battles.summary(game.strategy.state.key(Vector2i(game.player.position/800)))
-  if battle_text!="":objective.text=battle_text.left(160)
+  if battle_text!="":objective.text+="\n"+battle_text.left(60)
  if game.mode=="playing" and is_instance_valid(game.fields) and game.fields.count("car")>0:objective.text+="\nCONVOY — CLEAR THE ROADS"
  if game.mode=="playing" and is_instance_valid(game.pursuit) and not game.pursuit.vehicles.is_empty():objective.text+="\nPURSUIT — CLEAR THE ROADS"
- interact.visible=game.mode=="playing" and (game.nearby_npc()!=null or game.nearby_clue()!="" or game.nearby_terminal()!="")
+ interact.visible=game.mode=="playing" and (game.nearby_npc()!=null or game.nearby_clue()!="" or game.nearby_terminal()!="" or not game.nearby_service().is_empty())
  if game.mode=="playing" and is_instance_valid(game.strategy) and not game.strategy.state.news.is_empty():
-  objective.text+="\n"+str(game.strategy.state.news[-1].text).left(68)
+  objective.text+="\n"+str(game.strategy.state.news[-1].text).left(55)
  hud.queue_redraw()
 func draw_hud():
  if game.mode!="playing":return
@@ -136,7 +174,8 @@ func draw_hud():
   hud.draw_string(ThemeDB.fallback_font,origin+Vector2(-23,83),"FIRE" if right else "MOVE",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(.7,.8,.75,.5))
 
 func blocks_gameplay(pos:Vector2)->bool:
- if Rect2(hud.position+Vector2(25,164),Vector2(474,44)).has_point(pos):return true
+ for child in hud.get_children():
+  if child is Button and child.visible and child.get_global_rect().has_point(pos):return true
  if Rect2(hud.position+Vector2(14,16),Vector2(512,140)).has_point(pos):return true
  return interact.visible and interact.get_global_rect().has_point(pos)
 

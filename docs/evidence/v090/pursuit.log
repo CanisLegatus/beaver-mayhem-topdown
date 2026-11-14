@@ -1,0 +1,57 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS lost-screen enemy sprints faster than player with weapon lowered
+PASS sprint does not fire while closing distance
+PASS sprint physically closes distance
+PASS enemy returns to tactical combat on reaching screen
+PASS pickup sprint ends before close combat and cannot immediately start melee or charge
+PASS sighting does not warn a nearby different squad
+PASS neighbor gets neither contact nor player trail
+PASS same squad shares contact even beyond former alarm radius
+PASS squad staggers first ranged windups instead of releasing an unreadable simultaneous volley
+PASS waiting squad member gets its attack opportunity after short coordination interval
+PASS near-miss swept projectile alerts an unhit unaware enemy
+PASS player projectile disappears in the step it crosses camera edge
+PASS clipped shot cannot hit or alert enemy beyond camera edge
+PASS already offscreen player shot disappears even when flying back into view
+PASS unseen near-miss raises local alarm without revealing player behind wall
+PASS unconfirmed alarm cannot bootstrap omniscient recorded-trail tracking
+PASS unseen damage preserves local last-known information instead of hidden current player position
+PASS damage wakes only target squad outside visual detection
+PASS unloaded record retains health and finite reinforcement budget
+PASS virtualization awards no money kills or loot
+PASS same identity and health return outside viewport
+PASS streaming retains attack charge and counter vulnerability cooldowns
+PASS rematerialization preserves ability cooldown and budget
+PASS confirmed kill cannot respawn or duplicate its reward
+PASS shared multi-chunk navigation plans a complete clear detour around long physical wall
+PASS enemy refuses attack through blocking wall
+PASS physical enemy follows cached route around wall and reacquires a firing lane
+PASS fine navigation resolves a physically clear 60-unit corridor between coarse raster centers
+PASS deployed turret invalidates navigation and is routed around as a real obstacle
+PASS unaware squad patrols real waypoints instead of standing at spawn
+PASS squad shares route with distinct formation slots
+PASS distant squad boards a pursuit Cybertruck
+PASS successful transport spends one persistent finite squad ride
+PASS boarded passengers reserve three slots in the global population cap
+PASS transport reserves same three identities without creating new enemies
+PASS warned pursuit vehicle physically advances on road route
+PASS car unloads all saved squad members into active combat
+PASS pursuit arrival adds no duplicate identities or money
+PASS observed enemy survives actual chunk unload as a live identity
+PASS unloaded pursuit continues advancing instead of despawning
+PASS long escape preserves pursuer health and produces no loot
+PASS exhausted transport budget cannot request another car while virtual
+PASS distant revisit cannot regenerate a farmable population
+PASS chase retains active enemy and vehicle caps
+PASS inhabited chunks contain distinct persistent civilian identities
+PASS civilians have persistent home, work, travel and walking schedule states
+PASS new illustrated asset loads: road_dirt
+PASS new illustrated asset loads: road_crossing
+PASS new illustrated asset loads: npc_cook
+PASS new illustrated asset loads: npc_farmer
+PASS retired world actor cannot hit the new run during deferred scene deletion
+PASS simultaneous ordinary hits apply once during short readable hit grace
+PASS ordinary damage applies again after hit grace expires
+PASS lethal charge damage bypasses ordinary hit grace
+PURSUIT RESULT 54 passed / 0 failed

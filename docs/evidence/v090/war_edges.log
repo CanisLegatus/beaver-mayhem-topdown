@@ -1,0 +1,19 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS Cybertruck seats require multiple actual vehicles for a six-soldier detachment
+PASS partial convoy adds only soldiers delivered by the surviving vehicle; wreck survivors must walk
+PASS partial delivery preserves all live IDs and transport accounting
+PASS allied provinces can send actual reserves over authorized roads
+PASS delivered allied troops retain their faction and add exactly their own local tickets
+PASS allied reinforcement accounting remains consistent
+PASS supply trip reserves an actual Supply Truck
+PASS busy transport neither mints vehicles nor removes waiting garrison soldiers
+PASS revoked road access aborts the route and returns the same soldiers
+PASS custody convoy uses available Infantry Transport and actual escorts
+PASS aborted custody convoy returns Trump and every original escort to the home province
+PASS destroyed custody transport releases the same wounded survivors at the wreck without cloning Trump
+PASS returning or destroying an empty custody truck never moves the delivered target back home
+PASS legacy oversized custody escort retains all IDs while only three guards board the Cybertruck
+PASS active waves enforce per-side, per-battle and global physical soldier budgets
+PASS dead active ID is removed immediately without an immediate unbounded replacement wave
+WAR_EDGES failures=0

@@ -1,4 +1,5 @@
 extends RefCounted
+const ROADSTER_WIDTH=170.0
 const PLAYER_HP=75
 const PLAYER_SPEED=230.0
 const LOG_DAMAGE=44
@@ -7,6 +8,8 @@ const ENEMIES={
  "beaver":{"hp":75,"speed":155.0,"range":380.0,"damage":32,"melee":30,"cooldown":1.0,"windup":0.3,"vision":540.0},
  "lumberjack":{"hp":44,"speed":158.0,"range":360.0,"damage":24,"melee":90,"cooldown":0.95,"windup":0.26,"vision":480.0},
  "engineer":{"hp":84,"speed":125.0,"range":440.0,"damage":16,"cooldown":1.15,"windup":0.34,"vision":520.0},
+ "elder":{"hp":850,"speed":100.0,"range":500.0,"damage":55,"melee":65,"cooldown":2.0,"windup":.8,"vision":600.0},
+ "raskolnikov":{"hp":750,"speed":115.0,"range":500.0,"damage":60,"melee":75,"cooldown":2.0,"windup":.8,"vision":600.0},
  "musk":{"hp":190,"speed":100.0,"range":480.0,"damage":62,"cooldown":2.25,"windup":0.6,"vision":540.0}
 }
 const SPEEDS={"log":720.0,"axe":650.0,"blueprint":640.0,"rocket":55.0}

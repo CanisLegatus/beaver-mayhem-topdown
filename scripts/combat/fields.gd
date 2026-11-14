@@ -11,10 +11,10 @@ func count(kind:String,owner_actor=null)->int:
   if object.kind==kind and (owner_actor==null or object.owner_actor==owner_actor):total+=1
  return total
 func spawn(kind:String,pos:Vector2,owner_actor=null):
- var hazard=kind in ["fire","strike","shell"]
+ var hazard=kind in ["fire","strike","shell","fireball","blue_fire","seismic","giant_axe","depression","repentance","burrow_fx"]
  var number=0
  for child in get_children():
-  if (child.kind in ["fire","strike","shell"])==hazard:number+=1
+  if (child.kind in ["fire","strike","shell","fireball","blue_fire","seismic","giant_axe","depression","repentance","burrow_fx"])==hazard:number+=1
  if number>=(B.HAZARD_CAP if hazard else B.DEPLOYABLE_CAP):return null
  var object=ObjectScript.new();object.setup(game,kind,pos,owner_actor);add_child(object)
  if kind=="turret":game.level.nav_revision+=1

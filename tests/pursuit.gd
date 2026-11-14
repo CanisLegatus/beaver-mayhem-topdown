@@ -227,11 +227,13 @@ func run():
    for chunk in game.level.loaded.values():
     for npc in chunk.npcs:
      if npc.role=="merchant":continue
-     npc_count+=1;identities[npc.identity]=true
-     for step in range(6):
-      npc.routine_clock=0;npc.routine(1);routines[npc.activity]=true
- check(identities.size()>=4 and npc_count>10,"inhabited houses contain at least four distinct civilian identities")
- check(routines.size()>=3,"civilians have working cooking reading resting or walking routines")
+     npc_count+=1;identities[npc.case_id]=true
+     var person=game.level.model.investigation.people[npc.case_id]
+     for phase in [0,100,260,330]:
+      game.strategy.state.time=phase-person.schedule_offset
+      game.level.model.civilians.goal(person,game.strategy.state);routines[person.task]=true
+ check(identities.size()>10 and npc_count>10,"inhabited chunks contain distinct persistent civilian identities")
+ check(routines.size()>=3,"civilians have persistent home, work, travel and walking schedule states")
  for name in ["road_dirt","road_crossing","npc_cook","npc_farmer"]:check(game.assets.get_texture(name)!=null,"new illustrated asset loads: "+name)
  var previous=enemy("lumberjack",game.player.position+Vector2(20,0),"old-world")
  previous.alerted=true;previous.charge_phase=2;previous.charge_time=1;previous.charge_direction=Vector2.LEFT

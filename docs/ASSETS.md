@@ -1,3 +1,11 @@
+# v0.9 generated world art
+
+Six built-in ImageGen outputs are retained in `assets/source/v090/` with exact prompts in `imagegen.json`. `tools/prepare_v09_assets.py` slices/crops/resizes without drawing substitute artwork and preserves generated alpha. Runtime output: 47 sprites/tiles plus `assets/menu_v09.png`; per-output hashes are in `docs/evidence/v090/assets.json`. The human-specific atlas supersedes unused animal-like character cells from the first atlas. Source atlases are excluded from game exports.
+
+New assets include item and weapon-upgrade icons, three faction building families, houses, peaceful civilian/worker variants, elder/Raskolnikov, terrain/road materials, decorations/parking infrastructure and boss/Resurrection effects. Boss action animation combines these sprites with in-game windup, movement, burrowing, rotation and area telegraphs. The menu uses aspect-preserving presentation of the four-character key art.
+
+Earlier asset records follow.
+
 # v0.8.0 vehicle artwork
 
 All six vehicle models were generated with the built-in `image_gen.imagegen` tool during this update, one transparent overhead sprite per model. No external generation API or paid stock artwork was used. Original generated PNGs and exact prompts/tool/output hashes are committed in `assets/source/v080/` and `imagegen.json`. SpaceX uses recognizable silver Semi/Cybertruck silhouettes; rednecks use industrial wood-hauling/troop trucks; beavers use timber/log construction.

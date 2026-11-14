@@ -1,0 +1,36 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS persistent vendor has a physical shop presentation
+PASS healing purchase deducts exact price and adds usable inventory item
+PASS healing consumable restores full HP exactly once
+PASS speed tonic starts finite boost
+PASS speed boost expires cleanly
+PASS stock limit blocks purchase without deducting money
+PASS seller absent from post cannot sell through stale shop UI
+PASS workshop sells automatic resurrection
+PASS armor increases persistent maximum HP
+PASS armory upgrades existing weapon systems
+PASS lethal damage enters one resurrection state without normal death
+PASS repeated lethal events cannot consume/restart resurrection
+PASS save/load during resurrection restores inventory and state
+PASS resurrection restores 50% HP and input/collision after five seconds
+PASS death without resurrection follows existing death flow
+PASS pedestrian steps off projected truck trajectory
+PASS pedestrian keeps chosen shoulder instead of oscillating
+PASS driver stops when pedestrian cannot clear front of vehicle
+PASS pedestrian resumes original task when traffic clears
+PASS visible guard claims warning and sprints toward player
+PASS physical close guard opens warning dialogue once
+PASS warning dialogue shows live original deadline while strategic time continues
+PASS warned guard follows player without restarting deadline
+PASS hostile guard tracks cross-border player while holding territorial boundary
+PASS boundary movement restriction does not suppress shooting
+PASS real projectile crosses boundary and damages player
+PASS boss selects one telegraphed ability at a time
+PASS elder executes fireball, seismic attack and animated burrow
+PASS burrow moves over time instead of instant teleport
+PASS Raskolnikov executes giant axe, depression and radial book attacks
+PASS depression applies finite movement modifier
+PASS repentance confusion expires without changing faction
+PASS new bosses, services, items, faction terrain and menu have real imported textures
+LIVING_PHYSICAL failures=0

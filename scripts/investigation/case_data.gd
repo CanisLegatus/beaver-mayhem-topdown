@@ -84,7 +84,8 @@ func validate()->Array:
  if roads.graph.get_id_path(origin,target).is_empty():errors.append("unreachable target")
  var target_sources=0
  for p in people.values():
-  if not model.chunks.has(p.cell) or model.chunks[p.cell].buildings.is_empty():errors.append("missing home")
+  var home_cell=p.get("home_cell",p.cell)
+  if not model.chunks.has(home_cell) or model.chunks[home_cell].buildings.is_empty():errors.append("missing home")
   if roads.graph.get_id_path(origin,roads.nearest(p.position)).is_empty():errors.append("unreachable witness")
   for key in ["next","alternate"]:
    if p.has(key) and not people.has(p[key]):errors.append("broken witness link")

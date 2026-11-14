@@ -1,3 +1,15 @@
+# v0.9 current architecture
+
+The existing world/fleet/operation authorities remain. `civilian_life.gd` assigns stable building references and schedules to investigation person records before any chunks stream. `living_world.gd` distributes distant updates; physical NPC presentations own only nearby motion and resynchronize after command/map simulation. Service availability checks both schedule and actual seller position. Static parked vehicle footprints participate in navigation; moving traffic uses a local spatial index and stable yielding decisions.
+
+`security.gd` retains province permits and stores faction-level suspicion, hostility, active enforcement deadline and a guard-ID lease. Only physical line-of-sight observation claims a warning. `battle_ai.gd` implements approach/escort, separates target selection from movement admission, and retains a finite last-position search.
+
+`leaders.gd` owns the original unique Musk plus two new leaders, separately from garrison/operation/vehicle records. A leader can contribute to the defense of its present chunk, shares physical battle caps/tickets, and never becomes an offensive passenger. `boss_abilities.gd` sequences attacks; the existing field-object manager owns bounded persistent hazards. Damage/status effects never permanently change faction membership.
+
+`territory_style.gd` persists 24×24 appearance cells per province and converts two cells per strategic tick from perimeter inward. Rendering batches faction materials; buildings/props use the appearance at their position. Collision/navigation infrastructure remains unchanged by style conversion. `inventory.gd` owns carried counts, permanent armor, timed boost and one active Resurrection state. Format 4 stores optional new fields and preserves prior migration/atomic-write rules.
+
+Historical architecture follows.
+
 # v0.8.0 current architecture
 
 `strategy/world_state.gd` owns persistent province/army/custody records. `fleet.gd` owns real vehicles and references passenger IDs; the roster is the sole soldier owner. `battle_tickets.gd` tracks enrolled/dead IDs and bounded physical waves. `security.gd` owns territorial guard memory/permits and pursuit admission. `war_balance.gd` centralizes budgets, model dimensions, costs, capacities and LOD distances.

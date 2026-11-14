@@ -30,7 +30,7 @@ func save_game(game,path=PATH)->Error:
   var item={"kind":field.kind,"position":field.position,"owner":actor_id(field.owner_actor),"subject":actor_id(field.subject)}
   for key in ["age","lifetime","hp","radius","delay","tick","target","start","direction","stage","deployed","impacted","route","route_index","wave_slot"]:item[key]=field.get(key)
   fields.append(item)
- var state={"version":VERSION,"strategy":game.strategy.state.snapshot(),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
+ var state={"player_effects":{"slow":game.player.slow_time,"confused":game.player.confused_time,"body":game.player.body_direction,"aim":game.player.aim},"inventory":game.inventory.snapshot(),"version":VERSION,"strategy":game.strategy.state.snapshot(),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
  if FileAccess.file_exists(path):
   var prior=FileAccess.open(path,FileAccess.READ)
   if prior!=null:
@@ -82,6 +82,7 @@ func load_game(game,path=PATH)->Error:
   if is_instance_valid(actor):actor.queue_free()
  game.combatants=[];game.level.active_enemies=[]
  game.level.model.investigation.restore(state.case)
+ game.bind_keeper()
  game.level.populations=state.populations
  for pop in game.level.populations.values():pop.actors=[]
  game.level.explored=state.get("explored",{})
@@ -97,6 +98,10 @@ func load_game(game,path=PATH)->Error:
  for chunk in game.level.loaded.values():game.level.remove_child(chunk);chunk.queue_free()
  game.level.loaded.clear();game.level.pending.clear();game.level.previous_cell=Vector2i(-99,-99)
  game.player.position=state.player;game.player.hp=state.hp
+ game.inventory.restore(state.get("inventory",{}))
+ var player_effects=state.get("player_effects",{})
+ game.player.slow_time=player_effects.get("slow",0.0);game.player.confused_time=player_effects.get("confused",0.0);game.player.body_direction=player_effects.get("body",Vector2.DOWN);game.player.aim=player_effects.get("aim",Vector2.DOWN)
+ for p in game.level.model.investigation.people.values():game.level.model.civilians.assign(p)
  game.money=state.money;game.damage_level=state.damage;game.rate_level=state.rate;game.kills=state.kills;game.elapsed=state.elapsed;game.rumor_known=state.rumor;game.coins=state.get("coins",[])
  game.camera.reset_smoothing();game.level.stream_at(game.player.position,true)
  for id in game.pursuit.members:
