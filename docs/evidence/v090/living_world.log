@@ -11,11 +11,13 @@ PASS replacement guard retains warning deadline
 PASS ignored warning becomes faction hostility
 PASS old hostility and suspicion expire after long quiet absence
 PASS local assault remains hostile throughout faction despite friendly global reputation
+PASS attacked allied guard retains faction hostility even in another owner's province
 PASS territorial movement admission stays independent of shooting
 PASS entire world population has stable IDs, homes/work and no regeneration duplicates
 PASS all provinces have three physical services with persistent sellers
 PASS destroyed home is reassigned without losing resident identity
 PASS vendor works only at actual service post during working period
+PASS occupation preserves local home/work schedule without mandatory evacuation
 PASS absent vendor cannot sell remotely
 PASS vendor goes home outside work period
 PASS capture preserves initial old appearance

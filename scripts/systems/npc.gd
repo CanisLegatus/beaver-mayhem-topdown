@@ -116,8 +116,7 @@ func routine(dt):
  if not walking and activity=="Walk":activity="Rest"
 func street_routine(person,dt):
  if not is_instance_valid(game.strategy):return
- var s=game.strategy.state;var streets=s.streets;var zone=streets.person_zone(person)
- if zone=="frontier":return
+ var s=game.strategy.state;var streets=s.streets;var zone=s.key(Vector2i(position/800))
  fear_clock-=dt
  var t=s.territories[zone]
  if t.get("shot_until",0)>s.time and position.distance_to(t.get("shot_position",position))<650:
@@ -125,7 +124,8 @@ func street_routine(person,dt):
   var threat=t.shot_position
   if not afraid or roam_target.distance_to(threat)<650:
    var best=-INF
-   for point in streets.tour(zone):
+   var shelters=streets.tour(zone) if zone!="frontier" else [position+(position-threat).normalized()*220,position+Vector2(150,0),position-Vector2(150,0),position+Vector2(0,-150)]
+   for point in shelters:
     if not game.level.loaded.has(Vector2i(point/800)) or game.level.blocked(point,18):continue
     var distance=position.distance_to(point)
     if distance>1000:continue

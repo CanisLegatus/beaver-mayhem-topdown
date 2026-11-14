@@ -1,0 +1,13 @@
+{
+  "apk": "builds/v090/beaver-mayhem-v0.9.0-arm64.apk",
+  "bytes": 56394293,
+  "sha256": "ae77ffa472fdcd88537dc5706682dd6c36c632a1fff3a3d159daaacd84e522ce",
+  "certificate_sha256": "e4d1bfe409ce48efb1858dbe372dd256088f22c851e038e70701f330782e35c7",
+  "version": "0.9.0",
+  "version_code": 14,
+  "arm64_only": true,
+  "internet_permission": false,
+  "debuggable": false,
+  "verified_textures": 48,
+  "source_tests_keys_excluded": true
+}

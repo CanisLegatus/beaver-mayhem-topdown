@@ -93,7 +93,7 @@ func goal(p,s)->Vector2:
    var tour=s.streets.tour(destination);target=tour[posmod(p.id.hash()+int(phase/20),tour.size())]
  if p.task=="Home" and p.position.distance_to(target)>45:p.task="Going home"
  var destination_owner=s.territories[s.key(Vector2i(target/800))].owner
- if destination_owner!=p.faction and not s.access(p.faction,destination_owner):
+ if destination_owner!=p.faction and not s.access(p.faction,destination_owner) and s.key(Vector2i(target/800))!=s.key(p.home_cell):
   # Residents remain local after occupation. They retain identities and safe local work.
   target=door(buildings[p.home_building]);p.task="Home"
  p["destination"]=target

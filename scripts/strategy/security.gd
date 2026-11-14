@@ -63,12 +63,14 @@ func hostile_player(zone)->bool:
  return zone!="frontier" and memory(s.territories[zone].owner).hostile_until>s.time
 func hostile_faction(f)->bool:
  return memory(f).hostile_until>state.get_ref().time
-func assault(zone,pos):
- if zone=="frontier":return
- var s=state.get_ref();var r=memory(s.territories[zone].owner)
+func assault(zone,pos,attacked_faction=""):
+ var s=state.get_ref()
+ if zone=="frontier" and attacked_faction not in s.FACTIONS:return
+ var f=attacked_faction if attacked_faction in s.FACTIONS else s.territories[zone].owner
+ var r=memory(f)
  r.attacks+=1;r.state="Hostile";r.hostile_until=s.time+180;r.suspicion=100.0;r.last_seen=pos;r.last_contact=s.time;r.reason="Player attacked first";r.active=false;r.guard=""
  for id in records:
-  if s.territories[id].owner==s.territories[zone].owner:records[id].permit_until=0.0
+  if s.territories[id].owner==f:records[id].permit_until=0.0
 func negotiate(zone)->bool:
  var s=state.get_ref();var r=memory(s.territories[zone].owner);var local=record(zone);var f=s.territories[zone].owner
  if r.attacks>0 and r.hostile_until>s.time:return false

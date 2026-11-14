@@ -1,3 +1,11 @@
+# v0.9 verification
+
+`GODOT_BIN=/path/to/godot tools/check.sh` runs 24 suites, including living_world, living_physical and living_traffic. `CHECKS="living_world living_physical"` selects a focused rerun. The complete run passed; later focused checks cover the final migration, faction, save-directory and civilian fixes. Actual logs and scope limits are in [REPORT-v090](REPORT-v090.md) and evidence/v090.
+
+For rendered profiling: `xvfb-run -a GODOT --path . --max-fps 60 --audio-driver Dummy --script tests/living_profile.gd`. The default workload lasts 120 simulated seconds. A short host-safe sample can use `-- --duration=12`; it is explicitly a short stress sample and must not be described as 120-second endurance or phone performance. `tests/living_capture.gd` records current menu, faction worlds, inventory, map and boss presentation.
+
+The exported Linux binary was launched independently and its actual menu inspected. Its template does not expose external --script, so source CLI tests are not described as packed input replay. Android static/signature/payload checks pass; no phone is connected. Longer graphics profiling was interrupted by host shutdown; only the completed short result is reported. Historical reports below retain their original scope.
+
 # v0.8.0 post-implementation verification
 
 The user explicitly authorized and required testing after implementation for Wheels of War. This supersedes only the earlier no-test build restriction; historical v0.7.x reports below remain unchanged.

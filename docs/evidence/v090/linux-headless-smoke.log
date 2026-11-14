@@ -1,0 +1,466 @@
+WorkerThreadPool: 16 threads, 4 max low-priority.
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+TextServer: Added interface "Dummy"
+TextServer: Added interface "ICU / HarfBuzz / Graphite (Built-in)"
+SDL: Init OK!
+Using "default" pen tablet driver...
+
+TextServer: Primary interface set to: "ICU / HarfBuzz / Graphite (Built-in)".
+CORE API HASH: 0
+EDITOR API HASH: 0
+SceneTreeFTI: traversal method DEFAULT
+Loaded system CA certificates
+Loading resource: res://.godot/exported/133200997/export-3ad5c15c4f3250da0cc7c1af1770d85f-main.scn remapped: res://.godot/exported/133200997/export-3ad5c15c4f3250da0cc7c1af1770d85f-main.scn
+Loading resource: res://scripts/game.gdc remapped: res://scripts/game.gdc
+Completed load for: 'res://scripts/game.gd' remapped 'res://scripts/game.gdc' at thread -1
+Completed load for: 'res://scenes/main.tscn' remapped 'res://.godot/exported/133200997/export-3ad5c15c4f3250da0cc7c1af1770d85f-main.scn' at thread -1
+Loading resource: res://assets/terrain_v3.png remapped: res://assets/terrain_v3.png
+Loading resource: res://.godot/imported/terrain_v3.png-ffee5ae795d815cb8313a82ac82f9436.ctex remapped: res://.godot/imported/terrain_v3.png-ffee5ae795d815cb8313a82ac82f9436.ctex
+Completed load for: 'res://assets/terrain_v3.png' remapped 'res://assets/terrain_v3.png' at thread -1
+Loading resource: res://assets/tree.png remapped: res://assets/tree.png
+Loading resource: res://.godot/imported/tree.png-bf64094b89302dd1be83aa5edf9988ef.ctex remapped: res://.godot/imported/tree.png-bf64094b89302dd1be83aa5edf9988ef.ctex
+Completed load for: 'res://assets/tree.png' remapped 'res://assets/tree.png' at thread -1
+Loading resource: res://assets/logs.png remapped: res://assets/logs.png
+Loading resource: res://.godot/imported/logs.png-60ed168244afeba948d9712d9b3c8798.ctex remapped: res://.godot/imported/logs.png-60ed168244afeba948d9712d9b3c8798.ctex
+Completed load for: 'res://assets/logs.png' remapped 'res://assets/logs.png' at thread -1
+Loading resource: res://assets/crate.png remapped: res://assets/crate.png
+Loading resource: res://.godot/imported/crate.png-b083c7143ec8103676df154d007e744f.ctex remapped: res://.godot/imported/crate.png-b083c7143ec8103676df154d007e744f.ctex
+Completed load for: 'res://assets/crate.png' remapped 'res://assets/crate.png' at thread -1
+Loading resource: res://assets/ground.png remapped: res://assets/ground.png
+Loading resource: res://.godot/imported/ground.png-328d82a69941a655cdd4638d3455ed11.ctex remapped: res://.godot/imported/ground.png-328d82a69941a655cdd4638d3455ed11.ctex
+Completed load for: 'res://assets/ground.png' remapped 'res://assets/ground.png' at thread -1
+Loading resource: res://assets/forest_ground.png remapped: res://assets/forest_ground.png
+Loading resource: res://.godot/imported/forest_ground.png-0fa8472f7dc62d4c9d2695797c00abc1.ctex remapped: res://.godot/imported/forest_ground.png-0fa8472f7dc62d4c9d2695797c00abc1.ctex
+Completed load for: 'res://assets/forest_ground.png' remapped 'res://assets/forest_ground.png' at thread -1
+Loading resource: res://assets/field_ground.png remapped: res://assets/field_ground.png
+Loading resource: res://.godot/imported/field_ground.png-bef9ac4da92b0ceeea4160c98a43716c.ctex remapped: res://.godot/imported/field_ground.png-bef9ac4da92b0ceeea4160c98a43716c.ctex
+Completed load for: 'res://assets/field_ground.png' remapped 'res://assets/field_ground.png' at thread -1
+Loading resource: res://assets/town_ground.png remapped: res://assets/town_ground.png
+Loading resource: res://.godot/imported/town_ground.png-6720f0cadddb9ef6eee23099c6db9aea.ctex remapped: res://.godot/imported/town_ground.png-6720f0cadddb9ef6eee23099c6db9aea.ctex
+Completed load for: 'res://assets/town_ground.png' remapped 'res://assets/town_ground.png' at thread -1
+Loading resource: res://assets/water.png remapped: res://assets/water.png
+Loading resource: res://.godot/imported/water.png-60eb5d11192d61f791951f83acef7554.ctex remapped: res://.godot/imported/water.png-60eb5d11192d61f791951f83acef7554.ctex
+Completed load for: 'res://assets/water.png' remapped 'res://assets/water.png' at thread -1
+Loading resource: res://assets/shed.png remapped: res://assets/shed.png
+Loading resource: res://.godot/imported/shed.png-14e3aec6d678646242e990f7a39b1ace.ctex remapped: res://.godot/imported/shed.png-14e3aec6d678646242e990f7a39b1ace.ctex
+Completed load for: 'res://assets/shed.png' remapped 'res://assets/shed.png' at thread -1
+Loading resource: res://assets/bed.png remapped: res://assets/bed.png
+Loading resource: res://.godot/imported/bed.png-f0f3af8368890d98d828b8532b6e571f.ctex remapped: res://.godot/imported/bed.png-f0f3af8368890d98d828b8532b6e571f.ctex
+Completed load for: 'res://assets/bed.png' remapped 'res://assets/bed.png' at thread -1
+Loading resource: res://assets/table.png remapped: res://assets/table.png
+Loading resource: res://.godot/imported/table.png-14b755b19e8ff9a139cf951e8fcb8e14.ctex remapped: res://.godot/imported/table.png-14b755b19e8ff9a139cf951e8fcb8e14.ctex
+Completed load for: 'res://assets/table.png' remapped 'res://assets/table.png' at thread -1
+Loading resource: res://assets/bar.png remapped: res://assets/bar.png
+Loading resource: res://.godot/imported/bar.png-0f922a84dbd906b95025769a551f164b.ctex remapped: res://.godot/imported/bar.png-0f922a84dbd906b95025769a551f164b.ctex
+Completed load for: 'res://assets/bar.png' remapped 'res://assets/bar.png' at thread -1
+Loading resource: res://assets/wardrobe.png remapped: res://assets/wardrobe.png
+Loading resource: res://.godot/imported/wardrobe.png-9c13143f51a06395ac6702c07b010198.ctex remapped: res://.godot/imported/wardrobe.png-9c13143f51a06395ac6702c07b010198.ctex
+Completed load for: 'res://assets/wardrobe.png' remapped 'res://assets/wardrobe.png' at thread -1
+Loading resource: res://assets/chair.png remapped: res://assets/chair.png
+Loading resource: res://.godot/imported/chair.png-d214a21e1185e15b33a688593658fdfa.ctex remapped: res://.godot/imported/chair.png-d214a21e1185e15b33a688593658fdfa.ctex
+Completed load for: 'res://assets/chair.png' remapped 'res://assets/chair.png' at thread -1
+Loading resource: res://assets/stove.png remapped: res://assets/stove.png
+Loading resource: res://.godot/imported/stove.png-97fb647b0cea5ff0f9fbd7741c0ffb3d.ctex remapped: res://.godot/imported/stove.png-97fb647b0cea5ff0f9fbd7741c0ffb3d.ctex
+Completed load for: 'res://assets/stove.png' remapped 'res://assets/stove.png' at thread -1
+Loading resource: res://assets/rocket.png remapped: res://assets/rocket.png
+Loading resource: res://.godot/imported/rocket.png-ee7caa6d60b8c73f0b17d79a887f39b7.ctex remapped: res://.godot/imported/rocket.png-ee7caa6d60b8c73f0b17d79a887f39b7.ctex
+Completed load for: 'res://assets/rocket.png' remapped 'res://assets/rocket.png' at thread -1
+Loading resource: res://assets/roadster.png remapped: res://assets/roadster.png
+Loading resource: res://.godot/imported/roadster.png-54777e18b81199e4186bf5277bafde12.ctex remapped: res://.godot/imported/roadster.png-54777e18b81199e4186bf5277bafde12.ctex
+Completed load for: 'res://assets/roadster.png' remapped 'res://assets/roadster.png' at thread -1
+Loading resource: res://assets/cybertruck.png remapped: res://assets/cybertruck.png
+Loading resource: res://.godot/imported/cybertruck.png-1729596fa01bc501c15ed028a64a1af0.ctex remapped: res://.godot/imported/cybertruck.png-1729596fa01bc501c15ed028a64a1af0.ctex
+Completed load for: 'res://assets/cybertruck.png' remapped 'res://assets/cybertruck.png' at thread -1
+Loading resource: res://assets/guard_drone.png remapped: res://assets/guard_drone.png
+Loading resource: res://.godot/imported/guard_drone.png-af10ccbb924b272b83c5f2583c5d6561.ctex remapped: res://.godot/imported/guard_drone.png-af10ccbb924b272b83c5f2583c5d6561.ctex
+Completed load for: 'res://assets/guard_drone.png' remapped 'res://assets/guard_drone.png' at thread -1
+Loading resource: res://assets/electric_drone.png remapped: res://assets/electric_drone.png
+Loading resource: res://.godot/imported/electric_drone.png-904d3c9012ab710eedf2f72ab0a838bf.ctex remapped: res://.godot/imported/electric_drone.png-904d3c9012ab710eedf2f72ab0a838bf.ctex
+Completed load for: 'res://assets/electric_drone.png' remapped 'res://assets/electric_drone.png' at thread -1
+Loading resource: res://assets/turret_base.png remapped: res://assets/turret_base.png
+Loading resource: res://.godot/imported/turret_base.png-b988b0b3a0b10df2830d3c5f36bdddbb.ctex remapped: res://.godot/imported/turret_base.png-b988b0b3a0b10df2830d3c5f36bdddbb.ctex
+Completed load for: 'res://assets/turret_base.png' remapped 'res://assets/turret_base.png' at thread -1
+Loading resource: res://assets/turret_gun.png remapped: res://assets/turret_gun.png
+Loading resource: res://.godot/imported/turret_gun.png-e43496bf830b2e940d006234ab97d94f.ctex remapped: res://.godot/imported/turret_gun.png-e43496bf830b2e940d006234ab97d94f.ctex
+Completed load for: 'res://assets/turret_gun.png' remapped 'res://assets/turret_gun.png' at thread -1
+Loading resource: res://assets/hay.png remapped: res://assets/hay.png
+Loading resource: res://.godot/imported/hay.png-0e083c2204d69be0af67af5b1ea581b8.ctex remapped: res://.godot/imported/hay.png-0e083c2204d69be0af67af5b1ea581b8.ctex
+Completed load for: 'res://assets/hay.png' remapped 'res://assets/hay.png' at thread -1
+Loading resource: res://assets/tractor.png remapped: res://assets/tractor.png
+Loading resource: res://.godot/imported/tractor.png-dd306743509c479e7295998b3c018628.ctex remapped: res://.godot/imported/tractor.png-dd306743509c479e7295998b3c018628.ctex
+Completed load for: 'res://assets/tractor.png' remapped 'res://assets/tractor.png' at thread -1
+Loading resource: res://assets/cart.png remapped: res://assets/cart.png
+Loading resource: res://.godot/imported/cart.png-b95ccd610e61ee24866932efdb5124c9.ctex remapped: res://.godot/imported/cart.png-b95ccd610e61ee24866932efdb5124c9.ctex
+Completed load for: 'res://assets/cart.png' remapped 'res://assets/cart.png' at thread -1
+Loading resource: res://assets/stump.png remapped: res://assets/stump.png
+Loading resource: res://.godot/imported/stump.png-47cff63532bb65804fcc91ac5106a13e.ctex remapped: res://.godot/imported/stump.png-47cff63532bb65804fcc91ac5106a13e.ctex
+Completed load for: 'res://assets/stump.png' remapped 'res://assets/stump.png' at thread -1
+Loading resource: res://assets/bush.png remapped: res://assets/bush.png
+Loading resource: res://.godot/imported/bush.png-be9d794f71fc1341282f91f838b46f45.ctex remapped: res://.godot/imported/bush.png-be9d794f71fc1341282f91f838b46f45.ctex
+Completed load for: 'res://assets/bush.png' remapped 'res://assets/bush.png' at thread -1
+Loading resource: res://assets/rock.png remapped: res://assets/rock.png
+Loading resource: res://.godot/imported/rock.png-287df246b05da9994798407cdfe616b7.ctex remapped: res://.godot/imported/rock.png-287df246b05da9994798407cdfe616b7.ctex
+Completed load for: 'res://assets/rock.png' remapped 'res://assets/rock.png' at thread -1
+Loading resource: res://assets/wheat.png remapped: res://assets/wheat.png
+Loading resource: res://.godot/imported/wheat.png-46628cb99e9a3b6b65da6d415ffccbc5.ctex remapped: res://.godot/imported/wheat.png-46628cb99e9a3b6b65da6d415ffccbc5.ctex
+Completed load for: 'res://assets/wheat.png' remapped 'res://assets/wheat.png' at thread -1
+Loading resource: res://assets/corn.png remapped: res://assets/corn.png
+Loading resource: res://.godot/imported/corn.png-0e369b667d1fad1836494955ab0adc35.ctex remapped: res://.godot/imported/corn.png-0e369b667d1fad1836494955ab0adc35.ctex
+Completed load for: 'res://assets/corn.png' remapped 'res://assets/corn.png' at thread -1
+Loading resource: res://assets/fence.png remapped: res://assets/fence.png
+Loading resource: res://.godot/imported/fence.png-9d8de4d7918de1bd42f23f664d99ae7a.ctex remapped: res://.godot/imported/fence.png-9d8de4d7918de1bd42f23f664d99ae7a.ctex
+Completed load for: 'res://assets/fence.png' remapped 'res://assets/fence.png' at thread -1
+Loading resource: res://assets/timber.png remapped: res://assets/timber.png
+Loading resource: res://.godot/imported/timber.png-8a1aa4f5c420bf9781df0d4a7ffe0fc2.ctex remapped: res://.godot/imported/timber.png-8a1aa4f5c420bf9781df0d4a7ffe0fc2.ctex
+Completed load for: 'res://assets/timber.png' remapped 'res://assets/timber.png' at thread -1
+Loading resource: res://assets/flowers.png remapped: res://assets/flowers.png
+Loading resource: res://.godot/imported/flowers.png-ba72c2f38e37dfcef85c3c7c8efdc404.ctex remapped: res://.godot/imported/flowers.png-ba72c2f38e37dfcef85c3c7c8efdc404.ctex
+Completed load for: 'res://assets/flowers.png' remapped 'res://assets/flowers.png' at thread -1
+Loading resource: res://assets/well.png remapped: res://assets/well.png
+Loading resource: res://.godot/imported/well.png-75f91ba747ed3f49cd4a409599f1415b.ctex remapped: res://.godot/imported/well.png-75f91ba747ed3f49cd4a409599f1415b.ctex
+Completed load for: 'res://assets/well.png' remapped 'res://assets/well.png' at thread -1
+Loading resource: res://assets/tree_v3_0.png remapped: res://assets/tree_v3_0.png
+Loading resource: res://.godot/imported/tree_v3_0.png-fb98c6553fc72070f373aaabc69f85e5.ctex remapped: res://.godot/imported/tree_v3_0.png-fb98c6553fc72070f373aaabc69f85e5.ctex
+Completed load for: 'res://assets/tree_v3_0.png' remapped 'res://assets/tree_v3_0.png' at thread -1
+Loading resource: res://assets/tree_v3_1.png remapped: res://assets/tree_v3_1.png
+Loading resource: res://.godot/imported/tree_v3_1.png-dc82f510256119fe575017695c45b8ad.ctex remapped: res://.godot/imported/tree_v3_1.png-dc82f510256119fe575017695c45b8ad.ctex
+Completed load for: 'res://assets/tree_v3_1.png' remapped 'res://assets/tree_v3_1.png' at thread -1
+Loading resource: res://assets/tree_v3_2.png remapped: res://assets/tree_v3_2.png
+Loading resource: res://.godot/imported/tree_v3_2.png-2379f904dbf221e92ceb2ceb24648c5a.ctex remapped: res://.godot/imported/tree_v3_2.png-2379f904dbf221e92ceb2ceb24648c5a.ctex
+Completed load for: 'res://assets/tree_v3_2.png' remapped 'res://assets/tree_v3_2.png' at thread -1
+Loading resource: res://assets/tree_v3_3.png remapped: res://assets/tree_v3_3.png
+Loading resource: res://.godot/imported/tree_v3_3.png-f53a000d5c61c5f3b532523ab108dcfb.ctex remapped: res://.godot/imported/tree_v3_3.png-f53a000d5c61c5f3b532523ab108dcfb.ctex
+Completed load for: 'res://assets/tree_v3_3.png' remapped 'res://assets/tree_v3_3.png' at thread -1
+Loading resource: res://assets/tree_v3_4.png remapped: res://assets/tree_v3_4.png
+Loading resource: res://.godot/imported/tree_v3_4.png-44c15fcf58dd57f1652a8e8db8451640.ctex remapped: res://.godot/imported/tree_v3_4.png-44c15fcf58dd57f1652a8e8db8451640.ctex
+Completed load for: 'res://assets/tree_v3_4.png' remapped 'res://assets/tree_v3_4.png' at thread -1
+Loading resource: res://assets/tree_v3_5.png remapped: res://assets/tree_v3_5.png
+Loading resource: res://.godot/imported/tree_v3_5.png-3468562a8694efd0e1e63ea210bea6e5.ctex remapped: res://.godot/imported/tree_v3_5.png-3468562a8694efd0e1e63ea210bea6e5.ctex
+Completed load for: 'res://assets/tree_v3_5.png' remapped 'res://assets/tree_v3_5.png' at thread -1
+Loading resource: res://assets/tree_v3_6.png remapped: res://assets/tree_v3_6.png
+Loading resource: res://.godot/imported/tree_v3_6.png-a60719030e33a7e180b78c4856d9fd7c.ctex remapped: res://.godot/imported/tree_v3_6.png-a60719030e33a7e180b78c4856d9fd7c.ctex
+Completed load for: 'res://assets/tree_v3_6.png' remapped 'res://assets/tree_v3_6.png' at thread -1
+Loading resource: res://assets/tree_v3_7.png remapped: res://assets/tree_v3_7.png
+Loading resource: res://.godot/imported/tree_v3_7.png-62d4c92a63dc95e44cc57b607c79e5df.ctex remapped: res://.godot/imported/tree_v3_7.png-62d4c92a63dc95e44cc57b607c79e5df.ctex
+Completed load for: 'res://assets/tree_v3_7.png' remapped 'res://assets/tree_v3_7.png' at thread -1
+Loading resource: res://assets/roof_v3_0.png remapped: res://assets/roof_v3_0.png
+Loading resource: res://.godot/imported/roof_v3_0.png-ea14cb0969a910600c236ab6416e2408.ctex remapped: res://.godot/imported/roof_v3_0.png-ea14cb0969a910600c236ab6416e2408.ctex
+Completed load for: 'res://assets/roof_v3_0.png' remapped 'res://assets/roof_v3_0.png' at thread -1
+Loading resource: res://assets/roof_v3_1.png remapped: res://assets/roof_v3_1.png
+Loading resource: res://.godot/imported/roof_v3_1.png-d70c947afc3eb3509ebb81e8a6736fff.ctex remapped: res://.godot/imported/roof_v3_1.png-d70c947afc3eb3509ebb81e8a6736fff.ctex
+Completed load for: 'res://assets/roof_v3_1.png' remapped 'res://assets/roof_v3_1.png' at thread -1
+Loading resource: res://assets/roof_v3_2.png remapped: res://assets/roof_v3_2.png
+Loading resource: res://.godot/imported/roof_v3_2.png-e25dbde085e7221bd85a64a50292a081.ctex remapped: res://.godot/imported/roof_v3_2.png-e25dbde085e7221bd85a64a50292a081.ctex
+Completed load for: 'res://assets/roof_v3_2.png' remapped 'res://assets/roof_v3_2.png' at thread -1
+Loading resource: res://assets/roof_v3_3.png remapped: res://assets/roof_v3_3.png
+Loading resource: res://.godot/imported/roof_v3_3.png-047323271eb9e9c2943e7c6e5c357851.ctex remapped: res://.godot/imported/roof_v3_3.png-047323271eb9e9c2943e7c6e5c357851.ctex
+Completed load for: 'res://assets/roof_v3_3.png' remapped 'res://assets/roof_v3_3.png' at thread -1
+Loading resource: res://assets/player.png remapped: res://assets/player.png
+Loading resource: res://.godot/imported/player.png-be2216fcaabb5c62aa2466cd9a5726a8.ctex remapped: res://.godot/imported/player.png-be2216fcaabb5c62aa2466cd9a5726a8.ctex
+Completed load for: 'res://assets/player.png' remapped 'res://assets/player.png' at thread -1
+Loading resource: res://assets/player_0.png remapped: res://assets/player_0.png
+Loading resource: res://.godot/imported/player_0.png-6a9f1614ad0d2cffc8b72ab61b8a35a0.ctex remapped: res://.godot/imported/player_0.png-6a9f1614ad0d2cffc8b72ab61b8a35a0.ctex
+Completed load for: 'res://assets/player_0.png' remapped 'res://assets/player_0.png' at thread -1
+Loading resource: res://assets/player_1.png remapped: res://assets/player_1.png
+Loading resource: res://.godot/imported/player_1.png-19c1d3f9ef0de720d86a07bb86516460.ctex remapped: res://.godot/imported/player_1.png-19c1d3f9ef0de720d86a07bb86516460.ctex
+Completed load for: 'res://assets/player_1.png' remapped 'res://assets/player_1.png' at thread -1
+Loading resource: res://assets/player_2.png remapped: res://assets/player_2.png
+Loading resource: res://.godot/imported/player_2.png-61a9c0982de18a026254ef9f331af6a2.ctex remapped: res://.godot/imported/player_2.png-61a9c0982de18a026254ef9f331af6a2.ctex
+Completed load for: 'res://assets/player_2.png' remapped 'res://assets/player_2.png' at thread -1
+Loading resource: res://assets/player_3.png remapped: res://assets/player_3.png
+Loading resource: res://.godot/imported/player_3.png-1861a4a697af46ab094307706af9c15c.ctex remapped: res://.godot/imported/player_3.png-1861a4a697af46ab094307706af9c15c.ctex
+Completed load for: 'res://assets/player_3.png' remapped 'res://assets/player_3.png' at thread -1
+Loading resource: res://assets/player_4.png remapped: res://assets/player_4.png
+Loading resource: res://.godot/imported/player_4.png-9d26c3301704414b76d708ca018b57e5.ctex remapped: res://.godot/imported/player_4.png-9d26c3301704414b76d708ca018b57e5.ctex
+Completed load for: 'res://assets/player_4.png' remapped 'res://assets/player_4.png' at thread -1
+Loading resource: res://assets/player_5.png remapped: res://assets/player_5.png
+Loading resource: res://.godot/imported/player_5.png-34ed7e77bdd71c1f53a9107e77e14735.ctex remapped: res://.godot/imported/player_5.png-34ed7e77bdd71c1f53a9107e77e14735.ctex
+Completed load for: 'res://assets/player_5.png' remapped 'res://assets/player_5.png' at thread -1
+Loading resource: res://assets/lumberjack.png remapped: res://assets/lumberjack.png
+Loading resource: res://.godot/imported/lumberjack.png-57f95a195fa5eef0dd9ee1e237766780.ctex remapped: res://.godot/imported/lumberjack.png-57f95a195fa5eef0dd9ee1e237766780.ctex
+Completed load for: 'res://assets/lumberjack.png' remapped 'res://assets/lumberjack.png' at thread -1
+Loading resource: res://assets/lumberjack_0.png remapped: res://assets/lumberjack_0.png
+Loading resource: res://.godot/imported/lumberjack_0.png-e729d5c0321a9c07b47aaf42f7a40973.ctex remapped: res://.godot/imported/lumberjack_0.png-e729d5c0321a9c07b47aaf42f7a40973.ctex
+Completed load for: 'res://assets/lumberjack_0.png' remapped 'res://assets/lumberjack_0.png' at thread -1
+Loading resource: res://assets/lumberjack_1.png remapped: res://assets/lumberjack_1.png
+Loading resource: res://.godot/imported/lumberjack_1.png-a375e33e152e99233dc331143b8f10dd.ctex remapped: res://.godot/imported/lumberjack_1.png-a375e33e152e99233dc331143b8f10dd.ctex
+Completed load for: 'res://assets/lumberjack_1.png' remapped 'res://assets/lumberjack_1.png' at thread -1
+Loading resource: res://assets/lumberjack_2.png remapped: res://assets/lumberjack_2.png
+Loading resource: res://.godot/imported/lumberjack_2.png-71c707046c5bb595334a61112a0003ae.ctex remapped: res://.godot/imported/lumberjack_2.png-71c707046c5bb595334a61112a0003ae.ctex
+Completed load for: 'res://assets/lumberjack_2.png' remapped 'res://assets/lumberjack_2.png' at thread -1
+Loading resource: res://assets/lumberjack_3.png remapped: res://assets/lumberjack_3.png
+Loading resource: res://.godot/imported/lumberjack_3.png-13d707a6bab47153f11b7326bc63a9d2.ctex remapped: res://.godot/imported/lumberjack_3.png-13d707a6bab47153f11b7326bc63a9d2.ctex
+Completed load for: 'res://assets/lumberjack_3.png' remapped 'res://assets/lumberjack_3.png' at thread -1
+Loading resource: res://assets/lumberjack_4.png remapped: res://assets/lumberjack_4.png
+Loading resource: res://.godot/imported/lumberjack_4.png-2c35670224a48fc9438bc6d3a6aae170.ctex remapped: res://.godot/imported/lumberjack_4.png-2c35670224a48fc9438bc6d3a6aae170.ctex
+Completed load for: 'res://assets/lumberjack_4.png' remapped 'res://assets/lumberjack_4.png' at thread -1
+Loading resource: res://assets/lumberjack_5.png remapped: res://assets/lumberjack_5.png
+Loading resource: res://.godot/imported/lumberjack_5.png-af6ce54b6851ab0ca5fa79358523ceff.ctex remapped: res://.godot/imported/lumberjack_5.png-af6ce54b6851ab0ca5fa79358523ceff.ctex
+Completed load for: 'res://assets/lumberjack_5.png' remapped 'res://assets/lumberjack_5.png' at thread -1
+Loading resource: res://assets/engineer.png remapped: res://assets/engineer.png
+Loading resource: res://.godot/imported/engineer.png-e2bcb3815d7d49481dbaf916cfdbe0f5.ctex remapped: res://.godot/imported/engineer.png-e2bcb3815d7d49481dbaf916cfdbe0f5.ctex
+Completed load for: 'res://assets/engineer.png' remapped 'res://assets/engineer.png' at thread -1
+Loading resource: res://assets/engineer_0.png remapped: res://assets/engineer_0.png
+Loading resource: res://.godot/imported/engineer_0.png-900624121342445564a0258691697312.ctex remapped: res://.godot/imported/engineer_0.png-900624121342445564a0258691697312.ctex
+Completed load for: 'res://assets/engineer_0.png' remapped 'res://assets/engineer_0.png' at thread -1
+Loading resource: res://assets/engineer_1.png remapped: res://assets/engineer_1.png
+Loading resource: res://.godot/imported/engineer_1.png-504e2860e442202fa8c7e59e26c1bec9.ctex remapped: res://.godot/imported/engineer_1.png-504e2860e442202fa8c7e59e26c1bec9.ctex
+Completed load for: 'res://assets/engineer_1.png' remapped 'res://assets/engineer_1.png' at thread -1
+Loading resource: res://assets/engineer_2.png remapped: res://assets/engineer_2.png
+Loading resource: res://.godot/imported/engineer_2.png-15dc50251564c7709b6a04ccf5d5d138.ctex remapped: res://.godot/imported/engineer_2.png-15dc50251564c7709b6a04ccf5d5d138.ctex
+Completed load for: 'res://assets/engineer_2.png' remapped 'res://assets/engineer_2.png' at thread -1
+Loading resource: res://assets/engineer_3.png remapped: res://assets/engineer_3.png
+Loading resource: res://.godot/imported/engineer_3.png-18ef6f71997c2be86dc0f424b37c06ae.ctex remapped: res://.godot/imported/engineer_3.png-18ef6f71997c2be86dc0f424b37c06ae.ctex
+Completed load for: 'res://assets/engineer_3.png' remapped 'res://assets/engineer_3.png' at thread -1
+Loading resource: res://assets/engineer_4.png remapped: res://assets/engineer_4.png
+Loading resource: res://.godot/imported/engineer_4.png-185e55a744eec2b8d5fcfc574131c8ff.ctex remapped: res://.godot/imported/engineer_4.png-185e55a744eec2b8d5fcfc574131c8ff.ctex
+Completed load for: 'res://assets/engineer_4.png' remapped 'res://assets/engineer_4.png' at thread -1
+Loading resource: res://assets/engineer_5.png remapped: res://assets/engineer_5.png
+Loading resource: res://.godot/imported/engineer_5.png-2d92407db34eb0905ab2a8fb46623f43.ctex remapped: res://.godot/imported/engineer_5.png-2d92407db34eb0905ab2a8fb46623f43.ctex
+Completed load for: 'res://assets/engineer_5.png' remapped 'res://assets/engineer_5.png' at thread -1
+Loading resource: res://assets/musk.png remapped: res://assets/musk.png
+Loading resource: res://.godot/imported/musk.png-7d0430f813b4fcfc73ed7df414951379.ctex remapped: res://.godot/imported/musk.png-7d0430f813b4fcfc73ed7df414951379.ctex
+Completed load for: 'res://assets/musk.png' remapped 'res://assets/musk.png' at thread -1
+Loading resource: res://assets/musk_0.png remapped: res://assets/musk_0.png
+Loading resource: res://.godot/imported/musk_0.png-54a0d561195fc6001ee256956c06055b.ctex remapped: res://.godot/imported/musk_0.png-54a0d561195fc6001ee256956c06055b.ctex
+Completed load for: 'res://assets/musk_0.png' remapped 'res://assets/musk_0.png' at thread -1
+Loading resource: res://assets/musk_1.png remapped: res://assets/musk_1.png
+Loading resource: res://.godot/imported/musk_1.png-9995a5faa51b4b13fee898152093909f.ctex remapped: res://.godot/imported/musk_1.png-9995a5faa51b4b13fee898152093909f.ctex
+Completed load for: 'res://assets/musk_1.png' remapped 'res://assets/musk_1.png' at thread -1
+Loading resource: res://assets/musk_2.png remapped: res://assets/musk_2.png
+Loading resource: res://.godot/imported/musk_2.png-fd2482606966a50781e7e19dfcbe82f1.ctex remapped: res://.godot/imported/musk_2.png-fd2482606966a50781e7e19dfcbe82f1.ctex
+Completed load for: 'res://assets/musk_2.png' remapped 'res://assets/musk_2.png' at thread -1
+Loading resource: res://assets/musk_3.png remapped: res://assets/musk_3.png
+Loading resource: res://.godot/imported/musk_3.png-a09afaeb63249e9b8f90c32e814c18bc.ctex remapped: res://.godot/imported/musk_3.png-a09afaeb63249e9b8f90c32e814c18bc.ctex
+Completed load for: 'res://assets/musk_3.png' remapped 'res://assets/musk_3.png' at thread -1
+Loading resource: res://assets/musk_4.png remapped: res://assets/musk_4.png
+Loading resource: res://.godot/imported/musk_4.png-733d9cf818987bbde5d88fe68929dfc1.ctex remapped: res://.godot/imported/musk_4.png-733d9cf818987bbde5d88fe68929dfc1.ctex
+Completed load for: 'res://assets/musk_4.png' remapped 'res://assets/musk_4.png' at thread -1
+Loading resource: res://assets/musk_5.png remapped: res://assets/musk_5.png
+Loading resource: res://.godot/imported/musk_5.png-472bd925c05ea8edcf7242d33cd7a327.ctex remapped: res://.godot/imported/musk_5.png-472bd925c05ea8edcf7242d33cd7a327.ctex
+Completed load for: 'res://assets/musk_5.png' remapped 'res://assets/musk_5.png' at thread -1
+Loading resource: res://assets/trump_0.png remapped: res://assets/trump_0.png
+Loading resource: res://.godot/imported/trump_0.png-b6e9d914f044580a903583869cc7ec58.ctex remapped: res://.godot/imported/trump_0.png-b6e9d914f044580a903583869cc7ec58.ctex
+Completed load for: 'res://assets/trump_0.png' remapped 'res://assets/trump_0.png' at thread -1
+Loading resource: res://assets/trump_1.png remapped: res://assets/trump_1.png
+Loading resource: res://.godot/imported/trump_1.png-fcf73d6dabdbcc23e015bf7fe26db33d.ctex remapped: res://.godot/imported/trump_1.png-fcf73d6dabdbcc23e015bf7fe26db33d.ctex
+Completed load for: 'res://assets/trump_1.png' remapped 'res://assets/trump_1.png' at thread -1
+Loading resource: res://assets/trump_2.png remapped: res://assets/trump_2.png
+Loading resource: res://.godot/imported/trump_2.png-af208653ff1dd37e488c3857e3de2a93.ctex remapped: res://.godot/imported/trump_2.png-af208653ff1dd37e488c3857e3de2a93.ctex
+Completed load for: 'res://assets/trump_2.png' remapped 'res://assets/trump_2.png' at thread -1
+Loading resource: res://assets/keeper_0.png remapped: res://assets/keeper_0.png
+Loading resource: res://.godot/imported/keeper_0.png-9f63ea4d87c6e6cd15d5c62b1034b38a.ctex remapped: res://.godot/imported/keeper_0.png-9f63ea4d87c6e6cd15d5c62b1034b38a.ctex
+Completed load for: 'res://assets/keeper_0.png' remapped 'res://assets/keeper_0.png' at thread -1
+Loading resource: res://assets/keeper_1.png remapped: res://assets/keeper_1.png
+Loading resource: res://.godot/imported/keeper_1.png-c98f7bc999236069a84d51cd3fa1318b.ctex remapped: res://.godot/imported/keeper_1.png-c98f7bc999236069a84d51cd3fa1318b.ctex
+Completed load for: 'res://assets/keeper_1.png' remapped 'res://assets/keeper_1.png' at thread -1
+Loading resource: res://assets/keeper_2.png remapped: res://assets/keeper_2.png
+Loading resource: res://.godot/imported/keeper_2.png-478c542bec3ecc27300b142a915676ef.ctex remapped: res://.godot/imported/keeper_2.png-478c542bec3ecc27300b142a915676ef.ctex
+Completed load for: 'res://assets/keeper_2.png' remapped 'res://assets/keeper_2.png' at thread -1
+Loading resource: res://assets/fallen_tree.png remapped: res://assets/fallen_tree.png
+Loading resource: res://.godot/imported/fallen_tree.png-75f441b579f94b518f2305cb7c437eb6.ctex remapped: res://.godot/imported/fallen_tree.png-75f441b579f94b518f2305cb7c437eb6.ctex
+Completed load for: 'res://assets/fallen_tree.png' remapped 'res://assets/fallen_tree.png' at thread -1
+Loading resource: res://assets/roots.png remapped: res://assets/roots.png
+Loading resource: res://.godot/imported/roots.png-d4a79ad21701a1b457d3d0e45b7d2469.ctex remapped: res://.godot/imported/roots.png-d4a79ad21701a1b457d3d0e45b7d2469.ctex
+Completed load for: 'res://assets/roots.png' remapped 'res://assets/roots.png' at thread -1
+Loading resource: res://assets/undergrowth.png remapped: res://assets/undergrowth.png
+Loading resource: res://.godot/imported/undergrowth.png-c48faa9d1c01efa1bde07fa059daa2ee.ctex remapped: res://.godot/imported/undergrowth.png-c48faa9d1c01efa1bde07fa059daa2ee.ctex
+Completed load for: 'res://assets/undergrowth.png' remapped 'res://assets/undergrowth.png' at thread -1
+Loading resource: res://assets/workbench.png remapped: res://assets/workbench.png
+Loading resource: res://.godot/imported/workbench.png-0ac8310a401ee93b37e17b08b5d6a2da.ctex remapped: res://.godot/imported/workbench.png-0ac8310a401ee93b37e17b08b5d6a2da.ctex
+Completed load for: 'res://assets/workbench.png' remapped 'res://assets/workbench.png' at thread -1
+Loading resource: res://assets/sawmill_machine.png remapped: res://assets/sawmill_machine.png
+Loading resource: res://.godot/imported/sawmill_machine.png-a66a580b99c4fd44c97cfa970b7ec800.ctex remapped: res://.godot/imported/sawmill_machine.png-a66a580b99c4fd44c97cfa970b7ec800.ctex
+Completed load for: 'res://assets/sawmill_machine.png' remapped 'res://assets/sawmill_machine.png' at thread -1
+Loading resource: res://assets/garden.png remapped: res://assets/garden.png
+Loading resource: res://.godot/imported/garden.png-ac947f955f756ba8484f96cc98876e1d.ctex remapped: res://.godot/imported/garden.png-ac947f955f756ba8484f96cc98876e1d.ctex
+Completed load for: 'res://assets/garden.png' remapped 'res://assets/garden.png' at thread -1
+Loading resource: res://assets/projectile_log.png remapped: res://assets/projectile_log.png
+Loading resource: res://.godot/imported/projectile_log.png-987ae97b248b0eee6f5a4c262cf201a1.ctex remapped: res://.godot/imported/projectile_log.png-987ae97b248b0eee6f5a4c262cf201a1.ctex
+Completed load for: 'res://assets/projectile_log.png' remapped 'res://assets/projectile_log.png' at thread -1
+Loading resource: res://assets/projectile_axe.png remapped: res://assets/projectile_axe.png
+Loading resource: res://.godot/imported/projectile_axe.png-e88a8296eb0326e0a59b61a33ac58d14.ctex remapped: res://.godot/imported/projectile_axe.png-e88a8296eb0326e0a59b61a33ac58d14.ctex
+Completed load for: 'res://assets/projectile_axe.png' remapped 'res://assets/projectile_axe.png' at thread -1
+Loading resource: res://assets/projectile_blueprint.png remapped: res://assets/projectile_blueprint.png
+Loading resource: res://.godot/imported/projectile_blueprint.png-8b2c1659b26ba09e16ddaea9e9cfd292.ctex remapped: res://.godot/imported/projectile_blueprint.png-8b2c1659b26ba09e16ddaea9e9cfd292.ctex
+Completed load for: 'res://assets/projectile_blueprint.png' remapped 'res://assets/projectile_blueprint.png' at thread -1
+Loading resource: res://assets/turret_shell.png remapped: res://assets/turret_shell.png
+Loading resource: res://.godot/imported/turret_shell.png-e72fd30464bb042a6be2b466489ab36f.ctex remapped: res://.godot/imported/turret_shell.png-e72fd30464bb042a6be2b466489ab36f.ctex
+Completed load for: 'res://assets/turret_shell.png' remapped 'res://assets/turret_shell.png' at thread -1
+Loading resource: res://assets/fx_fire.png remapped: res://assets/fx_fire.png
+Loading resource: res://.godot/imported/fx_fire.png-cde2d284106eed73d516ae02648d975a.ctex remapped: res://.godot/imported/fx_fire.png-cde2d284106eed73d516ae02648d975a.ctex
+Completed load for: 'res://assets/fx_fire.png' remapped 'res://assets/fx_fire.png' at thread -1
+Loading resource: res://assets/fx_impact.png remapped: res://assets/fx_impact.png
+Loading resource: res://.godot/imported/fx_impact.png-806f8c6fe0a0bee4068b0cf4fe327658.ctex remapped: res://.godot/imported/fx_impact.png-806f8c6fe0a0bee4068b0cf4fe327658.ctex
+Completed load for: 'res://assets/fx_impact.png' remapped 'res://assets/fx_impact.png' at thread -1
+Loading resource: res://assets/fx_muzzle.png remapped: res://assets/fx_muzzle.png
+Loading resource: res://.godot/imported/fx_muzzle.png-fc731676adfe1d2660409b420da64b94.ctex remapped: res://.godot/imported/fx_muzzle.png-fc731676adfe1d2660409b420da64b94.ctex
+Completed load for: 'res://assets/fx_muzzle.png' remapped 'res://assets/fx_muzzle.png' at thread -1
+Loading resource: res://assets/fx_smoke.png remapped: res://assets/fx_smoke.png
+Loading resource: res://.godot/imported/fx_smoke.png-9e2555eb0b3623e03722460ddef45638.ctex remapped: res://.godot/imported/fx_smoke.png-9e2555eb0b3623e03722460ddef45638.ctex
+Completed load for: 'res://assets/fx_smoke.png' remapped 'res://assets/fx_smoke.png' at thread -1
+Loading resource: res://assets/fx_jet.png remapped: res://assets/fx_jet.png
+Loading resource: res://.godot/imported/fx_jet.png-81e526e0900dc4622f27ed3481f8e888.ctex remapped: res://.godot/imported/fx_jet.png-81e526e0900dc4622f27ed3481f8e888.ctex
+Completed load for: 'res://assets/fx_jet.png' remapped 'res://assets/fx_jet.png' at thread -1
+Loading resource: res://assets/floor_wood.png remapped: res://assets/floor_wood.png
+Loading resource: res://.godot/imported/floor_wood.png-c9833f12d1b849d7f639b895e61026a6.ctex remapped: res://.godot/imported/floor_wood.png-c9833f12d1b849d7f639b895e61026a6.ctex
+Completed load for: 'res://assets/floor_wood.png' remapped 'res://assets/floor_wood.png' at thread -1
+Loading resource: res://assets/floor_stone.png remapped: res://assets/floor_stone.png
+Loading resource: res://.godot/imported/floor_stone.png-8809afca4ea0c1038a1eea47905a6166.ctex remapped: res://.godot/imported/floor_stone.png-8809afca4ea0c1038a1eea47905a6166.ctex
+Completed load for: 'res://assets/floor_stone.png' remapped 'res://assets/floor_stone.png' at thread -1
+Loading resource: res://assets/floor_workshop.png remapped: res://assets/floor_workshop.png
+Loading resource: res://.godot/imported/floor_workshop.png-1ecde0cc39a01506fdf407bf6c524ed6.ctex remapped: res://.godot/imported/floor_workshop.png-1ecde0cc39a01506fdf407bf6c524ed6.ctex
+Completed load for: 'res://assets/floor_workshop.png' remapped 'res://assets/floor_workshop.png' at thread -1
+Loading resource: res://assets/wall_wood.png remapped: res://assets/wall_wood.png
+Loading resource: res://.godot/imported/wall_wood.png-cfd140ff9a533b3bcb8f6e365266b776.ctex remapped: res://.godot/imported/wall_wood.png-cfd140ff9a533b3bcb8f6e365266b776.ctex
+Completed load for: 'res://assets/wall_wood.png' remapped 'res://assets/wall_wood.png' at thread -1
+Loading resource: res://assets/coin.png remapped: res://assets/coin.png
+Loading resource: res://.godot/imported/coin.png-f04b9cd408b88aba3ab0966b4da32df0.ctex remapped: res://.godot/imported/coin.png-f04b9cd408b88aba3ab0966b4da32df0.ctex
+Completed load for: 'res://assets/coin.png' remapped 'res://assets/coin.png' at thread -1
+Loading resource: res://assets/puddle.png remapped: res://assets/puddle.png
+Loading resource: res://.godot/imported/puddle.png-a009f6162ef32e024bb7f3590f4bb7af.ctex remapped: res://.godot/imported/puddle.png-a009f6162ef32e024bb7f3590f4bb7af.ctex
+Completed load for: 'res://assets/puddle.png' remapped 'res://assets/puddle.png' at thread -1
+Loading resource: res://assets/bridge.png remapped: res://assets/bridge.png
+Loading resource: res://.godot/imported/bridge.png-45e92e7939eaa570175431fd1d63ef16.ctex remapped: res://.godot/imported/bridge.png-45e92e7939eaa570175431fd1d63ef16.ctex
+Completed load for: 'res://assets/bridge.png' remapped 'res://assets/bridge.png' at thread -1
+Loading resource: res://assets/window_lamp.png remapped: res://assets/window_lamp.png
+Loading resource: res://.godot/imported/window_lamp.png-2023529b9dcbf6f789078ea083ffcbad.ctex remapped: res://.godot/imported/window_lamp.png-2023529b9dcbf6f789078ea083ffcbad.ctex
+Completed load for: 'res://assets/window_lamp.png' remapped 'res://assets/window_lamp.png' at thread -1
+Loading resource: res://assets/resident_0.png remapped: res://assets/resident_0.png
+Loading resource: res://.godot/imported/resident_0.png-cccb78a4721b83a590839a71202fe6b9.ctex remapped: res://.godot/imported/resident_0.png-cccb78a4721b83a590839a71202fe6b9.ctex
+Completed load for: 'res://assets/resident_0.png' remapped 'res://assets/resident_0.png' at thread -1
+Loading resource: res://assets/resident_1.png remapped: res://assets/resident_1.png
+Loading resource: res://.godot/imported/resident_1.png-a063172c18af23d9fafffe7940d26b03.ctex remapped: res://.godot/imported/resident_1.png-a063172c18af23d9fafffe7940d26b03.ctex
+Completed load for: 'res://assets/resident_1.png' remapped 'res://assets/resident_1.png' at thread -1
+Loading resource: res://assets/resident_2.png remapped: res://assets/resident_2.png
+Loading resource: res://.godot/imported/resident_2.png-0b3988aa7ce2384797015ea7a451a209.ctex remapped: res://.godot/imported/resident_2.png-0b3988aa7ce2384797015ea7a451a209.ctex
+Completed load for: 'res://assets/resident_2.png' remapped 'res://assets/resident_2.png' at thread -1
+Loading resource: res://assets/worker_0.png remapped: res://assets/worker_0.png
+Loading resource: res://.godot/imported/worker_0.png-b0d87385d035f30d25f874818fcbbc81.ctex remapped: res://.godot/imported/worker_0.png-b0d87385d035f30d25f874818fcbbc81.ctex
+Completed load for: 'res://assets/worker_0.png' remapped 'res://assets/worker_0.png' at thread -1
+Loading resource: res://assets/worker_1.png remapped: res://assets/worker_1.png
+Loading resource: res://.godot/imported/worker_1.png-19c5be560814761dc16909c60ac7a5f4.ctex remapped: res://.godot/imported/worker_1.png-19c5be560814761dc16909c60ac7a5f4.ctex
+Completed load for: 'res://assets/worker_1.png' remapped 'res://assets/worker_1.png' at thread -1
+Loading resource: res://assets/worker_2.png remapped: res://assets/worker_2.png
+Loading resource: res://.godot/imported/worker_2.png-5758f213708dd9d13007ee39b205609e.ctex remapped: res://.godot/imported/worker_2.png-5758f213708dd9d13007ee39b205609e.ctex
+Completed load for: 'res://assets/worker_2.png' remapped 'res://assets/worker_2.png' at thread -1
+Loading resource: res://assets/road_dirt.png remapped: res://assets/road_dirt.png
+Loading resource: res://.godot/imported/road_dirt.png-67debb3303826f4c7f9d39b235833906.ctex remapped: res://.godot/imported/road_dirt.png-67debb3303826f4c7f9d39b235833906.ctex
+Completed load for: 'res://assets/road_dirt.png' remapped 'res://assets/road_dirt.png' at thread -1
+Loading resource: res://assets/road_crossing.png remapped: res://assets/road_crossing.png
+Loading resource: res://.godot/imported/road_crossing.png-6f0127e38cc752f9d66f0257e0e98017.ctex remapped: res://.godot/imported/road_crossing.png-6f0127e38cc752f9d66f0257e0e98017.ctex
+Completed load for: 'res://assets/road_crossing.png' remapped 'res://assets/road_crossing.png' at thread -1
+Loading resource: res://assets/npc_cook.png remapped: res://assets/npc_cook.png
+Loading resource: res://.godot/imported/npc_cook.png-12200d7645079473baecca9b86977b7e.ctex remapped: res://.godot/imported/npc_cook.png-12200d7645079473baecca9b86977b7e.ctex
+Completed load for: 'res://assets/npc_cook.png' remapped 'res://assets/npc_cook.png' at thread -1
+Loading resource: res://assets/npc_farmer.png remapped: res://assets/npc_farmer.png
+Loading resource: res://.godot/imported/npc_farmer.png-c37c64e04b30cfb32f3233a4c801c6e3.ctex remapped: res://.godot/imported/npc_farmer.png-c37c64e04b30cfb32f3233a4c801c6e3.ctex
+Completed load for: 'res://assets/npc_farmer.png' remapped 'res://assets/npc_farmer.png' at thread -1
+Loading resource: res://assets/reflect.wav remapped: res://assets/reflect.wav
+Loading resource: res://.godot/imported/reflect.wav-03e5b27dc7cae8e403af8a6c37d89134.sample remapped: res://.godot/imported/reflect.wav-03e5b27dc7cae8e403af8a6c37d89134.sample
+Completed load for: 'res://assets/reflect.wav' remapped 'res://assets/reflect.wav' at thread -1
+Loading resource: res://assets/collision.wav remapped: res://assets/collision.wav
+Loading resource: res://.godot/imported/collision.wav-2a6c31d1849987ae19375e25d421c36e.sample remapped: res://.godot/imported/collision.wav-2a6c31d1849987ae19375e25d421c36e.sample
+Completed load for: 'res://assets/collision.wav' remapped 'res://assets/collision.wav' at thread -1
+Loading resource: res://assets/charge.wav remapped: res://assets/charge.wav
+Loading resource: res://.godot/imported/charge.wav-5c7af648d8e9a7e734b6fd94e236c976.sample remapped: res://.godot/imported/charge.wav-5c7af648d8e9a7e734b6fd94e236c976.sample
+Completed load for: 'res://assets/charge.wav' remapped 'res://assets/charge.wav' at thread -1
+Loading resource: res://assets/deploy.wav remapped: res://assets/deploy.wav
+Loading resource: res://.godot/imported/deploy.wav-210b9bddfe3c4c4627fe8f46aa97c500.sample remapped: res://.godot/imported/deploy.wav-210b9bddfe3c4c4627fe8f46aa97c500.sample
+Completed load for: 'res://assets/deploy.wav' remapped 'res://assets/deploy.wav' at thread -1
+Loading resource: res://assets/electric.wav remapped: res://assets/electric.wav
+Loading resource: res://.godot/imported/electric.wav-2a1f8a1f2b02a7c35ffd190fe2a1faa3.sample remapped: res://.godot/imported/electric.wav-2a1f8a1f2b02a7c35ffd190fe2a1faa3.sample
+Completed load for: 'res://assets/electric.wav' remapped 'res://assets/electric.wav' at thread -1
+Loading resource: res://assets/shield.wav remapped: res://assets/shield.wav
+Loading resource: res://.godot/imported/shield.wav-b0b4c3834b003704590f2a6952439805.sample remapped: res://.godot/imported/shield.wav-b0b4c3834b003704590f2a6952439805.sample
+Completed load for: 'res://assets/shield.wav' remapped 'res://assets/shield.wav' at thread -1
+Loading resource: res://assets/radio.wav remapped: res://assets/radio.wav
+Loading resource: res://.godot/imported/radio.wav-fc975cc01236901fad7c7660dddeb01d.sample remapped: res://.godot/imported/radio.wav-fc975cc01236901fad7c7660dddeb01d.sample
+Completed load for: 'res://assets/radio.wav' remapped 'res://assets/radio.wav' at thread -1
+Loading resource: res://assets/engine.wav remapped: res://assets/engine.wav
+Loading resource: res://.godot/imported/engine.wav-cc4df8df683a7f5419ef7019228b045a.sample remapped: res://.godot/imported/engine.wav-cc4df8df683a7f5419ef7019228b045a.sample
+Completed load for: 'res://assets/engine.wav' remapped 'res://assets/engine.wav' at thread -1
+Loading resource: res://assets/orbital.wav remapped: res://assets/orbital.wav
+Loading resource: res://.godot/imported/orbital.wav-1d2a6363b3b5bad546824f074328bbff.sample remapped: res://.godot/imported/orbital.wav-1d2a6363b3b5bad546824f074328bbff.sample
+Completed load for: 'res://assets/orbital.wav' remapped 'res://assets/orbital.wav' at thread -1
+Loading resource: res://assets/turret.wav remapped: res://assets/turret.wav
+Loading resource: res://.godot/imported/turret.wav-b53e552dc865acfafd73ed8d4ca0b811.sample remapped: res://.godot/imported/turret.wav-b53e552dc865acfafd73ed8d4ca0b811.sample
+Completed load for: 'res://assets/turret.wav' remapped 'res://assets/turret.wav' at thread -1
+Loading resource: res://assets/heavy_shot.wav remapped: res://assets/heavy_shot.wav
+Loading resource: res://.godot/imported/heavy_shot.wav-f936937a91e935c45ec7340d8530d0c6.sample remapped: res://.godot/imported/heavy_shot.wav-f936937a91e935c45ec7340d8530d0c6.sample
+Completed load for: 'res://assets/heavy_shot.wav' remapped 'res://assets/heavy_shot.wav' at thread -1
+Loading resource: res://assets/shot.wav remapped: res://assets/shot.wav
+Loading resource: res://.godot/imported/shot.wav-dc196130e873a48456c8a2f0d3e26f69.sample remapped: res://.godot/imported/shot.wav-dc196130e873a48456c8a2f0d3e26f69.sample
+Completed load for: 'res://assets/shot.wav' remapped 'res://assets/shot.wav' at thread -1
+Loading resource: res://assets/hit.wav remapped: res://assets/hit.wav
+Loading resource: res://.godot/imported/hit.wav-094de5d7e9ff6457899262f6412d21e8.sample remapped: res://.godot/imported/hit.wav-094de5d7e9ff6457899262f6412d21e8.sample
+Completed load for: 'res://assets/hit.wav' remapped 'res://assets/hit.wav' at thread -1
+Loading resource: res://assets/windup.wav remapped: res://assets/windup.wav
+Loading resource: res://.godot/imported/windup.wav-1851d56ded1cd2612d637f7b2774a4f5.sample remapped: res://.godot/imported/windup.wav-1851d56ded1cd2612d637f7b2774a4f5.sample
+Completed load for: 'res://assets/windup.wav' remapped 'res://assets/windup.wav' at thread -1
+Loading resource: res://assets/explosion.wav remapped: res://assets/explosion.wav
+Loading resource: res://.godot/imported/explosion.wav-de00f2d0ef23a85998326fdf0ffd33ab.sample remapped: res://.godot/imported/explosion.wav-de00f2d0ef23a85998326fdf0ffd33ab.sample
+Completed load for: 'res://assets/explosion.wav' remapped 'res://assets/explosion.wav' at thread -1
+Loading resource: res://assets/coin.wav remapped: res://assets/coin.wav
+Loading resource: res://.godot/imported/coin.wav-9c741b3c98ae5c0d9b2912fb194fc552.sample remapped: res://.godot/imported/coin.wav-9c741b3c98ae5c0d9b2912fb194fc552.sample
+Completed load for: 'res://assets/coin.wav' remapped 'res://assets/coin.wav' at thread -1
+Loading resource: res://assets/victory.wav remapped: res://assets/victory.wav
+Loading resource: res://.godot/imported/victory.wav-9ec26718cc40691cb11a0adfa6e7a51a.sample remapped: res://.godot/imported/victory.wav-9ec26718cc40691cb11a0adfa6e7a51a.sample
+Completed load for: 'res://assets/victory.wav' remapped 'res://assets/victory.wav' at thread -1
+Loading resource: res://assets/step.wav remapped: res://assets/step.wav
+Loading resource: res://.godot/imported/step.wav-cc87de89b1a2ed01688a3a39c79bf989.sample remapped: res://.godot/imported/step.wav-cc87de89b1a2ed01688a3a39c79bf989.sample
+Completed load for: 'res://assets/step.wav' remapped 'res://assets/step.wav' at thread -1
+Loading resource: res://assets/axe.wav remapped: res://assets/axe.wav
+Loading resource: res://.godot/imported/axe.wav-c54bd6d0207b6bc924d927ea0fd5ad73.sample remapped: res://.godot/imported/axe.wav-c54bd6d0207b6bc924d927ea0fd5ad73.sample
+Completed load for: 'res://assets/axe.wav' remapped 'res://assets/axe.wav' at thread -1
+Loading resource: res://assets/blueprint.wav remapped: res://assets/blueprint.wav
+Loading resource: res://.godot/imported/blueprint.wav-0b23fdd0e689a1d636b866a50097cd75.sample remapped: res://.godot/imported/blueprint.wav-0b23fdd0e689a1d636b866a50097cd75.sample
+Completed load for: 'res://assets/blueprint.wav' remapped 'res://assets/blueprint.wav' at thread -1
+Loading resource: res://assets/rocket_ignite.wav remapped: res://assets/rocket_ignite.wav
+Loading resource: res://.godot/imported/rocket_ignite.wav-1cab1b8a013dd9cb32e032b2f5e0dfdf.sample remapped: res://.godot/imported/rocket_ignite.wav-1cab1b8a013dd9cb32e032b2f5e0dfdf.sample
+Completed load for: 'res://assets/rocket_ignite.wav' remapped 'res://assets/rocket_ignite.wav' at thread -1
+Loading resource: res://assets/rocket_flight.wav remapped: res://assets/rocket_flight.wav
+Loading resource: res://.godot/imported/rocket_flight.wav-2b1325a4a38c4c122533288962570ebe.sample remapped: res://.godot/imported/rocket_flight.wav-2b1325a4a38c4c122533288962570ebe.sample
+Completed load for: 'res://assets/rocket_flight.wav' remapped 'res://assets/rocket_flight.wav' at thread -1
+Loading resource: res://assets/death.wav remapped: res://assets/death.wav
+Loading resource: res://.godot/imported/death.wav-c820f672735e25372580de5d3f7021aa.sample remapped: res://.godot/imported/death.wav-c820f672735e25372580de5d3f7021aa.sample
+Completed load for: 'res://assets/death.wav' remapped 'res://assets/death.wav' at thread -1
+Loading resource: res://assets/wood.wav remapped: res://assets/wood.wav
+Loading resource: res://.godot/imported/wood.wav-f985de9ac4bcd6ceb221de9371f095ec.sample remapped: res://.godot/imported/wood.wav-f985de9ac4bcd6ceb221de9371f095ec.sample
+Completed load for: 'res://assets/wood.wav' remapped 'res://assets/wood.wav' at thread -1
+Loading resource: res://assets/civilian_beaver.png remapped: res://assets/civilian_beaver.png
+Loading resource: res://.godot/imported/civilian_beaver.png-1ee6aff6fa4e2f613381a9dabe5ec38c.ctex remapped: res://.godot/imported/civilian_beaver.png-1ee6aff6fa4e2f613381a9dabe5ec38c.ctex
+Completed load for: 'res://assets/civilian_beaver.png' remapped 'res://assets/civilian_beaver.png' at thread -1
+Loading resource: res://assets/civilian_cook.png remapped: res://assets/civilian_cook.png
+Loading resource: res://.godot/imported/civilian_cook.png-12dc207195fd7665a80b8c54c7703b00.ctex remapped: res://.godot/imported/civilian_cook.png-12dc207195fd7665a80b8c54c7703b00.ctex
+Completed load for: 'res://assets/civilian_cook.png' remapped 'res://assets/civilian_cook.png' at thread -1
+Loading resource: res://assets/menu_v09.png remapped: res://assets/menu_v09.png
+Loading resource: res://.godot/imported/menu_v09.png-35434eb0b9845f4158366c38cb6c68c9.ctex remapped: res://.godot/imported/menu_v09.png-35434eb0b9845f4158366c38cb6c68c9.ctex
+Completed load for: 'res://assets/menu_v09.png' remapped 'res://assets/menu_v09.png' at thread -1
+Loading resource: res://assets/ground_beaver.png remapped: res://assets/ground_beaver.png
+Loading resource: res://.godot/imported/ground_beaver.png-cc97dd7ad7f37b7b2dd161088b4e3590.ctex remapped: res://.godot/imported/ground_beaver.png-cc97dd7ad7f37b7b2dd161088b4e3590.ctex
+Completed load for: 'res://assets/ground_beaver.png' remapped 'res://assets/ground_beaver.png' at thread -1
+Loading resource: res://assets/road_beaver.png remapped: res://assets/road_beaver.png
+Loading resource: res://.godot/imported/road_beaver.png-2f6593d29480028958e2619f7fec124f.ctex remapped: res://.godot/imported/road_beaver.png-2f6593d29480028958e2619f7fec124f.ctex
+Completed load for: 'res://assets/road_beaver.png' remapped 'res://assets/road_beaver.png' at thread -1
+Loading resource: res://assets/decor_beaver_0.png remapped: res://assets/decor_beaver_0.png
+Loading resource: res://.godot/imported/decor_beaver_0.png-c6f08f969a82d26f0e86c1d7fa879244.ctex remapped: res://.godot/imported/decor_beaver_0.png-c6f08f969a82d26f0e86c1d7fa879244.ctex
+Completed load for: 'res://assets/decor_beaver_0.png' remapped 'res://assets/decor_beaver_0.png' at thread -1
+Loading resource: res://assets/decor_beaver_1.png remapped: res://assets/decor_beaver_1.png
+Loading resource: res://.godot/imported/decor_beaver_1.png-22c1335fc64df4f9e310a437504ec82d.ctex remapped: res://.godot/imported/decor_beaver_1.png-22c1335fc64df4f9e310a437504ec82d.ctex
+Completed load for: 'res://assets/decor_beaver_1.png' remapped 'res://assets/decor_beaver_1.png' at thread -1
+Loading resource: res://assets/decor_beaver_2.png remapped: res://assets/decor_beaver_2.png
+Loading resource: res://.godot/imported/decor_beaver_2.png-d46b1fd6b1b40b682a1b5eb812e0536b.ctex remapped: res://.godot/imported/decor_beaver_2.png-d46b1fd6b1b40b682a1b5eb812e0536b.ctex
+Completed load for: 'res://assets/decor_beaver_2.png' remapped 'res://assets/decor_beaver_2.png' at thread -1
+Loading resource: res://assets/decor_beaver_3.png remapped: res://assets/decor_beaver_3.png
+Loading resource: res://.godot/imported/decor_beaver_3.png-9ceb3f5e8e97618b7707bad8cff3faa2.ctex remapped: res://.godot/imported/decor_beaver_3.png-9ceb3f5e8e97618b7707bad8cff3faa2.ctex
+Completed load for: 'res://assets/decor_beaver_3.png' remapped 'res://assets/decor_beaver_3.png' at thread -1
+Loading resource: res://assets/building_beaver_house.png remapped: res://assets/building_beaver_house.png
+Loading resource: res://.godot/imported/building_beaver_house.png-2f0d28fa3b0970cdd5bf74a2c7f342a9.ctex remapped: res://.godot/imported/building_beaver_house.png-2f0d28fa3b0970cdd5bf74a2c7f342a9.ctex
+Completed load for: 'res://assets/building_beaver_house.png' remapped 'res://assets/building_beaver_house.png' at thread -1
+Loading resource: res://assets/building_beaver_tavern.png remapped: res://assets/building_beaver_tavern.png
+Loading resource: res://.godot/imported/building_beaver_tavern.png-948b659cb413a62781200bc94bcac64a.ctex remapped: res://.godot/imported/building_beaver_tavern.png-948b659cb413a62781200bc94bcac64a.ctex
+Completed load for: 'res://assets/building_beaver_tavern.png' remapped 'res://assets/building_beaver_tavern.png' at thread -1
+XR: Clearing primary interface
+XR: Removed interface "Native mobile"
+XR: Removed interface "OpenXR"

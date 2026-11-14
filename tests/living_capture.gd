@@ -24,4 +24,8 @@ func run():
  var rask=game.create_enemy("raskolnikov",game.player.position+Vector2(-100,-160));rask.set_physics_process(false);rask.faction="redneck"
  game.fields.spawn("blue_fire",game.player.position+Vector2(0,-100),elder)
  await capture("bosses")
+ game.mode="menu";game.atmosphere.set_process(false)
+ for player in [game.sound.music_player,game.atmosphere.ambient]:
+  if is_instance_valid(player):player.stream_paused=false;player.stop();player.stream=null
+ await create_timer(.25).timeout
  game.queue_free();await frames(3);quit()

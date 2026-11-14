@@ -1,0 +1,12 @@
+[
+  {
+    "file": "beaver-mayhem-v0.9.0-arm64.apk",
+    "bytes": 56394293,
+    "sha256": "ae77ffa472fdcd88537dc5706682dd6c36c632a1fff3a3d159daaacd84e522ce"
+  },
+  {
+    "file": "beaver-mayhem-v0.9.0-linux-x86_64.zip",
+    "bytes": 57464477,
+    "sha256": "99eb0a7b8298667efd426c95dd543b793e6087a08aba04f350f926e17479bed8"
+  }
+]

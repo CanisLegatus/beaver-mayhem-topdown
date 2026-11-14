@@ -1,6 +1,6 @@
 config_version=5
 [application]
-config/name="Beaver Mayhem: Living World Intelligence"
+config/name="Beaver Mayhem: Wheels of War"
 config/version="0.9.0"
 config/icon="res://assets/player.png"
 run/main_scene="res://scenes/main.tscn"

@@ -47,6 +47,7 @@ var shot_clock=0.0
 var purchase_time=-10000
 var restart_counter=0
 func _ready():
+ if DisplayServer.get_name()!="headless":DisplayServer.window_set_title("Beaver Mayhem — Living World Intelligence")
  randomize()
  assets.warm()
  log_style=style(Color("9a633c"),4);puddle_style=style(Color(.14,.3,.32,.5),12);road_style=style(Color(.31,.3,.23,.48),32)

@@ -32,6 +32,8 @@ func run():
  check(not guard.hostile_faction("redneck") and guard.memory("redneck").suspicion==0,"old hostility and suspicion expire after long quiet absence")
  guard.assault(a,Vector2(1000,1000));s.reputation.redneck=50
  check(guard.hostile_player(b),"local assault remains hostile throughout faction despite friendly global reputation")
+ guard.assault(a,guard.player_position,"beaver")
+ check(guard.hostile_faction("beaver"),"attacked allied guard retains faction hostility even in another owner's province")
  check(not guard.may_chase("redneck",s.territories["zone-0-3"].control),"territorial movement admission stays independent of shooting")
  var count=model.investigation.people.size();var refs_ok=true;var sellers={}
  for p in model.investigation.people.values():
@@ -49,6 +51,9 @@ func run():
   if p.get("service","")=="tavern":vendor=p;break
  s.time=100-vendor.schedule_offset;vendor.position=model.civilians.work_point(vendor)
  check(model.civilians.available(vendor,s),"vendor works only at actual service post during working period")
+ var vendor_zone=s.key(vendor.home_cell);var old_owner=s.territories[vendor_zone].owner;s.change_owner(vendor_zone,"spacex" if old_owner!="spacex" else "beaver")
+ check(model.civilians.available(vendor,s) and vendor.task=="Work","occupation preserves local home/work schedule without mandatory evacuation")
+ s.change_owner(vendor_zone,old_owner)
  vendor.position+=Vector2(200,0)
  check(not model.civilians.available(vendor,s),"absent vendor cannot sell remotely")
  s.time=20-vendor.schedule_offset
