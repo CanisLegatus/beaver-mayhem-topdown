@@ -17,10 +17,15 @@ var peak_cars=0
 func _initialize():call_deferred("start")
 func start():
  game=Game.new();root.add_child(game);game.start_level(73421);game.resume();game.sound.muted=true
+ game.strategy.virtualize_all();game.strategy.clock=100000;game.strategy.state.tick_interval=1000000
+ for a in game.strategy.state.FACTIONS:
+  for b in game.strategy.state.FACTIONS:
+   if a!=b:game.strategy.state.treaties[game.strategy.state.pair(a,b)]={"kind":"Military Access","until":1000000.0}
+
  game.player.position=Vector2(5200,10440);game.level.stream_at(game.player.position,true);game.camera.reset_smoothing()
  # Lifecycle/load fixture only: survive real attacks/vehicles without firing or rewards.
  # This is not normal-health survival, human difficulty or performance evidence.
- game.player.hp=1000000;game.player.max_hp=1000000;previous=game.player.position
+ game.player.hp=1000000000;game.player.max_hp=1000000000;previous=game.player.position
   # Start one row behind to exercise streaming before the sprint catches up.
  var enemy=game.create_enemy("engineer",Vector2(4500,11240));enemy.hp=63
  game.level.active_enemies.append(enemy);game.pursuit.register(enemy,"endurance")

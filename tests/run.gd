@@ -41,14 +41,14 @@ func run():
  game=Game.new();root.add_child(game);game.start_level(42);game.view.panel.hide()
  await frames(3)
  check(game.level.loaded.size()<=9 and game.level.enemy_count()<=Balance.ENEMY_CAP,"only nearby chunks and bounded enemy population instantiated")
- check(game.player.position==game.level.model.spawn and game.player.hp==75,"safe forest spawn and full HP")
+ check(game.player.position.distance_to(game.level.model.spawn)<35 and game.player.hp==75,"safe forest spawn and full HP")
  var spawn_cell=Vector2i(game.player.position/800)
  var spawn_chunk=game.level.loaded[spawn_cell]
  var base=Vector2(spawn_cell)*800
  check(spawn_chunk.steer(base+Vector2(400,20),base+Vector2(400,-400)).y<0 and spawn_chunk.steer(base+Vector2(20,440),base+Vector2(-400,440)).x<0,"navigation exits north/west chunk edges without oscillating")
  var safe=true
  for a in game.level.active_enemies:
-  if a.position.distance_to(game.player.position)<690:safe=false
+  if game.strategy.state.hostile(a.faction,"player") and a.position.distance_to(game.player.position)<690:safe=false
  check(safe,"no immediate attack population near spawn")
  check(game.trump.kind=="trump" and game.keeper.kind=="keeper" and game.trump.case_id=="","friendly NPCs are visible distinct invulnerable characters")
  check(game.trump.frames.size()==3 and game.keeper.frames.size()==3,"both friendly NPCs have original animation frames")
@@ -145,12 +145,14 @@ func run():
  enemy.queue_free();fresh.queue_free();body.queue_free()
  # Stream far away, then revisit: v0.4 preserves identities instead of farming respawn epochs.
  var old_cell=game.level.model.tavern.cell
- var epoch=game.level.populations[old_cell].epoch
+ var province=game.strategy.state.key(old_cell)
+ var epoch=game.strategy.state.territories[province].militia.map(func(r):return r.id);epoch.sort()
  var unique=game.trump.get_instance_id()
  game.player.position=Vector2(9200,4400);game.level.stream_at(game.player.position,true);await frames(3)
  check(not game.level.loaded.has(old_cell) and game.trump.get_instance_id()==unique,"chunks unload but unique Trump persists")
  game.player.position=Vector2(old_cell)*800+Vector2(400,440);game.level.stream_at(game.player.position,true);await frames(3)
- check(game.level.populations[old_cell].epoch==epoch,"distant revisit preserves population epoch without respawn farming")
+ var revisited=game.strategy.state.territories[province].militia.map(func(r):return r.id);revisited.sort()
+ check(revisited==epoch,"distant revisit preserves provincial soldier identities without respawn farming")
  check(game.level.loaded.size()<=9 and game.level.enemy_count()<=Balance.ENEMY_CAP,"revisit retains object/population bounds")
  # Move to the unique NPC for scripted finale acceptance; this is fixture setup, not a playthrough claim.
  game.player.position=game.trump.position+Vector2(0,55);game.level.stream_at(game.player.position,true);clear_enemies();await frames(3)

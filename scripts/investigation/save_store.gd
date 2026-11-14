@@ -19,7 +19,7 @@ func save_game(game,path=PATH)->Error:
  var cars=[]
  for car in game.pursuit.vehicles:
   if not is_instance_valid(car):continue
-  cars.append({"group":car.group_id,"passengers":car.passengers,"route":car.route,"position":car.position,"index":car.index,"age":car.age,"deployed":car.deployed,"depart_time":car.depart_time})
+  cars.append({"vehicle_id":car.vehicle_id,"group":car.group_id,"passengers":car.passengers,"route":car.route,"position":car.position,"index":car.index,"age":car.age,"deployed":car.deployed,"depart_time":car.depart_time})
  var shots=[]
  for shot in game.shots.get_children():
   if shot.is_queued_for_deletion():continue
@@ -104,7 +104,7 @@ func load_game(game,path=PATH)->Error:
   if not member.dead and not member.virtual:game.pursuit.materialize(id,member.position,true)
  game.strategy.update_presence();game.strategy.update_structures();game.strategy.update_transport()
  for info in state.get("cars",[]):
-  var car=preload("res://scripts/combat/pursuit_vehicle.gd").new();car.setup(game.pursuit,info.group,info.passengers,info.route);game.world.add_child(car)
+  var car=preload("res://scripts/combat/pursuit_vehicle.gd").new();car.setup(game.pursuit,info.group,info.passengers,info.route,info.get("vehicle_id",""));game.world.add_child(car)
   car.position=info.position;car.index=info.index;car.age=info.age;car.deployed=info.deployed;car.depart_time=info.depart_time
   game.pursuit.vehicles.append(car)
   for id in car.passengers:game.pursuit.members[id].vehicle=car
@@ -129,7 +129,12 @@ func actor_id(actor)->String:
  if actor.kind=="player":return "player"
  return actor.strategic_id if actor.strategic_id!="" else actor.pursuit_id
 func resolve_actor(game,id):
- if id.begins_with("vehicle:"):return game.strategy.vehicle_nodes.get(id.trim_prefix("vehicle:"))
+ if id.begins_with("vehicle:"):
+  var vid=id.trim_prefix("vehicle:")
+  if game.strategy.vehicle_nodes.has(vid):return game.strategy.vehicle_nodes[vid]
+  for car in game.pursuit.vehicles:
+   if is_instance_valid(car) and car.vehicle_id==vid:return car
+  return null
  if id=="player":return game.player
  if id=="trump-convoy":return game.strategy.convoy
  if id.begins_with("delivery:"):return game.strategy.delivery_nodes.get(id.trim_prefix("delivery:"))

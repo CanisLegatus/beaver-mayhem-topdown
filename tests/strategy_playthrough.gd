@@ -5,13 +5,17 @@ var goal=Vector2.ZERO
 var route=PackedVector2Array()
 var cursor=0
 var started_capture=false
-var capture_id="6,10"
+var capture_id="zone-0-2"
 func start():
  root.size=Vector2i(540,960);root.content_scale_size=root.size;body_shape.radius=15
  game=Game.new();root.add_child(game);game.start_level(42);game.resume();game.sound.muted=true
  game.player.hp=100000;game.player.max_hp=100000
  game.strategy.state.tick_interval=100000
- game.strategy.state.territories[capture_id].garrison=2
+ var territory=game.strategy.state.territories[capture_id]
+ territory.militia=territory.militia.slice(0,2);territory.garrison=2
+ # Controlled capture fixture isolates input/combat/holding; transport is exercised separately.
+ for v in game.strategy.state.fleet.vehicles.values():
+  if v.faction==territory.owner:v.status="Disabled";v.wait=100000.0
  goal=game.strategy.state.territories[capture_id].control
  route=game.pursuit.road.route(game.player.position,goal)
  physics_frame.connect(step)
@@ -36,5 +40,5 @@ func step():
  while cursor<route.size() and game.player.position.distance_to(route[cursor])<60:cursor+=1
  var waypoint=route[cursor] if cursor<route.size() else goal
  game.controls.left_id=0
- game.controls.movement=safe_direction(waypoint) if game.player.position.distance_to(goal)>40 else Vector2.ZERO
+ game.controls.movement=game.player.navigation.direction(game,game.player.position,waypoint,1.0/60) if game.player.position.distance_to(goal)>40 else Vector2.ZERO
  if ticks%3600==0:print("STRATEGY INPUT pos=",game.player.position," capture=",s.territories[capture_id].capture," soldiers=",game.strategy.soldiers.size())

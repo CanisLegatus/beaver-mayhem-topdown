@@ -34,27 +34,18 @@ func intercept(shot,next:Vector2)->bool:
    game.burst(hit,Color("91ddff"),14);game.sound.play_sfx("shield");return true
  return false
 func convoy(owner_actor)->int:
- reinforcements=reinforcements.filter(func(a):return is_instance_valid(a) and not a.dead)
- if reinforcements.size()+B.REINFORCEMENT_CARS*4>16 or count("car")>0 or not game.pursuit.vehicles.is_empty() or game.level.enemy_count()+game.pursuit.reserved_seats()+B.REINFORCEMENT_CARS*4>B.ENEMY_CAP:return 0
- var cell=Vector2i(owner_actor.last_seen/800)
- var center=Vector2(cell)*800+Vector2(400,440)
- var created=0
- for axis in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
-  var landing=center+axis*(180+created*120)
-  var entry=center-axis*1000
-  var exit=center+axis*1000
-  var clear=true
-  for i in range(43):
-   var p=entry.lerp(exit,i/42.0)
-   if game.level.blocked(p,40):clear=false;break
-  if not clear or entry.distance_to(game.player.position)<650:continue
-  var car=spawn("car",entry,owner_actor)
-  if not car:break
-  car.route=[entry,landing,exit];car.route_index=1;car.wave_slot=created
-  created+=1
-  if created>=B.REINFORCEMENT_CARS:break
- if created>0:game.sound.play_sfx("engine")
- return created
+ # Musk's radio still summons troops, but now spends existing garrisons and trucks.
+ if not is_instance_valid(game.strategy):return 0
+ var s=game.strategy.state;var target=s.key(Vector2i(owner_actor.position/800))
+ if target=="frontier":return 0
+ var count=0
+ for t in s.territories.values():
+  if t.id==target or t.owner!=owner_actor.faction or t.status=="Contested":continue
+  var amount=mini(6,mini(s.fleet.capacity(t.id),t.militia.size()-s.reserve_floor(t)))
+  if amount<1:continue
+  if s.reinforce(t.id,target,owner_actor.faction,amount)!="":count+=1
+  if count>=B.REINFORCEMENT_CARS:break
+ return count
 func orbital(owner_actor,pattern:int):
  var center=owner_actor.last_seen
  # Finite non-filled patterns always leave gaps larger than the player diameter.

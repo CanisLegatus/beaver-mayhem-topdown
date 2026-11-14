@@ -1,7 +1,7 @@
 config_version=5
 [application]
-config/name="Beaver Mayhem: Living Provinces"
-config/version="0.7.2"
+config/name="Beaver Mayhem: Wheels of War"
+config/version="0.8.0"
 config/icon="res://assets/player.png"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")

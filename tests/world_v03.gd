@@ -33,7 +33,7 @@ func run():
  print("WORLD 100 seeds: biome_chunks=",counts," forms=",forms," kinds=",kinds.keys()," props=",props," mansions=",mansions)
  check(deterministic,"seed reproduces complete world and content")
  check(seams_ok,"ground samples are continuous across every horizontal chunk boundary")
- check(forms.size()==5 and kinds.size()>=7 and mansions>100,"100 seeds provide all five footprints, varied uses and rare large mansions")
+ check(forms.size()==5 and kinds.size()>=7 and mansions>100,"100 seeds provide all five footprints, varied uses and road-compatible mansion compounds")
  check(trees.size()==8 and props>700000,"all eight tree silhouettes and substantial world population are generated")
  check(biomes.size()==4 and counts.field>2000 and counts.town>2000,"four large coherent primary biomes are represented")
  game=Game.new();root.add_child(game);game.sound.muted=true

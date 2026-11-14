@@ -34,6 +34,11 @@ func enemy(type,pos,group="test"):
 func run():
  root.size=Vector2i(540,960);root.content_scale_size=root.size
  game=Game.new();root.add_child(game);game.start_level(73421);game.resume();game.sound.muted=true
+ game.strategy.virtualize_all();game.strategy.clock=100000;game.strategy.state.tick_interval=1000000
+ for a in game.strategy.state.FACTIONS:
+  for b in game.strategy.state.FACTIONS:
+   if a!=b:game.strategy.state.treaties[game.strategy.state.pair(a,b)]={"kind":"Military Access","until":1000000.0}
+
  game.player.position=origin;game.level.stream_at(origin,true);game.camera.reset_smoothing();game.player.set_physics_process(false);game.player.hp=100000;game.player.max_hp=100000
  game.level.set_process(false) # Isolate fixtures from unrelated new populations during scripted camera moves.
  clear_fixture();open_area();await frames(3)
@@ -166,7 +171,9 @@ func run():
   var passenger=enemy("engineer" if i==0 else "lumberjack",origin+Vector2(i*20,0),"riders")
   passenger.hp-=3;ids.append(passenger.pursuit_id);game.pursuit.alert(passenger,game.player.position)
  var total=game.pursuit.members.size();game.pursuit.clock=0
- await frames(30)
+ for wait_tick in range(1800):
+  if game.pursuit.vehicles.size()==1:break
+  await frames(1)
  check(game.pursuit.vehicles.size()==1,"distant squad boards a pursuit Cybertruck")
  check(game.pursuit.groups.riders.rides_left==B.PURSUIT_RIDES_PER_GROUP-1,"successful transport spends one persistent finite squad ride")
  var saved=true
@@ -204,10 +211,12 @@ func run():
  game.pursuit.update_groups(60)
  check(game.pursuit.groups["persistent-escape"].pickup==Vector2.ZERO and game.pursuit.groups["persistent-escape"].rides_left==0,"exhausted transport budget cannot request another car while virtual")
  # Stream the real records far away and return: no new population epoch.
- var epoch=game.level.populations[Vector2i(6,7)].epoch
+ var province=game.strategy.state.key(Vector2i(6,7))
+ var epoch=game.strategy.state.territories[province].militia.map(func(r):return r.id);epoch.sort()
  game.player.position=Vector2(10000,3640);game.level.stream_at(game.player.position,true);await frames(3)
  game.player.position=origin;game.level.stream_at(origin,true);await frames(3)
- check(game.level.populations[Vector2i(6,7)].epoch==epoch,"distant revisit cannot regenerate a farmable population")
+ var revisited=game.strategy.state.territories[province].militia.map(func(r):return r.id);revisited.sort()
+ check(revisited==epoch,"distant revisit cannot regenerate a farmable population")
  check(game.level.enemy_count()<=B.ENEMY_CAP and game.pursuit.vehicles.size()<=B.PURSUIT_CAR_CAP,"chase retains active enemy and vehicle caps")
  var identities={};var routines={};var npc_count=0
  for value in range(10,16):

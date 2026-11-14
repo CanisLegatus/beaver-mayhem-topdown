@@ -43,7 +43,7 @@ func step():
  if ticks>120000:print("BOT TIMEOUT pos=",game.player.position," seed=",game.world_seed," visited_keeper=",visited_keeper);end(1);return
  if game.mode=="comic":game.finale.advance();return
  if game.mode=="cutscene":return
- if game.mode=="greet":game.resume();return
+ if game.mode in ["greet","strategy"]:game.resume();return
  if game.mode=="trade":
   # Separate paid button actions: respect the real 180 ms purchase debounce.
   if game.money>=15 and game.player.hp<75:game.purchase("heal");return
@@ -73,7 +73,7 @@ func step():
  # Pick up confirmed kill rewards before leaving a cleared local encounter.
  var nearby_hostile=false
  for actor in game.combatants:
-  if is_instance_valid(actor) and not actor.dead and actor.alerted and actor.position.distance_to(game.player.position)<650:nearby_hostile=true;break
+  if is_instance_valid(actor) and not actor.dead and game.strategy.state.hostile(actor.faction,"player") and actor.alerted and actor.position.distance_to(game.player.position)<650:nearby_hostile=true;break
  if game.money<40 and game.player.position.distance_to(goal)>160:
   var loot_distance=240.0
   for coin in game.coins:
@@ -89,7 +89,7 @@ func step():
  var threat=null
  var distance=INF
  for enemy in game.level.active_enemies:
-  if not is_instance_valid(enemy) or enemy.dead:continue
+  if not is_instance_valid(enemy) or enemy.dead or not game.strategy.state.hostile(enemy.faction,"player"):continue
   if not enemy.alerted and enemy.position.distance_to(game.player.position)>180:continue
   var d=enemy.position.distance_to(game.player.position)*(.3 if enemy.charge_phase in [1,2] else 0.65 if enemy.kind=="lumberjack" else 1.0)
   if d<distance and game.line_clear(game.player.position,enemy.position):distance=d;threat=enemy
@@ -152,7 +152,7 @@ func step():
   var score=candidate.dot(desired)*3*fraction+candidate.dot(previous_move)*.25-(1.0 if candidate==Vector2.ZERO else 0.0)
   if not can_step(next):score-=8
   for enemy in game.combatants:
-   if not is_instance_valid(enemy) or enemy.dead:continue
+   if not is_instance_valid(enemy) or enemy.dead or not game.strategy.state.hostile(enemy.faction,"player"):continue
    var rel=next-enemy.position
    if game.line_clear(enemy.position,next):
     if rel.length()<160:score-=(160-rel.length())*(.25 if enemy.kind=="lumberjack" else .08)

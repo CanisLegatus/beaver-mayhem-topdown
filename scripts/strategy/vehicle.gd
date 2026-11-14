@@ -32,6 +32,10 @@ func _physics_process(dt):
  var road=(absf(previous.x-point.x)<1 and absf(fposmod(point.x,800)-400)<1) or (absf(previous.y-point.y)<1 and absf(fposmod(point.y,800)-440)<1)
  var goal=point+forward.orthogonal()*-B.LANE_OFFSET if road and previous.distance_to(point)>180 else point
  var desired=(goal-position).normalized()
+ if road and previous.distance_to(point)>180:
+  var side=forward.orthogonal()*-1
+  var lateral=(previous+side*B.LANE_OFFSET-position).dot(side)
+  if (goal-position).dot(forward)>25:desired=(forward+side*clampf(lateral/40,-1,1)).normalized()
  avoid_clock-=dt
  if avoid_clock<=0:
   avoid_clock=.12;steer_scale=1.0

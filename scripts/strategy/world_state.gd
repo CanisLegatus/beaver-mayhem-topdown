@@ -234,6 +234,10 @@ func change_owner(id,f):
  if key(target.cell)==id and target.state!="Escorted":target.owner=f;target.state="Captured"
 func economic_tick():
  logistics.supply(self)
+ if battles.battles.size()>100:
+  for id in battles.battles.keys():
+   if battles.battles[id].status=="Ended":battles.battles.erase(id)
+   if battles.battles.size()<=80:break
  fleet.ai_tick()
  living.on_tick(self)
  maintain_diplomacy()
@@ -471,14 +475,14 @@ func receive_reinforcements(o,units,pos):
  if t.owner!=o.faction and not allied(t.owner,o.faction):
   territories[o.source].militia.append_array(units);territories[o.source].garrison=territories[o.source].militia.size();return
  for i in range(units.size()):
-  units[i].position=pos+Vector2((i%3-1)*42,(i/3)*42);units[i].physical=false;units[i]["aboard"]=false;units[i]["disembark_until"]=time+5.0
+  units[i]["faction"]=o.faction;units[i].position=pos+Vector2((i%3-1)*42,(i/3)*42);units[i].physical=false;units[i]["aboard"]=false;units[i]["disembark_until"]=time+5.0
  var defending_operation={}
  for other in operations.values():
   if other.id!=o.id and other.target==t.id and other.status=="Assaulting" and hostile(other.faction,t.owner):defending_operation=other;break
  if not defending_operation.is_empty():
-  defending_operation.defenders.append_array(units);battles.join(defending_operation.id,units,t.owner)
+  defending_operation.defenders.append_array(units);battles.join(defending_operation.id,units,o.faction)
  else:
-  t.militia.append_array(units);t.garrison=t.militia.size();battles.join("patrol:"+t.id,units,t.owner)
+  t.militia.append_array(units);t.garrison=t.militia.size();battles.join("patrol:"+t.id,units,o.faction)
  event(o.faction+" delivered "+str(units.size())+" reserves at the edge of "+place(t.id))
 func unload_reserves(o):
  var units=o.soldiers.duplicate();o.soldiers.clear();receive_reinforcements(o,units,o.position);o.status="Completed"
@@ -542,7 +546,7 @@ func validate()->Array:
   if v.passengers.size()>fleet.model(v).capacity:errors.append("passenger capacity")
   for id in v.passengers:
    if passenger_ids.has(id):errors.append("duplicate passenger")
-   if id!="trump-unique" and not ids.has(id):errors.append("missing passenger record")
+   if id!="trump-unique" and not ids.has(id) and not v.task.begins_with("pursuit:"):errors.append("missing passenger record")
    passenger_ids[id]=true
   if v.status=="Parked":
    var slot=v.home+":"+str(v.slot)
@@ -562,7 +566,7 @@ static func valid_soldier(r)->bool:
 func unit_kind(f)->String:return "beaver" if f=="beaver" else "lumberjack" if f=="redneck" else "engineer"
 func soldier(f,prefix,pos=Vector2.INF)->Dictionary:
  serial+=1
- return {"id":prefix+"-"+str(serial),"kind":unit_kind(f),"hp":75,"position":pos,"patrol":serial%9,"cooldowns":{},"waves":0}
+ return {"id":prefix+"-"+str(serial),"kind":unit_kind(f),"faction":f,"hp":75,"position":pos,"patrol":serial%9,"cooldowns":{},"waves":0,"physical":false}
 func ensure_rosters():
  var commander_exists=false
  for r in target.get("guards",[]):
@@ -598,7 +602,7 @@ func resolve_offscreen(o):
   var defense=o.defenders.size()*(1+fort_strength(t)*.45)*(1+.15*factions.get(t.owner,{"tech":0}).tech)*(1 if t.supplied else .7)
   var victims=o.defenders if rng.randf()*(attack+defense)<attack else o.soldiers
   var victim=victims[rng.randi_range(0,victims.size()-1)];victim.hp-=rng.randi_range(25,65)
-  if victim.hp<=0:battles.loss(o.id,victim.id,o.faction if victims==o.soldiers else t.owner);victims.erase(victim)
+  if victim.hp<=0:battles.loss(o.id,victim.id,victim.get("faction",o.faction if victims==o.soldiers else t.owner));victims.erase(victim)
   if t.buildings.has("fort"):t.buildings.fort.hp=maxf(0,t.buildings.fort.hp-3)
   t.base_hp=maxf(0,t.base_hp-2);rounds+=1
  if not o.soldiers.is_empty() and not o.defenders.is_empty():

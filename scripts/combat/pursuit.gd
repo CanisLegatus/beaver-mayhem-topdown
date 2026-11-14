@@ -143,8 +143,26 @@ func update_groups(dt):
    if not ready.is_empty() and (ready.size()==live.size() or group.board_wait>5):
     var path=road.route(group.pickup,group.transport_target)
     if path.size()>1 and vehicles.size()<B.PURSUIT_CAR_CAP and path_available(path):
+     var fleet=game.strategy.state.fleet
+     var request=group.get("fleet_request","")
+     if request=="" or not fleet.vehicles.has(request) or fleet.vehicles[request].status=="Destroyed":
+      var f=members[ready[0]].get("faction","redneck" if members[ready[0]].kind=="lumberjack" else "spacex")
+      var source="";var best=INF
+      for t in game.strategy.state.territories.values():
+       if t.owner!=f or fleet.available(t.id,"infantry").is_empty():continue
+       var access_route=game.strategy.state.logistics.route(t.control,group.pickup,f)
+       if access_route.is_empty():continue
+       var distance=t.control.distance_to(group.pickup)
+       if distance<best:source=t.id;best=distance
+      if source=="":continue
+      var vehicle=fleet.available(source,"infantry")[0]
+      fleet.assign(vehicle,"pursuit-pickup:"+group_id,game.strategy.state.logistics.route(game.strategy.state.territories[source].control,group.pickup,f))
+      group["fleet_request"]=vehicle.id
+      continue
+     var vehicle=fleet.vehicles[request]
+     if vehicle.status!="AwaitingBoarding":continue
      group.rides_left-=1
-     var car=Vehicle.new();car.setup(self,group_id,ready.slice(0,4),path);game.world.add_child(car);vehicles.append(car)
+     var car=Vehicle.new();car.setup(self,group_id,ready.slice(0,mini(4,fleet.model(vehicle).capacity)),path,request);game.world.add_child(car);vehicles.append(car)
      for id in car.passengers:
       var record=members[id]
       if is_instance_valid(record.actor):virtualize(record.actor)
@@ -173,7 +191,7 @@ func update_groups(dt):
     if path.size()>1:
      goal=path[0] if p.distance_to(path[0])>40 else path[1]
     var next=p.move_toward(goal,B.SPRINT_SPEED*dt)
-    if not game.level.spawn_in_view(next,game.player.position):record.position=next
+    if not game.level.spawn_in_view(next,game.player.position) and game.strategy.state.security.may_chase(record.get("faction","redneck" if record.kind=="lumberjack" else "spacex"),next):record.position=next
 func path_available(path:PackedVector2Array)->bool:
  if game.fields.count("car")>0:return false
  for car in vehicles:

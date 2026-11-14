@@ -21,11 +21,16 @@ func step():
  if game.mode in ["comic","cutscene","victory"]:
   print("HUNT PATH COMPLETE ticks=",ticks," simulated_seconds=",game.elapsed," discovered=",hunt_case.found," journal=",hunt_case.journal.size());end(0);return
  if game.mode!="playing":game.resume();return
+ if hunt_stage in [0,1]:
+  var moving=hunt_case.people["witness-%d"%hunt_stage].position
+  if hunt_goal.distance_to(moving)>120:set_goal(moving)
+  else:hunt_goal=moving
  if game.player.position.distance_to(hunt_goal)<65:
   if hunt_stage in [0,1]:
    var id="witness-%d"%hunt_stage
    var npc=game.nearby_npc()
-   if npc==null or npc.case_id!=id:print("HUNT incorrect witness ",id);end(1);return
+   if npc==null or npc.case_id!=id:
+    game.controls.left_id=0;game.controls.movement=game.player.navigation.direction(game,game.player.position,hunt_goal,1.0/60);return
    game.interact()
    game.view.conversation(npc,hunt_case.talk(id,"What do you know about Trump?"));game.resume()
    print("HUNT talked ",id," pos=",game.player.position)
@@ -45,7 +50,7 @@ func step():
  var waypoint=route[route_cursor] if route_cursor<route.size() else hunt_goal
  # Reach the road's approach before trying an interior across a chunk boundary.
  if route_cursor>=route.size():waypoint=hunt_goal
- var move=safe_direction(waypoint)
+ var move=game.player.navigation.direction(game,game.player.position,waypoint,1.0/60)
  game.controls.left_id=0;game.controls.movement=move
  game.controls.right_id=-1
  # This fixture deliberately avoids combat input to avoid killing interviewed civilians.

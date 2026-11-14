@@ -112,6 +112,8 @@ func _physics_process(dt):
    game.sound.play_sfx("shot")
  else:
   update_enemy(dt)
+ if kind!="player" and is_instance_valid(game.strategy) and not game.strategy.state.security.may_chase(faction,position+velocity*.5,operation_id):
+  velocity=Vector2.ZERO;state="ReturnToPost"
  velocity+=impacts.velocity
  var previous_position=position
  move_and_slide()

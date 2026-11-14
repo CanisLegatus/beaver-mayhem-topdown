@@ -92,6 +92,7 @@ func reached(v):
  else:v.status="Unloading";v.wait=2.0
 func arrive(v):
  var s=state.get_ref()
+ if v.task.begins_with("pursuit-pickup:"):v.status="AwaitingBoarding";return
  if v.task=="custody":
   var t=s.territories[s.target.destination]
   s.target.position=v.position;s.target.cell=Vector2i(v.position/800);s.target.state="Under Protection";s.target.owner=t.owner;s.target.last_move=s.time;s.target.erase("vehicle_id")

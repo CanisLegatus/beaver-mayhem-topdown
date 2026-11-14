@@ -25,6 +25,11 @@ func enemy(type,pos):
  return a
 func run():
  game=Game.new();root.add_child(game);game.start_level(42);game.view.panel.hide();game.sound.muted=true
+ game.strategy.virtualize_all();game.strategy.clock=100000;game.strategy.state.tick_interval=1000000
+ for a in game.strategy.state.FACTIONS:
+  for b in game.strategy.state.FACTIONS:
+   if a!=b:game.strategy.state.treaties[game.strategy.state.pair(a,b)]={"kind":"Military Access","until":1000000.0}
+
  origin=Vector2(5200,6040);game.player.position=origin;game.level.stream_at(origin,true);game.camera.reset_smoothing()
  # Empty a real chunk's geometry for isolated physics fixtures only.
  for node in game.level.loaded.values():
@@ -147,27 +152,28 @@ func run():
  game.player.position=Vector2(5200,6040);musk.last_seen=game.player.position
  var amount=game.fields.convoy(musk)
  check(amount==2,"Musk summons multiple validated routes from different directions")
- var car=game.fields.get_children().filter(func(o):return o.kind=="car")[0] if amount>0 else null
- if car:
-  var end=car.route[1];game.player.position=end+Vector2(0,160);game.player.hp=100000 # convoy lifecycle fixture only
-  var overlap=false
-  for tick_index in range(380):
-   await frames(1)
-   var cars=game.fields.get_children().filter(func(o):return o.kind=="car")
-   if cars.size()==2:
-    var rel=(cars[0].position-cars[1].position).abs()
-    var extent=cars[0].direction.abs()*70+cars[0].direction.orthogonal().abs()*35+cars[1].direction.abs()*70+cars[1].direction.orthogonal().abs()*35
-    if rel.x<extent.x and rel.y<extent.y:overlap=true
-  check(not overlap,"staggered convoy routes avoid overlapping physical vehicle bodies")
-  check(game.fields.reinforcements.size()==8,"two arriving cars deploy exactly four real engineers each")
-  for a2 in game.fields.reinforcements:a2.set_physics_process(false)
-  await frames(240)
-  check(game.fields.count("car")==0,"convoy departs and frees cars")
-  game.player.hp=75
-  car=game.fields.spawn("car",game.player.position-Vector2(150,0),musk)
-  car.route=[car.position,car.position+Vector2(500,0),car.position+Vector2(1000,0)];car.route_index=1;car.age=1
-  await frames(30)
-  check(game.player.dead,"actual moving car collision is lethal")
+ var s=game.strategy.state;var transport_ids=[];var passenger_ids={}
+ for o in s.operations.values():
+  if o.get("purpose","")=="reinforce" and o.status=="Traveling":
+   transport_ids.append_array(o.vehicle_ids)
+   for r in o.soldiers:passenger_ids[r.id]=r.hp
+ check(transport_ids.size()>=2 and passenger_ids.size()>0,"Musk radio boards existing garrisons in finite transports")
+ var fleet_size=s.fleet.vehicles.size();var total_before=0
+ for o in s.operations.values():
+  if o.get("purpose","")=="reinforce":total_before+=o.soldiers.size()
+ for tick in range(800):s.advance(.5)
+ var delivered=0
+ for t in s.territories.values():
+  for r in t.militia:
+   if passenger_ids.has(r.id) and r.hp==passenger_ids[r.id]:delivered+=1
+ check(delivered==total_before,"arriving radio reinforcements retain original IDs and wounds")
+ check(s.fleet.vehicles.size()==fleet_size and transport_ids.all(func(id):return s.fleet.vehicles[id].status=="Parked"),"radio convoy returns the same finite vehicles for reuse")
+ # Existing combat-car contact remains lethal; strategic fleet damage is covered separately.
+ game.player.hp=75
+ var car=game.fields.spawn("car",game.player.position-Vector2(150,0),musk)
+ car.route=[car.position,car.position+Vector2(500,0),car.position+Vector2(1000,0)];car.route_index=1;car.age=1
+ await frames(30)
+ check(game.player.dead,"actual moving car collision is lethal")
  await clean()
  for i in range(80):game.fields.spawn("fire",origin,musk)
  check(game.fields.get_child_count()<=B.HAZARD_CAP,"global hazard budget prevents unbounded object growth")

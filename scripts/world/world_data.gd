@@ -56,11 +56,11 @@ func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
   if cell.x%3==1 and cell.y%3==1 and i>=2:continue
   var type=(["house","workshop","barn"] if biome=="town" else ["house","shop","tavern"] if biome=="suburb" else ["cabin","barn"])[rng.randi_range(0,2) if biome in ["town","suburb"] else rng.randi_range(0,1)]
   var b=building(base+corners[i],type,rng.randi())
-  b.rect.size.x=minf(b.rect.size.x,260);b.rect.size.y=minf(b.rect.size.y,290 if i<2 else 240);b.cells=Layouts.make(b.rect.size,b.form)
+  b.rect.size.x=minf(b.rect.size.x,240);b.rect.size.y=minf(b.rect.size.y,280 if i<2 else 240);b.cells=Layouts.make(b.rect.size,b.form)
   data.buildings.append(b)
- if false: # Large estates previously blocked both road axes.
-  var estate=building(base+Vector2(40,40),"mansion",rng.randi())
-  estate.rect.size=Vector2(720,640);estate.form="wings";estate.cells=Layouts.make(estate.rect.size,estate.form)
+ if biome=="suburb" and rng.randf()<.25:
+  var estate=building(base+Vector2(500,35),"mansion",rng.randi())
+  estate.rect.size=Vector2(240,280);estate.form="wings";estate.cells=Layouts.make(estate.rect.size,estate.form)
   data.buildings=[estate]
  var density=150 if biome=="forest" else 65 if biome=="field" else 36
  for i in range(density):

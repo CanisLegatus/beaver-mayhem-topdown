@@ -27,6 +27,8 @@ func _process(dt):
  grid_clock-=dt
  if grid_clock<=0:grid_clock=.15;rebuild_grid()
  sync()
+ for v in state.fleet.vehicles.values():
+  if v.task.begins_with("pursuit-pickup:") and not game.pursuit.groups.has(v.task.trim_prefix("pursuit-pickup:")) and v.status in ["Loading","Traveling","AwaitingBoarding"]:state.fleet.return_home(v)
  state.security.player_position=game.player.position
  if game.mode!="playing":virtualize_all()
  else:
@@ -62,7 +64,16 @@ func all_rosters()->Array:
   result.append({"records":o.soldiers,"faction":o.faction,"operation":o.id,"zone":o.target,"center":o.position})
   if o.status=="Assaulting":result.append({"records":o.defenders,"faction":state.territories[o.target].owner,"operation":o.id,"zone":o.target,"center":state.territories[o.target].control})
  if state.target.state!="In Transit" and not state.target.get("guards",[]).is_empty():result.append({"records":state.target.guards,"faction":state.target.get("guard_faction",state.target.owner),"operation":"custody-guards","zone":state.key(state.target.cell),"center":state.target.position})
- return result
+ var grouped=[]
+ for roster in result:
+  var factions={}
+  for record in roster.records:
+   var f=record.get("faction",roster.faction)
+   if not factions.has(f):factions[f]=[]
+   factions[f].append(record)
+  for f in factions:
+   var part=roster.duplicate();part.records=factions[f];part.faction=f;grouped.append(part)
+ return grouped
 func sync():
  for roster in all_rosters():
   for r in roster.records:
@@ -93,7 +104,11 @@ func virtualize_all():
  if is_instance_valid(convoy):convoy.queue_free();convoy=null
 func update_presence():
  var wanted={};var playing=game.mode=="playing"
- var rosters=all_rosters();var slots=state.battles.slots(rosters)
+ var rosters=all_rosters();var zones=[]
+ for t in state.territories.values():
+  if t.id!="frontier" and t.bounds.grow(300).has_point(game.player.position):zones.append(t.id)
+ if zones.is_empty():zones=["frontier"]
+ var slots=state.battles.slots(rosters,zones)
  for roster in rosters:
   var o=state.operations.get(roster.operation,{})
   if not o.is_empty():o.physical=playing and (state.territories[o.target].bounds.grow(300).has_point(game.player.position) if o.status=="Assaulting" else game.player.position.distance_to(o.position)<1350)
@@ -147,15 +162,19 @@ func free_position(origin):
    if game.level.loaded.has(Vector2i(p/800)) and not game.level.blocked(p,20):return p
  return Vector2.INF
 func died(a):
- for roster in all_rosters():
-  for r in roster.records.duplicate():
-   if r.id!=a.strategic_id:continue
-   state.battles.loss(roster.operation,r.id,roster.faction)
-   roster.records.erase(r)
-   var operation=state.operations.get(roster.operation,{})
-   if operation.get("status","")=="Traveling":operation.soldiers.erase(r)
-   if roster.operation.begins_with("patrol:"):state.territories[roster.zone].garrison=roster.records.size()
-   if a.last_attacker=="player":state.contracts.contribute(roster.operation);state.contracts.contribute("defend-"+roster.operation)
+ var operation_id=a.operation_id
+ state.battles.loss(operation_id,a.strategic_id,a.faction)
+ for t in state.territories.values():
+  for r in t.militia.duplicate():
+   if r.id==a.strategic_id:t.militia.erase(r)
+  t.garrison=t.militia.size()
+ for o in state.operations.values():
+  for records in [o.soldiers,o.defenders]:
+   for r in records.duplicate():
+    if r.id==a.strategic_id:records.erase(r)
+ for r in state.target.guards.duplicate():
+  if r.id==a.strategic_id:state.target.guards.erase(r)
+ if a.last_attacker=="player":state.contracts.contribute(operation_id);state.contracts.contribute("defend-"+operation_id)
  soldiers.erase(a.strategic_id)
  if a.kind=="musk":state.achievements["musk-killed"]=true
  if a.last_attacker=="player":state.fear[a.faction]=mini(100,state.fear[a.faction]+8)
@@ -219,7 +238,7 @@ func update_transport():
  var playing=game.mode=="playing"
  var active={};var count=0
  for v in state.fleet.vehicles.values():
-  var nearby=playing and v.status!="Destroyed" and game.level.loaded.has(Vector2i(v.position/800)) and game.player.position.distance_to(v.position)<preload("res://scripts/strategy/war_balance.gd").MID_RADIUS
+  var nearby=playing and v.status not in ["Destroyed","Leased"] and game.level.loaded.has(Vector2i(v.position/800)) and game.player.position.distance_to(v.position)<preload("res://scripts/strategy/war_balance.gd").MID_RADIUS
   v.physical=false
   if nearby and count<preload("res://scripts/strategy/war_balance.gd").VEHICLE_CAP:
    var node=vehicle_nodes.get(v.id)

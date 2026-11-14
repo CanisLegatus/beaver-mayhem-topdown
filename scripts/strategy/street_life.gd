@@ -1,6 +1,9 @@
 extends RefCounted
 # Shared street tours; only cursors/positions live in persistent person/soldier records.
-var state
+var state_ref
+var state:
+ get:return state_ref.get_ref() if state_ref!=null else null
+ set(value):state_ref=weakref(value)
 var tours={}
 func setup(s):state=s
 func tour(zone)->Array:

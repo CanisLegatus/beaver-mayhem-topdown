@@ -1,0 +1,74 @@
+[
+  {
+    "key": "spacex_supply",
+    "tool": "built-in image_gen.imagegen",
+    "prompt": "Use case: stylized-concept. Single game sprite for Beaver Mayhem top-down 2D painted cartoon game, crisp dark outlines, muted earthy colors, readable at 60 pixels wide. Subject: recognizable Tesla Semi silver aerodynamic electric tractor cab with a long enclosed white industrial cargo semitrailer attached, large curved windshield. Strict orthographic TOP DOWN directly overhead, no visible front or side faces, nose pointing straight UP, centered complete vehicle, no cropping. Truly transparent background, no ground, no scenery, no lettering, no labels, no border, no watermark. Clean isolated silhouette, wheels visible along sides, restrained painted shading. This is the SpaceX supply truck.",
+    "generated_path": "/home/max/.codex/generated_images/01a1dac6-4926-73f0-89c3-3f54f06cd335/exec-c51902a7-26ce-40c5-8894-edab7ec9f8a9.png",
+    "output": "assets/vehicle_spacex_supply.png",
+    "size": [
+      131,
+      388
+    ],
+    "sha256": "2aef7e70de4e6bffd3b21186371c2feeda0f7a80c617cdd9fc24721b4cc2fb8b"
+  },
+  {
+    "key": "spacex_infantry",
+    "tool": "built-in image_gen.imagegen",
+    "prompt": "Use case: stylized-concept. One isolated vehicle game sprite for Beaver Mayhem, hand-painted cartoon, crisp dark outline, muted earthy colors, readable small silhouette. Subject: recognizable real Tesla Cybertruck silver metal pickup, distinctive angular wedge body, straight front lightbar, roof glass and short rear bed with four visible troop seats. STRICT orthographic overhead TOP DOWN, camera directly above, NO isometric, NO visible side or front faces. Nose points straight UP. Full centered vehicle including all wheels. Truly transparent background. No ground, no scene, no text, no border, no shadow outside silhouette. Consistent painted detailing and proportions for 2D overhead action game. Separate single sprite.",
+    "generated_path": "/home/max/.codex/generated_images/01a1dac6-4926-73f0-89c3-3f54f06cd335/exec-74f23087-bdd0-43c6-8578-35545e4bb817.png",
+    "output": "assets/vehicle_spacex_infantry.png",
+    "size": [
+      164,
+      239
+    ],
+    "sha256": "95c761e740cd55d7e194019ad29baa2944bb34b8ad336732d4238e157d1557bc"
+  },
+  {
+    "key": "redneck_supply",
+    "tool": "built-in image_gen.imagegen",
+    "prompt": "Single isolated game sprite. dirty red industrial logging cargo truck, cab, timber crates fuel barrels. Strict orthographic TOP DOWN directly overhead, NO isometric view. Nose pointing UP. Hand painted cartoon with dark outline, muted earthy colors, readable silhouette, complete vehicle including wheels, consistent proportions. Transparent background, no ground, no scenery, no text, no labels. Beaver Mayhem overhead game asset.",
+    "generated_path": "/home/max/.codex/generated_images/01a1dac6-4926-73f0-89c3-3f54f06cd335/exec-1ee18a6a-31ac-4442-8639-0ebd4836b437.png",
+    "output": "assets/vehicle_redneck_supply.png",
+    "size": [
+      164,
+      253
+    ],
+    "sha256": "f55fe225d1644ff2c1457eb4c1abf9badbed5f0c3f608c5c69798236d7113216"
+  },
+  {
+    "key": "redneck_infantry",
+    "tool": "built-in image_gen.imagegen",
+    "prompt": "Single isolated game sprite. rugged lumberjack red troop transport truck, open bed troop benches protective metal hoops. Strict orthographic TOP DOWN directly overhead, NO isometric view. Nose pointing UP. Hand painted cartoon with dark outline, muted earthy colors, readable silhouette, complete vehicle including wheels, consistent proportions. Transparent background, no ground, no scenery, no text, no labels. Beaver Mayhem overhead game asset.",
+    "generated_path": "/home/max/.codex/generated_images/01a1dac6-4926-73f0-89c3-3f54f06cd335/exec-8d88ecb8-b45e-4bf0-a579-8a7693263db2.png",
+    "output": "assets/vehicle_redneck_infantry.png",
+    "size": [
+      164,
+      245
+    ],
+    "sha256": "5630f640306c06ab6d2609ee769adbb1c5f46a8421e9e4182edabfed34bb1913"
+  },
+  {
+    "key": "beaver_supply",
+    "tool": "built-in image_gen.imagegen",
+    "prompt": "Single isolated game sprite. motorized beaver wooden supply truck built from logs planks iron brackets cogwheels, crates and timber cargo. Strict orthographic TOP DOWN directly overhead, NO isometric view. Nose pointing UP. Hand painted cartoon with dark outline, muted earthy colors, readable silhouette, complete vehicle including wheels, consistent proportions. Transparent background, no ground, no scenery, no text, no labels. Beaver Mayhem overhead game asset.",
+    "generated_path": "/home/max/.codex/generated_images/01a1dac6-4926-73f0-89c3-3f54f06cd335/exec-da189475-df77-4151-aa8f-15497c664b93.png",
+    "output": "assets/vehicle_beaver_supply.png",
+    "size": [
+      164,
+      209
+    ],
+    "sha256": "dfb93fd818de2a870bcac3832dee22e0a835d81baa9231efbe1ed6c2f49071f9"
+  },
+  {
+    "key": "beaver_infantry",
+    "tool": "built-in image_gen.imagegen",
+    "prompt": "Single isolated game sprite. compact beaver armored troop carrier built from thick logs, wooden armor metal bands, six seats in open back. Strict orthographic TOP DOWN directly overhead, NO isometric view. Nose pointing UP. Hand painted cartoon with dark outline, muted earthy colors, readable silhouette, complete vehicle including wheels, consistent proportions. Transparent background, no ground, no scenery, no text, no labels. Beaver Mayhem overhead game asset.",
+    "generated_path": "/home/max/.codex/generated_images/01a1dac6-4926-73f0-89c3-3f54f06cd335/exec-3bfa2e42-4bc1-4211-9b52-1ee3a1c47b42.png",
+    "output": "assets/vehicle_beaver_infantry.png",
+    "size": [
+      164,
+      220
+    ],
+    "sha256": "5fad0d2b13cc0acf9589c5a3c5036063c6e6e9036dbc433d3eff4b95602fa03b"
+  }
+]
