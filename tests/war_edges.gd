@@ -38,6 +38,13 @@ func run():
  s=fresh();s.target.position=s.territories["zone-0-3"].control;s.target.cell=s.territories["zone-0-3"].cell;s.target.owner="beaver";s.target.state="Under Protection";s.transport("zone-0-4")
  custody=s.target.vehicle_id;step(s,400);s.fleet.damage(custody,999)
  check(s.key(s.target.cell)=="zone-0-4" and s.target.state=="Under Protection","returning or destroying an empty custody truck never moves the delivered target back home")
+ # Old large custody escorts cannot silently exceed new Cybertruck seating.
+ s=fresh();source=s.key(s.target.cell);target="zone-2-0";s.transport(target)
+ for i in range(4):s.target.guards.append(s.territories[source].militia.pop_back())
+ s.territories[source].garrison=s.territories[source].militia.size()
+ var legacy=s.snapshot().duplicate(true);legacy.erase("fleet");legacy.target.erase("vehicle_id")
+ var migrated=State.new();migrated.restore(legacy)
+ check(migrated.target.guards.size()==3 and migrated.territories[source].militia.size()==6 and migrated.validate().is_empty(),"legacy oversized custody escort retains all IDs while only three guards board the Cybertruck")
  # Saturate two battles from distinct existing rosters and inspect all three caps.
  s=fresh();var attackers=[];var defenders=[]
  for t in s.territories.values():

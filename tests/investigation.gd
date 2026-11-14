@@ -47,9 +47,14 @@ func run():
  for child in game.world.get_children():
   if child.get_script()==preload("res://scripts/investigation/events.gd"):event_node=child
  event_node._process(5.1)
- check(c.events["witness-1"].phase=="active" and game.pursuit.vehicles.size()>0,"delayed betrayal creates routed Cybertruck with saved passenger identities")
+ var request=c.events["witness-1"];var s=game.strategy.state
+ check(request.phase=="active" and s.operations.has(request.get("operation","")) and s.operations[request.operation].vehicle_ids.size()>0,"delayed betrayal reserves real fleet transport and existing garrison identities")
  var event=c.events["witness-1"]
- for member_id in game.pursuit.groups[event.group].ids:game.pursuit.members[member_id].dead=true
+ var support=s.operations[event.operation]
+ check(support.soldiers.size()==3 and support.soldiers.all(func(r):return r.id in event.soldier_ids) and s.fleet.vehicles.size()==75,"betrayal does not mint soldiers or vehicles")
+ # Controlled defeat of the three actual transported soldiers.
+ support.soldiers.clear()
+ for vid in support.vehicle_ids:s.fleet.vehicles[vid].passengers=[]
  event_node._process(.1)
  check(c.people["witness-1"].state=="BETRAYAL_FAILED","defeating support changes witness state")
  check(c.talk("witness-1","What do you know about Trump?").contains("Ask"),"failed betrayal unlocks a further lead")

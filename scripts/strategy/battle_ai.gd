@@ -7,10 +7,9 @@ func update(a,dt):
  if is_instance_valid(runtime.convoy):vehicles.append(runtime.convoy)
  for other in [g.player]+g.combatants+vehicles:
   if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion():continue
-  var enemy=s.security.hostile_player(s.key(a.home_cell)) if other==g.player else s.hostile(a.faction,other.faction)
+  var enemy=(s.security.hostile_player(s.key(a.home_cell)) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
   if not enemy:continue
   if not s.security.may_chase(a.faction,other.position,a.operation_id):continue
-  if other==g.player and not s.security.hostile_player(s.key(a.home_cell)):continue
   var d=a.position.distance_to(other.position)
   if d<nearest and g.line_clear(a.position,other.position):victim=other;nearest=d
  a.combat_target=victim;a.visible_target=victim!=null;a.alerted=victim!=null

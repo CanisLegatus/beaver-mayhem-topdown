@@ -215,10 +215,16 @@ func migrate_custody():
   for t in s.territories.values():
    if t.owner==s.target.owner:home=t.id;break
  var cars=available(home,"infantry")
- if cars.is_empty():return
+ if cars.is_empty():
+  s.target.state="Escaped";s.target.owner="neutral";s.target["boarding"]=false
+  for r in s.target.guards:r.position=s.target.position;r["aboard"]=false;r.physical=false
+  s.event("Legacy custody transport has no available asset; target and escorts remain at saved position")
+  return
  var v=cars[0];var passengers=[s.target.id]
  # Preserve overflow guards as independent existing escorts at the convoy position.
- for r in s.target.guards:
+ for r in s.target.guards.duplicate():
   if passengers.size()<model(v).capacity:passengers.append(r.id)
-  else:r.position=s.target.position
+  else:
+   r.position=s.target.position;r["aboard"]=false;r.physical=false;r["faction"]=s.target.get("guard_faction",s.target.owner)
+   var local=s.territories[zone];local.militia.append(r);local.garrison=local.militia.size();s.target.guards.erase(r)
  assign(v,"custody",s.target.route.slice(s.target.route_index),passengers);v.position=s.target.position;v.route[0]=v.position;v.route.remove_at(1);v.route.remove_at(1);v.status="Traveling";s.target["vehicle_id"]=v.id
