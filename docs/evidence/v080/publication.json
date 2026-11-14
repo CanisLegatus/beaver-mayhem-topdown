@@ -1,0 +1,44 @@
+{
+  "verified_at_utc": "2026-11-14T17:15:12.576153+00:00",
+  "release_url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.8.0",
+  "tag": "v0.8.0",
+  "release_commit": "7c8848dd1b5ce7c6464a2d48d1ef9bf6230d4339",
+  "implementation_commit": "bcfed8f1391c6c7608e4607d1bc0bd30ea16c105",
+  "name": "Beaver Mayhem v0.8.0 — Wheels of War",
+  "published_at": "2026-11-14T17:10:47Z",
+  "is_draft": false,
+  "is_prerelease": true,
+  "assets": [
+    {
+      "name": "beaver-mayhem-v0.8.0-arm64.apk",
+      "size": 50837560,
+      "state": "uploaded",
+      "digest": "sha256:17d3d72e18a59f23764db3512ddb676cc9d895e03062756e3ad2f044f2c80e5e",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.8.0/beaver-mayhem-v0.8.0-arm64.apk"
+    },
+    {
+      "name": "SHA256SUMS-v0.8.0.txt",
+      "size": 97,
+      "state": "uploaded",
+      "digest": "sha256:29e345f111c1a8fcc4794fb41954c5437ee1720503b9b11502a4be8009a2636b",
+      "url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.8.0/SHA256SUMS-v0.8.0.txt"
+    }
+  ],
+  "downloaded_apk_sha256": "17d3d72e18a59f23764db3512ddb676cc9d895e03062756e3ad2f044f2c80e5e",
+  "downloaded_apk_identical_to_local": true,
+  "downloaded_checksum_file_identical": true,
+  "older_releases_retained": [
+    "v0.7.2",
+    "v0.7.1",
+    "v0.7.0",
+    "v0.6.0",
+    "v0.5.1",
+    "v0.5.0",
+    "v0.4.1",
+    "v0.4.0",
+    "v0.3.1",
+    "v0.3.0",
+    "v0.2.0",
+    "v0.1.0"
+  ]
+}
