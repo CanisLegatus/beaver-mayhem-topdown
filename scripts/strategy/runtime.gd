@@ -3,6 +3,7 @@ const State=preload("res://scripts/strategy/world_state.gd")
 var game
 var state=State.new()
 var soldiers={}
+var soldier_records={}
 var structures={}
 var bases={}
 var delivery_nodes={}
@@ -75,20 +76,21 @@ func all_rosters()->Array:
    var part=roster.duplicate();part.records=factions[f];part.faction=f;grouped.append(part)
  return grouped
 func sync():
- for roster in all_rosters():
-  for r in roster.records:
-   var a=soldiers.get(r.id)
-   r["physical"]=is_instance_valid(a) and not a.is_queued_for_deletion()
-   if not r.physical:continue
-   r.hp=a.hp;r.position=a.position;r["last_seen"]=a.last_seen;r["ai_state"]=a.state;r["last_contact"]=state.time if a.visible_target else r.get("last_contact",0.0);r.waves=a.abilities.waves;r["pattern"]=a.abilities.pattern;r["drone_type"]=a.abilities.drone_type;r.cooldowns={}
-   for key in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:r.cooldowns[key]=a.abilities.get(key)
+ # Only physical presentations require frame-by-frame synchronization. The other
+ # persistent records already belong to world_state and update on strategic ticks.
+ for id in soldier_records:
+  var r=soldier_records[id];var a=soldiers.get(id)
+  r["physical"]=is_instance_valid(a) and not a.is_queued_for_deletion()
+  if not r.physical:continue
+  r.hp=a.hp;r.position=a.position;r["last_seen"]=a.last_seen;r["ai_state"]=a.state;r["last_contact"]=state.time if a.visible_target else r.get("last_contact",0.0);r.waves=a.abilities.waves;r["pattern"]=a.abilities.pattern;r["drone_type"]=a.abilities.drone_type;r.cooldowns={}
+  for key in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:r.cooldowns[key]=a.abilities.get(key)
 func virtualize_all():
  for v in state.fleet.vehicles.values():v.physical=false
  for node in vehicle_nodes.values():
   if is_instance_valid(node):node.queue_free()
  vehicle_nodes.clear()
- for roster in all_rosters():
-  for r in roster.records:r.physical=false
+ for r in soldier_records.values():r.physical=false
+ soldier_records.clear()
  for node in troop_vehicles.values():
   if is_instance_valid(node):node.queue_free()
  troop_vehicles.clear()
@@ -142,6 +144,7 @@ func update_presence():
     a.abilities.waves=r.get("waves",0);a.abilities.pattern=r.get("pattern",0);a.abilities.drone_type=r.get("drone_type",0)
     for key in r.get("cooldowns",{}):a.abilities.set(key,r.cooldowns[key])
     soldiers[r.id]=a;game.level.active_enemies.append(a)
+   soldier_records[r.id]=r;r.physical=true
    a.operation_id=roster.operation;a.faction=roster.faction;a.home_cell=state.territories[roster.zone].cell
    var region=state.territories[roster.zone]
    a.patrol_origin=Vector2(region.cells[i%9])*800+Vector2(400,440) if not region.cells.is_empty() else roster.center
@@ -150,6 +153,7 @@ func update_presence():
   var a=soldiers[id]
   if not wanted.has(id) or not is_instance_valid(a):
    if is_instance_valid(a):a.queue_free()
+   if soldier_records.has(id):soldier_records[id].physical=false;soldier_records.erase(id)
    soldiers.erase(id)
  for o in state.operations.values():
   if o.status=="Assaulting" and (o.soldiers.is_empty() or o.defenders.is_empty()):state.finish(o)
@@ -175,6 +179,7 @@ func died(a):
  for r in state.target.guards.duplicate():
   if r.id==a.strategic_id:state.target.guards.erase(r)
  if a.last_attacker=="player":state.contracts.contribute(operation_id);state.contracts.contribute("defend-"+operation_id)
+ soldier_records.erase(a.strategic_id)
  soldiers.erase(a.strategic_id)
  if a.kind=="musk":state.achievements["musk-killed"]=true
  if a.last_attacker=="player":state.fear[a.faction]=mini(100,state.fear[a.faction]+8)
@@ -226,7 +231,7 @@ func update_civilians():
    if not is_instance_valid(npc) or not data.people.has(npc.case_id):continue
    var p=data.people[npc.case_id]
    if p.cell!=chunk.data.cell:npc.queue_free();chunk.npcs.erase(npc);continue
-   p.physical=game.mode=="playing";present[p.id]=true
+   p.physical=game.mode=="playing" and npc.position.distance_to(game.player.position)<preload("res://scripts/strategy/war_balance.gd").MID_RADIUS;present[p.id]=true
  for id in data.people:
   var p=data.people[id]
   if p.is_empty() or not p.alive or present.has(id) or not game.level.loaded.has(p.cell):continue

@@ -51,7 +51,7 @@ func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
  var data={"cell":cell,"biome":biome,"buildings":[],"props":[],"enemy_spawns":[]}
  var base=Vector2(cell)*CHUNK
  var amount=rng.randi_range(2,3) if biome in ["town","suburb"] else (1 if rng.randf()<.3 else 0)
- var corners=[Vector2(35,35),Vector2(500,35),Vector2(35,540),Vector2(500,540)]
+ var corners=[Vector2(35,35),Vector2(500,35),Vector2(35,520),Vector2(500,520)]
  for i in range(amount):
   if cell.x%3==1 and cell.y%3==1 and i>=2:continue
   var type=(["house","workshop","barn"] if biome=="town" else ["house","shop","tavern"] if biome=="suburb" else ["cabin","barn"])[rng.randi_range(0,2) if biome in ["town","suburb"] else rng.randi_range(0,1)]

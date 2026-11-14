@@ -129,6 +129,7 @@ func can_attack(f,id)->bool:
   if territories[n].owner==f and territories[n].garrison>=4:return true
  return false
 func order(f,id,size=6,paid=false)->String:
+ fleet.last_error=""
  if size<1 or size>12 or not can_attack(f,id):return ""
  for existing in operations.values():
   if existing.target==id and existing.status not in ["Completed","Failed","Cancelled"]:return ""
@@ -141,7 +142,7 @@ func order(f,id,size=6,paid=false)->String:
  var source=""
  for n in neighbors(id):
   if territories[n].owner==f and territories[n].militia.size()-size>=reserve_floor(territories[n]) and territories[n].supplied and fleet.capacity(n)>=size:source=n;break
- if source=="":return ""
+ if source=="":fleet.last_error="No free Infantry Transport or insufficient real reserves";return ""
  var march_route=logistics.route(territories[source].control,territories[id].control,f,id)
  if march_route.is_empty():return ""
  budget.cash-=size*14;budget.wood-=size*3;territories[source].garrison-=size;territories[source].stock=maxf(0,territories[source].stock-size*4)
@@ -488,11 +489,11 @@ func unload_reserves(o):
  var units=o.soldiers.duplicate();o.soldiers.clear();receive_reinforcements(o,units,o.position);o.status="Completed"
 func capture(id,f,dt,allowed)->bool:
  var t=territories[id]
- if not allowed or t.owner==f:t.capture=0.0;return false
+ if not allowed or not t.militia.is_empty() or t.owner==f:t.capture=0.0;return false
  if t.claimant!=f:t.capture=0.0;t.claimant=f
  t.capture+=dt
  if t.capture<capture_duration:return false
- change_owner(id,f);t.garrison=2;t.status="Recovering";event(f+" secured "+id);reward(f,"capture-"+id,8);return true
+ change_owner(id,f);t.garrison=mini(2,floori(factions[f].cash/14));factions[f].cash-=t.garrison*14;ensure_rosters();t.status="Recovering";event(f+" secured "+id);reward(f,"capture-"+id,8);return true
 func snapshot():
  return {"seed":seed_value,"time":time,"tick_interval":tick_interval,"capture_duration":capture_duration,"accumulator":accumulator,"serial":serial,"territories":territories.duplicate(true),"adjacency":adjacency.duplicate(true),"factions":factions.duplicate(true),"operations":operations.duplicate(true),"treaties":treaties.duplicate(true),"reputation":reputation.duplicate(true),"trust":trust.duplicate(true),"rewards":rewards.duplicate(true),"news":news.duplicate(true),"intel":intel.duplicate(true),"achievements":achievements.duplicate(true),"target":target.duplicate(true),"rng":rng.state,"layout":3,"logistics":logistics.snapshot(),"fear":fear.duplicate(true),"negotiations":negotiations.duplicate(true),"living":living.snapshot(),"deliveries":deliveries.duplicate(true),"contracts":contracts.accepted.duplicate(true),"contributions":contracts.contributions.duplicate(true),"fleet":fleet.vehicles.duplicate(true),"battles":battles.battles.duplicate(true),"security":security.records.duplicate(true),"security_player":security.player_position}
 func restore(s):
@@ -719,10 +720,10 @@ func migrate_legacy(old):
   var count=-1
   for f in votes:
    if f in FACTIONS and votes[f]>count:t.owner=f;count=votes[f]
-  t.militia=survivors.slice(0,18) if not survivors.is_empty() else []
+  t.militia=survivors
   for r in t.militia:
    if r.kind!="musk" or t.owner!="spacex":r.kind=unit_kind(t.owner)
-  t.garrison=maxi(4,t.militia.size())
+  t.garrison=t.militia.size()
  if old.get("target") is Dictionary:
   target.merge(old.target,true);target.destination="";target.route=[];target.route_index=0;target.physical=false;target.guards=[]
   if target.state in ["Escorted","In Transit"]:target.state="Captured"
@@ -731,7 +732,9 @@ func migrate_legacy(old):
  var ids={}
  for t in territories.values():
   for r in t.militia:ids[r.id]=true
- for o in old.get("operations",{}).values():
+ var old_forces=old.get("operations",{}).values().duplicate()
+ old_forces.append({"position":target.position,"soldiers":old.get("target",{}).get("guards",[])})
+ for o in old_forces:
   if o.get("status","") in ["Completed","Failed","Cancelled"]:continue
   for r in o.get("soldiers",[])+o.get("defenders",[]):
    if not valid_soldier(r) or ids.has(r.id):continue

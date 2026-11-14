@@ -16,6 +16,11 @@ func run():
    if im==null or im.is_empty() or not im.detect_alpha():failed.append(entry.name+":alpha")
  for name in expected:
   if not found.has(name):failed.append(name+":missing generation")
+ var models=preload("res://scripts/strategy/war_balance.gd").MODELS
+ for spec in models.values():
+  var texture=assets.get_texture(spec.asset)
+  if texture==null or not texture.get_image().detect_alpha():failed.append(spec.asset+":missing/opaque")
+ print("WHEELS OF WAR generated vehicle models=",models.size())
  var data=preload("res://scripts/world/world_data.gd").new();data.generate(42)
  var kinds={}
  for chunk in data.chunks.values():

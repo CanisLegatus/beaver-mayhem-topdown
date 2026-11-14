@@ -70,7 +70,7 @@ func _physics_process(dt):
  if faction!="" and is_instance_valid(game.strategy):
   mask=2 if kind=="rocket" and (not is_instance_valid(target_actor) or target_actor==game.player) else 7
   for a in [game.player]+game.combatants:
-   if is_instance_valid(a) and (a==game.player if faction=="player" else not game.strategy.state.hostile(faction,a.faction)):exclude.append(a.get_rid())
+   if is_instance_valid(a) and (a==game.player if faction=="player" else not game.strategy.state.hostile(faction,a.faction) and not (a==game.player and game.strategy.state.security.hostile_player(game.strategy.state.key(Vector2i(position/800))))):exclude.append(a.get_rid())
  var query=PhysicsRayQueryParameters2D.create(position,next,mask,exclude)
  var hit=game.get_world_2d().direct_space_state.intersect_ray(query)
  if friendly:game.pursuit.near_miss(position,hit.position if not hit.is_empty() else next)

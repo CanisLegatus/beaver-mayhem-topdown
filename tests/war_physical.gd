@@ -40,6 +40,22 @@ func run():
  file=FileAccess.open(path,FileAccess.WRITE);file.store_var(legacy);file.close()
  check(store.load_game(game,path)==OK and game.strategy.state.validate().is_empty(),"legacy v3 active transport migrates without duplicate passengers")
  check(store.save_game(game,path)==OK and FileAccess.file_exists(path+".v3.backup"),"first overwrite retains original v3 save backup")
+ # A legacy pursuit car is adopted by the finite fleet, and format 4 reloads its lease.
+ var rider=game.create_enemy("engineer",game.player.position+Vector2(500,0));rider.hp=37
+ game.pursuit.register(rider,"migration-ride");var rid=rider.pursuit_id;game.pursuit.virtualize(rider)
+ var selected=""
+ for asset in game.strategy.state.fleet.vehicles.values():
+  if asset.faction=="spacex" and asset.role=="infantry" and asset.status=="Parked":selected=asset.id;break
+ var old_car=preload("res://scripts/combat/pursuit_vehicle.gd").new()
+ old_car.setup(game.pursuit,"migration-ride",[rid],PackedVector2Array([game.player.position+Vector2(500,0),game.player.position+Vector2(900,0)]),selected)
+ game.world.add_child(old_car);game.pursuit.vehicles.append(old_car);game.pursuit.members[rid].vehicle=old_car
+ store.save_game(game,path);file=FileAccess.open(path,FileAccess.READ);legacy=file.get_var(false);file.close()
+ legacy.version=3;legacy.strategy.erase("fleet")
+ for saved_car in legacy.cars:saved_car.erase("vehicle_id")
+ file=FileAccess.open(path,FileAccess.WRITE);file.store_var(legacy);file.close()
+ var lease_ok=store.load_game(game,path)==OK
+ check(lease_ok and game.strategy.state.fleet.vehicles.size()==75 and game.pursuit.vehicles.size()==1 and game.pursuit.vehicles[0].vehicle_id!="" and game.pursuit.members[rid].hp==37,"v3 pursuit car adopts one existing asset and retains wounded passenger ID")
+ check(store.save_game(game,path)==OK and store.load_game(game,path)==OK and game.pursuit.vehicles.size()==1 and game.strategy.state.fleet.vehicles.size()==75,"format-4 active pursuit lease reloads without a second vehicle")
  s=game.strategy.state;game.view.toggle_map();game.strategy.virtualize_all();await frames(3)
  check(game.strategy.vehicle_nodes.is_empty() and s.fleet.vehicles.size()>=fleet_count,"virtualization removes presentation while preserving every vehicle record")
  # Exercise twin-stick movement orientation independently of aim.

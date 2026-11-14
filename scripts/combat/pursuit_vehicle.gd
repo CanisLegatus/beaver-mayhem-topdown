@@ -25,7 +25,7 @@ func setup(owner_manager,group,ids,path,fleet_id=""):
  position=route[0];index=1;z_index=2000
  visual=Sprite2D.new();visual.texture=game.assets.get_texture(game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id]).asset if vehicle_id!="" else "cybertruck");visual.scale=Vector2.ONE*(85.0/visual.texture.get_height());add_child(visual)
  var body=StaticBody2D.new();body.collision_layer=4;body.collision_mask=0;body.set_meta("field_object",self)
- var shape=CollisionShape2D.new();var rect=RectangleShape2D.new();rect.size=Vector2(46,82);shape.shape=rect;body.add_child(shape);add_child(body)
+ var shape=CollisionShape2D.new();var rect=RectangleShape2D.new();rect.size=Vector2(46,82) if vehicle_id=="" else game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id]).size;shape.shape=rect;body.add_child(shape);add_child(body)
 func _physics_process(dt):
  if is_queued_for_deletion() or game.mode!="playing" or get_parent()!=game.world:return
  if not manager.groups.has(group_id):queue_free();return

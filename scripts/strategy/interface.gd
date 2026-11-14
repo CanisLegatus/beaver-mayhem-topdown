@@ -64,7 +64,7 @@ func open(tab="overview",message=""):
     row(list,"Commission %d soldiers / $%d"%[amount,amount*20],func():
      if game.money<amount*20 or s.reputation[faction]<15:open("computer","Need carried funds and friendly command access.");return
      var operation=s.order(faction,selected,amount,true)
-     if operation=="":open("computer","Need road-connected supplied reserves, faction materials and a free operation slot.");return
+     if operation=="":open("computer",s.fleet.last_error if s.fleet.last_error!="" else "Need road-connected supplied reserves, faction materials and a free operation slot.");return
      game.money-=amount*20;open("computer","Army commissioned: "+operation))
    if not s.hostile("player",t.owner):
     for role in ["supply","infantry"]:
@@ -87,7 +87,7 @@ func open(tab="overview",message=""):
       if source.owner==t.owner and source.id!=t.id:
        delivery=s.dispatch_supply(source.id,t.id,t.owner)
        if delivery!="":break
-     open("computer","Convoy dispatched: "+delivery if delivery!="" else "No friendly route / supplies available."))
+     open("computer","Convoy dispatched: "+delivery if delivery!="" else (s.fleet.last_error if s.fleet.last_error!="" else "No friendly route / supplies available.")))
     row(list,"Escort nearby Trump to this HQ",func():
      if game.strategy.escort(selected):game.resume()
      else:open("computer","Stand near Trump. Defeat hostile guards or negotiate access first."))

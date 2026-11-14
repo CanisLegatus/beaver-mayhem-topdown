@@ -166,6 +166,7 @@ func run():
  clear_fixture();await frames(2)
  # A real finite transport carries existing identities, with no reinforcements minted.
  game.player.position=origin+Vector2(1600,180);game.camera.reset_smoothing()
+ game.level.stream_at(game.player.position,true);open_area()
  var ids=[]
  for i in range(3):
   var passenger=enemy("engineer" if i==0 else "lumberjack",origin+Vector2(i*20,0),"riders")

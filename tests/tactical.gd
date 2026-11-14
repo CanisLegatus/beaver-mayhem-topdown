@@ -108,7 +108,7 @@ func run():
  check(game.fields.count("shell")>0 or game.fields.count("fire")>0,"deployed turret produces delayed explosive attacks")
  await clean()
  engineer=enemy("engineer",origin+Vector2(-220,0));engineer.set_physics_process(false)
- var ally=enemy("lumberjack",origin+Vector2(-80,0));ally.set_physics_process(false)
+ var ally=enemy("engineer",origin+Vector2(-80,0));ally.set_physics_process(false)
  var drone=game.fields.spawn("guard",engineer.position,engineer)
  await frames(50)
  check(ally.shield_time>0 and not is_instance_valid(drone),"support drone reaches ally and grants finite shield")

@@ -8,6 +8,7 @@ func run():
  s.territories[id].buildings.fort.hp=35
  check(s.repair(id,"beaver") and s.territories[id].buildings.fort.hp==100,"damaged fort can be repaired")
  var enemy="zone-0-2"
+ s.territories[enemy].militia.clear();s.territories[enemy].garrison=0 # Controlled cleared-HQ hold fixture.
  check(not s.capture(enemy,"beaver",74,true) and s.capture(enemy,"beaver",1,true),"75-second physical hold changes all nine provincial chunks")
  s.ensure_rosters();check(s.validate().is_empty(),"capture preserves province and roster invariants")
  var rep=s.reputation.beaver;s.reward("beaver","once",8);s.reward("beaver","once",8)

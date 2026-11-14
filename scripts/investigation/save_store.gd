@@ -102,12 +102,29 @@ func load_game(game,path=PATH)->Error:
  for id in game.pursuit.members:
   var member=game.pursuit.members[id]
   if not member.dead and not member.virtual:game.pursuit.materialize(id,member.position,true)
- game.strategy.update_presence();game.strategy.update_structures();game.strategy.update_transport()
+ # Legacy pursuit cars lease a single existing fleet asset; exhausted fleets leave
+ # the same wounded passengers walking at the saved position rather than minting a car.
  for info in state.get("cars",[]):
-  var car=preload("res://scripts/combat/pursuit_vehicle.gd").new();car.setup(game.pursuit,info.group,info.passengers,info.route,info.get("vehicle_id",""));game.world.add_child(car)
+  var fleet=game.strategy.state.fleet;var vid=info.get("vehicle_id","")
+  if not fleet.vehicles.has(vid):
+   var f="spacex"
+   if not info.passengers.is_empty():
+    var r=game.pursuit.members[info.passengers[0]]
+    f=r.get("faction","redneck" if r.kind=="lumberjack" else "spacex")
+   var distance=INF
+   for v in fleet.vehicles.values():
+    if v.faction!=f or v.status!="Parked" or v.role!="infantry" or fleet.model(v).capacity<info.passengers.size():continue
+    if v.position.distance_to(info.position)<distance:vid=v.id;distance=v.position.distance_to(info.position)
+  if vid=="":
+   for id in info.passengers:
+    var r=game.pursuit.members[id];r.position=info.position;r.virtual=true
+   continue
+  var car=preload("res://scripts/combat/pursuit_vehicle.gd").new();car.setup(game.pursuit,info.group,info.passengers,info.route,vid);game.world.add_child(car)
   car.position=info.position;car.index=info.index;car.age=info.age;car.deployed=info.deployed;car.depart_time=info.depart_time
+  fleet.vehicles[vid].position=info.position
   game.pursuit.vehicles.append(car)
   for id in car.passengers:game.pursuit.members[id].vehicle=car
+ game.strategy.update_presence();game.strategy.update_structures();game.strategy.update_transport()
  for info in state.get("shots",[]):
   game.launch(info.position,info.direction,info.kind,info.friendly)
   var shot=game.shots.get_child(-1)

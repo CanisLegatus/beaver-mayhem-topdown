@@ -22,6 +22,9 @@ var route_clock=0.0
 var walk_direction=Vector2.ZERO
 var navigation=preload("res://scripts/world/agent_route.gd").new()
 var afraid=false
+var lod_clock=0.0
+var lod_dt=0.0
+var lod_virtual=false
 func setup(g,type:String,pos:Vector2):
  game=g;kind=type;position=pos;z_index=80
  for i in range(3):
@@ -32,6 +35,16 @@ func setup(g,type:String,pos:Vector2):
  add_child(visual)
 func _process(dt):
  if game.mode not in ["playing","cutscene"] or is_queued_for_deletion() or not game.world.is_ancestor_of(self):return
+ var distance=position.distance_to(game.player.position)
+ lod_clock-=dt;lod_dt+=dt
+ if case_id!="" and game.level.model.investigation.people.has(case_id):
+  var persistent=game.level.model.investigation.people[case_id]
+  if distance>preload("res://scripts/strategy/war_balance.gd").MID_RADIUS:
+   persistent.physical=false;lod_virtual=true;position=persistent.position;visible=false;return
+  visible=true
+  if lod_virtual:position=persistent.position;lod_virtual=false
+ if distance>preload("res://scripts/strategy/war_balance.gd").NEAR_RADIUS and lod_clock>0:return
+ dt=lod_dt;lod_dt=0.0;lod_clock=.25
  age+=dt
  if case_id!="" and game.level.model.investigation.people.has(case_id):
   var person=game.level.model.investigation.people[case_id]

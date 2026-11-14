@@ -308,3 +308,4 @@ func record_attacker(allegiance):
  if allegiance=="player" and is_instance_valid(game.strategy):
   game.strategy.state.aggression(faction)
   game.strategy.state.security.assault(game.strategy.state.key(home_cell),game.player.position)
+  if strategic_id!="":game.strategy.state.report_attack(game.strategy.state.key(home_cell),position)
