@@ -85,6 +85,10 @@ func run():
  var transfer_zone=transfer_state.territories.values().filter(func(t):return t.id!="frontier")[0]
  var survivor=transfer_zone.militia[0]
  var completed={"id":"transfer-regression","status":"Assaulting","target":transfer_zone.id,"faction":"spacex","soldiers":[],"defenders":[survivor],"paid":false}
+ survivor["physical"]=true;completed["physical"]=false
+ var survivor_hp=survivor.hp;transfer_state.resolve_offscreen(completed)
+ check(completed.status=="Assaulting" and survivor.hp==survivor_hp,"a physical participant independently vetoes abstract casualty resolution")
+ survivor.physical=false
  transfer_state.finish(completed);survivor.hp-=2
  check(transfer_zone.militia[0].hp==survivor.hp and completed.defenders.is_empty(),"operation completion transfers the canonical soldier record without cloning it")
  var rel=Vector2(300,0);var target_v=Vector2(0,100);var t=Aim.intercept_time(rel,target_v,600)

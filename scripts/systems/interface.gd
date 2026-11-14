@@ -56,7 +56,7 @@ func screen(mode):
   art(panel,"res://assets/menu_v09.png",Vector2(10,35),Vector2(520,440))
   label(panel,"BEAVER MAYHEM",Vector2(38,490),43,Color("efca88"))
   label(panel,"LIVING WORLD INTELLIGENCE · v0.9.1",Vector2(38,552),18,Color("91c9c2"))
-  paragraph(panel,"Three factions. Living streets. Unforgettable warnings.\nFind Trump. Survive the world's worst deal.",Vector2(38,600),464,19)
+  paragraph(panel,"Three factions. Living streets. Unforgettable warnings.\nFind Trump. Survive the world's worst deal.",Vector2(38,594),464,17)
   button(panel,"START EXPLORING",Vector2(38,680),Vector2(464,55),game.resume)
   button(panel,"LOAD SAVED GAME",Vector2(38,746),Vector2(464,46),game.load_game)
   button(panel,"TEST OPTIONS",Vector2(38,802),Vector2(464,36),func():open_test_options(mode))

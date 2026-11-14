@@ -627,6 +627,8 @@ func advance_army(o,dt):
   else:o.position=o.position.move_toward(point,budget);budget=0
 func resolve_offscreen(o):
  if o.physical:return
+ for r in o.soldiers+o.defenders+leaders.defending(o):
+  if r.get("physical",false):return
  var t=territories[o.target];var rounds=0;var defense_units=o.defenders.duplicate()
  defense_units.append_array(leaders.defending(o))
  while not o.soldiers.is_empty() and not defense_units.is_empty() and rounds<128:
