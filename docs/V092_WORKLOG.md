@@ -5,3 +5,5 @@ User explicitly requested inclusion of every pending HUD change and a fresh APK/
 Focused checks complete: rendered field_hud (34 assertions), input_regression (8), weapon_input (7), compilation/import. Screenshots inspected for battle/exploration, million cash, portrait/landscape, menus and enabled test options. The existing forced Dummy-audio shutdown diagnostic remains documented; no phone or clean-shutdown claim. No full simulation suite or long profile repeated.
 
 Next: commit complete source, export signed release ARM64 v0.9.2/code 16 with preserved signing identity, verify signature/package/ABI/archive/alignment and inclusion of HUD resources, then publish GitHub release and compare authenticated downloaded bytes. Preserve all old releases.
+
+Export complete from 8c2f3eb: code 16, 56,986,634-byte ARM64 APK, full HUD and ten icons confirmed in archive. ZIP, 16 KB alignment, signature and package/version checks pass; certificate matches prior releases. SHA-256: a9bd539ae518e9aa18ed61f02bfd491bf939943702bd848875d747e41695d111. Next: publish/upload/download verification.

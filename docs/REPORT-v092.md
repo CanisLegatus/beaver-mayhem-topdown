@@ -8,4 +8,6 @@ Focused validation: rendered `tests/field_hud.gd` (34 assertions), `tests/input_
 
 Screenshots and logs are in `docs/evidence/v092/`. Godot 4.7.2, Compatibility renderer, desktop Mesa llvmpipe. The rendered Dummy-audio fixture retains the historical exit diagnostic (4 ObjectDB instances / 2 retained resources); no clean-shutdown claim. Its small built-in refresh timing excludes drawing/world simulation and is not Android performance evidence.
 
-APK metadata, signing, archive and publication verification will be recorded after export. No physical Android device is available, so installation, hardware touch and phone performance are not verified.
+Signed ARM64 release APK exported from clean commit `8c2f3eb`: **56,986,634 bytes**, SHA-256 `a9bd539ae518e9aa18ed61f02bfd491bf939943702bd848875d747e41695d111`. Metadata confirms version 0.9.2/code 16, unchanged package and no Internet permission. Signature matches v0.9.0/v0.9.1; ZIP integrity and 16 KB alignment pass. Package inspection confirms the compiled field HUD and all ten runtime icon resources are present; source atlases/reference concept are excluded. Export completed without script errors. Artifact details: `docs/evidence/v092/artifact.json`.
+
+GitHub upload and authenticated-download verification are recorded in the publication receipt. No physical Android device is available, so installation, hardware touch and phone performance are not verified.
