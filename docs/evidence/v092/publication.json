@@ -1,0 +1,33 @@
+{
+  "verified_at_utc": "2026-11-14T23:52:51.587033+00:00",
+  "release_url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.9.2",
+  "tag": "v0.9.2",
+  "release_commit": "47f3d83",
+  "source_commit": "8c2f3eb",
+  "release_id": 445681415,
+  "download_matches_local": true,
+  "sha256": "a9bd539ae518e9aa18ed61f02bfd491bf939943702bd848875d747e41695d111",
+  "apk_bytes": 56986634,
+  "all_prior_releases_preserved": true,
+  "prior_release_count": 15,
+  "assets": [
+    {
+      "name": "beaver-mayhem-v0.9.2-arm64.apk",
+      "size": 56986634,
+      "digest": "sha256:a9bd539ae518e9aa18ed61f02bfd491bf939943702bd848875d747e41695d111",
+      "browser_download_url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.9.2/beaver-mayhem-v0.9.2-arm64.apk"
+    },
+    {
+      "name": "REPORT-v092.md",
+      "size": 2649,
+      "digest": "sha256:1cdf11a5e5984b8d191b57f6607a339ebf45d2a3ebf645c5b27de0c5e74c5820",
+      "browser_download_url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.9.2/REPORT-v092.md"
+    },
+    {
+      "name": "SHA256SUMS-v0.9.2.txt",
+      "size": 97,
+      "digest": "sha256:72b56516445e48288843c895644114d97277b9fa070d58d552abf9cbdaf80aaa",
+      "browser_download_url": "https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.9.2/SHA256SUMS-v0.9.2.txt"
+    }
+  ]
+}

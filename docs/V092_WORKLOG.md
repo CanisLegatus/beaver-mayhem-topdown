@@ -7,3 +7,5 @@ Focused checks complete: rendered field_hud (34 assertions), input_regression (8
 Next: commit complete source, export signed release ARM64 v0.9.2/code 16 with preserved signing identity, verify signature/package/ABI/archive/alignment and inclusion of HUD resources, then publish GitHub release and compare authenticated downloaded bytes. Preserve all old releases.
 
 Export complete from 8c2f3eb: code 16, 56,986,634-byte ARM64 APK, full HUD and ten icons confirmed in archive. ZIP, 16 KB alignment, signature and package/version checks pass; certificate matches prior releases. SHA-256: a9bd539ae518e9aa18ed61f02bfd491bf939943702bd848875d747e41695d111. Next: publish/upload/download verification.
+
+Published v0.9.2: https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.9.2 . All three assets uploaded; authenticated APK and checksum download match local bytes and GitHub digest. All 15 prior releases remain. Complete HUD and prior fixes are shipped; workspace clean before publication receipt. No physical-phone claim. Receipt: docs/evidence/v092/publication.json.
