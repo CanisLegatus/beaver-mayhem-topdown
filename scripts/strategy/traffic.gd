@@ -28,6 +28,8 @@ func rebuild():
   if is_instance_valid(node):
    if node.velocity.length()>1:forward=node.velocity.normalized()
   insert(cars,v.position,{"id":v.id,"position":v.position,"direction":forward,"speed":speed,"size":r.state.fleet.model(v).size})
+ if is_instance_valid(g.keeper):
+  insert(walkers,g.keeper.position,{"position":g.keeper.position,"id":g.keeper.case_id,"velocity":g.keeper.walk_direction*50})
  for a in [g.player]+g.combatants:
   if is_instance_valid(a) and not a.dead:insert(walkers,a.position,{"position":a.position,"id":str(a.get_instance_id()),"velocity":a.velocity})
  for chunk in g.level.loaded.values():
@@ -48,8 +50,9 @@ func pedestrian(id,pos,desired,dt)->Vector2:
    if choices[id].clear<.6:return Vector2.ZERO
    choices.erase(id)
   return desired
+ danger.sort_custom(func(a,b):return pos.distance_squared_to(a.position)/maxf(1,a.speed*a.speed)<pos.distance_squared_to(b.position)/maxf(1,b.speed*b.speed))
  var car=danger[0]
- if not choices.has(id):
+ if not choices.has(id) or (choices[id].get("blocked",false) and r.state.time-choices[id].since>.4):
   var side=car.direction.orthogonal();var target=pos;var blocked=false
   var shoulder=preload("res://scripts/strategy/war_balance.gd").ROAD_WIDTH*.5+30
   if absf(car.direction.x)>absf(car.direction.y):
@@ -60,16 +63,33 @@ func pedestrian(id,pos,desired,dt)->Vector2:
    var center=floorf(car.position.x/800)*800+400
    if absf(car.position.x-center)>100:center=car.position.x
    target.x=center+(shoulder if pos.x>=center else -shoulder)
-  if r.game.level.blocked(target,18):
-   var alternative=pos-(target-pos).normalized()*shoulder*2
-   if not r.game.level.blocked(alternative,18):target=alternative
-   else:target=pos;blocked=true
-  choices[id]={"target":target,"time":r.state.time,"clear":0.0,"since":r.state.time,"blocked":blocked}
+  var candidates=[target]
+  var normal=(target-pos).normalized()
+  candidates.append(pos-normal*shoulder*2)
+  for offset in [-100,100,-180,180]:candidates.append(target+car.direction*offset)
+  var best=INF;var route=PackedVector2Array()
+  for candidate in candidates:
+   if r.game.level.blocked(candidate,18):continue
+   var safe=true
+   for approaching in danger:
+    var delta=candidate-approaching.position
+    if absf(delta.cross(approaching.direction))<approaching.size.x*.5+38 and delta.dot(approaching.direction)>-approaching.size.y*.5:safe=false;break
+   if not safe:continue
+   var points=PackedVector2Array([candidate]) if r.game.level.planner.clear_body(r.game.level,pos,candidate) else r.game.level.planner.path(r.game.level,pos,candidate)
+   if points.is_empty():continue
+   var length=0.0;var previous=pos
+   for point in points:length+=previous.distance_to(point);previous=point
+   if length<best:target=candidate;route=points;best=length
+  blocked=route.is_empty()
+  choices[id]={"target":target,"route":route,"index":0,"time":r.state.time,"clear":0.0,"since":r.state.time,"blocked":blocked}
  var choice=choices[id];choice.time=r.state.time;choice.clear=0.0
- if pos.distance_to(choice.target)<9:
-  if choice.blocked and r.state.time-choice.since>1.2:return desired
-  return Vector2.ZERO
- return (choice.target-pos).normalized()*maxf(85,desired.length())
+ if choice.blocked:return Vector2.ZERO
+ while choice.index<choice.route.size() and pos.distance_to(choice.route[choice.index])<9:choice.index+=1
+ if choice.index>=choice.route.size():return Vector2.ZERO
+ var point=Vector2(choice.route[choice.index])
+ var direction=(point-pos).normalized()
+ if r.game.level.blocked(pos+direction*minf(25,pos.distance_to(point)),18):choice.blocked=true;return Vector2.ZERO
+ return direction*minf(maxf(preload("res://scripts/strategy/war_balance.gd").CIVILIAN_ESCAPE_SPEED,desired.length()),pos.distance_to(point)/maxf(.001,dt))
 func speed_scale(id,pos,direction,size,speed)->float:
  var result=1.0
  for p in nearby(walkers,pos):

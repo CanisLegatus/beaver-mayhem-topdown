@@ -60,7 +60,7 @@ func damage(amount):
 func expire():
  game.burst(position,Color("72d7ed"),9);queue_free()
 func _physics_process(dt):
- if game.mode!="playing" or is_queued_for_deletion() or get_parent()!=game.fields:return
+ if not game.simulating() or is_queued_for_deletion() or get_parent()!=game.fields:return
  age+=dt;tick-=dt
  visible=position.distance_to(game.player.position)<(950 if game.low_quality else 1600)
  if age>lifetime or position.distance_to(game.player.position)>2200:

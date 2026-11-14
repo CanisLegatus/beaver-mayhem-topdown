@@ -9,6 +9,8 @@ const Atmosphere=preload("res://scripts/systems/atmosphere.gd")
 const Finale=preload("res://scripts/systems/finale.gd")
 const Trade=preload("res://scripts/systems/trade.gd")
 var inventory=preload("res://scripts/systems/inventory.gd").new()
+var immortal=false
+var test_money=false
 var low_quality=false
 var combatants=[]
 var fields
@@ -66,7 +68,7 @@ func start_level(seed_value=0):
  if world:remove_child(world);world.queue_free()
  pursuit=null;strategy=null
  combatants.clear()
- particles.clear();coins.clear();explosions.clear();kills=0;money=0;damage_level=0;rate_level=0;rumor_known=false;elapsed=0;purchase_time=-10000
+ particles.clear();coins.clear();explosions.clear();kills=0;money=1000000 if test_money else 0;damage_level=0;rate_level=0;rumor_known=false;elapsed=0;purchase_time=-10000
  restart_counter+=1
  var old_seed=world_seed
  world_seed=seed_value if seed_value!=0 else int(randi()&0x7fffffff)
@@ -93,10 +95,13 @@ func start_level(seed_value=0):
  mode="playing";update_hud()
 func create_enemy(kind:String,pos:Vector2):
  var enemy=Actor.new();enemy.setup(self,kind,pos);world.add_child(enemy);combatants.append(enemy);return enemy
+func simulating()->bool:return mode in ["playing","map","strategy"]
 func move_input()->Vector2:
+ if mode!="playing":return Vector2.ZERO
  var key=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
  return controls.movement if controls.left_id>=0 else key.limit_length()
 func aim_input()->Vector2:
+ if mode!="playing":return player.aim
  if controls.right_id>=0:return controls.aiming
  if controls.mouse_active:return get_canvas_transform().affine_inverse()*controls.mouse_position-player.global_position
  return player.aim
@@ -108,7 +113,7 @@ func _input(event):
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_ESCAPE:
    if mode=="playing":show_screen("paused")
-   elif mode in ["paused","map","trade","greet","journal","dialogue","notice","strategy","inventory"]:resume()
+   elif mode in ["paused","map","trade","greet","journal","dialogue","notice","strategy","inventory","test_options"]:resume()
   if event.keycode==KEY_R and mode in ["dead","victory"]:restart()
   if event.keycode==KEY_E and mode=="playing":interact()
   if event.keycode==KEY_1 and mode=="playing":inventory.use("heal")
@@ -126,7 +131,7 @@ func _input(event):
  if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed and view.blocks_gameplay(event.position):return
  controls.feed(event)
 func _process(dt):
- if mode=="playing":
+ if simulating():
   combatants=combatants.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
   inventory.advance(dt)
   elapsed+=dt;shot_clock+=dt
@@ -134,23 +139,24 @@ func _process(dt):
   for i in range(coins.size()-1,-1,-1):
    if player.position.distance_to(coins[i])<31:coins.remove_at(i);money+=8;sound.play_sfx("coin")
    elif player.position.distance_to(coins[i])>2700:coins.remove_at(i)
- if mode in ["playing","cutscene"]:
+ if simulating() or mode=="cutscene":
   for i in range(particles.size()-1,-1,-1):
    particles[i].life-=dt;particles[i].p+=particles[i].v*dt
    if particles[i].life<=0:particles.remove_at(i)
- if mode in ["playing","cutscene"]:
+ if simulating() or mode=="cutscene":
   for i in range(explosions.size()-1,-1,-1):
    explosions[i].age+=dt
    if explosions[i].age>.4:explosions.remove_at(i)
  if effects:effects.queue_redraw()
 func launch(pos,dir,kind,friendly,allegiance=""):
- if shots.get_child_count()>=100:return
+ if shots.get_child_count()>=100:return null
  var p=Projectile.new();p.setup(self,pos,dir,kind,friendly)
  if allegiance!="":p.faction=allegiance
  shots.add_child(p)
  if is_instance_valid(strategy):strategy.state.streets.gunfire(pos,p.faction)
  if friendly and is_instance_valid(atmosphere):atmosphere.flash(pos,Color("ffcb83"),.07,.85)
  if not friendly and kind!="rocket":sound.play_sfx(kind)
+ return p
 func burst(pos,color,count):
  for i in range(mini(count,(140 if low_quality else 400)-particles.size())):particles.append({"p":pos,"v":Vector2.from_angle(randf()*TAU)*randf_range(25,130),"life":randf_range(.15,.6),"c":color})
 func smoke(pos):
@@ -293,3 +299,11 @@ func bind_keeper():
  for chunk in level.loaded.values():
   for npc in chunk.npcs.duplicate():
    if is_instance_valid(npc) and npc.case_id==chosen.id:npc.queue_free();chunk.npcs.erase(npc)
+
+func set_immortal(value:bool):
+ immortal=value
+ if value:
+  inventory.reviving=0.0;player.hp=player.max_hp;player.dead=false;player.collision_layer=2;player.collision_mask=7
+ update_hud()
+func grant_test_money():
+ test_money=true;money=1000000;update_hud()

@@ -18,6 +18,11 @@ var hp = 75
 var max_hp = 75
 var aim = Vector2.DOWN
 var body_direction=Vector2.DOWN
+var motion_velocity=Vector2.ZERO
+var attack_distance=0.0
+var observed_id=0
+var observed_position=Vector2.ZERO
+var observed_velocity=Vector2.ZERO
 var strategic_ai_clock=0.0
 var strategic_ai_dt=0.0
 var cooldown = 0.0
@@ -85,7 +90,7 @@ func setup(owner_game, type: String, pos: Vector2):
  add_child(visual)
 
 func _physics_process(dt):
- if not game or game.mode != "playing" or is_queued_for_deletion() or get_parent()!=game.world:return
+ if not game or not game.simulating() or is_queued_for_deletion() or get_parent()!=game.world:return
  if kind=="player" and game.inventory.reviving>0:
   velocity=Vector2.ZERO;queue_redraw();return
  if dead:
@@ -123,12 +128,14 @@ func _physics_process(dt):
    fire_anim=0.14
    game.sound.play_sfx("shot")
  else:
+  velocity=motion_velocity
   update_enemy(dt)
+  motion_velocity=velocity
  if kind!="player" and slow_time>0:velocity*=.6
  if kind!="player" and is_instance_valid(game.strategy) and not game.strategy.state.security.may_chase(faction,position+velocity*.5,operation_id):
   velocity=Vector2.ZERO;state="ReturnToPost"
- if kind!="player" and not alerted and is_instance_valid(game.strategy):velocity=game.strategy.traffic.pedestrian(str(get_instance_id()),position,velocity,dt)
- velocity+=impacts.velocity
+ if kind!="player" and is_instance_valid(game.strategy):velocity=game.strategy.traffic.pedestrian(str(get_instance_id()),position,velocity,dt)
+ velocity+=impacts.velocity.limit_length(preload("res://scripts/strategy/war_balance.gd").IMPACT_LIMIT)
  var previous_position=position
  move_and_slide()
  var actual=position-previous_position
@@ -153,6 +160,18 @@ func _physics_process(dt):
 
 func update_enemy(dt):
  if strategic_id!="":
+  charge_clock=maxf(0,charge_clock-dt)
+  tactics.tick(dt)
+  if get_meta("reserve",false):
+   windup=0;charge_phase=0;game.strategy.combat(self,dt);return
+  if charge_phase>0:update_charge(dt);return
+  if tactics.dash>0:
+   velocity=tactics.dash_direction*preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[kind].dodge;state="Evade";return
+  if abilities.update(dt):return
+  if windup>0:
+   windup=maxf(0,windup-dt);velocity=Vector2.ZERO;state="Windup"
+   if windup<=0:game.strategy.battle.fire(self,combat_target)
+   return
   strategic_ai_clock-=dt;strategic_ai_dt+=dt
   if strategic_ai_clock<=0:
    strategic_ai_clock=.1 if position.distance_to(game.player.position)<preload("res://scripts/strategy/war_balance.gd").NEAR_RADIUS else preload("res://scripts/strategy/war_balance.gd").MID_AI_INTERVAL
@@ -188,7 +207,7 @@ func update_enemy(dt):
  if (game.pursuit.sprinting(self) or game.pursuit.target(self)!=last_seen) and position.distance_to(game.player.position)>180:
   windup=0;state="Sprint"
   steering=navigation.direction(game,position,game.pursuit.target(self),dt)
-  velocity=(steering+tactics.separation()*.45).limit_length()*Balance.SPRINT_SPEED
+  velocity=(steering+tactics.separation()*.45).limit_length()*preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[kind].sprint
   return
  if state=="Sprint":
   cooldown=maxf(cooldown,Balance.SPRINT_ATTACK_RECOVERY)
@@ -211,15 +230,22 @@ func update_enemy(dt):
    elif tactics.trajectory(position,position+attack_direction*distance):
     var type={"lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]
     if kind=="engineer":
-     for angle in [-.19,0,.19]:game.launch(position+attack_direction.rotated(angle)*27,attack_direction.rotated(angle),type,false,faction)
+     for angle in [-.19,0,.19]:
+      var shot=game.launch(position+attack_direction.rotated(angle)*27,attack_direction.rotated(angle),type,false,faction)
+      if shot!=null:shot.max_distance=maxf(40,attack_distance-27)
     else:
      var direction=Vector2(-attack_direction.y,attack_direction.x) if kind=="musk" else attack_direction
-     game.launch(position+direction*25,direction,type,false,faction)
+     var shot=game.launch(position+direction*25,direction,type,false,faction)
+     if shot!=null and type!="rocket":shot.max_distance=maxf(40,attack_distance-25)
    cooldown=cfg.cooldown;state="Recover"
   return
  if visible_target and distance<cfg.range and cooldown<=0 and tactics.trajectory(position,last_seen) and ((kind=="lumberjack" and distance<76) or game.pursuit.attack_window(self)):
   melee_attack=kind=="lumberjack" and distance<76
-  windup=cfg.windup;attack_direction=aim;state="Attack";game.sound.play_sfx("windup");return
+  windup=cfg.windup
+  var solver=preload("res://scripts/combat/aim_solution.gd")
+  solver.observe(self,game.player,dt)
+  var solution=solver.plan(self,game.player,windup);attack_direction=solution.direction;attack_distance=solution.distance
+  state="Attack";game.sound.play_sfx("windup");return
  state="Flank" if kind=="lumberjack" and visible_target else "Reposition" if visible_target else "Search"
 
 func update_charge(dt):
@@ -229,26 +255,29 @@ func update_charge(dt):
   if charge_time<=0:charge_phase=2;charge_time=Balance.CHARGE_TIME
  elif charge_phase==2:
   state="Charge";velocity=charge_direction*Balance.CHARGE_SPEED
-  if position.distance_to(game.player.position)<42 and game.line_clear(position,game.player.position):
-   game.player.damage(Balance.ENEMIES.lumberjack.melee);charge_time=0
+  var victim=combat_target if strategic_id!="" else game.player
+  if is_instance_valid(victim) and not victim.dead and position.distance_to(victim.position)<42 and game.line_clear(position,victim.position):
+   victim.record_attacker(faction);victim.damage(Balance.ENEMIES.lumberjack.melee);charge_time=0
   if charge_time<=0 or is_on_wall():charge_phase=3;charge_time=Balance.CHARGE_RECOVER
  else:
   state="Exhausted";velocity=Vector2.ZERO
   if charge_time<=0:charge_phase=0;charge_clock=Balance.CHARGE_COOLDOWN
 
 func receive_impulse(force:Vector2):
- impacts.velocity+=force
+ var mass=.45 if kind in ["elder","raskolnikov","musk"] else .85 if kind=="engineer" else 1.0
+ impacts.velocity=(impacts.velocity+force*mass).limit_length(preload("res://scripts/strategy/war_balance.gd").IMPACT_LIMIT)
  if kind!="player" and charge_phase==2:charge_phase=3;charge_time=Balance.CHARGE_RECOVER
 
 func receive_log(shot)->bool:
  if tactics.reflect(shot):return false
  if shield_time>0:
   shield_time=0;game.sound.play_sfx("shield");game.burst(position,Color("7ce4ff"),20);return true
- receive_impulse(shot.direction*Balance.LOG_IMPULSE)
+ receive_impulse(shot.direction*preload("res://scripts/strategy/war_balance.gd").LOG_KNOCKBACK)
  damage(int(Balance.LOG_DAMAGE*(1.0+game.damage_level*.25)))
  return true
 
 func damage(amount):
+ if kind=="player" and game.immortal:return
  if dead or boss.burrow_time>0 or (kind=="player" and game.inventory.reviving>0): return
  if kind=="player" and hit_grace>0 and amount<Balance.ENEMIES.lumberjack.melee:return
  if kind=="player":hit_grace=Balance.PLAYER_HIT_GRACE

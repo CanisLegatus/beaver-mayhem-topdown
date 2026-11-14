@@ -8,6 +8,8 @@ var kind = "log"
 var friendly = true
 var reflected=false
 var speed = 600.0
+var max_distance=INF
+var travelled=0.0
 var age = 0.0
 var spent = false
 var phase = 0
@@ -25,7 +27,7 @@ func setup(g,pos,dir,type,is_friendly):
  texture=game.assets.get_texture(image)
 
 func _physics_process(dt):
- if spent or game.mode!="playing" or is_queued_for_deletion() or get_parent()!=game.shots:return
+ if spent or not game.simulating() or is_queued_for_deletion() or get_parent()!=game.shots:return
  age+=dt
  if age>5: queue_free(); return
  if kind=="rocket":
@@ -43,7 +45,9 @@ func _physics_process(dt):
    vfx_clock=.07;game.smoke(position-direction*23)
    game.burst(position-direction*22,Color("ffc56a"),2)
    game.atmosphere.flash(position,Color("ffac54"),.1,.7)
- var next=position+direction*speed*dt
+ var step=minf(speed*dt,maxf(0,max_distance-travelled))
+ var next=position+direction*step
+ travelled+=step
  var leaves_view=false
  if friendly:
   # Compare in logical viewport coordinates. get_viewport_transform() also
@@ -97,6 +101,8 @@ func _physics_process(dt):
   queue_free()
   return
  position=next
+ if travelled>=max_distance:
+  game.impact(position);spent=true;queue_free();return
  if leaves_view:
   spent=true;queue_free();return
  rotation=direction.angle()

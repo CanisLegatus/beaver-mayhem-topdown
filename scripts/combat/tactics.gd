@@ -49,14 +49,16 @@ func trajectory(from:Vector2,target:Vector2)->bool:
  for angle in ([-.19,0,.19] if actor.kind=="engineer" else [0]):
   if not actor.game.line_clear(from+dir.rotated(angle)*25,from+dir.rotated(angle)*from.distance_to(target)):return false
  return true
-func react(dt)->bool:
+func tick(dt):
  evade_clock=maxf(0,evade_clock-dt);reflect_clock=maxf(0,reflect_clock-dt);reflect_window=maxf(0,reflect_window-dt)
+ dash=maxf(0,dash-dt)
+ threat_clock-=dt
+func react(dt)->bool:
+ if actor.strategic_id=="":tick(dt)
  if dash>0:
-  dash-=dt;actor.velocity=dash_direction*B.DASH_SPEED;actor.state="Evade"
-  if dash<=0:actor.game.burst(actor.position,Color("b6d8c0"),7)
+  actor.velocity=dash_direction*preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[actor.kind].dodge;actor.state="Evade"
   return true
  if not actor.alerted or evade_clock>0:return false
- threat_clock-=dt
  if threat_clock>0:return false
  threat_clock=.08
  for shot in actor.game.shots.get_children():
@@ -71,7 +73,7 @@ func react(dt)->bool:
   dash_direction=shot.direction.orthogonal()*side
   if actor.game.level.blocked(actor.position+dash_direction*110,20):dash_direction=-dash_direction
   if actor.game.level.blocked(actor.position+dash_direction*110,20):return false
-  dash=B.DASH_TIME;actor.velocity=dash_direction*B.DASH_SPEED;actor.state="Evade"
+  dash=B.DASH_TIME;actor.velocity=dash_direction*preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[actor.kind].dodge;actor.state="Evade"
   actor.game.burst(actor.position,Color("85bdb7"),5)
   return true
  return false

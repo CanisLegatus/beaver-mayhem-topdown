@@ -1,3 +1,13 @@
+# v0.9.1 — Persistent movement and playtest fixes
+
+- Fix accumulating log knockback and class movement/dodge timing; restore provincial lumberjack charges.
+- Keep nearby soldiers, vehicles and combat alive in map/command panels; restore the same positions, wounds and motor state after streaming.
+- Keep reserve bodies visible; transfer surviving soldier records without cloning; wait for physical boarding and safe unload exits.
+- Assign residential homes and interior home/work/service slots; make combatants and residents urgently yield to traffic along reachable routes.
+- Lead moving targets using observed velocity; mix aimed, short and long throws with finite landing distances.
+- Add Test Options to main/pause menus: toggle immortality and set cash to $1,000,000; save both with optional format-4 fields.
+- Android ARM64 release, versionCode 15. Only focused regressions and artifact checks; no physical-phone claim.
+
 # v0.9.0 — Living World Intelligence
 
 - Move warning/hostility memory to factions while retaining local permits. Visual detection, a single approaching guard, escorting and an unchanged cross-province deadline replace entry-triggered dialogue. Compliant departure ends enforcement; suspicion fades over time.

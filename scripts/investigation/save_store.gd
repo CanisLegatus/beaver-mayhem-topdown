@@ -23,14 +23,14 @@ func save_game(game,path=PATH)->Error:
  var shots=[]
  for shot in game.shots.get_children():
   if shot.is_queued_for_deletion():continue
-  shots.append({"position":shot.position,"direction":shot.direction,"kind":shot.kind,"friendly":shot.friendly,"age":shot.age,"speed":shot.speed,"phase":shot.phase,"reflected":shot.reflected,"faction":shot.faction,"target":actor_id(shot.target_actor)})
+  shots.append({"max_distance":shot.max_distance,"travelled":shot.travelled,"position":shot.position,"direction":shot.direction,"kind":shot.kind,"friendly":shot.friendly,"age":shot.age,"speed":shot.speed,"phase":shot.phase,"reflected":shot.reflected,"faction":shot.faction,"target":actor_id(shot.target_actor)})
  var fields=[]
  for field in game.fields.get_children():
   if field.is_queued_for_deletion():continue
   var item={"kind":field.kind,"position":field.position,"owner":actor_id(field.owner_actor),"subject":actor_id(field.subject)}
   for key in ["age","lifetime","hp","radius","delay","tick","target","start","direction","stage","deployed","impacted","route","route_index","wave_slot"]:item[key]=field.get(key)
   fields.append(item)
- var state={"player_effects":{"slow":game.player.slow_time,"confused":game.player.confused_time,"body":game.player.body_direction,"aim":game.player.aim},"inventory":game.inventory.snapshot(),"version":VERSION,"strategy":game.strategy.state.snapshot(),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
+ var state={"test_options":{"immortal":game.immortal,"money":game.test_money},"player_effects":{"slow":game.player.slow_time,"confused":game.player.confused_time,"body":game.player.body_direction,"aim":game.player.aim},"inventory":game.inventory.snapshot(),"version":VERSION,"strategy":game.strategy.state.snapshot(),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
  if FileAccess.file_exists(path):
   var prior=FileAccess.open(path,FileAccess.READ)
   if prior!=null:
@@ -97,6 +97,8 @@ func load_game(game,path=PATH)->Error:
  for member in game.pursuit.members.values():member.actor=null;member.vehicle=null
  for chunk in game.level.loaded.values():game.level.remove_child(chunk);chunk.queue_free()
  game.level.loaded.clear();game.level.pending.clear();game.level.previous_cell=Vector2i(-99,-99)
+ var cheats=state.get("test_options",{})
+ game.immortal=cheats.get("immortal",false);game.test_money=cheats.get("money",false)
  game.player.position=state.player;game.player.hp=state.hp
  game.inventory.restore(state.get("inventory",{}))
  var player_effects=state.get("player_effects",{})
@@ -134,6 +136,7 @@ func load_game(game,path=PATH)->Error:
   game.launch(info.position,info.direction,info.kind,info.friendly)
   var shot=game.shots.get_child(-1)
   for key in ["age","speed","phase","reflected"]:shot.set(key,info[key])
+  shot.max_distance=info.get("max_distance",INF);shot.travelled=info.get("travelled",0.0)
   shot.faction=info.get("faction","player" if info.friendly else "");shot.target_actor=resolve_actor(game,info.get("target",""))
  for info in state.get("fields",[]):
   var owner_actor=resolve_actor(game,info.owner)

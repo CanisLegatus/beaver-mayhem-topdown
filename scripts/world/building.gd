@@ -15,7 +15,7 @@ var resident_positions=[]
 func setup(g,info):
  game=g;data=info;position=data.rect.position;texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
  for type in ["shed","bed","table","bar","wardrobe","chair","stove"]:
-  if ResourceLoader.exists("res://assets/"+type+".png"):textures[type]=game.assets.get_texture(type)
+  if game!=null and ResourceLoader.exists("res://assets/"+type+".png"):textures[type]=game.assets.get_texture(type)
  modular=not data.get("cells",[]).is_empty()
  if modular:
   setup_modular();return

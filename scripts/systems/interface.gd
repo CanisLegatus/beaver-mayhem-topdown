@@ -39,23 +39,36 @@ func clear_panel():
 func art(parent,path:String,pos:Vector2,size:Vector2,mod=Color.WHITE):
  if not ResourceLoader.exists(path):return
  var t=TextureRect.new();t.texture=load(path);t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;t.position=pos;t.size=size;t.modulate=mod;t.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(t)
+var test_return="menu"
+func open_test_options(origin):
+ test_return=origin;game.show_screen("test_options")
 func screen(mode):
  map_open=false;clear_panel()
+ if mode=="test_options":
+  label(panel,"TEST OPTIONS",Vector2(38,180),36,Color("efca88"))
+  paragraph(panel,"For testing the world and combat.",Vector2(38,250),464)
+  button(panel,"IMMORTALITY: "+("ON" if game.immortal else "OFF"),Vector2(38,340),Vector2(464,60),func():game.set_immortal(not game.immortal);screen("test_options"))
+  button(panel,"SET BALANCE TO $1,000,000",Vector2(38,430),Vector2(464,60),func():game.grant_test_money();screen("test_options"))
+  paragraph(panel,"Balance: $%d\nImmortality and cash are saved with the game."%game.money,Vector2(38,530),464)
+  button(panel,"BACK",Vector2(38,690),Vector2(464,60),func():game.show_screen(test_return))
+  return
  if mode=="menu":
   art(panel,"res://assets/menu_v09.png",Vector2(10,35),Vector2(520,440))
   label(panel,"BEAVER MAYHEM",Vector2(38,490),43,Color("efca88"))
-  label(panel,"LIVING WORLD INTELLIGENCE · v0.9.0",Vector2(38,552),18,Color("91c9c2"))
+  label(panel,"LIVING WORLD INTELLIGENCE · v0.9.1",Vector2(38,552),18,Color("91c9c2"))
   paragraph(panel,"Three factions. Living streets. Unforgettable warnings.\nFind Trump. Survive the world's worst deal.",Vector2(38,600),464,19)
-  button(panel,"START EXPLORING",Vector2(38,690),Vector2(464,61),game.resume)
-  button(panel,"LOAD SAVED GAME",Vector2(38,770),Vector2(464,50),game.load_game)
+  button(panel,"START EXPLORING",Vector2(38,680),Vector2(464,55),game.resume)
+  button(panel,"LOAD SAVED GAME",Vector2(38,746),Vector2(464,46),game.load_game)
+  button(panel,"TEST OPTIONS",Vector2(38,802),Vector2(464,36),func():open_test_options(mode))
   button(panel,"SFX "+("OFF" if game.sound.muted else "ON"),Vector2(38,840),Vector2(220,45),func():game.sound.muted=not game.sound.muted;screen(mode))
   button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(282,840),Vector2(220,45),func():game.sound.toggle_music();screen(mode))
   paragraph(panel,"WASD / twin sticks · E: talk · I: inventory\n1 / 2: healing / running tonic · M: live map",Vector2(38,905),464,14)
   return
  label(panel,"PROCEDURAL WOODLAND REVENGE",Vector2(42,69),15,Color("7ea89e"))
  label(panel,"BEAVER\nMAYHEM",Vector2(38,108),62,Color("efca88"))
- label(panel,"LIVING WORLD INTELLIGENCE  /  v0.9.0",Vector2(42,274),18,Color("91c9c2"))
+ label(panel,"LIVING WORLD INTELLIGENCE  /  v0.9.1",Vector2(42,274),18,Color("91c9c2"))
  if mode=="paused":
+  button(panel,"TEST OPTIONS",Vector2(42,420),Vector2(456,54),func():open_test_options(mode))
   button(panel,"SAVE GAME",Vector2(42,340),Vector2(217,54),game.save_game)
   button(panel,"LOAD GAME",Vector2(281,340),Vector2(217,54),game.load_game)
  else:
@@ -149,7 +162,7 @@ func refresh_values():
  if game.controls.left_id<0:game.controls.left_origin=Vector2(size.x*.22,size.y-140)
  if game.controls.right_id<0:game.controls.right_origin=Vector2(size.x*.78,size.y-140)
  if not is_instance_valid(game.player):return
- hp.text="HP %d/%d"%[game.player.hp,game.player.max_hp];cash.text="$ %03d"%game.money
+ hp.text=("GOD · " if game.immortal else "")+"HP %d/%d"%[game.player.hp,game.player.max_hp];cash.text="$ %03d"%game.money
  progress.text="LOG +%d%%  /  RATE +%d%%  /  EXPLORED %d"%[game.damage_level*25,game.rate_level*10,game.level.explored.size()]
  objective.text=""
  if game.inventory.boost>0:objective.text+="RUNNING TONIC %.1fs  "%game.inventory.boost

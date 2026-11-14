@@ -22,13 +22,14 @@ func register(actor,group_id:String=""):
   groups[group_id]={"ids":[],"alerted":false,"last_seen":actor.position,"contact":-100.0,"broadcast":-100.0,"patrol":posmod(int(actor.position.y/100)+actor.home_cell.x,4),"wait":5.0+fmod(actor.position.x,4),"car_cooldown":0.0,"rides_left":B.PURSUIT_RIDES_PER_GROUP,"trace":0,"transport_target":actor.position,"pickup":Vector2.ZERO,"board_wait":0.0,"next_attack":0.0}
  var id="enemy-"+str(serial)
  actor.pursuit_id=id;actor.group_id=group_id
- members[id]={"kind":actor.kind,"hp":actor.hp,"position":actor.position,"actor":actor,"dead":false,"virtual":false,"group":group_id,"vehicle":null,"waves":0,"cooldowns":{},"combat":{},"shield":0.0,"slow":0.0}
+ members[id]={"home_cell":actor.home_cell,"patrol_origin":actor.patrol_origin,"kind":actor.kind,"hp":actor.hp,"position":actor.position,"actor":actor,"dead":false,"virtual":false,"group":group_id,"vehicle":null,"waves":0,"cooldowns":{},"combat":{},"shield":0.0,"slow":0.0}
  groups[group_id].ids.append(id)
  if groups[group_id].alerted:actor.alerted=true;actor.last_seen=groups[group_id].last_seen
 func sync(actor):
  if not members.has(actor.pursuit_id):return
  var record=members[actor.pursuit_id]
  record.hp=actor.hp;record.position=actor.position;record.dead=actor.dead
+ record["motion"]=game.strategy.motion.capture(actor)
  record.faction=actor.faction
  record.combat={"cooldown":actor.cooldown,"charge_clock":actor.charge_clock,"reflect_clock":actor.tactics.reflect_clock,"evade_clock":actor.tactics.evade_clock}
  record.waves=actor.abilities.waves;record.shield=actor.shield_time;record.slow=actor.slow_time;record["confused"]=actor.confused_time
@@ -85,7 +86,7 @@ func patrol_target(actor)->Vector2:
  var slot=groups[actor.group_id].ids.find(actor.pursuit_id)
  return route[index]+Vector2((slot%2)*48-24,(slot/2)*46-23)
 func _physics_process(dt):
- if game.mode!="playing" or game.pursuit!=self or is_queued_for_deletion() or not is_instance_valid(game.player):return
+ if not game.simulating() or game.pursuit!=self or is_queued_for_deletion() or not is_instance_valid(game.player):return
  clock-=dt
  if clock>0:return
  clock=B.PURSUIT_TICK
@@ -181,17 +182,17 @@ func update_groups(dt):
    record.actor=null
    var p=record.position
    var cell=Vector2i(p/800)
-   if game.level.loaded.has(cell) and p.distance_to(game.player.position)<1450 and not game.level.spawn_in_view(p,game.player.position):
+   if game.level.loaded.has(cell) and p.distance_to(game.player.position)<1450 :
     if materialize(id,p)!=null:continue
+   game.strategy.state.motion.age(record,dt)
+   var faction=record.get("faction","redneck" if record.kind=="lumberjack" else "spacex")
    if group.alerted:
-    var target=group.pickup if group.pickup!=Vector2.ZERO else group.last_seen
-    # Offscreen movement follows reserved roads; no physical hits or loot while virtual.
-    var path=road.route(p,target)
-    var goal=target
-    if path.size()>1:
-     goal=path[0] if p.distance_to(path[0])>40 else path[1]
-    var next=p.move_toward(goal,B.SPRINT_SPEED*dt)
-    if not game.level.spawn_in_view(next,game.player.position) and game.strategy.state.security.may_chase(record.get("faction","redneck" if record.kind=="lumberjack" else "spacex"),next):record.position=next
+    var destination=group.pickup if group.pickup!=Vector2.ZERO else group.last_seen
+    if game.strategy.state.security.may_chase(faction,destination):game.strategy.state.motion.go(record,destination,dt,preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[record.kind].sprint,faction)
+   else:
+    var home=Vector2(record.get("home_cell",Vector2i(p/800)))*800+Vector2(400,440)
+    var patrol=home+[Vector2(-220,0),Vector2(210,0),Vector2(0,-230),Vector2(0,210)][group.patrol%4]
+    game.strategy.state.motion.go(record,patrol,dt,preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[record.kind].patrol,faction)
 func path_available(path:PackedVector2Array)->bool:
  if game.fields.count("car")>0:return false
  for car in vehicles:
@@ -208,9 +209,7 @@ func reserved_seats()->int:
  return seats
 func materialize(id:String,pos:Vector2,allow_visible=false):
  var record=members[id]
- if record.dead or is_instance_valid(record.actor) or game.level.enemy_count()>=B.ENEMY_CAP:return null
- if not allow_visible and (game.level.spawn_in_view(pos,game.player.position) or game.level.enemy_count()>=B.ENEMY_CAP-reserved_seats()-game.fields.count("car")*4):return null
- if game.level.blocked(pos,20):return null
+ if record.dead or is_instance_valid(record.actor):return null
  var actor=game.create_enemy(record.kind,pos)
  actor.pursuit_id=id;actor.group_id=record.group;actor.hp=record.hp;actor.faction=record.get("faction",actor.faction)
  actor.home_cell=Vector2i(pos/800);actor.abilities.waves=record.waves
@@ -218,6 +217,7 @@ func materialize(id:String,pos:Vector2,allow_visible=false):
  actor.shield_time=record.shield;actor.slow_time=record.slow;actor.confused_time=record.get("confused",0.0)
  actor.cooldown=record.combat.get("cooldown",0.0);actor.charge_clock=record.combat.get("charge_clock",6.0)
  actor.tactics.reflect_clock=record.combat.get("reflect_clock",0.0);actor.tactics.evade_clock=record.combat.get("evade_clock",1.0)
+ game.strategy.motion.restore(actor,record.get("motion",{}))
  var group=groups[record.group];actor.alerted=group.alerted;actor.last_seen=group.last_seen
  record.actor=actor;record.virtual=false;game.level.active_enemies.append(actor)
  return actor

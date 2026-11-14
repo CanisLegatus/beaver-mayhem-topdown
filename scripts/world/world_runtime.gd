@@ -36,7 +36,7 @@ func solid(r):
  var b=StaticBody2D.new();b.set_meta("nav_rect",r);nav_revision+=1;b.position=r.get_center();b.collision_layer=1;b.collision_mask=0
  var c=CollisionShape2D.new();var s=RectangleShape2D.new();s.size=r.size;c.shape=s;b.add_child(c);add_child(b)
 func _process(dt):
- if game.mode!="playing" or not is_instance_valid(game.player):return
+ if not game.simulating() or not is_instance_valid(game.player):return
  if not pending.is_empty():
   var key=pending.pop_front()
   var distance=maxi(absi(key.x-previous_cell.x),absi(key.y-previous_cell.y))

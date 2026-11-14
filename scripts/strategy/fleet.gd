@@ -56,6 +56,7 @@ func advance(dt):
     s.event("Convoy aborted: road access revoked");return_home(v);continue
   if v.status=="Parked" and s.territories[v.home].owner!=v.faction:return_home(v)
   if v.status in ["Loading","Unloading"]:
+   if v.status=="Loading" and not s.passengers_ready(v):continue
    v.wait-=dt
    if v.wait<=0:
     if v.status=="Loading":v.status="Traveling"
@@ -89,13 +90,18 @@ func reached(v):
   if s.operations.has(v.task):
    var o=s.operations[v.task]
    for r in o.soldiers.duplicate():
-    if r.id in v.passengers:r.position=v.position;t.militia.append(r);o.soldiers.erase(r)
+    if r.id in v.passengers:r.position=v.position;r["aboard"]=false;r.erase("boarding_vehicle");t.militia.append(r);o.soldiers.erase(r)
    t.garrison=t.militia.size()
    if o.soldiers.is_empty() and o.status=="Traveling":o.status="Cancelled"
   t.stock=minf(100,t.stock+v.cargo);v.cargo=0.0;v.passengers=[];v.task="";v.status="Parked";v.physical=false
  else:v.status="Unloading";v.wait=2.0
 func arrive(v):
  var s=state.get_ref()
+ var exits=[]
+ for i in range(v.passengers.size()):
+  var point=s.exit_position(v,i)
+  if not point.is_finite():v.status="Unloading";v.wait=.5;return
+  exits.append(point)
  if v.task.begins_with("pursuit-pickup:"):v.status="AwaitingBoarding";return
  if v.task=="custody":
   var t=s.territories[s.target.destination]
@@ -118,17 +124,24 @@ func arrive(v):
    for r in o.soldiers.duplicate():
     if r.id in v.passengers:units.append(r);o.soldiers.erase(r)
    s.receive_reinforcements(o,units,v.position)
+   for i in range(units.size()):units[i].position=exits[i]
    if o.soldiers.is_empty():o.status="Completed";o.outcome="Reserves delivered"
   else:
    if not s.hostile(v.faction,owner):return_home(v);return
    for r in o.soldiers:
-    if r.id in v.passengers:r.position=v.position;r["aboard"]=false;r["disembark_until"]=s.time+5.0
+    if r.id in v.passengers:r.position=exits[v.passengers.find(r.id)];r["aboard"]=false;r["disembark_until"]=s.time+5.0
    o["arrived_vehicles"]=o.get("arrived_vehicles",0)+1
    if o.arrived_vehicles>=o.get("vehicle_ids",[]).size():o.route_index=o.route.size()
   v.passengers=[]
  return_home(v)
 func return_home(v):
  var s=state.get_ref();var t=s.territories[v.home]
+ var operation=s.operations.get(v.task,{})
+ if not operation.is_empty():
+  for r in operation.soldiers.duplicate():
+   if r.id in v.passengers and not r.get("aboard",false):
+    r.erase("boarding_vehicle");r["returning"]=true;t.militia.append(r);operation.soldiers.erase(r);v.passengers.erase(r.id)
+  t.garrison=t.militia.size()
  if t.owner!=v.faction:
   var best="";var distance=INF
   for candidate in s.territories.values():

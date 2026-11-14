@@ -21,7 +21,7 @@ func setup(r,id):
  if art.texture:art.scale=Vector2(spec.size.x/art.texture.get_width(),spec.size.y/art.texture.get_height())
  add_child(art);z_index=120
 func _physics_process(dt):
- if runtime.game.mode!="playing":return
+ if not runtime.game.simulating():return
  var v=runtime.state.fleet.vehicles.get(vehicle_id,{})
  if v.is_empty() or v.status=="Destroyed":dead=true;queue_free();return
  if v.status not in ["Traveling","Returning"]:velocity=Vector2.ZERO;return

@@ -35,7 +35,7 @@ func setup(g,type:String,pos:Vector2):
   visual.texture=frames[0];visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()));visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()))
  add_child(visual)
 func _process(dt):
- if game.mode not in ["playing","cutscene"] or is_queued_for_deletion() or not game.world.is_ancestor_of(self):return
+ if not game.simulating() and game.mode!="cutscene" or is_queued_for_deletion() or not game.world.is_ancestor_of(self):return
  var distance=position.distance_to(game.player.position)
  lod_clock-=dt;lod_dt+=dt
  if case_id!="" and game.level.model.investigation.people.has(case_id):

@@ -1,8 +1,19 @@
 extends RefCounted
+const Aim=preload("res://scripts/combat/aim_solution.gd")
+const W=preload("res://scripts/strategy/war_balance.gd")
 var runtime
 func setup(r):runtime=r
 func update(a,dt):
  var g=runtime.game;var s=runtime.state;var victim=null;var nearest=650.0
+ var profile=W.UNIT_MOTION[a.kind]
+ var record=runtime.soldier_records.get(a.strategic_id,{})
+ if record.get("boarding_vehicle","")!="":
+  var car=s.fleet.vehicles.get(record.boarding_vehicle,{})
+  if not car.is_empty() and car.status=="Loading":
+   a.velocity=a.navigation.direction(g,a.position,s.boarding_point(car),dt)*profile.sprint;a.state="Boarding";return
+ if a.get_meta("reserve",false):
+  var waiting=a.patrol_origin
+  a.velocity=a.navigation.direction(g,a.position,waiting,dt)*profile.patrol;a.state="Reserve";return
  var vehicles=runtime.vehicle_nodes.values()
  if is_instance_valid(runtime.convoy):vehicles.append(runtime.convoy)
  for other in [g.player]+g.combatants+vehicles:
@@ -23,20 +34,21 @@ func update(a,dt):
   if a.get_meta("leader",false):
    for r in s.leaders.records.values():
     if r.id==a.strategic_id:goal=s.leaders.goal(r);break
-  if a.operation_id.begins_with("patrol:"):
+  if a.operation_id.begins_with("patrol:") and not record.get("returning",false):
    var id=a.operation_id.trim_prefix("patrol:")
    var t=s.territories[id]
-   for record in t.militia:
-    if record.id==a.strategic_id:goal=s.streets.goal(record,id,a.position);break
+   for member in t.militia:
+    if member.id==a.strategic_id:goal=s.streets.goal(member,id,a.position);break
    if t.get("attack_last",-100.0)+20>s.time:goal=t.get("attack_position",t.control)
   if o.get("status","") in ["Traveling","Intercepting"]:goal=o.position
   elif o.get("status","")=="Assaulting":goal=s.territories[o.target].get("attack_position",s.territories[o.target].control)
   if a.get_meta("search_until",0.0)>s.time:
    goal=a.last_seen
    if not s.security.may_chase(a.faction,goal,a.operation_id):goal=a.position
-  a.velocity=a.navigation.direction(g,a.position,goal,dt)*(120 if s.territories[s.key(a.home_cell)].get("attack_last",-100.0)+20>s.time else 70)
+  a.velocity=a.navigation.direction(g,a.position,goal,dt)*(profile.sprint if s.territories[s.key(a.home_cell)].get("attack_last",-100.0)+20>s.time else profile.patrol)
   if a.velocity.length()>2:a.aim=a.velocity.normalized()
-  a.state="Patrol";a.abilities.update(dt)
+  if record.get("returning",false) and a.position.distance_to(goal)<50:record.erase("returning")
+  a.state="Patrol"
   if o.get("status","")=="Assaulting" and s.territories[o.target].owner!=a.faction:
    var t=s.territories[o.target];var aim=t.base.rect.get_center()
    if runtime.structures.has(o.target) and s.fort_strength(t)>0:aim=runtime.structures[o.target].position+Vector2(-70,0)
@@ -46,22 +58,23 @@ func update(a,dt):
  a.set_meta("search_until",s.time+8.0)
  a.last_seen=victim.position;a.aim=(victim.position-a.position).normalized()
  # Existing special abilities now use an explicit hostile target, not an implicit player.
- if a.abilities.update(dt):return
  if a.tactics.react(dt):return
- if a.windup>0:
-  a.windup-=dt;a.velocity=Vector2.ZERO;a.state="Windup"
-  if a.windup<=0:fire(a,victim)
-  return
+ Aim.observe(a,victim,dt)
+ if a.kind=="lumberjack" and nearest>100 and nearest<330 and a.charge_clock<=0:
+  a.charge_phase=1;a.charge_time=preload("res://scripts/balance.gd").CHARGE_WINDUP;a.charge_direction=a.aim
+  g.sound.play_sfx("charge");a.update_charge(0);return
  var range_value=280 if a.kind in ["beaver","lumberjack"] else 390
  if nearest<65 and a.kind=="lumberjack" and a.cooldown<=0:
   victim.record_attacker(a.faction);victim.damage(45);victim.receive_impulse(a.aim*250);a.cooldown=1.2;a.fire_anim=.2;return
  var flank=Vector2.from_angle(a.age*.25+float(a.strategic_id.hash()%20))*range_value
  var goal=victim.position+flank
- a.velocity=a.navigation.direction(g,a.position,goal,dt)*(100 if nearest>range_value else 65)
+ a.velocity=a.navigation.direction(g,a.position,goal,dt)*(profile.combat if nearest>range_value else profile.patrol)
  a.velocity+=a.tactics.separation()*45
  if not s.security.may_chase(a.faction,a.position+a.velocity*.5,a.operation_id):
   a.velocity=Vector2.ZERO;a.state="ReturnToPost"
- if nearest<preload("res://scripts/balance.gd").ENEMIES[a.kind].range and a.cooldown<=0 and g.line_clear(a.position,victim.position):a.windup=.45 if a.kind=="musk" else .28;a.attack_direction=a.aim
+ if nearest<preload("res://scripts/balance.gd").ENEMIES[a.kind].range and a.cooldown<=0 and g.line_clear(a.position,victim.position):
+  a.windup=preload("res://scripts/balance.gd").ENEMIES[a.kind].windup
+  var solution=Aim.plan(a,victim,a.windup);a.attack_direction=solution.direction;a.attack_distance=solution.distance
 func fire(a,victim):
  var g=runtime.game
  if a.kind in ["elder","raskolnikov"]:return
@@ -71,8 +84,16 @@ func fire(a,victim):
  for angle in angles:
   if g.shots.get_child_count()>=100:break
   var dir=a.attack_direction.rotated(angle)
-  g.launch(a.position+dir*28,dir,kind,false,a.faction)
-  g.shots.get_child(-1).target_actor=victim
+  if not a.tactics.trajectory(a.position,a.position+dir*a.attack_distance):continue
+  var safe=true
+  for ally in g.combatants:
+   if not is_instance_valid(ally) or ally==a or ally.dead or runtime.state.hostile(a.faction,ally.faction):continue
+   if ally.position.distance_to(Geometry2D.get_closest_point_to_segment(ally.position,a.position+dir*30,a.position+dir*a.attack_distance))<24:safe=false;break
+  if not safe:continue
+  var shot=g.launch(a.position+dir*28,dir,kind,false,a.faction)
+  if shot!=null:
+   shot.target_actor=victim
+   if kind!="rocket":shot.max_distance=maxf(40,a.attack_distance-28)
  a.fire_anim=.22;a.cooldown=(2.5 if a.kind=="musk" else 1.15)/(1+.12*runtime.state.factions[a.faction].tech)
 
 func guard_duty(a,dt)->bool:
@@ -91,7 +112,7 @@ func guard_duty(a,dt)->bool:
  var goal=g.player.position if seen else r.last_seen
  if not s.security.may_chase(a.faction,goal,a.operation_id):a.velocity=Vector2.ZERO;return true
  var distance=a.position.distance_to(goal)
- a.velocity=a.navigation.direction(g,a.position,goal,dt)*(preload("res://scripts/balance.gd").SPRINT_SPEED if r.deadline<=0 else 155) if distance>(70 if r.deadline<=0 else 120) else Vector2.ZERO
+ a.velocity=a.navigation.direction(g,a.position,goal,dt)*(W.UNIT_MOTION[a.kind].sprint if r.deadline<=0 else W.UNIT_MOTION[a.kind].combat) if distance>(70 if r.deadline<=0 else 120) else Vector2.ZERO
  a.state="WarningApproach" if r.deadline<=0 else "EscortOut"
  if seen:a.aim=(g.player.position-a.position).normalized()
  a.windup=0;return true

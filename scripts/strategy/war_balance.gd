@@ -22,3 +22,16 @@ const MODELS={
  "redneck_infantry":{"name":"Lumberjack troop truck","asset":"vehicle_redneck_infantry","capacity":8,"cargo":0,"hp":220.0,"speed":135.0,"size":Vector2(66,142),"cash":160,"wood":40,"industry":20},
  "beaver_supply":{"name":"Timber supply truck","asset":"vehicle_beaver_supply","capacity":0,"cargo":45,"hp":240.0,"speed":90.0,"size":Vector2(66,142),"cash":150,"wood":80,"industry":15},
  "beaver_infantry":{"name":"Beaver log armored carrier","asset":"vehicle_beaver_infantry","capacity":6,"cargo":0,"hp":260.0,"speed":140.0,"size":Vector2(68,130),"cash":145,"wood":65,"industry":20}}
+
+# v0.9.1 motion budgets: commands, impulses and emergency movement are independent.
+const IMPACT_LIMIT=320.0
+const IMPACT_DECELERATION=850.0
+const LOG_KNOCKBACK=220.0
+const CIVILIAN_ESCAPE_SPEED=235.0
+const UNIT_MOTION={
+ "beaver":{"patrol":70.0,"combat":125.0,"sprint":250.0,"dodge":300.0},
+ "lumberjack":{"patrol":70.0,"combat":158.0,"sprint":275.0,"dodge":330.0},
+ "engineer":{"patrol":65.0,"combat":110.0,"sprint":195.0,"dodge":245.0},
+ "musk":{"patrol":60.0,"combat":100.0,"sprint":175.0,"dodge":230.0},
+ "elder":{"patrol":60.0,"combat":100.0,"sprint":180.0,"dodge":220.0},
+ "raskolnikov":{"patrol":65.0,"combat":115.0,"sprint":210.0,"dodge":260.0}}
