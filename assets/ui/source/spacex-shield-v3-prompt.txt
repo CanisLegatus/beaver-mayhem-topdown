@@ -1,0 +1,7 @@
+Use case: stylized-concept
+Asset type: one transparent production faction UI shield for Beaver Mayhem.
+Input image 1: existing BEAVER faction badge, a STYLE AND EXACT SHIELD-SILHOUETTE reference. Input image 2: existing SpaceX silver X with elongated orbital arc, the EXACT CENTRAL MARK reference.
+Primary request: make the SpaceX faction badge match the beaver badge's size, shield silhouette, thick beveled GOLD METAL rim, gold rivets, dark enamel backing, small side tabs and bottom gold star. Replace the beaver head inside the shield with the clean recognizable silver-white SpaceX X and its long rising orbital swoosh from image 2. Keep the X big and readable within the shield; its tip stays inside the metal rim. Deep navy-blue enamel behind the X. No beaver, no goggles, no rocket, no lettering. The outer shape and visual weight must look consistent with image 1 when the two badges are beside each other at 40x43 pixels.
+Style: premium painted cartoon action strategy game UI, restrained metal highlights, crisp bold shapes. One centered badge, 1024x1024 square, at least 7% transparent padding. Actual alpha-transparent background outside the shield; no background glow, no watermark, no text.
+
+Generated with built-in image_gen. Generated transparency preserved in runtime textures; only cropping, resizing and transparent padding applied.

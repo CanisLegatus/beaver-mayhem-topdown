@@ -1,8 +1,11 @@
 extends RefCounted
 const B=preload("res://scripts/balance.gd")
 const W=preload("res://scripts/strategy/war_balance.gd")
+var scheduler
+var waiting={}
+var max_plans=0
 var state_ref
-func setup(s):state_ref=weakref(s)
+func setup(s):state_ref=weakref(s);waiting.clear()
 func capture(a)->Dictionary:
  var d={"movement":a.motion_velocity,"impulse":a.impacts.velocity,"aim":a.aim,"body":a.body_direction,"state":a.state,"last_seen":a.last_seen,"alerted":a.alerted,"attack_distance":a.attack_distance,"observed_velocity":a.observed_velocity}
  for key in ["cooldown","windup","attack_direction","charge_clock","charge_phase","charge_time","charge_direction","slow_time","shield_time","confused_time","age","flash","recoil","hit_grace","melee_attack"]:d[key]=a.get(key)
@@ -48,10 +51,13 @@ func age(r,dt):
  if d.get("windup",0)>0:
   var step=minf(budget,d.windup);d.windup-=step;budget-=step
  r["motor_budget"]=budget
-func go(r,goal:Vector2,dt:float,speed:float,faction:String,allow_zone=""):
+func go(r,goal:Vector2,dt:float,speed:float,faction:String,allow_zone="",immediate=false):
  var s=state_ref.get_ref();var pos=r.get("position",goal)
  if pos.distance_to(goal)<12:return
  if r.get("walk_goal",Vector2.INF).distance_to(goal)>60 or r.get("walk_path",[]).is_empty():
+  if not immediate and scheduler!=null and is_instance_valid(scheduler.get_ref()) and scheduler.get_ref().is_processing():
+   waiting[r.id]={"record":r,"goal":goal,"dt":dt+waiting.get(r.id,{}).get("dt",0.0),"speed":speed,"faction":faction,"allow":allow_zone}
+   return
   var route=Array(s.logistics.route(pos,goal,faction,allow_zone))
   if route.is_empty():return
   route.append(goal);r["walk_path"]=route;r["walk_index"]=0;r["walk_goal"]=goal
@@ -63,3 +69,12 @@ func go(r,goal:Vector2,dt:float,speed:float,faction:String,allow_zone=""):
   if pos.distance_to(point)<1:r.walk_index+=1
  r.position=pos
  if r.walk_index>=path.size():r.walk_path=[]
+
+func pump(deadline):
+ var plans=0
+ for id in waiting.keys():
+  if plans>=W.ABSTRACT_ROUTE_CAP or Time.get_ticks_usec()>=deadline:break
+  var job=waiting[id];waiting.erase(id);var r=job.record
+  if r.get("physical",false) or r.get("aboard",false) or r.get("hp",1)<=0 or not r.get("alive",true):continue
+  go(r,job.goal,job.dt,job.speed,job.faction,job.allow,true);plans+=1
+ max_plans=maxi(max_plans,plans)

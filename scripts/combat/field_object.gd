@@ -21,6 +21,7 @@ var impacted=false
 var route=[]
 var route_index=0
 var wave_slot=0
+var vehicle_contacts=preload("res://scripts/strategy/vehicle_contact.gd").new()
 var navigation=preload("res://scripts/world/agent_route.gd").new()
 func setup(g,type,pos,owner_node=null):
  game=g;kind=type;position=pos;owner_actor=owner_node
@@ -144,12 +145,7 @@ func update_car(dt):
    game.sound.play_sfx("radio")
   return
  var next=position+direction*minf(delta.length(),400*dt)
- # Swept oriented rectangle matching the actual narrow body, not a broad radius.
- var rel=game.player.position-position
- var travel=next-position
- var along=rel.dot(direction)
- var across=absf(rel.cross(direction))
- if across<36 and along> -72 and along<travel.length()+72:game.player.damage(9999)
+ vehicle_contacts.sweep(game,self,position,next,Vector2(60,112),direction.angle()+PI/2,dt)
  position=next
  if tick<=0:
   tick=.13;game.smoke(position-direction*68)

@@ -1,0 +1,10 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS left stick + emulated mouse never fires or changes mouse aim
+PASS independent simultaneous fingers
+PASS left drag preserves weapon direction
+PASS canceled movement touch preserves fire
+PASS right release stops firing
+PASS HUD touch does not capture aim
+PASS real Linux mouse still shoots
+PASS focus loss resets all input

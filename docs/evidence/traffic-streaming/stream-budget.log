@@ -1,0 +1,14 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS walking requests incremental chunk preparation instead of synchronous chunk creation
+PASS only complete chunks are published; cancelled/pending construction drains within the 3x3 window
+PASS incremental chunk publication keeps civilian identities unique
+PASS navigation eventually publishes the latest complete topology
+PASS physical route requests respect the per-frame budget
+PASS distant route planning is spread across frames and queued work drains
+PASS soldier, structure, vehicle and civilian presentation updates run in separate phases
+PASS changing direction cancels out-of-window construction without publishing partial NPCs
+PASS incomplete navigation work leaves the last completed grid usable
+PASS a newer topology revision replaces stale queued navigation work
+STREAM_BUDGET steps=215 max_slice_ms=2.57 median_frame_ms=6.395 p95_ms=9.779 peak_frame_ms=18.543 query_deferrals=619 abstract_cap=4 step_ms=0.709 stage=1 publish_ms=0.645 nav_ms=2.022
+STREAM_BUDGET errors=0

@@ -1,8 +1,8 @@
-# Beaver Mayhem — Living World Intelligence (v0.9.2)
+# Beaver Mayhem — Living World Intelligence (v0.9.3)
 
-Offline Godot 4.7.2 / GDScript / Compatibility action and strategy sandbox. Android ARM64 **release APK**, versionCode **14**, package `org.canislegatus.beavermayhem`; existing signing identity retained. No runtime Internet permission or LLM dependency.
+Offline Godot 4.7.2 / GDScript / Compatibility action and strategy sandbox. Android ARM64 **release APK**, versionCode **17**, package `org.canislegatus.beavermayhem`; existing signing identity retained. No runtime Internet permission or LLM dependency.
 
-[Download v0.9.2](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.9.2) · [APK](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.9.2/beaver-mayhem-v0.9.2-arm64.apk) · [HUD release report](docs/REPORT-v092.md)
+[Download v0.9.3](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.9.3) · [APK](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.9.3/beaver-mayhem-v0.9.3-arm64.apk) · [Final release report](docs/REPORT-v093.md)
 
 Test Options in the main and pause menus can toggle immortality or set your balance to $1,000,000. The options are off by default and persist in saves. Prior releases remain available.
 

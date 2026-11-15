@@ -1,0 +1,7 @@
+Use case: logo-brand
+Asset type: production faction icon for humorous game Beaver Mayhem, transparent PNG.
+Primary request: a SpaceX faction insignia closely resembling the ORIGINAL SpaceX logotype's distinctive elongated X and its sweeping rising orbital arc. Just the standalone iconic X with its long tapering arc sweeping toward the upper right, immediately recognizable as SpaceX, not a rocket drawing. Sleek italic geometric silver-white X, very subtle blue steel bevels, and a thin warm red edge on the long arc to match the original game's reference concept. Premium painted game HUD polish but faithful original SpaceX X silhouette. No shield, no badge background, no laurel, no stars, no spacecraft, no full wordmark or other lettering.
+Composition: square 1024x1024 with a SINGLE large horizontally elongated mark centered, generous 10% transparent padding. Icon intended to remain clear when downscaled to about 45x32 pixels on a dark gunmetal battle scoreboard. Sharp uncluttered geometry, excellent contrast, restrained polished metal shading.
+Constraints: actual alpha-transparent background, no background glow, no checkerboard, no watermark.
+
+Generated using built-in image_gen. Runtime icon is cropped to the alpha bounds, resized and centered on a transparent 256px square. Original alpha preserved.

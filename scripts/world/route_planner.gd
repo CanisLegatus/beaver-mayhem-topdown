@@ -3,36 +3,61 @@ extends RefCounted
 const STEP=20.0
 var grid:AStarGrid2D
 var revision=-1
-func rebuild(level):
+var work_grid:AStarGrid2D
+var work_revision=-1
+var work_keys=[]
+var work_rects=[]
+var work_index=0
+var work_phase=0
+var query_frame=-1
+var queries=0
+var deferred_queries=0
+var max_queries=0
+func claim_query()->bool:
+ var frame=Engine.get_process_frames()
+ if frame!=query_frame:query_frame=frame;queries=0
+ if queries>=preload("res://scripts/strategy/war_balance.gd").NAV_QUERY_CAP:deferred_queries+=1;return false
+ queries+=1;max_queries=maxi(max_queries,queries);return true
+func rebuild(level,immediate=false):
+ if immediate or not level.is_processing():
+  while revision!=level.nav_revision:pump(level,Time.get_ticks_usec()+1000000)
+ # Normal play requests work; path callers use the last completed grid meanwhile.
+func pump(level,deadline):
  if revision==level.nav_revision:return
- revision=level.nav_revision
- grid=AStarGrid2D.new()
- var first=Vector2i(9999,9999);var last=Vector2i.ZERO
- for key in level.loaded:first=first.min(key*40);last=last.max(key*40+Vector2i(39,39))
- if level.loaded.is_empty():return
- grid.region=Rect2i(first,last-first+Vector2i.ONE);grid.cell_size=Vector2.ONE*STEP;grid.offset=Vector2.ONE*STEP/2
- grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES;grid.update();grid.fill_solid_region(grid.region,true)
- for key in level.loaded:
-  var chunk=level.loaded[key]
-  grid.fill_solid_region(Rect2i(key*40,Vector2i(40,40)),false)
-  for prop in chunk.props:
-   if prop.type not in ["wheat","corn","flowers","roots","garden"]:block(prop.rect)
-  for building in chunk.buildings:
-   for rect in building.walls:block(Rect2(rect.position+building.position,rect.size))
-   for furniture in building.furniture:block(Rect2(furniture.rect.position+building.position,furniture.rect.size))
- for field in level.game.fields.get_children():
-  if field.kind=="turret" and not field.is_queued_for_deletion():block(Rect2(field.position-Vector2(17,17),Vector2(34,34)))
- if is_instance_valid(level.game.strategy):
-  for rect in level.game.strategy.navigation_rects():block(rect)
- for body in level.get_children():
-  if body.has_meta("nav_rect"):block(body.get_meta("nav_rect"))
-func block(rect:Rect2):
+ while Time.get_ticks_usec()<deadline:
+  if work_revision!=level.nav_revision:
+   work_revision=level.nav_revision;work_keys=level.loaded.keys();work_rects=[];work_index=0;work_phase=0
+   if work_keys.is_empty():grid=null;revision=work_revision;return
+   var first=Vector2i(9999,9999);var last=Vector2i.ZERO
+   for key in work_keys:first=first.min(key*40);last=last.max(key*40+Vector2i(39,39))
+   work_grid=AStarGrid2D.new();work_grid.region=Rect2i(first,last-first+Vector2i.ONE);work_grid.cell_size=Vector2.ONE*STEP;work_grid.offset=Vector2.ONE*STEP/2
+   work_grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES;work_grid.update();work_grid.fill_solid_region(work_grid.region,true)
+  if work_phase==0:
+   if work_index<work_keys.size():
+    var key=work_keys[work_index];work_index+=1;var chunk=level.loaded[key]
+    work_grid.fill_solid_region(Rect2i(key*40,Vector2i(40,40)),false)
+    for prop in chunk.props:
+     if prop.type not in ["wheat","corn","flowers","roots","garden"]:work_rects.append(prop.rect)
+    for building in chunk.buildings:
+     for rect in building.walls:work_rects.append(Rect2(rect.position+building.position,rect.size))
+     for item in building.furniture:work_rects.append(Rect2(item.rect.position+building.position,item.rect.size))
+    continue
+   for field in level.game.fields.get_children():
+    if field.kind=="turret" and not field.is_queued_for_deletion():work_rects.append(Rect2(field.position-Vector2(17,17),Vector2(34,34)))
+   if is_instance_valid(level.game.strategy):work_rects.append_array(level.game.strategy.navigation_rects())
+   for body in level.get_children():
+    if body.has_meta("nav_rect"):work_rects.append(body.get_meta("nav_rect"))
+   work_phase=1;work_index=0
+  if work_index<work_rects.size():block(work_rects[work_index],work_grid);work_index+=1;continue
+  grid=work_grid;revision=work_revision;work_grid=null;work_keys=[];work_rects=[];return
+func block(rect:Rect2,target_grid=null):
+ var target=grid if target_grid==null else target_grid
  var r=rect.grow(18)
  var a=Vector2i((r.position-Vector2.ONE*STEP/2)/STEP);var b=Vector2i((r.end-Vector2.ONE*STEP/2)/STEP)
- for y in range(a.y,b.y+1):
-  for x in range(a.x,b.x+1):
+ for y in range(maxi(a.y,target.region.position.y),mini(b.y,target.region.end.y-1)+1):
+  for x in range(maxi(a.x,target.region.position.x),mini(b.x,target.region.end.x-1)+1):
    var cell=Vector2i(x,y)
-   if grid.is_in_boundsv(cell) and r.has_point(center(cell)):grid.set_point_solid(cell,true)
+   if target.is_in_boundsv(cell) and r.has_point(center(cell)):target.set_point_solid(cell,true)
 func center(cell:Vector2i)->Vector2:return Vector2(cell)*STEP+Vector2.ONE*STEP/2
 func cell_at(pos:Vector2)->Vector2i:return Vector2i(pos/STEP)
 func free_cell(cell:Vector2i)->Vector2i:
@@ -45,7 +70,8 @@ func free_cell(cell:Vector2i)->Vector2i:
     if grid.is_in_boundsv(p) and not grid.is_point_solid(p) and Vector2(p-cell).length_squared()<distance:distance=Vector2(p-cell).length_squared();best=p
   if best.x!=-999:return best
  return Vector2i(-999,-999)
-func path(level,pos:Vector2,target:Vector2)->PackedVector2Array:
+func path(level,pos:Vector2,target:Vector2,claimed=false)->PackedVector2Array:
+ if level.is_processing() and not claimed and not claim_query():return PackedVector2Array()
  rebuild(level)
  if grid==null:return PackedVector2Array()
  var original=cell_at(pos);var source=free_cell(original)

@@ -7,15 +7,12 @@ var dead=false
 var slow_time=0.0
 var art
 var shape_node
-var progress=Vector2.ZERO
-var stuck=0.0
-var avoid_clock=0.0
-var steer_scale=1.0
-var pedestrian_wait=0.0
+var contacts=preload("res://scripts/strategy/vehicle_contact.gd").new()
+var navigation=preload("res://scripts/strategy/vehicle_navigation.gd").new()
 func setup(r,id):
  runtime=r;vehicle_id=id;var v=r.state.fleet.vehicles[id];var spec=r.state.fleet.model(v)
- faction=v.faction;position=v.position;rotation=v.heading;progress=position
- collision_layer=4;collision_mask=1|2|4;set_meta("field_object",self)
+ faction=v.faction;position=v.position;rotation=v.heading
+ collision_layer=4;collision_mask=1;set_meta("field_object",self)
  shape_node=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=spec.size;shape_node.shape=shape;add_child(shape_node)
  art=Sprite2D.new();art.texture=r.game.assets.get_texture(spec.asset)
  if art.texture:art.scale=Vector2(spec.size.x/art.texture.get_width(),spec.size.y/art.texture.get_height())
@@ -37,35 +34,15 @@ func _physics_process(dt):
   var side=forward.orthogonal()*-1
   var lateral=(previous+side*B.LANE_OFFSET-position).dot(side)
   if (goal-position).dot(forward)>25:desired=(forward+side*clampf(lateral/40,-1,1)).normalized()
- avoid_clock-=dt
- if avoid_clock<=0:
-  avoid_clock=.12;steer_scale=1.0
-  for other in runtime.vehicle_nodes.values():
-   if not is_instance_valid(other) or other==self:continue
-   var delta=other.position-position;var along=delta.dot(desired);var across=absf(delta.cross(desired))
-   if along>0 and along<spec.size.y*.7+95 and across<55:
-    # Stable ID priority breaks symmetric yielding at junctions.
-    if vehicle_id>other.vehicle_id:steer_scale=.0 if along<spec.size.y*.7+45 else .35
-    elif along<spec.size.y*.6:steer_scale=.25
  var speed=spec.speed*(.5 if v.hp<spec.hp*.3 else 1.0)*(.5 if slow_time>0 else 1.0)
  slow_time=maxf(0,slow_time-dt)
- stuck=stuck+dt if position.distance_to(progress)<3 else 0.0
- if position.distance_to(progress)>=3:progress=position
- if stuck>2.0:
-  var side=desired.orthogonal()*(1 if vehicle_id.hash()%2==0 else -1)
-  desired=(side*.85-desired*.35).normalized();steer_scale=.4
-  if stuck>4.0:stuck=0.0;avoid_clock=0
- var pedestrian_scale=runtime.traffic.speed_scale(vehicle_id,position,desired,spec.size,speed)
- pedestrian_wait=pedestrian_wait+dt if pedestrian_scale<.1 else 0.0
- if pedestrian_scale<.1:stuck=0.0
- if pedestrian_wait>3.0 and pedestrian_wait<4.5:
-  var reverse=-desired
-  var rear_clear=runtime.traffic.speed_scale(vehicle_id,position,reverse,spec.size,speed)
-  if rear_clear>.9:desired=reverse;pedestrian_scale=.22
- elif pedestrian_wait>=4.5:pedestrian_wait=0.0
- velocity=desired*speed*minf(steer_scale,pedestrian_scale)
- rotation=rotate_toward(rotation,desired.angle()+PI/2,dt*2.8)
+ if not navigation.points.is_empty() or not navigation.clear(self,position,goal):desired=navigation.direction(self,goal,dt)
+ velocity=desired*minf(speed,position.distance_to(goal)/maxf(.001,dt))
+ var next_heading=rotate_toward(rotation,desired.angle()+PI/2,dt*2.8) if desired.length_squared()>.01 else rotation
+ # Static geometry remains authoritative; people, turrets and other cars cannot stop us.
+ if navigation.orientation_clear(self,next_heading):rotation=next_heading
  var old=position;move_and_slide();v.position=position;v.heading=rotation
+ if position.distance_squared_to(old)>.001:contacts.sweep(runtime.game,self,old,position,spec.size,rotation,dt)
  runtime.state.fleet.sync_task(v)
  if runtime.state.deliveries.has(v.task):runtime.state.deliveries[v.task].distance+=position.distance_to(old)
  if position.distance_to(goal)<maxf(15,speed*dt*1.5):v.index+=1
@@ -76,7 +53,8 @@ func damage(amount):
  runtime.state.fleet.damage(vehicle_id,amount)
  if runtime.state.fleet.vehicles[vehicle_id].status=="Destroyed":
   dead=true;runtime.game.burst(position,Color.ORANGE,24);queue_free()
-func receive_impulse(force):velocity+=force*.1
+# Vehicle steering owns movement; impacts cannot displace a fleet asset.
+func receive_impulse(_force):return
 func _draw():
  if not runtime:return
  var v=runtime.state.fleet.vehicles[vehicle_id];var spec=runtime.state.fleet.model(v)

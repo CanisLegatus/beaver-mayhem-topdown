@@ -35,3 +35,12 @@ const UNIT_MOTION={
  "musk":{"patrol":60.0,"combat":100.0,"sprint":175.0,"dodge":230.0},
  "elder":{"patrol":60.0,"combat":100.0,"sprint":180.0,"dodge":220.0},
  "raskolnikov":{"patrol":65.0,"combat":115.0,"sprint":210.0,"dodge":260.0}}
+
+# Cooperative main-thread work limits; one indivisible step may exceed the time slice.
+const STREAM_BUDGET_US=2000
+const PRESENTATION_BUDGET_US=1200
+const PRESENTATION_SPAWN_CAP=4
+const NAV_QUERY_CAP=6
+const VEHICLE_SHOVE_SPEED=180.0
+const VEHICLE_SHOVE_IMPULSE=160.0
+const ABSTRACT_ROUTE_CAP=4

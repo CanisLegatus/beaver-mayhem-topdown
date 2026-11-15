@@ -1,0 +1,33 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.6 (Core Profile) Mesa 26.2.7-arch1.1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 23.1.4, 256 bits)
+
+PASS quiet province has no battle markers
+PASS no green roads without actual dispatched support
+PASS actual strategic update advances world time while the map is open
+PASS real assault order available across the faction border
+PASS sword reads assault faction; shield reads defending owner
+PASS approach side and deadline come from the live assault
+PASS battle bearing follows external road approach (-1.0, 0.0)
+PASS battle bearing follows external road approach (1.0, 0.0)
+PASS battle bearing follows external road approach (0.0, -1.0)
+PASS battle bearing follows external road approach (0.0, 1.0)
+PASS real road-connected donor dispatch available
+PASS loading transport does not claim to be driving
+PASS green road identifies the actual donor and destination
+PASS road follows persistent fleet route and current vehicle position
+PASS map projection never mutates fleet, soldiers or simulation
+PASS green road clears at actual edge arrival/unloading
+PASS destroyed convoy never highlights a route
+PASS return journey does not masquerade as incoming support
+PASS completed support removes its map route
+PASS empty vehicle does not advertise troop reinforcement
+PASS existing live map still opens normally
+PASS rendered map contains both sword/shield and incoming green roads
+PASS capture-only attack shows claimant and remaining hold time
+PASS sword and shield clear when the fight ends
+PASS rendered green paths disappear after unload begins
+MAP SIGNAL PROFILE mean 0.066 ms for 25 provinces; excludes drawing
+PASS battle icon area still opens the selected province
+MAP SIGNAL errors=0

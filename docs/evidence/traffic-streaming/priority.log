@@ -1,0 +1,13 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PRIORITY truck=(2470.326, 11686.0) other=(1629.675, 11686.0) soldier=(1900.0, 11629.0) hp=500 civilian=(2000.0, 11629.0)
+PASS opposing trucks cross through one another and both reach their real route endpoints
+PASS truck destroys a turret blocking its lane
+PASS stationary soldier is shoved aside without lethal damage or unbounded impulse
+PASS a stationary civilian cannot hold up a truck
+PASS priority vehicles retain normal fleet HP and combat damage
+PASS static obstacles remain solid
+PASS a blocked road gets a static detour instead of permanent reversing or teleporting
+DETOUR position=(2421.833, 11690.2) plans=1 points=[(2020.0, 11740.0), (2100.0, 11740.0), (2450.0, 11686.0)] failure=
+PASS leased pursuit cars use the same priority contacts without instant player death
+TRAFFIC_PRIORITY errors=0

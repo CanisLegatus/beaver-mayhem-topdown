@@ -163,7 +163,7 @@ func update_enemy(dt):
   charge_clock=maxf(0,charge_clock-dt)
   tactics.tick(dt)
   if get_meta("reserve",false):
-   windup=0;charge_phase=0;game.strategy.combat(self,dt);return
+   windup=0;charge_phase=0;tick_strategic_ai(dt);return
   if charge_phase>0:update_charge(dt);return
   if tactics.dash>0:
    velocity=tactics.dash_direction*preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[kind].dodge;state="Evade";return
@@ -172,10 +172,7 @@ func update_enemy(dt):
    windup=maxf(0,windup-dt);velocity=Vector2.ZERO;state="Windup"
    if windup<=0:game.strategy.battle.fire(self,combat_target)
    return
-  strategic_ai_clock-=dt;strategic_ai_dt+=dt
-  if strategic_ai_clock<=0:
-   strategic_ai_clock=.1 if position.distance_to(game.player.position)<preload("res://scripts/strategy/war_balance.gd").NEAR_RADIUS else preload("res://scripts/strategy/war_balance.gd").MID_AI_INTERVAL
-   game.strategy.combat(self,strategic_ai_dt);strategic_ai_dt=0.0
+  tick_strategic_ai(dt)
   return
  if is_instance_valid(game.strategy) and not game.strategy.state.hostile(faction,"player"):
   visible_target=false;alerted=false;windup=0
@@ -247,6 +244,14 @@ func update_enemy(dt):
   var solution=solver.plan(self,game.player,windup);attack_direction=solution.direction;attack_distance=solution.distance
   state="Attack";game.sound.play_sfx("windup");return
  state="Flank" if kind=="lumberjack" and visible_target else "Reposition" if visible_target else "Search"
+
+func tick_strategic_ai(dt):
+ strategic_ai_clock-=dt;strategic_ai_dt+=dt
+ if strategic_ai_clock<=0:
+  var budget=preload("res://scripts/strategy/war_balance.gd")
+  var fraction=smoothstep(budget.NEAR_RADIUS,budget.MID_RADIUS,position.distance_to(game.player.position))
+  strategic_ai_clock=lerpf(.1,budget.MID_AI_INTERVAL,fraction)
+  game.strategy.combat(self,strategic_ai_dt);strategic_ai_dt=0.0
 
 func update_charge(dt):
  charge_time-=dt

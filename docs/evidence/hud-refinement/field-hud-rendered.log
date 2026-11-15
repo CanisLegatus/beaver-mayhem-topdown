@@ -1,0 +1,79 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.6 (Core Profile) Mesa 26.2.7-arch1.1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 23.1.4, 256 bits)
+
+PASS HUD reads real health and cash
+PASS character information fits in the one compact header: TextureRect
+PASS character information fits in the one compact header: Label
+PASS character information fits in the one compact header: Label
+PASS character information fits in the one compact header: Label
+PASS compact header frees space and minimap clears centered reinforcement
+PASS peaceful header has no decorative living-world meter
+PASS SpaceX keeps the X inside a matching faction shield
+PASS location is raised beside the centered reinforcement card
+PASS former left menu buttons leave gameplay space unobstructed
+PASS menu shortcut joins pause in the top-right without overlapping the minimap
+PASS menu shortcut joins pause in the top-right without overlapping the minimap
+PASS relocated flag opens faction command
+PASS relocated journal shortcut opens investigation journal
+PASS quick slots show actual inventory
+PASS battle counters are hidden outside combat
+PASS new HUD retains the enabled immortality indicator
+PASS million cash does not overlap armor
+PASS real HUD touch uses healing once (items 2, hp 75, disabled true, mode playing)
+PASS consumable touch never claims a stick or shoots
+PASS sticks are raised slightly with extra clearance above quick slots
+PASS both visible stick areas accept simultaneous movement and firing
+PASS HUD refresh never moves a stick already held by a finger
+PASS dragging a held movement finger over a quick slot does not use an item
+PASS both finger releases reset gameplay input
+PASS battle counter and capture use the actual ticket ledger
+PASS battle information shares the same compact header: Label
+PASS battle information shares the same compact header: Label
+PASS battle information shares the same compact header: Label
+PASS battle information shares the same compact header: TextureRect
+PASS battle information shares the same compact header: TextureRect
+PASS reinforcement presentation uses a real road-connected fleet dispatch
+PASS incoming panel reads the real operation and fleet route
+PASS reinforcement pictogram follows the dispatched army faction
+PASS reinforcement panel is immediately below the central battle block
+PASS reinforcement contents fit their centered card
+PASS reinforcement contents fit their centered card
+PASS reinforcement contents fit their centered card
+PASS reinforcement contents fit their centered card
+PASS reinforcement panel blocks gameplay presses
+PASS area freed by the old character card accepts gameplay input
+PASS real reinforcement dispatch available for spacex
+PASS actual spacex dispatch selects its own transport icon
+PASS real reinforcement dispatch available for redneck
+PASS actual redneck dispatch selects its own transport icon
+PASS battle presentation supports either pair of factions
+PASS interactive controls remain within (540, 1200)
+PASS scaled UI blocks gameplay at (540, 1200)
+PASS interactive controls remain within (540, 880)
+PASS scaled UI blocks gameplay at (540, 880)
+PASS interactive controls remain within (960, 540)
+PASS scaled UI blocks gameplay at (960, 540)
+PASS minimap opens the existing complete live world map
+PASS strategic time continues in the live map
+PASS gameplay HUD stays hidden over map and dialogs
+PASS journal remains accessible with hidden twin sticks
+PASS generated beaver texture retains transparency
+PASS generated spacex texture retains transparency
+PASS generated spacex-x-v2 texture retains transparency
+PASS generated spacex-shield-v3 texture retains transparency
+PASS generated reinforcement-beaver-v2 texture retains transparency
+PASS generated reinforcement-spacex-v2 texture retains transparency
+PASS generated reinforcement-redneck-v2 texture retains transparency
+PASS generated redneck texture retains transparency
+PASS generated portrait texture retains transparency
+PASS generated launcher texture retains transparency
+PASS generated reinforcement texture retains transparency
+PASS generated medkit texture retains transparency
+PASS generated tonic texture retains transparency
+PASS generated tools texture retains transparency
+PASS generated backpack texture retains transparency
+PASS active effects keep their actual timers
+HUD PROFILE 120 full data/minimap refreshes: mean 1.545 ms; markers=1069 (desktop CPU, excludes draw and simulation)
+FIELD HUD errors=0

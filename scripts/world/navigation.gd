@@ -34,22 +34,22 @@ static func isolated(chunk,building)->Vector2:
   if chunk.nav.is_point_solid(index) or building.blocked(p,17):continue
   if not chunk.reachable.has(index):return p
  return Vector2.ZERO
-static func repair(chunk):
- rebuild(chunk)
+static func repair_step(chunk)->bool:
+ if chunk.nav==null:rebuild(chunk);return false
  for b in chunk.buildings:
   if not b.modular:continue
-  for iteration in range(b.furniture.size()+b.dividers.size()+1):
-   var point=isolated(chunk,b)
-   if point==Vector2.ZERO:break
-   # Remove the nearest choke, retain all unrelated room contents.
-   var best=INF;var selected=-1
-   for i in range(b.furniture.size()):
-    var dist=(b.position+b.furniture[i].rect.get_center()).distance_to(point)
-    if dist<best:best=dist;selected=i
-   if selected>=0:
-    b.remove_solid(b.furniture[selected].rect);b.furniture.remove_at(selected)
-   elif not b.dividers.is_empty():
-    var r=b.dividers.pop_back()
-    b.remove_solid(r);b.walls.erase(r)
-   else:break
-   rebuild(chunk)
+  var point=isolated(chunk,b)
+  if point==Vector2.ZERO:continue
+  var best=INF;var selected=-1
+  for i in range(b.furniture.size()):
+   var dist=(b.position+b.furniture[i].rect.get_center()).distance_to(point)
+   if dist<best:best=dist;selected=i
+  if selected>=0:
+   b.remove_solid(b.furniture[selected].rect);b.furniture.remove_at(selected)
+  elif not b.dividers.is_empty():
+   var r=b.dividers.pop_back();b.remove_solid(r);b.walls.erase(r)
+  else:continue
+  rebuild(chunk);return false
+ return true
+static func repair(chunk):
+ while not repair_step(chunk):pass

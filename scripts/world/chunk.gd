@@ -12,27 +12,48 @@ var reachable={}
 var road_meshes=[]
 var ground_mesh
 var ground_texture
-func setup(g,info):
+var build_stage=0
+var build_index=0
+var build_complete=false
+var published=false
+func begin_setup(g,info):
  game=g;data=info;texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
  for name in ["tree","logs","crate","ground","forest_ground","field_ground","town_ground","water"]:
   if ResourceLoader.exists("res://assets/"+name+".png"):textures[name]=game.assets.get_texture(name)
- for b in data.buildings:
-  var node=Building.new();node.setup(game,b);add_child(node);buildings.append(node)
- for p in data.props:
-  var size=Vector2(26,26) if p.type.begins_with("tree") else Vector2(60,34) if p.type in ["logs","timber","tractor","cart","fallen_tree","workbench","sawmill_machine"] else Vector2(30,30)
-  var rect=Rect2(p.position-size/2,size)
-  props.append({"rect":rect,"type":p.type,"scale":p.scale,"angle":p.get("angle",0)})
-  textures[p.type]=game.assets.get_texture(p.type)
-  if p.type in ["wheat","corn","flowers","roots","garden"]:continue
-  var body=StaticBody2D.new();body.position=p.position;body.collision_layer=1;body.collision_mask=0
-  var c=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=size;c.shape=shape;body.add_child(c);add_child(body)
-  if p.type.begins_with("tree"):
-   var oc=LightOccluder2D.new();var poly=OccluderPolygon2D.new();poly.polygon=PackedVector2Array([Vector2(-14,-10),Vector2(14,-10),Vector2(14,13),Vector2(-14,13)]);oc.occluder=poly;body.add_child(oc)
- preload("res://scripts/world/navigation.gd").repair(self)
- var case_view=preload("res://scripts/investigation/presentation.gd").new();add_child(case_view);case_view.setup(game,data.cell)
- var rng=RandomNumberGenerator.new();rng.seed=game.level.model.cell_seed(data.cell,14)
- for i in range(15):decorations.append(Rect2(Vector2(data.cell)*800+Vector2(rng.randf_range(0,780),rng.randf_range(0,780)),Vector2(rng.randf_range(15,65),rng.randf_range(4,13))))
- queue_redraw()
+func setup(g,info):
+ begin_setup(g,info)
+ while not build_step():pass
+ if is_inside_tree():publish()
+func build_step()->bool:
+ if build_stage==0:
+  if build_index<data.buildings.size():
+   var node=Building.new();node.setup(game,data.buildings[build_index]);add_child(node);buildings.append(node);build_index+=1;return false
+  build_stage=1;build_index=0
+ if build_stage==1:
+  if build_index<data.props.size():add_prop(data.props[build_index]);build_index+=1;return false
+  build_stage=2
+ if build_stage==2:
+  if preload("res://scripts/world/navigation.gd").repair_step(self):build_stage=3
+  return false
+ if build_stage==3:
+  var rng=RandomNumberGenerator.new();rng.seed=game.level.model.cell_seed(data.cell,14)
+  for i in range(15):decorations.append(Rect2(Vector2(data.cell)*800+Vector2(rng.randf_range(0,780),rng.randf_range(0,780)),Vector2(rng.randf_range(15,65),rng.randf_range(4,13))))
+  build_stage=4;build_complete=true;queue_redraw()
+ return build_complete
+func publish(incremental=false):
+ if published:return
+ published=true
+ var case_view=preload("res://scripts/investigation/presentation.gd").new();add_child(case_view);case_view.setup(game,data.cell,incremental)
+func add_prop(p):
+ var size=Vector2(26,26) if p.type.begins_with("tree") else Vector2(60,34) if p.type in ["logs","timber","tractor","cart","fallen_tree","workbench","sawmill_machine"] else Vector2(30,30)
+ var rect=Rect2(p.position-size/2,size)
+ props.append({"rect":rect,"type":p.type,"scale":p.scale,"angle":p.get("angle",0)})
+ textures[p.type]=game.assets.get_texture(p.type)
+ if p.type in ["wheat","corn","flowers","roots","garden"]:return
+ var body=StaticBody2D.new();body.position=p.position;body.collision_layer=1;body.collision_mask=0
+ var c=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=size;c.shape=shape;body.add_child(c);add_child(body)
+ if p.type.begins_with("tree"):
+  var oc=LightOccluder2D.new();var poly=OccluderPolygon2D.new();poly.polygon=PackedVector2Array([Vector2(-14,-10),Vector2(14,-10),Vector2(14,13),Vector2(-14,13)]);oc.occluder=poly;body.add_child(oc)
 func blocked(p:Vector2,padding=18.0)->bool:
  for prop in props:
   if prop.type not in ["wheat","corn","flowers","roots","garden"] and prop.rect.grow(padding).has_point(p):return true
@@ -60,6 +81,7 @@ func steer(pos:Vector2,target:Vector2)->Vector2:
  if path.size()>1:return (path[1]-pos).normalized()
  return ((base+local_target if outside else target)-pos).normalized()
 func _draw():
+ if not build_complete:return
  var base=Vector2(data.cell)*800
  preload("res://scripts/world/terrain.gd").draw_ground(self,game.level.model,data.cell)
  var puddle_tex=game.assets.get_texture("puddle")

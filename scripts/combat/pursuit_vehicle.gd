@@ -1,4 +1,4 @@
-extends Node2D
+extends CharacterBody2D
 const B=preload("res://scripts/balance.gd")
 var manager
 var vehicle_id=""
@@ -16,16 +16,20 @@ var blocked_time=0.0
 var deployed=false
 var depart_time=0.0
 var refresh=3.0
+var contacts=preload("res://scripts/strategy/vehicle_contact.gd").new()
+var navigation=preload("res://scripts/strategy/vehicle_navigation.gd").new()
+var runtime:
+ get:return game.strategy
 var visual:Sprite2D
 func setup(owner_manager,group,ids,path,fleet_id=""):
  manager=owner_manager;game=manager.game;group_id=group;passengers=ids.duplicate();route=path
  vehicle_id=fleet_id
  if vehicle_id!="":
-  var v=game.strategy.state.fleet.vehicles[vehicle_id];v.status="Leased";v.task="pursuit:"+group;v.passengers=passengers.duplicate();faction=v.faction
+  var v=game.strategy.state.fleet.vehicles[vehicle_id];v.status="Leased";v.task="pursuit:"+group;v.passengers=passengers.duplicate();faction=v.faction;rotation=v.heading
  position=route[0];index=1;z_index=2000
  visual=Sprite2D.new();visual.texture=game.assets.get_texture(game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id]).asset if vehicle_id!="" else "cybertruck");visual.scale=Vector2.ONE*(game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id]).size.y/visual.texture.get_height());add_child(visual)
- var body=StaticBody2D.new();body.collision_layer=4;body.collision_mask=0;body.set_meta("field_object",self)
- var shape=CollisionShape2D.new();var rect=RectangleShape2D.new();rect.size=Vector2(46,82) if vehicle_id=="" else game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id]).size;shape.shape=rect;body.add_child(shape);add_child(body)
+ collision_layer=4;collision_mask=1;set_meta("field_object",self)
+ var shape=CollisionShape2D.new();var rect=RectangleShape2D.new();rect.size=Vector2(46,82) if vehicle_id=="" else game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id]).size;shape.shape=rect;add_child(shape)
 func _physics_process(dt):
  if is_queued_for_deletion() or not game.simulating() or get_parent()!=game.world:return
  if not manager.groups.has(group_id):queue_free();return
@@ -48,24 +52,16 @@ func _physics_process(dt):
  if position.distance_to(goal)<8:index+=1;return
  direction=(goal-position).normalized()
  var spec=game.strategy.state.fleet.model(game.strategy.state.fleet.vehicles[vehicle_id])
- var traffic_scale=game.strategy.traffic.speed_scale(vehicle_id,position,direction,spec.size,B.PURSUIT_CAR_SPEED)
- var next=position.move_toward(goal,B.PURSUIT_CAR_SPEED*traffic_scale*dt)
- var clear=not game.level.blocked(next,36) if visible else true
- for offset in [-24,0,24]:
-  if visible and not game.line_clear(position+direction.orthogonal()*offset,next+direction*72+direction.orthogonal()*offset):clear=false
- if not clear:
-  blocked_time+=dt
-  if blocked_time>3:
-   if not deployed:disembark()
-   else:queue_free()
-  queue_redraw();return
- blocked_time=0
- var rel=game.player.position-position
- if absf(rel.cross(direction))<36 and rel.dot(direction)>-72 and rel.dot(direction)<position.distance_to(next)+72:game.player.damage(9999)
- position=next
+ if not navigation.points.is_empty() or not navigation.clear(self,position,goal):direction=navigation.direction(self,goal,dt)
+ velocity=direction*minf(B.PURSUIT_CAR_SPEED,position.distance_to(goal)/maxf(.001,dt))
+ if direction.length_squared()>.01:
+  var heading=rotate_toward(rotation,direction.angle()+PI/2,dt*2.8)
+  if navigation.orientation_clear(self,heading):rotation=heading
+ var old=position;move_and_slide()
+ if position.distance_squared_to(old)>.001:contacts.sweep(game,self,old,position,spec.size,rotation,dt)
  if vehicle_id!="":
-  var v=game.strategy.state.fleet.vehicles[vehicle_id];v.position=position;v.heading=direction.angle()+PI/2;v.route=Array(route);v.index=index
- visual.rotation=direction.angle()+PI/2
+  var v=game.strategy.state.fleet.vehicles[vehicle_id];v.position=position;v.heading=rotation;v.route=Array(route);v.index=index
+ visual.rotation=0
  for id in passengers:manager.members[id].position=position
  queue_redraw()
 func disembark():

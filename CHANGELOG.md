@@ -1,3 +1,12 @@
+# v0.9.3 — Final HUD, priority traffic and smooth streaming
+
+- Include the completed compact HUD, matching faction badges, faction-specific support vehicles, spacing and stick refinements.
+- Add animated attack/defense map roles and real reinforcement road signals.
+- Let vehicles pass each other, clear small deployed blockers and shove people aside; preserve HP and static-world collision with detours.
+- Stream chunks/navigation incrementally, stagger presentation/AI work and budget physical/abstract route planning.
+- Preserve prior combat, persistent identities, live map, saves and Test Options.
+- Signed ARM64 release, versionCode 17. No additional gameplay tests for final packaging, as explicitly requested; only export and artifact/publication checks.
+
 # v0.9.2 — Complete concept HUD
 
 - Include all pending concept HUD code and generated assets: faction/battle banner, reinforcement information, circular minimap, quick items and weapon/inventory controls.

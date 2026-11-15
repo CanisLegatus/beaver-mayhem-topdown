@@ -16,6 +16,13 @@ var river_rects=[]
 var water_texture
 var generation_ms=0
 var pending=[]
+var staging={}
+var max_stream_slice_us=0
+var stream_steps=0
+var max_stream_step_us=0
+var max_publish_us=0
+var slowest_stream_stage=-1
+var max_nav_slice_us=0
 var max_chunk_ms=0.0
 var max_build_ms=0.0
 var max_population_ms=0.0
@@ -37,10 +44,7 @@ func solid(r):
  var c=CollisionShape2D.new();var s=RectangleShape2D.new();s.size=r.size;c.shape=s;b.add_child(c);add_child(b)
 func _process(dt):
  if not game.simulating() or not is_instance_valid(game.player):return
- if not pending.is_empty():
-  var key=pending.pop_front()
-  var distance=maxi(absi(key.x-previous_cell.x),absi(key.y-previous_cell.y))
-  if distance<=1 and not loaded.has(key):load_chunk(key,game.player.position)
+ pump_stream()
  for node in loaded.values():
   var center=Vector2(node.data.cell)*800+Vector2(400,400)
   node.visible=center.distance_to(game.player.position)<(1250 if game.low_quality else 1800)
@@ -52,6 +56,10 @@ func stream_at(pos:Vector2,force=false):
  explored[cell]=true
  if cell==previous_cell and not force:return
  previous_cell=cell
+ for key in staging.keys():
+  if force or maxi(absi(key.x-cell.x),absi(key.y-cell.y))>1:
+   staging[key].free();staging.erase(key)
+ pending=pending.filter(func(key):return maxi(absi(key.x-cell.x),absi(key.y-cell.y))<=1)
  for key in loaded.keys():
   if maxi(absi(key.x-cell.x),absi(key.y-cell.y))>1:
    loaded[key].queue_free();loaded.erase(key)
@@ -72,15 +80,38 @@ func stream_at(pos:Vector2,force=false):
     if force:load_chunk(key,pos)
     elif not key in pending:pending.append(key)
  active_enemies=active_enemies.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
+ if force:planner.rebuild(self,true)
+func pump_stream():
+ var began=Time.get_ticks_usec();var deadline=began+preload("res://scripts/strategy/war_balance.gd").STREAM_BUDGET_US
+ # Navigation gets a slice first so newly published geometry becomes routable promptly.
+ planner.pump(self,deadline)
+ max_nav_slice_us=maxi(max_nav_slice_us,Time.get_ticks_usec()-began)
+ while Time.get_ticks_usec()<deadline and not pending.is_empty():
+  var key=pending[0]
+  if loaded.has(key):pending.pop_front();continue
+  if not staging.has(key):
+   var node=Chunk.new();node.begin_setup(game,model.chunks[key]);staging[key]=node
+  var node=staging[key];stream_steps+=1
+  var step_started=Time.get_ticks_usec();var stage=node.build_stage
+  var complete=node.build_step()
+  var step_cost=Time.get_ticks_usec()-step_started
+  if step_cost>max_stream_step_us:max_stream_step_us=step_cost;slowest_stream_stage=stage
+  if complete:
+   var publish_started=Time.get_ticks_usec()
+   pending.pop_front();staging.erase(key);loaded[key]=node;add_child(node);node.publish(true);nav_revision+=1;populate(key,game.player.position)
+   max_publish_us=maxi(max_publish_us,Time.get_ticks_usec()-publish_started)
+   max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-began)/1000.0)
+ max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-began)
 func load_chunk(key:Vector2i,pos:Vector2):
- var started=Time.get_ticks_usec()
- var node=Chunk.new();loaded[key]=node;add_child(node);node.setup(game,model.chunks[key])
- nav_revision+=1
- var built=Time.get_ticks_usec()
- populate(key,pos)
- max_build_ms=maxf(max_build_ms,(built-started)/1000.0)
- max_population_ms=maxf(max_population_ms,(Time.get_ticks_usec()-built)/1000.0)
- max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-started)/1000.0)
+ if loaded.has(key):return
+ if staging.has(key):staging[key].free();staging.erase(key)
+ pending.erase(key)
+ var started=Time.get_ticks_usec();var node=Chunk.new();loaded[key]=node;node.setup(game,model.chunks[key]);add_child(node);node.publish();nav_revision+=1
+ var built=Time.get_ticks_usec();populate(key,pos)
+ max_build_ms=maxf(max_build_ms,(built-started)/1000.0);max_population_ms=maxf(max_population_ms,(Time.get_ticks_usec()-built)/1000.0);max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-started)/1000.0)
+func _exit_tree():
+ for node in staging.values():node.free()
+ staging.clear()
 func populate(cell:Vector2i,player_pos:Vector2):
  if not model.bases.is_empty():return # Province rosters own all territorial defenders.
  var population=populations.get(cell,{"epoch":0,"eligible":true,"actors":[],"unloaded_at":cell})
@@ -175,10 +206,9 @@ func civilian_position(pos:Vector2)->Vector2:
  if not loaded.has(cell):return pos
  var chunk=loaded[cell];var base=Vector2(cell)*800;var raster=Vector2i((pos-base)/40)
  if chunk.reachable.has(raster) and not blocked(pos,17):return pos
- var chosen=pos;var distance=INF
- for index in chunk.reachable:
-  var point=base+Vector2(index)*40+Vector2(20,20)
-  if blocked(point,17):continue
-  var d=pos.distance_squared_to(point)
-  if d<distance:distance=d;chosen=point
- return chosen
+ var candidates=[]
+ for index in chunk.reachable:candidates.append(base+Vector2(index)*40+Vector2(20,20))
+ candidates.sort_custom(func(a,b):return a.distance_squared_to(pos)<b.distance_squared_to(pos))
+ for point in candidates:
+  if not blocked(point,17):return point
+ return pos

@@ -18,6 +18,8 @@ var ai_grid={}
 var grid_clock=0.0
 var guard_prompt=""
 var clock=0.0
+var presentation_phase=0
+var last_presentation_tasks=[]
 var held=""
 var selected_faction="beaver"
 var escort_destination=""
@@ -26,7 +28,7 @@ var convoy
 var work={}
 var battle=preload("res://scripts/strategy/battle_ai.gd").new()
 func setup(g):
- game=g;state.setup(game.level.model);motion.setup(state);state.exit_locator=Callable(self,"unload_position");battle.setup(self);traffic.setup(self)
+ game=g;state.setup(game.level.model);motion.setup(state);state.motion.scheduler=weakref(self);state.exit_locator=Callable(self,"unload_position");battle.setup(self);traffic.setup(self)
 func _process(dt):
  if game.strategy!=self or game.mode not in ["playing","map","strategy"]:return
  grid_clock-=dt
@@ -42,12 +44,19 @@ func _process(dt):
  strategic_clock+=dt
  if strategic_clock>=preload("res://scripts/strategy/war_balance.gd").STRATEGIC_STEP:
   state.advance(strategic_clock);strategic_clock=0.0
+ state.motion.pump(Time.get_ticks_usec()+1000)
  update_guard_prompt()
  if game.mode=="playing":
   update_capture(dt);update_work(dt);update_escort(dt)
  clock-=dt
  if clock<=0:
-  clock=.4;update_presence();update_structures();update_transport();update_civilians()
+  clock+=.1;last_presentation_tasks=[presentation_phase]
+  match presentation_phase:
+   0:update_presence()
+   1:update_structures()
+   2:update_transport()
+   3:update_civilians()
+  presentation_phase=(presentation_phase+1)%4
   for chunk in game.level.loaded.values():
    var zone=state.key(chunk.data.cell);var revision=state.territories[zone].get("visual_revision",0)
    if chunk.get_meta("style_revision",-1)!=revision:
@@ -132,6 +141,7 @@ func virtualize_all():
  if is_instance_valid(convoy):convoy.queue_free();convoy=null
 func update_presence():
  var wanted={};var playing=game.simulating()
+ var spawned=0;var deadline=Time.get_ticks_usec()+preload("res://scripts/strategy/war_balance.gd").PRESENTATION_BUDGET_US
  var rosters=all_rosters();var zones=[]
  for t in state.territories.values():
   if t.id!="frontier" and t.bounds.grow(300).has_point(game.player.position):zones.append(t.id)
@@ -152,8 +162,12 @@ func update_presence():
    wanted[r.id]=true
    var a=soldiers.get(r.id)
    if not is_instance_valid(a):
+    if is_processing() and (spawned>=preload("res://scripts/strategy/war_balance.gd").PRESENTATION_SPAWN_CAP or (spawned>0 and Time.get_ticks_usec()>deadline)):continue
+    spawned+=1
     a=game.create_enemy(r.kind,p);a.strategic_id=r.id;a.hp=r.hp;a.max_hp=maxi(preload("res://scripts/balance.gd").ENEMIES[r.kind].hp,r.hp)
     motion.restore(a,r.get("motion",{}))
+    a.strategic_ai_clock=float(posmod(r.id.hash(),100))*.001
+    a.navigation.clock=float(posmod(r.id.hash(),350))*.001
     a.last_seen=r.get("last_seen",p)
     a.slow_time=r.get("slow_time",0.0);a.confused_time=r.get("confused_time",0.0)
     a.boss.restore(r.get("boss_abilities",{}))
@@ -259,6 +273,7 @@ func update_structures():
   if not t.buildings.is_empty() and not structures.has(t.id):
    var node=preload("res://scripts/strategy/structure.gd").new();node.setup(self,t.id);add_child(node);structures[t.id]=node
 func update_civilians():
+ var spawned=0;var deadline=Time.get_ticks_usec()+preload("res://scripts/strategy/war_balance.gd").PRESENTATION_BUDGET_US
  var data=game.level.model.investigation
  for p in data.people.values():p.physical=false
  var present={}
@@ -275,6 +290,8 @@ func update_civilians():
  for id in data.people:
   var p=data.people[id]
   if p.is_empty() or not p.alive or present.has(id) or not game.level.loaded.has(p.cell):continue
+  if is_processing() and (spawned>=preload("res://scripts/strategy/war_balance.gd").PRESENTATION_SPAWN_CAP or (spawned>0 and Time.get_ticks_usec()>deadline)):continue
+  spawned+=1
   p.position=game.level.civilian_position(p.position)
   var node=preload("res://scripts/systems/npc.gd").new();node.setup(game,"keeper",p.position);node.role="witness";node.case_id=id;node.configure_person(p)
   var chunk=game.level.loaded[p.cell];chunk.add_child(node);chunk.npcs.append(node);p.physical=true

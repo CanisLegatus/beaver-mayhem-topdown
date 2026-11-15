@@ -1,0 +1,34 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS menu immortality blocks lethal damage
+PASS immortality can be switched off
+PASS test cash sets one million
+PASS test options menu is wired
+PASS one log impulse decays without accumulating between AI decisions
+PASS stacked impulses have a hard bound
+PASS engineer dodge timer advances every physics frame
+PASS provincial lumberjack can start the charge
+PASS charge warning progresses independently of AI cadence
+PASS engineer running speed stays below the player
+PASS opening the live map retains the exact physical soldier nodes
+PASS projectiles keep simulating in the live map
+PASS command panel retains physical soldiers
+PASS stream reentry restores exact position, wounds and motor phase inside the camera
+PASS battle admission limits fighting without deleting the visible reserves
+PASS ending a battle returns the same bodies to patrol
+PASS offscreen motion advances the saved charge continuously instead of resetting its phase
+PASS a physical participant independently vetoes abstract casualty resolution
+PASS operation completion transfers the canonical soldier record without cloning it
+PASS predictive aim solves the interception equation
+PASS throws lead a moving target and include aimed, short and long variants
+PASS short throws really land at their planned distance
+PASS resident homes are residential and home/service destinations are indoors
+PASS loaded homes have a real navigable route through their door
+PASS truck waits for the real soldier to walk to its boarding point
+PASS boarding preserves the same wounded soldier after bounded walking
+PASS loaded truck departs only after actual boarding
+PASS actual vehicle arrival unloads each original soldier once
+PASS save persists updated motor records and test options atomically
+PASS test options use backward-compatible save format 4
+PASS save reload restores cheats and persistent world
+V091_REGRESSIONS failures=0

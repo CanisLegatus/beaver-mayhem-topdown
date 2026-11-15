@@ -50,7 +50,7 @@ func open(tab="overview",message=""):
  var list=VBoxContainer.new();list.custom_minimum_size=Vector2(455,0);list.add_theme_constant_override("separation",12);scroll.add_child(list)
  if message!="":row(list,message)
  if tab=="territory":
-  row(list,"LIVE: red = battle · countdown = time to intervene.\nBlue = you · gold = Trump · squares = HQ.\n25 provinces, each 3x3 chunks. Tap a province.")
+  row(list,"LIVE: red = battle · sword = attacker · shield = defender.\nPulsing green roads = incoming reinforcements; arrows follow the convoy.\nBlue = you · gold = Trump · squares = HQ. Tap a province.")
   var canvas=preload("res://scripts/strategy/live_map.gd").new();canvas.setup(game,func(id):selected=id;open("computer"));canvas.selected=selected;list.add_child(canvas)
   feed_label=row(list,"")
  elif tab=="computer":
