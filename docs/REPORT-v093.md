@@ -10,4 +10,6 @@ The user explicitly requested final packaging **without additional tests** becau
 
 Existing implementation evidence is retained under `docs/evidence/traffic-streaming/`, `compact-hud/`, `hud-refinement/` and `map-signals/`, with their corresponding reports. These are prior implementation results, not newly rerun release tests. No physical Android installation, touchscreen or performance claim is made.
 
-Artifact and publication details will be recorded in `docs/evidence/v093/` after export and authenticated download verification. Prior releases are preserved.
+Export completed successfully from clean source commit `4a1e239`. Signed ARM64 APK: **57,135,756 bytes**. SHA-256: `61eca88bf014fb1f73e11ae6d939b08b3d8ec56ff3b6e1534b1732be2ba66982`. Signature matches prior releases; version/package/ARM64, ZIP integrity and 16 KB alignment checks pass. The archive includes compiled HUD, map signals, vehicle contact/navigation code and the new faction artwork, while excluding source/evidence/test files. See `docs/evidence/v093/artifact.json` and signing/metadata records.
+
+Authenticated-download/publication verification is recorded separately in `docs/evidence/v093/publication.json`. Prior releases are preserved.

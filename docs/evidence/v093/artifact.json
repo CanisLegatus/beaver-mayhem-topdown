@@ -1,0 +1,20 @@
+{
+  "version": "0.9.3",
+  "version_code": 17,
+  "source_commit": "4a1e239",
+  "package": "org.canislegatus.beavermayhem",
+  "size": 57135756,
+  "sha256": "61eca88bf014fb1f73e11ae6d939b08b3d8ec56ff3b6e1534b1732be2ba66982",
+  "certificate_sha256": "e4d1bfe409ce48efb1858dbe372dd256088f22c851e038e70701f330782e35c7",
+  "certificate_matches_prior_releases": true,
+  "abis": [
+    "arm64-v8a"
+  ],
+  "zip_integrity": true,
+  "alignment_16k": true,
+  "internet_permission": false,
+  "completed_hud_map_and_traffic_resources_included": true,
+  "source_and_evidence_excluded": true,
+  "additional_gameplay_tests_run": false,
+  "physical_android_tested": false
+}
