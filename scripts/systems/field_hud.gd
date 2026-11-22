@@ -1,5 +1,7 @@
 extends Control
 # Presentation only: every counter and marker reads existing game authorities.
+const Signals=preload("res://scripts/strategy/map_signals.gd")
+const Civilians=preload("res://scripts/strategy/civilian_life.gd")
 const GOLD=Color("ffc94e")
 const INK=Color("10191f")
 const WHITE=Color("f4f1e8")
@@ -23,6 +25,7 @@ var province:Label
 var left_name:Label
 var world_clock:Label
 var capture_caption:Label
+var combat_detail:Label
 var player_portrait:TextureRect
 var battle_title:Label
 var left_score:Label
@@ -90,6 +93,7 @@ func setup(v):
  map_button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
  command_button=action("⚑",Rect2(437,97,42,42),view.strategy_menu);command_button.tooltip_text="Фракции / F"
  journal_button=action("≡",Rect2(486,97,42,42),view.journal);journal_button.tooltip_text="Журнал расследования / J"
+ combat_detail=word("",Vector2(14,151),12,WHITE);combat_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;combat_detail.size=Vector2(342,64)
  objective=word("",Vector2(14,151),12,GOLD);objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;objective.size=Vector2(275,74)
  interact=action("E · ВЗАИМОДЕЙСТВИЕ",Rect2(309,680,218,44),game.interact);interact.hide()
  heal=action("",Rect2(65,864,55,53),func():game.inventory.use("heal"));heal.tooltip_text="Аптечка / 1"
@@ -153,14 +157,13 @@ func refresh(dt):
  # Fit large test/save balances without hiding their exact value or armor.
  cash.add_theme_font_size_override("font_size",10 if game.money>=100000 else 12)
  location.text=game.level.model.investigation.district(cell);province.text="Пров.: "+territory.district
- battle={};incoming={};incoming_eta=INF
+ battle=Signals.local_battle(s,territory.id);incoming={};incoming_eta=INF
  faction_left="beaver";faction_right=territory.owner if territory.owner!="beaver" else "spacex"
- for b in s.battles.battles.values():
-  if b.zone==territory.id and b.status=="Active":battle=b;break
+
  if not battle.is_empty():
-  var sides=battle.sides.keys();faction_left="beaver" if sides.has("beaver") else sides[0]
-  for f in sides:
-   if f!=faction_left:faction_right=f;break
+  faction_right=territory.owner if battle.sides.has(territory.owner) else battle.sides.keys()[-1]
+  for f in battle.sides:
+   if f!=faction_right:faction_left=f;break
  var fighting=not battle.is_empty() or territory.capture>0 or territory.status=="Contested"
  for n in battle_nodes:n.visible=fighting
  if fighting:
@@ -168,30 +171,42 @@ func refresh(dt):
   left_score.text=str(battle.get("sides",{}).get(faction_left,{}).get("tickets",s.troop_count(territory.id) if territory.owner==faction_left else 0))
   right_score.text=str(battle.get("sides",{}).get(faction_right,{}).get("tickets",s.troop_count(territory.id) if territory.owner==faction_right else 0))
   capture_label.text="%d%%"%int(clampf(territory.capture/s.capture_duration,0,1)*100)
+  capture_label.visible=game.strategy.held==territory.id
  else:faction_right=territory.owner
  left_name.text=NAMES.get(territory.owner,territory.owner);left_name.visible=not fighting
  portraits.left.texture=icons.get(faction_left,icons.beaver);portraits.right.texture=icons.get(faction_right,icons.beaver)
  portraits.left.visible=fighting
  portraits.right.visible=faction_right!="neutral"
- battle_title.text="БОЙ ЗА ПРОВИНЦИЮ" if fighting else "ВЛАДЕЛЕЦ ПРОВИНЦИИ"
- world_clock.visible=not fighting;world_clock.text="%02d:%02d"%[int(s.time)/60,int(s.time)%60]
- capture_caption.text="ЗАХВАТ" if fighting else "ВРЕМЯ"
+ battle_title.text="ТИКЕТЫ СТОРОН" if fighting else "ВЛАДЕЛЕЦ ПРОВИНЦИИ"
+ world_clock.visible=not capture_label.visible;world_clock.text=Civilians.clock_text(s.time)
+ capture_caption.text="ЗАХВАТ" if capture_label.visible else "ВРЕМЯ"
+ combat_detail.text=Signals.capture_details(game.strategy,territory)
+ if not battle.is_empty():
+  if combat_detail.text!="":combat_detail.text+="\n"
+  var participants=0
+  for side in battle.sides.values():participants+=side.tickets
+  combat_detail.text+="Участников %d · в волне %d · гарнизон %d"%[participants,battle.active.size(),s.troop_count(territory.id)]
+ combat_detail.visible=combat_detail.text!=""
+ objective.position.y=218 if combat_detail.visible else 151
  for o in s.operations.values():
   if o.target!=territory.id or o.get("purpose","")!="reinforce" or o.status!="Traveling":continue
   var eta=0.0;var full=0.0;var remaining=0.0;var vehicle_found=false
   for id in o.get("vehicle_ids",[]):
    var v=s.fleet.vehicles.get(id,{})
-   if v.is_empty() or v.status=="Destroyed" or v.passengers.is_empty():continue
+   if v.is_empty() or v.task!=o.id or v.status not in ["Loading","Traveling","Unloading"] or v.passengers.is_empty():continue
    vehicle_found=true;var distance=route_distance(v.position,v.route,v.index);var total=route_distance(v.route[0] if not v.route.is_empty() else v.position,v.route,0)
    var seconds=distance/maxf(1,s.fleet.model(v).speed*(.5 if v.hp<s.fleet.model(v).hp*.3 else 1.0))
+   if v.status=="Loading":seconds=INF
+   elif v.status=="Unloading":seconds=v.wait
    if seconds>=eta:eta=seconds;remaining=distance;full=total
-  if not vehicle_found:remaining=route_distance(o.position,o.route,o.route_index);full=route_distance(o.route[0] if not o.route.is_empty() else o.position,o.route,0);eta=remaining/(170.0*(.6+.4*o.supply))
-  if eta<incoming_eta:incoming=o;incoming_eta=eta;incoming_progress=clampf(1-remaining/maxf(1,full),0,1)
+  if not vehicle_found:eta=INF
+  if incoming.is_empty() or eta<incoming_eta:incoming=o;incoming_eta=eta;incoming_progress=clampf(1-remaining/maxf(1,full),0,1)
  for n in reinforcement_nodes:n.visible=not incoming.is_empty()
  if not incoming.is_empty():
   reinforcement_icon.texture=reinforcement_icons.get(incoming.faction,icons.reinforcement)
-  reinforcement_source.text="из "+s.territories[incoming.source].district
-  reinforcement_time.text="~%d:%02d"%[int(incoming_eta)/60,int(incoming_eta)%60]
+  reinforcement_label.text="РЕЗЕРВ · %d"%incoming.soldiers.size()
+  reinforcement_source.text=Signals.operation_phase(s,incoming).capitalize()
+  reinforcement_time.text="~%d:%02d"%[int(incoming_eta)/60,int(incoming_eta)%60] if is_finite(incoming_eta) else "—"
  heal_count.text=str(game.inventory.quantity("heal"));speed_count.text=str(game.inventory.quantity("speed"))
  heal.disabled=game.inventory.quantity("heal")==0 or game.player.hp>=game.player.max_hp;tonic.disabled=game.inventory.quantity("speed")==0
  weapon_stats.text="УРОН +%d%%\nТЕМП +%d%%"%[game.damage_level*25,game.rate_level*10]
@@ -234,7 +249,7 @@ func _draw():
   draw_colored_polygon(PackedVector2Array([Vector2(207,35),Vector2(263,35),Vector2(270,54),Vector2(263,75),Vector2(207,75)]),Color("126a8c"))
   draw_colored_polygon(PackedVector2Array([Vector2(305,35),Vector2(361,35),Vector2(361,75),Vector2(305,75),Vector2(298,54)]),Color("882831"))
   draw_swords(Vector2(284,54))
-  bar(Rect2(413,53,65,8),territory.capture/game.strategy.state.capture_duration,GOLD)
+  if capture_label.visible:bar(Rect2(413,53,65,8),territory.capture/game.strategy.state.capture_duration,GOLD)
  bar(Rect2(70,43,97,9),float(game.player.hp)/maxf(1,game.player.max_hp),Color("83bf39") if game.player.hp>game.player.max_hp*.3 else RED)
  var shield=PackedVector2Array([Vector2(139,61),Vector2(144,59),Vector2(149,61),Vector2(148,67),Vector2(144,71),Vector2(140,67),Vector2(139,61)])
  draw_colored_polygon(shield,Color("636e72"));draw_polyline(shield,WHITE,1,true)
@@ -325,7 +340,8 @@ func draw_minimap():
   var circle=PackedVector2Array()
   for i in range(48):circle.append(center+Vector2.from_angle(i*TAU/48)*65)
   var clipped=Geometry2D.intersect_polygons(poly,circle)
-  for shape in clipped:draw_colored_polygon(shape,Color("3b4649"))
+  for shape in clipped:
+   if Geometry2D.triangulate_polygon(shape).size()>0:draw_colored_polygon(shape,Color("3b4649"))
  for marker in map_points:
   var p=map_pos(marker[0]);var kind=marker[2];var color=marker[1]
   if p.distance_to(center)>61:continue

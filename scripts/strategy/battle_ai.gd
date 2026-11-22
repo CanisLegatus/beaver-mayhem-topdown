@@ -11,6 +11,9 @@ func update(a,dt):
   var car=s.fleet.vehicles.get(record.boarding_vehicle,{})
   if not car.is_empty() and car.status=="Loading":
    a.velocity=a.navigation.direction(g,a.position,s.boarding_point(car),dt)*profile.sprint;a.state="Boarding";return
+ if record.get("stranded",false) and s.operations.has(a.operation_id):
+  var destination=s.territories[s.operations[a.operation_id].target]
+  a.velocity=a.navigation.direction(g,a.position,destination.control,dt)*profile.sprint;a.state="OnFoot";return
  if a.get_meta("reserve",false):
   var waiting=a.patrol_origin
   a.velocity=a.navigation.direction(g,a.position,waiting,dt)*profile.patrol;a.state="Reserve";return
@@ -20,7 +23,7 @@ func update(a,dt):
   if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion():continue
   var enemy=(s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
   if a.confused_time>0:enemy=other!=a
-  if not enemy:continue
+  if not enemy or not s.security.permits_hit(a.faction,a.position,a.operation_id,other,home_zone(a)):continue
   var d=a.position.distance_to(other.position)
   if d<nearest and g.line_clear(a.position,other.position):victim=other;nearest=d
  if a.get_meta("leader",false):
@@ -42,7 +45,9 @@ func update(a,dt):
    if t.get("attack_last",-100.0)+20>s.time:goal=t.get("attack_position",t.control)
   if o.get("status","") in ["Traveling","Intercepting"]:goal=o.position
   elif o.get("status","")=="Assaulting":goal=s.territories[o.target].get("attack_position",s.territories[o.target].control)
-  if a.get_meta("search_until",0.0)>s.time:
+  if a.operation_id.begins_with("patrol:") and not s.territories[home_zone(a)].bounds.has_point(a.position):
+   goal=a.patrol_origin
+  elif a.get_meta("search_until",0.0)>s.time:
    goal=a.last_seen
    if not s.security.may_chase(a.faction,goal,a.operation_id):goal=a.position
   a.velocity=a.navigation.direction(g,a.position,goal,dt)*(profile.sprint if s.territories[s.key(a.home_cell)].get("attack_last",-100.0)+20>s.time else profile.patrol)
@@ -53,7 +58,7 @@ func update(a,dt):
    var t=s.territories[o.target];var aim=t.base.rect.get_center()
    if runtime.structures.has(o.target) and s.fort_strength(t)>0:aim=runtime.structures[o.target].position+Vector2(-70,0)
    if a.position.distance_to(aim)<520 and a.cooldown<=0:
-    var dir=(aim-a.position).normalized();g.launch(a.position+dir*28,dir,"log" if a.kind=="beaver" else "axe" if a.kind=="lumberjack" else "blueprint",false,a.faction);a.cooldown=1.5;a.fire_anim=.2
+    var dir=(aim-a.position).normalized();g.launch(a.position+dir*28,dir,"log" if a.kind=="beaver" else "axe" if a.kind=="lumberjack" else "blueprint",false,a.faction,a);a.cooldown=1.5;a.fire_anim=.2
   return
  a.set_meta("search_until",s.time+8.0)
  a.last_seen=victim.position;a.aim=(victim.position-a.position).normalized()
@@ -70,31 +75,33 @@ func update(a,dt):
  var goal=victim.position+flank
  a.velocity=a.navigation.direction(g,a.position,goal,dt)*(profile.combat if nearest>range_value else profile.patrol)
  a.velocity+=a.tactics.separation()*45
- if not s.security.may_chase(a.faction,a.position+a.velocity*.5,a.operation_id):
+ if not s.security.may_move_actor(a,a.position+a.velocity*.25):
   a.velocity=Vector2.ZERO;a.state="ReturnToPost"
- if nearest<preload("res://scripts/balance.gd").ENEMIES[a.kind].range and a.cooldown<=0 and g.line_clear(a.position,victim.position):
+ if nearest<preload("res://scripts/balance.gd").ENEMIES[a.kind].range and a.cooldown<=0 and g.line_clear(a.position,victim.position) and g.clear_fire_lane(a,a.position,victim.position,victim):
   a.windup=preload("res://scripts/balance.gd").ENEMIES[a.kind].windup
   var solution=Aim.plan(a,victim,a.windup);a.attack_direction=solution.direction;a.attack_distance=solution.distance
 func fire(a,victim):
  var g=runtime.game
  if a.kind in ["elder","raskolnikov"]:return
  if not is_instance_valid(victim) or victim.dead:return
+ var s=runtime.state
+ if victim!=g.player and a.confused_time<=0 and not s.hostile(a.faction,victim.faction):return
+ if not s.security.permits_hit(a.faction,a.position,a.operation_id,victim,home_zone(a)):return
  var kind={"beaver":"log","lumberjack":"axe","engineer":"blueprint","musk":"rocket"}.get(a.kind,"axe")
  var angles=[-.16,0,.16] if a.kind=="engineer" else [0]
  for angle in angles:
   if g.shots.get_child_count()>=100:break
   var dir=a.attack_direction.rotated(angle)
   if not a.tactics.trajectory(a.position,a.position+dir*a.attack_distance):continue
-  var safe=true
-  for ally in g.combatants:
-   if not is_instance_valid(ally) or ally==a or ally.dead or runtime.state.hostile(a.faction,ally.faction):continue
-   if ally.position.distance_to(Geometry2D.get_closest_point_to_segment(ally.position,a.position+dir*30,a.position+dir*a.attack_distance))<24:safe=false;break
-  if not safe:continue
-  var shot=g.launch(a.position+dir*28,dir,kind,false,a.faction)
+  if not g.clear_fire_lane(a,a.position,a.position+dir*a.attack_distance,victim):continue
+  var shot=g.launch(a.position+dir*28,dir,kind,false,a.faction,a)
   if shot!=null:
    shot.target_actor=victim
    if kind!="rocket":shot.max_distance=maxf(40,a.attack_distance-28)
  a.fire_anim=.22;a.cooldown=(2.5 if a.kind=="musk" else 1.15)/(1+.12*runtime.state.factions[a.faction].tech)
+
+func home_zone(a)->String:
+ return a.operation_id.trim_prefix("patrol:") if a.operation_id.begins_with("patrol:") else ""
 
 func guard_duty(a,dt)->bool:
  var g=runtime.game;var s=runtime.state

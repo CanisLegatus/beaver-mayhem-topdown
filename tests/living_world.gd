@@ -49,14 +49,16 @@ func run():
  var vendor
  for p in model.investigation.people.values():
   if p.get("service","")=="tavern":vendor=p;break
- s.time=100-vendor.schedule_offset;vendor.position=model.civilians.work_point(vendor)
+ s.time=100;vendor.position=model.civilians.work_point(vendor)
  check(model.civilians.available(vendor,s),"vendor works only at actual service post during working period")
  var vendor_zone=s.key(vendor.home_cell);var old_owner=s.territories[vendor_zone].owner;s.change_owner(vendor_zone,"spacex" if old_owner!="spacex" else "beaver")
+ model.civilians.goal(vendor,s)
  check(model.civilians.available(vendor,s) and vendor.task=="Work","occupation preserves local home/work schedule without mandatory evacuation")
  s.change_owner(vendor_zone,old_owner)
  vendor.position+=Vector2(200,0)
  check(not model.civilians.available(vendor,s),"absent vendor cannot sell remotely")
- s.time=20-vendor.schedule_offset
+ s.time=400
+ model.civilians.goal(vendor,s)
  check(not model.civilians.available(vendor,s) and vendor.task in ["Home","Going home"],"vendor goes home outside work period")
  s=fresh();var t=s.territories[a];var old=t.owner;s.change_owner(a,"spacex")
  check(s.styles.at(t.bounds.position+Vector2(50,50))==old,"capture preserves initial old appearance")

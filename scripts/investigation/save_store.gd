@@ -23,7 +23,7 @@ func save_game(game,path=PATH)->Error:
  var shots=[]
  for shot in game.shots.get_children():
   if shot.is_queued_for_deletion():continue
-  shots.append({"max_distance":shot.max_distance,"travelled":shot.travelled,"position":shot.position,"direction":shot.direction,"kind":shot.kind,"friendly":shot.friendly,"age":shot.age,"speed":shot.speed,"phase":shot.phase,"reflected":shot.reflected,"faction":shot.faction,"target":actor_id(shot.target_actor)})
+  shots.append({"source_position":shot.source_position,"source_home":shot.source_home,"operation_id":shot.operation_id,"max_distance":shot.max_distance,"travelled":shot.travelled,"position":shot.position,"direction":shot.direction,"kind":shot.kind,"friendly":shot.friendly,"age":shot.age,"speed":shot.speed,"phase":shot.phase,"reflected":shot.reflected,"faction":shot.faction,"target":actor_id(shot.target_actor)})
  var fields=[]
  for field in game.fields.get_children():
   if field.is_queued_for_deletion():continue
@@ -94,7 +94,8 @@ func load_game(game,path=PATH)->Error:
     if game.pursuit.groups.has(group):game.pursuit.groups[group].ids.erase(id)
     game.pursuit.members.erase(id)
  game.pursuit.trail=state.get("trail",[]);game.pursuit.trail_base=state.get("trail_base",0)
- for member in game.pursuit.members.values():member.actor=null;member.vehicle=null
+ for id in game.pursuit.members:
+  var member=game.pursuit.members[id];member["id"]=id;member.actor=null;member.vehicle=null
  for chunk in game.level.loaded.values():game.level.remove_child(chunk);chunk.queue_free()
  game.level.loaded.clear();game.level.pending.clear();game.level.previous_cell=Vector2i(-99,-99)
  var cheats=state.get("test_options",{})
@@ -133,8 +134,9 @@ func load_game(game,path=PATH)->Error:
   for id in car.passengers:game.pursuit.members[id].vehicle=car
  game.strategy.update_presence();game.strategy.update_structures();game.strategy.update_transport()
  for info in state.get("shots",[]):
-  game.launch(info.position,info.direction,info.kind,info.friendly)
-  var shot=game.shots.get_child(-1)
+  var shot=game.launch(info.position,info.direction,info.kind,info.friendly,info.get("faction",""),null,false)
+  if shot==null:continue
+  shot.source_position=info.get("source_position",info.position);shot.source_home=info.get("source_home","");shot.operation_id=info.get("operation_id","")
   for key in ["age","speed","phase","reflected"]:shot.set(key,info[key])
   shot.max_distance=info.get("max_distance",INF);shot.travelled=info.get("travelled",0.0)
   shot.faction=info.get("faction","player" if info.friendly else "");shot.target_actor=resolve_actor(game,info.get("target",""))

@@ -16,14 +16,25 @@ func run():
  var s=game.strategy.state;s.tick_interval=100000
  var zone="zone-0-3";var dest="zone-0-4"
  game.player.position=s.territories[zone].base.parking.get_center()+Vector2(-200,0);game.level.stream_at(game.player.position,true);game.camera.reset_smoothing()
+ game.strategy.update_structures();game.strategy.update_transport()
  await frames(10)
  check(game.strategy.bases.has(zone) and game.strategy.vehicle_nodes.size()>0,"HQ parking and persistent vehicles materialize in loaded province")
  var aid=s.reinforce(zone,dest,"beaver",6);var o=s.operations[aid];var id=o.vehicle_ids[0];var v=s.fleet.vehicles[id]
- s.advance(2.5);game.strategy.update_transport();await frames(5)
+ var passenger=o.soldiers[0]
+ var point=s.boarding_point(v)
+ for i in range(o.soldiers.size()):
+  o.soldiers[i].position=point+Vector2(-26+i*10,0)
+  var actor=game.strategy.soldiers.get(o.soldiers[i].id)
+  if is_instance_valid(actor):actor.position=o.soldiers[i].position
+ game.strategy.update_transport()
  var node=game.strategy.vehicle_nodes.get(id);var origin=v.position
- await frames(300)
+ for i in range(600):
+  if v.position.distance_to(origin)>80:break
+  await frames(1)
  check(is_instance_valid(node) and node.position.distance_to(origin)>80,"loaded Infantry Transport physically exits parking and advances along road")
- var passenger=o.soldiers[0];passenger.hp=31
+ passenger.hp=31
+ var actor=game.strategy.soldiers.get(passenger.id)
+ if is_instance_valid(actor):actor.hp=31
  game.strategy.sync();var store=Store.new();var path="user://war-v080-test.dat"
  check(store.save_game(game,path)==OK,"atomic format-4 save during active transport")
  var fleet_count=s.fleet.vehicles.size();var soldier_id=passenger.id

@@ -5,6 +5,7 @@ var vehicle_id=""
 var faction="neutral"
 var dead=false
 var slow_time=0.0
+var drive_speed=0.0
 var art
 var shape_node
 var contacts=preload("res://scripts/strategy/vehicle_contact.gd").new()
@@ -21,7 +22,7 @@ func _physics_process(dt):
  if not runtime.game.simulating():return
  var v=runtime.state.fleet.vehicles.get(vehicle_id,{})
  if v.is_empty() or v.status=="Destroyed":dead=true;queue_free();return
- if v.status not in ["Traveling","Returning"]:velocity=Vector2.ZERO;return
+ if v.status not in ["Traveling","Returning"]:velocity=Vector2.ZERO;drive_speed=0;return
  if v.index>=v.route.size():runtime.state.fleet.reached(v);return
  var spec=runtime.state.fleet.model(v)
  var point=Vector2(v.route[v.index]);var previous=Vector2(v.route[maxi(0,v.index-1)])
@@ -37,11 +38,24 @@ func _physics_process(dt):
  var speed=spec.speed*(.5 if v.hp<spec.hp*.3 else 1.0)*(.5 if slow_time>0 else 1.0)
  slow_time=maxf(0,slow_time-dt)
  if not navigation.points.is_empty() or not navigation.clear(self,position,goal):desired=navigation.direction(self,goal,dt)
- velocity=desired*minf(speed,position.distance_to(goal)/maxf(.001,dt))
+ var steering_point=navigation.points[navigation.index] if navigation.index<navigation.points.size() else goal
+ var straight=road and navigation.index>=navigation.points.size()
+ var limit=speed if straight else minf(speed,180.0)
+ if v.index+1<v.route.size():
+  var continuation=(Vector2(v.route[v.index+1])-point).normalized()
+  if forward.dot(continuation)>.95:limit=speed
+ var distance=position.distance_to(steering_point)
+ var turn_speed=120.0 if v.index+1<v.route.size() else 0.0
+ if v.index+1<v.route.size() and forward.dot((Vector2(v.route[v.index+1])-point).normalized())>.95:turn_speed=limit
+ limit=minf(limit,sqrt(turn_speed*turn_speed+2*B.FLEET_BRAKING*distance))
+ if desired.length_squared()<.01:limit=0.0
+ drive_speed=move_toward(drive_speed,limit,dt*(B.FLEET_ACCELERATION if drive_speed<limit else B.FLEET_BRAKING))
+ velocity=desired*minf(drive_speed,distance/maxf(.001,dt))
  var next_heading=rotate_toward(rotation,desired.angle()+PI/2,dt*2.8) if desired.length_squared()>.01 else rotation
  # Static geometry remains authoritative; people, turrets and other cars cannot stop us.
  if navigation.orientation_clear(self,next_heading):rotation=next_heading
  var old=position;move_and_slide();v.position=position;v.heading=rotation
+ navigation.observe_progress(old,position,dt)
  if position.distance_squared_to(old)>.001:contacts.sweep(runtime.game,self,old,position,spec.size,rotation,dt)
  runtime.state.fleet.sync_task(v)
  if runtime.state.deliveries.has(v.task):runtime.state.deliveries[v.task].distance+=position.distance_to(old)

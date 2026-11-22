@@ -120,7 +120,7 @@ func _physics_process(dt):
     if weighted<nearest:candidate=other;nearest=weighted
    if candidate!=null:aim=(candidate.position-position).normalized()
   if game.firing() and cooldown <= 0:
-   game.launch(global_position + aim*27, aim, "log", true)
+   game.launch(global_position + aim*27, aim, "log", true, "player", self)
    cooldown = Balance.FIRE_INTERVAL/(1.0+game.rate_level*Balance.RATE_STEP)
    impacts.velocity=-aim*Balance.RECOIL_IMPULSE
    game.camera.offset=-aim*5
@@ -132,7 +132,7 @@ func _physics_process(dt):
   update_enemy(dt)
   motion_velocity=velocity
  if kind!="player" and slow_time>0:velocity*=.6
- if kind!="player" and is_instance_valid(game.strategy) and not game.strategy.state.security.may_chase(faction,position+velocity*.5,operation_id):
+ if kind!="player" and is_instance_valid(game.strategy) and not game.strategy.state.security.may_move_actor(self,position+velocity*.25):
   velocity=Vector2.ZERO;state="ReturnToPost"
  if kind!="player" and is_instance_valid(game.strategy):velocity=game.strategy.traffic.pedestrian(str(get_instance_id()),position,velocity,dt)
  velocity+=impacts.velocity.limit_length(preload("res://scripts/strategy/war_balance.gd").IMPACT_LIMIT)
@@ -228,12 +228,14 @@ func update_enemy(dt):
     var type={"lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]
     if kind=="engineer":
      for angle in [-.19,0,.19]:
-      var shot=game.launch(position+attack_direction.rotated(angle)*27,attack_direction.rotated(angle),type,false,faction)
-      if shot!=null:shot.max_distance=maxf(40,attack_distance-27)
+      var shot=game.launch(position+attack_direction.rotated(angle)*27,attack_direction.rotated(angle),type,false,faction,self)
+      if shot!=null:shot.target_actor=game.player;shot.max_distance=maxf(40,attack_distance-27)
     else:
      var direction=Vector2(-attack_direction.y,attack_direction.x) if kind=="musk" else attack_direction
-     var shot=game.launch(position+direction*25,direction,type,false,faction)
-     if shot!=null and type!="rocket":shot.max_distance=maxf(40,attack_distance-25)
+     var shot=game.launch(position+direction*25,direction,type,false,faction,self)
+     if shot!=null:
+      shot.target_actor=game.player
+      if type!="rocket":shot.max_distance=maxf(40,attack_distance-25)
    cooldown=cfg.cooldown;state="Recover"
   return
  if visible_target and distance<cfg.range and cooldown<=0 and tactics.trajectory(position,last_seen) and ((kind=="lumberjack" and distance<76) or game.pursuit.attack_window(self)):
@@ -261,7 +263,7 @@ func update_charge(dt):
  elif charge_phase==2:
   state="Charge";velocity=charge_direction*Balance.CHARGE_SPEED
   var victim=combat_target if strategic_id!="" else game.player
-  if is_instance_valid(victim) and not victim.dead and position.distance_to(victim.position)<42 and game.line_clear(position,victim.position):
+  if is_instance_valid(victim) and not victim.dead and position.distance_to(victim.position)<42 and game.line_clear(position,victim.position) and game.strategy.state.security.permits_hit(faction,position,operation_id,victim,game.strategy.battle.home_zone(self)):
    victim.record_attacker(faction);victim.damage(Balance.ENEMIES.lumberjack.melee);charge_time=0
   if charge_time<=0 or is_on_wall():charge_phase=3;charge_time=Balance.CHARGE_RECOVER
  else:
@@ -287,7 +289,7 @@ func damage(amount):
  if kind=="player" and hit_grace>0 and amount<Balance.ENEMIES.lumberjack.melee:return
  if kind=="player":hit_grace=Balance.PLAYER_HIT_GRACE
  if kind!="player" and is_instance_valid(game.strategy) and game.strategy.state.hostile(last_attacker,faction):
-  game.strategy.state.report_attack(game.strategy.state.key(Vector2i(position/800)),position)
+  game.strategy.state.report_attack(game.strategy.state.key(Vector2i(position/800)),position,last_attacker)
  last_damage=amount
  if kind!="player" and strategic_id=="" and is_instance_valid(game.pursuit):
   var observed=visible_target and position.distance_to(game.player.position)<Balance.ENEMIES[kind].vision and game.line_clear(position,game.player.position)
@@ -368,4 +370,4 @@ func record_attacker(allegiance):
  if allegiance=="player" and is_instance_valid(game.strategy):
   game.strategy.state.aggression(faction)
   game.strategy.state.security.assault(game.strategy.state.key(home_cell),game.player.position,faction)
-  if strategic_id!="":game.strategy.state.report_attack(game.strategy.state.key(home_cell),position)
+  if strategic_id!="":game.strategy.state.report_attack(game.strategy.state.key(Vector2i(position/800)),position,"player")

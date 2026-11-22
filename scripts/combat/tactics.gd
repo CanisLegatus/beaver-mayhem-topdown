@@ -83,6 +83,9 @@ func reflect(shot)->bool:
  shot.friendly=false;shot.reflected=true;shot.faction=actor.faction
  shot.direction=(actor.game.player.position-actor.position).normalized()
  shot.position=actor.position+shot.direction*42
+ shot.source_position=actor.position
+ shot.operation_id=actor.operation_id
+ shot.source_home=actor.operation_id.trim_prefix("patrol:") if actor.operation_id.begins_with("patrol:") else ""
  actor.fire_anim=.22
  actor.game.burst(actor.position+shot.direction*25,Color("77edff"),20)
  actor.game.sound.play_sfx("reflect")

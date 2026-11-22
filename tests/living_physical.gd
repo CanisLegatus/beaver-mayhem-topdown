@@ -21,7 +21,7 @@ func run():
  var vendor
  for p in game.level.model.investigation.people.values():
   if p.get("service","")=="tavern":vendor=p;break
- s.time=100-vendor.schedule_offset;vendor.position=game.level.model.civilians.work_point(vendor);vendor.cell=Vector2i(vendor.position/800)
+ s.time=100;vendor.position=game.level.model.civilians.work_point(vendor);vendor.cell=Vector2i(vendor.position/800)
  game.player.position=vendor.position+Vector2(0,65);game.level.stream_at(game.player.position,true);game.camera.reset_smoothing();game.strategy.update_civilians()
  await frames(3)
  var node
@@ -126,7 +126,7 @@ func open_service(service):
  var s=game.strategy.state
  for p in game.level.model.investigation.people.values():
   if p.get("service","")!=service:continue
-  s.time=100-p.schedule_offset;p.position=game.level.model.civilians.work_point(p);p.cell=Vector2i(p.position/800)
+  s.time=100;p.position=game.level.model.civilians.work_point(p);p.cell=Vector2i(p.position/800)
   game.player.position=p.position+Vector2(0,65);game.level.stream_at(game.player.position,true);game.camera.reset_smoothing();game.strategy.update_civilians()
   for chunk in game.level.loaded.values():
    for npc in chunk.npcs:

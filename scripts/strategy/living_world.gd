@@ -38,6 +38,7 @@ func evacuate(s,zone,old_owner):
 func advance(s,dt):
  var m=model()
  if m==null:return
+ m.civilians.update_staff(s)
  for p in m.investigation.people.values():
   if not p.alive:continue
   # Older saves retain refugee identities/archives, but stop mandatory evacuation.

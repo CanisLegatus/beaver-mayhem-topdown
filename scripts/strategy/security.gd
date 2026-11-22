@@ -88,6 +88,65 @@ func may_chase(f,position,operation="")->bool:
  if s.access(f,s.territories[zone].owner):return true
  var o=s.operations.get(operation,{})
  return o.get("status","") in ["Assaulting","Intercepting","Traveling"] and zone==o.target
+func zone_at(pos:Vector2)->String:
+ return state.get_ref().key(Vector2i(pos/800))
+
+func border_contact(player_pos:Vector2,guard_pos:Vector2,home="")->bool:
+ var s=state.get_ref()
+ if player_pos.distance_to(guard_pos)>B.BORDER_RESPONSE_RANGE:return false
+ var zone=home if home!="" else zone_at(guard_pos)
+ if zone=="frontier":return false
+ var bounds=s.territories[zone].bounds
+ var nearest=player_pos.clamp(bounds.position,bounds.end)
+ return player_pos.distance_to(nearest)<=B.BORDER_RESPONSE_DEPTH
+
+func operation_contact(id,zone_a,zone_b,f,opponent)->bool:
+ var s=state.get_ref();var op=s.operations.get(id,{})
+ if op.get("status","") not in ["Assaulting","Intercepting"]:return false
+ if op.status=="Intercepting":return f==op.faction or opponent==op.faction
+ if op.target not in [zone_a,zone_b]:return false
+ var defender=s.territories[op.target].owner
+ return (f==op.faction and s.allied(opponent,defender)) or (opponent==op.faction and s.allied(f,defender))
+
+func permits_combat(f,origin:Vector2,operation,opponent,target:Vector2,target_operation="",guard_home="")->bool:
+ var from=zone_at(origin);var to=zone_at(target)
+ if f==opponent:return from==to
+ if f=="player" or opponent=="player":
+  var player_zone=from if f=="player" else to
+  if from==to and (guard_home=="" or guard_home==player_zone):return true
+  return border_contact(origin,target,guard_home) if f=="player" else border_contact(target,origin,guard_home)
+ if from==to:return true
+ return operation_contact(operation,from,to,f,opponent) or operation_contact(target_operation,from,to,f,opponent)
+
+func target_faction(target)->String:
+ var s=state.get_ref()
+ var faction=target.get("faction")
+ if faction!=null:return faction
+ var fort=target.get("fort")
+ if is_instance_valid(fort):target=fort
+ var zone=target.get("territory_id")
+ if zone!=null:return s.territories[zone].owner
+ var owner=target.get("owner_actor")
+ return owner.faction if is_instance_valid(owner) else ""
+
+func permits_hit(f,origin:Vector2,operation,target,source_home="")->bool:
+ var opponent=target_faction(target)
+ if opponent=="":return true
+ var target_op=str(target.get("operation_id")) if target.get("operation_id")!=null else ""
+ var home=source_home
+ if f=="player" and target_op.begins_with("patrol:"):home=target_op.trim_prefix("patrol:")
+ return permits_combat(f,origin,operation,opponent,target.position,target_op,home)
+
+func may_move_actor(a,next:Vector2)->bool:
+ if may_chase(a.faction,next,a.operation_id):return true
+ if not a.operation_id.begins_with("patrol:"):return false
+ var s=state.get_ref();var zone=a.operation_id.trim_prefix("patrol:")
+ var bounds=s.territories[zone].bounds
+ var depth=next.distance_to(next.clamp(bounds.position,bounds.end))
+ var previous=a.position.distance_to(a.position.clamp(bounds.position,bounds.end))
+ if depth<previous:return true
+ return depth<=B.BORDER_RESPONSE_DEPTH and hostile_faction(a.faction) and border_contact(player_position,a.position,zone)
+
 func migrate():
  var s=state.get_ref()
  for zone in records:

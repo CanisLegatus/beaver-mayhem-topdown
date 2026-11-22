@@ -6,6 +6,7 @@ var index=0
 var goal=Vector2.INF
 var retry=0.0
 var plans=0
+var stalled=0.0
 var last_failure=""
 var raw_points=PackedVector2Array()
 var extra_rects=[]
@@ -19,6 +20,12 @@ func direction(car,target:Vector2,dt:float)->Vector2:
   retry=.7;plan(car,target)
  if index<points.size():return (points[index]-car.position).normalized()
  return Vector2.ZERO
+func observe_progress(from:Vector2,to:Vector2,dt:float):
+ if from.distance_to(to)>.3:stalled=0;return
+ stalled+=dt
+ if stalled<1.1 or points.is_empty():return
+ points.clear();index=0;retry=0;stalled=0
+
 func clear(car,from:Vector2,to:Vector2)->bool:
  var spec=car.runtime.state.fleet.model(car.runtime.state.fleet.vehicles[car.vehicle_id])
  var query=PhysicsShapeQueryParameters2D.new();var shape=RectangleShape2D.new();shape.size=spec.size+Vector2.ONE*2

@@ -4,6 +4,7 @@ const FACTIONS=["beaver","redneck","spacex"]
 const BUILDINGS={"fort":{"cash":120,"wood":60,"time":120.0},"barracks":{"cash":100,"wood":35,"time":120.0},"workshop":{"cash":90,"wood":30,"time":100.0},"resource":{"cash":80,"wood":20,"time":90.0},"technology":{"cash":180,"wood":40,"time":180.0}}
 const AGREEMENT_MIN={"Non-Aggression":0,"Trade":10,"Military Access":15,"Alliance":45,"Joint Operation":25}
 const HOSTILE_THRESHOLD=-15
+const W=preload("res://scripts/strategy/war_balance.gd")
 const COLORS={"beaver":Color("77b58a"),"redneck":Color("d59759"),"spacex":Color("72b7dc"),"neutral":Color("777e78")}
 var seed_value=1
 var time=0.0
@@ -156,7 +157,10 @@ func order(f,id,size=6,paid=false)->String:
  serial+=1;var oid="operation-%d"%serial
  var soldiers=[]
  for i in range(size):
-  if not territories[source].militia.is_empty():soldiers.append(territories[source].militia.pop_back())
+  if not territories[source].militia.is_empty():
+   var soldier_record=territories[source].militia.pop_back()
+   battles.withdraw("patrol:"+source,soldier_record.id,soldier_record.get("faction",f))
+   soldiers.append(soldier_record)
 
  operations[oid]={"id":oid,"faction":f,"source":source,"target":id,"paid":paid,"cost":size*14,"status":"Traveling","remaining":50.0,"soldiers":soldiers,"defenders":[],"physical":false,"outcome":"","position":territories[source].control,"morale":1.0,"supply":1.0,"route":Array(march_route),"route_index":0,"purpose":"assault","destination":id}
  bind_troop_vehicles(operations[oid],march_route)
@@ -187,9 +191,14 @@ func advance(dt):
  for o in operations.values():
   if o.status in ["Completed","Failed","Cancelled","Garrison"]:continue
   o.remaining-=dt
+  if o.get("purpose","")=="reinforce" and o.status=="Traveling" and time>=o.get("expires_at",INF):
+   cancel_reserve(o);continue
   if o.status=="Preparing" and o.remaining<=0:o.status="Traveling";o.remaining=70.0
   elif o.status=="Traveling":
-   if o.soldiers.is_empty():o.status="Failed";o.outcome="Army lost in transit";event(o.faction+" lost an army in transit");continue
+   if o.soldiers.is_empty():
+    if o.get("delivered",0)>0:o.status="Completed";o.outcome="Reserves delivered"
+    else:o.status="Failed";o.outcome="Army lost in transit";event(o.faction+" lost an army in transit")
+    continue
    if not o.has("vehicle_ids"):
     advance_army(o,dt)
    advance_stranded(o,dt)
@@ -203,7 +212,8 @@ func advance(dt):
     for i in range(t.garrison):
      if not t.militia.is_empty():o.defenders.append(t.militia.pop_back())
 
-    report_attack(t.id,o.position)
+    battles.end("patrol:"+t.id)
+    report_attack(t.id,o.position,o.faction)
     t.garrison=0;battles.begin(o);event(o.faction+" attacks "+place(o.target))
   elif o.status=="Intercepting":
    if target.state!="In Transit":
@@ -219,7 +229,7 @@ func advance(dt):
     territories[o.source].militia.append_array(o.soldiers);territories[o.source].garrison=territories[o.source].militia.size();o.soldiers=[];o.status="Failed";o.outcome="Convoy escaped"
   elif o.status=="Assaulting" and not o.physical:
    for r in o.soldiers+o.defenders:
-    if r.has("position") and not r.get("physical",false):motion.go(r,territories[o.target].control,dt,70,o.faction,o.target)
+    if r.has("position") and not r.get("physical",false):motion.go(r,territories[o.target].control,dt,70,r.get("faction",o.faction),o.target)
    if o.soldiers.is_empty() or o.defenders.is_empty():finish(o)
    elif o.remaining<=0:
     resolve_offscreen(o)
@@ -230,13 +240,14 @@ func finish(o):
  if not o.soldiers.is_empty() and o.defenders.is_empty() and not leaders.defending(o).is_empty():
   if not o.physical:resolve_offscreen(o)
   return
- if battles.battles.has(o.id):battles.battles[o.id].status="Ended"
+ battles.end(o.id)
  var t=territories[o.target]
  if o.soldiers.is_empty():
   o.status="Failed";o.outcome="Defenders held";t.garrison=o.defenders.size();t.militia=o.defenders.duplicate()
  else:
   o.status="Completed";o.outcome="Territory captured";change_owner(t.id,o.faction);t.garrison=o.soldiers.size();t.militia=o.soldiers.duplicate()
   if o.paid:reward(o.faction,o.id,12)
+ clear_defense(t)
  t.status="Recovering";t.history.append({"time":time,"operation":o.id,"outcome":o.outcome})
  o.soldiers.clear();o.defenders.clear()
  if o.outcome!="Territory captured":event(o.faction+": "+o.outcome+" at "+place(o.target))
@@ -244,7 +255,7 @@ func change_owner(id,f):
  var t=territories[id];var old=t.owner;t.owner=f;t.capture=0.0;t.claimant=""
  if old!=f:
   styles.captured(t,old)
-  t.erase("attack_started");t.erase("reserves_sent")
+  clear_defense(t)
   event(f+" captured "+place(id)+" from "+old)
  if key(target.cell)==id and target.state!="Escorted":target.owner=f;target.state="Captured"
 func economic_tick():
@@ -258,7 +269,7 @@ func economic_tick():
  maintain_diplomacy()
  if operations.size()>100:
   for id in operations.keys():
-   if operations[id].status in ["Completed","Failed","Cancelled"]:operations.erase(id)
+   if operations[id].status in ["Completed","Failed","Cancelled"] and operations[id].soldiers.is_empty():operations.erase(id)
    if operations.size()<=80:break
  for f in FACTIONS:
   var b=factions[f];var income=0.0;var expense=0.0;var wood=0.0;var labs=0
@@ -287,7 +298,9 @@ func economic_tick():
    for t in territories.values():
     if t.owner==f and t.garrison>2:
      t.garrison-=1
-     if not t.militia.is_empty():t.militia.pop_back()
+     if not t.militia.is_empty():
+      var departing=t.militia.pop_back()
+      battles.withdraw("patrol:"+t.id,departing.id,departing.get("faction",f))
   else:strategize(f)
   if labs>0 and b.tech<3:
    b.research+=labs*(1.35 if f=="spacex" else 1.0)
@@ -401,19 +414,33 @@ func strategize(f):
    if hostile(f,territories[n].owner):border=true
   var kind="fort" if border and level(t,"fort")<1 else "barracks" if border and level(t,"barracks")<1 else "resource" if level(t,"resource")<1 else "workshop" if level(t,"workshop")<2 else "technology"
   if build(t.id,kind,f):return
-func report_attack(zone,pos):
+func report_attack(zone,pos,attacker="player"):
  if zone=="frontier":return
  var t=territories[zone]
+ if attacker==t.owner:return
  var organized=false
  for o in operations.values():
   if o.target==zone and o.status=="Assaulting":organized=true;break
- if not organized and (not battles.battles.has("patrol:"+zone) or battles.battles["patrol:"+zone].status=="Ended"):
-  battles.battles.erase("patrol:"+zone)
-  battles.begin({"id":"patrol:"+zone,"target":zone,"faction":"player","soldiers":[],"defenders":t.militia})
+ var id="patrol:"+zone
+ if not organized:
+  if battles.battles.get(id,{}).get("status","")!="Active":
+   battles.battles.erase(id)
+   battles.begin({"id":id,"target":zone,"faction":attacker,"soldiers":[],"defenders":t.militia})
+  else:battles.join(id,[],attacker)
  if not t.has("attack_started"):
-  t.attack_started=time;t.reserves_sent=false
-  event(t.owner+" defense alarm at "+place(zone)+": reserves mobilize in 30 seconds")
+  t.attack_started=time;t.reserves_sent=false;t.reserve_retry_at=time+W.RESERVE_DELAY
+  event(t.owner+" defense alarm at "+place(zone)+": reserves may mobilize in 30 seconds")
  t["attack_position"]=pos;t["attack_last"]=time;t.status="Contested"
+
+func clear_defense(t):
+ for key in ["attack_started","attack_last","attack_position","reserves_sent","reserve_retry_at"]:t.erase(key)
+ battles.end("patrol:"+t.id)
+
+func assault_at(zone)->Dictionary:
+ for o in operations.values():
+  if o.target==zone and o.status=="Assaulting":return o
+ return {}
+
 func reserve_floor(t)->int:
  return ceili(maxf(t.militia.size(),9+level(t,"barracks")*3)*.25)
 func advance_defense(dt):
@@ -431,8 +458,8 @@ func advance_defense(dt):
    elif t.get("attack_last",-100.0)+20>time:motion.go(r,t.get("attack_position",t.control),dt,preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[r.kind].sprint,t.owner)
    else:motion.go(r,streets.goal(r,t.id,r.position),dt,preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[r.kind].patrol,t.owner)
   if not t.has("attack_started"):continue
-  if not t.get("reserves_sent",false) and time-t.attack_started>=30:
-   t.reserves_sent=true
+  if not t.get("reserves_sent",false) and time>=t.get("reserve_retry_at",t.attack_started+W.RESERVE_DELAY):
+   t.reserve_retry_at=time+W.RESERVE_RETRY
    var candidates=[]
    for donor in territories.values():
     if donor.id!=t.id and allied(donor.owner,t.owner) and donor.status!="Contested" and donor.militia.size()>=4:candidates.append(donor.id)
@@ -442,12 +469,13 @@ func advance_defense(dt):
     var donor=territories[source];var count=donor.militia.size()
     var size=mini(rng.randi_range(ceili(count*.5),floori(count*.75)),count-reserve_floor(donor))
     if size>=ceili(count*.5) and reinforce(source,t.id,donor.owner,size)!="":sent+=1
+   t.reserves_sent=sent>0
   var active=false
   for o in operations.values():
    if o.target==t.id and o.status in ["Assaulting","Traveling"]:active=true
-  if time-t.get("attack_last",time)>90 and not active:
-   t.erase("attack_started");t.erase("reserves_sent");t.status="Secure"
-   if battles.battles.has("patrol:"+t.id):battles.battles["patrol:"+t.id].status="Ended"
+  if time-t.get("attack_last",time)>W.DEFENSE_QUIET and not active:
+   clear_defense(t)
+   if t.claimant=="" and t.status=="Contested":t.status="Secure"
 func reinforce(source,destination,f,size)->String:
  var origin=territories[source];var destination_t=territories[destination]
  if origin.owner!=f or not allied(destination_t.owner,f) or size<1 or fleet.capacity(source)<size or origin.militia.size()-size<reserve_floor(origin):return ""
@@ -461,9 +489,9 @@ func reinforce(source,destination,f,size)->String:
  if approach.size()<2:return ""
  var units=[]
  for i in range(size):
-  var r=origin.militia.pop_back();units.append(r)
+  var r=origin.militia.pop_back();battles.withdraw("patrol:"+source,r.id,r.get("faction",f));units.append(r)
  origin.garrison=origin.militia.size();serial+=1;var id="reinforce-"+str(serial)
- operations[id]={"id":id,"faction":f,"source":source,"target":destination,"status":"Traveling","remaining":0.0,"soldiers":units,"defenders":[],"paid":false,"cost":0,"position":approach[0],"physical":false,"outcome":"","morale":1.0,"supply":1.0,"route":approach,"route_index":0,"purpose":"reinforce","vehicle_hp":200.0}
+ operations[id]={"id":id,"faction":f,"source":source,"target":destination,"status":"Traveling","remaining":0.0,"soldiers":units,"defenders":[],"paid":false,"cost":0,"position":approach[0],"physical":false,"outcome":"","morale":1.0,"supply":1.0,"route":approach,"route_index":0,"purpose":"reinforce","vehicle_hp":200.0,"expires_at":time+600.0}
  bind_troop_vehicles(operations[id],approach)
  event(f+" sends "+str(size)+" soldiers by truck from "+place(source)+" to "+place(destination));return id
 func bind_troop_vehicles(o,route):
@@ -477,25 +505,41 @@ func bind_troop_vehicles(o,route):
  for r in remaining:r["stranded"]=true
  if ids.is_empty():o.erase("vehicle_ids")
  else:o["vehicle_ids"]=ids
-func advance_stranded(o,dt):
+func cancel_reserve(o):
+ var origin=territories[o.source]
+ for v in fleet.vehicles.values():
+  if v.task==o.id and v.status not in ["Returning","Destroyed","Disabled"]:fleet.return_home(v)
  for r in o.soldiers.duplicate():
-  if not r.get("stranded",false) or r.get("physical",false):continue
-  var destination=territories[o.target]
-  var route=logistics.route(r.position,destination.control,o.faction,o.target)
-  if route.is_empty():continue
-  var point=destination.control
-  for p in route:
-   if r.position.distance_to(p)>20:point=p;break
-  motion.go(r,point,dt,70,o.faction,o.target)
+  if r.get("aboard",false):continue
+  r.erase("boarding_vehicle");r.erase("stranded");r["returning"]=true
+  if origin.owner==r.get("faction",o.faction):origin.militia.append(r)
+  else:
+   var fallback=""
+   for t in territories.values():
+    if t.owner==r.get("faction",o.faction) and (fallback=="" or r.position.distance_squared_to(t.control)<r.position.distance_squared_to(territories[fallback].control)):fallback=t.id
+   if fallback!="":territories[fallback].militia.append(r);territories[fallback].garrison=territories[fallback].militia.size()
+  o.soldiers.erase(r)
+ origin.garrison=origin.militia.size()
+ o.status="Cancelled";o.outcome="Reinforcement route timed out"
+ event(o.faction+" recalled delayed reserves for "+place(o.target))
+
+func advance_stranded(o,dt):
+ var destination=territories[o.target]
+ for r in o.soldiers.duplicate():
+  if not r.get("stranded",false):continue
+  if not r.get("physical",false):motion.go(r,destination.control,dt,70,o.faction,o.target)
   if destination.bounds.has_point(r.position) and o.get("purpose","")=="reinforce":
-   o.soldiers.erase(r);receive_reinforcements(o,[r],r.position)
-  elif r.position.distance_to(destination.control)<150:r.stranded=false
+   o.soldiers.erase(r);r.erase("stranded");receive_reinforcements(o,[r],r.position)
+   if o.soldiers.is_empty():o.status="Completed";o.outcome="Reserves delivered" if o.get("delivered",0)>0 else "Reserves recalled"
+  elif r.position.distance_to(destination.control)<150:r.erase("stranded")
  if o.get("purpose","")!="reinforce" and o.get("arrived_vehicles",0)>=o.get("vehicle_ids",[]).size() and not o.get("vehicle_ids",[]).is_empty():o.route_index=o.route.size()
+
 func receive_reinforcements(o,units,pos):
  var t=territories[o.target]
  if t.owner!=o.faction and not allied(t.owner,o.faction):
   for r in units:r["returning"]=true;r["aboard"]=false;r.position=pos
   territories[o.source].militia.append_array(units);territories[o.source].garrison=territories[o.source].militia.size();return
+ o.delivered=o.get("delivered",0)+units.size()
  for i in range(units.size()):
   units[i]["faction"]=o.faction;units[i].position=pos+Vector2((i%3-1)*42,(i/3)*42);units[i].physical=false;units[i]["aboard"]=false;units[i]["disembark_until"]=time+5.0
  var defending_operation={}
@@ -536,11 +580,13 @@ func restore(s):
  leaders.setup(self);leaders.records=s.get("leaders",{});leaders.bootstrap()
  for v in fleet.vehicles.values():v.physical=false
  for o in operations.values():
-  if o.status=="Assaulting":battles.begin(o)
+  if o.status=="Assaulting":battles.end("patrol:"+o.target);battles.begin(o)
+  if o.get("purpose","")=="reinforce" and o.status=="Traveling" and not o.has("expires_at"):o["expires_at"]=time+600.0
  for o in operations.values():
   o.physical=false
   for r in o.soldiers+o.defenders:r.physical=false
  for t in territories.values():
+  if not t.has("attack_started"):battles.end("patrol:"+t.id)
   for r in t.militia:r.physical=false
 func validate()->Array:
  var errors=[];var ids={}

@@ -71,7 +71,8 @@ func _physics_process(dt):
   else:expire();return
  if kind in ["fireball","giant_axe","repentance","blue_fire","seismic","depression","burrow_fx"]:
   boss_effect(dt);queue_redraw();return
- var peaceful=is_instance_valid(owner_actor) and is_instance_valid(game.strategy) and not game.strategy.state.hostile(owner_actor.faction,victim().faction)
+ var current_target=victim()
+ var peaceful=not is_instance_valid(current_target) or (is_instance_valid(owner_actor) and not boss_enemy(current_target))
  match kind:
   "fire":
    if tick<=0:
@@ -88,12 +89,12 @@ func _physics_process(dt):
   "turret":
    if tick<=0 and age>1 and not peaceful:
     tick=2.7
-    if game.line_clear(position,victim().position) and position.distance_to(victim().position)<650:
-     target=victim().position
+    if game.line_clear(position,current_target.position) and game.clear_fire_lane(owner_actor,position,current_target.position,current_target) and position.distance_to(current_target.position)<650:
+     target=current_target.position
      var shell=game.fields.spawn("shell",target,owner_actor)
      if shell:shell.start=position
      game.sound.play_sfx("turret")
-   if is_instance_valid(game.player):direction=(victim().position-position).normalized()
+   if is_instance_valid(current_target):direction=(current_target.position-position).normalized()
    visual.scale=Vector2.ONE*(56.0/visual.texture.get_width())*minf(1,age)
   "guard":
    if not is_instance_valid(subject) or subject.dead:expire();return
@@ -104,13 +105,13 @@ func _physics_process(dt):
     subject.shield_time=6;game.sound.play_sfx("shield");expire();return
   "electric":
    if peaceful:return
-   var delta=victim().position-position
+   var delta=current_target.position-position
    direction=delta.normalized()
    if delta.length()>58:
-    position+=navigation.direction(game,position,victim().position,dt)*190*dt
+    position+=navigation.direction(game,position,current_target.position,dt)*190*dt
    elif tick<=0:
-    tick=1.5;victim().damage(5);victim().slow_time=1.2
-    game.burst(victim().position,Color("85ecff"),14);game.sound.play_sfx("electric")
+    tick=1.5;current_target.record_attacker(owner_actor.faction);current_target.damage(5);current_target.slow_time=1.2
+    game.burst(current_target.position,Color("85ecff"),14);game.sound.play_sfx("electric")
   "car":update_car(dt)
  if visual and kind in ["guard","electric"]:
   visual.position.y=sin(age*12)*3
@@ -209,29 +210,32 @@ func _exit_tree():
 
 func victim():
  if is_instance_valid(owner_actor) and owner_actor.strategic_id!="":
-  if is_instance_valid(owner_actor.combat_target) and not owner_actor.combat_target.dead:return owner_actor.combat_target
+  if is_instance_valid(owner_actor.combat_target) and not owner_actor.combat_target.dead and boss_enemy(owner_actor.combat_target):return owner_actor.combat_target
   var closest=INF;var chosen=null
   for a in [game.player]+game.combatants:
-   if not is_instance_valid(a) or a.dead or not game.strategy.state.hostile(owner_actor.faction,a.faction):continue
+   if not is_instance_valid(a) or a.dead or not boss_enemy(a):continue
    var d=position.distance_squared_to(a.position)
    if d<closest:closest=d;chosen=a
   if chosen!=null:return chosen
  return game.player
 func area_damage(amount):
+ if not is_instance_valid(owner_actor):return
  for a in [game.player]+game.combatants:
   if not is_instance_valid(a) or a.dead or a.position.distance_to(position)>=radius:continue
-  if is_instance_valid(owner_actor) and not game.strategy.state.hostile(owner_actor.faction,a.faction):continue
-  a.record_attacker(owner_actor.faction if is_instance_valid(owner_actor) else "");a.damage(amount)
+  if not boss_enemy(a):continue
+  a.record_attacker(owner_actor.faction);a.damage(amount)
 
  for structure in game.strategy.structures.values():
-  if structure.position.distance_to(position)<radius+80 and is_instance_valid(owner_actor) and game.strategy.state.hostile(owner_actor.faction,game.strategy.state.territories[structure.territory_id].owner):structure.damage(amount)
+  if structure.position.distance_to(position)<radius+80 and is_instance_valid(owner_actor) and game.strategy.state.hostile(owner_actor.faction,game.strategy.state.territories[structure.territory_id].owner) and game.strategy.state.security.permits_hit(owner_actor.faction,owner_actor.position,owner_actor.operation_id,structure):structure.damage(amount)
  for base in game.strategy.bases.values():
-  if base.global_position.distance_to(position)<radius+100 and is_instance_valid(owner_actor) and game.strategy.state.hostile(owner_actor.faction,game.strategy.state.territories[base.territory_id].owner):base.damage(amount)
+  if base.global_position.distance_to(position)<radius+100 and is_instance_valid(owner_actor) and game.strategy.state.hostile(owner_actor.faction,game.strategy.state.territories[base.territory_id].owner) and game.strategy.state.security.permits_hit(owner_actor.faction,owner_actor.position,owner_actor.operation_id,base):base.damage(amount)
 
 func boss_enemy(a)->bool:
  if not is_instance_valid(owner_actor):return false
- if a==owner_actor:return false
- return owner_actor.confused_time>0 or game.strategy.state.hostile(owner_actor.faction,a.faction) or (a==game.player and game.strategy.state.security.hostile_faction(owner_actor.faction))
+ if a==owner_actor or (owner_actor.combat_target==game.player and a!=game.player):return false
+ var s=game.strategy.state
+ var hostile=owner_actor.confused_time>0 or s.hostile(owner_actor.faction,a.faction) or (a==game.player and s.security.hostile_faction(owner_actor.faction))
+ return hostile and s.security.permits_hit(owner_actor.faction,owner_actor.position,owner_actor.operation_id,a,game.strategy.battle.home_zone(owner_actor))
 func boss_area(amount,slow=false):
  for a in [game.player]+game.combatants:
   if not is_instance_valid(a) or a.dead or not boss_enemy(a) or a.position.distance_to(position)>radius or not game.line_clear(position,a.position):continue
@@ -243,11 +247,14 @@ func boss_effect(dt):
   var speed=340 if kind=="fireball" else 430 if kind=="giant_axe" else 270
   var next=position+direction*speed*dt;var excludes=[]
   for a in [game.player]+game.combatants:
-   if is_instance_valid(a) and not boss_enemy(a):excludes.append(a.get_rid())
+   if is_instance_valid(a) and a==owner_actor:excludes.append(a.get_rid())
   var hit=game.get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(position,next,7,excludes))
   if not hit.is_empty():
    position=hit.position;var a=hit.collider
    if a.has_meta("field_object"):a=a.get_meta("field_object")
+   if a==game.player or a in game.combatants:
+    if not boss_enemy(a):expire();return
+   elif not game.strategy.state.security.permits_hit(owner_actor.faction,owner_actor.position,owner_actor.operation_id,a):expire();return
    if a.has_method("record_attacker"):a.record_attacker(owner_actor.faction)
    if a.has_method("damage"):a.damage(45 if kind=="fireball" else 60 if kind=="giant_axe" else 12)
    if kind=="repentance" and a.get("confused_time")!=null:a.confused_time=4.0

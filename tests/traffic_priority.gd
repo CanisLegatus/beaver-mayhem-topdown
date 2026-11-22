@@ -32,12 +32,15 @@ func run():
  var truck=car(assets[0],Vector2(1600,11640),Vector2(2500,11640))
  var opposing=car(assets[1],Vector2(2500,11640),Vector2(1600,11640))
  opposing.position.y=11686;assets[1].position=opposing.position;assets[1].route=[Vector2(2500,11686),Vector2(1600,11686)] # deliberately overlap lanes
- var arrived=false;var met=false
+ var arrived=false;var met=false;var peak=0.0
  for i in range(650):
   if truck.position.distance_to(opposing.position)<120:met=true
   await frames(1)
+  peak=maxf(peak,truck.get_real_velocity().length())
   if truck.position.x>2470 and opposing.position.x<1630:arrived=true;break
  print("PRIORITY truck=",truck.position," other=",opposing.position," soldier=",pedestrian.position," hp=",pedestrian.hp," civilian=",civilian.position)
+ print("MEASURED_CLEAR_LANE_PEAK ",peak)
+ check(peak>300,"actual lane speed exceeds the fastest ordinary sprint")
  check(arrived and met,"opposing trucks cross through one another and both reach their real route endpoints")
  check(not is_instance_valid(turret) or turret.is_queued_for_deletion(),"truck destroys a turret blocking its lane")
  check(pedestrian.hp==500 and absf(pedestrian.position.y-11686)>24 and pedestrian.impacts.velocity.length()<=320,"stationary soldier is shoved aside without lethal damage or unbounded impulse")

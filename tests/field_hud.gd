@@ -77,9 +77,11 @@ func run():
  check(not game.controls.firing() and game.controls.movement==Vector2.ZERO,"both finger releases reset gameplay input")
  var t=s.territories[s.key(Vector2i(game.player.position/800))]
  t.status="Contested";t.capture=s.capture_duration*.46;t.claimant="spacex"
- s.battles.battles["hud-fixture"]={"id":"hud-fixture","zone":t.id,"status":"Active","sides":{"beaver":{"tickets":9},"spacex":{"tickets":3}},"active":{}}
+ game.strategy.held=t.id
+ var battle_id="patrol:"+t.id
+ s.battles.battles[battle_id]={"id":battle_id,"zone":t.id,"status":"Active","sides":{"beaver":{"tickets":9},"spacex":{"tickets":3}},"active":{}}
  refresh();await settle()
- check(h.left_score.text=="9" and h.right_score.text=="3" and h.capture_label.text=="46%","battle counter and capture use the actual ticket ledger")
+ check(h.left_score.text=="3" and h.right_score.text=="9" and h.capture_label.text=="46%","battle counter and capture use the actual ticket ledger")
  for node in [h.left_score,h.right_score,h.capture_label,h.portraits.left,h.portraits.right]:
   check(h.HEADER.encloses(Rect2(node.position,node.size)),"battle information shares the same compact header: "+str(node.get_class()))
  game.player.hp=37;refresh()
@@ -116,7 +118,7 @@ func run():
    check(h.incoming.faction==faction and h.reinforcement_icon.texture==h.reinforcement_icons[faction],"actual "+faction+" dispatch selects its own transport icon")
    await snap("reinforcement-"+faction)
  game.player.position=original_position;game.level.stream_at(game.player.position,true);game.camera.reset_smoothing();refresh()
- s.battles.battles["hud-fixture"].sides={"spacex":{"tickets":6},"redneck":{"tickets":4}};refresh()
+ s.battles.battles[battle_id].sides={"spacex":{"tickets":6},"redneck":{"tickets":4}};refresh()
  check(h.faction_left=="spacex" and h.faction_right=="redneck","battle presentation supports either pair of factions")
  await snap("factions")
  for dimensions in [Vector2i(540,1200),Vector2i(540,880),Vector2i(960,540)]:

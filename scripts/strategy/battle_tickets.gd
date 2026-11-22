@@ -17,8 +17,17 @@ func begin(o):
   if not sides.has(f):sides[f]={"tickets":0,"enrolled":{},"dead":{}}
   if f!=defender:sides[f].tickets+=1
   sides[f].enrolled[r.id]=true
-func join(id,units,f):
+func end(id):
  if not battles.has(id):return
+ battles[id].status="Ended";battles[id].active.clear()
+
+func withdraw(id,record,f):
+ var side=battles.get(id,{}).get("sides",{}).get(f,{})
+ if side.is_empty() or not side.enrolled.has(record) or side.dead.has(record):return
+ side.enrolled.erase(record);side.tickets-=1;battles[id].active.erase(record)
+
+func join(id,units,f):
+ if not battles.has(id) or battles[id].status!="Active":return
  if not battles[id].sides.has(f):battles[id].sides[f]={"tickets":0,"enrolled":{},"dead":{}}
  var side=battles[id].sides[f]
  for r in units:
@@ -31,20 +40,20 @@ func loss(id,soldier,f):
 func slots(rosters,zones=[]):
  var s=state.get_ref();var allowed={};var total=0
  for b in battles.values():
-  if b.status!="Active" or (not zones.is_empty() and b.zone not in zones):continue
+  if b.status!="Active" or (not zones.is_empty() and b.zone not in zones):b.active.clear();continue
   var per_side={};var active={};var count=0
   # Retain currently living active IDs; replacements enter on a bounded wave.
   for roster in rosters:
    if roster.operation!=b.id:continue
    for r in roster.records:
-    if b.active.has(r.id) and not r.get("aboard",false) and total<B.GLOBAL_BATTLE_CAP and count<B.BATTLE_CAP and per_side.get(roster.faction,0)<B.SIDE_CAP:
+    if b.active.has(r.id) and b.sides.get(roster.faction,{}).get("enrolled",{}).has(r.id) and not r.get("aboard",false) and total<B.GLOBAL_BATTLE_CAP and count<B.BATTLE_CAP and per_side.get(roster.faction,0)<B.SIDE_CAP:
      active[r.id]=true;per_side[roster.faction]=per_side.get(roster.faction,0)+1;count+=1;total+=1;allowed[r.id]=true
   if s.time>=b.next_wave:
    b.next_wave=s.time+B.WAVE_INTERVAL
    for roster in rosters:
     if roster.operation!=b.id or not b.sides.has(roster.faction) or b.sides[roster.faction].tickets<=0:continue
     for r in roster.records:
-     if active.has(r.id) or r.get("aboard",false) or total>=B.GLOBAL_BATTLE_CAP or count>=B.BATTLE_CAP or per_side.get(roster.faction,0)>=B.SIDE_CAP:continue
+     if not b.sides[roster.faction].enrolled.has(r.id) or active.has(r.id) or r.get("aboard",false) or total>=B.GLOBAL_BATTLE_CAP or count>=B.BATTLE_CAP or per_side.get(roster.faction,0)>=B.SIDE_CAP:continue
      active[r.id]=true;allowed[r.id]=true;per_side[roster.faction]=per_side.get(roster.faction,0)+1;count+=1;total+=1
   b.active=active
  return allowed
@@ -52,9 +61,12 @@ func summary(zone)->String:
  var text=""
  for b in battles.values():
   if b.zone!=zone or b.status!="Active":continue
-  for f in b.sides:text+="%s: %d tickets · "%[f,b.sides[f].tickets]
-  text+="%d active\n"%b.active.size()
+  for f in b.sides:
+   var side=b.sides[f];var active=0
+   for id in side.get("enrolled",{}):
+    if b.active.has(id):active+=1
+   text+="%s · участников %d · тикетов %d · в волне %d\n"%[f,side.get("enrolled",{}).size()-side.get("dead",{}).size(),side.tickets,active]
  var s=state.get_ref()
  for o in s.operations.values():
-  if o.target==zone and o.get("purpose","")=="reinforce" and o.status=="Traveling":text+="Incoming %d from %s\n"%[o.soldiers.size(),s.place(o.source)]
+  if o.target==zone and o.get("purpose","")=="reinforce" and o.status=="Traveling":text+="Подкрепление %d из %s\n"%[o.soldiers.size(),s.place(o.source)]
  return text

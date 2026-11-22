@@ -1,16 +1,23 @@
 extends RefCounted
-const DAY=360.0
+const DAY=720.0
+const OPEN=270.0
+const CLOSE=630.0
+const VACANCY=DAY*3
+const SERVICES={"tavern":"tavern","shop":"armory","workshop":"workshop"}
+var service_posts={}
+var coverage_clock=0.0
 var model
 var buildings={}
 var home_counts={}
 var work_counts={}
 var rooms={}
 func setup(m):
- model=weakref(m);buildings.clear();home_counts.clear();work_counts.clear();rooms.clear()
+ model=weakref(m);buildings.clear();home_counts.clear();work_counts.clear();rooms.clear();service_posts.clear();coverage_clock=0.0
  for cell in m.chunks:
   for i in range(m.chunks[cell].buildings.size()):
    var b=m.chunks[cell].buildings[i];var id="building-%d-%d-%d"%[cell.x,cell.y,i]
    b["id"]=id;buildings[id]=b
+   if SERVICES.has(b.type):service_posts[id]=b
 func prepare(m):
  # Fill missing infrastructure deterministically, keeping roads and HQ parking reserved.
  for cell in m.chunks:
@@ -50,11 +57,13 @@ func bootstrap():
    m.investigation.people[id]["fresh_home"]=true
    m.investigation.people[id].cell=Vector2i(m.investigation.people[id].position/800)
    m.investigation.people[id].district=m.investigation.district(m.investigation.people[id].cell)
-  for b in homes:
-   if b.type not in ["tavern","shop","workshop"]:continue
-   var id="vendor-"+b.id
-   m.investigation.register_resident(id,cell,door(b)+Vector2(65,0),"Shopkeeper")
-   var p=m.investigation.people[id];p["home_cell"]=cell;p.cell=Vector2i(p.position/800);p["service"]={"tavern":"tavern","shop":"armory","workshop":"workshop"}[b.type];p["workplace"]=b.id;p["fresh_home"]=true
+ for b in service_posts.values():
+  var cell=Vector2i(b.rect.position/800)
+  var id="vendor-"+b.id
+  m.investigation.register_resident(id,cell,door(b)+Vector2(65,0),"Shopkeeper")
+  var p=m.investigation.people[id]
+  p["home_cell"]=cell;p.cell=Vector2i(p.position/800)
+  p["service"]=SERVICES[b.type];p["workplace"]=b.id;p["fresh_home"]=true
  for p in m.investigation.people.values():
   assign(p)
   if p.get("fresh_home",false):
@@ -88,7 +97,7 @@ func assign(p):
  if not p.has("home_building"):return
  if not p.has("home_slot"):
   p["home_slot"]=home_counts.get(p.home_building,0);home_counts[p.home_building]=p.home_slot+1
- if not usable(p.get("workplace","")):p["workplace"]=available[posmod(p.id.hash()+1,available.size())].id
+ if not usable(p.get("workplace","")) and p.get("service","")=="":p["workplace"]=available[posmod(p.id.hash()+1,available.size())].id
  if not p.has("work_slot"):
   p["work_slot"]=work_counts.get(p.workplace,0);work_counts[p.workplace]=p.work_slot+1
  if not p.has("faction"):p["faction"]="neutral" if cell.x>=15 or cell.y>=15 else "beaver" if cell.y>=9 else "redneck" if cell.x<6 else "spacex"
@@ -97,11 +106,18 @@ func assign(p):
  if not p.has("task"):p["task"]="Home"
 func goal(p,s)->Vector2:
  assign(p)
- var phase=fposmod(s.time+p.schedule_offset,DAY)
+ if not p.has("home_building") or not p.has("workplace"):return p.position
+ var vendor=p.get("service","")!=""
+ var phase=fposmod(s.time+OPEN+(0 if vendor else p.schedule_offset),DAY)
  var target=home_point(p);p.task="Home"
- if phase>=55 and phase<235:
-  target=work_point(p);p.task="Work" if p.position.distance_to(target)<45 else "Going to work"
- elif phase>=235 and phase<305:
+ if usable(p.workplace):
+  var work=work_point(p)
+  var start=OPEN-clampf(target.distance_to(work)*1.6/42+25,35,OPEN) if vendor else OPEN
+  if phase>=start and phase<CLOSE:
+   target=work
+   if p.position.distance_to(target)>=45:p.task="Going to work"
+   else:p.task="Work" if phase>=OPEN else "At workplace"
+ if not vendor and phase>=CLOSE and phase<DAY-15:
   p.task="Walk"
   var zone=s.key(p.home_cell)
   # Deterministic excursion to an accessible neighbor; reevaluate ownership each tick.
@@ -118,12 +134,55 @@ func goal(p,s)->Vector2:
   target=home_point(p);p.task="Home"
  p["destination"]=target
  return target
+static func clock_text(time:float)->String:
+ var minutes=int(fposmod(time+OPEN,DAY)*1440/DAY)
+ return "%02d:%02d"%[minutes/60,minutes%60]
+
+func staff_at(id)->Dictionary:
+ var people=model.get_ref().investigation.people
+ var original=people.get("vendor-"+id,{})
+ return people.get(original.get("replacement_id",""),original)
+
+func post_status(id,s)->String:
+ var p=staff_at(id)
+ if not p.get("alive",false):
+  var left=maxf(0,p.get("died_at",s.time)+VACANCY-s.time)
+  return "Вакансия · %d:%02d до замены"%[int(ceilf(left))/60,int(ceilf(left))%60]
+ var phase=fposmod(s.time+OPEN,DAY)
+ if phase<OPEN or phase>=CLOSE:return "Закрыто · 09:00–21:00"
+ if p.get("fleeing",false):return "Продавец в укрытии"
+ if available(p,s):return "Открыто"
+ return "Продавец идёт на работу" if usable(id) else "Рабочее место недоступно"
+
+func update_staff(s):
+ if s.time<coverage_clock:return
+ coverage_clock=s.time+2.0
+ var m=model.get_ref()
+ for id in service_posts:
+  if not usable(id):continue
+  var person=staff_at(id)
+  if person.is_empty() or person.alive:continue
+  if not person.has("died_at"):person["died_at"]=s.time
+  if s.time-person.died_at<VACANCY:continue
+  var b=service_posts[id]
+  var zone=s.key(Vector2i(b.rect.position/800))
+  var replacement={};var nearest=INF
+  for p in m.investigation.people.values():
+   if not p.alive or not p.id.begins_with("citizen-") or p.get("service","")!="" or s.key(p.home_cell)!=zone:continue
+   var distance=p.position.distance_squared_to(b.rect.get_center())
+   if distance<nearest:replacement=p;nearest=distance
+  if replacement.is_empty():continue
+  replacement["service"]=SERVICES[b.type];replacement["workplace"]=id
+  replacement["work_slot"]=0;replacement["civil_route"]=[]
+  m.investigation.people["vendor-"+id]["replacement_id"]=replacement.id
+  s.event(replacement.name+" now works at "+s.place(zone)+" "+b.type)
+
 func available(p,s)->bool:
  if not p.get("alive",false) or p.get("service","")=="":return false
  if not usable(p.get("workplace","")):return false
  if buildings[p.workplace].type!={"tavern":"tavern","armory":"shop","workshop":"workshop"}.get(p.service,""):return false
- var target=goal(p,s)
- return p.task=="Work" and p.position.distance_to(target)<45 and not p.get("fleeing",false)
+ var phase=fposmod(s.time+OPEN,DAY)
+ return phase>=OPEN and phase<CLOSE and p.position.distance_to(work_point(p))<45 and not p.get("fleeing",false)
 func advance(p,s,dt):
  var target=goal(p,s)
  if p.get("physical",false):return
@@ -134,7 +193,7 @@ func advance(p,s,dt):
   # Occupied residents may still walk their own streets to home/work.
   if planned.is_empty() and s.key(p.cell)==s.key(Vector2i(target/800)):planned=Array(s.logistics.route(p.position,target))
   if not planned.is_empty():
-   var destination=buildings[p.workplace] if p.task in ["Work","Going to work"] else buildings[p.home_building] if p.task in ["Home","Going home"] else {}
+   var destination=buildings[p.workplace] if p.task in ["Work","Going to work","At workplace"] else buildings[p.home_building] if p.task in ["Home","Going home"] else {}
    if not destination.is_empty():planned.append(door(destination));planned.append(door(destination)-Vector2(0,65))
    planned.append(target)
   p["civil_route"]=planned;p["civil_index"]=0;p["civil_goal"]=target

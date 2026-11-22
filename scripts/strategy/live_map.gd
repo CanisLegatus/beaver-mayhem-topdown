@@ -39,8 +39,10 @@ func _draw():
   var combat=battle_signals.has(t.id)
   if combat:
    draw_rect(rect,Color(1,.07,.04,.38+sin(animation_time*5)*.12));draw_rect(rect,Color("ff6b52"),false,3)
-   var timer=battle_signals[t.id].deadline;var clock="%02d:%02d"%[int(timer)/60,int(timer)%60]
-   draw_string(ThemeDB.fallback_font,rect.position+Vector2(25,28),clock,HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color.WHITE)
+   var timer=battle_signals[t.id].deadline
+   if is_finite(timer):
+    var clock="%s %d:%02d"%[battle_signals[t.id].timer_label,int(ceilf(timer))/60,int(ceilf(timer))%60]
+    draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,28),clock,HORIZONTAL_ALIGNMENT_LEFT,74,10,Color.WHITE)
    draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,13),t.district,HORIZONTAL_ALIGNMENT_LEFT,74,9,Color("fff2d5"))
   else:
    var lines=t.district.split(" ")
@@ -78,8 +80,17 @@ func _draw():
   draw_rect(Rect2(t.base.parking.position*scale_value,t.base.parking.size*scale_value),Color("b6c995"),false,1)
   var text=s.battles.summary(t.id)
   if text!="":draw_string(ThemeDB.fallback_font,t.bounds.position*scale_value+Vector2(4,67),text.get_slice("\n",0),HORIZONTAL_ALIGNMENT_LEFT,80,8,Color.WHITE)
+ var civilians=game.level.model.civilians
+ for b in civilians.service_posts.values():
+  var center=civilians.door(b)*scale_value
+  draw_rect(Rect2(center-Vector2(2.5,2.5),Vector2(5,5)),Color("f0bd76"),false,1)
  for person in game.level.model.investigation.people.values():
-  if person.alive:draw_circle(person.position*scale_value,1.5,Color("dfb9f0"))
+  if not person.alive:continue
+  var center=person.position*scale_value
+  if person.get("service","")=="":
+   draw_circle(center,1.5,Color("dfb9f0"));continue
+  var open=civilians.available(person,s)
+  draw_colored_polygon(PackedVector2Array([center+Vector2(0,-4),center+Vector2(4,0),center+Vector2(0,4),center+Vector2(-4,0)]),Color("85f1b4") if open else Color("e9a459"))
  for paper in game.level.model.investigation.clues.values():
   if not paper.found:draw_rect(Rect2(paper.position*scale_value-Vector2(1,1),Vector2(2,2)),Color("f4eacd"))
  for leader in s.leaders.records.values():
@@ -88,6 +99,8 @@ func _draw():
  draw_circle(s.target.position*scale_value,4,Color("ffd249"))
  var p=game.player.position*scale_value
  draw_circle(p,5,Color("81e5ff"));draw_line(p,p+game.player.aim*11,Color.WHITE,2)
+ draw_rect(Rect2(398,4,48,19),Color("17282a"))
+ draw_string(ThemeDB.fallback_font,Vector2(404,18),civilians.clock_text(s.time),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("ffe09c"))
 
 func draw_support_routes():
  var pulse=.5+.5*sin(animation_time*4)

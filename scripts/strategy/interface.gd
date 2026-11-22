@@ -1,4 +1,6 @@
 extends RefCounted
+const Signals=preload("res://scripts/strategy/map_signals.gd")
+const Civilians=preload("res://scripts/strategy/civilian_life.gd")
 var view
 var game
 var selected=""
@@ -21,8 +23,16 @@ func live_text()->String:
  if current_tab in ["territory","computer"] and s.territories.has(selected):
   var t=s.territories[selected];var b=s.factions.get(t.owner,{})
   if t.id=="frontier":return "Unclaimed border wilderness. World remains 16x16 chunks."
-  return fleet_text(t.id)+s.battles.summary(t.id)+"%s\n%s · %s · troops %d\nHQ HP %d / 400 · stock %d%% · supply %s\nTreasury $%d · wood %d · industry %d\nIncome %.1f · upkeep %.1f / tick · tech %d\nBuildings: %s\nCoordinates: central chunk %d/%d"%[s.place(t.id),t.owner.to_upper(),t.status,s.troop_count(t.id),t.base_hp,t.stock,"connected" if t.supplied else "cut",b.get("cash",0),b.get("wood",0),b.get("industry",0),b.get("income",0),b.get("expenses",0),b.get("tech",0),str(t.buildings.keys()),t.cell.x+1,t.cell.y+1]
- var text="LIVE WORLD  %02d:%02d · player $%d\n"%[int(s.time)/60,int(s.time)%60,game.money]
+  var detail=Signals.capture_details(game.strategy,t,true)
+  var services=""
+  var civilians=game.level.model.civilians
+  for id in civilians.service_posts:
+   var bld=civilians.service_posts[id]
+   if s.key(Vector2i(bld.rect.position/800))!=t.id:continue
+   var seller=civilians.staff_at(id)
+   services+="%s · %s · %s\n"%[bld.type.capitalize(),seller.get("name",""),civilians.post_status(id,s)]
+  return (detail+"\n\n" if detail!="" else "")+services+fleet_text(t.id)+s.battles.summary(t.id)+"%s\n%s · %s · troops %d\nHQ HP %d / 400 · stock %d%% · supply %s\nTreasury $%d · wood %d · industry %d\nIncome %.1f · upkeep %.1f / tick · tech %d\nBuildings: %s\nCoordinates: central chunk %d/%d"%[s.place(t.id),t.owner.to_upper(),t.status,s.troop_count(t.id),t.base_hp,t.stock,"connected" if t.supplied else "cut",b.get("cash",0),b.get("wood",0),b.get("industry",0),b.get("income",0),b.get("expenses",0),b.get("tech",0),str(t.buildings.keys()),t.cell.x+1,t.cell.y+1]
+ var text="LIVE WORLD  %s · player $%d\n"%[Civilians.clock_text(s.time),game.money]
  for f in s.FACTIONS:
   var b=s.factions[f];var count=0
   for t in s.territories.values():
@@ -50,7 +60,7 @@ func open(tab="overview",message=""):
  var list=VBoxContainer.new();list.custom_minimum_size=Vector2(455,0);list.add_theme_constant_override("separation",12);scroll.add_child(list)
  if message!="":row(list,message)
  if tab=="territory":
-  row(list,"LIVE: red = battle · sword = attacker · shield = defender.\nPulsing green roads = incoming reinforcements; arrows follow the convoy.\nBlue = you · gold = Trump · squares = HQ. Tap a province.")
+  row(list,"LIVE: red = battle · sword = attacker · shield = defender.\nPulsing green roads = incoming reinforcements; arrows follow the convoy.\nBlue = you · gold = Trump · squares = HQ.\nРомб — продавец. Контур — заведение. Нажмите на провинцию, чтобы узнать состояние.")
   var canvas=preload("res://scripts/strategy/live_map.gd").new();canvas.setup(game,func(id):selected=id;open("computer"));canvas.selected=selected;list.add_child(canvas)
   feed_label=row(list,"")
  elif tab=="computer":
@@ -60,8 +70,8 @@ func open(tab="overview",message=""):
    var t=s.territories[selected]
    for f in s.FACTIONS:row(list,"Represent "+f+ (" ✓" if faction==f else ""),func():faction=f;open("computer"))
    row(list,"Attack headquarters / capture 9 chunks",func():
-    if game.player.position.distance_to(t.control)<220 and game.strategy.begin_capture(selected,faction):game.resume()
-    else:open("computer","Approach the HQ, defeat its roaming defenders, then hold the entrance for 75 seconds."))
+    if game.strategy.begin_capture(selected,faction):game.resume()
+    else:open("computer",game.strategy.capture_refusal(selected,faction)))
    row(list,"Sabotage power: work at HQ for 15 sec",func():
     if not game.strategy.begin_sabotage(selected):open("computer","Reach the enemy HQ computer first."))
    for amount in [3,6,10]:

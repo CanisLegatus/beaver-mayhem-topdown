@@ -1,3 +1,12 @@
+# v0.9.4 — Live capture, staffed shops and fleet speed
+
+- Synchronize 09:00–21:00 service shifts on a 12-minute day. Show sellers and shop status, and recruit a resident after a three-day vacancy.
+- Prevent peacetime cross-border garrison fire. Allow bounded reciprocal fights with the player and prevent collateral hits from provoking another garrison.
+- Increase road cruising speeds, keep physical detours and turning limits, and finish reinforcement trips when wounded survivors arrive on foot.
+- Retry defense dispatch when the first attempt has no available transport. Keep local alarms and organized battles consistent during capture.
+- Keep capture and other live activity running on the map. Show remaining holding time, capture blockers, siege windows, troops, tickets, waves and transport phases.
+- Android ARM64 release, versionCode 18, with the existing signing certificate.
+
 # v0.9.3 — Final HUD, priority traffic and smooth streaming
 
 - Include the completed compact HUD, matching faction badges, faction-specific support vehicles, spacing and stick refinements.

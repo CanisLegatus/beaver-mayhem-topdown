@@ -50,6 +50,7 @@ func _process(dt):
  age+=dt
  if case_id!="" and game.level.model.investigation.people.has(case_id):
   var person=game.level.model.investigation.people[case_id]
+  if (role=="merchant")!=(person.get("service","")!=""):configure_person(person)
   if not talking:street_routine(person,dt)
   person.position=position;person.cell=Vector2i(position/800);person.district=game.level.model.investigation.district(person.cell)
  elif is_instance_valid(room) and role!="merchant" and not talking:routine(dt)
@@ -151,7 +152,7 @@ func dialogue()->String:
 func damage(_amount):
  if case_id=="":return
  var data=game.level.model.investigation
- data.people[case_id].alive=false
+ data.people[case_id].alive=false;data.people[case_id]["died_at"]=game.strategy.state.time
  data.record("lost-"+case_id,data.people[case_id].name+" is dead. Other witnesses and roadside documents remain available.","Source lost")
  for chunk in game.level.loaded.values():chunk.npcs.erase(self)
  game.burst(position,Color("bdae77"),8);queue_free()

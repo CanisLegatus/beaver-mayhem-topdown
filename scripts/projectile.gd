@@ -3,6 +3,9 @@ const Balance=preload("res://scripts/balance.gd")
 var game
 var faction=""
 var target_actor
+var source_position:Vector2
+var operation_id=""
+var source_home=""
 var direction = Vector2.RIGHT
 var kind = "log"
 var friendly = true
@@ -21,6 +24,7 @@ const HOMING_END = Balance.ROCKET_LOCK
 
 func setup(g,pos,dir,type,is_friendly):
  game=g; faction="player" if is_friendly else "";position=pos; direction=dir.normalized(); kind=type; friendly=is_friendly
+ source_position=pos
  speed=Balance.SPEEDS[kind]
  z_index=3800 if kind=="rocket" else 3000
  var image="rocket" if kind=="rocket" else "projectile_"+kind
@@ -73,8 +77,7 @@ func _physics_process(dt):
  var exclude=[]
  if faction!="" and is_instance_valid(game.strategy):
   mask=7
-  for a in [game.player]+game.combatants:
-   if is_instance_valid(a) and a!=target_actor and (a==game.player if faction=="player" else not game.strategy.state.hostile(faction,a.faction) and not (a==game.player and game.strategy.state.security.hostile_faction(faction))):exclude.append(a.get_rid())
+  if faction=="player":exclude.append(game.player.get_rid())
  var query=PhysicsRayQueryParameters2D.create(position,next,mask,exclude)
  var hit=game.get_world_2d().direct_space_state.intersect_ray(query)
  if friendly:game.pursuit.near_miss(position,hit.position if not hit.is_empty() else next)
@@ -83,6 +86,15 @@ func _physics_process(dt):
   var collider=hit.collider
   if collider.has_meta("civilian"):collider=collider.get_meta("civilian")
   if collider.has_meta("field_object"):collider=collider.get_meta("field_object")
+  if faction!="" and is_instance_valid(game.strategy):
+   var security=game.strategy.state.security
+   var opponent=security.target_faction(collider)
+   var protected_contact=not security.permits_hit(faction,source_position,operation_id,collider,source_home)
+   var friendly_contact=opponent!="" and faction!="player" and not game.strategy.state.hostile(faction,opponent) and collider!=target_actor
+   if opponent=="player" and security.hostile_faction(faction):friendly_contact=false
+   var bystander=target_actor==game.player and collider!=game.player and collider in game.combatants
+   if protected_contact or friendly_contact or bystander:
+    game.impact(position);spent=true;queue_free();return
   if collider.has_method("record_attacker"):collider.record_attacker(faction)
   if friendly and kind=="log" and collider.has_method("receive_log"):
    if not collider.receive_log(self):return

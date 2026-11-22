@@ -22,7 +22,7 @@ func register(actor,group_id:String=""):
   groups[group_id]={"ids":[],"alerted":false,"last_seen":actor.position,"contact":-100.0,"broadcast":-100.0,"patrol":posmod(int(actor.position.y/100)+actor.home_cell.x,4),"wait":5.0+fmod(actor.position.x,4),"car_cooldown":0.0,"rides_left":B.PURSUIT_RIDES_PER_GROUP,"trace":0,"transport_target":actor.position,"pickup":Vector2.ZERO,"board_wait":0.0,"next_attack":0.0}
  var id="enemy-"+str(serial)
  actor.pursuit_id=id;actor.group_id=group_id
- members[id]={"home_cell":actor.home_cell,"patrol_origin":actor.patrol_origin,"kind":actor.kind,"hp":actor.hp,"position":actor.position,"actor":actor,"dead":false,"virtual":false,"group":group_id,"vehicle":null,"waves":0,"cooldowns":{},"combat":{},"shield":0.0,"slow":0.0}
+ members[id]={"id":id,"home_cell":actor.home_cell,"patrol_origin":actor.patrol_origin,"kind":actor.kind,"hp":actor.hp,"position":actor.position,"actor":actor,"dead":false,"virtual":false,"group":group_id,"vehicle":null,"waves":0,"cooldowns":{},"combat":{},"shield":0.0,"slow":0.0}
  groups[group_id].ids.append(id)
  if groups[group_id].alerted:actor.alerted=true;actor.last_seen=groups[group_id].last_seen
 func sync(actor):

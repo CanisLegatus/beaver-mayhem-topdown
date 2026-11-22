@@ -1,12 +1,17 @@
 extends RefCounted
 # Read-only map projections. Operations and fleet retain all simulation authority.
+const W=preload("res://scripts/strategy/war_balance.gd")
+
 static func battle_info(s,t,player_position:Vector2)->Dictionary:
  var active=t.status=="Contested" or t.capture>0
- var deadline=maxf(0,s.capture_duration-t.capture) if active else INF
+ var deadline=INF
+ var timer_label=""
+ if t.capture>0:deadline=maxf(0,s.capture_duration-t.capture);timer_label="Штаб"
  var attackers=[]
  for o in s.operations.values():
   if o.target!=t.id or o.status!="Assaulting" or o.get("purpose","assault")=="reinforce":continue
-  active=true;deadline=minf(deadline,maxf(0,o.remaining))
+  active=true
+  if not o.physical and o.remaining<deadline:deadline=maxf(0,o.remaining);timer_label="Осада"
   var origin=Vector2(o.position)
   if s.territories.has(o.get("source","")):origin=s.territories[o.source].control
   # The last external road waypoint describes the approach, even after unloading.
@@ -23,17 +28,64 @@ static func battle_info(s,t,player_position:Vector2)->Dictionary:
    for attacker in attackers:
     if attacker.faction==faction:known=true;break
    if not known:attackers.append({"faction":faction,"origin":player_position if faction=="player" else Vector2(t.get("attack_position",t.control))})
- if t.has("attack_started") and not t.get("reserves_sent",false):deadline=minf(deadline,maxf(0,30-(s.time-t.attack_started)))
- if t.capture>0:deadline=minf(deadline,maxf(0,s.capture_duration-t.capture))
+ if t.has("attack_started") and not t.get("reserves_sent",false):
+  var mobilize=maxf(0,t.get("reserve_retry_at",t.attack_started+W.RESERVE_DELAY)-s.time)
+  if mobilize<deadline:deadline=mobilize;timer_label="Резерв"
  if not active:return {}
  if attackers.is_empty():
   attackers.append({"faction":t.claimant if t.claimant!="" else "player","origin":player_position if t.capture>0 else Vector2(t.get("attack_position",player_position))})
- if not is_finite(deadline):deadline=maxf(0,s.capture_duration-t.capture)
  for attacker in attackers:
   var direction=Vector2(attacker.origin)-t.bounds.get_center()
   # An attack at the exact center has no geographic bearing; use a neutral layout.
   attacker["side"]=direction.normalized() if direction.length_squared()>1 else Vector2.LEFT
- return {"zone":t.id,"defender":t.owner,"attackers":attackers,"deadline":deadline}
+ return {"zone":t.id,"defender":t.owner,"attackers":attackers,"deadline":deadline,"timer_label":timer_label}
+
+static func local_battle(s,id)->Dictionary:
+ var assault=s.assault_at(id)
+ if not assault.is_empty():return s.battles.battles.get(assault.id,{})
+ var b=s.battles.battles.get("patrol:"+id,{})
+ return b if b.get("status","")=="Active" else {}
+
+static func operation_phase(s,o)->String:
+ var phases=[]
+ for id in o.get("vehicle_ids",[]):
+  var v=s.fleet.vehicles.get(id,{})
+  if v.is_empty() or v.task!=o.id or v.passengers.is_empty():continue
+  var phase={"Loading":"посадка","Traveling":"в пути","Unloading":"высадка","Returning":"возвращение","Disabled":"маршрут заблокирован"}.get(v.status,"")
+  if phase!="" and phase not in phases:phases.append(phase)
+ for r in o.soldiers:
+  if r.get("stranded",false):phases.append("пешком");break
+ return ", ".join(phases) if not phases.is_empty() else "движение к цели"
+
+static func capture_details(runtime,t,full=false)->String:
+ var s=runtime.state;var lines=PackedStringArray()
+ var assault=s.assault_at(t.id)
+ if runtime.held==t.id:
+  var c=runtime.capture_conditions(t.id)
+  var blockers=PackedStringArray()
+  if c.distance>=100:blockers.append("подойдите ко входу штаба (%d м)"%ceili(c.distance))
+  if c.defenders>0:blockers.append("защитники: %d"%c.defenders)
+  if c.leaders>0:blockers.append("лидеры у штаба: %d"%c.leaders)
+  if not c.assault.is_empty():blockers.append("дождитесь исхода осады")
+  if blockers.is_empty():lines.append("Удержание штаба · осталось %d с"%ceili(s.capture_duration-t.capture))
+  else:lines.append("Захват остановлен · "+", ".join(blockers))
+ if not assault.is_empty():
+  var defenders=assault.defenders.size()+s.leaders.defending(assault).size()
+  var status="бой на местности" if assault.physical else "до расчёта вне экрана %d с"%ceili(maxf(0,assault.remaining))
+  lines.append("Осада · %s · защитники %d"%[status,defenders])
+ if t.has("attack_started") and not t.get("reserves_sent",false):
+  var remaining=maxf(0,t.get("reserve_retry_at",t.attack_started+W.RESERVE_DELAY)-s.time)
+  var label="Мобилизация резервов" if s.time-t.attack_started<W.RESERVE_DELAY else "Поиск свободного резерва"
+  lines.append("%s · %d с"%[label,ceili(remaining)])
+ elif t.has("attack_started") and assault.is_empty():lines.append("Оборона провинции · резерв вызван")
+ if full:
+  for o in s.operations.values():
+   if o.target!=t.id or o.status!="Traveling":continue
+   var mission="Подкрепление" if o.get("purpose","")=="reinforce" else "Наступающая армия"
+   lines.append("%s %s · %d · %s"%[mission,o.faction,o.soldiers.size(),operation_phase(s,o)])
+ if lines.is_empty() and t.status=="Recovering":lines.append("Провинция восстанавливается после боя")
+ return "
+".join(lines)
 
 static func reinforcement_routes(s)->Array:
  var result=[]

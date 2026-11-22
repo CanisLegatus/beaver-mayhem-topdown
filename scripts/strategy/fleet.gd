@@ -38,6 +38,7 @@ func capacity(zone)->int:
 func assign(v,task,route,passengers=[],cargo=0.0):
  var s=state.get_ref();var home=s.territories[v.home]
  v.task=task;v.passengers=passengers.duplicate();v.cargo=cargo;v.status="Loading";v.wait=2.0;v.index=0
+ v["boarding_deadline"]=s.time+120.0
  var path=[v.position,Vector2(v.position.x,home.base.road_entry.y),home.base.road_entry]
  path.append_array(Array(route));v.route=path
 func advance(dt):
@@ -56,7 +57,17 @@ func advance(dt):
     s.event("Convoy aborted: road access revoked");return_home(v);continue
   if v.status=="Parked" and s.territories[v.home].owner!=v.faction:return_home(v)
   if v.status in ["Loading","Unloading"]:
-   if v.status=="Loading" and not s.passengers_ready(v):continue
+   if v.status=="Loading" and not s.passengers_ready(v):
+    if not v.has("boarding_deadline"):v["boarding_deadline"]=s.time+120.0
+    if s.time>=v.boarding_deadline:
+     var o=s.operations.get(v.task,{})
+     if not o.is_empty():
+      if o.get("purpose","")=="reinforce":s.cancel_reserve(o)
+      else:
+       o["arrived_vehicles"]=o.get("arrived_vehicles",0)+1
+       return_home(v)
+     else:return_home(v)
+    continue
    v.wait-=dt
    if v.wait<=0:
     if v.status=="Loading":v.status="Traveling"
@@ -139,7 +150,7 @@ func return_home(v):
  var operation=s.operations.get(v.task,{})
  if not operation.is_empty():
   for r in operation.soldiers.duplicate():
-   if r.id in v.passengers and not r.get("aboard",false):
+   if r.id in v.passengers and not r.get("aboard",false) and t.owner==r.get("faction",operation.faction):
     r.erase("boarding_vehicle");r["returning"]=true;t.militia.append(r);operation.soldiers.erase(r);v.passengers.erase(r.id)
   t.garrison=t.militia.size()
  if t.owner!=v.faction:

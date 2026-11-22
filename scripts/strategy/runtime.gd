@@ -46,8 +46,7 @@ func _process(dt):
   state.advance(strategic_clock);strategic_clock=0.0
  state.motion.pump(Time.get_ticks_usec()+1000)
  update_guard_prompt()
- if game.mode=="playing":
-  update_capture(dt);update_work(dt);update_escort(dt)
+ update_capture(dt);update_work(dt);update_escort(dt)
  clock-=dt
  if clock<=0:
   clock+=.1;last_presentation_tasks=[presentation_phase]
@@ -88,10 +87,15 @@ func all_rosters()->Array:
   var zone=state.key(Vector2i(r.position/800))
   var operation="leader:"+r.id
   for o in state.operations.values():
-   if o.status=="Assaulting" and r in state.leaders.defending(o):operation=o.id;state.battles.join(operation,[r],r.faction);break
+   if o.status=="Assaulting" and r in state.leaders.defending(o):operation=o.id;break
   var patrol="patrol:"+zone
   if operation.begins_with("leader:") and state.battles.battles.get(patrol,{}).get("status","")=="Active" and Vector2i(state.territories[zone].get("attack_position",state.territories[zone].control)/800)==Vector2i(r.position/800):
-   operation=patrol;state.battles.join(operation,[r],r.faction)
+   operation=patrol
+  var previous=r.get("registered_battle","")
+  if previous!=operation:
+   state.battles.withdraw(previous,r.id,r.faction)
+   r["registered_battle"]=operation
+  state.battles.join(operation,[r],r.faction)
   result.append({"records":[r],"faction":r.faction,"operation":operation,"zone":zone,"center":r.position})
  var grouped=[]
  for roster in result:
@@ -232,19 +236,47 @@ func died(a):
  if a.kind=="musk":state.achievements["musk-killed"]=true
  if a.last_attacker=="player":state.fear[a.faction]=mini(100,state.fear[a.faction]+8)
 func combat(a,dt):battle.update(a,dt)
+func capture_refusal(id,f)->String:
+ if id=="frontier" or not state.territories.has(id):return "Эту территорию нельзя захватить."
+ var t=state.territories[id]
+ if t.owner==f:return "Провинция уже принадлежит выбранной фракции."
+ if state.hostile("player",f):return "Выбранная фракция враждебна игроку."
+ if not state.hostile(f,t.owner):return "Между выбранной фракцией и владельцем нет вражды."
+ if game.player.position.distance_to(t.control)>=220:return "Подойдите к штабу, чтобы начать захват."
+ return ""
+
 func begin_capture(id,f):
- if id=="frontier" or not state.territories.has(id) or state.territories[id].owner==f or state.hostile("player",f):return false
- if not state.hostile(f,state.territories[id].owner):return false
- held=id;selected_faction=f;state.reputation[state.territories[id].owner]=mini(-20,state.reputation[state.territories[id].owner]-15);state.treaties.erase(state.pair("player",state.territories[id].owner));state.territories[id].status="Contested";state.event("Player attacks the headquarters of "+state.place(id));return true
+ if capture_refusal(id,f)!="":return false
+ if held!="" and held!=id:cancel_capture()
+ held=id;selected_faction=f
+ var t=state.territories[id]
+ t.claimant=f
+ state.reputation[t.owner]=mini(-20,state.reputation[t.owner]-15)
+ state.treaties.erase(state.pair("player",t.owner));t.status="Contested"
+ state.event("Player attacks the headquarters of "+state.place(id));return true
+
+func capture_conditions(id)->Dictionary:
+ var t=state.territories[id]
+ var leaders=0
+ for r in state.leaders.records.values():
+  if r.alive and state.hostile(selected_faction,r.faction) and Vector2i(r.position/800)==t.cell:leaders+=1
+ return {"distance":game.player.position.distance_to(t.control),"defenders":t.militia.size(),"leaders":leaders,"assault":state.assault_at(id)}
+
+func cancel_capture():
+ var t=state.territories[held]
+ t.capture=0.0;t.claimant=""
+ if t.status=="Contested" and not t.has("attack_started") and state.assault_at(held).is_empty():t.status="Secure"
+ held=""
+
 func update_capture(dt):
  if held=="":return
- var t=state.territories[held];var clear=t.militia.is_empty()
- for r in state.leaders.records.values():
-  if r.alive and state.hostile(selected_faction,r.faction) and Vector2i(r.position/800)==t.cell:clear=false
- for o in state.operations.values():
-  if o.target==held and o.status=="Assaulting" and (not o.soldiers.is_empty() or not o.defenders.is_empty()):clear=false
- if state.capture(held,selected_faction,dt,clear and game.player.position.distance_to(t.control)<100):state.ensure_rosters();held=""
- elif game.player.position.distance_to(t.control)>2700:t.status="Secure";t.capture=0.0;held=""
+ var t=state.territories[held]
+ var conditions=capture_conditions(held)
+ if not state.hostile(selected_faction,t.owner) or conditions.distance>2700:cancel_capture();return
+ t.claimant=selected_faction;t.status="Contested"
+ var clear=conditions.defenders==0 and conditions.leaders==0 and conditions.assault.is_empty()
+ if state.capture(held,selected_faction,dt,clear and conditions.distance<100):held=""
+
 func begin_sabotage(id)->bool:
  if not state.hostile("player",state.territories[id].owner) or game.player.position.distance_to(state.territories[id].control)>160:return false
  work={"kind":"sabotage","zone":id,"remaining":15.0};game.resume();return true

@@ -148,12 +148,16 @@ func _process(dt):
    explosions[i].age+=dt
    if explosions[i].age>.4:explosions.remove_at(i)
  if effects:effects.queue_redraw()
-func launch(pos,dir,kind,friendly,allegiance=""):
+func launch(pos,dir,kind,friendly,allegiance="",source=null,report=true):
  if shots.get_child_count()>=100:return null
  var p=Projectile.new();p.setup(self,pos,dir,kind,friendly)
  if allegiance!="":p.faction=allegiance
+ if is_instance_valid(source):
+  p.source_position=source.position
+  p.operation_id=source.operation_id
+  p.source_home=source.operation_id.trim_prefix("patrol:") if source.operation_id.begins_with("patrol:") else ""
  shots.add_child(p)
- if is_instance_valid(strategy):strategy.state.streets.gunfire(pos,p.faction)
+ if report and is_instance_valid(strategy):strategy.state.streets.gunfire(p.source_position,p.faction)
  if friendly and is_instance_valid(atmosphere):atmosphere.flash(pos,Color("ffcb83"),.07,.85)
  if not friendly and kind!="rocket":sound.play_sfx(kind)
  return p
@@ -176,6 +180,13 @@ func actor_died(actor):
   kills+=1
   if coins.size()<160:coins.append(actor.position)
 func line_clear(a:Vector2,b:Vector2)->bool:return get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(a,b,1)).is_empty()
+func clear_fire_lane(shooter,from:Vector2,to:Vector2,victim)->bool:
+ for actor in combatants:
+  if not is_instance_valid(actor) or actor==shooter or actor==victim or actor.dead:continue
+  var nearest=Geometry2D.get_closest_point_to_segment(actor.position,from,to)
+  if nearest.distance_to(from)<4 or nearest.distance_to(to)<4:continue
+  if actor.position.distance_to(nearest)<24:return false
+ return true
 func navigate_to(pos:Vector2,target:Vector2)->Vector2:
  var delta=target-pos
  if delta.length()<12:return Vector2.ZERO
@@ -206,7 +217,7 @@ func interact():
  var npc=nearby_npc()
  if npc==null:
   var service=nearby_service()
-  if not service.is_empty():view.notice(service.type.to_upper()+": seller is away from the service post. Services follow local working hours.")
+  if not service.is_empty():view.notice(service.type.to_upper()+" · "+level.model.civilians.post_status(service.id,strategy.state))
   return
  controls.reset()
  if npc==trump:
@@ -221,7 +232,7 @@ func interact():
   if npc.role!="merchant":
    mode="greet";view.greet(npc);return
   var person=level.model.investigation.people.get(npc.case_id,{})
-  if not level.model.civilians.available(person,strategy.state):view.notice("Service unavailable: seller is "+person.get("task","absent").to_lower()+". Come back during working hours.");return
+  if not level.model.civilians.available(person,strategy.state):view.notice(level.model.civilians.post_status(person.get("workplace",""),strategy.state));return
   mode="trade";rumor_known=true
   view.shop("Stay off the roads when you hear engines. Watch the lumberjacks’ windup!" if npc.role!="merchant" else "Welcome, traveller.")
 func purchase(item):
