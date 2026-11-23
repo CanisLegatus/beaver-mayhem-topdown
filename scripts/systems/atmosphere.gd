@@ -21,7 +21,7 @@ func setup(g):
  var gradient=Gradient.new();gradient.offsets=PackedFloat32Array([0,.35,1]);gradient.colors=PackedColorArray([Color(1,1,1,.9),Color(1,1,1,.4),Color(1,1,1,0)])
  texture=GradientTexture2D.new();texture.gradient=gradient;texture.width=256;texture.height=256;texture.fill=GradientTexture2D.FILL_RADIAL;texture.fill_from=Vector2(.5,.5);texture.fill_to=Vector2(1,.5)
  for i in range(14):
-  var light=PointLight2D.new();light.texture=texture;light.texture_scale=1.4;light.energy=.85;light.color=Color("ffc982");light.visible=false;light.range_z_min=-4096;light.range_z_max=4096;add_child(light)
+  var light=PointLight2D.new();light.texture=texture;light.texture_scale=1.4;light.energy=.85 if i>=10 else 0.0;light.color=Color("ffc982");light.visible=false;light.range_z_min=-4096;light.range_z_max=4096;add_child(light)
   light.shadow_enabled=false
   lights.append({"node":light,"life":0.0,"assigned":false})
  if DisplayServer.get_name()!="headless" and ResourceLoader.exists("res://assets/rain.wav"):
