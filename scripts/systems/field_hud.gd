@@ -152,7 +152,7 @@ func layout(area:Rect2):
  position=area.position;size=area.size/factor
  width=size.x;height=size.y
  battle_card=Rect2(Vector2((width-BATTLE_SIZE.x)/2,12),BATTLE_SIZE)
- reinforcement_card=Rect2(Vector2((width-262)/2,102),Vector2(262,49))
+ reinforcement_card=Rect2(Vector2(width-278,214),Vector2(262,49))
  for node in centered_nodes:
   node.position=centered_nodes[node]+(reinforcement_card.position if node in reinforcement_nodes else battle_card.position)
  pause_button.position=Vector2(width-56,12)

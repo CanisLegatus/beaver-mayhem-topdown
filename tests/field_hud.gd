@@ -96,9 +96,9 @@ func run():
   refresh();await settle()
   check(not h.incoming.is_empty() and h.reinforcement_source.visible and h.incoming_eta>=0,"incoming panel reads the real operation and fleet route")
   check(h.reinforcement_icon.texture==h.reinforcement_icons[s.operations[operation].faction],"reinforcement pictogram follows the dispatched army faction")
-  check(is_equal_approx(h.reinforcement_card.get_center().x,h.width/2) and h.reinforcement_card.position.y>h.battle_card.end.y,"reinforcement panel is immediately below the central battle block")
+  check(h.reinforcement_card.position.x>h.battle_card.end.x and h.reinforcement_card.position.y>h.map_button.position.y+h.map_button.size.y,"reinforcement panel sits below the minimap outside the central battle block")
   for node in h.reinforcement_nodes:
-   check(h.reinforcement_card.encloses(Rect2(node.position,node.size)),"reinforcement contents fit their centered card")
+   check(h.reinforcement_card.encloses(Rect2(node.position,node.size)),"reinforcement contents fit their side card")
   check(game.view.blocks_gameplay(h.get_global_transform()*h.reinforcement_card.get_center()),"reinforcement panel blocks gameplay presses")
   check(not game.view.blocks_gameplay(h.get_global_transform()*Vector2(140,140)),"area freed by the old character card accepts gameplay input")
   await snap("reinforcement")

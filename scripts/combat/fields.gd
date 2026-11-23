@@ -11,6 +11,8 @@ func count(kind:String,owner_actor=null)->int:
   if object.kind==kind and (owner_actor==null or object.owner_actor==owner_actor):total+=1
  return total
 func spawn(kind:String,pos:Vector2,owner_actor=null):
+ var engineer_device=kind in ["turret","guard","electric"] and is_instance_valid(owner_actor) and owner_actor.kind=="engineer"
+ if engineer_device and owner_actor.abilities.deployed():return null
  var hazard=kind in ["fire","strike","shell","fireball","blue_fire","seismic","giant_axe","depression","repentance","burrow_fx"]
  var number=0
  for child in get_children():
@@ -18,7 +20,17 @@ func spawn(kind:String,pos:Vector2,owner_actor=null):
  if number>=(B.HAZARD_CAP if hazard else B.DEPLOYABLE_CAP):return null
  var object=ObjectScript.new();object.setup(game,kind,pos,owner_actor);add_child(object)
  if kind=="turret":game.level.nav_revision+=1
+ if engineer_device:
+  owner_actor.abilities.deployable=object
+  object.engineer_id=owner_actor.strategic_id if owner_actor.strategic_id!="" else owner_actor.pursuit_id
  return object
+func restore_engineer(actor,id:String):
+ if actor.kind!="engineer" or id=="":return
+ for field in get_children():
+  if field.engineer_id!=id or field.is_queued_for_deletion():continue
+  field.owner_actor=actor;actor.abilities.deployable=field
+  return
+
 func free_position(center:Vector2,radius=24.0)->Vector2:
  for i in range(24):
   var p=center+Vector2.from_angle(i*2.4)*(30+i*6)

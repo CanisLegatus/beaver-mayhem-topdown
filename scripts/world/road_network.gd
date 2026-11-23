@@ -4,18 +4,27 @@ var graph=AStar2D.new()
 var model
 func setup(data):
  model=data
- for y in range(16):
-  for x in range(16):
-   var id=y*16+x
-   graph.add_point(id,Vector2(x*800+400,y*800+440))
- for y in range(16):
-  for x in range(16):
+ var count=model.chunk_count
+ for y in range(count):
+  for x in range(count):graph.add_point(y*count+x,Vector2(x*800+400,y*800+440))
+ var next_id=count*count
+ for y in range(count):
+  for x in range(count):
+   var cell=Vector2i(x,y)
    for step in [Vector2i.RIGHT,Vector2i.DOWN]:
-    var q=Vector2i(x,y)+step
-    if q.x>=16 or q.y>=16:continue
-    if y==14 and step==Vector2i.DOWN and x not in [2,7,12]:continue
-    var a=graph.get_point_position(y*16+x);var b=graph.get_point_position(q.y*16+q.x)
-    if clear(a,b):graph.connect_points(y*16+x,q.y*16+q.x)
+    var q=cell+step
+    if q.x>=count or q.y>=count:continue
+    if model.generation==1 and y==14 and step==Vector2i.DOWN and x not in [2,7,12]:continue
+    var path=model.road_curve(cell,q)
+    var open=true
+    for i in range(path.size()-1):
+     if not clear(path[i],path[i+1]):open=false;break
+    if not open:continue
+    var previous=y*count+x
+    for i in range(1,path.size()-1):
+     graph.add_point(next_id,path[i]);graph.connect_points(previous,next_id)
+     previous=next_id;next_id+=1
+    graph.connect_points(previous,q.y*count+q.x)
 func clear(a:Vector2,b:Vector2)->bool:
  for i in range(21):
   var p=a.lerp(b,i/20.0)

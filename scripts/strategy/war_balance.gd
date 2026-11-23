@@ -17,7 +17,7 @@ const WARNING_TIME=18.0
 const BORDER_RESPONSE_DEPTH=160.0
 const BORDER_RESPONSE_RANGE=340.0
 const RESERVE_DELAY=30.0
-const RESERVE_RETRY=10.0
+const RESERVE_RETRY=15.0
 const DEFENSE_QUIET=90.0
 const FLEET_ACCELERATION=520.0
 const FLEET_BRAKING=650.0
@@ -36,7 +36,7 @@ const IMPACT_DECELERATION=850.0
 const LOG_KNOCKBACK=220.0
 const CIVILIAN_ESCAPE_SPEED=235.0
 const UNIT_MOTION={
- "beaver":{"patrol":70.0,"combat":125.0,"sprint":250.0,"dodge":300.0},
+ "beaver":{"patrol":70.0,"combat":170.0,"sprint":280.0,"dodge":365.0},
  "lumberjack":{"patrol":70.0,"combat":158.0,"sprint":275.0,"dodge":330.0},
  "engineer":{"patrol":65.0,"combat":110.0,"sprint":195.0,"dodge":245.0},
  "musk":{"patrol":60.0,"combat":100.0,"sprint":175.0,"dodge":230.0},

@@ -5,6 +5,8 @@ var owner_actor
 var kind="fire"
 var age=0.0
 var lifetime=8.0
+var inactive_for=0.0
+var engineer_id=""
 var hp=32
 var radius=42.0
 var delay=1.0
@@ -35,7 +37,7 @@ func setup(g,type,pos,owner_node=null):
  if kind=="strike":lifetime=2.0;delay=1.25;radius=45
  if kind=="shell":lifetime=2.0;delay=1.1;radius=38
  if kind=="shield":lifetime=5.5;radius=100;hp=999
- if kind=="turret":lifetime=24;hp=48;delay=1.4;tick=2
+ if kind=="turret":lifetime=INF;hp=48;delay=1.4;tick=2
  if kind in ["guard","electric"]:lifetime=9;hp=24
  if kind=="car":lifetime=12;hp=9999;radius=29
  if kind in ["turret","guard","electric","car"]:
@@ -64,15 +66,18 @@ func _physics_process(dt):
  if not game.simulating() or is_queued_for_deletion() or get_parent()!=game.fields:return
  age+=dt;tick-=dt
  visible=position.distance_to(game.player.position)<(950 if game.low_quality else 1600)
- if age>lifetime or position.distance_to(game.player.position)>2200:
+ if age>lifetime or (kind!="turret" and position.distance_to(game.player.position)>2200):
   expire();return
- if kind in ["turret","guard","electric","car"] and (not is_instance_valid(owner_actor) or owner_actor.dead):
+ if kind=="turret":
+  if is_instance_valid(owner_actor) and owner_actor.dead:expire();return
+  if not is_instance_valid(owner_actor) and engineer_id=="":expire();return
+ elif kind in ["guard","electric","car"] and (not is_instance_valid(owner_actor) or owner_actor.dead):
   if kind=="car":stage=2
   else:expire();return
  if kind in ["fireball","giant_axe","repentance","blue_fire","seismic","depression","burrow_fx"]:
   boss_effect(dt);queue_redraw();return
  var current_target=victim()
- var peaceful=not is_instance_valid(current_target) or (is_instance_valid(owner_actor) and not boss_enemy(current_target))
+ var peaceful=not is_instance_valid(owner_actor) or not is_instance_valid(current_target) or (is_instance_valid(owner_actor) and not boss_enemy(current_target))
  match kind:
   "fire":
    if tick<=0:
@@ -87,9 +92,14 @@ func _physics_process(dt):
     game.explode(position);game.sound.play_sfx("orbital" if kind=="strike" else "explosion")
     game.fields.spawn("fire",position,owner_actor)
   "turret":
+   if position.distance_to(game.player.position)>B.TURRET_ABANDON_RANGE:
+    var occupied=not peaceful and current_target.position.distance_to(position)<B.TURRET_RANGE and game.line_clear(position,current_target.position)
+    inactive_for=0.0 if occupied else inactive_for+dt
+   else:inactive_for=0.0
+   if inactive_for>=B.TURRET_ABANDON_TIME:expire();return
    if tick<=0 and age>1 and not peaceful:
     tick=2.7
-    if game.line_clear(position,current_target.position) and game.clear_fire_lane(owner_actor,position,current_target.position,current_target) and position.distance_to(current_target.position)<650:
+    if game.line_clear(position,current_target.position) and game.clear_fire_lane(owner_actor,position,current_target.position,current_target) and position.distance_to(current_target.position)<B.TURRET_RANGE:
      target=current_target.position
      var shell=game.fields.spawn("shell",target,owner_actor)
      if shell:shell.start=position

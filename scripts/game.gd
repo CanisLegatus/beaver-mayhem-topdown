@@ -63,7 +63,8 @@ func _ready():
  show_screen("menu")
 func style(color:Color,radius:int)->StyleBoxFlat:
  var s=StyleBoxFlat.new();s.bg_color=color;s.set_corner_radius_all(radius);return s
-func start_level(seed_value=0):
+func start_level(seed_value=0,generation=0):
+ if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 2
  mode="loading";controls.reset()
  inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
  if world:remove_child(world);world.queue_free()
@@ -77,7 +78,8 @@ func start_level(seed_value=0):
  world=Node2D.new();add_child(world)
  shots=Node2D.new();world.add_child(shots)
  fields=preload("res://scripts/combat/fields.gd").new();fields.setup(self);world.add_child(fields)
- level=Level.new();world.add_child(level);level.setup(self,world_seed)
+ proximity_frame=-1;combat_cells.clear();shot_cells.clear()
+ level=Level.new();world.add_child(level);level.setup(self,world_seed,generation)
  var case_errors=level.model.investigation.validate()
  if not case_errors.is_empty():
   view.notice("World validation failed: "+str(case_errors));return
@@ -85,7 +87,7 @@ func start_level(seed_value=0):
  var case_events=preload("res://scripts/investigation/events.gd").new();world.add_child(case_events);case_events.setup(self)
  level.register_population()
  player=Actor.new();player.setup(self,"player",level.model.spawn);world.add_child(player);player.aim=Vector2.UP
- camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=12800;camera.limit_top=0;camera.limit_bottom=12800;player.add_child(camera);update_camera_zoom()
+ camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=level.model.world_size();camera.limit_top=0;camera.limit_bottom=level.model.world_size();player.add_child(camera);update_camera_zoom()
  atmosphere=Atmosphere.new();world.add_child(atmosphere);atmosphere.setup(self)
  trump=NPC.new();trump.setup(self,"trump",level.model.trump.position);world.add_child(trump)
  keeper=NPC.new();keeper.setup(self,"keeper",level.model.tavern.position);world.add_child(keeper);keeper.hide();merchant=keeper
@@ -140,6 +142,7 @@ func _input(event):
  if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed and view.blocks_gameplay(event.position):return
  controls.feed(event)
 func _process(dt):
+ if is_instance_valid(world):world.visible=mode not in ["map","strategy"]
  if simulating():
   combatants=combatants.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
   inventory.advance(dt)
@@ -189,8 +192,46 @@ func actor_died(actor):
   kills+=1
   if coins.size()<160:coins.append(actor.position)
 func line_clear(a:Vector2,b:Vector2)->bool:return get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(a,b,1)).is_empty()
-func clear_fire_lane(shooter,from:Vector2,to:Vector2,victim)->bool:
+var combat_cells={}
+var shot_cells={}
+var proximity_frame=-1
+const PROXIMITY_CELL=256.0
+
+func rebuild_proximity():
+ var frame=Engine.get_physics_frames()
+ if proximity_frame==frame:return
+ proximity_frame=frame
+ combat_cells.clear();shot_cells.clear()
  for actor in combatants:
+  if is_instance_valid(actor) and not actor.dead and not actor.is_queued_for_deletion():
+   add_proximity(combat_cells,actor)
+ for shot in shots.get_children():
+  if shot.friendly and shot.kind=="log" and not shot.spent:add_proximity(shot_cells,shot)
+
+func add_proximity(cells,node):
+ var cell=Vector2i((node.position/PROXIMITY_CELL).floor())
+ if not cells.has(cell):cells[cell]=[]
+ cells[cell].append(node)
+
+func query_proximity(cells,area:Rect2)->Array:
+ rebuild_proximity()
+ var first=Vector2i((area.position/PROXIMITY_CELL).floor())
+ var last=Vector2i((area.end/PROXIMITY_CELL).floor())
+ var result=[]
+ for y in range(first.y,last.y+1):
+  for x in range(first.x,last.x+1):
+   result.append_array(cells.get(Vector2i(x,y),[]))
+ return result
+
+func nearby_combatants(pos:Vector2,radius:float)->Array:
+ return query_proximity(combat_cells,Rect2(pos-Vector2.ONE*radius,Vector2.ONE*radius*2.0))
+
+func nearby_logs(pos:Vector2)->Array:
+ return query_proximity(shot_cells,Rect2(pos-Vector2.ONE*224,Vector2.ONE*448))
+
+func clear_fire_lane(shooter,from:Vector2,to:Vector2,victim)->bool:
+ var area=Rect2(from,Vector2.ZERO).expand(to).grow(32)
+ for actor in query_proximity(combat_cells,area):
   if not is_instance_valid(actor) or actor==shooter or actor==victim or actor.dead:continue
   var nearest=Geometry2D.get_closest_point_to_segment(actor.position,from,to)
   if nearest.distance_to(from)<4 or nearest.distance_to(to)<4:continue

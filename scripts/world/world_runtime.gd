@@ -13,6 +13,7 @@ var refresh=0.0
 var nav_revision=0
 var planner=preload("res://scripts/world/route_planner.gd").new()
 var river_rects=[]
+var river_cells={}
 var water_texture
 var generation_ms=0
 var pending=[]
@@ -26,17 +27,21 @@ var max_nav_slice_us=0
 var max_chunk_ms=0.0
 var max_build_ms=0.0
 var max_population_ms=0.0
-func setup(g,seed_value):
+func setup(g,seed_value,generation=1):
  game=g
- var time=Time.get_ticks_msec();model.generate(seed_value);generation_ms=Time.get_ticks_msec()-time
+ var time=Time.get_ticks_msec();model.generate(seed_value,generation);generation_ms=Time.get_ticks_msec()-time
  if ResourceLoader.exists("res://assets/water.png"):water_texture=game.assets.get_texture("water")
  # Boundary and visible winding river are real geometry.
- for r in [Rect2(-40,-40,12880,40),Rect2(-40,0,40,12800),Rect2(12800,0,40,12800),Rect2(0,12800,12800,40)]:solid(r)
+ var size=model.world_size()
+ for r in [Rect2(-40,-40,size+80,40),Rect2(-40,0,40,size),Rect2(size,0,40,size),Rect2(0,size,size,40)]:solid(r)
  for i in range(model.river_points.size()-1):
   var p=model.river_points[i];var q=model.river_points[i+1]
-  if i not in [10,30,50]:
+  if i not in model.bridge_segments:
    var rect=Rect2(p.x,minf(p.y,q.y)-55,205,110+absf(p.y-q.y))
    river_rects.append(rect);solid(rect)
+   for column in range(floori(rect.position.x/800.0),floori(rect.end.x/800.0)+1):
+    if not river_cells.has(column):river_cells[column]=[]
+    river_cells[column].append(rect)
  stream_at(model.spawn,true)
  var river=Node2D.new();river.z_index=2;river.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;add_child(river);river.draw.connect(func():draw_river(river))
 func solid(r):
@@ -45,14 +50,15 @@ func solid(r):
 func _process(dt):
  if not game.simulating() or not is_instance_valid(game.player):return
  pump_stream()
+ var screen_size=game.get_viewport_rect().size/game.camera.zoom
+ var screen=Rect2(game.camera.get_screen_center_position()-screen_size*.5,screen_size).grow(190.0)
  for node in loaded.values():
-  var center=Vector2(node.data.cell)*800+Vector2(400,400)
-  node.visible=center.distance_to(game.player.position)<(1250 if game.low_quality else 1800)
+  node.visible=screen.intersects(Rect2(Vector2(node.data.cell)*800,Vector2.ONE*800))
  refresh-=dt
  if refresh<=0:
   refresh=.4;stream_at(game.player.position)
 func stream_at(pos:Vector2,force=false):
- var cell=Vector2i(clampi(int(pos.x/800),0,15),clampi(int(pos.y/800),0,15))
+ var cell=Vector2i(clampi(int(pos.x/800),0,model.chunk_count-1),clampi(int(pos.y/800),0,model.chunk_count-1))
  explored[cell]=true
  if cell==previous_cell and not force:return
  previous_cell=cell
@@ -73,8 +79,8 @@ func stream_at(pos:Vector2,force=false):
  for key in populations:
   populations[key].actors=populations[key].actors.filter(func(a):return is_instance_valid(a) and not a.is_queued_for_deletion())
  game.combatants=game.combatants.filter(func(a):return is_instance_valid(a) and not a.is_queued_for_deletion())
- for y in range(maxi(0,cell.y-1),mini(16,cell.y+2)):
-  for x in range(maxi(0,cell.x-1),mini(16,cell.x+2)):
+ for y in range(maxi(0,cell.y-1),mini(model.chunk_count,cell.y+2)):
+  for x in range(maxi(0,cell.x-1),mini(model.chunk_count,cell.x+2)):
    var key=Vector2i(x,y)
    if not loaded.has(key):
     if force:load_chunk(key,pos)
@@ -113,24 +119,26 @@ func _exit_tree():
  for node in staging.values():node.free()
  staging.clear()
 func populate(cell:Vector2i,player_pos:Vector2):
- if not model.bases.is_empty():return # Province rosters own all territorial defenders.
+ var bandits=model.generation==2 and model.province(cell)=="frontier" and posmod(model.cell_seed(cell,14)/197,13)==0
+ if not model.bases.is_empty() and not bandits:return
  var population=populations.get(cell,{"epoch":0,"eligible":true,"actors":[],"unloaded_at":cell})
  if population.epoch>0:return
  population.eligible=false;population.epoch+=1;population.actors=[];populations[cell]=population
  var data=model.chunks[cell];var cfg=Data.BIOMES[data.biome]
  var rng=RandomNumberGenerator.new();rng.seed=model.cell_seed(cell,population.epoch)
- var count=encounter_size(rng,data.biome)
+ var count=rng.randi_range(2,3) if bandits else encounter_size(rng,data.biome)
  for i in range(count):
   var pos=data.enemy_spawns[(i+population.epoch)%data.enemy_spawns.size()]+Vector2(rng.randf_range(-12,12),0)
-  if pos.distance_to(model.spawn)<780 or spawn_in_view(pos,player_pos) or blocked(pos,20):continue
+  if pos.distance_to(model.spawn)<780 or (not bandits and spawn_in_view(pos,player_pos)) or blocked(pos,20):continue
   var reserved=game.pursuit.reserved_seats() if is_instance_valid(game.pursuit) else 0
   if enemy_count()>=max_enemies-game.fields.count("car")*4-reserved:return
-  var type=cfg.population[rng.randi_range(0,cfg.population.size()-1)]
+  var type="lumberjack" if bandits else cfg.population[rng.randi_range(0,cfg.population.size()-1)]
   if type=="musk" and is_instance_valid(game.pursuit):
    for record in game.pursuit.members.values():
     if record.kind=="musk":type="engineer";break
   var actor=game.create_enemy(type,pos)
   actor.home_cell=cell
+  if bandits:actor.faction="bandits"
   if is_instance_valid(game.strategy):
    var owner=game.strategy.state.territories[game.strategy.state.key(cell)].owner
    if owner!="neutral":actor.faction=owner
@@ -152,10 +160,8 @@ func enemy_count()->int:
  return active_enemies.size()
 func blocked(pos:Vector2,padding=18.0)->bool:
  if river_blocked(pos,padding):return true
- if is_instance_valid(game.strategy):
-  for rect in game.strategy.navigation_rects():
-   if rect.grow(padding).has_point(pos):return true
- if pos.x<padding or pos.y<padding or pos.x>12800-padding or pos.y>12800-padding:return true
+ if is_instance_valid(game.strategy) and game.strategy.navigation_blocked(pos,padding):return true
+ if pos.x<padding or pos.y<padding or pos.x>model.world_size()-padding or pos.y>model.world_size()-padding:return true
  var cell=Vector2i(int(pos.x/800),int(pos.y/800))
  for y in range(cell.y-1,cell.y+2):
   for x in range(cell.x-1,cell.x+2):
@@ -165,11 +171,12 @@ func blocked(pos:Vector2,padding=18.0)->bool:
 func direction_to(pos:Vector2,target:Vector2)->Vector2:
  return planner.direction(self,pos,target)
 func river_blocked(pos:Vector2,padding=18.0)->bool:
- for rect in river_rects:
-  if rect.grow(padding).has_point(pos):return true
+ for column in range(floori((pos.x-padding)/800.0),floori((pos.x+padding)/800.0)+1):
+  for rect in river_cells.get(column,[]):
+   if rect.grow(padding).has_point(pos):return true
  return false
 func _draw():
- draw_rect(Rect2(0,0,12800,12800),Color("142c32"))
+ draw_rect(Rect2(0,0,model.world_size(),model.world_size()),Color("142c32"))
 func draw_river(river):
  # River remains clearly visible behind the forest spawn.
  var points=model.river_points
@@ -187,7 +194,7 @@ func draw_river(river):
   for i in range(points.size()):
    river.draw_arc(points[i]+Vector2(30,18),25,0,PI,10,Color(.4,.7,.74,.35),2)
 
- for index in [10,30,50]:
+ for index in model.bridge_segments:
   var p=points[index]+Vector2(100,0)
   var tex=game.assets.get_texture("bridge")
   if tex:river.draw_texture_rect(tex,Rect2(p-Vector2(124,124),Vector2(248,248)),false)

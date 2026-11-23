@@ -11,6 +11,7 @@ var buildings={}
 var home_counts={}
 var work_counts={}
 var rooms={}
+var residents_by_province={}
 func setup(m):
  model=weakref(m);buildings.clear();home_counts.clear();work_counts.clear();rooms.clear();service_posts.clear();coverage_clock=0.0
  for cell in m.chunks:
@@ -21,15 +22,20 @@ func setup(m):
 func prepare(m):
  # Fill missing infrastructure deterministically, keeping roads and HQ parking reserved.
  for cell in m.chunks:
-  if cell.y>=15:continue
+  if m.generation==1 and cell.y>=15:continue
   var data=m.chunks[cell]
   if data.buildings.is_empty():
    var b=m.building(Vector2(cell)*800+Vector2(35,35),"house",m.cell_seed(cell,91))
    b.rect.size=Vector2(240,240);b.form="rectangle";b.cells=[];data.buildings.append(b)
- for y in range(5):
-  for x in range(5):
-   for i in range(3):
-    var cell=Vector2i(x*3+i,y*3);var data=m.chunks[cell]
+ var service_cells=[]
+ for y in range(m.province_count):
+  for x in range(m.province_count):
+   for i in range(3):service_cells.append([Vector2i(x*3+i,y*3)+Vector2i.ONE*m.province_offset,i])
+ if m.generation==2:
+  for edge in range(1,m.chunk_count-1,3):
+   for side in [Vector2i(edge,0),Vector2i(edge,m.chunk_count-1),Vector2i(0,edge),Vector2i(m.chunk_count-1,edge)]:service_cells.append([side,(edge/3)%3])
+ for entry in service_cells:
+    var cell=entry[0];var i=entry[1];var data=m.chunks[cell]
     var b=m.building(Vector2(cell)*800+Vector2(510,35),["tavern","workshop","shop"][i],m.cell_seed(cell,92))
     b.rect.size=Vector2(240,280);b.form="rectangle";b.cells=[]
     # Only replace a building occupying the same site, before residents are assigned.
@@ -69,6 +75,17 @@ func bootstrap():
   if p.get("fresh_home",false):
    p.position=work_point(p) if p.get("service","")!="" else home_point(p);p.cell=Vector2i(p.position/800);p.erase("fresh_home")
   p.district=m.investigation.district(p.cell)
+ rebuild_resident_index()
+
+func rebuild_resident_index():
+ var m=model.get_ref()
+ residents_by_province.clear()
+ for p in m.investigation.people.values():
+  if not p.id.begins_with("citizen-"):continue
+  var zone=m.province(p.get("home_cell",p.cell))
+  if not residents_by_province.has(zone):residents_by_province[zone]=[]
+  residents_by_province[zone].append(p.id)
+
 func door(b)->Vector2:
  return b.rect.position+(preload("res://scripts/world/layouts.gd").door(b) if not b.get("cells",[]).is_empty() else Vector2(120,b.rect.size.y))+Vector2(0,30)
 func work_point(p)->Vector2:
@@ -100,12 +117,12 @@ func assign(p):
  if not usable(p.get("workplace","")) and p.get("service","")=="":p["workplace"]=available[posmod(p.id.hash()+1,available.size())].id
  if not p.has("work_slot"):
   p["work_slot"]=work_counts.get(p.workplace,0);work_counts[p.workplace]=p.work_slot+1
- if not p.has("faction"):p["faction"]="neutral" if cell.x>=15 or cell.y>=15 else "beaver" if cell.y>=9 else "redneck" if cell.x<6 else "spacex"
+ if not p.has("faction"):p["faction"]=m.owner_at(cell)
  p["home_cell"]=Vector2i(buildings[p.home_building].rect.position/800)
  if not p.has("schedule_offset"):p["schedule_offset"]=posmod(p.id.hash(),65)
  if not p.has("task"):p["task"]="Home"
 func goal(p,s)->Vector2:
- assign(p)
+ if not usable(p.get("home_building","")) or (p.get("service","")=="" and not usable(p.get("workplace",""))):assign(p)
  if not p.has("home_building") or not p.has("workplace"):return p.position
  var vendor=p.get("service","")!=""
  var phase=fposmod(s.time+OPEN+(0 if vendor else p.schedule_offset),DAY)
@@ -167,8 +184,9 @@ func update_staff(s):
   var b=service_posts[id]
   var zone=s.key(Vector2i(b.rect.position/800))
   var replacement={};var nearest=INF
-  for p in m.investigation.people.values():
-   if not p.alive or not p.id.begins_with("citizen-") or p.get("service","")!="" or s.key(p.home_cell)!=zone:continue
+  for resident_id in residents_by_province.get(zone,[]):
+   var p=m.investigation.people.get(resident_id,{})
+   if p.is_empty() or not p.alive or p.get("service","")!="" or s.key(p.home_cell)!=zone:continue
    var distance=p.position.distance_squared_to(b.rect.get_center())
    if distance<nearest:replacement=p;nearest=distance
   if replacement.is_empty():continue

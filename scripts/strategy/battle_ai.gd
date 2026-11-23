@@ -1,4 +1,5 @@
 extends RefCounted
+const B=preload("res://scripts/balance.gd")
 const Aim=preload("res://scripts/combat/aim_solution.gd")
 const W=preload("res://scripts/strategy/war_balance.gd")
 var runtime
@@ -19,13 +20,14 @@ func update(a,dt):
   a.velocity=a.navigation.direction(g,a.position,waiting,dt)*profile.patrol;a.state="Reserve";return
  var vehicles=runtime.vehicle_nodes.values()
  if is_instance_valid(runtime.convoy):vehicles.append(runtime.convoy)
- for other in [g.player]+g.combatants+vehicles:
+ for other in [g.player]+g.nearby_combatants(a.position,665)+vehicles:
   if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion():continue
+  var distance=a.position.distance_to(other.position)
+  if distance>=nearest:continue
   var enemy=(s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
   if a.confused_time>0:enemy=other!=a
   if not enemy or not s.security.permits_hit(a.faction,a.position,a.operation_id,other,home_zone(a)):continue
-  var d=a.position.distance_to(other.position)
-  if d<nearest and g.line_clear(a.position,other.position):victim=other;nearest=d
+  if g.line_clear(a.position,other.position):victim=other;nearest=distance
  if a.get_meta("leader",false):
   if victim!=null and Vector2i(victim.position/800)!=Vector2i(a.position/800):victim=null
  a.combat_target=victim;a.visible_target=victim!=null;a.alerted=victim!=null
@@ -69,15 +71,22 @@ func update(a,dt):
   a.charge_phase=1;a.charge_time=preload("res://scripts/balance.gd").CHARGE_WINDUP;a.charge_direction=a.aim
   g.sound.play_sfx("charge");a.update_charge(0);return
  var range_value=280 if a.kind in ["beaver","lumberjack"] else 390
- if nearest<65 and a.kind=="lumberjack" and a.cooldown<=0:
-  victim.record_attacker(a.faction);victim.damage(45);victim.receive_impulse(a.aim*250);a.cooldown=1.2;a.fire_anim=.2;return
  var flank=Vector2.from_angle(a.age*.25+float(a.strategic_id.hash()%20))*range_value
- var goal=victim.position+flank
- a.velocity=a.navigation.direction(g,a.position,goal,dt)*(profile.combat if nearest>range_value else profile.patrol)
+ var goal=victim.position if a.kind=="lumberjack" else victim.position+flank
+ var home=home_zone(a)
+ if victim==g.player and home!="" and not s.security.may_chase(a.faction,victim.position,a.operation_id):
+  var bounds=s.territories[home].bounds.grow(-25)
+  goal=goal.clamp(bounds.position,bounds.end)
+ if home!="" and victim==g.player and not s.security.may_chase(a.faction,victim.position,a.operation_id):
+  var safe_bounds=s.territories[home].bounds.grow(-35)
+  goal=goal.clamp(safe_bounds.position,safe_bounds.end)
+ a.velocity=a.navigation.direction(g,a.position,goal,dt)*(profile.combat if nearest>range_value or a.kind in ["lumberjack","beaver"] else profile.patrol)
  a.velocity+=a.tactics.separation()*45
- if not s.security.may_move_actor(a,a.position+a.velocity*.25):
+ if not s.security.may_move_actor(a,a.position+a.velocity*.5):
   a.velocity=Vector2.ZERO;a.state="ReturnToPost"
+ if a.kind=="lumberjack" and nearest>=76 and (a.velocity.length()>25 or a.tactics.rng.randf()>.07):return
  if nearest<preload("res://scripts/balance.gd").ENEMIES[a.kind].range and a.cooldown<=0 and g.line_clear(a.position,victim.position) and g.clear_fire_lane(a,a.position,victim.position,victim):
+  a.melee_attack=a.kind=="lumberjack" and nearest<76
   a.windup=preload("res://scripts/balance.gd").ENEMIES[a.kind].windup
   var solution=Aim.plan(a,victim,a.windup);a.attack_direction=solution.direction;a.attack_distance=solution.distance
 func fire(a,victim):
@@ -87,8 +96,13 @@ func fire(a,victim):
  var s=runtime.state
  if victim!=g.player and a.confused_time<=0 and not s.hostile(a.faction,victim.faction):return
  if not s.security.permits_hit(a.faction,a.position,a.operation_id,victim,home_zone(a)):return
+ if a.melee_attack:
+  if a.position.distance_to(victim.position)<76 and g.line_clear(a.position,victim.position):
+   victim.record_attacker(a.faction);victim.damage(B.ENEMIES.lumberjack.melee);victim.receive_impulse(a.aim*250)
+  a.cooldown=B.ENEMIES.lumberjack.cooldown;a.fire_anim=.2
+  return
  var kind={"beaver":"log","lumberjack":"axe","engineer":"blueprint","musk":"rocket"}.get(a.kind,"axe")
- var angles=[-.16,0,.16] if a.kind=="engineer" else [0]
+ var angles=a.abilities.engineer_angles() if a.kind=="engineer" else [0.0]
  for angle in angles:
   if g.shots.get_child_count()>=100:break
   var dir=a.attack_direction.rotated(angle)
@@ -97,7 +111,7 @@ func fire(a,victim):
   var shot=g.launch(a.position+dir*28,dir,kind,false,a.faction,a)
   if shot!=null:
    shot.target_actor=victim
-   if kind!="rocket":shot.max_distance=maxf(40,a.attack_distance-28)
+   if angles.size()>1:shot.damage_override=B.BLUEPRINT_FAN_DAMAGE
  a.fire_anim=.22;a.cooldown=(2.5 if a.kind=="musk" else 1.15)/(1+.12*runtime.state.factions[a.faction].tech)
 
 func home_zone(a)->String:

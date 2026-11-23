@@ -214,9 +214,9 @@ func update_enemy(dt):
  if kind=="lumberjack" and visible_target and distance>100 and distance<330 and charge_clock<=0:
   charge_phase=1;charge_time=Balance.CHARGE_WINDUP;charge_direction=aim;windup=0
   game.sound.play_sfx("charge");update_charge(0);return
- var target=tactics.target(dt)
+ var target=last_seen if kind=="lumberjack" else tactics.target(dt)
  steering=navigation.direction(game,position,target,dt)
- velocity=(steering+tactics.separation()*.85).limit_length()*cfg.speed
+ velocity=(steering+tactics.separation()*.85).limit_length()*(170 if kind=="beaver" else cfg.speed)
  if windup>0:
   velocity*=.55;windup-=dt;state="Attack"
   if windup<=0:
@@ -225,20 +225,24 @@ func update_enemy(dt):
     if position.distance_to(game.player.position)<76 and game.line_clear(position,game.player.position):
      game.player.damage(cfg.melee);game.burst(position+aim*28,Color.ORANGE,12)
    elif tactics.trajectory(position,position+attack_direction*distance):
-    var type={"lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]
+    var type={"beaver":"log","lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]
     if kind=="engineer":
-     for angle in [-.19,0,.19]:
-      var shot=game.launch(position+attack_direction.rotated(angle)*27,attack_direction.rotated(angle),type,false,faction,self)
-      if shot!=null:shot.target_actor=game.player;shot.max_distance=maxf(40,attack_distance-27)
+     var angles=abilities.engineer_angles()
+     for angle in angles:
+      var dir=attack_direction.rotated(angle)
+      var shot=game.launch(position+dir*27,dir,type,false,faction,self)
+      if shot!=null:
+       shot.target_actor=game.player
+       if angles.size()>1:shot.damage_override=Balance.BLUEPRINT_FAN_DAMAGE
     else:
      var direction=Vector2(-attack_direction.y,attack_direction.x) if kind=="musk" else attack_direction
      var shot=game.launch(position+direction*25,direction,type,false,faction,self)
      if shot!=null:
       shot.target_actor=game.player
-      if type!="rocket":shot.max_distance=maxf(40,attack_distance-25)
+
    cooldown=cfg.cooldown;state="Recover"
   return
- if visible_target and distance<cfg.range and cooldown<=0 and tactics.trajectory(position,last_seen) and ((kind=="lumberjack" and distance<76) or game.pursuit.attack_window(self)):
+ if visible_target and distance<cfg.range and (kind!="lumberjack" or distance<76 or (stuck_time>.8 and tactics.rng.randf()<.04)) and cooldown<=0 and tactics.trajectory(position,last_seen) and ((kind=="lumberjack" and distance<76) or game.pursuit.attack_window(self)):
   melee_attack=kind=="lumberjack" and distance<76
   windup=cfg.windup
   var solver=preload("res://scripts/combat/aim_solution.gd")

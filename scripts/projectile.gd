@@ -13,6 +13,7 @@ var reflected=false
 var speed = 600.0
 var max_distance=INF
 var travelled=0.0
+var damage_override=0
 var age = 0.0
 var spent = false
 var phase = 0
@@ -26,6 +27,7 @@ func setup(g,pos,dir,type,is_friendly):
  game=g; faction="player" if is_friendly else "";position=pos; direction=dir.normalized(); kind=type; friendly=is_friendly
  source_position=pos
  speed=Balance.SPEEDS[kind]
+ if not friendly and kind!="rocket":max_distance=g.get_viewport_rect().size.x/maxf(.01,g.camera.zoom.x) if is_instance_valid(g.camera) else 1200.0
  z_index=3800 if kind=="rocket" else 3000
  var image="rocket" if kind=="rocket" else "projectile_"+kind
  texture=game.assets.get_texture(image)
@@ -100,6 +102,7 @@ func _physics_process(dt):
    if not collider.receive_log(self):return
   elif collider.has_method("damage"):
    var amount=Balance.LOG_DAMAGE if kind=="log" else Balance.ENEMIES[{"axe":"lumberjack","blueprint":"engineer","rocket":"musk"}[kind]].damage
+   if damage_override>0:amount=damage_override
    if not friendly and faction in ["beaver","redneck","spacex"] and is_instance_valid(game.strategy):amount=int(amount*(1+.12*game.strategy.state.factions[faction].tech))
    collider.damage(int(amount*(1.0+game.damage_level*.25)) if friendly else amount)
   spent=true
@@ -114,7 +117,7 @@ func _physics_process(dt):
   return
  position=next
  if travelled>=max_distance:
-  game.impact(position);spent=true;queue_free();return
+  spent=true;queue_free();return
  if leaves_view:
   spent=true;queue_free();return
  rotation=direction.angle()

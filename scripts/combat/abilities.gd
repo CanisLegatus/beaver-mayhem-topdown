@@ -11,9 +11,12 @@ var drone_type=0
 var pattern=0
 var channel=0.0
 var pending=""
+var fan_ready_at=0.0
+var deployable:Node2D
 func setup(a):
  actor=a
  var offset=a.tactics.rng.randf_range(0,3)
+ fan_ready_at=a.game.elapsed+7.0+offset
  turret_clock+=offset;drone_clock+=offset;radio_clock+=offset
 func update(dt)->bool:
  for prop in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:set(prop,maxf(0,get(prop)-dt))
@@ -30,19 +33,17 @@ func update(dt)->bool:
   return true
  if not actor.alerted or not actor.visible_target:return false
  var fields=actor.game.fields
- if actor.kind=="engineer":
-  if turret_clock<=0:
-   turret_clock=B.TURRET_COOLDOWN
-   if fields.count("turret",actor)<B.TURRETS_PER_ENGINEER:
-    var p=fields.free_position(actor.position,25)
-    if p!=Vector2.ZERO and actor.game.line_clear(p,actor.last_seen):
-     fields.spawn("turret",p,actor);actor.game.sound.play_sfx("deploy");actor.fire_anim=.3
-  if drone_clock<=0:
-   drone_clock=B.DRONE_COOLDOWN
-   var type="guard" if drone_type%2==0 else "electric"
-   drone_type+=1
-   if fields.count("guard",actor)+fields.count("electric",actor)<2:
-    fields.spawn(type,actor.position,actor);actor.game.sound.play_sfx("deploy")
+ if actor.kind=="engineer" and turret_clock<=0 and not deployed():
+  var types=["turret","electric","guard"]
+  var type=types[drone_type%types.size()]
+  var p=fields.free_position(actor.position,25) if type=="turret" else actor.position
+  if p!=Vector2.ZERO and actor.game.line_clear(p,actor.last_seen):
+   deployable=fields.spawn(type,p,actor)
+   if is_instance_valid(deployable):
+    drone_type+=1;turret_clock=B.TURRET_COOLDOWN
+    actor.game.sound.play_sfx("deploy");actor.fire_anim=.3
+    return true
+  turret_clock=1.0
  if actor.kind=="musk":
   if shield_clock<=0 and actor.hp<actor.max_hp*.7:pending="shield"
   elif radio_clock<=0 and waves<B.REINFORCEMENT_WAVES:pending="convoy"
@@ -50,3 +51,11 @@ func update(dt)->bool:
   else:return false
   channel=.8;actor.fire_anim=.8;actor.game.sound.play_sfx("radio");return true
  return false
+
+func deployed()->bool:
+ return is_instance_valid(deployable) and not deployable.is_queued_for_deletion()
+
+func engineer_angles()->Array:
+ if deployed() or actor.game.elapsed<fan_ready_at:return [0.0]
+ fan_ready_at=actor.game.elapsed+actor.tactics.rng.randf_range(7.0,10.0)
+ return [-.16,0.0,.16]

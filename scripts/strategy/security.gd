@@ -109,6 +109,7 @@ func operation_contact(id,zone_a,zone_b,f,opponent)->bool:
  return (f==op.faction and s.allied(opponent,defender)) or (opponent==op.faction and s.allied(f,defender))
 
 func permits_combat(f,origin:Vector2,operation,opponent,target:Vector2,target_operation="",guard_home="")->bool:
+ if f=="bandits" or opponent=="bandits":return "player" in [f,opponent]
  var from=zone_at(origin);var to=zone_at(target)
  if f==opponent:return from==to
  if f=="player" or opponent=="player":

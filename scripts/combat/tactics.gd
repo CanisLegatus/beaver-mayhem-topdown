@@ -34,7 +34,7 @@ func separation()->Vector2:
  if actor.age<spacing_clock:return spacing
  spacing_clock=actor.age+.15
  var result=Vector2.ZERO
- for ally in actor.game.combatants:
+ for ally in actor.game.nearby_combatants(actor.position,105.0):
   if not is_instance_valid(ally) or ally==actor or ally.dead:continue
   var rel=actor.position-ally.position
   if rel.length_squared()<8100 and rel.length_squared()>1:result+=rel.normalized()*(1-rel.length()/90)
@@ -61,13 +61,13 @@ func react(dt)->bool:
  if not actor.alerted or evade_clock>0:return false
  if threat_clock>0:return false
  threat_clock=.08
- for shot in actor.game.shots.get_children():
-  if not shot.friendly or shot.kind!="log" or shot.spent:continue
+ for shot in actor.game.nearby_logs(actor.position):
+  if not is_instance_valid(shot) or not shot.friendly or shot.kind!="log" or shot.spent:continue
   var rel=actor.position-shot.position
   var ahead=rel.dot(shot.direction)
   var miss=absf(rel.cross(shot.direction))
   if ahead<20 or ahead>200 or miss>32:continue
-  evade_clock=B.EVADE_COOLDOWN+rng.randf()
+  evade_clock=(rng.randf_range(1.5,1.8) if actor.kind=="beaver" else B.EVADE_COOLDOWN+rng.randf())
   if actor.kind=="lumberjack" and reflect_clock<=0 and rng.randf()<B.REFLECT_CHANCE:
    reflect_window=.28;actor.fire_anim=.28;actor.state="Counter";return false
   dash_direction=shot.direction.orthogonal()*side

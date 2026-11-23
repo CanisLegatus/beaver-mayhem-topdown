@@ -1,3 +1,12 @@
+# v0.9.6 — Expanded world
+
+- New campaigns explore a 23×23 world with 49 provinces, seeded faction borders and a neutral perimeter with services and roaming bandits. Original campaigns keep their existing geography.
+- Curving roads connect across chunks and carry civilian and military traffic. Seeded rivers have bridges linked to the road network.
+- Pan and pinch-zoom the live map, recenter on the player, and track battles and reserves while the world runs.
+- Move the reinforcement notice beside the minimap, add real day and night lighting with occasional rain, and let ordinary enemy projectiles travel across the view.
+- Distinguish heavy melee lumberjacks, evasive beavers and SpaceX engineers limited to one deployed device. Make both sides reevaluate reinforcement needs after significant threats.
+- Reduce repeated combat, routing, map drawing and simulation work. Android ARM64 release, versionCode 20, with the existing signing certificate.
+
 # v0.9.5 — Landscape
 
 - Run in landscape on Android and open by default in a wide window on Linux.

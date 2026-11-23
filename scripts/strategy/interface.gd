@@ -68,6 +68,7 @@ func open(tab="overview",message=""):
   canvas.setup(game,func(id):selected=id;open("computer"))
   canvas.position=Vector2(24,68);canvas.size=canvas.custom_minimum_size
   canvas.selected=selected;view.panel.add_child(canvas)
+  view.button(view.panel,"К ИГРОКУ",Vector2(785,224),Vector2(145,32),canvas.recenter)
   view.paragraph(view.panel,"Red = battle · sword = attacker · shield = defender.
 Green routes = incoming reinforcements.
 Blue = you · gold = Trump · squares = HQ.

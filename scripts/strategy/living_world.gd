@@ -2,7 +2,18 @@ extends RefCounted
 var model_ref
 var displaced={}
 var archive={}
-func setup(model,_state):model_ref=weakref(model)
+var schedule_groups=[]
+var group_count=0
+var group_cursor=0
+func setup(model,_state):
+ model_ref=weakref(model)
+ rebuild_schedule(model)
+
+func rebuild_schedule(m):
+ schedule_groups=[[],[],[],[],[],[],[],[]]
+ for id in m.investigation.people:
+  schedule_groups[posmod(id.hash(),8)].append(id)
+ group_count=m.investigation.people.size()
 func snapshot():return {"displaced":displaced.duplicate(true),"archive":archive.duplicate(true)}
 func restore(data):displaced=data.get("displaced",{});archive=data.get("archive",{})
 func model():return model_ref.get_ref() if model_ref!=null else null
@@ -39,13 +50,16 @@ func advance(s,dt):
  var m=model()
  if m==null:return
  m.civilians.update_staff(s)
- for p in m.investigation.people.values():
+ if group_count!=m.investigation.people.size():rebuild_schedule(m)
+ var ids=schedule_groups[group_cursor]
+ group_cursor=(group_cursor+1)%schedule_groups.size()
+ for id in ids:
+  var p=m.investigation.people[id]
   if not p.alive:continue
-  # Older saves retain refugee identities/archives, but stop mandatory evacuation.
-  if p.state=="EVACUATING":p.state=p.get("state_before_war","CALM");p.erase("evac_route");p.erase("evac_index")
-  # Spread distant schedules/path planning over eight strategic slices.
+  if p.state=="EVACUATING":
+   p.state=p.get("state_before_war","CALM")
+   p.erase("evac_route");p.erase("evac_index")
   if not p.get("physical",false):
-   if posmod(p.id.hash(),8)!=posmod(int(s.time*2),8):continue
    var elapsed=s.time-p.get("simulated_at",s.time-dt)
    p["simulated_at"]=s.time;m.civilians.advance(p,s,minf(elapsed,8.0))
   p.district=m.investigation.district(p.cell)

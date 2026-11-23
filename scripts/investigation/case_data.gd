@@ -18,11 +18,11 @@ func generate(data):
  model=data;districts.clear();people.clear();clues.clear();journal.clear();events.clear();found=false
  var rng=RandomNumberGenerator.new();rng.seed=model.world_seed
  var a=rng.randi_range(0,7);var b=rng.randi_range(0,7)
- for y in range(8):
-  for x in range(8):districts[Vector2i(x,y)]="%s %s"%[PREFIX[(x+a)%8],SUFFIX[(y+b)%8]]
+ for y in range(ceili(model.chunk_count/2.0)):
+  for x in range(ceili(model.chunk_count/2.0)):districts[Vector2i(x,y)]="%s %s"%[PREFIX[(x+a)%8],SUFFIX[(y+b)%8]]
  var cells=[Vector2i(model.spawn/800)+Vector2i(1,-1)]
  while cells.size()<7:
-  var cell=Vector2i(rng.randi_range(2,12),rng.randi_range(2,12))
+  var cell=Vector2i(rng.randi_range(2,model.chunk_count-4),rng.randi_range(2,model.chunk_count-4))
   if cell not in cells and cell!=model.trump.cell and cell!=model.tavern.cell:cells.append(cell)
  for i in range(cells.size()):
   var cell=cells[i];var id="witness-%d"%i

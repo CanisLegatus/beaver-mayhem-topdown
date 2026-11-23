@@ -23,14 +23,14 @@ func save_game(game,path=PATH)->Error:
  var shots=[]
  for shot in game.shots.get_children():
   if shot.is_queued_for_deletion():continue
-  shots.append({"source_position":shot.source_position,"source_home":shot.source_home,"operation_id":shot.operation_id,"max_distance":shot.max_distance,"travelled":shot.travelled,"position":shot.position,"direction":shot.direction,"kind":shot.kind,"friendly":shot.friendly,"age":shot.age,"speed":shot.speed,"phase":shot.phase,"reflected":shot.reflected,"faction":shot.faction,"target":actor_id(shot.target_actor)})
+  shots.append({"source_position":shot.source_position,"source_home":shot.source_home,"operation_id":shot.operation_id,"damage_override":shot.damage_override,"max_distance":shot.max_distance,"travelled":shot.travelled,"position":shot.position,"direction":shot.direction,"kind":shot.kind,"friendly":shot.friendly,"age":shot.age,"speed":shot.speed,"phase":shot.phase,"reflected":shot.reflected,"faction":shot.faction,"target":actor_id(shot.target_actor)})
  var fields=[]
  for field in game.fields.get_children():
   if field.is_queued_for_deletion():continue
-  var item={"kind":field.kind,"position":field.position,"owner":actor_id(field.owner_actor),"subject":actor_id(field.subject)}
+  var item={"kind":field.kind,"position":field.position,"owner":actor_id(field.owner_actor),"subject":actor_id(field.subject),"inactive_for":field.inactive_for,"engineer_id":field.engineer_id}
   for key in ["age","lifetime","hp","radius","delay","tick","target","start","direction","stage","deployed","impacted","route","route_index","wave_slot"]:item[key]=field.get(key)
   fields.append(item)
- var state={"test_options":{"immortal":game.immortal,"money":game.test_money},"player_effects":{"slow":game.player.slow_time,"confused":game.player.confused_time,"body":game.player.body_direction,"aim":game.player.aim},"inventory":game.inventory.snapshot(),"version":VERSION,"strategy":game.strategy.state.snapshot(),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
+ var state={"test_options":{"immortal":game.immortal,"money":game.test_money},"player_effects":{"slow":game.player.slow_time,"confused":game.player.confused_time,"body":game.player.body_direction,"aim":game.player.aim},"inventory":game.inventory.snapshot(),"version":VERSION,"strategy":game.strategy.state.snapshot(),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"generation":game.level.model.generation,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
  if FileAccess.file_exists(path):
   var prior=FileAccess.open(path,FileAccess.READ)
   if prior!=null:
@@ -71,7 +71,9 @@ func load_game(game,path=PATH)->Error:
    var migrated=preload("res://scripts/strategy/world_state.gd").new();migrated.setup(data);migrated.migrate_legacy(state.strategy);migrated.import_patrols(state.members)
    state.strategy=migrated.snapshot();state["strategy_runtime"]={}
   if not preload("res://scripts/strategy/world_state.gd").valid_payload(state.strategy):return ERR_FILE_CORRUPT
- game.start_level(state.seed)
+ var generation=state.get("generation",1)
+ if generation not in [1,2] or (state.version>=2 and state.strategy.territories.size()!=(50 if generation==2 else 26)):return ERR_FILE_CORRUPT
+ game.start_level(state.seed,generation)
  if state.version==1:game.strategy.state.import_patrols(state.members)
  if state.version>=2:
   game.strategy.state.restore(state.strategy)
@@ -82,6 +84,7 @@ func load_game(game,path=PATH)->Error:
   if is_instance_valid(actor):actor.queue_free()
  game.combatants=[];game.level.active_enemies=[]
  game.level.model.investigation.restore(state.case)
+ game.level.model.civilians.rebuild_resident_index()
  game.bind_keeper()
  game.level.populations=state.populations
  for pop in game.level.populations.values():pop.actors=[]
@@ -138,6 +141,7 @@ func load_game(game,path=PATH)->Error:
   if shot==null:continue
   shot.source_position=info.get("source_position",info.position);shot.source_home=info.get("source_home","");shot.operation_id=info.get("operation_id","")
   for key in ["age","speed","phase","reflected"]:shot.set(key,info[key])
+  shot.damage_override=info.get("damage_override",0)
   shot.max_distance=info.get("max_distance",INF);shot.travelled=info.get("travelled",0.0)
   shot.faction=info.get("faction","player" if info.friendly else "");shot.target_actor=resolve_actor(game,info.get("target",""))
  for info in state.get("fields",[]):
@@ -145,6 +149,9 @@ func load_game(game,path=PATH)->Error:
   var field=game.fields.spawn(info.kind,info.position,owner_actor)
   if field==null:continue
   for key in ["age","lifetime","hp","radius","delay","tick","target","start","direction","stage","deployed","impacted","route","route_index","wave_slot"]:field.set(key,info[key])
+  field.engineer_id=info.get("engineer_id",field.engineer_id)
+  field.inactive_for=info.get("inactive_for",0.0)
+  if field.kind=="turret":field.lifetime=INF
   field.subject=resolve_actor(game,info.subject)
  game.resume();return OK
 

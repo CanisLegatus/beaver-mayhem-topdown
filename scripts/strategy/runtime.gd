@@ -34,15 +34,10 @@ func _process(dt):
  grid_clock-=dt
  if grid_clock<=0:grid_clock=.15;rebuild_grid();traffic.rebuild()
  sync()
- for v in state.fleet.vehicles.values():
-  if v.task.begins_with("pursuit-pickup:") and not game.pursuit.groups.has(v.task.trim_prefix("pursuit-pickup:")) and v.status in ["Loading","Traveling","AwaitingBoarding"]:state.fleet.return_home(v)
  state.security.player_position=game.player.position
- for o in state.operations.values():
-  o.physical=false
-  for r in o.soldiers+o.defenders:
-   if r.get("physical",false) or (r.get("position",Vector2.INF).distance_to(game.player.position)<1700 and game.level.loaded.has(Vector2i(r.position/800))):o.physical=true;break
  strategic_clock+=dt
  if strategic_clock>=preload("res://scripts/strategy/war_balance.gd").STRATEGIC_STEP:
+  prepare_strategic_step()
   state.advance(strategic_clock);strategic_clock=0.0
  state.motion.pump(Time.get_ticks_usec()+1000)
  update_guard_prompt()
@@ -69,6 +64,17 @@ func _process(dt):
    m["guard_time"]=m.get("guard_time",0.0)+dt
    if m.guard_time>=30:state.contracts.contribute(id)
  queue_redraw()
+func prepare_strategic_step():
+ for v in state.fleet.vehicles.values():
+  if v.task.begins_with("pursuit-pickup:") and not game.pursuit.groups.has(v.task.trim_prefix("pursuit-pickup:")) and v.status in ["Loading","Traveling","AwaitingBoarding"]:state.fleet.return_home(v)
+ for o in state.operations.values():
+  if o.status not in ["Assaulting","Traveling","Intercepting"]:continue
+  o.physical=false
+  for records in [o.soldiers,o.defenders]:
+   for r in records:
+    if r.get("physical",false) or (r.get("position",Vector2.INF).distance_to(game.player.position)<1700 and game.level.loaded.has(Vector2i(r.position/800))):o.physical=true;break
+   if o.physical:break
+
 func all_rosters()->Array:
  var result=[]
  for t in state.territories.values():
@@ -110,8 +116,9 @@ func all_rosters()->Array:
 func sync():
  # Only physical presentations require frame-by-frame synchronization. The other
  # persistent records already belong to world_state and update on strategic ticks.
- for id in soldier_records:
-  var r=soldier_records[id];var a=soldiers.get(id)
+ for id in soldiers:
+  if not soldier_records.has(id):continue
+  var r=soldier_records[id];var a=soldiers[id]
   r["physical"]=is_instance_valid(a) and not a.is_queued_for_deletion()
   if not r.physical:continue
   r["motion"]=motion.capture(a)
@@ -179,6 +186,7 @@ func update_presence():
     a.abilities.waves=r.get("waves",0);a.abilities.pattern=r.get("pattern",0);a.abilities.drone_type=r.get("drone_type",0)
     for key in r.get("cooldowns",{}):a.abilities.set(key,r.cooldowns[key])
     soldiers[r.id]=a;game.level.active_enemies.append(a)
+    game.fields.restore_engineer(a,r.id)
    soldier_records[r.id]=r;r.physical=true
    a.set_meta("reserve",reserve)
    a.set_meta("leader",r.get("leader",false))
@@ -222,7 +230,7 @@ func died(a):
  state.battles.loss(operation_id,a.strategic_id,a.faction)
  for t in state.territories.values():
   for r in t.militia.duplicate():
-   if r.id==a.strategic_id:t.militia.erase(r)
+   if r.id==a.strategic_id:state.patrol_loss(t.id,a.last_attacker);t.militia.erase(r)
   t.garrison=t.militia.size()
  for o in state.operations.values():
   for records in [o.soldiers,o.defenders]:
@@ -388,11 +396,34 @@ func update_escort(dt):
  if t.position.distance_to(destination.control)<100:
   t.state="Under Protection";t.owner=destination.owner;t.escort="";t.last_move=state.time;t.escort_route=[]
   state.reward(t.owner,"custody-"+str(state.serial),18);state.achievements["strategic-control"]=true;state.event(t.owner+" took custody of Trump at "+state.place(destination.id))
+var nav_rect_revision=-1
+var nav_rect_cache=[]
+var nav_rect_cells={}
 func navigation_rects()->Array:
- var result=parked_navigation.duplicate()
- for base in bases.values():result.append_array(base.navigation_rects())
- for structure in structures.values():result.append_array(structure.navigation_rects())
- return result
+ if nav_rect_revision==game.level.nav_revision:return nav_rect_cache
+ nav_rect_revision=game.level.nav_revision
+ nav_rect_cache=parked_navigation.duplicate()
+ for base in bases.values():nav_rect_cache.append_array(base.navigation_rects())
+ for structure in structures.values():nav_rect_cache.append_array(structure.navigation_rects())
+ nav_rect_cells.clear()
+ for rect in nav_rect_cache:
+  var first=Vector2i((rect.position/800.0).floor());var last=Vector2i((rect.end/800.0).floor())
+  for y in range(first.y,last.y+1):
+   for x in range(first.x,last.x+1):
+    var cell=Vector2i(x,y)
+    if not nav_rect_cells.has(cell):nav_rect_cells[cell]=[]
+    nav_rect_cells[cell].append(rect)
+ return nav_rect_cache
+
+func navigation_blocked(pos:Vector2,padding:float)->bool:
+ navigation_rects()
+ var first=Vector2i(((pos-Vector2.ONE*padding)/800.0).floor())
+ var last=Vector2i(((pos+Vector2.ONE*padding)/800.0).floor())
+ for y in range(first.y,last.y+1):
+  for x in range(first.x,last.x+1):
+   for rect in nav_rect_cells.get(Vector2i(x,y),[]):
+    if rect.grow(padding).has_point(pos):return true
+ return false
 func _draw():
  if held!="":
   var t=state.territories[held];draw_arc(t.control,48,-PI/2,-PI/2+TAU*t.capture/state.capture_duration,40,Color("efd391"),5)
