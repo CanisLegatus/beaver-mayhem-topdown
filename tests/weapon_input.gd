@@ -8,7 +8,7 @@ func frames(n):
  for i in range(n):await physics_frame
 func _initialize():call_deferred("run")
 func run():
- root.size=Vector2i(540,960);root.content_scale_size=root.size
+ root.size=Vector2i(960,540);root.content_scale_size=root.size
  var game=Game.new();root.add_child(game);game.start_level(42);game.resume()
  game.level.set_process(false)
  for actor in game.combatants:actor.set_physics_process(false)
@@ -39,10 +39,10 @@ func run():
   check(game.controls.firing() and game.shots.get_child_count()>0,"shooting resumes after "+action)
   event.pressed=false;root.push_input(event)
  game.controls.reset()
- var left=InputEventScreenTouch.new();left.index=1;left.position=Vector2(100,800);left.pressed=true;root.push_input(left)
- var right=InputEventScreenTouch.new();right.index=2;right.position=Vector2(420,800);right.pressed=true;root.push_input(right)
- var drag=InputEventScreenDrag.new();drag.index=2;drag.position=Vector2(480,800);root.push_input(drag)
- var move=InputEventScreenDrag.new();move.index=1;move.position=Vector2(160,800);root.push_input(move)
+ var left=InputEventScreenTouch.new();left.index=1;left.position=Vector2(84,462);left.pressed=true;root.push_input(left)
+ var right=InputEventScreenTouch.new();right.index=2;right.position=Vector2(876,462);right.pressed=true;root.push_input(right)
+ var drag=InputEventScreenDrag.new();drag.index=2;drag.position=Vector2(936,462);root.push_input(drag)
+ var move=InputEventScreenDrag.new();move.index=1;move.position=Vector2(144,462);root.push_input(move)
  await frames(3)
  check(game.controls.firing() and game.move_input().x>.9,"viewport Android twin-stick movement and fire work together")
  game.queue_free();await frames(4);quit(errors)

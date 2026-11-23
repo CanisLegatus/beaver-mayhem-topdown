@@ -1,3 +1,11 @@
+# v0.9.5 — Landscape
+
+- Run in landscape on Android and open by default in a wide window on Linux.
+- Pin the minimap and navigation to the upper-right, health to the upper-left, and battle and reinforcement indicators to the top. Center the quick slots between the two thumbsticks.
+- Show the entire live world map beside the legend and news. Reflow command, inventory, shops, investigation, pause and comic screens into landscape layouts.
+- Adjust the camera for wide displays, preserve loaded world coverage, and follow the Roadster through takeoff.
+- Android ARM64 release, versionCode 19, with the existing signing certificate.
+
 # v0.9.4 — Live capture, staffed shops and fleet speed
 
 - Synchronize 09:00–21:00 service shifts on a 12-minute day. Show sellers and shop status, and recruit a resident after a three-day vacancy.

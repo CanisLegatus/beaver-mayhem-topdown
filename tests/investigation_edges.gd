@@ -36,7 +36,9 @@ func run():
  var seed_before=game.world_seed
  check(store.load_game(game,path)==ERR_FILE_UNRECOGNIZED and seed_before==game.world_seed,"unknown save version is rejected without changing session")
  DirAccess.remove_absolute(path)
- game.view.toggle_map();game.view.atlas_page=3;game.view.atlas();game.resume()
+ game.view.toggle_map()
+ check(game.mode=="map" and game.view.strategy_view.current_tab=="territory","world map opens during investigation")
+ game.resume()
  game.player.position=target+Vector2(0,40);game.level.stream_at(target,true)
  game.interact()
  check(data.found and game.mode=="comic","target can be found without a mandatory dialogue chain; original comic is preserved")

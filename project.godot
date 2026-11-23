@@ -1,17 +1,18 @@
 config_version=5
 [application]
 config/name="Beaver Mayhem: Wheels of War"
-config/version="0.9.4"
+config/version="0.9.5"
 config/icon="res://assets/player.png"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 [display]
-window/size/viewport_width=540
-window/size/viewport_height=960
-window/size/window_width_override=540
-window/size/window_height_override=960
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/size/window_width_override=960
+window/size/window_height_override=540
 window/stretch/mode="canvas_items"
-window/handheld/orientation=1
+window/stretch/aspect="expand"
+window/handheld/orientation=4
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

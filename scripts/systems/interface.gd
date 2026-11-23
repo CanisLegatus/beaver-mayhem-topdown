@@ -1,4 +1,5 @@
 extends CanvasLayer
+const PANEL_SIZE=Vector2(960,540)
 var game
 var strategy_view
 var hud:Control
@@ -9,13 +10,12 @@ var progress:Label
 var objective:Label
 var interact:Button
 var map_open=false
-var atlas_page=0
 var shop_message="Warm soup, sharp logs, honest prices."
 func setup(g):
  game=g
  hud=preload("res://scripts/systems/field_hud.gd").new();add_child(hud);hud.setup(self)
  hp=hud.hp;cash=hud.cash;progress=hud.progress;objective=hud.objective;interact=hud.interact
- panel=Control.new();panel.theme=hud.menu_theme();panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT);panel.size=Vector2(540,960);add_child(panel)
+ panel=Control.new();panel.theme=hud.menu_theme();panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT);panel.size=PANEL_SIZE;add_child(panel)
 func label(parent,text,pos,size,color=Color("d1d9cd"))->Label:
  var l=Label.new();l.text=text;l.position=pos;l.add_theme_font_size_override("font_size",size);l.add_theme_color_override("font_color",color);l.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(l);return l
 func paragraph(parent,text,pos,width,font_size=18)->Label:
@@ -27,6 +27,7 @@ func clear_panel():
  for child in panel.get_children():panel.remove_child(child);child.queue_free()
  panel.show()
  var bg=ColorRect.new();bg.color=Color(.02,.045,.055,.97);bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);panel.add_child(bg)
+ refresh_values()
 func art(parent,path:String,pos:Vector2,size:Vector2,mod=Color.WHITE):
  if not ResourceLoader.exists(path):return
  var t=TextureRect.new();t.texture=load(path);t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;t.position=pos;t.size=size;t.modulate=mod;t.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(t)
@@ -34,126 +35,163 @@ func item_texture(item)->String:
  if item=="heal":return "res://assets/ui/medkit.png"
  if item=="speed":return "res://assets/ui/tonic.png"
  return "res://assets/item_"+item+".png"
+func scroll_column(rect:Rect2,gap=12)->VBoxContainer:
+ var scroll=ScrollContainer.new()
+ scroll.position=rect.position;scroll.size=rect.size
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ panel.add_child(scroll)
+ var list=VBoxContainer.new()
+ list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ list.add_theme_constant_override("separation",gap)
+ scroll.add_child(list)
+ return list
+func scroll_text(list:VBoxContainer,text:String,font_size=18)->Label:
+ var l=label(list,text,Vector2.ZERO,font_size)
+ l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ return l
+func card(rect:Rect2)->Panel:
+ var frame=Panel.new()
+ frame.position=rect.position;frame.size=rect.size
+ panel.add_child(frame)
+ return frame
+func title(text:String):
+ label(panel,text,Vector2(28,20),30,Color("efca88"))
+func return_button(text="RETURN"):
+ button(panel,text,Vector2(672,470),Vector2(260,50),game.resume)
 var test_return="menu"
 func open_test_options(origin):
  test_return=origin;game.show_screen("test_options")
+func sound_buttons(mode,y):
+ button(panel,"SFX "+("OFF" if game.sound.muted else "ON"),Vector2(566,y),Vector2(172,48),func():game.sound.muted=not game.sound.muted;screen(mode))
+ button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(752,y),Vector2(172,48),func():game.sound.toggle_music();screen(mode))
 func screen(mode):
  map_open=false;clear_panel()
  if mode=="test_options":
-  label(panel,"TEST OPTIONS",Vector2(38,180),36,Color("efca88"))
-  paragraph(panel,"For testing the world and combat.",Vector2(38,250),464)
-  button(panel,"IMMORTALITY: "+("ON" if game.immortal else "OFF"),Vector2(38,340),Vector2(464,60),func():game.set_immortal(not game.immortal);screen("test_options"))
-  button(panel,"SET BALANCE TO $1,000,000",Vector2(38,430),Vector2(464,60),func():game.grant_test_money();screen("test_options"))
-  paragraph(panel,"Balance: $%d\nImmortality and cash are saved with the game."%game.money,Vector2(38,530),464)
-  button(panel,"BACK",Vector2(38,690),Vector2(464,60),func():game.show_screen(test_return))
+  title("TEST OPTIONS")
+  paragraph(panel,"Balance: $%d
+Immortality and cash are saved with the game."%game.money,Vector2(28,126),442,22)
+  button(panel,"IMMORTALITY: "+("ON" if game.immortal else "OFF"),Vector2(500,122),Vector2(432,60),func():game.set_immortal(not game.immortal);screen("test_options"))
+  button(panel,"SET BALANCE TO $1,000,000",Vector2(500,198),Vector2(432,60),func():game.grant_test_money();screen("test_options"))
+  button(panel,"BACK",Vector2(672,470),Vector2(260,50),func():game.show_screen(test_return))
   return
+ var version=ProjectSettings.get_setting("application/config/version")
  if mode=="menu":
-  art(panel,"res://assets/menu_v09.png",Vector2(10,35),Vector2(520,440))
-  label(panel,"BEAVER MAYHEM",Vector2(38,490),43,Color("efca88"))
-  label(panel,"LIVING WORLD INTELLIGENCE · v0.9.3",Vector2(38,552),18,Color("91c9c2"))
-  paragraph(panel,"Three factions. Living streets. Unforgettable warnings.\nFind Trump. Survive the world's worst deal.",Vector2(38,594),464,17)
-  button(panel,"START EXPLORING",Vector2(38,680),Vector2(464,55),game.resume)
-  button(panel,"LOAD SAVED GAME",Vector2(38,746),Vector2(464,46),game.load_game)
-  button(panel,"TEST OPTIONS",Vector2(38,802),Vector2(464,36),func():open_test_options(mode))
-  button(panel,"SFX "+("OFF" if game.sound.muted else "ON"),Vector2(38,840),Vector2(220,45),func():game.sound.muted=not game.sound.muted;screen(mode))
-  button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(282,840),Vector2(220,45),func():game.sound.toggle_music();screen(mode))
-  paragraph(panel,"WASD / twin sticks · E: talk · I: inventory\n1 / 2: healing / running tonic · M: live map",Vector2(38,905),464,14)
+  art(panel,"res://assets/menu_v09.png",Vector2(12,18),Vector2(530,504))
+  label(panel,"BEAVER MAYHEM",Vector2(566,36),38,Color("efca88"))
+  label(panel,"LIVING WORLD INTELLIGENCE · v"+version,Vector2(566,89),16,Color("91c9c2"))
+  paragraph(panel,"Three factions. Living streets. Unforgettable warnings.
+Find Trump. Survive the world's worst deal.",Vector2(566,132),358,17)
+  button(panel,"START EXPLORING",Vector2(566,236),Vector2(358,54),game.resume)
+  button(panel,"LOAD SAVED GAME",Vector2(566,300),Vector2(358,48),game.load_game)
+  button(panel,"TEST OPTIONS",Vector2(566,358),Vector2(358,46),func():open_test_options(mode))
+  sound_buttons(mode,414)
+  paragraph(panel,"WASD / twin sticks · E: talk · I: inventory
+1 / 2: healing / running tonic · M: live map",Vector2(566,477),358,14)
   return
- label(panel,"PROCEDURAL WOODLAND REVENGE",Vector2(42,69),15,Color("7ea89e"))
- label(panel,"BEAVER\nMAYHEM",Vector2(38,108),62,Color("efca88"))
- label(panel,"LIVING WORLD INTELLIGENCE  /  v0.9.3",Vector2(42,274),18,Color("91c9c2"))
+ var titles={"paused":"PAUSED","dead":"TIMBER. THE WORLD CONTINUES.","victory":"THE DEAL HAS LEFT THE PLANET."}
+ label(panel,"BEAVER MAYHEM",Vector2(28,36),48,Color("efca88"))
+ label(panel,"LIVING WORLD INTELLIGENCE · v"+version,Vector2(30,103),18,Color("91c9c2"))
+ label(panel,titles.get(mode,""),Vector2(30,160),23,Color("efca88"))
+ var desc=""
+ if mode=="dead":desc="Lose half your carried cash.
+Your world, evidence and upgrades remain."
+ if mode=="paused":desc="SEED %d
+%d areas explored · %d enemies defeated"%[game.world_seed,game.level.explored.size(),game.kills]
+ if mode=="victory":desc="You survived the paperwork. He went orbital.
+$%d collected · %d areas explored."%[game.money,game.level.explored.size()]
+ paragraph(panel,desc,Vector2(30,205),488,20)
  if mode=="paused":
-  button(panel,"TEST OPTIONS",Vector2(42,420),Vector2(456,54),func():open_test_options(mode))
-  button(panel,"SAVE GAME",Vector2(42,340),Vector2(217,54),game.save_game)
-  button(panel,"LOAD GAME",Vector2(281,340),Vector2(217,54),game.load_game)
- else:
-  art(panel,"res://assets/player.png",Vector2(181,329),Vector2(178,178))
-  if mode=="menu":button(panel,"LOAD SAVED GAME",Vector2(100,470),Vector2(340,50),game.load_game)
- var titles={"menu":"A NEW FOREST. A WORSE DEAL.","paused":"TAKE A BREATHER.","dead":"TIMBER. THE WORLD CONTINUES.","victory":"THE DEAL HAS LEFT THE PLANET."}
- paragraph(panel,titles.get(mode,""),Vector2(42,534),455,22)
- var desc="Witnesses talk. Documents endure. Engines follow.\nFind the tavern. Find Trump. Survive the deal."
- if mode=="dead":desc="Lose half your carried cash.\nYour world, evidence and upgrades remain."
- if mode=="paused":desc="SEED %d\n%d areas explored · %d enemies defeated"%[game.world_seed,game.level.explored.size(),game.kills]
- if mode=="victory":desc="You survived the paperwork. He went orbital.\n$%d collected · %d areas explored."%[game.money,game.level.explored.size()]
- paragraph(panel,desc,Vector2(42,602),455,17)
- button(panel,"START EXPLORING" if mode=="menu" else "RESUME" if mode=="paused" else "RESPAWN" if mode=="dead" else "CONTINUE",Vector2(42,689),Vector2(456,61),game.resume if mode in ["paused","menu"] else game.restart)
- button(panel,"SFX "+("OFF" if game.sound.muted else "ON"),Vector2(42,767),Vector2(217,45),func():game.sound.muted=not game.sound.muted;screen(mode))
- button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(281,767),Vector2(217,45),func():game.sound.toggle_music();screen(mode))
- button(panel,"VISUALS: "+("LOW" if game.low_quality else "HIGH"),Vector2(150,823),Vector2(240,34),func():toggle_quality(mode))
- paragraph(panel,"WASD + mouse / two thumbs\nE: inspect / talk · M: atlas · J: journal\nESC: pause / save · F5 / F9: save / load",Vector2(42,870),455,14)
+  button(panel,"SAVE GAME",Vector2(566,105),Vector2(172,48),game.save_game)
+  button(panel,"LOAD GAME",Vector2(752,105),Vector2(172,48),game.load_game)
+  button(panel,"TEST OPTIONS",Vector2(566,165),Vector2(358,48),func():open_test_options(mode))
+ else:art(panel,"res://assets/player.png",Vector2(30,280),Vector2(180,185))
+ button(panel,"RESUME" if mode=="paused" else "RESPAWN" if mode=="dead" else "CONTINUE",Vector2(566,240),Vector2(358,60),game.resume if mode=="paused" else game.restart)
+ sound_buttons(mode,314)
+ button(panel,"VISUALS: "+("LOW" if game.low_quality else "HIGH"),Vector2(566,375),Vector2(358,48),func():toggle_quality(mode))
+ paragraph(panel,"WASD + mouse / two thumbs · E: inspect / talk
+M: map · J: journal · ESC: pause / save · F5 / F9: save / load",Vector2(30,475),535,14)
 func shop(message=""):
  if message!="":shop_message=message
  clear_panel()
  var p=game.level.model.investigation.people.get(game.merchant.case_id,{})
  var service=p.get("service","tavern")
- label(panel,service.to_upper(),Vector2(30,45),34,Color("efca88"))
- paragraph(panel,p.get("name","Seller")+" · "+p.get("task","absent")+"\n"+shop_message,Vector2(30,100),480,18)
+ title(service.to_upper())
+ paragraph(panel,p.get("name","Seller")+" · "+p.get("task","absent")+"
+"+shop_message,Vector2(28,75),904,18)
  var catalog=preload("res://scripts/systems/inventory.gd").ITEMS
  var trade=preload("res://scripts/systems/trade.gd")
  var index=0
  for item in catalog:
   if catalog[item].shop!=service:continue
-  var y=230+index*190;index+=1
-  art(panel,item_texture(item),Vector2(30,y),Vector2(80,80))
-  paragraph(panel,catalog[item].name+"\n"+catalog[item].description,Vector2(125,y),380,18)
+  var frame=card(Rect2(28+index*462,158,442,240));index+=1
+  art(frame,item_texture(item),Vector2(16,20),Vector2(76,76))
+  paragraph(frame,catalog[item].name+"
+"+catalog[item].description,Vector2(108,22),310,18)
   var reason=trade.unavailable(game,item)
-  var b=button(panel,"$%d · %d / %d  —  BUY"%[trade.price(game,item),game.inventory.quantity(item),catalog[item].limit],Vector2(30,y+90),Vector2(480,48),func():game.purchase(item))
+  var b=button(frame,"$%d · %d / %d  —  BUY"%[trade.price(game,item),game.inventory.quantity(item),catalog[item].limit],Vector2(16,123),Vector2(410,52),func():game.purchase(item))
   b.disabled=reason!=""
-  if reason!="":paragraph(panel,reason,Vector2(30,y+143),480,14)
- if service=="tavern":button(panel,"ASK ABOUT WITNESSES",Vector2(30,690),Vector2(480,45),func():
+  if reason!="":paragraph(frame,reason,Vector2(16,184),410,15)
+ if service=="tavern":button(panel,"ASK ABOUT WITNESSES",Vector2(28,470),Vector2(306,50),func():
   var text="Ask "+game.level.model.investigation.address("witness-0")+"."
   game.level.model.investigation.record("witness-0",text);shop(text))
- label(panel,"YOUR CASH  $%d"%game.money,Vector2(30,770),23,Color("efca88"))
- button(panel,"RETURN",Vector2(30,865),Vector2(480,54),game.resume)
+ label(panel,"YOUR CASH  $%d"%game.money,Vector2(28,420),23,Color("efca88"))
+ return_button()
 func inventory_panel():
  game.mode="inventory";game.controls.reset();clear_panel()
- label(panel,"INVENTORY",Vector2(30,65),32,Color("efca88"))
+ title("INVENTORY")
  var items=preload("res://scripts/systems/inventory.gd").ITEMS
  var index=0
  for item in ["heal","speed","resurrection"]:
-  var y=160+index*190;index+=1
-  art(panel,item_texture(item),Vector2(30,y),Vector2(80,80))
-  paragraph(panel,items[item].name+" · %d / %d\n"%[game.inventory.quantity(item),items[item].limit]+items[item].description,Vector2(125,y),380,18)
-  if item!="resurrection":button(panel,"USE",Vector2(125,y+90),Vector2(280,48),func():game.resume();game.inventory.use(item))
- paragraph(panel,"Maximum HP: %d · armor %d / 4\nRunning tonic remaining: %.1fs"%[game.player.max_hp,game.inventory.armor,game.inventory.boost],Vector2(30,760),480,18)
- button(panel,"RETURN",Vector2(30,865),Vector2(480,54),game.resume)
+  var frame=card(Rect2(28+index*306,88,292,300));index+=1
+  art(frame,item_texture(item),Vector2(98,14),Vector2(96,96))
+  paragraph(frame,items[item].name+" · %d / %d
+"%[game.inventory.quantity(item),items[item].limit]+items[item].description,Vector2(16,124),260,18)
+  if item!="resurrection":button(frame,"USE",Vector2(16,230),Vector2(260,52),func():game.resume();game.inventory.use(item))
+ paragraph(panel,"Maximum HP: %d · armor %d / 4
+Running tonic remaining: %.1fs"%[game.player.max_hp,game.inventory.armor,game.inventory.boost],Vector2(28,425),520,18)
+ return_button()
 func greet(npc):
- clear_panel();label(panel,"A MOMENT IN THE VILLAGE",Vector2(36,100),28,Color("efca88"))
+ clear_panel();title("A MOMENT IN THE VILLAGE")
  var picture=TextureRect.new();picture.texture=npc.frames[0] if not npc.frames.is_empty() else null
- picture.position=Vector2(165,200);picture.size=Vector2(210,250);picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;panel.add_child(picture)
- paragraph(panel,npc.dialogue(),Vector2(38,500),464,22)
- button(panel,"BACK TO THE FOREST",Vector2(38,800),Vector2(464,53),game.resume)
+ picture.position=Vector2(48,90);picture.size=Vector2(326,338);picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;panel.add_child(picture)
+ scroll_text(scroll_column(Rect2(426,90,506,350)),npc.dialogue(),22)
+ return_button("BACK TO THE FOREST")
 func comic(speaker:String,text:String,page:int,count:int,next):
  clear_panel()
- label(panel,"THE GREAT WOOD DEAL",Vector2(30,35),28,Color("efca88"));label(panel,"COMIC  %d / %d"%[page+1,count],Vector2(32,81),16,Color("91c9c2"))
- var frame=Panel.new();frame.position=Vector2(24,133);frame.size=Vector2(492,423);frame.add_theme_stylebox_override("panel",game.style(Color("244349"),6));panel.add_child(frame)
- art(frame,"res://assets/player.png",Vector2(8,80),Vector2(240,320),Color.WHITE if speaker=="BEAVER" else Color(.65,.72,.75))
- art(frame,"res://assets/trump_%d.png"%((page+1)%3),Vector2(248,38),Vector2(237,360),Color.WHITE if speaker=="TRUMP" else Color(.65,.72,.75))
- var tail=Control.new();tail.mouse_filter=Control.MOUSE_FILTER_IGNORE;panel.add_child(tail)
- var anchor=110 if speaker=="BEAVER" else 408
- tail.draw.connect(func():tail.draw_colored_polygon(PackedVector2Array([Vector2(anchor-16,593),Vector2(anchor+16,593),Vector2(anchor,550)]),Color("eee4c9")))
- var bubble=Panel.new();bubble.position=Vector2(34,579);bubble.size=Vector2(472,197);bubble.add_theme_stylebox_override("panel",game.style(Color("eee4c9"),22));panel.add_child(bubble)
- label(bubble,speaker,Vector2(20,15),18,Color("31535b"))
- var words=paragraph(bubble,text,Vector2(20,49),432,23);words.add_theme_color_override("font_color",Color("243a3b"))
+ title("THE GREAT WOOD DEAL");label(panel,"COMIC  %d / %d"%[page+1,count],Vector2(520,32),16,Color("91c9c2"))
+ var frame=card(Rect2(28,83,458,383))
+ art(frame,"res://assets/player.png",Vector2(6,65),Vector2(219,290),Color.WHITE if speaker=="BEAVER" else Color(.65,.72,.75))
+ art(frame,"res://assets/trump_%d.png"%((page+1)%3),Vector2(229,20),Vector2(220,335),Color.WHITE if speaker=="TRUMP" else Color(.65,.72,.75))
+ var bubble=card(Rect2(520,83,412,286))
+ bubble.add_theme_stylebox_override("panel",game.style(Color("eee4c9"),22))
+ label(bubble,speaker,Vector2(22,22),19,Color("31535b"))
+ var words=paragraph(bubble,text,Vector2(22,70),368,25);words.add_theme_color_override("font_color",Color("243a3b"))
+ var step=412.0/maxi(count,1)
  for i in range(count):
-  var p=Panel.new();p.position=Vector2(35+i*122,803);p.size=Vector2(108,5);p.add_theme_stylebox_override("panel",game.style(Color("edc17a") if i<=page else Color("31515a"),2));panel.add_child(p)
- button(panel,"NEXT PANEL →" if page<count-1 else "WATCH HIM FLY →",Vector2(34,849),Vector2(472,66),next)
+  var marker=Panel.new();marker.position=Vector2(520+i*step,408);marker.size=Vector2(step-8,5);marker.add_theme_stylebox_override("panel",game.style(Color("edc17a") if i<=page else Color("31515a"),2));panel.add_child(marker)
+ button(panel,"NEXT PANEL →" if page<count-1 else "WATCH HIM FLY →",Vector2(520,444),Vector2(412,64),next)
 func _process(dt):
  refresh_values()
  if hud.visible:hud.refresh(dt)
  if strategy_view!=null:strategy_view.refresh(dt)
 func refresh_values():
  hud.visible=game.mode=="playing"
- var viewport_size=game.get_viewport_rect().size
- game.controls.viewport_size=viewport_size
- hud.layout(viewport_size)
- var panel_scale=minf(viewport_size.x/540.0,viewport_size.y/960.0)
+ var viewport:Rect2=game.get_viewport_rect()
+ var area=viewport
+ if OS.has_feature("android"):
+  var safe=Rect2(DisplayServer.get_display_safe_area())
+  var usable=viewport.intersection(game.get_viewport().get_screen_transform().affine_inverse()*safe)
+  if usable.has_area():area=usable
+ hud.layout(area)
+ var panel_scale=minf(area.size.x/PANEL_SIZE.x,area.size.y/PANEL_SIZE.y)
  panel.scale=Vector2.ONE*panel_scale
- panel.position=(viewport_size-Vector2(540,960)*panel_scale)/2
- panel.size=Vector2(540,960)
+ panel.position=area.get_center()-PANEL_SIZE*panel_scale/2
  if panel.get_child_count()>0:
   var background=panel.get_child(0)
-  if background is ColorRect:background.set_anchors_preset(Control.PRESET_TOP_LEFT);background.position=-panel.position/panel_scale;background.size=viewport_size/panel_scale
+  if background is ColorRect:
+   background.set_anchors_preset(Control.PRESET_TOP_LEFT)
+   background.position=-panel.position/panel_scale
+   background.size=viewport.size/panel_scale
 func blocks_gameplay(pos:Vector2)->bool:
  return hud.visible and hud.blocks(pos)
 
@@ -167,38 +205,40 @@ func toggle_map():
  if game.mode!="playing":return
  game.controls.reset();game.mode="map";map_open=true;atlas()
 func atlas():
- strategy_menu();strategy_view.open("territory");game.mode="map";map_open=true
+ strategy_menu("territory")
 func journal():
  if game.mode not in ["playing","journal"]:return
  game.mode="journal";game.controls.reset();clear_panel()
- label(panel,"INVESTIGATION JOURNAL",Vector2(30,55),28,Color("efca88"))
- var scroll=ScrollContainer.new();scroll.position=Vector2(30,120);scroll.size=Vector2(480,690);panel.add_child(scroll)
- var entries=VBoxContainer.new();entries.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(entries)
+ title("INVESTIGATION JOURNAL")
+ var entries=scroll_column(Rect2(28,82,904,366),16)
  var data=game.level.model.investigation
  if data.journal.is_empty():
-  var intro=Label.new();intro.text="No leads yet. Ask residents about Trump.\nInspect roadside document satchels.";intro.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;entries.add_child(intro)
+  scroll_text(entries,"No leads yet. Ask residents about Trump. Inspect roadside document satchels.")
  for entry in data.journal.values():
-  var text=Label.new();text.text="%s · %s\n%s\n"%[entry.get("category","Leads"),entry.status,entry.text];text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;text.custom_minimum_size.x=450;text.add_theme_font_size_override("font_size",19);entries.add_child(text)
- button(panel,"RETURN",Vector2(30,865),Vector2(480,54),game.resume)
+  scroll_text(entries,"%s · %s
+%s"%[entry.get("category","Leads"),entry.status,entry.text],19)
+ return_button()
 func conversation(npc,message=""):
  clear_panel()
  var p=game.level.model.investigation.people[npc.case_id]
- label(panel,p.name,Vector2(30,55),30,Color("efca88"))
- paragraph(panel,p.occupation+" · "+p.district,Vector2(30,105),480,18)
- paragraph(panel,message if message!="" else "Good evening. What do you want to know?",Vector2(30,180),480,22)
+ title(p.name)
+ var dialogue=scroll_column(Rect2(28,78,422,372))
+ scroll_text(dialogue,p.occupation+" · "+p.district)
+ scroll_text(dialogue,message if message!="" else "Good evening. What do you want to know?",22)
  var topics=["Who are you?","What is this place?","Where is another witness?","What do you know about Trump?","Anything unusual?"]
  if p.trust==0:topics.erase("Where is another witness?")
  if p.state=="BETRAYAL_FAILED":topics.append("Tell me what you were hiding.")
  for i in range(topics.size()):
   var topic=topics[i]
-  button(panel,topic,Vector2(30,460+i*65),Vector2(480,54),func():conversation(npc,game.level.model.investigation.talk(npc.case_id,topic)))
- button(panel,"RETURN",Vector2(30,865),Vector2(480,54),game.resume)
+  button(panel,topic,Vector2(482,79+i*61),Vector2(450,50),func():conversation(npc,game.level.model.investigation.talk(npc.case_id,topic)))
+ return_button()
 func notice(text):
  game.mode="notice";game.controls.reset();clear_panel()
- label(panel,"EVIDENCE",Vector2(30,90),32,Color("efca88"));paragraph(panel,text,Vector2(30,210),480,23)
- button(panel,"RETURN",Vector2(30,865),Vector2(480,54),game.resume)
+ title("EVIDENCE")
+ scroll_text(scroll_column(Rect2(28,82,904,366)),text,23)
+ return_button()
 
-func strategy_menu():
+func strategy_menu(tab="overview"):
  if strategy_view==null:
   strategy_view=preload("res://scripts/strategy/interface.gd").new();strategy_view.setup(self)
- strategy_view.open()
+ strategy_view.open(tab)

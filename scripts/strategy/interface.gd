@@ -13,8 +13,8 @@ var guard_message=""
 func setup(v):view=v;game=v.game
 func row(container,text,action=null):
  if action==null:
-  var l=Label.new();l.text=text;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.custom_minimum_size=Vector2(440,0);l.add_theme_font_size_override("font_size",17);container.add_child(l);return l
- var b=Button.new();b.text=text;b.custom_minimum_size=Vector2(440,48);b.add_theme_font_size_override("font_size",16);b.pressed.connect(action);container.add_child(b);return b
+  var l=Label.new();l.text=text;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.add_theme_font_size_override("font_size",17);container.add_child(l);return l
+ var b=Button.new();b.text=text;b.custom_minimum_size.y=48;b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;b.add_theme_font_size_override("font_size",16);b.pressed.connect(action);container.add_child(b);return b
 func live_text()->String:
  var s=game.strategy.state
  if current_tab=="guard" and s.territories.has(selected):
@@ -50,22 +50,41 @@ func refresh(dt):
   for i in range(news.size()-1,maxi(-1,news.size()-15),-1):text+="[%02d:%02d] %s\n\n"%[int(news[i].time)/60,int(news[i].time)%60,news[i].text]
   feed_label.text=text
 func open(tab="overview",message=""):
- current_tab=tab;game.controls.reset();game.mode="strategy";view.clear_panel();live_label=null;feed_label=null
+ current_tab=tab;game.controls.reset();game.mode="strategy";view.map_open=false;view.clear_panel();live_label=null;feed_label=null
  var s=game.strategy.state
- view.label(view.panel,"FACTION COMMAND",Vector2(30,25),29,Color("efca88"))
+ var map_tab=tab=="territory"
+ var title_x=500 if map_tab else 28
+ view.label(view.panel,"LIVE WORLD MAP" if map_tab else "FACTION COMMAND",Vector2(title_x,20),30,Color("efca88"))
  for i in range(4):
   var target=["overview","territory","diplomacy","news"][i]
-  view.button(view.panel,["FACTIONS","LIVE MAP","TREATIES","NEWS"][i],Vector2(30+i*122,80),Vector2(114,46),func():open(target))
- var scroll=ScrollContainer.new();scroll.position=Vector2(30,140);scroll.size=Vector2(480,690);view.panel.add_child(scroll)
- var list=VBoxContainer.new();list.custom_minimum_size=Vector2(455,0);list.add_theme_constant_override("separation",12);scroll.add_child(list)
+  var nav_x=500+i*110 if map_tab else 476+i*115
+  var nav_y=72 if map_tab else 20
+  var nav=view.button(view.panel,["FACTIONS","LIVE MAP","TREATIES","NEWS"][i],Vector2(nav_x,nav_y),Vector2(104,46),func():open(target))
+  nav.add_theme_font_size_override("font_size",15)
+  nav.disabled=target==tab
+ if map_tab:
+  game.mode="map";view.map_open=true
+  var canvas=preload("res://scripts/strategy/live_map.gd").new()
+  canvas.setup(game,func(id):selected=id;open("computer"))
+  canvas.position=Vector2(24,68);canvas.size=canvas.custom_minimum_size
+  canvas.selected=selected;view.panel.add_child(canvas)
+  view.paragraph(view.panel,"Red = battle · sword = attacker · shield = defender.
+Green routes = incoming reinforcements.
+Blue = you · gold = Trump · squares = HQ.
+Ромб — продавец. Контур — заведение.
+Нажмите на провинцию, чтобы узнать состояние.",Vector2(500,132),432,15)
+  var news=view.scroll_column(Rect2(500,258,432,188))
+  row(news,"WORLD NEWS")
+  feed_label=row(news,"")
+  view.return_button("BACK TO WORLD")
+  refresh(1)
+  return
+ var summary=view.scroll_column(Rect2(28,84,422,366))
+ var list=view.scroll_column(Rect2(476,84,456,366))
  if message!="":row(list,message)
- if tab=="territory":
-  row(list,"LIVE: red = battle · sword = attacker · shield = defender.\nPulsing green roads = incoming reinforcements; arrows follow the convoy.\nBlue = you · gold = Trump · squares = HQ.\nРомб — продавец. Контур — заведение. Нажмите на провинцию, чтобы узнать состояние.")
-  var canvas=preload("res://scripts/strategy/live_map.gd").new();canvas.setup(game,func(id):selected=id;open("computer"));canvas.selected=selected;list.add_child(canvas)
-  feed_label=row(list,"")
- elif tab=="computer":
+ if tab=="computer":
   if not s.territories.has(selected):selected=s.key(Vector2i(game.player.position/800))
-  live_label=row(list,live_text())
+  live_label=row(summary,live_text())
   if selected!="frontier":
    var t=s.territories[selected]
    for f in s.FACTIONS:row(list,"Represent "+f+ (" ✓" if faction==f else ""),func():faction=f;open("computer"))
@@ -106,7 +125,7 @@ func open(tab="overview",message=""):
      if game.strategy.escort(selected):game.resume()
      else:open("computer","Stand near Trump. Defeat hostile guards or negotiate access first."))
  elif tab=="diplomacy":
-  live_label=row(list,live_text())
+  live_label=row(summary,live_text())
   for f in s.FACTIONS:
    row(list,f.to_upper()+" agreements: "+str(s.treaties.get(s.pair("player",f),{})))
    for kind in s.AGREEMENT_MIN:
@@ -118,9 +137,11 @@ func open(tab="overview",message=""):
      var cost=s.negotiations.get(f,{}).get("fee",0)
      if game.money>=cost and s.accept_terms(f):game.money-=cost;open("diplomacy","Agreement signed.")
      else:open("diplomacy","Terms unavailable, expired, or insufficient cash."))
- elif tab=="news":feed_label=row(list,"")
+ elif tab=="news":
+  live_label=row(summary,live_text())
+  feed_label=row(list,"")
  else:
-  live_label=row(list,live_text())
+  live_label=row(summary,live_text())
   for f in s.FACTIONS:
    row(list,"Invest $40 in "+f,func():
     if game.money<40:open("overview","Need $40.");return
@@ -137,7 +158,7 @@ func open(tab="overview",message=""):
     if t.owner=="beaver" and s.level(t,"fort")>0:forts+=1
    if not s.achievements.has("great-dam") and forts>=3 and game.money>=500 and s.factions.beaver.wood>=500:game.money-=500;s.factions.beaver.wood-=500;s.achievements["great-dam"]=true;s.event("Great Beaver Dam completed.")
    open())
- view.button(view.panel,"BACK TO WORLD — TIME CONTINUES",Vector2(30,860),Vector2(480,54),game.resume)
+ view.return_button("BACK TO WORLD")
  refresh(1)
 func computer(id):selected=id;open("computer")
 
@@ -151,15 +172,15 @@ func fleet_text(zone)->String:
  return text+"
 "
 func guard_dialogue(zone,message=""):
- game.controls.reset();game.mode="strategy";view.clear_panel();current_tab="guard";selected=zone;guard_message=message;live_label=null;feed_label=null
- var s=game.strategy.state;var r=s.security.record(zone);var f=s.territories[zone].owner
- view.label(view.panel,"TERRITORY GUARD",Vector2(30,50),30,Color("efca88"))
- live_label=view.paragraph(view.panel,live_text(),Vector2(30,120),470,20)
- view.button(view.panel,"Comply / leave territory",Vector2(30,370),Vector2(480,60),game.resume)
- view.button(view.panel,"Negotiate passage",Vector2(30,450),Vector2(480,60),func():
+ game.controls.reset();game.mode="strategy";view.map_open=false;view.clear_panel();current_tab="guard";selected=zone;guard_message=message;live_label=null;feed_label=null
+ var s=game.strategy.state
+ view.title("TERRITORY GUARD")
+ live_label=row(view.scroll_column(Rect2(28,88,424,390)),live_text())
+ view.button(view.panel,"Comply / leave territory",Vector2(484,88),Vector2(448,56),game.resume)
+ view.button(view.panel,"Negotiate passage",Vector2(484,158),Vector2(448,56),func():
   if s.security.negotiate(zone):game.resume()
   else:guard_dialogue(zone,"No free passage. Paid transit remains available unless you attacked."))
- view.button(view.panel,"Pay $35 / 5 minute local permit",Vector2(30,530),Vector2(480,60),func():
+ view.button(view.panel,"Pay $35 / 5 minute local permit",Vector2(484,228),Vector2(448,56),func():
   if s.security.pay(zone,game.money):game.money-=35;game.resume()
   else:guard_dialogue(zone,"Insufficient money or an active attack record."))
- view.button(view.panel,"Ignore warning / return to world",Vector2(30,610),Vector2(480,60),game.resume)
+ view.button(view.panel,"Ignore warning / return to world",Vector2(484,298),Vector2(448,56),game.resume)

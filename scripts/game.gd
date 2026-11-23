@@ -55,6 +55,7 @@ func _ready():
  log_style=style(Color("9a633c"),4);puddle_style=style(Color(.14,.3,.32,.5),12);road_style=style(Color(.31,.3,.23,.48),32)
  sound=Audio.new();add_child(sound)
  view=Interface.new();add_child(view);view.setup(self)
+ get_viewport().size_changed.connect(update_camera_zoom)
  var seed_value=0
  for arg in OS.get_cmdline_user_args():
   if arg.begins_with("--seed="):seed_value=int(arg.trim_prefix("--seed="))
@@ -84,7 +85,7 @@ func start_level(seed_value=0):
  var case_events=preload("res://scripts/investigation/events.gd").new();world.add_child(case_events);case_events.setup(self)
  level.register_population()
  player=Actor.new();player.setup(self,"player",level.model.spawn);world.add_child(player);player.aim=Vector2.UP
- camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=12800;camera.limit_top=0;camera.limit_bottom=12800;camera.zoom=Vector2.ONE*preload("res://scripts/balance.gd").CAMERA_ZOOM;player.add_child(camera)
+ camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=12800;camera.limit_top=0;camera.limit_bottom=12800;player.add_child(camera);update_camera_zoom()
  atmosphere=Atmosphere.new();world.add_child(atmosphere);atmosphere.setup(self)
  trump=NPC.new();trump.setup(self,"trump",level.model.trump.position);world.add_child(trump)
  keeper=NPC.new();keeper.setup(self,"keeper",level.model.tavern.position);world.add_child(keeper);keeper.hide();merchant=keeper
@@ -93,6 +94,15 @@ func start_level(seed_value=0):
  bind_keeper()
  effects=Node2D.new();effects.z_index=3900;world.add_child(effects);effects.draw.connect(draw_effects)
  mode="playing";update_hud()
+func camera_zoom()->float:
+ var viewport_size=get_viewport_rect().size
+ # Leave a margin inside the 800-unit neighboring chunks for streaming and camera smoothing.
+ var longest_side=maxf(viewport_size.x,viewport_size.y)
+ return maxf(preload("res://scripts/balance.gd").CAMERA_ZOOM,longest_side/1400.0)
+func update_camera_zoom():
+ if is_instance_valid(camera):camera.zoom=Vector2.ONE*camera_zoom()
+func view_world_half()->Vector2:
+ return get_viewport_rect().size/(camera_zoom()*2)
 func create_enemy(kind:String,pos:Vector2):
  var enemy=Actor.new();enemy.setup(self,kind,pos);world.add_child(enemy);combatants.append(enemy);return enemy
 func simulating()->bool:return mode in ["playing","map","strategy"]
@@ -126,7 +136,6 @@ func _input(event):
   if event.keycode==KEY_M and mode in ["playing","map"]:view.toggle_map()
  # Route gameplay pointer events before GUI propagation can swallow them.
  # HUD presses remain owned by buttons; releases above always clear held input.
- controls.viewport_size=get_viewport_rect().size
  if mode!="playing":return
  if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed and view.blocks_gameplay(event.position):return
  controls.feed(event)

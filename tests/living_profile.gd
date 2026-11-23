@@ -20,7 +20,7 @@ func _initialize():call_deferred("start")
 func start():
  for arg in OS.get_cmdline_user_args():
   if arg.begins_with("--duration="):duration=maxf(8,float(arg.trim_prefix("--duration=")));stage_duration=duration/8
- root.size=Vector2i(540,960);root.content_scale_size=root.size
+ root.size=Vector2i(960,540);root.content_scale_size=root.size
  game=Game.new();root.add_child(game);game.start_level(42);game.resume();game.sound.muted=true;game.player.hp=10000000;game.player.max_hp=10000000
  for r in game.strategy.state.leaders.records.values():r.hp=100000
  if "--low" in OS.get_cmdline_user_args():game.low_quality=true

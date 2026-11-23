@@ -9,10 +9,9 @@ const MUTED=Color("a8b2b8")
 const BLUE=Color("26b9ed")
 const RED=Color("f45850")
 const NAMES={"beaver":"БОБРЫ","spacex":"SpaceX","redneck":"ЛЕСОРУБЫ","neutral":"ФРОНТИР","player":"ИГРОК"}
-const HEADER=Rect2(6,8,528,82)
-const REINFORCEMENT=Rect2(174,94,232,49)
-const MAP_CENTER=Vector2(456,220)
-const STICK_BOTTOM=193.0
+const PLAYER_CARD=Rect2(12,12,244,112)
+const BATTLE_SIZE=Vector2(310,82)
+const STICK_BOTTOM=78.0
 var game
 var view
 var hp:Label
@@ -51,7 +50,14 @@ var reinforcement_nodes=[]
 var icons={}
 var portraits={}
 var buttons=[]
-var height=960.0
+var width=960.0
+var height=540.0
+var battle_card:Rect2
+var reinforcement_card:Rect2
+var quick_bar:Rect2
+var map_center:Vector2
+var centered_nodes:Dictionary
+var quick_slots:Array[Button]
 var territory={}
 var battle={}
 var incoming={}
@@ -63,53 +69,56 @@ var refresh_clock=0.0
 var map_points=[]
 var map_buildings=[]
 var map_roads=[]
-var panel_regions=[]
 func setup(v):
  view=v;game=v.game;mouse_filter=Control.MOUSE_FILTER_IGNORE
  for name in ["beaver","spacex","redneck","portrait","launcher","reinforcement"]:icons[name]=load("res://assets/ui/"+name+".png")
  icons.spacex=load("res://assets/ui/spacex-shield-v3.png")
  for faction in ["beaver","spacex","redneck"]:reinforcement_icons[faction]=load("res://assets/ui/reinforcement-"+faction+"-v2.png")
- left_name=word("",Vector2(195,43),14);left_name.size.x=146;left_name.clip_text=true
- left_score=word("",Vector2(226,39),23);right_score=word("",Vector2(310,39),23)
- battle_title=word("БОЙ ЗА ПРОВИНЦИЮ",Vector2(184,15),11);battle_title.size.x=211;battle_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- capture_label=word("",Vector2(416,23),19)
- world_clock=word("",Vector2(412,26),15,GOLD)
- capture_caption=word("",Vector2(414,67),9,MUTED)
+ left_name=word("",Vector2(24,38),14);left_name.size.x=146;left_name.clip_text=true
+ left_score=word("",Vector2(58,32),23);right_score=word("",Vector2(146,32),23)
+ battle_title=word("БОЙ ЗА ПРОВИНЦИЮ",Vector2(8,8),11);battle_title.size.x=208;battle_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ capture_label=word("",Vector2(233,15),19)
+ world_clock=word("",Vector2(233,19),15,GOLD)
+ capture_caption=word("",Vector2(233,59),9,MUTED)
  battle_nodes=[left_score,right_score,capture_label]
- portraits.left=picture("beaver",Rect2(183,35,40,43));portraits.right=picture("spacex",Rect2(349,35,40,43))
- pause_button=action("Ⅱ",Rect2(486,28,39,42),func():game.show_screen("paused"));pause_button.tooltip_text="Пауза / Esc"
- player_portrait=picture("portrait",Rect2(12,19,54,59))
- hp=word("",Vector2(70,19),15);cash=word("",Vector2(70,59),12,GOLD)
- status=word("",Vector2(153,59),11,MUTED)
- location=word("",Vector2(28,97),15);location.size.x=140;location.clip_text=true
- province=word("",Vector2(28,120),10,MUTED);province.size.x=140;province.clip_text=true
- reinforcement_label=word("ПОДКРЕПЛЕНИЕ",Vector2(217,100),10)
- reinforcement_source=word("",Vector2(217,118),10,MUTED);reinforcement_source.size.x=134;reinforcement_source.clip_text=true
- reinforcement_time=word("",Vector2(356,104),14,GOLD)
- reinforcement_icon=picture("reinforcement",Rect2(178,100,37,30))
+ portraits.left=picture("beaver",Rect2(8,29,40,43));portraits.right=picture("spacex",Rect2(174,29,40,43))
+ pause_button=action("Ⅱ",Rect2(0,0,44,44),func():game.show_screen("paused"));pause_button.tooltip_text="Пауза / Esc"
+ player_portrait=picture("portrait",Rect2(20,20,54,59))
+ hp=word("",Vector2(82,22),15);cash=word("",Vector2(82,55),12,GOLD)
+ status=word("",Vector2(199,55),11,MUTED)
+ location=word("",Vector2(38,80),15);location.size.x=206;location.clip_text=true
+ province=word("",Vector2(38,101),10,MUTED);province.size.x=206;province.clip_text=true
+ reinforcement_label=word("ПОДКРЕПЛЕНИЕ",Vector2(47,5),10)
+ reinforcement_source=word("",Vector2(47,23),10,MUTED);reinforcement_source.size.x=134;reinforcement_source.clip_text=true
+ reinforcement_time=word("",Vector2(196,10),14,GOLD)
+ reinforcement_icon=picture("reinforcement",Rect2(6,5,37,30))
  reinforcement_nodes=[reinforcement_label,reinforcement_source,reinforcement_time,reinforcement_icon]
- map_button=action("",Rect2(MAP_CENTER-Vector2(70,70),Vector2(140,140)),view.toggle_map);map_button.tooltip_text="Живая карта / M"
+ map_button=action("",Rect2(0,0,140,140),view.toggle_map);map_button.tooltip_text="Живая карта / M"
  for state in ["normal","hover","pressed","focus"]:map_button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
  map_button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
- command_button=action("⚑",Rect2(437,97,42,42),view.strategy_menu);command_button.tooltip_text="Фракции / F"
- journal_button=action("≡",Rect2(486,97,42,42),view.journal);journal_button.tooltip_text="Журнал расследования / J"
- combat_detail=word("",Vector2(14,151),12,WHITE);combat_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;combat_detail.size=Vector2(342,64)
- objective=word("",Vector2(14,151),12,GOLD);objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;objective.size=Vector2(275,74)
- interact=action("E · ВЗАИМОДЕЙСТВИЕ",Rect2(309,680,218,44),game.interact);interact.hide()
- heal=action("",Rect2(65,864,55,53),func():game.inventory.use("heal"));heal.tooltip_text="Аптечка / 1"
- tonic=action("",Rect2(128,864,55,53),func():game.inventory.use("speed"));tonic.tooltip_text="Тоник скорости / 2"
+ command_button=action("⚑",Rect2(0,0,44,44),view.strategy_menu);command_button.tooltip_text="Фракции / F"
+ journal_button=action("≡",Rect2(0,0,44,44),view.journal);journal_button.tooltip_text="Журнал расследования / J"
+ combat_detail=word("",Vector2.ZERO,12,WHITE);combat_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;combat_detail.size=Vector2(244,0)
+ objective=word("",Vector2.ZERO,12,GOLD);objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;objective.size=Vector2(244,0)
+ interact=action("E · ВЗАИМОДЕЙСТВИЕ",Rect2(0,0,224,46),game.interact);interact.add_theme_font_size_override("font_size",16);interact.hide()
+ heal=action("",Rect2(0,0,55,53),func():game.inventory.use("heal"));heal.tooltip_text="Аптечка / 1"
+ tonic=action("",Rect2(0,0,55,53),func():game.inventory.use("speed"));tonic.tooltip_text="Тоник скорости / 2"
  view.art(heal,"res://assets/ui/medkit.png",Vector2(3,2),Vector2(44,42))
  view.art(tonic,"res://assets/ui/tonic.png",Vector2(3,2),Vector2(44,42))
  heal_count=word("",Vector2(0,0),13);remove_child(heal_count);heal.add_child(heal_count);heal_count.position=Vector2(39,33)
  speed_count=word("",Vector2(0,0),13);remove_child(speed_count);tonic.add_child(speed_count);speed_count.position=Vector2(39,33)
- var weapon=action("",Rect2(195,860,170,58),view.inventory_panel,true);weapon.tooltip_text="Оружие и улучшения / I"
+ var weapon=action("",Rect2(0,0,170,53),view.inventory_panel,true);weapon.tooltip_text="Оружие и улучшения / I"
  var weapon_art=TextureRect.new();weapon_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;weapon_art.texture=icons.launcher;weapon_art.position=Vector2(3,-7);weapon_art.size=Vector2(93,66);weapon_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;weapon_art.mouse_filter=Control.MOUSE_FILTER_IGNORE;weapon.add_child(weapon_art)
  weapon_stats=word("",Vector2.ZERO,11,GOLD);remove_child(weapon_stats);weapon.add_child(weapon_stats);weapon_stats.position=Vector2(93,27)
- var tools=action("",Rect2(377,864,47,53),view.strategy_menu);tools.tooltip_text="Командование / F"
- var bag=action("",Rect2(436,864,47,53),view.inventory_panel);bag.tooltip_text="Инвентарь / I"
+ var tools=action("",Rect2(0,0,47,53),view.strategy_menu);tools.tooltip_text="Командование / F"
+ var bag=action("",Rect2(0,0,47,53),view.inventory_panel);bag.tooltip_text="Инвентарь / I"
  view.art(tools,"res://assets/ui/tools.png",Vector2(4,4),Vector2(39,42))
  view.art(bag,"res://assets/ui/backpack.png",Vector2(4,4),Vector2(39,42))
- progress=word("",Vector2(66,931),11,MUTED)
+ progress=word("",Vector2.ZERO,11,MUTED)
+ progress.size.x=410;progress.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ quick_slots=[heal,tonic,weapon,tools,bag]
+ for node in [left_name,left_score,right_score,battle_title,capture_label,world_clock,capture_caption,portraits.left,portraits.right]+reinforcement_nodes:
+  centered_nodes[node]=node.position
 func word(text_value,pos,font_size,color=WHITE)->Label:
  var l=view.label(self,text_value,pos,font_size,color)
  l.add_theme_color_override("font_shadow_color",Color(0,0,0,.8));l.add_theme_constant_override("shadow_offset_y",1)
@@ -137,19 +146,37 @@ func action(text_value,rect,callback,accent=false)->Button:
  b.add_theme_stylebox_override("disabled",chrome(Color(.04,.06,.07,.75),Color("475056")))
  b.add_theme_stylebox_override("focus",chrome(Color(0,0,0,0),GOLD))
  b.pressed.connect(callback);add_child(b);buttons.append(b);return b
-func layout(viewport_size):
- var factor=minf(viewport_size.x/540.0,viewport_size.y/880.0)
- scale=Vector2.ONE*factor;height=viewport_size.y/factor
- position=Vector2((viewport_size.x-540*factor)/2,0);size=Vector2(540,height)
- heal.position.y=height-96;tonic.position.y=height-96
- for b in buttons:
-  if b.tooltip_text.begins_with("Оружие"):b.position.y=height-100
-  elif b.tooltip_text.begins_with("Командование") or b.tooltip_text.begins_with("Инвентарь"):b.position.y=height-96
- progress.position.y=height-32;interact.position.y=height-250
+func layout(area:Rect2):
+ var factor=minf(area.size.x/960.0,area.size.y/540.0)
+ scale=Vector2.ONE*factor
+ position=area.position;size=area.size/factor
+ width=size.x;height=size.y
+ battle_card=Rect2(Vector2((width-BATTLE_SIZE.x)/2,12),BATTLE_SIZE)
+ reinforcement_card=Rect2(Vector2((width-262)/2,102),Vector2(262,49))
+ for node in centered_nodes:
+  node.position=centered_nodes[node]+(reinforcement_card.position if node in reinforcement_nodes else battle_card.position)
+ pause_button.position=Vector2(width-56,12)
+ journal_button.position=pause_button.position-Vector2(51,0)
+ command_button.position=journal_button.position-Vector2(51,0)
+ map_center=Vector2(width-86,138)
+ map_button.position=map_center-Vector2(70,70)
+ quick_bar=Rect2(Vector2((width-430)/2,height-101),Vector2(430,89))
+ var x=quick_bar.position.x+10
+ for button in quick_slots:
+  button.position=Vector2(x,quick_bar.position.y+8)
+  x+=button.size.x+9
+ progress.position=quick_bar.position+Vector2(10,68)
+ interact.position=Vector2(width-236,height-185)
+ game.controls.touch_area=area
+ game.controls.stick_radius=55.0*factor
  if game.controls.left_id<0:game.controls.left_origin=position+stick_home(false)*factor
  if game.controls.right_id<0:game.controls.right_origin=position+stick_home(true)*factor
+ update_status_position()
 func stick_home(right:bool)->Vector2:
- return Vector2(453 if right else 87,height-STICK_BOTTOM)
+ return Vector2(width-84 if right else 84,height-STICK_BOTTOM)
+func update_status_position():
+ combat_detail.position=Vector2(PLAYER_CARD.position.x+5,PLAYER_CARD.end.y+8)
+ objective.position=Vector2(combat_detail.position.x,combat_detail.position.y+(combat_detail.get_minimum_size().y+6 if combat_detail.visible else 0))
 func refresh(dt):
  if not is_instance_valid(game.player) or not is_instance_valid(game.strategy):return
  var s=game.strategy.state;var cell=Vector2i(game.player.position/800);territory=s.territories[s.key(cell)]
@@ -187,7 +214,6 @@ func refresh(dt):
   for side in battle.sides.values():participants+=side.tickets
   combat_detail.text+="Участников %d · в волне %d · гарнизон %d"%[participants,battle.active.size(),s.troop_count(territory.id)]
  combat_detail.visible=combat_detail.text!=""
- objective.position.y=218 if combat_detail.visible else 151
  for o in s.operations.values():
   if o.target!=territory.id or o.get("purpose","")!="reinforce" or o.status!="Traveling":continue
   var eta=0.0;var full=0.0;var remaining=0.0;var vehicle_found=false
@@ -217,6 +243,7 @@ func refresh(dt):
  if game.player.confused_time>0:objective.text+="ПОКАЯНИЕ %.1fс\n"%game.player.confused_time
  if is_instance_valid(game.pursuit) and not game.pursuit.vehicles.is_empty():objective.text+="ПРЕСЛЕДОВАНИЕ · ОСВОБОДИ ДОРОГУ"
  interact.visible=game.mode=="playing" and (game.nearby_npc()!=null or game.nearby_clue()!="" or game.nearby_terminal()!="" or not game.nearby_service().is_empty())
+ update_status_position()
  refresh_clock-=dt
  if refresh_clock<=0:refresh_clock=.2;refresh_map()
  queue_redraw()
@@ -228,9 +255,8 @@ func blocks(pos)->bool:
  var p=get_global_transform().affine_inverse()*pos
  for b in buttons:
   if b.visible and Rect2(b.position,b.size).has_point(p):return true
- for rect in panel_regions:
-  if rect.has_point(p):return true
- return false
+ if PLAYER_CARD.has_point(p) or battle_card.has_point(p) or quick_bar.has_point(p):return true
+ return not incoming.is_empty() and reinforcement_card.has_point(p)
 func plate(rect,border=Color("59636a")):
  draw_style_box(chrome(Color(.025,.04,.05,.94),border,12),rect)
  draw_line(rect.position+Vector2(12,2),rect.position+Vector2(rect.size.x-12,2),Color(1,1,1,.1),1)
@@ -242,38 +268,34 @@ func bar(rect,value,color):
   draw_line(filled.position+Vector2(5,2),filled.end-Vector2(5,filled.size.y-2),Color(1,1,1,.2),1)
 func _draw():
  if not is_instance_valid(game.player) or territory.is_empty():return
- panel_regions=[HEADER]
- var fighting=left_score.visible
- draw_command_rail()
- if fighting:
-  draw_colored_polygon(PackedVector2Array([Vector2(207,35),Vector2(263,35),Vector2(270,54),Vector2(263,75),Vector2(207,75)]),Color("126a8c"))
-  draw_colored_polygon(PackedVector2Array([Vector2(305,35),Vector2(361,35),Vector2(361,75),Vector2(305,75),Vector2(298,54)]),Color("882831"))
-  draw_swords(Vector2(284,54))
-  if capture_label.visible:bar(Rect2(413,53,65,8),territory.capture/game.strategy.state.capture_duration,GOLD)
- bar(Rect2(70,43,97,9),float(game.player.hp)/maxf(1,game.player.max_hp),Color("83bf39") if game.player.hp>game.player.max_hp*.3 else RED)
- var shield=PackedVector2Array([Vector2(139,61),Vector2(144,59),Vector2(149,61),Vector2(148,67),Vector2(144,71),Vector2(140,67),Vector2(139,61)])
+ draw_command_rail(PLAYER_CARD)
+ draw_command_rail(battle_card)
+ if left_score.visible:
+  draw_set_transform(battle_card.position)
+  draw_colored_polygon(PackedVector2Array([Vector2(31,29),Vector2(87,29),Vector2(94,48),Vector2(87,69),Vector2(31,69)]),Color("126a8c"))
+  draw_colored_polygon(PackedVector2Array([Vector2(130,29),Vector2(186,29),Vector2(186,69),Vector2(130,69),Vector2(123,48)]),Color("882831"))
+  draw_swords(Vector2(109,48))
+  if capture_label.visible:bar(Rect2(233,45,65,8),territory.capture/game.strategy.state.capture_duration,GOLD)
+  draw_set_transform(Vector2.ZERO)
+ bar(Rect2(82,44,158,8),float(game.player.hp)/maxf(1,game.player.max_hp),Color("83bf39") if game.player.hp>game.player.max_hp*.3 else RED)
+ var shield=PackedVector2Array([Vector2(184,58),Vector2(189,56),Vector2(194,58),Vector2(193,64),Vector2(189,68),Vector2(185,64),Vector2(184,58)])
  draw_colored_polygon(shield,Color("636e72"));draw_polyline(shield,WHITE,1,true)
- draw_circle(Vector2(15,108),6,GOLD);draw_circle(Vector2(15,108),2.5,INK);draw_colored_polygon(PackedVector2Array([Vector2(10,111),Vector2(20,111),Vector2(15,121)]),GOLD)
+ draw_circle(Vector2(25,91),6,GOLD);draw_circle(Vector2(25,91),2.5,INK);draw_colored_polygon(PackedVector2Array([Vector2(20,94),Vector2(30,94),Vector2(25,104)]),GOLD)
  if not incoming.is_empty():
-  plate(REINFORCEMENT,GOLD.darkened(.4));panel_regions.append(REINFORCEMENT)
-  bar(Rect2(217,136,177,2),incoming_progress,GOLD)
+  plate(reinforcement_card,GOLD.darkened(.4))
+  bar(Rect2(reinforcement_card.position+Vector2(47,42),Vector2(202,2)),incoming_progress,GOLD)
  draw_minimap()
- plate(Rect2(55,height-106,438,89),Color("4a4f4b"))
- bar(Rect2(67,height-39,405,3),float(game.level.explored.size())/256,GOLD)
+ plate(quick_bar,Color("4a4f4b"))
+ bar(Rect2(quick_bar.position+Vector2(10,65),Vector2(410,3)),float(game.level.explored.size())/256,GOLD)
  draw_sticks()
 func rail_polygon(rect,cut)->PackedVector2Array:
  var p=rect.position;var e=rect.end
  return PackedVector2Array([p+Vector2(cut,0),Vector2(e.x-cut,p.y),Vector2(e.x,p.y+cut),e-Vector2(0,cut),e-Vector2(cut,0),Vector2(p.x+cut,e.y),Vector2(p.x,e.y-cut),p+Vector2(0,cut)])
-func draw_command_rail():
- draw_colored_polygon(rail_polygon(Rect2(HEADER.position+Vector2(0,3),HEADER.size),11),Color(0,0,0,.5))
- var shape=rail_polygon(HEADER,11);draw_colored_polygon(shape,Color("0d1419"))
- shape.append(shape[0]);draw_polyline(shape,GOLD.darkened(.25),3,true)
- var inner=rail_polygon(HEADER.grow(-3),8);inner.append(inner[0]);draw_polyline(inner,Color("89642a"),1,true)
- draw_line(Vector2(20,10),Vector2(520,10),Color("fff1ae"),1,true)
- for x in [178,402]:
-  draw_line(Vector2(x,17),Vector2(x,81),Color("655331"),1,true)
-  for y in [17,81]:draw_circle(Vector2(x,y),2,GOLD.darkened(.25))
- for p in [Vector2(15,20),Vector2(525,20),Vector2(15,78),Vector2(525,78)]:draw_circle(p,2,GOLD.darkened(.2))
+func draw_command_rail(rect:Rect2):
+ draw_colored_polygon(rail_polygon(Rect2(rect.position+Vector2(0,3),rect.size),11),Color(0,0,0,.5))
+ var shape=rail_polygon(rect,11);draw_colored_polygon(shape,Color("0d1419"))
+ shape.append(shape[0]);draw_polyline(shape,GOLD.darkened(.25),2,true)
+ var inner=rail_polygon(rect.grow(-3),8);inner.append(inner[0]);draw_polyline(inner,Color("89642a"),1,true)
 func draw_swords(center):
  for direction in [Vector2(1,1),Vector2(-1,1)]:
   draw_line(center-direction*9,center+direction*9,WHITE,2.5,true)
@@ -320,25 +342,25 @@ func refresh_map():
  for v in s.fleet.vehicles.values():
   if v.status!="Destroyed":map_points.append([v.position,GOLD if v.task==incoming.get("id","") and not incoming.is_empty() else s.COLORS[v.faction],"truck"])
  map_points.append([s.target.position,GOLD,"target"])
-func map_pos(world_position)->Vector2:return MAP_CENTER+(Vector2(world_position)-game.player.position)*.065
+func map_pos(world_position)->Vector2:return map_center+(Vector2(world_position)-game.player.position)*.065
 func clipped_line(a,b,color,width):
  # Clip both ends to the minimap circle analytically (no viewport or extra camera).
- var center=MAP_CENTER;var delta=b-a;var offset=a-center;var aa=delta.length_squared()
+ var center=map_center;var delta=b-a;var offset=a-center;var aa=delta.length_squared()
  if aa<.0001:return
  var bb=2*offset.dot(delta);var cc=offset.length_squared()-65*65;var disc=bb*bb-4*aa*cc
  if disc<0:return
  var lo=maxf(0,(-bb-sqrt(disc))/(2*aa));var hi=minf(1,(-bb+sqrt(disc))/(2*aa))
  if lo<=hi:draw_line(a+delta*lo,a+delta*hi,color,width,true)
 func draw_minimap():
- var center=MAP_CENTER
+ var center=map_center
  draw_circle(center+Vector2(0,3),72,Color(0,0,0,.4));draw_circle(center,69,Color("101a20"))
  for road in map_roads:clipped_line(map_pos(road[0]),map_pos(road[1]),Color("4d5146"),4)
+ var circle=PackedVector2Array()
+ for i in range(48):circle.append(center+Vector2.from_angle(i*TAU/48)*65)
  for rect in map_buildings:
   var r=Rect2(map_pos(rect.position),rect.size*.065)
   if r.get_center().distance_to(center)>65+r.size.length()/2:continue
   var poly=PackedVector2Array([r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)])
-  var circle=PackedVector2Array()
-  for i in range(48):circle.append(center+Vector2.from_angle(i*TAU/48)*65)
   var clipped=Geometry2D.intersect_polygons(poly,circle)
   for shape in clipped:
    if Geometry2D.triangulate_polygon(shape).size()>0:draw_colored_polygon(shape,Color("3b4649"))

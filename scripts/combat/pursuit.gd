@@ -75,7 +75,7 @@ func attack_window(actor)->bool:
  return true
 func sprinting(actor)->bool:
  if not actor.alerted:return false
- var half=game.get_viewport_rect().size/B.CAMERA_ZOOM*.5
+ var half=game.view_world_half()
  return not Rect2(game.player.position-half,half*2).grow(35).has_point(actor.position)
 func patrol_target(actor)->Vector2:
  if not groups.has(actor.group_id):return actor.patrol_origin

@@ -5,7 +5,6 @@ var page=0
 var age=0.0
 var car:Sprite2D
 var shadow:Node2D
-var start_pos=Vector2.ZERO
 var npc_start=Vector2.ZERO
 var boarded=false
 var flame:Node2D
@@ -28,11 +27,10 @@ func advance():
  else:takeoff()
 func takeoff():
  game.mode="cutscene";game.view.panel.hide();game.trump.talking=false
- start_pos=game.level.model.trump.outside
  npc_start=game.trump.position
  age=0;boarded=false;jet_clock=0
  game.trump.walking=true
- car_ground=start_pos+Vector2(0,-210)
+ car_ground=game.level.model.trump.outside+Vector2(0,-210)
  car=Sprite2D.new();car.texture=game.assets.get_texture("roadster")
  car.position=car_ground;car.scale=Vector2.ONE*(preload("res://scripts/balance.gd").ROADSTER_WIDTH/car.texture.get_width());car.z_index=3800;game.world.add_child(car)
  shadow=Node2D.new();shadow.position=car.position;shadow.z_index=4;game.world.add_child(shadow)
@@ -80,5 +78,8 @@ func _process(dt):
   if t>1.5:car.modulate.a=maxf(0,1-(t-1.5)/1.8)
   if age>6.8:
    game.strategy.state.achievements["roadster"]=true;game.strategy.state.target.state="Awaiting Transfer";game.strategy.state.target.last_move=game.strategy.state.time;game.strategy.state.event("The Roadster deal was completed. The sandbox continues.")
+   game.camera.position=Vector2.ZERO;game.camera.reset_smoothing()
    game.sound.play_sfx("victory");game.show_screen("victory");car.queue_free();shadow.queue_free();set_process(false)
- game.camera.global_position=game.camera.global_position.lerp(exterior,1-exp(-dt*3))
+   return
+ var focus=game.trump.position.lerp(car_ground,.5) if not boarded else car.position
+ game.camera.global_position=game.camera.global_position.lerp(focus,1-exp(-dt*5))

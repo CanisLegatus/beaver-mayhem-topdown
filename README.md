@@ -1,8 +1,8 @@
-# Beaver Mayhem — Living World Intelligence (v0.9.4)
+# Beaver Mayhem — Living World Intelligence (v0.9.5)
 
-Offline Godot 4.7.2 / GDScript / Compatibility action and strategy sandbox. Android ARM64 **release APK**, versionCode **18**, package `org.canislegatus.beavermayhem`; existing signing identity retained. No runtime Internet permission or LLM dependency.
+Offline Godot 4.7.2 / GDScript / Compatibility action and strategy sandbox. Android ARM64 **release APK**, versionCode **19**, package `org.canislegatus.beavermayhem`; existing signing identity retained. No runtime Internet permission or LLM dependency.
 
-[Download v0.9.4](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.9.4) · [APK](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.9.4/beaver-mayhem-v0.9.4-arm64.apk) · [Final release report](docs/REPORT-v094.md)
+[Download v0.9.5](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.9.5) · [APK](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.9.5/beaver-mayhem-v0.9.5-arm64.apk)
 
 Test Options in the main and pause menus can toggle immortality or set your balance to $1,000,000. The options are off by default and persist in saves. Prior releases remain available.
 
@@ -11,6 +11,8 @@ This repository is private; sign into an authorized GitHub account before openin
 Install the APK on Android 7.0+ ARM64, allowing installation from the browser/file manager. It can update previous builds with the same package and certificate. Keep your existing app data: saves v1–v3 migrate to format 4, with a backup before the first overwrite. Physical installation, FPS, heat and touchscreen comfort on Poco X7 Pro have not been measured.
 
 ## Play
+
+Android opens in landscape and supports both horizontal rotations. The minimap is in the upper-right corner, health is in the upper-left corner, battle and convoy information is at the top, and quick items sit between the two corner sticks. The square world map is fully visible beside the legend and live news.
 
 Move with WASD/left touch stick, aim/fire with mouse/right touch stick, interact with **E / TALK**. **M / MAP** opens the live world map; **F / FACTIONS** opens command. Both keep strategic time running. Visit witnesses and physical evidence, trade for weapon upgrades, find Trump, and continue after the comic/Roadster reward. Use **I / BAG** for carried items, **1** for full healing and **2** for a running tonic. Resurrection automatically rises after five seconds with half maximum HP. Ordinary death preserves world progress and costs half your carried cash.
 

@@ -21,7 +21,7 @@ func snap(name):
  root.get_texture().get_image().save_png("res://docs/evidence/map-signals/"+name+".png")
 func run():
  capture="--capture" in OS.get_cmdline_user_args()
- root.size=Vector2i(540,960);root.content_scale_size=root.size;root.content_scale_mode=Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+ root.size=Vector2i(960,540);root.content_scale_size=root.size;root.content_scale_mode=Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
  game=preload("res://scripts/game.gd").new();root.add_child(game);game.start_level(42);game.resume();game.sound.muted=true
  game.set_process(false);game.world.process_mode=Node.PROCESS_MODE_DISABLED;game.view.set_process(false)
  var s=game.strategy.state;var territory=s.territories["zone-1-2"]

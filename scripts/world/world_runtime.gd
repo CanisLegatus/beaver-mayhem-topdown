@@ -141,7 +141,7 @@ func register_population():
   for i in range(populations[cell].actors.size()):
    game.pursuit.register(populations[cell].actors[i],"chunk-%d-%d-squad-%d"%[cell.x,cell.y,0])
 func spawn_in_view(pos:Vector2,viewer:Vector2)->bool:
- var half=game.get_viewport_rect().size/preload("res://scripts/balance.gd").CAMERA_ZOOM*.5+Vector2(100,100)
+ var half=game.view_world_half()+Vector2(100,100)
  if Rect2(viewer-half,half*2).has_point(pos):return true
  if is_instance_valid(game.camera) and game.camera.is_inside_tree():
   var center=game.camera.get_screen_center_position()

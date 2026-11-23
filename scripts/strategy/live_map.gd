@@ -1,6 +1,7 @@
 extends Control
 const Signals=preload("res://scripts/strategy/map_signals.gd")
-const MAP_SCALE=450.0/12800.0
+const MAP_SIZE=450.0
+const MAP_SCALE=MAP_SIZE/12800.0
 var game
 var selected=""
 var choose:Callable
@@ -9,7 +10,7 @@ var refresh_clock=0.0
 var battle_signals={}
 var support_routes=[]
 func setup(g,callback):
- game=g;choose=callback;custom_minimum_size=Vector2(450,450);mouse_filter=Control.MOUSE_FILTER_STOP
+ game=g;choose=callback;custom_minimum_size=Vector2.ONE*MAP_SIZE;mouse_filter=Control.MOUSE_FILTER_STOP
 func _process(dt):
  animation_time+=dt;refresh_clock-=dt
  if refresh_clock<=0:refresh_signals();refresh_clock=.2
@@ -24,11 +25,11 @@ func refresh_signals():
  support_routes=Signals.reinforcement_routes(s)
 func _gui_input(event):
  if (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed) or (event is InputEventScreenTouch and event.pressed):
-  var p=event.position/450.0*12800;var id=game.strategy.state.key(Vector2i(p/800))
+  var p=event.position/MAP_SCALE;var id=game.strategy.state.key(Vector2i(p/800))
   selected=id;choose.call(id);accept_event()
 func _draw():
  var s=game.strategy.state;var scale_value=MAP_SCALE
- draw_rect(Rect2(0,0,450,450),Color("163237"))
+ draw_rect(Rect2(Vector2.ZERO,Vector2.ONE*MAP_SIZE),Color("163237"))
  for cell in game.level.model.chunks:
   var color=game.level.model.BIOMES[game.level.model.chunks[cell].biome].color
   draw_rect(Rect2(Vector2(cell)*28.125,Vector2(28.125,28.125)),color)
