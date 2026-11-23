@@ -64,10 +64,15 @@ func _process(dt):
   if darkness>.12:
    var candidates:Array[Vector2]=[]
    var position_now:Vector2=game.player.position
+   var half:Vector2=game.view_world_half()+Vector2.ONE*205.0
+   var visible_area=Rect2(position_now-half,half*2)
+   if is_instance_valid(game.camera):
+    var camera_center:Vector2=game.camera.get_screen_center_position()
+    visible_area=visible_area.merge(Rect2(camera_center-half,half*2))
    for chunk in game.level.loaded.values():
     for building in chunk.buildings:
      var door:Vector2=building.position+building.door_position
-     if door.distance_squared_to(position_now)<1350.0*1350.0:candidates.append(door)
+     if visible_area.has_point(door):candidates.append(door)
    candidates.sort_custom(func(a,b):return lamp_distance(a,position_now)<lamp_distance(b,position_now))
    for i in range(mini(candidates.size(),3 if game.low_quality else 7)):requested_lamps.append(candidates[i])
  for i in range(10):

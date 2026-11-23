@@ -1,5 +1,7 @@
 extends RefCounted
-const COOLDOWNS={"fireball":5.0,"seismic":9.0,"burrow":12.0,"giant_axe":4.5,"depression":10.0,"repentance":13.0}
+const COOLDOWNS={"fireball":3.25,"seismic":6.5,"burrow":8.4,"giant_axe":3.0,"depression":7.5,"repentance":8.7}
+const HEAVY_WINDUP=.72
+const SHOT_WINDUP=.46
 var actor
 var cooldowns={}
 var pending=""
@@ -25,18 +27,18 @@ func update(dt)->bool:
    if field:field.radius=95;field.delay=.5;field.lifetime=1.1
   return true
  if pending!="":
-  a.velocity=Vector2.ZERO;a.state="BossWindup";windup-=dt
+  a.velocity=a.attack_direction*34.0 if pending in ["fireball","giant_axe"] else Vector2.ZERO;a.state="BossWindup";windup-=dt
   if windup<=0:execute()
   return true
  if not is_instance_valid(a.combat_target) or a.combat_target.dead:return false
  var choices=["fireball","seismic","burrow"] if a.kind=="elder" else ["giant_axe","depression","repentance"]
  for offset in range(3):
   var name=choices[(sequence+offset)%3]
-  if cooldowns.get(name,2.0)>0:
-   if not cooldowns.has(name):cooldowns[name]=2.0
+  if cooldowns.get(name,1.0)>0:
+   if not cooldowns.has(name):cooldowns[name]=1.0
    continue
   if name in ["seismic","depression"] and a.position.distance_to(a.combat_target.position)>320:continue
-  pending=name;windup=1.0 if name in ["seismic","repentance","burrow"] else .7;sequence+=1
+  pending=name;windup=HEAVY_WINDUP if name in ["seismic","repentance","burrow"] else SHOT_WINDUP;sequence+=1
   a.attack_direction=(a.combat_target.position-a.position).normalized();a.state="BossWindup";a.velocity=Vector2.ZERO
   return true
  return false
@@ -46,7 +48,8 @@ func execute():
  if not is_instance_valid(target) or target.dead:return
  match name:
   "fireball","giant_axe":
-   var f=g.fields.spawn(name,a.position+a.attack_direction*60,a)
+   if not g.line_clear(a.position,a.position+a.attack_direction*52):return
+   var f=g.fields.spawn(name,a.position+a.attack_direction*52,a)
    if f:f.direction=a.attack_direction
   "seismic","depression":g.fields.spawn(name,a.position,a)
   "burrow":
@@ -55,5 +58,7 @@ func execute():
    burrow_time=1.2;g.fields.spawn("burrow_fx",a.position,a)
   "repentance":
    for i in range(10):
-    var dir=Vector2.from_angle(i*TAU/10+a.age*.3);var f=g.fields.spawn("repentance",a.position+dir*65,a)
+    var dir=Vector2.from_angle(i*TAU/10+a.age*.3)
+    if not g.line_clear(a.position,a.position+dir*49):continue
+    var f=g.fields.spawn("repentance",a.position+dir*49,a)
     if f:f.direction=dir

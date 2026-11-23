@@ -9,6 +9,7 @@ func buy(zone,role,free=false)->String:
  var s=state.get_ref()
  if zone=="frontier" or role not in ["supply","infantry"] or not s.territories.has(zone):return ""
  var t=s.territories[zone];var f=t.owner
+ if not B.MODELS.has(f+"_"+role):return ""
  var owned=[];var used=[]
  for v in vehicles.values():
   if v.home==zone and v.status!="Destroyed":owned.append(v);used.append(v.slot)
@@ -243,7 +244,7 @@ func damage(id,amount):
 func ai_tick():
  var s=state.get_ref()
  for t in s.territories.values():
-  if t.id=="frontier" or t.status=="Contested":continue
+  if t.id=="frontier" or t.status=="Contested" or t.owner=="outcast":continue
   var budget=s.factions[t.owner]
   if budget.cash<500 or budget.wood<180 or budget.industry<80:continue
   for role in ["infantry","supply"]:
@@ -257,7 +258,7 @@ func migrate():
  if not vehicles.is_empty():return
  bootstrap()
  for o in s.operations.values():
-  if o.status not in ["Preparing","Traveling"]:continue
+  if o.status not in ["Preparing","Traveling"] or o.faction=="outcast":continue
   var needed=o.soldiers.size();var ids=[]
   while needed>0:
    var cars=available(o.source,"infantry")

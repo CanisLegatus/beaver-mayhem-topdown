@@ -7,7 +7,7 @@ func warm():
  names.append_array(["cybertruck","guard_drone","electric_drone","turret_base","turret_gun","hay","tractor","cart","stump","bush","rock","wheat","corn","fence","timber","flowers","well"])
  for i in range(8):names.append("tree_v3_"+str(i))
  for i in range(4):names.append("roof_v3_"+str(i))
- for type in ["player","lumberjack","engineer","musk"]:
+ for type in ["player","lumberjack","engineer","musk","outcast","outcast_leader"]:
   names.append(type)
   for i in range(6):names.append(type+"_"+str(i))
  for type in ["trump","keeper"]:
@@ -15,6 +15,7 @@ func warm():
  names.append_array(["fallen_tree","roots","undergrowth","workbench","sawmill_machine","garden","projectile_log","projectile_axe","projectile_blueprint","turret_shell","fx_fire","fx_impact","fx_muzzle","fx_smoke","fx_jet","floor_wood","floor_stone","floor_workshop","wall_wood","coin","puddle","bridge","window_lamp"])
  for kind in ["resident","worker"]:
   for i in range(3):names.append(kind+"_"+str(i))
+ names.append_array(["fx_dodge","fx_mist_trap","fx_mist_blast","fx_blind","fx_rage","projectile_mist","ui/outcast"])
  names.append_array(["road_dirt","road_crossing","npc_cook","npc_farmer"])
  for name in names:get_texture(name)
 func get_texture(name:String):

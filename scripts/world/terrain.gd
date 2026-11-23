@@ -47,6 +47,7 @@ static func draw_ground(canvas,_model,cell):
        var green=color.g
        color=Color(.54+green*.11,1.08+green*.24,.74+green*.18)
       elif faction=="beaver":color=color.lerp(Color("8ab1a1"),.32)
+      elif faction=="outcast":color=color.lerp(Color("4cae98"),.40)
      colors.append(color)
     add_quad(ground,faction,Rect2(origin,Vector2.ONE*200),256.0,colors)
  else:add_quad(ground,style(canvas,chunk_rect.get_center()),chunk_rect)

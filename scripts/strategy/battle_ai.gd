@@ -1,11 +1,12 @@
 extends RefCounted
+const BContact=preload("res://scripts/combat/contact.gd")
 const B=preload("res://scripts/balance.gd")
 const Aim=preload("res://scripts/combat/aim_solution.gd")
 const W=preload("res://scripts/strategy/war_balance.gd")
 var runtime
 func setup(r):runtime=r
 func update(a,dt):
- var g=runtime.game;var s=runtime.state;var victim=null;var nearest=650.0
+ var g=runtime.game;var s=runtime.state;var victim=null;var nearest=650.0 if a.status.blind<=0 else a.status.BLIND_VISION
  var profile=W.UNIT_MOTION[a.kind]
  var record=runtime.soldier_records.get(a.strategic_id,{})
  if record.get("boarding_vehicle","")!="":
@@ -18,20 +19,29 @@ func update(a,dt):
  if a.get_meta("reserve",false):
   var waiting=a.patrol_origin
   a.velocity=a.navigation.direction(g,a.position,waiting,dt)*profile.patrol;a.state="Reserve";return
+ if a.operation_id.begins_with("march:") or a.operation_id.begins_with("retreat:"):
+  a.combat_target=null
+  var point:Vector2=s.leaders.goal(record)
+  a.velocity=a.navigation.direction(g,a.position,point,dt)*profile.sprint
+  a.state="MarchWithRaid"
+  return
  var vehicles=runtime.vehicle_nodes.values()
  if is_instance_valid(runtime.convoy):vehicles.append(runtime.convoy)
  for other in [g.player]+g.nearby_combatants(a.position,665)+vehicles:
   if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion():continue
   var distance=a.position.distance_to(other.position)
   if distance>=nearest:continue
-  var enemy=(s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
+  var enemy=((a.faction=="outcast" and s.hostile(a.faction,"player")) or s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
   if a.confused_time>0:enemy=other!=a
   if not enemy or not s.security.permits_hit(a.faction,a.position,a.operation_id,other,home_zone(a)):continue
-  if g.line_clear(a.position,other.position):victim=other;nearest=distance
- if a.get_meta("leader",false):
+  if a.kind=="outcast" or g.line_clear(a.position,other.position):victim=other;nearest=distance
+ if a.kind=="musk" and a.get_meta("leader",false):
   if victim!=null and Vector2i(victim.position/800)!=Vector2i(a.position/800):victim=null
  a.combat_target=victim;a.visible_target=victim!=null;a.alerted=victim!=null
  if a.kind in ["elder","raskolnikov"] and a.boss.update(dt):return
+ if a.mist and victim!=null:
+  a.mist.choose(a,victim,dt)
+  return
  if victim==null and not a.get_meta("leader",false) and guard_duty(a,dt):return
  if victim==null:
   var o=s.operations.get(a.operation_id,{})
@@ -64,7 +74,7 @@ func update(a,dt):
   if a.velocity.length()>2:a.aim=a.velocity.normalized()
   if record.get("returning",false) and a.position.distance_to(goal)<50:record.erase("returning")
   a.state="Search" if urgent else "Patrol"
-  if o.get("status","")=="Assaulting" and s.territories[o.target].owner!=a.faction:
+  if o.get("status","")=="Assaulting" and s.territories[o.target].owner!=a.faction and not a.mist and a.kind not in ["elder","raskolnikov"]:
    var t=s.territories[o.target];var aim=t.base.rect.get_center()
    if runtime.structures.has(o.target) and s.fort_strength(t)>0:aim=runtime.structures[o.target].position+Vector2(-70,0)
    if a.position.distance_to(aim)<520 and a.cooldown<=0:
@@ -80,6 +90,14 @@ func update(a,dt):
  if a.kind=="lumberjack" and nearest>100 and nearest<330 and a.charge_clock<=0:
   a.charge_phase=1;a.charge_time=preload("res://scripts/balance.gd").CHARGE_WINDUP;a.charge_direction=a.aim
   g.sound.play_sfx("charge");a.update_charge(0);return
+ if a.kind in ["elder","raskolnikov"]:
+  var desired=200.0 if a.kind=="elder" else 155.0
+  var direct:Vector2=a.aim
+  var bias=-.74 if a.strategic_id.hash()%2==0 else .74
+  var goal:Vector2=victim.position if nearest>desired+42 else a.position+direct.rotated(bias)*85-direct*36
+  a.velocity=a.navigation.direction(g,a.position,goal,dt)*profile.combat
+  a.state="BossPress"
+  return
  var range_value=280 if a.kind in ["beaver","lumberjack"] else 390
  var flank=Vector2.from_angle(a.age*.25+float(a.strategic_id.hash()%20))*range_value
  var goal=victim.position if a.kind=="lumberjack" else victim.position+flank
@@ -91,11 +109,11 @@ func update(a,dt):
  a.velocity+=a.tactics.separation()*45
  if not s.security.may_move_actor(a,a.position+a.velocity*.5):
   a.velocity=Vector2.ZERO;a.state="ReturnToPost"
- if a.kind=="lumberjack" and nearest>=76 and nearest<105:return
+ if a.kind=="lumberjack" and nearest>BContact.MELEE_REACH and nearest<105:return
  if nearest<preload("res://scripts/balance.gd").ENEMIES[a.kind].range and a.cooldown<=0 and g.line_clear(a.position,victim.position) and g.clear_fire_lane(a,a.position,victim.position,victim):
-  a.melee_attack=a.kind=="lumberjack" and nearest<76
+  a.melee_attack=a.kind=="lumberjack" and nearest<=BContact.MELEE_REACH
   a.windup=B.AXE_WINDUP if a.kind=="lumberjack" and not a.melee_attack else B.ENEMIES[a.kind].windup
-  var solution=Aim.plan(a,victim,a.windup);a.attack_direction=solution.direction;a.attack_distance=solution.distance
+  var solution=Aim.plan(a,victim,a.windup);a.attack_direction=a.aim if a.melee_attack else solution.direction;a.attack_distance=solution.distance
 func search_goal(a,s,g)->Vector2:
  var center:Vector2=a.last_seen
  if not s.security.may_chase(a.faction,center,a.operation_id):return a.patrol_origin
@@ -121,8 +139,7 @@ func fire(a,victim):
  if victim!=g.player and a.confused_time<=0 and not s.hostile(a.faction,victim.faction):return
  if not s.security.permits_hit(a.faction,a.position,a.operation_id,victim,home_zone(a)):return
  if a.melee_attack:
-  if a.position.distance_to(victim.position)<76 and g.line_clear(a.position,victim.position):
-   victim.record_attacker(a.faction);victim.damage(B.ENEMIES.lumberjack.melee);victim.receive_impulse(a.aim*250)
+  if BContact.melee(a,victim,B.ENEMIES.lumberjack.melee):victim.receive_impulse(a.attack_direction*250)
   a.cooldown=B.ENEMIES.lumberjack.cooldown;a.fire_anim=.2
   return
  var kind={"beaver":"log","lumberjack":"axe","engineer":"blueprint","musk":"rocket"}.get(a.kind,"axe")

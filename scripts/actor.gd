@@ -1,5 +1,15 @@
 extends CharacterBody2D
 const Balance = preload("res://scripts/balance.gd")
+const Contact=preload("res://scripts/combat/contact.gd")
+const PlayerMotion=preload("res://scripts/combat/player_motion.gd")
+const Rage=preload("res://scripts/combat/rage.gd")
+const Mist=preload("res://scripts/combat/outcast_abilities.gd")
+var status=preload("res://scripts/combat/status_effects.gd").new()
+var mist: Mist
+var rage: Rage
+var locomotion: PlayerMotion
+var body_radius=17.0
+var hurt_radius=22.0
 var game
 var strategic_id=""
 var operation_id=""
@@ -73,9 +83,28 @@ func setup(owner_game, type: String, pos: Vector2):
  collision_mask = 1 | 2 | 4
  var shape = CollisionShape2D.new()
  var circle = CircleShape2D.new()
- circle.radius = 15 if kind == "player" else 34 if kind in ["elder","raskolnikov"] else 17
+ body_radius = 15 if kind == "player" else 34 if kind in ["elder","raskolnikov"] else 21 if kind=="outcast_leader" else 17
+ circle.radius=body_radius
  shape.shape = circle
  add_child(shape)
+ hurt_radius=Contact.RADII[kind]
+ var hurtbox=Area2D.new()
+ hurtbox.collision_layer=Contact.PLAYER_HURT if kind=="player" else Contact.ENEMY_HURT
+ hurtbox.collision_mask=0
+ hurtbox.monitoring=false
+ hurtbox.set_meta("hurt_owner",self)
+ var hurt_shape=CollisionShape2D.new()
+ var hurt_circle=CircleShape2D.new()
+ hurt_circle.radius=hurt_radius
+ hurt_shape.shape=hurt_circle
+ hurtbox.add_child(hurt_shape)
+ add_child(hurtbox)
+ if kind=="player":locomotion=PlayerMotion.new()
+ if kind=="lumberjack":rage=Rage.new()
+ if kind in ["outcast","outcast_leader"]:mist=Mist.new();faction="outcast"
+ if kind=="outcast":
+  collision_mask=1|2
+  motion_mode=MOTION_MODE_FLOATING
  visual = Sprite2D.new()
  var path = "res://assets/" + ("player" if kind=="beaver" else kind) + ".png"
  if ResourceLoader.exists(path):
@@ -99,6 +128,7 @@ func _physics_process(dt):
   else:collision_layer=0;collision_mask=0
   return
  age += dt
+ status.advance(dt)
  hit_grace=maxf(0,hit_grace-dt)
  shield_time=maxf(0,shield_time-dt);slow_time=maxf(0,slow_time-dt);confused_time=maxf(0,confused_time-dt)
  impacts.update(self,dt)
@@ -108,7 +138,8 @@ func _physics_process(dt):
  recoil = move_toward(recoil,0,dt*10)
  fire_anim=maxf(0,fire_anim-dt)
  if kind == "player":
-  velocity = game.move_input() * Balance.PLAYER_SPEED * (preload("res://scripts/systems/inventory.gd").BOOST_MULTIPLIER if game.inventory.boost>0 else 1.0) * (.6 if slow_time>0 else 1.0) * (.55 if recoil>.5 else 1.0)
+  var speed=Balance.PLAYER_SPEED * (preload("res://scripts/systems/inventory.gd").BOOST_MULTIPLIER if game.inventory.boost>0 else 1.0) * (.6 if slow_time>0 else 1.0) * (.55 if recoil>.5 else 1.0)
+  velocity=locomotion.advance(game.move_input(),speed,dt)
   var input_aim = game.aim_input()
   if input_aim.length() > 0.15: aim = input_aim.normalized()
   if confused_time>0:
@@ -135,25 +166,44 @@ func _physics_process(dt):
  if kind!="player" and is_instance_valid(game.strategy) and not game.strategy.state.security.may_move_actor(self,position+velocity*.25):
   velocity=Vector2.ZERO;state="ReturnToPost"
  if kind!="player" and is_instance_valid(game.strategy):velocity=game.strategy.traffic.pedestrian(str(get_instance_id()),position,velocity,dt)
+ if mist:mist.phase_movement(self,dt)
  velocity+=impacts.velocity.limit_length(preload("res://scripts/strategy/war_balance.gd").IMPACT_LIMIT)
  var previous_position=position
  move_and_slide()
  var actual=position-previous_position
  if actual.length()>1.0:body_direction=actual.normalized()
+ if kind=="player" and get_slide_collision_count()>0:
+  if locomotion.dodge_left>0:locomotion.stop_dodge()
+  else:locomotion.velocity=locomotion.velocity.slide(get_slide_collision(0).get_normal())
  if kind=="player":game.camera.offset=game.camera.offset.move_toward(Vector2.ZERO,dt*40)
+ if kind!="player" and game.low_quality:
+  visible=game.visible_actor(position)
+  if not visible:return
+ elif not visible:show()
  if visual:
   if frames.size()==6:
    var frame_index=0
    if velocity.length()>10: frame_index=1+int(age*9)%2
    if windup>0: frame_index=3
    if fire_anim>0: frame_index=4
+   if mist:
+    if mist.phase in [Mist.Phase.CLAW,Mist.Phase.BOLT]:frame_index=3
+    if mist.phasing() or mist.phase in [Mist.Phase.DISSOLVE,Mist.Phase.REFORM]:frame_index=5
    visual.texture=frames[frame_index]
-  visual.rotation = body_direction.angle()-PI/2
+  visual.rotation = body_direction.angle() if mist else body_direction.angle()-PI/2
+  if mist and (fire_anim>0 or mist.phase in [Mist.Phase.BOLT,Mist.Phase.CLAW]):visual.rotation=attack_direction.angle()
   var bob = sin(age*15)*0.05 if velocity.length()>10 else sin(age*3)*0.018
   var size = 96.0 / visual.texture.get_width() if visual.texture else 1.0
   visual.scale = Vector2(size*(1+bob),size*(1-bob-recoil*0.1))*(2.0 if kind in ["elder","raskolnikov"] else 1.0)
+  if mist and kind=="outcast_leader":visual.scale*=1.28
   visual.position = -aim * recoil*5
   visual.modulate = Color(3,1.2,1.0) if flash>0 else Color.WHITE
+  if state in ["Rage","RageWindup"]:visual.modulate=Color(1.85,.29,.27)
+  if mist:
+   if mist.phasing():visual.modulate.a=.58
+   if mist.phase==Mist.Phase.DISSOLVE:visual.modulate.a=clampf(mist.clock/Mist.DISSOLVE,.16,1)
+   if mist.hidden():visual.modulate.a=0
+   if mist.phase==Mist.Phase.REFORM:visual.modulate.a=1-clampf(mist.clock/Mist.REFORM,0,1)
   if state=="Burrow":visual.modulate.a=0.0
  z_index = int(position.y/32)+20
  queue_redraw()
@@ -162,8 +212,10 @@ func update_enemy(dt):
  if strategic_id!="":
   charge_clock=maxf(0,charge_clock-dt)
   tactics.tick(dt)
+  if mist and mist.attack_tick(self,dt):return
   if get_meta("reserve",false):
    windup=0;charge_phase=0;tick_strategic_ai(dt);return
+  if rage and rage.tick(self,combat_target,dt):return
   if charge_phase>0:update_charge(dt);return
   if tactics.dash>0:
    velocity=tactics.dash_direction*preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[kind].dodge;state="Evade";return
@@ -174,6 +226,9 @@ func update_enemy(dt):
   if abilities.update(dt):return
   tick_strategic_ai(dt)
   return
+ if mist:
+  if not mist.attack_tick(self,dt):mist.choose(self,game.player,dt)
+  return
  if is_instance_valid(game.strategy) and not game.strategy.state.hostile(faction,"player"):
   visible_target=false;alerted=false;windup=0
   velocity=navigation.direction(game,position,patrol_origin,dt)*40 if position.distance_to(patrol_origin)>40 else Vector2.ZERO
@@ -181,6 +236,7 @@ func update_enemy(dt):
  var cfg=Balance.ENEMIES[kind]
  tactics.observe(dt)
  if alerted and pursuit_id=="":game.pursuit.register(self)
+ if rage and rage.tick(self,game.player if alerted else null,dt):return
  charge_clock=maxf(0,charge_clock-dt)
  if charge_phase>0:
   update_charge(dt);return
@@ -222,9 +278,8 @@ func update_enemy(dt):
   if windup<=0:
    var fired=false
    if melee_attack:
-    if position.distance_to(game.player.position)<76 and game.line_clear(position,game.player.position):
-     fired=true
-     game.player.damage(cfg.melee);game.burst(position+aim*28,Color.ORANGE,12)
+    fired=true
+    if Contact.melee(self,game.player,cfg.melee):game.burst(position+attack_direction*28,Color.ORANGE,12)
    elif tactics.trajectory(position,position+attack_direction*distance):
     var type={"beaver":"log","lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]
     if kind=="engineer":
@@ -248,12 +303,13 @@ func update_enemy(dt):
    if fired:fire_anim=.18;recoil=.6
    cooldown=cfg.cooldown if fired else .16;state="Recover"
   return
- if visible_target and distance<cfg.range and (kind!="lumberjack" or distance<76 or (distance>=105 and charge_phase==0)) and cooldown<=0 and tactics.trajectory(position,last_seen) and (kind in ["engineer","lumberjack"] or game.pursuit.attack_window(self)):
-  melee_attack=kind=="lumberjack" and distance<76
+ if visible_target and distance<cfg.range and (kind!="lumberjack" or distance<=Contact.MELEE_REACH or (distance>=105 and charge_phase==0)) and cooldown<=0 and tactics.trajectory(position,last_seen) and (kind in ["engineer","lumberjack"] or game.pursuit.attack_window(self)):
+  melee_attack=kind=="lumberjack" and distance<=Contact.MELEE_REACH
   windup=Balance.AXE_WINDUP if kind=="lumberjack" and not melee_attack else cfg.windup
   var solver=preload("res://scripts/combat/aim_solution.gd")
   solver.observe(self,game.player,dt)
   var solution=solver.plan(self,game.player,windup);attack_direction=solution.direction;attack_distance=solution.distance
+  if melee_attack:attack_direction=aim
   state="Attack";game.sound.play_sfx("windup");return
  state="Flank" if kind=="lumberjack" and visible_target else "Reposition" if visible_target else "Search"
 
@@ -273,8 +329,8 @@ func update_charge(dt):
  elif charge_phase==2:
   state="Charge";velocity=charge_direction*Balance.CHARGE_SPEED
   var victim=combat_target if strategic_id!="" else game.player
-  if is_instance_valid(victim) and not victim.dead and position.distance_to(victim.position)<42 and game.line_clear(position,victim.position) and game.strategy.state.security.permits_hit(faction,position,operation_id,victim,game.strategy.battle.home_zone(self)):
-   victim.record_attacker(faction);victim.damage(Balance.ENEMIES.lumberjack.melee);charge_time=0
+  if is_instance_valid(victim) and not victim.dead and position.distance_to(victim.position)<42 and Contact.clear(game,position,victim.position) and game.strategy.state.security.permits_hit(faction,position,operation_id,victim,game.strategy.battle.home_zone(self)):
+   Contact.apply(self,victim,Balance.ENEMIES.lumberjack.melee);charge_time=0
   if charge_time<=0 or is_on_wall():charge_phase=3;charge_time=Balance.CHARGE_RECOVER
  else:
   state="Exhausted";velocity=Vector2.ZERO
@@ -293,15 +349,22 @@ func receive_log(shot)->bool:
  damage(int(Balance.LOG_DAMAGE*(1.0+game.damage_level*.25)))
  return true
 
+func targetable()->bool:
+ return not dead and (not mist or not mist.hidden()) and boss.burrow_time<=0 and not (kind=="player" and game.inventory.reviving>0)
+
+func can_take_hit(amount:int)->bool:
+ if not targetable() or (rage and rage.protected()):return false
+ if kind=="player":
+  return not game.immortal and locomotion.invulnerable<=0 and (hit_grace<=0 or amount>=Balance.ENEMIES.lumberjack.melee)
+ return true
+
 func damage(amount):
- if kind=="player" and game.immortal:return
- if dead or boss.burrow_time>0 or (kind=="player" and game.inventory.reviving>0): return
- if kind=="player" and hit_grace>0 and amount<Balance.ENEMIES.lumberjack.melee:return
+ if not can_take_hit(amount):return
  if kind=="player":hit_grace=Balance.PLAYER_HIT_GRACE
  if kind!="player" and is_instance_valid(game.strategy) and game.strategy.state.hostile(last_attacker,faction):
   game.strategy.state.report_attack(game.strategy.state.key(Vector2i(position/800)),position,last_attacker)
  last_damage=amount
- if kind!="player" and strategic_id=="" and is_instance_valid(game.pursuit):
+ if kind!="player" and strategic_id=="" and not mist and is_instance_valid(game.pursuit):
   var observed=visible_target and position.distance_to(game.player.position)<Balance.ENEMIES[kind].vision and game.line_clear(position,game.player.position)
   var where=game.player.position if observed else last_seen if alerted else position
   game.pursuit.alert(self,where,observed)
@@ -314,11 +377,12 @@ func damage(amount):
   if kind=="player" and game.inventory.lethal():return
   boss.pending="";boss.burrow_time=0
   dead=true
+  if mist:mist.cancel(self)
   game.sound.play_sfx("death")
   state="Dead"
   if kind=="player":collision_layer=0;collision_mask=0
   game.actor_died(self)
-  if frames.size()==6: visual.texture=frames[5]
+  if frames.size()==6 and not mist: visual.texture=frames[5]
   if kind!="player":
    var tween=create_tween()
    tween.tween_property(visual,"rotation",visual.rotation+0.1,0.2)
@@ -337,6 +401,18 @@ func _draw():
   if tex:draw_texture_rect(tex,Rect2(-48,-65,96,96),false,Color(1,1,1,.65))
   draw_arc(Vector2.ZERO,42,0,TAU*(1-game.inventory.reviving/5),40,Color("ffe18b"),5)
  if dead: return
+ if mist:
+  mist.draw_effects(self)
+  if mist.hidden():return
+ if game.debug_hitboxes:
+  draw_arc(Vector2.ZERO,body_radius,0,TAU,32,Color("5bd4ff") if collision_mask&1 else Color(.36,.83,1,.32),1.75)
+  draw_arc(Vector2.ZERO,hurt_radius,0,TAU,32,Color("f67bcf"),1.75)
+ if state in ["Rage","RageWindup"]:
+  var effect=game.assets.get_texture("fx_rage")
+  if effect:draw_texture_rect(effect,Rect2(-52,-54,104,104),false,Color(1,1,1,.62+sin(age*19)*.18))
+ if melee_attack and windup>0:
+  var angle=attack_direction.angle()
+  draw_arc(Vector2.ZERO,Contact.MELEE_REACH,angle-Contact.MELEE_ANGLE,angle+Contact.MELEE_ANGLE,24,Color("ffc088"),3)
  if kind!="player" and is_instance_valid(game.strategy):
   draw_circle(Vector2(0,-45),5,game.strategy.State.COLORS.get(faction,Color.WHITE))
  draw_ellipse_shadow()
@@ -362,6 +438,12 @@ func _draw():
   if tex:draw_texture_rect(tex,Rect2(-5,-22,44,44),false,Color(1,1,1,minf(1,fire_anim*10)))
   draw_set_transform(Vector2.ZERO)
  if kind=="player":
+  if locomotion.dodge_left>0:
+   var effect=game.assets.get_texture("fx_dodge")
+   if effect:
+    draw_set_transform(-locomotion.last_direction*28,locomotion.last_direction.angle())
+    draw_texture_rect(effect,Rect2(-43,-34,86,68),false,Color(1,1,1,.72))
+    draw_set_transform(Vector2.ZERO)
   draw_line(aim*22,aim*38,Color("f8d67a"),3)
  elif windup>0:
   draw_arc(Vector2.ZERO,29,0,TAU,28,Color("ff735b"),3)

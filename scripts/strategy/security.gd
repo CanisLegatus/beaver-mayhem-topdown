@@ -86,7 +86,8 @@ func pay(zone,money)->bool:
 func may_chase(f,position,operation="")->bool:
  var s=state.get_ref();var zone=s.key(Vector2i(position/800))
  if s.access(f,s.territories[zone].owner):return true
- var o=s.operations.get(operation,{})
+ if operation.begins_with("retreat:") and zone==operation.trim_prefix("retreat:"):return true
+ var o=s.operations.get(operation.trim_prefix("march:"),{})
  return o.get("status","") in ["Assaulting","Intercepting","Traveling"] and zone==o.target
 func zone_at(pos:Vector2)->String:
  return state.get_ref().key(Vector2i(pos/800))

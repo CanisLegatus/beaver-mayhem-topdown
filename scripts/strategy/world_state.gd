@@ -1,11 +1,13 @@
 extends RefCounted
 # Pure persistent simulation. Scene lifetime never owns strategic truth.
-const FACTIONS=["beaver","redneck","spacex"]
+const FACTIONS=["beaver","redneck","spacex","outcast"]
+const Outcasts=preload("res://scripts/strategy/outcasts.gd")
+const FACTION_BUDGET={"cash":650.0,"wood":350.0,"industry":120.0,"tech":0,"research":0.0,"income":0.0,"expenses":0.0,"intent":"Growth","last_diplomacy":0.0}
 const BUILDINGS={"fort":{"cash":120,"wood":60,"time":120.0},"barracks":{"cash":100,"wood":35,"time":120.0},"workshop":{"cash":90,"wood":30,"time":100.0},"resource":{"cash":80,"wood":20,"time":90.0},"technology":{"cash":180,"wood":40,"time":180.0}}
 const AGREEMENT_MIN={"Non-Aggression":0,"Trade":10,"Military Access":15,"Alliance":45,"Joint Operation":25}
 const HOSTILE_THRESHOLD=-15
 const W=preload("res://scripts/strategy/war_balance.gd")
-const COLORS={"beaver":Color("77b58a"),"redneck":Color("d59759"),"spacex":Color("72b7dc"),"neutral":Color("777e78")}
+const COLORS={"beaver":Color("77b58a"),"redneck":Color("d59759"),"spacex":Color("72b7dc"),"outcast":Color("67c9b3"),"neutral":Color("777e78")}
 var seed_value=1
 var time=0.0
 var tick_interval=50.0
@@ -41,12 +43,15 @@ var demand_clock=0.0
 var contracts=preload("res://scripts/strategy/contracts.gd").new()
 var rng=RandomNumberGenerator.new()
 var generation=1
+var province_count=5
+var province_offset=0
 func setup(model):
  motion.setup(self)
  generation=model.generation
+ province_count=model.province_count;province_offset=model.province_offset
  seed_value=model.world_seed;rng.seed=seed_value
- for f in FACTIONS:
-  factions[f]={"cash":650.0,"wood":350.0,"industry":120.0,"tech":0,"research":0.0,"income":0.0,"expenses":0.0,"intent":"Growth","last_diplomacy":0.0}
+ for f in FACTIONS:factions[f]=FACTION_BUDGET.duplicate()
+ Outcasts.register(self)
  territories=preload("res://scripts/strategy/geography.gd").territories(model)
  styles.setup(self)
  logistics.setup(model,self)
@@ -58,6 +63,7 @@ func setup(model):
    var z=t.zone+d;var id="zone-%d-%d"%[z.x,z.y]
    if territories.has(id) and not logistics.route(t.control,territories[id].control).is_empty():adjacency[t.id].append(id)
  target={"id":"trump-unique","position":model.trump.position,"cell":model.trump.cell,"home":model.trump.position,"home_cell":model.trump.cell,"state":"At Residence","owner":territories[key(model.trump.cell)].owner,"escort":"","destination":"","last_move":0.0,"route":[],"route_index":0,"physical":false,"transport_hp":180.0,"guards":[],"raid_cooldown":300.0}
+ if generation>=5:Outcasts.establish(self,model)
  living.setup(model,self)
  logistics.supply(self)
  ensure_rosters()
@@ -65,7 +71,7 @@ func setup(model):
  leaders.setup(self);leaders.bootstrap()
  refresh_economy_display()
  event("%d provinces established. Each province contains 3x3 chunks and a central headquarters."%(territories.size()-1))
-func key(cell:Vector2i)->String:return preload("res://scripts/strategy/geography.gd").province(cell,1 if generation>=2 else 0,7 if generation>=2 else 5)
+func key(cell:Vector2i)->String:return preload("res://scripts/strategy/geography.gd").province(cell,province_offset,province_count)
 func place(id)->String:
  var t=territories[id]
  return "%s · province %d/%d"%[t.district,t.zone.x+1,t.zone.y+1] if id!="frontier" else "Border wilderness"
@@ -152,7 +158,7 @@ func order(f,id,size=6,paid=false)->String:
  if active>=2:return ""
  var source=""
  for n in neighbors(id):
-  if territories[n].owner==f and territories[n].militia.size()-size>=reserve_floor(territories[n]) and territories[n].supplied and fleet.capacity(n)>=size:source=n;break
+  if territories[n].owner==f and territories[n].militia.size()-size>=reserve_floor(territories[n]) and territories[n].supplied and (f==Outcasts.ID or fleet.capacity(n)>=size):source=n;break
  if source=="":fleet.last_error="No free Infantry Transport or insufficient real reserves";return ""
  var march_route=logistics.route(territories[source].control,territories[id].control,f,id)
  if march_route.is_empty():return ""
@@ -166,7 +172,8 @@ func order(f,id,size=6,paid=false)->String:
    soldiers.append(soldier_record)
 
  operations[oid]={"id":oid,"faction":f,"source":source,"target":id,"paid":paid,"cost":size*14,"status":"Traveling","remaining":50.0,"soldiers":soldiers,"defenders":[],"physical":false,"outcome":"","position":territories[source].control,"morale":1.0,"supply":1.0,"route":Array(march_route),"route_index":0,"purpose":"assault","destination":id}
- bind_troop_vehicles(operations[oid],march_route)
+ if f!=Outcasts.ID:bind_troop_vehicles(operations[oid],march_route)
+ leaders.consider_raid(operations[oid])
  event(f+" prepares an assault on "+id);return oid
 func advance(dt):
  advance_motors(dt)
@@ -205,7 +212,7 @@ func advance(dt):
    if not o.has("vehicle_ids"):
     advance_army(o,dt)
    advance_stranded(o,dt)
-   if o.route_index>=o.route.size():
+   if o.route_index>=o.route.size() and walking_party_arrived(o):
     if o.get("purpose","")=="intercept":o.status="Intercepting";o.remaining=150.0;continue
     if o.get("purpose","")=="reinforce":continue
     if territories[o.target].owner==o.faction:
@@ -238,6 +245,12 @@ func advance(dt):
     resolve_offscreen(o)
  while accumulator>=tick_interval:
   accumulator-=tick_interval;economic_tick()
+func walking_party_arrived(o)->bool:
+ if o.faction!=Outcasts.ID or o.has("vehicle_ids"):return true
+ for r in o.soldiers:
+  if r.position.distance_to(o.position)<490:return true
+ return false
+
 func finish(o):
  if o.status!="Assaulting":return
  if not o.soldiers.is_empty() and o.defenders.is_empty() and not leaders.defending(o).is_empty():
@@ -283,7 +296,7 @@ func economic_tick():
    expense+=t.garrison*(.3 if f=="redneck" else .42 if f=="spacex" else .35)+fort_strength(t)*(1.0 if f=="beaver" else 1.5)
    labs+=level(t,"technology")
    if t.status=="Recovering":t.status="Secure"
-   if t.status!="Contested" and t.garrison<9+level(t,"barracks")*3 and b.cash>70 and t.supplied:
+   if t.status!="Contested" and t.garrison<(Outcasts.GARRISON if f==Outcasts.ID else 9)+level(t,"barracks")*3 and b.cash>70 and t.supplied:
     b.cash-=14;t.garrison+=1
     t.militia.append(soldier(f,t.id,Vector2(t.cells[rng.randi_range(0,8)])*800+Vector2(400,440)))
   for o in operations.values():
@@ -313,7 +326,7 @@ func economic_tick():
   if has_agreement(f,"Alliance"):
    for id in territories:
     if territories[id].owner==f:observe(id)
-  if time-b.last_diplomacy>900 and b.expenses>b.income*.8:
+  if f!=Outcasts.ID and time-b.last_diplomacy>900 and b.expenses>b.income*.8:
    var other=FACTIONS[(FACTIONS.find(f)+1)%3]
    var engaged=false
    for o in operations.values():
@@ -379,7 +392,7 @@ func strategize(f):
   if t.owner==f:owned.append(t)
  for o in operations.values():
   if o.status in ["Preparing","Traveling","Assaulting"] and territories[o.target].owner==f and o.faction!=f:threatened.append(o.target)
- if target.owner==f and time-target.last_move>600 and target.state not in ["Escorted","In Transit"]:
+ if f!=Outcasts.ID and target.owner==f and time-target.last_move>600 and target.state not in ["Escorted","In Transit"]:
   var safest="";var score=-INF
   for t in owned:
    var defense=t.garrison+fort_strength(t)*4+(10 if t.supplied else 0)-(20 if t.id in threatened else 0)
@@ -399,10 +412,10 @@ func strategize(f):
   for n in neighbors(id):
    if territories[n].owner==f and territories[n].supplied:power=maxf(power,float(territories[n].garrison-2))
   var defense=(t.garrison+fort_strength(t)*4)*(1+.15*factions.get(t.owner,{"tech":0}).tech)
-  var score=(power*(1+.15*b.tech)-defense)*2+t.resources+(15 if key(target.cell)==id and target.owner!=f else 0)
+  var score=(power*(1+.15*b.tech)-defense)*2+t.resources+(8 if f==Outcasts.ID else 0)+(15 if key(target.cell)==id and target.owner!=f else 0)
   if score>best_score:best=id;best_score=score
  if best!="" and b.cash>230:
-  var amount=6 if b.cash<500 else 9
+  var amount=Outcasts.ATTACK_SIZE if f==Outcasts.ID else 6 if b.cash<500 else 9
   var id=order(f,best,amount)
   if id!="":b.intent="Assault "+place(best);return
  b.intent="Recovery" if b.cash<160 else "Secure supply and economy"
@@ -461,7 +474,7 @@ func assault_at(zone)->Dictionary:
  return {}
 
 func reserve_floor(t)->int:
- return ceili(maxf(t.militia.size(),9+level(t,"barracks")*3)*.25)
+ return ceili(maxf(t.militia.size(),(Outcasts.GARRISON if t.owner==Outcasts.ID else 9)+level(t,"barracks")*3)*.25)
 func advance_defense(dt):
  for t in territories.values():
   if t.id=="frontier":continue
@@ -638,6 +651,9 @@ func restore(s):
  contracts.accepted=s.get("contracts",{});contracts.contributions=s.get("contributions",{})
  # Derive current parking geometry from the deterministic model for legacy saves.
  var model=living.model()
+ var legacy_outcasts=not factions.has(Outcasts.ID)
+ Outcasts.register(self)
+ if legacy_outcasts:Outcasts.introduce_legacy(self,model)
  if model!=null:
   for t in territories.values():
    if t.id!="frontier":t.base=model.bases[t.id].duplicate(true)
@@ -655,9 +671,9 @@ func restore(s):
   for r in t.militia:r.physical=false
 func validate()->Array:
  var errors=[];var ids={}
- if territories.size()!=(50 if generation>=2 else 26):errors.append("world size")
+ if territories.size()!=province_count*province_count+1:errors.append("world size")
  for t in territories.values():
-  if t.get("militia",[]).size()>t.garrison:errors.append("garrison accounting")
+  if t.id!="frontier" and t.get("militia",[]).size()>t.garrison:errors.append("garrison accounting")
   for soldier in t.get("militia",[]):
    if ids.has(soldier.id):errors.append("duplicate garrison soldier")
    ids[soldier.id]=true
@@ -700,12 +716,14 @@ func validate()->Array:
  return errors
 
 static func valid_soldier(r)->bool:
- return r is Dictionary and r.get("id") is String and r.get("hp") is int and r.hp>0 and r.hp<=1000000 and r.get("kind") in ["beaver","lumberjack","engineer","musk"]
+ return r is Dictionary and r.get("id") is String and r.get("hp") is int and r.hp>0 and r.hp<=1000000 and r.get("kind") in ["beaver","lumberjack","engineer","musk","outcast"]
 
-func unit_kind(f)->String:return "beaver" if f=="beaver" else "lumberjack" if f=="redneck" else "engineer"
+func unit_kind(f)->String:return "beaver" if f=="beaver" else "lumberjack" if f=="redneck" else "outcast" if f==Outcasts.ID else "engineer"
 func soldier(f,prefix,pos=Vector2.INF)->Dictionary:
  serial+=1
- return {"id":prefix+"-"+str(serial),"kind":unit_kind(f),"faction":f,"hp":75,"position":pos,"patrol":serial%9,"cooldowns":{},"waves":0,"physical":false}
+ var kind=unit_kind(f)
+ var health=preload("res://scripts/balance.gd").ENEMIES[kind].hp if kind in ["lumberjack","outcast"] else 75
+ return {"id":prefix+"-"+str(serial),"kind":kind,"faction":f,"hp":health,"position":pos,"patrol":serial%9,"cooldowns":{},"waves":0,"physical":false}
 func ensure_rosters():
  var commander_exists=false
  for r in target.get("guards",[]):
@@ -720,7 +738,12 @@ func ensure_rosters():
   if t.owner=="neutral":continue
   while t.militia.size()<t.garrison:
    var cell=t.cells[t.militia.size()%t.cells.size()]
-   var r=soldier(t.owner,t.id,Vector2(cell)*800+Vector2(400,440))
+   var at=Vector2(cell)*800+Vector2(400,440)
+   if t.owner==Outcasts.ID and t.militia.size()>=12:
+    var column=t.militia.size()%3-1
+    var row=(t.militia.size()-12)/3
+    at=t.control+Vector2(column*43,60+row*41)
+   var r=soldier(t.owner,t.id,at)
    if t.owner=="spacex" and not commander_exists and not achievements.has("musk-killed") and not leaders.records.has("musk"):
     r.kind="musk";r.hp=190;commander_exists=true
    t.militia.append(r)
@@ -738,21 +761,27 @@ func advance_army(o,dt):
   else:o.position=o.position.move_toward(point,budget);budget=0
 func resolve_offscreen(o):
  if o.physical:return
- for r in o.soldiers+o.defenders+leaders.defending(o):
+ var support=leaders.support(o)
+ for r in o.soldiers+o.defenders+leaders.defending(o)+support:
   if r.get("physical",false):return
  var t=territories[o.target];var rounds=0;var defense_units=o.defenders.duplicate()
  defense_units.append_array(leaders.defending(o))
+ var attackers=o.soldiers.duplicate()
+ attackers.append_array(support)
  while not o.soldiers.is_empty() and not defense_units.is_empty() and rounds<128:
-  var attack=o.soldiers.size()*(1+.15*factions[o.faction].tech)*o.supply*o.morale
+  var attack=(o.soldiers.size()+support.size()*2.0)*(1+.15*factions[o.faction].tech)*o.supply*o.morale
   var strength=0.0
   for r in defense_units:strength+=maxf(1,r.hp/80.0) if r.get("leader",false) else 1.0
   var defense=strength*(1+fort_strength(t)*.45)*(1+.15*factions.get(t.owner,{"tech":0}).tech)*(1 if t.supplied else .7)
-  var victims=defense_units if rng.randf()*(attack+defense)<attack else o.soldiers
+  var victims=defense_units if rng.randf()*(attack+defense)<attack else attackers
   var victim=victims[rng.randi_range(0,victims.size()-1)];victim.hp-=rng.randi_range(25,65)
   if victim.hp<=0:
-   battles.loss(o.id,victim.id,victim.get("faction",o.faction if victims==o.soldiers else t.owner));victims.erase(victim)
-   if victim.get("leader",false):leaders.kill(victim)
-   else:o.defenders.erase(victim)
+   battles.loss(o.id,victim.id,victim.get("faction",o.faction if victims==attackers else t.owner));victims.erase(victim)
+   if victim.get("leader",false):
+    support.erase(victim)
+    leaders.kill(victim)
+   else:
+    o.defenders.erase(victim);o.soldiers.erase(victim)
   if t.buildings.has("fort"):t.buildings.fort.hp=maxf(0,t.buildings.fort.hp-3)
   t.base_hp=maxf(0,t.base_hp-2);rounds+=1
  if not o.soldiers.is_empty() and not defense_units.is_empty():
@@ -876,6 +905,7 @@ func migrate_legacy(old):
   if old.get("factions",{}).has(f):factions[f].merge(old.factions[f],true)
  reputation=old.get("reputation",reputation);trust=old.get("trust",trust);treaties=old.get("treaties",{});rewards=old.get("rewards",{});achievements=old.get("achievements",{})
  news=old.get("news",[])
+ Outcasts.register(self)
  var commander=false
  for t in territories.values():
   if t.id=="frontier":continue

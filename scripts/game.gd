@@ -1,5 +1,6 @@
 extends Node2D
 const Actor=preload("res://scripts/actor.gd")
+const Contact=preload("res://scripts/combat/contact.gd")
 const Projectile=preload("res://scripts/projectile.gd")
 const Level=preload("res://scripts/world/world_runtime.gd")
 const Audio=preload("res://scripts/audio.gd")
@@ -11,7 +12,9 @@ const Trade=preload("res://scripts/systems/trade.gd")
 var inventory=preload("res://scripts/systems/inventory.gd").new()
 var immortal=false
 var test_money=false
-var low_quality=false
+var low_quality=OS.has_feature("mobile")
+var actor_view_frame=-1
+var actor_view=Rect2()
 var combatants=[]
 var fields
 var pursuit
@@ -49,6 +52,7 @@ var shot_clock=0.0
 var purchase_time=-10000
 var restart_counter=0
 func _ready():
+ if OS.has_feature("mobile"):get_window().content_scale_mode=Window.CONTENT_SCALE_MODE_VIEWPORT
  if DisplayServer.get_name()!="headless":DisplayServer.window_set_title("Beaver Mayhem — Living World Intelligence")
  randomize()
  assets.warm()
@@ -64,7 +68,7 @@ func _ready():
 func style(color:Color,radius:int)->StyleBoxFlat:
  var s=StyleBoxFlat.new();s.bg_color=color;s.set_corner_radius_all(radius);return s
 func start_level(seed_value=0,generation=0):
- if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 4
+ if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 5
  mode="loading";controls.reset()
  inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
  if world:remove_child(world);world.queue_free()
@@ -78,7 +82,7 @@ func start_level(seed_value=0,generation=0):
  world=Node2D.new();add_child(world)
  shots=Node2D.new();world.add_child(shots)
  fields=preload("res://scripts/combat/fields.gd").new();fields.setup(self);world.add_child(fields)
- proximity_frame=-1;combat_cells.clear();shot_cells.clear()
+ proximity_frame=-1;actor_view_frame=-1;combat_cells.clear();shot_cells.clear()
  level=Level.new();world.add_child(level);level.setup(self,world_seed,generation)
  var case_errors=level.model.investigation.validate()
  if not case_errors.is_empty():
@@ -105,6 +109,14 @@ func update_camera_zoom():
  if is_instance_valid(camera):camera.zoom=Vector2.ONE*camera_zoom()
 func view_world_half()->Vector2:
  return get_viewport_rect().size/(camera_zoom()*2)
+func visible_actor(point:Vector2)->bool:
+ var frame=Engine.get_physics_frames()
+ if actor_view_frame!=frame:
+  actor_view_frame=frame
+  var half=view_world_half()+Vector2.ONE*180.0
+  actor_view=Rect2(camera.get_screen_center_position()-half,half*2)
+ return actor_view.has_point(point)
+
 func create_enemy(kind:String,pos:Vector2):
  var enemy=Actor.new();enemy.setup(self,kind,pos);world.add_child(enemy);combatants.append(enemy);return enemy
 func simulating()->bool:return mode in ["playing","map","strategy"]
@@ -117,6 +129,11 @@ func aim_input()->Vector2:
  if controls.right_id>=0:return controls.aiming
  if controls.mouse_active:return get_canvas_transform().affine_inverse()*controls.mouse_position-player.global_position
  return player.aim
+var debug_hitboxes=false
+func request_dodge():
+ if mode!="playing" or player.dead or inventory.reviving>0:return
+ if player.locomotion.dodge(move_input()):sound.play_sfx("step")
+
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
@@ -127,6 +144,8 @@ func _input(event):
    if mode=="playing":show_screen("paused")
    elif mode in ["paused","map","trade","greet","journal","dialogue","notice","strategy","inventory","test_options"]:resume()
   if event.keycode==KEY_R and mode in ["dead","victory"]:restart()
+  if event.physical_keycode==KEY_SPACE or event.keycode==KEY_SPACE:request_dodge()
+  if event.keycode==KEY_F3:debug_hitboxes=not debug_hitboxes
   if event.keycode==KEY_E and mode=="playing":interact()
   if event.keycode==KEY_1 and mode=="playing":inventory.use("heal")
   if event.keycode==KEY_2 and mode=="playing":inventory.use("speed")
@@ -139,6 +158,10 @@ func _input(event):
  # Route gameplay pointer events before GUI propagation can swallow them.
  # HUD presses remain owned by buttons; releases above always clear held input.
  if mode!="playing":return
+ if event is InputEventScreenTouch and event.pressed and not event.canceled and view.hud.dodge_at(event.position):
+  request_dodge()
+  get_viewport().set_input_as_handled()
+  return
  if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed and view.blocks_gameplay(event.position):return
  controls.feed(event)
 func _process(dt):
@@ -162,16 +185,18 @@ func _process(dt):
  if effects:effects.queue_redraw()
 func launch(pos,dir,kind,friendly,allegiance="",source=null,report=true):
  if shots.get_child_count()>=100:return null
+ if is_instance_valid(source) and not Contact.clear(self,source.position,pos):return null
  var p=Projectile.new();p.setup(self,pos,dir,kind,friendly)
  if allegiance!="":p.faction=allegiance
  if is_instance_valid(source):
   p.source_position=source.position
+  if source is CollisionObject2D:p.source_rid=source.get_rid();p.source_actor=weakref(source)
   p.operation_id=source.operation_id
   p.source_home=source.operation_id.trim_prefix("patrol:") if source.operation_id.begins_with("patrol:") else ""
  shots.add_child(p)
  if report and is_instance_valid(strategy):strategy.state.streets.gunfire(p.source_position,p.faction)
  if friendly and is_instance_valid(atmosphere):atmosphere.flash(pos,Color("ffcb83"),.07,.85)
- if not friendly and kind!="rocket":sound.play_sfx(kind)
+ if not friendly and kind!="rocket":sound.play_sfx("electric" if kind=="mist" else kind)
  return p
 func burst(pos,color,count):
  for i in range(mini(count,(140 if low_quality else 400)-particles.size())):particles.append({"p":pos,"v":Vector2.from_angle(randf()*TAU)*randf_range(25,130),"life":randf_range(.15,.6),"c":color})
@@ -230,12 +255,12 @@ func nearby_logs(pos:Vector2)->Array:
  return query_proximity(shot_cells,Rect2(pos-Vector2.ONE*224,Vector2.ONE*448))
 
 func clear_fire_lane(shooter,from:Vector2,to:Vector2,victim)->bool:
- var area=Rect2(from,Vector2.ZERO).expand(to).grow(32)
+ var area=Rect2(from,Vector2.ZERO).expand(to).grow(46)
  for actor in query_proximity(combat_cells,area):
   if not is_instance_valid(actor) or actor==shooter or actor==victim or actor.dead:continue
   var nearest=Geometry2D.get_closest_point_to_segment(actor.position,from,to)
   if nearest.distance_to(from)<4 or nearest.distance_to(to)<4:continue
-  if actor.position.distance_to(nearest)<24:return false
+  if actor.position.distance_to(nearest)<actor.hurt_radius:return false
  return true
 func navigate_to(pos:Vector2,target:Vector2)->Vector2:
  var delta=target-pos

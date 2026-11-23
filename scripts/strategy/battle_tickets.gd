@@ -35,13 +35,18 @@ func join(id,units,f):
 func loss(id,soldier,f):
  if not battles.has(id) or not battles[id].sides.has(f):return
  var side=battles[id].sides[f]
- if not side.enrolled.has(soldier) or side.dead.has(soldier):return
+ if not side.enrolled.has(soldier):battles[id].active.erase(soldier);return
+ if side.dead.has(soldier):return
  side.dead[soldier]=true;side.tickets=maxi(0,side.tickets-1);battles[id].active.erase(soldier)
 func slots(rosters,zones=[]):
  var s=state.get_ref();var allowed={};var total=0
  for b in battles.values():
   if b.status!="Active" or (not zones.is_empty() and b.zone not in zones):b.active.clear();continue
   var per_side={};var active={};var count=0
+  # Raid bosses use ordinary physical slots, independent of infantry tickets.
+  for r in s.leaders.support({"id":b.id}):
+   if total>=B.GLOBAL_BATTLE_CAP or b.sides.get(r.faction,{}).get("tickets",0)<=0:continue
+   active[r.id]=true;allowed[r.id]=true;per_side[r.faction]=1;count+=1;total+=1
   # Retain currently living active IDs; replacements enter on a bounded wave.
   for roster in rosters:
    if roster.operation!=b.id:continue

@@ -2,6 +2,7 @@ extends SceneTree
 const Game=preload("res://scripts/game.gd")
 const Data=preload("res://scripts/world/world_data.gd")
 const Balance=preload("res://scripts/balance.gd")
+const Contact=preload("res://scripts/combat/contact.gd")
 const Projectile=preload("res://scripts/projectile.gd")
 const Trade=preload("res://scripts/systems/trade.gd")
 var checks=0
@@ -129,8 +130,18 @@ func run():
   if is_instance_valid(shot):shot.queue_free()
  check(Balance.ENEMIES.lumberjack.melee>=75 and Balance.SPEEDS.axe>480 and Balance.SPEEDS.blueprint>590,"dangerous melee and new projectile configuration")
  # Purchased upgrades must change actual shots and the actual weapon clock.
- var victim=game.create_enemy("engineer",test_pos+Vector2(0,-115));victim.set_physics_process(false)
- game.launch(test_pos,Vector2.UP,"log",true);await frames(12)
+ var shot_origin=test_pos+Vector2(-60,70)
+ var shot_direction=Vector2.DOWN
+ for direction in [Vector2.DOWN,Vector2.RIGHT,Vector2.LEFT,Vector2.UP]:
+  var target=shot_origin+direction*96
+  if Contact.clear(game,shot_origin,target) and not game.level.blocked(target,22):
+   shot_direction=direction
+   break
+ var victim=game.create_enemy("engineer",shot_origin+shot_direction*96)
+ victim.set_physics_process(false)
+ await frames(2)
+ game.launch(shot_origin,shot_direction,"log",true)
+ await frames(12)
  check(victim.hp==84-int(Balance.LOG_DAMAGE*1.25),"purchased damage changes real projectile damage")
  victim.queue_free();game.player.position=test_pos;game.player.cooldown=0
  game.controls.right_id=2;game.controls.aiming=Vector2.DOWN
@@ -138,12 +149,18 @@ func run():
  check(game.player.cooldown>0 and game.player.cooldown<Balance.FIRE_INTERVAL,"purchased rate reduces real weapon cooldown")
  game.controls.reset()
  check(Projectile.rocket_phase(.05)==0 and Projectile.rocket_phase(.15)==1 and Projectile.rocket_phase(.5)==2 and Projectile.rocket_phase(1.2)==3,"rocket phases follow compact launch timing")
- game.launch(test_pos,Vector2.RIGHT,"rocket",false);rocket=game.shots.get_child(-1);rocket.age=.4
+ # Give the rocket a valid launch lane outside the player's hurtbox.
+ var launch_point=test_pos+Vector2(-60,70)
+ game.player.position=launch_point+Vector2(125,35)
+ await frames(2)
+ rocket=game.launch(launch_point,Vector2.RIGHT,"rocket",false)
+ rocket.age=.4
  var angle=rocket.direction.angle();await frames(1)
- check(absf(angle_difference(angle,rocket.direction.angle()))<=Balance.TURN_RATE/60+.01,"rocket turn rate stays bounded")
- rocket.age=1.2;var locked=rocket.direction;game.player.position+=Vector2(0,150);await frames(4)
- check(is_instance_valid(rocket) and rocket.direction==locked,"locked rocket can miss a moving player")
- rocket.queue_free()
+ check(is_instance_valid(rocket) and absf(angle_difference(angle,rocket.direction.angle()))<=Balance.TURN_RATE/60+.01,"rocket turn rate stays bounded")
+ if is_instance_valid(rocket):
+  rocket.age=1.2;var locked=rocket.direction;game.player.position+=Vector2(0,150);await frames(4)
+  check(is_instance_valid(rocket) and rocket.direction==locked,"locked rocket can miss a moving player")
+  if is_instance_valid(rocket):rocket.queue_free()
  # LOS and memory must never be replaced with hidden player coordinates.
  game.player.position=test_pos+Vector2(100,0)
  var enemy=game.create_enemy("engineer",test_pos);enemy.aim=Vector2.RIGHT;enemy.set_physics_process(false)
@@ -181,7 +198,7 @@ func run():
  # Death preserves world progress and loses half the carried cash.
  game.restart();await frames(3)
  var lumber=game.create_enemy("lumberjack",game.player.position+Vector2(0,50));lumber.aim=Vector2.UP;lumber.set_physics_process(false)
- lumber.update_enemy(.2);lumber.update_enemy(.5)
+ lumber.update_enemy(.2);lumber.update_enemy(Balance.ENEMIES.lumberjack.windup+.03)
  check(game.player.dead and game.mode=="dead","actual lumberjack melee kills full-health player after windup")
  game.restart();await frames(3);var old_seed=game.world_seed
  game.money=100;game.damage_level=3;game.rate_level=2;game.rumor_known=true

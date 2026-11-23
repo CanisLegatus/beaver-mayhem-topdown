@@ -7,6 +7,7 @@ const MID_RADIUS=1700.0
 const STRATEGIC_STEP=.5
 const MID_AI_INTERVAL=.25
 const SIDE_CAP=12
+const OUTCAST_NON_BATTLE_CAP=12
 const BATTLE_CAP=24
 const GLOBAL_BATTLE_CAP=40
 const VEHICLE_CAP=12
@@ -40,8 +41,10 @@ const UNIT_MOTION={
  "lumberjack":{"patrol":70.0,"combat":158.0,"sprint":275.0,"dodge":330.0},
  "engineer":{"patrol":65.0,"combat":110.0,"sprint":195.0,"dodge":245.0},
  "musk":{"patrol":60.0,"combat":100.0,"sprint":175.0,"dodge":230.0},
- "elder":{"patrol":60.0,"combat":100.0,"sprint":180.0,"dodge":220.0},
- "raskolnikov":{"patrol":65.0,"combat":115.0,"sprint":210.0,"dodge":260.0}}
+ "outcast":{"patrol":92.0,"combat":285.0,"sprint":305.0,"dodge":310.0},
+ "outcast_leader":{"patrol":105.0,"combat":173.0,"sprint":200.0,"dodge":265.0},
+ "elder":{"patrol":110.0,"combat":190.0,"sprint":260.0,"dodge":300.0},
+ "raskolnikov":{"patrol":115.0,"combat":205.0,"sprint":280.0,"dodge":325.0}}
 
 # Cooperative main-thread work limits; one indivisible step may exceed the time slice.
 const STREAM_BUDGET_US=2000

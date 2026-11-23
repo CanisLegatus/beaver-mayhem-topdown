@@ -32,9 +32,9 @@ var country=preload("res://scripts/world/country_roads.gd").new()
 var hamlets=PackedVector2Array()
 func generate(value:int,version=1):
  generation=version
- chunk_count=23 if version>=2 else 16
- province_count=7 if version>=2 else 5
- province_offset=1 if version>=2 else 0
+ chunk_count=23 if version in [2,3,4] else 16
+ province_count=7 if version in [2,3,4] else 5
+ province_offset=1 if version in [2,3,4] else 0
  world_seed=value;chunks.clear();river_points.clear();bridge_segments.clear();build_owners()
  var rng=RandomNumberGenerator.new();rng.seed=world_seed
  spawn=Vector2(1600+rng.randi_range(0,2)*800+400,11620)
@@ -70,7 +70,8 @@ func generate(value:int,version=1):
  var tc=Vector2i(rng.randi_range(4,11),rng.randi_range(3,10))
  if generation>=2:tc+=Vector2i(rng.randi_range(0,6),rng.randi_range(0,7))
  if generation>=3:
-  while not dry_story_cell(tc):tc=Vector2i(rng.randi_range(4,17),rng.randi_range(3,18))
+  tc=tc.clamp(Vector2i(4,3),Vector2i(chunk_count-2,chunk_count-2))
+  while not dry_story_cell(tc):tc=Vector2i(rng.randi_range(4,mini(17,chunk_count-2)),rng.randi_range(3,mini(18,chunk_count-2)))
  var inside=rng.randf()<.55
  if inside:force_building(tc,"tavern" if rng.randf()<.4 else "house")
  trump={"cell":tc,"position":Vector2(tc)*CHUNK+(Vector2(600,285) if inside else Vector2(400,460)),"inside":inside,"outside":Vector2(tc)*CHUNK+Vector2(400,460),"biome":chunks[tc].biome}
@@ -210,7 +211,7 @@ func build_owners():
    var swap=factions[i];factions[i]=factions[j];factions[j]=swap
  var rotation=rng.randi_range(0,3) if generation>=2 else 0
  var cut_x=rng.randi_range(2,4) if generation>=2 else 2
- var cut_y=rng.randi_range(3,5) if generation>=2 else 3
+ var cut_y=rng.randi_range(3,mini(5,province_count-1)) if generation>=2 else 3
  for y in range(province_count):
   for x in range(province_count):
    var q=Vector2i(x,y)

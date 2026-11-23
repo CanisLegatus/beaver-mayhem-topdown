@@ -89,12 +89,16 @@ func _draw():
    draw_set_transform(puddle.get_center(),sin(puddle.position.x)*PI)
    draw_texture_rect(puddle_tex,Rect2(-Vector2.ONE*side/2,Vector2.ONE*side),false,Color(.35,.6,.65,.3))
   draw_set_transform(Vector2.ZERO)
+ # Draw the ground shadow pass together to avoid interleaving untextured
+ # geometry with every prop texture in the Compatibility renderer.
  for prop in props:
-  if game.low_quality and prop.type in ["flowers","wheat","corn"] and int(prop.rect.position.x)%3==0:continue
-  var r=prop.rect
-  draw_set_transform(r.get_center()+Vector2(3,6),0,Vector2(1,.65))
+  if not prop_visible(prop):continue
+  draw_set_transform(prop.rect.get_center()+Vector2(3,6),0,Vector2(1,.65))
   draw_circle(Vector2.ZERO,20*prop.scale,Color(0,0,0,.2))
-  draw_set_transform(Vector2.ZERO)
+ draw_set_transform(Vector2.ZERO)
+ for prop in props:
+  if not prop_visible(prop):continue
+  var r=prop.rect
   var faction_style=preload("res://scripts/world/terrain.gd").style(self,r.get_center())
   var replacement=""
   if faction_style=="spacex" and prop.type in ["logs","timber","fallen_tree","workbench","sawmill_machine","tractor","cart","fence","well","hay"]:
@@ -117,3 +121,6 @@ func _draw():
   var index=[Vector2(280,300),Vector2(520,330),Vector2(290,620),Vector2(610,490)].find(offset)
   var tex=game.assets.get_texture(("tech_campus_" if f=="spacex" else "decor_"+f+"_")+str(index))
   if tex and not game.level.blocked(point,18):draw_texture_rect(tex,Rect2(point-Vector2(28,28),Vector2(56,56)),false)
+
+func prop_visible(prop)->bool:
+ return not (game.low_quality and prop.type in ["flowers","wheat","corn"] and int(prop.rect.position.x)%3==0)

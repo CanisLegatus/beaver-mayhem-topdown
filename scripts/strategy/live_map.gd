@@ -144,6 +144,9 @@ func _draw():
    for i in range(mini(2,lines.size())):draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,15+i*13),lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("fff2d5"))
   var base=t.base.terminal*scale_value
   Symbols.draw_mark(self,"hq",base)
+  if t.owner=="outcast":
+   var crest=game.assets.get_texture("ui/outcast")
+   if crest:draw_texture_rect(crest,Rect2(base+Vector2(5,-10),Vector2(21,21)),false)
   if zoom>=1.5 or game.level.model.generation==1:draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,rect.size.y-5),"%d/%d · %d troops"%[t.zone.x+1,t.zone.y+1,s.troop_count(t.id)],HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
   if t.id==selected:draw_rect(rect,Color.WHITE,false,3)
  draw_support_routes(scale_value,visible_area)
@@ -156,7 +159,7 @@ func _draw():
    if not Rect2(t.bounds.position*scale_value,t.bounds.size*scale_value).intersects(visible_area):continue
    for r in t.militia:
     var p=r.get("position",t.control)
-    if p.is_finite():draw_circle(p*scale_value,1.7,s.COLORS[t.owner])
+    if p.is_finite():draw_circle(p*scale_value,1.7,s.COLORS[r.get("faction",t.owner)])
   for o in s.operations.values():
    if o.status in ["Preparing","Traveling","Assaulting"]:draw_circle(o.position*scale_value,3,s.COLORS[o.faction])
   for d in s.deliveries.values():

@@ -25,7 +25,8 @@ func observe(dt):
  if actor.perception_clock>0:return
  actor.perception_clock=.12+rng.randf()*.04
  var rel=actor.game.player.position-actor.position
- var within=rel.length()<B.ENEMIES[actor.kind].vision
+ var vision=actor.status.BLIND_VISION if actor.status.blind>0 else B.ENEMIES[actor.kind].vision
+ var within=rel.length()<vision
  var facing=actor.aim.dot(rel.normalized())>-.12 or rel.length()<100 or actor.alerted
  actor.visible_target=within and facing and actor.game.line_clear(actor.position,actor.game.player.position)
  if actor.visible_target:
@@ -80,7 +81,9 @@ func reflect(shot)->bool:
  reflect_window=0;reflect_clock=B.REFLECT_COOLDOWN
  shot.friendly=false;shot.reflected=true;shot.faction=actor.faction
  shot.direction=(actor.game.player.position-actor.position).normalized()
- shot.position=actor.position+shot.direction*42
+ shot.position=actor.position
+ shot.source_rid=actor.get_rid()
+ shot.source_actor=weakref(actor)
  shot.source_position=actor.position
  shot.operation_id=actor.operation_id
  shot.source_home=actor.operation_id.trim_prefix("patrol:") if actor.operation_id.begins_with("patrol:") else ""

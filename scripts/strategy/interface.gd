@@ -58,7 +58,7 @@ func live_text()->String:
   var b=s.factions[f];var count=0
   for t in s.territories.values():
    if t.owner==f:count+=1
-  text+="\n%s · %d provinces · tech %d\n$%d · income %.1f / upkeep %.1f\nReputation %d · trust %d · fear %d\n%s\n"%[f.to_upper(),count,b.tech,b.cash,b.income,b.expenses,s.reputation[f],s.trust[f],s.fear[f],b.intent]
+  text+="\n%s · %d provinces · tech %d\n$%d · income %.1f / upkeep %.1f\nReputation %d · trust %d · fear %d\n%s\n"%[faction_name(f).to_upper(),count,b.tech,b.cash,b.income,b.expenses,s.reputation[f],s.trust[f],s.fear[f],b.intent]
  return text
 func refresh(dt):
  if game.mode not in ["map","strategy"]:return
@@ -128,7 +128,9 @@ func open(tab="overview",message=""):
      game.money-=amount*20;open("computer","Army commissioned: "+operation))
    if not s.hostile("player",t.owner):
     for role in ["supply","infantry"]:
-     var spec=preload("res://scripts/strategy/war_balance.gd").MODELS[t.owner+"_"+role]
+     var models=preload("res://scripts/strategy/war_balance.gd").MODELS
+     if not models.has(t.owner+"_"+role):continue
+     var spec=models[t.owner+"_"+role]
      row(list,"Buy "+spec.name+" / $%d · %d wood · %d industry"%[spec.cash,spec.wood,spec.industry],func():
       var id=s.fleet.buy(selected,role);open("computer","Purchased "+id if id!="" else s.fleet.last_error))
     for kind in s.BUILDINGS:
@@ -188,7 +190,7 @@ func open(tab="overview",message=""):
  view.return_button("BACK TO WORLD")
  refresh(1)
 func faction_name(id:String)->String:
- return {"redneck":"Лесорубы","beaver":"Бобры","spacex":"SpaceX","neutral":"Нейтральная территория"}.get(id,id)
+ return {"redneck":"Лесорубы","beaver":"Бобры","spacex":"SpaceX","outcast":"Изгои","neutral":"Нейтральная территория"}.get(id,id)
 
 func select_map_province(id:String):
  selected=id

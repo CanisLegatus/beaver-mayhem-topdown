@@ -10,6 +10,7 @@ var max_calls=0
 var max_objects=0
 var traversed={}
 var start=Vector2.ZERO
+var mist_night="--outcast-night" in OS.get_cmdline_user_args()
 
 func _initialize():
  call_deferred("run")
@@ -19,6 +20,7 @@ func run():
  root.content_scale_size=root.size
  game=GAME.new();root.add_child(game);game.start_level(42);game.resume()
  game.sound.muted=true;game.immortal=true
+ game.low_quality="--mobile-visuals" in OS.get_cmdline_user_args()
  process_frame.connect(sample)
 
 func sample():
@@ -40,15 +42,31 @@ func sample():
    game.controls.reset()
    var state=game.strategy.state
    var battle=state.territories[state.key(Vector2i(game.player.position/800))]
-   if battle.id=="frontier":battle=state.territories["zone-1-2"]
+   if mist_night:
+    for t in state.territories.values():
+     if t.owner=="outcast":battle=t;break
+    state.time=game.level.model.civilians.DAY*.75
+   elif battle.id=="frontier":battle=state.territories["zone-1-2"]
    game.player.position=battle.control+Vector2(140,-40)
    game.level.stream_at(game.player.position,true);game.camera.reset_smoothing()
    state.report_attack(battle.id,game.player.position)
-   for i in range(18):
+   for i in range(12 if mist_night else 18):
     var point=game.player.position+Vector2.from_angle(i*TAU/18.0)*Vector2(350,240)
-    var kind=["engineer","lumberjack"][i%2]
-    var actor=game.create_enemy(kind,point);actor.faction="spacex"
+    var kind="outcast" if mist_night else ["engineer","lumberjack"][i%2]
+    if game.level.blocked(point,20):point=game.strategy.free_position(point,20)
+    if not point.is_finite():continue
+    var actor=game.create_enemy(kind,point);actor.faction="outcast" if mist_night else "spacex"
     actor.alerted=true;actor.last_seen=game.player.position
+   if mist_night:
+    var point=game.strategy.free_position(game.player.position-Vector2(265,0),27)
+    if point.is_finite():
+     var boss=state.leaders.records.outcast_leader
+     boss.position=point
+     boss["mist"]={"ambush":.2}
+     game.strategy.update_presence()
+     var node=game.strategy.soldiers.get(boss.id)
+     if is_instance_valid(node):node.position=point;node.mist.ambush_cooldown=.2
+     game.player.status.apply_blind()
    game.controls.right_id=2;game.controls.aiming=Vector2.RIGHT
   elif stage==2:
    game.controls.reset();game.view.toggle_map()
@@ -72,7 +90,7 @@ func sample():
 func report():
  if samples.is_empty():return
  samples.sort()
- print("PROFILE ",["traversal","combat","map"][stage]," frames=",samples.size(),
+ print("PROFILE ",["traversal","outcast_night" if mist_night else "combat","map"][stage]," frames=",samples.size(),
   " median_ms=",samples[samples.size()/2],
   " p95_ms=",samples[mini(samples.size()-1,int(samples.size()*.95))],
   " p99_ms=",samples[mini(samples.size()-1,int(samples.size()*.99))],

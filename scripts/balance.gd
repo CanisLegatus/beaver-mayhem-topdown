@@ -6,13 +6,16 @@ const LOG_DAMAGE=44
 const FIRE_INTERVAL=0.52
 const ENEMIES={
  "beaver":{"hp":75,"speed":155.0,"range":380.0,"damage":32,"melee":30,"cooldown":1.0,"windup":0.3,"vision":540.0},
- "lumberjack":{"hp":120,"speed":158.0,"range":315.0,"damage":12,"melee":80,"cooldown":1.25,"windup":0.7,"vision":480.0},
+ "lumberjack":{"hp":150,"speed":158.0,"range":315.0,"damage":12,"melee":80,"cooldown":1.25,"windup":0.7,"vision":480.0},
  "engineer":{"hp":84,"speed":125.0,"range":440.0,"damage":8,"cooldown":.85,"windup":.24,"vision":520.0},
- "elder":{"hp":850,"speed":100.0,"range":500.0,"damage":55,"melee":65,"cooldown":2.0,"windup":.8,"vision":600.0},
- "raskolnikov":{"hp":750,"speed":115.0,"range":500.0,"damage":60,"melee":75,"cooldown":2.0,"windup":.8,"vision":600.0},
+ "elder":{"hp":850,"speed":190.0,"range":500.0,"damage":55,"melee":65,"cooldown":2.0,"windup":.8,"vision":600.0},
+ "raskolnikov":{"hp":750,"speed":205.0,"range":500.0,"damage":60,"melee":75,"cooldown":2.0,"windup":.8,"vision":600.0},
+ "outcast":{"hp":42,"speed":285.0,"range":46.0,"damage":9,"cooldown":.57,"windup":.23,"vision":630.0},
+ "outcast_leader":{"hp":480,"speed":173.0,"range":460.0,"damage":19,"cooldown":1.65,"windup":.38,"vision":650.0},
  "musk":{"hp":190,"speed":100.0,"range":480.0,"damage":62,"cooldown":2.25,"windup":0.6,"vision":540.0}
 }
-const SPEEDS={"log":720.0,"axe":650.0,"blueprint":640.0,"rocket":55.0}
+const SHOT_DAMAGE={"log":LOG_DAMAGE,"axe":12,"blueprint":8,"rocket":62,"mist":19}
+const SPEEDS={"log":720.0,"axe":650.0,"blueprint":640.0,"rocket":55.0,"mist":515.0}
 const TURN_RATE=6.0
 const ROCKET_IGNITE=0.12
 const ROCKET_GUIDE=0.22

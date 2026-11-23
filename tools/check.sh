@@ -5,10 +5,10 @@ GODOT_BIN="${GODOT_BIN:-$HOME/.local/bin/godot}"
 mkdir -p builds/qa
 "$GODOT_BIN" --headless --editor --path . --quit > builds/qa/import.log 2>&1
 if rg -n 'SCRIPT ERROR|ERROR:' builds/qa/import.log; then exit 1; fi
-checks="${CHECKS:-district_routes country_atlas expanded_world living_world living_physical living_traffic art_assets input_regression weapon_input investigation investigation_edges phase1 run reachability streaming tactical pursuit pursuit_endurance world_v03 region_metrics hunt_playthrough playthrough war_edges war_navigation strategy strategy_physical strategy_playthrough}"
+checks="${CHECKS:-outcast_combat district_routes country_atlas expanded_world living_world living_physical living_traffic art_assets input_regression weapon_input investigation investigation_edges phase1 run reachability streaming tactical pursuit pursuit_endurance world_v03 region_metrics hunt_playthrough playthrough war_edges war_navigation strategy strategy_physical strategy_playthrough}"
 for check in $checks; do
   args=()
-  if [[ "$check" == living_traffic || "$check" == living_physical || "$check" == streaming || "$check" == playthrough || "$check" == tactical || "$check" == pursuit || "$check" == pursuit_endurance || "$check" == hunt_playthrough || "$check" == world_v03 || "$check" == war_navigation || "$check" == strategy_physical || "$check" == strategy_playthrough ]]; then args=(--fixed-fps 60); fi
+  if [[ "$check" == outcast_combat || "$check" == living_traffic || "$check" == living_physical || "$check" == streaming || "$check" == playthrough || "$check" == tactical || "$check" == pursuit || "$check" == pursuit_endurance || "$check" == hunt_playthrough || "$check" == world_v03 || "$check" == war_navigation || "$check" == strategy_physical || "$check" == strategy_playthrough ]]; then args=(--fixed-fps 60); fi
   user_args=(-- --legacy-world)
   if [[ "$check" == expanded_world || "$check" == country_atlas || "$check" == district_routes ]]; then user_args=(); fi
   if [[ "$check" == playthrough ]]; then user_args=(-- --legacy-world --seed=42); fi

@@ -8,7 +8,7 @@ const WHITE=Color("f4f1e8")
 const MUTED=Color("a8b2b8")
 const BLUE=Color("26b9ed")
 const RED=Color("f45850")
-const NAMES={"beaver":"БОБРЫ","spacex":"SpaceX","redneck":"ЛЕСОРУБЫ","neutral":"ФРОНТИР","player":"ИГРОК"}
+const NAMES={"beaver":"БОБРЫ","spacex":"SpaceX","redneck":"ЛЕСОРУБЫ","outcast":"ИЗГОИ","neutral":"ФРОНТИР","player":"ИГРОК"}
 const PLAYER_CARD=Rect2(12,12,244,112)
 const BATTLE_SIZE=Vector2(310,82)
 const STICK_BOTTOM=78.0
@@ -37,6 +37,7 @@ var heal_count:Label
 var speed_count:Label
 var weapon_stats:Label
 var status:Label
+var dodge:Button
 var heal:Button
 var tonic:Button
 var map_button:Button
@@ -71,7 +72,7 @@ var map_buildings=[]
 var map_roads=[]
 func setup(v):
  view=v;game=v.game;mouse_filter=Control.MOUSE_FILTER_IGNORE
- for name in ["beaver","spacex","redneck","portrait","launcher","reinforcement"]:icons[name]=load("res://assets/ui/"+name+".png")
+ for name in ["beaver","spacex","redneck","outcast","portrait","launcher","reinforcement"]:icons[name]=load("res://assets/ui/"+name+".png")
  icons.spacex=load("res://assets/ui/spacex-shield-v3.png")
  for faction in ["beaver","spacex","redneck"]:reinforcement_icons[faction]=load("res://assets/ui/reinforcement-"+faction+"-v2.png")
  left_name=word("",Vector2(24,38),14);left_name.size.x=146;left_name.clip_text=true
@@ -84,7 +85,7 @@ func setup(v):
  portraits.left=picture("beaver",Rect2(8,29,40,43));portraits.right=picture("spacex",Rect2(174,29,40,43))
  pause_button=action("Ⅱ",Rect2(0,0,44,44),func():game.show_screen("paused"));pause_button.tooltip_text="Пауза / Esc"
  player_portrait=picture("portrait",Rect2(20,20,54,59))
- hp=word("",Vector2(82,22),15);cash=word("",Vector2(82,55),12,GOLD)
+ hp=word("",Vector2(82,22),15);cash=word("",Vector2(82,59),12,GOLD)
  status=word("",Vector2(199,55),11,MUTED)
  location=word("",Vector2(38,80),15);location.size.x=206;location.clip_text=true
  province=word("",Vector2(38,101),10,MUTED);province.size.x=206;province.clip_text=true
@@ -101,6 +102,10 @@ func setup(v):
  combat_detail=word("",Vector2.ZERO,12,WHITE);combat_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;combat_detail.size=Vector2(244,0)
  objective=word("",Vector2.ZERO,12,GOLD);objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;objective.size=Vector2(244,0)
  interact=action("E · ВЗАИМОДЕЙСТВИЕ",Rect2(0,0,224,46),game.interact);interact.add_theme_font_size_override("font_size",16);interact.hide()
+ dodge=action("Уворот",Rect2(0,0,85,48),game.request_dodge,true)
+ dodge.add_theme_font_size_override("font_size",14)
+ dodge.focus_mode=Control.FOCUS_NONE
+ dodge.tooltip_text="Уворот / Пробел"
  heal=action("",Rect2(0,0,55,53),func():game.inventory.use("heal"));heal.tooltip_text="Аптечка / 1"
  tonic=action("",Rect2(0,0,55,53),func():game.inventory.use("speed"));tonic.tooltip_text="Тоник скорости / 2"
  view.art(heal,"res://assets/ui/medkit.png",Vector2(3,2),Vector2(44,42))
@@ -166,7 +171,8 @@ func layout(area:Rect2):
   button.position=Vector2(x,quick_bar.position.y+8)
   x+=button.size.x+9
  progress.position=quick_bar.position+Vector2(10,68)
- interact.position=Vector2(width-236,height-185)
+ interact.position=Vector2(width-236,height-224)
+ dodge.position=Vector2(width-208,height-174)
  game.controls.touch_area=area
  game.controls.stick_radius=55.0*factor
  if game.controls.left_id<0:game.controls.left_origin=position+stick_home(false)*factor
@@ -251,6 +257,8 @@ func route_distance(origin,route,index)->float:
  var distance=0.0;var previous=Vector2(origin)
  for i in range(index,route.size()):distance+=previous.distance_to(Vector2(route[i]));previous=Vector2(route[i])
  return distance
+func dodge_at(pos:Vector2)->bool:
+ return visible and Rect2(dodge.position,dodge.size).has_point(get_global_transform().affine_inverse()*pos)
 func blocks(pos)->bool:
  var p=get_global_transform().affine_inverse()*pos
  for b in buttons:
@@ -268,6 +276,15 @@ func bar(rect,value,color):
   draw_line(filled.position+Vector2(5,2),filled.end-Vector2(5,filled.size.y-2),Color(1,1,1,.2),1)
 func _draw():
  if not is_instance_valid(game.player) or territory.is_empty():return
+ if game.player.status.blind>0:
+  var texture=game.assets.get_texture("fx_blind")
+  var alpha=.56*minf(1.0,game.player.status.blind/.22)
+  draw_rect(Rect2(Vector2.ZERO,size),Color(.10,.17,.19,alpha*.64))
+  if texture:
+   for side in [0,1]:
+    var extent=size*Vector2(.6,1.42)
+    var point=Vector2(-extent.x*.4 if side==0 else size.x-extent.x*.6,-size.y*.21)
+    draw_texture_rect(texture,Rect2(point,extent),false,Color(1,1,1,alpha))
  draw_command_rail(PLAYER_CARD)
  draw_command_rail(battle_card)
  if left_score.visible:
@@ -278,6 +295,9 @@ func _draw():
   if capture_label.visible:bar(Rect2(233,45,65,8),territory.capture/game.strategy.state.capture_duration,GOLD)
   draw_set_transform(Vector2.ZERO)
  bar(Rect2(82,44,158,8),float(game.player.hp)/maxf(1,game.player.max_hp),Color("83bf39") if game.player.hp>game.player.max_hp*.3 else RED)
+ var motion=game.player.locomotion
+ draw_rect(Rect2(82,53,88,4),Color("303638"))
+ draw_rect(Rect2(82,53,88*motion.stamina/motion.MAX_STAMINA,4),Color("66d6e1") if motion.ready_to_dodge() else Color("b3a17d"))
  var shield=PackedVector2Array([Vector2(184,58),Vector2(189,56),Vector2(194,58),Vector2(193,64),Vector2(189,68),Vector2(185,64),Vector2(184,58)])
  draw_colored_polygon(shield,Color("636e72"));draw_polyline(shield,WHITE,1,true)
  draw_circle(Vector2(25,91),6,GOLD);draw_circle(Vector2(25,91),2.5,INK);draw_colored_polygon(PackedVector2Array([Vector2(20,94),Vector2(30,94),Vector2(25,104)]),GOLD)

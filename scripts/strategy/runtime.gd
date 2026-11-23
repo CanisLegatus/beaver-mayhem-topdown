@@ -1,4 +1,5 @@
 extends Node2D
+const W=preload("res://scripts/strategy/war_balance.gd")
 const State=preload("res://scripts/strategy/world_state.gd")
 var game
 var traffic=preload("res://scripts/strategy/traffic.gd").new()
@@ -70,7 +71,7 @@ func prepare_strategic_step():
  for o in state.operations.values():
   if o.status not in ["Assaulting","Traveling","Intercepting"]:continue
   o.physical=false
-  for records in [o.soldiers,o.defenders]:
+  for records in [o.soldiers,o.defenders,state.leaders.support(o)]:
    for r in records:
     if r.get("physical",false) or (r.get("position",Vector2.INF).distance_to(game.player.position)<1700 and game.level.loaded.has(Vector2i(r.position/800))):o.physical=true;break
    if o.physical:break
@@ -78,7 +79,9 @@ func prepare_strategic_step():
 func all_rosters()->Array:
  var result=[]
  for t in state.territories.values():
-  if t.owner!="neutral":result.append({"records":t.militia,"faction":t.owner,"operation":"patrol:"+t.id,"zone":t.id,"center":t.control})
+  if t.owner!="neutral" or not t.militia.is_empty():
+   var patrol="frontier-pack" if t.id=="frontier" else "patrol:"+t.id
+   result.append({"records":t.militia,"faction":t.owner,"operation":patrol,"zone":t.id,"center":t.control})
  for o in state.operations.values():
   if o.status not in ["Traveling","Assaulting","Intercepting"]:continue
   if o.status=="Traveling" and o.has("vehicle_ids"):
@@ -92,8 +95,14 @@ func all_rosters()->Array:
   if not r.alive:continue
   var zone=state.key(Vector2i(r.position/800))
   var operation="leader:"+r.id
-  for o in state.operations.values():
-   if o.status=="Assaulting" and r in state.leaders.defending(o):operation=o.id;break
+  var raid=state.operations.get(r.get("raid",""),{})
+  var supporting=raid.get("status","")=="Assaulting" and r.get("raid_arrived",false)
+  if supporting:operation=raid.id
+  elif r.has("raid"):operation="march:"+r.raid
+  elif r.has("raid_retreat"):operation="retreat:"+r.raid_retreat
+  else:
+   for o in state.operations.values():
+    if o.status=="Assaulting" and r in state.leaders.defending(o):operation=o.id;break
   var patrol="patrol:"+zone
   if operation.begins_with("leader:") and state.battles.battles.get(patrol,{}).get("status","")=="Active" and Vector2i(state.territories[zone].get("attack_position",state.territories[zone].control)/800)==Vector2i(r.position/800):
    operation=patrol
@@ -101,7 +110,7 @@ func all_rosters()->Array:
   if previous!=operation:
    state.battles.withdraw(previous,r.id,r.faction)
    r["registered_battle"]=operation
-  state.battles.join(operation,[r],r.faction)
+  if not supporting:state.battles.join(operation,[r],r.faction)
   result.append({"records":[r],"faction":r.faction,"operation":operation,"zone":zone,"center":r.position})
  var grouped=[]
  for roster in result:
@@ -122,6 +131,9 @@ func sync():
   r["physical"]=is_instance_valid(a) and not a.is_queued_for_deletion()
   if not r.physical:continue
   r["motion"]=motion.capture(a)
+  if a.rage:r["rage"]=a.rage.snapshot()
+  if a.mist:r["mist"]=a.mist.snapshot()
+  r["blind"]=a.status.blind
   r.hp=a.hp;r.position=a.position;r["slow_time"]=a.slow_time;r["confused_time"]=a.confused_time;r["last_seen"]=a.last_seen;r["ai_state"]=a.state;r["last_contact"]=state.time if a.visible_target else r.get("last_contact",0.0);r.waves=a.abilities.waves;r["pattern"]=a.abilities.pattern;r["drone_type"]=a.abilities.drone_type;r.cooldowns={};r["boss_abilities"]=a.boss.snapshot()
   for key in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:r.cooldowns[key]=a.abilities.get(key)
 func virtualize_all():
@@ -158,6 +170,7 @@ func update_presence():
   if t.id!="frontier" and t.bounds.grow(300).has_point(game.player.position):zones.append(t.id)
  if zones.is_empty():zones=["frontier"]
  var slots=state.battles.slots(rosters,zones)
+ var outcast_patrols=0
  for roster in rosters:
   var o=state.operations.get(roster.operation,{})
 
@@ -170,6 +183,9 @@ func update_presence():
    var visible=playing and game.level.loaded.has(Vector2i(p/800)) and game.player.position.distance_to(p)<(1950 if is_instance_valid(soldiers.get(r.id)) else 1700)
    if not o.is_empty() and o.physical:visible=playing and game.level.loaded.has(Vector2i(p/800))
    if not visible:continue
+   if r.kind=="outcast" and not slots.has(r.id):
+    if outcast_patrols>=W.OUTCAST_NON_BATTLE_CAP:continue
+    outcast_patrols+=1
    wanted[r.id]=true
    var a=soldiers.get(r.id)
    if not is_instance_valid(a):
@@ -177,6 +193,12 @@ func update_presence():
     spawned+=1
     a=game.create_enemy(r.kind,p);a.strategic_id=r.id;a.hp=r.hp;a.max_hp=maxi(preload("res://scripts/balance.gd").ENEMIES[r.kind].hp,r.hp)
     motion.restore(a,r.get("motion",{}))
+    if a.rage:a.rage.restore(r.get("rage",{}))
+    a.status.blind=r.get("blind",0.0)
+    if a.mist:
+     a.mist.restore(r.get("mist",{}))
+     if a.mist.hidden():a.collision_layer=0
+     if a.mist.phasing():a.collision_mask=2;a.collision_layer=0
     a.strategic_ai_clock=float(posmod(r.id.hash(),100))*.001
     a.navigation.clock=float(posmod(r.id.hash(),350))*.001
     a.last_seen=r.get("last_seen",p)
@@ -194,6 +216,7 @@ func update_presence():
    var region=state.territories[roster.zone]
    a.patrol_origin=Vector2(region.cells[i%9])*800+Vector2(400,440) if not region.cells.is_empty() else roster.center
    if roster.operation=="custody-guards":a.patrol_origin=roster.center
+   if r.get("frontier_pack",false):a.patrol_origin=r.get("pack_home",r.position)
    if r.get("returning",false):a.patrol_origin=region.control
    if reserve:
     if not r.has("reserve_point"):
@@ -231,7 +254,7 @@ func died(a):
  for t in state.territories.values():
   for r in t.militia.duplicate():
    if r.id==a.strategic_id:state.patrol_loss(t.id,a.last_attacker);t.militia.erase(r)
-  t.garrison=t.militia.size()
+  if t.id!="frontier":t.garrison=t.militia.size()
  for o in state.operations.values():
   for records in [o.soldiers,o.defenders]:
    for r in records.duplicate():

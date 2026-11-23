@@ -3,6 +3,9 @@ const Balance=preload("res://scripts/balance.gd")
 var game
 var faction=""
 var target_actor
+const Contact=preload("res://scripts/combat/contact.gd")
+var source_rid=RID()
+var source_actor: WeakRef
 var source_position:Vector2
 var operation_id=""
 var source_home=""
@@ -27,6 +30,7 @@ func setup(g,pos,dir,type,is_friendly):
  game=g; faction="player" if is_friendly else "";position=pos; direction=dir.normalized(); kind=type; friendly=is_friendly
  source_position=pos
  speed=Balance.SPEEDS[kind]
+ if kind=="mist":process_physics_priority=1
  if not friendly and kind!="rocket":max_distance=g.get_viewport_rect().size.x/maxf(.01,g.camera.zoom.x) if is_instance_valid(g.camera) else 1200.0
  z_index=3800 if kind=="rocket" else 3000
  var image="rocket" if kind=="rocket" else "projectile_"+kind
@@ -73,16 +77,15 @@ func _physics_process(dt):
     elif delta[axis]<0:fraction=minf(fraction,(view.position[axis]-start[axis])/delta[axis])
    next=position.lerp(next,fraction)
    leaves_view=true
- if game.fields.intercept(self,next):
-  spent=true;queue_free();return
  var mask=1 | (4 if friendly else 2)
- var exclude=[]
- if faction!="" and is_instance_valid(game.strategy):
-  mask=7
-  if faction=="player":exclude.append(game.player.get_rid())
- var query=PhysicsRayQueryParameters2D.create(position,next,mask,exclude)
- var hit=game.get_world_2d().direct_space_state.intersect_ray(query)
- if friendly:game.pursuit.near_miss(position,hit.position if not hit.is_empty() else next)
+ if faction!="" and is_instance_valid(game.strategy):mask=7
+ var skip=source_rid
+ if not skip.is_valid() and faction=="player":skip=game.player.get_rid()
+ var hit=Contact.ray(game,position,next,mask,skip)
+ var contact:Vector2=hit.get("position",next)
+ if game.fields.intercept(self,contact):
+  spent=true;queue_free();return
+ if friendly:game.pursuit.near_miss(position,contact)
  if hit:
   position=hit.position
   var collider=hit.collider
@@ -97,14 +100,16 @@ func _physics_process(dt):
    var bystander=target_actor==game.player and collider!=game.player and collider in game.combatants
    if protected_contact or friendly_contact or bystander:
     game.impact(position);spent=true;queue_free();return
+  var amount=damage_override if damage_override>0 else Balance.SHOT_DAMAGE[kind]
+  if not friendly and is_instance_valid(game.strategy) and game.strategy.state.factions.has(faction):amount=int(amount*(1+.12*game.strategy.state.factions[faction].tech))
+  if collider.has_method("can_take_hit") and not collider.can_take_hit(amount):
+   game.impact(position);spent=true;queue_free();return
   if collider.has_method("record_attacker"):collider.record_attacker(faction)
   if friendly and kind=="log" and collider.has_method("receive_log"):
    if not collider.receive_log(self):return
   elif collider.has_method("damage"):
-   var amount=Balance.LOG_DAMAGE if kind=="log" else Balance.ENEMIES[{"axe":"lumberjack","blueprint":"engineer","rocket":"musk"}[kind]].damage
-   if damage_override>0:amount=damage_override
-   if not friendly and faction in ["beaver","redneck","spacex"] and is_instance_valid(game.strategy):amount=int(amount*(1+.12*game.strategy.state.factions[faction].tech))
    collider.damage(int(amount*(1.0+game.damage_level*.25)) if friendly else amount)
+   if kind=="mist" and collider.get("status")!=null and not collider.dead:collider.status.apply_blind()
   spent=true
   if kind=="rocket":
    game.explode(position)
@@ -130,7 +135,10 @@ static func rocket_phase(t:float)->int:
  return 3
 
 func _draw():
+ if game.debug_hitboxes:draw_line(-Vector2.RIGHT*maxf(6,speed/60.0),Vector2(7,0),Color("fb8ccd"),2,true)
  match kind:
+  "mist":
+   if texture:draw_texture_rect(texture,Rect2(-28,-28,56,56),false)
   "log":
    if reflected:
     draw_line(Vector2(-32,0),Vector2(0,0),Color("83f1ff"),6)

@@ -33,6 +33,7 @@ func sync(actor):
  record.faction=actor.faction
  record.combat={"cooldown":actor.cooldown,"charge_clock":actor.charge_clock,"reflect_clock":actor.tactics.reflect_clock,"evade_clock":actor.tactics.evade_clock}
  record.waves=actor.abilities.waves;record.shield=actor.shield_time;record.slow=actor.slow_time;record["confused"]=actor.confused_time
+ if actor.rage:record["rage"]=actor.rage.snapshot()
  for key in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:record.cooldowns[key]=actor.abilities.get(key)
 func virtualize(actor):
  if actor.pursuit_id=="":register(actor)
@@ -211,6 +212,7 @@ func materialize(id:String,pos:Vector2,allow_visible=false):
  var record=members[id]
  if record.dead or is_instance_valid(record.actor):return null
  var actor=game.create_enemy(record.kind,pos)
+ if actor.rage:actor.rage.restore(record.get("rage",{}))
  actor.pursuit_id=id;actor.group_id=record.group;actor.hp=record.hp;actor.faction=record.get("faction",actor.faction)
  game.fields.restore_engineer(actor,record.id)
  actor.home_cell=Vector2i(pos/800);actor.abilities.waves=record.waves
