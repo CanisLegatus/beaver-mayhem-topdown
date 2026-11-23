@@ -218,7 +218,8 @@ func legend_entry(container,kind:String,title:String,swatch:Color):
  mark.draw.connect(func():
   if kind=="":mark.draw_rect(Rect2(5,6,14,11),swatch)
   else:Symbols.draw_mark(mark,kind,Vector2(13,11)))
- row(line,title)
+ var caption=row(line,title)
+ caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 
 func computer(id):selected=id;open("computer")
 
