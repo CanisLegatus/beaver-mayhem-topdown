@@ -28,11 +28,13 @@ var spawn=Vector2.ZERO
 var trump={}
 var tavern={}
 var river_points=PackedVector2Array()
+var country=preload("res://scripts/world/country_roads.gd").new()
+var hamlets=PackedVector2Array()
 func generate(value:int,version=1):
  generation=version
- chunk_count=23 if version==2 else 16
- province_count=7 if version==2 else 5
- province_offset=1 if version==2 else 0
+ chunk_count=23 if version>=2 else 16
+ province_count=7 if version>=2 else 5
+ province_offset=1 if version>=2 else 0
  world_seed=value;chunks.clear();river_points.clear();bridge_segments.clear();build_owners()
  var rng=RandomNumberGenerator.new();rng.seed=world_seed
  spawn=Vector2(1600+rng.randi_range(0,2)*800+400,11620)
@@ -42,24 +44,32 @@ func generate(value:int,version=1):
  else:
   spawn=Vector2(spawn.x+800,world_size()-1780)
   if posmod(world_seed,4)!=0:
-   var river_y=(8+posmod(world_seed,7))*800.0
+   var river_y=(8+posmod(world_seed,7))*800.0 if generation==2 else (7+3*posmod(world_seed,3))*800.0
    for i in range(chunk_count*4+2):
-    river_points.append(Vector2(i*200-100,river_y+sin(i*.29+world_seed%40)*42))
-    if i%4==2 and i<chunk_count*4:bridge_segments.append(i)
+    var bend=sin(i*.29+world_seed%40)*42 if generation==2 else sin(i*.068+world_seed%40)*545+sin(i*.18+world_seed%19)*95
+    river_points.append(Vector2(i*200-100,river_y+bend))
+    if i%4==2 and i<chunk_count*4 and (generation==2 or i/4 in [2,7,12,17,21]):bridge_segments.append(i)
+ if generation==3:spawn=Vector2(spawn.x,world_size()-360)
  terrain_noise.seed=world_seed;terrain_noise.frequency=.00065
  regions=[Vector2(3000,3500),Vector2(9200,3000),Vector2(3500,7900),Vector2(9500,8200)]
  for i in range(regions.size()):regions[i]+=Vector2(rng.randf_range(-500,500),rng.randf_range(-500,500))
- if generation==2:
+ if generation>=2:
   for i in range(regions.size()):regions[i]*=float(chunk_count)/COUNT
+ hamlets.clear()
+ if generation==3:
+  var places=RandomNumberGenerator.new();places.seed=world_seed*7121
+  for i in range(18):hamlets.append(Vector2(places.randf_range(1300,world_size()-1300),places.randf_range(1100,world_size()-1100)))
  for y in range(chunk_count):
   for x in range(chunk_count):
    var cell=Vector2i(x,y)
    chunks[cell]=generate_chunk(cell,region_at(Vector2(cell)*CHUNK+Vector2(400,400)))
- var tavern_cell=Vector2i(int(spawn.x/CHUNK),int(spawn.y/CHUNK)-1)
+ var tavern_cell=Vector2i(int(spawn.x/CHUNK),int(spawn.y/CHUNK)-(0 if generation==3 else 1))
  force_building(tavern_cell,"tavern")
  tavern={"cell":tavern_cell,"position":Vector2(tavern_cell)*CHUNK+Vector2(600,285),"outside":Vector2(tavern_cell)*CHUNK+Vector2(400,460)}
  var tc=Vector2i(rng.randi_range(4,11),rng.randi_range(3,10))
- if generation==2:tc+=Vector2i(rng.randi_range(0,6),rng.randi_range(0,7))
+ if generation>=2:tc+=Vector2i(rng.randi_range(0,6),rng.randi_range(0,7))
+ if generation==3:
+  while not dry_story_cell(tc):tc=Vector2i(rng.randi_range(4,17),rng.randi_range(3,18))
  var inside=rng.randf()<.55
  if inside:force_building(tc,"tavern" if rng.randf()<.4 else "house")
  trump={"cell":tc,"position":Vector2(tc)*CHUNK+(Vector2(600,285) if inside else Vector2(400,460)),"inside":inside,"outside":Vector2(tc)*CHUNK+Vector2(400,460),"biome":chunks[tc].biome}
@@ -69,34 +79,42 @@ func generate(value:int,version=1):
  investigation.generate(self)
  preload("res://scripts/strategy/geography.gd").reserve_bases(self)
  civilians.prepare(self)
+ if generation==3:
+  country.build(self)
+  for cell in chunks:
+   var roads=country.nearby_segments(cell)
+   if roads.is_empty():continue
+   chunks[cell].props=chunks[cell].props.filter(func(p):return not country.blocks_prop(p.position,roads))
+  chunks[start_cell].props=chunks[start_cell].props.filter(func(p):return p.position.distance_to(spawn)>135.0)
 func cell_seed(cell:Vector2i,epoch=0)->int:return absi(world_seed*48271+cell.x*73856093+cell.y*19349663+epoch*83492791)
 func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
  var rng=RandomNumberGenerator.new();rng.seed=cell_seed(cell)
  var data={"cell":cell,"biome":biome,"buildings":[],"props":[],"enemy_spawns":[]}
  var base=Vector2(cell)*CHUNK
- var amount=rng.randi_range(2,3) if biome in ["town","suburb"] else (1 if rng.randf()<.3 else 0)
+ var amount=rng.randi_range(2,3) if biome in ["town","suburb"] else (1 if rng.randf()<(0.13 if generation==3 else .3) else 0)
  var corners=[Vector2(35,35),Vector2(500,35),Vector2(35,520),Vector2(500,520)]
  for i in range(amount):
   if posmod(cell.x-province_offset,3)==1 and posmod(cell.y-province_offset,3)==1 and i>=2:continue
   var type=(["house","workshop","barn"] if biome=="town" else ["house","shop","tavern"] if biome=="suburb" else ["cabin","barn"])[rng.randi_range(0,2) if biome in ["town","suburb"] else rng.randi_range(0,1)]
   var b=building(base+corners[i],type,rng.randi())
   b.rect.size.x=minf(b.rect.size.x,240);b.rect.size.y=minf(b.rect.size.y,280 if i<2 else 240);b.cells=Layouts.make(b.rect.size,b.form)
-  data.buildings.append(b)
+  if generation!=3 or not flooded(b.rect):data.buildings.append(b)
  if biome=="suburb" and rng.randf()<.25:
   var estate=building(base+Vector2(500,35),"mansion",rng.randi())
   estate.rect.size=Vector2(240,280);estate.form="wings";estate.cells=Layouts.make(estate.rect.size,estate.form)
-  data.buildings=[estate]
+  if generation!=3 or not flooded(estate.rect):data.buildings=[estate]
  var roads=road_spurs(cell) if generation==2 else []
  var density=150 if biome=="forest" else 65 if biome=="field" else 36
  for i in range(density):
   var p=base+Vector2(rng.randf_range(12,788),rng.randf_range(12,788))
-  if absf(p.x-base.x-400)<100 or absf(p.y-base.y-440)<100:continue
+  if generation<3 and (absf(p.x-base.x-400)<100 or absf(p.y-base.y-440)<100):continue
   if generation==2 and near_road(p,roads):continue
   if generation==1 and cell.y>=14 and p.y>11810:continue
   if biome=="field":
    p=base+Vector2(round((p.x-base.x)/65)*65,round((p.y-base.y)/60)*60)
-   if absf(p.x-base.x-400)<100 or absf(p.y-base.y-440)<100:continue
+   if generation<3 and (absf(p.x-base.x-400)<100 or absf(p.y-base.y-440)<100):continue
   if generation==2 and near_road(p,roads):continue
+  if generation==3 and flooded(Rect2(p-Vector2.ONE*21,Vector2.ONE*42)):continue
   var clear=true
   for b in data.buildings:
    var door=b.rect.position+Layouts.door(b)
@@ -110,6 +128,12 @@ func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
   data.enemy_spawns.append(p)
  return data
 func region_at(pos:Vector2)->String:
+ if generation==3:
+  var near=INF
+  for place in hamlets:near=minf(near,place.distance_squared_to(pos))
+  if near<680.0*680.0:return "town"
+  if near<1200.0*1200.0:return "suburb"
+  return "field" if terrain_noise.get_noise_2d(pos.x*.65,pos.y*.65)>.01 else "forest"
  if pos.y>world_size()-2400 or pos.x<1000 or pos.x>world_size()-1000:return "forest"
  var warped=pos+Vector2(terrain_noise.get_noise_2d(pos.x,pos.y),terrain_noise.get_noise_2d(pos.x+30000,pos.y))*850
  var best=INF;var index=0
@@ -145,7 +169,7 @@ func force_building(cell:Vector2i,type:String):
  for i in range(data.props.size()-1,-1,-1):
   if data.buildings[0].rect.grow(75).has_point(data.props[i].position):data.props.remove_at(i)
 func biome_at(pos:Vector2)->String:
- var cell=Vector2i(clampi(int(pos.x/CHUNK),0,15),clampi(int(pos.y/CHUNK),0,15))
+ var cell=Vector2i(clampi(int(pos.x/CHUNK),0,chunk_count-1),clampi(int(pos.y/CHUNK),0,chunk_count-1))
  return chunks[cell].biome
 func signature()->String:
  var result=str(world_seed)+str(spawn)+str(trump)
@@ -163,13 +187,13 @@ func build_owners():
  var rng=RandomNumberGenerator.new()
  rng.seed=world_seed*8179
  var factions=["redneck","spacex","beaver"]
- if generation==2:
+ if generation>=2:
   for i in range(2,0,-1):
    var j=rng.randi_range(0,i)
    var swap=factions[i];factions[i]=factions[j];factions[j]=swap
- var rotation=rng.randi_range(0,3) if generation==2 else 0
- var cut_x=rng.randi_range(2,4) if generation==2 else 2
- var cut_y=rng.randi_range(3,5) if generation==2 else 3
+ var rotation=rng.randi_range(0,3) if generation>=2 else 0
+ var cut_x=rng.randi_range(2,4) if generation>=2 else 2
+ var cut_y=rng.randi_range(3,5) if generation>=2 else 3
  for y in range(province_count):
   for x in range(province_count):
    var q=Vector2i(x,y)
@@ -203,3 +227,24 @@ func near_road(pos:Vector2,roads:Array)->bool:
   for i in range(path.size()-1):
    if Geometry2D.get_closest_point_to_segment(pos,path[i],path[i+1]).distance_squared_to(pos)<110.0*110.0:return true
  return false
+
+func land_tint(pos:Vector2)->Color:
+ var timber=Color("749078");var pasture=Color("b4ae74")
+ var boundary=smoothstep(-.14,.14,terrain_noise.get_noise_2d(pos.x*.65,pos.y*.65))
+ var color=timber.lerp(pasture,boundary)
+ var distance=INF
+ for place in hamlets:distance=minf(distance,place.distance_squared_to(pos))
+ return color.lerp(Color("b3a390"),1.0-smoothstep(360.0*360.0,1050.0*1050.0,distance))
+
+func flooded(rect:Rect2)->bool:
+ if river_points.size()<2:return false
+ var bounds=rect.grow(18.0)
+ var first=clampi(floori((bounds.position.x+100.0)/200.0),0,river_points.size()-2)
+ var last=clampi(floori((bounds.end.x+100.0)/200.0),0,river_points.size()-2)
+ for i in range(first,last+1):
+  var a=river_points[i];var b=river_points[i+1]
+  if bounds.position.y<maxf(a.y,b.y)+95 and bounds.end.y>minf(a.y,b.y)-95:return true
+ return false
+
+func dry_story_cell(cell:Vector2i)->bool:
+ return not flooded(Rect2(Vector2(cell)*800+Vector2(360,80),Vector2(390,420)))

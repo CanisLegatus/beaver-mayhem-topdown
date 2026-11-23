@@ -84,10 +84,10 @@ func update(a,dt):
  a.velocity+=a.tactics.separation()*45
  if not s.security.may_move_actor(a,a.position+a.velocity*.5):
   a.velocity=Vector2.ZERO;a.state="ReturnToPost"
- if a.kind=="lumberjack" and nearest>=76 and (a.velocity.length()>25 or a.tactics.rng.randf()>.07):return
+ if a.kind=="lumberjack" and nearest>=76 and nearest<105:return
  if nearest<preload("res://scripts/balance.gd").ENEMIES[a.kind].range and a.cooldown<=0 and g.line_clear(a.position,victim.position) and g.clear_fire_lane(a,a.position,victim.position,victim):
   a.melee_attack=a.kind=="lumberjack" and nearest<76
-  a.windup=preload("res://scripts/balance.gd").ENEMIES[a.kind].windup
+  a.windup=B.AXE_WINDUP if a.kind=="lumberjack" and not a.melee_attack else B.ENEMIES[a.kind].windup
   var solution=Aim.plan(a,victim,a.windup);a.attack_direction=solution.direction;a.attack_distance=solution.distance
 func fire(a,victim):
  var g=runtime.game
@@ -103,6 +103,7 @@ func fire(a,victim):
   return
  var kind={"beaver":"log","lumberjack":"axe","engineer":"blueprint","musk":"rocket"}.get(a.kind,"axe")
  var angles=a.abilities.engineer_angles() if a.kind=="engineer" else [0.0]
+ var fired=false
  for angle in angles:
   if g.shots.get_child_count()>=100:break
   var dir=a.attack_direction.rotated(angle)
@@ -110,9 +111,13 @@ func fire(a,victim):
   if not g.clear_fire_lane(a,a.position,a.position+dir*a.attack_distance,victim):continue
   var shot=g.launch(a.position+dir*28,dir,kind,false,a.faction,a)
   if shot!=null:
+   fired=true
    shot.target_actor=victim
    if angles.size()>1:shot.damage_override=B.BLUEPRINT_FAN_DAMAGE
- a.fire_anim=.22;a.cooldown=(2.5 if a.kind=="musk" else 1.15)/(1+.12*runtime.state.factions[a.faction].tech)
+ if fired:
+  a.fire_anim=.22
+  if angles.size()>1:a.abilities.commit_fan()
+ a.cooldown=(2.5 if a.kind=="musk" else B.ENEMIES[a.kind].cooldown)/(1+.12*runtime.state.factions[a.faction].tech) if fired else .16
 
 func home_zone(a)->String:
  return a.operation_id.trim_prefix("patrol:") if a.operation_id.begins_with("patrol:") else ""

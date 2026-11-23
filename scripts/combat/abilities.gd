@@ -57,5 +57,7 @@ func deployed()->bool:
 
 func engineer_angles()->Array:
  if deployed() or actor.game.elapsed<fan_ready_at:return [0.0]
- fan_ready_at=actor.game.elapsed+actor.tactics.rng.randf_range(7.0,10.0)
  return [-.16,0.0,.16]
+
+func commit_fan():
+ fan_ready_at=actor.game.elapsed+actor.tactics.rng.randf_range(7.0,10.0)

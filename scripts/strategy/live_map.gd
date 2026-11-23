@@ -1,4 +1,5 @@
 extends Control
+const Symbols=preload("res://scripts/strategy/atlas_symbols.gd")
 const Signals=preload("res://scripts/strategy/map_signals.gd")
 const MAP_SIZE=450.0
 var MAP_SCALE=MAP_SIZE/12800.0
@@ -96,10 +97,16 @@ func prepare_background():
  var edge=int(MAP_SIZE)
  var image=Image.create_empty(edge,edge,false,Image.FORMAT_RGBA8)
  image.fill(Color("163237"))
- for cell in model.chunks:
-  var origin=Vector2i((Vector2(cell)*800.0*MAP_SCALE).round())
-  var finish=Vector2i((Vector2(cell+Vector2i.ONE)*800.0*MAP_SCALE).round())
-  image.fill_rect(Rect2i(origin,finish-origin),model.BIOMES[model.chunks[cell].biome].color)
+ if model.generation==3:
+  for y in range(0,edge,3):
+   for x in range(0,edge,3):
+    var world=Vector2(x+1,y+1)/MAP_SCALE
+    image.fill_rect(Rect2i(x,y,3,3),model.land_tint(world).darkened(.35))
+ else:
+  for cell in model.chunks:
+   var origin=Vector2i((Vector2(cell)*800.0*MAP_SCALE).round())
+   var finish=Vector2i((Vector2(cell+Vector2i.ONE)*800.0*MAP_SCALE).round())
+   image.fill_rect(Rect2i(origin,finish-origin),model.BIOMES[model.chunks[cell].biome].color)
  biome_texture=ImageTexture.create_from_image(image)
  for point in model.river_points:river_line.append(point*MAP_SCALE)
  var roads=game.strategy.state.logistics
@@ -113,9 +120,10 @@ func draw_background():
  if river_line.size()>1:background.draw_polyline(river_line,Color("4a8397"),2.0)
  if not road_lines.is_empty():background.draw_multiline(road_lines,Color(.9,.8,.6,.45),.8)
 func _draw():
- var s=game.strategy.state;var scale_value=MAP_SCALE
- draw_set_transform(offset,0.0,Vector2.ONE*zoom)
- var visible_area=Rect2(-offset/zoom,Vector2.ONE*MAP_SIZE/zoom)
+ var s=game.strategy.state;var scale_value=MAP_SCALE*zoom
+ draw_set_transform(offset)
+ var visible_area=Rect2(-offset,Vector2.ONE*MAP_SIZE)
+ draw_frontier(s,scale_value)
  for t in s.territories.values():
   if t.id=="frontier":continue
   var rect=Rect2(t.bounds.position*scale_value,t.bounds.size*scale_value)
@@ -123,7 +131,8 @@ func _draw():
   draw_rect(rect,s.COLORS[t.owner]*Color(1,1,1,.48));draw_rect(rect,Color("c3d5bc"),false,1)
   var combat=battle_signals.has(t.id)
   if combat:
-   draw_rect(rect,Color(1,.07,.04,.38+sin(animation_time*5)*.12));draw_rect(rect,Color("ff6b52"),false,3)
+   draw_rect(rect,Color(1,.07,.04,.38+sin(animation_time*5)*.12));draw_rect(rect,Symbols.BATTLE,false,2)
+   if zoom<1.8 and game.level.model.generation!=1:Symbols.draw_mark(self,"battle",rect.get_center())
    var timer=battle_signals[t.id].deadline
    if is_finite(timer):
     var clock="%d:%02d"%[int(ceilf(timer))/60,int(ceilf(timer))%60]
@@ -134,14 +143,14 @@ func _draw():
    var lines=t.district.split(" ")
    for i in range(mini(2,lines.size())):draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,15+i*13),lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("fff2d5"))
   var base=t.base.terminal*scale_value
-  draw_rect(Rect2(base-Vector2(3,3),Vector2(6,6)),Color("ffe09c"))
-  if zoom>=1.5 or game.level.model.generation==1:draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,82),"%d/%d · %d troops"%[t.zone.x+1,t.zone.y+1,s.troop_count(t.id)],HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
+  Symbols.draw_mark(self,"hq",base)
+  if zoom>=1.5 or game.level.model.generation==1:draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,rect.size.y-5),"%d/%d · %d troops"%[t.zone.x+1,t.zone.y+1,s.troop_count(t.id)],HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
   if t.id==selected:draw_rect(rect,Color.WHITE,false,3)
- draw_support_routes()
+ draw_support_routes(scale_value,visible_area)
  # Keep battle roles above roads and every live entity marker above the roles.
  if zoom>=1.8 or game.level.model.generation==1:
   for id in battle_signals:
-   if visible_area.has_point(s.territories[id].bounds.get_center()*scale_value):draw_battle_signal(s.territories[id],battle_signals[id])
+   if visible_area.has_point(s.territories[id].bounds.get_center()*scale_value):draw_battle_signal(s.territories[id],battle_signals[id],scale_value)
  if zoom>=1.5 or game.level.model.generation==1:
   for t in s.territories.values():
    if not Rect2(t.bounds.position*scale_value,t.bounds.size*scale_value).intersects(visible_area):continue
@@ -151,7 +160,7 @@ func _draw():
   for o in s.operations.values():
    if o.status in ["Preparing","Traveling","Assaulting"]:draw_circle(o.position*scale_value,3,s.COLORS[o.faction])
   for d in s.deliveries.values():
-   if d.status=="Traveling":draw_rect(Rect2(d.position*scale_value-Vector2(2,2),Vector2(4,4)),Color("80efd7"))
+   if d.status=="Traveling":Symbols.draw_mark(self,"supply",d.position*scale_value)
   for v in s.fleet.vehicles.values():
    if v.status=="Destroyed":continue
    var p=v.position*scale_value;var color=s.COLORS[v.faction]
@@ -164,39 +173,55 @@ func _draw():
      var next=Vector2(v.route[index])*scale_value;draw_line(previous,next,Color(color,.55),1);previous=next
   for t in s.territories.values():
    if t.id=="frontier":continue
+   if not Rect2(t.bounds.position*scale_value,t.bounds.size*scale_value).intersects(visible_area):continue
    draw_rect(Rect2(t.base.parking.position*scale_value,t.base.parking.size*scale_value),Color("b6c995"),false,1)
    var text=s.battles.summary(t.id)
    if text!="":draw_string(ThemeDB.fallback_font,t.bounds.position*scale_value+Vector2(4,67),text.get_slice("\n",0),HORIZONTAL_ALIGNMENT_LEFT,80,8,Color.WHITE)
   var civilians=game.level.model.civilians
   for b in civilians.service_posts.values():
    var center=civilians.door(b)*scale_value
-   draw_rect(Rect2(center-Vector2(2.5,2.5),Vector2(5,5)),Color("f0bd76"),false,1)
+   if not visible_area.has_point(center):continue
+   Symbols.draw_mark(self,"service",center)
   for person in game.level.model.investigation.people.values():
    if not person.alive or not visible_area.has_point(person.position*scale_value):continue
    var center=person.position*scale_value
    if person.get("service","")=="":
-    draw_circle(center,1.5,Color("dfb9f0"));continue
+    Symbols.draw_mark(self,"resident",center);continue
    var open=civilians.available(person,s)
-   draw_colored_polygon(PackedVector2Array([center+Vector2(0,-4),center+Vector2(4,0),center+Vector2(0,4),center+Vector2(-4,0)]),Color("85f1b4") if open else Color("e9a459"))
+   Symbols.draw_mark(self,"open" if open else "closed",center)
   for paper in game.level.model.investigation.clues.values():
    if not paper.found:draw_rect(Rect2(paper.position*scale_value-Vector2(1,1),Vector2(2,2)),Color("f4eacd"))
   for leader in s.leaders.records.values():
    if leader.alive:
     draw_circle(leader.position*scale_value,4,s.COLORS[leader.faction]);draw_arc(leader.position*scale_value,6,0,TAU,12,Color.WHITE,1)
- draw_circle(s.target.position*scale_value,4,Color("ffd249"))
+ Symbols.draw_mark(self,"target",s.target.position*scale_value)
  var p=game.player.position*scale_value
- draw_circle(p,5,Color("81e5ff"));draw_line(p,p+game.player.aim*11,Color.WHITE,2)
+ Symbols.draw_mark(self,"player",p);draw_line(p,p+game.player.aim*11,Color.WHITE,2)
  draw_set_transform(Vector2.ZERO)
  draw_rect(Rect2(398,4,48,19),Color("17282a"))
  draw_string(ThemeDB.fallback_font,Vector2(404,18),game.level.model.civilians.clock_text(s.time),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("ffe09c"))
 
-func draw_support_routes():
+func draw_frontier(s,pixels:float):
+ var model=game.level.model
+ var edge=model.world_size()*pixels
+ var fringe=800.0*pixels
+ var start=fringe if model.province_offset>0 else 0.0
+ var middle=edge-fringe-start
+ var strips=[Rect2(0,edge-fringe,edge,fringe),Rect2(edge-fringe,start,fringe,middle)]
+ if start>0:
+  strips.append(Rect2(0,0,edge,fringe))
+  strips.append(Rect2(0,start,fringe,middle))
+ for strip in strips:
+  draw_rect(strip,Color(s.COLORS.neutral,.22))
+  if selected=="frontier":draw_rect(strip,Color("c9d2ca"),false,1)
+
+func draw_support_routes(scale_value,visible_area):
  var pulse=.5+.5*sin(animation_time*4)
  var origins={}
  for route in support_routes:
   var full=PackedVector2Array();var tail=PackedVector2Array()
-  for point in route.points:full.append(point*MAP_SCALE)
-  for point in route.remaining:tail.append(point*MAP_SCALE)
+  for point in route.points:full.append(point*scale_value)
+  for point in route.remaining:tail.append(point*scale_value)
   draw_polyline(full,Color(.1,.9,.35,.2+pulse*.2),2,true)
   draw_polyline(tail,Color(.15,1,.4,.5+pulse*.4),2.5,true)
   # Moving chevrons follow the actual remaining road toward disembarkation.
@@ -207,22 +232,23 @@ func draw_support_routes():
    var direction=delta/distance;var offset=fposmod(animation_time*22-traveled,24)
    while offset<distance:
     var point=tail[i]+direction*offset;var wing=direction.orthogonal()*2.5
-    draw_polyline(PackedVector2Array([point-direction*4+wing,point,point-direction*4-wing]),Color("c5ffd1"),1.2,true);offset+=24
+    if visible_area.has_point(point):draw_polyline(PackedVector2Array([point-direction*4+wing,point,point-direction*4-wing]),Color("c5ffd1"),1.2,true)
+    offset+=24
    traveled+=distance
   if not origins.has(route.source):
-   origins[route.source]=true;var p=route.source_position*MAP_SCALE
+   origins[route.source]=true;var p=route.source_position*scale_value
    var province=game.strategy.state.territories[route.source]
-   draw_rect(Rect2(province.bounds.position*MAP_SCALE,province.bounds.size*MAP_SCALE).grow(-2),Color(.2,1,.4,.35+pulse*.5),false,1.5)
+   draw_rect(Rect2(province.bounds.position*scale_value,province.bounds.size*scale_value).grow(-2),Color(.2,1,.4,.35+pulse*.5),false,1.5)
    draw_circle(p,3,Color("a6ffb8"));draw_arc(p,5+pulse*3,0,TAU,24,Color(.2,1,.4,.8-pulse*.4),1.3,true)
 
-func draw_battle_signal(territory,info):
- var center=territory.bounds.position*MAP_SCALE+Vector2(42,46)
+func draw_battle_signal(territory,info,scale_value:float):
+ var center=territory.bounds.get_center()*scale_value
  draw_style_box(game.view.hud.chrome(Color(.025,.04,.05,.92),Color("713f3d"),5),Rect2(center-Vector2(37,15),Vector2(74,30)))
  var side=Vector2(info.attackers[0].side)
  # Compress the north/south separation to keep names/deadlines/troop totals visible.
- var offset=Vector2(side.x*23,side.y*7)
- var sword=center+offset;var shield=center-offset
- if absf(offset.x)<12:sword.x-=9;shield.x+=9
+ var bearing=Vector2(side.x*23,side.y*7)
+ var sword=center+bearing;var shield=center-bearing
+ if absf(bearing.x)<12:sword.x-=9;shield.x+=9
  var direction=(shield-sword).normalized()
  var cycle=fposmod(animation_time*1.25+float(territory.zone.x+territory.zone.y)*.13,1)
  var strike=sin(clampf((cycle-.18)/.45,0,1)*PI)
@@ -230,10 +256,9 @@ func draw_battle_signal(territory,info):
  var attacker=info.attackers[0].faction
  var colors=game.strategy.state.COLORS
  draw_circle(sword,10,Color(colors.get(attacker,Color("edbf5b")),.28))
- draw_set_transform(offset+sword*zoom,direction.angle()+lerpf(-.7,.35,strike),Vector2.ONE*zoom)
- draw_colored_polygon(PackedVector2Array([Vector2(-4,-2),Vector2(7,-2),Vector2(11,0),Vector2(7,2),Vector2(-4,2)]),Color("ecf4ff"))
- draw_line(Vector2(-4,-5),Vector2(-4,5),Color("ffc94e"),2,true);draw_line(Vector2(-7,0),Vector2(-4,0),Color("a67839"),3,true)
- draw_set_transform(offset,0.0,Vector2.ONE*zoom)
+ draw_set_transform(offset+sword,direction.angle()+lerpf(-.7,.35,strike))
+ Symbols.draw_mark(self,"attacker",Vector2.ZERO)
+ draw_set_transform(offset)
  var shape=PackedVector2Array([shield+Vector2(-6,-6),shield+Vector2(6,-6),shield+Vector2(5,2),shield+Vector2(0,7),shield+Vector2(-5,2),shield+Vector2(-6,-6)])
  draw_colored_polygon(shape,colors.get(info.defender,Color("8aa0b3")).darkened(.4));draw_polyline(shape,Color("ffe3a0"),1.5,true)
  draw_line(shield+Vector2(0,-4),shield+Vector2(0,4),Color("fff0c5"),1.2,true)

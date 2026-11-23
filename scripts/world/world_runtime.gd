@@ -119,7 +119,7 @@ func _exit_tree():
  for node in staging.values():node.free()
  staging.clear()
 func populate(cell:Vector2i,player_pos:Vector2):
- var bandits=model.generation==2 and model.province(cell)=="frontier" and posmod(model.cell_seed(cell,14)/197,13)==0
+ var bandits=model.generation>=2 and model.province(cell)=="frontier" and posmod(model.cell_seed(cell,14)/197,13)==0
  if not model.bases.is_empty() and not bandits:return
  var population=populations.get(cell,{"epoch":0,"eligible":true,"actors":[],"unloaded_at":cell})
  if population.epoch>0:return

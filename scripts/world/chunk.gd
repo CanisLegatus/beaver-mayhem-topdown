@@ -52,8 +52,6 @@ func add_prop(p):
  if p.type in ["wheat","corn","flowers","roots","garden"]:return
  var body=StaticBody2D.new();body.position=p.position;body.collision_layer=1;body.collision_mask=0
  var c=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=size;c.shape=shape;body.add_child(c);add_child(body)
- if p.type.begins_with("tree"):
-  var oc=LightOccluder2D.new();var poly=OccluderPolygon2D.new();poly.polygon=PackedVector2Array([Vector2(-14,-10),Vector2(14,-10),Vector2(14,13),Vector2(-14,13)]);oc.occluder=poly;body.add_child(oc)
 func blocked(p:Vector2,padding=18.0)->bool:
  for prop in props:
   if prop.type not in ["wheat","corn","flowers","roots","garden"] and prop.rect.grow(padding).has_point(p):return true

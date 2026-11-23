@@ -141,7 +141,7 @@ func run():
  var target=s.territories["zone-4-4"]
  tap_ui(world_map.get_global_transform()*(target.bounds.get_center()*world_map.MAP_SCALE))
  await settle()
- check(game.view.strategy_view.current_tab=="computer" and game.view.strategy_view.selected==target.id,"scaled live map opens the tapped province")
+ check(game.view.strategy_view.current_tab=="territory" and game.view.strategy_view.selected==target.id,"scaled live map selects the tapped province inline")
  game.resume();game.view.journal();refresh();check(not h.visible,"journal remains accessible with hidden twin sticks")
  await snap("journal")
  game.resume();game.view.inventory_panel();refresh();await snap("inventory")

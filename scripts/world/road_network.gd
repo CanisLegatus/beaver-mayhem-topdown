@@ -4,6 +4,9 @@ var graph=AStar2D.new()
 var model
 func setup(data):
  model=data
+ if model.generation==3:
+  graph=model.country.graph
+  return
  var count=model.chunk_count
  for y in range(count):
   for x in range(count):graph.add_point(y*count+x,Vector2(x*800+400,y*800+440))

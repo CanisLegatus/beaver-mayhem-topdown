@@ -23,6 +23,7 @@ func generate(data):
  var cells=[Vector2i(model.spawn/800)+Vector2i(1,-1)]
  while cells.size()<7:
   var cell=Vector2i(rng.randi_range(2,model.chunk_count-4),rng.randi_range(2,model.chunk_count-4))
+  if model.generation==3 and not model.dry_story_cell(cell):continue
   if cell not in cells and cell!=model.trump.cell and cell!=model.tavern.cell:cells.append(cell)
  for i in range(cells.size()):
   var cell=cells[i];var id="witness-%d"%i

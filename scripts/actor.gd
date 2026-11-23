@@ -167,11 +167,11 @@ func update_enemy(dt):
   if charge_phase>0:update_charge(dt);return
   if tactics.dash>0:
    velocity=tactics.dash_direction*preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[kind].dodge;state="Evade";return
-  if abilities.update(dt):return
   if windup>0:
    windup=maxf(0,windup-dt);velocity=Vector2.ZERO;state="Windup"
    if windup<=0:game.strategy.battle.fire(self,combat_target)
    return
+  if abilities.update(dt):return
   tick_strategic_ai(dt)
   return
  if is_instance_valid(game.strategy) and not game.strategy.state.hostile(faction,"player"):
@@ -210,7 +210,7 @@ func update_enemy(dt):
   cooldown=maxf(cooldown,Balance.SPRINT_ATTACK_RECOVERY)
   charge_clock=maxf(charge_clock,Balance.SPRINT_ATTACK_RECOVERY)
  if tactics.react(dt):return
- if abilities.update(dt):return
+ if windup<=0 and abilities.update(dt):return
  if kind=="lumberjack" and visible_target and distance>100 and distance<330 and charge_clock<=0:
   charge_phase=1;charge_time=Balance.CHARGE_WINDUP;charge_direction=aim;windup=0
   game.sound.play_sfx("charge");update_charge(0);return
@@ -220,9 +220,10 @@ func update_enemy(dt):
  if windup>0:
   velocity*=.55;windup-=dt;state="Attack"
   if windup<=0:
-   fire_anim=.18;recoil=.6
+   var fired=false
    if melee_attack:
     if position.distance_to(game.player.position)<76 and game.line_clear(position,game.player.position):
+     fired=true
      game.player.damage(cfg.melee);game.burst(position+aim*28,Color.ORANGE,12)
    elif tactics.trajectory(position,position+attack_direction*distance):
     var type={"beaver":"log","lumberjack":"axe","engineer":"blueprint","musk":"rocket"}[kind]
@@ -230,21 +231,26 @@ func update_enemy(dt):
      var angles=abilities.engineer_angles()
      for angle in angles:
       var dir=attack_direction.rotated(angle)
+      if not tactics.trajectory(position,position+dir*attack_distance):continue
       var shot=game.launch(position+dir*27,dir,type,false,faction,self)
       if shot!=null:
+       fired=true
        shot.target_actor=game.player
        if angles.size()>1:shot.damage_override=Balance.BLUEPRINT_FAN_DAMAGE
+     if fired and angles.size()>1:abilities.commit_fan()
     else:
      var direction=Vector2(-attack_direction.y,attack_direction.x) if kind=="musk" else attack_direction
      var shot=game.launch(position+direction*25,direction,type,false,faction,self)
      if shot!=null:
+      fired=true
       shot.target_actor=game.player
 
-   cooldown=cfg.cooldown;state="Recover"
+   if fired:fire_anim=.18;recoil=.6
+   cooldown=cfg.cooldown if fired else .16;state="Recover"
   return
- if visible_target and distance<cfg.range and (kind!="lumberjack" or distance<76 or (stuck_time>.8 and tactics.rng.randf()<.04)) and cooldown<=0 and tactics.trajectory(position,last_seen) and ((kind=="lumberjack" and distance<76) or game.pursuit.attack_window(self)):
+ if visible_target and distance<cfg.range and (kind!="lumberjack" or distance<76 or (distance>=105 and charge_phase==0)) and cooldown<=0 and tactics.trajectory(position,last_seen) and (kind in ["engineer","lumberjack"] or game.pursuit.attack_window(self)):
   melee_attack=kind=="lumberjack" and distance<76
-  windup=cfg.windup
+  windup=Balance.AXE_WINDUP if kind=="lumberjack" and not melee_attack else cfg.windup
   var solver=preload("res://scripts/combat/aim_solution.gd")
   solver.observe(self,game.player,dt)
   var solution=solver.plan(self,game.player,windup);attack_direction=solution.direction;attack_distance=solution.distance

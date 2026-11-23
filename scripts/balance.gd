@@ -6,8 +6,8 @@ const LOG_DAMAGE=44
 const FIRE_INTERVAL=0.52
 const ENEMIES={
  "beaver":{"hp":75,"speed":155.0,"range":380.0,"damage":32,"melee":30,"cooldown":1.0,"windup":0.3,"vision":540.0},
- "lumberjack":{"hp":120,"speed":158.0,"range":235.0,"damage":12,"melee":80,"cooldown":1.25,"windup":0.7,"vision":480.0},
- "engineer":{"hp":84,"speed":125.0,"range":440.0,"damage":8,"cooldown":1.15,"windup":0.34,"vision":520.0},
+ "lumberjack":{"hp":120,"speed":158.0,"range":315.0,"damage":12,"melee":80,"cooldown":1.25,"windup":0.7,"vision":480.0},
+ "engineer":{"hp":84,"speed":125.0,"range":440.0,"damage":8,"cooldown":.85,"windup":.24,"vision":520.0},
  "elder":{"hp":850,"speed":100.0,"range":500.0,"damage":55,"melee":65,"cooldown":2.0,"windup":.8,"vision":600.0},
  "raskolnikov":{"hp":750,"speed":115.0,"range":500.0,"damage":60,"melee":75,"cooldown":2.0,"windup":.8,"vision":600.0},
  "musk":{"hp":190,"speed":100.0,"range":480.0,"damage":62,"cooldown":2.25,"windup":0.6,"vision":540.0}
@@ -40,6 +40,7 @@ const CHARGE_COOLDOWN=8.0
 const TURRET_COOLDOWN=8.0
 const DRONE_COOLDOWN=10.0
 const BLUEPRINT_FAN_DAMAGE=4
+const AXE_WINDUP=.38
 const TURRET_RANGE=650.0
 const TURRET_ABANDON_RANGE=800.0
 const TURRET_ABANDON_TIME=12.0

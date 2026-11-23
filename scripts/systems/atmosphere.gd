@@ -10,6 +10,7 @@ var lights=[]
 var texture:GradientTexture2D
 var ambient:AudioStreamPlayer
 var refresh=0.0
+var requested_lamps:Array[Vector2]=[]
 var was_raining=false
 var weather_cycle=-1
 var rain_begins=INF
@@ -21,7 +22,8 @@ func setup(g):
  texture=GradientTexture2D.new();texture.gradient=gradient;texture.width=256;texture.height=256;texture.fill=GradientTexture2D.FILL_RADIAL;texture.fill_from=Vector2(.5,.5);texture.fill_to=Vector2(1,.5)
  for i in range(14):
   var light=PointLight2D.new();light.texture=texture;light.texture_scale=1.4;light.energy=.85;light.color=Color("ffc982");light.visible=false;light.range_z_min=-4096;light.range_z_max=4096;add_child(light)
-  lights.append({"node":light,"life":0.0})
+  light.shadow_enabled=false
+  lights.append({"node":light,"life":0.0,"assigned":false})
  if DisplayServer.get_name()!="headless" and ResourceLoader.exists("res://assets/rain.wav"):
   ambient=AudioStreamPlayer.new();ambient.stream=load("res://assets/rain.wav");ambient.volume_db=-29;add_child(ambient);ambient.finished.connect(func():
    if intensity>.02:ambient.play())
@@ -58,21 +60,42 @@ func _process(dt):
  refresh-=dt
  if refresh<=0:
   refresh=.4
-  var candidates=[]
-  for chunk in game.level.loaded.values():
-   for b in chunk.buildings:
-    candidates.append(b.position+b.door_position);candidates.append(b.position+Vector2(b.data.rect.size.x,110))
-  candidates.sort_custom(func(a,b):return a.distance_squared_to(game.player.position)<b.distance_squared_to(game.player.position))
+  requested_lamps.clear()
+  if darkness>.12:
+   var candidates:Array[Vector2]=[]
+   var position_now:Vector2=game.player.position
+   for chunk in game.level.loaded.values():
+    for building in chunk.buildings:
+     var door:Vector2=building.position+building.door_position
+     if door.distance_squared_to(position_now)<1350.0*1350.0:candidates.append(door)
+   candidates.sort_custom(func(a,b):return lamp_distance(a,position_now)<lamp_distance(b,position_now))
+   for i in range(mini(candidates.size(),3 if game.low_quality else 7)):requested_lamps.append(candidates[i])
+ for i in range(10):
+  var slot=lights[i];var lamp=slot.node
+  var keeping=slot.assigned and lamp.position in requested_lamps
+  lamp.energy=move_toward(lamp.energy,.72 if keeping else 0.0,dt*2.0)
+  lamp.visible=lamp.energy>.001
+  if not keeping and not lamp.visible:slot.assigned=false
+ var assigned={}
+ for i in range(10):
+  if lights[i].assigned:assigned[lights[i].node.position]=true
+ for point in requested_lamps:
+  if assigned.has(point):continue
   for i in range(10):
-   var light=lights[i].node
-   light.visible=darkness>.12 and i<candidates.size() and i<(3 if game.low_quality else 7)
-   if light.visible:
-    light.position=candidates[i];light.color=Color("ffc982");light.texture_scale=1.6
-    light.shadow_enabled=i<2 and not game.low_quality
+   var slot=lights[i]
+   if slot.assigned:continue
+   slot.assigned=true;slot.node.position=point;slot.node.energy=0.0
+   break
  for i in range(10,14):
   lights[i].life=maxf(0,lights[i].life-dt);lights[i].node.visible=lights[i].life>0
  if intensity>.0 or was_raining:queue_redraw()
  was_raining=intensity>.0
+func lamp_distance(point:Vector2,origin:Vector2)->float:
+ var distance=point.distance_to(origin)
+ for i in range(10):
+  if lights[i].assigned and lights[i].node.position==point:return maxf(0.0,distance-90.0)
+ return distance
+
 func _draw():
  if not is_instance_valid(game.player) or intensity<=.0:return
  var center=game.player.position

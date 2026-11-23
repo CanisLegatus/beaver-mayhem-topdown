@@ -24,19 +24,35 @@ func prepare(m):
  for cell in m.chunks:
   if m.generation==1 and cell.y>=15:continue
   var data=m.chunks[cell]
-  if data.buildings.is_empty():
+  if data.buildings.is_empty() and (m.generation<3 or data.biome in ["town","suburb"]):
    var b=m.building(Vector2(cell)*800+Vector2(35,35),"house",m.cell_seed(cell,91))
-   b.rect.size=Vector2(240,240);b.form="rectangle";b.cells=[];data.buildings.append(b)
+   b.rect.size=Vector2(240,240);b.form="rectangle";b.cells=[]
+   if m.generation!=3 or not m.flooded(b.rect):data.buildings.append(b)
  var service_cells=[]
  for y in range(m.province_count):
   for x in range(m.province_count):
-   for i in range(3):service_cells.append([Vector2i(x*3+i,y*3)+Vector2i.ONE*m.province_offset,i])
- if m.generation==2:
+   var base=Vector2i(x*3,y*3)+Vector2i.ONE*m.province_offset
+   if m.generation<3:
+    for i in range(3):service_cells.append([base+Vector2i(i,0),i])
+   else:
+    var parcels=[Vector2i(0,0),Vector2i(1,0),Vector2i(2,0),Vector2i(0,1),Vector2i(2,1),Vector2i(0,2),Vector2i(1,2),Vector2i(2,2)]
+    var rng=RandomNumberGenerator.new();rng.seed=m.cell_seed(base,92)
+    for i in range(3):service_cells.append([base+parcels.pop_at(rng.randi_range(0,parcels.size()-1)),i])
+ if m.generation>=2:
   for edge in range(1,m.chunk_count-1,3):
    for side in [Vector2i(edge,0),Vector2i(edge,m.chunk_count-1),Vector2i(0,edge),Vector2i(m.chunk_count-1,edge)]:service_cells.append([side,(edge/3)%3])
  for entry in service_cells:
     var cell=entry[0];var i=entry[1];var data=m.chunks[cell]
-    var b=m.building(Vector2(cell)*800+Vector2(510,35),["tavern","workshop","shop"][i],m.cell_seed(cell,92))
+    var slot=Vector2(510,35)
+    if m.generation==3:
+     var alternatives=[Vector2(510,35),Vector2(35,45),Vector2(510,495),Vector2(35,495)]
+     if not data.buildings.is_empty():alternatives=[Vector2(35,45),Vector2(510,35),Vector2(510,495),Vector2(35,495)]
+     for candidate in alternatives:
+      var site=Rect2(Vector2(cell)*800+candidate,Vector2(240,280))
+      if m.flooded(site):continue
+      slot=candidate
+      if data.buildings.all(func(old):return not old.rect.intersects(site.grow(10))):break
+    var b=m.building(Vector2(cell)*800+slot,["tavern","workshop","shop"][i],m.cell_seed(cell,92))
     b.rect.size=Vector2(240,280);b.form="rectangle";b.cells=[]
     # Only replace a building occupying the same site, before residents are assigned.
     data.buildings=data.buildings.filter(func(old):return not old.rect.intersects(b.rect.grow(10)))

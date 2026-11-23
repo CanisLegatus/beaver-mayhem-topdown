@@ -64,7 +64,7 @@ func _ready():
 func style(color:Color,radius:int)->StyleBoxFlat:
  var s=StyleBoxFlat.new();s.bg_color=color;s.set_corner_radius_all(radius);return s
 func start_level(seed_value=0,generation=0):
- if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 2
+ if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 3
  mode="loading";controls.reset()
  inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
  if world:remove_child(world);world.queue_free()

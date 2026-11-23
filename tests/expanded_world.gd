@@ -37,7 +37,7 @@ func run():
   var start=strategy.logistics.nearest(model.spawn)
   check(strategy.logistics.reachable(start,"").size()==strategy.logistics.points.size(),"connected road network seed %d"%seed_value)
  check(layouts.size()==4,"seed changes initial faction layout")
- game=Game.new();root.add_child(game);game.start_level(42);game.resume()
+ game=Game.new();root.add_child(game);game.start_level(42,2);game.resume()
  game.sound.muted=true
  var model=game.level.model
  var s=game.strategy.state

@@ -37,16 +37,12 @@ func setup(g,info):
  if rng.randf()<.5:furniture.append({"rect":Rect2(180,110,25,28),"type":"chair"})
  if rng.randf()<.5:
   for f in furniture:f.rect.position.x=data.rect.size.x-f.rect.end.x
- for rect in walls:add_solid(rect,true)
- for item in furniture:add_solid(item.rect,false)
+ for rect in walls:add_solid(rect)
+ for item in furniture:add_solid(item.rect)
  roof=Node2D.new();roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;roof.z_index=3500;add_child(roof);roof.draw.connect(draw_roof)
-func add_solid(rect:Rect2,shadow:bool):
+func add_solid(rect:Rect2):
  var body=StaticBody2D.new();body.set_meta("solid_rect",rect);body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0
  var collision=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=rect.size;collision.shape=shape;body.add_child(collision);add_child(body)
- if shadow:
-  var occ=LightOccluder2D.new();occ.set_meta("solid_rect",rect);var polygon=OccluderPolygon2D.new()
-  polygon.polygon=PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
-  occ.occluder=polygon;add_child(occ)
 func blocked(world_pos:Vector2,padding=18.0)->bool:
  var p=world_pos-position
  for rect in walls:
@@ -155,8 +151,8 @@ func setup_modular():
    if f.rect.grow(22).has_point(p):clear=false
   if clear and p.distance_to(door_position)>55:resident_positions.append(p)
  merge_walls()
- for r in walls:add_solid(r,true)
- for f in furniture:add_solid(f.rect,false)
+ for r in walls:add_solid(r)
+ for f in furniture:add_solid(f.rect)
  roof=Node2D.new();roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;roof.z_index=3500;add_child(roof);roof.draw.connect(draw_roof)
 func draw_modular():
  for cell in data.cells:

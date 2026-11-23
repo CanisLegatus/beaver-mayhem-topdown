@@ -1,4 +1,5 @@
 extends RefCounted
+const Symbols=preload("res://scripts/strategy/atlas_symbols.gd")
 const Signals=preload("res://scripts/strategy/map_signals.gd")
 const Civilians=preload("res://scripts/strategy/civilian_life.gd")
 var view
@@ -10,6 +11,10 @@ var live_label
 var feed_label
 var timer=0.0
 var guard_message=""
+var details_scroll:ScrollContainer
+var legend_scroll:ScrollContainer
+var map_heading:Label
+var map_commands:Button
 func setup(v):view=v;game=v.game
 func row(container,text,action=null):
  if action==null:
@@ -22,7 +27,15 @@ func live_text()->String:
   return "Stop! "+f.to_upper()+" territory. You need permission to enter. Leave restricted faction territory or negotiate local passage.\n\nWarning expires in %d seconds. Strategic time continues.\nState: %s · suspicion %d\n%s"%[maxi(0,ceili(r.deadline-s.time)),r.state,int(r.suspicion),guard_message]
  if current_tab in ["territory","computer"] and s.territories.has(selected):
   var t=s.territories[selected];var b=s.factions.get(t.owner,{})
-  if t.id=="frontier":return "Unclaimed border wilderness. World remains 16x16 chunks."
+  if t.id=="frontier":
+   var services=0
+   for post in game.level.model.civilians.service_posts.values():
+    if s.key(Vector2i(post.rect.position/800))=="frontier":services+=1
+   return "Владелец · нет
+Гарнизон · нет
+Штаб · нет
+
+На нейтральном кольце %d заведений. При увеличении карты видны торговые точки и продавцы. На дорогах иногда встречаются банды."%services
   var detail=Signals.capture_details(game.strategy,t,true)
   var services=""
   var civilians=game.level.model.civilians
@@ -31,7 +44,15 @@ func live_text()->String:
    if s.key(Vector2i(bld.rect.position/800))!=t.id:continue
    var seller=civilians.staff_at(id)
    services+="%s · %s · %s\n"%[bld.type.capitalize(),seller.get("name",""),civilians.post_status(id,s)]
-  return (detail+"\n\n" if detail!="" else "")+services+fleet_text(t.id)+s.battles.summary(t.id)+"%s\n%s · %s · troops %d\nHQ HP %d / 400 · stock %d%% · supply %s\nTreasury $%d · wood %d · industry %d\nIncome %.1f · upkeep %.1f / tick · tech %d\nBuildings: %s\nCoordinates: central chunk %d/%d"%[s.place(t.id),t.owner.to_upper(),t.status,s.troop_count(t.id),t.base_hp,t.stock,"connected" if t.supplied else "cut",b.get("cash",0),b.get("wood",0),b.get("industry",0),b.get("income",0),b.get("expenses",0),b.get("tech",0),str(t.buildings.keys()),t.cell.x+1,t.cell.y+1]
+  var structures=[]
+  for kind in t.buildings:structures.append("%s %d"%[kind.capitalize(),t.buildings[kind].level])
+  var text="Владелец · %s    Состояние · %s\nГарнизон · %d бойцов\nШтаб · %d / 400 HP\nМестные ресурсы · %d    Запасы · %d%%\nСнабжение · %s\n\nРЕСУРСЫ ВЛАДЕЛЬЦА\nКазна $%d · дерево %d · промышленность %d\nТехнологии · %d    Исследования · %.1f\nДоход %.1f · содержание %.1f\n\nПОСТРОЙКИ\n%s"%[faction_name(t.owner),{"Secure":"спокойно","Contested":"бой","Occupied":"оккупирована"}.get(t.status,t.status),s.troop_count(t.id),t.base_hp,t.resources,t.stock,"есть маршрут" if t.supplied else "прервано",b.get("cash",0),b.get("wood",0),b.get("industry",0),b.get("tech",0),b.get("research",0),b.get("income",0),b.get("expenses",0),", ".join(structures) if not structures.is_empty() else "Пока нет"]
+  if not t.queue.is_empty():text+="\nВ строительстве · "+t.queue[0].kind.capitalize()
+  var battles=s.battles.summary(t.id)
+  text+="\n\nБОИ И ПОДКРЕПЛЕНИЯ\n"+(battles if not battles.is_empty() else "Нет активных боёв и подкреплений.")
+  if detail!="":text+="\n"+detail
+  if services!="":text+="\n\nУСЛУГИ\n"+services.strip_edges()
+  return text+"\n\n"+fleet_text(t.id)
  var text="LIVE WORLD  %s · player $%d\n"%[Civilians.clock_text(s.time),game.money]
  for f in s.FACTIONS:
   var b=s.factions[f];var count=0
@@ -54,7 +75,7 @@ func open(tab="overview",message=""):
  var s=game.strategy.state
  var map_tab=tab=="territory"
  var title_x=500 if map_tab else 28
- view.label(view.panel,"LIVE WORLD MAP" if map_tab else "FACTION COMMAND",Vector2(title_x,20),30,Color("efca88"))
+ view.label(view.panel,"КАРТА МИРА" if map_tab else "FACTION COMMAND",Vector2(title_x,20),30,Color("efca88"))
  for i in range(4):
   var target=["overview","territory","diplomacy","news"][i]
   var nav_x=500+i*110 if map_tab else 476+i*115
@@ -62,23 +83,28 @@ func open(tab="overview",message=""):
   var nav=view.button(view.panel,["FACTIONS","LIVE MAP","TREATIES","NEWS"][i],Vector2(nav_x,nav_y),Vector2(104,46),func():open(target))
   nav.add_theme_font_size_override("font_size",15)
   nav.disabled=target==tab
+  if map_tab:nav.text=["ФРАКЦИИ","КАРТА","ДОГОВОРЫ","НОВОСТИ"][i]
  if map_tab:
   game.mode="map";view.map_open=true
+  if not s.territories.has(selected):selected=s.key(Vector2i(game.player.position/800))
   var canvas=preload("res://scripts/strategy/live_map.gd").new()
-  canvas.setup(game,func(id):selected=id;open("computer"))
+  canvas.setup(game,select_map_province)
   canvas.position=Vector2(24,68);canvas.size=canvas.custom_minimum_size
   canvas.selected=selected;view.panel.add_child(canvas)
-  view.button(view.panel,"К ИГРОКУ",Vector2(785,224),Vector2(145,32),canvas.recenter)
-  view.paragraph(view.panel,"Red = battle · sword = attacker · shield = defender.
-Green routes = incoming reinforcements.
-Blue = you · gold = Trump · squares = HQ.
-Ромб — продавец. Контур — заведение.
-Нажмите на провинцию, чтобы узнать состояние.",Vector2(500,132),432,15)
-  var news=view.scroll_column(Rect2(500,258,432,188))
-  row(news,"WORLD NEWS")
-  feed_label=row(news,"")
-  view.return_button("BACK TO WORLD")
-  refresh(1)
+  var sidebar=Rect2(503,172,427,284)
+  map_heading=view.label(view.panel,"",Vector2(503,127),23,Color("efca88"))
+  var details=view.scroll_column(sidebar,8)
+  details_scroll=details.get_parent()
+  live_label=row(details,"")
+  var legend=view.scroll_column(sidebar,8)
+  legend_scroll=legend.get_parent();legend_scroll.hide()
+  build_legend(legend,s.COLORS)
+  view.button(view.panel,"ЛЕГЕНДА",Vector2(503,470),Vector2(130,50),show_legend)
+  view.button(view.panel,"К ИГРОКУ",Vector2(30,20),Vector2(150,39),canvas.recenter)
+  view.button(view.panel,"ВЕСЬ МИР",Vector2(190,20),Vector2(150,39),func():canvas.zoom_at(Vector2.ONE*225,1.0/canvas.zoom))
+  map_commands=view.button(view.panel,"КОМАНДЫ",Vector2(646,470),Vector2(130,50),func():open("computer"))
+  view.button(view.panel,"В ИГРУ",Vector2(789,470),Vector2(141,50),game.resume)
+  select_map_province(selected)
   return
  var summary=view.scroll_column(Rect2(28,84,422,366))
  var list=view.scroll_column(Rect2(476,84,456,366))
@@ -161,6 +187,39 @@ Blue = you · gold = Trump · squares = HQ.
    open())
  view.return_button("BACK TO WORLD")
  refresh(1)
+func faction_name(id:String)->String:
+ return {"redneck":"Лесорубы","beaver":"Бобры","spacex":"SpaceX","neutral":"Нейтральная территория"}.get(id,id)
+
+func select_map_province(id:String):
+ selected=id
+ details_scroll.show();legend_scroll.hide()
+ details_scroll.scroll_vertical=0
+ map_heading.text="Нейтральное кольцо" if id=="frontier" else game.strategy.state.place(id)
+ map_heading.modulate=Color.WHITE if id=="frontier" else Color(game.strategy.state.COLORS[game.strategy.state.territories[id].owner]).lightened(.46)
+ map_commands.disabled=id=="frontier"
+ refresh(1)
+
+func show_legend():
+ if legend_scroll.visible:select_map_province(selected);return
+ details_scroll.hide();legend_scroll.show()
+ map_heading.text="Легенда карты";map_heading.modulate=Color.WHITE
+
+func build_legend(container,colors):
+ row(container,"ВЛАДЕНИЯ")
+ for faction_id in ["beaver","redneck","spacex","neutral"]:
+  legend_entry(container,"",faction_name(faction_id),colors[faction_id])
+ row(container,"ОБЪЕКТЫ И ПЕРЕМЕЩЕНИЯ")
+ for entry in [["player","Игрок"],["target","Цель расследования"],["hq","Штаб провинции"],["battle","Активный бой · таймер рядом"],["attacker","Атакующая сторона"],["defender","Обороняющаяся сторона"],["reserve","Маршрут подкрепления"],["supply","Конвой снабжения"],["service","Заведение"],["open","Продавец работает"],["closed","Продавец недоступен"],["resident","Житель"]]:
+  legend_entry(container,entry[0],entry[1],Color.TRANSPARENT)
+
+func legend_entry(container,kind:String,title:String,swatch:Color):
+ var line=HBoxContainer.new();line.custom_minimum_size.y=23;container.add_child(line)
+ var mark=Control.new();mark.custom_minimum_size=Vector2(32,23);line.add_child(mark)
+ mark.draw.connect(func():
+  if kind=="":mark.draw_rect(Rect2(5,6,14,11),swatch)
+  else:Symbols.draw_mark(mark,kind,Vector2(13,11)))
+ row(line,title)
+
 func computer(id):selected=id;open("computer")
 
 func fleet_text(zone)->String:

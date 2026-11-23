@@ -46,9 +46,7 @@ func separation()->Vector2:
  return spacing
 func trajectory(from:Vector2,target:Vector2)->bool:
  var dir=(target-from).normalized()
- for angle in ([-.19,0,.19] if actor.kind=="engineer" else [0]):
-  if not actor.game.line_clear(from+dir.rotated(angle)*25,from+dir.rotated(angle)*from.distance_to(target)):return false
- return true
+ return actor.game.line_clear(from+dir*25,target)
 func tick(dt):
  evade_clock=maxf(0,evade_clock-dt);reflect_clock=maxf(0,reflect_clock-dt);reflect_window=maxf(0,reflect_window-dt)
  dash=maxf(0,dash-dt)

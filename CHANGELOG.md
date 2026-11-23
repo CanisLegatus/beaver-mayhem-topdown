@@ -1,3 +1,11 @@
+# v0.9.7 — Road atlas
+
+- Start new campaigns beside a tavern on the neutral frontier. Existing campaigns retain their world generation.
+- Generate fields, woodland, villages and farmsteads with main roads, local streets, access lanes and river crossings.
+- Keep map icons at a fixed screen size. Show province resources, garrison, technology, supply and battles beside the map, with a separate symbol legend.
+- Fade nearby lamps without dynamic shadows. Engineers use consistent single throws and lumberjacks throw axes more often while closing for melee.
+- Signed Android ARM64 release, versionCode 21.
+
 # v0.9.6 — Expanded world
 
 - New campaigns explore a 23×23 world with 49 provinces, seeded faction borders and a neutral perimeter with services and roaming bandits. Original campaigns keep their existing geography.

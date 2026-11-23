@@ -90,5 +90,5 @@ func run():
  print("MAP SIGNAL PROFILE mean ",snappedf(float(Time.get_ticks_usec()-began)/120/1000,.001)," ms for 25 provinces; excludes drawing")
  # The overlay uses drawing only, preserving the original province click handler.
  var mouse=InputEventMouseButton.new();mouse.button_index=MOUSE_BUTTON_LEFT;mouse.pressed=true;mouse.position=canvas.get_global_transform()*Vector2(126,211);root.push_input(mouse);mouse.pressed=false;root.push_input(mouse);mouse.pressed=false;root.push_input(mouse);await frames()
- check(game.view.strategy_view.current_tab=="computer" and game.view.strategy_view.selected==territory.id,"battle icon area still opens the selected province")
+ check(game.view.strategy_view.current_tab=="territory" and game.view.strategy_view.selected==territory.id,"battle icon area still selects the province inline")
  game.queue_free();await frames();print("MAP SIGNAL errors=",errors);quit(0 if errors==0 else 1)

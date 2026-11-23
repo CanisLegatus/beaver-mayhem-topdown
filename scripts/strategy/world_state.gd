@@ -65,7 +65,7 @@ func setup(model):
  leaders.setup(self);leaders.bootstrap()
  refresh_economy_display()
  event("%d provinces established. Each province contains 3x3 chunks and a central headquarters."%(territories.size()-1))
-func key(cell:Vector2i)->String:return preload("res://scripts/strategy/geography.gd").province(cell,1 if generation==2 else 0,7 if generation==2 else 5)
+func key(cell:Vector2i)->String:return preload("res://scripts/strategy/geography.gd").province(cell,1 if generation>=2 else 0,7 if generation>=2 else 5)
 func place(id)->String:
  var t=territories[id]
  return "%s · province %d/%d"%[t.district,t.zone.x+1,t.zone.y+1] if id!="frontier" else "Border wilderness"
@@ -637,7 +637,7 @@ func restore(s):
   for r in t.militia:r.physical=false
 func validate()->Array:
  var errors=[];var ids={}
- if territories.size()!=(50 if generation==2 else 26):errors.append("world size")
+ if territories.size()!=(50 if generation>=2 else 26):errors.append("world size")
  for t in territories.values():
   if t.get("militia",[]).size()>t.garrison:errors.append("garrison accounting")
   for soldier in t.get("militia",[]):
