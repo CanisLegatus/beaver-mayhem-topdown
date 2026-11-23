@@ -27,7 +27,7 @@ func prepare(m):
   if data.buildings.is_empty() and (m.generation<3 or data.biome in ["town","suburb"]):
    var b=m.building(Vector2(cell)*800+Vector2(35,35),"house",m.cell_seed(cell,91))
    b.rect.size=Vector2(240,240);b.form="rectangle";b.cells=[]
-   if m.generation!=3 or not m.flooded(b.rect):data.buildings.append(b)
+   if m.generation<3 or not m.flooded(b.rect):data.buildings.append(b)
  var service_cells=[]
  for y in range(m.province_count):
   for x in range(m.province_count):
@@ -44,7 +44,7 @@ func prepare(m):
  for entry in service_cells:
     var cell=entry[0];var i=entry[1];var data=m.chunks[cell]
     var slot=Vector2(510,35)
-    if m.generation==3:
+    if m.generation>=3:
      var alternatives=[Vector2(510,35),Vector2(35,45),Vector2(510,495),Vector2(35,495)]
      if not data.buildings.is_empty():alternatives=[Vector2(35,45),Vector2(510,35),Vector2(510,495),Vector2(35,495)]
      for candidate in alternatives:

@@ -6,6 +6,7 @@ var faction="neutral"
 var dead=false
 var slow_time=0.0
 var drive_speed=0.0
+var blocked_for=0.0
 var art
 var shape_node
 var contacts=preload("res://scripts/strategy/vehicle_contact.gd").new()
@@ -56,6 +57,12 @@ func _physics_process(dt):
  if navigation.orientation_clear(self,next_heading):rotation=next_heading
  var old=position;move_and_slide();v.position=position;v.heading=rotation
  navigation.observe_progress(old,position,dt)
+ blocked_for=blocked_for+dt if old.distance_squared_to(position)<.08 and position.distance_to(goal)>25.0 else 0.0
+ if blocked_for>=4.0:
+  blocked_for=0.0
+  if runtime.state.fleet.reroute(v,goal):
+   navigation.goal=Vector2.INF
+   return
  if position.distance_squared_to(old)>.001:contacts.sweep(runtime.game,self,old,position,spec.size,rotation,dt)
  runtime.state.fleet.sync_task(v)
  if runtime.state.deliveries.has(v.task):runtime.state.deliveries[v.task].distance+=position.distance_to(old)

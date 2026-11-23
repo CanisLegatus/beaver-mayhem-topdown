@@ -72,6 +72,9 @@ func _draw():
 func draw_roof():
  var f=preload("res://scripts/world/terrain.gd").style(self,position+data.rect.size*.5)
  var category={"tavern":"tavern","workshop":"workshop","shop":"armory"}.get(data.type,"house")
+ if f=="spacex" and game.level.model.generation>=4:
+  draw_campus_roof(category)
+  return
  var art=game.assets.get_texture("building_"+f+"_"+category)
  if art!=null:
   if modular:
@@ -87,6 +90,29 @@ func draw_roof():
   draw_modular_roof();return
  if textures.has("shed"):roof.draw_texture_rect(textures.shed,Rect2(-10,-10,260,310),false,Color("a3b9b1") if data.type=="tavern" else Color.WHITE)
  roof.draw_string(ThemeDB.fallback_font,Vector2(48,165),data.type.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("f2cd91"))
+
+func draw_campus_roof(category:String):
+ var area=Rect2(Vector2.ZERO,data.rect.size)
+ if modular and data.form!="rectangle":
+  for cell in data.cells:
+   var tile=Rect2(Vector2(cell)*40,Vector2.ONE*40)
+   roof.draw_rect(tile,Color("3f5260"))
+   roof.draw_rect(tile.grow(-2),Color("526671"),false,1)
+  return
+ roof.draw_rect(area,Color("25313a"))
+ roof.draw_rect(area.grow(-7),Color("b4bfbe"))
+ roof.draw_rect(area.grow(-16),Color("435663"))
+ var center=area.get_center()
+ var panels=Rect2(center-Vector2(54,33),Vector2(108,66))
+ roof.draw_rect(panels,Color("2a3846"))
+ for i in range(3):
+  var strip=Rect2(panels.position+Vector2(7+i*33,7),Vector2(28,52))
+  roof.draw_rect(strip,Color("477281"))
+  roof.draw_rect(strip,Color("6ba0aa"),false,1)
+ var led=Color("48d6e9") if category!="tavern" else Color("ef70cb")
+ roof.draw_line(Vector2(18,20),Vector2(80,20),led,3)
+ roof.draw_line(area.end-Vector2(18,20),area.end-Vector2(80,20),led,3)
+ if category!="house":roof.draw_string(ThemeDB.fallback_font,Vector2(28,54),category.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("ecfcff"))
 
 func contains_floor(p:Vector2)->bool:
  return Layouts.contains(data,p-position) if modular else data.rect.has_point(p)

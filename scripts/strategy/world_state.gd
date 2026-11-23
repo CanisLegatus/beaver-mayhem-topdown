@@ -474,6 +474,7 @@ func advance_defense(dt):
    if not r.get("position",Vector2.INF).is_finite():r.position=t.control
    if r.get("last_contact",-100.0)+30>time and security.may_chase(t.owner,r.get("last_seen",r.position)):
     motion.go(r,r.get("last_seen",r.position),dt,preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[r.kind].combat,t.owner)
+   elif r.get("rally_until",0.0)>time and r.position.distance_to(reserve_objective(t))>135:motion.go(r,reserve_objective(t),dt,W.UNIT_MOTION[r.kind].sprint,t.owner,t.id)
    elif t.get("attack_last",-100.0)+20>time:motion.go(r,t.get("attack_position",t.control),dt,preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[r.kind].sprint,t.owner)
    else:motion.go(r,streets.goal(r,t.id,r.position),dt,preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[r.kind].patrol,t.owner)
   if not t.has("attack_started"):continue
@@ -515,12 +516,24 @@ func request_reserves(t,f:String,local:int,threat:int,assault_id:String):
   reinforce(choice.donor,t.id,choice.owner,choice.size,assault_id,choice.path)
 
 func reserve_route(origin,destination,f:String,assault_id:String)->PackedVector2Array:
- var route=logistics.route(origin.control,destination.control,f,destination.id if assault_id!="" else "")
+ var goal=reserve_objective(destination)
+ var route=logistics.route(origin.base.road_entry,goal,f,destination.id if assault_id!="" else "")
+ if route.size()<2:return PackedVector2Array()
  var approach=PackedVector2Array()
+ var inner=destination.bounds.grow(-150)
+ var first_inside=-1
  for point in route:
   approach.append(point)
-  if destination.bounds.has_point(point):break
- return approach
+  if destination.bounds.has_point(point) and first_inside<0:first_inside=approach.size()-1
+  if inner.has_point(point):return approach
+ # Older worlds may end exactly at a road on the boundary.
+ if first_inside>=0:return approach
+ return PackedVector2Array()
+
+func reserve_objective(t)->Vector2:
+ var pos:Vector2=t.get("attack_position",t.control)
+ var inner=t.bounds.grow(-250)
+ return pos.clamp(inner.position,inner.end)
 
 func reinforce(source,destination,f,size,assault_id="",approach=PackedVector2Array())->String:
  var origin=territories[source];var destination_t=territories[destination]
@@ -533,9 +546,14 @@ func reinforce(source,destination,f,size,assault_id="",approach=PackedVector2Arr
  for i in range(size):
   var r=origin.militia.pop_back();battles.withdraw("patrol:"+source,r.id,r.get("faction",f));units.append(r)
  origin.garrison=origin.militia.size();serial+=1;var id="reinforce-"+str(serial)
- operations[id]={"id":id,"faction":f,"source":source,"target":destination,"status":"Traveling","remaining":0.0,"soldiers":units,"defenders":[],"paid":false,"cost":0,"position":approach[0],"physical":false,"outcome":"","morale":1.0,"supply":1.0,"route":approach,"route_index":0,"purpose":"reinforce","assault_id":assault_id,"vehicle_hp":200.0,"expires_at":time+600.0}
+ operations[id]={"id":id,"faction":f,"source":source,"target":destination,"status":"Traveling","remaining":0.0,"soldiers":units,"defenders":[],"paid":false,"cost":0,"position":approach[0],"physical":false,"outcome":"","morale":1.0,"supply":1.0,"route":approach,"route_index":0,"purpose":"reinforce","assault_id":assault_id,"vehicle_hp":200.0,"expires_at":time+maxf(600.0,route_distance(approach)/95.0+160)}
  bind_troop_vehicles(operations[id],approach)
  event(f+" sends "+str(size)+" soldiers by truck from "+place(source)+" to "+place(destination));return id
+func route_distance(path)->float:
+ var metric=0.0
+ for i in range(path.size()-1):metric+=Vector2(path[i]).distance_to(path[i+1])
+ return metric
+
 func bind_troop_vehicles(o,route):
  var remaining=o.soldiers.duplicate();var ids=[]
  for v in fleet.available(o.source,"infantry"):
@@ -585,7 +603,7 @@ func receive_reinforcements(o,units,pos):
   territories[o.source].militia.append_array(units);territories[o.source].garrison=territories[o.source].militia.size();return
  o.delivered=o.get("delivered",0)+units.size()
  for i in range(units.size()):
-  units[i]["faction"]=o.faction;units[i].position=pos+Vector2((i%3-1)*42,(i/3)*42);units[i].physical=false;units[i]["aboard"]=false;units[i]["disembark_until"]=time+5.0
+  units[i]["faction"]=o.faction;units[i].position=pos+Vector2((i%3-1)*42,(i/3)*42);units[i].physical=false;units[i]["aboard"]=false;units[i]["disembark_until"]=time+5.0;units[i]["rally_until"]=time+100.0
  if joining_attack:
   assault.soldiers.append_array(units);battles.join(assault.id,units,assault.faction)
  else:

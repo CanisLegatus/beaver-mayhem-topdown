@@ -236,7 +236,7 @@ func refresh(dt):
  heal_count.text=str(game.inventory.quantity("heal"));speed_count.text=str(game.inventory.quantity("speed"))
  heal.disabled=game.inventory.quantity("heal")==0 or game.player.hp>=game.player.max_hp;tonic.disabled=game.inventory.quantity("speed")==0
  weapon_stats.text="УРОН +%d%%\nТЕМП +%d%%"%[game.damage_level*25,game.rate_level*10]
- progress.text="ИССЛЕДОВАНО %d / 256                         ПОБЕД %d"%[game.level.explored.size(),game.kills]
+ progress.text="ИССЛЕДОВАНО %d / %d                         ПОБЕД %d"%[game.level.explored.size(),game.level.model.chunks.size(),game.kills]
  objective.text="БЕССМЕРТИЕ\n" if game.immortal else ""
  if game.inventory.boost>0:objective.text+="ТОНИК %.1fс\n"%game.inventory.boost
  if game.inventory.reviving>0:objective.text+="ВОЗРОЖДЕНИЕ %.1fс\n"%game.inventory.reviving
@@ -286,7 +286,7 @@ func _draw():
   bar(Rect2(reinforcement_card.position+Vector2(47,42),Vector2(202,2)),incoming_progress,GOLD)
  draw_minimap()
  plate(quick_bar,Color("4a4f4b"))
- bar(Rect2(quick_bar.position+Vector2(10,65),Vector2(410,3)),float(game.level.explored.size())/256,GOLD)
+ bar(Rect2(quick_bar.position+Vector2(10,65),Vector2(410,3)),float(game.level.explored.size())/maxi(1,game.level.model.chunks.size()),GOLD)
  draw_sticks()
 func rail_polygon(rect,cut)->PackedVector2Array:
  var p=rect.position;var e=rect.end

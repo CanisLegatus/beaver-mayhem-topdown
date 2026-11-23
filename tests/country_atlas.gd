@@ -42,7 +42,7 @@ func run():
    all_bases_connected=all_bases_connected and network.has(id) and state.logistics.points[id].distance_to(base.road_entry)<350
   check(widths.size()==3 and fields>20 and crossings>0,"roads have three scales, fields without roads, and cross-chunk joins")
   check(network.size()==state.logistics.points.size() and all_bases_connected,"shared transport graph reaches every headquarters")
- game=GAME.new();root.add_child(game);game.start_level(42);game.resume()
+ game=GAME.new();root.add_child(game);game.start_level(42,3);game.resume()
  game.sound.muted=true
  var state=game.strategy.state
  check(game.player.position==game.level.model.spawn and not game.level.blocked(game.player.position,20),"actual player starts on a clear neutral tile")
@@ -75,7 +75,7 @@ func run():
  check(shadow_count==0 and lamp_count>0,"night lamps render with zero shadow casters")
  var save=SAVE.new()
  var path="user://country-atlas-test.dat"
- for generation in [2,3]:
+ for generation in [2,3,4]:
   print("RELOAD generation ",generation)
   await process_frame
   game.start_level(42,generation);game.resume()

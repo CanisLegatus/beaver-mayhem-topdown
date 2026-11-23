@@ -1,3 +1,10 @@
+# v0.9.8 — Districts and reinforcements
+
+- Connect neighboring headquarters within their provinces, finish road joins, and reroute blocked convoys. Reserves retain their passenger records and run toward the battle after disembarking.
+- Give infantry more options for detours and looking for a target behind cover.
+- Give Beaver wetlands, Lumberjack suburbs and SpaceX campuses distinct outdoor layouts. Add a new transparent four-prop SpaceX atlas.
+- Signed Android ARM64 release, versionCode 22.
+
 # v0.9.7 — Road atlas
 
 - Start new campaigns beside a tavern on the neutral frontier. Existing campaigns retain their world generation.

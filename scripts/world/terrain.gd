@@ -20,32 +20,57 @@ static func add_road(groups,f,rect,axis):
   d.vertices.append(p)
   d.uv.append(Vector2((p.x-rect.position.x)/rect.size.x,p.y/256) if axis==0 else Vector2((p.y-rect.position.y)/rect.size.y,p.x/256))
  d.indices.append_array(PackedInt32Array([n,n+1,n+2,n,n+2,n+3]))
-static func draw_groups(canvas,groups,prefix):
+static func draw_groups(canvas,groups,prefix,color=Color.WHITE):
  for f in groups:
   var d=groups[f];var arrays=[];arrays.resize(Mesh.ARRAY_MAX);arrays[Mesh.ARRAY_VERTEX]=d.vertices;arrays[Mesh.ARRAY_TEX_UV]=d.uv;arrays[Mesh.ARRAY_INDEX]=d.indices
   if d.has("colors"):arrays[Mesh.ARRAY_COLOR]=d.colors
   var mesh=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-  var tex=canvas.game.assets.get_texture(prefix+f)
-  if tex==null:tex=canvas.game.assets.get_texture("terrain_v3" if prefix=="ground_" else "road_dirt")
-  canvas.road_meshes.append(mesh);canvas.draw_mesh(mesh,tex)
+  var tex:Texture2D
+  if prefix!="":
+   tex=canvas.game.assets.get_texture(prefix+f)
+   if tex==null:tex=canvas.game.assets.get_texture("terrain_v3" if prefix=="ground_" else "road_dirt")
+  canvas.road_meshes.append(mesh);canvas.draw_mesh(mesh,tex,Transform2D.IDENTITY,color)
 static func draw_ground(canvas,_model,cell):
  var base=Vector2(cell)*800;var ground={};var roads={};canvas.road_meshes.clear()
  var chunk_rect=Rect2(base,Vector2.ONE*800)
- if _model.generation==3:
+ if _model.generation>=3:
   var faction=style(canvas,chunk_rect.get_center())
   for cy in range(4):
    for cx in range(4):
     var origin=base+Vector2(cx,cy)*200
     var colors=[]
     for corner in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]:
-     colors.append(_model.land_tint(origin+corner*200).lightened(.18))
+     var color=_model.land_tint(origin+corner*200).lightened(.18)
+     if _model.generation>=4:
+      if faction=="spacex":color=color.lerp(Color("a8c2ce"),.67)
+      elif faction=="redneck":
+       var green=color.g
+       color=Color(.54+green*.11,1.08+green*.24,.74+green*.18)
+      elif faction=="beaver":color=color.lerp(Color("8ab1a1"),.32)
+     colors.append(color)
     add_quad(ground,faction,Rect2(origin,Vector2.ONE*200),256.0,colors)
  else:add_quad(ground,style(canvas,chunk_rect.get_center()),chunk_rect)
  draw_groups(canvas,ground,"ground_")
+ if _model.generation>=4:preload("res://scripts/world/district_landscape.gd").draw_front_yards(canvas,_model.chunks[cell],_model)
+ for site in _model.chunks[cell].get("district_sites",[]):preload("res://scripts/world/district_landscape.gd").draw_ground(canvas,site)
  var width=preload("res://scripts/strategy/war_balance.gd").ROAD_WIDTH
- if _model.generation==3:
+ var curbs={}
+ var smooth_streets=false
+ var campus=false
+ var markings=[]
+ if _model.generation>=3:
+  var road_style=style(canvas,base+Vector2(400,440))
+  campus=_model.generation>=4 and road_style=="spacex"
+  smooth_streets=_model.generation>=4 and road_style in ["redneck","spacex"]
   for segment in _model.country.cells.get(cell,[]):
-   add_road_segment(roads,style(canvas,base+Vector2(400,440)),segment.a,segment.b,segment.width)
+   if smooth_streets:
+    add_road_segment(curbs,road_style,segment.a,segment.b,segment.width+12)
+    if segment.width>=120:markings.append(segment)
+   add_road_segment(roads,road_style,segment.a,segment.b,segment.width)
+  for point in _model.country.junctions.get(cell,{}):
+   var radius=_model.country.junctions[cell][point]*.5
+   add_road_join(roads,road_style,point,radius)
+   if smooth_streets:add_road_join(curbs,road_style,point,radius+6)
  elif _model.generation==2:
   for path in _model.road_spurs(cell):
    for i in range(path.size()-1):add_road_segment(roads,style(canvas,base+Vector2(400,440)),path[i],path[i+1],width)
@@ -54,8 +79,14 @@ static func draw_ground(canvas,_model,cell):
    for i in range(8):
     var rect=Rect2(base+(Vector2(400-width/2,i*100) if axis==0 else Vector2(i*100,440-width/2)),Vector2(width,100) if axis==0 else Vector2(100,width))
     add_road(roads,style(canvas,rect.get_center()),rect,axis)
- draw_groups(canvas,roads,"road_")
- if _model.generation==3:return
+ if smooth_streets:
+  draw_groups(canvas,curbs,"",Color("44616b") if campus else Color("a6aba5"))
+  draw_groups(canvas,roads,"",Color("29383f") if campus else Color("464e50"))
+  for segment in markings:
+   var a:Vector2=segment.a;var b:Vector2=segment.b
+   canvas.draw_line(a.lerp(b,.31),a.lerp(b,.68),Color("529eaf") if campus else Color("d4bb71"),2,true)
+ else:draw_groups(canvas,roads,"road_")
+ if _model.generation>=3:return
  # Consistent crosswalks and shoulder markings, with no collision/nav changes.
  var center=base+Vector2(400,440)
  for i in range(6):
@@ -71,3 +102,13 @@ static func add_road_segment(groups,f,a:Vector2,b:Vector2,width:float):
  var length=a.distance_to(b)/256.0
  d.uv.append_array(PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2(1,length),Vector2(0,length)]))
  d.indices.append_array(PackedInt32Array([n,n+1,n+2,n,n+2,n+3]))
+
+static func add_road_join(groups,f,point:Vector2,radius:float):
+ if not groups.has(f):groups[f]={"vertices":PackedVector2Array(),"uv":PackedVector2Array(),"indices":PackedInt32Array()}
+ var data=groups[f];var start=data.vertices.size()
+ data.vertices.append(point);data.uv.append(Vector2(.5,point.y/256.0))
+ for i in range(9):
+  var radial=Vector2.from_angle(i*TAU/8.0)
+  data.vertices.append(point+radial*radius)
+  data.uv.append(Vector2(.5+radial.x*.47,(point.y+radial.y*radius)/256.0))
+ for i in range(8):data.indices.append_array(PackedInt32Array([start,start+i+1,start+i+2]))

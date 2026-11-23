@@ -72,7 +72,7 @@ func load_game(game,path=PATH)->Error:
    state.strategy=migrated.snapshot();state["strategy_runtime"]={}
   if not preload("res://scripts/strategy/world_state.gd").valid_payload(state.strategy):return ERR_FILE_CORRUPT
  var generation=state.get("generation",1)
- if generation not in [1,2,3] or (state.version>=2 and state.strategy.territories.size()!=(50 if generation>=2 else 26)):return ERR_FILE_CORRUPT
+ if generation not in [1,2,3,4] or (state.version>=2 and state.strategy.territories.size()!=(50 if generation>=2 else 26)):return ERR_FILE_CORRUPT
  game.start_level(state.seed,generation)
  if state.version==1:game.strategy.state.import_patrols(state.members)
  if state.version>=2:

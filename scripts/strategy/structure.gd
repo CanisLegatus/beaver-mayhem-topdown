@@ -58,7 +58,7 @@ func _draw():
  for kind in t.buildings:
   if kind=="fort":continue
   var image={"barracks":"timber","workshop":"workbench","resource":"sawmill_machine","technology":"turret_base"}.get(kind,"logs")
-  if appearance=="spacex":image="decor_spacex_"+str(index%4)
+  if appearance=="spacex":image="tech_campus_"+str(index%4)
   elif appearance=="beaver":image="decor_beaver_"+str(index%4)
   var texture=runtime.game.assets.get_texture(image);var point=Vector2(-30+index*58,35)
   if texture:draw_texture_rect(texture,Rect2(point,Vector2(48,48)),false)

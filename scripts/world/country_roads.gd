@@ -10,9 +10,10 @@ var cells={}
 var segments={}
 var grid:AStarGrid2D
 var columns=0
+var junctions={}
 
 func build(model):
- graph.clear();cells.clear();segments.clear()
+ graph.clear();cells.clear();segments.clear();junctions.clear()
  columns=model.world_size()/GRID
  grid=AStarGrid2D.new()
  grid.region=Rect2i(0,0,columns,columns)
@@ -33,7 +34,10 @@ func build(model):
  anchors.append(initial)
  var sites:Array[Vector2i]=[]
  var crossings=[]
- for base in model.bases.values():sites.append(snap(base.road_entry))
+ var base_sites={}
+ for base in model.bases.values():
+  var center=snap(base.road_entry)
+  sites.append(center);base_sites[base.id]=center
  for point in model.hamlets:sites.append(snap(point))
  for i in model.bridge_segments:
   var center=(model.river_points[i]+model.river_points[i+1])*.5
@@ -50,6 +54,7 @@ func build(model):
   var target=sites.pop_at(site_index)
   if connect_sites(origin,target,MAIN if step%3!=1 else LOCAL):anchors.append(target)
  for crossing in crossings:connect_sites(crossing[0],crossing[1],MAIN)
+ if model.generation>=4:connect_provinces(model,base_sites)
  # Several settled areas get a second through road instead of a tree of dead ends.
  for i in range(anchors.size()):
   if posmod(i+model.world_seed,4)!=0:continue
@@ -68,6 +73,30 @@ func build(model):
    var neighbor=find_neighbor(anchors,entry,0,7.0)
    if entry!=neighbor:connect_sites(neighbor,entry,LANE)
  grid=null
+
+func connect_provinces(model,base_sites:Dictionary):
+ var span=24
+ var fringe=model.province_offset*CHUNK/GRID
+ for y in range(model.province_count):
+  for x in range(model.province_count):
+   var id="zone-%d-%d"%[x,y]
+   for direction in [Vector2i.RIGHT,Vector2i.DOWN]:
+    var key=Vector2i(x,y)+direction
+    var neighbor="zone-%d-%d"%[key.x,key.y]
+    if not base_sites.has(neighbor):continue
+    var origin=Vector2i(x*span+fringe,y*span+fringe)
+    var size=Vector2i.ONE*span+direction*span
+    var local=AStarGrid2D.new()
+    local.region=Rect2i(origin,size)
+    var suburb=model.owners[id]=="redneck" and model.owners[neighbor]=="redneck"
+    local.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER if suburb else AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+    local.update()
+    for row in range(origin.y,origin.y+size.y):
+     for column in range(origin.x,origin.x+size.x):
+      var point=Vector2i(column,row)
+      if grid.is_point_solid(point):local.set_point_solid(point,true)
+    var path=local.get_id_path(base_sites[id],base_sites[neighbor])
+    for i in range(path.size()-1):connect_step(path[i],path[i+1],MAIN)
 
 func avoid(rect:Rect2):
  var first=Vector2i((rect.position/GRID).floor()).max(Vector2i.ZERO)
@@ -112,6 +141,11 @@ func connect_step(a:Vector2i,b:Vector2i,width:float):
  if not graph.has_point(first):graph.add_point(first,grid.get_point_position(a))
  if not graph.has_point(second):graph.add_point(second,grid.get_point_position(b))
  var key=Vector2i(mini(first,second),maxi(first,second))
+ for id in [first,second]:
+  var pos=graph.get_point_position(id)
+  var cell=Vector2i((pos/CHUNK).floor())
+  if not junctions.has(cell):junctions[cell]={}
+  junctions[cell][pos]=maxf(width,junctions[cell].get(pos,0.0))
  if segments.has(key):
   segments[key].width=maxf(width,segments[key].width)
   return

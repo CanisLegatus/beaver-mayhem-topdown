@@ -36,6 +36,8 @@ func update(a,dt):
  if victim==null:
   var o=s.operations.get(a.operation_id,{})
   var goal=a.patrol_origin
+  var rally=record.get("rally_until",0.0)>s.time
+  var urgent=rally or o.get("status","")=="Assaulting"
   if a.get_meta("leader",false):
    for r in s.leaders.records.values():
     if r.id==a.strategic_id:goal=s.leaders.goal(r);break
@@ -44,25 +46,33 @@ func update(a,dt):
    var t=s.territories[id]
    for member in t.militia:
     if member.id==a.strategic_id:goal=s.streets.goal(member,id,a.position);break
-   if t.get("attack_last",-100.0)+20>s.time:goal=t.get("attack_position",t.control)
+   if t.get("attack_last",-100.0)+20>s.time or rally:
+    goal=t.get("attack_position",t.control);urgent=true
   if o.get("status","") in ["Traveling","Intercepting"]:goal=o.position
   elif o.get("status","")=="Assaulting":goal=s.territories[o.target].get("attack_position",s.territories[o.target].control)
   if a.operation_id.begins_with("patrol:") and not s.territories[home_zone(a)].bounds.has_point(a.position):
    goal=a.patrol_origin
   elif a.get_meta("search_until",0.0)>s.time:
-   goal=a.last_seen
-   if not s.security.may_chase(a.faction,goal,a.operation_id):goal=a.position
-  a.velocity=a.navigation.direction(g,a.position,goal,dt)*(profile.sprint if s.territories[s.key(a.home_cell)].get("attack_last",-100.0)+20>s.time else profile.patrol)
+   goal=search_goal(a,s,g)
+   urgent=true
+  elif rally and a.position.distance_to(goal)<100.0:
+   record.erase("rally_until")
+  if not s.security.may_chase(a.faction,goal,a.operation_id) and a.operation_id.begins_with("patrol:"):
+   var boundary=s.territories[home_zone(a)].bounds.grow(-35)
+   goal=goal.clamp(boundary.position,boundary.end)
+  a.velocity=a.navigation.direction(g,a.position,goal,dt)*(profile.sprint if urgent else profile.patrol)
   if a.velocity.length()>2:a.aim=a.velocity.normalized()
   if record.get("returning",false) and a.position.distance_to(goal)<50:record.erase("returning")
-  a.state="Patrol"
+  a.state="Search" if urgent else "Patrol"
   if o.get("status","")=="Assaulting" and s.territories[o.target].owner!=a.faction:
    var t=s.territories[o.target];var aim=t.base.rect.get_center()
    if runtime.structures.has(o.target) and s.fort_strength(t)>0:aim=runtime.structures[o.target].position+Vector2(-70,0)
    if a.position.distance_to(aim)<520 and a.cooldown<=0:
     var dir=(aim-a.position).normalized();g.launch(a.position+dir*28,dir,"log" if a.kind=="beaver" else "axe" if a.kind=="lumberjack" else "blueprint",false,a.faction,a);a.cooldown=1.5;a.fire_anim=.2
   return
- a.set_meta("search_until",s.time+8.0)
+ a.set_meta("search_until",s.time+14.0)
+ a.set_meta("search_step",0)
+ if a.has_meta("sweep_point"):a.remove_meta("sweep_point")
  a.last_seen=victim.position;a.aim=(victim.position-a.position).normalized()
  # Existing special abilities now use an explicit hostile target, not an implicit player.
  if a.tactics.react(dt):return
@@ -74,9 +84,6 @@ func update(a,dt):
  var flank=Vector2.from_angle(a.age*.25+float(a.strategic_id.hash()%20))*range_value
  var goal=victim.position if a.kind=="lumberjack" else victim.position+flank
  var home=home_zone(a)
- if victim==g.player and home!="" and not s.security.may_chase(a.faction,victim.position,a.operation_id):
-  var bounds=s.territories[home].bounds.grow(-25)
-  goal=goal.clamp(bounds.position,bounds.end)
  if home!="" and victim==g.player and not s.security.may_chase(a.faction,victim.position,a.operation_id):
   var safe_bounds=s.territories[home].bounds.grow(-35)
   goal=goal.clamp(safe_bounds.position,safe_bounds.end)
@@ -89,6 +96,23 @@ func update(a,dt):
   a.melee_attack=a.kind=="lumberjack" and nearest<76
   a.windup=B.AXE_WINDUP if a.kind=="lumberjack" and not a.melee_attack else B.ENEMIES[a.kind].windup
   var solution=Aim.plan(a,victim,a.windup);a.attack_direction=solution.direction;a.attack_distance=solution.distance
+func search_goal(a,s,g)->Vector2:
+ var center:Vector2=a.last_seen
+ if not s.security.may_chase(a.faction,center,a.operation_id):return a.patrol_origin
+ if a.position.distance_to(center)>100 and not a.has_meta("sweep_point"):return center
+ var phase=int(a.get_meta("search_step",0))
+ var last:Vector2=a.get_meta("sweep_point",Vector2.INF)
+ if last.is_finite() and a.position.distance_to(last)>40 and s.time<a.get_meta("sweep_retry",0.0):return last
+ var start_angle=float(posmod(a.strategic_id.hash(),360))*TAU/360.0
+ for i in range(6):
+  var angle=start_angle+float(phase+i)*1.17
+  var point=center+Vector2.from_angle(angle)*(145.0+55.0*float((phase+i)%3))
+  if not g.level.loaded.has(Vector2i(point/800)) or not s.security.may_chase(a.faction,point,a.operation_id):continue
+  if g.level.blocked(point,22):continue
+  a.set_meta("search_step",phase+i+1);a.set_meta("sweep_point",point);a.set_meta("sweep_retry",s.time+1.9)
+  return point
+ return center
+
 func fire(a,victim):
  var g=runtime.game
  if a.kind in ["elder","raskolnikov"]:return

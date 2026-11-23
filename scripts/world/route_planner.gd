@@ -86,7 +86,19 @@ func path(level,pos:Vector2,target:Vector2,claimed=false)->PackedVector2Array:
   if best==INF:return PackedVector2Array()
  var destination=free_cell(cell_at(target).clamp(grid.region.position,grid.region.end-Vector2i.ONE))
  if source.x==-999 or destination.x==-999:return PackedVector2Array()
- var points=grid.get_point_path(source,destination,true)
+ var points=grid.get_point_path(source,destination)
+ if points.is_empty():
+  var best=INF;var examined=0
+  for offset in [Vector2i(2,0),Vector2i(-2,0),Vector2i(0,2),Vector2i(0,-2),Vector2i(3,3),Vector2i(-3,-3)]:
+   var alternate=destination+offset
+   if not grid.is_in_boundsv(alternate) or grid.is_point_solid(alternate):continue
+   examined+=1
+   var option=grid.get_point_path(source,alternate)
+   if not option.is_empty():
+    var score=option.size()+center(alternate).distance_to(target)/STEP
+    if score<best:points=option;best=score
+   if examined>=3:break
+ if points.is_empty():points=grid.get_point_path(source,destination,true)
  if not points.is_empty() and pos.distance_to(points[0])<8:points.remove_at(0)
  return points
 func direction(level,pos:Vector2,target:Vector2)->Vector2:

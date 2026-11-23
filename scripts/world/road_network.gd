@@ -4,7 +4,7 @@ var graph=AStar2D.new()
 var model
 func setup(data):
  model=data
- if model.generation==3:
+ if model.generation>=3:
   graph=model.country.graph
   return
  var count=model.chunk_count

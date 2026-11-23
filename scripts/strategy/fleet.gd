@@ -39,6 +39,7 @@ func assign(v,task,route,passengers=[],cargo=0.0):
  var s=state.get_ref();var home=s.territories[v.home]
  v.task=task;v.passengers=passengers.duplicate();v.cargo=cargo;v.status="Loading";v.wait=2.0;v.index=0
  v["boarding_deadline"]=s.time+120.0
+ v.erase("route_origin");v.erase("exit_retries")
  var path=[v.position,Vector2(v.position.x,home.base.road_entry.y),home.base.road_entry]
  path.append_array(Array(route));v.route=path
 func advance(dt):
@@ -51,10 +52,10 @@ func advance(dt):
    continue
   if v.status=="Traveling" and v.index<v.route.size():
    var zone=s.key(Vector2i(Vector2(v.route[v.index])/800));var owner=s.territories[zone].owner
-   var o=s.operations.get(v.task,{})
-   if not s.access(v.faction,owner) and not (zone==o.get("target","") and o.get("purpose","")!="reinforce"):
+   if not s.access(v.faction,owner) and zone!=permitted_target(v) and zone!=v.get("route_origin",""):
+    if reroute(v):continue
     if s.deliveries.has(v.task) and s.deliveries[v.task].status=="Traveling":s.deliveries[v.task].status="Failed"
-    s.event("Convoy aborted: road access revoked");return_home(v);continue
+    s.event("Convoy aborted: no permitted road remains");return_home(v);continue
   if v.status=="Parked" and s.territories[v.home].owner!=v.faction:return_home(v)
   if v.status in ["Loading","Unloading"]:
    if v.status=="Loading" and not s.passengers_ready(v):
@@ -83,6 +84,31 @@ func advance(dt):
    else:v.position=v.position.move_toward(point,budget);budget=0
   sync_task(v)
   if v.index>=v.route.size():reached(v)
+func permitted_target(v)->String:
+ var s=state.get_ref();var o=s.operations.get(v.task,{})
+ if o.is_empty():return ""
+ if o.get("purpose","")!="reinforce":return o.target
+ var assault=s.operations.get(o.get("assault_id",""),{})
+ return o.target if assault.get("status","")=="Assaulting" and assault.get("target","")==o.target else ""
+
+func reroute(v,obstacle=Vector2.INF)->bool:
+ var s=state.get_ref()
+ if v.route.is_empty() or v.status not in ["Traveling","Returning"]:return false
+ var start=s.key(Vector2i(v.position/800))
+ var home=s.territories[v.home]
+ var returning=v.status=="Returning"
+ var goal:Vector2=home.base.road_entry if returning else Vector2(v.route[-1])
+ var path=s.logistics.route(v.position,goal,v.faction,permitted_target(v),start,obstacle)
+ if path.is_empty():return false
+ v["route_origin"]=start
+ v.route=[v.position];v.route.append_array(Array(path))
+ if returning:
+  v.route.append(home.base.road_entry)
+  v.route.append(Vector2(home.base.slots[v.slot].x,home.base.road_entry.y))
+  v.route.append(home.base.slots[v.slot])
+ v.index=1
+ return true
+
 func sync_task(v):
  var s=state.get_ref()
  if v.status=="Returning":return
@@ -111,7 +137,11 @@ func arrive(v):
  var exits=[]
  for i in range(v.passengers.size()):
   var point=s.exit_position(v,i)
-  if not point.is_finite():v.status="Unloading";v.wait=.5;return
+  if not point.is_finite():
+   v["exit_retries"]=v.get("exit_retries",0)+1
+   if v.exit_retries>=4 and relocate_unload(v):return
+   v.status="Unloading";v.wait=.5
+   return
   exits.append(point)
  if v.task.begins_with("pursuit-pickup:"):v.status="AwaitingBoarding";return
  if v.task=="custody":
@@ -130,7 +160,7 @@ func arrive(v):
   var o=s.operations[v.task]
   var owner=s.territories[o.target].owner
   if o.get("purpose","")=="reinforce":
-   if owner!=v.faction and not s.allied(owner,v.faction):return_home(v);return
+   if owner!=v.faction and not s.allied(owner,v.faction) and permitted_target(v)!=o.target:return_home(v);return
    var units=[]
    for r in o.soldiers.duplicate():
     if r.id in v.passengers:units.append(r);o.soldiers.erase(r)
@@ -145,6 +175,21 @@ func arrive(v):
    if o.arrived_vehicles>=o.get("vehicle_ids",[]).size():o.route_index=o.route.size()
   v.passengers=[]
  return_home(v)
+func relocate_unload(v)->bool:
+ var s=state.get_ref();var o=s.operations.get(v.task,{})
+ if o.is_empty() or o.get("purpose","")!="reinforce":return false
+ var t=s.territories[o.target]
+ var id=s.logistics.nearest(v.position,o.target)
+ if id<0:return false
+ var candidates=s.logistics.links.get(id,[])
+ for next in candidates:
+  var point:Vector2=s.logistics.points[next]
+  if not t.bounds.has_point(point) or point.distance_to(v.position)<45:continue
+  if s.exit_locator.is_valid() and not s.exit_locator.call(point+Vector2(0,64)).is_finite():continue
+  v.route=[v.position,point];v.index=1;v.status="Traveling";v["exit_retries"]=0
+  return true
+ return false
+
 func return_home(v):
  var s=state.get_ref();var t=s.territories[v.home]
  var operation=s.operations.get(v.task,{})
@@ -161,7 +206,7 @@ func return_home(v):
    for other in vehicles.values():
     if other.id!=v.id and other.home==candidate.id and other.status!="Destroyed":occupied+=1
    if occupied>=B.FLEET_LIMIT:continue
-   if candidate.control.distance_to(v.position)<distance and not s.logistics.route(v.position,candidate.control,v.faction).is_empty():best=candidate.id;distance=candidate.control.distance_to(v.position)
+   if candidate.control.distance_to(v.position)<distance and not s.logistics.route(v.position,candidate.control,v.faction,"",s.key(Vector2i(v.position/800))).is_empty():best=candidate.id;distance=candidate.control.distance_to(v.position)
   if best!="":
    v.home=best;t=s.territories[best];var used=[]
    for other in vehicles.values():
@@ -169,9 +214,10 @@ func return_home(v):
    v.slot=0
    while v.slot in used:v.slot+=1
   else:v.status="Disabled";v.physical=false;return
- var path=s.logistics.route(v.position,t.base.road_entry,v.faction)
+ var start=s.key(Vector2i(v.position/800))
+ var path=s.logistics.route(v.position,t.base.road_entry,v.faction,"",start)
  if path.is_empty():v.status="Disabled";v.physical=false;return
- v.route=[v.position];v.route.append_array(Array(path));v.route.append(t.base.road_entry);v.route.append(Vector2(t.base.slots[v.slot].x,t.base.road_entry.y));v.route.append(t.base.slots[v.slot]);v.index=0;v.status="Returning"
+ v.route=[v.position];v.route.append_array(Array(path));v.route.append(t.base.road_entry);v.route.append(Vector2(t.base.slots[v.slot].x,t.base.road_entry.y));v.route.append(t.base.slots[v.slot]);v.index=0;v.status="Returning";v["route_origin"]=start
 func damage(id,amount):
  if not vehicles.has(id):return
  var v=vehicles[id]

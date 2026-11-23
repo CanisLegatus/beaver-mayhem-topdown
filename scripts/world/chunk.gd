@@ -83,7 +83,7 @@ func _draw():
  var base=Vector2(data.cell)*800
  preload("res://scripts/world/terrain.gd").draw_ground(self,game.level.model,data.cell)
  var puddle_tex=game.assets.get_texture("puddle")
- if puddle_tex:
+ if puddle_tex and (game.level.model.generation<4 or game.level.model.owner_at(data.cell) in ["neutral","beaver"]):
   for puddle in decorations:
    var side=maxf(puddle.size.x,puddle.size.y)*1.4
    draw_set_transform(puddle.get_center(),sin(puddle.position.x)*PI)
@@ -98,7 +98,7 @@ func _draw():
   var faction_style=preload("res://scripts/world/terrain.gd").style(self,r.get_center())
   var replacement=""
   if faction_style=="spacex" and prop.type in ["logs","timber","fallen_tree","workbench","sawmill_machine","tractor","cart","fence","well","hay"]:
-   replacement="decor_spacex_"+str(2 if prop.type in ["workbench","sawmill_machine","tractor","cart"] else 3 if prop.type in ["fence","well"] else 0)
+   replacement="tech_campus_"+str(2 if prop.type in ["workbench","sawmill_machine","tractor","cart"] else 3 if prop.type in ["fence","well"] else 0)
   elif faction_style=="beaver" and prop.type in ["tractor","cart","hay","workbench","sawmill_machine"]:replacement="decor_beaver_0"
   var chosen=game.assets.get_texture(replacement) if replacement!="" else textures.get(prop.type)
   if chosen:
@@ -109,9 +109,11 @@ func _draw():
    draw_texture_rect(chosen,Rect2(-size/2,size),false)
    draw_set_transform(Vector2.ZERO)
 
+ for site in data.get("district_sites",[]):preload("res://scripts/world/district_landscape.gd").draw_objects(self,site)
+ if game.level.model.generation>=4:return
  for offset in [Vector2(280,300),Vector2(520,330),Vector2(290,620),Vector2(610,490)]:
   var point=base+offset
   var f=preload("res://scripts/world/terrain.gd").style(self,point)
   var index=[Vector2(280,300),Vector2(520,330),Vector2(290,620),Vector2(610,490)].find(offset)
-  var tex=game.assets.get_texture("decor_"+f+"_"+str(index))
+  var tex=game.assets.get_texture(("tech_campus_" if f=="spacex" else "decor_"+f+"_")+str(index))
   if tex and not game.level.blocked(point,18):draw_texture_rect(tex,Rect2(point-Vector2(28,28),Vector2(56,56)),false)

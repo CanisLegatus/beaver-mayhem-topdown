@@ -1,6 +1,7 @@
 extends RefCounted
 # Keep immutable textures alive across streamed chunks to avoid repeated disk/decode stalls.
 var textures={}
+const CAMPUS_REGIONS=[Rect2(74,256,477,195),Rect2(698,107,483,461),Rect2(224,709,180,448),Rect2(743,741,394,391)]
 func warm():
  var names=["terrain_v3","tree","logs","crate","ground","forest_ground","field_ground","town_ground","water","shed","bed","table","bar","wardrobe","chair","stove","rocket","roadster"]
  names.append_array(["cybertruck","guard_drone","electric_drone","turret_base","turret_gun","hay","tractor","cart","stump","bush","rock","wheat","corn","fence","timber","flowers","well"])
@@ -17,6 +18,12 @@ func warm():
  names.append_array(["road_dirt","road_crossing","npc_cook","npc_farmer"])
  for name in names:get_texture(name)
 func get_texture(name:String):
+ if not textures.has(name) and name.begins_with("tech_campus_"):
+  var index=int(name.trim_prefix("tech_campus_"))
+  var atlas=get_texture("spacex-campus-atlas-v1")
+  if atlas!=null and index>=0 and index<CAMPUS_REGIONS.size():
+   var sprite=AtlasTexture.new();sprite.atlas=atlas;sprite.region=CAMPUS_REGIONS[index];sprite.filter_clip=true
+   textures[name]=sprite
  if not textures.has(name):
   var path="res://assets/"+name+".png"
   if ResourceLoader.exists(path):textures[name]=load(path)

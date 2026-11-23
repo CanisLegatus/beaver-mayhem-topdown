@@ -97,7 +97,7 @@ func prepare_background():
  var edge=int(MAP_SIZE)
  var image=Image.create_empty(edge,edge,false,Image.FORMAT_RGBA8)
  image.fill(Color("163237"))
- if model.generation==3:
+ if model.generation>=3:
   for y in range(0,edge,3):
    for x in range(0,edge,3):
     var world=Vector2(x+1,y+1)/MAP_SCALE
