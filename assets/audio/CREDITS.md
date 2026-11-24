@@ -1,0 +1,5 @@
+# Audio credits
+
+- **The Cynic Project** (cynicmusic.com / pixelsphere.org), CC0. [Sirens in Darkness](https://opengameart.org/node/73985), [Crystal Cave](https://opengameart.org/content/crystal-cave-song18), [Battle Theme B for RPG](https://opengameart.org/content/battle-theme-b-for-rpg). Converted to Ogg Vorbis and gain-matched. The pages reported 49, 340 and 37 favorites respectively during selection.
+- **Kenney**, CC0. [RPG Audio](https://kenney.nl/assets/rpg-audio), [author upload on OpenGameArt](https://opengameart.org/content/50-rpg-sound-effects). The import uses footsteps 00–08, chop, cloth, book-place and page-turn sounds, knife swings, a metal latch/click, a door and two coin clips. Converted, filtered or gain-matched for use in the game.
+- **Vincent Sevedge (Tabasco)**, copyright 2009. [Gunshot Sounds](https://opengameart.org/content/gunshot-sounds). The download includes a [CC BY 3.0 Unported](https://creativecommons.org/licenses/by/3.0/) notice, which is followed here even though the listing shows CC0. Segments of `shotty.wav` and `cz.wav` were trimmed, filtered and mixed with Kenney's chop to make the two log-launch cues.

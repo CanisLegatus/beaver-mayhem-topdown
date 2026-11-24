@@ -179,6 +179,7 @@ func phase_movement(a,dt:float):
   phase_time=dt
   a.collision_mask=2
   a.collision_layer=0
+  g.sound.play_sfx("phase",a.position)
   a.velocity=phase_direction*PHASE_SPEED
 
 func cancel(a):

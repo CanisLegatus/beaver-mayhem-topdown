@@ -89,9 +89,8 @@ func stream_at(pos:Vector2,force=false):
  if force:planner.rebuild(self,true)
 func pump_stream():
  var began=Time.get_ticks_usec();var deadline=began+preload("res://scripts/strategy/war_balance.gd").STREAM_BUDGET_US
- # Navigation gets a slice first so newly published geometry becomes routable promptly.
- planner.pump(self,deadline)
- max_nav_slice_us=maxi(max_nav_slice_us,Time.get_ticks_usec()-began)
+ # Finish publishing the current ring before rebuilding its shared navigation.
+ # Publishing at most one chunk per frame also spreads first-draw work.
  while Time.get_ticks_usec()<deadline and not pending.is_empty():
   var key=pending[0]
   if loaded.has(key):pending.pop_front();continue
@@ -107,6 +106,11 @@ func pump_stream():
    pending.pop_front();staging.erase(key);loaded[key]=node;add_child(node);node.publish(true);nav_revision+=1;populate(key,game.player.position)
    max_publish_us=maxi(max_publish_us,Time.get_ticks_usec()-publish_started)
    max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-began)/1000.0)
+   break
+ if pending.is_empty() and Time.get_ticks_usec()<deadline:
+  var nav_started=Time.get_ticks_usec()
+  planner.pump(self,deadline)
+  max_nav_slice_us=maxi(max_nav_slice_us,Time.get_ticks_usec()-nav_started)
  max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-began)
 func load_chunk(key:Vector2i,pos:Vector2):
  if loaded.has(key):return
@@ -158,9 +162,9 @@ func spawn_in_view(pos:Vector2,viewer:Vector2)->bool:
 func enemy_count()->int:
  active_enemies=active_enemies.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
  return active_enemies.size()
-func blocked(pos:Vector2,padding=18.0)->bool:
+func blocked(pos:Vector2,padding=18.0,ignored=Rect2())->bool:
  if river_blocked(pos,padding):return true
- if is_instance_valid(game.strategy) and game.strategy.navigation_blocked(pos,padding):return true
+ if is_instance_valid(game.strategy) and game.strategy.navigation_blocked(pos,padding,ignored):return true
  if pos.x<padding or pos.y<padding or pos.x>model.world_size()-padding or pos.y>model.world_size()-padding:return true
  var cell=Vector2i(int(pos.x/800),int(pos.y/800))
  for y in range(cell.y-1,cell.y+2):

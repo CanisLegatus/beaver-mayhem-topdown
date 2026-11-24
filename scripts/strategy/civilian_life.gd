@@ -6,6 +6,8 @@ const VACANCY=DAY*3
 const SERVICES={"tavern":"tavern","shop":"armory","workshop":"workshop"}
 var service_posts={}
 var coverage_clock=0.0
+var route_jobs={}
+var max_route_slice_us=0
 var model
 var buildings={}
 var home_counts={}
@@ -217,12 +219,16 @@ func available(p,s)->bool:
  if buildings[p.workplace].type!={"tavern":"tavern","armory":"shop","workshop":"workshop"}.get(p.service,""):return false
  var phase=fposmod(s.time+OPEN,DAY)
  return phase>=OPEN and phase<CLOSE and p.position.distance_to(work_point(p))<45 and not p.get("fleeing",false)
-func advance(p,s,dt):
+func advance(p,s,dt,plan_now=false):
  var target=goal(p,s)
  if p.get("physical",false):return
  if p.position.distance_to(target)<8:return
  var planned=p.get("civil_route",[])
  if planned.is_empty() or p.get("civil_goal",Vector2.INF).distance_to(target)>50:
+  var runtime=s.motion.scheduler.get_ref() if s.motion.scheduler!=null else null
+  if not plan_now and is_instance_valid(runtime) and runtime.is_processing():
+   route_jobs[p.id]=minf(8.0,dt+route_jobs.get(p.id,0.0))
+   return
   planned=Array(s.logistics.route(p.position,target,p.faction))
   # Occupied residents may still walk their own streets to home/work.
   if planned.is_empty() and s.key(p.cell)==s.key(Vector2i(target/800)):planned=Array(s.logistics.route(p.position,target))
@@ -238,6 +244,21 @@ func advance(p,s,dt):
   if p.position.distance_to(point)<1:p.civil_index+=1
  if p.get("civil_index",0)>=planned.size():p.civil_route=[]
  p.cell=Vector2i(p.position/800)
+
+func pump_routes(s,deadline:int):
+ if route_jobs.is_empty():return
+ var began=Time.get_ticks_usec()
+ var people=model.get_ref().investigation.people
+ var count=0
+ for id in route_jobs.keys():
+  if count>=4 or Time.get_ticks_usec()>=deadline:break
+  var dt=route_jobs[id]
+  route_jobs.erase(id)
+  var p=people.get(id,{})
+  if p.is_empty() or not p.alive or p.get("physical",false):continue
+  advance(p,s,dt,true)
+  count+=1
+ max_route_slice_us=maxi(max_route_slice_us,Time.get_ticks_usec()-began)
 
 func home_point(p)->Vector2:return inside(p.home_building,p.get("home_slot",0))
 func inside(id,index)->Vector2:

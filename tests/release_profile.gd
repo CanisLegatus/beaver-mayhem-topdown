@@ -10,6 +10,7 @@ var max_calls=0
 var max_objects=0
 var traversed={}
 var start=Vector2.ZERO
+var without_ai="--without-npc-ai" in OS.get_cmdline_user_args()
 var mist_night="--outcast-night" in OS.get_cmdline_user_args()
 
 func _initialize():
@@ -74,11 +75,16 @@ func sample():
   else:
    process_frame.disconnect(sample)
    print("STREAM crossed_chunks=",traversed.size()," max_slice_us=",game.level.max_stream_slice_us," max_step_us=",game.level.max_stream_step_us," max_publish_us=",game.level.max_publish_us)
+   print("PRESENTATION_MAX_US ",game.strategy.frame_costs)
+   print("CIVIL_US step=",game.strategy.state.living.max_advance_us," routes=",game.level.model.civilians.max_route_slice_us)
    print("STATE ",game.strategy.state.validate())
    game.sound.muted=true
    game.queue_free()
    finish.call_deferred()
    return
+ if without_ai:
+  for actor in game.combatants:
+   if is_instance_valid(actor):actor.set_physics_process(false)
  if stage==0:
   game.player.position=start+Vector2(850.0*elapsed,0)
   traversed[Vector2i(game.player.position/800)]=true

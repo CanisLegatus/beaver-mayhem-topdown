@@ -13,12 +13,6 @@ func update(a,dt):
   var car=s.fleet.vehicles.get(record.boarding_vehicle,{})
   if not car.is_empty() and car.status=="Loading":
    a.velocity=a.navigation.direction(g,a.position,s.boarding_point(car),dt)*profile.sprint;a.state="Boarding";return
- if record.get("stranded",false) and s.operations.has(a.operation_id):
-  var destination=s.territories[s.operations[a.operation_id].target]
-  a.velocity=a.navigation.direction(g,a.position,destination.control,dt)*profile.sprint;a.state="OnFoot";return
- if a.get_meta("reserve",false):
-  var waiting=a.patrol_origin
-  a.velocity=a.navigation.direction(g,a.position,waiting,dt)*profile.patrol;a.state="Reserve";return
  if a.operation_id.begins_with("march:") or a.operation_id.begins_with("retreat:"):
   a.combat_target=null
   var point:Vector2=s.leaders.goal(record)
@@ -42,6 +36,9 @@ func update(a,dt):
  if a.mist and victim!=null:
   a.mist.choose(a,victim,dt)
   return
+ if victim==null and record.get("stranded",false) and s.operations.has(a.operation_id):
+  var destination=s.territories[s.operations[a.operation_id].target]
+  a.velocity=a.navigation.direction(g,a.position,destination.control,dt)*profile.sprint;a.state="OnFoot";return
  if victim==null and not a.get_meta("leader",false) and guard_duty(a,dt):return
  if victim==null:
   var o=s.operations.get(a.operation_id,{})

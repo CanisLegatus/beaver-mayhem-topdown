@@ -7,6 +7,8 @@ var dead=false
 var slow_time=0.0
 var drive_speed=0.0
 var blocked_for=0.0
+var previous_status=""
+var diagnostic=""
 var art
 var shape_node
 var contacts=preload("res://scripts/strategy/vehicle_contact.gd").new()
@@ -23,6 +25,14 @@ func _physics_process(dt):
  if not runtime.game.simulating():return
  var v=runtime.state.fleet.vehicles.get(vehicle_id,{})
  if v.is_empty() or v.status=="Destroyed":dead=true;queue_free();return
+ if runtime.game.debug_hitboxes:
+  var reason="exit blocked" if v.get("exit_retries",0)>0 else "route blocked" if blocked_for>0 else v.task
+  var visible_status="%s · %d aboard · %s"%[v.status,v.passengers.size(),reason]
+  if diagnostic!=visible_status:diagnostic=visible_status;queue_redraw()
+ elif diagnostic!="":diagnostic="";queue_redraw()
+ if v.status!=previous_status:
+  previous_status=v.status
+  if v.status=="Traveling":runtime.game.sound.play_sfx("engine",position)
  if v.status not in ["Traveling","Returning"]:velocity=Vector2.ZERO;drive_speed=0;return
  if v.index>=v.route.size():runtime.state.fleet.reached(v);return
  var spec=runtime.state.fleet.model(v)
@@ -57,16 +67,22 @@ func _physics_process(dt):
  if navigation.orientation_clear(self,next_heading):rotation=next_heading
  var old=position;move_and_slide();v.position=position;v.heading=rotation
  navigation.observe_progress(old,position,dt)
- blocked_for=blocked_for+dt if old.distance_squared_to(position)<.08 and position.distance_to(goal)>25.0 else 0.0
+ var arrival_radius=maxf(15,speed*dt*1.5)
+ blocked_for=blocked_for+dt if old.distance_squared_to(position)<.08 and position.distance_to(goal)>=arrival_radius else 0.0
  if blocked_for>=4.0:
   blocked_for=0.0
-  if runtime.state.fleet.reroute(v,goal):
+  var fleet=runtime.state.fleet
+  if v.status=="Traveling" and fleet.can_drop_early(v):
+   if v.index==v.route.size()-1 or v.get("walking_drop",false) or not fleet.reroute(v,goal):fleet.stop_to_unload(v)
+   navigation.goal=Vector2.INF
+   return
+  if fleet.reroute(v,goal):
    navigation.goal=Vector2.INF
    return
  if position.distance_squared_to(old)>.001:contacts.sweep(runtime.game,self,old,position,spec.size,rotation,dt)
  runtime.state.fleet.sync_task(v)
  if runtime.state.deliveries.has(v.task):runtime.state.deliveries[v.task].distance+=position.distance_to(old)
- if position.distance_to(goal)<maxf(15,speed*dt*1.5):v.index+=1
+ if position.distance_to(goal)<arrival_radius:v.index+=1
  if v.index>=v.route.size():runtime.state.fleet.reached(v)
 func record_attacker(f):
  if f=="player":runtime.state.aggression(faction);runtime.state.security.assault(runtime.state.key(Vector2i(position/800)),position,faction)
@@ -82,3 +98,7 @@ func _draw():
  draw_circle(Vector2(0,-spec.size.y*.5-8),5,runtime.state.COLORS[faction])
  if v.hp<spec.hp:
   draw_rect(Rect2(-25,-spec.size.y*.5-18,50,4),Color("392b2b"));draw_rect(Rect2(-25,-spec.size.y*.5-18,50*v.hp/spec.hp,4),Color("d2a868"))
+ if diagnostic!="":
+  draw_set_transform(Vector2.ZERO,-rotation)
+  draw_string(ThemeDB.fallback_font,Vector2(-75,-90),diagnostic,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("ffedbf"))
+  draw_set_transform(Vector2.ZERO)

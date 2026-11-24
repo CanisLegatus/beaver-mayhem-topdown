@@ -25,7 +25,7 @@ func setup(g):
   light.shadow_enabled=false
   lights.append({"node":light,"life":0.0,"assigned":false})
  if DisplayServer.get_name()!="headless" and ResourceLoader.exists("res://assets/rain.wav"):
-  ambient=AudioStreamPlayer.new();ambient.stream=load("res://assets/rain.wav");ambient.volume_db=-29;add_child(ambient);ambient.finished.connect(func():
+  ambient=AudioStreamPlayer.new();ambient.bus="Ambience";ambient.stream=load("res://assets/rain.wav");ambient.volume_db=-29;add_child(ambient);ambient.finished.connect(func():
    if intensity>.02:ambient.play())
 func flash(pos:Vector2,color:Color,duration=.1,scale_value=1.2):
  for i in range(10,14):

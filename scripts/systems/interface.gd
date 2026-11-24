@@ -22,7 +22,8 @@ func paragraph(parent,text,pos,width,font_size=18)->Label:
  var l=label(parent,"",pos,font_size);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.custom_minimum_size=Vector2(width,0);l.size=Vector2(width,10);l.text=text;return l
 func button(parent,text,pos,size,action)->Button:
  var b=Button.new();b.text=text;b.position=pos;b.size=size;b.add_theme_font_size_override("font_size",18)
- b.pressed.connect(action);parent.add_child(b);return b
+ b.pressed.connect(func():game.sound.play_sfx("ui");action.call())
+ parent.add_child(b);return b
 func clear_panel():
  for child in panel.get_children():panel.remove_child(child);child.queue_free()
  panel.show()
@@ -104,12 +105,18 @@ $%d collected · %d areas explored."%[game.money,game.level.explored.size()]
   button(panel,"SAVE GAME",Vector2(566,105),Vector2(172,48),game.save_game)
   button(panel,"LOAD GAME",Vector2(752,105),Vector2(172,48),game.load_game)
   button(panel,"TEST OPTIONS",Vector2(566,165),Vector2(358,48),func():open_test_options(mode))
+  button(panel,"AUDIO CREDITS",Vector2(566,433),Vector2(358,38),audio_credits)
  else:art(panel,"res://assets/player.png",Vector2(30,280),Vector2(180,185))
  button(panel,"RESUME" if mode=="paused" else "RESPAWN" if mode=="dead" else "CONTINUE",Vector2(566,240),Vector2(358,60),game.resume if mode=="paused" else game.restart)
  sound_buttons(mode,314)
  button(panel,"VISUALS: "+("LOW" if game.low_quality else "HIGH"),Vector2(566,375),Vector2(358,48),func():toggle_quality(mode))
  paragraph(panel,"WASD + mouse / two thumbs · E: inspect / talk
 M: map · J: journal · ESC: pause / save · F5 / F9: save / load",Vector2(30,475),535,14)
+func audio_credits():
+ clear_panel()
+ title("AUDIO CREDITS")
+ paragraph(panel,"Music by The Cynic Project · cynicmusic.com / pixelsphere.org · CC0\nFoley by Kenney · kenney.nl · CC0\nLog-launch recordings by Vincent Sevedge (Tabasco), © 2009, CC BY 3.0 Unported · creativecommons.org/licenses/by/3.0/\nThe recordings were trimmed, filtered and mixed for this game. Source file details are in assets/audio/CREDITS.md.",Vector2(28,95),900,20)
+ button(panel,"BACK",Vector2(672,470),Vector2(260,50),func():screen("paused"))
 func shop(message=""):
  if message!="":shop_message=message
  clear_panel()

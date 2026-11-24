@@ -1,4 +1,5 @@
 extends RefCounted
+signal troops_disembarked(position:Vector2)
 # Pure persistent simulation. Scene lifetime never owns strategic truth.
 const FACTIONS=["beaver","redneck","spacex","outcast"]
 const Outcasts=preload("res://scripts/strategy/outcasts.gd")
@@ -39,6 +40,7 @@ var leaders=preload("res://scripts/strategy/leaders.gd").new()
 var security=preload("res://scripts/strategy/security.gd").new()
 var motion=preload("res://scripts/strategy/soldier_motion.gd").new()
 var exit_locator=Callable()
+var vehicle_exit_locator=Callable()
 var demand_clock=0.0
 var contracts=preload("res://scripts/strategy/contracts.gd").new()
 var rng=RandomNumberGenerator.new()
@@ -516,8 +518,9 @@ func advance_defense(dt):
 func request_reserves(t,f:String,local:int,threat:int,assault_id:String):
  var incoming=0
  for o in operations.values():
-  if o.target==t.id and o.faction==f and o.status=="Traveling" and o.get("purpose","")=="reinforce":incoming+=o.soldiers.size()
- if threat<=0 or local+incoming>=threat+2:return
+  if o.target==t.id and o.status in ["Preparing","Traveling"] and o.get("purpose","")=="reinforce" and o.get("assault_id","")==assault_id and allied(o.faction,f):
+   incoming+=o.soldiers.size()
+ if threat<=0 or local+incoming>=W.REINFORCEMENT_THRESHOLD:return
  var candidates=[]
  for donor in territories.values():
   var count=donor.militia.size()
@@ -529,7 +532,7 @@ func request_reserves(t,f:String,local:int,threat:int,assault_id:String):
   if path.size()<2:continue
   var length=0.0
   for i in range(path.size()-1):length+=path[i].distance_to(path[i+1])
-  candidates.append({"donor":donor.id,"owner":donor.owner,"path":path,"cost":length,"size":clampi(threat+2-local-incoming,minimum,maximum)})
+  candidates.append({"donor":donor.id,"owner":donor.owner,"path":path,"cost":length,"size":clampi(W.REINFORCEMENT_THRESHOLD-local-incoming,minimum,maximum)})
  candidates.sort_custom(func(a,b):return a.cost<b.cost)
  if not candidates.is_empty():
   var choice=candidates[0]
@@ -612,7 +615,8 @@ func advance_stranded(o,dt):
    o.soldiers.erase(r);r.erase("stranded");receive_reinforcements(o,[r],r.position)
    if o.soldiers.is_empty():o.status="Completed";o.outcome="Reserves delivered" if o.get("delivered",0)>0 else "Reserves recalled"
   elif r.position.distance_to(destination.control)<150:r.erase("stranded")
- if o.get("purpose","")!="reinforce" and o.get("arrived_vehicles",0)>=o.get("vehicle_ids",[]).size() and not o.get("vehicle_ids",[]).is_empty():o.route_index=o.route.size()
+ if o.get("purpose","")!="reinforce" and o.get("arrived_vehicles",0)>=o.get("vehicle_ids",[]).size() and not o.get("vehicle_ids",[]).is_empty():
+  if not o.soldiers.any(func(r):return r.get("aboard",false) or r.get("stranded",false)):o.route_index=o.route.size()
 
 func receive_reinforcements(o,units,pos):
  var t=territories[o.target]
@@ -1064,7 +1068,8 @@ func passengers_ready(v)->bool:
   if r.id in v.passengers and not r.get("aboard",false):return false
  return true
 
-func exit_position(v,index)->Vector2:
+func exit_position(v,index,occupied=[])->Vector2:
  var local=Vector2((fleet.model(v).size.x*.5+28)*(1 if index%2==0 else -1),(index/2)*42-fleet.model(v).size.y*.35)
  var point=v.position+local.rotated(v.heading)
+ if vehicle_exit_locator.is_valid():return vehicle_exit_locator.call(v,point,occupied)
  return exit_locator.call(point) if exit_locator.is_valid() else point

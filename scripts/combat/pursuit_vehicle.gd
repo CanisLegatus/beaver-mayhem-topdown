@@ -17,6 +17,8 @@ var deployed=false
 var depart_time=0.0
 var refresh=3.0
 var contacts=preload("res://scripts/strategy/vehicle_contact.gd").new()
+var unload_wait=0.0
+var stalled_for=0.0
 var navigation=preload("res://scripts/strategy/vehicle_navigation.gd").new()
 var runtime:
  get:return game.strategy
@@ -33,7 +35,7 @@ func setup(owner_manager,group,ids,path,fleet_id=""):
 func _physics_process(dt):
  if is_queued_for_deletion() or not game.simulating() or get_parent()!=game.world:return
  if not manager.groups.has(group_id):queue_free();return
- age+=dt;refresh-=dt
+ age+=dt;refresh-=dt;unload_wait=maxf(0,unload_wait-dt)
  visible=position.distance_to(game.player.position)<1600
  if age<1.2:queue_redraw();return
  if deployed:
@@ -45,7 +47,8 @@ func _physics_process(dt):
   if updated.size()>1 and updated[updated.size()-1].distance_to(route[route.size()-1])>500:
    route=updated;index=0
  if index>=route.size():
-  if not deployed:disembark()
+  if not deployed:
+   if unload_wait<=0:unload_wait=.5;disembark()
   else:queue_free()
   return
  var goal=route[index]
@@ -58,6 +61,9 @@ func _physics_process(dt):
   var heading=rotate_toward(rotation,direction.angle()+PI/2,dt*2.8)
   if navigation.orientation_clear(self,heading):rotation=heading
  var old=position;move_and_slide()
+ stalled_for=stalled_for+dt if old.distance_squared_to(position)<.08 else 0.0
+ if not deployed and stalled_for>=4:
+  index=route.size()
  if position.distance_squared_to(old)>.001:contacts.sweep(game,self,old,position,spec.size,rotation,dt)
  if vehicle_id!="":
   var v=game.strategy.state.fleet.vehicles[vehicle_id];v.position=position;v.heading=rotation;v.route=Array(route);v.index=index
@@ -67,16 +73,19 @@ func _physics_process(dt):
 func disembark():
  # Same saved identities/HP, visible unloading is intentional and warned by the car.
  var remaining=[]
+ var exits=[]
  for i in range(passengers.size()):
   var id=passengers[i]
   if manager.members[id].dead:continue
   var desired=position+direction.orthogonal()*(75 if i%2==0 else -75)+direction*(int(i/2)*48-24)
-  var pos=desired if not game.level.blocked(desired,22) else game.fields.free_position(desired,22)
+  var v=game.strategy.state.fleet.vehicles.get(vehicle_id,{})
+  var pos=game.strategy.vehicle_exit(v,desired,exits) if not v.is_empty() else INF*Vector2.ONE
   var actor=null
   if not game.level.loaded.has(Vector2i(position/800)):
    manager.members[id].position=desired;manager.members[id].vehicle=null;manager.members[id].virtual=true;continue
-  if pos!=Vector2.ZERO:actor=manager.materialize(id,pos,true)
+  if pos.is_finite():actor=manager.materialize(id,pos,true)
   if actor:
+   exits.append(pos)
    manager.members[id].vehicle=null;actor.cooldown=maxf(actor.cooldown,1.0)
    actor.charge_clock=maxf(actor.charge_clock,2.0)
   else:remaining.append(id)

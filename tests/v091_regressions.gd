@@ -75,7 +75,7 @@ func run():
   var actor=rt.soldiers.get(r.id)
   if is_instance_valid(actor):reserve_nodes[r.id]=actor.get_instance_id();actor.set_physics_process(false)
   if is_instance_valid(actor) and actor.get_meta("reserve",false):reserves+=1
- check(reserve_nodes.size()==extras.size() and reserves>0 and s.battles.battles["patrol:"+zone].active.size()<=W.BATTLE_CAP,"battle admission limits fighting without deleting the visible reserves")
+ check(reserve_nodes.size()==extras.size() and reserves==0 and extras.all(func(r):return s.battles.battles["patrol:"+zone].active.has(r.id)),"all physically present soldiers can join battle regardless of the old cap")
  s.battles.battles["patrol:"+zone].status="Ended";rt.update_presence()
  check(extras.all(func(r):return is_instance_valid(rt.soldiers.get(r.id)) and rt.soldiers[r.id].get_instance_id()==reserve_nodes[r.id]),"ending a battle returns the same bodies to patrol")
  var far={"id":"far-motion","kind":"lumberjack","position":Vector2.ZERO,"cooldowns":{},"motion":{"charge_phase":2,"charge_time":.1,"charge_clock":0.0,"charge_direction":Vector2.RIGHT,"age":10.0,"windup":0.0}}

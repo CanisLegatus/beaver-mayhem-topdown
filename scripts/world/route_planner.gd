@@ -9,6 +9,9 @@ var work_keys=[]
 var work_rects=[]
 var work_index=0
 var work_phase=0
+var geometry_index=0
+var geometry_chunk
+var geometry_buildings=[]
 var query_frame=-1
 var queries=0
 var deferred_queries=0
@@ -26,7 +29,7 @@ func pump(level,deadline):
  if revision==level.nav_revision:return
  while Time.get_ticks_usec()<deadline:
   if work_revision!=level.nav_revision:
-   work_revision=level.nav_revision;work_keys=level.loaded.keys();work_rects=[];work_index=0;work_phase=0
+   work_revision=level.nav_revision;work_keys=level.loaded.keys();work_rects=[];work_index=0;work_phase=0;geometry_chunk=null
    if work_keys.is_empty():grid=null;revision=work_revision;return
    var first=Vector2i(9999,9999);var last=Vector2i.ZERO
    for key in work_keys:first=first.min(key*40);last=last.max(key*40+Vector2i(39,39))
@@ -34,13 +37,25 @@ func pump(level,deadline):
    work_grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES;work_grid.update();work_grid.fill_solid_region(work_grid.region,true)
   if work_phase==0:
    if work_index<work_keys.size():
-    var key=work_keys[work_index];work_index+=1;var chunk=level.loaded[key]
-    work_grid.fill_solid_region(Rect2i(key*40,Vector2i(40,40)),false)
-    for prop in chunk.props:
+    if not is_instance_valid(geometry_chunk):
+     var key=work_keys[work_index]
+     geometry_chunk=level.loaded[key]
+     geometry_index=0
+     geometry_buildings=geometry_chunk.buildings
+     work_grid.fill_solid_region(Rect2i(key*40,Vector2i(40,40)),false)
+    var props=geometry_chunk.props
+    if geometry_index<props.size():
+     var prop=props[geometry_index]
      if prop.type not in ["wheat","corn","flowers","roots","garden"]:work_rects.append(prop.rect)
-    for building in chunk.buildings:
+     geometry_index+=1
+    elif geometry_index-props.size()<geometry_buildings.size():
+     var building=geometry_buildings[geometry_index-props.size()]
      for rect in building.walls:work_rects.append(Rect2(rect.position+building.position,rect.size))
      for item in building.furniture:work_rects.append(Rect2(item.rect.position+building.position,item.rect.size))
+     geometry_index+=1
+    else:
+     work_index+=1
+     geometry_chunk=null
     continue
    for field in level.game.fields.get_children():
     if field.kind=="turret" and not field.is_queued_for_deletion():work_rects.append(Rect2(field.position-Vector2(17,17),Vector2(34,34)))
@@ -49,7 +64,7 @@ func pump(level,deadline):
     if body.has_meta("nav_rect"):work_rects.append(body.get_meta("nav_rect"))
    work_phase=1;work_index=0
   if work_index<work_rects.size():block(work_rects[work_index],work_grid);work_index+=1;continue
-  grid=work_grid;revision=work_revision;work_grid=null;work_keys=[];work_rects=[];return
+  grid=work_grid;revision=work_revision;work_grid=null;work_keys=[];work_rects=[];geometry_buildings=[];return
 func block(rect:Rect2,target_grid=null):
  var target=grid if target_grid==null else target_grid
  var r=rect.grow(18)

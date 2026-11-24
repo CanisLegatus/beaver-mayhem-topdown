@@ -2,6 +2,9 @@ extends Node2D
 const W=preload("res://scripts/strategy/war_balance.gd")
 const State=preload("res://scripts/strategy/world_state.gd")
 var game
+var physical_civilians={}
+var frame_costs={}
+var exit_probe=PhysicsShapeQueryParameters2D.new()
 var traffic=preload("res://scripts/strategy/traffic.gd").new()
 var state=State.new()
 var motion=preload("res://scripts/strategy/soldier_motion.gd").new()
@@ -29,28 +32,39 @@ var convoy
 var work={}
 var battle=preload("res://scripts/strategy/battle_ai.gd").new()
 func setup(g):
- game=g;state.setup(game.level.model);motion.setup(state);state.motion.scheduler=weakref(self);state.exit_locator=Callable(self,"unload_position");battle.setup(self);traffic.setup(self)
+ game=g;state.setup(game.level.model);motion.setup(state);state.motion.scheduler=weakref(self);state.exit_locator=Callable(self,"unload_position");state.vehicle_exit_locator=Callable(self,"vehicle_exit");battle.setup(self);traffic.setup(self)
+ state.troops_disembarked.connect(func(pos):game.sound.play_sfx("unload",pos))
+ var exit_shape=CircleShape2D.new()
+ exit_shape.radius=17.0
+ exit_probe.shape=exit_shape
+ exit_probe.collision_mask=1
 func _process(dt):
  if game.strategy!=self or game.mode not in ["playing","map","strategy"]:return
  grid_clock-=dt
  if grid_clock<=0:grid_clock=.15;rebuild_grid();traffic.rebuild()
- sync()
+ sync(false)
  state.security.player_position=game.player.position
  strategic_clock+=dt
  if strategic_clock>=preload("res://scripts/strategy/war_balance.gd").STRATEGIC_STEP:
+  var began=Time.get_ticks_usec()
   prepare_strategic_step()
   state.advance(strategic_clock);strategic_clock=0.0
- state.motion.pump(Time.get_ticks_usec()+1000)
+  record_cost("strategy",began)
+ var routing_deadline=Time.get_ticks_usec()+1600
+ state.motion.pump(routing_deadline-650)
+ game.level.model.civilians.pump_routes(state,routing_deadline)
  update_guard_prompt()
  update_capture(dt);update_work(dt);update_escort(dt)
  clock-=dt
  if clock<=0:
+  var began=Time.get_ticks_usec()
   clock+=.1;last_presentation_tasks=[presentation_phase]
   match presentation_phase:
    0:update_presence()
    1:update_structures()
    2:update_transport()
    3:update_civilians()
+  record_cost(["soldiers","structures","vehicles","civilians"][presentation_phase],began)
   presentation_phase=(presentation_phase+1)%4
   for chunk in game.level.loaded.values():
    var zone=state.key(chunk.data.cell);var revision=state.territories[zone].get("visual_revision",0)
@@ -122,21 +136,39 @@ func all_rosters()->Array:
   for f in factions:
    var part=roster.duplicate();part.records=factions[f];part.faction=f;grouped.append(part)
  return grouped
-func sync():
- # Only physical presentations require frame-by-frame synchronization. The other
- # persistent records already belong to world_state and update on strategic ticks.
+func record_cost(part:String,began:int):
+ frame_costs[part]=maxi(frame_costs.get(part,0),Time.get_ticks_usec()-began)
+
+func sync(full=true):
  for id in soldiers:
   if not soldier_records.has(id):continue
-  var r=soldier_records[id];var a=soldiers[id]
+  var r=soldier_records[id]
+  var a=soldiers[id]
   r["physical"]=is_instance_valid(a) and not a.is_queued_for_deletion()
-  if not r.physical:continue
-  r["motion"]=motion.capture(a)
-  if a.rage:r["rage"]=a.rage.snapshot()
-  if a.mist:r["mist"]=a.mist.snapshot()
-  r["blind"]=a.status.blind
-  r.hp=a.hp;r.position=a.position;r["slow_time"]=a.slow_time;r["confused_time"]=a.confused_time;r["last_seen"]=a.last_seen;r["ai_state"]=a.state;r["last_contact"]=state.time if a.visible_target else r.get("last_contact",0.0);r.waves=a.abilities.waves;r["pattern"]=a.abilities.pattern;r["drone_type"]=a.abilities.drone_type;r.cooldowns={};r["boss_abilities"]=a.boss.snapshot()
-  for key in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:r.cooldowns[key]=a.abilities.get(key)
+  if r.physical:sync_actor(r,a,full)
+
+func sync_actor(r,a,full:bool):
+ r.hp=a.hp
+ r.position=a.position
+ r["last_seen"]=a.last_seen
+ r["ai_state"]=a.state
+ if a.visible_target:r["last_contact"]=state.time
+ if not full:return
+ r["motion"]=motion.capture(a)
+ if a.rage:r["rage"]=a.rage.snapshot()
+ if a.mist:r["mist"]=a.mist.snapshot()
+ r["blind"]=a.status.blind
+ r["slow_time"]=a.slow_time
+ r["confused_time"]=a.confused_time
+ r.waves=a.abilities.waves
+ r["pattern"]=a.abilities.pattern
+ r["drone_type"]=a.abilities.drone_type
+ r["boss_abilities"]=a.boss.snapshot()
+ if not r.get("cooldowns") is Dictionary:r["cooldowns"]={}
+ for key in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:
+  r.cooldowns[key]=a.abilities.get(key)
 func virtualize_all():
+ sync()
  if not parked_navigation.is_empty():parked_navigation.clear();parked_signature="";game.level.nav_revision+=1
  var civilians=[]
  if is_instance_valid(game.keeper):civilians.append(game.keeper)
@@ -169,7 +201,6 @@ func update_presence():
  for t in state.territories.values():
   if t.id!="frontier" and t.bounds.grow(300).has_point(game.player.position):zones.append(t.id)
  if zones.is_empty():zones=["frontier"]
- var slots=state.battles.slots(rosters,zones)
  var outcast_patrols=0
  for roster in rosters:
   var o=state.operations.get(roster.operation,{})
@@ -177,13 +208,13 @@ func update_presence():
   for i in range(roster.records.size()):
    var r=roster.records[i]
    if r.get("aboard",false):continue
-   var reserve=(o.get("status","")=="Assaulting" or state.battles.battles.get(roster.operation,{}).get("status","")=="Active") and not slots.has(r.id)
+   var in_battle=o.get("status","")=="Assaulting" or state.battles.battles.get(roster.operation,{}).get("status","")=="Active"
    var p=r.get("position",Vector2.INF)
    if not p.is_finite():p=roster.center+Vector2(i%3*44,i/3*44);r.position=p
    var visible=playing and game.level.loaded.has(Vector2i(p/800)) and game.player.position.distance_to(p)<(1950 if is_instance_valid(soldiers.get(r.id)) else 1700)
    if not o.is_empty() and o.physical:visible=playing and game.level.loaded.has(Vector2i(p/800))
    if not visible:continue
-   if r.kind=="outcast" and not slots.has(r.id):
+   if r.kind=="outcast" and not in_battle:
     if outcast_patrols>=W.OUTCAST_NON_BATTLE_CAP:continue
     outcast_patrols+=1
    wanted[r.id]=true
@@ -210,7 +241,6 @@ func update_presence():
     soldiers[r.id]=a;game.level.active_enemies.append(a)
     game.fields.restore_engineer(a,r.id)
    soldier_records[r.id]=r;r.physical=true
-   a.set_meta("reserve",reserve)
    a.set_meta("leader",r.get("leader",false))
    a.operation_id=roster.operation;a.faction=roster.faction;a.home_cell=state.territories[roster.zone].cell
    var region=state.territories[roster.zone]
@@ -218,24 +248,18 @@ func update_presence():
    if roster.operation=="custody-guards":a.patrol_origin=roster.center
    if r.get("frontier_pack",false):a.patrol_origin=r.get("pack_home",r.position)
    if r.get("returning",false):a.patrol_origin=region.control
-   if reserve:
-    if not r.has("reserve_point"):
-     var center=region.get("attack_position",region.control)
-     var side=(p-center).normalized()
-     if side==Vector2.ZERO:side=Vector2.from_angle(float(r.id.hash()%100)*.0628)
-     r["reserve_point"]=center+side*700
-    a.patrol_origin=r.reserve_point
-   else:r.erase("reserve_point")
+   r.erase("reserve_point")
  for r in state.leaders.records.values():
   if r.get("physical",false):state.leaders.sync_goal(r,r.position)
  for id in soldiers.keys():
   var a=soldiers[id]
   if not wanted.has(id) or not is_instance_valid(a):
    if is_instance_valid(a):
-    if soldier_records.has(id):soldier_records[id]["motion"]=motion.capture(a);soldier_records[id].position=a.position;soldier_records[id].hp=a.hp
+    if soldier_records.has(id):sync_actor(soldier_records[id],a,true)
     a.queue_free()
    if soldier_records.has(id):soldier_records[id].physical=false;soldier_records.erase(id)
    soldiers.erase(id)
+ state.battles.slots(rosters,zones,true)
  for o in state.operations.values():
   if o.status=="Assaulting" and (o.soldiers.is_empty() or o.defenders.is_empty()):state.finish(o)
   if o.status=="Intercepting":state.finish_interception(o)
@@ -338,26 +362,30 @@ func update_structures():
 func update_civilians():
  var spawned=0;var deadline=Time.get_ticks_usec()+preload("res://scripts/strategy/war_balance.gd").PRESENTATION_BUDGET_US
  var data=game.level.model.investigation
- for p in data.people.values():p.physical=false
+ for id in physical_civilians:
+  if data.people.has(id):data.people[id].physical=false
+ physical_civilians.clear()
  var present={}
  if is_instance_valid(game.keeper) and data.people.has(game.keeper.case_id):
   var p=data.people[game.keeper.case_id]
   p.physical=game.simulating() and p.alive and game.keeper.position.distance_to(game.player.position)<preload("res://scripts/strategy/war_balance.gd").MID_RADIUS
+  if p.physical:physical_civilians[p.id]=true
   present[p.id]=true
  for chunk in game.level.loaded.values():
   for npc in chunk.npcs.duplicate():
    if not is_instance_valid(npc) or not data.people.has(npc.case_id):continue
    var p=data.people[npc.case_id]
    if p.cell!=chunk.data.cell:npc.queue_free();chunk.npcs.erase(npc);continue
-   p.physical=game.simulating() and npc.position.distance_to(game.player.position)<preload("res://scripts/strategy/war_balance.gd").MID_RADIUS;present[p.id]=true
+   p.physical=game.simulating() and npc.position.distance_to(game.player.position)<W.MID_RADIUS;present[p.id]=true
+   if p.physical:physical_civilians[p.id]=true
  for id in data.people:
   var p=data.people[id]
   if p.is_empty() or not p.alive or present.has(id) or not game.level.loaded.has(p.cell):continue
-  if is_processing() and (spawned>=preload("res://scripts/strategy/war_balance.gd").PRESENTATION_SPAWN_CAP or (spawned>0 and Time.get_ticks_usec()>deadline)):continue
+  if is_processing() and (spawned>=W.PRESENTATION_SPAWN_CAP or (spawned>0 and Time.get_ticks_usec()>deadline)):break
   spawned+=1
   p.position=game.level.civilian_position(p.position)
   var node=preload("res://scripts/systems/npc.gd").new();node.setup(game,"keeper",p.position);node.role="witness";node.case_id=id;node.configure_person(p)
-  var chunk=game.level.loaded[p.cell];chunk.add_child(node);chunk.npcs.append(node);p.physical=true
+  var chunk=game.level.loaded[p.cell];chunk.add_child(node);chunk.npcs.append(node);p.physical=true;physical_civilians[id]=true
   var body=StaticBody2D.new();body.collision_layer=4;body.collision_mask=0;body.set_meta("civilian",node)
   var shape=CollisionShape2D.new();var circle=CircleShape2D.new();circle.radius=17;shape.shape=circle;body.add_child(shape);node.add_child(body)
 func update_transport():
@@ -384,8 +412,7 @@ func update_transport():
  for v in state.fleet.vehicles.values():
   if not v.physical or v.status not in ["Parked","Loading","Unloading","AwaitingBoarding"]:continue
   var size=state.fleet.model(v).size
-  var extent=Vector2(absf(cos(v.heading))*size.x+absf(sin(v.heading))*size.y,absf(sin(v.heading))*size.x+absf(cos(v.heading))*size.y)*.5
-  rects.append(Rect2(v.position-extent,extent*2));signature+=v.id+str(v.position)+v.status
+  rects.append(vehicle_footprint(v,size));signature+=v.id+str(v.position)+str(v.heading)
  parked_navigation=rects
  if signature!=parked_signature:parked_signature=signature;game.level.nav_revision+=1
  var t=state.target
@@ -438,14 +465,14 @@ func navigation_rects()->Array:
     nav_rect_cells[cell].append(rect)
  return nav_rect_cache
 
-func navigation_blocked(pos:Vector2,padding:float)->bool:
+func navigation_blocked(pos:Vector2,padding:float,ignored=Rect2())->bool:
  navigation_rects()
  var first=Vector2i(((pos-Vector2.ONE*padding)/800.0).floor())
  var last=Vector2i(((pos+Vector2.ONE*padding)/800.0).floor())
  for y in range(first.y,last.y+1):
   for x in range(first.x,last.x+1):
    for rect in nav_rect_cells.get(Vector2i(x,y),[]):
-    if rect.grow(padding).has_point(pos):return true
+    if rect!=ignored and rect.grow(padding).has_point(pos):return true
  return false
 func _draw():
  if held!="":
@@ -499,3 +526,42 @@ func unload_position(point:Vector2)->Vector2:
  for offset in [Vector2(40,0),Vector2(-40,0),Vector2(0,40),Vector2(0,-40)]:
   if not game.level.blocked(point+offset,18):return point+offset
  return Vector2.INF
+
+
+func vehicle_footprint(v,size:Vector2)->Rect2:
+ var sine=absf(sin(v.heading))
+ var cosine=absf(cos(v.heading))
+ var extent=Vector2(cosine*size.x+sine*size.y,sine*size.x+cosine*size.y)*.5
+ return Rect2(v.position-extent,extent*2)
+
+func vehicle_exit(v,preferred:Vector2,occupied:Array)->Vector2:
+ var half:Vector2=state.fleet.model(v).size*.5
+ var footprint=vehicle_footprint(v,half*2)
+ var local=(preferred-Vector2(v.position)).rotated(-v.heading)
+ var side=1.0 if local.x>=0 else -1.0
+ var anchors=[local,Vector2(side*(half.x+24),0),Vector2(-side*(half.x+24),0),
+  Vector2(0,half.y+24),Vector2(0,-half.y-24),Vector2(side*(half.x+24),half.y),
+  Vector2(-side*(half.x+24),half.y)]
+ for anchor in anchors:
+  var start:Vector2=v.position+anchor.rotated(v.heading)
+  if not unload_ground(start,footprint):continue
+  for around in [Vector2.ZERO,Vector2(38,0),Vector2(-38,0),Vector2(0,38),Vector2(0,-38),Vector2(65,26),Vector2(-65,26)]:
+   var point:Vector2=start+around.rotated(v.heading)
+   var at=(point-Vector2(v.position)).rotated(-v.heading)
+   if absf(at.x)<half.x+18 and absf(at.y)<half.y+18:continue
+   if occupied.any(func(p):return point.distance_squared_to(p)<36.0*36.0):continue
+   if not unload_ground(point,footprint):continue
+   if not start.is_equal_approx(point) and not game.line_clear(start,point):continue
+   var crowded=game.player.position.distance_squared_to(point)<35.0*35.0
+   if not crowded:
+    for actor in game.nearby_combatants(point,42):
+     if is_instance_valid(actor) and not actor.dead and actor.position.distance_squared_to(point)<35.0*35.0:crowded=true;break
+   if not crowded:return point
+ return Vector2.INF
+
+
+func unload_ground(point:Vector2,footprint:Rect2)->bool:
+ if game.level.blocked(point,18,footprint):return false
+ if not game.level.loaded.has(Vector2i((point/800).floor())):return true
+ exit_probe.transform=Transform2D(0.0,point)
+ return game.get_world_2d().direct_space_state.intersect_shape(exit_probe,1).is_empty()

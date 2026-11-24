@@ -109,7 +109,9 @@ func _physics_process(dt):
    if not collider.receive_log(self):return
   elif collider.has_method("damage"):
    collider.damage(int(amount*(1.0+game.damage_level*.25)) if friendly else amount)
-   if kind=="mist" and collider.get("status")!=null and not collider.dead:collider.status.apply_blind()
+   if kind=="mist" and collider.get("status")!=null and not collider.dead:
+    collider.status.apply_blind()
+    if collider==game.player:game.sound.play_sfx("blind")
   spent=true
   if kind=="rocket":
    game.explode(position)
@@ -117,7 +119,7 @@ func _physics_process(dt):
   else:
    game.impact(position)
    game.burst(position,Color("bdae77"),6)
-   game.sound.play_sfx("wood" if kind=="log" else "hit")
+   game.sound.play_sfx("wood" if kind=="log" else "hit",position)
   queue_free()
   return
  position=next

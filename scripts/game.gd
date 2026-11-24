@@ -48,7 +48,7 @@ var effects:Node2D
 var log_style:StyleBoxFlat
 var puddle_style:StyleBoxFlat
 var road_style:StyleBoxFlat
-var shot_clock=0.0
+var step_distance=0.0
 var purchase_time=-10000
 var restart_counter=0
 func _ready():
@@ -73,6 +73,7 @@ func start_level(seed_value=0,generation=0):
  if world:remove_child(world);world.queue_free()
  pursuit=null;strategy=null
  combatants.clear()
+ step_distance=0.0
  particles.clear();coins.clear();explosions.clear();kills=0;money=1000000 if test_money else 0;damage_level=0;rate_level=0;rumor_known=false;elapsed=0;purchase_time=-10000
  restart_counter+=1
  var old_seed=world_seed
@@ -131,7 +132,7 @@ func aim_input()->Vector2:
 var debug_hitboxes=false
 func request_dodge():
  if mode!="playing" or player.dead or inventory.reviving>0:return
- if player.locomotion.dodge(move_input()):sound.play_sfx("step")
+ if player.locomotion.dodge(move_input()):sound.play_sfx("dodge")
 
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
@@ -168,8 +169,7 @@ func _process(dt):
  if simulating():
   combatants=combatants.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
   inventory.advance(dt)
-  elapsed+=dt;shot_clock+=dt
-  if move_input().length()>.2 and shot_clock>.28:sound.play_sfx("step");shot_clock=0
+  elapsed+=dt
   for i in range(coins.size()-1,-1,-1):
    if player.position.distance_to(coins[i])<31:coins.remove_at(i);money+=8;sound.play_sfx("coin")
    elif player.position.distance_to(coins[i])>2700:coins.remove_at(i)
@@ -195,8 +195,20 @@ func launch(pos,dir,kind,friendly,allegiance="",source=null,report=true):
  shots.add_child(p)
  if report and is_instance_valid(strategy):strategy.state.streets.gunfire(p.source_position,p.faction)
  if friendly and is_instance_valid(atmosphere):atmosphere.flash(pos,Color("ffcb83"),.07,.85)
- if not friendly and kind!="rocket":sound.play_sfx("electric" if kind=="mist" else kind)
+ if not friendly and kind!="rocket":sound.play_sfx(kind,pos)
  return p
+func footstep(distance:float):
+ step_distance+=distance
+ if step_distance<55:return
+ step_distance=fmod(step_distance,55)
+ var cell=Vector2i(player.position/800)
+ var chunk=level.loaded.get(cell)
+ if is_instance_valid(chunk):
+  for building in chunk.buildings:
+   if building.contains_floor(player.position):sound.play_sfx("step_wood");return
+ var road=level.model.country.blocks_prop(player.position,level.model.country.nearby_segments(cell))
+ sound.play_sfx("step_stone" if road else "step_grass")
+
 func burst(pos,color,count):
  for i in range(mini(count,(140 if low_quality else 400)-particles.size())):particles.append({"p":pos,"v":Vector2.from_angle(randf()*TAU)*randf_range(25,130),"life":randf_range(.15,.6),"c":color})
 func smoke(pos):

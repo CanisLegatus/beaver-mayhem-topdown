@@ -5,6 +5,7 @@ var archive={}
 var schedule_groups=[]
 var group_count=0
 var group_cursor=0
+var max_advance_us=0
 func setup(model,_state):
  model_ref=weakref(model)
  rebuild_schedule(model)
@@ -49,6 +50,7 @@ func evacuate(s,zone,old_owner):
 func advance(s,dt):
  var m=model()
  if m==null:return
+ var began=Time.get_ticks_usec()
  m.civilians.update_staff(s)
  if group_count!=m.investigation.people.size():rebuild_schedule(m)
  var ids=schedule_groups[group_cursor]
@@ -63,6 +65,7 @@ func advance(s,dt):
    var elapsed=s.time-p.get("simulated_at",s.time-dt)
    p["simulated_at"]=s.time;m.civilians.advance(p,s,minf(elapsed,8.0))
   p.district=m.investigation.district(p.cell)
+ max_advance_us=maxi(max_advance_us,Time.get_ticks_usec()-began)
 func arrive(s,p):
  var m=model();var t=s.territories[p.refuge_zone]
  var chosen=t.control+Vector2(45,30)

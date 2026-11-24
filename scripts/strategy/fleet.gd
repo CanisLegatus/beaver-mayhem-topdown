@@ -40,7 +40,7 @@ func assign(v,task,route,passengers=[],cargo=0.0):
  var s=state.get_ref();var home=s.territories[v.home]
  v.task=task;v.passengers=passengers.duplicate();v.cargo=cargo;v.status="Loading";v.wait=2.0;v.index=0
  v["boarding_deadline"]=s.time+120.0
- v.erase("route_origin");v.erase("exit_retries")
+ for key in ["route_origin","exit_retries","unload_relocations","walking_drop"]:v.erase(key)
  var path=[v.position,Vector2(v.position.x,home.base.road_entry.y),home.base.road_entry]
  path.append_array(Array(route));v.route=path
 func advance(dt):
@@ -135,15 +135,6 @@ func reached(v):
  else:v.status="Unloading";v.wait=2.0
 func arrive(v):
  var s=state.get_ref()
- var exits=[]
- for i in range(v.passengers.size()):
-  var point=s.exit_position(v,i)
-  if not point.is_finite():
-   v["exit_retries"]=v.get("exit_retries",0)+1
-   if v.exit_retries>=4 and relocate_unload(v):return
-   v.status="Unloading";v.wait=.5
-   return
-  exits.append(point)
  if v.task.begins_with("pursuit-pickup:"):v.status="AwaitingBoarding";return
  if v.task=="custody":
   var t=s.territories[s.target.destination]
@@ -158,36 +149,84 @@ func arrive(v):
    s.complete_delivery(d);v.cargo=0.0
   else:d.status="Failed";s.event("Supply delivery aborted: recipient changed allegiance")
  elif s.operations.has(v.task):
-  var o=s.operations[v.task]
-  var owner=s.territories[o.target].owner
-  if o.get("purpose","")=="reinforce":
-   if owner!=v.faction and not s.allied(owner,v.faction) and permitted_target(v)!=o.target:return_home(v);return
-   var units=[]
-   for r in o.soldiers.duplicate():
-    if r.id in v.passengers:units.append(r);o.soldiers.erase(r)
-   s.receive_reinforcements(o,units,v.position)
-   for i in range(units.size()):units[i].position=exits[i]
-   if o.soldiers.is_empty():o.status="Completed";o.outcome="Reserves delivered"
-  else:
-   if not s.hostile(v.faction,owner):return_home(v);return
-   for r in o.soldiers:
-    if r.id in v.passengers:r.position=exits[v.passengers.find(r.id)];r["aboard"]=false;r["disembark_until"]=s.time+5.0
-   o["arrived_vehicles"]=o.get("arrived_vehicles",0)+1
-   if o.arrived_vehicles>=o.get("vehicle_ids",[]).size():o.route_index=o.route.size()
-  v.passengers=[]
+  unload_troops(v,s.operations[v.task])
+  return
  return_home(v)
+
+func unload_troops(v,o):
+ var s=state.get_ref()
+ var destination=s.territories[o.target]
+ var reinforcing=o.get("purpose","")=="reinforce"
+ if (reinforcing and not s.allied(destination.owner,v.faction) and permitted_target(v)!=o.target) or (not reinforcing and not s.hostile(v.faction,destination.owner)):
+  return_home(v)
+  return
+ var roster={}
+ for r in o.soldiers:roster[r.id]=r
+ var exits=[]
+ var delivered=[]
+ var dropped=0
+ var passengers=v.passengers.duplicate()
+ for i in range(passengers.size()):
+  var id=passengers[i]
+  var r=roster.get(id,{})
+  if r.is_empty():v.passengers.erase(id);continue
+  var point=s.exit_position(v,i,exits)
+  if not point.is_finite():continue
+  exits.append(point)
+  v.passengers.erase(id)
+  dropped+=1
+  r.position=point
+  r["aboard"]=false
+  r["physical"]=false
+  r["disembark_until"]=s.time+5.0
+  r.erase("boarding_vehicle")
+  if reinforcing and destination.bounds.has_point(point):
+   delivered.append(r);o.soldiers.erase(r)
+  elif v.get("walking_drop",false) or reinforcing:r["stranded"]=true
+ if dropped>0:s.troops_disembarked.emit(v.position)
+ if not delivered.is_empty():
+  var positions=delivered.map(func(r):return r.position)
+  s.receive_reinforcements(o,delivered,v.position)
+  for i in range(delivered.size()):delivered[i].position=positions[i]
+ if not v.passengers.is_empty():
+  v["exit_retries"]=0 if dropped>0 else v.get("exit_retries",0)+1
+  if v.exit_retries>=4 and relocate_unload(v):return
+  if v.exit_retries<10:
+   v.status="Unloading";v.wait=.5
+   return
+  s.event(v.id+" could not find an exit; remaining passengers are returning")
+ if reinforcing:
+  if o.soldiers.is_empty():o.status="Completed";o.outcome="Reserves delivered"
+ else:
+  o["arrived_vehicles"]=o.get("arrived_vehicles",0)+1
+ return_home(v)
+
+func can_drop_early(v)->bool:
+ var s=state.get_ref()
+ var o=s.operations.get(v.task,{})
+ return o.get("purpose","") in ["assault","reinforce","intercept"] and not v.passengers.is_empty()
+
+func stop_to_unload(v):
+ v["walking_drop"]=true
+ v.status="Unloading"
+ v.wait=.3
+
 func relocate_unload(v)->bool:
- var s=state.get_ref();var o=s.operations.get(v.task,{})
- if o.is_empty() or o.get("purpose","")!="reinforce":return false
- var t=s.territories[o.target]
- var id=s.logistics.nearest(v.position,o.target)
+ var s=state.get_ref()
+ if not can_drop_early(v) or v.get("unload_relocations",0)>=2:return false
+ var zone=s.key(Vector2i(v.position/800))
+ var id=s.logistics.nearest(v.position,zone)
  if id<0:return false
- var candidates=s.logistics.links.get(id,[])
- for next in candidates:
+ for next in s.logistics.links.get(id,[]):
   var point:Vector2=s.logistics.points[next]
-  if not t.bounds.has_point(point) or point.distance_to(v.position)<45:continue
-  if s.exit_locator.is_valid() and not s.exit_locator.call(point+Vector2(0,64)).is_finite():continue
+  if s.key(Vector2i(point/800))!=zone or point.distance_to(v.position)<35:continue
+  var probe=v.duplicate()
+  probe.position=point
+  probe.heading=(point-v.position).angle()+PI/2
+  if not s.exit_position(probe,0).is_finite():continue
   v.route=[v.position,point];v.index=1;v.status="Traveling";v["exit_retries"]=0
+  v["unload_relocations"]=v.get("unload_relocations",0)+1
+  v["walking_drop"]=true
   return true
  return false
 

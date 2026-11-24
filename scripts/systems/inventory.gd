@@ -27,6 +27,7 @@ func use(item)->bool:
   counts[item]-=1;g.player.hp=g.player.max_hp;g.burst(g.player.position,Color("93edb5"),20)
  elif item=="speed":counts[item]-=1;boost=BOOST_DURATION
  else:return false
+ g.sound.play_sfx("use_item")
  g.update_hud();return true
 func lethal()->bool:
  var g=game.get_ref()

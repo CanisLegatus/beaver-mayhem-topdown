@@ -151,13 +151,13 @@ func _physics_process(dt):
     if weighted<nearest:candidate=other;nearest=weighted
    if candidate!=null:aim=(candidate.position-position).normalized()
   if game.firing() and cooldown <= 0:
-   game.launch(global_position + aim*27, aim, "log", true, "player", self)
+   var shot=game.launch(global_position + aim*27, aim, "log", true, "player", self)
+   if shot:game.sound.play_sfx("shot")
    cooldown = Balance.FIRE_INTERVAL/(1.0+game.rate_level*Balance.RATE_STEP)
    impacts.velocity=-aim*Balance.RECOIL_IMPULSE
    game.camera.offset=-aim*5
    recoil = 1.0
    fire_anim=0.14
-   game.sound.play_sfx("shot")
  else:
   velocity=motion_velocity
   update_enemy(dt)
@@ -172,6 +172,7 @@ func _physics_process(dt):
  move_and_slide()
  var actual=position-previous_position
  if actual.length()>1.0:body_direction=actual.normalized()
+ if kind=="player" and locomotion.dodge_left<=0 and game.move_input().length_squared()>.04:game.footstep(actual.length())
  if kind=="player" and get_slide_collision_count()>0:
   if locomotion.dodge_left>0:locomotion.stop_dodge()
   else:locomotion.velocity=locomotion.velocity.slide(get_slide_collision(0).get_normal())
@@ -213,8 +214,6 @@ func update_enemy(dt):
   charge_clock=maxf(0,charge_clock-dt)
   tactics.tick(dt)
   if mist and mist.attack_tick(self,dt):return
-  if get_meta("reserve",false):
-   windup=0;charge_phase=0;tick_strategic_ai(dt);return
   if rage and rage.tick(self,combat_target,dt):return
   if charge_phase>0:update_charge(dt);return
   if tactics.dash>0:
@@ -372,13 +371,13 @@ func damage(amount):
  if kind=="player": game.update_hud()
  flash=0.13
  game.burst(position,Color("e7ae62"),10)
- game.sound.play_sfx("hit")
+ game.sound.play_sfx("hit",position if kind!="player" else Vector2.INF)
  if hp==0:
   if kind=="player" and game.inventory.lethal():return
   boss.pending="";boss.burrow_time=0
   dead=true
   if mist:mist.cancel(self)
-  game.sound.play_sfx("death")
+  game.sound.play_sfx("death",position if kind!="player" else Vector2.INF)
   state="Dead"
   if kind=="player":collision_layer=0;collision_mask=0
   game.actor_died(self)

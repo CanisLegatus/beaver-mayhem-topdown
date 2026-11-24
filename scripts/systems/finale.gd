@@ -22,6 +22,7 @@ func render_page():
  var line=SCRIPTS[script_index][page]
  game.view.comic(line[0],line[1],page,SCRIPTS[script_index].size(),advance)
 func advance():
+ game.sound.play_sfx("page")
  page+=1
  if page<SCRIPTS[script_index].size():render_page()
  else:takeoff()
