@@ -8,10 +8,11 @@ const TURN_ACCELERATION=1380.0
 const DODGE_DISTANCE=132.0
 const DODGE_DURATION=.24
 const DODGE_COOLDOWN=.55
-const DODGE_COST=29.0
+const DODGE_COST=MAX_STAMINA
 const DODGE_INVULNERABILITY=.145
 const REGEN_DELAY=.65
-const REGEN_PER_SECOND=24.0
+const LIGHT_RECHARGE=19.0
+const HEAVY_RECHARGE=29.0
 
 var carried_weight=0.0
 var capacity_multiplier=1.0
@@ -31,8 +32,8 @@ func load_ratio()->float:
 func burden()->float:
  return clampf((load_ratio()-.55)/1.45,0,1)
 
-func dodge_cost()->float:
- return DODGE_COST*(1.0+.36*burden()+.28*fatigue)
+func recharge_time()->float:
+ return lerpf(LIGHT_RECHARGE,HEAVY_RECHARGE,.6*burden()+.4*fatigue)
 
 func spend(amount:float)->bool:
  if amount<0 or stamina<amount:return false
@@ -41,10 +42,10 @@ func spend(amount:float)->bool:
  return true
 
 func ready_to_dodge()->bool:
- return dodge_left<=0 and cooldown<=0 and stamina>=dodge_cost()
+ return dodge_left<=0 and cooldown<=0 and stamina>=DODGE_COST
 
 func dodge(input:Vector2)->bool:
- if not ready_to_dodge() or not spend(dodge_cost()):return false
+ if not ready_to_dodge() or not spend(DODGE_COST):return false
  var direction=input.normalized() if input.length_squared()>.01 else last_direction
  var speed=DODGE_DISTANCE/DODGE_DURATION*(1.0-.19*burden()-.12*fatigue)
  dodge_velocity=(direction*speed+velocity.slide(direction)*.12).limit_length(speed)
@@ -64,7 +65,7 @@ func advance(input:Vector2,speed:float,dt:float)->Vector2:
  else:
   fatigue=move_toward(fatigue,0,dt/(8.0 if input.length_squared()<=.01 else 18.0))
  if regen_delay<=0 and dodge_left<=0:
-  stamina=minf(MAX_STAMINA,stamina+dt*REGEN_PER_SECOND*(1.0-.37*heavy-.38*fatigue))
+  stamina=minf(MAX_STAMINA,stamina+dt*MAX_STAMINA/(recharge_time()-REGEN_DELAY))
  if dodge_left>0:
   var slice=minf(dt,dodge_left)
   dodge_left-=slice

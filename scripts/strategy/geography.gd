@@ -1,5 +1,5 @@
 extends RefCounted
-# The playable 16x16 world stays intact. 25 complete 3x3 provinces, outer fringe wilderness.
+# Historical layouts and the wide frontier share the same full-size provinces.
 static func province(cell:Vector2i,offset=0,count=5)->String:
  cell-=Vector2i.ONE*offset
  if cell.x<0 or cell.y<0 or cell.x>=count*3 or cell.y>=count*3:return "frontier"

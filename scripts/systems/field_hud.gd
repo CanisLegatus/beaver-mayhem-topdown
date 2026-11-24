@@ -12,6 +12,7 @@ const NAMES={"beaver":"БОБРЫ","spacex":"SpaceX","redneck":"ЛЕСОРУБЫ
 const PLAYER_CARD=Rect2(12,12,244,112)
 const BATTLE_SIZE=Vector2(310,82)
 const STICK_BOTTOM=78.0
+const DODGE_SIZE=50.0
 var game
 var view
 var hp:Label
@@ -102,8 +103,14 @@ func setup(v):
  combat_detail=word("",Vector2.ZERO,12,WHITE);combat_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;combat_detail.size=Vector2(244,0)
  objective=word("",Vector2.ZERO,12,GOLD);objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;objective.size=Vector2(244,0)
  interact=action("E · ВЗАИМОДЕЙСТВИЕ",Rect2(0,0,224,46),game.interact);interact.add_theme_font_size_override("font_size",16);interact.hide()
- dodge=action("Уворот",Rect2(0,0,85,48),game.request_dodge,true)
- dodge.add_theme_font_size_override("font_size",14)
+ dodge=preload("res://scripts/systems/dodge_button.gd").new()
+ dodge.text="»"
+ dodge.size=Vector2.ONE*DODGE_SIZE
+ dodge.add_theme_font_size_override("font_size",24)
+ for style in ["normal","hover","pressed","focus","disabled"]:
+  dodge.add_theme_stylebox_override(style,StyleBoxEmpty.new())
+ dodge.pressed.connect(game.request_dodge)
+ add_child(dodge)
  dodge.focus_mode=Control.FOCUS_NONE
  dodge.tooltip_text="Уворот / Пробел"
  heal=action("",Rect2(0,0,55,53),func():game.inventory.use("heal"));heal.tooltip_text="Аптечка / 1"
@@ -172,7 +179,7 @@ func layout(area:Rect2):
   x+=button.size.x+9
  progress.position=quick_bar.position+Vector2(10,68)
  interact.position=Vector2(width-236,height-224)
- dodge.position=Vector2(width-208,height-174)
+ dodge.position=stick_home(true)+Vector2(-99,-97)
  game.controls.touch_area=area
  game.controls.stick_radius=55.0*factor
  if game.controls.left_id<0:game.controls.left_origin=position+stick_home(false)*factor
@@ -258,8 +265,9 @@ func route_distance(origin,route,index)->float:
  for i in range(index,route.size()):distance+=previous.distance_to(Vector2(route[i]));previous=Vector2(route[i])
  return distance
 func dodge_at(pos:Vector2)->bool:
- return visible and Rect2(dodge.position,dodge.size).has_point(get_global_transform().affine_inverse()*pos)
+ return visible and dodge._has_point(get_global_transform().affine_inverse()*pos-dodge.position)
 func blocks(pos)->bool:
+ if dodge_at(pos):return true
  var p=get_global_transform().affine_inverse()*pos
  for b in buttons:
   if b.visible and Rect2(b.position,b.size).has_point(p):return true
@@ -277,14 +285,9 @@ func bar(rect,value,color):
 func _draw():
  if not is_instance_valid(game.player) or territory.is_empty():return
  if game.player.status.blind>0:
-  var texture=game.assets.get_texture("fx_blind")
-  var alpha=.56*minf(1.0,game.player.status.blind/.22)
-  draw_rect(Rect2(Vector2.ZERO,size),Color(.10,.17,.19,alpha*.64))
-  if texture:
-   for side in [0,1]:
-    var extent=size*Vector2(.6,1.42)
-    var point=Vector2(-extent.x*.4 if side==0 else size.x-extent.x*.6,-size.y*.21)
-    draw_texture_rect(texture,Rect2(point,extent),false,Color(1,1,1,alpha))
+  draw_rect(Rect2(Vector2.ZERO,size),Color("1a2c32"))
+  var fog=game.assets.get_texture("fx_blind")
+  if fog:draw_texture_rect(fog,Rect2(Vector2.ZERO,size),false,Color(1,1,1,.42))
  draw_command_rail(PLAYER_CARD)
  draw_command_rail(battle_card)
  if left_score.visible:
@@ -308,6 +311,12 @@ func _draw():
  plate(quick_bar,Color("4a4f4b"))
  bar(Rect2(quick_bar.position+Vector2(10,65),Vector2(410,3)),float(game.level.explored.size())/maxi(1,game.level.model.chunks.size()),GOLD)
  draw_sticks()
+ var center=dodge.position+dodge.size*.5
+ var radius=DODGE_SIZE*.5
+ draw_circle(center,radius,Color(.035,.055,.065,.96),true,-1,true)
+ draw_arc(center,radius-2,0,TAU,32,Color("56666a"),2,true)
+ var charge=game.player.locomotion.stamina/game.player.locomotion.MAX_STAMINA
+ if charge>0.0:draw_arc(center,radius-2,-PI/2,-PI/2+TAU*charge,32,Color("e1c16e"),2.5,true)
 func rail_polygon(rect,cut)->PackedVector2Array:
  var p=rect.position;var e=rect.end
  return PackedVector2Array([p+Vector2(cut,0),Vector2(e.x-cut,p.y),Vector2(e.x,p.y+cut),e-Vector2(0,cut),e-Vector2(cut,0),Vector2(p.x+cut,e.y),Vector2(p.x,e.y-cut),p+Vector2(0,cut)])

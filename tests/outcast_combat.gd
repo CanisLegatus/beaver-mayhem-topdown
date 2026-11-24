@@ -5,6 +5,7 @@ const Motion=preload("res://scripts/combat/player_motion.gd")
 const Contact=preload("res://scripts/combat/contact.gd")
 const Mist=preload("res://scripts/combat/outcast_abilities.gd")
 const Rage=preload("res://scripts/combat/rage.gd")
+const Outcasts=preload("res://scripts/strategy/outcasts.gd")
 const Raids=preload("res://scripts/strategy/boss_raids.gd")
 var failures=0
 var game
@@ -30,12 +31,24 @@ func mechanics():
  check(light.advance(Vector2.ZERO,230,1.0/60).x>0,"braking decelerates instead of snapping")
  for i in range(1450):heavy.advance(Vector2.RIGHT,230,1.0/60)
  check(heavy.fatigue>.95 and heavy.velocity.x>100 and heavy.velocity.x<145,"heavy walking increases fatigue without immobilizing")
- check(heavy.dodge(Vector2.ZERO) and heavy.dodge_velocity.x>0 and heavy.stamina<60,"loaded dodge uses last input, raises cost and travels in the right direction")
- check(not heavy.dodge(Vector2.LEFT),"active dodge and cooldown reject repeated input")
+ check(heavy.dodge(Vector2.ZERO) and heavy.dodge_velocity.x>0 and heavy.stamina==0,"loaded dodge uses last input and spends the only charge")
+ check(not heavy.dodge(Vector2.LEFT),"active dodge rejects repeated input")
  for i in range(505):heavy.advance(Vector2.ZERO,230,1.0/60)
- check(heavy.fatigue<.01 and heavy.stamina>87 and heavy.invulnerable==0,"rest restores fatigue and stamina, invulnerability expires")
- heavy.stamina=5
- check(not heavy.dodge(Vector2.RIGHT),"exhausted player cannot dodge")
+ check(heavy.fatigue<.01 and heavy.stamina>0 and not heavy.ready_to_dodge() and heavy.invulnerable==0,"rest removes fatigue before the charge is restored")
+ var light_charge=Motion.new()
+ light_charge.dodge(Vector2.RIGHT)
+ for i in range(18*60):light_charge.advance(Vector2.RIGHT,230,1.0/60)
+ check(not light_charge.ready_to_dodge(),"unburdened dodge cannot repeat before 19 seconds")
+ for i in range(65):light_charge.advance(Vector2.RIGHT,230,1.0/60)
+ check(light_charge.ready_to_dodge(),"unburdened dodge recovers in about 19 seconds")
+ var heavy_charge=Motion.new()
+ heavy_charge.carried_weight=70
+ heavy_charge.fatigue=1
+ heavy_charge.dodge(Vector2.RIGHT)
+ for i in range(28*60):heavy_charge.advance(Vector2.RIGHT,230,1.0/60)
+ check(not heavy_charge.ready_to_dodge(),"loaded dodge cannot repeat after 28 seconds of heavy walking")
+ for i in range(66):heavy_charge.advance(Vector2.RIGHT,230,1.0/60)
+ check(heavy_charge.ready_to_dodge(),"fully fatigued charge recovers in about 29 seconds")
  check(Contact.in_arc(Vector2.ZERO,Vector2.RIGHT,Vector2(44,0),54,1) and not Contact.in_arc(Vector2.ZERO,Vector2.RIGHT,Vector2(55,0),54,1) and not Contact.in_arc(Vector2.ZERO,Vector2.RIGHT,Vector2(0,24),54,1),"melee sector rejects lateral and out-of-reach targets")
 
 func wall_at(point:Vector2)->StaticBody2D:
@@ -66,24 +79,53 @@ func clear_arena(zone)->Vector2:
 
 func campaign():
  var s=game.strategy.state
- var home={}
- for t in s.territories.values():
-  if t.owner=="outcast":home=t;break
- check(game.level.model.chunk_count==16 and s.territories.size()==26,"new campaign has 25 full 3x3 provinces and neutral frontier")
- check(not home.is_empty() and home.militia.size()==18 and s.hostile("player","outcast"),"outcast stronghold, roster and hostility")
- if home.is_empty():return {}
- var army=""
- for id in s.neighbors(home.id):
-  army=s.order("outcast",id,12)
-  if army!="":break
- check(army!="" and not s.operations.get(army,{}).has("vehicle_ids"),"outcast offensive has twelve persistent foot soldiers")
- if army!="":
-  var operation=s.operations[army]
-  for i in range(130):
-   s.advance(.5)
-   s.motion.pump(Time.get_ticks_usec()+2000)
-   if operation.status!="Traveling":break
-  check(operation.status=="Assaulting","outcast operation marches into a real contested territory")
+ var model=game.level.model
+ var frontier=s.territories.frontier
+ var geometry=model.chunk_count==27 and model.province_offset==3 and s.territories.size()==50
+ for coordinate in [0,1,2,24,25,26]:
+  for cell in [Vector2i(13,coordinate),Vector2i(coordinate,13)]:
+   geometry=geometry and s.key(cell)=="frontier"
+ check(geometry and s.key(Vector2i(3,3))=="zone-0-0" and s.key(Vector2i(23,23))=="zone-6-6","49 full provinces surrounded by three neutral chunks on each side")
+ var variety={}
+ var edges={}
+ for camp in frontier.camps.values():
+  variety[camp.capacity]=true
+  var cell=Vector2i(camp.position/800)
+  if cell.x<3:edges.west=true
+  if cell.x>=24:edges.east=true
+  if cell.y<3:edges.north=true
+  if cell.y>=24:edges.south=true
+ check(edges.size()==4 and variety.size()>1 and s.hostile("player","outcast"),"all four edges have persistent Outcast camps with varying populations")
+ check(s.territories.values().all(func(t):return t.owner!="outcast"),"outcasts begin on the frontier before taking provinces")
+ s.change_owner("frontier","outcast")
+ check(frontier.owner=="neutral" and not s.can_attack("beaver","frontier"),"frontier cannot be captured through either ownership or assault")
+ var ids={}
+ for record in frontier.militia:ids[record.id]=true
+ s.tick_interval=1e6
+ s.time=frontier.next_raid
+ Outcasts.advance_frontier(s)
+ var operation={}
+ for order in s.operations.values():
+  if order.source=="frontier":operation=order;break
+ check(not operation.is_empty(),"timed frontier raid launches from an actual camp")
+ if operation.is_empty():return {}
+ check(operation.soldiers.size()>=4 and operation.soldiers.size()<=12 and not operation.has("vehicle_ids") and operation.soldiers.all(func(r):return ids.has(r.id) and r not in frontier.militia),"raid moves originating soldier IDs into a variable infantry roster")
+ for i in range(360):
+  s.advance(.5)
+  s.motion.pump(Time.get_ticks_usec()+4000)
+  if operation.status!="Traveling":break
+ check(operation.status=="Assaulting" and s.battles.battles.has(operation.id),"frontier raiders physically march into the normal territorial battle")
+ var home=s.territories[operation.target]
+ if operation.status=="Assaulting":
+  for record in operation.defenders:s.battles.loss(operation.id,record.id,record.get("faction",home.owner))
+  operation.defenders.clear()
+  var winning_ids=operation.soldiers.map(func(r):return r.id)
+  var defending_leaders=s.leaders.defending(operation)
+  if not defending_leaders.is_empty():
+   var defender=defending_leaders[0]
+   defender.position=home.control+Vector2(0,900)
+  s.finish(operation)
+  check(home.owner=="outcast" and home.cells.size()==9 and frontier.owner=="neutral" and home.militia.map(func(r):return r.id)==winning_ids,"victorious raiders become the province's real garrison and frontier remains neutral")
  var boss=s.leaders.records.elder
  var commander=s.leaders.records.musk
  var origin=s.key(Vector2i(boss.position/800))
@@ -121,7 +163,7 @@ func run():
  mechanics()
  root.size=Vector2i(960,540)
  game=Game.new();root.add_child(game)
- game.start_level(42,5)
+ game.start_level(42,6)
  player=game.player
  game.immortal=false
  var home=campaign()
@@ -153,6 +195,7 @@ func run():
  var tap=InputEventScreenTouch.new()
  tap.index=3
  tap.pressed=true
+ check(is_equal_approx(button.size.x,50) and not game.view.hud.dodge_at(button.get_global_transform()*Vector2(1,1)),"round dodge control leaves its corners available to gameplay")
  tap.position=button.get_global_transform()*Vector2(button.size/2)
  game._input(tap)
  check(game.controls.left_id==1 and game.controls.right_id==2 and player.locomotion.dodge_velocity.x>0,"touch dodge keeps both twin-stick contacts active")
@@ -164,11 +207,13 @@ func run():
  player.position=center+Vector2(130,0)
  var crossed=false
  var phased=false
+ var phase_speed=0.0
  for i in range(95):
   await physics_frame
   phased=phased or scout.mist.phasing()
+  if scout.mist.phasing():phase_speed=maxf(phase_speed,scout.velocity.length())
   crossed=crossed or (phased and scout.position.x>wall.position.x+28 and not scout.mist.phasing() and (scout.collision_mask&1)!=0)
- check(phased and crossed,"outcast crosses real geometry and regains wall collision")
+ check(phased and crossed and is_equal_approx(phase_speed,310.0),"outcast crosses real geometry at 310 and regains wall collision")
  scout.queue_free()
  wall.queue_free()
  await frames(2)

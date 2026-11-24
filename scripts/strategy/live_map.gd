@@ -160,6 +160,9 @@ func _draw():
    for r in t.militia:
     var p=r.get("position",t.control)
     if p.is_finite():draw_circle(p*scale_value,1.7,s.COLORS[r.get("faction",t.owner)])
+  for r in s.territories.frontier.militia:
+   var point:Vector2=r.position*scale_value
+   if visible_area.has_point(point):draw_circle(point,1.7,s.COLORS.outcast)
   for o in s.operations.values():
    if o.status in ["Preparing","Traveling","Assaulting"]:draw_circle(o.position*scale_value,3,s.COLORS[o.faction])
   for d in s.deliveries.values():
@@ -207,9 +210,9 @@ func _draw():
 func draw_frontier(s,pixels:float):
  var model=game.level.model
  var edge=model.world_size()*pixels
- var fringe=800.0*pixels
- var start=fringe if model.province_offset>0 else 0.0
- var middle=edge-fringe-start
+ var start=model.province_offset*800.0*pixels
+ var middle=model.province_count*2400.0*pixels
+ var fringe=edge-start-middle
  var strips=[Rect2(0,edge-fringe,edge,fringe),Rect2(edge-fringe,start,fringe,middle)]
  if start>0:
   strips.append(Rect2(0,0,edge,fringe))

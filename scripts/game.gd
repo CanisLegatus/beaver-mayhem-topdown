@@ -52,7 +52,6 @@ var shot_clock=0.0
 var purchase_time=-10000
 var restart_counter=0
 func _ready():
- if OS.has_feature("mobile"):get_window().content_scale_mode=Window.CONTENT_SCALE_MODE_VIEWPORT
  if DisplayServer.get_name()!="headless":DisplayServer.window_set_title("Beaver Mayhem — Living World Intelligence")
  randomize()
  assets.warm()
@@ -68,7 +67,7 @@ func _ready():
 func style(color:Color,radius:int)->StyleBoxFlat:
  var s=StyleBoxFlat.new();s.bg_color=color;s.set_corner_radius_all(radius);return s
 func start_level(seed_value=0,generation=0):
- if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 5
+ if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 6
  mode="loading";controls.reset()
  inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
  if world:remove_child(world);world.queue_free()

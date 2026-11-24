@@ -43,8 +43,9 @@ func sample():
    var state=game.strategy.state
    var battle=state.territories[state.key(Vector2i(game.player.position/800))]
    if mist_night:
-    for t in state.territories.values():
-     if t.owner=="outcast":battle=t;break
+    var camps=state.territories.frontier.get("camps",{}).values()
+    if not camps.is_empty():battle=state.territories[camps[0].target]
+    elif battle.id=="frontier":battle=state.territories["zone-1-2"]
     state.time=game.level.model.civilians.DAY*.75
    elif battle.id=="frontier":battle=state.territories["zone-1-2"]
    game.player.position=battle.control+Vector2(140,-40)

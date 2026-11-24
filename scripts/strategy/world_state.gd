@@ -63,7 +63,8 @@ func setup(model):
    var z=t.zone+d;var id="zone-%d-%d"%[z.x,z.y]
    if territories.has(id) and not logistics.route(t.control,territories[id].control).is_empty():adjacency[t.id].append(id)
  target={"id":"trump-unique","position":model.trump.position,"cell":model.trump.cell,"home":model.trump.position,"home_cell":model.trump.cell,"state":"At Residence","owner":territories[key(model.trump.cell)].owner,"escort":"","destination":"","last_move":0.0,"route":[],"route_index":0,"physical":false,"transport_hp":180.0,"guards":[],"raid_cooldown":300.0}
- if generation>=5:Outcasts.establish(self,model)
+ if generation==5:Outcasts.establish(self,model)
+ if generation>=model.WIDE_FRONTIER_GENERATION:Outcasts.seed_frontier(self,model)
  living.setup(model,self)
  logistics.supply(self)
  ensure_rosters()
@@ -163,7 +164,6 @@ func order(f,id,size=6,paid=false)->String:
  var march_route=logistics.route(territories[source].control,territories[id].control,f,id)
  if march_route.is_empty():return ""
  budget.cash-=size*14;budget.wood-=size*3;territories[source].garrison-=size;territories[source].stock=maxf(0,territories[source].stock-size*4)
- serial+=1;var oid="operation-%d"%serial
  var soldiers=[]
  for i in range(size):
   if not territories[source].militia.is_empty():
@@ -171,7 +171,12 @@ func order(f,id,size=6,paid=false)->String:
    battles.withdraw("patrol:"+source,soldier_record.id,soldier_record.get("faction",f))
    soldiers.append(soldier_record)
 
- operations[oid]={"id":oid,"faction":f,"source":source,"target":id,"paid":paid,"cost":size*14,"status":"Traveling","remaining":50.0,"soldiers":soldiers,"defenders":[],"physical":false,"outcome":"","position":territories[source].control,"morale":1.0,"supply":1.0,"route":Array(march_route),"route_index":0,"purpose":"assault","destination":id}
+ return begin_assault(f,source,id,soldiers,territories[source].control,march_route,paid,size*14)
+
+func begin_assault(f,source,id,soldiers:Array,position:Vector2,march_route,paid=false,cost=0)->String:
+ serial+=1
+ var oid="operation-%d"%serial
+ operations[oid]={"id":oid,"faction":f,"source":source,"target":id,"paid":paid,"cost":cost,"status":"Traveling","remaining":50.0,"soldiers":soldiers,"defenders":[],"physical":false,"outcome":"","position":position,"morale":1.0,"supply":1.0,"route":Array(march_route),"route_index":0,"purpose":"assault","destination":id}
  if f!=Outcasts.ID:bind_troop_vehicles(operations[oid],march_route)
  leaders.consider_raid(operations[oid])
  event(f+" prepares an assault on "+id);return oid
@@ -245,6 +250,7 @@ func advance(dt):
     resolve_offscreen(o)
  while accumulator>=tick_interval:
   accumulator-=tick_interval;economic_tick()
+ Outcasts.advance_frontier(self)
 func walking_party_arrived(o)->bool:
  if o.faction!=Outcasts.ID or o.has("vehicle_ids"):return true
  for r in o.soldiers:
@@ -268,6 +274,7 @@ func finish(o):
  o.soldiers.clear();o.defenders.clear()
  if o.outcome!="Territory captured":event(o.faction+": "+o.outcome+" at "+place(o.target))
 func change_owner(id,f):
+ if id=="frontier":return
  var t=territories[id];var old=t.owner;t.owner=f;t.capture=0.0;t.claimant=""
  if old!=f:
   styles.captured(t,old)
@@ -653,7 +660,8 @@ func restore(s):
  var model=living.model()
  var legacy_outcasts=not factions.has(Outcasts.ID)
  Outcasts.register(self)
- if legacy_outcasts:Outcasts.introduce_legacy(self,model)
+ if model!=null and generation>=2:Outcasts.seed_frontier(self,model)
+ elif legacy_outcasts:Outcasts.introduce_legacy(self,model)
  if model!=null:
   for t in territories.values():
    if t.id!="frontier":t.base=model.bases[t.id].duplicate(true)
@@ -681,7 +689,10 @@ func validate()->Array:
   if t.owner not in FACTIONS+["neutral"] or t.garrison<0:errors.append("territory invariant")
  for o in operations.values():
   if not territories.has(o.source) or not territories.has(o.target):errors.append("operation geography")
-  if o.get("purpose","") not in ["reinforce","intercept"] and o.source!=o.target and o.target not in neighbors(o.source):errors.append("operation route")
+  if o.target=="frontier":errors.append("frontier attack target")
+  if o.source=="frontier":
+   if o.faction!=Outcasts.ID or o.get("purpose","")!="assault":errors.append("frontier raid")
+  elif o.get("purpose","") not in ["reinforce","intercept"] and o.source!=o.target and o.target not in neighbors(o.source):errors.append("operation route")
   for soldier in o.soldiers+o.defenders:
    if ids.has(soldier.id):errors.append("duplicate soldier")
    ids[soldier.id]=true
@@ -861,12 +872,14 @@ static func valid_payload(s)->bool:
   var t=s.territories[id]
   if not t is Dictionary or t.get("id")!=id or t.get("owner") not in FACTIONS+["neutral"]:return false
   if not t.get("cell") is Vector2i or not t.get("cells") is Array or not t.get("control") is Vector2 or not t.get("militia") is Array or not t.get("buildings") is Dictionary or not t.get("queue") is Array:return false
+  if id=="frontier" and t.owner!="neutral":return false
   if id!="frontier" and t.cells.size()!=9:return false
   if not t.get("garrison") is int or t.garrison<0:return false
   for r in t.militia:
    if not valid_soldier(r):return false
  for o in s.operations.values():
   if not o is Dictionary or not s.territories.has(o.get("source","")) or not s.territories.has(o.get("target","")):return false
+  if o.target=="frontier":return false
   if not o.get("soldiers") is Array or not o.get("defenders") is Array:return false
   for r in o.soldiers+o.defenders:
    if not valid_soldier(r):return false

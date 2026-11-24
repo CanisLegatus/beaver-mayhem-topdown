@@ -75,7 +75,7 @@ func run():
  check(shadow_count==0 and lamp_count>0,"night lamps render with zero shadow casters")
  var save=SAVE.new()
  var path="user://country-atlas-test.dat"
- for generation in [2,3,4]:
+ for generation in [2,3,4,5,6]:
   print("RELOAD generation ",generation)
   await process_frame
   game.start_level(42,generation);game.resume()

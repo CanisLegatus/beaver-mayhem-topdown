@@ -10,7 +10,7 @@ const ENEMIES={
  "engineer":{"hp":84,"speed":125.0,"range":440.0,"damage":8,"cooldown":.85,"windup":.24,"vision":520.0},
  "elder":{"hp":850,"speed":190.0,"range":500.0,"damage":55,"melee":65,"cooldown":2.0,"windup":.8,"vision":600.0},
  "raskolnikov":{"hp":750,"speed":205.0,"range":500.0,"damage":60,"melee":75,"cooldown":2.0,"windup":.8,"vision":600.0},
- "outcast":{"hp":42,"speed":285.0,"range":46.0,"damage":9,"cooldown":.57,"windup":.23,"vision":630.0},
+ "outcast":{"hp":42,"speed":210.0,"range":46.0,"damage":9,"cooldown":.57,"windup":.23,"vision":630.0},
  "outcast_leader":{"hp":480,"speed":173.0,"range":460.0,"damage":19,"cooldown":1.65,"windup":.38,"vision":650.0},
  "musk":{"hp":190,"speed":100.0,"range":480.0,"damage":62,"cooldown":2.25,"windup":0.6,"vision":540.0}
 }

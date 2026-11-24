@@ -3,6 +3,9 @@ const Layouts=preload("res://scripts/world/layouts.gd")
 const SIZE=12800
 const CHUNK=800
 const COUNT=16
+const WIDE_FRONTIER_GENERATION=6
+const WIDE_FRONTIER_WIDTH=3
+const LARGE_PROVINCE_COUNT=7
 const BIOMES={
  "forest":{"color":Color("263d34"),"population":["lumberjack","lumberjack","engineer"],"count":6},
  "field":{"color":Color("525339"),"population":["lumberjack","engineer"],"count":7},
@@ -32,9 +35,10 @@ var country=preload("res://scripts/world/country_roads.gd").new()
 var hamlets=PackedVector2Array()
 func generate(value:int,version=1):
  generation=version
- chunk_count=23 if version in [2,3,4] else 16
- province_count=7 if version in [2,3,4] else 5
- province_offset=1 if version in [2,3,4] else 0
+ var wide=version>=WIDE_FRONTIER_GENERATION
+ province_count=LARGE_PROVINCE_COUNT if wide or version in [2,3,4] else 5
+ province_offset=WIDE_FRONTIER_WIDTH if wide else 1 if version in [2,3,4] else 0
+ chunk_count=province_count*3+2*province_offset if province_offset>0 else COUNT
  world_seed=value;chunks.clear();river_points.clear();bridge_segments.clear();build_owners()
  var rng=RandomNumberGenerator.new();rng.seed=world_seed
  spawn=Vector2(1600+rng.randi_range(0,2)*800+400,11620)
@@ -45,12 +49,15 @@ func generate(value:int,version=1):
   spawn=Vector2(spawn.x+800,world_size()-1780)
   if posmod(world_seed,4)!=0:
    var river_y=(8+posmod(world_seed,7))*800.0 if generation==2 else (7+3*posmod(world_seed,3))*800.0
+   if wide:river_y+=2*CHUNK
    for i in range(chunk_count*4+2):
     var bend=sin(i*.29+world_seed%40)*42 if generation==2 else sin(i*.068+world_seed%40)*545+sin(i*.18+world_seed%19)*95
     river_points.append(Vector2(i*200-100,river_y+bend))
     var bridge_columns=[2,5,8,11,14,17,20] if generation>=4 else [2,7,12,17,21]
+    if wide:bridge_columns=[1,4,7,10,13,16,19,22,25]
     if i%4==2 and i<chunk_count*4 and (generation==2 or i/4 in bridge_columns):bridge_segments.append(i)
  if generation>=3:spawn=Vector2(spawn.x,world_size()-360)
+ if wide:spawn+=Vector2(WIDE_FRONTIER_WIDTH*CHUNK,0)
  terrain_noise.seed=world_seed;terrain_noise.frequency=.00065
  regions=[Vector2(3000,3500),Vector2(9200,3000),Vector2(3500,7900),Vector2(9500,8200)]
  for i in range(regions.size()):regions[i]+=Vector2(rng.randf_range(-500,500),rng.randf_range(-500,500))
@@ -69,7 +76,10 @@ func generate(value:int,version=1):
  tavern={"cell":tavern_cell,"position":Vector2(tavern_cell)*CHUNK+Vector2(600,285),"outside":Vector2(tavern_cell)*CHUNK+Vector2(400,460)}
  var tc=Vector2i(rng.randi_range(4,11),rng.randi_range(3,10))
  if generation>=2:tc+=Vector2i(rng.randi_range(0,6),rng.randi_range(0,7))
- if generation>=3:
+ if wide:
+  tc+=Vector2i(2,2)
+  while not dry_story_cell(tc):tc=Vector2i(rng.randi_range(6,19),rng.randi_range(5,20))
+ elif generation>=3:
   tc=tc.clamp(Vector2i(4,3),Vector2i(chunk_count-2,chunk_count-2))
   while not dry_story_cell(tc):tc=Vector2i(rng.randi_range(4,mini(17,chunk_count-2)),rng.randi_range(3,mini(18,chunk_count-2)))
  var inside=rng.randf()<.55
@@ -196,6 +206,21 @@ func signature()->String:
 
 func world_size()->int:
  return chunk_count*CHUNK
+
+func frontier_sites()->Array[Vector2]:
+ var sites:Array[Vector2]=[]
+ var near=province_offset if province_offset>0 else province_count*3
+ var far=province_offset+province_count*3
+ var bottom=(far+chunk_count)*.5*CHUNK
+ var depth=near*.5*CHUNK
+ for column in range(province_count):
+  var center=(province_offset+column*3+1.5)*CHUNK
+  if province_offset>0:
+   sites.append(Vector2(center,depth))
+   sites.append(Vector2(depth,center))
+  sites.append(Vector2(center,bottom))
+  sites.append(Vector2(bottom,center))
+ return sites
 
 func province(cell:Vector2i)->String:
  return preload("res://scripts/strategy/geography.gd").province(cell,province_offset,province_count)

@@ -11,6 +11,7 @@ static func consider(s,records,o,eligible):
  for r in records.values():
   if r.kind=="musk" or not r.alive or r.faction!=o.faction or r.has("raid") or r.get("raid_at",0)>s.time:continue
   if r.hp<eligible[r.kind].hp*MIN_HEALTH_FRACTION or s.key(Vector2i(r.position/800))!=o.source:continue
+  if o.source=="frontier" and r.position.distance_to(o.position)>950:continue
   if s.rng.randf()>=CHANCE:continue
   var route=s.logistics.route(r.position,s.territories[o.target].control,r.faction,o.target)
   if route.is_empty():continue

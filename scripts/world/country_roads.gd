@@ -39,6 +39,8 @@ func build(model):
   var center=snap(base.road_entry)
   sites.append(center);base_sites[base.id]=center
  for point in model.hamlets:sites.append(snap(point))
+ if model.generation>=model.WIDE_FRONTIER_GENERATION:
+  for point in model.frontier_sites():sites.append(snap(point))
  for i in model.bridge_segments:
   var center=(model.river_points[i]+model.river_points[i+1])*.5
   var north=snap(center-Vector2(0,170));var south=snap(center+Vector2(0,170))
