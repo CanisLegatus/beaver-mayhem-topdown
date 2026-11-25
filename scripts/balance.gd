@@ -10,7 +10,7 @@ const ENEMIES={
  "engineer":{"hp":84,"speed":139.0,"range":440.0,"damage":8,"cooldown":.71,"windup":.24,"vision":520.0},
  "elder":{"hp":850,"speed":190.0,"range":500.0,"damage":55,"melee":65,"cooldown":2.0,"windup":.8,"vision":600.0},
  "raskolnikov":{"hp":750,"speed":205.0,"range":500.0,"damage":60,"melee":75,"cooldown":2.0,"windup":.8,"vision":600.0},
- "outcast":{"hp":95,"speed":210.0,"range":58.0,"damage":13,"cooldown":.46,"windup":.23,"vision":630.0},
+ "outcast":{"hp":85,"speed":210.0,"range":58.0,"damage":13,"cooldown":.46,"windup":.23,"vision":630.0},
  "outcast_leader":{"hp":480,"speed":242.0,"range":495.0,"damage":25,"cooldown":1.12,"windup":.30,"vision":650.0},
  "musk":{"hp":190,"speed":100.0,"range":480.0,"damage":62,"cooldown":2.25,"windup":0.6,"vision":540.0}
 }
@@ -20,7 +20,7 @@ const TROOP_SHOT_DAMAGE={"log":23,"axe":17,"blueprint":16}
 const TROOP_BLUEPRINT_FAN=9
 const TROOP_LUMBER_MELEE=39
 const TROOP_LUMBER_CHARGE=36
-const TROOP_OUTCAST_CLAW=24
+const TROOP_OUTCAST_CLAW=20
 const SPEEDS={"log":720.0,"axe":650.0,"blueprint":640.0,"rocket":55.0,"mist":515.0}
 const TURN_RATE=6.0
 const ROCKET_IGNITE=0.12
