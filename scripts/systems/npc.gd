@@ -25,6 +25,10 @@ var afraid=false
 var lod_clock=0.0
 var lod_dt=0.0
 var lod_virtual=false
+var street_destination=Vector2.INF
+var street_portals=PackedVector2Array()
+var street_index=0
+var street_retry=0.0
 func setup(g,type:String,pos:Vector2):
  game=g;kind=type;position=pos;z_index=80
  for i in range(3):
@@ -44,13 +48,17 @@ func _process(dt):
   if distance>preload("res://scripts/strategy/war_balance.gd").MID_RADIUS:
    persistent.physical=false;lod_virtual=true;position=persistent.position;visible=false;return
   visible=true;persistent.physical=true
-  if lod_virtual:position=persistent.position;lod_virtual=false
+  if lod_virtual:
+   position=persistent.position
+   lod_virtual=false;street_destination=Vector2.INF
+   navigation.target=Vector2.INF
  if distance>preload("res://scripts/strategy/war_balance.gd").NEAR_RADIUS and lod_clock>0:return
  dt=lod_dt;lod_dt=0.0;lod_clock=.25
  age+=dt
  if case_id!="" and game.level.model.investigation.people.has(case_id):
   var person=game.level.model.investigation.people[case_id]
   if (role=="merchant")!=(person.get("service","")!=""):configure_person(person)
+  if person.has("civil_route"):person.erase("civil_route")
   if not talking:street_routine(person,dt)
   person.position=position;person.cell=Vector2i(position/800);person.district=game.level.model.investigation.district(person.cell)
  elif is_instance_valid(room) and role!="merchant" and not talking:routine(dt)
@@ -134,14 +142,36 @@ func street_routine(person,dt):
     if score>best:best=score;roam_target=point
  afraid=fear_clock>0
  if not afraid:roam_target=game.level.model.civilians.goal(person,s)
+ var goal=roam_target
+ if afraid:street_destination=Vector2.INF
+ else:goal=scheduled_waypoint(roam_target)
  person["fleeing"]=afraid
  activity="Shelter" if afraid else person.get("task","Walk")
- var dir=navigation.direction(game,position,roam_target,dt)
+ var dir=navigation.direction(game,position,goal,dt)
  walking=dir.length()>.1
  var travel=game.strategy.traffic.pedestrian(case_id,position,dir*(150 if afraid else 42+posmod(case_id.hash(),18)),dt)
  walk_direction=travel.normalized();walking=travel.length()>1
- var next=position+travel*dt
- if not game.level.blocked(next,18):position=next
+ var next=position+travel.limit_length(position.distance_to(goal)/maxf(.001,dt))*dt
+ street_retry=maxf(0,street_retry-dt)
+ var blocked=game.level.blocked(next,18)
+ if not blocked:position=next
+ if street_retry<=0 and (blocked or (dir.is_zero_approx() and position.distance_to(goal)>10)):
+  navigation.target=Vector2.INF
+  street_retry=.35
+
+func scheduled_waypoint(destination:Vector2)->Vector2:
+ if street_destination.distance_to(destination)>10:
+  var route=game.level.model.civilians.doorway_route(position,destination)
+  street_portals=route.exit
+  street_portals.append_array(route.entry)
+  street_index=0
+  street_destination=destination
+  navigation.target=Vector2.INF
+ while street_index<street_portals.size() and position.distance_to(street_portals[street_index])<=9:
+  street_index+=1
+  navigation.target=Vector2.INF
+ return street_portals[street_index] if street_index<street_portals.size() else destination
+
 func _exit_tree():
  if case_id!="" and is_instance_valid(game) and is_instance_valid(game.level) and game.level.model.investigation.people.has(case_id):
   game.level.model.investigation.people[case_id].physical=false

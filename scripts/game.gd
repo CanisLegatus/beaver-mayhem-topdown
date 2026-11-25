@@ -109,6 +109,15 @@ func update_camera_zoom():
  if is_instance_valid(camera):camera.zoom=Vector2.ONE*camera_zoom()
 func view_world_half()->Vector2:
  return get_viewport_rect().size/(camera_zoom()*2)
+func allows_visible_ranged_attack(actor,target)->bool:
+ if mode!="playing" or target!=player or player.dead or player.status.blind>0 or actor.status.blind>0:return false
+ if actor.kind not in ["beaver","lumberjack","engineer","outcast_leader","elder","raskolnikov"]:return false
+ var view=get_viewport_rect()
+ var canvas=get_canvas_transform()
+ var center=canvas*actor.global_position
+ var radius=actor.hurt_radius*canvas.get_scale().abs()
+ return view.intersects(Rect2(center-radius,radius*2))
+
 func visible_actor(point:Vector2)->bool:
  var frame=Engine.get_physics_frames()
  if actor_view_frame!=frame:

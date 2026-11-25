@@ -1,5 +1,6 @@
 extends Node2D
 const Building=preload("res://scripts/world/building.gd")
+const Obstacles=preload("res://scripts/world/obstacles.gd")
 var game
 var data
 var props=[]
@@ -45,16 +46,15 @@ func publish(incremental=false):
  published=true
  var case_view=preload("res://scripts/investigation/presentation.gd").new();add_child(case_view);case_view.setup(game,data.cell,incremental)
 func add_prop(p):
- var size=Vector2(26,26) if p.type.begins_with("tree") else Vector2(60,34) if p.type in ["logs","timber","tractor","cart","fallen_tree","workbench","sawmill_machine"] else Vector2(30,30)
- var rect=Rect2(p.position-size/2,size)
+ var rect=Obstacles.prop_bounds(p)
  props.append({"rect":rect,"type":p.type,"scale":p.scale,"angle":p.get("angle",0)})
  textures[p.type]=game.assets.get_texture(p.type)
- if p.type in ["wheat","corn","flowers","roots","garden"]:return
+ if not Obstacles.solid_prop(p.type):return
  var body=StaticBody2D.new();body.position=p.position;body.collision_layer=1;body.collision_mask=0
- var c=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=size;c.shape=shape;body.add_child(c);add_child(body)
+ var c=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=rect.size;c.shape=shape;body.add_child(c);add_child(body)
 func blocked(p:Vector2,padding=18.0)->bool:
  for prop in props:
-  if prop.type not in ["wheat","corn","flowers","roots","garden"] and prop.rect.grow(padding).has_point(p):return true
+  if Obstacles.solid_prop(prop.type) and prop.rect.grow(padding).has_point(p):return true
  for b in buildings:
   if b.blocked(p,padding):return true
  return false

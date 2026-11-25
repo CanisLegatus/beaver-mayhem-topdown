@@ -257,7 +257,8 @@ func update_enemy(dt):
   if velocity.length()>30 and position.distance_to(progress_position)<10:stuck_time+=progress_clock;route_clock=0;navigation.clock=0;navigation.points.clear();tactics.position_clock=0
   else:stuck_time=maxf(0,stuck_time-progress_clock)
   progress_position=position;progress_clock=0
- if (game.pursuit.sprinting(self) or game.pursuit.target(self)!=last_seen) and position.distance_to(game.player.position)>180:
+ var return_fire=visible_target and game.allows_visible_ranged_attack(self,game.player)
+ if not return_fire and (game.pursuit.sprinting(self) or game.pursuit.target(self)!=last_seen) and position.distance_to(game.player.position)>180:
   windup=0;state="Sprint"
   steering=navigation.direction(game,position,game.pursuit.target(self),dt)
   velocity=(steering+tactics.separation()*.45).limit_length()*preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[kind].sprint
@@ -303,7 +304,7 @@ func update_enemy(dt):
    if fired:fire_anim=.18;recoil=.6
    cooldown=cfg.cooldown if fired else .16;state="Recover"
   return
- if visible_target and distance<cfg.range and (kind!="lumberjack" or distance<=Contact.MELEE_REACH or (distance>=105 and charge_phase==0)) and cooldown<=0 and tactics.trajectory(position,last_seen) and (kind in ["engineer","lumberjack"] or game.pursuit.attack_window(self)):
+ if visible_target and (distance<cfg.range or return_fire) and (kind!="lumberjack" or distance<=Contact.MELEE_REACH or ((distance>=105 or return_fire) and charge_phase==0)) and cooldown<=0 and tactics.trajectory(position,last_seen) and (kind in ["engineer","lumberjack"] or game.pursuit.attack_window(self)):
   melee_attack=kind=="lumberjack" and distance<=Contact.MELEE_REACH
   windup=Balance.AXE_WINDUP if kind=="lumberjack" and not melee_attack else cfg.windup
   var solver=preload("res://scripts/combat/aim_solution.gd")

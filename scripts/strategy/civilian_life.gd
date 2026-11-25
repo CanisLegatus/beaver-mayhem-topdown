@@ -3,6 +3,7 @@ const DAY=720.0
 const OPEN=270.0
 const CLOSE=630.0
 const VACANCY=DAY*3
+const Obstacles=preload("res://scripts/world/obstacles.gd")
 const SERVICES={"tavern":"tavern","shop":"armory","workshop":"workshop"}
 var service_posts={}
 var coverage_clock=0.0
@@ -66,6 +67,21 @@ func prepare(m):
     if b.rect.grow(45).has_point(p.position) or Rect2(entrance-Vector2(85,20),Vector2(170,200)).has_point(p.position):return false
    return true)
  setup(m);bootstrap()
+func clear_service_approaches(m):
+ for b in service_posts.values():
+  var portal=door(b)
+  var approach=Rect2(portal-Vector2(36,40),Vector2(72,110))
+  var first=Vector2i((approach.position/800).floor())
+  var last=Vector2i((approach.end/800).floor())
+  for y in range(first.y,last.y+1):
+   for x in range(first.x,last.x+1):
+    var cell=Vector2i(x,y)
+    if not m.chunks.has(cell):continue
+    var data=m.chunks[cell]
+    data.props=data.props.filter(func(prop):
+     return not Obstacles.solid_prop(prop.type) or not approach.intersects(Obstacles.prop_bounds(prop))
+    )
+
 func bootstrap():
  var m=model.get_ref()
  for cell in m.chunks:
@@ -106,6 +122,29 @@ func rebuild_resident_index():
 
 func door(b)->Vector2:
  return b.rect.position+(preload("res://scripts/world/layouts.gd").door(b) if not b.get("cells",[]).is_empty() else Vector2(120,b.rect.size.y))+Vector2(0,30)
+func building_at(point:Vector2)->Dictionary:
+ var m=model.get_ref()
+ var cell=m.chunks.get(Vector2i(point/800.0),{})
+ for b in cell.get("buildings",[]):
+  if not b.rect.has_point(point):continue
+  if b.get("cells",[]).is_empty() or preload("res://scripts/world/layouts.gd").contains(b,point-b.rect.position):return b
+ return {}
+
+func doorway_route(from:Vector2,to:Vector2)->Dictionary:
+ var origin=building_at(from)
+ var destination=building_at(to)
+ var exit=PackedVector2Array()
+ var entry=PackedVector2Array()
+ var same_room=not origin.is_empty() and origin==destination
+ if origin==destination:return {"exit":exit,"entry":entry,"same_room":same_room}
+ if not origin.is_empty():
+  var near_door=door(origin)
+  exit=PackedVector2Array([near_door-Vector2(0,64),near_door-Vector2(0,30),near_door])
+ if not destination.is_empty():
+  var near_door=door(destination)
+  entry=PackedVector2Array([near_door,near_door-Vector2(0,30),near_door-Vector2(0,64)])
+ return {"exit":exit,"entry":entry,"same_room":same_room}
+
 func work_point(p)->Vector2:
  return inside(p.workplace,p.get("work_slot",0))
 func usable(id)->bool:
@@ -224,19 +263,25 @@ func advance(p,s,dt,plan_now=false):
  if p.get("physical",false):return
  if p.position.distance_to(target)<8:return
  var planned=p.get("civil_route",[])
- if planned.is_empty() or p.get("civil_goal",Vector2.INF).distance_to(target)>50:
+ if planned.is_empty() or not p.get("civil_door_route",false) or p.get("civil_goal",Vector2.INF).distance_to(target)>50:
   var runtime=s.motion.scheduler.get_ref() if s.motion.scheduler!=null else null
   if not plan_now and is_instance_valid(runtime) and runtime.is_processing():
    route_jobs[p.id]=minf(8.0,dt+route_jobs.get(p.id,0.0))
    return
-  planned=Array(s.logistics.route(p.position,target,p.faction))
-  # Occupied residents may still walk their own streets to home/work.
-  if planned.is_empty() and s.key(p.cell)==s.key(Vector2i(target/800)):planned=Array(s.logistics.route(p.position,target))
-  if not planned.is_empty():
-   var destination=buildings[p.workplace] if p.task in ["Work","Going to work","At workplace"] else buildings[p.home_building] if p.task in ["Home","Going home"] else {}
-   if not destination.is_empty():planned.append(door(destination));planned.append(door(destination)-Vector2(0,65))
+  var doors=doorway_route(p.position,target)
+  var start:Vector2=p.position if doors.exit.is_empty() else doors.exit[-1]
+  var finish:Vector2=target if doors.entry.is_empty() else doors.entry[0]
+  var streets=PackedVector2Array()
+  if not doors.same_room:
+   streets=s.logistics.route(start,finish,p.faction)
+   # Occupied residents may still walk their own streets to home/work.
+   if streets.is_empty() and s.key(p.cell)==s.key(Vector2i(target/800)):streets=s.logistics.route(start,finish)
+  if not streets.is_empty() or doors.same_room:
+   planned=Array(doors.exit)
+   planned.append_array(Array(streets))
+   planned.append_array(Array(doors.entry))
    planned.append(target)
-  p["civil_route"]=planned;p["civil_index"]=0;p["civil_goal"]=target
+  p["civil_route"]=planned;p["civil_index"]=0;p["civil_goal"]=target;p["civil_door_route"]=true
  var budget=dt*50
  while budget>0 and p.get("civil_index",0)<planned.size():
   var point=Vector2(planned[p.civil_index]);var distance=p.position.distance_to(point)

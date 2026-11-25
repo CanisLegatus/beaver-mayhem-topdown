@@ -24,7 +24,7 @@ func update(a,dt):
  for other in [g.player]+g.nearby_combatants(a.position,665)+vehicles:
   if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion():continue
   var distance=a.position.distance_to(other.position)
-  if distance>=nearest:continue
+  if distance>=nearest and not (victim==null and g.allows_visible_ranged_attack(a,other)):continue
   var enemy=((a.faction=="outcast" and s.hostile(a.faction,"player")) or s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
   if a.confused_time>0:enemy=other!=a
   if not enemy or not s.security.permits_hit(a.faction,a.position,a.operation_id,other,home_zone(a)):continue
@@ -109,8 +109,9 @@ func update(a,dt):
  a.velocity+=a.tactics.separation()*45
  if not s.security.may_move_actor(a,a.position+a.velocity*.5):
   a.velocity=Vector2.ZERO;a.state="ReturnToPost"
- if a.kind=="lumberjack" and nearest>BContact.MELEE_REACH and nearest<105:return
- if nearest<preload("res://scripts/balance.gd").ENEMIES[a.kind].range and a.cooldown<=0 and g.line_clear(a.position,victim.position) and g.clear_fire_lane(a,a.position,victim.position,victim):
+ var return_fire=g.allows_visible_ranged_attack(a,victim)
+ if a.kind=="lumberjack" and nearest>BContact.MELEE_REACH and nearest<105 and not return_fire:return
+ if (nearest<B.ENEMIES[a.kind].range or return_fire) and a.cooldown<=0 and g.line_clear(a.position,victim.position) and g.clear_fire_lane(a,a.position,victim.position,victim):
   a.melee_attack=a.kind=="lumberjack" and nearest<=BContact.MELEE_REACH
   a.windup=B.AXE_WINDUP if a.kind=="lumberjack" and not a.melee_attack else B.ENEMIES[a.kind].windup
   var solution=Aim.plan(a,victim,a.windup);a.attack_direction=a.aim if a.melee_attack else solution.direction;a.attack_distance=solution.distance

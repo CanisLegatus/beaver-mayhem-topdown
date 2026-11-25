@@ -99,6 +99,8 @@ func generate(value:int,version=1):
    chunks[cell].props=chunks[cell].props.filter(func(p):return not country.blocks_prop(p.position,roads))
   chunks[start_cell].props=chunks[start_cell].props.filter(func(p):return p.position.distance_to(spawn)>135.0)
   if generation>=4:preload("res://scripts/world/district_landscape.gd").place(self)
+ preload("res://scripts/strategy/geography.gd").clear_base_access(self)
+ civilians.clear_service_approaches(self)
 func cell_seed(cell:Vector2i,epoch=0)->int:return absi(world_seed*48271+cell.x*73856093+cell.y*19349663+epoch*83492791)
 func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
  var rng=RandomNumberGenerator.new();rng.seed=cell_seed(cell)

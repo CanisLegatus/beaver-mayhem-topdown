@@ -31,7 +31,8 @@ func setup(g,pos,dir,type,is_friendly):
  source_position=pos
  speed=Balance.SPEEDS[kind]
  if kind=="mist":process_physics_priority=1
- if not friendly and kind!="rocket":max_distance=g.get_viewport_rect().size.x/maxf(.01,g.camera.zoom.x) if is_instance_valid(g.camera) else 1200.0
+ if not friendly and kind!="rocket":
+  max_distance=(g.get_viewport_rect().size/g.camera.zoom).length()+96.0 if is_instance_valid(g.camera) else 1200.0
  z_index=3800 if kind=="rocket" else 3000
  var image="rocket" if kind=="rocket" else "projectile_"+kind
  texture=game.assets.get_texture(image)

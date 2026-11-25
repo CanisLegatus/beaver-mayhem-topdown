@@ -1,4 +1,7 @@
 extends RefCounted
+const Obstacles=preload("res://scripts/world/obstacles.gd")
+const WALK_CLEARANCE=28.0
+const YARD_CLEARANCE=92.0
 # Historical layouts and the wide frontier share the same full-size provinces.
 static func province(cell:Vector2i,offset=0,count=5)->String:
  cell-=Vector2i.ONE*offset
@@ -19,6 +22,46 @@ static func reserve_bases(model):
    data.props=data.props.filter(func(p):return not chosen.grow(35).has_point(p.position) and not parking.grow(30).has_point(p.position) and not driveway.has_point(p.position) and not Rect2(fort_site-Vector2(110,65),Vector2(220,130)).has_point(p.position))
    var id=model.province(cell)
    model.bases[id]={"id":id,"cell":cell,"rect":chosen,"terminal":chosen.get_center()+Vector2(0,-15),"entrance":chosen.get_center()+Vector2(0,70),"fort_site":fort_site,"parking":parking,"slots":slots,"driveway":driveway,"road_entry":base+Vector2(650,440)}
+# The existing HQ and bay positions are stable across old saves. Remove solid props
+# along their physical approaches after streets and neighboring parcels are finalized.
+static func clear_base_access(model):
+ for base in model.bases.values():
+  var road:Vector2=base.road_entry
+  var nearest=INF
+  for segment in model.country.nearby_segments(base.cell):
+   var junction=Geometry2D.get_closest_point_to_segment(base.road_entry,segment.a,segment.b)
+   var distance=base.road_entry.distance_squared_to(junction)
+   if distance<nearest:
+    nearest=distance;road=junction
+  var turn=Vector2(base.rect.end.x+105,base.entrance.y)
+  var walk=PackedVector2Array([base.terminal+Vector2(0,24),base.entrance,turn,Vector2(turn.x,base.road_entry.y),base.road_entry,road])
+  var yard=[]
+  for bay in base.slots:
+   yard.append(PackedVector2Array([bay,Vector2(bay.x,base.road_entry.y),base.road_entry,road]))
+  base["foot_access"]=walk
+  base["vehicle_access"]=yard
+  var reserved=[]
+  add_clearance(reserved,walk,WALK_CLEARANCE)
+  for route in yard:add_clearance(reserved,route,YARD_CLEARANCE)
+  var touched={}
+  for corridor in reserved:
+   var first=Vector2i((corridor.position/800).floor())
+   var last=Vector2i((corridor.end/800).floor())
+   for y in range(first.y,last.y+1):
+    for x in range(first.x,last.x+1):touched[Vector2i(x,y)]=true
+  for cell in touched:
+   if not model.chunks.has(cell):continue
+   var data=model.chunks[cell]
+   data.props=data.props.filter(func(prop):
+    if not Obstacles.solid_prop(prop.type):return true
+    var footprint=Obstacles.prop_bounds(prop)
+    return not reserved.any(func(corridor):return corridor.intersects(footprint))
+   )
+
+static func add_clearance(rects:Array,route:PackedVector2Array,padding:float):
+ for i in range(1,route.size()):
+  rects.append(Rect2(route[i-1],Vector2.ZERO).expand(route[i]).grow(padding))
+
 static func territories(model)->Dictionary:
  var result={}
  for y in range(model.province_count):

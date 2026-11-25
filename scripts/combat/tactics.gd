@@ -26,8 +26,9 @@ func observe(dt):
  actor.perception_clock=.12+rng.randf()*.04
  var rel=actor.game.player.position-actor.position
  var vision=actor.status.BLIND_VISION if actor.status.blind>0 else B.ENEMIES[actor.kind].vision
- var within=rel.length()<vision
- var facing=actor.aim.dot(rel.normalized())>-.12 or rel.length()<100 or actor.alerted
+ var return_fire=actor.game.allows_visible_ranged_attack(actor,actor.game.player)
+ var within=rel.length()<vision or return_fire
+ var facing=actor.aim.dot(rel.normalized())>-.12 or rel.length()<100 or actor.alerted or return_fire
  actor.visible_target=within and facing and actor.game.line_clear(actor.position,actor.game.player.position)
  if actor.visible_target:
   actor.game.pursuit.alert(actor,actor.game.player.position)

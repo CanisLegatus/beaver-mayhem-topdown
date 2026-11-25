@@ -6,6 +6,9 @@ const Pack=preload("res://scripts/combat/outcast_pack.gd")
 const CLAW_REACH=Balance.ENEMIES.outcast.range
 const CLAW_ANGLE=.93
 const CLAW_WINDUP=.23
+const CLAW_RUN_SPEED=255.0
+const CLAW_AIM_LOCK=.085
+const CLAW_TURN_RATE=5.0
 const CLAW_RECOVERY=Balance.ENEMIES.outcast.cooldown
 const BOLT_WINDUP=Balance.ENEMIES.outcast_leader.windup
 const BOLT_COOLDOWN=Balance.ENEMIES.outcast_leader.cooldown
@@ -71,11 +74,18 @@ func attack_tick(a,dt:float)->bool:
  if phasing():return true
  if a.kind=="outcast" and pack.tick(a,dt):return true
  if phase==Phase.FREE:return false
- a.velocity=Vector2.ZERO
- clock-=dt
  var target=a.combat_target
+ if phase==Phase.CLAW:
+  if clock>CLAW_AIM_LOCK and can_target(a,target):
+   var toward:Vector2=target.position-a.position
+   var turn=clampf(a.attack_direction.angle_to(toward),-CLAW_TURN_RATE*dt,CLAW_TURN_RATE*dt)
+   a.attack_direction=a.attack_direction.rotated(turn)
+  a.velocity=a.attack_direction*CLAW_RUN_SPEED
+ else:a.velocity=Vector2.ZERO
+ clock-=dt
  if a.flash>0 and phase in [Phase.CLAW,Phase.BOLT,Phase.DISSOLVE]:
   cancel(a)
+  a.velocity=Vector2.ZERO
   a.cooldown=.35
   return true
  if clock>0:return true
@@ -130,7 +140,7 @@ func choose(a,target,dt:float):
    phase=Phase.DISSOLVE;clock=DISSOLVE;ambush_cooldown=TRAP_COOLDOWN
    a.state="MistDissolve";a.velocity=Vector2.ZERO
    a.game.sound.play_sfx("charge")
-  elif a.flash<=0 and a.cooldown<=0 and distance<Balance.ENEMIES.outcast_leader.range and clear:
+  elif a.flash<=0 and a.cooldown<=0 and (distance<Balance.ENEMIES.outcast_leader.range or a.game.allows_visible_ranged_attack(a,target)) and clear:
    phase=Phase.BOLT;clock=BOLT_WINDUP
    a.attack_direction=(target.position+target_motion(target)*.28-a.position).normalized();a.state="MistBolt";a.velocity=Vector2.ZERO
    a.game.sound.play_sfx("windup")
@@ -147,7 +157,7 @@ func choose(a,target,dt:float):
  var aligned=slot==Vector2.ZERO or slot.dot(-a.aim)>.83
  if aligned and a.flash<=0 and distance<=claw_range(target) and a.cooldown<=0 and Contact.clear(a.game,a.position,target.position):
   phase=Phase.CLAW;clock=CLAW_WINDUP
-  a.state="ClawWindup";a.attack_direction=a.aim;a.velocity=Vector2.ZERO
+  a.state="ClawWindup";a.attack_direction=a.aim;a.velocity=a.attack_direction*CLAW_RUN_SPEED
   a.game.sound.play_sfx("windup")
   return
  var goal:Vector2=target.position
