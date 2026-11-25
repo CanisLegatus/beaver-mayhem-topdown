@@ -3,6 +3,8 @@ extends RefCounted
 const ID="outcast"
 const GARRISON=18
 const ATTACK_SIZE=12
+const ELITE="outcast_leader"
+const ELITE_RESPAWN=240.0
 
 
 static func register(s):
@@ -69,9 +71,10 @@ static func seed_frontier(s,model):
   if point.distance_to(sites[i])>950 or model.flooded(Rect2(point-Vector2.ONE*110,Vector2.ONE*220)):continue
   var id="camp-%d"%i
   var capacity=rng.randi_range(CAMP_MIN,CAMP_MAX)
-  var camp={"id":id,"position":point,"target":target,"capacity":capacity,"recruit_at":s.time+RECRUIT_DELAY+rng.randf_range(0,80)}
+  var camp={"id":id,"position":point,"target":target,"capacity":capacity,"recruit_at":s.time+RECRUIT_DELAY+rng.randf_range(0,80),"elite_at":s.time+rng.randf_range(80,200)}
   border.camps[id]=camp
   for j in range(capacity):recruit(s,border,camp,j)
+  if posmod(border.camps.size()+s.seed_value,4)==0:recruit_elite(s,border,camp)
  if not border.camps.is_empty():s.event("Изгои расселились на нейтральном фронтире.")
 
 static func recruit(s,border,camp,index:int):
@@ -82,20 +85,69 @@ static func recruit(s,border,camp,index:int):
  record["camp"]=camp.id
  border.militia.append(record)
 
+static func recruit_elite(s,border,camp):
+ var record=s.soldier(ID,"mist-elite",camp.position)
+ record.kind=ELITE
+ record.hp=preload("res://scripts/balance.gd").ENEMIES[ELITE].hp
+ place_elite(border,camp,record)
+ camp["elite_at"]=s.time+ELITE_RESPAWN+s.rng.randf_range(0,100)
+
+static func place_elite(border,camp,record):
+ record["frontier_pack"]=true
+ record["pack_home"]=camp.get("position",record.position)
+ record["camp"]=camp.get("id","")
+ record["elite_origin"]=record.camp
+ border.militia.append(record)
+
+static func adopt_legacy_elite(s):
+ var record=s.leaders.records.get(ELITE,{})
+ if record.is_empty():return
+ s.leaders.records.erase(ELITE)
+ if not record.alive:return
+ for key in ["leader","alive","raid","raid_arrived","raid_retreat","registered_battle","route","route_index","travel_at"]:record.erase(key)
+ record.physical=false
+ var zone=s.territories[s.key(Vector2i(record.position/800))]
+ if zone.owner==ID and zone.militia.size()<zone.garrison:
+  zone.militia.append(record)
+  return
+ var border=s.territories.frontier
+ var nearest={}
+ var distance=INF
+ for camp in border.get("camps",{}).values():
+  var candidate=record.position.distance_squared_to(camp.position)
+  if candidate>=distance:continue
+  nearest=camp
+  distance=candidate
+ place_elite(border,nearest,record)
+ if not nearest.is_empty():nearest["elite_at"]=s.time+ELITE_RESPAWN
+
 static func advance_frontier(s):
  var border=s.territories.frontier
  if border.get("camps",{}).is_empty() or s.time<border.next_raid:return
  border.next_raid=s.time+s.rng.randf_range(RAID_DELAY_MIN,RAID_DELAY_MAX)
  var by_camp={}
+ var elites={}
+ var elite_cap=maxi(2,ceili(border.camps.size()/3.0))
+ for operation in s.operations.values():
+  if operation.source!="frontier" or operation.status not in ["Preparing","Traveling","Assaulting"]:continue
+  for record in operation.soldiers:
+   if record.kind==ELITE:elites[record.get("elite_origin",record.id)]=true
  for record in border.militia:
+  if record.kind==ELITE:elites[record.get("elite_origin",record.id)]=true
   var id=record.get("camp","")
   if id=="":continue
   if not by_camp.has(id):by_camp[id]=[]
   by_camp[id].append(record)
  for camp in border.camps.values():
+  var members=by_camp.get(camp.id,[])
+  var has_elite=members.any(func(r):return r.kind==ELITE)
+  if not camp.has("elite_at"):camp["elite_at"]=s.time+float(posmod(camp.id.hash(),140))
+  if s.time>=camp.elite_at and elites.size()<elite_cap and not elites.has(camp.id):
+   recruit_elite(s,border,camp)
+   elites[camp.id]=true
   if s.time<camp.recruit_at:continue
   camp.recruit_at=s.time+RECRUIT_DELAY
-  var survivors=by_camp.get(camp.id,[]).size()
+  var survivors=members.size()-int(has_elite)
   if survivors<camp.capacity:recruit(s,border,camp,survivors)
  var active=0
  var occupied={}
@@ -117,6 +169,9 @@ static func advance_frontier(s):
   if route.is_empty():continue
   var size=s.rng.randi_range(RAID_MIN,mini(RAID_MAX,roster.size()-1))
   var soldiers=roster.slice(0,size)
+  if not soldiers.any(func(r):return r.kind==ELITE) and s.rng.randf()<.55:
+   for candidate in roster:
+    if candidate.kind==ELITE:soldiers[-1]=candidate;break
   for record in soldiers:
    border.militia.erase(record)
    for key in ["frontier_pack","pack_home","camp"]:record.erase(key)

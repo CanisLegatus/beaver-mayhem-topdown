@@ -60,7 +60,7 @@ func react(dt)->bool:
  if not actor.alerted or evade_clock>0:return false
  if threat_clock>0:return false
  threat_clock=.08
- for shot in actor.game.nearby_logs(actor.position):
+ for shot in actor.game.nearby_projectiles(actor.position):
   if not is_instance_valid(shot) or not shot.friendly or shot.kind!="log" or shot.spent:continue
   var rel=actor.position-shot.position
   var ahead=rel.dot(shot.direction)

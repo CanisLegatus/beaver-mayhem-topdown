@@ -1,6 +1,6 @@
 extends RefCounted
 const Raids=preload("res://scripts/strategy/boss_raids.gd")
-const SPECS={"musk":{"faction":"spacex","hp":190,"kind":"musk"},"elder":{"faction":"beaver","hp":850,"kind":"elder"},"raskolnikov":{"faction":"redneck","hp":750,"kind":"raskolnikov"},"outcast_leader":{"faction":"outcast","hp":480,"kind":"outcast_leader"}}
+const SPECS={"musk":{"faction":"spacex","hp":190,"kind":"musk"},"elder":{"faction":"beaver","hp":850,"kind":"elder"},"raskolnikov":{"faction":"redneck","hp":750,"kind":"raskolnikov"}}
 var state_ref
 var records={}
 func setup(s):state_ref=weakref(s)
@@ -30,9 +30,6 @@ func bootstrap():
   var spec=SPECS[name];var home={}
   for t in s.territories.values():
    if t.owner==spec.faction:home=t;break
-  if home.is_empty() and name=="outcast_leader":
-   var pack=s.territories.frontier.militia
-   if not pack.is_empty():home={"control":pack[0].position}
   if home.is_empty():continue
   var record=original if name=="musk" and not original.is_empty() else {"id":"leader-"+name,"kind":spec.kind,"faction":spec.faction,"hp":spec.hp,"position":home.control+Vector2(0,50),"cooldowns":{},"waves":0}
   record["faction"]=spec.faction

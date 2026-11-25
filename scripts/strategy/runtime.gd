@@ -214,7 +214,7 @@ func update_presence():
    var visible=playing and game.level.loaded.has(Vector2i(p/800)) and game.player.position.distance_to(p)<(1950 if is_instance_valid(soldiers.get(r.id)) else 1700)
    if not o.is_empty() and o.physical:visible=playing and game.level.loaded.has(Vector2i(p/800))
    if not visible:continue
-   if r.kind=="outcast" and not in_battle:
+   if r.kind in ["outcast","outcast_leader"] and not in_battle:
     if outcast_patrols>=W.OUTCAST_NON_BATTLE_CAP:continue
     outcast_patrols+=1
    wanted[r.id]=true

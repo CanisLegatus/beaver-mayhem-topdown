@@ -62,7 +62,7 @@ func sample():
    if mist_night:
     var point=game.strategy.free_position(game.player.position-Vector2(265,0),27)
     if point.is_finite():
-     var boss=state.leaders.records.outcast_leader
+     var boss=state.territories.frontier.militia.filter(func(r):return r.kind=="outcast_leader")[0]
      boss.position=point
      boss["mist"]={"ambush":.2}
      game.strategy.update_presence()

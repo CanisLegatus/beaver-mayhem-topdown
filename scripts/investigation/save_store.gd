@@ -2,7 +2,7 @@ extends RefCounted
 const VERSION=4
 const PATH="user://woodland-save.dat"
 func clean(value):
- if value is Object:return null
+ if typeof(value)==TYPE_OBJECT:return null
  if value is Dictionary:
   var result={}
   for key in value:result[key]=clean(value[key])

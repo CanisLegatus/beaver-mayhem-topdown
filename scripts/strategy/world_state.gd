@@ -670,7 +670,7 @@ func restore(s):
   for t in territories.values():
    if t.id!="frontier":t.base=model.bases[t.id].duplicate(true)
  fleet.migrate();fleet.migrate_custody()
- leaders.setup(self);leaders.records=s.get("leaders",{});leaders.bootstrap()
+ leaders.setup(self);leaders.records=s.get("leaders",{});Outcasts.adopt_legacy_elite(self);leaders.bootstrap()
  for v in fleet.vehicles.values():v.physical=false
  for o in operations.values():
   if o.status=="Assaulting":battles.end("patrol:"+o.target);battles.begin(o)
@@ -731,13 +731,13 @@ func validate()->Array:
  return errors
 
 static func valid_soldier(r)->bool:
- return r is Dictionary and r.get("id") is String and r.get("hp") is int and r.hp>0 and r.hp<=1000000 and r.get("kind") in ["beaver","lumberjack","engineer","musk","outcast"]
+ return r is Dictionary and r.get("id") is String and r.get("hp") is int and r.hp>0 and r.hp<=1000000 and r.get("kind") in ["beaver","lumberjack","engineer","musk","outcast","outcast_leader"]
 
 func unit_kind(f)->String:return "beaver" if f=="beaver" else "lumberjack" if f=="redneck" else "outcast" if f==Outcasts.ID else "engineer"
 func soldier(f,prefix,pos=Vector2.INF)->Dictionary:
  serial+=1
  var kind=unit_kind(f)
- var health=preload("res://scripts/balance.gd").ENEMIES[kind].hp if kind in ["lumberjack","outcast"] else 75
+ var health=preload("res://scripts/balance.gd").ENEMIES[kind].hp if kind!="beaver" else 75
  return {"id":prefix+"-"+str(serial),"kind":kind,"faction":f,"hp":health,"position":pos,"patrol":serial%9,"cooldowns":{},"waves":0,"physical":false}
 func ensure_rosters():
  var commander_exists=false
@@ -784,9 +784,12 @@ func resolve_offscreen(o):
  var attackers=o.soldiers.duplicate()
  attackers.append_array(support)
  while not o.soldiers.is_empty() and not defense_units.is_empty() and rounds<128:
-  var attack=(o.soldiers.size()+support.size()*2.0)*(1+.15*factions[o.faction].tech)*o.supply*o.morale
+  var attacker_strength=0.0
+  for r in o.soldiers:attacker_strength+=1.0+clampf(r.hp/180.0,0,1.7) if r.kind==Outcasts.ELITE else 1.0
+  var attack=(attacker_strength+support.size()*2.0)*(1+.15*factions[o.faction].tech)*o.supply*o.morale
   var strength=0.0
-  for r in defense_units:strength+=maxf(1,r.hp/80.0) if r.get("leader",false) else 1.0
+  for r in defense_units:
+   strength+=maxf(1,r.hp/80.0) if r.get("leader",false) else 1.0+clampf(r.hp/180.0,0,1.7) if r.kind==Outcasts.ELITE else 1.0
   var defense=strength*(1+fort_strength(t)*.45)*(1+.15*factions.get(t.owner,{"tech":0}).tech)*(1 if t.supplied else .7)
   var victims=defense_units if rng.randf()*(attack+defense)<attack else attackers
   var victim=victims[rng.randi_range(0,victims.size()-1)];victim.hp-=rng.randi_range(25,65)
@@ -890,7 +893,7 @@ static func valid_payload(s)->bool:
  if s.has("leaders"):
   if not s.leaders is Dictionary:return false
   for name in s.leaders:
-   if not preload("res://scripts/strategy/leaders.gd").SPECS.has(name):return false
+   if name!="outcast_leader" and not preload("res://scripts/strategy/leaders.gd").SPECS.has(name):return false
    var r=s.leaders[name]
    if not r is Dictionary or not r.get("id") is String or not r.get("alive") is bool or not r.get("position") is Vector2 or not r.position.is_finite():return false
    if not r.get("hp") is int or r.hp<0 or (r.alive and r.hp==0):return false

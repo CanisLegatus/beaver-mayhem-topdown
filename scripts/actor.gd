@@ -226,7 +226,8 @@ func update_enemy(dt):
   tick_strategic_ai(dt)
   return
  if mist:
-  if not mist.attack_tick(self,dt):mist.choose(self,game.player,dt)
+  combat_target=game.player
+  if not mist.attack_tick(self,dt):mist.choose(self,combat_target,dt)
   return
  if is_instance_valid(game.strategy) and not game.strategy.state.hostile(faction,"player"):
   visible_target=false;alerted=false;windup=0
@@ -329,7 +330,7 @@ func update_charge(dt):
   state="Charge";velocity=charge_direction*Balance.CHARGE_SPEED
   var victim=combat_target if strategic_id!="" else game.player
   if is_instance_valid(victim) and not victim.dead and position.distance_to(victim.position)<42 and Contact.clear(game,position,victim.position) and game.strategy.state.security.permits_hit(faction,position,operation_id,victim,game.strategy.battle.home_zone(self)):
-   Contact.apply(self,victim,Balance.ENEMIES.lumberjack.melee);charge_time=0
+   Contact.apply(self,victim,Balance.ENEMIES.lumberjack.melee if victim==game.player else Balance.TROOP_LUMBER_CHARGE);charge_time=0
   if charge_time<=0 or is_on_wall():charge_phase=3;charge_time=Balance.CHARGE_RECOVER
  else:
   state="Exhausted";velocity=Vector2.ZERO
@@ -349,7 +350,7 @@ func receive_log(shot)->bool:
  return true
 
 func targetable()->bool:
- return not dead and (not mist or not mist.hidden()) and boss.burrow_time<=0 and not (kind=="player" and game.inventory.reviving>0)
+ return not dead and (not mist or not (mist.hidden() or mist.phasing())) and boss.burrow_time<=0 and not (kind=="player" and game.inventory.reviving>0)
 
 func can_take_hit(amount:int)->bool:
  if not targetable() or (rage and rage.protected()):return false

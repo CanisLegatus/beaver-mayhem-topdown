@@ -34,6 +34,9 @@ func update(a,dt):
  a.combat_target=victim;a.visible_target=victim!=null;a.alerted=victim!=null
  if a.kind in ["elder","raskolnikov"] and a.boss.update(dt):return
  if a.mist and victim!=null:
+  if a.kind=="outcast_leader":
+   a.last_seen=victim.position
+   a.set_meta("search_until",s.time+6.0)
   a.mist.choose(a,victim,dt)
   return
  if victim==null and record.get("stranded",false) and s.operations.has(a.operation_id):
@@ -136,7 +139,7 @@ func fire(a,victim):
  if victim!=g.player and a.confused_time<=0 and not s.hostile(a.faction,victim.faction):return
  if not s.security.permits_hit(a.faction,a.position,a.operation_id,victim,home_zone(a)):return
  if a.melee_attack:
-  if BContact.melee(a,victim,B.ENEMIES.lumberjack.melee):victim.receive_impulse(a.attack_direction*250)
+  if BContact.melee(a,victim,B.ENEMIES.lumberjack.melee if victim==g.player else B.TROOP_LUMBER_MELEE):victim.receive_impulse(a.attack_direction*250)
   a.cooldown=B.ENEMIES.lumberjack.cooldown;a.fire_anim=.2
   return
  var kind={"beaver":"log","lumberjack":"axe","engineer":"blueprint","musk":"rocket"}.get(a.kind,"axe")
@@ -155,7 +158,9 @@ func fire(a,victim):
  if fired:
   a.fire_anim=.22
   if angles.size()>1:a.abilities.commit_fan()
- a.cooldown=(2.5 if a.kind=="musk" else B.ENEMIES[a.kind].cooldown)/(1+.12*runtime.state.factions[a.faction].tech) if fired else .16
+ var recovery=2.5 if a.kind=="musk" else B.ENEMIES[a.kind].cooldown
+ if a.kind=="beaver" and victim!=g.player:recovery*=1.12
+ a.cooldown=recovery/(1+.12*runtime.state.factions[a.faction].tech) if fired else .16
 
 func home_zone(a)->String:
  return a.operation_id.trim_prefix("patrol:") if a.operation_id.begins_with("patrol:") else ""

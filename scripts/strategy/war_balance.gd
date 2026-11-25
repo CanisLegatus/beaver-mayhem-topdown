@@ -36,10 +36,10 @@ const CIVILIAN_ESCAPE_SPEED=235.0
 const UNIT_MOTION={
  "beaver":{"patrol":70.0,"combat":170.0,"sprint":280.0,"dodge":365.0},
  "lumberjack":{"patrol":70.0,"combat":158.0,"sprint":275.0,"dodge":330.0},
- "engineer":{"patrol":65.0,"combat":110.0,"sprint":195.0,"dodge":245.0},
+ "engineer":{"patrol":72.0,"combat":139.0,"sprint":207.0,"dodge":245.0},
  "musk":{"patrol":60.0,"combat":100.0,"sprint":175.0,"dodge":230.0},
  "outcast":{"patrol":92.0,"combat":210.0,"sprint":220.0,"dodge":310.0},
- "outcast_leader":{"patrol":105.0,"combat":173.0,"sprint":200.0,"dodge":265.0},
+ "outcast_leader":{"patrol":105.0,"combat":242.0,"sprint":265.0,"dodge":310.0},
  "elder":{"patrol":110.0,"combat":190.0,"sprint":260.0,"dodge":300.0},
  "raskolnikov":{"patrol":115.0,"combat":205.0,"sprint":280.0,"dodge":325.0}}
 

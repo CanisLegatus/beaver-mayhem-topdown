@@ -19,7 +19,20 @@ func run():
  sound.muted=true
  ok=ok and not sound.play_sfx("shot") and sound.music_player.playing
  sound.muted=false
- ok=ok and sound.bank.shot.size()==2 and sound.play_sfx("shot") and sound.play_sfx("step_grass")
+ ok=ok and sound.bank.shot.size()==3 and sound.play_sfx("shot") and sound.play_sfx("step_grass")
+ ok=ok and sound.bank.dodge[0] not in sound.bank.axe
+ for name in ["step_grass","step_stone","step_wood"]:
+  sound.variant_bags.erase(name)
+  sound.variants.erase(name)
+  ok=ok and sound.bank[name].size()==6
+  var seen={}
+  var last=-1
+  for i in range(96):
+   var clip=sound.next_variant(name,6)
+   ok=ok and clip!=last and not seen.has(clip)
+   last=clip
+   seen[clip]=true
+   if (i+1)%6==0:seen.clear()
  await create_timer(.3).timeout
  var buffer=capture.get_buffer(capture.get_frames_available())
  var peak=0.0
@@ -28,7 +41,7 @@ func run():
  for i in range(sound.VOICES):sound.play_sfx("engine")
  ok=ok and sound.play_sfx("blind") and sound.get_child_count()==1+sound.VOICES*2
  AudioServer.remove_bus_effect(sfx,0)
- print("PASS " if ok else "FAIL ","three rotating tracks, independent mute, rendered SFX signal and voice reuse, peak=",peak)
+ print("PASS " if ok else "FAIL ","three ambient tracks, distinct dodge, six shuffled steps per surface, independent mute, SFX signal and voice reuse, peak=",peak)
  sound.queue_free()
  await process_frame
  await create_timer(.4).timeout

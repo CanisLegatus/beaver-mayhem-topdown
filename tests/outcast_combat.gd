@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Balance=preload("res://scripts/balance.gd")
 const Game=preload("res://scripts/game.gd")
 const Motion=preload("res://scripts/combat/player_motion.gd")
 const Contact=preload("res://scripts/combat/contact.gd")
@@ -97,6 +98,14 @@ func campaign():
   if cell.y>=24:edges.south=true
  check(edges.size()==4 and variety.size()>1 and s.hostile("player","outcast"),"all four edges have persistent Outcast camps with varying populations")
  check(s.territories.values().all(func(t):return t.owner!="outcast"),"outcasts begin on the frontier before taking provinces")
+ var elites=frontier.militia.filter(func(r):return r.kind==Outcasts.ELITE)
+ check(elites.size()>1 and not s.leaders.records.has(Outcasts.ELITE) and elites[0].id!=elites[1].id,"rare elite Outcasts have distinct records outside the unique boss registry")
+ if not elites.is_empty():
+  var legacy={"id":"leader-outcast_leader","kind":Outcasts.ELITE,"faction":"outcast","hp":117,"alive":true,"position":elites[0].position,"physical":true,"leader":true,"route":[],"route_index":0}
+  s.leaders.records[Outcasts.ELITE]=legacy
+  check(s.valid_payload(s.snapshot()),"former unique mist leader is a valid old save")
+  Outcasts.adopt_legacy_elite(s)
+  check(legacy in frontier.militia and legacy.hp==117 and not legacy.has("leader") and not legacy.physical,"legacy mist leader migrates with its wound and soldier identity")
  s.change_owner("frontier","outcast")
  check(frontier.owner=="neutral" and not s.can_attack("beaver","frontier"),"frontier cannot be captured through either ownership or assault")
  var ids={}
@@ -185,7 +194,7 @@ func run():
  var sent=game.launch(player.position,Vector2.LEFT,"log",true)
  check(is_instance_valid(sent),"source-free player projectile can fire from the owner's position")
  await frames(8)
- check(player.hp==75 and hurt_target.hp==0,"shot skips shooter and hits visible torso beyond the movement circle")
+ check(player.hp==75 and hurt_target.hp==Balance.ENEMIES.outcast.hp-Balance.LOG_DAMAGE,"shot skips shooter and hits visible torso beyond the movement circle")
  hurt_target.queue_free()
  game.controls.left_id=1
  game.controls.movement=Vector2.RIGHT
@@ -208,17 +217,42 @@ func run():
  var crossed=false
  var phased=false
  var phase_speed=0.0
+ var protected_phase=false
  for i in range(95):
   await physics_frame
   phased=phased or scout.mist.phasing()
-  if scout.mist.phasing():phase_speed=maxf(phase_speed,scout.velocity.length())
+  if scout.mist.phasing():
+   phase_speed=maxf(phase_speed,scout.velocity.length())
+   var old_hp=scout.hp
+   scout.damage(12)
+   protected_phase=protected_phase or (scout.hp==old_hp and not scout.targetable())
   crossed=crossed or (phased and scout.position.x>wall.position.x+28 and not scout.mist.phasing() and (scout.collision_mask&1)!=0)
  check(phased and crossed and is_equal_approx(phase_speed,310.0),"outcast crosses real geometry at 310 and regains wall collision")
+ check(protected_phase and scout.targetable(),"phase ignores damage through the hurtbox and damage resumes on emergence")
  scout.queue_free()
  wall.queue_free()
  await frames(2)
 
  player.position=center
+ var pack=[]
+ for direction in [Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+  var member=game.create_enemy("outcast",center+direction*141)
+  member.combat_target=player
+  pack.append(member)
+ await physics_frame
+ player.remove_meta("outcast_slots")
+ var slots=pack.map(func(member):return member.mist.pack.slot(member,player))
+ check(slots.all(func(direction):return direction.length()>.9) and slots[0].dot(slots[1])<0 and slots[1].dot(slots[2])<0,"pack allocates distinct approach sides per target")
+ var dodger=pack[0]
+ for member in pack:member.set_physics_process(false)
+ dodger.mist.pack.threat_delay=0
+ var incoming=game.launch(dodger.position-Vector2(108,0),Vector2.RIGHT,"log",true,"player",player,false)
+ if is_instance_valid(incoming):incoming.set_physics_process(false)
+ await physics_frame
+ check(is_instance_valid(incoming) and dodger.mist.pack.evade(dodger) and absf(dodger.velocity.x)<.01 and dodger.state=="PackEvade","pack reaction dodges a genuine incoming projectile transversely")
+ if is_instance_valid(incoming):incoming.queue_free()
+ for member in pack:member.queue_free()
+ await frames(2)
  player.hp=75
  player.hit_grace=0
  player.body_direction=Vector2.RIGHT
@@ -231,7 +265,7 @@ func run():
  for i in range(45):
   await physics_frame
   if player.status.blind>0:break
- check(player.hp==56 and player.status.blind>=1.5-1.0/60-0.0001 and player.status.blind<=1.5,"mist projectile damages once and applies 1.5-second blindness")
+ check(player.hp==75-Balance.SHOT_DAMAGE.mist and player.status.blind>=1.5-1.0/60-0.0001 and player.status.blind<=1.5,"mist projectile damages once and applies 1.5-second blindness")
  player.status.apply_blind()
  player.status.advance(.5)
  player.status.apply_blind()
@@ -248,7 +282,7 @@ func run():
  leader.mist.attack_tick(leader,.02)
  check(leader.mist.hidden() and leader.mist.trap_at==fixed and not leader.targetable(),"dissolve locks the trap in world space")
  leader.mist.attack_tick(leader,Mist.TRAP_WARNING+.01)
- check(player.hp==56 and leader.position.distance_to(fixed)<120 and leader.targetable(),"leaving the ambush area avoids damage and the leader returns")
+ check(player.hp==75-Balance.SHOT_DAMAGE.mist and leader.position.distance_to(fixed)<120 and leader.targetable(),"leaving the ambush area avoids damage and the leader returns")
  player.hp=75;player.hit_grace=0
  player.position=fixed
  leader.mist.phase=Mist.Phase.TRAP
@@ -298,7 +332,7 @@ func run():
  var path="user://qa-outcast-combat.save"
  var wrote=store.save_game(game,path)
  var loaded=store.load_game(game,path) if wrote==OK else wrote
- check(loaded==OK and game.player.locomotion.carried_weight==38 and game.player.locomotion.stamina==32 and game.strategy.state.leaders.records.has("outcast_leader"),"save and reload retains load, stamina and leader")
+ check(loaded==OK and game.player.locomotion.carried_weight==38 and game.player.locomotion.stamina==32 and game.strategy.state.territories.frontier.militia.any(func(r):return r.kind==Outcasts.ELITE),"save and reload retains load, stamina and persistent elite records")
  if FileAccess.file_exists(path):DirAccess.remove_absolute(path)
  game.queue_free()
  await process_frame

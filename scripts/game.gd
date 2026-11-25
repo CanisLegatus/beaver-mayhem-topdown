@@ -242,7 +242,7 @@ func rebuild_proximity():
   if is_instance_valid(actor) and not actor.dead and not actor.is_queued_for_deletion():
    add_proximity(combat_cells,actor)
  for shot in shots.get_children():
-  if shot.friendly and shot.kind=="log" and not shot.spent:add_proximity(shot_cells,shot)
+  if not shot.spent:add_proximity(shot_cells,shot)
 
 func add_proximity(cells,node):
  var cell=Vector2i((node.position/PROXIMITY_CELL).floor())
@@ -262,7 +262,7 @@ func query_proximity(cells,area:Rect2)->Array:
 func nearby_combatants(pos:Vector2,radius:float)->Array:
  return query_proximity(combat_cells,Rect2(pos-Vector2.ONE*radius,Vector2.ONE*radius*2.0))
 
-func nearby_logs(pos:Vector2)->Array:
+func nearby_projectiles(pos:Vector2)->Array:
  return query_proximity(shot_cells,Rect2(pos-Vector2.ONE*224,Vector2.ONE*448))
 
 func clear_fire_lane(shooter,from:Vector2,to:Vector2,victim)->bool:

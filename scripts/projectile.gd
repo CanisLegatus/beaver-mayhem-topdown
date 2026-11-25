@@ -101,6 +101,9 @@ func _physics_process(dt):
    if protected_contact or friendly_contact or bystander:
     game.impact(position);spent=true;queue_free();return
   var amount=damage_override if damage_override>0 else Balance.SHOT_DAMAGE[kind]
+  if not friendly and Balance.ENEMIES.has(collider.get("kind")):
+   if damage_override==0:amount=Balance.TROOP_SHOT_DAMAGE.get(kind,amount)
+   elif kind=="blueprint" and damage_override==Balance.BLUEPRINT_FAN_DAMAGE:amount=Balance.TROOP_BLUEPRINT_FAN
   if not friendly and is_instance_valid(game.strategy) and game.strategy.state.factions.has(faction):amount=int(amount*(1+.12*game.strategy.state.factions[faction].tech))
   if collider.has_method("can_take_hit") and not collider.can_take_hit(amount):
    game.impact(position);spent=true;queue_free();return

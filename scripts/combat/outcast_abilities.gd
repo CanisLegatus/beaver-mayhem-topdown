@@ -2,17 +2,18 @@ extends RefCounted
 
 const Balance=preload("res://scripts/balance.gd")
 const Contact=preload("res://scripts/combat/contact.gd")
-const CLAW_REACH=46.0
+const Pack=preload("res://scripts/combat/outcast_pack.gd")
+const CLAW_REACH=Balance.ENEMIES.outcast.range
 const CLAW_ANGLE=.93
 const CLAW_WINDUP=.23
-const CLAW_RECOVERY=.57
-const BOLT_WINDUP=.38
-const BOLT_COOLDOWN=1.65
-const DISSOLVE=.38
+const CLAW_RECOVERY=Balance.ENEMIES.outcast.cooldown
+const BOLT_WINDUP=Balance.ENEMIES.outcast_leader.windup
+const BOLT_COOLDOWN=Balance.ENEMIES.outcast_leader.cooldown
+const DISSOLVE=.32
 const TRAP_WARNING=.92
 const TRAP_RADIUS=93.0
 const TRAP_DAMAGE=68
-const TRAP_COOLDOWN=10.0
+const TRAP_COOLDOWN=8.5
 const TRAP_OFFSET=49.0
 const REFORM=.35
 const PHASE_SPEED=310.0
@@ -27,8 +28,7 @@ var ambush_cooldown=4.0
 var phase_direction=Vector2.ZERO
 var phase_origin=Vector2.ZERO
 var phase_time=0.0
-var pack_clock=0.0
-var pack_offset=Vector2.ZERO
+var pack=Pack.new()
 var ground_probe=PhysicsShapeQueryParameters2D.new()
 var ground_circle=CircleShape2D.new()
 
@@ -68,6 +68,8 @@ func can_target(a,target)->bool:
 
 func attack_tick(a,dt:float)->bool:
  ambush_cooldown=maxf(0,ambush_cooldown-dt)
+ if phasing():return true
+ if a.kind=="outcast" and pack.tick(a,dt):return true
  if phase==Phase.FREE:return false
  a.velocity=Vector2.ZERO
  clock-=dt
@@ -80,7 +82,9 @@ func attack_tick(a,dt:float)->bool:
  var g=a.game
  match phase:
   Phase.CLAW:
-   if can_target(a,target):Contact.melee(a,target,Balance.ENEMIES.outcast.damage,CLAW_REACH,CLAW_ANGLE)
+   if can_target(a,target):
+    var damage=Balance.ENEMIES.outcast.damage if target==g.player else Balance.TROOP_OUTCAST_CLAW
+    Contact.melee(a,target,damage,claw_range(target),CLAW_ANGLE)
    a.cooldown=CLAW_RECOVERY
    a.fire_anim=.17
    phase=Phase.FREE
@@ -122,13 +126,13 @@ func choose(a,target,dt:float):
  a.aim=offset.normalized()
  if a.kind=="outcast_leader":
   var clear:bool=Contact.clear(a.game,a.position,target.position)
-  if a.flash<=0 and ambush_cooldown<=0 and distance<430 and clear and prepare_trap(a,target):
+  if a.flash<=0 and ambush_cooldown<=0 and distance<445 and clear and trap_available(a,target) and prepare_trap(a,target):
    phase=Phase.DISSOLVE;clock=DISSOLVE;ambush_cooldown=TRAP_COOLDOWN
    a.state="MistDissolve";a.velocity=Vector2.ZERO
    a.game.sound.play_sfx("charge")
-  elif a.flash<=0 and a.cooldown<=0 and distance<460 and clear:
+  elif a.flash<=0 and a.cooldown<=0 and distance<Balance.ENEMIES.outcast_leader.range and clear:
    phase=Phase.BOLT;clock=BOLT_WINDUP
-   a.attack_direction=a.aim;a.state="MistBolt";a.velocity=Vector2.ZERO
+   a.attack_direction=(target.position+target_motion(target)*.28-a.position).normalized();a.state="MistBolt";a.velocity=Vector2.ZERO
    a.game.sound.play_sfx("windup")
   else:
    var side=1.0 if posmod(a.strategic_id.hash(),2)==0 else -1.0
@@ -138,20 +142,40 @@ func choose(a,target,dt:float):
    a.velocity=a.navigation.direction(a.game,a.position,goal,dt)*Balance.ENEMIES.outcast_leader.speed
    a.state="MistCircle"
   return
- if a.flash<=0 and distance<=CLAW_REACH and a.cooldown<=0 and Contact.clear(a.game,a.position,target.position):
+ if pack.evade(a):return
+ var slot=pack.slot(a,target)
+ var aligned=slot==Vector2.ZERO or slot.dot(-a.aim)>.83
+ if aligned and a.flash<=0 and distance<=claw_range(target) and a.cooldown<=0 and Contact.clear(a.game,a.position,target.position):
   phase=Phase.CLAW;clock=CLAW_WINDUP
   a.state="ClawWindup";a.attack_direction=a.aim;a.velocity=Vector2.ZERO
   a.game.sound.play_sfx("windup")
+  return
+ var goal:Vector2=target.position
+ if not aligned:
+  var radial:Vector2=-a.aim
+  var turn=clampf(radial.angle_to(slot),-.68,.68)
+  goal=target.position+radial.rotated(turn)*Pack.STAGING_RADIUS
+ var steer:Vector2=(goal-a.position).normalized()
+ if aligned and distance<=claw_range(target)-8:
+  steer=Vector2.ZERO
  else:
-  pack_clock-=dt
-  if pack_clock<=0:
-   pack_clock=.24
-   pack_offset=a.tactics.separation()*67.0
-  var id=a.strategic_id.hash() if a.strategic_id!="" else a.get_instance_id()
-  var lane=Vector2.from_angle(float(posmod(id,64))*TAU/64.0)
-  var steer:Vector2=offset+lane*clampf((distance-55)*.45,0,105)+pack_offset
-  a.velocity=steer.normalized()*Balance.ENEMIES.outcast.speed if distance>32 else Vector2.ZERO
-  a.state="PackChase"
+  steer=(steer+a.tactics.separation()*.22).normalized()
+ a.velocity=steer*Balance.ENEMIES.outcast.speed
+ a.state="PackChase"
+
+func claw_range(target)->float:
+ var radius=target.get("hurt_radius")
+ return CLAW_REACH+minf(14.0,float(radius)*.6) if radius!=null else CLAW_REACH
+
+func target_motion(target)->Vector2:
+ var movement=target.get("velocity")
+ return movement.limit_length(260) if movement is Vector2 else Vector2.ZERO
+
+func trap_available(a,target)->bool:
+ for other in a.game.nearby_combatants(target.position,470):
+  if other==a or not is_instance_valid(other) or other.dead or other.kind!="outcast_leader":continue
+  if other.mist.phase in [Phase.DISSOLVE,Phase.TRAP] and other.mist.trap_at.distance_squared_to(target.position)<220.0*220.0:return false
+ return true
 
 func phase_movement(a,dt:float):
  if a.kind!="outcast":return
@@ -207,7 +231,7 @@ func draw_texture(a,name:String,center:Vector2,size:float,alpha:float):
  if tex:a.draw_texture_rect(tex,Rect2(center-Vector2.ONE*size*.5,Vector2.ONE*size),false,Color(1,1,1,alpha))
 
 func snapshot()->Dictionary:
- return {"ambush":ambush_cooldown,"phase":phase,"clock":clock,"trap":trap_at,"return":return_at,"phase_time":phase_time,"phase_direction":phase_direction,"phase_origin":phase_origin}
+ return {"ambush":ambush_cooldown,"phase":phase,"clock":clock,"trap":trap_at,"return":return_at,"phase_time":phase_time,"phase_direction":phase_direction,"phase_origin":phase_origin,"evade_left":pack.evade_left,"evade_direction":pack.evade_direction,"evade_cooldown":pack.evade_cooldown}
 
 func restore(data:Dictionary):
  ambush_cooldown=data.get("ambush",4.0)
@@ -218,3 +242,6 @@ func restore(data:Dictionary):
  phase_time=data.get("phase_time",0.0)
  phase_direction=data.get("phase_direction",Vector2.ZERO)
  phase_origin=data.get("phase_origin",Vector2.ZERO)
+ pack.evade_left=data.get("evade_left",0.0)
+ pack.evade_direction=data.get("evade_direction",Vector2.ZERO)
+ pack.evade_cooldown=data.get("evade_cooldown",0.0)
