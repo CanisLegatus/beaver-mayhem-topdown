@@ -75,7 +75,7 @@ func attack_tick(a,dt:float)->bool:
  if a.kind=="outcast" and pack.tick(a,dt):return true
  if phase==Phase.FREE:return false
  var target=a.combat_target
- if phase==Phase.CLAW:
+ if phase==Phase.CLAW and is_instance_valid(target) and target==a.game.player:
   if clock>CLAW_AIM_LOCK and can_target(a,target):
    var toward:Vector2=target.position-a.position
    var turn=clampf(a.attack_direction.angle_to(toward),-CLAW_TURN_RATE*dt,CLAW_TURN_RATE*dt)
@@ -157,7 +157,8 @@ func choose(a,target,dt:float):
  var aligned=slot==Vector2.ZERO or slot.dot(-a.aim)>.83
  if aligned and a.flash<=0 and distance<=claw_range(target) and a.cooldown<=0 and Contact.clear(a.game,a.position,target.position):
   phase=Phase.CLAW;clock=CLAW_WINDUP
-  a.state="ClawWindup";a.attack_direction=a.aim;a.velocity=a.attack_direction*CLAW_RUN_SPEED
+  a.state="ClawWindup";a.attack_direction=a.aim
+  a.velocity=a.attack_direction*CLAW_RUN_SPEED if target==a.game.player else Vector2.ZERO
   a.game.sound.play_sfx("windup")
   return
  var goal:Vector2=target.position

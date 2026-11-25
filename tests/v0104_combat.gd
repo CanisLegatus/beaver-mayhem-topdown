@@ -92,7 +92,7 @@ func run():
  await frames(2)
  game.strategy.battle.update(scout,.1)
  check(game.allows_visible_ranged_attack(scout,game.player) and scout.windup==0,"wall blocks long-range engagement inside the viewport")
- check(is_equal_approx(B.CHARGE_WINDUP,.60) and is_equal_approx(B.AXE_WINDUP,.38),"charge warning is 0.60 seconds and axe timing is distinct")
+ check(is_equal_approx(B.CHARGE_WINDUP,.60) and is_equal_approx(B.TROOP_CHARGE_WINDUP,.65) and is_equal_approx(B.AXE_WINDUP,.38),"charge warning is 0.60 seconds and axe timing is distinct")
  game.queue_free()
  await process_frame
  quit(failures)

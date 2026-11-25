@@ -88,7 +88,7 @@ func update(a,dt):
  if a.tactics.react(dt):return
  Aim.observe(a,victim,dt)
  if a.kind=="lumberjack" and nearest>100 and nearest<330 and a.charge_clock<=0:
-  a.charge_phase=1;a.charge_time=preload("res://scripts/balance.gd").CHARGE_WINDUP;a.charge_direction=a.aim
+  a.charge_phase=1;a.charge_time=B.CHARGE_WINDUP if victim==g.player else B.TROOP_CHARGE_WINDUP;a.charge_direction=a.aim
   g.sound.play_sfx("charge");a.update_charge(0);return
  if a.kind in ["elder","raskolnikov"]:
   var desired=200.0 if a.kind=="elder" else 155.0
