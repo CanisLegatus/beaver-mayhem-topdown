@@ -3,11 +3,16 @@ const DAY=720.0
 const OPEN=270.0
 const CLOSE=630.0
 const VACANCY=DAY*3
+const W=preload("res://scripts/strategy/war_balance.gd")
+const RoadSearch=preload("res://scripts/strategy/road_search.gd")
 const Obstacles=preload("res://scripts/world/obstacles.gd")
 const SERVICES={"tavern":"tavern","shop":"armory","workshop":"workshop"}
 var service_posts={}
 var coverage_clock=0.0
 var route_jobs={}
+var route_workers=clampi((OS.get_processor_count()-2)/3,1,W.CIVIL_ROUTE_WORKERS)
+var route_tasks=preload("res://scripts/world/background_jobs.gd").new()
+var route_requests={}
 var max_route_slice_us=0
 var model
 var buildings={}
@@ -258,30 +263,44 @@ func available(p,s)->bool:
  if buildings[p.workplace].type!={"tavern":"tavern","armory":"shop","workshop":"workshop"}.get(p.service,""):return false
  var phase=fposmod(s.time+OPEN,DAY)
  return phase>=OPEN and phase<CLOSE and p.position.distance_to(work_point(p))<45 and not p.get("fleeing",false)
+func needs_route(p,target:Vector2)->bool:
+ return p.get("civil_route",[]).is_empty() or not p.get("civil_door_route",false) or p.get("civil_goal",Vector2.INF).distance_to(target)>50
+
+func route_request(p,s,target:Vector2)->Dictionary:
+ var doors=doorway_route(p.position,target)
+ var start:Vector2=p.position if doors.exit.is_empty() else doors.exit[-1]
+ var finish:Vector2=target if doors.entry.is_empty() else doors.entry[0]
+ var query=s.logistics.request(start,finish,p.faction)
+ query["local_fallback"]=s.key(p.cell)==s.key(Vector2i(target/800))
+ return {"query":query,"doors":doors,"target":target,"position":p.position,"faction":p.faction,"roads":s.logistics.roads}
+
+func install_route(p,request:Dictionary,streets:PackedVector2Array):
+ var doors=request.doors
+ if not streets.is_empty() or doors.same_room:
+  var planned=Array(doors.exit)
+  planned.append_array(Array(streets))
+  planned.append_array(Array(doors.entry))
+  planned.append(request.target)
+  p["civil_route"]=planned
+ p["civil_index"]=0
+ p["civil_goal"]=request.target
+ p["civil_door_route"]=true
+
 func advance(p,s,dt,plan_now=false):
  var target=goal(p,s)
- if p.get("physical",false):return
- if p.position.distance_to(target)<8:return
- var planned=p.get("civil_route",[])
- if planned.is_empty() or not p.get("civil_door_route",false) or p.get("civil_goal",Vector2.INF).distance_to(target)>50:
+ if p.get("physical",false) or p.position.distance_to(target)<8:return
+ if needs_route(p,target):
   var runtime=s.motion.scheduler.get_ref() if s.motion.scheduler!=null else null
   if not plan_now and is_instance_valid(runtime) and runtime.is_processing():
    route_jobs[p.id]=minf(8.0,dt+route_jobs.get(p.id,0.0))
    return
-  var doors=doorway_route(p.position,target)
-  var start:Vector2=p.position if doors.exit.is_empty() else doors.exit[-1]
-  var finish:Vector2=target if doors.entry.is_empty() else doors.entry[0]
-  var streets=PackedVector2Array()
-  if not doors.same_room:
-   streets=s.logistics.route(start,finish,p.faction)
-   # Occupied residents may still walk their own streets to home/work.
-   if streets.is_empty() and s.key(p.cell)==s.key(Vector2i(target/800)):streets=s.logistics.route(start,finish)
-  if not streets.is_empty() or doors.same_room:
-   planned=Array(doors.exit)
-   planned.append_array(Array(streets))
-   planned.append_array(Array(doors.entry))
-   planned.append(target)
-  p["civil_route"]=planned;p["civil_index"]=0;p["civil_goal"]=target;p["civil_door_route"]=true
+  var request=route_request(p,s,target)
+  var streets=PackedVector2Array() if request.doors.same_room else RoadSearch.route(request.roads,request.query)
+  install_route(p,request,streets)
+ walk(p,dt)
+
+func walk(p,dt):
+ var planned=p.get("civil_route",[])
  var budget=dt*50
  while budget>0 and p.get("civil_index",0)<planned.size():
   var point=Vector2(planned[p.civil_index]);var distance=p.position.distance_to(point)
@@ -294,30 +313,68 @@ func pump_routes(s,deadline:int):
  if route_jobs.is_empty():return
  var began=Time.get_ticks_usec()
  var people=model.get_ref().investigation.people
- var count=0
- for id in route_jobs.keys():
-  if count>=4 or Time.get_ticks_usec()>=deadline:break
-  var dt=route_jobs[id]
-  route_jobs.erase(id)
+ for id in route_requests.keys():
+  if Time.get_ticks_usec()>=deadline:break
+  if not route_tasks.ready(id):continue
+  var streets=route_tasks.take(id)
+  var request=route_requests[id]
+  route_requests.erase(id)
   var p=people.get(id,{})
-  if p.is_empty() or not p.alive or p.get("physical",false):continue
-  advance(p,s,dt,true)
-  count+=1
+  if p.is_empty() or not p.alive or p.get("physical",false):
+   route_jobs.erase(id)
+   continue
+  if p.position!=request.position or p.faction!=request.faction:continue
+  if not is_same(request.roads,s.logistics.roads) or request.query.allowed!=s.logistics.allowed_zones(p.faction):continue
+  if goal(p,s).distance_to(request.target)>50:continue
+  install_route(p,request,streets)
+  walk(p,route_jobs[id])
+  route_jobs.erase(id)
+ # queued IDs already in flight accumulate elapsed time until their result is applied.
+ for id in route_jobs.keys():
+  if route_tasks.tasks.size()>=route_workers or Time.get_ticks_usec()>=deadline:break
+  if route_requests.has(id):continue
+  var p=people.get(id,{})
+  if p.is_empty() or not p.alive or p.get("physical",false):
+   route_jobs.erase(id)
+   continue
+  var target=goal(p,s)
+  if p.position.distance_to(target)<8:
+   route_jobs.erase(id)
+   continue
+  if not needs_route(p,target):
+   walk(p,route_jobs[id])
+   route_jobs.erase(id)
+   continue
+  var request=route_request(p,s,target)
+  if request.doors.same_room:
+   install_route(p,request,PackedVector2Array())
+   walk(p,route_jobs[id])
+   route_jobs.erase(id)
+   continue
+  route_requests[id]=request
+  route_tasks.submit(id,RoadSearch.route.bind(request.roads,request.query))
  max_route_slice_us=maxi(max_route_slice_us,Time.get_ticks_usec()-began)
+
+func stop_routes():
+ route_tasks.drain()
+ route_requests.clear()
+ route_jobs.clear()
 
 func home_point(p)->Vector2:return inside(p.home_building,p.get("home_slot",0))
 func inside(id,index)->Vector2:
  var b=buildings[id]
  if not rooms.has(id):
   # Generate geometry once, with exactly the same collision layout as the streamed house.
-  var node=preload("res://scripts/world/building.gd").new();node.setup(null,b)
+  var geometry=preload("res://scripts/world/building_geometry.gd").new();geometry.setup(b)
   var candidates=[]
+  var portal=door(b)
+  var center=portal-Vector2(0,130)
   for y in range(20,int(b.rect.size.y)-20,40):
    for x in range(20,int(b.rect.size.x)-20,40):
     var point=b.rect.position+Vector2(x,y)
-    if node.contains_floor(point) and not node.blocked(point,19) and point.distance_to(door(b))>70:candidates.append(point)
-  candidates.sort_custom(func(a,c):return a.distance_squared_to(door(b)-Vector2(0,130))<c.distance_squared_to(door(b)-Vector2(0,130)))
-  if candidates.is_empty():candidates.append(door(b)-Vector2(0,90))
-  rooms[id]=candidates;node.free()
+    if geometry.contains_floor(point) and not geometry.blocked(point,19) and point.distance_to(portal)>70:candidates.append(point)
+  candidates.sort_custom(func(a,c):return a.distance_squared_to(center)<c.distance_squared_to(center))
+  if candidates.is_empty():candidates.append(portal-Vector2(0,90))
+  rooms[id]=candidates
  var slots=rooms[id]
  return slots[posmod(index,slots.size())]

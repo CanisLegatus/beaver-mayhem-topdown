@@ -47,7 +47,7 @@ func box_passes(route:PackedVector2Array,foot:bool)->bool:
   var heading=(end-start).angle()-PI*.5 if end!=start else 0.0
   for step in range(steps+1):
    query.transform=Transform2D(heading,start.lerp(end,float(step)/steps))
-   var hit=game.get_world_2d().direct_space_state.intersect_shape(query,1)
+   var hit=game.physics_space().intersect_shape(query,1)
    if not hit.is_empty():
     print("BLOCKED shape foot=",foot," at ",query.transform.origin," collider ",hit[0].collider.global_position)
     return false

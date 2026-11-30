@@ -2,6 +2,9 @@ extends RefCounted
 const B=preload("res://scripts/strategy/war_balance.gd")
 var state
 var vehicles={}
+var pending_reroutes={}
+var reroute_batch=[]
+var reroute_topology:Dictionary
 var last_error=""
 func setup(s):state=weakref(s)
 func model(v):return B.MODELS[v.model]
@@ -43,10 +46,10 @@ func assign(v,task,route,passengers=[],cargo=0.0):
  for key in ["route_origin","exit_retries","unload_relocations","walking_drop"]:v.erase(key)
  var path=[v.position,Vector2(v.position.x,home.base.road_entry.y),home.base.road_entry]
  path.append_array(Array(route));v.route=path
-func advance(dt):
+func advance(dt,background=false):
  var s=state.get_ref()
  for v in vehicles.values():
-  if v.status=="Destroyed":continue
+  if v.status=="Destroyed" or (background and route_held(v)):continue
   if v.status=="Disabled":
    v.wait-=dt
    if v.wait<=0:v.wait=5.0;return_home(v)
@@ -54,9 +57,10 @@ func advance(dt):
   if v.status=="Traveling" and v.index<v.route.size():
    var zone=s.key(Vector2i(Vector2(v.route[v.index])/800));var owner=s.territories[zone].owner
    if not s.access(v.faction,owner) and zone!=permitted_target(v) and zone!=v.get("route_origin",""):
-    if reroute(v):continue
-    if s.deliveries.has(v.task) and s.deliveries[v.task].status=="Traveling":s.deliveries[v.task].status="Failed"
-    s.event("Convoy aborted: no permitted road remains");return_home(v);continue
+    if background:
+     queue_reroute(v,Vector2.INF,"access")
+    elif not reroute(v):abort_road(v)
+    continue
   if v.status=="Parked" and s.territories[v.home].owner!=v.faction:return_home(v)
   if v.status in ["Loading","Unloading"]:
    if v.status=="Loading" and not s.passengers_ready(v):
@@ -92,23 +96,91 @@ func permitted_target(v)->String:
  var assault=s.operations.get(o.get("assault_id",""),{})
  return o.target if assault.get("status","")=="Assaulting" and assault.get("target","")==o.target else ""
 
-func reroute(v,obstacle=Vector2.INF)->bool:
+func route_identity(v)->Array:
+ return [v.task,v.status,v.home,v.slot,v.faction,v.position,v.index,v.route[-1] if not v.route.is_empty() else Vector2.INF]
+
+func route_held(v)->bool:
+ return pending_reroutes.has(v.id) and pending_reroutes[v.id].identity==route_identity(v)
+
+func queue_reroute(v,obstacle:Vector2,reason:String):
+ if route_held(v):return
+ pending_reroutes[v.id]={"identity":route_identity(v),"obstacle":obstacle,"reason":reason}
+
+func reroute_request(v,obstacle:Vector2)->Dictionary:
+ if v.route.is_empty() or v.status not in ["Traveling","Returning"]:return {}
  var s=state.get_ref()
- if v.route.is_empty() or v.status not in ["Traveling","Returning"]:return false
  var start=s.key(Vector2i(v.position/800))
  var home=s.territories[v.home]
- var returning=v.status=="Returning"
- var goal:Vector2=home.base.road_entry if returning else Vector2(v.route[-1])
- var path=s.logistics.route(v.position,goal,v.faction,permitted_target(v),start,obstacle)
+ var goal:Vector2=home.base.road_entry if v.status=="Returning" else Vector2(v.route[-1])
+ return s.logistics.request(v.position,goal,v.faction,permitted_target(v),start,obstacle)
+
+func reroute(v,obstacle=Vector2.INF)->bool:
+ var query=reroute_request(v,obstacle)
+ if query.is_empty():return false
+ var s=state.get_ref()
+ var path=s.logistics.Search.route(s.logistics.roads,query)
  if path.is_empty():return false
+ apply_reroute(v,path,query.from_zone)
+ return true
+
+func pump_reroutes():
+ var s=state.get_ref()
+ var logistics=s.logistics
+ const KEY="fleet-reroutes"
+ if logistics.batch_jobs.ready(KEY):
+  var paths=logistics.batch_jobs.take(KEY)
+  for i in range(reroute_batch.size()):
+   var item=reroute_batch[i]
+   if not pending_reroutes.has(item.id):continue
+   var pending=pending_reroutes[item.id]
+   if not is_same(pending,item.pending):continue
+   var v=vehicles.get(item.id,{})
+   if v.is_empty() or not route_held(v):
+    pending_reroutes.erase(item.id)
+    continue
+   if not is_same(reroute_topology,logistics.roads) or item.query!=reroute_request(v,pending.obstacle):continue
+   pending_reroutes.erase(item.id)
+   if not paths[i].is_empty():apply_reroute(v,paths[i],item.query.from_zone)
+   elif pending.reason=="access":abort_road(v)
+   elif can_drop_early(v):stop_to_unload(v)
+  reroute_batch=[]
+ if pending_reroutes.is_empty() or logistics.batch_jobs.tasks.has(KEY) or not logistics.batch_available():return
+ var queries=[]
+ var batch=[]
+ for id in pending_reroutes.keys():
+  var v=vehicles.get(id,{})
+  if v.is_empty() or not route_held(v):
+   pending_reroutes.erase(id)
+   continue
+  var pending=pending_reroutes[id]
+  var query=reroute_request(v,pending.obstacle)
+  if query.is_empty():
+   pending_reroutes.erase(id)
+   if pending.reason=="access":abort_road(v)
+   continue
+  batch.append({"id":id,"query":query,"pending":pending})
+  queries.append(query)
+  if batch.size()>=B.VEHICLE_CAP:break
+ if not queries.is_empty() and logistics.start_routes(KEY,queries):
+  reroute_batch=batch
+  reroute_topology=logistics.roads
+
+func abort_road(v):
+ var s=state.get_ref()
+ if s.deliveries.has(v.task) and s.deliveries[v.task].status=="Traveling":s.deliveries[v.task].status="Failed"
+ s.event("Convoy aborted: no permitted road remains")
+ return_home(v)
+
+func apply_reroute(v,path:PackedVector2Array,start:String):
+ var s=state.get_ref()
+ var home=s.territories[v.home]
  v["route_origin"]=start
  v.route=[v.position];v.route.append_array(Array(path))
- if returning:
+ if v.status=="Returning":
   v.route.append(home.base.road_entry)
   v.route.append(Vector2(home.base.slots[v.slot].x,home.base.road_entry.y))
   v.route.append(home.base.slots[v.slot])
  v.index=1
- return true
 
 func sync_task(v):
  var s=state.get_ref()

@@ -45,9 +45,9 @@ static func repair_step(chunk)->bool:
    var dist=(b.position+b.furniture[i].rect.get_center()).distance_to(point)
    if dist<best:best=dist;selected=i
   if selected>=0:
-   b.remove_solid(b.furniture[selected].rect);b.furniture.remove_at(selected)
+   b.furniture.remove_at(selected)
   elif not b.dividers.is_empty():
-   var r=b.dividers.pop_back();b.remove_solid(r);b.walls.erase(r)
+   b.walls.erase(b.dividers.pop_back())
   else:continue
   rebuild(chunk);return false
  return true

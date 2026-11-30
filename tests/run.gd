@@ -207,7 +207,7 @@ func run():
  check(game.world_seed==old_seed and game.money==50 and game.damage_level==3 and game.rate_level==2 and game.rumor_known and game.player.hp==75,"death respawns in the same world, retains upgrades and loses half carried cash")
  check(not game.level.explored.is_empty(),"respawn retains explored geography")
  for i in range(3):game.restart();await frames(2)
- check(game.get_child_count()==3,"restarts do not accumulate world roots")
+ check(game.display.viewport.get_children().filter(func(child):return child is Node2D)==[game.world],"restarts do not accumulate world roots")
  for i in range(100):
   game.launch(game.player.position,Vector2.UP,"log",true)
   game.shots.get_child(-1).age=6

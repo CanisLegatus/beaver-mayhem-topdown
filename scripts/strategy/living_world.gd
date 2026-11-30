@@ -6,6 +6,7 @@ var schedule_groups=[]
 var group_count=0
 var group_cursor=0
 var max_advance_us=0
+var pending_residents={}
 func setup(model,_state):
  model_ref=weakref(model)
  rebuild_schedule(model)
@@ -16,7 +17,7 @@ func rebuild_schedule(m):
   schedule_groups[posmod(id.hash(),8)].append(id)
  group_count=m.investigation.people.size()
 func snapshot():return {"displaced":displaced.duplicate(true),"archive":archive.duplicate(true)}
-func restore(data):displaced=data.get("displaced",{});archive=data.get("archive",{})
+func restore(data):displaced=data.get("displaced",{});archive=data.get("archive",{});pending_residents.clear()
 func model():return model_ref.get_ref() if model_ref!=null else null
 func evacuate(s,zone,old_owner):
  var m=model()
@@ -47,7 +48,7 @@ func evacuate(s,zone,old_owner):
   m.investigation.clues[duplicate.id]=duplicate
   paper.cell=shelter.cell;paper.position=shelter.control+Vector2(60,0);paper["archive"]=destination;paper.found=false;archive[id]=destination
  s.event("Residents evacuated and evidence archived from "+s.place(zone)+" to "+s.place(destination))
-func advance(s,dt):
+func advance(s,dt,defer_residents=false):
  var m=model()
  if m==null:return
  var began=Time.get_ticks_usec()
@@ -56,16 +57,30 @@ func advance(s,dt):
  var ids=schedule_groups[group_cursor]
  group_cursor=(group_cursor+1)%schedule_groups.size()
  for id in ids:
-  var p=m.investigation.people[id]
-  if not p.alive:continue
-  if p.state=="EVACUATING":
-   p.state=p.get("state_before_war","CALM")
-   p.erase("evac_route");p.erase("evac_index")
-  if not p.get("physical",false):
-   var elapsed=s.time-p.get("simulated_at",s.time-dt)
-   p["simulated_at"]=s.time;m.civilians.advance(p,s,minf(elapsed,8.0))
-  p.district=m.investigation.district(p.cell)
+  if defer_residents:pending_residents[id]=dt
+  else:advance_resident(m,s,id,dt)
  max_advance_us=maxi(max_advance_us,Time.get_ticks_usec()-began)
+
+func pump_residents(s,deadline:int):
+ if pending_residents.is_empty():return
+ var m=model()
+ for id in pending_residents.keys():
+  if Time.get_ticks_usec()>=deadline:break
+  var dt=pending_residents[id]
+  pending_residents.erase(id)
+  advance_resident(m,s,id,dt)
+
+func advance_resident(m,s,id,dt):
+ var p=m.investigation.people.get(id,{})
+ if p.is_empty() or not p.alive:return
+ if p.state=="EVACUATING":
+  p.state=p.get("state_before_war","CALM")
+  p.erase("evac_route");p.erase("evac_index")
+ if not p.get("physical",false):
+  var elapsed=s.time-p.get("simulated_at",s.time-dt)
+  p["simulated_at"]=s.time;m.civilians.advance(p,s,minf(elapsed,8.0))
+ p.district=m.investigation.district(p.cell)
+
 func arrive(s,p):
  var m=model();var t=s.territories[p.refuge_zone]
  var chosen=t.control+Vector2(45,30)

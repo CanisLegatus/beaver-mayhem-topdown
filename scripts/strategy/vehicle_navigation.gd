@@ -17,7 +17,15 @@ func direction(car,target:Vector2,dt:float)->Vector2:
  if index<points.size():return (points[index]-car.position).normalized()
  if clear(car,car.position,target):return (target-car.position).normalized()
  if retry<=0:
-  retry=.7;plan(car,target)
+  var level=car.runtime.game.level
+  if level.is_processing() and car.runtime.is_processing():
+   var path=level.planner.request_vehicle_path(level,"vehicle:"+car.vehicle_id,car.position,target,prepare_plan.bind(car,target))
+   if path!=null:
+    retry=.7
+    accept_path(car,target,path)
+  else:
+   retry=.7
+   plan(car,target)
  if index<points.size():return (points[index]-car.position).normalized()
  return Vector2.ZERO
 func observe_progress(from:Vector2,to:Vector2,dt:float):
@@ -50,15 +58,14 @@ func orientation_clear(car,heading:float)->bool:
 func plan(car,target):
  var level=car.runtime.game.level
  if not level.planner.claim_query():return
- plans+=1;last_failure=""
+ var result=prepare_plan(car,target).call()
+ accept_path(car,target,result[0])
+
+func prepare_plan(car,target:Vector2)->Callable:
+ var level=car.runtime.game.level
+ plans+=1
+ last_failure=""
  var spec=car.runtime.state.fleet.model(car.runtime.state.fleet.vehicles[car.vehicle_id])
- var grid=AStarGrid2D.new();var first=Vector2i(9999,9999);var last=Vector2i.ZERO
- for key in level.loaded:first=first.min(key*20);last=last.max(key*20+Vector2i(19,19))
- if level.loaded.is_empty():return
- grid.region=Rect2i(first,last-first+Vector2i.ONE);grid.cell_size=Vector2.ONE*STEP;grid.offset=Vector2.ONE*20
- grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES;grid.update();grid.fill_solid_region(grid.region,true)
- for key in level.loaded:grid.fill_solid_region(Rect2i(key*20,Vector2i(20,20)),false)
- var padding=spec.size.x*.5+3
  var rects=extra_rects.duplicate()
  for chunk in level.loaded.values():
   for prop in chunk.props:
@@ -70,16 +77,32 @@ func plan(car,target):
   if body.has_meta("nav_rect"):rects.append(body.get_meta("nav_rect"))
  for base in car.runtime.bases.values():rects.append_array(base.navigation_rects())
  for structure in car.runtime.structures.values():rects.append_array(structure.navigation_rects())
+ return solve.bind(level.loaded.keys(),rects,spec.size.x*.5+3,car.position,target)
+
+static func solve(keys:Array,rects:Array,padding:float,position:Vector2,target:Vector2)->Array:
+ if keys.is_empty():return [PackedVector2Array()]
+ var grid=AStarGrid2D.new()
+ var first=Vector2i(9999,9999)
+ var last=Vector2i.ZERO
+ for key in keys:
+  first=first.min(key*20)
+  last=last.max(key*20+Vector2i(19,19))
+ grid.region=Rect2i(first,last-first+Vector2i.ONE);grid.cell_size=Vector2.ONE*STEP;grid.offset=Vector2.ONE*20
+ grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES;grid.update();grid.fill_solid_region(grid.region,true)
+ for key in keys:grid.fill_solid_region(Rect2i(key*20,Vector2i(20,20)),false)
  for rect in rects:
   var expanded=rect.grow(padding)
   var a=Vector2i(((expanded.position-Vector2.ONE*20)/STEP).ceil());var b=Vector2i(((expanded.end-Vector2.ONE*20)/STEP).floor())
   for y in range(maxi(a.y,first.y),mini(b.y,last.y)+1):
    for x in range(maxi(a.x,first.x),mini(b.x,last.x)+1):grid.set_point_solid(Vector2i(x,y),true)
- var start=Vector2i(car.position/STEP);var end=Vector2i(target/STEP)
- if not grid.is_in_boundsv(start) or not grid.is_in_boundsv(end):return
- # Endpoints are checked against real swept geometry below, rather than teleported.
+ var start=Vector2i(position/STEP)
+ var end=Vector2i(target/STEP)
+ if not grid.is_in_boundsv(start) or not grid.is_in_boundsv(end):return [PackedVector2Array()]
+ # Main-thread shape casts validate the endpoints and smoothed route.
  grid.set_point_solid(start,false);grid.set_point_solid(end,false)
- var path=grid.get_point_path(start,end)
+ return [grid.get_point_path(start,end)]
+
+func accept_path(car,target:Vector2,path:PackedVector2Array):
  raw_points=path
  if path.is_empty():last_failure="no static route";return
  path[0]=car.position;path[path.size()-1]=target

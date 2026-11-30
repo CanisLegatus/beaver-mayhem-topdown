@@ -1,5 +1,6 @@
 extends Node2D
 const Building=preload("res://scripts/world/building.gd")
+const Geometry=preload("res://scripts/world/chunk_geometry.gd")
 const Obstacles=preload("res://scripts/world/obstacles.gd")
 var game
 var data
@@ -17,7 +18,11 @@ var build_stage=0
 var build_index=0
 var build_complete=false
 var published=false
-func begin_setup(g,info):
+var geometry
+func begin_setup(g,info,prepared=null):
+ if prepared==null:prepared=Geometry.prepare(info,g.level.model.cell_seed(info.cell,14))
+ geometry=prepared
+ nav=prepared.nav;reachable=prepared.reachable;decorations=prepared.decorations
  game=g;data=info;texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
  for name in ["tree","logs","crate","ground","forest_ground","field_ground","town_ground","water"]:
   if ResourceLoader.exists("res://assets/"+name+".png"):textures[name]=game.assets.get_texture(name)
@@ -28,29 +33,26 @@ func setup(g,info):
 func build_step()->bool:
  if build_stage==0:
   if build_index<data.buildings.size():
-   var node=Building.new();node.setup(game,data.buildings[build_index]);add_child(node);buildings.append(node);build_index+=1;return false
+   var node=Building.new();node.setup(game,data.buildings[build_index],geometry.buildings[build_index]);add_child(node);buildings.append(node);build_index+=1;return false
   build_stage=1;build_index=0
  if build_stage==1:
-  if build_index<data.props.size():add_prop(data.props[build_index]);build_index+=1;return false
-  build_stage=2
- if build_stage==2:
-  if preload("res://scripts/world/navigation.gd").repair_step(self):build_stage=3
-  return false
- if build_stage==3:
-  var rng=RandomNumberGenerator.new();rng.seed=game.level.model.cell_seed(data.cell,14)
-  for i in range(15):decorations.append(Rect2(Vector2(data.cell)*800+Vector2(rng.randf_range(0,780),rng.randf_range(0,780)),Vector2(rng.randf_range(15,65),rng.randf_range(4,13))))
-  build_stage=4;build_complete=true;queue_redraw()
+  if build_index<geometry.props.size():
+   add_prop(geometry.props[build_index])
+   build_index+=1
+   return false
+  geometry=null
+  build_stage=2;build_complete=true;queue_redraw()
  return build_complete
 func publish(incremental=false):
  if published:return
  published=true
  var case_view=preload("res://scripts/investigation/presentation.gd").new();add_child(case_view);case_view.setup(game,data.cell,incremental)
 func add_prop(p):
- var rect=Obstacles.prop_bounds(p)
- props.append({"rect":rect,"type":p.type,"scale":p.scale,"angle":p.get("angle",0)})
+ var rect=p.rect
+ props.append(p)
  textures[p.type]=game.assets.get_texture(p.type)
  if not Obstacles.solid_prop(p.type):return
- var body=StaticBody2D.new();body.position=p.position;body.collision_layer=1;body.collision_mask=0
+ var body=StaticBody2D.new();body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0
  var c=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=rect.size;c.shape=shape;body.add_child(c);add_child(body)
 func blocked(p:Vector2,padding=18.0)->bool:
  for prop in props:

@@ -11,6 +11,7 @@ var max_objects=0
 var traversed={}
 var start=Vector2.ZERO
 var without_ai="--without-npc-ai" in OS.get_cmdline_user_args()
+var timings=preload("res://tests/frame_timings.gd").new() if "--subsystems" in OS.get_cmdline_user_args() else null
 var mist_night="--outcast-night" in OS.get_cmdline_user_args()
 
 func _initialize():
@@ -19,18 +20,31 @@ func _initialize():
 func run():
  root.size=Vector2i(960,540)
  root.content_scale_size=root.size
- game=GAME.new();root.add_child(game);game.start_level(42);game.resume()
+ game=GAME.new();root.add_child(game)
+ seed(42)
+ game.start_level(42);game.resume()
  game.sound.muted=true;game.immortal=true
  game.low_quality="--mobile-visuals" in OS.get_cmdline_user_args()
+ game.perf_timings=timings
+ game.strategy.state.perf_timings=timings
  process_frame.connect(sample)
 
 func sample():
+ var expected_mode="map" if stage==2 else "playing"
+ if game.mode!=expected_mode:
+  push_error("PROFILE interrupted in stage %d (%s), expected %s" % [stage,game.mode,expected_mode])
+  process_frame.disconnect(sample)
+  game.queue_free()
+  call_deferred("quit",2)
+  return
  var now=Time.get_ticks_usec()
  var dt=minf(.15,root.get_process_delta_time())
  elapsed+=dt
  var next_stage=mini(3,int(elapsed/6.0))
  if stage!=next_stage:
-  if stage>=0:report()
+  if stage>=0:
+   report()
+   if timings:timings.report();timings.reset()
   stage=next_stage
   samples.clear()
   max_calls=0;max_objects=0
@@ -77,11 +91,18 @@ func sample():
    print("STREAM crossed_chunks=",traversed.size()," max_slice_us=",game.level.max_stream_slice_us," max_step_us=",game.level.max_stream_step_us," max_publish_us=",game.level.max_publish_us)
    print("PRESENTATION_MAX_US ",game.strategy.frame_costs)
    print("CIVIL_US step=",game.strategy.state.living.max_advance_us," routes=",game.level.model.civilians.max_route_slice_us)
+   if "chunk_jobs" in game.level:
+    print("WORKERS chunks=",game.level.chunk_jobs.stats()," grid=",game.level.planner.grid_jobs.stats(),
+     " civilians=",game.level.model.civilians.route_tasks.stats()," soldiers=",game.strategy.state.motion.route_tasks.stats())
+   if "local_jobs" in game.level.planner:
+    print("ROUTE_WORKERS paths=",game.level.planner.local_jobs.stats(),
+     " logistics=",game.strategy.state.logistics.batch_jobs.stats())
    print("STATE ",game.strategy.state.validate())
    game.sound.muted=true
    game.queue_free()
    finish.call_deferred()
    return
+ if timings:timings.frames+=1
  if without_ai:
   for actor in game.combatants:
    if is_instance_valid(actor):actor.set_physics_process(false)

@@ -9,9 +9,15 @@ const Interface=preload("res://scripts/systems/interface.gd")
 const Atmosphere=preload("res://scripts/systems/atmosphere.gd")
 const Finale=preload("res://scripts/systems/finale.gd")
 const Trade=preload("res://scripts/systems/trade.gd")
+const GraphicsSettings=preload("res://scripts/systems/graphics_settings.gd")
+const WorldDisplay=preload("res://scripts/systems/world_display.gd")
+var graphics=GraphicsSettings.new()
+var display:Node
 var inventory=preload("res://scripts/systems/inventory.gd").new()
 var immortal=false
 var test_money=false
+var sight_query=PhysicsRayQueryParameters2D.new()
+var perf_timings
 var low_quality=OS.has_feature("mobile")
 var actor_view_frame=-1
 var actor_view=Rect2()
@@ -56,7 +62,11 @@ func _ready():
  randomize()
  assets.warm()
  log_style=style(Color("9a633c"),4);puddle_style=style(Color(.14,.3,.32,.5),12);road_style=style(Color(.31,.3,.23,.48),32)
- sound=Audio.new();add_child(sound)
+ graphics.load_settings()
+ display=WorldDisplay.new()
+ add_child(display)
+ display.setup(get_window(),graphics)
+ sound=Audio.new();display.viewport.add_child(sound)
  view=Interface.new();add_child(view);view.setup(self)
  get_viewport().size_changed.connect(update_camera_zoom)
  var seed_value=0
@@ -70,7 +80,7 @@ func start_level(seed_value=0,generation=0):
  if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 6
  mode="loading";controls.reset()
  inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
- if world:remove_child(world);world.queue_free()
+ if world:display.viewport.remove_child(world);world.queue_free()
  pursuit=null;strategy=null
  combatants.clear()
  step_distance=0.0
@@ -79,7 +89,7 @@ func start_level(seed_value=0,generation=0):
  var old_seed=world_seed
  world_seed=seed_value if seed_value!=0 else int(randi()&0x7fffffff)
  if seed_value==0 and world_seed==old_seed:world_seed+=1
- world=Node2D.new();add_child(world)
+ world=Node2D.new();world.name="World";display.viewport.add_child(world)
  shots=Node2D.new();world.add_child(shots)
  fields=preload("res://scripts/combat/fields.gd").new();fields.setup(self);world.add_child(fields)
  proximity_frame=-1;actor_view_frame=-1;combat_cells.clear();shot_cells.clear()
@@ -104,16 +114,35 @@ func camera_zoom()->float:
  var viewport_size=get_viewport_rect().size
  # Leave a margin inside the 800-unit neighboring chunks for streaming and camera smoothing.
  var longest_side=maxf(viewport_size.x,viewport_size.y)
- return maxf(preload("res://scripts/balance.gd").CAMERA_ZOOM,longest_side/1400.0)
+ var current_zoom:float=GraphicsSettings.CAMERA_ZOOMS[0]
+ return maxf(current_zoom,longest_side/1400.0)*GraphicsSettings.CAMERA_ZOOMS[graphics.camera_index]/current_zoom
 func update_camera_zoom():
- if is_instance_valid(camera):camera.zoom=Vector2.ONE*camera_zoom()
+ if is_instance_valid(camera):
+  camera.zoom=Vector2.ONE*camera_zoom()
+  camera.force_update_scroll()
+ actor_view_frame=-1
+
+func set_render_resolution(resolution:String)->Error:
+ if resolution not in GraphicsSettings.RESOLUTIONS:return ERR_INVALID_PARAMETER
+ graphics.resolution=resolution
+ display.resize()
+ return graphics.save_settings()
+
+func set_camera_preset(index:int)->Error:
+ if index<0 or index>=GraphicsSettings.CAMERA_ZOOMS.size():return ERR_INVALID_PARAMETER
+ graphics.camera_index=index
+ update_camera_zoom()
+ return graphics.save_settings()
+
+func physics_space()->PhysicsDirectSpaceState2D:
+ return display.viewport.world_2d.direct_space_state
 func view_world_half()->Vector2:
  return get_viewport_rect().size/(camera_zoom()*2)
 func allows_visible_ranged_attack(actor,target)->bool:
  if mode!="playing" or target!=player or player.dead or player.status.blind>0 or actor.status.blind>0:return false
  if actor.kind not in ["beaver","lumberjack","engineer","outcast_leader","elder","raskolnikov"]:return false
  var view=get_viewport_rect()
- var canvas=get_canvas_transform()
+ var canvas=world.get_canvas_transform()
  var center=canvas*actor.global_position
  var radius=actor.hurt_radius*canvas.get_scale().abs()
  return view.intersects(Rect2(center-radius,radius*2))
@@ -136,7 +165,7 @@ func move_input()->Vector2:
 func aim_input()->Vector2:
  if mode!="playing":return player.aim
  if controls.right_id>=0:return controls.aiming
- if controls.mouse_active:return get_canvas_transform().affine_inverse()*controls.mouse_position-player.global_position
+ if controls.mouse_active:return world.get_canvas_transform().affine_inverse()*controls.mouse_position-player.global_position
  return player.aim
 var debug_hitboxes=false
 func request_dodge():
@@ -145,12 +174,14 @@ func request_dodge():
 
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="graphics" and is_instance_valid(view):view.close_graphics()
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
 func _input(event):
  controls.release(event)
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_ESCAPE:
-   if mode=="playing":show_screen("paused")
+   if mode=="graphics":view.close_graphics()
+   elif mode=="playing":show_screen("paused")
    elif mode in ["paused","map","trade","greet","journal","dialogue","notice","strategy","inventory","test_options"]:resume()
   if event.keycode==KEY_R and mode in ["dead","victory"]:restart()
   if event.physical_keycode==KEY_SPACE or event.keycode==KEY_SPACE:request_dodge()
@@ -174,7 +205,9 @@ func _input(event):
  if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed and view.blocks_gameplay(event.position):return
  controls.feed(event)
 func _process(dt):
- if is_instance_valid(world):world.visible=mode not in ["map","strategy"]
+ if is_instance_valid(world):
+  world.visible=mode not in ["map","strategy"]
+  display.picture.visible=world.visible
  if simulating():
   combatants=combatants.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
   inventory.advance(dt)
@@ -236,7 +269,12 @@ func actor_died(actor):
   pursuit.killed(actor)
   kills+=1
   if coins.size()<160:coins.append(actor.position)
-func line_clear(a:Vector2,b:Vector2)->bool:return get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(a,b,1)).is_empty()
+func line_clear(a:Vector2,b:Vector2,hit_from_inside=false)->bool:
+ sight_query.from=a
+ sight_query.to=b
+ sight_query.collision_mask=1
+ sight_query.hit_from_inside=hit_from_inside
+ return physics_space().intersect_ray(sight_query).is_empty()
 var combat_cells={}
 var shot_cells={}
 var proximity_frame=-1
@@ -343,22 +381,23 @@ func compass(delta:Vector2)->String:
  if absf(delta.y)<absf(delta.x)*.4:return horizontal
  return vertical+horizontal
 func draw_effects():
+ var coin_texture=assets.get_texture("coin") if not coins.is_empty() else null
  for c in coins:
-  var tex=assets.get_texture("coin")
-  if tex:effects.draw_texture_rect(tex,Rect2(c-Vector2(10,10),Vector2(20,20)),false)
+  if coin_texture and visible_actor(c):effects.draw_texture_rect(coin_texture,Rect2(c-Vector2(10,10),Vector2(20,20)),false)
+ var smoke_texture=assets.get_texture("fx_smoke") if not particles.is_empty() else null
  for p in particles:
+  if not visible_actor(p.p):continue
   if p.has("smoke"):
-   var tex=assets.get_texture("fx_smoke")
    var size=16+(1-p.life)*16
-   if tex:effects.draw_texture_rect(tex,Rect2(p.p-Vector2.ONE*size/2,Vector2.ONE*size),false,Color(1,1,1,p.life*.6))
+   if smoke_texture:effects.draw_texture_rect(smoke_texture,Rect2(p.p-Vector2.ONE*size/2,Vector2.ONE*size),false,Color(1,1,1,p.life*.6))
   else:effects.draw_line(p.p,p.p-p.v*.025,p.c,2)
+ var impact_texture=assets.get_texture("fx_impact") if not explosions.is_empty() else null
  for explosion in explosions:
+  if not visible_actor(explosion.p):continue
   var t=explosion.age/.4
-  var tex=assets.get_texture("fx_impact")
   var size=(38 if explosion.has("impact") else 90)*(1+t*.4)
-  if tex:effects.draw_texture_rect(tex,Rect2(explosion.p-Vector2.ONE*size/2,Vector2.ONE*size),false,Color(1,1,1,1-t))
+  if impact_texture:effects.draw_texture_rect(impact_texture,Rect2(explosion.p-Vector2.ONE*size/2,Vector2.ONE*size),false,Color(1,1,1,1-t))
   effects.draw_arc(explosion.p,8+t*62,0,TAU,32,Color(1,.78,.4,1-t),4*(1-t)+1)
-
  if mode=="playing":
   var point=player.position+player.aim*100
   effects.draw_arc(point,7,0,TAU,16,Color(.8,.9,.7,.45),1)

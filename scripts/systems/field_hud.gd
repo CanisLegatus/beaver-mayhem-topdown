@@ -71,6 +71,7 @@ var refresh_clock=0.0
 var map_points=[]
 var map_buildings=[]
 var map_roads=[]
+var map_circle=PackedVector2Array()
 func setup(v):
  view=v;game=v.game;mouse_filter=Control.MOUSE_FILTER_IGNORE
  for name in ["beaver","spacex","redneck","outcast","portrait","launcher","reinforcement"]:icons[name]=load("res://assets/ui/"+name+".png")
@@ -171,6 +172,8 @@ func layout(area:Rect2):
  journal_button.position=pause_button.position-Vector2(51,0)
  command_button.position=journal_button.position-Vector2(51,0)
  map_center=Vector2(width-86,138)
+ map_circle.clear()
+ for i in range(48):map_circle.append(map_center+Vector2.from_angle(i*TAU/48)*65)
  map_button.position=map_center-Vector2(70,70)
  quick_bar=Rect2(Vector2((width-430)/2,height-101),Vector2(430,89))
  var x=quick_bar.position.x+10
@@ -191,6 +194,12 @@ func update_status_position():
  combat_detail.position=Vector2(PLAYER_CARD.position.x+5,PLAYER_CARD.end.y+8)
  objective.position=Vector2(combat_detail.position.x,combat_detail.position.y+(combat_detail.get_minimum_size().y+6 if combat_detail.visible else 0))
 func refresh(dt):
+ var timings=game.perf_timings
+ var started=Time.get_ticks_usec() if timings else 0
+ _hud_step(dt)
+ if timings:timings.record("hud",started)
+
+func _hud_step(dt):
  if not is_instance_valid(game.player) or not is_instance_valid(game.strategy):return
  var s=game.strategy.state;var cell=Vector2i(game.player.position/800);territory=s.territories[s.key(cell)]
  hp.text="HP %d/%d"%[game.player.hp,game.player.max_hp];cash.text="$ %03d"%game.money;status.text=str(game.inventory.armor)
@@ -346,31 +355,45 @@ func draw_sticks():
     draw_colored_polygon(PackedVector2Array([tip,tip-direction*7+side,tip-direction*7-side]),Color(.9,.9,.85,.35))
 func refresh_map():
  map_points.clear();map_buildings.clear();map_roads.clear()
- var s=game.strategy.state;var center=game.player.position;var cell=Vector2i(center/800)
- for y in range(maxi(0,cell.y-2),mini(16,cell.y+3)):
-  for x in range(maxi(0,cell.x-2),mini(16,cell.x+3)):
+ var s=game.strategy.state
+ var center:Vector2=game.player.position
+ var cell=Vector2i(center/800)
+ var count=game.level.model.chunk_count
+ for y in range(maxi(0,cell.y-2),mini(count,cell.y+3)):
+  for x in range(maxi(0,cell.x-2),mini(count,cell.x+3)):
    for b in game.level.model.chunks[Vector2i(x,y)].buildings:map_buildings.append(b.rect)
- for id in s.logistics.points:
-  var start=s.logistics.points[id]
-  if start.distance_to(center)>2200:continue
-  for other in s.logistics.links.get(id,[]):
-   if int(other)>int(id):map_roads.append([start,s.logistics.points[other]])
+ var first=Vector2i(((center-Vector2.ONE*2200)/800).floor())
+ var last=Vector2i(((center+Vector2.ONE*2200)/800).floor())
+ for y in range(first.y,last.y+1):
+  for x in range(first.x,last.x+1):
+   for id in s.logistics.point_cells.get(Vector2i(x,y),[]):
+    var start:Vector2=s.logistics.points[id]
+    if start.distance_squared_to(center)>2200.0*2200.0:continue
+    for other in s.logistics.links[id]:
+     if int(other)<=int(id):continue
+     var finish:Vector2=s.logistics.points[other]
+     map_roads.append([start,finish,Rect2(start,Vector2.ZERO).expand(finish)])
  for t in s.territories.values():
-  if t.id!="frontier":map_points.append([t.base.terminal,GOLD,"hq"])
-  for r in t.militia:map_points.append([r.get("position",t.control),RED if s.hostile("player",t.owner) else Color("7ed9aa"),"npc"])
+  if t.id!="frontier":append_marker(center,t.base.terminal,GOLD,"hq")
+  for r in t.militia:append_marker(center,r.get("position",t.control),RED if s.hostile("player",t.owner) else Color("7ed9aa"),"npc")
  for o in s.operations.values():
   if o.status in ["Traveling","Assaulting","Garrison"]:
    for r in o.soldiers:
-    if not r.get("aboard",false):map_points.append([r.get("position",o.position),RED if s.hostile("player",o.faction) else Color("7ed9aa"),"npc"])
+    if not r.get("aboard",false):append_marker(center,r.get("position",o.position),RED if s.hostile("player",o.faction) else Color("7ed9aa"),"npc")
  for a in game.combatants:
   if is_instance_valid(a) and not a.dead:
    var hostile=s.hostile("player",a.faction) or s.security.hostile_faction(a.faction)
-   map_points.append([a.position,RED if hostile else Color("7ed9aa"),"npc"])
+   append_marker(center,a.position,RED if hostile else Color("7ed9aa"),"npc")
  for p in game.level.model.investigation.people.values():
-  if p.alive:map_points.append([p.position,Color("adc8d7"),"civilian"])
+  if p.alive:append_marker(center,p.position,Color("adc8d7"),"civilian")
  for v in s.fleet.vehicles.values():
-  if v.status!="Destroyed":map_points.append([v.position,GOLD if v.task==incoming.get("id","") and not incoming.is_empty() else s.COLORS[v.faction],"truck"])
- map_points.append([s.target.position,GOLD,"target"])
+  if v.status!="Destroyed":append_marker(center,v.position,GOLD if v.task==incoming.get("id","") and not incoming.is_empty() else s.COLORS[v.faction],"truck")
+ append_marker(center,s.target.position,GOLD,"target")
+
+func append_marker(center:Vector2,position:Vector2,color:Color,kind:String):
+ # Keep a margin for motion between 5 Hz minimap snapshots.
+ if position.distance_squared_to(center)<1700.0*1700.0:map_points.append([position,color,kind])
+
 func map_pos(world_position)->Vector2:return map_center+(Vector2(world_position)-game.player.position)*.065
 func clipped_line(a,b,color,width):
  # Clip both ends to the minimap circle analytically (no viewport or extra camera).
@@ -381,21 +404,32 @@ func clipped_line(a,b,color,width):
  var lo=maxf(0,(-bb-sqrt(disc))/(2*aa));var hi=minf(1,(-bb+sqrt(disc))/(2*aa))
  if lo<=hi:draw_line(a+delta*lo,a+delta*hi,color,width,true)
 func draw_minimap():
+ var timings=game.perf_timings
+ var started=Time.get_ticks_usec() if timings else 0
+ _minimap_step()
+ if timings:timings.record("minimap",started)
+
+func _minimap_step():
  var center=map_center
  draw_circle(center+Vector2(0,3),72,Color(0,0,0,.4));draw_circle(center,69,Color("101a20"))
- for road in map_roads:clipped_line(map_pos(road[0]),map_pos(road[1]),Color("4d5146"),4)
- var circle=PackedVector2Array()
- for i in range(48):circle.append(center+Vector2.from_angle(i*TAU/48)*65)
+ var world_center:Vector2=game.player.position
+ var area=Rect2(world_center-Vector2.ONE*1000.0,Vector2.ONE*2000.0)
+ for road in map_roads:
+  if area.intersects(road[2],true):clipped_line(map_pos(road[0]),map_pos(road[1]),Color("4d5146"),4)
  for rect in map_buildings:
   var r=Rect2(map_pos(rect.position),rect.size*.065)
   if r.get_center().distance_to(center)>65+r.size.length()/2:continue
+  var farthest=(r.get_center()-center).abs()+r.size*.5
+  if farthest.length_squared()<=64.0*64.0:
+   draw_rect(r,Color("3b4649"))
+   continue
   var poly=PackedVector2Array([r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)])
-  var clipped=Geometry2D.intersect_polygons(poly,circle)
+  var clipped=Geometry2D.intersect_polygons(poly,map_circle)
   for shape in clipped:
    if Geometry2D.triangulate_polygon(shape).size()>0:draw_colored_polygon(shape,Color("3b4649"))
  for marker in map_points:
+  if world_center.distance_squared_to(marker[0])>(61.0/.065)*(61.0/.065):continue
   var p=map_pos(marker[0]);var kind=marker[2];var color=marker[1]
-  if p.distance_to(center)>61:continue
   if kind=="hq":
    draw_rect(Rect2(p-Vector2(3,2),Vector2(6,6)),color,false,1.5);draw_line(p+Vector2(-5,-2),p+Vector2(0,-6),color,1.5,true);draw_line(p+Vector2(0,-6),p+Vector2(5,-2),color,1.5,true)
   elif kind=="truck":draw_rect(Rect2(p-Vector2(4,2),Vector2(8,4)),color)

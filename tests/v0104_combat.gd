@@ -60,9 +60,10 @@ func run():
  monster.queue_free()
  await frames(2)
 
+ var view_scale:float=game.graphics.CAMERA_ZOOMS[0]/game.camera.zoom.x
  for k in ["lumberjack","engineer"]:
   place_player(CENTER)
-  var offset=Vector2(550,0) if k=="lumberjack" else Vector2(574,320)
+  var offset=(Vector2(550,0) if k=="lumberjack" else Vector2(574,320))*view_scale
   var actor=game.create_enemy(k,CENTER-offset)
   actor.strategic_id="range-"+k
   actor.patrol_origin=actor.position;actor.aim=Vector2.RIGHT
@@ -80,14 +81,15 @@ func run():
   for shot in game.shots.get_children():shot.queue_free()
   await frames(2)
 
- var scout=game.create_enemy("lumberjack",CENTER-Vector2(540,0))
+ var scout_offset=Vector2(maxf(490,540*view_scale),0)
+ var scout=game.create_enemy("lumberjack",CENTER-scout_offset)
  scout.set_physics_process(false);scout.aim=Vector2.LEFT
  scout.tactics.observe(.2)
  check(scout.visible_target,"pursuit lumberjack sees a player from visible range beyond normal vision")
  scout.position=CENTER-Vector2(720,0);scout.patrol_origin=scout.position;scout.strategic_id="offscreen"
  game.strategy.battle.update(scout,.1)
  check(not game.allows_visible_ranged_attack(scout,game.player) and scout.windup==0,"draw margin does not extend off-screen attacks")
- scout.position=CENTER-Vector2(540,0)
+ scout.position=CENTER-scout_offset
  game.level.solid(Rect2(CENTER-Vector2(280,90),Vector2(20,180)))
  await frames(2)
  game.strategy.battle.update(scout,.1)

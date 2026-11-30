@@ -15,7 +15,7 @@ static func ray(game,from:Vector2,to:Vector2,mask:int,skip:RID=RID())->Dictionar
  var query=PhysicsRayQueryParameters2D.create(from,to,mask|hurts,excluded)
  query.collide_with_areas=true
  query.hit_from_inside=true
- var space=game.get_world_2d().direct_space_state
+ var space=game.physics_space()
  while true:
   var hit=space.intersect_ray(query)
   if hit.is_empty():return hit
@@ -32,9 +32,7 @@ static func ray(game,from:Vector2,to:Vector2,mask:int,skip:RID=RID())->Dictionar
 
 static func clear(game,from:Vector2,to:Vector2)->bool:
  if from.is_equal_approx(to):return true
- var query=PhysicsRayQueryParameters2D.create(from,to,1)
- query.hit_from_inside=true
- return game.get_world_2d().direct_space_state.intersect_ray(query).is_empty()
+ return game.line_clear(from,to,true)
 
 static func in_arc(origin:Vector2,forward:Vector2,point:Vector2,radius:float,angle:float)->bool:
  var offset=point-origin

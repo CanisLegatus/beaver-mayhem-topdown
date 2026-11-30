@@ -6,6 +6,12 @@ const W=preload("res://scripts/strategy/war_balance.gd")
 var runtime
 func setup(r):runtime=r
 func update(a,dt):
+ var timings=runtime.game.perf_timings
+ var started=Time.get_ticks_usec() if timings else 0
+ _battle_ai_step(a,dt)
+ if timings:timings.record("battle_ai",started)
+
+func _battle_ai_step(a,dt):
  var g=runtime.game;var s=runtime.state;var victim=null;var nearest=650.0 if a.status.blind<=0 else a.status.BLIND_VISION
  var profile=W.UNIT_MOTION[a.kind]
  var record=runtime.soldier_records.get(a.strategic_id,{})
@@ -19,18 +25,21 @@ func update(a,dt):
   a.velocity=a.navigation.direction(g,a.position,point,dt)*profile.sprint
   a.state="MarchWithRaid"
   return
+ var nearest_squared=nearest*nearest
+ var home=home_zone(a)
  var vehicles=runtime.vehicle_nodes.values()
  if is_instance_valid(runtime.convoy):vehicles.append(runtime.convoy)
  for other in [g.player]+g.nearby_combatants(a.position,665)+vehicles:
   if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion():continue
-  var distance=a.position.distance_to(other.position)
-  if distance>=nearest and not (victim==null and g.allows_visible_ranged_attack(a,other)):continue
+  var distance=a.position.distance_squared_to(other.position)
+  if distance>=nearest_squared and not (victim==null and other==g.player and g.allows_visible_ranged_attack(a,other)):continue
   var enemy=((a.faction=="outcast" and s.hostile(a.faction,"player")) or s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
   if a.confused_time>0:enemy=other!=a
-  if not enemy or not s.security.permits_hit(a.faction,a.position,a.operation_id,other,home_zone(a)):continue
-  if a.kind=="outcast" or g.line_clear(a.position,other.position):victim=other;nearest=distance
+  if not enemy or not s.security.permits_hit(a.faction,a.position,a.operation_id,other,home):continue
+  if a.kind=="outcast" or g.line_clear(a.position,other.position):victim=other;nearest_squared=distance
  if a.kind=="musk" and a.get_meta("leader",false):
   if victim!=null and Vector2i(victim.position/800)!=Vector2i(a.position/800):victim=null
+ nearest=sqrt(nearest_squared)
  a.combat_target=victim;a.visible_target=victim!=null;a.alerted=victim!=null
  if a.kind in ["elder","raskolnikov"] and a.boss.update(dt):return
  if a.mist and victim!=null:
@@ -101,7 +110,6 @@ func update(a,dt):
  var range_value=280 if a.kind in ["beaver","lumberjack"] else 390
  var flank=Vector2.from_angle(a.age*.25+float(a.strategic_id.hash()%20))*range_value
  var goal=victim.position if a.kind=="lumberjack" else victim.position+flank
- var home=home_zone(a)
  if home!="" and victim==g.player and not s.security.may_chase(a.faction,victim.position,a.operation_id):
   var safe_bounds=s.territories[home].bounds.grow(-35)
   goal=goal.clamp(safe_bounds.position,safe_bounds.end)

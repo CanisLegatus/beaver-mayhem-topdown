@@ -240,10 +240,10 @@ func vehicle_risk(pos:Vector2,direction:Vector2,speed:float,velocity:Vector2,del
  return risk
 func can_step(pos:Vector2)->bool:
  var query=PhysicsShapeQueryParameters2D.new();query.shape=body_shape;query.transform=Transform2D(0,pos);query.collision_mask=1|4
- return game.get_world_2d().direct_space_state.intersect_shape(query,1).is_empty()
+ return game.physics_space().intersect_shape(query,1).is_empty()
 func travel_fraction(from:Vector2,to:Vector2,mask=1)->float:
  var query=PhysicsShapeQueryParameters2D.new();query.shape=body_shape;query.transform=Transform2D(0,from);query.motion=to-from;query.collision_mask=mask
- var result=game.get_world_2d().direct_space_state.cast_motion(query)
+ var result=game.physics_space().cast_motion(query)
  return result[0]
 func can_travel(from:Vector2,to:Vector2)->bool:return travel_fraction(from,to)>.999
 func safe_direction(goal:Vector2)->Vector2:

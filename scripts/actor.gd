@@ -33,6 +33,10 @@ var attack_distance=0.0
 var observed_id=0
 var observed_position=Vector2.ZERO
 var observed_velocity=Vector2.ZERO
+var draw_was_dynamic=true
+var draw_hp=-1.0
+var draw_max_hp=-1.0
+var draw_faction=""
 var strategic_ai_clock=0.0
 var strategic_ai_dt=0.0
 var cooldown = 0.0
@@ -119,6 +123,12 @@ func setup(owner_game, type: String, pos: Vector2):
  add_child(visual)
 
 func _physics_process(dt):
+ var timings=game.perf_timings if is_instance_valid(game) else null
+ var started=Time.get_ticks_usec() if timings else 0
+ _actor_step(dt)
+ if timings:timings.record("actor",started)
+
+func _actor_step(dt):
  if not game or not game.simulating() or is_queued_for_deletion() or get_parent()!=game.world:return
  if kind=="player" and game.inventory.reviving>0:
   velocity=Vector2.ZERO;queue_redraw();return
@@ -207,7 +217,17 @@ func _physics_process(dt):
    if mist.phase==Mist.Phase.REFORM:visual.modulate.a=1-clampf(mist.clock/Mist.REFORM,0,1)
   if state=="Burrow":visual.modulate.a=0.0
  z_index = int(position.y/32)+20
- queue_redraw()
+ update_combat_draw()
+
+func update_combat_draw():
+ var dynamic=kind=="player" or mist!=null or game.debug_hitboxes or boss.pending!="" or confused_time>0 or shield_time>0 or slow_time>0 or tactics.dash>0 or tactics.reflect_window>0 or charge_phase in [1,3] or windup>0 or state in ["Rage","RageWindup","Radio"]
+ if dynamic or draw_was_dynamic or draw_hp!=hp or draw_max_hp!=max_hp or draw_faction!=faction:
+  queue_redraw()
+  draw_hp=hp
+  draw_max_hp=max_hp
+  draw_faction=faction
+ draw_was_dynamic=dynamic
+
 
 func update_enemy(dt):
  if strategic_id!="":
@@ -378,6 +398,7 @@ func damage(amount):
   if kind=="player" and game.inventory.lethal():return
   boss.pending="";boss.burrow_time=0
   dead=true
+  queue_redraw()
   if mist:mist.cancel(self)
   game.sound.play_sfx("death",position if kind!="player" else Vector2.INF)
   state="Dead"

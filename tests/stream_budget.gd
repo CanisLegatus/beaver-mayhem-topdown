@@ -38,8 +38,15 @@ func run():
  check(not duplicate,"incremental chunk publication keeps civilian identities unique")
  check(level.planner.revision==level.nav_revision,"navigation eventually publishes the latest complete topology")
  check(level.planner.max_queries<=preload("res://scripts/strategy/war_balance.gd").NAV_QUERY_CAP,"physical route requests respect the per-frame budget")
+ # Stop submitting new strategic work before measuring whether existing work drains.
+ # A simulation tick can otherwise add a new batch on the last sampled frame.
+ rt.set_process(false)
+ var route_cutoff=Time.get_ticks_msec()+2500
+ while not rt.state.motion.waiting.is_empty() and Time.get_ticks_msec()<route_cutoff:
+  rt.state.motion.pump(Time.get_ticks_usec()+950,true)
+  await process_frame
  check(rt.state.motion.max_plans<=preload("res://scripts/strategy/war_balance.gd").ABSTRACT_ROUTE_CAP and rt.state.motion.waiting.is_empty(),"distant route planning is spread across frames and queued work drains")
- rt.set_process(false);rt.clock=0;rt.presentation_phase=0
+ rt.clock=0;rt.presentation_phase=0
  var phases=[]
  for i in range(4):rt._process(.101);phases.append(rt.last_presentation_tasks[0])
  check(phases==[0,1,2,3],"soldier, structure, vehicle and civilian presentation updates run in separate phases")

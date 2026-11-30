@@ -33,7 +33,7 @@ func _physics_process(dt):
  if v.status!=previous_status:
   previous_status=v.status
   if v.status=="Traveling":runtime.game.sound.play_sfx("engine",position)
- if v.status not in ["Traveling","Returning"]:velocity=Vector2.ZERO;drive_speed=0;return
+ if v.status not in ["Traveling","Returning"] or runtime.state.fleet.route_held(v):velocity=Vector2.ZERO;drive_speed=0;return
  if v.index>=v.route.size():runtime.state.fleet.reached(v);return
  var spec=runtime.state.fleet.model(v)
  var point=Vector2(v.route[v.index]);var previous=Vector2(v.route[maxi(0,v.index-1)])
@@ -72,6 +72,12 @@ func _physics_process(dt):
  if blocked_for>=4.0:
   blocked_for=0.0
   var fleet=runtime.state.fleet
+  if runtime.is_processing():
+   if v.status=="Traveling" and fleet.can_drop_early(v) and (v.index==v.route.size()-1 or v.get("walking_drop",false)):
+    fleet.stop_to_unload(v)
+   else:fleet.queue_reroute(v,goal,"blocked")
+   navigation.goal=Vector2.INF
+   return
   if v.status=="Traveling" and fleet.can_drop_early(v):
    if v.index==v.route.size()-1 or v.get("walking_drop",false) or not fleet.reroute(v,goal):fleet.stop_to_unload(v)
    navigation.goal=Vector2.INF

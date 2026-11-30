@@ -1,4 +1,11 @@
 extends RefCounted
+const BATCH_LIMIT=2
+const Search=preload("res://scripts/strategy/road_search.gd")
+var roads:Dictionary
+var batch_jobs=preload("res://scripts/world/background_jobs.gd").new()
+var supply_job_topology:Dictionary
+var supply_job_queries=[]
+var prepared_supply:Dictionary
 var graph=AStar2D.new()
 var state
 var points={}
@@ -8,8 +15,8 @@ var point_zones={}
 var zone_by_point={}
 func setup(model,s):
  state=weakref(s)
- var roads=preload("res://scripts/world/road_network.gd").new();roads.setup(model)
- graph=roads.graph
+ var network=preload("res://scripts/world/road_network.gd").new();network.setup(model)
+ graph=network.graph
  for id in graph.get_point_ids():
   points[id]=graph.get_point_position(id);links[id]=Array(graph.get_point_connections(id))
  build_index()
@@ -34,58 +41,87 @@ func build_index():
   if not point_zones.has(zone):point_zones[zone]=[]
   point_zones[zone].append(id)
 
-func nearest(pos,zone:String="")->int:
- var best=-1;var distance=INF
- var cell=Vector2i((pos/800.0).floor())
- var candidates=[]
- for y in range(cell.y-1,cell.y+2):
-  for x in range(cell.x-1,cell.x+2):candidates.append_array(point_cells.get(Vector2i(x,y),[]))
- if zone!="":
-  candidates=candidates.filter(func(id):return zone_by_point.get(id,"")==zone)
-  if candidates.is_empty():candidates=point_zones.get(zone,[])
- elif candidates.is_empty():candidates=points.keys()
- for id in candidates:
-  if links.get(id,[]).is_empty():continue
-  var d=pos.distance_squared_to(points[id])
-  if d<distance:distance=d;best=id
- return best
+ # Keep an immutable topology per generation/restore. Existing work can finish
+ # against the old object even if the main thread installs another road graph.
+ roads={"points":points.duplicate(),"links":links.duplicate(true),"cells":point_cells.duplicate(true),
+  "by_zone":point_zones.duplicate(true),"zones":zone_by_point.duplicate()}
+ for table in [roads.links,roads.cells,roads.by_zone]:
+  for neighbors in table.values():neighbors.make_read_only()
+ for table in roads.values():table.make_read_only()
+ roads.make_read_only()
+
+func nearest(pos,zone:String="")->int:return Search.nearest(roads,pos,zone)
+
+func allowed_zones(faction:String,allow_target:String="",allow_origin:String="")->Dictionary:
+ var allowed={}
+ if faction=="":
+  allowed.make_read_only()
+  return allowed
+ var s=state.get_ref()
+ for zone in s.territories:
+  if zone in [allow_target,allow_origin] or s.access(faction,s.territories[zone].owner):allowed[zone]=true
+ # A restricted policy with no allowed zones still blocks all zone IDs.
+ if allowed.is_empty():allowed[""]=true
+ allowed.make_read_only()
+ return allowed
 
 func reachable(start:int,f:String,allow_target:String="",finish:int=-1,allow_origin:String="",avoid:int=-1)->Dictionary:
- if start<0:return {}
- var queue=[start];var prev={start:-1};var s=state.get_ref();var cursor=0
- while cursor<queue.size():
-  var id=queue[cursor];cursor+=1
-  if id==finish:break
-  for other in links.get(id,[]):
-   if prev.has(other) or other==avoid:continue
-   var zone=zone_by_point.get(other,"frontier");var owner=s.territories[zone].owner
-   if f!="" and zone not in [allow_target,allow_origin] and owner!=f and not s.access(f,owner):continue
-   prev[other]=id;queue.append(other)
- return prev
+ return Search.reachable(roads,start,allowed_zones(f,allow_target,allow_origin),finish,avoid)
+
+func request(from:Vector2,to:Vector2,f:String,allow_target:String="",allow_origin:String="",avoid:Vector2=Vector2.INF)->Dictionary:
+ var s=state.get_ref()
+ return {"from":from,"to":to,"from_zone":s.key(Vector2i(from/800)) if f!="" else "",
+  "to_zone":s.key(Vector2i(to/800)) if f!="" else "","allowed":allowed_zones(f,allow_target,allow_origin),"avoid":avoid}
 
 func route(from:Vector2,to:Vector2,f="",allow_target="",allow_origin="",avoid:Vector2=Vector2.INF)->PackedVector2Array:
- var s=state.get_ref()
- var from_zone=s.key(Vector2i(from/800)) if f!="" else ""
- var to_zone=s.key(Vector2i(to/800)) if f!="" else ""
- var a=nearest(from,from_zone);var b=nearest(to,to_zone)
- if a<0 or b<0:return PackedVector2Array()
- var avoid_id=nearest(avoid) if avoid.is_finite() and avoid.distance_to(to)>150 else -1
- var prev=reachable(a,f,allow_target,b,allow_origin,avoid_id)
- if not prev.has(b) and avoid_id>=0:prev=reachable(a,f,allow_target,b,allow_origin)
- if not prev.has(b):return PackedVector2Array()
- var path=PackedVector2Array();var cursor=b
- while cursor!=-1:path.append(points[cursor]);cursor=prev[cursor]
- path.reverse()
- return path
+ return Search.route(roads,request(from,to,f,allow_target,allow_origin,avoid))
+
+func batch_available()->bool:return batch_jobs.tasks.size()<BATCH_LIMIT
+
+func start_routes(key:String,queries:Array)->bool:
+ if batch_jobs.tasks.has(key) or not batch_available():return false
+ batch_jobs.submit(key,Search.route_batch.bind(roads,queries),true)
+ return true
+
+func supply_queries(s)->Array:
+ var queries=[]
+ for faction in s.FACTIONS:
+  var capital=""
+  var strength=-1
+  var zones={}
+  for t in s.territories.values():
+   if t.owner!=faction:continue
+   zones[t.id]=t.control
+   var score=t.garrison+s.level(t,"workshop")*5
+   if score>strength:capital=t.id;strength=score
+  if capital!="":
+   queries.append({"capital":capital,"position":zones[capital],"zones":zones,"allowed":allowed_zones(faction)})
+ return queries
+
+func pump_supply(s,prepare=true):
+ if batch_jobs.ready("supply"):
+  var supplied=batch_jobs.take("supply")
+  if is_same(supply_job_topology,roads):
+   prepared_supply={"roads":roads,"queries":supply_job_queries,"supplied":supplied}
+ if not prepare or s.accumulator<maxf(0.0,s.tick_interval-2.0) or batch_jobs.tasks.has("supply") or not batch_available():return
+ var queries=supply_queries(s)
+ if is_same(prepared_supply.get("roads",{}),roads) and prepared_supply.get("queries",[])==queries:return
+ supply_job_topology=roads
+ supply_job_queries=queries
+ batch_jobs.submit("supply",Search.supply_batch.bind(roads,queries))
 
 func supply(s):
- for f in s.FACTIONS:
-  var capital="";var strength=-1
-  for t in s.territories.values():
-   if t.owner==f and t.garrison+s.level(t,"workshop")*5>strength:capital=t.id;strength=t.garrison+s.level(t,"workshop")*5
-  if capital=="":continue
-  var network=reachable(nearest(s.territories[capital].control,capital),f)
-  for t in s.territories.values():
-   if t.owner!=f:continue
-   t.supplied=t.id==capital or network.has(nearest(t.control,t.id))
+ var queries=supply_queries(s)
+ var values=prepared_supply.supplied if is_same(prepared_supply.get("roads",{}),roads) and prepared_supply.get("queries",[])==queries else Search.supply_batch(roads,queries)
+ prepared_supply.clear()
+ for group in values:
+  for zone in group:
+   var t=s.territories[zone]
+   t.supplied=group[zone]
    t.stock=clampf(t.stock+(5 if t.supplied else -8),0,100)
+
+func stop():
+ batch_jobs.drain()
+ supply_job_topology={}
+ supply_job_queries=[]
+ prepared_supply.clear()

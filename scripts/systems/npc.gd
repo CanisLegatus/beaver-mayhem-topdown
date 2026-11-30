@@ -29,6 +29,15 @@ var street_destination=Vector2.INF
 var street_portals=PackedVector2Array()
 var street_index=0
 var street_retry=0.0
+var schedule_time=-INF
+var scheduled_target=Vector2.ZERO
+var scheduled_home=""
+var scheduled_work=""
+var shelter_source=Vector2.INF
+var shelter_retry=0.0
+var shelter_revision=-1
+var last_draw_activity=""
+var last_draw_near=false
 func setup(g,type:String,pos:Vector2):
  game=g;kind=type;position=pos;z_index=80
  for i in range(3):
@@ -39,6 +48,12 @@ func setup(g,type:String,pos:Vector2):
   visual.texture=frames[0];visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()));visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()))
  add_child(visual)
 func _process(dt):
+ var timings=game.perf_timings
+ var started=Time.get_ticks_usec() if timings else 0
+ _civilian_step(dt)
+ if timings:timings.record("civilian",started)
+
+func _civilian_step(dt):
  if not game.simulating() and game.mode!="cutscene" or is_queued_for_deletion() or not game.world.is_ancestor_of(self):return
  var distance=position.distance_to(game.player.position)
  lod_clock-=dt;lod_dt+=dt
@@ -50,7 +65,7 @@ func _process(dt):
   visible=true;persistent.physical=true
   if lod_virtual:
    position=persistent.position
-   lod_virtual=false;street_destination=Vector2.INF
+   lod_virtual=false;street_destination=Vector2.INF;schedule_time=-INF
    navigation.target=Vector2.INF
  if distance>preload("res://scripts/strategy/war_balance.gd").NEAR_RADIUS and lod_clock>0:return
  dt=lod_dt;lod_dt=0.0;lod_clock=.25
@@ -68,7 +83,12 @@ func _process(dt):
   visual.scale=Vector2(1+sin(age*3)*.02,1-sin(age*3)*.02)*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()))
  visual.rotation=sin(age*12)*.07 if walking else sin(age*4)*.06 if activity in ["Work","Cook","Tend plants"] else -.08 if activity=="Rest" else 0
  visual.position.y=sin(age*12)*2 if walking else 0
- queue_redraw()
+ var near=position.distance_squared_to(game.player.position)<140.0*140.0
+ if last_draw_activity!=activity or last_draw_near!=near:
+  last_draw_activity=activity
+  last_draw_near=near
+  queue_redraw()
+
 func _draw():
  if activity=="Read" and role!="merchant":
   var paper=game.assets.get_texture("projectile_blueprint")
@@ -127,37 +147,53 @@ func street_routine(person,dt):
  if not is_instance_valid(game.strategy):return
  var s=game.strategy.state;var streets=s.streets;var zone=s.key(Vector2i(position/800))
  fear_clock-=dt
+ shelter_retry-=dt
  var t=s.territories[zone]
- if t.get("shot_until",0)>s.time and position.distance_to(t.get("shot_position",position))<650:
+ var threat:Vector2=t.get("shot_position",position)
+ if t.get("shot_until",0)>s.time and position.distance_squared_to(threat)<650.0*650.0:
   fear_clock=7.0
-  var threat=t.shot_position
-  if not afraid or roam_target.distance_to(threat)<650:
-   var best=-INF
-   var shelters=streets.tour(zone) if zone!="frontier" else [position+(position-threat).normalized()*220,position+Vector2(150,0),position-Vector2(150,0),position+Vector2(0,-150)]
-   for point in shelters:
-    if not game.level.loaded.has(Vector2i(point/800)) or game.level.blocked(point,18):continue
-    var distance=position.distance_to(point)
-    if distance>1000:continue
-    var score=point.distance_to(threat)-distance*.25
-    if score>best:best=score;roam_target=point
+  if not afraid or (shelter_retry<=0 and (shelter_source.distance_squared_to(threat)>120.0*120.0 or shelter_revision!=game.level.nav_revision or roam_target.distance_squared_to(threat)<650.0*650.0)):
+   choose_shelter(streets,zone,threat)
+ var was_afraid=afraid
  afraid=fear_clock>0
- if not afraid:roam_target=game.level.model.civilians.goal(person,s)
+ if not afraid:
+  if was_afraid or schedule_time!=s.time or scheduled_home!=person.get("home_building","") or scheduled_work!=person.get("workplace",""):
+   scheduled_target=game.level.model.civilians.goal(person,s)
+   schedule_time=s.time
+   scheduled_home=person.get("home_building","")
+   scheduled_work=person.get("workplace","")
+  roam_target=scheduled_target
  var goal=roam_target
  if afraid:street_destination=Vector2.INF
  else:goal=scheduled_waypoint(roam_target)
  person["fleeing"]=afraid
  activity="Shelter" if afraid else person.get("task","Walk")
- var dir=navigation.direction(game,position,goal,dt)
- walking=dir.length()>.1
+ var at_goal=position.distance_squared_to(goal)<=64.0
+ var dir=Vector2.ZERO if at_goal else navigation.direction(game,position,goal,dt)
  var travel=game.strategy.traffic.pedestrian(case_id,position,dir*(150 if afraid else 42+posmod(case_id.hash(),18)),dt)
  walk_direction=travel.normalized();walking=travel.length()>1
- var next=position+travel.limit_length(position.distance_to(goal)/maxf(.001,dt))*dt
+ var next=position+(travel if at_goal else travel.limit_length(position.distance_to(goal)/maxf(.001,dt)))*dt
  street_retry=maxf(0,street_retry-dt)
+ if next==position and at_goal:return
  var blocked=game.level.blocked(next,18)
  if not blocked:position=next
  if street_retry<=0 and (blocked or (dir.is_zero_approx() and position.distance_to(goal)>10)):
   navigation.target=Vector2.INF
   street_retry=.35
+
+func choose_shelter(streets,zone,threat:Vector2):
+ shelter_source=threat
+ shelter_retry=.45
+ shelter_revision=game.level.nav_revision
+ var best=-INF
+ var shelters=streets.tour(zone) if zone!="frontier" else [position+(position-threat).normalized()*220,position+Vector2(150,0),position-Vector2(150,0),position+Vector2(0,-150)]
+ for point in shelters:
+  var distance=position.distance_squared_to(point)
+  if distance>1000.0*1000.0 or not game.level.loaded.has(Vector2i(point/800)):continue
+  var score=point.distance_to(threat)-sqrt(distance)*.25
+  if score<=best or game.level.blocked(point,18):continue
+  best=score
+  roam_target=point
 
 func scheduled_waypoint(destination:Vector2)->Vector2:
  if street_destination.distance_to(destination)>10:
@@ -193,6 +229,8 @@ func record_attacker(allegiance):
  game.strategy.state.aggression(game.strategy.state.territories[game.strategy.state.key(person.cell)].owner)
 
 func configure_person(p):
+ schedule_time=-INF
+ last_draw_activity=""
  role="merchant" if p.get("service","")!="" else "witness"
  if role=="merchant":set_meta("shop_type",p.service)
  var f=p.get("faction","beaver")

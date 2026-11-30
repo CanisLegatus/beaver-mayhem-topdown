@@ -12,6 +12,7 @@ var detour_time=0.0
 var bypass=Vector2.ZERO
 var bypass_chosen=false
 var lookahead_clock=0.0
+var awaiting_path=false
 func direction(game,pos:Vector2,goal:Vector2,dt:float)->Vector2:
  var result=route_direction(game,pos,goal,dt)
  progress_time+=dt;detour_time=maxf(0,detour_time-dt)
@@ -43,14 +44,29 @@ func choose_bypass(game,pos:Vector2,goal:Vector2,route:Vector2)->Vector2:
 
 func route_direction(game,pos:Vector2,goal:Vector2,dt:float)->Vector2:
  clock-=dt;lookahead_clock-=dt
- var changed=revision!=game.level.planner.revision or goal.distance_to(target)>80
+ var planner=game.level.planner
+ var changed=revision!=planner.revision or goal.distance_to(target)>80
  var deviated=index<points.size() and points[index].distance_to(pos)>140
- if changed or deviated or (clock<=0 and (direct or points.is_empty() or index>=points.size())):
-  if game.level.is_processing() and not game.level.planner.claim_query():
-   return (points[index]-pos).normalized() if index<points.size() and game.level.loaded.has(Vector2i(points[index]/800)) else Vector2.ZERO
-  target=goal;revision=game.level.planner.revision;clock=.35
-  direct=game.level.planner.clear_body(game.level,pos,goal) and not game.level.blocked(pos.move_toward(goal,40),18)
-  if not direct:points=game.level.planner.path(game.level,pos,goal,true);index=0
+ var claimed=false
+ if changed or (not awaiting_path and (deviated or (clock<=0 and (direct or points.is_empty() or index>=points.size())))):
+  if game.level.is_processing():
+   if not planner.claim_query():
+    return (points[index]-pos).normalized() if index<points.size() and game.level.loaded.has(Vector2i(points[index]/800)) else Vector2.ZERO
+   claimed=true
+  target=goal;revision=planner.revision;clock=.35
+  direct=planner.clear_body(game.level,pos,goal) and not game.level.blocked(pos.move_toward(goal,40),18)
+  awaiting_path=not direct
+ if awaiting_path:
+  var paths=planner.request_paths(game.level,"agent:"+str(get_instance_id()),pos,[goal],claimed)
+  if paths!=null:
+   if not paths[0].is_empty() and not planner.clear_body(game.level,pos,paths[0][0]):
+    paths[0]=PackedVector2Array()
+   awaiting_path=false
+   clock=.35
+   points=paths[0]
+   index=0
+  elif index<points.size() and not game.level.loaded.has(Vector2i(points[index]/800)):
+   return Vector2.ZERO
  if direct:return (goal-pos).normalized() if pos.distance_to(goal)>8 else Vector2.ZERO
  while index<points.size() and pos.distance_to(points[index])<7:index+=1
  if index<points.size():

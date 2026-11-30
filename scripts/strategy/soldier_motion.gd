@@ -1,6 +1,10 @@
 extends RefCounted
 const B=preload("res://scripts/balance.gd")
 const W=preload("res://scripts/strategy/war_balance.gd")
+const RoadSearch=preload("res://scripts/strategy/road_search.gd")
+var route_tasks=preload("res://scripts/world/background_jobs.gd").new()
+var route_requests={}
+var route_workers=clampi((OS.get_processor_count()-2)/2,1,W.ARMY_ROUTE_WORKERS)
 var scheduler
 var waiting={}
 var max_plans=0
@@ -60,7 +64,14 @@ func go(r,goal:Vector2,dt:float,speed:float,faction:String,allow_zone="",immedia
    return
   var route=Array(s.logistics.route(pos,goal,faction,allow_zone))
   if route.is_empty():return
-  route.append(goal);r["walk_path"]=route;r["walk_index"]=0;r["walk_goal"]=goal
+  install_route(r,goal,route)
+ walk(r,dt,speed,pos)
+
+func install_route(r,goal:Vector2,route:Array):
+ route.append(goal)
+ r["walk_path"]=route;r["walk_index"]=0;r["walk_goal"]=goal
+
+func walk(r,dt:float,speed:float,pos:Vector2):
  var budget=minf(dt,r.get("motor_budget",dt))*speed;var path=r.walk_path
  while budget>0 and r.walk_index<path.size():
   var point=Vector2(path[r.walk_index]);var distance=pos.distance_to(point)
@@ -70,11 +81,58 @@ func go(r,goal:Vector2,dt:float,speed:float,faction:String,allow_zone="",immedia
  r.position=pos
  if r.walk_index>=path.size():r.walk_path=[]
 
-func pump(deadline):
+func can_walk(r)->bool:
+ return not r.get("physical",false) and not r.get("aboard",false) and r.get("hp",1)>0 and r.get("alive",true)
+
+func pump(deadline,threaded=false):
  var plans=0
+ if threaded:
+  pump_workers(deadline)
+  return
  for id in waiting.keys():
   if plans>=W.ABSTRACT_ROUTE_CAP or Time.get_ticks_usec()>=deadline:break
-  var job=waiting[id];waiting.erase(id);var r=job.record
-  if r.get("physical",false) or r.get("aboard",false) or r.get("hp",1)<=0 or not r.get("alive",true):continue
-  go(r,job.goal,job.dt,job.speed,job.faction,job.allow,true);plans+=1
+  var job=waiting[id];waiting.erase(id)
+  if not can_walk(job.record):continue
+  go(job.record,job.goal,job.dt,job.speed,job.faction,job.allow,true);plans+=1
  max_plans=maxi(max_plans,plans)
+
+func pump_workers(deadline:int):
+ if waiting.is_empty() and route_requests.is_empty():return
+ var s=state_ref.get_ref()
+ for id in route_requests.keys():
+  if Time.get_ticks_usec()>=deadline:break
+  if not route_tasks.ready(id):continue
+  var route=route_tasks.take(id)
+  var request=route_requests[id]
+  route_requests.erase(id)
+  var job=waiting.get(id,{})
+  if job.is_empty():continue
+  var r=job.record
+  if not can_walk(r):
+   waiting.erase(id)
+   continue
+  if not is_same(r,request.record) or r.position!=request.query.from or job.goal!=request.query.to or job.faction!=request.faction or job.allow!=request.allow:continue
+  if not is_same(request.roads,s.logistics.roads) or request.query.allowed!=s.logistics.allowed_zones(job.faction,job.allow):continue
+  waiting.erase(id)
+  if not route.is_empty():
+   install_route(r,job.goal,Array(route))
+   walk(r,job.dt,job.speed,r.position)
+ var plans=0
+ for id in waiting.keys():
+  if route_tasks.tasks.size()>=route_workers or Time.get_ticks_usec()>=deadline:break
+  if route_requests.has(id):continue
+  var job=waiting[id]
+  var r=job.record
+  if not can_walk(r) or r.position.distance_to(job.goal)<12:
+   waiting.erase(id)
+   continue
+  var query=s.logistics.request(r.position,job.goal,job.faction,job.allow)
+  route_requests[id]={"query":query,"roads":s.logistics.roads,"record":r,"faction":job.faction,"allow":job.allow}
+  route_tasks.submit(id,RoadSearch.route.bind(s.logistics.roads,query),true)
+  plans+=1
+ max_plans=maxi(max_plans,plans)
+
+func stop_routes():
+ route_tasks.drain()
+ route_requests.clear()
+ waiting.clear()

@@ -2,6 +2,7 @@ extends Node2D
 const W=preload("res://scripts/strategy/war_balance.gd")
 const State=preload("res://scripts/strategy/world_state.gd")
 var game
+var civilian_routes
 var physical_civilians={}
 var frame_costs={}
 var exit_probe=PhysicsShapeQueryParameters2D.new()
@@ -32,6 +33,7 @@ var convoy
 var work={}
 var battle=preload("res://scripts/strategy/battle_ai.gd").new()
 func setup(g):
+ civilian_routes=g.level.model.civilians
  game=g;state.setup(game.level.model);motion.setup(state);state.motion.scheduler=weakref(self);state.exit_locator=Callable(self,"unload_position");state.vehicle_exit_locator=Callable(self,"vehicle_exit");battle.setup(self);traffic.setup(self)
  state.troops_disembarked.connect(func(pos):game.sound.play_sfx("unload",pos))
  var exit_shape=CircleShape2D.new()
@@ -45,14 +47,24 @@ func _process(dt):
  sync(false)
  state.security.player_position=game.player.position
  strategic_clock+=dt
- if strategic_clock>=preload("res://scripts/strategy/war_balance.gd").STRATEGIC_STEP:
+ var strategic_due=strategic_clock>=W.STRATEGIC_STEP
+ if strategic_due:
   var began=Time.get_ticks_usec()
   prepare_strategic_step()
-  state.advance(strategic_clock);strategic_clock=0.0
+  state.advance(strategic_clock,true);strategic_clock=0.0
   record_cost("strategy",began)
  var routing_deadline=Time.get_ticks_usec()+1600
- state.motion.pump(routing_deadline-650)
- game.level.model.civilians.pump_routes(state,routing_deadline)
+ state.motion.pump(routing_deadline-650,true)
+ civilian_routes.pump_routes(state,routing_deadline)
+ state.fleet.pump_reroutes()
+ state.pump_reserve_routes(Time.get_ticks_usec()+W.RESIDENT_FRAME_US)
+ state.logistics.pump_supply(state,strategic_due)
+ var background_started=Time.get_ticks_usec()
+ state.pump_patrols(background_started+W.PATROL_FRAME_US)
+ if game.perf_timings:game.perf_timings.record("patrol_slice",background_started)
+ background_started=Time.get_ticks_usec()
+ state.living.pump_residents(state,background_started+W.RESIDENT_FRAME_US)
+ if game.perf_timings:game.perf_timings.record("resident_slice",background_started)
  update_guard_prompt()
  update_capture(dt);update_work(dt);update_escort(dt)
  clock-=dt
@@ -79,6 +91,11 @@ func _process(dt):
    m["guard_time"]=m.get("guard_time",0.0)+dt
    if m.guard_time>=30:state.contracts.contribute(id)
  queue_redraw()
+func _exit_tree():
+ state.motion.stop_routes()
+ state.logistics.stop()
+ if civilian_routes:civilian_routes.stop_routes()
+
 func prepare_strategic_step():
  for v in state.fleet.vehicles.values():
   if v.task.begins_with("pursuit-pickup:") and not game.pursuit.groups.has(v.task.trim_prefix("pursuit-pickup:")) and v.status in ["Loading","Traveling","AwaitingBoarding"]:state.fleet.return_home(v)
@@ -564,4 +581,4 @@ func unload_ground(point:Vector2,footprint:Rect2)->bool:
  if game.level.blocked(point,18,footprint):return false
  if not game.level.loaded.has(Vector2i((point/800).floor())):return true
  exit_probe.transform=Transform2D(0.0,point)
- return game.get_world_2d().direct_space_state.intersect_shape(exit_probe,1).is_empty()
+ return game.physics_space().intersect_shape(exit_probe,1).is_empty()

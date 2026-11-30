@@ -10,6 +10,9 @@ const HOSTILE_THRESHOLD=-15
 const W=preload("res://scripts/strategy/war_balance.gd")
 const COLORS={"beaver":Color("77b58a"),"redneck":Color("d59759"),"spacex":Color("72b7dc"),"outcast":Color("67c9b3"),"neutral":Color("777e78")}
 var seed_value=1
+var pending_patrols={}
+var pending_reserves={}
+var perf_timings
 var time=0.0
 var tick_interval=50.0
 var accumulator=0.0
@@ -182,16 +185,24 @@ func begin_assault(f,source,id,soldiers:Array,position:Vector2,march_route,paid=
  if f!=Outcasts.ID:bind_troop_vehicles(operations[oid],march_route)
  leaders.consider_raid(operations[oid])
  event(f+" prepares an assault on "+id);return oid
-func advance(dt):
+func advance(dt,defer_background=false):
+ var began=Time.get_ticks_usec() if perf_timings else 0
  advance_motors(dt)
+ began=measure_phase("motors",began)
  time+=dt;accumulator+=dt
- living.advance(self,dt)
+ living.advance(self,dt,defer_background)
+ began=measure_phase("living",began)
  leaders.advance(dt)
+ began=measure_phase("leaders",began)
  styles.advance()
  security.advance(dt)
- fleet.advance(dt)
- advance_defense(dt)
+ began=measure_phase("security_styles",began)
+ fleet.advance(dt,defer_background)
+ began=measure_phase("fleet",began)
+ advance_defense(dt,defer_background)
+ began=measure_phase("defense",began)
  advance_deliveries(dt)
+ measure_phase("deliveries",began)
  target.raid_cooldown=maxf(0,target.get("raid_cooldown",300.0)-dt)
  advance_transport(dt)
  if target.state=="Awaiting Transfer" and time-target.last_move>=120:
@@ -205,6 +216,7 @@ func advance(dt):
     t.buildings[kind]={"level":level(t,kind)+1,"hp":100.0}
     rewards["construction-"+t.id+"-"+kind]=true
     event(t.owner+" completed "+kind+" at "+place(t.id))
+ var operations_started=Time.get_ticks_usec() if perf_timings else 0
  for o in operations.values():
   if o.status in ["Completed","Failed","Cancelled","Garrison"]:continue
   o.remaining-=dt
@@ -250,8 +262,12 @@ func advance(dt):
    if o.soldiers.is_empty() or o.defenders.is_empty():finish(o)
    elif o.remaining<=0:
     resolve_offscreen(o)
+ if perf_timings:perf_timings.record("operations",operations_started)
  while accumulator>=tick_interval:
-  accumulator-=tick_interval;economic_tick()
+  accumulator-=tick_interval
+  var economy_started=Time.get_ticks_usec() if perf_timings else 0
+  economic_tick()
+  if perf_timings:perf_timings.record("economy",economy_started)
  Outcasts.advance_frontier(self)
 func walking_party_arrived(o)->bool:
  if o.faction!=Outcasts.ID or o.has("vehicle_ids"):return true
@@ -484,74 +500,167 @@ func assault_at(zone)->Dictionary:
 
 func reserve_floor(t)->int:
  return ceili(maxf(t.militia.size(),(Outcasts.GARRISON if t.owner==Outcasts.ID else 9)+level(t,"barracks")*3)*.25)
-func advance_defense(dt):
+func measure_phase(label:String,began:int)->int:
+ if not perf_timings:return 0
+ perf_timings.record(label,began)
+ return Time.get_ticks_usec()
+
+func advance_patrol(t,dt):
+ var under_attack=t.get("attack_last",-100.0)+20>time
+ var rally=Vector2.INF
+ for r in t.militia:
+  if not r.get("physical",false) and r.get("rally_until",0.0)>time:
+   rally=reserve_objective(t)
+   break
+ for r in t.militia:
+  if r.get("physical",false):continue
+  if r.get("returning",false):
+   motion.go(r,t.control,dt,W.UNIT_MOTION[r.kind].patrol,t.owner)
+   if r.position.distance_to(t.control)<50:r.erase("returning")
+   continue
+  if not r.get("position",Vector2.INF).is_finite():r.position=t.control
+  if r.get("last_contact",-100.0)+30>time and security.may_chase(t.owner,r.get("last_seen",r.position)):
+   motion.go(r,r.get("last_seen",r.position),dt,W.UNIT_MOTION[r.kind].combat,t.owner)
+  elif rally.is_finite() and r.get("rally_until",0.0)>time and r.position.distance_to(rally)>135:motion.go(r,rally,dt,W.UNIT_MOTION[r.kind].sprint,t.owner,t.id)
+  elif under_attack:motion.go(r,t.get("attack_position",t.control),dt,W.UNIT_MOTION[r.kind].sprint,t.owner)
+  else:motion.go(r,streets.goal(r,t.id,r.position),dt,W.UNIT_MOTION[r.kind].patrol,t.owner)
+
+func pump_patrols(deadline:int):
+ if pending_patrols.is_empty():return
+ for id in pending_patrols.keys():
+  if Time.get_ticks_usec()>=deadline:break
+  var dt=pending_patrols[id]
+  pending_patrols.erase(id)
+  advance_patrol(territories[id],dt)
+
+func advance_defense(dt,defer_patrols=false):
  for t in territories.values():
   if t.id=="frontier":continue
-  for r in t.militia:
-   if r.get("physical",false):continue
-   if r.get("returning",false):
-    motion.go(r,t.control,dt,preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[r.kind].patrol,t.owner)
-    if r.position.distance_to(t.control)<50:r.erase("returning")
-    continue
-   if not r.get("position",Vector2.INF).is_finite():r.position=t.control
-   if r.get("last_contact",-100.0)+30>time and security.may_chase(t.owner,r.get("last_seen",r.position)):
-    motion.go(r,r.get("last_seen",r.position),dt,preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[r.kind].combat,t.owner)
-   elif r.get("rally_until",0.0)>time and r.position.distance_to(reserve_objective(t))>135:motion.go(r,reserve_objective(t),dt,W.UNIT_MOTION[r.kind].sprint,t.owner,t.id)
-   elif t.get("attack_last",-100.0)+20>time:motion.go(r,t.get("attack_position",t.control),dt,preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[r.kind].sprint,t.owner)
-   else:motion.go(r,streets.goal(r,t.id,r.position),dt,preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[r.kind].patrol,t.owner)
+  if defer_patrols:
+   if not t.militia.is_empty():pending_patrols[t.id]=dt+pending_patrols.get(t.id,0.0)
+  else:advance_patrol(t,dt)
   if not t.has("attack_started"):continue
   if t.get("reserve_alert",false) and time>=t.get("reserve_retry_at",t.attack_started+W.RESERVE_DELAY):
    t.reserve_retry_at=time+W.RESERVE_RETRY
    var assault=assault_at(t.id)
    if not assault.is_empty():
-    request_reserves(t,t.owner,assault.defenders.size(),assault.soldiers.size(),"")
-    request_reserves(t,assault.faction,assault.soldiers.size(),assault.defenders.size(),assault.id)
+    request_reserves(t,t.owner,assault.defenders.size(),assault.soldiers.size(),"",defer_patrols)
+    request_reserves(t,assault.faction,assault.soldiers.size(),assault.defenders.size(),assault.id,defer_patrols)
    elif time-t.get("attack_last",time)<W.DEFENSE_QUIET:
     var losses=t.get("defense_losses",0)
-    request_reserves(t,t.owner,t.militia.size(),1+losses*3,"")
+    request_reserves(t,t.owner,t.militia.size(),1+losses*3,"",defer_patrols)
   var active=false
   for o in operations.values():
    if o.target==t.id and o.status in ["Assaulting","Traveling"]:active=true
   if time-t.get("attack_last",time)>W.DEFENSE_QUIET and not active:
    clear_defense(t)
    if t.claimant=="" and t.status=="Contested":t.status="Secure"
-func request_reserves(t,f:String,local:int,threat:int,assault_id:String):
+func reserve_shortfall(t,f:String,local:int,assault_id:String)->int:
  var incoming=0
  for o in operations.values():
   if o.target==t.id and o.status in ["Preparing","Traveling"] and o.get("purpose","")=="reinforce" and o.get("assault_id","")==assault_id and allied(o.faction,f):
    incoming+=o.soldiers.size()
- if threat<=0 or local+incoming>=W.REINFORCEMENT_THRESHOLD:return
+ return W.REINFORCEMENT_THRESHOLD-local-incoming
+
+func donor_limits(donor,t,f:String,assault_id:String)->Vector2i:
+ var count=donor.militia.size()
+ if donor.id==t.id or (donor.owner!=f if assault_id!="" else not allied(donor.owner,f)) or donor.status=="Contested" or count<4:return Vector2i.ZERO
+ var minimum=ceili(count*.5)
+ var maximum=mini(floori(count*.75),mini(count-reserve_floor(donor),fleet.capacity(donor.id)))
+ return Vector2i(minimum,maximum) if maximum>=minimum else Vector2i.ZERO
+
+func reserve_candidates(t,f:String,assault_id:String)->Array:
  var candidates=[]
+ var goal=reserve_objective(t)
  for donor in territories.values():
-  var count=donor.militia.size()
-  if donor.id==t.id or (donor.owner!=f if assault_id!="" else not allied(donor.owner,f)) or donor.status=="Contested" or count<4:continue
-  var minimum=ceili(count*.5)
-  var maximum=mini(floori(count*.75),mini(count-reserve_floor(donor),fleet.capacity(donor.id)))
-  if maximum<minimum:continue
-  var path=reserve_route(donor,t,donor.owner,assault_id)
-  if path.size()<2:continue
-  var length=0.0
-  for i in range(path.size()-1):length+=path[i].distance_to(path[i+1])
-  candidates.append({"donor":donor.id,"owner":donor.owner,"path":path,"cost":length,"size":clampi(W.REINFORCEMENT_THRESHOLD-local-incoming,minimum,maximum)})
- candidates.sort_custom(func(a,b):return a.cost<b.cost)
- if not candidates.is_empty():
-  var choice=candidates[0]
-  reinforce(choice.donor,t.id,choice.owner,choice.size,assault_id,choice.path)
+  if donor_limits(donor,t,f,assault_id)==Vector2i.ZERO:continue
+  var allow=t.id if assault_id!="" else ""
+  var query=logistics.request(donor.base.road_entry,goal,donor.owner,allow)
+  candidates.append({"id":donor.id,"owner":donor.owner,"query":query})
+ return candidates
+
+func request_reserves(t,f:String,local:int,threat:int,assault_id:String,threaded=false):
+ var missing=reserve_shortfall(t,f,local,assault_id)
+ if threat<=0 or missing<=0:return
+ if threaded:
+  var key="reserve:"+t.id+":"+f+":"+assault_id
+  if not pending_reserves.has(key):
+   pending_reserves[key]={"zone":t.id,"faction":f,"assault":assault_id,"attack":t.get("attack_started",-1.0)}
+  return
+ var candidates=reserve_candidates(t,f,assault_id)
+ var queries=candidates.map(func(candidate):return candidate.query)
+ send_reserves(t,f,assault_id,missing,candidates,logistics.Search.route_batch(logistics.roads,queries))
+
+func send_reserves(t,f:String,assault_id:String,missing:int,candidates:Array,paths:Array):
+ var ranked=[]
+ for i in range(candidates.size()):
+  var path=trim_reserve_route(paths[i],t.bounds)
+  if path.size()>=2:ranked.append({"candidate":candidates[i],"path":path,"cost":route_distance(path)})
+ ranked.sort_custom(func(a,b):return a.cost<b.cost)
+ for offer in ranked:
+  var donor=territories[offer.candidate.id]
+  var limits=donor_limits(donor,t,f,assault_id)
+  if limits==Vector2i.ZERO or donor.owner!=offer.candidate.owner:continue
+  if reinforce(donor.id,t.id,donor.owner,clampi(missing,limits.x,limits.y),assault_id,offer.path)!="":break
+
+func active_reserve_shortfall(job,t)->int:
+ if t.get("attack_started",-2.0)!=job.attack or not t.get("reserve_alert",false):return 0
+ var assault=operations.get(job.assault,{}) if job.assault!="" else assault_at(t.id)
+ if assault.get("status","")=="Assaulting" and assault.target==t.id:
+  if job.assault!="":
+   return reserve_shortfall(t,job.faction,assault.soldiers.size(),job.assault) if assault.faction==job.faction and not assault.defenders.is_empty() else 0
+  if t.owner!=job.faction or assault.soldiers.is_empty():return 0
+  return reserve_shortfall(t,job.faction,assault.defenders.size(),"")
+ if job.assault!="" or t.owner!=job.faction or time-t.get("attack_last",-INF)>=W.DEFENSE_QUIET:return 0
+ return reserve_shortfall(t,job.faction,t.militia.size(),"")
+
+func pump_reserve_routes(deadline:int):
+ for key in pending_reserves.keys():
+  if Time.get_ticks_usec()>=deadline:break
+  var job=pending_reserves[key]
+  var t=territories[job.zone]
+  var missing=active_reserve_shortfall(job,t)
+  if logistics.batch_jobs.tasks.has(key):
+   if not logistics.batch_jobs.ready(key):continue
+   var paths=logistics.batch_jobs.take(key)
+   if missing<=0:
+    pending_reserves.erase(key)
+    continue
+   var candidates=reserve_candidates(t,job.faction,job.assault)
+   if is_same(job.roads,logistics.roads) and candidates==job.candidates:
+    pending_reserves.erase(key)
+    send_reserves(t,job.faction,job.assault,missing,candidates,paths)
+   # Permissions, donors or rally point changed. The next frame submits fresh work.
+   continue
+  if missing<=0:
+   pending_reserves.erase(key)
+   continue
+  if not logistics.batch_available():break
+  var candidates=reserve_candidates(t,job.faction,job.assault)
+  if candidates.is_empty():
+   pending_reserves.erase(key)
+   continue
+  var queries=candidates.map(func(candidate):return candidate.query)
+  if logistics.start_routes(key,queries):
+   job["roads"]=logistics.roads
+   job["candidates"]=candidates
 
 func reserve_route(origin,destination,f:String,assault_id:String)->PackedVector2Array:
  var goal=reserve_objective(destination)
  var route=logistics.route(origin.base.road_entry,goal,f,destination.id if assault_id!="" else "")
+ return trim_reserve_route(route,destination.bounds)
+
+func trim_reserve_route(route:PackedVector2Array,bounds:Rect2)->PackedVector2Array:
  if route.size()<2:return PackedVector2Array()
  var approach=PackedVector2Array()
- var inner=destination.bounds.grow(-150)
- var first_inside=-1
+ var inner=bounds.grow(-150)
+ var inside=false
  for point in route:
   approach.append(point)
-  if destination.bounds.has_point(point) and first_inside<0:first_inside=approach.size()-1
+  inside=inside or bounds.has_point(point)
   if inner.has_point(point):return approach
  # Older worlds may end exactly at a road on the boundary.
- if first_inside>=0:return approach
- return PackedVector2Array()
+ return approach if inside else PackedVector2Array()
 
 func reserve_objective(t)->Vector2:
  var pos:Vector2=t.get("attack_position",t.control)
@@ -651,6 +760,10 @@ func capture(id,f,dt,allowed)->bool:
 func snapshot():
  return {"seed":seed_value,"time":time,"tick_interval":tick_interval,"capture_duration":capture_duration,"accumulator":accumulator,"serial":serial,"territories":territories.duplicate(true),"adjacency":adjacency.duplicate(true),"factions":factions.duplicate(true),"operations":operations.duplicate(true),"treaties":treaties.duplicate(true),"reputation":reputation.duplicate(true),"trust":trust.duplicate(true),"rewards":rewards.duplicate(true),"news":news.duplicate(true),"intel":intel.duplicate(true),"achievements":achievements.duplicate(true),"target":target.duplicate(true),"rng":rng.state,"layout":3,"logistics":logistics.snapshot(),"fear":fear.duplicate(true),"negotiations":negotiations.duplicate(true),"living":living.snapshot(),"deliveries":deliveries.duplicate(true),"contracts":contracts.accepted.duplicate(true),"contributions":contracts.contributions.duplicate(true),"fleet":fleet.vehicles.duplicate(true),"battles":battles.battles.duplicate(true),"leaders":leaders.records.duplicate(true),"faction_memories":security.memories.duplicate(true),"security":security.records.duplicate(true),"security_player":security.player_position}
 func restore(s):
+ pending_patrols.clear()
+ pending_reserves.clear()
+ fleet.pending_reroutes.clear()
+ logistics.stop()
  motion.setup(self)
  styles.setup(self)
  seed_value=s.seed;time=s.time;tick_interval=s.get("tick_interval",50.0);capture_duration=s.get("capture_duration",75.0);accumulator=s.accumulator;serial=s.serial

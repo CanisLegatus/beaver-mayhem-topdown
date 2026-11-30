@@ -5,14 +5,19 @@ var game
 func _initialize():run.call_deferred()
 
 func sample()->Color:
- await process_frame
- await RenderingServer.frame_post_draw
- return root.get_texture().get_image().get_pixel(480,270)
+ for frame in range(2):
+  await process_frame
+  await RenderingServer.frame_post_draw
+ var picture=root.get_texture().get_image()
+ return picture.get_pixelv(picture.get_size()/2)
 
 func run():
  root.size=Vector2i(960,540)
  root.content_scale_size=root.size
  game=Game.new();root.add_child(game)
+ if "--scaled-world" in OS.get_cmdline_user_args():
+  game.graphics.resolution="540p"
+  game.display.resize()
  game.resume()
  game.sound.muted=true
  game.camera.reset_smoothing()

@@ -12,34 +12,29 @@ var textures={}
 var modular=false
 var door_position=Vector2(120,290)
 var resident_positions=[]
-func setup(g,info):
- game=g;data=info;position=data.rect.position;texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
+func setup(g,info,geometry=null):
+ game=g
+ data=info
+ position=data.rect.position
+ texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
  for type in ["shed","bed","table","bar","wardrobe","chair","stove"]:
   if game!=null and ResourceLoader.exists("res://assets/"+type+".png"):textures[type]=game.assets.get_texture(type)
- modular=not data.get("cells",[]).is_empty()
- if modular:
-  setup_modular();return
- var size=data.rect.size
- door_position=Vector2(120,size.y)
- # South-facing 88-unit doorway and unobstructed central aisle.
- walls=[Rect2(0,0,size.x,12),Rect2(0,0,12,size.y),Rect2(size.x-12,0,12,size.y),Rect2(0,size.y-12,76,12),Rect2(164,size.y-12,size.x-164,12)]
- var rng=RandomNumberGenerator.new();rng.seed=data.seed
- if data.type in ["house","cabin"]:
-  var partition=rng.randi_range(126,158)
-  walls.append(Rect2(12,partition,58,9));walls.append(Rect2(170,partition,58,9))
-  furniture=[{"rect":Rect2(22,25,57,84),"type":"bed"},{"rect":Rect2(176,22,40,68),"type":"wardrobe"},{"rect":Rect2(24,188,47,49),"type":"table"}]
- elif data.type=="tavern":
-  furniture=[{"rect":Rect2(22,28,60,78),"type":"bar"},{"rect":Rect2(175,170,44,48),"type":"table"},{"rect":Rect2(22,185,42,48),"type":"table"},{"rect":Rect2(181,240,23,25),"type":"chair"}]
- elif data.type=="shop":
-  furniture=[{"rect":Rect2(20,25,53,75),"type":"wardrobe"},{"rect":Rect2(175,25,43,100),"type":"bar"},{"rect":Rect2(23,186,44,44),"type":"table"}]
- else:
-  furniture=[{"rect":Rect2(22,35,50,65),"type":"wardrobe"},{"rect":Rect2(177,35,40,50),"type":"stove"},{"rect":Rect2(25,200,45,45),"type":"table"}]
- if rng.randf()<.5:furniture.append({"rect":Rect2(180,110,25,28),"type":"chair"})
- if rng.randf()<.5:
-  for f in furniture:f.rect.position.x=data.rect.size.x-f.rect.end.x
+ if geometry==null:
+  geometry=preload("res://scripts/world/building_geometry.gd").new()
+  geometry.setup(info)
+ modular=geometry.modular
+ door_position=geometry.door_position
+ walls=geometry.walls
+ furniture=geometry.furniture
+ dividers=geometry.dividers
+ resident_positions=geometry.resident_positions
  for rect in walls:add_solid(rect)
  for item in furniture:add_solid(item.rect)
- roof=Node2D.new();roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;roof.z_index=3500;add_child(roof);roof.draw.connect(draw_roof)
+ roof=Node2D.new()
+ roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
+ roof.z_index=3500
+ add_child(roof)
+ roof.draw.connect(draw_roof)
 func add_solid(rect:Rect2):
  var body=StaticBody2D.new();body.set_meta("solid_rect",rect);body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0
  var collision=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=rect.size;collision.shape=shape;body.add_child(collision);add_child(body)
@@ -116,70 +111,6 @@ func draw_campus_roof(category:String):
 
 func contains_floor(p:Vector2)->bool:
  return Layouts.contains(data,p-position) if modular else data.rect.has_point(p)
-func setup_modular():
- door_position=Layouts.door(data)
- var rng=RandomNumberGenerator.new();rng.seed=data.seed
- var estate=data.type=="mansion"
- for cell in data.cells:
-  var p=Vector2(cell)*40
-  for offset in [Vector2i(0,-1),Vector2i(-1,0),Vector2i(1,0),Vector2i(0,1)]:
-   if cell+offset in data.cells:continue
-   var r=Rect2(p,Vector2(40,9)) if offset.y==-1 else Rect2(p+Vector2(0,31),Vector2(40,9)) if offset.y==1 else Rect2(p,Vector2(9,40)) if offset.x==-1 else Rect2(p+Vector2(31,0),Vector2(9,40))
-   var is_door=offset.y==1 and absf(r.get_center().x-door_position.x)<61 and absf(r.end.y-data.rect.size.y)<1
-   # Mansion courtyard has open, 150-unit arcades through the shared street corridors.
-   var global_r=Rect2(position+r.position,r.size)
-   var local=global_r.get_center()-Vector2(Vector2i(position/800))*800
-   var arcade=estate and (absf(local.x-400)<76 or absf(local.y-440)<86)
-   if not is_door and not arcade:walls.append(r)
- # Partial room dividers have a three-tile doorway for real collision/navigation clearance.
- for row in range(3,int(data.rect.size.y/40),3):
-  var run=[]
-  for x in range(int(data.rect.size.x/40)+1):
-   var present=Vector2i(x,row) in data.cells and Vector2i(x,row-1) in data.cells
-   if present:run.append(x)
-   if not present and not run.is_empty():
-    if run.size()>=5:
-     var middle=run[run.size()/2]*40+20
-     var left=run[0]*40+9
-     var right=(run[-1]+1)*40-9
-     for r in [Rect2(left,row*40,middle-60-left,8),Rect2(middle+60,row*40,right-middle-60,8)]:
-      var local=position+r.get_center()-Vector2(Vector2i(position/800))*800
-      if r.size.x>0 and not (estate and (absf(local.x-400)<100 or absf(local.y-440)<110)):
-       walls.append(r);dividers.append(r)
-    run=[]
- # Furniture sits along outer room corners; wide halls remain empty.
- for cell in data.cells:
-  var p=Vector2(cell)*40
-  if cell.x%3!=0 or cell.y%3!=0:continue
-  if cell+Vector2i(1,0) not in data.cells or cell+Vector2i(0,1) not in data.cells:continue
-  if p.distance_to(door_position)<115:continue
-  var local=position+p-Vector2(Vector2i(position/800))*800
-  if estate and (absf(local.x-400)<100 or absf(local.y-440)<110):continue
-  var type="bed" if data.type in ["house","cabin","mansion"] else "table" if data.type=="tavern" else "wardrobe" if data.type in ["shop","barn"] else "stove"
-  var room_width=0
-  for x in range(int(data.rect.size.x/40)):
-   if Vector2i(x,cell.y) in data.cells:room_width+=1
-  var width=24 if room_width<=3 else 39
-  # Wing rooms have a 120-unit width; compact furnishings preserve their raster aisle.
-  if cell+Vector2i(3,0) not in data.cells:width=24
-  var r=Rect2(p+Vector2(12,12),Vector2(width,42))
-  var clear=true
-  for wall in walls:
-   if wall.grow(20).intersects(r):clear=false
-  if clear:furniture.append({"rect":r,"type":type})
- # Residents are placed in floor cells with actual actor clearance.
- for cell in data.cells:
-  var p=Vector2(cell)*40+Vector2(20,20)
-  var clear=true
-  for wall in walls:
-   if wall.grow(18).has_point(p):clear=false
-  for f in furniture:
-   if f.rect.grow(22).has_point(p):clear=false
-  if clear and p.distance_to(door_position)>55:resident_positions.append(p)
- merge_walls()
- for r in walls:add_solid(r)
- for f in furniture:add_solid(f.rect)
- roof=Node2D.new();roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;roof.z_index=3500;add_child(roof);roof.draw.connect(draw_roof)
 func draw_modular():
  for cell in data.cells:
   var p=Vector2(cell)*40
@@ -205,30 +136,6 @@ func draw_modular_roof():
   roof.draw_texture_rect_region(tex,Rect2(p,Vector2(40,40)),Rect2(p,Vector2(40,40)),Color.WHITE,false,false)
  for r in walls:roof.draw_rect(r.grow(3),Color("b29b70"))
  roof.draw_string(ThemeDB.fallback_font,door_position+Vector2(-46,-26),data.type.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("ffe3b0"))
-
-func merge_walls():
- var merged=[]
- for rect in walls:
-  if rect in dividers:merged.append(rect);continue
-  var r=rect
-  var again=true
-  while again:
-   again=false
-   for i in range(merged.size()):
-    var other=merged[i]
-    if other in dividers:continue
-    var horizontal=is_equal_approx(r.position.y,other.position.y) and is_equal_approx(r.size.y,other.size.y) and (is_equal_approx(r.end.x,other.position.x) or is_equal_approx(other.end.x,r.position.x))
-    var vertical=is_equal_approx(r.position.x,other.position.x) and is_equal_approx(r.size.x,other.size.x) and (is_equal_approx(r.end.y,other.position.y) or is_equal_approx(other.end.y,r.position.y))
-    if horizontal or vertical:r=r.merge(other);merged.remove_at(i);again=true;break
-  merged.append(r)
- walls=merged
-
-func remove_solid(rect:Rect2):
- for child in get_children():
-  if child.get_meta("solid_rect",Rect2())==rect:
-   if child is StaticBody2D:child.collision_layer=0
-   child.queue_free()
- queue_redraw()
 
 func draw_floor(rect:Rect2):
  var name="floor_workshop" if data.type in ["workshop","barn"] else "floor_stone" if data.type=="shop" else "floor_wood"

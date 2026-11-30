@@ -1,4 +1,5 @@
 extends CanvasLayer
+const GraphicsSettings=preload("res://scripts/systems/graphics_settings.gd")
 const PANEL_SIZE=Vector2(960,540)
 var game
 var strategy_view
@@ -59,7 +60,43 @@ func title(text:String):
  label(panel,text,Vector2(28,20),30,Color("efca88"))
 func return_button(text="RETURN"):
  button(panel,text,Vector2(672,470),Vector2(260,50),game.resume)
+var graphics_return="menu"
 var test_return="menu"
+
+func open_graphics(origin:String):
+ graphics_return=origin
+ game.show_screen("graphics")
+
+func close_graphics():
+ game.show_screen(graphics_return)
+
+func graphics_choice(text:String,options:Array,selected:int,y:int,apply:Callable,status:Label):
+ label(panel,text,Vector2(80,y+12),23,Color("efca88"))
+ var choice=OptionButton.new()
+ choice.position=Vector2(480,y)
+ choice.size=Vector2(400,56)
+ choice.add_theme_font_size_override("font_size",22)
+ for option in options:choice.add_item(option)
+ choice.select(selected)
+ choice.item_selected.connect(func(index):
+  game.sound.play_sfx("ui")
+  var result=apply.call(index)
+  status.text="" if result==OK else "Could not save graphics settings."
+ )
+ panel.add_child(choice)
+
+func graphics_screen():
+ title("GRAPHICS")
+ var status=label(panel,"",Vector2(80,415),18,Color("efca88"))
+ graphics_choice("Render Resolution",GraphicsSettings.RESOLUTION_LABELS,
+  GraphicsSettings.RESOLUTIONS.find(game.graphics.resolution),108,
+  func(index):return game.set_render_resolution(GraphicsSettings.RESOLUTIONS[index]),status)
+ graphics_choice("Camera View",GraphicsSettings.CAMERA_LABELS,game.graphics.camera_index,195,
+  game.set_camera_preset,status)
+ button(panel,"VISUALS: "+("LOW" if game.low_quality else "HIGH"),Vector2(480,282),Vector2(400,56),
+  func():toggle_quality("graphics"))
+ button(panel,"BACK",Vector2(672,470),Vector2(260,50),close_graphics)
+
 func open_test_options(origin):
  test_return=origin;game.show_screen("test_options")
 func sound_buttons(mode,y):
@@ -67,6 +104,9 @@ func sound_buttons(mode,y):
  button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(752,y),Vector2(172,48),func():game.sound.toggle_music();screen(mode))
 func screen(mode):
  map_open=false;clear_panel()
+ if mode=="graphics":
+  graphics_screen()
+  return
  if mode=="test_options":
   title("TEST OPTIONS")
   paragraph(panel,"Balance: $%d
@@ -84,7 +124,8 @@ Immortality and cash are saved with the game."%game.money,Vector2(28,126),442,22
 Find Trump. Survive the world's worst deal.",Vector2(566,132),358,17)
   button(panel,"START EXPLORING",Vector2(566,236),Vector2(358,54),game.resume)
   button(panel,"LOAD SAVED GAME",Vector2(566,300),Vector2(358,48),game.load_game)
-  button(panel,"TEST OPTIONS",Vector2(566,358),Vector2(358,46),func():open_test_options(mode))
+  button(panel,"TEST OPTIONS",Vector2(566,358),Vector2(172,46),func():open_test_options(mode))
+  button(panel,"GRAPHICS",Vector2(752,358),Vector2(172,46),func():open_graphics(mode))
   sound_buttons(mode,414)
   paragraph(panel,"WASD / twin sticks · E: talk · I: inventory
 1 / 2: healing / running tonic · M: live map",Vector2(566,477),358,14)
@@ -109,7 +150,7 @@ $%d collected · %d areas explored."%[game.money,game.level.explored.size()]
  else:art(panel,"res://assets/player.png",Vector2(30,280),Vector2(180,185))
  button(panel,"RESUME" if mode=="paused" else "RESPAWN" if mode=="dead" else "CONTINUE",Vector2(566,240),Vector2(358,60),game.resume if mode=="paused" else game.restart)
  sound_buttons(mode,314)
- button(panel,"VISUALS: "+("LOW" if game.low_quality else "HIGH"),Vector2(566,375),Vector2(358,48),func():toggle_quality(mode))
+ button(panel,"GRAPHICS",Vector2(566,375),Vector2(358,48),func():open_graphics(mode))
  paragraph(panel,"WASD + mouse / two thumbs · E: inspect / talk
 M: map · J: journal · ESC: pause / save · F5 / F9: save / load",Vector2(30,475),535,14)
 func audio_credits():

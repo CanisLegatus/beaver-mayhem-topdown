@@ -1,5 +1,7 @@
 extends Node2D
 const Data=preload("res://scripts/world/world_data.gd")
+const W=preload("res://scripts/strategy/war_balance.gd")
+const Geometry=preload("res://scripts/world/chunk_geometry.gd")
 const Chunk=preload("res://scripts/world/chunk.gd")
 var model=Data.new()
 var game
@@ -18,6 +20,8 @@ var water_texture
 var generation_ms=0
 var pending=[]
 var staging={}
+var chunk_jobs=preload("res://scripts/world/background_jobs.gd").new()
+var chunk_workers=clampi((OS.get_processor_count()-1)/2,1,W.CHUNK_WORKERS)
 var max_stream_slice_us=0
 var stream_steps=0
 var max_stream_step_us=0
@@ -50,6 +54,7 @@ func solid(r):
 func _process(dt):
  if not game.simulating() or not is_instance_valid(game.player):return
  pump_stream()
+ planner.pump_paths(self)
  var screen_size=game.get_viewport_rect().size/game.camera.zoom
  var screen=Rect2(game.camera.get_screen_center_position()-screen_size*.5,screen_size).grow(190.0)
  for node in loaded.values():
@@ -88,14 +93,28 @@ func stream_at(pos:Vector2,force=false):
  active_enemies=active_enemies.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
  if force:planner.rebuild(self,true)
 func pump_stream():
- var began=Time.get_ticks_usec();var deadline=began+preload("res://scripts/strategy/war_balance.gd").STREAM_BUDGET_US
+ var began=Time.get_ticks_usec()
+ var deadline=began+W.STREAM_BUDGET_US
+ for key in chunk_jobs.tasks.keys():
+  if key not in pending and chunk_jobs.ready(key):chunk_jobs.take(key)
+ for key in pending:
+  if chunk_jobs.tasks.size()>=chunk_workers or Time.get_ticks_usec()>=deadline:break
+  if staging.has(key) or chunk_jobs.tasks.has(key):continue
+  var info=model.chunks[key]
+  # Copy only the generation data the worker reads.
+  var snapshot={"cell":key,"buildings":info.buildings.duplicate(true),"props":info.props.duplicate(true)}
+  chunk_jobs.submit(key,Geometry.prepare.bind(snapshot,model.cell_seed(key,14)),true)
  # Finish publishing the current ring before rebuilding its shared navigation.
  # Publishing at most one chunk per frame also spreads first-draw work.
  while Time.get_ticks_usec()<deadline and not pending.is_empty():
   var key=pending[0]
   if loaded.has(key):pending.pop_front();continue
   if not staging.has(key):
-   var node=Chunk.new();node.begin_setup(game,model.chunks[key]);staging[key]=node
+   if not chunk_jobs.ready(key):break
+   var geometry=chunk_jobs.take(key)
+   var node=Chunk.new()
+   node.begin_setup(game,model.chunks[key],geometry)
+   staging[key]=node
   var node=staging[key];stream_steps+=1
   var step_started=Time.get_ticks_usec();var stage=node.build_stage
   var complete=node.build_step()
@@ -109,7 +128,7 @@ func pump_stream():
    break
  if pending.is_empty() and Time.get_ticks_usec()<deadline:
   var nav_started=Time.get_ticks_usec()
-  planner.pump(self,deadline)
+  planner.pump(self,deadline,true)
   max_nav_slice_us=maxi(max_nav_slice_us,Time.get_ticks_usec()-nav_started)
  max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-began)
 func load_chunk(key:Vector2i,pos:Vector2):
@@ -120,6 +139,8 @@ func load_chunk(key:Vector2i,pos:Vector2):
  var built=Time.get_ticks_usec();populate(key,pos)
  max_build_ms=maxf(max_build_ms,(built-started)/1000.0);max_population_ms=maxf(max_population_ms,(Time.get_ticks_usec()-built)/1000.0);max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-started)/1000.0)
 func _exit_tree():
+ chunk_jobs.drain()
+ planner.stop()
  for node in staging.values():node.free()
  staging.clear()
 func populate(cell:Vector2i,player_pos:Vector2):

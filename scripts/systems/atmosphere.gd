@@ -32,6 +32,12 @@ func flash(pos:Vector2,color:Color,duration=.1,scale_value=1.2):
   if lights[i].life<=0:
    var light=lights[i].node;light.position=pos;light.color=color;light.texture_scale=scale_value;light.visible=true;lights[i].life=duration;return
 func _process(dt):
+ var timings=game.perf_timings
+ var started=Time.get_ticks_usec() if timings else 0
+ _atmosphere_step(dt)
+ if timings:timings.record("atmosphere",started)
+
+func _atmosphere_step(dt):
  if not is_instance_valid(game.player) or not is_instance_valid(game.strategy):return
  var time=game.strategy.state.time
  clock=time

@@ -38,6 +38,12 @@ func setup(g,pos,dir,type,is_friendly):
  texture=game.assets.get_texture(image)
 
 func _physics_process(dt):
+ var timings=game.perf_timings
+ var started=Time.get_ticks_usec() if timings else 0
+ _projectile_step(dt)
+ if timings:timings.record("projectile",started)
+
+func _projectile_step(dt):
  if spent or not game.simulating() or is_queued_for_deletion() or get_parent()!=game.shots:return
  age+=dt
  if age>5: queue_free(); return
