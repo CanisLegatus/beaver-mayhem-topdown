@@ -74,7 +74,8 @@ func _ready():
  var seed_value=0
  for arg in OS.get_cmdline_user_args():
   if arg.begins_with("--seed="):seed_value=int(arg.trim_prefix("--seed="))
- if "--district-preview" in OS.get_cmdline_user_args():open_district_preview()
+ if "--spacex-preview" in OS.get_cmdline_user_args():open_spacex_preview()
+ elif "--district-preview" in OS.get_cmdline_user_args():open_district_preview()
  else:
   start_level(seed_value)
   show_screen("menu")
@@ -82,6 +83,9 @@ func style(color:Color,radius:int)->StyleBoxFlat:
  var s=StyleBoxFlat.new();s.bg_color=color;s.set_corner_radius_all(radius);return s
 func open_district_preview():
  start_level(42,6,true)
+ if mode=="playing":resume()
+func open_spacex_preview():
+ start_level(42,6,"spacex")
  if mode=="playing":resume()
 func start_level(seed_value=0,generation=0,pilot=false):
  if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 6
@@ -115,7 +119,8 @@ func start_level(seed_value=0,generation=0,pilot=false):
  finale=Finale.new();world.add_child(finale);finale.set_process(false)
  strategy=preload("res://scripts/strategy/runtime.gd").new();world.add_child(strategy);strategy.setup(self)
  if not level.model.district_preview.is_empty():
-  strategy.state.reputation.redneck=85 # Let a tester inspect the district without a border fight.
+  var welcome:String=level.model.district_preview.get("theme","redneck")
+  strategy.state.reputation[welcome]=85 # Inspect the test site without a border fight.
   strategy.state.time=90.0
  bind_keeper()
  effects=Node2D.new();effects.z_index=3900;world.add_child(effects);effects.draw.connect(draw_effects)

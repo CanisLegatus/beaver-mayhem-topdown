@@ -53,7 +53,10 @@ static func draw_ground(canvas,_model,cell):
  else:add_quad(ground,style(canvas,chunk_rect.get_center()),chunk_rect)
  draw_groups(canvas,ground,"ground_")
  if _model.chunks[cell].get("district_preview",false):
-  preload("res://scripts/world/district_preview.gd").draw_ground(canvas,_model.chunks[cell])
+  if _model.chunks[cell].get("district_theme","")=="spacex":
+   preload("res://scripts/world/district_spacex_preview.gd").draw_ground(canvas,_model.chunks[cell])
+  else:
+   preload("res://scripts/world/district_preview.gd").draw_ground(canvas,_model.chunks[cell])
   preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell)
   return
  if _model.generation>=4:preload("res://scripts/world/district_landscape.gd").draw_front_yards(canvas,_model.chunks[cell],_model)

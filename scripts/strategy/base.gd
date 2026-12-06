@@ -4,6 +4,7 @@ var territory_id=""
 var cell=Vector2i.ZERO
 var walls=[]
 var dispatch_art
+var district_theme=""
 var cached_hp:float=-1
 var cached_owner=""
 var had_prompt=false
@@ -14,8 +15,13 @@ func setup(r,id):
   var body=StaticBody2D.new();body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0;body.set_meta("field_object",self)
   var shape=CollisionShape2D.new();var box=RectangleShape2D.new();box.size=rect.size;shape.shape=box;body.add_child(shape);add_child(body);walls.append(rect)
  if t.base.get("district_preview",false):
-  dispatch_art=preload("res://scripts/strategy/lumber_dispatch_art.gd").new()
-  dispatch_art.name="LumberDispatchArt"
+  district_theme=t.base.get("district_theme","")
+  if district_theme=="spacex":
+   dispatch_art=preload("res://scripts/strategy/spacex_dispatch_art.gd").new()
+   dispatch_art.name="SpaceXDispatchArt"
+  else:
+   dispatch_art=preload("res://scripts/strategy/lumber_dispatch_art.gd").new()
+   dispatch_art.name="LumberDispatchArt"
   dispatch_art.setup(t.base,position,walls,runtime.game.assets)
   add_child(dispatch_art)
 func _process(dt):
@@ -45,7 +51,8 @@ func damage(amount):
 func _draw():
  var t=runtime.state.territories[territory_id];var color=runtime.State.COLORS[t.owner]
  if is_instance_valid(dispatch_art):
-  draw_dispatch_status(t,color)
+  if district_theme=="spacex":draw_spacex_status(t,color)
+  else:draw_dispatch_status(t,color)
   return
  var appearance=runtime.state.styles.at(position+Vector2(90,45));var ground=runtime.game.assets.get_texture("ground_"+appearance)
  var parking=Rect2(t.base.parking.position-position,t.base.parking.size)
@@ -88,3 +95,19 @@ func draw_dispatch_status(t:Dictionary,color:Color):
   draw_rect(Rect2(30,119,120,23),Color("3c3024"))
   draw_rect(Rect2(31,120,118,21),Color("ae8354"),false,1)
   draw_string(ThemeDB.fallback_font,Vector2(33,135),"E / DISPATCH",HORIZONTAL_ALIGNMENT_CENTER,114,13,Color("f0dbaf"))
+
+
+func draw_spacex_status(t:Dictionary,color:Color):
+ # Ownership and availability remain live even when the structure is static.
+ draw_line(Vector2(169,-4),Vector2(169,-27),Color("bfced1"),2)
+ draw_colored_polygon(PackedVector2Array([Vector2(168,-27),Vector2(190,-23),Vector2(168,-17)]),color)
+ draw_line(Vector2(169,-26),Vector2(187,-23),Color("dee9e9"),1)
+ draw_circle(Vector2(154,-4),3,Color("79dabe") if t.base_hp>0 else Color("ea7666"))
+ if t.base_hp<400:
+  draw_rect(Rect2(41,-17,98,5),Color("482e39"))
+  draw_rect(Rect2(41,-17,98*clampf(t.base_hp/400.0,0,1.0),5),color)
+ var player=runtime.game.player
+ if is_instance_valid(player) and player.global_position.distance_squared_to(terminal_position())<110.0*110.0:
+  draw_rect(Rect2(28,119,124,23),Color("162632"))
+  draw_rect(Rect2(29,120,122,21),Color("75bfc9"),false,1)
+  draw_string(ThemeDB.fallback_font,Vector2(32,135),"E / CONTROL",HORIZONTAL_ALIGNMENT_CENTER,116,13,Color("dcebec"))

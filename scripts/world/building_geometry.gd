@@ -2,6 +2,7 @@ extends RefCounted
 
 const Layouts=preload("res://scripts/world/layouts.gd")
 const Lumber=preload("res://scripts/world/district_lumber_architecture.gd")
+const SpaceX=preload("res://scripts/world/district_spacex_architecture.gd")
 var data:Dictionary
 var position:Vector2
 var walls=[]
@@ -18,6 +19,9 @@ func setup(info:Dictionary):
  modular=not data.get("cells",[]).is_empty()
  if modular and Lumber.supported(data):
   district_plan=Lumber.plan(data)
+ elif modular and SpaceX.supported(data):
+  district_plan=SpaceX.plan(data)
+ if not district_plan.is_empty():
   door_position=district_plan.door
   walls=district_plan.walls
   furniture=district_plan.furniture

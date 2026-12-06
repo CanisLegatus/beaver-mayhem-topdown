@@ -66,7 +66,7 @@ func prepare(m):
     if pilot_post:slot=Vector2(74,503)
     var b=m.building(Vector2(cell)*800+slot,["tavern","workshop","shop"][i],m.cell_seed(cell,92))
     b.rect.size=Vector2(240,280);b.form="rectangle";b.cells=[]
-    if pilot_post:b["district_service"]=true
+    if pilot_post and data.get("district_theme","")!="spacex":b["district_service"]=true
     # Only replace a building occupying the same site, before residents are assigned.
     data.buildings=data.buildings.filter(func(old):return not old.rect.intersects(b.rect.grow(10)))
     data.buildings.append(b)

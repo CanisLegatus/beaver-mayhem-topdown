@@ -35,10 +35,16 @@ static func draw(canvas,model,cell:Vector2i):
  for point in gravel_caps:add_disc(gravel,point,gravel_caps[point],clip)
  for point in asphalt_caps:add_disc(asphalt,point,asphalt_caps[point],clip)
  var grain=texture()
- submit(canvas,shoulders,grain,Color("8b7b60"))
- submit(canvas,gravel,grain,Color("b29a73"))
- submit(canvas,asphalt,grain,Color("625e56"))
- submit(canvas,paint,null,Color("d4ba78"))
+ if model.chunks[cell].get("district_theme","")=="spacex":
+  submit(canvas,shoulders,grain,Color("556771"))
+  submit(canvas,gravel,grain,Color("8799a0"))
+  submit(canvas,asphalt,grain,Color("394752"))
+  submit(canvas,paint,null,Color("c2dfe5"))
+ else:
+  submit(canvas,shoulders,grain,Color("8b7b60"))
+  submit(canvas,gravel,grain,Color("b29a73"))
+  submit(canvas,asphalt,grain,Color("625e56"))
+  submit(canvas,paint,null,Color("d4ba78"))
 
 static func batch()->Dictionary:
  return {"vertices":PackedVector2Array(),"uv":PackedVector2Array(),"indices":PackedInt32Array()}

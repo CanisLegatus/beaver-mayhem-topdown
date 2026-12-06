@@ -1,6 +1,7 @@
 extends Node2D
 const Layouts=preload("res://scripts/world/layouts.gd")
 const Lumber=preload("res://scripts/world/district_lumber_architecture.gd")
+const SpaceX=preload("res://scripts/world/district_spacex_architecture.gd")
 var game
 var data={}
 var walls=[]
@@ -31,7 +32,7 @@ func setup(g,info,geometry=null):
  dividers=geometry.dividers
  resident_positions=geometry.resident_positions
  district_plan=geometry.district_plan
- if (not district_plan.is_empty() or data.get("district_service",false)) and game!=null:
+ if ((not district_plan.is_empty() and not is_spacex_architecture()) or data.get("district_service",false)) and game!=null:
   for key in ["floor_wood","floor_workshop","roof_v3_0","roof_v3_2"]:
    var texture=game.assets.get_texture(key)
    if texture!=null:textures[key]=texture
@@ -61,7 +62,11 @@ func _process(dt):
  elif not rect.grow(90).has_point(game.player.position) and distance>230:reveal=false
  roof_alpha=move_toward(roof_alpha,0.0 if reveal else 1.0,dt*3.2)
  roof.modulate.a=roof_alpha
+func is_spacex_architecture()->bool:
+ return district_plan.get("architecture","")=="spacex"
 func _draw():
+ if is_spacex_architecture():
+  SpaceX.draw_interior(self,district_plan);return
  if not district_plan.is_empty():
   Lumber.draw_interior(self,district_plan);return
  if modular:
@@ -75,6 +80,8 @@ func _draw():
  draw_rect(Rect2(230,90,10,37),Color("edc780"))
  draw_line(Vector2(80,282),Vector2(160,282),Color("e5c58b"),3)
 func draw_roof():
+ if is_spacex_architecture():
+  SpaceX.draw_roof(roof,data.rect.size,district_plan);return
  if not district_plan.is_empty():
   Lumber.draw_roof(roof,data.rect.size,district_plan,textures.get("roof_v3_0" if district_plan.farm else "roof_v3_2"))
   return

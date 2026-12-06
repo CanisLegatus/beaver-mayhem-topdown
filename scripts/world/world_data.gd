@@ -92,7 +92,8 @@ func generate(value:int,version=1,pilot=false):
   chunks[start_cell].props.append({"position":spawn+offset,"type":"logs" if offset.y<0 else "tree","scale":1.1})
  investigation.generate(self)
  preload("res://scripts/strategy/geography.gd").reserve_bases(self)
- if pilot:preload("res://scripts/world/district_preview.gd").apply(self)
+ if pilot is String and pilot=="spacex":preload("res://scripts/world/district_spacex_preview.gd").apply(self)
+ elif pilot is bool and pilot:preload("res://scripts/world/district_preview.gd").apply(self)
  civilians.prepare(self)
  if generation>=3:
   country.build(self)
