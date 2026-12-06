@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="832" height="480" viewBox="-14 -12 208 120">
+<defs>
+ <linearGradient id="sun" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#b9654b"/><stop offset="1" stop-color="#773e30"/></linearGradient>
+ <linearGradient id="shade" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#824232"/><stop offset="1" stop-color="#582b24"/></linearGradient>
+ <linearGradient id="wood" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#d5aa75"/><stop offset="1" stop-color="#8f603d"/></linearGradient>
+ <linearGradient id="glass" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#a9c5ba"/><stop offset="1" stop-color="#415a53"/></linearGradient>
+</defs>
+<!-- A clipped ground shadow follows the roof, with fascia and gutter physically distinct. -->
+<path fill="#29241a" opacity=".19" d="M-9 5 184 5 192 11 193 100 124 100 119 105 59 105 52 100-5 100-11 93Z"/>
+<path fill="#47372b" stroke="#382d23" stroke-width="1.7" d="M-7 6 1-3 179-3 187 4 187 91 179 98 125 98 121 103 58 103 54 98 2 98-7 88Z"/>
+<path fill="url(#wood)" d="M-5 83H185V91L179 95H124L121 100H59L55 95H3L-5 89Z"/>
+<path fill="url(#sun)" stroke="#482d24" stroke-width="1.6" d="M-6 6 1-2H179L186 6V40H-6Z"/>
+<path fill="url(#shade)" stroke="#492b23" stroke-width="1.6" d="M-6 39H186V83L179 90H122L112 84H68L58 90H1L-6 83Z"/>
+<path stroke="#dea881" stroke-width="1.3" fill="none" d="M0 5 3 0H178L184 6M-3 82 3 87H54M126 87H178L183 82"/>
+<path opacity=".6" stroke="#4b2d26" stroke-width="1.2" fill="none" d="M-2 9H182M-4 84H54M125 84H184"/>
+
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M3 5V38 M3 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M4 6V36 M4 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M5 10h3m-3 39h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M11 5V38 M11 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M12 7V36 M12 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M13 21h3m-3 45h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M19 5V38 M19 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M20 8V36 M20 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M21 32h3m-3 22h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M27 5V38 M27 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M28 9V36 M28 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M29 20h3m-3 51h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M35 5V38 M35 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M36 6V36 M36 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M37 31h3m-3 28h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M43 5V38 M43 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M44 7V36 M44 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M45 19h3m-3 57h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M51 5V38 M51 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M52 8V36 M52 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M53 30h3m-3 34h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M59 5V38 M59 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M60 9V36 M60 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M61 18h3m-3 34h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M67 5V38 M67 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M68 6V36 M68 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M69 29h3m-3 40h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M75 5V38 M75 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M76 7V36 M76 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M77 17h3m-3 40h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M83 5V38 M83 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M84 8V36 M84 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M85 28h3m-3 46h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M91 5V38 M91 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M92 9V36 M92 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M93 16h3m-3 46h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M99 5V38 M99 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M100 6V36 M100 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M101 27h3m-3 23h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M107 5V38 M107 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M108 7V36 M108 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M109 15h3m-3 52h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M115 5V38 M115 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M116 8V36 M116 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M117 26h3m-3 29h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M123 5V38 M123 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M124 9V36 M124 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M125 14h3m-3 58h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M131 5V38 M131 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M132 6V36 M132 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M133 25h3m-3 35h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M139 5V38 M139 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M140 7V36 M140 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M141 13h3m-3 64h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M147 5V38 M147 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M148 8V36 M148 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M149 24h3m-3 41h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M155 5V38 M155 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M156 9V36 M156 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M157 12h3m-3 41h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M163 5V38 M163 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M164 6V36 M164 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M165 23h3m-3 47h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M171 5V38 M171 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M172 7V36 M172 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M173 11h3m-3 47h4"/>
+<path fill="none" stroke="#4f2e26" opacity=".34" d="M179 5V38 M179 42V84"/>
+<path fill="none" stroke="#e1a477" opacity=".30" stroke-width=".75" d="M180 8V36 M180 44V80"/>
+<path stroke="#d88968" opacity=".27" stroke-width=".7" d="M181 22h3m-3 53h4"/>
+<path d="M-5 39.5H185" stroke="#422b23" stroke-width="4" stroke-linecap="round"/>
+<path d="M0 38H180" stroke="#cb8460" stroke-width="2.1" stroke-linecap="round"/>
+<path opacity=".65" d="M4 37H177" stroke="#e7ac83" stroke-width=".65"/>
+<!-- A pair of northern clerestories occupies only the sunlit slope. -->
+
+<rect x="35" y="14" width="32" height="17" rx="2" fill="#592e25" opacity=".62"/>
+<rect x="36" y="12" width="28" height="16" rx="1" fill="#d2a477" stroke="#573d2c"/>
+<rect x="39" y="15" width="22" height="9.5" rx=".7" fill="url(#glass)" stroke="#383f35"/>
+<path d="M43 16.5h15m-9 -1v9" stroke="#d6ddc8" opacity=".58" stroke-width=".8"/>
+<path d="M37 26.5h26" stroke="#714b36" stroke-width="1.3"/>
+<rect x="115" y="14" width="32" height="17" rx="2" fill="#592e25" opacity=".62"/>
+<rect x="116" y="12" width="28" height="16" rx="1" fill="#d2a477" stroke="#573d2c"/>
+<rect x="119" y="15" width="22" height="9.5" rx=".7" fill="url(#glass)" stroke="#383f35"/>
+<path d="M123 16.5h15m-9 -1v9" stroke="#d6ddc8" opacity=".58" stroke-width=".8"/>
+<path d="M117 26.5h26" stroke="#714b36" stroke-width="1.3"/>
+<!-- Masonry fire flue, narrow vent and branch of the lower entry canopy. -->
+<path fill="#492d26" opacity=".55" d="M149 14h21v21h-14l-7-8Z"/>
+<path fill="#473c33" d="M146 7h17v23h-17Z"/>
+<path fill="#9b8370" d="M146 8h13v20h-13Z"/>
+<path stroke="#cdb39a" stroke-width=".7" d="M147 13h11m-11 5h11m-11 5h11m-4-10v5m-2 5v5"/>
+<path fill="#d1bb97" stroke="#584839" d="M144 5h21v8h-21Z"/>
+<path fill="#514437" d="M148 7h14v4h-14Z"/>
+<path fill="#57332a" d="M25 51h20v13H25Z"/>
+<path fill="#aa8a6e" stroke="#4b4235" d="M23 49h17v12H23Z"/>
+<path d="M25 51.5h13m-13 3h13m-13 3h13" stroke="#5d4b37" stroke-width="1"/>
+<path fill="#472e26" opacity=".48" d="M53 82 90 61 128 82V92L122 95H57L51 89Z"/>
+<path fill="#e1b583" stroke="#593729" stroke-width="1.1" d="M52 82 89.5 62 127 82 124 95H55Z"/>
+<path fill="#a75b40" d="M55 82 89.5 65V83L55 91Z"/>
+<path fill="#7b3e31" d="M89.5 65 124 82V91L89.5 83Z"/>
+<path fill="none" d="M55 83 89.5 65 124 83 M59 89 89.5 77 120 89" stroke="#dca57d" stroke-width=".85"/>
+<path fill="#5a382a" d="M59 87h61v8H59Z"/>
+<path stroke="#d8a979" stroke-width=".85" d="M60 88h59m-59 5h59"/>
+<path fill="none" stroke="#c29364" d="M3 91h51m74 0h50"/>
+<!-- Small corner trim in the cutaway fascia. -->
+<path fill="#e3ac6f" d="M3 86h4v8H3Z M173 86h4v8h-4Z"/>
+</svg>

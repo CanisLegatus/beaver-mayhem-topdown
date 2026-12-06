@@ -113,6 +113,9 @@ func screen(mode):
 Immortality and cash are saved with the game."%game.money,Vector2(28,126),442,22)
   button(panel,"IMMORTALITY: "+("ON" if game.immortal else "OFF"),Vector2(500,122),Vector2(432,60),func():game.set_immortal(not game.immortal);screen("test_options"))
   button(panel,"SET BALANCE TO $1,000,000",Vector2(500,198),Vector2(432,60),func():game.grant_test_money();screen("test_options"))
+  if test_return=="menu":
+   button(panel,"PINE CREEK · DISTRICT PREVIEW",Vector2(500,274),Vector2(432,60),game.open_district_preview)
+   paragraph(panel,"Separate test world. Does not alter your campaign save.",Vector2(500,346),432,16)
   button(panel,"BACK",Vector2(672,470),Vector2(260,50),func():game.show_screen(test_return))
   return
  var version=ProjectSettings.get_setting("application/config/version")

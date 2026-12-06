@@ -74,11 +74,16 @@ func _ready():
  var seed_value=0
  for arg in OS.get_cmdline_user_args():
   if arg.begins_with("--seed="):seed_value=int(arg.trim_prefix("--seed="))
- start_level(seed_value)
- show_screen("menu")
+ if "--district-preview" in OS.get_cmdline_user_args():open_district_preview()
+ else:
+  start_level(seed_value)
+  show_screen("menu")
 func style(color:Color,radius:int)->StyleBoxFlat:
  var s=StyleBoxFlat.new();s.bg_color=color;s.set_corner_radius_all(radius);return s
-func start_level(seed_value=0,generation=0):
+func open_district_preview():
+ start_level(42,6,true)
+ if mode=="playing":resume()
+func start_level(seed_value=0,generation=0,pilot=false):
  if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 6
  mode="loading";controls.reset()
  inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
@@ -95,20 +100,23 @@ func start_level(seed_value=0,generation=0):
  shots=Node2D.new();world.add_child(shots)
  fields=preload("res://scripts/combat/fields.gd").new();fields.setup(self);world.add_child(fields)
  proximity_frame=-1;actor_view_frame=-1;combat_cells.clear();shot_cells.clear()
- level=Level.new();world.add_child(level);level.setup(self,world_seed,generation)
+ level=Level.new();world.add_child(level);level.setup(self,world_seed,generation,pilot)
  var case_errors=level.model.investigation.validate()
  if not case_errors.is_empty():
   view.notice("World validation failed: "+str(case_errors));return
  pursuit=preload("res://scripts/combat/pursuit.gd").new();world.add_child(pursuit);pursuit.setup(self)
  var case_events=preload("res://scripts/investigation/events.gd").new();world.add_child(case_events);case_events.setup(self)
  level.register_population()
- player=Actor.new();player.setup(self,"player",level.model.spawn);world.add_child(player);player.aim=Vector2.UP
+ player=Actor.new();player.setup(self,"player",level.model.district_preview.get("spawn",level.model.spawn));world.add_child(player);player.aim=Vector2.UP
  camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=level.model.world_size();camera.limit_top=0;camera.limit_bottom=level.model.world_size();player.add_child(camera);update_camera_zoom()
  atmosphere=Atmosphere.new();world.add_child(atmosphere);atmosphere.setup(self)
  trump=NPC.new();trump.setup(self,"trump",level.model.trump.position);world.add_child(trump)
  keeper=NPC.new();keeper.setup(self,"keeper",level.model.tavern.position);world.add_child(keeper);keeper.hide();merchant=keeper
  finale=Finale.new();world.add_child(finale);finale.set_process(false)
  strategy=preload("res://scripts/strategy/runtime.gd").new();world.add_child(strategy);strategy.setup(self)
+ if not level.model.district_preview.is_empty():
+  strategy.state.reputation.redneck=85 # Let a tester inspect the district without a border fight.
+  strategy.state.time=90.0
  bind_keeper()
  effects=Node2D.new();effects.z_index=3900;world.add_child(effects);effects.draw.connect(draw_effects)
  effects_drawn=false
@@ -443,6 +451,8 @@ func nearby_clue()->String:
   if not clue.found and player.position.distance_to(clue.position)<85 and line_clear(player.position,clue.position):return clue.id
  return ""
 func save_game():
+ if not level.model.district_preview.is_empty():
+  view.notice("Test district: campaign saves are not changed.");return
  var result=preload("res://scripts/investigation/save_store.gd").new().save_game(self)
  view.notice("Game saved." if result==OK else "Save failed: "+error_string(result))
 func load_game():

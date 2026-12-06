@@ -1,5 +1,6 @@
 extends Node2D
 const Layouts=preload("res://scripts/world/layouts.gd")
+const Lumber=preload("res://scripts/world/district_lumber_architecture.gd")
 var game
 var data={}
 var walls=[]
@@ -12,6 +13,7 @@ var textures={}
 var modular=false
 var door_position=Vector2(120,290)
 var resident_positions=[]
+var district_plan={}
 func setup(g,info,geometry=null):
  game=g
  data=info
@@ -28,6 +30,11 @@ func setup(g,info,geometry=null):
  furniture=geometry.furniture
  dividers=geometry.dividers
  resident_positions=geometry.resident_positions
+ district_plan=geometry.district_plan
+ if not district_plan.is_empty() and game!=null:
+  for key in ["floor_wood","floor_workshop","roof_v3_0","roof_v3_2"]:
+   var texture=game.assets.get_texture(key)
+   if texture!=null:textures[key]=texture
  for rect in walls:add_solid(rect)
  for item in furniture:add_solid(item.rect)
  roof=Node2D.new()
@@ -49,11 +56,14 @@ func _process(dt):
  if not is_instance_valid(game.player):return
  var rect=Rect2(position,data.rect.size)
  var distance=game.player.position.distance_to(rect.get_center())
- if (contains_floor(game.player.position) if modular else rect.grow(40).has_point(game.player.position)) or distance<185:reveal=true
+ if not district_plan.is_empty():reveal=contains_floor(game.player.position)
+ elif (contains_floor(game.player.position) if modular else rect.grow(40).has_point(game.player.position)) or distance<185:reveal=true
  elif not rect.grow(90).has_point(game.player.position) and distance>230:reveal=false
  roof_alpha=move_toward(roof_alpha,0.0 if reveal else 1.0,dt*3.2)
  roof.modulate.a=roof_alpha
 func _draw():
+ if not district_plan.is_empty():
+  Lumber.draw_interior(self,district_plan);return
  if modular:
   draw_modular();return
  draw_floor(Rect2(Vector2.ZERO,data.rect.size))
@@ -65,6 +75,9 @@ func _draw():
  draw_rect(Rect2(230,90,10,37),Color("edc780"))
  draw_line(Vector2(80,282),Vector2(160,282),Color("e5c58b"),3)
 func draw_roof():
+ if not district_plan.is_empty():
+  Lumber.draw_roof(roof,data.rect.size,district_plan,textures.get("roof_v3_0" if district_plan.farm else "roof_v3_2"))
+  return
  var f=preload("res://scripts/world/terrain.gd").style(self,position+data.rect.size*.5)
  var category={"tavern":"tavern","workshop":"workshop","shop":"armory"}.get(data.type,"house")
  if f=="spacex" and game.level.model.generation>=4:

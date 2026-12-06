@@ -33,7 +33,9 @@ var tavern={}
 var river_points=PackedVector2Array()
 var country=preload("res://scripts/world/country_roads.gd").new()
 var hamlets=PackedVector2Array()
-func generate(value:int,version=1):
+var district_preview={}
+func generate(value:int,version=1,pilot=false):
+ district_preview={}
  generation=version
  var wide=version>=WIDE_FRONTIER_GENERATION
  province_count=LARGE_PROVINCE_COUNT if wide or version in [2,3,4] else 5
@@ -90,6 +92,7 @@ func generate(value:int,version=1):
   chunks[start_cell].props.append({"position":spawn+offset,"type":"logs" if offset.y<0 else "tree","scale":1.1})
  investigation.generate(self)
  preload("res://scripts/strategy/geography.gd").reserve_bases(self)
+ if pilot:preload("res://scripts/world/district_preview.gd").apply(self)
  civilians.prepare(self)
  if generation>=3:
   country.build(self)

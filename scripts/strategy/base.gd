@@ -3,13 +3,35 @@ var runtime
 var territory_id=""
 var cell=Vector2i.ZERO
 var walls=[]
+var dispatch_art
+var cached_hp:float=-1
+var cached_owner=""
+var had_prompt=false
 func setup(r,id):
  runtime=r;territory_id=id;var t=r.state.territories[id];cell=t.cell;position=t.base.rect.position;z_index=25
  # Real three-sided interior, a wide south doorway and a solid computer desk.
  for rect in [Rect2(0,0,180,8),Rect2(0,0,8,90),Rect2(172,0,8,90),Rect2(0,82,55,8),Rect2(125,82,55,8),Rect2(73,20,34,14)]:
   var body=StaticBody2D.new();body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0;body.set_meta("field_object",self)
   var shape=CollisionShape2D.new();var box=RectangleShape2D.new();box.size=rect.size;shape.shape=box;body.add_child(shape);add_child(body);walls.append(rect)
-func _process(_dt):queue_redraw()
+ if t.base.get("district_preview",false):
+  dispatch_art=preload("res://scripts/strategy/lumber_dispatch_art.gd").new()
+  dispatch_art.name="LumberDispatchArt"
+  dispatch_art.setup(t.base,position,walls,runtime.game.assets)
+  add_child(dispatch_art)
+func _process(dt):
+ if not is_instance_valid(dispatch_art):
+  queue_redraw()
+  return
+ var player=runtime.game.player
+ if not is_instance_valid(player):return
+ var t=runtime.state.territories[territory_id]
+ dispatch_art.tick(dt,to_local(player.global_position))
+ var nearby=player.global_position.distance_squared_to(terminal_position())<110.0*110.0
+ if cached_hp!=t.base_hp or cached_owner!=t.owner or had_prompt!=nearby:
+  cached_hp=t.base_hp
+  cached_owner=t.owner
+  had_prompt=nearby
+  queue_redraw()
 func terminal_position()->Vector2:return global_position+Vector2(90,54)
 func navigation_rects()->Array:
  var result=[]
@@ -22,6 +44,9 @@ func damage(amount):
  if t.base_hp<=0:t.sabotaged_until=maxf(t.sabotaged_until,runtime.state.time+300)
 func _draw():
  var t=runtime.state.territories[territory_id];var color=runtime.State.COLORS[t.owner]
+ if is_instance_valid(dispatch_art):
+  draw_dispatch_status(t,color)
+  return
  var appearance=runtime.state.styles.at(position+Vector2(90,45));var ground=runtime.game.assets.get_texture("ground_"+appearance)
  var parking=Rect2(t.base.parking.position-position,t.base.parking.size)
  if ground:draw_texture_rect(ground,parking,true)
@@ -46,3 +71,20 @@ func _draw():
  draw_string(ThemeDB.fallback_font,Vector2(4,-9),"HQ  "+t.district,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("f5d8a4"))
  draw_rect(Rect2(0,97,180,4),Color("482e28"));draw_rect(Rect2(0,97,180*t.base_hp/400.0,4),color)
  if runtime.game.player.position.distance_to(terminal_position())<110:draw_string(ThemeDB.fallback_font,Vector2(25,127),"E / COMPUTER",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("8df1d9"))
+
+func draw_dispatch_status(t:Dictionary,color:Color):
+ var player=runtime.game.player
+ # The pennant still reflects current ownership after a capture.
+ draw_line(Vector2(158,-9),Vector2(158,-42),Color("e2be86"),2)
+ draw_colored_polygon(PackedVector2Array([Vector2(160,-42),Vector2(184,-39),Vector2(179,-35),Vector2(185,-30),Vector2(160,-28)]),color)
+ draw_line(Vector2(160,-41),Vector2(182,-38),Color(.97,.88,.69,.74),1)
+ draw_circle(Vector2(159,12),3,Color("debb66") if t.base_hp>0 else Color("8c3a2f"))
+ # Keep the out-of-service state and access prompt dynamic without rebuilding
+ # the building, the parking surface, or their draw commands.
+ if t.base_hp<400:
+  draw_rect(Rect2(41,-23,98,5),Color("482e28"))
+  draw_rect(Rect2(41,-23,98*clampf(t.base_hp/400.0,0,1.0),5),color)
+ if is_instance_valid(player) and player.global_position.distance_squared_to(terminal_position())<110.0*110.0:
+  draw_rect(Rect2(30,119,120,23),Color("3c3024"))
+  draw_rect(Rect2(31,120,118,21),Color("ae8354"),false,1)
+  draw_string(ThemeDB.fallback_font,Vector2(33,135),"E / DISPATCH",HORIZONTAL_ALIGNMENT_CENTER,114,13,Color("f0dbaf"))

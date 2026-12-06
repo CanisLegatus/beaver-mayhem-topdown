@@ -60,6 +60,9 @@ func prepare(m):
       if m.flooded(site):continue
       slot=candidate
       if data.buildings.all(func(old):return not old.rect.intersects(site.grow(10))):break
+    # In the pilot only, the farm yard takes the north-side frontage. Keep the
+    # existing service on the other side of the main road, in the same sector.
+    if data.get("district_preview",false) and data.biome=="field":slot=Vector2(74,503)
     var b=m.building(Vector2(cell)*800+slot,["tavern","workshop","shop"][i],m.cell_seed(cell,92))
     b.rect.size=Vector2(240,280);b.form="rectangle";b.cells=[]
     # Only replace a building occupying the same site, before residents are assigned.

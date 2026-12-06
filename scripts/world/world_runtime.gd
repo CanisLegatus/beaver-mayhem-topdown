@@ -31,9 +31,9 @@ var max_nav_slice_us=0
 var max_chunk_ms=0.0
 var max_build_ms=0.0
 var max_population_ms=0.0
-func setup(g,seed_value,generation=1):
+func setup(g,seed_value,generation=1,pilot=false):
  game=g
- var time=Time.get_ticks_msec();model.generate(seed_value,generation);generation_ms=Time.get_ticks_msec()-time
+ var time=Time.get_ticks_msec();model.generate(seed_value,generation,pilot);generation_ms=Time.get_ticks_msec()-time
  if ResourceLoader.exists("res://assets/water.png"):water_texture=game.assets.get_texture("water")
  # Boundary and visible winding river are real geometry.
  var size=model.world_size()
@@ -46,7 +46,7 @@ func setup(g,seed_value,generation=1):
    for column in range(floori(rect.position.x/800.0),floori(rect.end.x/800.0)+1):
     if not river_cells.has(column):river_cells[column]=[]
     river_cells[column].append(rect)
- stream_at(model.spawn,true)
+ stream_at(model.district_preview.get("spawn",model.spawn),true)
  var river=Node2D.new();river.z_index=2;river.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;add_child(river);river.draw.connect(func():draw_river(river))
 func solid(r):
  var b=StaticBody2D.new();b.set_meta("nav_rect",r);nav_revision+=1;b.position=r.get_center();b.collision_layer=1;b.collision_mask=0

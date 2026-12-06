@@ -13,6 +13,7 @@ func clean(value):
   return result
  return value
 func save_game(game,path=PATH)->Error:
+ if not game.level.model.district_preview.is_empty():return ERR_UNAVAILABLE
  game.strategy.sync()
  for actor in game.combatants:
   if is_instance_valid(actor):game.pursuit.sync(actor)

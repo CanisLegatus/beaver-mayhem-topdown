@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Layouts=preload("res://scripts/world/layouts.gd")
+const Lumber=preload("res://scripts/world/district_lumber_architecture.gd")
 var data:Dictionary
 var position:Vector2
 var walls=[]
@@ -9,11 +10,20 @@ var dividers=[]
 var modular:bool
 var door_position:Vector2
 var resident_positions=[]
+var district_plan={}
 
 func setup(info:Dictionary):
  data=info
  position=data.rect.position
  modular=not data.get("cells",[]).is_empty()
+ if modular and Lumber.supported(data):
+  district_plan=Lumber.plan(data)
+  door_position=district_plan.door
+  walls=district_plan.walls
+  furniture=district_plan.furniture
+  dividers=district_plan.dividers
+  gather_resident_positions()
+  return
  if modular:
   setup_modular()
   return
@@ -87,6 +97,10 @@ func setup_modular():
   for wall in walls:
    if wall.grow(20).intersects(r):clear=false
   if clear:furniture.append({"rect":r,"type":type})
+ gather_resident_positions()
+ merge_walls()
+
+func gather_resident_positions():
  # Residents are placed in floor cells with actual actor clearance.
  for cell in data.cells:
   var p=Vector2(cell)*40+Vector2(20,20)
@@ -95,8 +109,7 @@ func setup_modular():
    if wall.grow(18).has_point(p):clear=false
   for f in furniture:
    if f.rect.grow(22).has_point(p):clear=false
-  if clear and p.distance_to(door_position)>55:resident_positions.append(p)
- merge_walls()
+  if clear and p.distance_to(door_position)>(55 if district_plan.is_empty() else 42):resident_positions.append(p)
 
 func merge_walls():
  var merged=[]

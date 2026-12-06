@@ -4,6 +4,7 @@ const TECH_KEYS=["tech_campus_0","tech_campus_1","tech_campus_2","tech_campus_3"
 
 static func place(model):
  for data in model.chunks.values():
+  if data.get("district_preview",false):continue
   var faction=model.owner_at(data.cell)
   if faction=="neutral":continue
   var rng=RandomNumberGenerator.new()
