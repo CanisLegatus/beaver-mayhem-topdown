@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Orientation=preload("res://scripts/world/lot_orientation.gd")
 const Layouts=preload("res://scripts/world/layouts.gd")
 const Lumber=preload("res://scripts/world/district_lumber_architecture.gd")
 const SpaceX=preload("res://scripts/world/district_spacex_architecture.gd")
@@ -12,21 +13,30 @@ var modular:bool
 var door_position:Vector2
 var resident_positions=[]
 var district_plan={}
+var canonical_plan={}
+var canonical_info={}
+var visual_transform=Transform2D.IDENTITY
 
 func setup(info:Dictionary):
  data=info
  position=data.rect.position
  modular=not data.get("cells",[]).is_empty()
+ if data.get("district_turn",0)!=0:
+  setup_turned(data);return
+ var draft=data
+ if data.has("entrance_local"):
+  draft=data.duplicate()
+  draft.erase("entrance_local")
  if modular and data.has("beaver_dam_role"):
-  district_plan=preload("res://scripts/world/beaver_dam_architecture.gd").plan(data)
+  district_plan=preload("res://scripts/world/beaver_dam_architecture.gd").plan(draft)
  elif modular and data.has("outcast_role"):
-  district_plan=preload("res://scripts/world/outcast_district_architecture.gd").plan(data)
+  district_plan=preload("res://scripts/world/outcast_district_architecture.gd").plan(draft)
  elif modular and data.has("hamlet_role"):
-  district_plan=preload("res://scripts/world/old_hamlet_architecture.gd").plan(data)
+  district_plan=preload("res://scripts/world/old_hamlet_architecture.gd").plan(draft)
  elif modular and Lumber.supported(data):
-  district_plan=Lumber.plan(data)
+  district_plan=Lumber.plan(draft)
  elif modular and SpaceX.supported(data):
-  district_plan=SpaceX.plan(data)
+  district_plan=SpaceX.plan(draft)
  if not district_plan.is_empty():
   if data.get("district_mirror",false):mirror_plan(district_plan,data.rect.size.x)
   door_position=district_plan.door
@@ -37,6 +47,9 @@ func setup(info:Dictionary):
   return
  if modular:
   setup_modular()
+  if data.get("sx_support_v8",false):
+   preload("res://scripts/world/campus_support_art.gd").decorate(self,false)
+   resident_positions.clear();gather_resident_positions()
   return
  var size=data.rect.size
  door_position=Vector2(120,size.y)
@@ -164,3 +177,23 @@ static func mirror_plan(plan:Dictionary,width:float):
  for i in plan.get("windows",[]).size():
   plan.windows[i].x=width-plan.windows[i].x
   plan.windows[i].z=-plan.windows[i].z
+
+func setup_turned(info:Dictionary):
+ var tmp=info.duplicate(true)
+ tmp.erase("entrance_local");tmp.erase("entrance_normal")
+ tmp["district_turn"]=0
+ tmp.rect.size=info.district_source_size
+ tmp.cells=Layouts.make(tmp.rect.size,info.form)
+ var source=get_script().new()
+ source.setup(tmp)
+ visual_transform=Orientation.transform_of(tmp.rect.size,info.district_turn)
+ canonical_info=tmp;canonical_plan=source.district_plan
+ door_position=visual_transform*source.door_position
+ walls=Orientation.rects(source.walls,visual_transform)
+ dividers=Orientation.rects(source.dividers,visual_transform)
+ furniture=Orientation.pieces(source.furniture,visual_transform)
+ district_plan=canonical_plan.duplicate(true)
+ district_plan.door=door_position
+ district_plan.walls=walls;district_plan.dividers=dividers;district_plan.furniture=furniture
+ district_plan.rooms=Orientation.pieces(canonical_plan.get("rooms",[]),visual_transform)
+ gather_resident_positions()

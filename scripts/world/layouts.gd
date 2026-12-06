@@ -17,6 +17,7 @@ static func make(size:Vector2,form:String)->Array:
 static func contains(info,p:Vector2)->bool:
  return Vector2i(floori(p.x/TILE),floori(p.y/TILE)) in info.cells
 static func door(info)->Vector2:
+ if info.has("entrance_local"):return info.entrance_local
  var row=int(info.rect.size.y/TILE)-1
  var candidates=[]
  for c in info.cells:

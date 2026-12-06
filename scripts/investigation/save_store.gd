@@ -2,6 +2,7 @@ extends RefCounted
 const VERSION=4
 const PATH="user://woodland-save.dat"
 const DISTRICT_PATH="user://woodland-districts-save.dat"
+const DISTRICT_STREETS_PATH="user://woodland-streets-save.dat"
 func clean(value):
  if typeof(value)==TYPE_OBJECT:return null
  if value is Dictionary:
@@ -14,7 +15,8 @@ func clean(value):
   return result
  return value
 func save_game(game,path=PATH)->Error:
- if path==PATH and game.level.model.generation==7:path=DISTRICT_PATH
+ if path==PATH and game.level.model.generation==8:path=DISTRICT_STREETS_PATH
+ elif path==PATH and game.level.model.generation==7:path=DISTRICT_PATH
  if not game.level.model.district_preview.is_empty():return ERR_UNAVAILABLE
  game.strategy.sync()
  for actor in game.combatants:
@@ -77,7 +79,7 @@ func load_game(game,path=PATH)->Error:
    state.strategy=migrated.snapshot();state["strategy_runtime"]={}
   if not preload("res://scripts/strategy/world_state.gd").valid_payload(state.strategy):return ERR_FILE_CORRUPT
  var generation=state.get("generation",1)
- if generation not in [1,2,3,4,5,6,7] or (state.version>=2 and state.strategy.territories.size()!=(50 if generation in [2,3,4,6,7] else 26)):return ERR_FILE_CORRUPT
+ if generation not in [1,2,3,4,5,6,7,8] or (state.version>=2 and state.strategy.territories.size()!=(50 if generation in [2,3,4,6,7,8] else 26)):return ERR_FILE_CORRUPT
  game.start_level(state.seed,generation)
  if state.version==1:
   var world_state=game.strategy.state

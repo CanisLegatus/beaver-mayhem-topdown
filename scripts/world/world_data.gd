@@ -101,6 +101,7 @@ func generate(value:int,version=1,pilot=false):
   country.build(self)
   if generation>=7:
    preload("res://scripts/world/campaign_districts.gd").populate(self)
+   if generation>=8:country.grow_neighborhood_network(self)
    country.sculpt_campaign_streets(self)
    preload("res://scripts/world/province_art.gd").assign(self)
    civilians.setup(self);civilians.bootstrap()

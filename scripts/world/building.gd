@@ -1,4 +1,6 @@
 extends Node2D
+const Orientation=preload("res://scripts/world/lot_orientation.gd")
+const Support=preload("res://scripts/world/campus_support_art.gd")
 const ProvinceArt=preload("res://scripts/world/province_art.gd")
 const Hamlet=preload("res://scripts/world/old_hamlet_architecture.gd")
 const Outcast=preload("res://scripts/world/outcast_district_architecture.gd")
@@ -19,6 +21,18 @@ var modular=false
 var door_position=Vector2(120,290)
 var resident_positions=[]
 var district_plan={}
+var oriented_art
+var porch_art:Node2D
+var door_normal=Vector2.DOWN
+class RotatedArt extends Node2D:
+ var data:Dictionary
+ var walls:Array
+ var dividers:Array
+ var furniture:Array
+ var textures:Dictionary
+ var game
+ var blueprint:Dictionary
+
 func setup(g,info,geometry=null):
  game=g
  data=info
@@ -31,6 +45,7 @@ func setup(g,info,geometry=null):
   geometry.setup(info)
  modular=geometry.modular
  door_position=geometry.door_position
+ door_normal=Orientation.facing(data)
  walls=geometry.walls
  furniture=geometry.furniture
  dividers=geometry.dividers
@@ -59,6 +74,22 @@ func setup(g,info,geometry=null):
  roof.z_index=3500
  add_child(roof)
  roof.draw.connect(draw_roof)
+ if data.get("visible_entrance",false):
+  porch_art=Node2D.new();porch_art.name="Doorstep";porch_art.position=door_position
+  porch_art.rotation=door_normal.angle()-PI*.5
+  add_child(porch_art);porch_art.draw.connect(draw_porch_sprite)
+ if data.get("district_turn",0)!=0:
+  oriented_art=RotatedArt.new()
+  oriented_art.game=game;oriented_art.data=geometry.canonical_info;oriented_art.textures=textures
+  oriented_art.transform=geometry.visual_transform;oriented_art.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
+  var inverse:Transform2D=geometry.visual_transform.affine_inverse()
+  oriented_art.walls=Orientation.rects(walls,inverse)
+  oriented_art.dividers=Orientation.rects(dividers,inverse)
+  oriented_art.furniture=Orientation.pieces(furniture,inverse)
+  oriented_art.blueprint=geometry.canonical_plan
+  add_child(oriented_art);oriented_art.draw.connect(draw_turned_interior)
+  roof.transform=geometry.visual_transform
+
 func add_solid(rect:Rect2):
  var body=StaticBody2D.new();body.set_meta("solid_rect",rect);body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0
  var collision=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=rect.size;collision.shape=shape;body.add_child(collision);add_child(body)
@@ -79,16 +110,61 @@ func _process(dt):
  elif not rect.grow(90).has_point(game.player.position) and distance>230:reveal=false
  roof_alpha=move_toward(roof_alpha,0.0 if reveal else 1.0,dt*3.2)
  roof.modulate.a=roof_alpha
- if (data.has("outcast_role") or data.has("regional_style")) and was_revealed!=reveal:queue_redraw()
+ if (data.has("outcast_role") or data.has("regional_style")) and was_revealed!=reveal:refresh_district_art()
 func is_spacex_architecture()->bool:
  return district_plan.get("architecture","")=="spacex"
 func is_occupied_site()->bool:
  var cell=Vector2i(position/800)
  return is_instance_valid(game.strategy) and game.strategy.state.has_outcast_occupation(game.level.model.province(cell))
+func refresh_district_art():
+ queue_redraw()
+ if is_instance_valid(oriented_art):oriented_art.queue_redraw()
+ if is_instance_valid(porch_art):porch_art.queue_redraw()
+
+func draw_porch_sprite():
+ var key:String={"beaver":"porch_dam","redneck":"porch_farm","spacex":"porch_sx","neutral":"porch_hamlet"}.get(data.regional_style,"porch_hamlet")
+ var tex=game.assets.get_texture("district_streets/"+key)
+ var extent=Vector2(83,32) if data.type!="barn" else Vector2(94,35)
+ var pad=Rect2(Vector2(-extent.x*.5,1),extent)
+ if is_occupied_site():
+  var shell=game.assets.get_texture("district_outcast/bunk")
+  if shell:porch_art.draw_texture_rect(shell,pad,false,Color("9bab91"))
+  return
+ if tex:porch_art.draw_texture_rect(tex,pad,false)
+
+func draw_turned_interior():
+ var art=oriented_art
+ var plan:Dictionary=art.blueprint
+ if is_occupied_site():
+  if not reveal:return
+  var echo=occupied_plan()
+  echo.door=plan.door
+  echo.rooms=Orientation.pieces(echo.rooms,art.transform.affine_inverse())
+  echo.lamps=[Vector2(28,28),Vector2(art.data.rect.size.x-29,29)]
+  Outcast.draw_interior(art,echo,true)
+ elif art.data.has("hamlet_role"):Hamlet.draw_interior(art,plan)
+ elif art.data.has("beaver_dam_role"):Dam.draw_interior(art,plan)
+ elif plan.get("architecture","")=="spacex":SpaceX.draw_interior(art,plan)
+ else:Lumber.draw_interior(art,plan)
+
+func draw_turned_roof():
+ var art=oriented_art
+ var plan:Dictionary=art.blueprint
+ var size:Vector2=art.data.rect.size
+ if is_occupied_site():
+  Outcast.draw_roof(roof,size,{"role":data.get("occupation_role","archive"),"door":plan.door},game.assets,true)
+ elif art.data.has("hamlet_role"):Hamlet.draw_roof(roof,size,plan,game.assets)
+ elif art.data.has("beaver_dam_role"):Dam.draw_roof(roof,size,plan,game.assets)
+ elif plan.get("architecture","")=="spacex":SpaceX.draw_roof(roof,size,plan)
+ else:Lumber.draw_roof(roof,size,plan,textures.get("roof_v3_0" if plan.get("farm",false) else "roof_v3_2"))
+
 func _draw():
+ if is_instance_valid(oriented_art):return
  if data.has("regional_style") and is_occupied_site():
   if reveal:Outcast.draw_interior(self,occupied_plan(),true)
   return
+ if data.get("sx_support_v8",false):
+  Support.interior(self,data,walls,furniture,game.assets);return
  if data.has("hamlet_role"):
   Hamlet.draw_interior(self,district_plan);return
  if data.has("outcast_role"):
@@ -146,8 +222,13 @@ func occupied_plan()->Dictionary:
  if rooms.is_empty():rooms.append({"rect":Rect2(Vector2.ONE*9,data.rect.size-Vector2.ONE*18),"surface":"slate"})
  return {"rooms":rooms,"role":data.get("occupation_role","archive"),"door":door_position,"lamps":[Vector2(39,31),Vector2(data.rect.size.x-39,31)]}
 func draw_roof():
+ if is_instance_valid(oriented_art):
+  draw_turned_roof();return
  if data.has("regional_style") and is_occupied_site():
   Outcast.draw_roof(roof,data.rect.size,{"role":data.get("occupation_role","archive"),"door":door_position},game.assets,true);return
+ if data.get("sx_support_v8",false):
+  if not Support.roof(roof,data,game.assets):draw_campus_roof("house")
+  return
  if data.has("hamlet_role"):
   Hamlet.draw_roof(roof,data.rect.size,district_plan,game.assets);return
  if data.has("outcast_role"):

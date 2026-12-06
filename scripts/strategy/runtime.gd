@@ -104,7 +104,7 @@ func _process(dt):
     chunk.set_meta("style_revision",revision);chunk.set_meta("outcast_border_art",pilot_look);chunk.queue_redraw()
     for building in chunk.buildings:
      building.roof.queue_redraw()
-     if building.data.has("frontier_art_role") or building.data.has("outcast_role") or building.data.has("regional_style"):building.queue_redraw()
+     if building.data.has("frontier_art_role") or building.data.has("outcast_role") or building.data.has("regional_style"):building.refresh_district_art()
     if chunk.data.get("district_theme","")=="outcast" or chunk.data.has("regional_style"):
      var now_occupied=state.has_outcast_occupation(zone)
      if chunk.get_meta("last_occupation_art",false)!=now_occupied:

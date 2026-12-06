@@ -121,7 +121,7 @@ func run():
   print("CAMPAIGN_WORLD checks=",checks," failures=",failures);quit(failures);return
  root.size=Vector2i(1540,900);root.content_scale_size=root.size
  game=Game.new();root.add_child(game);game.sound.muted=true
- game.open_campaign_districts(42)
+ game.start_level(42,7);game.resume()
  var m=game.level.model
  check(game.mode=="playing" and m.generation==7 and m.district_preview.is_empty(),"real campaign generation opens, not a showcase fixture")
  var s=game.strategy.state

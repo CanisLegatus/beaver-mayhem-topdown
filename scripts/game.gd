@@ -86,7 +86,7 @@ func _ready():
 func style(color:Color,radius:int)->StyleBoxFlat:
  var s=StyleBoxFlat.new();s.bg_color=color;s.set_corner_radius_all(radius);return s
 func open_campaign_districts(seed_value=0):
- start_level(seed_value,7)
+ start_level(seed_value,8)
  if mode=="playing":resume()
 func open_district_preview():
  start_level(42,6,true)
@@ -98,7 +98,10 @@ func open_frontier_preview(theme:String):
  start_level(42,6,theme)
  if mode=="playing":resume()
 func start_level(seed_value=0,generation=0,pilot=false):
- if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 6
+ if generation==0:
+  if "--legacy-world" in OS.get_cmdline_user_args():generation=1
+  elif OS.has_feature("district_world_preview"):generation=8
+  else:generation=6
  mode="loading";controls.reset()
  inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
  if world:display.viewport.remove_child(world);world.queue_free()
@@ -488,7 +491,9 @@ func load_campaign_districts():
  load_game(true)
 func load_game(use_district_slot:bool=false):
  var store=preload("res://scripts/investigation/save_store.gd").new()
- var result=store.load_game(self,store.DISTRICT_PATH if use_district_slot or level.model.generation==7 else store.PATH)
+ var slot=store.DISTRICT_STREETS_PATH if use_district_slot or level.model.generation==8 else store.DISTRICT_PATH if level.model.generation==7 else store.PATH
+ var result=store.load_game(self,slot)
+ if use_district_slot and result==ERR_FILE_NOT_FOUND:result=store.load_game(self,store.DISTRICT_PATH)
  view.notice("Game restored." if result==OK else "Cannot load save: "+error_string(result))
 
 func nearby_service():

@@ -105,7 +105,7 @@ func bootstrap():
   elif data.get("district_theme","")=="neutral":count=3
   for i in range(count):
    var b=homes[i%homes.size()];var id="citizen-%d-%d-%d"%[cell.x,cell.y,i]
-   m.investigation.register_resident(id,cell,door(b)+Vector2(-70 if i%2==0 else 70,40+i*8),"Resident")
+   m.investigation.register_resident(id,cell,door(b)+Transform2D(preload("res://scripts/world/lot_orientation.gd").facing(b).angle()-PI*.5,Vector2.ZERO)*Vector2(-70 if i%2==0 else 70,40+i*8),"Resident")
    m.investigation.people[id]["home_cell"]=cell
    m.investigation.people[id]["fresh_home"]=true
    m.investigation.people[id].cell=Vector2i(m.investigation.people[id].position/800)
@@ -134,7 +134,8 @@ func rebuild_resident_index():
   residents_by_province[zone].append(p.id)
 
 func door(b)->Vector2:
- return b.rect.position+(preload("res://scripts/world/layouts.gd").door(b) if not b.get("cells",[]).is_empty() else Vector2(120,b.rect.size.y))+Vector2(0,30)
+ var orientation=preload("res://scripts/world/lot_orientation.gd")
+ return b.rect.position+orientation.local_door(b)+orientation.facing(b)*30
 func building_at(point:Vector2)->Dictionary:
  var m=model.get_ref()
  var cell=m.chunks.get(Vector2i(point/800.0),{})

@@ -11,6 +11,9 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
  var gravel=batch()
  var asphalt=batch()
  var paint=batch()
+ var surface=batch()
+ var marks=batch()
+ var skin_caps={}
  var shoulder_caps={}
  var gravel_caps={}
  var asphalt_caps={}
@@ -27,6 +30,21 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
   add_quad(gravel,a,b,width+(8.0 if paved else 0.0),clip)
   add_cap(gravel_caps,a,(width+(8.0 if paved else 0.0))*.5)
   add_cap(gravel_caps,b,(width+(8.0 if paved else 0.0))*.5)
+  if model.generation>=8:
+   add_quad(surface,a,b,width-3,clip)
+   add_cap(skin_caps,a,(width-3)*.5)
+   add_cap(skin_caps,b,(width-3)*.5)
+   if theme_override=="spacex" and width>=156 and not edge.has("district_curve"):
+    var side=(b-a).normalized().orthogonal()*(width*.5-9)
+    for sign_value in [-1,1]:
+     var shift=side*float(sign_value)
+     add_quad(marks,a+shift,b+shift,2.7,clip)
+   elif theme_override in ["beaver","hamlet"] and a.distance_to(b)>38:
+    var side=(b-a).normalized().orthogonal()*minf(24,width*.26)
+    var phase=int(a.x+a.y)%8
+    for sign_value in [-1,1]:
+     var shift=side*float(sign_value)
+     add_quad(marks,a.lerp(b,.13+float(phase)*.011)+shift,a.lerp(b,.81)+shift,2.5 if theme_override=="beaver" else 3.8,clip)
   if paved:
    add_quad(asphalt,a,b,width-5.0,clip)
    add_cap(asphalt_caps,a,(width-5.0)*.5)
@@ -37,6 +55,21 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
  for point in asphalt_caps:add_disc(asphalt,point,asphalt_caps[point],clip)
  var grain=texture()
  var theme=theme_override if theme_override!="" else preload("res://scripts/world/district_frontier_preview.gd").active_theme(canvas.game,model.chunks[cell])
+ if model.generation>=8:
+  submit(canvas,shoulders,grain,Color("797565"))
+  submit(canvas,gravel,grain,Color("a19378"))
+  submit(canvas,asphalt,grain,Color("5b605e"))
+  for point in skin_caps:add_disc(surface,point,skin_caps[point],clip)
+  var asset_key:String={"beaver":"road_dam","spacex":"road_sx","outcast":"road_outcast","hamlet":"road_hamlet"}.get(theme,"")
+  if not asset_key.is_empty():
+   var skin=canvas.game.assets.get_texture("district_streets/"+asset_key)
+   if skin:
+    var color:Color={"beaver":Color("b1997e"),"spacex":Color("a9bdc5"),"outcast":Color("a2b19a"),"hamlet":Color("b6ab8e")}[theme]
+    submit_overlay(canvas,model,cell,surface,skin,color,theme)
+   var edge_ink=Color(.28,.92,.99,.77) if theme=="spacex" else Color(.27,.20,.14,.33)
+   submit_overlay(canvas,model,cell,marks,null,edge_ink,theme)
+  if theme in ["redneck","spacex"]:submit(canvas,paint,null,Color("c9be9a") if theme=="redneck" else Color("d9edf0"))
+  return
  if model.generation>=7:
   submit(canvas,shoulders,grain,Color("777562"))
   submit(canvas,gravel,grain,Color("a19378"))
@@ -143,3 +176,33 @@ static func submit(canvas,geometry:Dictionary,texture_map:Texture2D,tint:Color):
  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
  canvas.road_meshes.append(mesh)
  canvas.draw_mesh(mesh,texture_map,Transform2D.IDENTITY,tint)
+
+static func submit_overlay(canvas,model,cell:Vector2i,geometry:Dictionary,texture_map:Texture2D,tint:Color,theme:String):
+ if geometry.indices.is_empty():return
+ var colors=PackedColorArray()
+ var uv=PackedVector2Array()
+ var o=Vector2(cell)*CHUNK
+ var neighbors=[]
+ var terrain=preload("res://scripts/world/terrain.gd")
+ for step in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+  var neighbor=cell+step
+  if not model.chunks.has(neighbor):neighbors.append(false);continue
+  var skin=terrain.faction_road_style(canvas,model,neighbor)
+  if skin=="neutral":skin="hamlet"
+  neighbors.append(skin!=theme)
+ for at in geometry.vertices:
+  var p=at-o
+  var distances=[p.x,CHUNK-p.x,p.y,CHUNK-p.y]
+  var alpha=1.0
+  for i in 4:
+   if neighbors[i]:alpha=minf(alpha,smoothstep(0.0,82.0,distances[i]))
+  colors.append(Color(tint,tint.a*alpha))
+  uv.append(at/167.0)
+ var data=[]
+ data.resize(Mesh.ARRAY_MAX)
+ data[Mesh.ARRAY_VERTEX]=geometry.vertices
+ data[Mesh.ARRAY_TEX_UV]=uv
+ data[Mesh.ARRAY_COLOR]=colors
+ data[Mesh.ARRAY_INDEX]=geometry.indices
+ var mesh=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+ canvas.road_meshes.append(mesh);canvas.draw_mesh(mesh,texture_map)

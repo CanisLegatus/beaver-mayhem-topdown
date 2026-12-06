@@ -508,3 +508,98 @@ func campaign_curve_clear(model,cell:Vector2i,points:PackedVector2Array,ea:Dicti
    var crossing=Geometry2D.segment_intersects_segment(a,b,edge.a,edge.b)
    if crossing!=null and crossing.distance_squared_to(points[0])>1.0 and crossing.distance_squared_to(points[-1])>1.0:return false
  return true
+
+func grow_neighborhood_network(model):
+ var planned={}
+ for spec in model.campaign_districts.values():planned[spec.cell]=true
+ var selected=planned.keys()
+ # Rural shortcuts are considerably rarer than residential side streets.
+ for cell in model.chunks:
+  if planned.has(cell) or cells.get(cell,[]).size()<5:continue
+  if posmod(model.cell_seed(cell,930),13 if model.chunks[cell].biome=="forest" else 9)==0:selected.append(cell)
+ for cell in selected:
+  var rng=RandomNumberGenerator.new()
+  rng.seed=model.cell_seed(cell,2981)
+  var limit=2 if planned.has(cell) else 1
+  var added=0
+  var o=Vector2(cell)*800
+  var inner=Rect2(o+Vector2.ONE*57,Vector2.ONE*686)
+  var nodes=[]
+  var existing=nearby_segments(cell)
+  for edge in existing:
+   for point in [edge.a,edge.b]:
+    if not inner.grow(34).has_point(point) or point in nodes:continue
+    nodes.append(point)
+  if nodes.size()<2:continue
+  var want_loop=planned.has(cell) and rng.randf()<.82
+  var attempts=45 if planned.has(cell) else 22
+  for i in attempts:
+   if added>=limit:break
+   var yard=o+Vector2(rng.randf_range(92,708),rng.randf_range(92,708))
+   var near=nearest_road(yard,existing)
+   if near<111 or near>381:continue
+   var anchors=nodes.duplicate()
+   anchors.sort_custom(func(a,b):return yard.distance_squared_to(a)<yard.distance_squared_to(b))
+   var width=88.0 if planned.has(cell) else 76.0
+   var settled=false
+   for entry in anchors.slice(0,5):
+    if entry.distance_to(yard)>430:continue
+    var turns=[]
+    if want_loop:
+     for dest in anchors.slice(0,15):
+      if entry.distance_to(dest)<188 or yard.distance_to(dest)>460:continue
+      if (entry-yard).normalized().dot((dest-yard).normalized())>.35:continue
+      turns.append(dest)
+    # First try two entries; if land is tight, a few end as driveable courts.
+    if not want_loop or i>27:turns.append(Vector2.INF)
+    for endpoint in turns:
+     var pivots:Array=[entry,yard]
+     if endpoint.is_finite():pivots.append(endpoint)
+     else:
+      var side=(yard-entry).normalized().orthogonal()
+      pivots.insert(1,entry.lerp(yard,.57)+side*rng.randf_range(-32.0,32.0))
+     var route=preload("res://scripts/world/beaver_dam_preview.gd").lane(Vector2.ZERO,pivots,width).points
+     if not valid_neighborhood_road(model,cell,route,width,existing):continue
+     place_neighborhood_road(route,width,"loop" if endpoint.is_finite() else "court" if planned.has(cell) else "trail")
+     added+=1;settled=true
+     existing=nearby_segments(cell);want_loop=false
+     break
+    if settled:break
+ _preview_reindex()
+
+func nearest_road(at:Vector2,roads:Array)->float:
+ var distance=INF
+ for edge in roads:distance=minf(distance,Geometry2D.get_closest_point_to_segment(at,edge.a,edge.b).distance_to(at))
+ return distance
+
+func valid_neighborhood_road(model,cell:Vector2i,route:PackedVector2Array,width:float,existing:Array)->bool:
+ var place=preload("res://scripts/world/campaign_districts.gd")
+ var o=Vector2(cell)*800
+ var local=Rect2(o+Vector2.ONE*25,Vector2.ONE*750)
+ var buildings:Array=model.chunks[cell].buildings
+ var base:Dictionary=model.bases.get(model.province(cell),{})
+ for i in range(1,route.size()):
+  var a=route[i-1]
+  var b=route[i]
+  var bounds=Rect2(a,Vector2.ZERO).expand(b).grow(width*.5+8.0)
+  if not local.encloses(bounds) or model.flooded(bounds):return false
+  if not base.is_empty() and base.cell==cell and (bounds.intersects(base.parking.grow(20)) or bounds.intersects(base.rect.grow(16)) or bounds.intersects(base.driveway.grow(16))):return false
+  for building in buildings:
+   if place.collision_with_route(building.rect,{"a":a,"b":b},width*.5+17.0):return false
+   if bounds.intersects(place.entrance_apron(building).grow(-7)):return false
+  for edge in existing:
+   var crossing=Geometry2D.segment_intersects_segment(a,b,edge.a,edge.b)
+   if crossing!=null and crossing.distance_squared_to(route[0])>1 and crossing.distance_squared_to(route[-1])>1:return false
+   # By the time the new road leaves its junction, it must be visibly
+   # separate, not a second nearly parallel centerline under the same paint.
+   var mid=a.lerp(b,.5)
+   if mid.distance_to(route[0])>112 and mid.distance_to(route[-1])>69:
+    if Geometry2D.get_closest_point_to_segment(mid,edge.a,edge.b).distance_to(mid)<width*.5+edge.width*.5-6:return false
+ return true
+
+func place_neighborhood_road(route:PackedVector2Array,width:float,kind:String):
+ for i in range(1,route.size()):
+  var u=_preview_point(route[i-1]);var v=_preview_point(route[i])
+  _preview_add_edge(u,v,width,true)
+  var id=Vector2i(mini(u,v),maxi(u,v))
+  if segments.has(id):segments[id]["street_kind"]=kind

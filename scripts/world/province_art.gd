@@ -54,6 +54,10 @@ static func assign(model):
   for b in data.buildings:
    b["regional_style"]=style
    b["regional_variant"]=rng.randi_range(0,11)
+   if model.generation>=8:
+    b["visible_entrance"]=true
+    if style=="spacex" and b.get("district_role","") not in ["sx_lab","sx_hangar"]:
+     b["sx_support_v8"]=true
    if b.has("campaign_role") or protected.has(cell) or b.type in ["shop","workshop","tavern"]:continue
    adapt_building(model,data,b,style,rng)
   var populated=[]
@@ -135,7 +139,7 @@ static func add_piece(data,pieces:Array,index:int,point:Vector2,diameter:float,r
 static func fits(model,data,base:Dictionary,roads:Array,pieces:Array,area:Rect2,bounds:Rect2)->bool:
  if not bounds.encloses(area) or model.flooded(area):return false
  if not base.is_empty() and [base.parking.grow(41),base.driveway.grow(48),base.rect.grow(46)].any(func(b):return b.intersects(area)):return false
- if data.buildings.any(func(b):return b.rect.grow(27).intersects(area) or District.approach(b.rect).grow(6).intersects(area)):return false
+ if data.buildings.any(func(b):return b.rect.grow(27).intersects(area) or (District.entrance_apron(b) if b.has("visible_entrance") else District.approach(b.rect)).grow(6).intersects(area)):return false
  if data.get("campaign_walks",[]).any(func(w):return District.collision_with_route(area,{"a":w.path[0],"b":w.path[1]},21.0)):return false
  if pieces.any(func(p):return area.grow(27).intersects(p.rect)):return false
  if roads.any(func(r):return District.collision_with_route(area,r,r.width*.5+14.0)):return false
@@ -145,6 +149,7 @@ static func adapt_building(model,data,b,style:String,rng:RandomNumberGenerator):
  var sizes=District.SIZES
  var candidates: Array
  if b.type in ["house","cabin","mansion"]:
+  if model.generation>=8 and style=="spacex" and posmod(int(b.seed),4)!=0:return
   candidates={"beaver":["lodge","bunkhouse"],"spacex":["sx_lab"],"redneck":["farmhouse","cottage"],"neutral":["izba"]}[style].duplicate()
  else:
   candidates={"beaver":["sawmill","bunkhouse"],"spacex":["sx_hangar","sx_lab"],"redneck":["cottage"],"neutral":["shed"]}[style].duplicate()
@@ -156,6 +161,7 @@ static func adapt_building(model,data,b,style:String,rng:RandomNumberGenerator):
   if model.flooded(rect) or data.buildings.any(func(other):return not is_same(b,other) and other.rect.intersects(rect.grow(2))):continue
   var a=District.building(model,data.cell,rect,style,role,b.seed,rng.randf()<.5)
   b.merge(a,true)
+  if b.get("district_role","") in ["sx_lab","sx_hangar"]:b.erase("sx_support_v8")
   b["regional_style"]=style
   break
 

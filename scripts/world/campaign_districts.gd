@@ -100,31 +100,34 @@ static func lots(model,cell:Vector2i,roads:Array,faction:String)->Dictionary:
  for role in roles:
   var size:Vector2=SIZES[role]
   var matches=[]
-  for iy in range(5):
-   for ix in range(5):
-    var at=origin+Vector2(32+ix*125+rng.randf_range(-13,15),35+iy*125+rng.randf_range(-14,18))
-    var rect=Rect2(at,size)
-    if not terrain_fits.encloses(rect.grow(10)) or model.flooded(rect.grow(34)):continue
-    if locked.any(func(b):return rect.grow(47).intersects(b.rect) or approach(rect).intersects(b.rect.grow(13)) or approach(b.rect).intersects(rect.grow(13))):continue
-    if buildings.any(func(b):return rect.grow(50).intersects(b.rect) or approach(rect).intersects(b.rect.grow(13)) or approach(b.rect).intersects(rect.grow(13))):continue
-    if nearby.any(func(r):return collision_with_route(rect,r,r.width*.5+17.0)):continue
-    var access=rect.position+Layouts.door({"rect":rect,"cells":Layouts.make(size,"rectangle")})+Vector2(0,28)
-    var nearest=INF
-    var join=Vector2.INF
-    for r in nearby:
-     var point=Geometry2D.get_closest_point_to_segment(access,r.a,r.b)
-     var d=access.distance_squared_to(point)
-     if d>=nearest:continue
-     if model.flooded(Rect2(access,Vector2.ZERO).expand(point).grow(18)):continue
-     if locked.any(func(b):return collision_with_route(b.rect,{"a":access,"b":point},19.0)):continue
-     if buildings.any(func(b):return collision_with_route(b.rect,{"a":access,"b":point},19.0)):continue
-     nearest=d;join=point
-    if nearest>260.0*260.0:continue
-    matches.append({"rect":rect,"access":access,"join":join,"score":sqrt(nearest)+rng.randf_range(0,130)})
+  if model.generation>=8:
+   matches=street_lots(model,cell,size,terrain_fits,nearby,locked,buildings,yards,rng)
+  else:
+   for iy in range(5):
+    for ix in range(5):
+     var at=origin+Vector2(32+ix*125+rng.randf_range(-13,15),35+iy*125+rng.randf_range(-14,18))
+     var rect=Rect2(at,size)
+     if not terrain_fits.encloses(rect.grow(10)) or model.flooded(rect.grow(34)):continue
+     if locked.any(func(b):return rect.grow(47).intersects(b.rect) or approach(rect).intersects(b.rect.grow(13)) or approach(b.rect).intersects(rect.grow(13))):continue
+     if buildings.any(func(b):return rect.grow(50).intersects(b.rect) or approach(rect).intersects(b.rect.grow(13)) or approach(b.rect).intersects(rect.grow(13))):continue
+     if nearby.any(func(r):return collision_with_route(rect,r,r.width*.5+17.0)):continue
+     var access=rect.position+Layouts.door({"rect":rect,"cells":Layouts.make(size,"rectangle")})+Vector2(0,28)
+     var nearest=INF
+     var join=Vector2.INF
+     for r in nearby:
+      var point=Geometry2D.get_closest_point_to_segment(access,r.a,r.b)
+      var d=access.distance_squared_to(point)
+      if d>=nearest:continue
+      if model.flooded(Rect2(access,Vector2.ZERO).expand(point).grow(18)):continue
+      if locked.any(func(b):return collision_with_route(b.rect,{"a":access,"b":point},19.0)):continue
+      if buildings.any(func(b):return collision_with_route(b.rect,{"a":access,"b":point},19.0)):continue
+      nearest=d;join=point
+     if nearest>260.0*260.0:continue
+     matches.append({"rect":rect,"access":access,"join":join,"score":sqrt(nearest)+rng.randf_range(0,130)})
   if matches.is_empty():continue
   matches.sort_custom(func(a,b):return a.score<b.score)
   var selected:Dictionary=matches[0]
-  buildings.append(building(model,cell,selected.rect,faction,role,rng.randi(),rng.randf()<.5))
+  buildings.append(building(model,cell,selected.rect,faction,role,rng.randi(),bool(selected.mirror) if selected.has("mirror") else rng.randf()<.5,selected.get("turn",0)))
   yards.append({"type":role,"path":PackedVector2Array([selected.access,selected.join])})
  return {"cell":cell,"style":faction,"buildings":buildings,"locked":locked,"walks":yards,"variant":rng.randi_range(0,2147483646)}
 
@@ -138,15 +141,64 @@ static func collision_with_route(rect:Rect2,r:Dictionary,padding:float)->bool:
   if Geometry2D.segment_intersects_segment(a,b,pair[0],pair[1])!=null:return true
  return false
 
+static func street_lots(model,cell:Vector2i,size:Vector2,bounds:Rect2,roads:Array,locked:Array,buildings:Array,yards:Array,rng:RandomNumberGenerator)->Array:
+ var orient=preload("res://scripts/world/lot_orientation.gd")
+ var candidates=[]
+ var origin=Vector2(cell)*800
+ for iy in range(5):
+  for ix in range(5):
+   var at=origin+Vector2(29+ix*126+rng.randf_range(-18,20),30+iy*126+rng.randf_range(-16,21))
+   for turn in [0,1,3,2]:
+    var rect=Rect2(at,orient.size_of(size,turn))
+    if not bounds.encloses(rect.grow(10)) or model.flooded(rect.grow(30)):continue
+    if roads.any(func(r):return collision_with_route(rect,r,r.width*.5+14.0)):continue
+    var lot={"rect":rect}
+    orient.configure(lot,size,turn,rng.randf()<.5)
+    var normal:Vector2=lot.entrance_normal
+    var threshold:Vector2=rect.position+lot.entrance_local
+    var access=threshold+normal*31
+    var porch=entrance_apron(lot)
+    if not bounds.encloses(porch):continue
+    if locked.any(func(b):return rect.grow(40).intersects(b.rect) or porch.intersects(b.rect.grow(13)) or entrance_apron(b).intersects(rect.grow(13))):continue
+    if buildings.any(func(b):return rect.grow(44).intersects(b.rect) or porch.intersects(b.rect.grow(13)) or entrance_apron(b).intersects(rect.grow(13))):continue
+    if yards.any(func(w):return collision_with_route(rect,{"a":w.path[0],"b":w.path[1]},16.0)):continue
+    if model.flooded(porch):continue
+    var nearest=INF
+    var join=Vector2.INF
+    for road in roads:
+     var point=Geometry2D.get_closest_point_to_segment(access,road.a,road.b)
+     var delta=point-access
+     if delta.dot(normal)<24 or delta.normalized().dot(normal)<.48:continue
+     var distance=delta.length_squared()
+     if distance>=nearest or model.flooded(Rect2(access,Vector2.ZERO).expand(point).grow(16)):continue
+     if locked.any(func(b):return collision_with_route(b.rect,{"a":access,"b":point},17.0)):continue
+     if buildings.any(func(b):return collision_with_route(b.rect,{"a":access,"b":point},17.0)):continue
+     nearest=distance;join=point
+    if nearest>260.0*260.0:continue
+    var canonical=orient.transform_of(size,turn).affine_inverse()*lot.entrance_local
+    var default_x=Layouts.door({"rect":Rect2(Vector2.ZERO,size),"cells":Layouts.make(size,"rectangle")}).x
+    candidates.append({"rect":rect,"access":access,"join":join,"mirror":absf(canonical.x-default_x)>1,"turn":turn,"score":sqrt(nearest)+rng.randf_range(0,83)-(16 if turn%2 else 0)})
+ return candidates
+
+static func entrance_apron(info:Dictionary)->Rect2:
+ var orient=preload("res://scripts/world/lot_orientation.gd")
+ var at:Vector2=info.rect.position+orient.local_door(info)
+ var normal:Vector2=orient.facing(info)
+ var center=at+normal*26
+ var size=Vector2(87,63) if normal.x==0 else Vector2(63,87)
+ return Rect2(center-size*.5,size)
+
 static func approach(rect:Rect2)->Rect2:
  return Rect2(Vector2(rect.get_center().x-42,rect.end.y-7),Vector2(84,75))
 
-static func building(model,cell:Vector2i,rect:Rect2,faction:String,role:String,salt:int,mirror:bool)->Dictionary:
+static func building(model,cell:Vector2i,rect:Rect2,faction:String,role:String,salt:int,mirror:bool,turn:int=0)->Dictionary:
  var kind="house" if role in ["lodge","bunkhouse","farmhouse","cottage","izba"] else "barn"
  var b=model.building(rect.position,kind,salt)
  b.rect=rect;b.form="rectangle";b.cells=Layouts.make(rect.size,"rectangle")
  b["campaign_district"]=faction
  b["campaign_role"]=role;b["district_mirror"]=mirror
+ if model.generation>=8:
+  preload("res://scripts/world/lot_orientation.gd").configure(b,SIZES[role],turn,mirror)
  b["occupation_role"]="chapel" if role in ["sawmill","sx_hangar","shop"] else "archive" if role in ["sx_lab","shed","farmhouse"] else ["lodge","archive","lodge"][posmod(salt,3)]
  if faction=="beaver":b["beaver_dam_role"]=role
  elif faction=="neutral":b["hamlet_role"]=role
