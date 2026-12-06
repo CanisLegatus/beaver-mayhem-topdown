@@ -61,6 +61,15 @@ static func assign(model):
    if b.has("campaign_role") or protected.has(cell) or b.type in ["shop","workshop","tavern"]:continue
    adapt_building(model,data,b,style,rng)
   var populated=[]
+  var landform=""
+  var grove_center=o+Vector2(400,400)
+  if model.generation>=8:
+   var relief=model.terrain_noise.get_noise_2d(o.x*.74+4109,o.y*.74-329)
+   var near_water=model.flooded(Rect2(o-Vector2.ONE*170,Vector2.ONE*1140))
+   landform="streetfront" if use in ["center","verge"] else "utility" if use=="works" or style=="spacex" else "marsh" if (near_water or relief<-.27) and style in ["beaver","neutral"] else "farmland" if use=="field" else "grove" if relief>.025 else "clearing"
+   data["regional_landform"]=landform
+   if landform in ["grove","marsh"]:
+    grove_center=o+Vector2(250+posmod(model.cell_seed(cell,191),300),240+posmod(model.cell_seed(cell,193),316))
   var built_area=Rect2(o+Vector2.ONE*15,Vector2.ONE*770)
   # Retain underlying biome where it makes sense, remove scattered artifacts
   # and use authored regional material kits through the entire map.
@@ -71,6 +80,9 @@ static func assign(model):
    if not natural:continue
    var chance=.16 if use=="center" else .21 if use=="works" else .21 if use=="field" else .34
    if style=="spacex" and name.begins_with("tree"):chance*=.18
+   if landform=="clearing":chance*=.58
+   elif landform in ["grove","marsh"]:
+    chance*=1.24 if prop.position.distance_to(grove_center)<246 else .55
    if rng.randf()<chance:
     if name.begins_with("tree") and style!="spacex" and rng.randf()<.46:
      prop["regional_art"]=ART+ASSETS[style][0]
@@ -109,7 +121,12 @@ static func assign(model):
   for i in 35:
    if populated.size()>=component_count:break
    var point=o+Vector2(rng.randf_range(87,713),rng.randf_range(87,713))
+   if landform in ["grove","marsh"] and i%5!=0:
+    var radius=sqrt(rng.randf())*236
+    point=grove_center+Vector2.from_angle(rng.randf()*TAU)*radius
    var index=category(style,use,rng)
+   if landform=="grove" and i%3!=0:index=0
+   if landform=="marsh" and style=="beaver" and i%3!=0:index=3
    if not sites.is_empty():
     if style=="spacex":break
     index=0
@@ -127,6 +144,10 @@ static func assign(model):
    if model.flooded(area) or data.buildings.any(func(b):return b.rect.grow(16).intersects(area)):continue
    if roads.any(func(r):return District.collision_with_route(area,r,r.width*.5)):continue
    patches.append({"center":at,"extent":extent})
+  if landform in ["grove","marsh"]:
+   var footprint=Rect2(grove_center-Vector2(168,101),Vector2(336,202))
+   if data.buildings.all(func(b):return not b.rect.grow(21).intersects(footprint)) and not roads.any(func(r):return District.collision_with_route(footprint,r,r.width*.5)):
+    patches.append({"center":grove_center,"extent":Vector2(168,101),"landform":landform})
   data["regional_patches"]=patches
 
 static func add_piece(data,pieces:Array,index:int,point:Vector2,diameter:float,rotation:float,style:String):
@@ -194,6 +215,8 @@ static func draw_ground(canvas,data):
  var occupied=District.active_occupation(canvas.game,data.cell)
  for patch in data.regional_patches:
   var color=Color(.13,.25,.18,.32) if occupied else Color(TERRAIN[data.regional_style][1].darkened(.14),.20)
+  if not occupied and patch.get("landform","")=="marsh":color=Color(.23,.41,.29,.30)
+  elif not occupied and patch.get("landform","")=="grove":color=Color(.29,.34,.22,.28)
   for band in [1.12,1.0,.89]:
    canvas.draw_colored_polygon(Shapes.shore_shape(patch.center,patch.extent*band),Color(color,color.a*.64))
  for yard in data.regional_yards:

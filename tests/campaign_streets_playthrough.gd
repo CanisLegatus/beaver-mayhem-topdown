@@ -67,7 +67,10 @@ func verify_model(seed:int)->Dictionary:
   count+=1
   network[kind]=network.get(kind,0)+1
   if not reachable.has(graph.get_closest_point(edge.a)) or not reachable.has(graph.get_closest_point(edge.b)):isolated.append(edge.a)
+ var landforms={}
+ for data in model.chunks.values():landforms[data.get("regional_landform","")]=true
  var pre="seed %d: "%seed
+ check(landforms.has("marsh") and landforms.has("grove") and landforms.has("clearing") and landforms.has("utility") and landforms.has("farmland"),pre+"wet ground, groves, open fields and utility fringes vary independently of the town layouts")
  check(missed_hq.is_empty(),pre+"49 HQs remain connected "+str(missed_hq))
  check(disconnected.is_empty(),pre+"building routes join the national graph "+str(disconnected))
  check(isolated.is_empty() and count>55 and network.get("loop",0)>5 and network.get("court",0)>5,pre+"connected local streets, courts and loops "+str(network))
