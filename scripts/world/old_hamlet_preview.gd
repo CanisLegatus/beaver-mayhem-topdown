@@ -20,12 +20,13 @@ static func apply(model,cell:Vector2i):
   building(model,cell,o+Vector2(107,541),Vector2(200,160),"shed","shed",153)
  ]
  data["district_preview_roads"]=[
-  Roads.lane(o,[Vector2(0,388),Vector2(121,389),Vector2(235,408),Vector2(322,434),Vector2(402,462),Vector2(519,472),Vector2(680,446),Vector2(800,438)],176),
+  Roads.lane(o,[Vector2(0,388),Vector2(121,389),Vector2(235,408),Vector2(322,434),Vector2(402,462),Vector2(519,472),Vector2(675,447),Vector2(699,444)],176),
   Roads.lane(o,[Vector2(402,462),Vector2(409,366),Vector2(422,276),Vector2(461,161),Vector2(493,81),Vector2(505,0)],91),
   Roads.lane(o,[Vector2(322,434),Vector2(382,521),Vector2(400,614),Vector2(408,716),Vector2(443,800)],91),
-  Roads.lane(o,[Vector2(408,716),Vector2(520,706),Vector2(639,697),Vector2(800,698)],86),
+  Roads.lane(o,[Vector2(408,716),Vector2(520,706),Vector2(639,697),Vector2(695,704)],86),
+  Roads.lane(o,[Vector2(675,447),Vector2(718,493),Vector2(739,552),Vector2(734,614),Vector2(699,665),Vector2(639,697)],86),
  ]
- data["district_join_ports"]=[Vector2(0,388),Vector2(800,438),Vector2(505,0),Vector2(443,800),Vector2(800,698)]
+ data["district_join_ports"]=[Vector2(0,388),Vector2(505,0),Vector2(443,800)]
  data["district_preview_road_exclusion"]=[
   Rect2(o+Vector2(23,51),Vector2(339,291)),Rect2(o+Vector2(500,139),Vector2(291,206)),
   Rect2(o+Vector2(70,503),Vector2(295,238)),Rect2(o+Vector2(481,495),Vector2(303,166))
@@ -71,7 +72,7 @@ static func draw_ground(canvas,data):
     canvas.draw_line(p-Vector2(1,1),p+Vector2(4,-6),Color("7d7950").darkened((j%4)*.06),2.2,true)
  var apple=canvas.game.assets.get_texture(ART+"orchard")
  if apple:
-  for spec in [[Vector2(663,514),Vector2(124,101),.53],[Vector2(497,575),Vector2(98,81),.84],[Vector2(775,572),Vector2(104,88),.98],[Vector2(350,103),Vector2(85,67),.74]]:
+  for spec in [[Vector2(663,514),Vector2(124,101),.53],[Vector2(497,575),Vector2(98,81),.84],[Vector2(636,580),Vector2(104,88),.98],[Vector2(350,103),Vector2(85,67),.74]]:
    var p=o+spec[0]
    canvas.draw_set_transform(p,spec[2])
    canvas.draw_texture_rect(apple,Rect2(-spec[1]*.5,spec[1]),false,Color("d9d4ad"))
@@ -89,7 +90,7 @@ static func draw_ground(canvas,data):
 static func draw_verges(canvas,data):
  var o=Vector2(data.cell)*800
  # Sparse tufts at the shoulder and in the deep ruts, not an all-over lawn.
- for spec in [[Vector2(143,389),Vector2(144,26),.17],[Vector2(493,478),Vector2(166,29),-.10],[Vector2(687,450),Vector2(173,27),-.15],[Vector2(392,555),Vector2(120,26),1.44]]:
+ for spec in [[Vector2(143,389),Vector2(144,26),.17],[Vector2(493,478),Vector2(166,29),-.10],[Vector2(639,456),Vector2(102,27),-.15],[Vector2(392,555),Vector2(120,26),1.44]]:
   var p=o+spec[0]
   for i in 28:
    var local=Vector2((i*71)%int(spec[1].x)-spec[1].x*.5,(i*37)%28-14)

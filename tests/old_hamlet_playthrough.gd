@@ -119,6 +119,8 @@ func run():
   check(id>=0 and graph.get_point_position(id).distance_to(p)<.1,"precise curved graph node "+str(p))
  var route=graph.get_point_path(graph.get_closest_point(before),graph.get_closest_point(after))
  check(route.size()>5 and route.has(junction),"north lane and main street share a real junction")
+ var around=graph.get_point_path(graph.get_closest_point(o+Vector2(675,447)),graph.get_closest_point(o+Vector2(639,697)))
+ check(around.has(o+Vector2(739,552)),"eastern road returns around the orchard instead of ending at the chunk edge")
  var clear=true
  for i in range(1,route.size()):
   if not game.level.planner.clear_body(game.level,route[i-1],route[i]):clear=false;break
