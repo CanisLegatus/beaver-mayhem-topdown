@@ -1,0 +1,98 @@
+name: Beaver Mayhem Procedural World Android Preview 0.10.8
+on:
+  push:
+    branches: ['preview/v0.10.8-world']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beaver-world-preview-v0108
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/preview/v0.10.8-world'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 10
+      - name: Check exact reviewed world-generation source
+        run: |
+          set -euo pipefail
+          source=7c89f6d3a27ff88ad845c320d54569b13483fa54
+          git merge-base --is-ancestor "$source" HEAD
+          test "$(git diff --name-only "$source" HEAD)" = "$(printf '%s\n' .github/workflows/android-world-preview.yml scripts/game.gd tools/release/build-world-preview-apk.sh)"
+          git diff --unified=0 "$source" HEAD -- scripts/game.gd | grep -Fxq '+  elif OS.has_feature("district_world_preview"):generation=7'
+          test -f tests/campaign_district_world.gd
+      - name: Install checked Godot engine and Android template
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/beaver-godot"
+          templates="$work/export_templates/4.7.2.stable"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          mkdir -p "$templates"
+          cd "$work"
+          curl -fLsS --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o engine.zip
+          curl -fLsS --retry 3 "$base/Godot_v4.7.2-stable_export_templates.tpz" -o templates.tpz
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011 templates.tpz | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          unzip -jq templates.tpz templates/android_release.apk templates/version.txt -d "$templates"
+          echo "$work" >> "$GITHUB_PATH"
+          echo "GODOT_TEMPLATES_HOME=$work/export_templates" >> "$GITHUB_ENV"
+      - name: Prepare Android SDK and Java 17
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_X64:?}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if ! test -x "$manager"; then manager="$(command -v sdkmanager)"; fi
+          "$manager" --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.1'
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: Build and verify the separate Android app
+        run: bash tools/release/build-world-preview-apk.sh dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: beaver-mayhem-v0.10.8-android-world-preview
+          path: |
+            dist/beaver-mayhem-v0.10.8-world-preview-arm64.apk
+            dist/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: beaver-mayhem-v0.10.8-android-world-preview
+          path: dist
+      - name: Publish Android preview without replacing the main release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS
+          tag=v0.10.8-preview.1
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; not replacing it."
+            exit 0
+          fi
+          if target=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null); then
+            test "$target" = "$GITHUB_SHA"
+          fi
+          note=$'Android ARM64 preview from world-generation commit 7c89f6d3a27ff88ad845c320d54569b13483fa54, plus packaging and preview startup.\n\nStart Exploring opens the new seeded campaign. It includes all five district pilots, faction styles across the map, the connected road network and the Outcast occupation triggered by a successful frontier raid.\n\nInstalls separately as Beaver Mayhem World Preview. This build does not replace the stable app, inherit its saves, or replace the latest stable GitHub release. The preview signing key is not a production key.'
+          gh release create "$tag" beaver-mayhem-v0.10.8-world-preview-arm64.apk SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title 'Beaver Mayhem 0.10.8: Procedural World Android Preview' --notes "$note"

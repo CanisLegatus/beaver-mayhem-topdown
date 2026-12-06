@@ -98,7 +98,10 @@ func open_frontier_preview(theme:String):
  start_level(42,6,theme)
  if mode=="playing":resume()
 func start_level(seed_value=0,generation=0,pilot=false):
- if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 6
+ if generation==0:
+  if "--legacy-world" in OS.get_cmdline_user_args():generation=1
+  elif OS.has_feature("district_world_preview"):generation=7
+  else:generation=6
  mode="loading";controls.reset()
  inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
  if world:display.viewport.remove_child(world);world.queue_free()
