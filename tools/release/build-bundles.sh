@@ -24,9 +24,19 @@ for key, value in (("password", data["password"]), ("key_password", data.get("ke
     target.joinpath(key).write_text(value + "\n")
 ' "$tmp"
 else
-  channel="linux-only"
-  apk=""
-  echo "::warning::The historical Android signing bundle is not configured. Building the main Linux binary without publishing a substitute APK."
+  [[ -n "${ANDROID_HOME:-}" && -n "${JAVA_HOME:-}" ]]
+  tool="$ANDROID_HOME/build-tools/35.0.1"
+  channel="standalone"
+  # Do not reuse the identity of the signed original or the previous preview.
+  package="org.canislegatus.beavermayhem.worldedition${version//./}"
+  apk="beaver-mayhem-v$version-world-edition-arm64.apk"
+  echo "Original Android signer not configured; building a side-by-side Android edition."
+  openssl rand -hex 32 > "$tmp/password"
+  cp "$tmp/password" "$tmp/key_password"
+  printf '%s\n' beaver-world-edition > "$tmp/alias"
+  keytool -genkeypair -storetype PKCS12 -keystore "$tmp/key.p12" -storepass:file "$tmp/password" \
+    -keypass:file "$tmp/key_password" -alias beaver-world-edition -keyalg RSA -keysize 2048 -validity 3650 \
+    -dname "CN=Beaver Mayhem World Edition $version"
 fi
 unset BEAVER_MAYHEM_SIGNING_BUNDLE
 
@@ -37,12 +47,15 @@ export XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$
 (cd "$repo" && git archive HEAD) | tar -xf - -C "$tmp/project"
 project="$tmp/project"
 sed -i 's|^package/signed=.*|package/signed=false|' "$project/export_presets.cfg"
+if [[ "$channel" == standalone ]]; then
+  sed -i "s|^package/unique_name=.*|package/unique_name=\"$package\"|; s|^package/name=.*|package/name=\"Beaver Mayhem World Edition\"|" "$project/export_presets.cfg"
+fi
+test "$(grep -c '^custom_features="district_world_preview"$' "$project/export_presets.cfg")" = 2
 code="$(sed -n 's/^version\/code=\([0-9]*\)$/\1/p' "$project/export_presets.cfg")"
 [[ "$code" =~ ^[1-9][0-9]*$ ]]
 grep -Fxq "config/version=\"$version\"" "$project/project.godot"
 grep -Fxq "version/name=\"$version\"" "$project/export_presets.cfg"
 
-if [[ "$channel" == update ]]; then
 cat > "$tmp/config/godot/editor_settings-4.7.tres" <<SETTINGS
 [gd_resource type="EditorSettings" format=3]
 
@@ -50,9 +63,8 @@ cat > "$tmp/config/godot/editor_settings-4.7.tres" <<SETTINGS
 export/android/android_sdk_path = "$ANDROID_HOME"
 export/android/java_sdk_path = "$JAVA_HOME"
 SETTINGS
-fi
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
-CHECKS='far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
+CHECKS='front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
 test -x "$tmp/BeaverMayhem.x86_64"
@@ -61,7 +73,7 @@ zip -jq "$out/$linux" "$tmp/BeaverMayhem.x86_64" "$repo/LICENSE" "$repo/assets/a
 unzip -tq "$out/$linux"
 
 assets=("$linux")
-if [[ "$channel" == update ]]; then
+if [[ -n "$apk" ]]; then
   godot --headless --path "$project" --export-release Android "$tmp/unsigned.apk"
   "$tool/zipalign" -P 16 -f 4 "$tmp/unsigned.apk" "$tmp/aligned.apk"
   "$tool/apksigner" sign --ks "$tmp/key.p12" --ks-key-alias "$(cat "$tmp/alias")" \
@@ -74,11 +86,25 @@ if [[ "$channel" == update ]]; then
   grep -Fq "package: name='$package' versionCode='$code' versionName='$version'" <<< "$badging"
   grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
   ! grep -Fq 'android.permission.INTERNET' <<< "$badging"
-  prior_url=https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.10.5/beaver-mayhem-v0.10.5-arm64.apk
-  curl -fLsS --retry 3 "$prior_url" -o "$tmp/previous.apk"
-  old_cert="$("$tool/apksigner" verify --print-certs "$tmp/previous.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-  [[ -n "$old_cert" ]]
-  grep -Fxq "Signer #1 certificate SHA-256 digest: $old_cert" "$tmp/signature"
+  # Validate the compiled APK contains the 0.10.8 assets, including boot art and menu code.
+  python3 - "$out/$apk" <<'PYAPK'
+import sys, zipfile
+expected = ("front_menu.gdc", "canis-legatus-splash", "backdrop", "campaign_districts.gdc", "lot_orientation.gdc")
+with zipfile.ZipFile(sys.argv[1]) as apk:
+    paths = apk.namelist()
+    assert all(any(name in path for path in paths) for name in expected), {
+        name: any(name in path for path in paths) for name in expected
+    }
+PYAPK
+  if [[ "$channel" == update ]]; then
+    prior_url=https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.10.5/beaver-mayhem-v0.10.5-arm64.apk
+    curl -fLsS --retry 3 "$prior_url" -o "$tmp/previous.apk"
+    old_cert="$("$tool/apksigner" verify --print-certs "$tmp/previous.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+    [[ -n "$old_cert" ]]
+    grep -Fxq "Signer #1 certificate SHA-256 digest: $old_cert" "$tmp/signature"
+  else
+    grep -Fq "application-label:'Beaver Mayhem World Edition'" <<< "$badging"
+  fi
   assets+=("$apk")
 fi
 (cd "$out" && sha256sum "${assets[@]}" > SHA256SUMS && sha256sum -c SHA256SUMS)

@@ -1,7 +1,7 @@
 config_version=5
 [application]
 config/name="Beaver Mayhem: Wheels of War"
-config/version="0.10.7"
+config/version="0.10.8"
 config/icon="res://assets/player.png"
 boot_splash/show_image=true
 boot_splash/image="res://assets/ui/front_menu/canis-legatus-splash.png"
