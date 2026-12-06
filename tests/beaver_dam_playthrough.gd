@@ -77,6 +77,12 @@ func run():
   check(home.furniture.any(func(x):return x.type=="bed") and not mill.furniture.any(func(x):return x.type=="bed"),"sleeping belongs in the lodge, not the sawmill")
   check(mill.furniture.any(func(x):return x.type=="sawmill_machine") and not home.dividers.is_empty() and mill.dividers.is_empty(),"open production aisle vs. walled home")
   check(home.district_plan.rooms[0].surface!=mill.district_plan.rooms[0].surface,"home and mill do not share flooring design")
+ var dam_lodges=buildings.values().map(func(b):return b.data.id)
+ var core_prefix="citizen-%d-%d-"%[k.x,k.y]
+ var yard_prefix="citizen-%d-%d-"%[k.x,k.y+1]
+ var misplaced=model.investigation.people.values().any(func(p):
+  return p.id.begins_with("citizen-") and p.get("home_building","") in dam_lodges and not p.id.begins_with(core_prefix) and not p.id.begins_with(yard_prefix))
+ check(not misplaced,"outsiders are not rerouted into the pilot lodge bedrooms")
  check(game.level.loaded[k].npcs.any(func(n):return n.identity=="district_frontier/beaver_resident"),"Beaver residents use existing civilian system")
  check(Save.new().save_game(game,"user://beaver-dam-no-save.dat")==ERR_UNAVAILABLE,"pilot keeps campaign saves untouched")
  if not output.is_empty() and failures==0:

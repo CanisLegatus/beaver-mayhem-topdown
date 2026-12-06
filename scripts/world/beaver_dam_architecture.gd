@@ -58,9 +58,9 @@ static func draw_interior(building,style:Dictionary):
    "pine":Timber.plank(building,r,t.get("floor_wood"),Color("dbbc88"),Color("925f3d"))
    "cedar":Timber.plank(building,r,t.get("floor_wood"),Color("b79670"),Color("885d47"))
    "hearth":Timber.plank(building,r,t.get("floor_stone"),Color("b8a088"),Color("8b6e59"))
-   "cutting":Timber.plank(building,r,t.get("floor_workshop"),Color("ae9a7a"),Color("75614e"))
+   "cutting":Timber.plank(building,r,t.get("floor_stone"),Color("958b79"),Color("6b6251"))
    "sorting":Timber.plank(building,r,t.get("floor_wood"),Color("af936d"),Color("795940"))
-   "aisle":Timber.plank(building,r,t.get("floor_workshop"),Color("cfb995"),Color("856b4e"))
+   "aisle":Timber.plank(building,r,t.get("floor_wood"),Color("d9b17c"),Color("856b4e"))
   if style.role=="sawmill" and bay.surface!="aisle":
    building.draw_line(r.position+Vector2(r.size.x-3,0),r.end-Vector2(3,0),Color(.83,.64,.34,.64),2)
  for rug in style.rugs:Timber.draw_rug(building,rug,Color("687a54") if style.role=="lodge" else Color("8f633f"))
