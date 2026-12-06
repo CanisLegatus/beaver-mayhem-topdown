@@ -1,3 +1,10 @@
+# v0.10.6 — Province simulation
+
+- Model distant provinces, battles and convoys without stepping every offscreen resident, patrol or vehicle through waypoints.
+- Bring residents, vendors and troops into the nearby world without losing identities, casualties or wounds.
+- Reuse local routes, invalidate only changed geometry, and index local obstacles and combat targets.
+- Build Linux x86_64 and Android ARM64 on GitHub Actions. If the historic signing key is not configured, Android is a separate Performance Preview and will not replace 0.10.5.
+
 # v0.9.8 — Districts and reinforcements
 
 - Connect neighboring headquarters within their provinces, finish road joins, and reroute blocked convoys. Reserves retain their passenger records and run toward the battle after disembarking.
