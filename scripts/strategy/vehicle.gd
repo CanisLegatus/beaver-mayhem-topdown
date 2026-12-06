@@ -66,6 +66,7 @@ func _physics_process(dt):
  # Static geometry remains authoritative; people, turrets and other cars cannot stop us.
  if navigation.orientation_clear(self,next_heading):rotation=next_heading
  var old=position;move_and_slide();v.position=position;v.heading=rotation
+ if old!=position:runtime.battle.vehicle_targets.moved(self)
  navigation.observe_progress(old,position,dt)
  var arrival_radius=maxf(15,speed*dt*1.5)
  blocked_for=blocked_for+dt if old.distance_squared_to(position)<.08 and position.distance_to(goal)>=arrival_radius else 0.0

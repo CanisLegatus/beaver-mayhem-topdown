@@ -95,12 +95,13 @@ static func reinforcement_routes(s)->Array:
   for id in operation.get("vehicle_ids",[]):
    var vehicle=s.fleet.vehicles.get(id,{})
    if vehicle.is_empty() or vehicle.status!="Traveling" or vehicle.get("hp",0)<=0 or vehicle.get("task","")!=operation.id or vehicle.passengers.is_empty():continue
-   var index=int(vehicle.index);var route=vehicle.route
+   var projected=s.fleet.peek_travel(vehicle)
+   var index=int(projected.index);var route=vehicle.route
    if index<0 or index>=route.size():continue
    var points=PackedVector2Array()
    for point in route:
     if Vector2(point).is_finite() and (points.is_empty() or points[-1].distance_squared_to(Vector2(point))>.01):points.append(Vector2(point))
-   var remaining=PackedVector2Array([Vector2(vehicle.position)])
+   var remaining=PackedVector2Array([Vector2(projected.position)])
    for i in range(index,route.size()):
     var point=Vector2(route[i])
     if point.is_finite() and remaining[-1].distance_squared_to(point)>.01:remaining.append(point)

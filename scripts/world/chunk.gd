@@ -2,10 +2,17 @@ extends Node2D
 const Building=preload("res://scripts/world/building.gd")
 const Geometry=preload("res://scripts/world/chunk_geometry.gd")
 const Obstacles=preload("res://scripts/world/obstacles.gd")
+const OBSTACLE_CELL=96.0
+const INDEXED_PADDING=40.0
 var game
 var data
 var props=[]
 var buildings=[]
+# World-space buckets are a broad phase only. Keep the original rectangle
+# and origin for the exact point-in-grown-rectangle check.
+var obstacle_buckets={}
+var indexed_prop_count=0
+var indexed_building_count=0
 var nav:AStarGrid2D
 var textures={}
 var decorations=[]
@@ -33,7 +40,11 @@ func setup(g,info):
 func build_step()->bool:
  if build_stage==0:
   if build_index<data.buildings.size():
-   var node=Building.new();node.setup(game,data.buildings[build_index],geometry.buildings[build_index]);add_child(node);buildings.append(node);build_index+=1;return false
+   var node=Building.new();node.setup(game,data.buildings[build_index],geometry.buildings[build_index]);add_child(node);buildings.append(node)
+   for rect in node.walls:index_obstacle(rect,node.position)
+   for item in node.furniture:index_obstacle(item.rect,node.position)
+   indexed_building_count=buildings.size()
+   build_index+=1;return false
   build_stage=1;build_index=0
  if build_stage==1:
   if build_index<geometry.props.size():
@@ -50,11 +61,45 @@ func publish(incremental=false):
 func add_prop(p):
  var rect=p.rect
  props.append(p)
+ indexed_prop_count=props.size()
  textures[p.type]=game.assets.get_texture(p.type)
  if not Obstacles.solid_prop(p.type):return
+ index_obstacle(rect,Vector2.ZERO)
  var body=StaticBody2D.new();body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0
  var c=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=rect.size;c.shape=shape;body.add_child(c);add_child(body)
+func index_obstacle(rect:Rect2,origin:Vector2):
+ # One extra unit in broad phase covers rounding at bucket boundaries.
+ var area=Rect2(rect.position+origin,rect.size).grow(INDEXED_PADDING+1)
+ var first=Vector2i((area.position/OBSTACLE_CELL).floor())
+ var last=Vector2i((area.end/OBSTACLE_CELL).floor())
+ var obstacle=[rect,origin]
+ for y in range(first.y,last.y+1):
+  for x in range(first.x,last.x+1):
+   var key=Vector2i(x,y)
+   if not obstacle_buckets.has(key):obstacle_buckets[key]=[]
+   obstacle_buckets[key].append(obstacle)
+
+func update_obstacle_index():
+ obstacle_buckets.clear()
+ for prop in props:
+  if Obstacles.solid_prop(prop.type):index_obstacle(prop.rect,Vector2.ZERO)
+ for b in buildings:
+  for rect in b.walls:index_obstacle(rect,b.position)
+  for item in b.furniture:index_obstacle(item.rect,b.position)
+ indexed_prop_count=props.size()
+ indexed_building_count=buildings.size()
+
 func blocked(p:Vector2,padding=18.0)->bool:
+ if indexed_prop_count!=props.size() or indexed_building_count!=buildings.size():update_obstacle_index()
+ if absf(padding)>INDEXED_PADDING or not p.is_finite():return blocked_exact(p,padding)
+ var key=Vector2i((p/OBSTACLE_CELL).floor())
+ if not obstacle_buckets.has(key):return false
+ for obstacle in obstacle_buckets[key]:
+  var rect:Rect2=obstacle[0]
+  if rect.grow(padding).has_point(p-Vector2(obstacle[1])):return true
+ return false
+
+func blocked_exact(p:Vector2,padding:float)->bool:
  for prop in props:
   if Obstacles.solid_prop(prop.type) and prop.rect.grow(padding).has_point(p):return true
  for b in buildings:

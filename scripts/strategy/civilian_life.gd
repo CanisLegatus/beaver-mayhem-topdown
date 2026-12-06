@@ -183,36 +183,72 @@ func assign(p):
  p["home_cell"]=Vector2i(buildings[p.home_building].rect.position/800)
  if not p.has("schedule_offset"):p["schedule_offset"]=posmod(p.id.hash(),65)
  if not p.has("task"):p["task"]="Home"
-func goal(p,s)->Vector2:
+# Only an active resident owns this optional cache. Persistent records and saves contain no
+# scheduler state. Walking/arrival are still evaluated from the resident's real position.
+func goal(p,s,plan=null)->Vector2:
+ if plan==null:plan={}
+ if not schedule_matches(p,s,plan):
+  build_schedule(p,s,plan)
+ if plan.is_empty():return p.position
+ var target:Vector2=plan.target
+ var task:String=plan.task
+ if task=="Home" and p.position.distance_squared_to(target)>45.0*45.0:
+  task="Going home"
+ elif task=="Work" or task=="At workplace":
+  if p.position.distance_squared_to(target)>=45.0*45.0:task="Going to work"
+ p.task="Home" if task=="Forced home" else task
+ p["destination"]=target
+ return target
+
+func schedule_matches(p,s,plan:Dictionary)->bool:
+ if plan.is_empty() or s.time<plan.checked_at or s.time>=plan.expires:return false
+ if plan.home!=p.get("home_building","") or plan.work!=p.get("workplace","") or plan.service!=p.get("service","") or plan.faction!=p.get("faction","") or plan.home_slot!=p.get("home_slot",0) or plan.work_slot!=p.get("work_slot",0) or plan.home_cell!=p.get("home_cell",p.cell) or plan.offset!=p.get("schedule_offset",0):return false
+ if plan.checked_at==s.time:return true
+ # Verify only the two buildings and the access decisions this plan actually depends on.
+ # Changes to unrelated territories or line-of-sight geometry do not invalidate a schedule.
+ if not usable(plan.home) or plan.work_usable!=usable(plan.work):return false
+ for zone in plan.access:
+  if plan.access[zone]!=s.access(plan.faction,s.territories[zone].owner):return false
+ plan.checked_at=s.time
+ return true
+
+func build_schedule(p,s,plan:Dictionary):
+ plan.clear()
  if not usable(p.get("home_building","")) or (p.get("service","")=="" and not usable(p.get("workplace",""))):assign(p)
- if not p.has("home_building") or not p.has("workplace"):return p.position
+ if not p.has("home_building") or not p.has("workplace"):return
  var vendor=p.get("service","")!=""
- var phase=fposmod(s.time+OPEN+(0 if vendor else p.schedule_offset),DAY)
- var target=home_point(p);p.task="Home"
- if usable(p.workplace):
+ var offset=0 if vendor else p.schedule_offset
+ var phase=fposmod(s.time+OPEN+offset,DAY)
+ var target=home_point(p);var task="Home"
+ var start=OPEN
+ var work_usable=usable(p.workplace)
+ if work_usable:
   var work=work_point(p)
-  var start=OPEN-clampf(target.distance_to(work)*1.6/42+25,35,OPEN) if vendor else OPEN
+  if vendor:start=OPEN-clampf(target.distance_to(work)*1.6/42+25,35,OPEN)
   if phase>=start and phase<CLOSE:
    target=work
-   if p.position.distance_to(target)>=45:p.task="Going to work"
-   else:p.task="Work" if phase>=OPEN else "At workplace"
+   task="Work" if phase>=OPEN else "At workplace"
+ var decision_access={}
+ var phase_end=DAY
+ for boundary in [start,OPEN,CLOSE,DAY-15]:
+  if boundary>phase:phase_end=minf(phase_end,boundary)
  if not vendor and phase>=CLOSE and phase<DAY-15:
-  p.task="Walk"
+  task="Walk"
+  phase_end=minf(phase_end,(floorf(phase/20.0)+1.0)*20.0)
   var zone=s.key(p.home_cell)
-  # Deterministic excursion to an accessible neighbor; reevaluate ownership each tick.
   var choices=s.neighbors(zone);var destination=zone
   if not choices.is_empty():
    var candidate=choices[posmod(p.id.hash(),choices.size())]
-   if s.access(p.faction,s.territories[candidate].owner):destination=candidate
+   decision_access[candidate]=s.access(p.faction,s.territories[candidate].owner)
+   if decision_access[candidate]:destination=candidate
   if destination!="frontier":
    var tour=s.streets.tour(destination);target=tour[posmod(p.id.hash()+int(phase/20),tour.size())]
- if p.task=="Home" and p.position.distance_to(target)>45:p.task="Going home"
- var destination_owner=s.territories[s.key(Vector2i(target/800))].owner
- if destination_owner!=p.faction and not s.access(p.faction,destination_owner) and s.key(Vector2i(target/800))!=s.key(p.home_cell):
-  # Residents remain local after occupation. They retain identities and safe local work.
-  target=home_point(p);p.task="Home"
- p["destination"]=target
- return target
+ var destination_zone=s.key(Vector2i(target/800))
+ if destination_zone!=s.key(p.home_cell):
+  decision_access[destination_zone]=s.access(p.faction,s.territories[destination_zone].owner)
+  if not decision_access[destination_zone]:
+   target=home_point(p);task="Forced home"
+ plan.merge({"home":p.home_building,"work":p.workplace,"service":p.get("service",""),"faction":p.get("faction",""),"home_slot":p.get("home_slot",0),"work_slot":p.get("work_slot",0),"home_cell":p.get("home_cell",p.cell),"offset":p.get("schedule_offset",0),"work_usable":work_usable,"checked_at":s.time,"expires":s.time+(phase_end-phase),"access":decision_access,"target":target,"task":task})
 static func clock_text(time:float)->String:
  var minutes=int(fposmod(time+OPEN,DAY)*1440/DAY)
  return "%02d:%02d"%[minutes/60,minutes%60]

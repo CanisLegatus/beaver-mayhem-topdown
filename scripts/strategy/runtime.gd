@@ -1,9 +1,18 @@
 extends Node2D
 const W=preload("res://scripts/strategy/war_balance.gd")
+const CivilianLife=preload("res://scripts/strategy/civilian_life.gd")
 const State=preload("res://scripts/strategy/world_state.gd")
 var game
 var civilian_routes
 var physical_civilians={}
+var resident_home_buckets={}
+var resident_record_source={}
+var indexed_resident_count=-1
+var resident_seen_at={}
+var resident_guests={}
+var civilian_primed=false
+var presence_primed=false
+var resident_cursor=0
 var frame_costs={}
 var exit_probe=PhysicsShapeQueryParameters2D.new()
 var traffic=preload("res://scripts/strategy/traffic.gd").new()
@@ -40,6 +49,7 @@ func setup(g):
  exit_shape.radius=17.0
  exit_probe.shape=exit_shape
  exit_probe.collision_mask=1
+ update_simulation_locality()
 func _process(dt):
  if game.strategy!=self or game.mode not in ["playing","map","strategy"]:return
  grid_clock-=dt
@@ -96,25 +106,48 @@ func _exit_tree():
  state.logistics.stop()
  if civilian_routes:civilian_routes.stop_routes()
 
+func update_simulation_locality():
+ if not is_instance_valid(game.player):return
+ state.local_simulation_center=game.player.position
+ state.local_simulation_radius=maxf(1950.0,game.view_world_half().length()+400.0)
+ state.local_simulation_zones={}
+ for cell in game.level.loaded:
+  state.local_simulation_zones[state.key(cell)]=true
+ state.local_simulation_zones[state.key(Vector2i(game.player.position/800))]=true
+
 func prepare_strategic_step():
+ update_simulation_locality()
  for v in state.fleet.vehicles.values():
   if v.task.begins_with("pursuit-pickup:") and not game.pursuit.groups.has(v.task.trim_prefix("pursuit-pickup:")) and v.status in ["Loading","Traveling","AwaitingBoarding"]:state.fleet.return_home(v)
  for o in state.operations.values():
   if o.status not in ["Assaulting","Traveling","Intercepting"]:continue
+  var was_physical=o.physical
   o.physical=false
+  state.prepare_operation_area(o)
+  if o.has("far_march") or o.get("far_battle",false):continue
+  if not was_physical and not state.simulates_province(o.source) and not state.simulates_province(o.target) and not state.simulates_position(o.position):continue
   for records in [o.soldiers,o.defenders,state.leaders.support(o)]:
    for r in records:
+    if r.get("aboard",false):continue
     if r.get("physical",false) or (r.get("position",Vector2.INF).distance_to(game.player.position)<1700 and game.level.loaded.has(Vector2i(r.position/800))):o.physical=true;break
    if o.physical:break
 
-func all_rosters()->Array:
+func all_rosters(local_only=false)->Array:
  var result=[]
- for t in state.territories.values():
+ var patrol_zones=state.local_simulation_zones.duplicate() if local_only else state.territories
+ if local_only:
+  # Keep a visible pursuer even when it crossed the home province border.
+  for actor in soldiers.values():
+   if is_instance_valid(actor) and actor.operation_id.begins_with("patrol:"):
+    patrol_zones[actor.operation_id.trim_prefix("patrol:")]=true
+ for id in patrol_zones:
+  var t=state.territories[id]
   if t.owner!="neutral" or not t.militia.is_empty():
    var patrol="frontier-pack" if t.id=="frontier" else "patrol:"+t.id
    result.append({"records":t.militia,"faction":t.owner,"operation":patrol,"zone":t.id,"center":t.control})
  for o in state.operations.values():
   if o.status not in ["Traveling","Assaulting","Intercepting"]:continue
+  if local_only and (o.has("far_march") or o.get("far_battle",false)):continue
   if o.status=="Traveling" and o.has("vehicle_ids"):
    var walkers=o.soldiers.filter(func(r):return not r.get("aboard",false))
    if not walkers.is_empty():result.append({"records":walkers,"faction":o.faction,"operation":o.id,"zone":o.target,"center":o.position})
@@ -123,7 +156,7 @@ func all_rosters()->Array:
   if o.status=="Assaulting":result.append({"records":o.defenders,"faction":state.territories[o.target].owner,"operation":o.id,"zone":o.target,"center":state.territories[o.target].control})
  if state.target.state!="In Transit" and not state.target.get("guards",[]).is_empty():result.append({"records":state.target.guards,"faction":state.target.get("guard_faction",state.target.owner),"operation":"custody-guards","zone":state.key(state.target.cell),"center":state.target.position})
  for r in state.leaders.records.values():
-  if not r.alive:continue
+  if not r.alive or (local_only and r.has("far_trip")):continue
   var zone=state.key(Vector2i(r.position/800))
   var operation="leader:"+r.id
   var raid=state.operations.get(r.get("raid",""),{})
@@ -166,6 +199,7 @@ func sync(full=true):
 
 func sync_actor(r,a,full:bool):
  r.hp=a.hp
+ r["materialized_at"]=state.time
  r.position=a.position
  r["last_seen"]=a.last_seen
  r["ai_state"]=a.state
@@ -214,7 +248,9 @@ func virtualize_all():
 func update_presence():
  var wanted={};var playing=game.simulating()
  var spawned=0;var deadline=Time.get_ticks_usec()+preload("res://scripts/strategy/war_balance.gd").PRESENTATION_BUDGET_US
- var rosters=all_rosters();var zones=[]
+ update_simulation_locality()
+ var first_pass=not presence_primed;presence_primed=true
+ var rosters=all_rosters(true);var zones=[]
  for t in state.territories.values():
   if t.id!="frontier" and t.bounds.grow(300).has_point(game.player.position):zones.append(t.id)
  if zones.is_empty():zones=["frontier"]
@@ -224,13 +260,17 @@ func update_presence():
 
   for i in range(roster.records.size()):
    var r=roster.records[i]
-   if r.get("aboard",false):continue
+   if r.get("aboard",false) or r.get("hp",0)<=0:continue
    var in_battle=o.get("status","")=="Assaulting" or state.battles.battles.get(roster.operation,{}).get("status","")=="Active"
    var p=r.get("position",Vector2.INF)
    if not p.is_finite():p=roster.center+Vector2(i%3*44,i/3*44);r.position=p
    var visible=playing and game.level.loaded.has(Vector2i(p/800)) and game.player.position.distance_to(p)<(1950 if is_instance_valid(soldiers.get(r.id)) else 1700)
    if not o.is_empty() and o.physical:visible=playing and game.level.loaded.has(Vector2i(p/800))
    if not visible:continue
+   if not first_pass and not is_instance_valid(soldiers.get(r.id)) and not in_battle and roster.operation.begins_with("patrol:") and state.time-r.get("materialized_at",-INF)>=24.0:
+    p=concealed_patrol_point(r,roster.zone,p)
+    if not p.is_finite():continue
+    r.position=p
    if r.kind in ["outcast","outcast_leader"] and not in_battle:
     if outcast_patrols>=W.OUTCAST_NON_BATTLE_CAP:continue
     outcast_patrols+=1
@@ -376,42 +416,154 @@ func update_structures():
    var base=preload("res://scripts/strategy/base.gd").new();base.setup(self,t.id);add_child(base);bases[t.id]=base;game.level.nav_revision+=1
   if not t.buildings.is_empty() and not structures.has(t.id):
    var node=preload("res://scripts/strategy/structure.gd").new();node.setup(self,t.id);add_child(node);structures[t.id]=node
+func concealed_patrol_point(record,zone:String,prior:Vector2)->Vector2:
+ # Keep an ongoing reinforcement or pursuit at its own position; only parked
+ # ordinary patrols may pick a new street waypoint when materializing cold.
+ if record.get("returning",false) or record.get("rally_until",0.0)>state.time or record.get("last_contact",-INF)+30>state.time:
+  return prior if spawn_concealed(prior) else Vector2.INF
+ var tour=state.streets.tour(zone)
+ var home_cell=Vector2i(prior/800)
+ var offset=posmod(record.id.hash(),tour.size())
+ for i in range(tour.size()):
+  var point:Vector2=tour[(offset+i)%tour.size()]
+  if Vector2i(point/800)!=home_cell or point.distance_squared_to(game.player.position)>W.MID_RADIUS*W.MID_RADIUS:continue
+  if game.level.blocked(point,22) or not spawn_concealed(point):continue
+  var free=true
+  for actor in soldiers.values():
+   if is_instance_valid(actor) and actor.position.distance_squared_to(point)<42.0*42.0:free=false;break
+  if free:return point
+ return prior if not game.level.blocked(prior,22) and spawn_concealed(prior) else Vector2.INF
+
+func spawn_concealed(point:Vector2)->bool:
+ if not game.level.spawn_in_view(point,game.player.position):return true
+ var chunk=game.level.loaded.get(Vector2i(point/800))
+ if not is_instance_valid(chunk):return false
+ for building in chunk.buildings:
+  if not building.reveal and building.roof_alpha>=.99 and building.contains_floor(point):return true
+ return false
+
+func resident_candidates(data)->Array:
+ if indexed_resident_count!=data.people.size() or not is_same(resident_record_source,data.people):
+  resident_record_source=data.people;indexed_resident_count=data.people.size()
+  resident_home_buckets.clear();resident_guests.clear()
+  for p in data.people.values():
+   var home=state.key(p.get("home_cell",p.cell))
+   if not resident_home_buckets.has(home):resident_home_buckets[home]=[]
+   resident_home_buckets[home].append(p.id)
+ var ids={}
+ for zone in state.local_simulation_zones:
+  for id in resident_home_buckets.get(zone,[]):ids[id]=true
+  for id in resident_guests.get(zone,{}):ids[id]=true
+ for id in state.living.displaced:
+  if state.local_simulation_zones.has(state.living.displaced[id].destination):ids[id]=true
+ return ids.keys()
+
+func resident_spawn(p,first_pass:bool,occupied:Array)->Vector2:
+ var city=game.level.model.civilians
+ var service=p.get("service","")!=""
+ var ordinary=p.id.begins_with("citizen-")
+ var phase=fposmod(state.time+CivilianLife.OPEN+(0 if service else p.get("schedule_offset",0)),CivilianLife.DAY)
+ var working=phase>=CivilianLife.OPEN and phase<CivilianLife.CLOSE and city.usable(p.get("workplace",""))
+ var seen:float=resident_seen_at.get(p.id,-INF)
+ var candidates=[]
+ if first_pass or state.time-seen<24.0:candidates.append(p.position)
+ if p.get("missing",false) or (not ordinary and not service):
+  # Named witnesses keep their authored placement and investigation address.
+  candidates.append(p.position)
+ elif working and service:
+  candidates.append(city.work_point(p))
+ elif service or phase<CivilianLife.OPEN or phase>=CivilianLife.DAY-15:
+  if city.usable(p.get("home_building","")):candidates.append(city.home_point(p))
+ else:
+  if working:candidates.append(city.work_point(p))
+  var zone=state.key(p.get("home_cell",p.cell))
+  if zone!="frontier":
+   var tour=state.streets.tour(zone)
+   var offset=posmod(p.id.hash(),tour.size())
+   for i in range(12):
+    var point=tour[(offset+i*7)%tour.size()]
+    candidates.append(point+Vector2(posmod(p.id.hash()+31*i,65)-32,posmod(p.id.hash()+17*i,63)-31))
+ if not service or not working or first_pass or state.time-seen<24.0:candidates.append(p.position)
+ for point in candidates:
+  var cell=Vector2i(point/800)
+  if not game.level.loaded.has(cell) or point.distance_squared_to(game.player.position)>W.MID_RADIUS*W.MID_RADIUS:continue
+  # Skip visible candidates before testing the more costly geometry fallback.
+  if not first_pass and not spawn_concealed(point):continue
+  var usable=game.level.civilian_position(point)
+  if not game.level.loaded.has(Vector2i(usable/800)) or game.level.blocked(usable,17):continue
+  if service and working and not first_pass and state.time-seen>=24.0 and usable.distance_squared_to(point)>40.0*40.0:continue
+  if not first_pass and usable!=point and not spawn_concealed(usable):continue
+  var clear=true
+  for other in occupied:
+   if usable.distance_squared_to(other)<34.0*34.0:clear=false;break
+  if clear:return usable
+ return Vector2.INF
+
 func update_civilians():
- var spawned=0;var deadline=Time.get_ticks_usec()+preload("res://scripts/strategy/war_balance.gd").PRESENTATION_BUDGET_US
+ if not game.simulating():return
+ update_simulation_locality()
+ var first_pass=not civilian_primed;civilian_primed=true
+ var spawned=0;var deadline=Time.get_ticks_usec()+W.PRESENTATION_BUDGET_US
  var data=game.level.model.investigation
+ var ids=resident_candidates(data)
  for id in physical_civilians:
   if data.people.has(id):data.people[id].physical=false
  physical_civilians.clear()
- var present={}
+ var present={};var occupied=[game.player.position]
  if is_instance_valid(game.keeper) and data.people.has(game.keeper.case_id):
   var p=data.people[game.keeper.case_id]
-  p.physical=game.simulating() and p.alive and game.keeper.position.distance_to(game.player.position)<preload("res://scripts/strategy/war_balance.gd").MID_RADIUS
-  if p.physical:physical_civilians[p.id]=true
+  if game.keeper.lod_virtual and p.alive:
+   var point=resident_spawn(p,first_pass,occupied)
+   if point.is_finite():
+    p.position=point;p.cell=Vector2i(point/800);p.district=data.district(p.cell)
+    game.keeper.position=point
+  p.physical=p.alive and game.keeper.position.distance_squared_to(game.player.position)<W.MID_RADIUS*W.MID_RADIUS
+  if p.physical:physical_civilians[p.id]=true;resident_seen_at[p.id]=state.time;occupied.append(game.keeper.position)
   present[p.id]=true
+ var nodes=[]
  for chunk in game.level.loaded.values():
-  for npc in chunk.npcs.duplicate():
-   if not is_instance_valid(npc) or not data.people.has(npc.case_id):continue
-   var p=data.people[npc.case_id]
-   if p.cell!=chunk.data.cell:npc.queue_free();chunk.npcs.erase(npc);continue
-   p.physical=game.simulating() and npc.position.distance_to(game.player.position)<W.MID_RADIUS;present[p.id]=true
-   if p.physical:physical_civilians[p.id]=true
- for id in data.people:
-  var p=data.people[id]
-  if p.is_empty() or not p.alive or present.has(id) or not game.level.loaded.has(p.cell):continue
-  if is_processing() and (spawned>=W.PRESENTATION_SPAWN_CAP or (spawned>0 and Time.get_ticks_usec()>deadline)):break
-  spawned+=1
-  p.position=game.level.civilian_position(p.position)
-  var node=preload("res://scripts/systems/npc.gd").new();node.setup(game,"keeper",p.position);node.role="witness";node.case_id=id;node.configure_person(p)
-  var chunk=game.level.loaded[p.cell];chunk.add_child(node);chunk.npcs.append(node);p.physical=true;physical_civilians[id]=true
+  for npc in chunk.npcs:nodes.append([chunk,npc])
+ for item in nodes:
+  var chunk=item[0];var npc=item[1]
+  if not is_instance_valid(npc) or npc.is_queued_for_deletion() or not data.people.has(npc.case_id):continue
+  var p=data.people[npc.case_id]
+  var cell=Vector2i(npc.position/800)
+  if not p.alive or not game.level.loaded.has(cell) or npc.position.distance_squared_to(game.player.position)>1950.0*1950.0:
+   npc.queue_free();chunk.npcs.erase(npc);continue
+  if cell!=chunk.data.cell:
+   var target_chunk=game.level.loaded[cell]
+   chunk.npcs.erase(npc);npc.reparent(target_chunk);target_chunk.npcs.append(npc)
+  p.physical=true;physical_civilians[p.id]=true;present[p.id]=true;resident_seen_at[p.id]=state.time;occupied.append(npc.position)
+  var zone=state.key(cell)
+  if zone!=state.key(p.get("home_cell",cell)):
+   if not resident_guests.has(zone):resident_guests[zone]={}
+   resident_guests[zone][p.id]=true
+ for _attempt in range(ids.size()):
+  if is_processing() and (Time.get_ticks_usec()>deadline or spawned>=W.PRESENTATION_SPAWN_CAP):break
+  resident_cursor=posmod(resident_cursor,ids.size())
+  var id=ids[resident_cursor];resident_cursor+=1
+  var p=data.people.get(id,{})
+  if p.is_empty() or not p.alive or present.has(id):continue
+  var point=resident_spawn(p,first_pass,occupied)
+  if not point.is_finite():continue
+  spawned+=1;occupied.append(point)
+  p.position=point;p.cell=Vector2i(point/800);p.district=data.district(p.cell)
+  var node=preload("res://scripts/systems/npc.gd").new();node.setup(game,"keeper",point);node.role="witness";node.case_id=id;node.configure_person(p)
+  var chunk=game.level.loaded[p.cell];chunk.add_child(node);chunk.npcs.append(node)
+  p.physical=true;physical_civilians[id]=true;resident_seen_at[id]=state.time
   var body=StaticBody2D.new();body.collision_layer=4;body.collision_mask=0;body.set_meta("civilian",node)
   var shape=CollisionShape2D.new();var circle=CircleShape2D.new();circle.radius=17;shape.shape=circle;body.add_child(shape);node.add_child(body)
 func update_transport():
+ update_simulation_locality()
  var playing=game.simulating()
  var active={};var count=0
  for v in state.fleet.vehicles.values():
-  var nearby=playing and v.status not in ["Destroyed","Leased"] and game.level.loaded.has(Vector2i(v.position/800)) and game.player.position.distance_to(v.position)<preload("res://scripts/strategy/war_balance.gd").MID_RADIUS
+  if v.status in ["Destroyed","Leased"]:v.physical=false;continue
+  var projected:Vector2=state.fleet.nearby_pose(v)
+  var nearby=playing and projected.is_finite() and game.level.loaded.has(Vector2i(projected/800)) and game.player.position.distance_to(projected)<W.MID_RADIUS
   v.physical=false
-  if nearby and count<preload("res://scripts/strategy/war_balance.gd").VEHICLE_CAP:
+  if nearby and count<W.VEHICLE_CAP:
+   state.fleet.materialize_local(v)
    var node=vehicle_nodes.get(v.id)
    if not is_instance_valid(node):
     node=preload("res://scripts/strategy/vehicle.gd").new();node.setup(self,v.id);add_child(node);vehicle_nodes[v.id]=node

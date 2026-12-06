@@ -388,7 +388,7 @@ func refresh_map():
   if p.alive:append_marker(center,p.position,Color("adc8d7"),"civilian")
  for v in s.fleet.vehicles.values():
   if v.status!="Destroyed":append_marker(center,v.position,GOLD if v.task==incoming.get("id","") and not incoming.is_empty() else s.COLORS[v.faction],"truck")
- append_marker(center,s.target.position,GOLD,"target")
+ append_marker(center,s.custody_position(),GOLD,"target")
 
 func append_marker(center:Vector2,position:Vector2,color:Color,kind:String):
  # Keep a margin for motion between 5 Hz minimap snapshots.

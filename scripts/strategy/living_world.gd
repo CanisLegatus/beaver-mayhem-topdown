@@ -53,6 +53,11 @@ func advance(s,dt,defer_residents=false):
  if m==null:return
  var began=Time.get_ticks_usec()
  m.civilians.update_staff(s)
+ # Physical residents are driven by their nodes. Far records keep identity, not walks.
+ if s.local_simulation_center.is_finite():
+  pending_residents.clear()
+  max_advance_us=maxi(max_advance_us,Time.get_ticks_usec()-began)
+  return
  if group_count!=m.investigation.people.size():rebuild_schedule(m)
  var ids=schedule_groups[group_cursor]
  group_cursor=(group_cursor+1)%schedule_groups.size()
@@ -104,17 +109,16 @@ func on_tick(s):
  # Autonomous special raids prefer custody/convoys over ordinary economic targets.
  if s.target.get("raid_cooldown",0)>0:return
  s.target.raid_cooldown=300.0
- var target_zone=s.key(s.target.cell)
+ var target_zone=s.key(Vector2i(s.custody_position()/800))
  for f in s.FACTIONS:
   if not s.hostile(f,s.target.owner):continue
   if s.target.state=="In Transit" and not s.target.route.is_empty():
-   var point=Vector2(s.target.route[mini(s.target.route_index+3,s.target.route.size()-1)])
+   var point=s.interception_waypoint()
    var best="";var distance=INF
    for t in s.territories.values():
     if t.owner!=f or t.garrison<6:continue
-    for r in t.militia:
-     var d=r.get("position",t.control).distance_to(point)
-     if d<distance:distance=d;best=t.id
+    var d=t.control.distance_to(point)
+    if d<distance:distance=d;best=t.id
    if best!="" and distance<3200:
     if s.intercept_convoy(f,best)!="":s.target.raid_cooldown=150;return
   if s.can_attack(f,target_zone):

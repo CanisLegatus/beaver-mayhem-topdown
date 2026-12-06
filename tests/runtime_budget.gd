@@ -22,22 +22,24 @@ func run():
  var state=game.strategy.state
  var living=state.living
  var model=game.level.model
+ var nearby=model.investigation.people.values().filter(func(person):return person.alive and game.level.loaded.has(person.cell))
+ check(not nearby.is_empty(),"fixture has a local resident")
+ var physical=nearby[0] if not nearby.is_empty() else {}
+ var position_before=physical.get("position",Vector2.INF)
+ var time_before=physical.get("simulated_at",-1.0)
+ if not physical.is_empty():physical["physical"]=true
  state.advance(.5,true)
- check(not living.pending_residents.is_empty() and not state.pending_patrols.is_empty(),"live tick queues resident and patrol movement")
- var resident_count=living.pending_residents.size()
+ check(living.pending_residents.is_empty(),"live strategic tick does not queue civilian walking")
  var patrol_count=state.pending_patrols.size()
+ check(patrol_count>0 and state.pending_patrols.keys().all(func(id):return state.simulates_province(id)),"live tick queues only nearby patrol work")
  living.pump_residents(state,0)
  state.pump_patrols(0)
- check(living.pending_residents.size()==resident_count and state.pending_patrols.size()==patrol_count,"expired frame budgets leave work queued")
- var resident_id=living.pending_residents.keys()[0]
- var physical=model.investigation.people[resident_id]
- physical.physical=true
- var position_before=physical.position
- var time_before=physical.get("simulated_at",-1.0)
- while not living.pending_residents.is_empty() or not state.pending_patrols.is_empty():
-  living.pump_residents(state,Time.get_ticks_usec()+850)
+ check(living.pending_residents.is_empty() and state.pending_patrols.size()==patrol_count,"expired budget leaves local work queued")
+ for _slice in range(120):
+  if state.pending_patrols.is_empty():break
   state.pump_patrols(Time.get_ticks_usec()+650)
- check(physical.position==position_before and physical.get("simulated_at",-1.0)==time_before,"deferred scheduling preserves a materialized resident's state")
+ check(state.pending_patrols.is_empty(),"deferred local patrol work drains within its slices")
+ check(physical.get("position",Vector2.INF)==position_before and physical.get("simulated_at",-1.0)==time_before,"strategic tick does not drive the materialized resident")
  check(state.validate().is_empty(),"draining deferred world updates preserves model invariants")
 
  var fixture={}

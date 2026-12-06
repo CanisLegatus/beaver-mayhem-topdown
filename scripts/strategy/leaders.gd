@@ -1,4 +1,5 @@
 extends RefCounted
+const Trip=preload("res://scripts/strategy/strategic_trip.gd")
 const Raids=preload("res://scripts/strategy/boss_raids.gd")
 const SPECS={"musk":{"faction":"spacex","hp":190,"kind":"musk"},"elder":{"faction":"beaver","hp":850,"kind":"elder"},"raskolnikov":{"faction":"redneck","hp":750,"kind":"raskolnikov"}}
 var state_ref
@@ -44,7 +45,7 @@ func advance(dt):
   if Raids.advance(s,r,dt):continue
   var zone=s.key(Vector2i(r.position/800));var t=s.territories[zone]
   var local_attack=Vector2i(t.get("attack_position",t.control)/800)==Vector2i(r.position/800)
-  if not r.has("raid_retreat") and local_attack and (t.get("shot_until",0)>s.time or t.get("attack_last",-100.0)+20>s.time):continue
+  if not r.has("far_trip") and not r.has("raid_retreat") and local_attack and (t.get("shot_until",0)>s.time or t.get("attack_last",-100.0)+20>s.time):continue
   if s.time>=r.travel_at and r.route.is_empty():
    r.travel_at=s.time+110+posmod(r.id.hash(),55)
    var candidates=s.neighbors(zone).filter(func(id):return s.territories[id].owner==r.faction)
@@ -52,7 +53,11 @@ func advance(dt):
     var destination=s.territories[candidates[posmod(int(s.time/100)+r.id.hash(),candidates.size())]]
     r.route=Array(s.logistics.route(r.position,destination.control,r.faction));r.route_index=0
   if r.get("physical",false):continue
-  var budget=dt*(65 if r.kind=="musk" else 130)
+  var speed=65.0 if r.kind=="musk" else 130.0
+  if Trip.advance_record(s,r,"route_index",speed,r.faction)!=0:
+   if r.route_index>=r.route.size():r.route=[];r.route_index=0;r.erase("raid_retreat")
+   continue
+  var budget=dt*speed
   while budget>0 and r.route_index<r.route.size():
    var point=Vector2(r.route[r.route_index])
    var next_zone=s.key(Vector2i(point/800))
@@ -82,8 +87,8 @@ func defending(o)->Array:
  var s=state_ref.get_ref();var result=[];var t=s.territories[o.target]
  var cell=Vector2i(t.control/800)
  for r in records.values():
-  if r.alive and not r.has("raid") and r.faction==t.owner and Vector2i(r.position/800)==cell:result.append(r)
+  if r.alive and not r.has("raid") and not r.has("far_trip") and r.faction==t.owner and Vector2i(r.position/800)==cell:result.append(r)
  return result
 func kill(r):
- var s=state_ref.get_ref();r.alive=false;r.hp=0;r.physical=false
+ var s=state_ref.get_ref();r.alive=false;r.hp=0;r.physical=false;r.erase("far_trip")
  if r.kind=="musk":s.achievements["musk-killed"]=true

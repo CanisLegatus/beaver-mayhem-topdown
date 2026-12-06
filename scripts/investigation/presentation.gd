@@ -2,13 +2,11 @@ extends Node2D
 var game
 var cell:Vector2i
 var data
-var pending_people=[]
 func setup(g,key:Vector2i,incremental=false):
  game=g;cell=key;data=game.level.model.investigation;z_index=95
- if incremental:
-  for p in data.people.values():
-   if p.cell==cell and p.alive:pending_people.append(p.id)
- else:
+ # During streaming, the single runtime residency scheduler owns NPC creation.
+ # Synchronous seeding is reserved for startup and save restoration.
+ if not incremental:
   for p in data.people.values():add_person(p)
 func add_person(p):
  if p.cell!=cell or not p.alive:return
@@ -25,9 +23,6 @@ func add_person(p):
  var shape=CollisionShape2D.new();var circle=CircleShape2D.new();circle.radius=17;shape.shape=circle;body.add_child(shape);npc.add_child(body)
 func _process(_dt):
  if not game.simulating():return
- if not pending_people.is_empty():
-  var id=pending_people.pop_front()
-  if data.people.has(id):add_person(data.people[id])
  queue_redraw()
 func _draw():
  var base=Vector2(cell)*800

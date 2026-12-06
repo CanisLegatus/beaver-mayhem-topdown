@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Trip=preload("res://scripts/strategy/strategic_trip.gd")
 const CHANCE=.36
 const MIN_HEALTH_FRACTION=.45
 const MIN_TROOPS=6
@@ -9,7 +10,7 @@ const MARCH_SPEED=171.0
 static func consider(s,records,o,eligible):
  if o.soldiers.size()<MIN_TROOPS:return
  for r in records.values():
-  if r.kind=="musk" or not r.alive or r.faction!=o.faction or r.has("raid") or r.get("raid_at",0)>s.time:continue
+  if r.kind=="musk" or not r.alive or r.faction!=o.faction or r.has("raid") or r.has("far_trip") or r.get("raid_at",0)>s.time:continue
   if r.hp<eligible[r.kind].hp*MIN_HEALTH_FRACTION or s.key(Vector2i(r.position/800))!=o.source:continue
   if o.source=="frontier" and r.position.distance_to(o.position)>950:continue
   if s.rng.randf()>=CHANCE:continue
@@ -27,6 +28,7 @@ static func advance(s,r,dt:float)->bool:
  if not r.has("raid"):return false
  var o=s.operations.get(r.raid,{})
  if o.get("status","") not in ["Traveling","Assaulting"] or not s.hostile(r.faction,s.territories[o.target].owner):
+  Trip.materialize_record(s,r,"route_index")
   r.erase("raid")
   r.erase("raid_arrived")
   var current=s.key(Vector2i(r.position/800))
@@ -39,6 +41,11 @@ static func advance(s,r,dt:float)->bool:
   r.travel_at=s.time+REASSIGN_DELAY
   return true
  if not r.get("physical",false) and not r.raid_arrived:
+  var remote=Trip.advance_record(s,r,"route_index",MARCH_SPEED,r.faction,o.target)
+  if remote<0:r.erase("raid");r.erase("raid_arrived");return true
+  if remote>0:
+   update_arrival(s,r,o)
+   return true
   var budget=dt*MARCH_SPEED
   while budget>0 and r.route_index<r.route.size():
    var point:Vector2=r.route[r.route_index]

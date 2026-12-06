@@ -155,27 +155,27 @@ func _draw():
   for id in battle_signals:
    if visible_area.has_point(s.territories[id].bounds.get_center()*scale_value):draw_battle_signal(s.territories[id],battle_signals[id],scale_value)
  if zoom>=1.5 or game.level.model.generation==1:
-  for t in s.territories.values():
-   if not Rect2(t.bounds.position*scale_value,t.bounds.size*scale_value).intersects(visible_area):continue
-   for r in t.militia:
-    var p=r.get("position",t.control)
-    if p.is_finite():draw_circle(p*scale_value,1.7,s.COLORS[r.get("faction",t.owner)])
-  for r in s.territories.frontier.militia:
-   var point:Vector2=r.position*scale_value
-   if visible_area.has_point(point):draw_circle(point,1.7,s.COLORS.outcast)
+  # Far rosters are strategic numbers rather than precise positions.
+  for actor in game.strategy.soldiers.values():
+   if not is_instance_valid(actor) or actor.dead:continue
+   var point:Vector2=actor.position*scale_value
+   if visible_area.has_point(point):draw_circle(point,1.7,s.COLORS.get(actor.faction,s.COLORS.neutral))
   for o in s.operations.values():
-   if o.status in ["Preparing","Traveling","Assaulting"]:draw_circle(o.position*scale_value,3,s.COLORS[o.faction])
+   if o.status in ["Preparing","Traveling","Assaulting"]:draw_circle(s.operation_position(o)*scale_value,3,s.COLORS[o.faction])
   for d in s.deliveries.values():
-   if d.status=="Traveling":Symbols.draw_mark(self,"supply",d.position*scale_value)
+   if d.status=="Traveling":
+    var delivery=s.fleet.vehicles.get(d.get("vehicle_id",""),{})
+    Symbols.draw_mark(self,"supply",(d.position if delivery.is_empty() else s.fleet.peek_pose(delivery))*scale_value)
   for v in s.fleet.vehicles.values():
    if v.status=="Destroyed":continue
-   var p=v.position*scale_value;var color=s.COLORS[v.faction]
+   var projected=s.fleet.peek_travel(v)
+   var p=Vector2(projected.position)*scale_value;var color=s.COLORS[v.faction]
    if not visible_area.grow(30).has_point(p):continue
    if v.role=="supply":draw_rect(Rect2(p-Vector2(3,2),Vector2(6,4)),color)
    else:draw_circle(p,2.5,color)
    if v.status in ["Traveling","Returning","Loading"] and visible_area.grow(30).has_point(p):
     var previous=p
-    for index in range(v.index,v.route.size()):
+    for index in range(projected.index,v.route.size()):
      var next=Vector2(v.route[index])*scale_value;draw_line(previous,next,Color(color,.55),1);previous=next
   for t in s.territories.values():
    if t.id=="frontier":continue
@@ -188,8 +188,9 @@ func _draw():
    var center=civilians.door(b)*scale_value
    if not visible_area.has_point(center):continue
    Symbols.draw_mark(self,"service",center)
-  for person in game.level.model.investigation.people.values():
-   if not person.alive or not visible_area.has_point(person.position*scale_value):continue
+  for id in game.strategy.physical_civilians:
+   var person=game.level.model.investigation.people.get(id,{})
+   if person.is_empty() or not person.alive or not visible_area.has_point(person.position*scale_value):continue
    var center=person.position*scale_value
    if person.get("service","")=="":
     Symbols.draw_mark(self,"resident",center);continue
@@ -198,9 +199,9 @@ func _draw():
   for paper in game.level.model.investigation.clues.values():
    if not paper.found:draw_rect(Rect2(paper.position*scale_value-Vector2(1,1),Vector2(2,2)),Color("f4eacd"))
   for leader in s.leaders.records.values():
-   if leader.alive:
+   if leader.alive and leader.get("physical",false):
     draw_circle(leader.position*scale_value,4,s.COLORS[leader.faction]);draw_arc(leader.position*scale_value,6,0,TAU,12,Color.WHITE,1)
- Symbols.draw_mark(self,"target",s.target.position*scale_value)
+ Symbols.draw_mark(self,"target",s.custody_position()*scale_value)
  var p=game.player.position*scale_value
  Symbols.draw_mark(self,"player",p);draw_line(p,p+game.player.aim*11,Color.WHITE,2)
  draw_set_transform(Vector2.ZERO)

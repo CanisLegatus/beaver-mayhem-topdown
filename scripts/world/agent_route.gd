@@ -29,7 +29,7 @@ func direction(game,pos:Vector2,goal:Vector2,dt:float)->Vector2:
  else:bypass=Vector2.ZERO
  if is_instance_valid(game.strategy):
   var avoided=game.strategy.avoid(pos,result)
-  if not game.level.blocked(pos+avoided*30,18):return avoided
+  if avoided.is_equal_approx(result) or not game.level.blocked(pos+avoided*30,18):return avoided
  return result
 func choose_bypass(game,pos:Vector2,goal:Vector2,route:Vector2)->Vector2:
  var forward=(goal-pos).normalized()
@@ -45,17 +45,25 @@ func choose_bypass(game,pos:Vector2,goal:Vector2,route:Vector2)->Vector2:
 func route_direction(game,pos:Vector2,goal:Vector2,dt:float)->Vector2:
  clock-=dt;lookahead_clock-=dt
  var planner=game.level.planner
- var changed=revision!=planner.revision or goal.distance_to(target)>80
+ var topology_changed=false
+ if revision!=planner.revision and revision>=0:
+  topology_changed=planner.route_changed(pos,goal,points,index,revision)
+  if not topology_changed:revision=planner.revision
+ var changed=revision<0 or topology_changed or goal.distance_to(target)>80
  var deviated=index<points.size() and points[index].distance_to(pos)>140
  var claimed=false
  if changed or (not awaiting_path and (deviated or (clock<=0 and (direct or points.is_empty() or index>=points.size())))):
   if game.level.is_processing():
    if not planner.claim_query():
-    return (points[index]-pos).normalized() if index<points.size() and game.level.loaded.has(Vector2i(points[index]/800)) else Vector2.ZERO
+    if index<points.size() and game.level.loaded.has(Vector2i(points[index]/800)):
+     if not topology_changed or planner.clear_body(game.level,pos,points[index]):return (points[index]-pos).normalized()
+    return Vector2.ZERO
    claimed=true
   target=goal;revision=planner.revision;clock=.35
   direct=planner.clear_body(game.level,pos,goal) and not game.level.blocked(pos.move_toward(goal,40),18)
   awaiting_path=not direct
+  if topology_changed or direct:
+   points=PackedVector2Array();index=0
  if awaiting_path:
   var paths=planner.request_paths(game.level,"agent:"+str(get_instance_id()),pos,[goal],claimed)
   if paths!=null:

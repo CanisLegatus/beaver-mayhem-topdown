@@ -57,7 +57,7 @@ func age(r,dt):
  r["motor_budget"]=budget
 func go(r,goal:Vector2,dt:float,speed:float,faction:String,allow_zone="",immediate=false):
  var s=state_ref.get_ref();var pos=r.get("position",goal)
- if pos.distance_to(goal)<12:return
+ if not s.simulates_position(pos) or pos.distance_to(goal)<12:return
  if r.get("walk_goal",Vector2.INF).distance_to(goal)>60 or r.get("walk_path",[]).is_empty():
   if not immediate and scheduler!=null and is_instance_valid(scheduler.get_ref()) and scheduler.get_ref().is_processing():
    waiting[r.id]={"record":r,"goal":goal,"dt":dt+waiting.get(r.id,{}).get("dt",0.0),"speed":speed,"faction":faction,"allow":allow_zone}
@@ -82,7 +82,8 @@ func walk(r,dt:float,speed:float,pos:Vector2):
  if r.walk_index>=path.size():r.walk_path=[]
 
 func can_walk(r)->bool:
- return not r.get("physical",false) and not r.get("aboard",false) and r.get("hp",1)>0 and r.get("alive",true)
+ var s=state_ref.get_ref() if state_ref!=null else null
+ return not r.get("physical",false) and not r.get("aboard",false) and r.get("hp",1)>0 and r.get("alive",true) and (s==null or s.simulates_position(r.get("position",Vector2.INF)))
 
 func pump(deadline,threaded=false):
  var plans=0

@@ -1,12 +1,16 @@
 extends RefCounted
 const B=preload("res://scripts/strategy/war_balance.gd")
+const Trip=preload("res://scripts/strategy/strategic_trip.gd")
+var route_rules=[]
+var rules_version=0
 var state
 var vehicles={}
 var pending_reroutes={}
 var reroute_batch=[]
 var reroute_topology:Dictionary
 var last_error=""
-func setup(s):state=weakref(s)
+func setup(s):
+ state=weakref(s);route_rules=[];rules_version=0
 func model(v):return B.MODELS[v.model]
 func buy(zone,role,free=false)->String:
  var s=state.get_ref()
@@ -43,13 +47,76 @@ func assign(v,task,route,passengers=[],cargo=0.0):
  var s=state.get_ref();var home=s.territories[v.home]
  v.task=task;v.passengers=passengers.duplicate();v.cargo=cargo;v.status="Loading";v.wait=2.0;v.index=0
  v["boarding_deadline"]=s.time+120.0
- for key in ["route_origin","exit_retries","unload_relocations","walking_drop"]:v.erase(key)
+ for key in ["route_origin","exit_retries","unload_relocations","walking_drop","far_trip"]:v.erase(key)
  var path=[v.position,Vector2(v.position.x,home.base.road_entry.y),home.base.road_entry]
  path.append_array(Array(route));v.route=path
-func advance(dt,background=false):
+# Only compare border/access state once for the whole fleet, not for each leg.
+func refresh_route_rules(s):
+ var rules=[]
+ for t in s.territories.values():rules.append(t.owner)
+ for id in s.treaties:
+  var treaty=s.treaties[id]
+  if treaty.get("until",0)>s.time:rules.append(id);rules.append_array(treaty.get("kinds",[treaty.get("kind","")]))
+ if rules!=route_rules:route_rules=rules;rules_version+=1
+
+func trip_speed(v)->float:
+ return model(v).speed*(.5 if v.hp<model(v).hp*.3 else 1.0)
+
+func peek_travel(v)->Dictionary:
+ var t=v.get("far_trip",{})
+ return {"position":v.position,"index":v.index,"direction":Vector2.ZERO} if t.is_empty() else Trip.pose(t,v.route,state.get_ref().time)
+
+func peek_pose(v)->Vector2:
+ return peek_travel(v).position
+
+func nearby_pose(v)->Vector2:
+ if not v.has("far_trip"):return v.position
  var s=state.get_ref()
+ return peek_pose(v) if Trip.near(v.far_trip,s.local_simulation_center,s.local_simulation_radius) else Vector2.INF
+
+func apply_trip_pose(v, pose:Dictionary):
+ v.position=pose.position;v.index=pose.index
+ if not Vector2(pose.direction).is_zero_approx():v.heading=Vector2(pose.direction).angle()+PI/2
+ v.erase("far_trip")
+ sync_task(v)
+
+func materialize_local(v)->bool:
+ if not v.has("far_trip"):return false
+ var s=state.get_ref()
+ if not Trip.near(v.far_trip,s.local_simulation_center,s.local_simulation_radius):return false
+ var pose=peek_travel(v)
+ if not s.simulates_position(pose.position):return false
+ apply_trip_pose(v,pose)
+ return true
+
+func travel_far(s,v,background)->bool:
+ if v.status not in ["Traveling","Returning"] or v.physical:return false
+ if not v.has("far_trip"):
+  if s.simulates_position(v.position):return false
+  v["far_trip"]=Trip.start(s,v.route,v.index,v.position,trip_speed(v))
+ var trip=v.far_trip
+ var allowed=permitted_target(v)
+ if trip.get("rules",-1)!=rules_version or trip.get("allowed","?")!=allowed:
+  var pose=peek_travel(v)
+  var origin=s.key(Vector2i(Vector2(pose.position)/800))
+  if not Trip.permitted(s,trip,v.faction,allowed,origin,mini(pose.index,v.route.size()-1)):
+   apply_trip_pose(v,pose)
+   if background:queue_reroute(v,Vector2.INF,"access")
+   elif not reroute(v):abort_road(v)
+   return true
+  trip["rules"]=rules_version;trip["allowed"]=allowed
+ if materialize_local(v):return true # Physical loop takes over without a second timestep.
+ if s.time>=trip.due:
+  apply_trip_pose(v,peek_travel(v))
+  reached(v)
+ return true
+
+func advance(dt,background=false,rules_current=false):
+ var s=state.get_ref()
+ if not rules_current:refresh_route_rules(s)
  for v in vehicles.values():
   if v.status=="Destroyed" or (background and route_held(v)):continue
+  if travel_far(s,v,background):continue
   if v.status=="Disabled":
    v.wait-=dt
    if v.wait<=0:v.wait=5.0;return_home(v)
@@ -172,6 +239,7 @@ func abort_road(v):
  return_home(v)
 
 func apply_reroute(v,path:PackedVector2Array,start:String):
+ v.erase("far_trip")
  var s=state.get_ref()
  var home=s.territories[v.home]
  v["route_origin"]=start
@@ -303,6 +371,7 @@ func relocate_unload(v)->bool:
  return false
 
 func return_home(v):
+ if v.has("far_trip"):apply_trip_pose(v,peek_travel(v))
  var s=state.get_ref();var t=s.territories[v.home]
  var operation=s.operations.get(v.task,{})
  if not operation.is_empty():
@@ -334,6 +403,7 @@ func damage(id,amount):
  if not vehicles.has(id):return
  var v=vehicles[id]
  if v.status=="Destroyed":return
+ if v.has("far_trip"):apply_trip_pose(v,peek_travel(v))
  v.hp=maxf(0,v.hp-amount)
  if v.hp>0:return
  var s=state.get_ref();v.status="Destroyed";v.physical=false;v["destroyed_at"]=s.time

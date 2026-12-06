@@ -33,6 +33,7 @@ var schedule_time=-INF
 var scheduled_target=Vector2.ZERO
 var scheduled_home=""
 var scheduled_work=""
+var schedule_plan={}
 var shelter_source=Vector2.INF
 var shelter_retry=0.0
 var shelter_revision=-1
@@ -65,7 +66,7 @@ func _civilian_step(dt):
   visible=true;persistent.physical=true
   if lod_virtual:
    position=persistent.position
-   lod_virtual=false;street_destination=Vector2.INF;schedule_time=-INF
+   lod_virtual=false;street_destination=Vector2.INF;schedule_time=-INF;schedule_plan.clear()
    navigation.target=Vector2.INF
  if distance>preload("res://scripts/strategy/war_balance.gd").NEAR_RADIUS and lod_clock>0:return
  dt=lod_dt;lod_dt=0.0;lod_clock=.25
@@ -158,7 +159,7 @@ func street_routine(person,dt):
  afraid=fear_clock>0
  if not afraid:
   if was_afraid or schedule_time!=s.time or scheduled_home!=person.get("home_building","") or scheduled_work!=person.get("workplace",""):
-   scheduled_target=game.level.model.civilians.goal(person,s)
+   scheduled_target=game.level.model.civilians.goal(person,s,schedule_plan)
    schedule_time=s.time
    scheduled_home=person.get("home_building","")
    scheduled_work=person.get("workplace","")

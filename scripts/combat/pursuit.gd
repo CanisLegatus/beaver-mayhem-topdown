@@ -185,6 +185,10 @@ func update_groups(dt):
    var cell=Vector2i(p/800)
    if game.level.loaded.has(cell) and p.distance_to(game.player.position)<1450 :
     if materialize(id,p)!=null:continue
+   # A forced stream/teleport can precede the next strategic tick. Use the
+   # live player position so the newly distant pursuer does not take a last step.
+   var local_radius:float=game.strategy.state.local_simulation_radius
+   if p.distance_squared_to(game.player.position)>local_radius*local_radius:continue
    game.strategy.state.motion.age(record,dt)
    var faction=record.get("faction","redneck" if record.kind=="lumberjack" else "spacex")
    if group.alerted:

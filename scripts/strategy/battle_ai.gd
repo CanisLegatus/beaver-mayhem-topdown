@@ -4,6 +4,7 @@ const B=preload("res://scripts/balance.gd")
 const Aim=preload("res://scripts/combat/aim_solution.gd")
 const W=preload("res://scripts/strategy/war_balance.gd")
 var runtime
+var vehicle_targets=preload("res://scripts/strategy/vehicle_target_index.gd").new()
 func setup(r):runtime=r
 func update(a,dt):
  var timings=runtime.game.perf_timings
@@ -27,16 +28,13 @@ func _battle_ai_step(a,dt):
   return
  var nearest_squared=nearest*nearest
  var home=home_zone(a)
- var vehicles=runtime.vehicle_nodes.values()
+ var picked=find_enemy(a,g,s,home,[g.player]+g.nearby_combatants(a.position,665),victim,nearest_squared)
+ # A visible ranged attack on the player can expand the normal radius; use the actual
+ # threshold left by the existing player/combatant search, never a fixed vehicle radius.
+ var vehicles=vehicle_targets.nearby(runtime.vehicle_nodes,a.position,picked[1],Engine.get_physics_frames())
  if is_instance_valid(runtime.convoy):vehicles.append(runtime.convoy)
- for other in [g.player]+g.nearby_combatants(a.position,665)+vehicles:
-  if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion():continue
-  var distance=a.position.distance_squared_to(other.position)
-  if distance>=nearest_squared and not (victim==null and other==g.player and g.allows_visible_ranged_attack(a,other)):continue
-  var enemy=((a.faction=="outcast" and s.hostile(a.faction,"player")) or s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
-  if a.confused_time>0:enemy=other!=a
-  if not enemy or not s.security.permits_hit(a.faction,a.position,a.operation_id,other,home):continue
-  if a.kind=="outcast" or g.line_clear(a.position,other.position):victim=other;nearest_squared=distance
+ if not vehicles.is_empty():picked=find_enemy(a,g,s,home,vehicles,picked[0],picked[1])
+ victim=picked[0];nearest_squared=picked[1]
  if a.kind=="musk" and a.get_meta("leader",false):
   if victim!=null and Vector2i(victim.position/800)!=Vector2i(a.position/800):victim=null
  nearest=sqrt(nearest_squared)
@@ -123,6 +121,17 @@ func _battle_ai_step(a,dt):
   a.melee_attack=a.kind=="lumberjack" and nearest<=BContact.MELEE_REACH
   a.windup=B.AXE_WINDUP if a.kind=="lumberjack" and not a.melee_attack else B.ENEMIES[a.kind].windup
   var solution=Aim.plan(a,victim,a.windup);a.attack_direction=a.aim if a.melee_attack else solution.direction;a.attack_distance=solution.distance
+func find_enemy(a,g,s,home,candidates:Array,victim,nearest_squared:float)->Array:
+ for other in candidates:
+  if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion():continue
+  var distance=a.position.distance_squared_to(other.position)
+  if distance>=nearest_squared and not (victim==null and other==g.player and g.allows_visible_ranged_attack(a,other)):continue
+  var enemy=((a.faction=="outcast" and s.hostile(a.faction,"player")) or s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
+  if a.confused_time>0:enemy=other!=a
+  if not enemy or not s.security.permits_hit(a.faction,a.position,a.operation_id,other,home):continue
+  if a.kind=="outcast" or g.line_clear(a.position,other.position):victim=other;nearest_squared=distance
+ return [victim,nearest_squared]
+
 func search_goal(a,s,g)->Vector2:
  var center:Vector2=a.last_seen
  if not s.security.may_chase(a.faction,center,a.operation_id):return a.patrol_origin

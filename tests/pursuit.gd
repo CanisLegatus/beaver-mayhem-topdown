@@ -204,7 +204,7 @@ func run():
  game.player.position=Vector2(10000,3800);game.camera.reset_smoothing();game.level.stream_at(game.player.position,true)
  await frames(180)
  check(game.pursuit.members.has(escape_id) and not game.pursuit.members[escape_id].dead,"observed enemy survives actual chunk unload as a live identity")
- check(game.pursuit.members[escape_id].position.distance_to(escape_pos)>100,"unloaded pursuit continues advancing instead of despawning")
+ check(game.pursuit.members[escape_id].position.distance_to(escape_pos)<10,"far unloaded pursuit preserves its last position instead of simulating unseen steps")
  check(game.pursuit.members[escape_id].hp==63 and game.money==escape_money and game.coins.size()<=escape_coins and game.kills==escape_kills,"long escape preserves pursuer health and produces no loot")
  game.pursuit.groups["persistent-escape"].rides_left=0
  game.pursuit.groups["persistent-escape"].pickup=Vector2.ZERO
