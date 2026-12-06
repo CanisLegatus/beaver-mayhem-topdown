@@ -263,6 +263,15 @@ func configure_person(p):
  last_draw_activity=""
  role="merchant" if p.get("service","")!="" else "witness"
  if role=="merchant":set_meta("shop_type",p.service)
+ var home_chunk:Dictionary=game.level.model.chunks.get(p.get("home_cell",Vector2i(-1,-1)),{})
+ var pilot=preload("res://scripts/world/district_frontier_preview.gd")
+ var district=pilot.active_theme(game,home_chunk)
+ if district in pilot.THEMES and case_id.begins_with("citizen-"):
+  var art=pilot.texture(district,"resident")
+  if game.assets.get_texture(art):
+   set_art(art)
+   visual.modulate=Color.WHITE
+   return
  var f=p.get("faction","beaver")
  set_art("civilian_cook" if f=="beaver" and p.get("service","")=="tavern" else "civilian_worker" if f=="redneck" and p.get("service","")=="workshop" else "civilian_"+f)
  visual.modulate=Color(1.0,.95+posmod(p.id.hash(),6)*.01,.92+posmod(p.id.hash(),8)*.01)

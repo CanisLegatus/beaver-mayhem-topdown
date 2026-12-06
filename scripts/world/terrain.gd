@@ -32,6 +32,8 @@ static func draw_groups(canvas,groups,prefix,color=Color.WHITE):
   canvas.road_meshes.append(mesh);canvas.draw_mesh(mesh,tex,Transform2D.IDENTITY,color)
 static func draw_ground(canvas,_model,cell):
  var base=Vector2(cell)*800;var ground={};var roads={};canvas.road_meshes.clear()
+ var dialect=preload("res://scripts/world/district_frontier_preview.gd")
+ var variant=dialect.active_theme(canvas.game,_model.chunks[cell])
  var chunk_rect=Rect2(base,Vector2.ONE*800)
  if _model.generation>=3:
   var faction=style(canvas,chunk_rect.get_center())
@@ -47,7 +49,9 @@ static func draw_ground(canvas,_model,cell):
        var green=color.g
        color=Color(.54+green*.11,1.08+green*.24,.74+green*.18)
       elif faction=="beaver":color=color.lerp(Color("8ab1a1"),.32)
-      elif faction=="outcast":color=color.lerp(Color("4cae98"),.40)
+      elif faction=="outcast":color=color.lerp(Color("393540"),.60)
+      if variant=="outcast":color=Color("554e5d")
+      elif variant=="neutral":color=color.lerp(Color("a2a57a"),.24)
      colors.append(color)
     add_quad(ground,faction,Rect2(origin,Vector2.ONE*200),256.0,colors)
  else:add_quad(ground,style(canvas,chunk_rect.get_center()),chunk_rect)
@@ -55,6 +59,8 @@ static func draw_ground(canvas,_model,cell):
  if _model.chunks[cell].get("district_preview",false):
   if _model.chunks[cell].get("district_theme","")=="spacex":
    preload("res://scripts/world/district_spacex_preview.gd").draw_ground(canvas,_model.chunks[cell])
+  elif variant in dialect.THEMES:
+   dialect.draw_ground(canvas,_model.chunks[cell])
   else:
    preload("res://scripts/world/district_preview.gd").draw_ground(canvas,_model.chunks[cell])
   preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell)

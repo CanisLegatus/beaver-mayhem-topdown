@@ -57,7 +57,7 @@ func _process(dt):
  if not is_instance_valid(game.player):return
  var rect=Rect2(position,data.rect.size)
  var distance=game.player.position.distance_to(rect.get_center())
- if not district_plan.is_empty() or data.get("district_service",false):reveal=contains_floor(game.player.position)
+ if not district_plan.is_empty() or data.get("district_service",false) or data.has("frontier_art_role"):reveal=contains_floor(game.player.position)
  elif (contains_floor(game.player.position) if modular else rect.grow(40).has_point(game.player.position)) or distance<185:reveal=true
  elif not rect.grow(90).has_point(game.player.position) and distance>230:reveal=false
  roof_alpha=move_toward(roof_alpha,0.0 if reveal else 1.0,dt*3.2)
@@ -65,6 +65,8 @@ func _process(dt):
 func is_spacex_architecture()->bool:
  return district_plan.get("architecture","")=="spacex"
 func _draw():
+ if data.has("frontier_art_role"):
+  draw_frontier_interior();return
  if is_spacex_architecture():
   SpaceX.draw_interior(self,district_plan);return
  if not district_plan.is_empty():
@@ -79,7 +81,41 @@ func _draw():
   draw_wall(rect)
  draw_rect(Rect2(230,90,10,37),Color("edc780"))
  draw_line(Vector2(80,282),Vector2(160,282),Color("e5c58b"),3)
+func draw_frontier_interior():
+ var data_chunk:Dictionary=game.level.model.chunks[Vector2i(position/800)]
+ var theme=preload("res://scripts/world/district_frontier_preview.gd").active_theme(game,data_chunk)
+ var finish:Color={"beaver":Color("c89c6b"),"neutral":Color("b1ac9a"),"outcast":Color("766b87")}[theme]
+ var floor_key="floor_stone" if theme=="outcast" else "floor_wood"
+ var floor_tex=game.assets.get_texture(floor_key)
+ var bounds=Rect2(Vector2.ZERO,data.rect.size)
+ if floor_tex:draw_texture_rect_region(floor_tex,bounds,bounds,finish,false,false)
+ else:draw_rect(bounds,finish.darkened(.32))
+ if theme=="outcast":
+  var center=bounds.get_center()
+  draw_arc(center,37,0,TAU,32,Color("968aa0"),2,true)
+  draw_arc(center,28,0,TAU,16,Color("796882"),1.5,true)
+ else:
+  var runner=Rect2(door_position-Vector2(24,60),Vector2(48,55))
+  draw_rect(runner,Color("73523a") if theme=="beaver" else Color("506469"))
+  for row in 6:draw_line(runner.position+Vector2(4,5+row*8),runner.position+Vector2(44,5+row*8),finish.darkened(.14),1)
+ for item in furniture:
+  if textures.has(item.type):draw_texture_rect(textures[item.type],item.rect.grow(3),false,finish.lightened(.21))
+  else:draw_rect(item.rect,finish.darkened(.31))
+ for wall in walls:
+  draw_rect(wall.grow(1),Color("29282d"))
+  draw_rect(wall,finish.darkened(.36))
+ draw_line(door_position+Vector2(-45,0),door_position+Vector2(45,0),finish,3)
+
 func draw_roof():
+ var pilot_role:String=data.get("frontier_art_role","")
+ if pilot_role!="":
+  var district=preload("res://scripts/world/district_frontier_preview.gd")
+  var cell=Vector2i(position/800)
+  var theme=district.active_theme(game,game.level.model.chunks[cell])
+  var custom=game.assets.get_texture(district.texture(theme,pilot_role))
+  if custom:
+   roof.draw_texture_rect(custom,Rect2(Vector2.ZERO,data.rect.size).grow(6),false)
+   return
  if is_spacex_architecture():
   SpaceX.draw_roof(roof,data.rect.size,district_plan);return
  if not district_plan.is_empty():

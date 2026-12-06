@@ -211,6 +211,31 @@ func _build_district_preview(model):
   if approach.is_finite():
    _preview_add_edge(_preview_point(entry),_preview_point(approach if nearest>0.0001 else bridge_to),MAIN,true)
  _preview_planarize(active)
+ var live=graph.get_closest_point(model.spawn)
+ for cell in active:
+  if model.chunks[cell].get("district_theme","") not in ["beaver","neutral","outcast"]:continue
+  var origin=Vector2(cell)*CHUNK
+  for port in [Vector2(800,386),Vector2(0,456),Vector2(515,800),Vector2(475,0),Vector2(385,425)]:
+   var entry=origin+port
+   var entry_id=_preview_point(entry)
+   if not graph.get_id_path(live,entry_id).is_empty():break
+   var start=snap(entry)
+   var start_pos=grid.get_point_position(start)
+   if not _preview_clear_approach(model,entry,start_pos):continue
+   var targets=Array(graph.get_point_ids()).filter(func(id):return id<columns*columns and entry.distance_squared_to(graph.get_point_position(id))<1800.0*1800.0)
+   targets.sort_custom(func(a,b):return entry.distance_squared_to(graph.get_point_position(a))<entry.distance_squared_to(graph.get_point_position(b)))
+   for id in targets:
+    if graph.get_id_path(live,id).is_empty():continue
+    var path=grid.get_point_path(start,Vector2i(id%columns,id/columns))
+    if path.is_empty():continue
+    var prior=entry_id
+    for point in path:
+     var next=_preview_point(point)
+     _preview_add_edge(prior,next,LANE,true)
+     prior=next
+    break
+   if not graph.get_id_path(live,entry_id).is_empty():break
+ _preview_planarize(active)
  _preview_reindex()
 
 func _preview_clear_approach(model,a:Vector2,b:Vector2)->bool:

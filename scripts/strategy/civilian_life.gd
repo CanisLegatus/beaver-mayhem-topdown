@@ -51,6 +51,7 @@ func prepare(m):
    for side in [Vector2i(edge,0),Vector2i(edge,m.chunk_count-1),Vector2i(0,edge),Vector2i(m.chunk_count-1,edge)]:service_cells.append([side,(edge/3)%3])
  for entry in service_cells:
     var cell=entry[0];var i=entry[1];var data=m.chunks[cell]
+    if data.get("district_theme","") in ["beaver","neutral","outcast"]:continue
     var slot=Vector2(510,35)
     if m.generation>=3:
      var alternatives=[Vector2(510,35),Vector2(35,45),Vector2(510,495),Vector2(35,495)]
@@ -100,6 +101,7 @@ func bootstrap():
   var homes=data.buildings.filter(func(b):return b.type in ["house","cabin","mansion"])
   if homes.is_empty():homes=data.buildings
   var count=4 if data.biome in ["town","suburb"] else 2
+  if data.get("district_theme","")=="neutral":count=3
   for i in range(count):
    var b=homes[i%homes.size()];var id="citizen-%d-%d-%d"%[cell.x,cell.y,i]
    m.investigation.register_resident(id,cell,door(b)+Vector2(-70 if i%2==0 else 70,40+i*8),"Resident")

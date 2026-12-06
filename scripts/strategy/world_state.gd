@@ -9,7 +9,7 @@ const AGREEMENT_MIN={"Non-Aggression":0,"Trade":10,"Military Access":15,"Allianc
 const HOSTILE_THRESHOLD=-15
 const W=preload("res://scripts/strategy/war_balance.gd")
 const Trip=preload("res://scripts/strategy/strategic_trip.gd")
-const COLORS={"beaver":Color("77b58a"),"redneck":Color("d59759"),"spacex":Color("72b7dc"),"outcast":Color("67c9b3"),"neutral":Color("777e78")}
+const COLORS={"beaver":Color("77b58a"),"redneck":Color("d59759"),"spacex":Color("72b7dc"),"outcast":Color("19181e"),"neutral":Color("777e78")}
 var seed_value=1
 var pending_patrols={}
 var local_simulation_zones={}
@@ -88,6 +88,9 @@ func setup(model):
  refresh_economy_display()
  event("%d provinces established. Each province contains 3x3 chunks and a central headquarters."%(territories.size()-1))
 func key(cell:Vector2i)->String:return preload("res://scripts/strategy/geography.gd").province(cell,province_offset,province_count)
+func has_outcast_occupation(id:String)->bool:
+ var t=territories.get(id,{})
+ return id!="frontier" and t.get("owner","")==Outcasts.ID and t.get("outcast_occupation",false)==true
 func place(id)->String:
  var t=territories[id]
  return "%s · province %d/%d"%[t.district,t.zone.x+1,t.zone.y+1] if id!="frontier" else "Border wilderness"
@@ -304,16 +307,20 @@ func finish(o):
  if o.soldiers.is_empty():
   o.status="Failed";o.outcome="Defenders held";t.garrison=o.defenders.size();t.militia=o.defenders.duplicate()
  else:
-  o.status="Completed";o.outcome="Territory captured";change_owner(t.id,o.faction);t.garrison=o.soldiers.size();t.militia=o.soldiers.duplicate()
+  o.status="Completed";o.outcome="Territory captured"
+  var outer_raid=o.faction==Outcasts.ID and o.source=="frontier" and o.get("purpose","")=="assault"
+  change_owner(t.id,o.faction,outer_raid);t.garrison=o.soldiers.size();t.militia=o.soldiers.duplicate()
   if o.paid:reward(o.faction,o.id,12)
  clear_defense(t)
  t.status="Recovering";t.history.append({"time":time,"operation":o.id,"outcome":o.outcome})
  o.soldiers.clear();o.defenders.clear()
  if o.outcome!="Territory captured":event(o.faction+": "+o.outcome+" at "+place(o.target))
-func change_owner(id,f):
+func change_owner(id,f,outer_raid:bool=false):
  if id=="frontier":return
  var t=territories[id];var old=t.owner;t.owner=f;t.capture=0.0;t.claimant=""
  if old!=f:
+  # Ownership alone is not evidence that the frontier faction won a capture.
+  t["outcast_occupation"]=f==Outcasts.ID and outer_raid
   styles.captured(t,old)
   clear_defense(t)
   event(f+" captured "+place(id)+" from "+old)
@@ -818,6 +825,7 @@ func restore(s):
  styles.setup(self)
  seed_value=s.seed;time=s.time;tick_interval=s.get("tick_interval",50.0);capture_duration=s.get("capture_duration",75.0);accumulator=s.accumulator;serial=s.serial
  adjacency=s.get("adjacency",{});territories=s.territories;factions=s.factions;operations=s.operations;treaties=s.treaties;reputation=s.reputation;trust=s.trust;rewards=s.rewards;news=s.news;intel=s.intel;achievements=s.achievements;target=s.target;rng.state=s.rng
+ restore_outcast_occupation()
  fleet.setup(self);fleet.vehicles=s.get("fleet",{});battles.setup(self);battles.battles=s.get("battles",{});security.setup(self);security.records=s.get("security",{});security.memories=s.get("faction_memories",{});security.migrate();security.player_position=s.get("security_player",Vector2.ZERO)
  target.physical=false
  fear=s.get("fear",fear);negotiations=s.get("negotiations",{});deliveries=s.get("deliveries",{})
@@ -846,6 +854,25 @@ func restore(s):
  for t in territories.values():
   if not t.has("attack_started"):battles.end("patrol:"+t.id)
   for r in t.militia:r.physical=false
+func restore_outcast_occupation():
+ # New snapshots retain the explicit flag even after operation history is pruned.
+ # A legacy occupation is migrated only if its last recorded capture proves
+ # the same frontier operation and it still corresponds to the current owner.
+ for t in territories.values():
+  if t.id=="frontier" or t.owner!=Outcasts.ID:
+   if t.has("outcast_occupation"):t.outcast_occupation=false
+   continue
+  if t.has("outcast_occupation"):continue
+  t["outcast_occupation"]=false
+  var history=t.get("history",[])
+  if not history is Array:continue
+  for i in range(history.size()-1,-1,-1):
+   var entry=history[i]
+   if not entry is Dictionary or entry.get("outcome","")!="Territory captured":continue
+   var o=operations.get(entry.get("operation",""),{})
+   if o.get("target","")==t.id and o.get("faction","")==Outcasts.ID and o.get("source","")=="frontier" and o.get("purpose","")=="assault" and o.get("status","")=="Completed":
+    t.outcast_occupation=true
+   break
 func validate()->Array:
  var errors=[];var ids={}
  if territories.size()!=province_count*province_count+1:errors.append("world size")
@@ -1130,6 +1157,7 @@ static func valid_payload(s)->bool:
   if not t is Dictionary or t.get("id")!=id or t.get("owner") not in FACTIONS+["neutral"]:return false
   if not t.get("cell") is Vector2i or not t.get("cells") is Array or not t.get("control") is Vector2 or not t.get("militia") is Array or not t.get("buildings") is Dictionary or not t.get("queue") is Array:return false
   if id=="frontier" and t.owner!="neutral":return false
+  if t.has("outcast_occupation") and not t.outcast_occupation is bool:return false
   if id!="frontier" and t.cells.size()!=9:return false
   if not t.get("garrison") is int or t.garrison<0:return false
   for r in t.militia:

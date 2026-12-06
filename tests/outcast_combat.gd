@@ -7,6 +7,7 @@ const Contact=preload("res://scripts/combat/contact.gd")
 const Mist=preload("res://scripts/combat/outcast_abilities.gd")
 const Rage=preload("res://scripts/combat/rage.gd")
 const Outcasts=preload("res://scripts/strategy/outcasts.gd")
+const State=preload("res://scripts/strategy/world_state.gd")
 const Raids=preload("res://scripts/strategy/boss_raids.gd")
 var failures=0
 var game
@@ -98,6 +99,8 @@ func campaign():
   if cell.y>=24:edges.south=true
  check(edges.size()==4 and variety.size()>1 and s.hostile("player","outcast"),"all four edges have persistent Outcast camps with varying populations")
  check(s.territories.values().all(func(t):return t.owner!="outcast"),"outcasts begin on the frontier before taking provinces")
+ check(not s.has_outcast_occupation("frontier") and s.territories.keys().all(func(id):return not s.has_outcast_occupation(id)),"new worlds have no Outcast occupation terrain, including the frontier camps")
+ check(s.COLORS.outcast.get_luminance()<.13,"Outcast faction color is charcoal black")
  var elites=frontier.militia.filter(func(r):return r.kind==Outcasts.ELITE)
  check(elites.size()>1 and not s.leaders.records.has(Outcasts.ELITE) and elites[0].id!=elites[1].id,"rare elite Outcasts have distinct records outside the unique boss registry")
  if not elites.is_empty():
@@ -135,6 +138,20 @@ func campaign():
    defender.position=home.control+Vector2(0,900)
   s.finish(operation)
   check(home.owner=="outcast" and home.cells.size()==9 and frontier.owner=="neutral" and home.militia.map(func(r):return r.id)==winning_ids,"victorious raiders become the province's real garrison and frontier remains neutral")
+  check(s.has_outcast_occupation(home.id) and not s.has_outcast_occupation("frontier"),"a successful frontier assault unlocks occupation terrain in the captured province only")
+  var historical=s.snapshot()
+  var trial=State.new()
+  trial.territories=historical.territories
+  trial.operations=historical.operations
+  trial.target=historical.target
+  trial.territories[home.id].erase("outcast_occupation")
+  trial.restore_outcast_occupation()
+  check(trial.has_outcast_occupation(home.id),"legacy snapshot recovers occupation from completed frontier assault")
+  trial.change_owner(home.id,"beaver")
+  check(not trial.has_outcast_occupation(home.id),"liberation clears Outcast occupation")
+  trial.change_owner(home.id,"outcast")
+  trial.restore_outcast_occupation()
+  check(not trial.has_outcast_occupation(home.id),"ordinary ownership edit cannot enable occupation, even with old raid history")
  var boss=s.leaders.records.elder
  var commander=s.leaders.records.musk
  var origin=s.key(Vector2i(boss.position/800))
@@ -333,6 +350,7 @@ func run():
  var wrote=store.save_game(game,path)
  var loaded=store.load_game(game,path) if wrote==OK else wrote
  check(loaded==OK and game.player.locomotion.carried_weight==38 and game.player.locomotion.stamina==32 and game.strategy.state.territories.frontier.militia.any(func(r):return r.kind==Outcasts.ELITE),"save and reload retains load, stamina and persistent elite records")
+ check(loaded==OK and game.strategy.state.has_outcast_occupation(home.id),"save and reload preserves proven Outcast occupation")
  if FileAccess.file_exists(path):DirAccess.remove_absolute(path)
  game.queue_free()
  await process_frame

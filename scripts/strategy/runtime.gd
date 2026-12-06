@@ -99,7 +99,16 @@ func _process(dt):
    var zone=state.key(chunk.data.cell);var revision=state.territories[zone].get("visual_revision",0)
    if chunk.get_meta("style_revision",-1)!=revision:
     chunk.set_meta("style_revision",revision);chunk.queue_redraw()
-    for building in chunk.buildings:building.roof.queue_redraw()
+    for building in chunk.buildings:
+     building.roof.queue_redraw()
+     if building.data.has("frontier_art_role"):building.queue_redraw()
+    if chunk.data.get("district_theme","")=="outcast":
+     var now_occupied=state.has_outcast_occupation(zone)
+     if chunk.get_meta("last_occupation_art",false)!=now_occupied:
+      chunk.set_meta("last_occupation_art",now_occupied)
+      for npc in chunk.npcs:
+       var p=game.level.model.investigation.people.get(npc.case_id,{})
+       if not p.is_empty():npc.configure_person(p)
  for d in state.deliveries.values():
   if d.status=="Traveling" and game.player.position.distance_to(d.position)<350:d.assisted+=dt*85
  for id in state.contracts.accepted:

@@ -93,6 +93,7 @@ func generate(value:int,version=1,pilot=false):
  investigation.generate(self)
  preload("res://scripts/strategy/geography.gd").reserve_bases(self)
  if pilot is String and pilot=="spacex":preload("res://scripts/world/district_spacex_preview.gd").apply(self)
+ elif pilot is String and pilot in ["beaver","neutral","outcast"]:preload("res://scripts/world/district_frontier_preview.gd").apply(self,pilot)
  elif pilot is bool and pilot:preload("res://scripts/world/district_preview.gd").apply(self)
  civilians.prepare(self)
  if generation>=3:

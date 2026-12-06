@@ -116,6 +116,9 @@ Immortality and cash are saved with the game."%game.money,Vector2(28,126),442,22
   if test_return=="menu":
    button(panel,"PINE CREEK · DISTRICT PREVIEW",Vector2(500,274),Vector2(432,60),game.open_district_preview)
    button(panel,"SPACEX · CAMPUS PREVIEW",Vector2(500,342),Vector2(432,54),game.open_spacex_preview)
+   button(panel,"BEAVER · DAM VILLAGE",Vector2(28,220),Vector2(432,50),func():game.open_frontier_preview("beaver"))
+   button(panel,"NEUTRAL · OLD HAMLET",Vector2(28,280),Vector2(432,50),func():game.open_frontier_preview("neutral"))
+   button(panel,"OUTCAST · AFTER THE RAID",Vector2(28,340),Vector2(432,50),func():game.open_frontier_preview("outcast"))
    paragraph(panel,"Test worlds do not alter your campaign save.",Vector2(500,414),432,16)
   button(panel,"BACK",Vector2(672,470),Vector2(260,50),func():game.show_screen(test_return))
   return

@@ -35,11 +35,16 @@ static func draw(canvas,model,cell:Vector2i):
  for point in gravel_caps:add_disc(gravel,point,gravel_caps[point],clip)
  for point in asphalt_caps:add_disc(asphalt,point,asphalt_caps[point],clip)
  var grain=texture()
- if model.chunks[cell].get("district_theme","")=="spacex":
+ var theme=preload("res://scripts/world/district_frontier_preview.gd").active_theme(canvas.game,model.chunks[cell])
+ if theme=="spacex":
   submit(canvas,shoulders,grain,Color("556771"))
   submit(canvas,gravel,grain,Color("8799a0"))
   submit(canvas,asphalt,grain,Color("394752"))
   submit(canvas,paint,null,Color("c2dfe5"))
+ elif theme=="outcast":
+  submit(canvas,shoulders,grain,Color("413c49"))
+  submit(canvas,gravel,grain,Color("625c6a"))
+  submit(canvas,asphalt,grain,Color("393440"))
  else:
   submit(canvas,shoulders,grain,Color("8b7b60"))
   submit(canvas,gravel,grain,Color("b29a73"))

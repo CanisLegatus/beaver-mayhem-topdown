@@ -75,6 +75,9 @@ func _ready():
  for arg in OS.get_cmdline_user_args():
   if arg.begins_with("--seed="):seed_value=int(arg.trim_prefix("--seed="))
  if "--spacex-preview" in OS.get_cmdline_user_args():open_spacex_preview()
+ elif "--beaver-preview" in OS.get_cmdline_user_args():open_frontier_preview("beaver")
+ elif "--hamlet-preview" in OS.get_cmdline_user_args():open_frontier_preview("neutral")
+ elif "--outcast-preview" in OS.get_cmdline_user_args():open_frontier_preview("outcast")
  elif "--district-preview" in OS.get_cmdline_user_args():open_district_preview()
  else:
   start_level(seed_value)
@@ -86,6 +89,9 @@ func open_district_preview():
  if mode=="playing":resume()
 func open_spacex_preview():
  start_level(42,6,"spacex")
+ if mode=="playing":resume()
+func open_frontier_preview(theme:String):
+ start_level(42,6,theme)
  if mode=="playing":resume()
 func start_level(seed_value=0,generation=0,pilot=false):
  if generation==0:generation=1 if "--legacy-world" in OS.get_cmdline_user_args() else 6
@@ -122,6 +128,18 @@ func start_level(seed_value=0,generation=0,pilot=false):
   var welcome:String=level.model.district_preview.get("theme","redneck")
   strategy.state.reputation[welcome]=85 # Inspect the test site without a border fight.
   strategy.state.time=90.0
+  if welcome in ["beaver","neutral","outcast"]:
+   preload("res://scripts/world/district_frontier_preview.gd").settle(level.model)
+  if welcome=="outcast":
+   # Explicitly preview the aftermath of a won frontier assault, not an
+   # independent Outcast province in the generation of a real campaign.
+   var state=strategy.state
+   var pilot_zone=level.model.district_preview.zone
+   state.change_owner(pilot_zone,"outcast",true)
+   var preview_chunk=level.loaded.get(level.model.district_preview.cell)
+   if preview_chunk:
+    preview_chunk.queue_redraw()
+    for b in preview_chunk.buildings:b.roof.queue_redraw()
  bind_keeper()
  effects=Node2D.new();effects.z_index=3900;world.add_child(effects);effects.draw.connect(draw_effects)
  effects_drawn=false
