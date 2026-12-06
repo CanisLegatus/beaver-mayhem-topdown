@@ -2,8 +2,6 @@
 set -euo pipefail
 version="${1:?version required}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-[[ -n "${ANDROID_HOME:-}" && -n "${JAVA_HOME:-}" ]]
-tool="$ANDROID_HOME/build-tools/35.0.1"
 out="$(mkdir -p "${2:-dist}" && realpath "${2:-dist}")"
 repo="$(git rev-parse --show-toplevel)"
 tmp="$(mktemp -d)"
@@ -13,6 +11,8 @@ package="org.canislegatus.beavermayhem"
 apk="beaver-mayhem-v$version-arm64.apk"
 channel="update"
 if [[ -n "${BEAVER_MAYHEM_SIGNING_BUNDLE:-}" ]]; then
+  [[ -n "${ANDROID_HOME:-}" && -n "${JAVA_HOME:-}" ]]
+  tool="$ANDROID_HOME/build-tools/35.0.1"
   printf '%s' "$BEAVER_MAYHEM_SIGNING_BUNDLE" | env -u BEAVER_MAYHEM_SIGNING_BUNDLE python3 -c '
 import base64, json, pathlib, sys
 target = pathlib.Path(sys.argv[1])
@@ -24,15 +24,9 @@ for key, value in (("password", data["password"]), ("key_password", data.get("ke
     target.joinpath(key).write_text(value + "\n")
 ' "$tmp"
 else
-  channel="preview"
-  package="$package.perfpreview"
-  apk="beaver-mayhem-v$version-performance-preview-arm64.apk"
-  printf '%s\n' "$(openssl rand -hex 32)" > "$tmp/password"
-  cp "$tmp/password" "$tmp/key_password"
-  printf 'beaver-preview\n' > "$tmp/alias"
-  keytool -genkeypair -storetype PKCS12 -keystore "$tmp/key.p12" -storepass:file "$tmp/password" \
-    -keypass:file "$tmp/key_password" -alias beaver-preview -keyalg RSA -keysize 2048 -validity 3650 \
-    -dname 'CN=Beaver Mayhem Performance Preview'
+  channel="linux-only"
+  apk=""
+  echo "::warning::The historical Android signing bundle is not configured. Building the main Linux binary without publishing a substitute APK."
 fi
 unset BEAVER_MAYHEM_SIGNING_BUNDLE
 
@@ -42,15 +36,13 @@ ln -s "$(realpath "$templates")" "$tmp/data/godot/export_templates"
 export XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache"
 (cd "$repo" && git archive HEAD) | tar -xf - -C "$tmp/project"
 project="$tmp/project"
-if [[ "$channel" == preview ]]; then
-  sed -i "s|^package/unique_name=.*|package/unique_name=\"$package\"|; s|^package/name=.*|package/name=\"Beaver Mayhem Performance Preview\"|" "$project/export_presets.cfg"
-fi
 sed -i 's|^package/signed=.*|package/signed=false|' "$project/export_presets.cfg"
 code="$(sed -n 's/^version\/code=\([0-9]*\)$/\1/p' "$project/export_presets.cfg")"
 [[ "$code" =~ ^[1-9][0-9]*$ ]]
 grep -Fxq "config/version=\"$version\"" "$project/project.godot"
 grep -Fxq "version/name=\"$version\"" "$project/export_presets.cfg"
 
+if [[ "$channel" == update ]]; then
 cat > "$tmp/config/godot/editor_settings-4.7.tres" <<SETTINGS
 [gd_resource type="EditorSettings" format=3]
 
@@ -58,8 +50,9 @@ cat > "$tmp/config/godot/editor_settings-4.7.tres" <<SETTINGS
 export/android/android_sdk_path = "$ANDROID_HOME"
 export/android/java_sdk_path = "$JAVA_HOME"
 SETTINGS
+fi
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
-CHECKS='far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
+CHECKS='far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
 test -x "$tmp/BeaverMayhem.x86_64"
@@ -67,26 +60,28 @@ test -x "$tmp/BeaverMayhem.x86_64"
 zip -jq "$out/$linux" "$tmp/BeaverMayhem.x86_64" "$repo/LICENSE" "$repo/assets/audio/CREDITS.md"
 unzip -tq "$out/$linux"
 
-godot --headless --path "$project" --export-release Android "$tmp/unsigned.apk"
-"$tool/zipalign" -P 16 -f 4 "$tmp/unsigned.apk" "$tmp/aligned.apk"
-"$tool/apksigner" sign --ks "$tmp/key.p12" --ks-key-alias "$(cat "$tmp/alias")" \
-  --ks-pass "file:$tmp/password" --key-pass "file:$tmp/key_password" --v4-signing-enabled false \
-  --out "$out/$apk" "$tmp/aligned.apk"
-unzip -tq "$out/$apk"
-"$tool/zipalign" -c -P 16 4 "$out/$apk"
-"$tool/apksigner" verify --print-certs "$out/$apk" > "$tmp/signature"
-badging="$("$tool/aapt2" dump badging "$out/$apk")"
-grep -Fq "package: name='$package' versionCode='$code' versionName='$version'" <<< "$badging"
-grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
-! grep -Fq 'android.permission.INTERNET' <<< "$badging"
+assets=("$linux")
 if [[ "$channel" == update ]]; then
+  godot --headless --path "$project" --export-release Android "$tmp/unsigned.apk"
+  "$tool/zipalign" -P 16 -f 4 "$tmp/unsigned.apk" "$tmp/aligned.apk"
+  "$tool/apksigner" sign --ks "$tmp/key.p12" --ks-key-alias "$(cat "$tmp/alias")" \
+    --ks-pass "file:$tmp/password" --key-pass "file:$tmp/key_password" --v4-signing-enabled false \
+    --out "$out/$apk" "$tmp/aligned.apk"
+  unzip -tq "$out/$apk"
+  "$tool/zipalign" -c -P 16 4 "$out/$apk"
+  "$tool/apksigner" verify --print-certs "$out/$apk" > "$tmp/signature"
+  badging="$("$tool/aapt2" dump badging "$out/$apk")"
+  grep -Fq "package: name='$package' versionCode='$code' versionName='$version'" <<< "$badging"
+  grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
+  ! grep -Fq 'android.permission.INTERNET' <<< "$badging"
   prior_url=https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.10.5/beaver-mayhem-v0.10.5-arm64.apk
   curl -fLsS --retry 3 "$prior_url" -o "$tmp/previous.apk"
   old_cert="$("$tool/apksigner" verify --print-certs "$tmp/previous.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
   [[ -n "$old_cert" ]]
   grep -Fxq "Signer #1 certificate SHA-256 digest: $old_cert" "$tmp/signature"
+  assets+=("$apk")
 fi
-(cd "$out" && sha256sum "$linux" "$apk" > SHA256SUMS && sha256sum -c SHA256SUMS)
+(cd "$out" && sha256sum "${assets[@]}" > SHA256SUMS && sha256sum -c SHA256SUMS)
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   printf 'channel=%s\napk=%s\nlinux=%s\n' "$channel" "$apk" "$linux" >> "$GITHUB_OUTPUT"
 fi

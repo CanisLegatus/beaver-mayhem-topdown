@@ -37,6 +37,9 @@ var schedule_plan={}
 var shelter_source=Vector2.INF
 var shelter_retry=0.0
 var shelter_revision=-1
+var shelter_group={}
+var shelter_branch=false
+var shelter_opening_until=0.0
 var last_draw_activity=""
 var last_draw_near=false
 func setup(g,type:String,pos:Vector2):
@@ -67,7 +70,7 @@ func _civilian_step(dt):
   if lod_virtual:
    position=persistent.position
    lod_virtual=false;street_destination=Vector2.INF;schedule_time=-INF;schedule_plan.clear()
-   navigation.target=Vector2.INF
+   navigation.target=Vector2.INF;shelter_group={}
  if distance>preload("res://scripts/strategy/war_balance.gd").NEAR_RADIUS and lod_clock>0:return
  dt=lod_dt;lod_dt=0.0;lod_clock=.25
  age+=dt
@@ -153,11 +156,13 @@ func street_routine(person,dt):
  var threat:Vector2=t.get("shot_position",position)
  if t.get("shot_until",0)>s.time and position.distance_squared_to(threat)<650.0*650.0:
   fear_clock=7.0
+  if not afraid:shelter_opening_until=game.elapsed+game.strategy.panic.LEADER_HEAD_START
   if not afraid or (shelter_retry<=0 and (shelter_source.distance_squared_to(threat)>120.0*120.0 or shelter_revision!=game.level.nav_revision or roam_target.distance_squared_to(threat)<650.0*650.0)):
-   choose_shelter(streets,zone,threat)
+   choose_shelter(streets,zone,threat,t.shot_until,s.time)
  var was_afraid=afraid
  afraid=fear_clock>0
  if not afraid:
+  if was_afraid:shelter_group={}
   if was_afraid or schedule_time!=s.time or scheduled_home!=person.get("home_building","") or scheduled_work!=person.get("workplace",""):
    scheduled_target=game.level.model.civilians.goal(person,s,schedule_plan)
    schedule_time=s.time
@@ -165,12 +170,25 @@ func street_routine(person,dt):
    scheduled_work=person.get("workplace","")
   roam_target=scheduled_target
  var goal=roam_target
- if afraid:street_destination=Vector2.INF
+ var shared=false
+ if afraid:
+  street_destination=Vector2.INF
+  if not shelter_group.is_empty() and not shelter_branch and shelter_revision==game.level.nav_revision:
+   var anchor:Vector2=shelter_group.anchor
+   if goal!=anchor and position.distance_squared_to(anchor)<=game.strategy.panic.BRANCH_RADIUS*game.strategy.panic.BRANCH_RADIUS and game.level.planner.clear_body(game.level,position,goal):
+    shelter_branch=true;navigation.target=Vector2.INF
+   else:
+    goal=anchor;shared=true
  else:goal=scheduled_waypoint(roam_target)
  person["fleeing"]=afraid
  activity="Shelter" if afraid else person.get("task","Walk")
  var at_goal=position.distance_squared_to(goal)<=64.0
- var dir=Vector2.ZERO if at_goal else navigation.direction(game,position,goal,dt)
+ if shared and not at_goal:game.strategy.panic.reuse(game.level,navigation,position,goal,shelter_group)
+ var wait_for_corridor=shared and game.strategy.panic.waits_for_route(game.level,shelter_group,case_id)
+ var dir=Vector2.ZERO if at_goal or wait_for_corridor else navigation.direction(game,position,goal,dt)
+ if shared and not wait_for_corridor:game.strategy.panic.remember(game.level,navigation,shelter_group)
+ if afraid and not at_goal and dir.is_zero_approx() and game.elapsed<shelter_opening_until:
+  dir=game.strategy.panic.opening_step(game.level,position,goal,shelter_source)
  var travel=game.strategy.traffic.pedestrian(case_id,position,dir*(150 if afraid else 42+posmod(case_id.hash(),18)),dt)
  walk_direction=travel.normalized();walking=travel.length()>1
  var next=position+(travel if at_goal else travel.limit_length(position.distance_to(goal)/maxf(.001,dt)))*dt
@@ -182,12 +200,23 @@ func street_routine(person,dt):
   navigation.target=Vector2.INF
   street_retry=.35
 
-func choose_shelter(streets,zone,threat:Vector2):
+func choose_shelter(streets,zone,threat:Vector2,until:float,now:float):
  shelter_source=threat
  shelter_retry=.45
  shelter_revision=game.level.nav_revision
+ var previous_group=shelter_group
+ var previous_branch=shelter_branch
+ shelter_group={};shelter_branch=false
+ if zone!="frontier":
+  var outdoors=game.level.model.civilians.building_at(position).is_empty()
+  var plan=game.strategy.panic.assign(game.level,streets,zone,threat,now,until,position,case_id,outdoors)
+  if plan.goal.is_finite():
+   if roam_target!=plan.goal or not afraid:navigation.target=Vector2.INF
+   shelter_branch=previous_branch and is_same(previous_group,plan.group) and roam_target==plan.goal
+   roam_target=plan.goal;shelter_group=plan.group
+  return
  var best=-INF
- var shelters=streets.tour(zone) if zone!="frontier" else [position+(position-threat).normalized()*220,position+Vector2(150,0),position-Vector2(150,0),position+Vector2(0,-150)]
+ var shelters=[position+(position-threat).normalized()*220,position+Vector2(150,0),position-Vector2(150,0),position+Vector2(0,-150)]
  for point in shelters:
   var distance=position.distance_squared_to(point)
   if distance>1000.0*1000.0 or not game.level.loaded.has(Vector2i(point/800)):continue

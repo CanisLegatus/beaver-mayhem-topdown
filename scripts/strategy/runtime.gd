@@ -23,6 +23,7 @@ var overlays_drawn=false
 var exit_probe=PhysicsShapeQueryParameters2D.new()
 var traffic=preload("res://scripts/strategy/traffic.gd").new()
 var state=State.new()
+var panic=preload("res://scripts/strategy/panic_routes.gd").new()
 var motion=preload("res://scripts/strategy/soldier_motion.gd").new()
 var soldiers={}
 var soldier_records={}

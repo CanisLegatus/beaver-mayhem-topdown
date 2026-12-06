@@ -30,6 +30,8 @@ jobs:
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#release/v}"
+          git fetch --no-tags --depth=1 origin main
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           grep -Fxq "config/version=\"$version\"" project.godot
           echo "value=$version" >> "$GITHUB_OUTPUT"
@@ -50,7 +52,18 @@ jobs:
           unzip -jq templates.tpz templates/linux_release.x86_64 templates/android_release.apk templates/version.txt -d "$templates"
           echo "$work" >> "$GITHUB_PATH"
           echo "GODOT_TEMPLATES_HOME=$work/export_templates" >> "$GITHUB_ENV"
+      - name: Check Android signing availability
+        id: signing
+        env:
+          BEAVER_MAYHEM_SIGNING_BUNDLE: ${{ secrets.BEAVER_MAYHEM_SIGNING_BUNDLE }}
+        run: |
+          if [[ -n "${BEAVER_MAYHEM_SIGNING_BUNDLE:-}" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Prepare Android SDK and Java 17
+        if: steps.signing.outputs.configured == 'true'
         run: |
           set -euo pipefail
           export JAVA_HOME="${JAVA_HOME_17_X64:?}"
@@ -88,7 +101,7 @@ jobs:
         with:
           name: beaver-mayhem-${{ needs.build.outputs.version }}
           path: dist
-      - name: Publish the verified build as a GitHub prerelease
+      - name: Publish verified main release builds
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
@@ -105,11 +118,18 @@ jobs:
           if target=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null); then
             test "$target" = "$GITHUB_SHA"
           fi
-          note='Android ARM64 uses the same signing certificate as v0.10.5. Linux x86_64 included.'
-          if [[ "$CHANNEL" == preview ]]; then
-            note='Android ARM64 Performance Preview installs alongside v0.10.5. It does not update or read the existing app or its saves, and uses a build-specific test signer. Linux x86_64 included.'
+          assets=("$LINUX" SHA256SUMS)
+          latest=--latest=false
+          note='World and combat performance update. Includes an Android ARM64 update signed with the same certificate as v0.10.5 and Linux x86_64.'
+          if [[ "$CHANNEL" == update ]]; then
+            test -n "$APK"
+            assets+=("$APK")
+            latest=--latest
+          else
+            test "$CHANNEL" = linux-only
+            note='World and combat performance update. Linux x86_64 is available. The Android update is pending the original signing bundle; no incompatible preview APK is included.'
           fi
           cd dist
           sha256sum -c SHA256SUMS
-          gh release create "$tag" "$APK" "$LINUX" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --prerelease --latest=false --title "Beaver Mayhem $VERSION: Province Simulation" --notes "$note"
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" "$latest" --title "Beaver Mayhem $VERSION: Performance Update" --notes "$note"
