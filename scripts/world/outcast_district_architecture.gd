@@ -50,49 +50,81 @@ static func draw_interior(building,style:Dictionary,occupied:bool):
  building.draw_rect(shell,Color("282b30"))
  for bay in style.rooms:
   var r:Rect2=bay.rect
-  var palette:Array={
-   "plank":["floor_wood","a89987","504d49"],"ash":["floor_stone","a29fa0","605b5a"],
-   "stacks":["floor_wood","7d9589","414c48"],"mosaic":["floor_workshop","969594","515456"],
-   "slate":["floor_stone","81a9a9","3a5454"]
-  }[bay.surface]
-  if not occupied:palette=["floor_wood","baa589","776b55"]
-  Timber.plank(building,r,t.get(palette[0]),Color(palette[1]),Color(palette[2]))
-  if occupied and bay.surface=="slate":
-   for x in [r.position.x+4,r.end.x-4]:
-    building.draw_line(Vector2(x,r.position.y),Vector2(x,r.end.y-4),Color("607775"),1.4)
-  if occupied and bay.surface=="mosaic":
-   for x in range(int(r.position.x)+14,int(r.end.x)-9,18):
-    for y in range(int(r.position.y)+12,int(r.end.y)-8,17):
-     var p=Vector2(x,y)
-     building.draw_polyline(PackedVector2Array([p+Vector2(-3,0),p+Vector2(0,-2),p+Vector2(3,0),p+Vector2(0,2),p+Vector2(-3,0)]),Color(.51,.68,.65,.38),1)
+  if occupied:draw_living_floor(building,r,bay.surface,t)
+  else:Timber.plank(building,r,t.get("floor_wood"),Color("baa589"),Color("776b55"))
  for item in building.furniture:
   var r:Rect2=item.rect
-  building.draw_rect(Rect2(r.position+Vector2(3,4),r.size),Color(.10,.12,.12,.38))
   var key:String=item.type
   if not occupied and key.begins_with(ART):key="bed" if key.ends_with("bunk") else "table"
+  if occupied:
+   key={"wardrobe":ART+"bunk","stove":ART+"basin","table":ART+"desk","chair":ART+"bunk","crate":ART+"basin","bar":ART+"bunk"}.get(key,key)
+  building.draw_rect(Rect2(r.position+Vector2(3,4),r.size),Color(.08,.11,.08,.42))
   if t.has(key):
-   var ink=Color("939da1") if occupied and style.role=="chapel" and key=="bar" else Color.WHITE
-   building.draw_texture_rect(t[key],r.grow(1),false,ink)
+   if occupied and item.type=="bar":
+    building.draw_set_transform(r.get_center(),PI/2)
+    building.draw_texture_rect(t[key],Rect2(-Vector2(r.size.y,r.size.x)*.5,Vector2(r.size.y,r.size.x)),false,Color("aebeb5"))
+    building.draw_set_transform(Vector2.ZERO)
+   else:building.draw_texture_rect(t[key],r.grow(1),false)
   else:building.draw_rect(r,Color("626765"))
  for r in building.walls:
-  building.draw_rect(r.grow(1),Color("222629"))
-  building.draw_rect(r.grow(-1),Color("6d7777") if occupied else Color("8f8170"))
-  if r.size.x>r.size.y:building.draw_line(r.position+Vector2(2,2),Vector2(r.end.x-2,r.position.y+2),Color("98a4a0") if occupied else Color("b4a694"),1.5)
+  if occupied:draw_rib_wall(building,r)
+  else:
+   building.draw_rect(r.grow(1),Color("222629"))
+   building.draw_rect(r.grow(-1),Color("8f8170"))
+ var door:Vector2=style.door
  if occupied:
-  for p in style.lamps:
-   building.draw_circle(p,19,Color(.35,.68,.63,.055),true,-1,true)
-   building.draw_circle(p,12,Color(.43,.75,.66,.085),true,-1,true)
-   building.draw_rect(Rect2(p-Vector2(4,4),Vector2(8,7)),Color("484743"))
-   building.draw_circle(p-Vector2(0,1),2,Color("b1e6ce"),true,-1,true)
- var d:Vector2=style.door
- building.draw_line(d-Vector2(34,3),d+Vector2(34,-3),Color("8da5a2") if occupied else Color("baa789"),3)
+  for sign_value in [-1,1]:
+   var side:float=float(sign_value)
+   var start=door+Vector2(side*44,-5)
+   var tendril=PackedVector2Array([start,start+Vector2(-side*4,11),start+Vector2(-side*13,19),start+Vector2(-side*20,20)])
+   building.draw_polyline(tendril,Color("141918"),9,true)
+   building.draw_polyline(tendril,Color("606b57"),3,true)
+  for point in style.lamps:
+   building.draw_circle(point,19,Color(.42,.85,.58,.075),true,-1,true)
+   building.draw_circle(point,12,Color(.37,.80,.52,.11),true,-1,true)
+   building.draw_circle(point,4,Color("3c5745"),true,-1,true)
+   building.draw_circle(point+Vector2(-1,-1),2,Color("b1e6b6"),true,-1,true)
+ else:building.draw_line(door-Vector2(34,3),door+Vector2(34,-3),Color("baa789"),3)
+
+static func draw_living_floor(canvas,r:Rect2,kind:String,assets:Dictionary):
+ var palette:Array={
+  "plank":["858777","29332b","3a5549"],"ash":["8b9780","303e29","486139"],
+  "stacks":["728386","1f3535","476b6b"],"mosaic":["838f85","293d3b","557578"],
+  "slate":["73998a","19332f","639888"]
+ }[kind]
+ Timber.plank(canvas,r,assets.get("floor_stone"),Color(palette[0]),Color(palette[1]))
+ canvas.draw_rect(r,Color(Color(palette[1]),.31))
+ var rng=RandomNumberGenerator.new()
+ rng.seed=kind.hash()
+ for i in maxi(4,int(r.get_area()/1120)):
+  var p=r.position+Vector2(rng.randf_range(3,r.size.x-3),rng.randf_range(3,r.size.y-3))
+  var q=(p+Vector2(rng.randf_range(-24,27),rng.randf_range(4,22))).clamp(r.position+Vector2.ONE*2,r.end-Vector2.ONE*2)
+  var mid=p.lerp(q,.55)+Vector2(4,0)
+  mid=mid.clamp(r.position+Vector2.ONE*2,r.end-Vector2.ONE*2)
+  canvas.draw_polyline(PackedVector2Array([p,mid,q]),Color(.055,.105,.08,.65),3.7,true)
+  canvas.draw_polyline(PackedVector2Array([p,mid,q]),Color(Color(palette[2]),.76),1.35,true)
+  if i%4==0:canvas.draw_circle(p,1.8,Color(Color(palette[2]).lightened(.28),.72),true,-1,true)
+
+static func draw_rib_wall(canvas,wall:Rect2):
+ var horizontal=wall.size.x>wall.size.y
+ var axis=Vector2.RIGHT if horizontal else Vector2.DOWN
+ var cross=axis.orthogonal()
+ var length=wall.size.x if horizontal else wall.size.y
+ var center=wall.get_center()
+ var base=center-axis*length*.5
+ canvas.draw_rect(wall.grow(1),Color("151d1b"))
+ canvas.draw_line(base,base+axis*length,Color("45544a"),7,true)
+ for i in range(5,int(length)-3,9):
+  var p=base+axis*i
+  canvas.draw_line(p-cross*3.5,p+axis*4+cross*3,Color("859389").darkened((i%5)*.043),2.1,true)
+  if i%4==0:canvas.draw_circle(p+cross*2,1.5,Color("8b9b66"),true,-1,true)
 
 static func draw_roof(roof,size:Vector2,style:Dictionary,bank,occupied:bool):
  var texture=bank.get_texture(ART+style.role) if occupied else null
  var bounds=Rect2(Vector2.ZERO,size)
  if texture:
-  roof.draw_rect(bounds.grow(4),Color(.08,.10,.11,.44))
-  roof.draw_rect(bounds,Color("333c3d"))
-  roof.draw_texture_rect(texture,bounds,false)
+  var outer=bounds.grow_individual(24,22,24,16)
+  roof.draw_texture_rect(texture,Rect2(outer.position+Vector2(4,8),outer.size),false,Color(.045,.065,.060,.5))
+  roof.draw_texture_rect(texture,outer,false)
   return
  Timber.draw_roof(roof,size,{"farm":false,"door":style.door},bank.get_texture("roof_v3_2"))

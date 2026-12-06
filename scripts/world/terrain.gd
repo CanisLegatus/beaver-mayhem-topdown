@@ -55,7 +55,7 @@ static func draw_ground(canvas,_model,cell):
       if variant=="outcast":
        var sample=(Vector2(cx,cy)+corner)*200
        var edge=minf(minf(sample.x,sample.y),minf(800-sample.x,800-sample.y))
-       color=color.lerp(Color("5d5864"),lerpf(.46,.94,smoothstep(0.0,170.0,edge)))
+       color=color.lerp(Color("495452"),lerpf(.46,.94,smoothstep(0.0,170.0,edge)))
       elif variant=="neutral":color=color.lerp(Color("a2a57a"),.24)
      colors.append(color)
     add_quad(ground,faction,Rect2(origin,Vector2.ONE*200),256.0,colors)
@@ -73,6 +73,8 @@ static func draw_ground(canvas,_model,cell):
   elif not _model.chunks[cell].has("outcast_site"):
    preload("res://scripts/world/district_preview.gd").draw_ground(canvas,_model.chunks[cell])
   preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell)
+  if _model.chunks[cell].has("outcast_site") and variant=="outcast":
+   preload("res://scripts/world/outcast_district_preview.gd").draw_growth(canvas,_model.chunks[cell])
   return
  # Match surfaces across the pilot boundary, not just the underlying graph.
  if outcast_neighbor:

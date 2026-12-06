@@ -58,6 +58,9 @@ func publish(incremental=false):
  if published:return
  published=true
  var case_view=preload("res://scripts/investigation/presentation.gd").new();add_child(case_view);case_view.setup(game,data.cell,incremental)
+ if data.has("outcast_site"):
+  var spores=preload("res://scripts/world/outcast_spores.gd").new()
+  spores.name="OutcastSpores";spores.setup(game,data.cell);add_child(spores)
 func add_prop(p):
  var rect=p.rect
  props.append(p)

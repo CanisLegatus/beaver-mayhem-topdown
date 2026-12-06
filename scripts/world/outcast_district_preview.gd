@@ -62,20 +62,48 @@ static func draw_ground(canvas,data):
  for i in 105:
   var x=p+Vector2.from_angle(rng.randf()*TAU)*Vector2(92,70)*sqrt(rng.randf())
   canvas.draw_line(x,x+Vector2(rng.randf_range(3,10),rng.randf_range(-4,3)),Color(.63,.67,.64,.24),1.2,true)
- # A low ring of worn paving stones. It is not a wall or an altar collision prop.
- for i in 32:
-  var a=i*TAU/32
-  if i in [3,4,5,11,12]:continue
-  var x=p+Vector2.from_angle(a)*Vector2(72,52)
-  canvas.draw_circle(x+Vector2(0,2),5.5,Color("24282c"),true,-1,true)
-  canvas.draw_circle(x,4.7,Color("59605e").lightened(rng.randf_range(-.12,.1)),true,-1,true)
- for spec in [[Vector2(125,372),Vector2(104,46)],[Vector2(570,211),Vector2(91,26)],[Vector2(553,543),Vector2(116,34)]]:
-  var r=Rect2(o+spec[0],spec[1])
-  canvas.draw_rect(r,Color("42484a"))
-  for y in range(4,int(r.size.y),7):
-   canvas.draw_line(r.position+Vector2(1,y),r.position+Vector2(r.size.x-1,y),Color("555e5d"),1.1,true)
- # Ground mist: soft ribbons below play silhouettes, not opaque strips on top of them.
- for i in 11:
-  var x=o+Vector2(35+((i*113)%687),117+((i*71)%607))
-  for j in 7:
-   canvas.draw_line(x+Vector2(j*8,j*1.1),x+Vector2(65+j*7.7,1+j*1.1),Color(.55,.65,.66,.018),5.0,true)
+ # An exposed tear in the landscape, seen only after the frontier raid.
+ canvas.draw_colored_polygon(Roads.shore_shape(p,Vector2(100,69)),Color(.10,.19,.15,.87))
+ canvas.draw_colored_polygon(Roads.shore_shape(p+Vector2(1,-2),Vector2(74,54)),Color(.21,.32,.13,.86))
+ canvas.draw_colored_polygon(Roads.shore_shape(p+Vector2(4,4),Vector2(59,42)),Color(.35,.39,.17,.81))
+ for i in 28:
+  var x=p+Vector2.from_angle(i*2.399963)*Vector2(67,48)*sqrt(float(i+1)/28.0)
+  canvas.draw_circle(x,2.0+posmod(i*73,6),Color(.51,.52,.22,.11),true,-1,true)
+  if i%3==0:canvas.draw_arc(x,2.0+i%5,0,TAU,9,Color(.53,.68,.29,.45),1.2,true)
+ # Entrances are scar tissue, not planks. Rectangular door clearances stay put.
+ for spec in [[Vector2(166,371),Vector2(54,33)],[Vector2(632,212),Vector2(53,26)],[Vector2(609,543),Vector2(56,34)]]:
+  var center=o+spec[0]+Vector2(0,16)
+  canvas.draw_colored_polygon(Roads.shore_shape(center,spec[1]),Color(.18,.22,.18,.84))
+  for j in range(-4,5):
+   var at=center+Vector2(j*8,0)
+   canvas.draw_line(at-Vector2(0,14),at+Vector2(j*1.6,15),Color(.55,.48,.34,.35),2.4,true)
+
+static func draw_growth(canvas,data):
+ var o=Vector2(data.cell)*800
+ var cluster=canvas.game.assets.get_texture("district_outcast/growth")
+ # Their footprints live in unused verges and yards, never on a door or the driving graph.
+ for spec in [
+  [Vector2(246,638),Vector2(169,110),-.3],[Vector2(70,605),Vector2(81,50),.45],
+  [Vector2(302,128),Vector2(109,73),-.8],[Vector2(434,282),Vector2(68,53),.5],
+  [Vector2(799,326),Vector2(67,48),.7],[Vector2(650,706),Vector2(134,82),-.48],
+  [Vector2(350,711),Vector2(67,43),1.0],[Vector2(746,286),Vector2(55,40),-.8]
+ ]:
+  var center=o+spec[0]
+  if cluster:
+   canvas.draw_set_transform(center,spec[2])
+   canvas.draw_texture_rect(cluster,Rect2(-spec[1]*.5,spec[1]),false)
+   canvas.draw_set_transform(Vector2.ZERO)
+  for j in 17:
+   var p=center+Vector2(sin(j*.91+spec[2])*55,cos(j*1.6)*33-j*1.2)
+   canvas.draw_circle(p,3.8+j%4,Color(.43,.58,.24,.055),true,-1,true)
+   if j%5==0:canvas.draw_circle(p,1.25,Color(.65,.75,.39,.3),true,-1,true)
+ # Thin branching veins bleed onto but do not obstruct road margins.
+ for spec in [[Vector2(295,482),-.7],[Vector2(444,314),2.6],[Vector2(734,578),2.25],[Vector2(397,672),-.7],[Vector2(482,192),2.6]]:
+  var p=o+spec[0]
+  for i in 5:
+   var start=p+Vector2(i*3,i*4)
+   var dt=Vector2.from_angle(spec[1]+(i-2)*.22)
+   var mid=start+dt*(14.0+i*4.0)
+   var end=mid+dt.rotated(.29)*(14.0+i*6.0)
+   canvas.draw_polyline(PackedVector2Array([start,mid,end]),Color(.105,.18,.14,.75),3.5,true)
+   canvas.draw_polyline(PackedVector2Array([start,mid,end]),Color(.36,.47,.29,.56),1.35,true)

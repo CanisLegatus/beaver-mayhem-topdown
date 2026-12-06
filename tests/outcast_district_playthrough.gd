@@ -68,7 +68,13 @@ func run():
   check(b.is_occupied_site(),"special styling enabled after raid: "+role)
   for piece in b.furniture:
    if piece.type.begins_with("district_outcast/"):check(b.textures.has(piece.type),"custom furniture resolves: "+piece.type)
- check(chunk.npcs.any(func(n):return n.identity=="district_outcast/resident"),"Outcast resident uses the civilian system")
+ for identity in ["district_outcast/resident","district_outcast/resident_seer"]:
+  check(chunk.npcs.any(func(n):return n.identity==identity),"worker variation uses actual NPC system: "+identity)
+ await frames(3)
+ var spores=chunk.get_node_or_null("OutcastSpores")
+ check(spores!=null and spores.visible,"occupation activates visible spores")
+ check(game.assets.get_texture("district_outcast/resident")!=null and game.assets.get_texture("district_outcast/resident_seer")!=null,"both Outcast worker variants load")
+ check(game.assets.get_texture("district_outcast/growth")!=null,"spore clusters use reference-matched art")
  check(Save.new().save_game(game,"user://outcast-district-no-save.dat")==ERR_UNAVAILABLE,"pilot keeps campaign saves untouched")
  if not output.is_empty() and failures==0:
   DirAccess.make_dir_recursive_absolute(output)
@@ -83,6 +89,8 @@ func run():
    check(b.roof_alpha<.1,"roof opens only after entering the "+role)
  state.change_owner(pilot.zone,"beaver")
  check(District.active_theme(game,model.chunks[k])=="neutral" and buildings.values().all(func(b):return not b.is_occupied_site()),"liberation clears unique visual state")
+ await frames(3)
+ check(spores!=null and not spores.visible,"spores clear after liberation")
  state.change_owner(pilot.zone,"outcast")
  check(not state.has_outcast_occupation(pilot.zone),"ordinary ownership update cannot activate occupation")
  print("OUTCAST_DISTRICT checks=",checks," failures=",failures)

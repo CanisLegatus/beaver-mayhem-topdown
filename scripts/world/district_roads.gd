@@ -46,9 +46,9 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
   submit(canvas,gravel,grain,Color("ac8e62"))
   submit(canvas,asphalt,grain,Color("8b785d"))
  elif theme=="outcast":
-  submit(canvas,shoulders,grain,Color("413c49"))
-  submit(canvas,gravel,grain,Color("625c6a"))
-  submit(canvas,asphalt,grain,Color("393440"))
+  submit(canvas,shoulders,grain,Color("353b31"))
+  submit(canvas,gravel,grain,Color("585b50"))
+  submit(canvas,asphalt,grain,Color("414a40"))
  else:
   submit(canvas,shoulders,grain,Color("8b7b60"))
   submit(canvas,gravel,grain,Color("b29a73"))

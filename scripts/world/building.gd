@@ -67,11 +67,13 @@ func _process(dt):
  if not is_instance_valid(game.player):return
  var rect=Rect2(position,data.rect.size)
  var distance=game.player.position.distance_to(rect.get_center())
+ var was_revealed=reveal
  if not district_plan.is_empty() or data.get("district_service",false) or data.has("frontier_art_role"):reveal=contains_floor(game.player.position)
  elif (contains_floor(game.player.position) if modular else rect.grow(40).has_point(game.player.position)) or distance<185:reveal=true
  elif not rect.grow(90).has_point(game.player.position) and distance>230:reveal=false
  roof_alpha=move_toward(roof_alpha,0.0 if reveal else 1.0,dt*3.2)
  roof.modulate.a=roof_alpha
+ if data.has("outcast_role") and was_revealed!=reveal:queue_redraw()
 func is_spacex_architecture()->bool:
  return district_plan.get("architecture","")=="spacex"
 func is_occupied_site()->bool:
@@ -79,7 +81,9 @@ func is_occupied_site()->bool:
  return is_instance_valid(game.strategy) and game.strategy.state.has_outcast_occupation(game.level.model.province(cell))
 func _draw():
  if data.has("outcast_role"):
-  Outcast.draw_interior(self,district_plan,is_occupied_site());return
+  var occupied=is_occupied_site()
+  if reveal or not occupied:Outcast.draw_interior(self,district_plan,occupied)
+  return
  if district_plan.get("architecture","")=="beaver_dam":
   Dam.draw_interior(self,district_plan);return
  if data.has("frontier_art_role"):
