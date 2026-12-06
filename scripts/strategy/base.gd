@@ -8,14 +8,21 @@ var district_theme=""
 var cached_hp:float=-1
 var cached_owner=""
 var had_prompt=false
+var district_world=false
+var base_variant=0
+var occupied_skin=false
 func setup(r,id):
  runtime=r;territory_id=id;var t=r.state.territories[id];cell=t.cell;position=t.base.rect.position;z_index=25
  # Real three-sided interior, a wide south doorway and a solid computer desk.
  for rect in [Rect2(0,0,180,8),Rect2(0,0,8,90),Rect2(172,0,8,90),Rect2(0,82,55,8),Rect2(125,82,55,8),Rect2(73,20,34,14)]:
   var body=StaticBody2D.new();body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0;body.set_meta("field_object",self)
   var shape=CollisionShape2D.new();var box=RectangleShape2D.new();box.size=rect.size;shape.shape=box;body.add_child(shape);add_child(body);walls.append(rect)
- if t.base.get("district_preview",false):
-  district_theme=t.base.get("district_theme","")
+ district_world=r.game.level.model.generation>=7
+ if district_world:
+  base_variant=posmod(r.game.level.model.cell_seed(cell,976),5)
+  district_theme=r.game.level.model.owner_at(cell)
+ if t.base.get("district_preview",false) or (district_world and district_theme in ["redneck","spacex"]):
+  district_theme=t.base.get("district_theme",district_theme)
   if district_theme=="spacex":
    dispatch_art=preload("res://scripts/strategy/spacex_dispatch_art.gd").new()
    dispatch_art.name="SpaceXDispatchArt"
@@ -25,6 +32,12 @@ func setup(r,id):
   dispatch_art.setup(t.base,position,walls,runtime.game.assets)
   add_child(dispatch_art)
 func _process(dt):
+ if district_world:
+  var occupied=runtime.state.has_outcast_occupation(territory_id)
+  if occupied_skin!=occupied:
+   occupied_skin=occupied
+   queue_redraw()
+  if is_instance_valid(dispatch_art):dispatch_art.visible=not occupied
  if not is_instance_valid(dispatch_art):
   queue_redraw()
   return
@@ -50,7 +63,14 @@ func damage(amount):
  if t.base_hp<=0:t.sabotaged_until=maxf(t.sabotaged_until,runtime.state.time+300)
 func _draw():
  var t=runtime.state.territories[territory_id];var color=runtime.State.COLORS[t.owner]
+ if district_world and (occupied_skin or district_theme=="beaver"):
+  draw_campaign_hq(t,color)
+  return
  if is_instance_valid(dispatch_art):
+  if district_world:
+   for i in base_variant+1:
+    var r=Rect2(Vector2(15+i*19,67+float(i%2)*7),Vector2(12,5))
+    draw_rect(r,Color(color,.68))
   if district_theme=="spacex":draw_spacex_status(t,color)
   else:draw_dispatch_status(t,color)
   return
@@ -111,3 +131,27 @@ func draw_spacex_status(t:Dictionary,color:Color):
   draw_rect(Rect2(28,119,124,23),Color("162632"))
   draw_rect(Rect2(29,120,122,21),Color("75bfc9"),false,1)
   draw_string(ThemeDB.fallback_font,Vector2(32,135),"E / CONTROL",HORIZONTAL_ALIGNMENT_CENTER,116,13,Color("dcebec"))
+
+func draw_campaign_hq(t:Dictionary,color:Color):
+ var bank=runtime.game.assets
+ var yard=Rect2(t.base.parking.position-position,t.base.parking.size)
+ var drive=Rect2(t.base.driveway.position-position,t.base.driveway.size)
+ var surface=Color("2e4137") if occupied_skin else Color("8a7453").darkened(base_variant*.037)
+ draw_rect(yard,surface)
+ draw_rect(drive,surface)
+ for slot in t.base.slots:
+  var mark=Rect2(slot-position-Vector2(38,93),Vector2(76,186))
+  draw_rect(mark,Color(color,.48),false,2)
+ var center=Rect2(0,0,180,90)
+ var nearby=is_instance_valid(runtime.game.player) and runtime.game.player.position.distance_squared_to(terminal_position())<110.0*110.0
+ if nearby:
+  draw_rect(center,Color("3a493d") if occupied_skin else Color("7a6146"))
+  for wall in walls:draw_rect(wall,Color("738978") if occupied_skin else Color("af9164"))
+  draw_rect(Rect2(73,20,34,14),color)
+ else:
+  var texture=bank.get_texture("district_outcast/chapel" if occupied_skin else "district_beaver/bunkhouse" if base_variant%2==0 else "district_beaver/lodge")
+  if texture:draw_texture_rect(texture,center.grow(9 if occupied_skin else 4),false)
+ for i in base_variant+1:
+  var p=Vector2(20+i*24,99+float(i%2)*7)
+  draw_line(p,p+Vector2(13,0),Color(color,.7),2)
+ draw_dispatch_status(t,color)

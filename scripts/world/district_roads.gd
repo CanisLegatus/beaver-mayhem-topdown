@@ -14,7 +14,7 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
  var shoulder_caps={}
  var gravel_caps={}
  var asphalt_caps={}
- var dirt_hamlet:bool=theme_override=="hamlet" or model.chunks[cell].has("old_hamlet")
+ var dirt_hamlet:bool=theme_override in ["hamlet","beaver","outcast"] or model.chunks[cell].has("old_hamlet")
  for edge in model.country.nearby_segments(cell):
   var a:Vector2=edge.a
   var b:Vector2=edge.b
@@ -42,7 +42,7 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
   submit(canvas,gravel,grain,Color("8799a0"))
   submit(canvas,asphalt,grain,Color("394752"))
   submit(canvas,paint,null,Color("c2dfe5"))
- elif model.chunks[cell].has("beaver_dam_site"):
+ elif theme=="beaver" or model.chunks[cell].has("beaver_dam_site"):
   submit(canvas,shoulders,grain,Color("726044"))
   submit(canvas,gravel,grain,Color("ac8e62"))
   submit(canvas,asphalt,grain,Color("8b785d"))
@@ -50,6 +50,11 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
   submit(canvas,shoulders,grain,Color("736d55"))
   submit(canvas,gravel,grain,Color("9e9278"))
   submit(canvas,asphalt,grain,Color("766e61"))
+ elif theme=="redneck":
+  submit(canvas,shoulders,grain,Color("797c65"))
+  submit(canvas,gravel,grain,Color("b1a38b"))
+  submit(canvas,asphalt,grain,Color("626460"))
+  submit(canvas,paint,null,Color("d8c590"))
  elif theme=="outcast":
   submit(canvas,shoulders,grain,Color("353b31"))
   submit(canvas,gravel,grain,Color("585b50"))

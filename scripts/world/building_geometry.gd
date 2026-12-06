@@ -28,6 +28,7 @@ func setup(info:Dictionary):
  elif modular and SpaceX.supported(data):
   district_plan=SpaceX.plan(data)
  if not district_plan.is_empty():
+  if data.get("district_mirror",false):mirror_plan(district_plan,data.rect.size.x)
   door_position=district_plan.door
   walls=district_plan.walls
   furniture=district_plan.furniture
@@ -147,3 +148,19 @@ func blocked(world_pos:Vector2,padding=18.0)->bool:
  return false
 func contains_floor(p:Vector2)->bool:
  return Layouts.contains(data,p-position) if modular else data.rect.has_point(p)
+
+static func flip_rect(rect:Rect2,width:float)->Rect2:
+ return Rect2(Vector2(width-rect.end.x,rect.position.y),rect.size)
+
+static func mirror_plan(plan:Dictionary,width:float):
+ plan.door.x=width-plan.door.x
+ for field in ["walls","dividers"]:
+  for i in plan[field].size():plan[field][i]=flip_rect(plan[field][i],width)
+ for field in ["rooms","furniture","rugs"]:
+  for i in plan.get(field,[]).size():
+   if plan[field][i] is Rect2:plan[field][i]=flip_rect(plan[field][i],width)
+   else:plan[field][i].rect=flip_rect(plan[field][i].rect,width)
+ for i in plan.get("lamps",[]).size():plan.lamps[i].x=width-plan.lamps[i].x
+ for i in plan.get("windows",[]).size():
+  plan.windows[i].x=width-plan.windows[i].x
+  plan.windows[i].z=-plan.windows[i].z

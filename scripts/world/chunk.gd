@@ -58,7 +58,7 @@ func publish(incremental=false):
  if published:return
  published=true
  var case_view=preload("res://scripts/investigation/presentation.gd").new();add_child(case_view);case_view.setup(game,data.cell,incremental)
- if data.has("outcast_site"):
+ if data.has("outcast_site") or (data.has("campaign_district") and data.campaign_style!="neutral"):
   var spores=preload("res://scripts/world/outcast_spores.gd").new()
   spores.name="OutcastSpores";spores.setup(game,data.cell);add_child(spores)
 func add_prop(p):
@@ -154,11 +154,14 @@ func _draw():
   if faction_style=="spacex" and prop.type in ["logs","timber","fallen_tree","workbench","sawmill_machine","tractor","cart","fence","well","hay"]:
    replacement="tech_campus_"+str(2 if prop.type in ["workbench","sawmill_machine","tractor","cart"] else 3 if prop.type in ["fence","well"] else 0)
   elif faction_style=="beaver" and prop.type in ["tractor","cart","hay","workbench","sawmill_machine"]:replacement="decor_beaver_0"
+  var regional:String=prop.get("regional_art","")
+  if regional!="":
+   replacement="district_outcast/growth" if preload("res://scripts/world/campaign_districts.gd").active_occupation(game,data.cell) else regional
   var chosen=game.assets.get_texture(replacement) if replacement!="" else textures.get(prop.type)
   if chosen:
    var extent=preload("res://scripts/systems/prop_art.gd").dimensions(prop.type)
    var native=chosen.get_size()
-   var size=native/maxf(native.x,native.y)*maxf(extent.x,extent.y)*prop.scale
+   var size=native/maxf(native.x,native.y)*(prop.regional_extent if regional!="" else maxf(extent.x,extent.y)*prop.scale)
    draw_set_transform(r.get_center(),prop.angle)
    var tint=Color.WHITE
    if prop.get("outcast_grading",false) and is_instance_valid(game.strategy) and game.strategy.state.has_outcast_occupation(game.level.model.province(data.cell)):

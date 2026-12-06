@@ -9,6 +9,9 @@ var drive_speed=0.0
 var blocked_for=0.0
 var previous_status=""
 var diagnostic=""
+var road_check_from=Vector2.INF
+var road_check_to=Vector2.INF
+var road_check_wide=false
 var art
 var shape_node
 var contacts=preload("res://scripts/strategy/vehicle_contact.gd").new()
@@ -41,7 +44,11 @@ func _physics_process(dt):
  # Offset both ends of a road segment to its right-hand lane. Parking has no lane offset.
  var road=(absf(previous.x-point.x)<1 and absf(fposmod(point.x,800)-400)<1) or (absf(previous.y-point.y)<1 and absf(fposmod(point.y,800)-440)<1)
  var hamlet_lane=preload("res://scripts/world/old_hamlet_preview.gd").main_lane(runtime.game.level.model,previous,point)
- var offset_lane=hamlet_lane or (road and previous.distance_to(point)>180)
+ var country=runtime.game.level.model.country
+ if previous!=road_check_from or point!=road_check_to:
+  road_check_from=previous;road_check_to=point
+  road_check_wide=runtime.game.level.model.generation>=7 and country.road_width_for(previous,point)>=156.0
+ var offset_lane=hamlet_lane or road_check_wide or (road and previous.distance_to(point)>180)
  var goal=point+forward.orthogonal()*-B.LANE_OFFSET if offset_lane else point
  var desired=(goal-position).normalized()
  if offset_lane:

@@ -13,10 +13,12 @@ var columns=0
 var junctions={}
 var preview_point_ids={}
 var preview_next_id=0
+var main_width=MAIN
 
 func build(model):
  graph.clear();cells.clear();segments.clear();junctions.clear()
  preview_point_ids.clear()
+ main_width=176.0 if model.generation>=7 else MAIN
  columns=model.world_size()/GRID
  grid=AStarGrid2D.new()
  grid.region=Rect2i(0,0,columns,columns)
@@ -25,7 +27,7 @@ func build(model):
  grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
  grid.update()
  for chunk in model.chunks.values():
-  for building in chunk.buildings:avoid(building.rect.grow(68))
+  for building in chunk.buildings:avoid(building.rect.grow(98 if model.generation>=7 else 68))
   if chunk.get("district_preview",false):
    for parcel in chunk.get("district_preview_road_exclusion",[]):avoid(parcel)
  for base in model.bases.values():
@@ -59,8 +61,8 @@ func build(model):
     if distance>=best:continue
     best=distance;site_index=i;origin=known
   var target=sites.pop_at(site_index)
-  if connect_sites(origin,target,MAIN if step%3!=1 else LOCAL):anchors.append(target)
- for crossing in crossings:connect_sites(crossing[0],crossing[1],MAIN)
+  if connect_sites(origin,target,main_width if step%3!=1 else LOCAL):anchors.append(target)
+ for crossing in crossings:connect_sites(crossing[0],crossing[1],main_width)
  if model.generation>=4:connect_provinces(model,base_sites)
  # Several settled areas get a second through road instead of a tree of dead ends.
  for i in range(anchors.size()):
@@ -79,6 +81,7 @@ func build(model):
    var entry=snap(Vector2(building.rect.get_center().x,building.rect.end.y+80))
    var neighbor=find_neighbor(anchors,entry,0,7.0)
    if entry!=neighbor:connect_sites(neighbor,entry,LANE)
+ if model.generation>=7:ensure_campaign_hubs(model,base_sites,initial)
  _build_district_preview(model)
  grid=null
 
@@ -104,7 +107,7 @@ func connect_provinces(model,base_sites:Dictionary):
       var point=Vector2i(column,row)
       if grid.is_point_solid(point):local.set_point_solid(point,true)
     var path=local.get_id_path(base_sites[id],base_sites[neighbor])
-    for i in range(path.size()-1):connect_step(path[i],path[i+1],MAIN)
+    for i in range(path.size()-1):connect_step(path[i],path[i+1],main_width)
 
 func avoid(rect:Rect2):
  var first=Vector2i((rect.position/GRID).floor()).max(Vector2i.ZERO)
@@ -148,6 +151,9 @@ func connect_step(a:Vector2i,b:Vector2i,width:float):
  var second=b.y*columns+b.x
  if not graph.has_point(first):graph.add_point(first,grid.get_point_position(a))
  if not graph.has_point(second):graph.add_point(second,grid.get_point_position(b))
+ if main_width>MAIN:
+  preview_point_ids[_preview_key(graph.get_point_position(first))]=first
+  preview_point_ids[_preview_key(graph.get_point_position(second))]=second
  var key=Vector2i(mini(first,second),maxi(first,second))
  for id in [first,second]:
   var pos=graph.get_point_position(id)
@@ -342,3 +348,143 @@ func _preview_reindex():
    var corner=Vector2i((point/CHUNK).floor())
    if not junctions.has(corner):junctions[corner]={}
    junctions[corner][point]=maxf(edge.width,junctions[corner].get(point,0.0))
+
+func ensure_campaign_hubs(model,base_sites:Dictionary,initial:Vector2i):
+ var root_id=initial.y*columns+initial.x
+ if not graph.has_point(root_id):graph.add_point(root_id,grid.get_point_position(initial))
+ preview_next_id=columns*columns
+ for id in graph.get_point_ids():preview_point_ids[_preview_key(graph.get_point_position(id))]=id
+ for key in base_sites:
+  var target:Vector2i=base_sites[key]
+  var id=target.y*columns+target.x
+  if not graph.has_point(id) or graph.get_id_path(root_id,id).is_empty():
+   connect_sites(initial,target,main_width)
+  var base:Dictionary=model.bases[key]
+  var entry:Vector2=base.road_entry
+  if graph.has_point(id) and not graph.get_id_path(root_id,id).is_empty() and _preview_clear_approach(model,entry,graph.get_point_position(id)):
+   preview_point_ids[_preview_key(graph.get_point_position(id))]=id
+   _preview_add_edge(_preview_point(entry),id,LOCAL,true)
+  else:repair_campaign_driveway(model,entry,root_id)
+
+func repair_campaign_driveway(model,entry:Vector2,root_id:int):
+ # The 100-unit backbone grid can miss driveways bracketed by buildings.
+ # Fill in the approach with a finer, clearance-aware local path instead
+ # of moving the HQ or drawing a decorative connecting line.
+ var step=40.0
+ var radius=1180.0
+ var bound=Rect2(entry-Vector2.ONE*radius,Vector2.ONE*radius*2.0)
+ var first=Vector2i((bound.position/step).floor()).max(Vector2i.ZERO)
+ var last=Vector2i((bound.end/step).ceil()).min(Vector2i.ONE*int(model.world_size()/step)-Vector2i.ONE)
+ var fine=AStarGrid2D.new()
+ fine.region=Rect2i(first,last-first+Vector2i.ONE)
+ fine.cell_size=Vector2.ONE*step;fine.offset=Vector2.ONE*step*.5
+ fine.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+ fine.update()
+ var boxes=[]
+ var from_cell=Vector2i((bound.position/CHUNK).floor()).max(Vector2i.ZERO)
+ var to_cell=Vector2i((bound.end/CHUNK).floor()).min(Vector2i.ONE*(model.chunk_count-1))
+ for y in range(from_cell.y,to_cell.y+1):
+  for x in range(from_cell.x,to_cell.x+1):
+   var cell=Vector2i(x,y)
+   for b in model.chunks[cell].buildings:boxes.append(b.rect.grow(47))
+ for other in model.bases.values():
+  if bound.intersects(other.rect):boxes.append(other.rect.grow(48))
+ for i in range(model.river_points.size()-1):
+  if i in model.bridge_segments:continue
+  var a=model.river_points[i];var b=model.river_points[i+1]
+  var wet=Rect2(a.x,minf(a.y,b.y)-55,205,110+absf(a.y-b.y)).grow(43)
+  if bound.intersects(wet):boxes.append(wet)
+ for box in boxes:
+  var left=Vector2i((box.position/step-Vector2.ONE*.5).ceil()).max(first)
+  var right=Vector2i((box.end/step-Vector2.ONE*.5).floor()).min(last)
+  if left.x<=right.x and left.y<=right.y:fine.fill_solid_region(Rect2i(left,right-left+Vector2i.ONE),true)
+ var entrance=Vector2i((entry/step).floor())
+ var sources=[]
+ for dy in range(-2,3):
+  for dx in range(-2,3):
+   var key=entrance+Vector2i(dx,dy)
+   if not fine.is_in_boundsv(key) or fine.is_point_solid(key):continue
+   var point=fine.get_point_position(key)
+   if _preview_clear_approach(model,entry,point):sources.append(key)
+ sources.sort_custom(func(a,b):return fine.get_point_position(a).distance_squared_to(entry)<fine.get_point_position(b).distance_squared_to(entry))
+ if sources.is_empty():return
+ var targets=[]
+ for id in graph.get_point_ids():
+  var node=graph.get_point_position(id)
+  if bound.has_point(node):targets.append(id)
+ targets.sort_custom(func(a,b):return graph.get_point_position(a).distance_squared_to(entry)<graph.get_point_position(b).distance_squared_to(entry))
+ for id in targets.slice(0,120):
+  if graph.get_id_path(root_id,id).is_empty():continue
+  var node=graph.get_point_position(id)
+  var key=Vector2i((node/step).floor())
+  if not fine.is_in_boundsv(key) or fine.is_point_solid(key):continue
+  if not _preview_clear_approach(model,node,fine.get_point_position(key)):continue
+  for source in sources.slice(0,6):
+   var path=fine.get_point_path(source,key)
+   if path.is_empty():continue
+   path.insert(0,entry);path.append(node)
+   var cursor=0
+   while cursor<path.size()-1:
+    var far=cursor+1
+    for j in range(cursor+2,mini(path.size(),cursor+6)):
+     if not _preview_clear_approach(model,path[cursor],path[j]):break
+     far=j
+    _preview_add_edge(_preview_point(path[cursor]),_preview_point(path[far]),LOCAL,true)
+    cursor=far
+   return
+
+func road_width_for(a:Vector2,b:Vector2)->float:
+ var first:int=preview_point_ids.get(_preview_key(a),-1)
+ var next:int=preview_point_ids.get(_preview_key(b),-1)
+ if first<0 or next<0:return 0.0
+ var key=Vector2i(mini(first,next),maxi(first,next))
+ return segments.get(key,{}).get("width",0.0)
+
+func sculpt_campaign_streets(model):
+ # Preserve all connected endpoints and road classification. A sampled curve
+ # is the actual graph used by transport, not a cosmetic paint layer.
+ for spec in model.campaign_districts.values():
+  var cell:Vector2i=spec.cell
+  var rng=RandomNumberGenerator.new()
+  rng.seed=model.cell_seed(cell,876)
+  var local=[]
+  var inset=Rect2(Vector2(cell)*CHUNK+Vector2.ONE*51,Vector2.ONE*(CHUNK-102))
+  for edge in cells.get(cell,[]):
+   if not inset.has_point(edge.a) or not inset.has_point(edge.b) or edge.get("district_curve",false):continue
+   if edge.a.distance_to(edge.b)>83 and edge.a.distance_to(edge.b)<160:local.append(edge)
+  var changed=0
+  while not local.is_empty() and changed<3:
+   var edge=local.pop_at(rng.randi_range(0,local.size()-1))
+   var a:Vector2=edge.a
+   var b:Vector2=edge.b
+   var side=(b-a).normalized().orthogonal()
+   var amplitude=rng.randf_range(18.0,33.0)*(-1 if rng.randf()<.5 else 1)
+   var nodes=PackedVector2Array([a,a.lerp(b,.25)+side*amplitude*.65,a.lerp(b,.5)+side*amplitude,a.lerp(b,.75)+side*amplitude*.65,b])
+   if not campaign_curve_clear(model,cell,nodes,edge):continue
+   var first=_preview_point(a)
+   var last=_preview_point(b)
+   var key=Vector2i(mini(first,last),maxi(first,last))
+   if not segments.has(key):continue
+   graph.disconnect_points(first,last);segments.erase(key)
+   for i in range(1,nodes.size()):
+    var u=_preview_point(nodes[i-1]);var v=_preview_point(nodes[i])
+    _preview_add_edge(u,v,edge.width,true)
+    segments[Vector2i(mini(u,v),maxi(u,v))]["district_curve"]=true
+   changed+=1
+ _preview_reindex()
+
+func campaign_curve_clear(model,cell:Vector2i,points:PackedVector2Array,original:Dictionary)->bool:
+ var chooser=preload("res://scripts/world/campaign_districts.gd")
+ var roads=nearby_segments(cell)
+ for i in range(1,points.size()):
+  var a=points[i-1]
+  var b=points[i]
+  var box=Rect2(a,Vector2.ZERO).expand(b).grow(original.width*.5+14)
+  if model.flooded(box):return false
+  for building in model.chunks[cell].buildings:
+   if chooser.collision_with_route(building.rect,{"a":a,"b":b},original.width*.5+14):return false
+  for edge in roads:
+   if is_same(edge,original):continue
+   var crossing=Geometry2D.segment_intersects_segment(a,b,edge.a,edge.b)
+   if crossing!=null and crossing.distance_squared_to(points[0])>1.0 and crossing.distance_squared_to(points[-1])>1.0:return false
+ return true

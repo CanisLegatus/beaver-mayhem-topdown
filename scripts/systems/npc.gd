@@ -266,6 +266,19 @@ func configure_person(p):
  var home_chunk:Dictionary=game.level.model.chunks.get(p.get("home_cell",Vector2i(-1,-1)),{})
  var pilot=preload("res://scripts/world/district_frontier_preview.gd")
  var district=pilot.active_theme(game,home_chunk)
+ if home_chunk.has("regional_style") and is_instance_valid(game.strategy) and case_id.begins_with("citizen-"):
+  var homeland:Vector2i=home_chunk.cell
+  var is_occupied=game.strategy.state.has_outcast_occupation(game.level.model.province(homeland))
+  if is_occupied and case_id.begins_with("citizen-"):
+   set_art("district_outcast/"+("resident" if posmod(p.id.hash(),2)==0 else "resident_seer"))
+   visual.modulate=Color.WHITE
+   return
+  var blueprint:String=home_chunk.regional_style
+  if blueprint=="neutral":set_art("district_hamlet/"+("stepan" if posmod(p.id.hash(),2)==0 else "agafya"))
+  elif blueprint=="beaver":set_art("district_frontier/beaver_resident")
+  else:set_art("civilian_"+blueprint)
+  visual.modulate=Color.WHITE
+  return
  if district in pilot.THEMES and case_id.begins_with("citizen-"):
   var art=pilot.texture(district,"resident")
   if district=="neutral" and home_chunk.has("old_hamlet"):

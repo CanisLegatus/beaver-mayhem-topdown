@@ -58,10 +58,28 @@ static func draw_ground(canvas,_model,cell):
        var edge=minf(minf(sample.x,sample.y),minf(800-sample.x,800-sample.y))
        color=color.lerp(Color("495452"),lerpf(.46,.94,smoothstep(0.0,170.0,edge)))
       elif variant=="neutral":color=color.lerp(Color("a2a57a"),.24)
+     if _model.generation>=7:
+      var art=preload("res://scripts/world/province_art.gd")
+      var at=origin+corner*200
+      var skin=preload("res://scripts/world/campaign_districts.gd").active_occupation(canvas.game,cell)
+      color=art.swatch(_model.chunks[cell],color,at,skin)
      colors.append(color)
     add_quad(ground,faction,Rect2(origin,Vector2.ONE*200),256.0,colors)
  else:add_quad(ground,style(canvas,chunk_rect.get_center()),chunk_rect)
  draw_groups(canvas,ground,"ground_")
+ if _model.generation>=7:
+  var parcel:Dictionary=_model.chunks[cell]
+  var campaign=preload("res://scripts/world/campaign_districts.gd")
+  var art=preload("res://scripts/world/province_art.gd")
+  art.draw_ground(canvas,parcel)
+  if parcel.has("campaign_district"):campaign.draw_ground(canvas,parcel)
+  else:preload("res://scripts/world/district_landscape.gd").draw_front_yards(canvas,parcel,_model)
+  for site in parcel.get("district_sites",[]):preload("res://scripts/world/district_landscape.gd").draw_ground(canvas,site)
+  var road_style="hamlet" if faction_road_style(canvas,_model,cell)=="neutral" else faction_road_style(canvas,_model,cell)
+  preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell,road_style)
+  art.draw_low(canvas,parcel)
+  if parcel.has("campaign_district"):campaign.draw_details(canvas,parcel)
+  return
  if _model.chunks[cell].get("district_preview",false):
   if _model.chunks[cell].get("district_theme","")=="spacex":
    preload("res://scripts/world/district_spacex_preview.gd").draw_ground(canvas,_model.chunks[cell])
@@ -149,3 +167,8 @@ static func add_road_join(groups,f,point:Vector2,radius:float):
   data.vertices.append(point+radial*radius)
   data.uv.append(Vector2(.5+radial.x*.47,(point.y+radial.y*radius)/256.0))
  for i in range(8):data.indices.append_array(PackedInt32Array([start,start+i+1,start+i+2]))
+
+static func faction_road_style(canvas,model,cell:Vector2i)->String:
+ if preload("res://scripts/world/campaign_districts.gd").active_occupation(canvas.game,cell):return "outcast"
+ var original:String=model.owner_at(cell)
+ return original

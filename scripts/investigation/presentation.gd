@@ -52,13 +52,18 @@ func _draw():
  var base=Vector2(cell)*800
  # Physical signpost on the same crossroads shown on the atlas.
  var site:bool=game.level.model.chunks[cell].has("outcast_site")
- var hamlet:bool=game.level.model.chunks[cell].has("old_hamlet")
+ var cell_data:Dictionary=game.level.model.chunks[cell]
+ var hamlet:bool=cell_data.has("old_hamlet")
  var sign=base+(Vector2(39,350) if hamlet else Vector2(35,443) if site else Vector2(465,390))
  draw_line(sign,sign+Vector2(0,35),Color("b38a57"),5)
  if hamlet:
   draw_rect(Rect2(sign-Vector2(8,22),Vector2(142,25)),Color("657b71"))
   draw_rect(Rect2(sign-Vector2(6,20),Vector2(138,21)),Color("aaa68d"),false,1)
   draw_string(ThemeDB.fallback_font,sign+Vector2(3,-4),"БЕРЁЗОВКА",HORIZONTAL_ALIGNMENT_LEFT,130,16,Color("d9d3b9"))
+ elif cell_data.has("campaign_name"):
+  var at:Vector2=cell_data.campaign_walks[0].path[1]+Vector2(-61,-21)
+  draw_rect(Rect2(at,Vector2(98,18)),Color("657b71"))
+  draw_string(ThemeDB.fallback_font,at+Vector2(5,13),cell_data.campaign_name.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,88,11,Color("dfd9c4"))
  else:
   draw_style_box(game.road_style,Rect2(sign-Vector2(8,25),Vector2(220,28)))
   draw_string(ThemeDB.fallback_font,sign+Vector2(0,-6),data.district(cell),HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("fff0ca"))

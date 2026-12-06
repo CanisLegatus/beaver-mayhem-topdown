@@ -79,11 +79,15 @@ func _ready():
  elif "--hamlet-preview" in OS.get_cmdline_user_args():open_frontier_preview("neutral")
  elif "--outcast-preview" in OS.get_cmdline_user_args():open_frontier_preview("outcast")
  elif "--district-preview" in OS.get_cmdline_user_args():open_district_preview()
+ elif "--district-world" in OS.get_cmdline_user_args():open_campaign_districts(seed_value)
  else:
   start_level(seed_value)
   show_screen("menu")
 func style(color:Color,radius:int)->StyleBoxFlat:
  var s=StyleBoxFlat.new();s.bg_color=color;s.set_corner_radius_all(radius);return s
+func open_campaign_districts(seed_value=0):
+ start_level(seed_value,7)
+ if mode=="playing":resume()
 func open_district_preview():
  start_level(42,6,true)
  if mode=="playing":resume()
@@ -480,8 +484,11 @@ func save_game():
   view.notice("Test district: campaign saves are not changed.");return
  var result=preload("res://scripts/investigation/save_store.gd").new().save_game(self)
  view.notice("Game saved." if result==OK else "Save failed: "+error_string(result))
-func load_game():
- var result=preload("res://scripts/investigation/save_store.gd").new().load_game(self)
+func load_campaign_districts():
+ load_game(true)
+func load_game(use_district_slot:bool=false):
+ var store=preload("res://scripts/investigation/save_store.gd").new()
+ var result=store.load_game(self,store.DISTRICT_PATH if use_district_slot or level.model.generation==7 else store.PATH)
  view.notice("Game restored." if result==OK else "Cannot load save: "+error_string(result))
 
 func nearby_service():

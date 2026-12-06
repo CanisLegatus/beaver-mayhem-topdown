@@ -1,0 +1,183 @@
+extends RefCounted
+
+const District=preload("res://scripts/world/campaign_districts.gd")
+const Shapes=preload("res://scripts/world/beaver_dam_preview.gd")
+const Obstacles=preload("res://scripts/world/obstacles.gd")
+const ART="district_world/"
+const ASSETS={
+ "redneck":["farm_maples","farm_timber","farm_crop","farm_tractor"],
+ "spacex":["sx_panels","sx_cargo","sx_dishes","sx_vents"],
+ "beaver":["dam_willow","dam_tangle","dam_pier","dam_reeds"],
+ "neutral":["ham_birches","ham_fence","ham_rows","ham_well"]
+}
+const SHAPES={
+ "redneck":[["tree_v3_1",130.0],["timber",102.0],["garden",122.0],["tractor",91.0]],
+ "spacex":[["garden",120.0],["cart",90.0],["workbench",95.0],["crate",91.0]],
+ "beaver":[["tree_v3_0",132.0],["logs",103.0],["timber",120.0],["wheat",102.0]],
+ "neutral":[["tree_v3_0",128.0],["fence",100.0],["garden",126.0],["well",85.0]]
+}
+const TERRAIN={
+ "redneck":[Color("8a9363"),Color("b6a36f"),Color("9b8f71"),Color("9d9a74")],
+ "spacex":[Color("6d8188"),Color("929c9c"),Color("869ca1"),Color("8faaa9")],
+ "beaver":[Color("5d7e66"),Color("71875f"),Color("88836a"),Color("647e72")],
+ "neutral":[Color("737b65"),Color("979371"),Color("89846f"),Color("807d65")]
+}
+const ROOFS={
+ "redneck":["roof_v3_0","roof_v3_2"],"spacex":["district_sx_dispatch_roof","roof_v3_2"],
+ "beaver":["district_beaver/lodge","district_beaver/bunkhouse"],
+ "neutral":["district_hamlet/izba","district_hamlet/shed"]
+}
+
+static func assign(model):
+ var protected={model.tavern.cell:true,model.trump.cell:true}
+ for p in model.investigation.people.values():
+  if p.id.begins_with("witness-"):protected[p.cell]=true
+ var base_at={}
+ for b in model.bases.values():base_at[b.cell]=b
+ for data in model.chunks.values():
+  var cell:Vector2i=data.cell
+  var style:String=model.owner_at(cell)
+  var roads:Array=model.country.nearby_segments(cell)
+  var base:Dictionary=base_at.get(cell,{})
+  var o=Vector2(cell)*800
+  var inner=Rect2(o+Vector2.ONE*55,Vector2.ONE*690)
+  var use="wild"
+  var near_street=roads.any(func(r):return District.collision_with_route(inner,r,0.0))
+  if data.has("campaign_district") or not base.is_empty():use="center"
+  elif style=="spacex" and near_street:use="works"
+  elif data.biome=="field":use="field"
+  elif near_street and data.biome!="forest":use="verge"
+  data["regional_style"]=style;data["regional_use"]=use
+  var rng=RandomNumberGenerator.new()
+  rng.seed=model.cell_seed(cell,1671)
+  data["regional_variant"]=rng.randi_range(0,29)
+  for b in data.buildings:
+   b["regional_style"]=style
+   b["regional_variant"]=rng.randi_range(0,11)
+   if b.has("campaign_role") or protected.has(cell) or b.type in ["shop","workshop","tavern"]:continue
+   adapt_building(model,data,b,style,rng)
+  var populated=[]
+  var built_area=Rect2(o+Vector2.ONE*15,Vector2.ONE*770)
+  # Retain underlying biome where it makes sense, remove scattered artifacts
+  # and use authored regional material kits through the entire map.
+  var keep=[]
+  for prop in data.props:
+   var name:String=prop.type
+   var natural=name.begins_with("tree") or name in ["rock","bush","undergrowth","roots","stump"]
+   if not natural:continue
+   var chance=.16 if use=="center" else .21 if use=="works" else .21 if use=="field" else .34
+   if style=="spacex" and name.begins_with("tree"):chance*=.18
+   if rng.randf()<chance:
+    if name.begins_with("tree") and style!="spacex" and rng.randf()<.46:
+     prop["regional_art"]=ART+ASSETS[style][0]
+     prop["regional_extent"]=rng.randf_range(89,134)
+    keep.append(prop)
+  data.props=keep
+  var component_count=clampi(5+posmod(data.regional_variant,5)+(3 if use=="wild" and style!="spacex" else 0),4,13)
+  var attempts=35
+  for i in attempts:
+   if populated.size()>=component_count:break
+   var point=o+Vector2(rng.randf_range(87,713),rng.randf_range(87,713))
+   if use=="field" or use=="works":
+    var plot=Vector2(103+(i%6)*111,95+(i/6)*118)
+    var jiggle=14.0 if style=="spacex" else 26.0
+    point=o+plot+Vector2(rng.randf_range(-jiggle,jiggle),rng.randf_range(-jiggle,jiggle))
+   var index=category(style,use,rng)
+   var shape:Array=SHAPES[style][index]
+   var diameter:float=shape[1]*rng.randf_range(.76,1.12)
+   var art_rect=Rect2(point-Vector2.ONE*diameter*.5,Vector2.ONE*diameter)
+   if not built_area.encloses(art_rect) or model.flooded(art_rect):continue
+   if not base.is_empty() and [base.parking.grow(41),base.driveway.grow(48),base.rect.grow(46)].any(func(b):return b.intersects(art_rect)):continue
+   if data.buildings.any(func(b):return b.rect.grow(27).intersects(art_rect) or District.approach(b.rect).grow(6).intersects(art_rect)):continue
+   if data.get("campaign_walks",[]).any(func(w):return District.collision_with_route(art_rect,{"a":w.path[0],"b":w.path[1]},21.0)):continue
+   if populated.any(func(p):return art_rect.grow(27).intersects(p.rect)):continue
+   if roads.any(func(r):return District.collision_with_route(art_rect,r,r.width*.5+14.0)):continue
+   populated.append({"rect":art_rect,"index":index,"rotation":rng.randf_range(-.035,.035) if use=="works" or index==2 and use=="field" else rng.randf_range(-.29,.29)})
+   var type:String=shape[0]
+   if Obstacles.solid_prop(type):
+    data.props.append({"position":point,"type":type,"scale":.92,"angle":populated[-1].rotation,"regional_art":ART+ASSETS[style][index],"regional_extent":diameter})
+  data["regional_details"]=populated.filter(func(p):return not Obstacles.solid_prop(SHAPES[style][p.index][0]))
+  var patches=[]
+  for i in range(3 if use in ["field","works"] else 2):
+   var at=o+Vector2(rng.randf_range(130,670),rng.randf_range(130,670))
+   var extent=Vector2(rng.randf_range(100,185),rng.randf_range(70,143))
+   var area=Rect2(at-extent,extent*2.0)
+   if model.flooded(area) or data.buildings.any(func(b):return b.rect.grow(16).intersects(area)):continue
+   if roads.any(func(r):return District.collision_with_route(area,r,r.width*.5)):continue
+   patches.append({"center":at,"extent":extent})
+  data["regional_patches"]=patches
+
+static func adapt_building(model,data,b,style:String,rng:RandomNumberGenerator):
+ var sizes=District.SIZES
+ var candidates: Array
+ if b.type in ["house","cabin","mansion"]:
+  candidates={"beaver":["lodge","bunkhouse"],"spacex":["sx_lab"],"redneck":["farmhouse","cottage"],"neutral":["izba"]}[style].duplicate()
+ else:
+  candidates={"beaver":["sawmill","bunkhouse"],"spacex":["sx_hangar","sx_lab"],"redneck":["cottage"],"neutral":["shed"]}[style].duplicate()
+ if rng.randf()<.5:candidates.reverse()
+ for role in candidates:
+  var size:Vector2=sizes[role]
+  if b.rect.size.x<size.x or b.rect.size.y<size.y:continue
+  var rect=Rect2(b.rect.position+Vector2(0,b.rect.size.y-size.y),size)
+  if model.flooded(rect) or data.buildings.any(func(other):return not is_same(b,other) and other.rect.intersects(rect.grow(2))):continue
+  var a=District.building(model,data.cell,rect,style,role,b.seed,rng.randf()<.5)
+  b.merge(a,true)
+  b["regional_style"]=style
+  break
+
+static func category(style:String,use:String,rng:RandomNumberGenerator)->int:
+ var roll=rng.randi_range(0,99)
+ if style=="spacex":
+  if use=="wild":return 2 if roll<63 else 0
+  if use=="works":return 0 if roll<39 else 3 if roll<80 else 1
+  return 1 if roll<41 else 0 if roll<68 else 2
+ if style=="redneck":
+  if use=="wild":return 0 if roll<84 else 1
+  if use=="field":return 2 if roll<69 else 0 if roll<93 else 3
+  return 0 if roll<50 else 1 if roll<77 else 2 if roll<94 else 3
+ if style=="beaver":
+  if use=="wild":return 0 if roll<57 else 3
+  if use=="field":return 3 if roll<61 else 0 if roll<88 else 1
+  return 0 if roll<39 else 3 if roll<71 else 1 if roll<89 else 2
+ if use=="wild":return 0 if roll<89 else 1
+ if use=="field":return 2 if roll<65 else 0 if roll<92 else 1
+ return 0 if roll<44 else 1 if roll<73 else 2 if roll<93 else 3
+
+static func swatch(data,base:Color,world_position:Vector2,occupied:bool)->Color:
+ var style:String=data.regional_style
+ if occupied:return base.lerp(Color("495452"),.81)
+ var layer:int=["wild","field","center","works","verge"].find(data.regional_use)
+ var tone:Color=TERRAIN[style][clampi(layer,0,3)]
+ return base.lerp(tone,.53+.07*sin(world_position.x*.0017+world_position.y*.0011+data.regional_variant))
+
+static func draw_ground(canvas,data):
+ var occupied=District.active_occupation(canvas.game,data.cell)
+ for patch in data.regional_patches:
+  var color=Color(.13,.25,.18,.44) if occupied else Color(TERRAIN[data.regional_style][1].darkened(.14),.32)
+  canvas.draw_colored_polygon(Shapes.shore_shape(patch.center,patch.extent),color)
+
+static func draw_low(canvas,data):
+ var occupied=District.active_occupation(canvas.game,data.cell)
+ for p in data.regional_details:
+  var texture=canvas.game.assets.get_texture("district_outcast/growth" if occupied else ART+ASSETS[data.regional_style][p.index])
+  if not texture:continue
+  var aspect:Vector2=texture.get_size()
+  var extent=aspect/maxf(aspect.x,aspect.y)*p.rect.size.x
+  canvas.draw_set_transform(p.rect.get_center(),p.rotation)
+  canvas.draw_texture_rect(texture,Rect2(-extent*.5,extent),false)
+  canvas.draw_set_transform(Vector2.ZERO)
+
+static func draw_roof(roof,info:Dictionary,bank,occupied:bool)->bool:
+ if not info.has("regional_style"):return false
+ var key="district_outcast/archive" if occupied else ROOFS[info.regional_style][posmod(info.regional_variant,2)]
+ var texture=bank.get_texture(key)
+ if not texture:return false
+ var bounds=Rect2(Vector2.ZERO,info.rect.size)
+ roof.draw_rect(bounds.grow(5),Color(.15,.16,.12,.43))
+ if occupied or info.get("cells",[]).is_empty():
+  roof.draw_texture_rect(texture,bounds.grow(9 if occupied else 0),false)
+ else:
+  for cell in info.cells:
+   var tile=Rect2(Vector2(cell)*40,Vector2(40,40))
+   roof.draw_texture_rect_region(texture,tile,Rect2(tile.position/info.rect.size*texture.get_size(),tile.size/info.rect.size*texture.get_size()))
+ return true

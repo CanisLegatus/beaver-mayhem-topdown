@@ -1,4 +1,5 @@
 extends Node2D
+const ProvinceArt=preload("res://scripts/world/province_art.gd")
 const Hamlet=preload("res://scripts/world/old_hamlet_architecture.gd")
 const Outcast=preload("res://scripts/world/outcast_district_architecture.gd")
 const Dam=preload("res://scripts/world/beaver_dam_architecture.gd")
@@ -43,7 +44,7 @@ func setup(g,info,geometry=null):
   for key in Dam.KEYS:
    var texture=game.assets.get_texture(key)
    if texture!=null:textures[key]=texture
- if data.has("outcast_role") and game!=null:
+ if (data.has("outcast_role") or data.has("regional_style")) and game!=null:
   for key in Outcast.KEYS:
    var texture=game.assets.get_texture(key)
    if texture!=null:textures[key]=texture
@@ -73,18 +74,21 @@ func _process(dt):
  var rect=Rect2(position,data.rect.size)
  var distance=game.player.position.distance_to(rect.get_center())
  var was_revealed=reveal
- if not district_plan.is_empty() or data.get("district_service",false) or data.has("frontier_art_role"):reveal=contains_floor(game.player.position)
+ if not district_plan.is_empty() or data.get("district_service",false) or data.has("frontier_art_role") or data.has("regional_style"):reveal=contains_floor(game.player.position)
  elif (contains_floor(game.player.position) if modular else rect.grow(40).has_point(game.player.position)) or distance<185:reveal=true
  elif not rect.grow(90).has_point(game.player.position) and distance>230:reveal=false
  roof_alpha=move_toward(roof_alpha,0.0 if reveal else 1.0,dt*3.2)
  roof.modulate.a=roof_alpha
- if data.has("outcast_role") and was_revealed!=reveal:queue_redraw()
+ if (data.has("outcast_role") or data.has("regional_style")) and was_revealed!=reveal:queue_redraw()
 func is_spacex_architecture()->bool:
  return district_plan.get("architecture","")=="spacex"
 func is_occupied_site()->bool:
  var cell=Vector2i(position/800)
  return is_instance_valid(game.strategy) and game.strategy.state.has_outcast_occupation(game.level.model.province(cell))
 func _draw():
+ if data.has("regional_style") and is_occupied_site():
+  if reveal:Outcast.draw_interior(self,occupied_plan(),true)
+  return
  if data.has("hamlet_role"):
   Hamlet.draw_interior(self,district_plan);return
  if data.has("outcast_role"):
@@ -134,7 +138,16 @@ func draw_frontier_interior():
   draw_rect(wall,finish.darkened(.36))
  draw_line(door_position+Vector2(-45,0),door_position+Vector2(45,0),finish,3)
 
+func occupied_plan()->Dictionary:
+ var rooms=[]
+ var surfaces=["plank","mosaic","slate","ash"]
+ for i in district_plan.get("rooms",[]).size():
+  rooms.append({"rect":district_plan.rooms[i].rect,"surface":surfaces[i%surfaces.size()]})
+ if rooms.is_empty():rooms.append({"rect":Rect2(Vector2.ONE*9,data.rect.size-Vector2.ONE*18),"surface":"slate"})
+ return {"rooms":rooms,"role":data.get("occupation_role","archive"),"door":door_position,"lamps":[Vector2(39,31),Vector2(data.rect.size.x-39,31)]}
 func draw_roof():
+ if data.has("regional_style") and is_occupied_site():
+  Outcast.draw_roof(roof,data.rect.size,{"role":data.get("occupation_role","archive"),"door":door_position},game.assets,true);return
  if data.has("hamlet_role"):
   Hamlet.draw_roof(roof,data.rect.size,district_plan,game.assets);return
  if data.has("outcast_role"):
@@ -161,6 +174,7 @@ func draw_roof():
   var sign={"tavern":"TAVERN","shop":"ARMORY","workshop":"WORKSHOP"}.get(data.type,"SERVICE")
   roof.draw_string(ThemeDB.fallback_font,Vector2(32,38),sign,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("f4d8ac"))
   return
+ if data.has("regional_style") and ProvinceArt.draw_roof(roof,data,game.assets,false):return
  var f=preload("res://scripts/world/terrain.gd").style(self,position+data.rect.size*.5)
  var category={"tavern":"tavern","workshop":"workshop","shop":"armory"}.get(data.type,"house")
  if f=="spacex" and game.level.model.generation>=4:
@@ -234,6 +248,13 @@ func draw_modular_roof():
  roof.draw_string(ThemeDB.fallback_font,door_position+Vector2(-46,-26),data.type.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("ffe3b0"))
 
 func draw_floor(rect:Rect2):
+ if data.has("regional_style"):
+  var palette:Array={
+   "redneck":["floor_wood","c8b090","876d55"],"spacex":["floor_workshop","96abae","586f77"],
+   "beaver":["floor_wood","be9e72","7d654a"],"neutral":["floor_wood","a69d80","706a59"]
+  }[data.regional_style]
+  Lumber.plank(self,rect,game.assets.get_texture(palette[0]),Color(palette[1]),Color(palette[2]))
+  return
  var name="floor_workshop" if data.type in ["workshop","barn"] else "floor_stone" if data.type=="shop" else "floor_wood"
  var tex=game.assets.get_texture(name)
  if tex:draw_texture_rect_region(tex,rect,rect,Color.WHITE,false,false)

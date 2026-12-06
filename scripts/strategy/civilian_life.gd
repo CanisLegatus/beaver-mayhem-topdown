@@ -27,7 +27,7 @@ func setup(m):
    var b=m.chunks[cell].buildings[i];var id="building-%d-%d-%d"%[cell.x,cell.y,i]
    b["id"]=id;buildings[id]=b
    if SERVICES.has(b.type):service_posts[id]=b
-func prepare(m):
+func prepare(m,populate_now:bool=true):
  # Fill missing infrastructure deterministically, keeping roads and HQ parking reserved.
  for cell in m.chunks:
   if m.generation==1 and cell.y>=15:continue
@@ -77,7 +77,7 @@ func prepare(m):
     var entrance=b.rect.position+(preload("res://scripts/world/layouts.gd").door(b) if not b.get("cells",[]).is_empty() else Vector2(120,b.rect.size.y))
     if b.rect.grow(45).has_point(p.position) or Rect2(entrance-Vector2(85,20),Vector2(170,200)).has_point(p.position):return false
    return true)
- setup(m);bootstrap()
+ if populate_now:setup(m);bootstrap()
 func clear_service_approaches(m):
  for b in service_posts.values():
   var portal=door(b)
@@ -101,7 +101,7 @@ func bootstrap():
   var homes=data.buildings.filter(func(b):return b.type in ["house","cabin","mansion"])
   if homes.is_empty():homes=data.buildings
   var count=4 if data.biome in ["town","suburb"] else 2
-  if data.has("old_hamlet"):count=2
+  if data.has("old_hamlet") or data.get("campaign_style","")=="neutral":count=2
   elif data.get("district_theme","")=="neutral":count=3
   for i in range(count):
    var b=homes[i%homes.size()];var id="citizen-%d-%d-%d"%[cell.x,cell.y,i]

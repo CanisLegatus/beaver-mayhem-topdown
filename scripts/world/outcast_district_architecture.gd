@@ -57,8 +57,10 @@ static func draw_interior(building,style:Dictionary,occupied:bool):
   var key:String=item.type
   if not occupied and key.begins_with(ART):key="bed" if key.ends_with("bunk") else "table"
   if occupied:
-   key={"wardrobe":ART+"bunk","stove":ART+"basin","table":ART+"desk","chair":ART+"bunk","crate":ART+"basin","bar":ART+"bunk"}.get(key,key)
+   key={"stove":ART+"basin","bed":ART+"bunk","console":ART+"desk","counter":ART+"desk","sensor":ART+"basin","logs":ART+"bunk","workbench":ART+"desk","sawmill_machine":ART+"altar","wardrobe":ART+"bunk","table":ART+"desk","chair":ART+"bunk","crate":ART+"basin","bar":ART+"bunk"}.get(key,key)
   building.draw_rect(Rect2(r.position+Vector2(3,4),r.size),Color(.08,.11,.08,.42))
+  if occupied and key.begins_with("district_hamlet/"):
+   key=ART+("bunk" if key.ends_with("bed") else "basin" if key.ends_with("stove") else "desk")
   if t.has(key):
    if occupied and item.type=="bar":
     building.draw_set_transform(r.get_center(),PI/2)

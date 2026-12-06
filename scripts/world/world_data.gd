@@ -34,8 +34,9 @@ var river_points=PackedVector2Array()
 var country=preload("res://scripts/world/country_roads.gd").new()
 var hamlets=PackedVector2Array()
 var district_preview={}
+var campaign_districts={}
 func generate(value:int,version=1,pilot=false):
- district_preview={}
+ district_preview={};campaign_districts={}
  generation=version
  var wide=version>=WIDE_FRONTIER_GENERATION
  province_count=LARGE_PROVINCE_COUNT if wide or version in [2,3,4] else 5
@@ -95,15 +96,20 @@ func generate(value:int,version=1,pilot=false):
  if pilot is String and pilot=="spacex":preload("res://scripts/world/district_spacex_preview.gd").apply(self)
  elif pilot is String and pilot in ["beaver","neutral","outcast"]:preload("res://scripts/world/district_frontier_preview.gd").apply(self,pilot)
  elif pilot is bool and pilot:preload("res://scripts/world/district_preview.gd").apply(self)
- civilians.prepare(self)
+ civilians.prepare(self,generation<7)
  if generation>=3:
   country.build(self)
+  if generation>=7:
+   preload("res://scripts/world/campaign_districts.gd").populate(self)
+   country.sculpt_campaign_streets(self)
+   preload("res://scripts/world/province_art.gd").assign(self)
+   civilians.setup(self);civilians.bootstrap()
   for cell in chunks:
    var roads=country.nearby_segments(cell)
    if roads.is_empty():continue
    chunks[cell].props=chunks[cell].props.filter(func(p):return not country.blocks_prop(p.position,roads))
   chunks[start_cell].props=chunks[start_cell].props.filter(func(p):return p.position.distance_to(spawn)>135.0)
-  if generation>=4:preload("res://scripts/world/district_landscape.gd").place(self)
+  if generation>=4 and generation<7:preload("res://scripts/world/district_landscape.gd").place(self)
  preload("res://scripts/strategy/geography.gd").clear_base_access(self)
  civilians.clear_service_approaches(self)
 func cell_seed(cell:Vector2i,epoch=0)->int:return absi(world_seed*48271+cell.x*73856093+cell.y*19349663+epoch*83492791)

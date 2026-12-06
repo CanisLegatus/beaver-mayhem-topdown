@@ -1,0 +1,220 @@
+extends RefCounted
+
+const Layouts=preload("res://scripts/world/layouts.gd")
+const Timber=preload("res://scripts/world/district_lumber_architecture.gd")
+const Materials=preload("res://scripts/world/beaver_dam_preview.gd")
+const ART="district_outcast/"
+const VERSION=7
+const CELL=800.0
+const ROLE_SETS={
+ "beaver":[["lodge","sawmill","bunkhouse"],["bunkhouse","sawmill","lodge"]],
+ "redneck":[["farmhouse","cottage","cottage"],["cottage","farmhouse","cottage"]],
+ "spacex":[["sx_hangar","sx_lab","sx_lab"],["sx_lab","sx_hangar","sx_lab"]],
+ "neutral":[["izba","shop","shed"],["izba","shed","shop"]]
+}
+const SIZES={
+ "lodge":Vector2(240,200),"sawmill":Vector2(280,200),"bunkhouse":Vector2(200,160),
+ "farmhouse":Vector2(240,200),"cottage":Vector2(200,160),
+ "sx_hangar":Vector2(280,200),"sx_lab":Vector2(240,200),
+ "izba":Vector2(240,200),"shop":Vector2(240,160),"shed":Vector2(200,160)
+}
+const NAMES=["Берёзовка","Ключи","Осиново","Липки","Дубки","Заречье","Глинки","Тихоновка","Луговое","Ельники","Болотово","Ручьи"]
+
+static func populate(model):
+ model.campaign_districts.clear()
+ var protected={model.tavern.cell:true,model.trump.cell:true,Vector2i(model.spawn/CELL):true}
+ for p in model.investigation.people.values():
+  if p.id.begins_with("witness-"):protected[p.cell]=true
+ var base_ids:Array=model.bases.keys()
+ base_ids.sort()
+ for id in base_ids:
+  var base:Dictionary=model.bases[id]
+  var faction:String=model.owners[id]
+  var area=[]
+  for y in range(-1,2):
+   for x in range(-1,2):
+    if x==0 and y==0:continue
+    area.append(base.cell+Vector2i(x,y))
+  var layout=pick(model,area,faction,protected,base.road_entry)
+  if not layout.is_empty():install(model,id,layout)
+ # On the frontier the four sides each have a separate, dispersed cluster.
+ # No captured faction land is ever used to seed neutral village ownership.
+ var peripheral=[]
+ var start:int=model.province_offset
+ var end:int=start+model.province_count*3-1
+ var side_band=2
+ for side in range(4):
+  var candidates=[]
+  for radius in range(1,side_band+1):
+   for i in range(start+1,end):
+    var cell=Vector2i(i,start-radius) if side==0 else Vector2i(end+radius,i) if side==1 else Vector2i(i,end+radius) if side==2 else Vector2i(start-radius,i)
+    if model.chunks.has(cell) and model.province(cell)=="frontier":candidates.append(cell)
+  var rng=RandomNumberGenerator.new()
+  rng.seed=model.cell_seed(Vector2i(side+2,side+11),723)
+  var span=float(end-start)
+  var desired=(start+span*rng.randf_range(.24,.76))*CELL
+  var target=Vector2(desired,(start-1)*CELL) if side==0 else Vector2((end+1)*CELL,desired) if side==1 else Vector2(desired,(end+1)*CELL) if side==2 else Vector2((start-1)*CELL,desired)
+  var layout=pick(model,candidates,"neutral",protected,target)
+  if layout.is_empty():continue
+  var id="frontier-%d"%side
+  install(model,id,layout)
+  peripheral.append(layout.cell)
+  for point in peripheral:
+   for y in range(-1,2):
+    for x in range(-1,2):protected[point+Vector2i(x,y)]=true
+
+static func pick(model,cells:Array,faction:String,protected:Dictionary,center:Vector2)->Dictionary:
+ var candidates=[]
+ for cell in cells:
+  var data:Dictionary=model.chunks[cell]
+  if protected.has(cell):continue
+  var roads:Array=model.country.nearby_segments(cell)
+  if roads.is_empty():continue
+  # Pick places on roads, not the geometrical center of the province.
+  var origin=Vector2(cell)*CELL
+  if not roads.any(func(r):return Rect2(origin+Vector2.ONE*36,Vector2.ONE*728).has_point((r.a+r.b)*.5)):continue
+  var score=(origin+Vector2.ONE*400).distance_to(center)*.22
+  score+=posmod(model.cell_seed(cell,1019),485)
+  if data.biome=="forest":score+=125
+  candidates.append({"cell":cell,"roads":roads,"score":score})
+ candidates.sort_custom(func(a,b):return a.score<b.score)
+ var best={}
+ for candidate in candidates:
+  var layout=lots(model,candidate.cell,candidate.roads,faction)
+  if layout.buildings.size()>=2:return layout
+  if layout.buildings.size()==1 and best.is_empty():best=layout
+ return best
+
+static func lots(model,cell:Vector2i,roads:Array,faction:String)->Dictionary:
+ var rng=RandomNumberGenerator.new()
+ rng.seed=model.cell_seed(cell,171)
+ var origin=Vector2(cell)*CELL
+ var roles:Array=ROLE_SETS[faction][rng.randi_range(0,ROLE_SETS[faction].size()-1)]
+ var buildings:Array=[]
+ var yards:Array=[]
+ var locked:Array=model.chunks[cell].buildings.filter(func(b):return b.type in ["shop","workshop","tavern"])
+ var terrain_fits=Rect2(origin+Vector2.ONE*27,Vector2.ONE*746)
+ var nearby=[]
+ for r in roads:
+  if collision_with_route(terrain_fits.grow(140),r,0.0):nearby.append(r)
+ for role in roles:
+  var size:Vector2=SIZES[role]
+  var matches=[]
+  for iy in range(5):
+   for ix in range(5):
+    var at=origin+Vector2(32+ix*125+rng.randf_range(-13,15),35+iy*125+rng.randf_range(-14,18))
+    var rect=Rect2(at,size)
+    if not terrain_fits.encloses(rect.grow(10)) or model.flooded(rect.grow(34)):continue
+    if locked.any(func(b):return rect.grow(47).intersects(b.rect) or approach(rect).intersects(b.rect.grow(13)) or approach(b.rect).intersects(rect.grow(13))):continue
+    if buildings.any(func(b):return rect.grow(50).intersects(b.rect) or approach(rect).intersects(b.rect.grow(13)) or approach(b.rect).intersects(rect.grow(13))):continue
+    if nearby.any(func(r):return collision_with_route(rect,r,r.width*.5+17.0)):continue
+    var access=rect.position+Layouts.door({"rect":rect,"cells":Layouts.make(size,"rectangle")})+Vector2(0,28)
+    var nearest=INF
+    var join=Vector2.INF
+    for r in nearby:
+     var point=Geometry2D.get_closest_point_to_segment(access,r.a,r.b)
+     var d=access.distance_squared_to(point)
+     if d>=nearest:continue
+     if model.flooded(Rect2(access,Vector2.ZERO).expand(point).grow(18)):continue
+     if locked.any(func(b):return collision_with_route(b.rect,{"a":access,"b":point},19.0)):continue
+     if buildings.any(func(b):return collision_with_route(b.rect,{"a":access,"b":point},19.0)):continue
+     nearest=d;join=point
+    if nearest>260.0*260.0:continue
+    matches.append({"rect":rect,"access":access,"join":join,"score":sqrt(nearest)+rng.randf_range(0,130)})
+  if matches.is_empty():continue
+  matches.sort_custom(func(a,b):return a.score<b.score)
+  var selected:Dictionary=matches[0]
+  buildings.append(building(model,cell,selected.rect,faction,role,rng.randi(),rng.randf()<.5))
+  yards.append({"type":role,"path":PackedVector2Array([selected.access,selected.join])})
+ return {"cell":cell,"style":faction,"buildings":buildings,"locked":locked,"walks":yards,"variant":rng.randi_range(0,2147483646)}
+
+static func collision_with_route(rect:Rect2,r:Dictionary,padding:float)->bool:
+ var box=rect.grow(padding)
+ var a:Vector2=r.a
+ var b:Vector2=r.b
+ if not box.intersects(Rect2(a,Vector2.ZERO).expand(b).grow(.05)):return false
+ if box.has_point(a) or box.has_point(b):return true
+ for pair in [[box.position,Vector2(box.end.x,box.position.y)],[Vector2(box.end.x,box.position.y),box.end],[box.end,Vector2(box.position.x,box.end.y)],[Vector2(box.position.x,box.end.y),box.position]]:
+  if Geometry2D.segment_intersects_segment(a,b,pair[0],pair[1])!=null:return true
+ return false
+
+static func approach(rect:Rect2)->Rect2:
+ return Rect2(Vector2(rect.get_center().x-42,rect.end.y-7),Vector2(84,75))
+
+static func building(model,cell:Vector2i,rect:Rect2,faction:String,role:String,salt:int,mirror:bool)->Dictionary:
+ var kind="house" if role in ["lodge","bunkhouse","farmhouse","cottage","izba"] else "barn"
+ var b=model.building(rect.position,kind,salt)
+ b.rect=rect;b.form="rectangle";b.cells=Layouts.make(rect.size,"rectangle")
+ b["campaign_district"]=faction
+ b["campaign_role"]=role;b["district_mirror"]=mirror
+ b["occupation_role"]="chapel" if role in ["sawmill","sx_hangar","shop"] else "archive" if role in ["sx_lab","shed"] else "lodge"
+ if faction=="beaver":b["beaver_dam_role"]=role
+ elif faction=="neutral":b["hamlet_role"]=role
+ else:b["district_role"]=role
+ return b
+
+static func install(model,id:String,layout:Dictionary):
+ var cell:Vector2i=layout.cell
+ var data:Dictionary=model.chunks[cell]
+ data.buildings=layout.locked+layout.buildings
+ data["campaign_district"]=id
+ data["campaign_style"]=layout.style
+ data["campaign_walks"]=layout.walks
+ data["campaign_variant"]=layout.variant
+ if layout.style=="neutral":
+  data["campaign_name"]=NAMES[posmod(model.world_seed+int(id.get_slice("-",1))*3,NAMES.size())]
+ data.props=data.props.filter(func(p):
+  for b in layout.buildings:
+   if b.rect.grow(25).has_point(p.position):return false
+  for walk in layout.walks:
+   if Geometry2D.get_closest_point_to_segment(p.position,walk.path[0],walk.path[1]).distance_squared_to(p.position)<65.0*65.0:return false
+  return true)
+ model.campaign_districts[id]={"cell":cell,"faction":layout.style,"variant":layout.variant,"lots":layout.buildings.size()}
+
+static func active_occupation(game,cell:Vector2i)->bool:
+ return is_instance_valid(game.strategy) and game.strategy.state.has_outcast_occupation(game.level.model.province(cell))
+
+static func draw_ground(canvas,data):
+ var faction:String=data.campaign_style
+ var occupied=active_occupation(canvas.game,data.cell)
+ for b in data.buildings:
+  if not b.has("campaign_role"):continue
+  var pad:Rect2=b.rect.grow(19)
+  var color=Color(.09,.16,.13,.64) if occupied else {
+   "beaver":Color(.41,.34,.23,.46),"spacex":Color(.21,.32,.38,.77),
+   "redneck":Color(.56,.48,.30,.40),"neutral":Color(.42,.43,.28,.45)
+  }[faction]
+  if faction=="spacex" and not occupied:
+   canvas.draw_rect(pad,color)
+   canvas.draw_rect(pad.grow(-6),Color(.51,.68,.69,.66),false,2)
+  else:canvas.draw_colored_polygon(Materials.shore_shape(pad.get_center(),pad.size*.62),color)
+ for walk in data.campaign_walks:
+  var ink=Color("4b5c53") if occupied else Color("8c9a9b") if faction=="spacex" else Color("9d896b")
+  canvas.draw_line(walk.path[0],walk.path[1],Color(ink,.55),20,true)
+  canvas.draw_circle(walk.path[0],16,Color(ink,.65),true,-1,true)
+
+static func draw_details(canvas,data):
+ var occupied=active_occupation(canvas.game,data.cell)
+ var style:String=data.campaign_style
+ var bank=canvas.game.assets
+ for b in data.buildings:
+  if not b.has("campaign_role"):continue
+  var center:Vector2=b.rect.position+Vector2(b.rect.size.x-22,13)
+  if occupied:
+   var growth=bank.get_texture(ART+"growth")
+   if growth:canvas.draw_texture_rect(growth,Rect2(center-Vector2(53,45),Vector2(95,65)),false)
+  elif style=="neutral":
+   var tree=bank.get_texture("district_hamlet/orchard")
+   if tree:canvas.draw_texture_rect(tree,Rect2(center-Vector2(41,40),Vector2(76,68)),false,Color("d9d4ad"))
+  elif style=="beaver":
+   var prop=bank.get_texture("district_beaver/wheel" if b.campaign_role=="sawmill" else "logs")
+   if prop:canvas.draw_texture_rect(prop,Rect2(center-Vector2(27,30),Vector2(51,48)),false)
+  elif style=="spacex":
+   var pad=Rect2(center-Vector2(42,43),Vector2(68,31))
+   canvas.draw_rect(pad,Color("526871"))
+   canvas.draw_rect(pad.grow(-4),Color("8aa2a4"),false,1)
+  elif style=="redneck":
+   var pad=Rect2(center-Vector2(31,36),Vector2(57,25))
+   canvas.draw_rect(pad,Color("665842"))
+   for x in range(4,55,7):
+    canvas.draw_line(pad.position+Vector2(x,3),pad.position+Vector2(x,22),Color("8d925f"),2,true)
