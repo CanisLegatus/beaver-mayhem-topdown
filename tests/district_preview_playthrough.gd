@@ -51,6 +51,9 @@ func run():
  for local in [Vector2(350,450),Vector2(650,440),Vector2(800,450),Vector2(1350,350)]:
   var node=graph.get_closest_point(o+local)
   check(node>=0 and graph.get_point_position(node).distance_to(o+local)<1.1,"gameplay road graph contains "+str(local))
+ var duplicate_street=m.country.segments.values().any(func(edge):
+  return is_equal_approx(edge.a.y,o.y+350) and is_equal_approx(edge.b.y,o.y+350) and minf(edge.a.x,edge.b.x)>=o.x and maxf(edge.a.x,edge.b.x)<=o.x+1600)
+ check(not duplicate_street,"front yards do not contain a second parallel generated street")
  var route=s.logistics.route(o+Vector2(650,440),o+Vector2(1350,350),"redneck")
  check(route.size()>2 and route[0].distance_to(o+Vector2(650,440))<15 and route[-1].distance_to(o+Vector2(1350,350))<15,"front gate, seam and farm spur form a real route")
  var tile=game.level.loaded.get(Preview.VILLAGE)
@@ -77,7 +80,7 @@ func run():
   game.strategy.set_physics_process(false)
   game.atmosphere.set_process(false)
   game.atmosphere._atmosphere_step(0.0)
-  await capture("pine-creek-overview",o+Vector2(790,409),.92)
+  await capture("pine-creek-overview",o+Vector2(790,409),.98)
   await capture("pine-creek-street-and-hq",o+Vector2(392,360),1.27)
   for role in ["cottage","farmhouse"]:
    var home=houses[role]

@@ -31,7 +31,7 @@ func setup(g,info,geometry=null):
  dividers=geometry.dividers
  resident_positions=geometry.resident_positions
  district_plan=geometry.district_plan
- if not district_plan.is_empty() and game!=null:
+ if (not district_plan.is_empty() or data.get("district_service",false)) and game!=null:
   for key in ["floor_wood","floor_workshop","roof_v3_0","roof_v3_2"]:
    var texture=game.assets.get_texture(key)
    if texture!=null:textures[key]=texture
@@ -56,7 +56,7 @@ func _process(dt):
  if not is_instance_valid(game.player):return
  var rect=Rect2(position,data.rect.size)
  var distance=game.player.position.distance_to(rect.get_center())
- if not district_plan.is_empty():reveal=contains_floor(game.player.position)
+ if not district_plan.is_empty() or data.get("district_service",false):reveal=contains_floor(game.player.position)
  elif (contains_floor(game.player.position) if modular else rect.grow(40).has_point(game.player.position)) or distance<185:reveal=true
  elif not rect.grow(90).has_point(game.player.position) and distance>230:reveal=false
  roof_alpha=move_toward(roof_alpha,0.0 if reveal else 1.0,dt*3.2)
@@ -77,6 +77,12 @@ func _draw():
 func draw_roof():
  if not district_plan.is_empty():
   Lumber.draw_roof(roof,data.rect.size,district_plan,textures.get("roof_v3_0" if district_plan.farm else "roof_v3_2"))
+  return
+ if data.get("district_service",false):
+  Lumber.draw_roof(roof,data.rect.size,{"farm":false,"door":door_position},textures.get("roof_v3_2"))
+  roof.draw_rect(Rect2(24,22,122,22),Color("534430"))
+  var sign={"tavern":"TAVERN","shop":"ARMORY","workshop":"WORKSHOP"}.get(data.type,"SERVICE")
+  roof.draw_string(ThemeDB.fallback_font,Vector2(32,38),sign,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("f4d8ac"))
   return
  var f=preload("res://scripts/world/terrain.gd").style(self,position+data.rect.size*.5)
  var category={"tavern":"tavern","workshop":"workshop","shop":"armory"}.get(data.type,"house")

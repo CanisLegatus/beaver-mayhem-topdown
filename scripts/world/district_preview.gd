@@ -38,7 +38,13 @@ static func apply(model):
   lane(east,[Vector2(0,450),Vector2(550,450),Vector2(750,450)],124),
   lane(east,[Vector2(550,450),Vector2(550,350)],92)
  ]
- farm["district_preview_road_exclusion"]=[Rect2(east+Vector2(65,66),Vector2(407,263)),Rect2(east+Vector2(570,106),Vector2(220,227))]
+ # Reserve the frontage for gardens and pedestrian paths. Without this,
+ # the stock 100-unit grid can draw a second parallel street at y=350.
+ village["district_preview_road_exclusion"]=[Rect2(origin+Vector2(0,320),Vector2(311,71)),Rect2(origin+Vector2(389,320),Vector2(411,71))]
+ farm["district_preview_road_exclusion"]=[
+  Rect2(east+Vector2(65,66),Vector2(407,263)),Rect2(east+Vector2(570,106),Vector2(220,227)),
+  Rect2(east+Vector2(0,320),Vector2(509,71)),Rect2(east+Vector2(590,320),Vector2(210,71))
+ ]
  for data in [
   [Vector2(53,53),"tree_v3_3",1.17], [Vector2(277,42),"tree_v3_2",.95],
   [Vector2(741,54),"tree_v3_3",1.10], [Vector2(767,314),"tree_v3_2",.82],
