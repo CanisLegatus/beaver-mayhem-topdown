@@ -69,7 +69,8 @@ static func populate(model,cell:Vector2i,o:Vector2,theme:String):
   for spec in [[Vector2(558,604),"well",.74],[Vector2(639,692),"undergrowth",.91]]:
    SpaceX.prop(data,o,spec[0],spec[1],spec[2])
 
-static func settle(model):
+static func settle(game):
+ var model=game.level.model
  var preview=model.district_preview
  var cell:Vector2i=preview.cell
  var prefix="citizen-%d-%d-"%[cell.x,cell.y]
@@ -83,6 +84,13 @@ static func settle(model):
   p.district=model.investigation.district(cell)
   p.name=names[preview.theme][i]
   p.faction=preview.theme
+ for chunk in game.level.loaded.values():
+  for npc in chunk.npcs:
+   if not npc.case_id.begins_with(prefix):continue
+   var resident=model.investigation.people.get(npc.case_id,{})
+   if resident.is_empty():continue
+   npc.position=resident.position
+   npc.configure_person(resident)
 
 static func active_theme(game,data:Dictionary)->String:
  var theme:String=data.get("district_theme","")

@@ -128,8 +128,6 @@ func start_level(seed_value=0,generation=0,pilot=false):
   var welcome:String=level.model.district_preview.get("theme","redneck")
   strategy.state.reputation[welcome]=85 # Inspect the test site without a border fight.
   strategy.state.time=90.0
-  if welcome in ["beaver","neutral","outcast"]:
-   preload("res://scripts/world/district_frontier_preview.gd").settle(level.model)
   if welcome=="outcast":
    # Explicitly preview the aftermath of a won frontier assault, not an
    # independent Outcast province in the generation of a real campaign.
@@ -140,6 +138,8 @@ func start_level(seed_value=0,generation=0,pilot=false):
    if preview_chunk:
     preview_chunk.queue_redraw()
     for b in preview_chunk.buildings:b.roof.queue_redraw()
+  if welcome in ["beaver","neutral","outcast"]:
+   preload("res://scripts/world/district_frontier_preview.gd").settle(self)
  bind_keeper()
  effects=Node2D.new();effects.z_index=3900;world.add_child(effects);effects.draw.connect(draw_effects)
  effects_drawn=false
