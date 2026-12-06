@@ -3,6 +3,11 @@ config_version=5
 config/name="Beaver Mayhem: Wheels of War"
 config/version="0.10.7"
 config/icon="res://assets/player.png"
+boot_splash/show_image=true
+boot_splash/image="res://assets/ui/front_menu/canis-legatus-splash.png"
+boot_splash/bg_color=Color(0.083, 0.035, 0.045, 1)
+boot_splash/fullsize=true
+boot_splash/use_filter=true
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 [display]

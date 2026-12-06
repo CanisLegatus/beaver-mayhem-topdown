@@ -220,13 +220,20 @@ func request_dodge():
 
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
- if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="graphics" and is_instance_valid(view):view.close_graphics()
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(view):
+  if mode=="graphics":view.close_graphics()
+  elif mode=="menu_audio":show_screen(view.front_audio_return)
+  elif mode.begins_with("menu_"):show_screen("menu")
+  elif mode=="test_options" and view.test_return.begins_with("menu"):show_screen(view.test_return)
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
 func _input(event):
  controls.release(event)
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_ESCAPE:
    if mode=="graphics":view.close_graphics()
+   elif mode=="menu_audio":show_screen(view.front_audio_return)
+   elif mode.begins_with("menu_"):show_screen("menu")
+   elif mode=="test_options" and view.test_return.begins_with("menu"):show_screen(view.test_return)
    elif mode=="playing":show_screen("paused")
    elif mode in ["paused","map","trade","greet","journal","dialogue","notice","strategy","inventory","test_options"]:resume()
   if event.keycode==KEY_R and mode in ["dead","victory"]:restart()

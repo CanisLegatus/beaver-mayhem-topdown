@@ -1,4 +1,5 @@
 extends CanvasLayer
+const FrontMenu=preload("res://scripts/systems/front_menu.gd")
 const GraphicsSettings=preload("res://scripts/systems/graphics_settings.gd")
 const PANEL_SIZE=Vector2(960,540)
 var game
@@ -62,6 +63,11 @@ func return_button(text="RETURN"):
  button(panel,text,Vector2(672,470),Vector2(260,50),game.resume)
 var graphics_return="menu"
 var test_return="menu"
+var front_audio_return="menu"
+
+func open_front_audio(origin:String):
+ front_audio_return=origin
+ game.show_screen("menu_audio")
 
 func open_graphics(origin:String):
  graphics_return=origin
@@ -86,16 +92,16 @@ func graphics_choice(text:String,options:Array,selected:int,y:int,apply:Callable
  panel.add_child(choice)
 
 func graphics_screen():
- title("GRAPHICS")
+ title("ГРАФИКА")
  var status=label(panel,"",Vector2(80,415),18,Color("efca88"))
- graphics_choice("Render Resolution",GraphicsSettings.RESOLUTION_LABELS,
+ graphics_choice("Разрешение",GraphicsSettings.RESOLUTION_LABELS,
   GraphicsSettings.RESOLUTIONS.find(game.graphics.resolution),108,
   func(index):return game.set_render_resolution(GraphicsSettings.RESOLUTIONS[index]),status)
- graphics_choice("Camera View",GraphicsSettings.CAMERA_LABELS,game.graphics.camera_index,195,
+ graphics_choice("Масштаб камеры",GraphicsSettings.CAMERA_LABELS,game.graphics.camera_index,195,
   game.set_camera_preset,status)
- button(panel,"VISUALS: "+("LOW" if game.low_quality else "HIGH"),Vector2(480,282),Vector2(400,56),
+ button(panel,"ЭФФЕКТЫ: "+("НИЗКИЕ" if game.low_quality else "ВЫСОКИЕ"),Vector2(480,282),Vector2(400,56),
   func():toggle_quality("graphics"))
- button(panel,"BACK",Vector2(672,470),Vector2(260,50),close_graphics)
+ button(panel,"НАЗАД",Vector2(672,470),Vector2(260,50),close_graphics)
 
 func open_test_options(origin):
  test_return=origin;game.show_screen("test_options")
@@ -104,7 +110,7 @@ func sound_buttons(mode,y):
  button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(752,y),Vector2(172,48),func():game.sound.toggle_music();screen(mode))
 func screen(mode):
  map_open=false;clear_panel()
- if mode=="graphics":
+ if mode=="graphics" and not graphics_return.begins_with("menu"):
   graphics_screen()
   return
  if mode=="test_options":
@@ -113,7 +119,7 @@ func screen(mode):
 Immortality and cash are saved with the game."%game.money,Vector2(28,126),442,22)
   button(panel,"IMMORTALITY: "+("ON" if game.immortal else "OFF"),Vector2(500,122),Vector2(432,60),func():game.set_immortal(not game.immortal);screen("test_options"))
   button(panel,"SET BALANCE TO $1,000,000",Vector2(500,198),Vector2(432,60),func():game.grant_test_money();screen("test_options"))
-  if test_return=="menu":
+  if test_return=="menu" or test_return=="menu_settings":
    button(panel,"PINE CREEK · DISTRICT PREVIEW",Vector2(500,274),Vector2(432,60),game.open_district_preview)
    button(panel,"SPACEX · CAMPUS PREVIEW",Vector2(500,342),Vector2(432,54),game.open_spacex_preview)
    button(panel,"BEAVER · DAM VILLAGE",Vector2(28,220),Vector2(432,50),func():game.open_frontier_preview("beaver"))
@@ -124,19 +130,9 @@ Immortality and cash are saved with the game."%game.money,Vector2(28,126),442,22
   button(panel,"BACK",Vector2(672,470),Vector2(260,50),func():game.show_screen(test_return))
   return
  var version=ProjectSettings.get_setting("application/config/version")
- if mode=="menu":
-  art(panel,"res://assets/menu_v09.png",Vector2(12,18),Vector2(530,504))
-  label(panel,"BEAVER MAYHEM",Vector2(566,36),38,Color("efca88"))
-  label(panel,"LIVING WORLD INTELLIGENCE · v"+version,Vector2(566,89),16,Color("91c9c2"))
-  paragraph(panel,"Three factions. Living streets. Unforgettable warnings.
-Find Trump. Survive the world's worst deal.",Vector2(566,132),358,17)
-  button(panel,"START EXPLORING",Vector2(566,236),Vector2(358,54),game.resume)
-  button(panel,"LOAD SAVED GAME",Vector2(566,300),Vector2(358,48),game.load_game)
-  button(panel,"TEST OPTIONS",Vector2(566,358),Vector2(172,46),func():open_test_options(mode))
-  button(panel,"GRAPHICS",Vector2(752,358),Vector2(172,46),func():open_graphics(mode))
-  sound_buttons(mode,414)
-  paragraph(panel,"WASD / twin sticks · E: talk · I: inventory
-1 / 2: healing / running tonic · M: live map",Vector2(566,477),358,14)
+ if mode=="menu" or mode.begins_with("menu_") or mode=="graphics":
+  var lobby=FrontMenu.new()
+  panel.add_child(lobby);lobby.setup(self,mode)
   return
  var titles={"paused":"PAUSED","dead":"TIMBER. THE WORLD CONTINUES.","victory":"THE DEAL HAS LEFT THE PLANET."}
  label(panel,"BEAVER MAYHEM",Vector2(28,36),48,Color("efca88"))
