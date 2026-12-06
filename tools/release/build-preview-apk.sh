@@ -28,13 +28,14 @@ export/android/java_sdk_path = "$JAVA_HOME"
 SETTINGS
 CHECKS='panic_routes projectile_draw near_miss_index runtime_loop far_strategy_aggregation living_traffic weapon_input' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
 openssl rand -hex 32 > "$work/password"
+cp "$work/password" "$work/key_password"
 keytool -genkeypair -storetype PKCS12 -keystore "$work/preview.p12" -storepass:file "$work/password" \
   -keypass:file "$work/password" -alias beaver-preview -keyalg RSA -keysize 2048 -validity 3650 \
   -dname 'CN=Beaver Mayhem Performance Preview 0.10.7'
 godot --headless --path "$project" --export-release Android "$work/unsigned.apk"
 "$tool/zipalign" -P 16 -f 4 "$work/unsigned.apk" "$work/aligned.apk"
 "$tool/apksigner" sign --ks "$work/preview.p12" --ks-key-alias beaver-preview \
-  --ks-pass "file:$work/password" --key-pass "file:$work/password" --v4-signing-enabled false \
+  --ks-pass "file:$work/password" --key-pass "file:$work/key_password" --v4-signing-enabled false \
   --out "$out/$apk" "$work/aligned.apk"
 unzip -tq "$out/$apk"
 "$tool/zipalign" -c -P 16 4 "$out/$apk"

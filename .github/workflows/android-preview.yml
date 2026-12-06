@@ -20,12 +20,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 10
       - name: Check that the game source matches v0.10.7 from main
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 18e3b1d7df2fd3f02990482869a590cbc3d2f60a
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/android-preview.yml tools/release/build-preview-apk.sh)"
+          source=18e3b1d7df2fd3f02990482869a590cbc3d2f60a
+          git merge-base --is-ancestor "$source" HEAD
+          test "$(git diff --name-only "$source" HEAD)" = "$(printf '%s\n' .github/workflows/android-preview.yml tools/release/build-preview-apk.sh)"
           grep -Fxq 'config/version="0.10.7"' project.godot
       - name: Install checked Godot engine and Android template
         run: |
