@@ -4,6 +4,8 @@ const FIRST=["Gerry","Martha","Elliot","Hazel","Walter","Nora","Arthur","Clara",
 const LAST=["Whitmore","Bennett","Hawthorne","Miller","Brooks","Fletcher","Reed","Sullivan","Hayes","Turner","Walsh","Cooper"]
 const PREFIX=["Pine","Cedar","Willow","Oak","Maple","Birch","Ash","Elm"]
 const SUFFIX=["Hollow","Ridge","Crossing","Valley","Heights","Grove","Meadow","Creek"]
+signal clue_sites_changed
+
 var districts={}
 var people={}
 var clues={}
@@ -68,7 +70,10 @@ func talk(id:String,topic:String)->String:
  var text="I cannot tell you more. Search roadside documents, or ask "+address(p.get("alternate","witness-2"))+"."
  record("lead-"+id,text);return text
 func inspect(id:String)->String:
- var clue=clues[id];clue.found=true
+ var clue=clues[id]
+ if not clue.found:
+  clue.found=true
+  clue_sites_changed.emit()
  if clue.has("forward"):
   var base=model.bases.get(clue.forward,{})
   var text="The archive was evacuated. Other copies remain available."
@@ -106,6 +111,7 @@ func restore(state:Dictionary):
   if clues.has(id):clues[id].merge(state.clues[id],true)
   else:clues[id]=state.clues[id]
  journal=state.get("journal",{});events=state.get("events",{});found=state.get("found",false)
+ clue_sites_changed.emit()
 
 func register_resident(id:String,cell:Vector2i,pos:Vector2,occupation:String):
  if people.has(id):return

@@ -14,6 +14,12 @@ var civilian_primed=false
 var presence_primed=false
 var resident_cursor=0
 var frame_costs={}
+const BACKGROUND_LIMITS=[W.SOLDIER_ROUTE_FRAME_US,W.CIVIL_ROUTE_FRAME_US,W.FLEET_ROUTE_FRAME_US,
+ W.RESERVE_ROUTE_FRAME_US,W.SUPPLY_FRAME_US,W.PATROL_FRAME_US,W.RESIDENT_FRAME_US]
+var background=preload("res://scripts/strategy/runtime_background.gd").new()
+var background_lanes:Array[Callable]=[]
+var supply_prepare_pending=false
+var overlays_drawn=false
 var exit_probe=PhysicsShapeQueryParameters2D.new()
 var traffic=preload("res://scripts/strategy/traffic.gd").new()
 var state=State.new()
@@ -49,32 +55,32 @@ func setup(g):
  exit_shape.radius=17.0
  exit_probe.shape=exit_shape
  exit_probe.collision_mask=1
+ background_lanes=[pump_soldier_routes,pump_civilian_routes,state.fleet.pump_reroutes,
+  state.pump_reserve_routes,pump_supply,pump_patrols,pump_residents]
  update_simulation_locality()
 func _process(dt):
  if game.strategy!=self or game.mode not in ["playing","map","strategy"]:return
  grid_clock-=dt
  if grid_clock<=0:grid_clock=.15;rebuild_grid();traffic.rebuild()
- sync(false)
  state.security.player_position=game.player.position
  strategic_clock+=dt
  var strategic_due=strategic_clock>=W.STRATEGIC_STEP
  if strategic_due:
   var began=Time.get_ticks_usec()
+  sync(false)
   prepare_strategic_step()
+  # Harvest a completed supply result before the first consumer can fall
+  # back to a synchronous calculation. Do not start a search on this path.
+  if state.accumulator+strategic_clock>=state.tick_interval:
+   state.logistics.pump_supply(state,false)
   state.advance(strategic_clock,true);strategic_clock=0.0
+  supply_prepare_pending=true
   record_cost("strategy",began)
- var routing_deadline=Time.get_ticks_usec()+1600
- state.motion.pump(routing_deadline-650,true)
- civilian_routes.pump_routes(state,routing_deadline)
- state.fleet.pump_reroutes()
- state.pump_reserve_routes(Time.get_ticks_usec()+W.RESIDENT_FRAME_US)
- state.logistics.pump_supply(state,strategic_due)
+ # Keep completed route/convoy results available to the following
+ # presentation phase, without spending a separate budget for each queue.
  var background_started=Time.get_ticks_usec()
- state.pump_patrols(background_started+W.PATROL_FRAME_US)
- if game.perf_timings:game.perf_timings.record("patrol_slice",background_started)
- background_started=Time.get_ticks_usec()
- state.living.pump_residents(state,background_started+W.RESIDENT_FRAME_US)
- if game.perf_timings:game.perf_timings.record("resident_slice",background_started)
+ background.pump(background_lanes,BACKGROUND_LIMITS,background_started+W.STRATEGY_BACKGROUND_FRAME_US)
+ if game.perf_timings:game.perf_timings.record("strategy_background",background_started)
  update_guard_prompt()
  update_capture(dt);update_work(dt);update_escort(dt)
  clock-=dt
@@ -82,7 +88,7 @@ func _process(dt):
   var began=Time.get_ticks_usec()
   clock+=.1;last_presentation_tasks=[presentation_phase]
   match presentation_phase:
-   0:update_presence()
+   0:update_presence(not strategic_due)
    1:update_structures()
    2:update_transport()
    3:update_civilians()
@@ -100,7 +106,31 @@ func _process(dt):
   if m.kind=="build" and game.player.position.distance_to(state.territories[m.territory].control)<350 and not state.territories[m.territory].queue.is_empty():
    m["guard_time"]=m.get("guard_time",0.0)+dt
    if m.guard_time>=30:state.contracts.contribute(id)
- queue_redraw()
+ redraw_overlays()
+
+func pump_soldier_routes(deadline:int):
+ state.motion.pump(deadline,true)
+
+func pump_civilian_routes(deadline:int):
+ civilian_routes.pump_routes(state,deadline)
+
+func pump_supply(deadline:int):
+ if state.logistics.pump_supply(state,supply_prepare_pending,deadline):supply_prepare_pending=false
+
+func pump_patrols(deadline:int):
+ var started=Time.get_ticks_usec() if game.perf_timings else 0
+ state.pump_patrols(deadline)
+ if game.perf_timings:game.perf_timings.record("patrol_slice",started)
+
+func pump_residents(deadline:int):
+ var started=Time.get_ticks_usec() if game.perf_timings else 0
+ state.living.pump_residents(state,deadline)
+ if game.perf_timings:game.perf_timings.record("resident_slice",started)
+
+func redraw_overlays():
+ var active=held!="" or not work.is_empty()
+ if active or overlays_drawn:queue_redraw()
+ overlays_drawn=active
 func _exit_tree():
  state.motion.stop_routes()
  state.logistics.stop()
@@ -197,6 +227,18 @@ func sync(full=true):
   r["physical"]=is_instance_valid(a) and not a.is_queued_for_deletion()
   if r.physical:sync_actor(r,a,full)
 
+func sync_damage(a):
+ var r=soldier_records.get(a.strategic_id)
+ if r!=null:r.hp=a.hp
+
+func sync_contact(a):
+ var r=soldier_records.get(a.strategic_id)
+ if r!=null:r["last_contact"]=state.time
+
+func live_position(r)->Vector2:
+ var a=soldiers.get(r.id)
+ return a.position if is_instance_valid(a) and not a.is_queued_for_deletion() else r.position
+
 func sync_actor(r,a,full:bool):
  r.hp=a.hp
  r["materialized_at"]=state.time
@@ -245,7 +287,10 @@ func virtualize_all():
  delivery_nodes.clear()
  state.target.physical=false
  if is_instance_valid(convoy):convoy.queue_free();convoy=null
-func update_presence():
+func update_presence(refresh_records=true):
+ # Handoffs and leader routing consume a fresh actor snapshot, but idle
+ # frames need not copy unchanged records for the whole loaded population.
+ if refresh_records:sync(false)
  var wanted={};var playing=game.simulating()
  var spawned=0;var deadline=Time.get_ticks_usec()+preload("res://scripts/strategy/war_balance.gd").PRESENTATION_BUDGET_US
  update_simulation_locality()
@@ -371,7 +416,7 @@ func capture_conditions(id)->Dictionary:
  var t=state.territories[id]
  var leaders=0
  for r in state.leaders.records.values():
-  if r.alive and state.hostile(selected_faction,r.faction) and Vector2i(r.position/800)==t.cell:leaders+=1
+  if r.alive and state.hostile(selected_faction,r.faction) and Vector2i(live_position(r)/800)==t.cell:leaders+=1
  return {"distance":game.player.position.distance_to(t.control),"defenders":t.militia.size(),"leaders":leaders,"assault":state.assault_at(id)}
 
 func cancel_capture():
@@ -405,7 +450,7 @@ func respawn():
   var d=game.player.position.distance_to(t.control)
   if d<best:destination=t.control;best=d
  game.player.position=destination;game.player.hp=game.player.max_hp;game.player.dead=false;game.player.collision_layer=2;game.player.collision_mask=7;game.player.hit_grace=4;game.player.impacts.velocity=Vector2.ZERO
- game.camera.reset_smoothing();game.level.stream_at(destination,true);state.advance(60);game.resume()
+ game.camera.reset_smoothing();game.level.stream_at(destination,true);sync(false);state.advance(60);game.resume()
 func update_structures():
  for collection in [structures,bases]:
   for id in collection.keys():

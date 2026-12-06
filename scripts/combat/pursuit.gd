@@ -11,6 +11,17 @@ var road=preload("res://scripts/world/road_network.gd").new()
 var alerts=0
 var trail=[]
 var trail_base=0
+const NEAR_MISS_INDEX_MIN_ACTORS=20
+const NEAR_MISS_INDEX_WARM_QUERIES=3
+const NEAR_MISS_INDEX_IDLE_SECONDS=1.0
+var near_miss_cells={}
+var near_miss_index_active=false
+var near_miss_serial=0
+var near_miss_last_query=-INF
+var near_miss_query_frame=-1
+var near_miss_query_count=0
+var near_miss_dense_queries=0
+var near_miss_retry_at=-INF
 func setup(g):
  game=g
  road.setup(game.level.model)
@@ -43,8 +54,11 @@ func killed(actor):
  if not members.has(actor.pursuit_id):return
  sync(actor);members[actor.pursuit_id].dead=true;members[actor.pursuit_id].actor=null
 func alert(actor,where:Vector2,confirmed=true):
- if actor.dead or actor.strategic_id!="" or actor.is_queued_for_deletion() or actor.get_parent()!=game.world:return
- if is_instance_valid(game.strategy) and not game.strategy.state.hostile(actor.faction,"player"):return
+ if actor.dead or actor.strategic_id!="" or actor.is_queued_for_deletion() or not is_pursuit_enemy(actor):return
+ apply_alert(actor,where,confirmed)
+func is_pursuit_enemy(actor)->bool:
+ return actor.get_parent()==game.world and (not is_instance_valid(game.strategy) or game.strategy.state.hostile(actor.faction,"player"))
+func apply_alert(actor,where:Vector2,confirmed:bool):
  if actor.pursuit_id=="":register(actor)
  var now=game.elapsed
  if not groups.has(actor.group_id):return
@@ -64,10 +78,90 @@ func alert(actor,where:Vector2,confirmed=true):
   if not is_instance_valid(ally) or ally.dead or ally.is_queued_for_deletion():continue
   ally.alerted=true;ally.last_seen=where
 func near_miss(a:Vector2,b:Vector2):
- for actor in game.combatants:
-  if not is_instance_valid(actor) or actor.dead or actor.is_queued_for_deletion():continue
-  var point=Geometry2D.get_closest_point_to_segment(actor.position,a,b)
-  if actor.position.distance_to(point)<B.NEAR_MISS_RADIUS and game.line_clear(point,actor.position) and game.line_clear(a,actor.position):alert(actor,a,false)
+ var area=near_miss_area(a,b)
+ var candidates=game.combatants
+ if candidates.size()>=NEAR_MISS_INDEX_MIN_ACTORS:candidates=query_near_miss_area(area)
+ for actor in candidates:
+  # Strategic soldiers react through battle AI, never through pursuit.alert.
+  # Drop them before geometry or line-of-sight queries.
+  if not is_instance_valid(actor) or actor.dead or actor.strategic_id!="" or actor.is_queued_for_deletion():continue
+  var at:Vector2=actor.position
+  if not area.has_point(at):continue
+  var point=Geometry2D.get_closest_point_to_segment(at,a,b)
+  if at.distance_to(point)<B.NEAR_MISS_RADIUS and is_pursuit_enemy(actor) and game.line_clear(point,at) and game.line_clear(a,at):apply_alert(actor,a,false)
+func near_miss_area(a:Vector2,b:Vector2)->Rect2:
+ # Leave a small numeric margin in the rectangular broad phase. Only the
+ # exact distance to the segment decides whether an actor is close enough.
+ return Rect2(a,Vector2.ZERO).expand(b).grow(B.NEAR_MISS_RADIUS+1.0)
+func near_miss_candidates(a:Vector2,b:Vector2)->Array:
+ if game.combatants.size()<NEAR_MISS_INDEX_MIN_ACTORS:return game.combatants
+ return query_near_miss_area(near_miss_area(a,b))
+func query_near_miss_area(area:Rect2)->Array:
+ var warming=not near_miss_index_active
+ if not near_miss_index_active:
+  if game.elapsed<near_miss_retry_at:return game.combatants
+  var frame=Engine.get_physics_frames()
+  if near_miss_query_frame!=frame:
+   near_miss_query_frame=frame
+   near_miss_query_count=0
+  near_miss_query_count+=1
+  # Never build the index for a lone shot, including the first city shot.
+  if near_miss_query_count<NEAR_MISS_INDEX_WARM_QUERIES:return game.combatants
+  near_miss_index_active=true
+  for actor in game.combatants:
+   if is_instance_valid(actor):track_near_miss_actor(actor)
+ near_miss_last_query=game.elapsed
+ var candidates=game.proximity_candidates(near_miss_cells,area)
+ # A single crowded fight can fill every searched bucket. Avoid sorting
+ # almost the whole combatant list, and stop tracking if this density sticks.
+ if candidates.size()*4>=game.combatants.size()*3:
+  near_miss_dense_queries+=1
+  if warming or near_miss_dense_queries>=8:
+   stop_near_miss_index()
+   near_miss_retry_at=game.elapsed+NEAR_MISS_INDEX_IDLE_SECONDS
+  return game.combatants
+ near_miss_dense_queries=0
+ # Query order by bucket differs from insertion order. Group broadcasts and
+ # pursuit registration must still see actors in the original combatant order.
+ if candidates.size()>1:candidates.sort_custom(func(x,y):return x.near_miss_order<y.near_miss_order)
+ return candidates
+func track_near_miss_actor(actor):
+ if not near_miss_index_active or actor.dead or actor.is_queued_for_deletion() or actor.get_parent()!=game.world:return
+ near_miss_serial+=1
+ actor.near_miss_owner=self;actor.near_miss_order=near_miss_serial
+ actor.near_miss_cell=game.proximity_cell(actor.position)
+ add_near_miss_actor(actor,actor.near_miss_cell)
+ actor.set_notify_local_transform(true)
+func add_near_miss_actor(actor,cell:Vector2i):
+ if not near_miss_cells.has(cell):near_miss_cells[cell]=[]
+ near_miss_cells[cell].append(actor)
+func forget_near_miss_actor(actor):
+ var cell:Vector2i=actor.near_miss_cell
+ if not near_miss_cells.has(cell):return
+ var bucket:Array=near_miss_cells[cell]
+ bucket.erase(actor)
+ if bucket.is_empty():near_miss_cells.erase(cell)
+func move_near_miss_actor(actor):
+ var cell:Vector2i=game.proximity_cell(actor.position)
+ if cell==actor.near_miss_cell:return
+ forget_near_miss_actor(actor)
+ actor.near_miss_cell=cell
+ add_near_miss_actor(actor,cell)
+func release_idle_near_miss_index():
+ if not near_miss_index_active or game.elapsed-near_miss_last_query<NEAR_MISS_INDEX_IDLE_SECONDS:return
+ stop_near_miss_index()
+func stop_near_miss_index():
+ near_miss_index_active=false
+ for bucket in near_miss_cells.values():
+  for actor in bucket:
+   if is_instance_valid(actor):
+    actor.near_miss_owner=null
+    actor.set_notify_local_transform(false)
+ near_miss_cells.clear()
+ near_miss_serial=0
+ near_miss_query_frame=-1
+ near_miss_query_count=0
+ near_miss_dense_queries=0
 func attack_window(actor)->bool:
  if not groups.has(actor.group_id):return true
  var group=groups[actor.group_id]
@@ -91,6 +185,7 @@ func _physics_process(dt):
  clock-=dt
  if clock>0:return
  clock=B.PURSUIT_TICK
+ release_idle_near_miss_index()
  update_groups(B.PURSUIT_TICK)
 func update_groups(dt):
  if trail.is_empty() or trail[-1].distance_to(game.player.position)>40:trail.append(game.player.position)

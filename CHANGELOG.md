@@ -1,3 +1,9 @@
+# Unreleased — Combat and frame pacing
+
+- Filter projectile near misses by distance and use a live spatial index for sustained fire in crowded scenes. Preserve collisions, sight checks, and squad response.
+- Share one time budget across deferred strategic queues. Preserve live combat, world ticks, and complete saves.
+- Update static investigation signs only when evidence or its prompt changes. Avoid rebuilding the idle effects canvas.
+
 # v0.10.6 — Province simulation
 
 - Model distant provinces, battles and convoys without stepping every offscreen resident, patrol or vehicle through waypoints.

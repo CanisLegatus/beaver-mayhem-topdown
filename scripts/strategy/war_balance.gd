@@ -55,5 +55,13 @@ const ABSTRACT_ROUTE_CAP=4
 const CHUNK_WORKERS=2
 const CIVIL_ROUTE_WORKERS=3
 const ARMY_ROUTE_WORKERS=ABSTRACT_ROUTE_CAP
+# Deferred strategic work shares one main-thread slice; local collision,
+# navigation, chunk streaming, and presentation retain their own budgets.
+const STRATEGY_BACKGROUND_FRAME_US=1600
+const SOLDIER_ROUTE_FRAME_US=950
+const CIVIL_ROUTE_FRAME_US=1100
+const FLEET_ROUTE_FRAME_US=650
+const RESERVE_ROUTE_FRAME_US=850
+const SUPPLY_FRAME_US=650
 const PATROL_FRAME_US=650
 const RESIDENT_FRAME_US=850

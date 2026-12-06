@@ -7,6 +7,8 @@ var state
 var vehicles={}
 var pending_reroutes={}
 var reroute_batch=[]
+var reroute_results=[]
+var reroute_cursor=0
 var reroute_topology:Dictionary
 var last_error=""
 func setup(s):
@@ -190,31 +192,30 @@ func reroute(v,obstacle=Vector2.INF)->bool:
  apply_reroute(v,path,query.from_zone)
  return true
 
-func pump_reroutes():
+func pump_reroutes(deadline:int=9223372036854775807):
+ if Time.get_ticks_usec()>=deadline:return
  var s=state.get_ref()
  var logistics=s.logistics
  const KEY="fleet-reroutes"
  if logistics.batch_jobs.ready(KEY):
-  var paths=logistics.batch_jobs.take(KEY)
-  for i in range(reroute_batch.size()):
-   var item=reroute_batch[i]
-   if not pending_reroutes.has(item.id):continue
-   var pending=pending_reroutes[item.id]
-   if not is_same(pending,item.pending):continue
-   var v=vehicles.get(item.id,{})
-   if v.is_empty() or not route_held(v):
-    pending_reroutes.erase(item.id)
-    continue
-   if not is_same(reroute_topology,logistics.roads) or item.query!=reroute_request(v,pending.obstacle):continue
-   pending_reroutes.erase(item.id)
-   if not paths[i].is_empty():apply_reroute(v,paths[i],item.query.from_zone)
-   elif pending.reason=="access":abort_road(v)
-   elif can_drop_early(v):stop_to_unload(v)
+  reroute_results=logistics.batch_jobs.take(KEY)
+  reroute_cursor=0
+ if not reroute_results.is_empty():
+  # Apply and revalidate each vehicle under the shared frame deadline.
+  # An unapplied result stays staged, keeping its vehicle at the old waypoint.
+  while reroute_cursor<reroute_batch.size():
+   if Time.get_ticks_usec()>=deadline:return
+   var item=reroute_batch[reroute_cursor]
+   var path=reroute_results[reroute_cursor]
+   reroute_cursor+=1
+   publish_reroute(item,path,logistics)
   reroute_batch=[]
+  reroute_results=[]
  if pending_reroutes.is_empty() or logistics.batch_jobs.tasks.has(KEY) or not logistics.batch_available():return
  var queries=[]
  var batch=[]
  for id in pending_reroutes.keys():
+  if Time.get_ticks_usec()>=deadline:break
   var v=vehicles.get(id,{})
   if v.is_empty() or not route_held(v):
    pending_reroutes.erase(id)
@@ -231,6 +232,20 @@ func pump_reroutes():
  if not queries.is_empty() and logistics.start_routes(KEY,queries):
   reroute_batch=batch
   reroute_topology=logistics.roads
+
+func publish_reroute(item,path,logistics):
+ if not pending_reroutes.has(item.id):return
+ var pending=pending_reroutes[item.id]
+ if not is_same(pending,item.pending):return
+ var v=vehicles.get(item.id,{})
+ if v.is_empty() or not route_held(v):
+  pending_reroutes.erase(item.id)
+  return
+ if not is_same(reroute_topology,logistics.roads) or item.query!=reroute_request(v,pending.obstacle):return
+ pending_reroutes.erase(item.id)
+ if not path.is_empty():apply_reroute(v,path,item.query.from_zone)
+ elif pending.reason=="access":abort_road(v)
+ elif can_drop_early(v):stop_to_unload(v)
 
 func abort_road(v):
  var s=state.get_ref()

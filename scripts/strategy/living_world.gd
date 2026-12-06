@@ -41,12 +41,15 @@ func evacuate(s,zone,old_owner):
   displaced[p.id]={"destination":destination,"origin":zone,"time":s.time}
   m.investigation.record("evac-"+p.id,p.name+" fled "+s.place(zone)+". Refugee registration is available at "+s.place(destination)+".","Displaced witness")
  # Move original papers to a physical archive and leave a physical forwarding copy.
+ var clues_moved=false
  for id in m.investigation.clues.keys():
   var paper=m.investigation.clues[id]
   if s.key(paper.cell)!=zone or paper.has("forward"):continue
   var duplicate=paper.duplicate(true);duplicate.id=id+"-forward-"+zone+"-"+str(int(s.time));duplicate["forward"]=destination;duplicate.found=false
   m.investigation.clues[duplicate.id]=duplicate
   paper.cell=shelter.cell;paper.position=shelter.control+Vector2(60,0);paper["archive"]=destination;paper.found=false;archive[id]=destination
+  clues_moved=true
+ if clues_moved:m.investigation.clue_sites_changed.emit()
  s.event("Residents evacuated and evidence archived from "+s.place(zone)+" to "+s.place(destination))
 func advance(s,dt,defer_residents=false):
  var m=model()

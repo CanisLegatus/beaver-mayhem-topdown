@@ -14,6 +14,8 @@ var without_ai="--without-npc-ai" in OS.get_cmdline_user_args()
 var timings=preload("res://tests/frame_timings.gd").new() if "--subsystems" in OS.get_cmdline_user_args() else null
 var mist_night="--outcast-night" in OS.get_cmdline_user_args()
 
+var engineers_only="--engineers-15" in OS.get_cmdline_user_args()
+
 func _initialize():
  call_deferred("run")
 
@@ -66,13 +68,17 @@ func sample():
    game.player.position=battle.control+Vector2(140,-40)
    game.level.stream_at(game.player.position,true);game.camera.reset_smoothing()
    state.report_attack(battle.id,game.player.position)
-   for i in range(12 if mist_night else 18):
-    var point=game.player.position+Vector2.from_angle(i*TAU/18.0)*Vector2(350,240)
-    var kind="outcast" if mist_night else ["engineer","lumberjack"][i%2]
+   var enemy_count=12 if mist_night else 15 if engineers_only else 18
+   var denominator=15.0 if engineers_only and not mist_night else 18.0
+   var spawned=0
+   for i in range(enemy_count):
+    var point=game.player.position+Vector2.from_angle(i*TAU/denominator)*Vector2(350,240)
+    var kind="outcast" if mist_night else "engineer" if engineers_only else ["engineer","lumberjack"][i%2]
     if game.level.blocked(point,20):point=game.strategy.free_position(point,20)
     if not point.is_finite():continue
     var actor=game.create_enemy(kind,point);actor.faction="outcast" if mist_night else "spacex"
-    actor.alerted=true;actor.last_seen=game.player.position
+    actor.alerted=true;actor.last_seen=game.player.position;spawned+=1
+   print("PROFILE_FIXTURE enemies=",spawned," of ",enemy_count," engineers_only=",engineers_only," mist_night=",mist_night)
    if mist_night:
     var point=game.strategy.free_position(game.player.position-Vector2(265,0),27)
     if point.is_finite():

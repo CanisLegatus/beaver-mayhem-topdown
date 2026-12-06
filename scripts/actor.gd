@@ -17,6 +17,9 @@ var faction="player"
 var last_attacker=""
 var combat_target
 var pursuit_id=""
+var near_miss_owner
+var near_miss_order=0
+var near_miss_cell:=Vector2i.ZERO
 var group_id=""
 var stuck_time=0.0
 var progress_position=Vector2.ZERO
@@ -53,6 +56,7 @@ var visual: Sprite2D
 var frames=[]
 var fire_anim=0.0
 var last_seen=Vector2.ZERO
+var last_strategic_contact=-INF
 var visible_target=false
 var perception_clock=0.0
 var route_clock=0.0
@@ -122,6 +126,17 @@ func setup(owner_game, type: String, pos: Vector2):
   visual.scale=Vector2.ONE*(96.0/visual.texture.get_width())
  add_child(visual)
 
+func _notification(what):
+ if what!=NOTIFICATION_LOCAL_TRANSFORM_CHANGED and what!=NOTIFICATION_EXIT_TREE:return
+ if not is_instance_valid(near_miss_owner):return
+ # Local transform notifications are synchronous, unlike the global transform
+ # notification. A vehicle shove or teleport is visible to the very next shot.
+ if what==NOTIFICATION_LOCAL_TRANSFORM_CHANGED:near_miss_owner.move_near_miss_actor(self)
+ elif what==NOTIFICATION_EXIT_TREE:
+  near_miss_owner.forget_near_miss_actor(self)
+  near_miss_owner=null
+  set_notify_local_transform(false)
+
 func _physics_process(dt):
  var timings=game.perf_timings if is_instance_valid(game) else null
  var started=Time.get_ticks_usec() if timings else 0
@@ -171,6 +186,9 @@ func _actor_step(dt):
  else:
   velocity=motion_velocity
   update_enemy(dt)
+  if strategic_id!="" and visible_target and is_instance_valid(game.strategy) and last_strategic_contact!=game.strategy.state.time:
+   last_strategic_contact=game.strategy.state.time
+   game.strategy.sync_contact(self)
   motion_velocity=velocity
  if kind!="player" and slow_time>0:velocity*=.6
  if kind!="player" and is_instance_valid(game.strategy) and not game.strategy.state.security.may_move_actor(self,position+velocity*.25):
@@ -391,6 +409,7 @@ func damage(amount):
   game.pursuit.alert(self,where,observed)
  hp=maxi(0,hp-amount)
  if kind=="player": game.update_hud()
+ elif strategic_id!="" and is_instance_valid(game.strategy):game.strategy.sync_damage(self)
  flash=0.13
  game.burst(position,Color("e7ae62"),10)
  game.sound.play_sfx("hit",position if kind!="player" else Vector2.INF)

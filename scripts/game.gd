@@ -51,6 +51,8 @@ var particles=[]
 var coins=[]
 var explosions=[]
 var effects:Node2D
+var aim_indicator:Node2D
+var effects_drawn=false
 var log_style:StyleBoxFlat
 var puddle_style:StyleBoxFlat
 var road_style:StyleBoxFlat
@@ -109,6 +111,8 @@ func start_level(seed_value=0,generation=0):
  strategy=preload("res://scripts/strategy/runtime.gd").new();world.add_child(strategy);strategy.setup(self)
  bind_keeper()
  effects=Node2D.new();effects.z_index=3900;world.add_child(effects);effects.draw.connect(draw_effects)
+ effects_drawn=false
+ aim_indicator=Node2D.new();effects.add_child(aim_indicator);aim_indicator.draw.connect(draw_aim_indicator)
  mode="playing";update_hud()
 func camera_zoom()->float:
  var viewport_size=get_viewport_rect().size
@@ -156,7 +160,9 @@ func visible_actor(point:Vector2)->bool:
  return actor_view.has_point(point)
 
 func create_enemy(kind:String,pos:Vector2):
- var enemy=Actor.new();enemy.setup(self,kind,pos);world.add_child(enemy);combatants.append(enemy);return enemy
+ var enemy=Actor.new();enemy.setup(self,kind,pos);world.add_child(enemy);combatants.append(enemy)
+ if is_instance_valid(pursuit):pursuit.track_near_miss_actor(enemy)
+ return enemy
 func simulating()->bool:return mode in ["playing","map","strategy"]
 func move_input()->Vector2:
  if mode!="playing":return Vector2.ZERO
@@ -208,22 +214,32 @@ func _process(dt):
  if is_instance_valid(world):
   world.visible=mode not in ["map","strategy"]
   display.picture.visible=world.visible
- if simulating():
+ var active_simulation=simulating()
+ if active_simulation:
   combatants=combatants.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
   inventory.advance(dt)
   elapsed+=dt
   for i in range(coins.size()-1,-1,-1):
    if player.position.distance_to(coins[i])<31:coins.remove_at(i);money+=8;sound.play_sfx("coin")
    elif player.position.distance_to(coins[i])>2700:coins.remove_at(i)
- if simulating() or mode=="cutscene":
+ if active_simulation or mode=="cutscene":
   for i in range(particles.size()-1,-1,-1):
    particles[i].life-=dt;particles[i].p+=particles[i].v*dt
    if particles[i].life<=0:particles.remove_at(i)
- if simulating() or mode=="cutscene":
   for i in range(explosions.size()-1,-1,-1):
    explosions[i].age+=dt
    if explosions[i].age>.4:explosions.remove_at(i)
- if effects:effects.queue_redraw()
+ redraw_effects()
+
+func redraw_effects():
+ if not is_instance_valid(effects):return
+ var active=not (particles.is_empty() and explosions.is_empty() and coins.is_empty())
+ if active or effects_drawn:effects.queue_redraw()
+ effects_drawn=active
+ aim_indicator.visible=mode=="playing"
+ if aim_indicator.visible:
+  var point=player.position+player.aim*100
+  if point!=aim_indicator.position:aim_indicator.position=point
 func launch(pos,dir,kind,friendly,allegiance="",source=null,report=true):
  if shots.get_child_count()>=100:return null
  if is_instance_valid(source) and not Contact.clear(self,source.position,pos):return null
@@ -292,18 +308,25 @@ func rebuild_proximity():
   if not shot.spent:add_proximity(shot_cells,shot)
 
 func add_proximity(cells,node):
- var cell=Vector2i((node.position/PROXIMITY_CELL).floor())
+ var cell=proximity_cell(node.position)
  if not cells.has(cell):cells[cell]=[]
  cells[cell].append(node)
 
 func query_proximity(cells,area:Rect2)->Array:
  rebuild_proximity()
- var first=Vector2i((area.position/PROXIMITY_CELL).floor())
- var last=Vector2i((area.end/PROXIMITY_CELL).floor())
+ return proximity_candidates(cells,area)
+
+func proximity_cell(pos:Vector2)->Vector2i:
+ return Vector2i((pos/PROXIMITY_CELL).floor())
+
+func proximity_candidates(cells,area:Rect2)->Array:
+ var first=proximity_cell(area.position)
+ var last=proximity_cell(area.end)
  var result=[]
  for y in range(first.y,last.y+1):
   for x in range(first.x,last.x+1):
-   result.append_array(cells.get(Vector2i(x,y),[]))
+   var cell=Vector2i(x,y)
+   if cells.has(cell):result.append_array(cells[cell])
  return result
 
 func nearby_combatants(pos:Vector2,radius:float)->Array:
@@ -398,9 +421,8 @@ func draw_effects():
   var size=(38 if explosion.has("impact") else 90)*(1+t*.4)
   if impact_texture:effects.draw_texture_rect(impact_texture,Rect2(explosion.p-Vector2.ONE*size/2,Vector2.ONE*size),false,Color(1,1,1,1-t))
   effects.draw_arc(explosion.p,8+t*62,0,TAU,32,Color(1,.78,.4,1-t),4*(1-t)+1)
- if mode=="playing":
-  var point=player.position+player.aim*100
-  effects.draw_arc(point,7,0,TAU,16,Color(.8,.9,.7,.45),1)
+func draw_aim_indicator():
+ aim_indicator.draw_arc(Vector2.ZERO,7,0,TAU,16,Color(.8,.9,.7,.45),1)
 func show_screen(next_mode):
  mode=next_mode;controls.reset();view.screen(mode)
 func restart():

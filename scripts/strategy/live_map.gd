@@ -200,7 +200,8 @@ func _draw():
    if not paper.found:draw_rect(Rect2(paper.position*scale_value-Vector2(1,1),Vector2(2,2)),Color("f4eacd"))
   for leader in s.leaders.records.values():
    if leader.alive and leader.get("physical",false):
-    draw_circle(leader.position*scale_value,4,s.COLORS[leader.faction]);draw_arc(leader.position*scale_value,6,0,TAU,12,Color.WHITE,1)
+    var marker=game.strategy.live_position(leader)*scale_value
+    draw_circle(marker,4,s.COLORS[leader.faction]);draw_arc(marker,6,0,TAU,12,Color.WHITE,1)
  Symbols.draw_mark(self,"target",s.custody_position()*scale_value)
  var p=game.player.position*scale_value
  Symbols.draw_mark(self,"player",p);draw_line(p,p+game.player.aim*11,Color.WHITE,2)

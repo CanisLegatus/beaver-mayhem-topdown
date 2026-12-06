@@ -98,17 +98,19 @@ func supply_queries(s)->Array:
    queries.append({"capital":capital,"position":zones[capital],"zones":zones,"allowed":allowed_zones(faction)})
  return queries
 
-func pump_supply(s,prepare=true):
+func pump_supply(s,prepare=true,deadline:int=9223372036854775807)->bool:
  if batch_jobs.ready("supply"):
   var supplied=batch_jobs.take("supply")
   if is_same(supply_job_topology,roads):
    prepared_supply={"roads":roads,"queries":supply_job_queries,"supplied":supplied}
- if not prepare or s.accumulator<maxf(0.0,s.tick_interval-2.0) or batch_jobs.tasks.has("supply") or not batch_available():return
+ if not prepare or s.accumulator<maxf(0.0,s.tick_interval-2.0) or batch_jobs.tasks.has("supply"):return true
+ if Time.get_ticks_usec()>=deadline or not batch_available():return false
  var queries=supply_queries(s)
- if is_same(prepared_supply.get("roads",{}),roads) and prepared_supply.get("queries",[])==queries:return
+ if is_same(prepared_supply.get("roads",{}),roads) and prepared_supply.get("queries",[])==queries:return true
  supply_job_topology=roads
  supply_job_queries=queries
  batch_jobs.submit("supply",Search.supply_batch.bind(roads,queries))
+ return true
 
 func supply(s):
  var queries=supply_queries(s)
