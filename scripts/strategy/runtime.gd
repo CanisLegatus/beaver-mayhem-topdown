@@ -97,8 +97,11 @@ func _process(dt):
   presentation_phase=(presentation_phase+1)%4
   for chunk in game.level.loaded.values():
    var zone=state.key(chunk.data.cell);var revision=state.territories[zone].get("visual_revision",0)
-   if chunk.get_meta("style_revision",-1)!=revision:
-    chunk.set_meta("style_revision",revision);chunk.queue_redraw()
+   var pilot:Dictionary=game.level.model.district_preview
+   var adjacent:bool=pilot.get("theme","")=="outcast" and maxi(absi(chunk.data.cell.x-pilot.cell.x),absi(chunk.data.cell.y-pilot.cell.y))<=1
+   var pilot_look:bool=adjacent and state.has_outcast_occupation(pilot.zone)
+   if chunk.get_meta("style_revision",-1)!=revision or chunk.get_meta("outcast_border_art",false)!=pilot_look:
+    chunk.set_meta("style_revision",revision);chunk.set_meta("outcast_border_art",pilot_look);chunk.queue_redraw()
     for building in chunk.buildings:
      building.roof.queue_redraw()
      if building.data.has("frontier_art_role") or building.data.has("outcast_role"):building.queue_redraw()

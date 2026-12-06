@@ -34,6 +34,8 @@ static func draw_ground(canvas,_model,cell):
  var base=Vector2(cell)*800;var ground={};var roads={};canvas.road_meshes.clear()
  var dialect=preload("res://scripts/world/district_frontier_preview.gd")
  var variant=dialect.active_theme(canvas.game,_model.chunks[cell])
+ var pilot:Dictionary=_model.district_preview
+ var outcast_neighbor:bool=pilot.get("theme","")=="outcast" and cell!=pilot.cell and maxi(absi(cell.x-pilot.cell.x),absi(cell.y-pilot.cell.y))==1 and dialect.active_theme(canvas.game,_model.chunks[pilot.cell])=="outcast"
  var chunk_rect=Rect2(base,Vector2.ONE*800)
  if _model.generation>=3:
   var faction=style(canvas,chunk_rect.get_center())
@@ -50,7 +52,10 @@ static func draw_ground(canvas,_model,cell):
        color=Color(.54+green*.11,1.08+green*.24,.74+green*.18)
       elif faction=="beaver":color=color.lerp(Color("8ab1a1"),.32)
       elif faction=="outcast":color=color.lerp(Color("393540"),.60)
-      if variant=="outcast":color=Color("554e5d")
+      if variant=="outcast":
+       var sample=(Vector2(cx,cy)+corner)*200
+       var edge=minf(minf(sample.x,sample.y),minf(800-sample.x,800-sample.y))
+       color=color.lerp(Color("5d5864"),lerpf(.46,.94,smoothstep(0.0,170.0,edge)))
       elif variant=="neutral":color=color.lerp(Color("a2a57a"),.24)
      colors.append(color)
     add_quad(ground,faction,Rect2(origin,Vector2.ONE*200),256.0,colors)
@@ -68,6 +73,10 @@ static func draw_ground(canvas,_model,cell):
   elif not _model.chunks[cell].has("outcast_site"):
    preload("res://scripts/world/district_preview.gd").draw_ground(canvas,_model.chunks[cell])
   preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell)
+  return
+ # Match surfaces across the pilot boundary, not just the underlying graph.
+ if outcast_neighbor:
+  preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell,"outcast")
   return
  if _model.generation>=4:preload("res://scripts/world/district_landscape.gd").draw_front_yards(canvas,_model.chunks[cell],_model)
  for site in _model.chunks[cell].get("district_sites",[]):preload("res://scripts/world/district_landscape.gd").draw_ground(canvas,site)

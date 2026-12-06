@@ -5,7 +5,7 @@ const CHUNK=800.0
 const ASPHALT_MIN=112.0
 static var surface_texture:Texture2D
 
-static func draw(canvas,model,cell:Vector2i):
+static func draw(canvas,model,cell:Vector2i,theme_override=""):
  var clip=Rect2(Vector2(cell)*CHUNK,Vector2.ONE*CHUNK).grow(.05)
  var shoulders=batch()
  var gravel=batch()
@@ -35,7 +35,7 @@ static func draw(canvas,model,cell:Vector2i):
  for point in gravel_caps:add_disc(gravel,point,gravel_caps[point],clip)
  for point in asphalt_caps:add_disc(asphalt,point,asphalt_caps[point],clip)
  var grain=texture()
- var theme=preload("res://scripts/world/district_frontier_preview.gd").active_theme(canvas.game,model.chunks[cell])
+ var theme=theme_override if theme_override!="" else preload("res://scripts/world/district_frontier_preview.gd").active_theme(canvas.game,model.chunks[cell])
  if theme=="spacex":
   submit(canvas,shoulders,grain,Color("556771"))
   submit(canvas,gravel,grain,Color("8799a0"))

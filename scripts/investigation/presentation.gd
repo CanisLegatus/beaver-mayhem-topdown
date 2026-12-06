@@ -51,7 +51,8 @@ func update_inspect_prompts():
 func _draw():
  var base=Vector2(cell)*800
  # Physical signpost on the same crossroads shown on the atlas.
- var sign=base+Vector2(465,390)
+ var site:bool=game.level.model.chunks[cell].has("outcast_site")
+ var sign=base+(Vector2(35,443) if site else Vector2(465,390))
  draw_line(sign,sign+Vector2(0,35),Color("b38a57"),5)
  draw_style_box(game.road_style,Rect2(sign-Vector2(8,25),Vector2(220,28)))
  draw_string(ThemeDB.fallback_font,sign+Vector2(0,-6),data.district(cell),HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("fff0ca"))

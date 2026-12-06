@@ -54,8 +54,8 @@ static func draw_ground(canvas,data):
   [Vector2(173,279),Vector2(170,170)],[Vector2(630,113),Vector2(153,107)],[Vector2(611,449),Vector2(160,139)],
   [Vector2(265,643),Vector2(102,79)]
  ]:
-  var color=Color(.13,.15,.17,.69)
-  canvas.draw_colored_polygon(Roads.shore_shape(o+spec[0],spec[1]),color)
+  for factor in [1.11,1.04,.98,.92]:
+   canvas.draw_colored_polygon(Roads.shore_shape(o+spec[0],spec[1]*factor),Color(.15,.16,.17,.14))
  var p=o+Vector2(265,642)
  var rng=RandomNumberGenerator.new()
  rng.seed=634

@@ -3,7 +3,7 @@ extends RefCounted
 const Layouts=preload("res://scripts/world/layouts.gd")
 const Timber=preload("res://scripts/world/district_lumber_architecture.gd")
 const ART="district_outcast/"
-const KEYS=["floor_stone","floor_wood","floor_workshop",ART+"altar",ART+"desk",ART+"bunk",ART+"basin"]
+const KEYS=["floor_stone","floor_wood","floor_workshop","crate",ART+"altar",ART+"desk",ART+"bunk",ART+"basin"]
 
 static func piece(key:String,x:float,y:float,w:float,h:float)->Dictionary:
  return {"type":key,"rect":Rect2(x,y,w,h)}
@@ -70,7 +70,9 @@ static func draw_interior(building,style:Dictionary,occupied:bool):
   building.draw_rect(Rect2(r.position+Vector2(3,4),r.size),Color(.10,.12,.12,.38))
   var key:String=item.type
   if not occupied and key.begins_with(ART):key="bed" if key.ends_with("bunk") else "table"
-  if t.has(key):building.draw_texture_rect(t[key],r.grow(1),false)
+  if t.has(key):
+   var ink=Color("939da1") if occupied and style.role=="chapel" and key=="bar" else Color.WHITE
+   building.draw_texture_rect(t[key],r.grow(1),false,ink)
   else:building.draw_rect(r,Color("626765"))
  for r in building.walls:
   building.draw_rect(r.grow(1),Color("222629"))
@@ -90,7 +92,7 @@ static func draw_roof(roof,size:Vector2,style:Dictionary,bank,occupied:bool):
  var bounds=Rect2(Vector2.ZERO,size)
  if texture:
   roof.draw_rect(bounds.grow(4),Color(.08,.10,.11,.44))
-  roof.draw_rect(bounds,Color("42494d"))
+  roof.draw_rect(bounds,Color("333c3d"))
   roof.draw_texture_rect(texture,bounds,false)
   return
  Timber.draw_roof(roof,size,{"farm":false,"door":style.door},bank.get_texture("roof_v3_2"))
