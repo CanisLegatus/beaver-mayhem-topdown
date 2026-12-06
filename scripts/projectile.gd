@@ -12,7 +12,12 @@ var source_home=""
 var direction = Vector2.RIGHT
 var kind = "log"
 var friendly = true
-var reflected=false
+var reflected=false:
+ set(value):
+  if reflected==value:return
+  reflected=value
+  queue_redraw()
+var draw_debug=false
 var speed = 600.0
 var max_distance=INF
 var travelled=0.0
@@ -138,7 +143,15 @@ func _projectile_step(dt):
  if leaves_view:
   spent=true;queue_free();return
  rotation=direction.angle()
- queue_redraw()
+ update_flight_draw()
+
+func update_flight_draw():
+ # CanvasItem keeps its draw commands when the node only moves or turns.
+ # Rebuild them for animated art, or to add/remove the diagnostic overlay.
+ var debug:bool=game.debug_hitboxes
+ if debug!=draw_debug or kind=="axe" or kind=="blueprint" or (kind=="rocket" and phase>0):
+  queue_redraw()
+ draw_debug=debug
 
 static func rocket_phase(t:float)->int:
  if t<Balance.ROCKET_IGNITE: return 0

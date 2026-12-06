@@ -1,6 +1,7 @@
 # Unreleased — Combat and frame pacing
 
 - Filter projectile near misses by distance and use a live spatial index for sustained fire in crowded scenes. Preserve collisions, sight checks, and squad response.
+- Reuse the drawing for moving logs, mist bolts and rockets before ignition; keep reflection and animated exhaust intact.
 - Share one time budget across deferred strategic queues. Preserve live combat, world ticks, and complete saves.
 - Update static investigation signs only when evidence or its prompt changes. Avoid rebuilding the idle effects canvas.
 
