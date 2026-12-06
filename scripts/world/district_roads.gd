@@ -50,6 +50,17 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
    add_cap(asphalt_caps,a,(width-5.0)*.5)
    add_cap(asphalt_caps,b,(width-5.0)*.5)
    if model.generation<7 or not edge.get("district_curve",false):add_markings(paint,model.country,a,b,clip)
+ if model.generation>=8:
+  # Flesh out real junctions without inserting artificial links or
+  # letting a sharp merge leave a triangle of uncovered dirt.
+  for point in skin_caps.keys():
+   var identity:int=model.country.preview_point_ids.get(model.country._preview_key(point),-1)
+   if identity<0 or model.country.graph.get_point_connections(identity).size()<3:continue
+   var gain=clampf(float(skin_caps[point])*.11,5.0,10.0)
+   skin_caps[point]+=gain
+   shoulder_caps[point]+=gain
+   gravel_caps[point]+=gain
+   if asphalt_caps.has(point):asphalt_caps[point]+=gain
  for point in shoulder_caps:add_disc(shoulders,point,shoulder_caps[point],clip)
  for point in gravel_caps:add_disc(gravel,point,gravel_caps[point],clip)
  for point in asphalt_caps:add_disc(asphalt,point,asphalt_caps[point],clip)

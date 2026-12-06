@@ -69,7 +69,18 @@ func verify_model(seed:int)->Dictionary:
   if not reachable.has(graph.get_closest_point(edge.a)) or not reachable.has(graph.get_closest_point(edge.b)):isolated.append(edge.a)
  var landforms={}
  for data in model.chunks.values():landforms[data.get("regional_landform","")]=true
+ var origin_counts={}
+ var wrong_home=[]
+ for resident in model.investigation.people.values():
+  if not resident.id.begins_with("citizen-"):continue
+  var home:String=resident.get("home_building","")
+  var parts=resident.id.split("-")
+  var expected=Vector2i(int(parts[1]),int(parts[2]))
+  if not model.civilians.buildings.has(home) or Vector2i(model.civilians.buildings[home].rect.position/800)!=expected:
+   wrong_home.append(resident.id)
+  origin_counts[home]=origin_counts.get(home,0)+1
  var pre="seed %d: "%seed
+ check(wrong_home.is_empty() and origin_counts.values().all(func(n):return n<=4),pre+"residents stay in actual local houses, no crowds in a fallback module")
  check(landforms.has("marsh") and landforms.has("grove") and landforms.has("clearing") and landforms.has("utility") and landforms.has("farmland"),pre+"wet ground, groves, open fields and utility fringes vary independently of the town layouts")
  check(missed_hq.is_empty(),pre+"49 HQs remain connected "+str(missed_hq))
  check(disconnected.is_empty(),pre+"building routes join the national graph "+str(disconnected))
@@ -150,6 +161,8 @@ func run():
  var building=game.level.loaded[site.cell].buildings.filter(func(b):return b.data.id==rotated.id)[0]
  check(building.porch_art!=null and building.porch_art.position.distance_to(building.door_position)<.1,"runtime porch uses the real turned doorway")
  check(game.level.planner.clear_body(game.level,portal+angle*30,portal-angle*35),"new side entrance can be crossed by player")
+ var npc_path=model.civilians.doorway_route(portal+angle*38,portal-angle*36).entry
+ check(npc_path.size()==3 and npc_path[0].distance_to(portal+angle*30)<.1 and npc_path[2].distance_to(portal-angle*34)<.1,"civilian approach follows the same side doorway")
  check(building.roof_alpha>.95,"roof remains visible at the porch")
  if not output.is_empty():await capture("side-entrance",rotated.rect.get_center(),portal+angle*30,2.1)
  game.player.position=portal-angle*33

@@ -99,7 +99,9 @@ func bootstrap():
   var data=m.chunks[cell]
   if data.buildings.is_empty():continue
   var homes=data.buildings.filter(func(b):return b.type in ["house","cabin","mansion"])
-  if homes.is_empty():homes=data.buildings
+  if homes.is_empty():
+   if m.generation>=8:continue
+   homes=data.buildings
   var count=4 if data.biome in ["town","suburb"] else 2
   if data.has("old_hamlet") or data.get("campaign_style","")=="neutral":count=2
   elif data.get("district_theme","")=="neutral":count=3
@@ -107,6 +109,7 @@ func bootstrap():
    var b=homes[i%homes.size()];var id="citizen-%d-%d-%d"%[cell.x,cell.y,i]
    m.investigation.register_resident(id,cell,door(b)+Transform2D(preload("res://scripts/world/lot_orientation.gd").facing(b).angle()-PI*.5,Vector2.ZERO)*Vector2(-70 if i%2==0 else 70,40+i*8),"Resident")
    m.investigation.people[id]["home_cell"]=cell
+   if m.generation>=8:m.investigation.people[id]["home_building"]=b.id
    m.investigation.people[id]["fresh_home"]=true
    m.investigation.people[id].cell=Vector2i(m.investigation.people[id].position/800)
    m.investigation.people[id].district=m.investigation.district(m.investigation.people[id].cell)
@@ -153,10 +156,12 @@ func doorway_route(from:Vector2,to:Vector2)->Dictionary:
  if origin==destination:return {"exit":exit,"entry":entry,"same_room":same_room}
  if not origin.is_empty():
   var near_door=door(origin)
-  exit=PackedVector2Array([near_door-Vector2(0,64),near_door-Vector2(0,30),near_door])
+  var forward=preload("res://scripts/world/lot_orientation.gd").facing(origin)
+  exit=PackedVector2Array([near_door-forward*64,near_door-forward*30,near_door])
  if not destination.is_empty():
   var near_door=door(destination)
-  entry=PackedVector2Array([near_door,near_door-Vector2(0,30),near_door-Vector2(0,64)])
+  var forward=preload("res://scripts/world/lot_orientation.gd").facing(destination)
+  entry=PackedVector2Array([near_door,near_door-forward*30,near_door-forward*64])
  return {"exit":exit,"entry":entry,"same_room":same_room}
 
 func work_point(p)->Vector2:
@@ -419,13 +424,14 @@ func inside(id,index)->Vector2:
   var geometry=preload("res://scripts/world/building_geometry.gd").new();geometry.setup(b)
   var candidates=[]
   var portal=door(b)
-  var center=portal-Vector2(0,130)
+  var forward=preload("res://scripts/world/lot_orientation.gd").facing(b)
+  var center=portal-forward*130
   for y in range(20,int(b.rect.size.y)-20,40):
    for x in range(20,int(b.rect.size.x)-20,40):
     var point=b.rect.position+Vector2(x,y)
     if geometry.contains_floor(point) and not geometry.blocked(point,19) and point.distance_to(portal)>70:candidates.append(point)
   candidates.sort_custom(func(a,c):return a.distance_squared_to(center)<c.distance_squared_to(center))
-  if candidates.is_empty():candidates.append(portal-Vector2(0,90))
+  if candidates.is_empty():candidates.append(portal-forward*90)
   rooms[id]=candidates
  var slots=rooms[id]
  return slots[posmod(index,slots.size())]
