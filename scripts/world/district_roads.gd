@@ -19,7 +19,7 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
   var a:Vector2=edge.a
   var b:Vector2=edge.b
   var width:float=edge.width
-  var paved=width>=ASPHALT_MIN and not dirt_hamlet
+  var paved=width>=156.0 if model.generation>=7 else width>=ASPHALT_MIN and not dirt_hamlet
   if not Rect2(a,Vector2.ZERO).expand(b).grow(width*.5+12).intersects(clip):continue
   add_quad(shoulders,a,b,width+15.0,clip)
   add_cap(shoulder_caps,a,(width+15.0)*.5)
@@ -31,12 +31,18 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
    add_quad(asphalt,a,b,width-5.0,clip)
    add_cap(asphalt_caps,a,(width-5.0)*.5)
    add_cap(asphalt_caps,b,(width-5.0)*.5)
-   add_markings(paint,model.country,a,b,clip)
+   if model.generation<7 or not edge.get("district_curve",false):add_markings(paint,model.country,a,b,clip)
  for point in shoulder_caps:add_disc(shoulders,point,shoulder_caps[point],clip)
  for point in gravel_caps:add_disc(gravel,point,gravel_caps[point],clip)
  for point in asphalt_caps:add_disc(asphalt,point,asphalt_caps[point],clip)
  var grain=texture()
  var theme=theme_override if theme_override!="" else preload("res://scripts/world/district_frontier_preview.gd").active_theme(canvas.game,model.chunks[cell])
+ if model.generation>=7:
+  submit(canvas,shoulders,grain,Color("777562"))
+  submit(canvas,gravel,grain,Color("a19378"))
+  submit(canvas,asphalt,grain,Color("5b605e"))
+  submit(canvas,paint,null,Color("c9be9a"))
+  return
  if theme=="spacex":
   submit(canvas,shoulders,grain,Color("556771"))
   submit(canvas,gravel,grain,Color("8799a0"))

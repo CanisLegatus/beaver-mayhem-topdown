@@ -73,29 +73,34 @@ static func assign(model):
      prop["regional_extent"]=rng.randf_range(89,134)
     keep.append(prop)
   data.props=keep
+  var sites=[]
+  if use in ["field","works"]:
+   var centers=[Vector2(201,193),Vector2(572,192),Vector2(209,549),Vector2(568,573),Vector2(393,395)]
+   while not centers.is_empty() and sites.size()<2:
+    var center=o+centers.pop_at(rng.randi_range(0,centers.size()-1))+Vector2(rng.randf_range(-32,32),rng.randf_range(-28,28))
+    var size=Vector2(241,183) if style=="spacex" else Vector2(231,171)
+    var area=Rect2(center-size*.5,size)
+    if not fits(model,data,base,roads,populated,area,built_area):continue
+    var style_set=["solar","freight","tracking"][rng.randi_range(0,2)] if style=="spacex" else "plots"
+    sites.append({"rect":area,"kind":style_set})
+    var entries:Array=[[0,Vector2(-56,-39)],[0,Vector2(57,-39)],[3,Vector2(0,39)]] if style_set=="solar" else [[1,Vector2(-59,-37)],[1,Vector2(59,-37)],[3,Vector2(0,40)]] if style_set=="freight" else [[2,Vector2(-62,-37)],[2,Vector2(54,-37)],[3,Vector2(10,40)]] if style_set=="tracking" else [[3,Vector2(-54,-33)],[3,Vector2(46,8)],[0,Vector2(-35,44)]] if style=="beaver" else [[2,Vector2(-58,-9)],[2,Vector2(58,-9)]]
+    for e in entries:
+     add_piece(data,populated,e[0],center+e[1],99.0 if style=="spacex" else 105.0,0.0,style)
+  data["regional_yards"]=sites
   var component_count=clampi(5+posmod(data.regional_variant,5)+(3 if use=="wild" and style!="spacex" else 0),4,13)
-  var attempts=35
-  for i in attempts:
+  if use in ["field","works"]:component_count=populated.size()+(4 if sites.is_empty() else 2)
+  for i in 35:
    if populated.size()>=component_count:break
    var point=o+Vector2(rng.randf_range(87,713),rng.randf_range(87,713))
-   if use=="field" or use=="works":
-    var plot=Vector2(103+(i%6)*111,95+(i/6)*118)
-    var jiggle=14.0 if style=="spacex" else 26.0
-    point=o+plot+Vector2(rng.randf_range(-jiggle,jiggle),rng.randf_range(-jiggle,jiggle))
    var index=category(style,use,rng)
-   var shape:Array=SHAPES[style][index]
-   var diameter:float=shape[1]*rng.randf_range(.76,1.12)
+   if not sites.is_empty():
+    if style=="spacex":break
+    index=0
+   var diameter:float=SHAPES[style][index][1]*rng.randf_range(.76,1.12)
    var art_rect=Rect2(point-Vector2.ONE*diameter*.5,Vector2.ONE*diameter)
-   if not built_area.encloses(art_rect) or model.flooded(art_rect):continue
-   if not base.is_empty() and [base.parking.grow(41),base.driveway.grow(48),base.rect.grow(46)].any(func(b):return b.intersects(art_rect)):continue
-   if data.buildings.any(func(b):return b.rect.grow(27).intersects(art_rect) or District.approach(b.rect).grow(6).intersects(art_rect)):continue
-   if data.get("campaign_walks",[]).any(func(w):return District.collision_with_route(art_rect,{"a":w.path[0],"b":w.path[1]},21.0)):continue
-   if populated.any(func(p):return art_rect.grow(27).intersects(p.rect)):continue
-   if roads.any(func(r):return District.collision_with_route(art_rect,r,r.width*.5+14.0)):continue
-   populated.append({"rect":art_rect,"index":index,"rotation":rng.randf_range(-.035,.035) if use=="works" or index==2 and use=="field" else rng.randf_range(-.29,.29)})
-   var type:String=shape[0]
-   if Obstacles.solid_prop(type):
-    data.props.append({"position":point,"type":type,"scale":.92,"angle":populated[-1].rotation,"regional_art":ART+ASSETS[style][index],"regional_extent":diameter})
+   if not fits(model,data,base,roads,populated,art_rect,built_area):continue
+   if sites.any(func(site):return site.rect.grow(10).intersects(art_rect)):continue
+   add_piece(data,populated,index,point,diameter,rng.randf_range(-.29,.29),style)
   data["regional_details"]=populated.filter(func(p):return not Obstacles.solid_prop(SHAPES[style][p.index][0]))
   var patches=[]
   for i in range(3 if use in ["field","works"] else 2):
@@ -106,6 +111,22 @@ static func assign(model):
    if roads.any(func(r):return District.collision_with_route(area,r,r.width*.5)):continue
    patches.append({"center":at,"extent":extent})
   data["regional_patches"]=patches
+
+static func add_piece(data,pieces:Array,index:int,point:Vector2,diameter:float,rotation:float,style:String):
+ var area=Rect2(point-Vector2.ONE*diameter*.5,Vector2.ONE*diameter)
+ pieces.append({"rect":area,"index":index,"rotation":rotation})
+ var type:String=SHAPES[style][index][0]
+ if Obstacles.solid_prop(type):
+  data.props.append({"position":point,"type":type,"scale":.92,"angle":rotation,"regional_art":ART+ASSETS[style][index],"regional_extent":diameter})
+
+static func fits(model,data,base:Dictionary,roads:Array,pieces:Array,area:Rect2,bounds:Rect2)->bool:
+ if not bounds.encloses(area) or model.flooded(area):return false
+ if not base.is_empty() and [base.parking.grow(41),base.driveway.grow(48),base.rect.grow(46)].any(func(b):return b.intersects(area)):return false
+ if data.buildings.any(func(b):return b.rect.grow(27).intersects(area) or District.approach(b.rect).grow(6).intersects(area)):return false
+ if data.get("campaign_walks",[]).any(func(w):return District.collision_with_route(area,{"a":w.path[0],"b":w.path[1]},21.0)):return false
+ if pieces.any(func(p):return area.grow(27).intersects(p.rect)):return false
+ if roads.any(func(r):return District.collision_with_route(area,r,r.width*.5+14.0)):return false
+ return true
 
 static func adapt_building(model,data,b,style:String,rng:RandomNumberGenerator):
  var sizes=District.SIZES
@@ -153,8 +174,23 @@ static func swatch(data,base:Color,world_position:Vector2,occupied:bool)->Color:
 static func draw_ground(canvas,data):
  var occupied=District.active_occupation(canvas.game,data.cell)
  for patch in data.regional_patches:
-  var color=Color(.13,.25,.18,.44) if occupied else Color(TERRAIN[data.regional_style][1].darkened(.14),.32)
-  canvas.draw_colored_polygon(Shapes.shore_shape(patch.center,patch.extent),color)
+  var color=Color(.13,.25,.18,.32) if occupied else Color(TERRAIN[data.regional_style][1].darkened(.14),.20)
+  for band in [1.12,1.0,.89]:
+   canvas.draw_colored_polygon(Shapes.shore_shape(patch.center,patch.extent*band),Color(color,color.a*.64))
+ for yard in data.regional_yards:
+  var r:Rect2=yard.rect
+  if data.regional_style=="spacex" and not occupied:
+   canvas.draw_rect(r.grow(4),Color(.23,.29,.30,.71))
+   canvas.draw_rect(r,Color("667674"))
+   canvas.draw_rect(r.grow(-5),Color("8da19a"),false,1.6)
+   for i in range(18,int(r.size.x)-14,35):
+    canvas.draw_line(r.position+Vector2(i,7),r.position+Vector2(i,34),Color(.76,.80,.69,.59),1.4)
+   for i in range(23,int(r.size.x)-17,18):
+    canvas.draw_line(r.position+Vector2(i,r.size.y-18),r.position+Vector2(i+7,r.size.y-18),Color(.82,.71,.43,.54),2.5)
+  else:
+   var soil=Color(.17,.28,.19,.24) if data.regional_style=="beaver" or occupied else Color(.36,.29,.17,.28)
+   for f in [1.12,1.0,.9]:
+    canvas.draw_colored_polygon(Shapes.shore_shape(r.get_center(),r.size*.51*f),soil)
 
 static func draw_low(canvas,data):
  var occupied=District.active_occupation(canvas.game,data.cell)
@@ -170,7 +206,7 @@ static func draw_low(canvas,data):
 static func draw_roof(roof,info:Dictionary,bank,occupied:bool)->bool:
  if not info.has("regional_style"):return false
  var key="district_outcast/archive" if occupied else ROOFS[info.regional_style][posmod(info.regional_variant,2)]
- var texture=bank.get_texture(key)
+ var texture=preload("res://assets/district_sx_dispatch_roof.svg") if key=="district_sx_dispatch_roof" else bank.get_texture(key)
  if not texture:return false
  var bounds=Rect2(Vector2.ZERO,info.rect.size)
  roof.draw_rect(bounds.grow(5),Color(.15,.16,.12,.43))

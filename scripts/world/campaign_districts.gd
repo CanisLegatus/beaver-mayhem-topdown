@@ -187,7 +187,9 @@ static func draw_ground(canvas,data):
   if faction=="spacex" and not occupied:
    canvas.draw_rect(pad,color)
    canvas.draw_rect(pad.grow(-6),Color(.51,.68,.69,.66),false,2)
-  else:canvas.draw_colored_polygon(Materials.shore_shape(pad.get_center(),pad.size*.62),color)
+  else:
+   for edge in [.64,.59,.53]:
+    canvas.draw_colored_polygon(Materials.shore_shape(pad.get_center(),pad.size*edge),Color(color,.16))
  for walk in data.campaign_walks:
   var ink=Color("4b5c53") if occupied else Color("8c9a9b") if faction=="spacex" else Color("9d896b")
   canvas.draw_line(walk.path[0],walk.path[1],Color(ink,.55),20,true)

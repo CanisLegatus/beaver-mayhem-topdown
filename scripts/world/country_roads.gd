@@ -441,50 +441,70 @@ func road_width_for(a:Vector2,b:Vector2)->float:
  return segments.get(key,{}).get("width",0.0)
 
 func sculpt_campaign_streets(model):
- # Preserve all connected endpoints and road classification. A sampled curve
- # is the actual graph used by transport, not a cosmetic paint layer.
+ # Round actual turns, not arbitrary 100-unit straight segments. Remove
+ # the right-angle vertex only at a degree-two road junction; all other
+ # graph attachments and traffic lane widths stay intact.
+ var visited={}
  for spec in model.campaign_districts.values():
   var cell:Vector2i=spec.cell
   var rng=RandomNumberGenerator.new()
   rng.seed=model.cell_seed(cell,876)
   var local=[]
-  var inset=Rect2(Vector2(cell)*CHUNK+Vector2.ONE*51,Vector2.ONE*(CHUNK-102))
+  var inset=Rect2(Vector2(cell)*CHUNK+Vector2.ONE*55,Vector2.ONE*(CHUNK-110))
   for edge in cells.get(cell,[]):
-   if not inset.has_point(edge.a) or not inset.has_point(edge.b) or edge.get("district_curve",false):continue
-   if edge.a.distance_to(edge.b)>83 and edge.a.distance_to(edge.b)<160:local.append(edge)
+   for corner in [edge.a,edge.b]:
+    if inset.has_point(corner) and corner not in local:local.append(corner)
   var changed=0
-  while not local.is_empty() and changed<3:
-   var edge=local.pop_at(rng.randi_range(0,local.size()-1))
-   var a:Vector2=edge.a
-   var b:Vector2=edge.b
-   var side=(b-a).normalized().orthogonal()
-   var amplitude=rng.randf_range(18.0,33.0)*(-1 if rng.randf()<.5 else 1)
-   var nodes=PackedVector2Array([a,a.lerp(b,.25)+side*amplitude*.65,a.lerp(b,.5)+side*amplitude,a.lerp(b,.75)+side*amplitude*.65,b])
-   if not campaign_curve_clear(model,cell,nodes,edge):continue
-   var first=_preview_point(a)
-   var last=_preview_point(b)
-   var key=Vector2i(mini(first,last),maxi(first,last))
-   if not segments.has(key):continue
-   graph.disconnect_points(first,last);segments.erase(key)
-   for i in range(1,nodes.size()):
-    var u=_preview_point(nodes[i-1]);var v=_preview_point(nodes[i])
-    _preview_add_edge(u,v,edge.width,true)
+  while not local.is_empty() and changed<5:
+   var p:Vector2=local.pop_at(rng.randi_range(0,local.size()-1))
+   var turn:int=preview_point_ids.get(_preview_key(p),-1)
+   if turn<0 or visited.has(turn) or not graph.has_point(turn):continue
+   var links=graph.get_point_connections(turn)
+   if links.size()!=2 or visited.has(links[0]) or visited.has(links[1]):continue
+   var start=graph.get_point_position(links[0])
+   var finish=graph.get_point_position(links[1])
+   if not inset.grow(50).has_point(start) or not inset.grow(50).has_point(finish):continue
+   var in_dir=(p-start).normalized()
+   var out_dir=(finish-p).normalized()
+   var angle=in_dir.dot(out_dir)
+   if angle<-.12 or angle>.94 or start.distance_to(p)<65 or finish.distance_to(p)<65:continue
+   var ka=Vector2i(mini(turn,links[0]),maxi(turn,links[0]))
+   var kb=Vector2i(mini(turn,links[1]),maxi(turn,links[1]))
+   if not segments.has(ka) or not segments.has(kb):continue
+   var ea=segments[ka];var eb=segments[kb]
+   if absf(ea.width-eb.width)>18 or ea.get("preview_edge",false) or eb.get("preview_edge",false):continue
+   var width=minf(ea.width,eb.width)
+   var trim=minf(51.0,minf(start.distance_to(p),finish.distance_to(p))*.62)
+   var enter=p-in_dir*trim
+   var leave=p+out_dir*trim
+   var nodes=PackedVector2Array([start,enter])
+   for j in range(1,6):
+    var t=float(j)/6.0
+    nodes.append(enter.lerp(p,t).lerp(p.lerp(leave,t),t))
+   nodes.append(leave);nodes.append(finish)
+   if not campaign_curve_clear(model,cell,nodes,ea,eb,width):continue
+   graph.remove_point(turn);preview_point_ids.erase(_preview_key(p))
+   segments.erase(ka);segments.erase(kb)
+   for j in range(1,nodes.size()):
+    var u=_preview_point(nodes[j-1]);var v=_preview_point(nodes[j])
+    _preview_add_edge(u,v,width,true)
     segments[Vector2i(mini(u,v),maxi(u,v))]["district_curve"]=true
+   for id in links:visited[id]=true
    changed+=1
  _preview_reindex()
 
-func campaign_curve_clear(model,cell:Vector2i,points:PackedVector2Array,original:Dictionary)->bool:
+func campaign_curve_clear(model,cell:Vector2i,points:PackedVector2Array,ea:Dictionary,eb:Dictionary,width:float)->bool:
  var chooser=preload("res://scripts/world/campaign_districts.gd")
  var roads=nearby_segments(cell)
- for i in range(1,points.size()):
+ for i in range(2,points.size()-1):
   var a=points[i-1]
   var b=points[i]
-  var box=Rect2(a,Vector2.ZERO).expand(b).grow(original.width*.5+14)
+  var box=Rect2(a,Vector2.ZERO).expand(b).grow(width*.5+14)
   if model.flooded(box):return false
   for building in model.chunks[cell].buildings:
-   if chooser.collision_with_route(building.rect,{"a":a,"b":b},original.width*.5+14):return false
+   if chooser.collision_with_route(building.rect,{"a":a,"b":b},width*.5+14):return false
   for edge in roads:
-   if is_same(edge,original):continue
+   if is_same(edge,ea) or is_same(edge,eb):continue
    var crossing=Geometry2D.segment_intersects_segment(a,b,edge.a,edge.b)
    if crossing!=null and crossing.distance_squared_to(points[0])>1.0 and crossing.distance_squared_to(points[-1])>1.0:return false
  return true

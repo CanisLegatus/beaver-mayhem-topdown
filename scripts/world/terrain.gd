@@ -58,13 +58,9 @@ static func draw_ground(canvas,_model,cell):
        var edge=minf(minf(sample.x,sample.y),minf(800-sample.x,800-sample.y))
        color=color.lerp(Color("495452"),lerpf(.46,.94,smoothstep(0.0,170.0,edge)))
       elif variant=="neutral":color=color.lerp(Color("a2a57a"),.24)
-     if _model.generation>=7:
-      var art=preload("res://scripts/world/province_art.gd")
-      var at=origin+corner*200
-      var skin=preload("res://scripts/world/campaign_districts.gd").active_occupation(canvas.game,cell)
-      color=art.swatch(_model.chunks[cell],color,at,skin)
+     if _model.generation>=7:color=blended_regional_tint(canvas,_model,origin+corner*200)
      colors.append(color)
-    add_quad(ground,faction,Rect2(origin,Vector2.ONE*200),256.0,colors)
+    add_quad(ground,"district_continuous" if _model.generation>=7 else faction,Rect2(origin,Vector2.ONE*200),256.0,colors)
  else:add_quad(ground,style(canvas,chunk_rect.get_center()),chunk_rect)
  draw_groups(canvas,ground,"ground_")
  if _model.generation>=7:
@@ -172,3 +168,19 @@ static func faction_road_style(canvas,model,cell:Vector2i)->String:
  if preload("res://scripts/world/campaign_districts.gd").active_occupation(canvas.game,cell):return "outcast"
  var original:String=model.owner_at(cell)
  return original
+
+static func blended_regional_tint(canvas,model,p:Vector2)->Color:
+ var styles=preload("res://scripts/world/province_art.gd")
+ var district=preload("res://scripts/world/campaign_districts.gd")
+ var q=p/800-Vector2.ONE*.5
+ var here=Vector2i(q.floor())
+ var ratio=q-q.floor()
+ var x=smoothstep(.04,.96,ratio.x)
+ var y=smoothstep(.04,.96,ratio.y)
+ var low=Vector2i.ZERO
+ var high=Vector2i.ONE*(model.chunk_count-1)
+ var keys=[here.clamp(low,high),(here+Vector2i.RIGHT).clamp(low,high),(here+Vector2i.DOWN).clamp(low,high),(here+Vector2i.ONE).clamp(low,high)]
+ var raw=model.land_tint(p).lightened(.18)
+ var ink=[]
+ for key in keys:ink.append(styles.swatch(model.chunks[key],raw,p,district.active_occupation(canvas.game,key)))
+ return ink[0].lerp(ink[1],x).lerp(ink[2].lerp(ink[3],x),y)
