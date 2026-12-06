@@ -101,7 +101,8 @@ func bootstrap():
   var homes=data.buildings.filter(func(b):return b.type in ["house","cabin","mansion"])
   if homes.is_empty():homes=data.buildings
   var count=4 if data.biome in ["town","suburb"] else 2
-  if data.get("district_theme","")=="neutral":count=3
+  if data.has("old_hamlet"):count=2
+  elif data.get("district_theme","")=="neutral":count=3
   for i in range(count):
    var b=homes[i%homes.size()];var id="citizen-%d-%d-%d"%[cell.x,cell.y,i]
    m.investigation.register_resident(id,cell,door(b)+Vector2(-70 if i%2==0 else 70,40+i*8),"Resident")
@@ -174,13 +175,15 @@ func assign(p):
  if available.is_empty():return
  var native_dam:bool=m.chunks.get(cell,{}).has("beaver_dam_site")
  var native_outcast:bool=m.chunks.get(cell,{}).has("outcast_site")
- var homes=available.filter(func(b):return b.type in ["house","cabin","mansion"] and (native_dam or not b.has("beaver_dam_role")) and (native_outcast or not b.has("outcast_role")))
+ var native_hamlet:bool=m.chunks.get(cell,{}).has("old_hamlet")
+ var homes=available.filter(func(b):return b.type in ["house","cabin","mansion"] and (native_dam or not b.has("beaver_dam_role")) and (native_outcast or not b.has("outcast_role")) and (native_hamlet or not b.has("hamlet_role")))
  if homes.is_empty():
   var best=INF
   for b in buildings.values():
    if b.type not in ["house","cabin","mansion"] or b.get("destroyed",false):continue
    if not native_dam and b.has("beaver_dam_role"):continue
    if not native_outcast and b.has("outcast_role"):continue
+   if not native_hamlet and b.has("hamlet_role"):continue
    var distance=b.rect.get_center().distance_squared_to(Vector2(cell)*800+Vector2(400,400))
    if distance<best:homes=[b];best=distance
  if not homes.is_empty() and (not usable(p.get("home_building","")) or buildings[p.home_building].type not in ["house","cabin","mansion"]):p["home_building"]=homes[posmod(p.id.hash(),homes.size())].id

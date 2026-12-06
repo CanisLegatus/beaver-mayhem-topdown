@@ -36,6 +36,7 @@ static func draw_ground(canvas,_model,cell):
  var variant=dialect.active_theme(canvas.game,_model.chunks[cell])
  var pilot:Dictionary=_model.district_preview
  var outcast_neighbor:bool=pilot.get("theme","")=="outcast" and cell!=pilot.cell and maxi(absi(cell.x-pilot.cell.x),absi(cell.y-pilot.cell.y))==1 and dialect.active_theme(canvas.game,_model.chunks[pilot.cell])=="outcast"
+ var hamlet_neighbor:bool=pilot.get("theme","")=="neutral" and cell!=pilot.cell and maxi(absi(cell.x-pilot.cell.x),absi(cell.y-pilot.cell.y))==1
  var chunk_rect=Rect2(base,Vector2.ONE*800)
  if _model.generation>=3:
   var faction=style(canvas,chunk_rect.get_center())
@@ -68,6 +69,8 @@ static func draw_ground(canvas,_model,cell):
    preload("res://scripts/world/beaver_dam_preview.gd").draw_ground(canvas,_model.chunks[cell])
   elif _model.chunks[cell].has("outcast_site") and variant=="outcast":
    preload("res://scripts/world/outcast_district_preview.gd").draw_ground(canvas,_model.chunks[cell])
+  elif _model.chunks[cell].has("old_hamlet"):
+   preload("res://scripts/world/old_hamlet_preview.gd").draw_ground(canvas,_model.chunks[cell])
   elif variant in dialect.THEMES and not _model.chunks[cell].has("outcast_site"):
    dialect.draw_ground(canvas,_model.chunks[cell])
   elif not _model.chunks[cell].has("outcast_site"):
@@ -75,10 +78,15 @@ static func draw_ground(canvas,_model,cell):
   preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell)
   if _model.chunks[cell].has("outcast_site") and variant=="outcast":
    preload("res://scripts/world/outcast_district_preview.gd").draw_growth(canvas,_model.chunks[cell])
+  if _model.chunks[cell].has("old_hamlet"):
+   preload("res://scripts/world/old_hamlet_preview.gd").draw_verges(canvas,_model.chunks[cell])
   return
  # Match surfaces across the pilot boundary, not just the underlying graph.
  if outcast_neighbor:
   preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell,"outcast")
+  return
+ if hamlet_neighbor:
+  preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell,"hamlet")
   return
  if _model.generation>=4:preload("res://scripts/world/district_landscape.gd").draw_front_yards(canvas,_model.chunks[cell],_model)
  for site in _model.chunks[cell].get("district_sites",[]):preload("res://scripts/world/district_landscape.gd").draw_ground(canvas,site)

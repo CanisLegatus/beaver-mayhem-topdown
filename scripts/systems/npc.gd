@@ -268,6 +268,8 @@ func configure_person(p):
  var district=pilot.active_theme(game,home_chunk)
  if district in pilot.THEMES and case_id.begins_with("citizen-"):
   var art=pilot.texture(district,"resident")
+  if district=="neutral" and home_chunk.has("old_hamlet"):
+   art="district_hamlet/"+("stepan" if p.id.ends_with("-1") else "agafya")
   if district=="outcast" and home_chunk.has("outcast_site"):
    art="district_outcast/"+("resident" if posmod(p.id.hash(),2)==0 else "resident_seer")
   if game.assets.get_texture(art):

@@ -33,7 +33,7 @@ static func apply(model,theme:String):
   if theme=="outcast":
    preload("res://scripts/world/outcast_district_preview.gd").apply(model,cell)
    return
-  populate(model,cell,origin,theme)
+  preload("res://scripts/world/old_hamlet_preview.gd").apply(model,cell)
   return
 
 static func populate(model,cell:Vector2i,o:Vector2,theme:String):
@@ -86,6 +86,9 @@ static func settle(game):
  var slots=[Vector2(184,344),Vector2(593,370),Vector2(170,519),Vector2(573,507)]
  if preview.theme=="beaver":
   slots=[Vector2(193,392),Vector2(648,711),Vector2(567,390),Vector2(532,748)]
+ elif preview.theme=="neutral":
+  slots=[Vector2(213,364),Vector2(647,420)]
+  names.neutral=["Агафья","Степан"]
  elif preview.theme=="outcast":
   slots=[Vector2(201,429),Vector2(570,276),Vector2(598,584),Vector2(331,627)]
  for i in slots.size():

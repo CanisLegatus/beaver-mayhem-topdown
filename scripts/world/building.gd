@@ -1,4 +1,5 @@
 extends Node2D
+const Hamlet=preload("res://scripts/world/old_hamlet_architecture.gd")
 const Outcast=preload("res://scripts/world/outcast_district_architecture.gd")
 const Dam=preload("res://scripts/world/beaver_dam_architecture.gd")
 const Layouts=preload("res://scripts/world/layouts.gd")
@@ -46,6 +47,10 @@ func setup(g,info,geometry=null):
   for key in Outcast.KEYS:
    var texture=game.assets.get_texture(key)
    if texture!=null:textures[key]=texture
+ if data.has("hamlet_role") and game!=null:
+  for key in Hamlet.KEYS:
+   var texture=game.assets.get_texture(key)
+   if texture!=null:textures[key]=texture
  for rect in walls:add_solid(rect)
  for item in furniture:add_solid(item.rect)
  roof=Node2D.new()
@@ -80,6 +85,8 @@ func is_occupied_site()->bool:
  var cell=Vector2i(position/800)
  return is_instance_valid(game.strategy) and game.strategy.state.has_outcast_occupation(game.level.model.province(cell))
 func _draw():
+ if data.has("hamlet_role"):
+  Hamlet.draw_interior(self,district_plan);return
  if data.has("outcast_role"):
   var occupied=is_occupied_site()
   if reveal or not occupied:Outcast.draw_interior(self,district_plan,occupied)
@@ -128,6 +135,8 @@ func draw_frontier_interior():
  draw_line(door_position+Vector2(-45,0),door_position+Vector2(45,0),finish,3)
 
 func draw_roof():
+ if data.has("hamlet_role"):
+  Hamlet.draw_roof(roof,data.rect.size,district_plan,game.assets);return
  if data.has("outcast_role"):
   Outcast.draw_roof(roof,data.rect.size,district_plan,game.assets,is_occupied_site());return
  if district_plan.get("architecture","")=="beaver_dam":

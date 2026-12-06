@@ -21,6 +21,8 @@ func setup(info:Dictionary):
   district_plan=preload("res://scripts/world/beaver_dam_architecture.gd").plan(data)
  elif modular and data.has("outcast_role"):
   district_plan=preload("res://scripts/world/outcast_district_architecture.gd").plan(data)
+ elif modular and data.has("hamlet_role"):
+  district_plan=preload("res://scripts/world/old_hamlet_architecture.gd").plan(data)
  elif modular and Lumber.supported(data):
   district_plan=Lumber.plan(data)
  elif modular and SpaceX.supported(data):
