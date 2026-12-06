@@ -147,7 +147,7 @@ static func building(model,cell:Vector2i,rect:Rect2,faction:String,role:String,s
  b.rect=rect;b.form="rectangle";b.cells=Layouts.make(rect.size,"rectangle")
  b["campaign_district"]=faction
  b["campaign_role"]=role;b["district_mirror"]=mirror
- b["occupation_role"]="chapel" if role in ["sawmill","sx_hangar","shop"] else "archive" if role in ["sx_lab","shed"] else "lodge"
+ b["occupation_role"]="chapel" if role in ["sawmill","sx_hangar","shop"] else "archive" if role in ["sx_lab","shed","farmhouse"] else ["lodge","archive","lodge"][posmod(salt,3)]
  if faction=="beaver":b["beaver_dam_role"]=role
  elif faction=="neutral":b["hamlet_role"]=role
  else:b["district_role"]=role

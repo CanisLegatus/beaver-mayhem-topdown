@@ -74,21 +74,34 @@ static func assign(model):
     keep.append(prop)
   data.props=keep
   var sites=[]
-  if use in ["field","works"]:
+  if use in ["field","works"] or style=="spacex":
+   var limit=1 if style=="spacex" and use in ["wild","center"] else 2
    var centers=[Vector2(201,193),Vector2(572,192),Vector2(209,549),Vector2(568,573),Vector2(393,395)]
-   while not centers.is_empty() and sites.size()<2:
+   while not centers.is_empty() and sites.size()<limit:
     var center=o+centers.pop_at(rng.randi_range(0,centers.size()-1))+Vector2(rng.randf_range(-32,32),rng.randf_range(-28,28))
-    var size=Vector2(241,183) if style=="spacex" else Vector2(231,171)
+    var size=Vector2(192,146) if style=="spacex" and use=="wild" else Vector2(241,183) if style=="spacex" else Vector2(231,171)
     var area=Rect2(center-size*.5,size)
     if not fits(model,data,base,roads,populated,area,built_area):continue
     var style_set=["solar","freight","tracking"][rng.randi_range(0,2)] if style=="spacex" else "plots"
     sites.append({"rect":area,"kind":style_set})
     var entries:Array=[[0,Vector2(-56,-39)],[0,Vector2(57,-39)],[3,Vector2(0,39)]] if style_set=="solar" else [[1,Vector2(-59,-37)],[1,Vector2(59,-37)],[3,Vector2(0,40)]] if style_set=="freight" else [[2,Vector2(-62,-37)],[2,Vector2(54,-37)],[3,Vector2(10,40)]] if style_set=="tracking" else [[3,Vector2(-54,-33)],[3,Vector2(46,8)],[0,Vector2(-35,44)]] if style=="beaver" else [[2,Vector2(-58,-9)],[2,Vector2(58,-9)]]
     for e in entries:
-     add_piece(data,populated,e[0],center+e[1],99.0 if style=="spacex" else 105.0,0.0,style)
+     var point:Vector2=center+e[1]*.83 if style=="spacex" and use=="wild" else center+e[1]
+     add_piece(data,populated,e[0],point,79.0 if style=="spacex" and use=="wild" else 99.0 if style=="spacex" else 105.0,0.0,style)
+  if style=="spacex" and sites.is_empty():
+   # A constrained verge gets one compact, paved utility station, not
+   # random equipment strewn across undeveloped ground.
+   for offset in [Vector2(174,157),Vector2(606,199),Vector2(567,599),Vector2(190,602),Vector2(344,356)]:
+    var center=o+offset
+    var pad=Rect2(center-Vector2(64,46),Vector2(128,92))
+    if not fits(model,data,base,roads,populated,pad,built_area):continue
+    sites.append({"rect":pad,"kind":"relay"})
+    add_piece(data,populated,2,center,79.0,0.0,style)
+    break
   data["regional_yards"]=sites
   var component_count=clampi(5+posmod(data.regional_variant,5)+(3 if use=="wild" and style!="spacex" else 0),4,13)
-  if use in ["field","works"]:component_count=populated.size()+(4 if sites.is_empty() else 2)
+  if style=="spacex":component_count=populated.size()
+  elif use in ["field","works"]:component_count=populated.size()+(4 if sites.is_empty() else 2)
   for i in 35:
    if populated.size()>=component_count:break
    var point=o+Vector2(rng.randf_range(87,713),rng.randf_range(87,713))

@@ -139,8 +139,8 @@ func run():
    await capture("seed42-"+style,focus,data.campaign_walks[0].path[1],1.15)
    var outskirts=m.chunks.values().filter(func(c):return c.regional_style==style and not c.has("campaign_district") and c.regional_use in ["field","wild","works"] and c.regional_details.size()>=2)
    outskirts.sort_custom(func(a,b):
-    var sa=a.regional_details.size()+a.props.filter(func(x):return x.has("regional_art")).size()
-    var sb=b.regional_details.size()+b.props.filter(func(x):return x.has("regional_art")).size()
+    var sa=a.regional_yards.size()*3+a.regional_details.size()+a.props.filter(func(x):return x.has("regional_art")).size()
+    var sb=b.regional_yards.size()*3+b.regional_details.size()+b.props.filter(func(x):return x.has("regional_art")).size()
     return sa>sb)
    if not outskirts.is_empty():
     var outside:Vector2=Vector2(outskirts[0].cell)*800+Vector2.ONE*400
