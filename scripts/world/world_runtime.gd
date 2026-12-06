@@ -46,6 +46,12 @@ func setup(g,seed_value,generation=1,pilot=false):
    for column in range(floori(rect.position.x/800.0),floori(rect.end.x/800.0)+1):
     if not river_cells.has(column):river_cells[column]=[]
     river_cells[column].append(rect)
+ if model.district_preview.get("theme","")=="beaver":
+  for rect in model.chunks[model.district_preview.cell].get("district_water_blocks",[]):
+   river_rects.append(rect);solid(rect)
+   for column in range(floori(rect.position.x/800.0),floori(rect.end.x/800.0)+1):
+    if not river_cells.has(column):river_cells[column]=[]
+    river_cells[column].append(rect)
  stream_at(model.district_preview.get("spawn",model.spawn),true)
  var river=Node2D.new();river.z_index=2;river.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;add_child(river);river.draw.connect(func():draw_river(river))
 func solid(r):

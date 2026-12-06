@@ -59,6 +59,8 @@ static func draw_ground(canvas,_model,cell):
  if _model.chunks[cell].get("district_preview",false):
   if _model.chunks[cell].get("district_theme","")=="spacex":
    preload("res://scripts/world/district_spacex_preview.gd").draw_ground(canvas,_model.chunks[cell])
+  elif _model.chunks[cell].has("beaver_dam_site"):
+   preload("res://scripts/world/beaver_dam_preview.gd").draw_ground(canvas,_model.chunks[cell])
   elif variant in dialect.THEMES:
    dialect.draw_ground(canvas,_model.chunks[cell])
   else:

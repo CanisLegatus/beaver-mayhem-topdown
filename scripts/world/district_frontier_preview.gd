@@ -25,6 +25,11 @@ static func apply(model,theme:String):
  for cell in candidates:
   var origin=Vector2(cell)*CELL_SIZE
   if cell in protected or model.flooded(Rect2(origin,Vector2.ONE*CELL_SIZE)):continue
+  if theme=="beaver":
+   var south=cell+Vector2i.DOWN
+   if south in protected or model.province(south)!=model.province(cell) or model.flooded(Rect2(origin+Vector2(0,CELL_SIZE),Vector2.ONE*CELL_SIZE)):continue
+   preload("res://scripts/world/beaver_dam_preview.gd").apply(model,cell)
+   return
   populate(model,cell,origin,theme)
   return
 
@@ -76,6 +81,8 @@ static func settle(game):
  var prefix="citizen-%d-%d-"%[cell.x,cell.y]
  var names={"beaver":["Alder Lockkeeper","Reed Timberwright","Pike Sawkeeper","Hazel"],"neutral":["Agafya","Stepan","Vera"],"outcast":["The Veil Keeper","The Silt Reader","The Drowned Clerk","The Quiet One"]}
  var slots=[Vector2(184,344),Vector2(593,370),Vector2(170,519),Vector2(573,507)]
+ if preview.theme=="beaver":
+  slots=[Vector2(193,392),Vector2(648,711),Vector2(567,390),Vector2(532,748)]
  for i in slots.size():
   var p=model.investigation.people.get(prefix+str(i),{})
   if p.is_empty():continue

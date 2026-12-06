@@ -1,4 +1,5 @@
 extends Node2D
+const Dam=preload("res://scripts/world/beaver_dam_architecture.gd")
 const Layouts=preload("res://scripts/world/layouts.gd")
 const Lumber=preload("res://scripts/world/district_lumber_architecture.gd")
 const SpaceX=preload("res://scripts/world/district_spacex_architecture.gd")
@@ -36,6 +37,10 @@ func setup(g,info,geometry=null):
   for key in ["floor_wood","floor_workshop","roof_v3_0","roof_v3_2"]:
    var texture=game.assets.get_texture(key)
    if texture!=null:textures[key]=texture
+ if district_plan.get("architecture","")=="beaver_dam" and game!=null:
+  for key in Dam.KEYS:
+   var texture=game.assets.get_texture(key)
+   if texture!=null:textures[key]=texture
  for rect in walls:add_solid(rect)
  for item in furniture:add_solid(item.rect)
  roof=Node2D.new()
@@ -65,6 +70,8 @@ func _process(dt):
 func is_spacex_architecture()->bool:
  return district_plan.get("architecture","")=="spacex"
 func _draw():
+ if district_plan.get("architecture","")=="beaver_dam":
+  Dam.draw_interior(self,district_plan);return
  if data.has("frontier_art_role"):
   draw_frontier_interior();return
  if is_spacex_architecture():
@@ -107,6 +114,8 @@ func draw_frontier_interior():
  draw_line(door_position+Vector2(-45,0),door_position+Vector2(45,0),finish,3)
 
 func draw_roof():
+ if district_plan.get("architecture","")=="beaver_dam":
+  Dam.draw_roof(roof,data.rect.size,district_plan,game.assets);return
  var pilot_role:String=data.get("frontier_art_role","")
  if pilot_role!="":
   var district=preload("res://scripts/world/district_frontier_preview.gd")

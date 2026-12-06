@@ -215,7 +215,8 @@ func _build_district_preview(model):
  for cell in active:
   if model.chunks[cell].get("district_theme","") not in ["beaver","neutral","outcast"]:continue
   var origin=Vector2(cell)*CHUNK
-  for port in [Vector2(800,386),Vector2(0,456),Vector2(515,800),Vector2(475,0),Vector2(385,425)]:
+  var ports:Array=model.chunks[cell].get("district_join_ports",[Vector2(800,386),Vector2(0,456),Vector2(515,800),Vector2(475,0),Vector2(385,425)])
+  for port in ports:
    var entry=origin+port
    var entry_id=_preview_point(entry)
    if not graph.get_id_path(live,entry_id).is_empty():break

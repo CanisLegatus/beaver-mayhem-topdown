@@ -41,6 +41,10 @@ static func draw(canvas,model,cell:Vector2i):
   submit(canvas,gravel,grain,Color("8799a0"))
   submit(canvas,asphalt,grain,Color("394752"))
   submit(canvas,paint,null,Color("c2dfe5"))
+ elif model.chunks[cell].has("beaver_dam_site"):
+  submit(canvas,shoulders,grain,Color("726044"))
+  submit(canvas,gravel,grain,Color("ac8e62"))
+  submit(canvas,asphalt,grain,Color("8b785d"))
  elif theme=="outcast":
   submit(canvas,shoulders,grain,Color("413c49"))
   submit(canvas,gravel,grain,Color("625c6a"))

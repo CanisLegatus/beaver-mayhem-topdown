@@ -39,6 +39,17 @@ func run():
   if theme=="outcast":check(state.has_outcast_occupation(preview.zone),"captured frontier province unlocks the theme")
   elif theme=="neutral":check(preview.zone=="frontier" and model.owner_at(preview.cell)=="neutral","hamlet is outside faction land")
   else:check(model.owner_at(preview.cell)=="beaver","beaver village lies inside beaver territory")
+  if theme=="beaver":
+   check(model.chunks[preview.cell].has("beaver_dam_site"),"uses the full Beaver Dam pilot (dedicated tests cover it)")
+   if not target.is_empty() and failures==0:
+    DirAccess.make_dir_recursive_absolute(target)
+    game.player.set_physics_process(false)
+    game.strategy.set_process(false);game.strategy.set_physics_process(false)
+    game.atmosphere.set_process(false)
+    game.atmosphere._atmosphere_step(0.0)
+    await capture(theme,preview.origin+Vector2(402,420))
+   await frames(3)
+   continue
   var cell=game.level.loaded.get(preview.cell)
   var custom=cell.buildings.filter(func(b):return b.data.has("frontier_art_role"))
   check(custom.size()==3,"all authored structures survive service generation: "+theme)

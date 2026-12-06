@@ -17,7 +17,9 @@ func setup(info:Dictionary):
  data=info
  position=data.rect.position
  modular=not data.get("cells",[]).is_empty()
- if modular and Lumber.supported(data):
+ if modular and data.has("beaver_dam_role"):
+  district_plan=preload("res://scripts/world/beaver_dam_architecture.gd").plan(data)
+ elif modular and Lumber.supported(data):
   district_plan=Lumber.plan(data)
  elif modular and SpaceX.supported(data):
   district_plan=SpaceX.plan(data)
