@@ -263,32 +263,45 @@ func configure_person(p):
  last_draw_activity=""
  role="merchant" if p.get("service","")!="" else "witness"
  if role=="merchant":set_meta("shop_type",p.service)
- var home_chunk:Dictionary=game.level.model.chunks.get(p.get("home_cell",Vector2i(-1,-1)),{})
+ var model=game.level.model
+ var origin:Vector2i=p.get("home_cell",p.cell)
+ # A vendor belongs to the settlement of their shop, not to the house
+ # the schedule assigned to them (which can be across the border).
+ if role=="merchant":
+  var shop:Dictionary=model.civilians.buildings.get(p.get("workplace",""),{})
+  if not shop.is_empty():origin=Vector2i((shop.rect.get_center()/800.0).floor())
+ var home_chunk:Dictionary=model.chunks.get(origin,{})
  var pilot=preload("res://scripts/world/district_frontier_preview.gd")
  var district=pilot.active_theme(game,home_chunk)
- if home_chunk.has("regional_style") and is_instance_valid(game.strategy) and case_id.begins_with("citizen-"):
-  var homeland:Vector2i=home_chunk.cell
-  var is_occupied=game.strategy.state.has_outcast_occupation(game.level.model.province(homeland))
-  if is_occupied and case_id.begins_with("citizen-"):
-   set_art("district_outcast/"+("resident" if posmod(p.id.hash(),2)==0 else "resident_seer"))
-   visual.modulate=Color.WHITE
-   return
-  var blueprint:String=home_chunk.regional_style
-  if blueprint=="neutral":set_art("district_hamlet/"+("stepan" if posmod(p.id.hash(),2)==0 else "agafya"))
-  elif blueprint=="beaver":set_art("district_frontier/beaver_resident")
-  else:set_art("civilian_"+blueprint)
+ var variant=posmod(p.id.hash(),2)
+ # Startup publishes nearby chunks before Strategy exists. Regional art is
+ # immutable map data and must never depend on that initialization order.
+ # The occupation overlay alone depends on current strategy.
+ if home_chunk.has("regional_style"):
+  var occupied=is_instance_valid(game.strategy) and game.strategy.state.has_outcast_occupation(model.province(origin))
+  if occupied:set_art("district_outcast/"+("resident" if variant==0 else "resident_seer"))
+  else:apply_regional_art(home_chunk.regional_style,p,variant)
   visual.modulate=Color.WHITE
   return
- if district in pilot.THEMES and case_id.begins_with("citizen-"):
+ if district in pilot.THEMES and (p.id.begins_with("citizen-") or district=="neutral"):
   var art=pilot.texture(district,"resident")
   if district=="neutral" and home_chunk.has("old_hamlet"):
    art="district_hamlet/"+("stepan" if p.id.ends_with("-1") else "agafya")
   if district=="outcast" and home_chunk.has("outcast_site"):
-   art="district_outcast/"+("resident" if posmod(p.id.hash(),2)==0 else "resident_seer")
+   art="district_outcast/"+("resident" if variant==0 else "resident_seer")
   if game.assets.get_texture(art):
    set_art(art)
    visual.modulate=Color.WHITE
    return
  var f=p.get("faction","beaver")
- set_art("civilian_cook" if f=="beaver" and p.get("service","")=="tavern" else "civilian_worker" if f=="redneck" and p.get("service","")=="workshop" else "civilian_"+f)
+ if f=="neutral":apply_regional_art(f,p,variant)
+ else:set_art("civilian_cook" if f=="beaver" and p.get("service","")=="tavern" else "civilian_worker" if f=="redneck" and p.get("service","")=="workshop" else "civilian_"+f)
  visual.modulate=Color(1.0,.95+posmod(p.id.hash(),6)*.01,.92+posmod(p.id.hash(),8)*.01)
+
+func apply_regional_art(region:String,p:Dictionary,variant:int):
+ var service:String=p.get("service","")
+ match region:
+  "neutral":set_art("district_hamlet/"+("stepan" if variant==0 else "agafya"))
+  "beaver":set_art("civilian_cook" if service=="tavern" else "district_frontier/beaver_resident")
+  "redneck":set_art("civilian_worker" if service=="workshop" else "civilian_redneck")
+  "spacex":set_art("civilian_spacex")
