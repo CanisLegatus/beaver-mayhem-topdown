@@ -119,6 +119,9 @@ func run():
  verify(game.mode=="playing" and game.money==2777,"Load restores selected slot")
  DirAccess.remove_absolute(slot)
  print("Front menu: %d checks, %d failures."%[checks,failures.size()])
+ # Free themed controls before draining the graphics frame, not during shutdown.
  game.queue_free()
- await process_frame
- quit(0 if failures.is_empty() else 1)
+ game=null
+ for frame in range(4):await process_frame
+ if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
+ call_deferred("quit",0 if failures.is_empty() else 1)
