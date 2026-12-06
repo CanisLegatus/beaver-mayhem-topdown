@@ -1,5 +1,5 @@
 extends Control
-## Animated game controls rendered over a clean, fixed 16:9 art plate.
+## Live game controls rendered over a clean, fixed 16:9 art plate.
 ## The text, slots and button states are UI, not part of the background.
 const DIR="res://assets/ui/front_menu/"
 const VIEW=Vector2(960,540)
@@ -116,12 +116,9 @@ func label_line(value:String,area:Rect2,px:int,font:Font,color:Color=CREAM)->Lab
 func button_panel(key:String,tint:Color=Color.WHITE)->StyleBoxTexture:
  var plate=StyleBoxTexture.new()
  plate.texture=plates[key]
- for side in [SIDE_LEFT,SIDE_RIGHT]:
-  plate.set_texture_margin(side,21)
-  plate.set_content_margin(side,52 if side==SIDE_LEFT else 9)
- for side in [SIDE_TOP,SIDE_BOTTOM]:
-  plate.set_texture_margin(side,8)
-  plate.set_content_margin(side,4)
+ # Scale the painted bevel as a single piece; slicing creates seams through its chamfers.
+ for side in [SIDE_LEFT,SIDE_RIGHT]:plate.set_content_margin(side,52 if side==SIDE_LEFT else 9)
+ for side in [SIDE_TOP,SIDE_BOTTOM]:plate.set_content_margin(side,4)
  plate.modulate_color=tint
  return plate
 
