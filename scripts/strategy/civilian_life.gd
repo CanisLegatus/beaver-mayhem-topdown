@@ -173,12 +173,14 @@ func assign(p):
     if not available.is_empty():break
  if available.is_empty():return
  var native_dam:bool=m.chunks.get(cell,{}).has("beaver_dam_site")
- var homes=available.filter(func(b):return b.type in ["house","cabin","mansion"] and (native_dam or not b.has("beaver_dam_role")))
+ var native_outcast:bool=m.chunks.get(cell,{}).has("outcast_site")
+ var homes=available.filter(func(b):return b.type in ["house","cabin","mansion"] and (native_dam or not b.has("beaver_dam_role")) and (native_outcast or not b.has("outcast_role")))
  if homes.is_empty():
   var best=INF
   for b in buildings.values():
    if b.type not in ["house","cabin","mansion"] or b.get("destroyed",false):continue
    if not native_dam and b.has("beaver_dam_role"):continue
+   if not native_outcast and b.has("outcast_role"):continue
    var distance=b.rect.get_center().distance_squared_to(Vector2(cell)*800+Vector2(400,400))
    if distance<best:homes=[b];best=distance
  if not homes.is_empty() and (not usable(p.get("home_building","")) or buildings[p.home_building].type not in ["house","cabin","mansion"]):p["home_building"]=homes[posmod(p.id.hash(),homes.size())].id

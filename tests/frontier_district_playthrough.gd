@@ -50,6 +50,17 @@ func run():
     await capture(theme,preview.origin+Vector2(402,420))
    await frames(3)
    continue
+  if theme=="outcast":
+   check(model.chunks[preview.cell].has("outcast_site"),"uses the full Outcast pilot (dedicated tests cover it)")
+   if not target.is_empty() and failures==0:
+    DirAccess.make_dir_recursive_absolute(target)
+    game.player.set_physics_process(false)
+    game.strategy.set_process(false);game.strategy.set_physics_process(false)
+    game.atmosphere.set_process(false)
+    game.atmosphere._atmosphere_step(0.0)
+    await capture(theme,preview.origin+Vector2(411,362))
+   await frames(3)
+   continue
   var cell=game.level.loaded.get(preview.cell)
   var custom=cell.buildings.filter(func(b):return b.data.has("frontier_art_role"))
   check(custom.size()==3,"all authored structures survive service generation: "+theme)

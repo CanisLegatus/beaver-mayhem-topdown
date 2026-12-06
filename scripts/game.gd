@@ -137,7 +137,9 @@ func start_level(seed_value=0,generation=0,pilot=false):
    var preview_chunk=level.loaded.get(level.model.district_preview.cell)
    if preview_chunk:
     preview_chunk.queue_redraw()
-    for b in preview_chunk.buildings:b.roof.queue_redraw()
+    for b in preview_chunk.buildings:
+     b.roof.queue_redraw()
+     b.queue_redraw()
   if welcome in ["beaver","neutral","outcast"]:
    preload("res://scripts/world/district_frontier_preview.gd").settle(self)
  bind_keeper()

@@ -61,9 +61,11 @@ static func draw_ground(canvas,_model,cell):
    preload("res://scripts/world/district_spacex_preview.gd").draw_ground(canvas,_model.chunks[cell])
   elif _model.chunks[cell].has("beaver_dam_site"):
    preload("res://scripts/world/beaver_dam_preview.gd").draw_ground(canvas,_model.chunks[cell])
-  elif variant in dialect.THEMES:
+  elif _model.chunks[cell].has("outcast_site") and variant=="outcast":
+   preload("res://scripts/world/outcast_district_preview.gd").draw_ground(canvas,_model.chunks[cell])
+  elif variant in dialect.THEMES and not _model.chunks[cell].has("outcast_site"):
    dialect.draw_ground(canvas,_model.chunks[cell])
-  else:
+  elif not _model.chunks[cell].has("outcast_site"):
    preload("res://scripts/world/district_preview.gd").draw_ground(canvas,_model.chunks[cell])
   preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell)
   return

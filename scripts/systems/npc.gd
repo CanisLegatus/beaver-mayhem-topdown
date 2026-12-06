@@ -267,7 +267,7 @@ func configure_person(p):
  var pilot=preload("res://scripts/world/district_frontier_preview.gd")
  var district=pilot.active_theme(game,home_chunk)
  if district in pilot.THEMES and case_id.begins_with("citizen-"):
-  var art=pilot.texture(district,"resident")
+  var art="district_outcast/resident" if district=="outcast" and home_chunk.has("outcast_site") else pilot.texture(district,"resident")
   if game.assets.get_texture(art):
    set_art(art)
    visual.modulate=Color.WHITE

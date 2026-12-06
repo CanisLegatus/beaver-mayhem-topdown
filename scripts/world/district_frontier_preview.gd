@@ -30,6 +30,9 @@ static func apply(model,theme:String):
    if south in protected or model.province(south)!=model.province(cell) or model.flooded(Rect2(origin+Vector2(0,CELL_SIZE),Vector2.ONE*CELL_SIZE)):continue
    preload("res://scripts/world/beaver_dam_preview.gd").apply(model,cell)
    return
+  if theme=="outcast":
+   preload("res://scripts/world/outcast_district_preview.gd").apply(model,cell)
+   return
   populate(model,cell,origin,theme)
   return
 
@@ -83,6 +86,8 @@ static func settle(game):
  var slots=[Vector2(184,344),Vector2(593,370),Vector2(170,519),Vector2(573,507)]
  if preview.theme=="beaver":
   slots=[Vector2(193,392),Vector2(648,711),Vector2(567,390),Vector2(532,748)]
+ elif preview.theme=="outcast":
+  slots=[Vector2(201,429),Vector2(570,276),Vector2(598,584),Vector2(331,627)]
  for i in slots.size():
   var p=model.investigation.people.get(prefix+str(i),{})
   if p.is_empty():continue

@@ -157,7 +157,10 @@ func _draw():
    var native=chosen.get_size()
    var size=native/maxf(native.x,native.y)*maxf(extent.x,extent.y)*prop.scale
    draw_set_transform(r.get_center(),prop.angle)
-   draw_texture_rect(chosen,Rect2(-size/2,size),false)
+   var tint=Color.WHITE
+   if prop.get("outcast_grading",false) and is_instance_valid(game.strategy) and game.strategy.state.has_outcast_occupation(game.level.model.province(data.cell)):
+    tint=Color("78928e")
+   draw_texture_rect(chosen,Rect2(-size/2,size),false,tint)
    draw_set_transform(Vector2.ZERO)
 
  for site in data.get("district_sites",[]):preload("res://scripts/world/district_landscape.gd").draw_objects(self,site)
