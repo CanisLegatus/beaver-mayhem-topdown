@@ -179,6 +179,10 @@ func _actor_step(dt):
  fire_anim=maxf(0,fire_anim-dt)
  if kind == "player":
   var speed=Balance.PLAYER_SPEED * (preload("res://scripts/systems/inventory.gd").BOOST_MULTIPLIER if game.inventory.boost>0 else 1.0) * (.6 if slow_time>0 else 1.0) * (.55 if recoil>.5 else 1.0)
+  var exhausted:bool=game.jigota_charge.exhausted()
+  if exhausted:
+   speed*=game.jigota_charge.SPENT_SPEED
+   if locomotion.dodge_left>0:locomotion.stop_dodge()
   velocity=locomotion.advance(game.move_input(),speed,dt)
   var input_aim = game.aim_input()
   if input_aim.length() > 0.15: aim = input_aim.normalized()
@@ -193,7 +197,7 @@ func _actor_step(dt):
   if game.firing() and cooldown <= 0:
    var shot=game.launch(global_position + aim*27, aim, "log", true, "player", self)
    if shot:game.sound.play_sfx("shot")
-   cooldown = Balance.FIRE_INTERVAL/(1.0+game.rate_level*Balance.RATE_STEP)
+   cooldown = Balance.FIRE_INTERVAL/(1.0+game.rate_level*Balance.RATE_STEP)*(game.jigota_charge.SPENT_FIRE_CYCLE if exhausted else 1.0)
    impacts.velocity=-aim*Balance.RECOIL_IMPULSE
    game.camera.offset=-aim*5
    recoil = 1.0

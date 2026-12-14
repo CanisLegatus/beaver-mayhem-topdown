@@ -1,5 +1,10 @@
 # v0.10.7 — Performance Update
 
+## Unreleased · Jigota
+
+- The workshop door leads to a freshly generated first-person maze and an eerie lake with a bell. Three misses trigger a rewind; a hit returns the beaver with thirty minutes of real-time Jigota.
+
+
 ## 0.11.0 · Family Life
 
 - The new-game roulette draws one of 27 cosmetic looks with painted portraits, rail sparks, motion smear, an electric motor and a heavy final latch. The chosen overhead look follows the save through loading and respawn. Existing saves keep the classic beaver.

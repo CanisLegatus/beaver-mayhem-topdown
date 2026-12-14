@@ -18,6 +18,7 @@ const ENTRANCE_HALL=Rect2i(9,10,4,2)
 const PORCH=Rect2i(9,12,4,1)
 const ENTRY=Vector2i(10,12)
 const TERMINAL=Vector2i(17,3)
+const JIGOTA_GATE=Vector2i(19,8)
 const CONNECTIONS = [
  [Vector2i(7,6),Vector2i(8,6)],[Vector2i(7,7),Vector2i(8,7)],[Vector2i(7,8),Vector2i(8,8)],
  [Vector2i(8,3),Vector2i(9,3)],
@@ -95,7 +96,7 @@ static func fits(plan:Array,id:String,cell:Vector2i,rot:int,ignore:=-1,avatar:=E
  for y in range(bounds.position.y,bounds.end.y):
   for x in range(bounds.position.x,bounds.end.x):
    var c:=Vector2i(x,y)
-   if room_index(c)!=index or c in DOORS:return false
+   if room_index(c)!=index or c in DOORS or c==JIGOTA_GATE:return false
  for i in plan.size():
   if i==ignore:continue
   var item:Dictionary=plan[i]
@@ -121,7 +122,7 @@ static func accessible(plan:Array,start:=ENTRY)->Dictionary:
 
 static func unobstructed(plan:Array, avatar:=ENTRY)->bool:
  var seen:=accessible(plan)
- if not seen.has(avatar):return false
+ if not seen.has(avatar) or not seen.has(JIGOTA_GATE):return false
  for door in DOORS:
   if not seen.has(door):return false
  for item in plan:

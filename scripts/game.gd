@@ -35,6 +35,9 @@ var player_look_id:int=CLASSIC_LOOK
 var appearance_random:=RandomNumberGenerator.new()
 var roulette:Control
 var home_room:Control
+var jigota_trial:Control
+var jigota_charge=preload("res://scripts/jigota/charge.gd").new()
+var jigota_seed_rng:=RandomNumberGenerator.new()
 var home_shop:Control
 var home_state:RefCounted
 var world_process_before_home:=Node.PROCESS_MODE_INHERIT
@@ -75,6 +78,7 @@ func _ready():
  if DisplayServer.get_name()!="headless":DisplayServer.window_set_title("Beaver Mayhem — Living World Intelligence")
  randomize()
  appearance_random.randomize()
+ jigota_seed_rng.randomize()
  assets.warm()
  log_style=style(Color("9a633c"),4);puddle_style=style(Color(.14,.3,.32,.5),12);road_style=style(Color(.31,.3,.23,.48),32)
  graphics.load_settings()
@@ -115,8 +119,10 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={})
   if "--legacy-world" in OS.get_cmdline_user_args():generation=1
   elif OS.has_feature("district_world_preview"):generation=8
   else:generation=6
+ if is_instance_valid(jigota_trial):_return_from_jigota(false)
  if is_instance_valid(home_room):_close_home()
  mode="loading";controls.reset()
+ jigota_charge.refill()
  var state_script=load("res://scripts/home/state.gd")
  home_state=state_script.new()
  var room_snapshot:Variant=saved_home.get("interior",{})
@@ -234,11 +240,14 @@ func aim_input()->Vector2:
  return player.aim
 var debug_hitboxes=false
 func request_dodge():
- if mode!="playing" or player.dead or inventory.reviving>0:return
+ if mode!="playing" or player.dead or inventory.reviving>0 or jigota_charge.exhausted():return
  if player.locomotion.dodge(move_input()):sound.play_sfx("dodge")
 
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
+ if mode=="jigota":
+  if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(jigota_trial):jigota_trial.cancel()
+  return
  if mode=="home":
   if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and is_instance_valid(home_room):home_room.clear_controls()
   if what==NOTIFICATION_WM_GO_BACK_REQUEST:home_back()
@@ -252,6 +261,11 @@ func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
 func _input(event):
  controls.release(event)
+ if mode=="jigota":
+  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+   jigota_trial.cancel()
+   get_viewport().set_input_as_handled()
+  return
  if mode=="home":
   if event is InputEventKey and event.pressed and not event.echo:
    if event.keycode==KEY_ESCAPE:
@@ -294,7 +308,7 @@ func _input(event):
  controls.feed(event)
 func _process(dt):
  if is_instance_valid(world):
-  world.visible=mode not in ["map","strategy","home"]
+  world.visible=mode not in ["map","strategy","home","jigota"]
   display.picture.visible=world.visible
  var active_simulation=simulating()
  if active_simulation:
@@ -486,6 +500,7 @@ func enter_home()->void:
  home_room.setup(self,home_state)
  home_room.exited.connect(_close_home)
  home_room.computer_opened.connect(_open_home_computer)
+ home_room.jigota_requested.connect(_open_jigota)
  if home_room.has_signal("save_requested"):home_room.connect("save_requested",save_home)
  world_process_before_home=world.process_mode
  render_before_home=display.viewport.render_target_update_mode
@@ -494,6 +509,27 @@ func enter_home()->void:
  controls.reset()
  show_screen("home")
  view.panel.add_child(home_room)
+
+func _open_jigota()->void:
+ if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or is_instance_valid(jigota_trial):return
+ if not home_room._jigota_near():return
+ home_room.set_suspended(true)
+ controls.reset()
+ mode="jigota"
+ jigota_trial=load("res://scripts/jigota/trial.gd").new()
+ jigota_trial.setup(self,jigota_seed_rng.randi(),home_room.avatar)
+ jigota_trial.finished.connect(_return_from_jigota,CONNECT_DEFERRED)
+ view.panel.add_child(jigota_trial)
+
+func _return_from_jigota(won:bool)->void:
+ if not is_instance_valid(jigota_trial):return
+ jigota_trial.get_parent().remove_child(jigota_trial)
+ jigota_trial.queue_free();jigota_trial=null
+ mode="home"
+ if won:jigota_charge.refill()
+ if is_instance_valid(home_room):
+  home_room.set_suspended(false)
+  home_room.return_from_jigota(won)
 
 func _open_home_computer()->void:
  if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop):return
@@ -596,6 +632,7 @@ func open_family_roulette()->void:
 func _confirm_family_look(look_id:int)->void:
  if mode!="family_roulette" or not is_instance_valid(roulette) or look_id!=roulette.winner_id:return
  set_player_look(look_id)
+ jigota_charge.refill()
  pending_look_id=0
  _remove_family_roulette()
  resume()

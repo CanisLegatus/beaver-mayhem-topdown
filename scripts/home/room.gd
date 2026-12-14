@@ -2,6 +2,7 @@ extends Control
 signal exited
 signal computer_opened
 signal save_requested
+signal jigota_requested
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Layout=preload("res://scripts/home/state.gd")
 const SIZE=31
@@ -37,6 +38,9 @@ var picker:OptionButton
 var rotate_button:Button
 var stash_button:Button
 var save_button:Button
+var jigota_button:Button
+var return_aura:=0.0
+var return_won:=false
 var preview_key:Array=[]
 var preview_valid:=false
 var status:Label
@@ -78,6 +82,7 @@ func _ready()->void:
  picker.position=Vector2(152,473);picker.size=Vector2(295,43)
  picker.item_selected.connect(_picked)
  save_button=_button("Сохранить",Vector2(808,16),Vector2(134,35),func():save_requested.emit())
+ jigota_button=_button("Войти в Джиготную",Vector2(636,473),Vector2(184,43),_request_jigota)
  status=Label.new()
  add_child(status)
  status.position=Vector2(152,518);status.size=Vector2(650,20)
@@ -163,9 +168,26 @@ func _computer_near()->bool:
    return p.distance_to(avatar)<=67 and Layout.room_index(_cell(avatar))==Layout.room_index(e.cell)
  return false
 
+func _jigota_near()->bool:
+ return not suspended and not editing and Layout.room_index(_cell(avatar))==5 and avatar.distance_squared_to(cell_center(Layout.JIGOTA_GATE))<=50.0*50.0
+
+func _request_jigota()->void:
+ if not _jigota_near():return
+ clear_controls()
+ jigota_requested.emit()
+
+func return_from_jigota(won:bool)->void:
+ avatar=cell_center(Layout.JIGOTA_GATE)-Vector2(13,0)
+ direction=Vector2.LEFT
+ return_won=won
+ return_aura=1.5 if won else 0.65
+ _note("Джиготность восстановлена" if won else "Дверь снова закрылась.")
+
 func interact()->void:
  if suspended:return
- if _computer_near() or editing:
+ if _jigota_near():
+  _request_jigota()
+ elif _computer_near() or editing:
   clear_controls()
   computer_opened.emit()
  elif _cell(avatar).distance_to(Layout.ENTRY)<=1.05:
@@ -328,6 +350,8 @@ func _unhandled_key_input(event:InputEvent)->void:
 
 func _process(dt:float)->void:
  t+=dt
+ return_aura=maxf(0.0,return_aura-dt)
+ if is_instance_valid(jigota_button):jigota_button.visible=_jigota_near()
  if not suspended and not editing:
   var axis:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
   axis=(axis+touch_motion).limit_length()
@@ -455,6 +479,13 @@ func _draw_architecture(canvas:Node2D)->void:
    canvas.draw_line(pivot,leaf,Color("#302617"),5,true)
    canvas.draw_line(pivot,leaf,Color("#b28f60"),2,true)
    canvas.draw_circle(pivot,2.1,Color("#d5aa64"))
+ # The sealed threshold sits in the outside workshop wall, not in its walk area.
+ var gate_pos:=cell_center(Layout.JIGOTA_GATE)+Vector2(SIZE*.5,0)
+ var gate_rect:=Rect2(gate_pos-Vector2(7,15),Vector2(17,30))
+ canvas.draw_rect(gate_rect,Color("#241522"))
+ canvas.draw_rect(gate_rect,Color("#9a7062"),false,3)
+ for i in range(3):canvas.draw_line(gate_pos+Vector2(-6,i*8-8),gate_pos+Vector2(6,i*8-8),Color("#573c4b"),1.5)
+ canvas.draw_circle(gate_pos+Vector2(-1,4),2.5,Color("#cba667"))
  var stoop:=Rect2(ORIGIN+Vector2(10.0,12.76)*SIZE,Vector2(2*SIZE,.36*SIZE))
  canvas.draw_rect(stoop,Color("#775838"))
  canvas.draw_line(stoop.position+Vector2(0,6),stoop.position+Vector2(stoop.size.x,6),Color("#473018"),2)
@@ -496,6 +527,24 @@ func _draw()->void:
   draw_texture_rect(player_sprite,Rect2(-extent*.5,extent),false)
   draw_set_transform(Vector2.ZERO)
  else:draw_circle(avatar,8,TAN)
+ var g:=cell_center(Layout.JIGOTA_GATE)+Vector2(16,0)
+ if ambient:
+  var amount:=.21+.08*sin(t*2.7)
+  draw_texture_rect(ambient,Rect2(g-Vector2(43,43),Vector2(86,86)),false,Color(.73,.38,.96,amount))
+ if _jigota_near():draw_string_outline(font,g+Vector2(-124,-16),"ДЖИГОТНАЯ",HORIZONTAL_ALIGNMENT_LEFT,-1,12,4,Color("#241324"))
+ if _jigota_near():draw_string(font,g+Vector2(-124,-16),"ДЖИГОТНАЯ",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#f8ccef"))
+ if return_aura>0.0:
+  var ratio:=clampf(return_aura/(1.5 if return_won else .65),0.0,1.0)
+  var hue:=Color("#ffe2a0") if return_won else Color("#bc6b9c")
+  for i in range(3):
+   var radius:=18+float(i)*12+(1.0-ratio)*36
+   draw_arc(avatar,radius,0,TAU,48,Color(hue,ratio*.67),2.7,true)
+  if ambient:draw_texture_rect(ambient,Rect2(avatar-Vector2.ONE*92,Vector2.ONE*184),false,Color(hue,ratio*.9))
+ if not editing:
+  var f:float=game.jigota_charge.fraction()
+  draw_string(font,Vector2(590,45),"Джиготность %d%%"%ceili(f*100),HORIZONTAL_ALIGNMENT_LEFT,-1,12,TAN)
+  draw_rect(Rect2(591,53,145,5),Color("#332839"))
+  draw_rect(Rect2(591,53,145*f,5),Color("#d5a5ed"))
  if not editing:
   var help:="WASD или веди пальцем · E у компьютера"
   draw_string(font,Vector2(160,501),help,HORIZONTAL_ALIGNMENT_LEFT,-1,14,TAN)

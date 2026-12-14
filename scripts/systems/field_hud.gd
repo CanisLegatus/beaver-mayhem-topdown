@@ -9,7 +9,7 @@ const MUTED=Color("a8b2b8")
 const BLUE=Color("26b9ed")
 const RED=Color("f45850")
 const NAMES={"beaver":"БОБРЫ","spacex":"SpaceX","redneck":"ЛЕСОРУБЫ","outcast":"ИЗГОИ","neutral":"ФРОНТИР","player":"ИГРОК"}
-const PLAYER_CARD=Rect2(12,12,244,112)
+const PLAYER_CARD=Rect2(12,12,244,128)
 const BATTLE_SIZE=Vector2(310,82)
 const STICK_BOTTOM=78.0
 const DODGE_SIZE=50.0
@@ -332,12 +332,17 @@ func _draw():
  plate(quick_bar,Color("4a4f4b"))
  bar(Rect2(quick_bar.position+Vector2(10,65),Vector2(410,3)),float(game.level.explored.size())/maxi(1,game.level.model.chunks.size()),GOLD)
  draw_sticks()
+ var reserve:float=game.jigota_charge.fraction()
+ var ink:=Color("#d6a5ff") if reserve>0.0 else Color("#f27d72")
+ draw_string(ThemeDB.fallback_font,Vector2(26,124),"ДЖИГОТНОСТЬ  %d%%"%ceili(reserve*100.0),HORIZONTAL_ALIGNMENT_LEFT,-1,9,ink)
+ bar(Rect2(26,129,213,5),reserve,ink)
  var center=dodge.position+dodge.size*.5
  var radius=DODGE_SIZE*.5
  draw_circle(center,radius,Color(.035,.055,.065,.96),true,-1,true)
  draw_arc(center,radius-2,0,TAU,32,Color("56666a"),2,true)
  var charge=game.player.locomotion.stamina/game.player.locomotion.MAX_STAMINA
- if charge>0.0:draw_arc(center,radius-2,-PI/2,-PI/2+TAU*charge,32,Color("e1c16e"),2.5,true)
+ if charge>0.0 and reserve>0.0:draw_arc(center,radius-2,-PI/2,-PI/2+TAU*charge,32,Color("e1c16e"),2.5,true)
+ if reserve<=0.0:draw_line(center-Vector2(13,13),center+Vector2(13,13),Color("#de8075"),2.5,true)
 func rail_polygon(rect,cut)->PackedVector2Array:
  var p=rect.position;var e=rect.end
  return PackedVector2Array([p+Vector2(cut,0),Vector2(e.x-cut,p.y),Vector2(e.x,p.y+cut),e-Vector2(0,cut),e-Vector2(cut,0),Vector2(p.x+cut,e.y),Vector2(p.x,e.y-cut),p+Vector2(0,cut)])
