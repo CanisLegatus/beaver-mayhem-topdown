@@ -64,7 +64,7 @@ export/android/android_sdk_path = "$ANDROID_HOME"
 export/android/java_sdk_path = "$JAVA_HOME"
 SETTINGS
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
-CHECKS='front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
+CHECKS='player_home family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
 test -x "$tmp/BeaverMayhem.x86_64"
@@ -86,10 +86,16 @@ if [[ -n "$apk" ]]; then
   grep -Fq "package: name='$package' versionCode='$code' versionName='$version'" <<< "$badging"
   grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
   ! grep -Fq 'android.permission.INTERNET' <<< "$badging"
-  # Validate the compiled APK contains the 0.10.8 assets, including boot art and menu code.
+  # Validate the APK includes the world systems and Family Life runtime assets.
   python3 - "$out/$apk" <<'PYAPK'
 import sys, zipfile
-expected = ("front_menu.gdc", "canis-legatus-splash", "backdrop", "campaign_districts.gdc", "lot_orientation.gdc")
+expected = (
+    "front_menu.gdc", "canis-legatus-splash", "backdrop",
+    "campaign_districts.gdc", "lot_orientation.gdc",
+    "family_roulette.gdc", "family_looks.gdc", "motor.wav",
+    "scripts/home/room.gdc", "scripts/home/shop.gdc", "scripts/home/state.gdc",
+    "fridge_cream", "assets/family/portraits/27.png", "assets/family/sprites/27.png",
+)
 with zipfile.ZipFile(sys.argv[1]) as apk:
     paths = apk.namelist()
     assert all(any(name in path for path in paths) for name in expected), {

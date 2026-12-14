@@ -109,7 +109,7 @@ jobs:
           fi
           test -n "$APK"
           assets=("$LINUX" "$APK" SHA256SUMS)
-          note=$'The new procedural campaign is enabled from New Game: five province styles, connected regional roads, varied terrain, furnished interiors, visible entrances, and buildings in both orientations. SpaceX has its own exterior and interior art. Outcast districts appear after a successful occupation.\n\nIncludes the redesigned interactive main menu with the approved Elon Musk and Raskolnikov art, the Canis Legatus Games boot splash, and the world and combat performance improvements. Existing campaigns are not automatically regenerated; choose New Game to see the new generator.'
+          note=$'Family Life Update\n\n- New Game starts with a 27-look beaver roulette. The electric flywheel, rail sparks, motion smear and final latch accompany the draw. Each look remains cosmetic and is saved with the campaign.\n- A private six-room home in Beaver territory, with an asymmetrical plan, porch and live map marker. The outdoor world pauses indoors.\n- Home computer, 32 furnishing entries, 12 floor finishes and a grid editor with placement, rotation, storage and doorway checks. Old house layouts migrate furnishings and floor choices.\n- Retains the connected generated world, district styles, redesigned front menu and existing campaign systems.'
           if [[ "$CHANNEL" == update ]]; then
             note+=$'\n\nAndroid ARM64 uses the verified original signer. Linux x86_64 is also available.'
           else
@@ -119,4 +119,4 @@ jobs:
           cd dist
           sha256sum -c SHA256SUMS
           gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest --title "Beaver Mayhem $VERSION: A Living World" --notes "$note"
+            --target "$GITHUB_SHA" --latest --title "Beaver Mayhem $VERSION: Family Life" --notes "$note"

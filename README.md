@@ -1,14 +1,12 @@
-# Beaver Mayhem — Living World Intelligence (v0.9.5)
+# Beaver Mayhem — Family Life (v0.11.0)
 
-Offline Godot 4.7.2 / GDScript / Compatibility action and strategy sandbox. Android ARM64 **release APK**, versionCode **19**, package `org.canislegatus.beavermayhem`; existing signing identity retained. No runtime Internet permission or LLM dependency.
+Offline Godot 4.7.2 / GDScript / Compatibility action and strategy sandbox. Android ARM64 and Linux x86_64. No runtime Internet permission or LLM dependency.
 
-[Download v0.9.5](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.9.5) · [APK](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.9.5/beaver-mayhem-v0.9.5-arm64.apk)
+[Release and downloads](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.11.0). See the release notes for the APK channel: the World Edition is a separate installation and does not automatically import Android saves from other editions. Do not uninstall the older app just to try this release.
 
-Test Options in the main and pause menus can toggle immortality or set your balance to $1,000,000. The options are off by default and persist in saves. Prior releases remain available.
+New Game starts with an animated roulette of 27 cosmetic looks. Your house is marked on the map in Beaver territory. Use the home computer to buy furniture and flooring, then decorate in the grid editor. The outdoor simulation pauses while you are inside. Save from the house or pause menu as usual. Prior campaign saves of the same installed edition remain readable.
 
-This repository is private; sign into an authorized GitHub account before opening release downloads.
-
-Install the APK on Android 7.0+ ARM64, allowing installation from the browser/file manager. It can update previous builds with the same package and certificate. Keep your existing app data: saves v1–v3 migrate to format 4, with a backup before the first overwrite. Physical installation, FPS, heat and touchscreen comfort on Poco X7 Pro have not been measured.
+Test Options can toggle immortality or set your balance to $1,000,000. Options are off by default and persist in saves. A physical phone installation and performance measurement are not part of automated release verification.
 
 ## Play
 
@@ -16,9 +14,9 @@ Android opens in landscape and supports both horizontal rotations. The minimap i
 
 Move with WASD/left touch stick, aim/fire with mouse/right touch stick, interact with **E / TALK**. **M / MAP** opens the live world map; **F / FACTIONS** opens command. Both keep strategic time running. Visit witnesses and physical evidence, trade for weapon upgrades, find Trump, and continue after the comic/Roadster reward. Use **I / BAG** for carried items, **1** for full healing and **2** for a running tonic. Resurrection automatically rises after five seconds with half maximum HP. Ordinary death preserves world progress and costs half your carried cash.
 
-The full 16×16 world uses 800-unit chunks, 25 complete 3×3 provinces and an accessible neutral outer row/column. Every province has one central HQ computer and three physical parking bays. Residents have persistent homes, workplaces and varied schedules, take safe friendly-territory excursions and flee nearby gunfire. A world day lasts 12 minutes. Shops open 09:00–21:00 when the seller is at the post. A local resident takes a vacant post three game days after a seller dies.
+The new procedural campaign uses 27×27 chunks of 800 units, 49 complete 3×3 provinces and a surrounding neutral frontier. Older campaigns keep their original world generation. Every province has one central HQ computer and three physical parking bays. Residents have persistent homes, workplaces and varied schedules, take safe friendly-territory excursions and flee nearby gunfire. A world day lasts 12 minutes. Shops open 09:00–21:00 when the seller is at the post. A local resident takes a vacant post three game days after a seller dies.
 
-## Living World Intelligence
+## Base game: Living World Intelligence
 
 - Guards must see you and physically approach before issuing a warning. One guard escorts the player; the faction remembers suspicion and the original deadline across provinces. Local permits remain local.
 - Border garrisons only fight across the line in an active military engagement. Hostile guards can respond to the player within a shared border zone. Bystanders block incoming fire without starting another battle.

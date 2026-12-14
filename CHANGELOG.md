@@ -1,6 +1,6 @@
 # v0.10.7 — Performance Update
 
-## Unreleased · Family Life
+## 0.11.0 · Family Life
 
 - The new-game roulette draws one of 27 cosmetic looks with painted portraits, rail sparks, motion smear, an electric motor and a heavy final latch. The chosen overhead look follows the save through loading and respawn. Existing saves keep the classic beaver.
 - Six-room personal house in a seeded Beaver territory, a PC shop with furnishing and floor catalogs, and a collision-aware editor. The outdoor simulation pauses indoors; the chosen plot and furnishing are stored with the campaign.

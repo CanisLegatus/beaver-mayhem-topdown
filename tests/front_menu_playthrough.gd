@@ -105,7 +105,17 @@ func run():
  press("Back")
  var starts:int=game.restart_counter
  press("NewGame")
- verify(game.mode=="playing" and game.restart_counter==starts,"New Game enters the staged initial world once")
+ verify(game.mode=="family_roulette" and game.roulette!=null,"New Game opens the appearance roulette")
+ if game.roulette==null:quit(1);return
+ var roulette=game.roulette
+ var drawn:int=roulette.winner_id
+ roulette.set_process(false)
+ roulette.action.pressed.emit()
+ for i in range(45):roulette._process(0.1)
+ roulette._process(0.4)
+ verify(roulette.stage==2,"The roulette settles before continuing")
+ roulette.action.pressed.emit()
+ verify(game.mode=="playing" and game.player_look_id==drawn and game.restart_counter==starts,"Confirmed draw enters the staged world once")
  game.money=2777
  var slot=Save.PATH
  verify(Save.new().save_game(game,slot)==OK,"Save writes a real campaign slot")
@@ -113,7 +123,7 @@ func run():
  game.show_screen("menu")
  verify(not page().get_node("Continue").disabled,"Continue enabled after saving")
  press("Continue")
- verify(game.mode=="playing" and game.money==2777,"Continue restores actual saved state")
+ verify(game.mode=="playing" and game.money==2777 and game.player_look_id==drawn,"Continue restores actual saved state and drawn look")
  game.show_screen("menu")
  press("Load");press("Slot2")
  verify(game.mode=="playing" and game.money==2777,"Load restores selected slot")
