@@ -4,8 +4,8 @@ signal computer_opened
 signal save_requested
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Layout=preload("res://scripts/home/state.gd")
-const SIZE=32
-const ORIGIN=Vector2(128,58)
+const SIZE=31
+const ORIGIN=Vector2(134,58)
 const TAN=Color("#f5d399")
 const TEAL=Color("#6dd5bd")
 const DARK=Color("#17171a")
@@ -28,6 +28,8 @@ var touch_motion:=Vector2.ZERO
 var assets:Dictionary={}
 var player_sprite:Texture2D
 var ambient:GradientTexture2D
+var architecture:Node2D
+var plan_cells:Array[Vector2i]=[]
 var catalog_button:Button
 var editor_button:Button
 var interaction_button:Button
@@ -56,6 +58,14 @@ func _ready()->void:
  ambient.width=128;ambient.height=128
  ambient.fill=GradientTexture2D.FILL_RADIAL
  ambient.fill_from=Vector2(.5,.46);ambient.fill_to=Vector2(.5,0)
+ architecture=Node2D.new()
+ architecture.show_behind_parent=true
+ add_child(architecture)
+ architecture.draw.connect(_draw_architecture.bind(architecture))
+ for y in range(13):
+  for x in range(21):
+   var c:=Vector2i(x,y)
+   if Layout.is_walkable(c):plan_cells.append(c)
  player_sprite=_texture("res://assets/family/sprites/%02d.png"%game.player_look_id)
  if not player_sprite:player_sprite=_texture("res://assets/player_0.png")
  catalog_button=_button("Компьютер",Vector2(18,473),Vector2(125,43),interact)
@@ -126,12 +136,17 @@ func _passable(cell:Vector2i)->bool:
  return _occupied(cell)<0
 
 func _crosses_wall(a:Vector2i,b:Vector2i)->bool:
- var ia:=Layout.room_index(a)
- var ib:=Layout.room_index(b)
- if ia==ib:return false
- if ia>=0 and a not in Layout.DOORS:return true
- if ib>=0 and b not in Layout.DOORS:return true
- return false
+ if a==b:return false
+ if not Layout.is_walkable(a) or not Layout.is_walkable(b):return true
+ if Layout.zone(a)==Layout.zone(b):return false
+ if Layout.connects(a,b):return false
+ # The body samples its corners when slipping through a doorway.
+ # A diagonal probe must have an open cardinal route around that corner.
+ var delta:Vector2i=(b-a).abs()
+ if delta==Vector2i.ONE:
+  for mid in [Vector2i(a.x,b.y),Vector2i(b.x,a.y)]:
+   if Layout.connects(a,mid) and Layout.connects(mid,b):return false
+ return true
 
 func _can_step(new_pos:Vector2)->bool:
  var from:=_cell(avatar)
@@ -160,7 +175,7 @@ func interact()->void:
 func _request_exit()->void:
  if suspended or editing:return
  if _cell(avatar).distance_to(Layout.ENTRY)<=1.05:exited.emit()
- else:_note("Дверь внизу, из центральной комнаты.")
+ else:_note("Выход через прихожую и крыльцо.")
 
 func enter_editor()->void:
  editing=true;clear_controls()
@@ -232,37 +247,11 @@ func _note(message:String)->void:
  status.text=message;status_time=2.8
 
 func _placement_valid(c:Vector2i)->bool:
- if selection.is_empty():return false
- var foot:=Rect2i(c,_foot(selection,rotation_turn))
- var room:=Layout.room_index(c)
- if room<0 or not Layout.ROOMS[room].encloses(foot):return false
- for y in range(c.y,foot.end.y):
-  for x in range(c.x,foot.end.x):
-   var cell:=Vector2i(x,y)
-   if cell in Layout.DOORS or _occupied(cell,moving)>=0 or cell==_cell(avatar):return false
- # Avoid isolating the terminal, exit, or a room with furniture.
- var start:=Layout.ENTRY
- var visited:Dictionary={start:true}
- var frontier:Array[Vector2i]=[start]
- var heads:=0
- while heads<frontier.size():
-  var a:=frontier[heads];heads+=1
-  for delta in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
-   var b:Vector2i=a+delta
-   if visited.has(b) or not Layout.is_walkable(b) or _crosses_wall(a,b) or foot.has_point(b) or _occupied(b,moving)>=0:continue
-   visited[b]=true;frontier.append(b)
- for door in Layout.DOORS:
-  if not visited.has(door):return false
- if not visited.has(_cell(avatar)):return false
- var comp:=foot if selection=="computer" else Rect2i()
- if selection!="computer":
-  for p in state.placed:
-   if p.id=="computer":comp=_foot_at(p);break
- for y in range(comp.position.y-1,comp.end.y+1):
-  for x in range(comp.position.x-1,comp.end.x+1):
-   var b:=Vector2i(x,y)
-   if visited.has(b) and not comp.has_point(b) and Layout.room_index(b)==Layout.room_index(comp.position):return true
- return false
+ if selection.is_empty() or not Layout.fits(state.placed,selection,c,rotation_turn,moving,_cell(avatar)):return false
+ var preview:Array=state.placed.duplicate()
+ if moving>=0:preview.remove_at(moving)
+ preview.append({"id":selection,"cell":c,"rot":rotation_turn})
+ return Layout.unobstructed(preview,_cell(avatar))
 
 func _tap(cell:Vector2i)->void:
  if not editing:return
@@ -272,6 +261,7 @@ func _tap(cell:Vector2i)->void:
    var old:String=state.floors.get(room,"")
    if not old.is_empty():state.add_stock(old)
    state.floors[room]=floor_selection
+   architecture.queue_redraw()
    _clear_selection();_buttons();_note("Покрытие уложено.")
  elif not selection.is_empty():
   if not _placement_valid(cell):
@@ -383,69 +373,113 @@ func _draw_item(id:String,cell:Vector2i,rot:int,tint:Color)->void:
    draw_rect(Rect2(p+Vector2(7,5),Vector2(maxf(15,footprint.x-14),18)),Color("#15282d")*tint)
    draw_line(p+Vector2(11,14),p+Vector2(22,14),TEAL*tint,2)
 
+func _tile(c:Vector2i)->Rect2:
+ return Rect2(ORIGIN+Vector2(c)*SIZE,Vector2.ONE*SIZE)
+
+func _edge(a:Vector2i,n:Vector2i)->PackedVector2Array:
+ var center:=cell_center(a)+Vector2(n)*SIZE*.5
+ var side:=Vector2(n).orthogonal()*SIZE*.5
+ return PackedVector2Array([center-side,center+side])
+
+func _material(canvas:Node2D, patch:Rect2i, id:String, modulation:Color)->void:
+ var box:=Rect2(ORIGIN+Vector2(patch.position)*SIZE,Vector2(patch.size)*SIZE)
+ var floor_art:=_floor_art(id)
+ if floor_art:
+  # Tile the material in slabs, never in the placement cells. A thin
+  # overlap prevents a raster seam at fractional safe-area scaling.
+  var unit:=SIZE*4
+  var texel:=floor_art.get_size()
+  for y in range(0,int(box.size.y),unit):
+   for x in range(0,int(box.size.x),unit):
+    var at:=Vector2(x,y)
+    var ext:=Vector2(minf(unit,box.size.x-x),minf(unit,box.size.y-y))
+    var bleed:=Vector2(minf(0.7,box.size.x-x-ext.x),minf(0.7,box.size.y-y-ext.y))
+    canvas.draw_texture_rect_region(floor_art,Rect2(box.position+at,ext+bleed),Rect2(Vector2.ZERO,texel*ext/unit),modulation)
+ else:
+  var entry:Dictionary=Catalog.FLOORS.get(id,{})
+  canvas.draw_rect(box,entry.get("color",Color("#62422e"))*modulation)
+
+func _draw_architecture(canvas:Node2D)->void:
+ if state==null:return
+ canvas.draw_rect(Rect2(Vector2.ZERO,size),Color("#151c1a"))
+ var ground:=_texture("res://assets/ground_beaver.png")
+ var ground_plate:=Rect2(87,58,810,406)
+ if ground:
+  canvas.draw_texture_rect(ground,ground_plate,false,Color(.31,.38,.31))
+ canvas.draw_rect(ground_plate,Color(.12,.22,.21,.25),false,1)
+ for c in plan_cells:
+  var shadow:=_tile(c).grow(6)
+  shadow.position+=Vector2(5,7)
+  canvas.draw_rect(shadow,Color("#151611"))
+ for zone in Layout.ROOMS.size():
+  var id:String=state.floors.get(zone,["pine","wood","walnut","white_oak","stone","workshop"][zone])
+  for patch in Layout.ROOMS[zone]:_material(canvas,patch,id,Color(.94,.88,.80))
+ _material(canvas,Layout.ENTRANCE_HALL,"slate",Color(.84,.83,.76))
+ _material(canvas,Layout.PORCH,"wood",Color(.74,.75,.70))
+ # Exterior silhouettes are intentionally asymmetric. Window light and the
+ # porch do the work of identifying the building, not a row of HUD boxes.
+ for c in plan_cells:
+  for d in Layout.SIDES:
+   var n:Vector2i=c+d
+   if Layout.connects(c,n):continue
+   if Layout.is_walkable(n) and (d==Vector2i.LEFT or d==Vector2i.UP):continue
+   var edge:=_edge(c,d)
+   var outside:=not Layout.is_walkable(n)
+   if c in [Vector2i(10,12),Vector2i(11,12)] and d==Vector2i.DOWN:continue
+   canvas.draw_line(edge[0]+Vector2(2,3),edge[1]+Vector2(2,3),Color("#261811"),11 if outside else 8)
+   canvas.draw_line(edge[0],edge[1],Color("#523721"),9 if outside else 6)
+   canvas.draw_line(edge[0]-Vector2(0,2),edge[1]-Vector2(0,2),Color("#896543"),2.6 if outside else 1.8,true)
+ for pair in Layout.WINDOWS:
+  var c:Vector2i=pair[0]
+  var n:Vector2i=pair[1]
+  var edge:=_edge(c,n)
+  var m:Vector2=(edge[0]+edge[1])*.5
+  var trim:=Vector2(n).orthogonal()*10.5
+  var inward:=-Vector2(n)
+  canvas.draw_colored_polygon(PackedVector2Array([m-trim,m+trim,m+trim*1.65+inward*45,m-trim*1.65+inward*45]),Color(.63,.80,.69,.15))
+  canvas.draw_line(m-trim,m+trim,Color("#292a23"),7,true)
+  canvas.draw_line(m-trim,m+trim,Color("#c1d9a8"),3.5,true)
+  canvas.draw_line(m-inward*2,m+inward*2,Color("#6b826b"),2,true)
+ for pair in Layout.CONNECTIONS:
+  var c:Vector2i=pair[0]
+  var n:Vector2i=pair[1]
+  var edge:=_edge(c,n-c)
+  var side:Vector2=(edge[1]-edge[0]).normalized()
+  canvas.draw_line(edge[0]+side*3,edge[1]-side*3,Color("#9a7550"),2,true)
+  var k:=Layout.zone(c)
+  var l:=Layout.zone(n)
+  # Framed door leaf, not a blocker. Wide kitchen/hall openings stay leafless.
+  if k==3 or l==2 or l==4 or l==5:
+   var pivot:Vector2=edge[0]+side*3
+   var leaf:=pivot+Vector2(n-c)*18
+   canvas.draw_line(pivot,leaf,Color("#302617"),5,true)
+   canvas.draw_line(pivot,leaf,Color("#b28f60"),2,true)
+   canvas.draw_circle(pivot,2.1,Color("#d5aa64"))
+ var stoop:=Rect2(ORIGIN+Vector2(10.0,12.76)*SIZE,Vector2(2*SIZE,.36*SIZE))
+ canvas.draw_rect(stoop,Color("#775838"))
+ canvas.draw_line(stoop.position+Vector2(0,6),stoop.position+Vector2(stoop.size.x,6),Color("#473018"),2)
+
 func _draw()->void:
  if state==null:return
- draw_rect(Rect2(Vector2.ZERO,size),DARK)
- for i in range(18,0,-1):
-  draw_rect(Rect2(114-i,51-i,732+2*i,418+2*i),Color(0,0,0,.020))
- draw_rect(Rect2(119,56,720,407),Color("#100d0d"))
- draw_rect(Rect2(119,56,720,407),Color("#4f3c31"),false,1)
  var font:=get_theme_default_font()
  draw_string(font,Vector2(18,30),"ДОМ БОБРА  /  "+("РЕДАКТОР" if editing else "FAMILY LIFE"),HORIZONTAL_ALIGNMENT_LEFT,-1,22,TAN)
  draw_string(font,Vector2(18,53),"Мир на паузе",HORIZONTAL_ALIGNMENT_LEFT,-1,14,TEAL)
- for i in Layout.ROOMS.size():
-  var r:Rect2i=Layout.ROOMS[i]
-  var at:=ORIGIN+Vector2(r.position)*SIZE
-  var box:=Rect2(at,Vector2(r.size)*SIZE)
-  var id:String=state.floors.get(i,["wood","wood","wood","wood","stone","workshop"][i])
-  var entry:Dictionary=Catalog.FLOORS.get(id,{})
-  draw_rect(box,entry.get("color",Color("#62422e")))
-  var floor_art:=_floor_art(id)
-  if floor_art:
-   var modulation:=Color(0.90-float(i%3)*.06,.86,.79,1) if id=="wood" else Color.WHITE
-   # Draw repeated square sections instead of stretching the grain.
-   var sz:=floor_art.get_size()
-   var unit:=96.0
-   for px in range(0,int(box.size.x),96):
-    for py in range(0,int(box.size.y),96):
-     var ext:=Vector2(minf(unit,box.size.x-px),minf(unit,box.size.y-py))
-     draw_texture_rect_region(floor_art,Rect2(at+Vector2(px,py),ext),Rect2(Vector2.ZERO,sz*ext/unit),modulation)
-  if ambient:draw_texture_rect(ambient,box,false)
-  draw_rect(Rect2(at+Vector2(0,0),Vector2(box.size.x,26)),Color(0.08,0.06,0.06,.72))
-  draw_string(font,at+Vector2(9,18),Layout.ROOM_NAMES[i],HORIZONTAL_ALIGNMENT_LEFT,-1,14,TAN)
- var corridor:=Rect2(ORIGIN+Vector2(1,6)*SIZE,Vector2(20,1)*SIZE)
- draw_rect(corridor,Color("#5f493e"))
- var corridor_art:=_texture("res://assets/floor_stone.png")
- if corridor_art:draw_texture_rect(corridor_art,corridor,false,Color(.76,.70,.64))
- draw_rect(Rect2(cell_center(Layout.ENTRY)-Vector2.ONE*16,Vector2.ONE*32),Color("#735234"))
- for cy in range(1,13):
-  for cx in range(1,21):
-   var c:=Vector2i(cx,cy)
-   if not Layout.is_walkable(c):continue
-   var p:=ORIGIN+Vector2(c)*SIZE
-   if editing:
-    draw_rect(Rect2(p,Vector2.ONE*SIZE),Color(.96,.85,.66,.23),false,1)
-   for d in [Vector2i.UP,Vector2i.LEFT,Vector2i.RIGHT,Vector2i.DOWN]:
-    var n:Vector2i=c+d
-    if not Layout.is_walkable(n) or _crosses_wall(c,n):
-     var p1:=p
-     var p2:=p+Vector2(SIZE,0)
-     if d==Vector2i.DOWN:p1.y+=SIZE;p2.y+=SIZE
-     elif d==Vector2i.LEFT:p2=p+Vector2(0,SIZE)
-     elif d==Vector2i.RIGHT:p1.x+=SIZE;p2=p+Vector2(SIZE,SIZE)
-     draw_line(p1,p2,Color("#2a1815"),8)
-     draw_line(p1,p2,Color("#936344"),3)
- for door in Layout.DOORS:
-  var l:=cell_center(door)
-  l.y+=16 if door.y!=7 else -16
-  draw_line(l-Vector2(12,0),l+Vector2(12,0),Color("#d4a165"),3)
+ if editing:
+  for c in plan_cells:
+   if Layout.room_index(c)>=0:draw_rect(_tile(c),Color(.96,.85,.66,.20),false,1)
+ for i in Layout.ROOM_NAMES.size():
+  var p:=ORIGIN+Vector2(Layout.LABEL_CELLS[i])*SIZE+Vector2(8,19)
+  draw_string_outline(font,p,Layout.ROOM_NAMES[i],HORIZONTAL_ALIGNMENT_LEFT,-1,13,4,Color("#262017"))
+  draw_string(font,p,Layout.ROOM_NAMES[i],HORIZONTAL_ALIGNMENT_LEFT,-1,13,TAN)
+ var hallway:=ORIGIN+Vector2(9,10)*SIZE+Vector2(10,18)
+ draw_string(font,hallway,"Прихожая",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#d2cfb6"))
  for i in state.placed.size():
   var e:Dictionary=state.placed[i]
   _draw_item(e.id,e.cell,e.get("rot",0),Color(1,1,1,.34) if i==moving else Color.WHITE)
  if editing and Layout.room_index(hover)>=0:
   if not floor_selection.is_empty():
-   var rr:Rect2i=Layout.ROOMS[Layout.room_index(hover)]
-   draw_rect(Rect2(ORIGIN+Vector2(rr.position)*SIZE,Vector2(rr.size)*SIZE),Color(.3,1,.66,.25))
+   for rr in Layout.ROOMS[Layout.room_index(hover)]:
+    draw_rect(Rect2(ORIGIN+Vector2(rr.position)*SIZE,Vector2(rr.size)*SIZE),Color(.3,1,.66,.25))
   elif not selection.is_empty():
    var key:=[hover,selection,moving,rotation_turn]
    if key!=preview_key:

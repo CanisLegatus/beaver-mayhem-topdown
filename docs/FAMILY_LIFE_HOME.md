@@ -7,8 +7,10 @@ access and nearby quest clues. The result is retained in the campaign's
 existing save; it does not move when a faction captures the province.
 
 Use the home icon on the world map, then the ground-level **E / Войти домой**
-at the porch. The house has six connected rooms, with a stove, bed, chair and
-computer to start. Movement uses WASD / arrows or touch. The space runs on a
+at the porch. The house has an asymmetric cutaway footprint: the porch leads into a vestibule and
+then an L-shaped living room, with a wide opening to the kitchen and separate
+doors to the bedroom, office, pantry and workshop. A stove, bed, chair and
+computer are the only starter furniture. Movement uses WASD / arrows or touch. The space runs on a
 separate canvas; the outside world tree, its rendering, simulation time,
 combat, movement and strategic actions are paused while inside. Leaving
 returns to the same outside position. This update adds no automated
@@ -32,7 +34,10 @@ advances the outdoor world.
 
 Use **Сохранить** inside (or F5) to persist the home with the campaign.
 Existing v4 and older saves without home data get a starter house at a
-seeded plot. Old saved gameplay, purchased appearance and wallet continue
+seeded plot. Saves from the earlier rectangular interior migrate furniture
+into the corresponding rooms, returning any objects that no longer fit to owned
+stock. Floor choices stay with their respective rooms, not their old coordinates.
+Old saved gameplay, purchased appearance and wallet continue
 to load as before. No implicit overwrite occurs when entering, shopping or
 editing.
 
@@ -42,5 +47,5 @@ Run the native Godot `tests/player_home.gd` check after the editor import.
 It covers exterior placement across 15 seed/generation combinations,
 determinism, the actual entry gate, room movement and computer proximity,
 purchases, native touch vs its synthetic mouse duplicate, blocked doors,
-room flooring, furniture movement, save/load, old saves and outside timing.
+room flooring, furniture movement, new and old layout saves, and outside timing.
 The same tests validate every catalog asset path.

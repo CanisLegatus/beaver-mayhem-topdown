@@ -1,11 +1,49 @@
 extends RefCounted
-const Catalog=preload("res://scripts/home/catalog.gd")
 
-const ROOM_NAMES=["Кухня","Салон","Кабинет","Спальня","Кладовая","Мастерская"]
-const ROOMS=[Rect2i(1,1,6,5),Rect2i(8,1,6,5),Rect2i(15,1,6,5),Rect2i(1,7,6,5),Rect2i(8,7,6,5),Rect2i(15,7,6,5)]
+const Catalog=preload("res://scripts/home/catalog.gd")
+const PLAN_VERSION:=2
+const ROOM_NAMES=["Кухня","Гостиная","Кабинет","Спальня","Кладовая","Мастерская"]
+# A real footprint assembled from overlapping/functionally connected patches.
+# Indices are durable flooring keys and are not changed by the remodel.
+const ROOMS=[
+ [Rect2i(2,5,6,4),Rect2i(1,6,1,2)],
+ [Rect2i(8,4,6,6),Rect2i(9,2,5,2),Rect2i(14,6,1,3)],
+ [Rect2i(14,2,5,4),Rect2i(19,3,2,3)],
+ [Rect2i(2,1,7,3),Rect2i(2,4,6,1),Rect2i(4,0,3,1)],
+ [Rect2i(3,9,5,3),Rect2i(4,12,4,1)],
+ [Rect2i(15,7,5,4),Rect2i(17,6,4,1),Rect2i(16,11,3,1)]
+]
+const LABEL_CELLS = [Vector2i(4,5),Vector2i(9,2),Vector2i(14,2),Vector2i(6,1),Vector2i(3,9),Vector2i(17,6)]
+const ENTRANCE_HALL=Rect2i(9,10,4,2)
+const PORCH=Rect2i(9,12,4,1)
 const ENTRY=Vector2i(10,12)
-const TERMINAL=Vector2i(18,2)
-const DOORS=[Vector2i(4,5),Vector2i(10,5),Vector2i(17,5),Vector2i(4,7),Vector2i(10,7),Vector2i(17,7),Vector2i(10,11)]
+const TERMINAL=Vector2i(17,3)
+const CONNECTIONS = [
+ [Vector2i(7,6),Vector2i(8,6)],[Vector2i(7,7),Vector2i(8,7)],[Vector2i(7,8),Vector2i(8,8)],
+ [Vector2i(8,3),Vector2i(9,3)],
+ [Vector2i(13,4),Vector2i(14,4)],
+ [Vector2i(5,8),Vector2i(5,9)],
+ [Vector2i(14,8),Vector2i(15,8)],
+ [Vector2i(10,9),Vector2i(10,10)],[Vector2i(11,9),Vector2i(11,10)],
+ [Vector2i(10,11),Vector2i(10,12)],[Vector2i(11,11),Vector2i(11,12)]
+]
+const DOORS = [
+ Vector2i(7,6),Vector2i(8,6),Vector2i(7,7),Vector2i(8,7),Vector2i(7,8),Vector2i(8,8),
+ Vector2i(8,3),Vector2i(9,3),Vector2i(13,4),Vector2i(14,4),Vector2i(5,8),Vector2i(5,9),
+ Vector2i(14,8),Vector2i(15,8),Vector2i(10,9),Vector2i(10,10),Vector2i(11,9),Vector2i(11,10),
+ Vector2i(10,11),Vector2i(10,12),Vector2i(11,11),Vector2i(11,12)
+]
+const WINDOWS = [
+ [Vector2i(4,0),Vector2i.UP],[Vector2i(5,0),Vector2i.UP],[Vector2i(6,0),Vector2i.UP],
+ [Vector2i(1,6),Vector2i.LEFT],[Vector2i(1,7),Vector2i.LEFT],
+ [Vector2i(10,2),Vector2i.UP],[Vector2i(11,2),Vector2i.UP],
+ [Vector2i(20,3),Vector2i.RIGHT],[Vector2i(20,4),Vector2i.RIGHT],
+ [Vector2i(17,11),Vector2i.DOWN],[Vector2i(18,11),Vector2i.DOWN],
+ [Vector2i(4,12),Vector2i.DOWN],[Vector2i(5,12),Vector2i.DOWN]
+]
+const OLD_ROOMS=[Rect2i(1,1,6,5),Rect2i(8,1,6,5),Rect2i(15,1,6,5),Rect2i(1,7,6,5),Rect2i(8,7,6,5),Rect2i(15,7,6,5)]
+const MIGRATION_ANCHORS=[Vector2i(2,5),Vector2i(8,4),Vector2i(14,2),Vector2i(2,1),Vector2i(3,9),Vector2i(15,7)]
+const SIDES=[Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]
 var placed:Array=[]
 var stock:Dictionary={}
 var floors:Dictionary={}
@@ -15,45 +53,90 @@ func _init()->void:
 
 func reset()->void:
  placed=[
-  {"id":"stove","cell":Vector2i(2,2),"rot":0},
-  {"id":"bed","cell":Vector2i(2,9),"rot":0},
-  {"id":"chair","cell":Vector2i(16,3),"rot":0},
+  {"id":"stove","cell":Vector2i(2,6),"rot":0},
+  {"id":"bed","cell":Vector2i(3,1),"rot":0},
+  {"id":"chair","cell":Vector2i(15,3),"rot":0},
   {"id":"computer","cell":TERMINAL,"rot":0}]
  stock={}
  floors={}
 
 static func room_index(cell:Vector2i)->int:
  for i in ROOMS.size():
-  if ROOMS[i].has_point(cell):return i
+  for patch in ROOMS[i]:
+   if patch.has_point(cell):return i
  return -1
 
+static func zone(cell:Vector2i)->int:
+ if PORCH.has_point(cell):return 7
+ if ENTRANCE_HALL.has_point(cell):return 6
+ return room_index(cell)
+
 static func is_walkable(cell:Vector2i)->bool:
- return room_index(cell)>=0 or (cell.y==6 and cell.x>=1 and cell.x<=20) or cell==ENTRY
+ return zone(cell)>=0
+
+static func connects(a:Vector2i,b:Vector2i)->bool:
+ if absi(a.x-b.x)+absi(a.y-b.y)!=1:return false
+ var z:=zone(a)
+ var n:=zone(b)
+ if z<0 or n<0:return false
+ if z==n:return true
+ for pair in CONNECTIONS:
+  if (pair[0]==a and pair[1]==b) or (pair[0]==b and pair[1]==a):return true
+ return false
+
+static func footprint(id:String,cell:Vector2i,rot:int)->Rect2i:
+ var size:Vector2i=Catalog.ITEMS.get(id,{}).get("size",Vector2i.ONE)
+ return Rect2i(cell,Vector2i(size.y,size.x) if rot%2 else size)
+
+static func fits(plan:Array,id:String,cell:Vector2i,rot:int,ignore:=-1,avatar:=ENTRY)->bool:
+ var bounds:=footprint(id,cell,rot)
+ var index:=room_index(cell)
+ if index<0 or bounds.has_point(avatar):return false
+ for y in range(bounds.position.y,bounds.end.y):
+  for x in range(bounds.position.x,bounds.end.x):
+   var c:=Vector2i(x,y)
+   if room_index(c)!=index or c in DOORS:return false
+ for i in plan.size():
+  if i==ignore:continue
+  var item:Dictionary=plan[i]
+  if bounds.intersects(footprint(item.id,item.cell,item.rot)):return false
+ return true
+
+static func accessible(plan:Array,start:=ENTRY)->Dictionary:
+ var blocked:Dictionary={}
+ for item in plan:
+  var bounds:=footprint(item.id,item.cell,item.rot)
+  for y in range(bounds.position.y,bounds.end.y):
+   for x in range(bounds.position.x,bounds.end.x):blocked[Vector2i(x,y)]=true
+ var seen:Dictionary={start:true}
+ var queue:Array[Vector2i]=[start]
+ var head:=0
+ while head<queue.size():
+  var a:=queue[head];head+=1
+  for d in SIDES:
+   var b:Vector2i=a+d
+   if seen.has(b) or blocked.has(b) or not connects(a,b):continue
+   seen[b]=true;queue.append(b)
+ return seen
+
+static func unobstructed(plan:Array, avatar:=ENTRY)->bool:
+ var seen:=accessible(plan)
+ if not seen.has(avatar):return false
+ for door in DOORS:
+  if not seen.has(door):return false
+ for item in plan:
+  if item.id!="computer":continue
+  var index:=room_index(item.cell)
+  for d in SIDES:
+   if seen.has(item.cell+d) and room_index(item.cell+d)==index:return true
+  return false
+ return true
 
 func snapshot()->Dictionary:
- return {"placed":placed.duplicate(true),"stock":stock.duplicate(true),"floors":floors.duplicate(true)}
+ return {"layout":PLAN_VERSION,"placed":placed.duplicate(true),"stock":stock.duplicate(true),"floors":floors.duplicate(true)}
 
 func restore(data:Dictionary)->void:
  reset()
- var entries=data.get("placed")
- if entries is Array:
-  var valid:Array=[]
-  var used:Array[Rect2i]=[]
-  var terminal_count:=0
-  for e in entries.slice(0,180):
-   if not e is Dictionary or not e.get("id") is String or not e.get("cell") is Vector2i or not e.get("rot",0) is int:continue
-   if not Catalog.ITEMS.has(e.id):continue
-   if e.id=="computer" and terminal_count>0:continue
-   var room:=room_index(e.cell)
-   if room<0:continue
-   var rot:=posmod(e.get("rot",0),4)
-   var extent:Vector2i=Catalog.ITEMS[e.id].size
-   var foot:=Rect2i(e.cell,Vector2i(extent.y,extent.x) if rot%2 else extent)
-   if not ROOMS[room].encloses(foot) or DOORS.any(func(d):return foot.has_point(d)) or used.any(func(r):return r.intersects(foot)):continue
-   used.append(foot)
-   valid.append({"id":e.id,"cell":e.cell,"rot":rot})
-   if e.id=="computer":terminal_count+=1
-  if terminal_count==1:placed=valid
  var counts=data.get("stock")
  if counts is Dictionary:
   for id in counts:
@@ -62,9 +145,55 @@ func restore(data:Dictionary)->void:
  if saved_floors is Dictionary:
   for i in saved_floors:
    if i is int and i>=0 and i<ROOMS.size() and saved_floors[i] is String and Catalog.FLOORS.has(saved_floors[i]):floors[i]=saved_floors[i]
+ var entries=data.get("placed")
+ if not entries is Array:return
+ var legacy:bool=data.get("layout",1)!=PLAN_VERSION
+ var normalized:Array=[]
+ for e in entries.slice(0,180):
+  if not e is Dictionary or not e.get("id") is String or not e.get("cell") is Vector2i or not e.get("rot",0) is int or not Catalog.ITEMS.has(e.id):continue
+  normalized.append({"id":e.id,"cell":e.cell,"rot":posmod(e.get("rot",0),4)})
+ var terminal:Dictionary={"id":"computer","cell":TERMINAL,"rot":0}
+ if not legacy:
+  for e in normalized:
+   if e.id=="computer" and fits([],"computer",e.cell,e.rot) and unobstructed([e]):
+    terminal=e;break
+ var valid:Array=[terminal]
+ # Preserve current coordinates whenever still valid. Older layouts retain
+ # their room assignments; excess furniture becomes owned, unplaced stock.
+ for e in normalized:
+  if e.id=="computer":continue
+  var desired:Vector2i=e.cell
+  var index:=room_index(desired)
+  if legacy:
+   index=-1
+   for i in OLD_ROOMS.size():
+    if OLD_ROOMS[i].has_point(e.cell):
+     index=i;desired=MIGRATION_ANCHORS[i]+e.cell-OLD_ROOMS[i].position;break
+  if index<0:
+   add_stock(e.id);continue
+  var options:Array[Vector2i]=[]
+  if not legacy:options.append(e.cell)
+  else:
+   for patch in ROOMS[index]:
+    for y in range(patch.position.y,patch.end.y):
+     for x in range(patch.position.x,patch.end.x):options.append(Vector2i(x,y))
+   options.sort_custom(func(a,b):return (a-desired).length_squared()<(b-desired).length_squared())
+  var added:=false
+  for c in options:
+   if not fits(valid,e.id,c,e.rot):continue
+   var migrated:Dictionary={"id":e.id,"cell":c,"rot":e.rot}
+   valid.append(migrated)
+   if unobstructed(valid):
+    added=true;break
+   valid.pop_back()
+  if not added:add_stock(e.id)
+ # Retain saved insertion ordering for same-version round trips.
+ if not legacy and normalized.size()==valid.size() and normalized.all(func(e):return e in valid):
+  placed=normalized
+ else:placed=valid
 
 func add_stock(id:String,count:int=1)->void:
- if not id.is_empty() and count>0:stock[id]=int(stock.get(id,0))+count
+ if id!="computer" and (Catalog.ITEMS.has(id) or Catalog.FLOORS.has(id)) and count>0:stock[id]=int(stock.get(id,0))+count
 
 func take_stock(id:String)->bool:
  var count:int=stock.get(id,0)

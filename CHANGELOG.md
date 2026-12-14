@@ -4,6 +4,7 @@
 
 - The new-game roulette draws one of 27 cosmetic looks with painted portraits, rail sparks, motion smear, an electric motor and a heavy final latch. The chosen overhead look follows the save through loading and respawn. Existing saves keep the classic beaver.
 - Six-room personal house in a seeded Beaver territory, a PC shop with furnishing and floor catalogs, and a collision-aware editor. The outdoor simulation pauses indoors; the chosen plot and furnishing are stored with the campaign.
+- Remodeled the interior into an asymmetrical home with a porch, shared kitchen and living area, and a private section. Older furnishings and floor choices migrate with the save.
 
 
 - Filter projectile near misses by distance and use a live spatial index for sustained fire in crowded scenes. Preserve collisions, sight checks, and squad response.
