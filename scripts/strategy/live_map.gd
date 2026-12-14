@@ -203,6 +203,7 @@ func _draw():
     var marker=game.strategy.live_position(leader)*scale_value
     draw_circle(marker,4,s.COLORS[leader.faction]);draw_arc(marker,6,0,TAU,12,Color.WHITE,1)
  Symbols.draw_mark(self,"target",s.custody_position()*scale_value)
+ if not game.level.home_site.is_empty():Symbols.draw_mark(self,"home",game.level.home_site.door*scale_value)
  var p=game.player.position*scale_value
  Symbols.draw_mark(self,"player",p);draw_line(p,p+game.player.aim*11,Color.WHITE,2)
  draw_set_transform(Vector2.ZERO)

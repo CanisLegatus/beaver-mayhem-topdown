@@ -2,9 +2,11 @@ extends Node2D
 const Data=preload("res://scripts/world/world_data.gd")
 const W=preload("res://scripts/strategy/war_balance.gd")
 const Geometry=preload("res://scripts/world/chunk_geometry.gd")
+const Exterior=preload("res://scripts/home/exterior.gd")
 const Chunk=preload("res://scripts/world/chunk.gd")
 var model=Data.new()
 var game
+var home_site:Dictionary={}
 var loaded={}
 var populations={}
 var explored={}
@@ -31,9 +33,15 @@ var max_nav_slice_us=0
 var max_chunk_ms=0.0
 var max_build_ms=0.0
 var max_population_ms=0.0
-func setup(g,seed_value,generation=1,pilot=false):
+func setup(g,seed_value,generation=1,pilot=false,saved_site:Dictionary={}):
  game=g
  var time=Time.get_ticks_msec();model.generate(seed_value,generation,pilot);generation_ms=Time.get_ticks_msec()-time
+ home_site=Exterior.find_site(model,saved_site)
+ if not home_site.is_empty():
+  Exterior.clear_apron(model,home_site)
+  var exterior=Exterior.new()
+  add_child(exterior);exterior.setup(game,home_site)
+  solid(home_site.rect)
  if ResourceLoader.exists("res://assets/water.png"):water_texture=game.assets.get_texture("water")
  # Boundary and visible winding river are real geometry.
  var size=model.world_size()
@@ -190,6 +198,7 @@ func enemy_count()->int:
  active_enemies=active_enemies.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
  return active_enemies.size()
 func blocked(pos:Vector2,padding=18.0,ignored=Rect2())->bool:
+ if not home_site.is_empty() and home_site.rect.grow(padding).has_point(pos):return true
  if river_blocked(pos,padding):return true
  if is_instance_valid(game.strategy) and game.strategy.navigation_blocked(pos,padding,ignored):return true
  if pos.x<padding or pos.y<padding or pos.x>model.world_size()-padding or pos.y>model.world_size()-padding:return true

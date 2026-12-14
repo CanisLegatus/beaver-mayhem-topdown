@@ -274,7 +274,9 @@ func _hud_step(dt):
  if game.inventory.reviving>0:objective.text+="ВОЗРОЖДЕНИЕ %.1fс\n"%game.inventory.reviving
  if game.player.confused_time>0:objective.text+="ПОКАЯНИЕ %.1fс\n"%game.player.confused_time
  if is_instance_valid(game.pursuit) and not game.pursuit.vehicles.is_empty():objective.text+="ПРЕСЛЕДОВАНИЕ · ОСВОБОДИ ДОРОГУ"
- interact.visible=game.mode=="playing" and (game.nearby_npc()!=null or game.nearby_clue()!="" or game.nearby_terminal()!="" or not game.nearby_service().is_empty())
+ var at_home:bool=game.can_enter_home()
+ interact.text="E · ВОЙТИ ДОМОЙ" if at_home else "E · ВЗАИМОДЕЙСТВИЕ"
+ interact.visible=game.mode=="playing" and (at_home or game.nearby_npc()!=null or game.nearby_clue()!="" or game.nearby_terminal()!="" or not game.nearby_service().is_empty())
  update_status_position()
  refresh_clock-=dt
  if refresh_clock<=0:refresh_clock=.2;refresh_map()
@@ -383,6 +385,7 @@ func refresh_map():
      if int(other)<=int(id):continue
      var finish:Vector2=s.logistics.points[other]
      map_roads.append([start,finish,Rect2(start,Vector2.ZERO).expand(finish)])
+ if not game.level.home_site.is_empty():append_marker(center,game.level.home_site.door,Color("79f6d4"),"home")
  for t in s.territories.values():
   if t.id!="frontier":append_marker(center,t.base.terminal,GOLD,"hq")
   for r in t.militia:append_marker(center,r.get("position",t.control),RED if s.hostile("player",t.owner) else Color("7ed9aa"),"npc")
@@ -440,7 +443,9 @@ func _minimap_step():
  for marker in map_points:
   if world_center.distance_squared_to(marker[0])>(61.0/.065)*(61.0/.065):continue
   var p=map_pos(marker[0]);var kind=marker[2];var color=marker[1]
-  if kind=="hq":
+  if kind=="home":
+   preload("res://scripts/strategy/atlas_symbols.gd").draw_mark(self,"home",p)
+  elif kind=="hq":
    draw_rect(Rect2(p-Vector2(3,2),Vector2(6,6)),color,false,1.5);draw_line(p+Vector2(-5,-2),p+Vector2(0,-6),color,1.5,true);draw_line(p+Vector2(0,-6),p+Vector2(5,-2),color,1.5,true)
   elif kind=="truck":draw_rect(Rect2(p-Vector2(4,2),Vector2(8,4)),color)
   elif kind=="target":draw_arc(p,4,0,TAU,12,color,1.5,true)

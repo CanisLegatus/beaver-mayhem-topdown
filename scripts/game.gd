@@ -34,6 +34,11 @@ const FAMILY_LOOK_COUNT:=FamilyLooks.COUNT
 var player_look_id:int=CLASSIC_LOOK
 var appearance_random:=RandomNumberGenerator.new()
 var roulette:Control
+var home_room:Control
+var home_shop:Control
+var home_state:RefCounted
+var world_process_before_home:=Node.PROCESS_MODE_INHERIT
+var render_before_home:=SubViewport.UPDATE_WHEN_VISIBLE
 var pending_look_id:=0
 var world_seed=1
 var player
@@ -105,12 +110,18 @@ func open_spacex_preview():
 func open_frontier_preview(theme:String):
  start_level(42,6,theme)
  if mode=="playing":resume()
-func start_level(seed_value=0,generation=0,pilot=false):
+func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={}):
  if generation==0:
   if "--legacy-world" in OS.get_cmdline_user_args():generation=1
   elif OS.has_feature("district_world_preview"):generation=8
   else:generation=6
+ if is_instance_valid(home_room):_close_home()
  mode="loading";controls.reset()
+ var state_script=load("res://scripts/home/state.gd")
+ home_state=state_script.new()
+ var room_snapshot:Variant=saved_home.get("interior",{})
+ if room_snapshot is Dictionary and not room_snapshot.is_empty():home_state.restore(room_snapshot)
+ var prior_plot:Variant=saved_home.get("site",{})
  inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
  if world:display.viewport.remove_child(world);world.queue_free()
  pursuit=null;strategy=null
@@ -125,7 +136,7 @@ func start_level(seed_value=0,generation=0,pilot=false):
  shots=Node2D.new();world.add_child(shots)
  fields=preload("res://scripts/combat/fields.gd").new();fields.setup(self);world.add_child(fields)
  proximity_frame=-1;actor_view_frame=-1;combat_cells.clear();shot_cells.clear()
- level=Level.new();world.add_child(level);level.setup(self,world_seed,generation,pilot)
+ level=Level.new();world.add_child(level);level.setup(self,world_seed,generation,pilot,prior_plot if prior_plot is Dictionary else {})
  var case_errors=level.model.investigation.validate()
  if not case_errors.is_empty():
   view.notice("World validation failed: "+str(case_errors));return
@@ -228,6 +239,10 @@ func request_dodge():
 
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
+ if mode=="home":
+  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and is_instance_valid(home_room):home_room.clear_controls()
+  if what==NOTIFICATION_WM_GO_BACK_REQUEST:home_back()
+  return
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(view):
   if mode=="family_roulette":close_family_roulette()
   elif mode=="graphics":view.close_graphics()
@@ -237,6 +252,13 @@ func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
 func _input(event):
  controls.release(event)
+ if mode=="home":
+  if event is InputEventKey and event.pressed and not event.echo:
+   if event.keycode==KEY_ESCAPE:
+    home_back();get_viewport().set_input_as_handled()
+   elif event.keycode==KEY_F5:
+    save_home();get_viewport().set_input_as_handled()
+  return
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_ESCAPE:
    if mode=="family_roulette":
@@ -272,7 +294,7 @@ func _input(event):
  controls.feed(event)
 func _process(dt):
  if is_instance_valid(world):
-  world.visible=mode not in ["map","strategy"]
+  world.visible=mode not in ["map","strategy","home"]
   display.picture.visible=world.visible
  var active_simulation=simulating()
  if active_simulation:
@@ -425,6 +447,7 @@ func nearby_terminal()->String:
  return ""
 func interact():
  if mode!="playing":return
+ if can_enter_home():enter_home();return
  var terminal=nearby_terminal()
  if terminal!="":
   view.strategy_menu();view.strategy_view.computer(terminal);return
@@ -451,6 +474,72 @@ func interact():
   if not level.model.civilians.available(person,strategy.state):view.notice(level.model.civilians.post_status(person.get("workplace",""),strategy.state));return
   mode="trade";rumor_known=true
   view.shop("Stay off the roads when you hear engines. Watch the lumberjacks’ windup!" if npc.role!="merchant" else "Welcome, traveller.")
+func can_enter_home()->bool:
+ if mode!="playing" or not is_instance_valid(player) or player.dead or inventory.reviving>0:return false
+ if level.home_site.is_empty():return false
+ var door:Vector2=level.home_site.door
+ return player.position.distance_squared_to(door)<=72.0*72.0 and line_clear(player.position,door)
+
+func enter_home()->void:
+ if not can_enter_home() or is_instance_valid(home_room):return
+ home_room=load("res://scripts/home/room.gd").new()
+ home_room.setup(self,home_state)
+ home_room.exited.connect(_close_home)
+ home_room.computer_opened.connect(_open_home_computer)
+ if home_room.has_signal("save_requested"):home_room.connect("save_requested",save_home)
+ world_process_before_home=world.process_mode
+ render_before_home=display.viewport.render_target_update_mode
+ world.process_mode=Node.PROCESS_MODE_DISABLED
+ display.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ controls.reset()
+ show_screen("home")
+ view.panel.add_child(home_room)
+
+func _open_home_computer()->void:
+ if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop):return
+ home_room.set_suspended(true)
+ home_room.hide()
+ home_shop=load("res://scripts/home/shop.gd").new()
+ home_shop.setup(self,home_state)
+ home_shop.closed.connect(_close_home_computer)
+ home_shop.edit_requested.connect(func():
+  _close_home_computer()
+  home_room.enter_editor())
+ view.panel.add_child(home_shop)
+
+func _close_home_computer()->void:
+ if not is_instance_valid(home_shop):return
+ home_shop.get_parent().remove_child(home_shop)
+ home_shop.queue_free();home_shop=null
+ if is_instance_valid(home_room):
+  home_room.show()
+  home_room.set_suspended(false)
+
+func home_back()->void:
+ if mode!="home":return
+ if is_instance_valid(home_shop):_close_home_computer();return
+ if is_instance_valid(home_room) and home_room.has_method("handle_back"):
+  if home_room.handle_back():return
+ _close_home()
+
+func _close_home()->void:
+ _close_home_computer()
+ if is_instance_valid(home_room):
+  home_room.get_parent().remove_child(home_room)
+  home_room.queue_free();home_room=null
+ if is_instance_valid(world):world.process_mode=world_process_before_home
+ if is_instance_valid(display):display.viewport.render_target_update_mode=render_before_home
+ resume()
+
+func home_snapshot()->Dictionary:
+ return {"site":level.home_site.duplicate(true),"interior":home_state.snapshot()}
+
+func save_home()->void:
+ if mode!="home":return
+ var result=preload("res://scripts/investigation/save_store.gd").new().save_game(self)
+ if is_instance_valid(home_room) and home_room.has_method("show_status"):
+  home_room.show_status("Дом и игра сохранены" if result==OK else "Не удалось сохранить: "+error_string(result))
+
 func purchase(item):
  var now=Time.get_ticks_msec()
  if now-purchase_time<180:return

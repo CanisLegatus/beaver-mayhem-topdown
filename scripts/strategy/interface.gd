@@ -211,7 +211,7 @@ func build_legend(container,colors):
  for faction_id in ["beaver","redneck","spacex","neutral"]:
   legend_entry(container,"",faction_name(faction_id),colors[faction_id])
  row(container,"ОБЪЕКТЫ И ПЕРЕМЕЩЕНИЯ")
- for entry in [["player","Игрок"],["target","Цель расследования"],["hq","Штаб провинции"],["battle","Активный бой · таймер рядом"],["attacker","Атакующая сторона"],["defender","Обороняющаяся сторона"],["reserve","Маршрут подкрепления"],["supply","Конвой снабжения"],["service","Заведение"],["open","Продавец работает"],["closed","Продавец недоступен"],["resident","Житель"]]:
+ for entry in [["player","Игрок"],["target","Цель расследования"],["hq","Штаб провинции"],["home","Мой дом"],["battle","Активный бой · таймер рядом"],["attacker","Атакующая сторона"],["defender","Обороняющаяся сторона"],["reserve","Маршрут подкрепления"],["supply","Конвой снабжения"],["service","Заведение"],["open","Продавец работает"],["closed","Продавец недоступен"],["resident","Житель"]]:
   legend_entry(container,entry[0],entry[1],Color.TRANSPARENT)
 
 func legend_entry(container,kind:String,title:String,swatch:Color):

@@ -17,6 +17,9 @@ static func draw_mark(canvas:CanvasItem,kind:String,point:Vector2):
    canvas.draw_circle(point,5,PLAYER)
   "target":
    canvas.draw_circle(point,4,TARGET)
+  "home":
+   canvas.draw_circle(point,8,Color("#173438"))
+   canvas.draw_colored_polygon(PackedVector2Array([point+Vector2(-6,0),point+Vector2(0,-6),point+Vector2(6,0),point+Vector2(4,0),point+Vector2(4,5),point+Vector2(-4,5),point+Vector2(-4,0)]),Color("#8df7d4"))
   "hq":
    canvas.draw_rect(Rect2(point-Vector2(3,3),Vector2(6,6)),HQ)
   "battle":

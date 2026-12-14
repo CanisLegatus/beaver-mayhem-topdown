@@ -35,7 +35,7 @@ func save_game(game,path=PATH)->Error:
   var item={"kind":field.kind,"position":field.position,"owner":actor_id(field.owner_actor),"subject":actor_id(field.subject),"inactive_for":field.inactive_for,"engineer_id":field.engineer_id}
   for key in ["age","lifetime","hp","radius","delay","tick","target","start","direction","stage","deployed","impacted","route","route_index","wave_slot"]:item[key]=field.get(key)
   fields.append(item)
- var state={"look_id":game.player_look_id,"test_options":{"immortal":game.immortal,"money":game.test_money},"player_effects":{"motion":game.player.locomotion.snapshot(),"blind":game.player.status.blind,"slow":game.player.slow_time,"confused":game.player.confused_time,"body":game.player.body_direction,"aim":game.player.aim},"inventory":game.inventory.snapshot(),"version":VERSION,"strategy":game.strategy.state.snapshot(),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"generation":game.level.model.generation,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
+ var state={"home":game.home_snapshot(),"look_id":game.player_look_id,"test_options":{"immortal":game.immortal,"money":game.test_money},"player_effects":{"motion":game.player.locomotion.snapshot(),"blind":game.player.status.blind,"slow":game.player.slow_time,"confused":game.player.confused_time,"body":game.player.body_direction,"aim":game.player.aim},"inventory":game.inventory.snapshot(),"version":VERSION,"strategy":game.strategy.state.snapshot(),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"generation":game.level.model.generation,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
  if FileAccess.file_exists(path):
   var prior=FileAccess.open(path,FileAccess.READ)
   if prior!=null:
@@ -80,7 +80,8 @@ func load_game(game,path=PATH)->Error:
   if not preload("res://scripts/strategy/world_state.gd").valid_payload(state.strategy):return ERR_FILE_CORRUPT
  var generation=state.get("generation",1)
  if generation not in [1,2,3,4,5,6,7,8] or (state.version>=2 and state.strategy.territories.size()!=(50 if generation in [2,3,4,6,7,8] else 26)):return ERR_FILE_CORRUPT
- game.start_level(state.seed,generation)
+ var saved_home:Variant=state.get("home",{})
+ game.start_level(state.seed,generation,false,saved_home if saved_home is Dictionary else {})
  game.set_player_look(state.get("look_id",game.CLASSIC_LOOK))
  if state.version==1:
   var world_state=game.strategy.state

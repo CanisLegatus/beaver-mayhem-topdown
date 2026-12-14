@@ -1,0 +1,46 @@
+# Family Life · player home
+
+The world generator picks an owned plot among the Beaver territories, using
+the campaign seed. Door, porch, approach and map icon are separate from the
+ordinary residents' housing. Placement rejects river, buildings, faction HQ
+access and nearby quest clues. The result is retained in the campaign's
+existing save; it does not move when a faction captures the province.
+
+Use the home icon on the world map, then the ground-level **E / Войти домой**
+at the porch. The house has six connected rooms, with a stove, bed, chair and
+computer to start. Movement uses WASD / arrows or touch. The space runs on a
+separate canvas; the outside world tree, its rendering, simulation time,
+combat, movement and strategic actions are paused while inside. Leaving
+returns to the same outside position. This update adds no automated
+household simulation, minigames or new world-time requirements.
+
+Approach the computer in the office and interact. There are 32 catalog
+objects including the starter computer (not a purchasable duplicate) and 12
+floors. Choose a product and press **Купить** to pay with the current
+campaign wallet. Purchased objects and materials go to home stock. The
+first buyable computer accessories, sinks, refrigerators, rugs, plants and
+other variants are ordinary placement objects, not separate appliances
+with simulated functions.
+
+**Редактировать дом** opens the grid. Pick a stored object or tap a placed
+object, choose a cell, and tap to place it. Hold/drag on mobile to preview
+before releasing; object placement supports rotation and returning to stock.
+Unwalkable placements, overlap, occupied doorways and cutting access to
+the computer are rejected. Flooring applies to a whole room; swapping an
+explicitly installed covering returns it to stock. The editor never
+advances the outdoor world.
+
+Use **Сохранить** inside (or F5) to persist the home with the campaign.
+Existing v4 and older saves without home data get a starter house at a
+seeded plot. Old saved gameplay, purchased appearance and wallet continue
+to load as before. No implicit overwrite occurs when entering, shopping or
+editing.
+
+## Verification
+
+Run the native Godot `tests/player_home.gd` check after the editor import.
+It covers exterior placement across 15 seed/generation combinations,
+determinism, the actual entry gate, room movement and computer proximity,
+purchases, native touch vs its synthetic mouse duplicate, blocked doors,
+room flooring, furniture movement, save/load, old saves and outside timing.
+The same tests validate every catalog asset path.
