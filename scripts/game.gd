@@ -38,6 +38,7 @@ var home_room:Control
 var jigota_trial:Control
 var jigota_charge=preload("res://scripts/jigota/charge.gd").new()
 var jigota_seed_rng:=RandomNumberGenerator.new()
+var jigota_previous_maze:=""
 var home_shop:Control
 var home_state:RefCounted
 var world_process_before_home:=Node.PROCESS_MODE_INHERIT

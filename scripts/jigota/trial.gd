@@ -39,12 +39,13 @@ func _ready()->void:
  prior_music_pause=game.sound.music_player.stream_paused
  game.sound.music_player.stream_paused=true
  maze=Maze.new()
- maze.setup(seed_value)
+ maze.setup(seed_value, game.jigota_previous_maze)
  maze.input_enabled=false
  maze.arena_reached.connect(_arrived)
  maze.back_at_house.connect(func():_finish(false))
  maze.throw_pressed.connect(_throw)
  add_child(maze)
+ game.jigota_previous_maze=maze.map_signature
  maze.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  maze.hide()
  lake=load("res://scripts/jigota/lake.gd").new()

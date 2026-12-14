@@ -3,6 +3,7 @@ const Game=preload("res://scripts/game.gd")
 const Charge=preload("res://scripts/jigota/charge.gd")
 const Save=preload("res://scripts/investigation/save_store.gd")
 const Layout=preload("res://scripts/home/state.gd")
+const MazeLayout=preload("res://scripts/jigota/layout.gd")
 const Trial=preload("res://scripts/jigota/trial.gd")
 const FILE:="user://jigota-check.dat"
 var game
@@ -30,11 +31,43 @@ func visit()->Node:
  var trial=game.jigota_trial
  if not is_instance_valid(trial):return null
  await until(func():return trial.phase==Trial.CORRIDORS,110)
- trial.maze.start_autowalk(13.0)
- if not await until(func():return trial.phase==Trial.LAKE,1000):return null
+ var maze=trial.maze
+ var origin:Vector3=maze.avatar.position
+ for i in range(10):await physics_frame
+ check(maze.avatar.position.distance_to(origin)<0.1,"no movement before player input")
+ var tap:=InputEventScreenTouch.new()
+ tap.index=0;tap.pressed=true;tap.position=Vector2(70,170)
+ maze._gui_input(tap)
+ var drag:=InputEventScreenDrag.new()
+ drag.index=0;drag.position=Vector2(70,120)
+ maze._gui_input(drag)
+ for i in range(12):await physics_frame
+ check(maze.avatar.position.distance_to(origin)>0.3,"manual movement from the left touch control")
+ tap.pressed=false
+ maze._gui_input(tap)
+ check(is_equal_approx(maze._wall_material.get_shader_parameter("sight"),7.125)
+  and is_equal_approx(maze._slab_material.get_shader_parameter("sight"),7.125),"all maze surfaces use 2.5x sight")
+ maze.start_autowalk(13.0)
+ if not await until(func():return trial.phase==Trial.LAKE,1600):return null
  return trial
 
 func _run()->void:
+ var unique:={}
+ var worst:=1000
+ for seed in range(512):
+  var map:=MazeLayout.build(seed)
+  var sig:=MazeLayout.signature(map)
+  unique[sig]=true
+  worst=mini(worst,map.steps)
+  check(MazeLayout.qualifies(map) and map.openings.size()==83,"difficulty and three loops on seed %d"%seed)
+  if seed%64==0:
+   check(MazeLayout.signature(MazeLayout.build(seed,sig))!=sig,"never silently repeats the previous layout")
+ for i in range(MazeLayout.RESERVE.size()):
+  for mirror:bool in [false,true]:
+   var reserve_map:=MazeLayout.reserve(i,mirror)
+   check(MazeLayout.qualifies(reserve_map) and reserve_map.openings.size()==83,"reserve obeys identical difficulty floor")
+ check(unique.size()>=500,"seed variations avoid cloned floor plans")
+ print("Jigota layouts: %d unique / 512; shortest observed route %d cells"%[unique.size(),worst])
  var reserve:=Charge.new()
  reserve.expires_at=10000.0
  check(reserve.remaining(8200)==1800 and reserve.remaining(9100)==900 and reserve.remaining(10000)==0,"exactly thirty elapsed minutes")
@@ -84,6 +117,7 @@ func _run()->void:
  for id in ["entry","step","throw","miss","rewind","success"]:
   check(failed.sound.has(id) and failed.sound[id].stream!=null,"sound asset loaded: "+id)
  var generated_seed:int=failed.seed_value
+ var previous_map:String=failed.maze.map_signature
  for i in range(3):
   var camera:Camera3D=failed.maze.camera
   camera.look_at(camera.global_position+Vector3(0,-0.75,-1.0))
@@ -98,7 +132,7 @@ func _run()->void:
  var win=await visit()
  if win==null:
   check(false,"second visit walked through regenerated layout");quit(1);return
- check(win.seed_value!=generated_seed,"an entered maze gets a fresh seed")
+ check(win.seed_value!=generated_seed and win.maze.map_signature!=previous_map,"an entered maze gets a fresh seed")
  var camera:Camera3D=win.maze.camera
  camera.look_at(camera.global_position+win.lake.ideal_test_direction(camera.global_position))
  win.maze.request_throw()

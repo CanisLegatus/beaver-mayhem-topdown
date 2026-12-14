@@ -1,8 +1,9 @@
 # v0.10.7 — Performance Update
 
-## Unreleased · Jigota
+## 0.12.0 · Jigota
 
 - The workshop door leads to a freshly generated first-person maze and an eerie lake with a bell. Three misses trigger a rewind; a hit returns the beaver with thirty minutes of real-time Jigota.
+- Every 9×9 layout passes a minimum for route length, bends, junctions and dead ends. Three loops add wrong turns, and the light reaches 2.5 times farther. You navigate manually.
 
 
 ## 0.11.0 · Family Life

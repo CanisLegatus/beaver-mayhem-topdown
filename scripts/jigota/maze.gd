@@ -4,13 +4,14 @@ signal arena_reached
 signal back_at_house
 signal throw_pressed(origin: Vector3, direction: Vector3)
 
-const GRID := 5
+const Layout := preload("res://scripts/jigota/layout.gd")
+const GRID := Layout.GRID
+const SIGHT := 2.85 * 2.5
 const CELL := 2.45
 const WALL_HEIGHT := 2.65
 const WALL_THICKNESS := 0.18
 const EYE := 1.55
 const STEP_SPEED := 3.25
-const DIRS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 
 var viewport_3d: SubViewport
 var camera: Camera3D
@@ -24,13 +25,15 @@ var in_arena := false
 var reversing := false
 
 var _seed := 0
-var _rng := RandomNumberGenerator.new()
+var _previous_map := ""
 var _world: Node3D
 var _wall_material: ShaderMaterial
 var _slab_material: ShaderMaterial
 var _trail: Array[Vector4] = []
 var _reverse_index := 0
 var _reverse_clock := 0.0
+var _reverse_speed := 11.5
+var _trail_length := 0.0
 var _playback := false
 var _playback_speed := STEP_SPEED
 var _playback_index := 0
@@ -43,13 +46,13 @@ var _pitch := 0.0
 var _bob := 0.0
 var _exit_z := 0.0
 
-func setup(seed_value: int) -> void:
+func setup(seed_value: int, previous_map: String = "") -> void:
 	_seed = seed_value
+	_previous_map = previous_map
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
-	_rng.seed = _seed
 	viewport_3d = SubViewport.new()
 	viewport_3d.size = Vector2i(960, 540)
 	viewport_3d.own_world_3d = true
@@ -69,6 +72,7 @@ func _ready() -> void:
 	_make_materials()
 	_make_maze()
 	_make_player()
+	_update_darkness()
 	grab_focus()
 
 func _sync_viewport_size() -> void:
@@ -83,49 +87,13 @@ func _exit_tree() -> void:
 func _center(cell_pos: Vector2i) -> Vector3:
 	return Vector3(float(cell_pos.x) * CELL, 0.0, float(cell_pos.y) * CELL)
 
-func _key(point: Vector2i) -> int:
-	return point.x + point.y * GRID
-
-func _open_key(a: Vector2i, b: Vector2i) -> int:
-	var first := _key(a)
-	var second := _key(b)
-	return mini(first, second) * GRID * GRID + maxi(first, second)
-
 func _make_maze() -> void:
-	var start := Vector2i(_rng.randi_range(0, GRID - 1), GRID - 1)
-	var visited := {_key(start): true}
-	var parents := {}
-	var depth := {_key(start): 0}
-	var removed := {}
-	var stack: Array[Vector2i] = [start]
-	var finish := start
-	while not stack.is_empty():
-		var current: Vector2i = stack.back()
-		if current.y == 0 and int(depth[_key(current)]) > int(depth[_key(finish)]):
-			finish = current
-		var choices: Array[Vector2i] = []
-		for facing in DIRS:
-			var candidate := current + facing
-			if candidate.x >= 0 and candidate.x < GRID and candidate.y >= 0 and candidate.y < GRID and not visited.has(_key(candidate)):
-				choices.append(candidate)
-		if choices.is_empty():
-			stack.pop_back()
-			continue
-		var next: Vector2i = choices[_rng.randi_range(0, choices.size() - 1)]
-		removed[_open_key(current, next)] = true
-		visited[_key(next)] = true
-		parents[_key(next)] = current
-		depth[_key(next)] = int(depth[_key(current)]) + 1
-		stack.append(next)
-	var cursor := finish
-	entry_path.append(_center(cursor))
-	while cursor != start:
-		cursor = parents[_key(cursor)]
-		entry_path.append(_center(cursor))
-	entry_path.reverse()
-	var edge_keys := removed.keys()
-	edge_keys.sort()
-	map_signature = str(edge_keys) + "/" + str(start) + "/" + str(finish)
+	var layout := Layout.build(_seed, _previous_map)
+	var finish: Vector2i = layout.finish
+	var removed: Dictionary = layout.openings
+	for cell_pos in layout.path:
+		entry_path.append(_center(cell_pos))
+	map_signature = Layout.signature(layout)
 	var architecture := StaticBody3D.new()
 	_world.add_child(architecture)
 	var span := GRID * CELL
@@ -140,9 +108,9 @@ func _make_maze() -> void:
 				_box(architecture, center - Vector3.RIGHT * CELL * 0.5, Vector3(WALL_THICKNESS, WALL_HEIGHT, CELL + WALL_THICKNESS), _wall_material)
 			if y == 0 and cell_pos != finish:
 				_box(architecture, center - Vector3.BACK * CELL * 0.5, Vector3(CELL + WALL_THICKNESS, WALL_HEIGHT, WALL_THICKNESS), _wall_material)
-			if x == GRID - 1 or not removed.has(_open_key(cell_pos, cell_pos + Vector2i.RIGHT)):
+			if x == GRID - 1 or not removed.has(Layout.edge(cell_pos, cell_pos + Vector2i.RIGHT)):
 				_box(architecture, center + Vector3.RIGHT * CELL * 0.5, Vector3(WALL_THICKNESS, WALL_HEIGHT, CELL + WALL_THICKNESS), _wall_material)
-			if y == GRID - 1 or not removed.has(_open_key(cell_pos, cell_pos + Vector2i.DOWN)):
+			if y == GRID - 1 or not removed.has(Layout.edge(cell_pos, cell_pos + Vector2i.DOWN)):
 				_box(architecture, center + Vector3.BACK * CELL * 0.5, Vector3(CELL + WALL_THICKNESS, WALL_HEIGHT, WALL_THICKNESS), _wall_material)
 	var finish_center := _center(finish)
 	var corridor_length := 3.25
@@ -191,7 +159,7 @@ shader_type spatial;
 render_mode unshaded;
 uniform vec3 eye;
 uniform bool slab = false;
-uniform float sight = 2.85;
+uniform float sight;
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
@@ -214,15 +182,17 @@ void fragment() {
 	baked *= (0.76 + 0.34*n + 0.15*bevel + 0.10*grain);
 	baked += tile * (1.0 - smoothstep(0.03, 0.085, brick_uv.y)) * vec3(0.052, 0.029, 0.016);
 	float dist = distance(wp, eye);
-	float halo = 1.0 - smoothstep(0.75, sight, dist);
+	float halo = 1.0 - smoothstep(sight * (0.75 / 2.85), sight, dist);
 	float incidence = max(0.0, dot(normalize(eye - wp), wn));
 	ALBEDO = baked * halo * (0.65 + 0.35*incidence);
 }
 """
 	_wall_material = ShaderMaterial.new()
 	_wall_material.shader = brick
+	_wall_material.set_shader_parameter("sight", SIGHT)
 	_slab_material = ShaderMaterial.new()
 	_slab_material.shader = brick
+	_slab_material.set_shader_parameter("sight", SIGHT)
 	_slab_material.set_shader_parameter("slab", true)
 
 func _make_player() -> void:
@@ -272,16 +242,21 @@ func begin_reverse() -> void:
 	_reverse_index = _trail.size() - 1
 	_reverse_clock = 0.0
 	_playback = false
+	# A long exploration still rewinds along the exact trail, without a long wait.
+	_reverse_speed = maxf(11.5, _trail_length / 7.0)
 
 func _record(force: bool = false) -> void:
 	var at := avatar.position
 	var sample := Vector4(at.x, at.y, at.z, avatar.rotation.y)
 	if force or _trail.is_empty() or Vector2(at.x - _trail[-1].x, at.z - _trail[-1].z).length_squared() >= 0.0049:
+		if not _trail.is_empty():
+			var last: Vector4 = _trail[-1]
+			_trail_length += Vector3(last.x, last.y, last.z).distance_to(at)
 		_trail.append(sample)
 
 func _reverse(delta: float) -> void:
 	_reverse_clock += delta
-	var budget := delta * 11.5
+	var budget := delta * _reverse_speed
 	while _reverse_index > 0 and budget > 0.0:
 		var milestone: Vector4 = _trail[_reverse_index - 1]
 		var point := Vector3(milestone.x, milestone.y, milestone.z)

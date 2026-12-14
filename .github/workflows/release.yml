@@ -109,7 +109,7 @@ jobs:
           fi
           test -n "$APK"
           assets=("$LINUX" "$APK" SHA256SUMS)
-          note=$'Family Life Update\n\n- New Game starts with a 27-look beaver roulette. The electric flywheel, rail sparks, motion smear and final latch accompany the draw. Each look remains cosmetic and is saved with the campaign.\n- A private six-room home in Beaver territory, with an asymmetrical plan, porch and live map marker. The outdoor world pauses indoors.\n- Home computer, 32 furnishing entries, 12 floor finishes and a grid editor with placement, rotation, storage and doorway checks. Old house layouts migrate furnishings and floor choices.\n- Retains the connected generated world, district styles, redesigned front menu and existing campaign systems.'
+          note=$'Family Life: Jigota\n\n- A locked workshop door opens a new first-person 9×9 maze on every visit. Manually navigate long routes, branching corridors, dead ends and loops. The labyrinth light now reaches 2.5 times farther.\n- Reach the lake and ring the bell in three throws. Three misses rewind your actual route; a hit restores 30 minutes of real-time Jigota. When it runs out, running and firing slow down and dodge is disabled.\n- Includes all 27 beaver appearances, the roulette and the private home with a shop and furniture editor.'
           if [[ "$CHANNEL" == update ]]; then
             note+=$'\n\nAndroid ARM64 uses the verified original signer. Linux x86_64 is also available.'
           else

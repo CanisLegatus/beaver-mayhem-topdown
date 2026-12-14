@@ -2,7 +2,12 @@
 
 A sealed door in the workshop opens a first-person Godot 3D level. The
 2D house and outdoor campaign stay paused. Every entry draws a new connected
-brick maze; a short lit range keeps its passages hidden until approached.
+9×9 brick maze, without repeating the previous map. Even the shortest
+route takes at least 32 moves, 12 bends and 8 junctions. There are also
+at least 5 dead ends and exactly 3 loops. A bounded generator rejects
+shortcuts that break these guarantees; backup layouts follow the same
+rules. The light reaches 7.125 world units (2.5× the previous range),
+roughly three cells down a straight corridor, with no view through walls.
 The scene uses Compatibility rendering, a bounded 3D SubViewport, flat/retro
 materials and simple real collisions. Desktop: WASD, captured mouse, Space
 or the throw button. Mobile: left finger walks, right finger looks; tap the
@@ -36,7 +41,8 @@ campaign topology.
 ## QA
 
 Run `godot --headless --path . --fixed-fps 60 --script tests/jigota.gd -- --legacy-world --seed=42`
-after importing. This walks/rewinds the real 3D maze, exercises failed and
+after importing. This walks/rewinds the real 3D maze, checks 512 generated layouts plus all reserve layouts,
+checks manual touch movement, exercises failed and
 successful throws, checks RPG penalties and saves, and checks runtime audio
 load. Recorded video uses a scripted faster walk and controlled aim in the
 same native scene to show both outcomes; it does not use a mock scene or a
