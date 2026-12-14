@@ -2,7 +2,7 @@
 
 ## Unreleased · Family Life
 
-- The new-game roulette draws one of ten cosmetic looks with painted portraits, animated lighting and mechanical foley. The chosen overhead look follows the save through loading and respawn. Existing saves keep the classic beaver.
+- The new-game roulette draws one of 27 cosmetic looks with painted portraits, rail sparks, motion smear, an electric motor and a heavy final latch. The chosen overhead look follows the save through loading and respawn. Existing saves keep the classic beaver.
 
 
 - Filter projectile near misses by distance and use a live spatial index for sustained fire in crowded scenes. Preserve collisions, sight checks, and squad response.

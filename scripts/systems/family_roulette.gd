@@ -6,11 +6,11 @@ const TITLE_FONT = preload("res://assets/ui/front_menu/menu-bold.ttf")
 const CTA_PLATE = preload("res://assets/ui/front_menu/plate_primary.png")
 const DARK_PLATE = preload("res://assets/ui/front_menu/plate_dark.png")
 
-const NAMES := ["Пляжный", "Гламурный", "Бесёнок", "Классический", "Обрыган",
-	"Кабаре", "Зэк", "Орангутанг", "Мегажирный", "Нёрд"]
+const Looks = preload("res://scripts/systems/family_looks.gd")
 const GOLD := Color("#ffd08a")
 const INK := Color("#141d22")
-const TIME := 3.6
+const TIME := 4.0
+const MOTOR := 5
 var winner_id: int = 4
 var mute_sfx: bool = false
 var stage := 0 # ready, moving, result, confirmed
@@ -42,19 +42,19 @@ func _ready() -> void:
 	glow.fill_to = Vector2(1.0, 0.5)
 	glow.width = 192
 	glow.height = 192
-	for i in range(1, 11):
+	for i in range(1, Looks.COUNT + 1):
 		var path := "res://assets/family/portraits/%02d.png" % i
 		portraits.append(load(path) as Texture2D if ResourceLoader.exists(path) else null)
 	var back_path := "res://assets/family/roulette_bg.webp"
 	if ResourceLoader.exists(back_path):
 		backdrop = load(back_path) as Texture2D
-	for id in ["start", "tick_1", "tick_2", "tick_3", "lock"]:
+	for id in ["start", "tick_1", "tick_2", "tick_3", "lock", "motor"]:
 		var sound := AudioStreamPlayer.new()
 		var path: String = "res://assets/family/audio/%s.wav" % id
 		if ResourceLoader.exists(path):
 			sound.stream = load(path) as AudioStream
 		sound.max_polyphony = 2 if id.begins_with("tick") else 1
-		sound.volume_db = -12.0 if id.begins_with("tick") else -6.0
+		sound.volume_db = {"start": -7.0, "lock": -5.0, "motor": -12.0}.get(id, -14.0)
 		add_child(sound)
 		sounds.append(sound)
 	action = Button.new()
@@ -107,14 +107,15 @@ func _layout() -> void:
 func _activate() -> void:
 	if stage == 0:
 		stage = 1
-		target_notch = 30 + clampi(winner_id, 1, 10) - 1
+		target_notch = 2 * Looks.COUNT + clampi(winner_id, 1, Looks.COUNT) - 1
 		action.disabled = true
 		action.text = "Рулетка крутится…"
 		_play(0)
+		_play(MOTOR)
 	elif stage == 2 and settle >= 0.3:
 		stage = 3
 		action.disabled = true
-		confirmed.emit(clampi(winner_id, 1, 10))
+		confirmed.emit(clampi(winner_id, 1, Looks.COUNT))
 
 func _play(i: int) -> void:
 	if not mute_sfx and sounds[i].stream != null:
@@ -124,12 +125,29 @@ func _process(delta: float) -> void:
 	if stage == 1:
 		age = minf(age + delta, TIME)
 		var t := age / TIME
-		# Ease in for the first half-second, then coast into a long mechanical brake.
-		const RAMP := 0.15
-		var brake := (1.0 - t) / (1.0 - RAMP)
-		var eased := t * t / RAMP if t < RAMP else 1.0 - (1.0 - RAMP) * brake * brake
-		wheel_speed = t / RAMP if t < RAMP else brake
-		track = float(target_notch) * eased
+		# Kick, sustained flywheel, then braking under load. A positive final
+		# derivative makes the snap to the physical latch visible, not an ease-to-zero.
+		const RAMP_END := 0.19
+		const BRAKE_START := 2.37 / TIME
+		const BRAKE_SPAN := 1.0 - BRAKE_START
+		const TERMINAL_SPEED := 0.20
+		const RAMP_AREA := RAMP_END * 0.5
+		const CRUISE_AREA := BRAKE_START - RAMP_END
+		const TOTAL_AREA := RAMP_AREA + CRUISE_AREA + BRAKE_SPAN * (1.0 + TERMINAL_SPEED) * 0.5
+		var distance := 0.0
+		if t < RAMP_END:
+			var u := t / RAMP_END
+			distance = RAMP_AREA * u * u
+			wheel_speed = u
+		elif t < BRAKE_START:
+			distance = RAMP_AREA + t - RAMP_END
+			wheel_speed = 1.0
+		else:
+			var u := (t - BRAKE_START) / BRAKE_SPAN
+			var braking := 1.0 - TERMINAL_SPEED
+			distance = RAMP_AREA + CRUISE_AREA + BRAKE_SPAN * (u - braking * u * u * 0.5)
+			wheel_speed = 1.0 - braking * u
+		track = float(target_notch) * distance / TOTAL_AREA
 		var notch := roundi(track)
 		if notch != previous_notch:
 			if age-last_tick_age>=0.045 and age<TIME-0.034:
@@ -139,6 +157,7 @@ func _process(delta: float) -> void:
 		if age >= TIME:
 			track = float(target_notch)
 			stage = 2
+			sounds[MOTOR].stop()
 			_play(4)
 		queue_redraw()
 	elif stage == 2 and settle < 0.75:
@@ -170,11 +189,13 @@ func _draw() -> void:
 	# Layered, low-contrast wash and two warm guide rails.
 	var sliding := stage == 1
 	var speed := wheel_speed if sliding else 0.0
-	var shake := sin(age * 136.0) * speed * 4.1
-	var burst := maxf(0.0, 1.0 - settle * 3.7) if stage == 2 else 0.0
-	shake += sin(settle * 88.0) * burst * 10.0
-	var top := h * 0.22
-	var bottom := h * 0.72
+	var impact_age := settle if stage == 2 else 1.0
+	var burst := maxf(0.0, 1.0 - impact_age * 2.8)
+	var shake := (sin(age * 104.0) * 9.0 + sin(age * 165.0) * 3.6) * speed
+	shake += burst * burst * (cos(impact_age * 79.0) * -19.0 + sin(impact_age * 117.0) * 6.0)
+	var kick_y := sin(age * 82.0) * speed * 3.4 + sin(impact_age * 83.0) * burst * burst * 9.5
+	var top := h * 0.22 + kick_y
+	var bottom := h * 0.72 + kick_y
 	if glow:
 		var spread := Vector2(w * 0.32, h * 0.33) * (1.0 + burst * 0.46)
 		draw_texture_rect(glow, Rect2(middle - spread, spread * 2.0), false, Color(1.0, 1.0, 1.0, 0.34 + 0.31 * speed + 0.35 * burst))
@@ -196,29 +217,44 @@ func _draw() -> void:
 		var emphasis := clampf(1.0 - distance, 0.0, 1.0)
 		var height := h * (0.37 + 0.094 * emphasis)
 		var opacity := clampf(1.0 - distance * 0.22, 0.16, 1.0)
-		var index := posmod(slot, 10)
-		var texture := portraits[index] if portraits.size() == 10 else null
+		var index := posmod(slot, Looks.COUNT)
+		var texture := portraits[index] if portraits.size() == Looks.COUNT else null
 		if texture != null:
 			var width := minf(stride * 0.96, height * float(texture.get_width()) / float(texture.get_height()))
 			height = width * float(texture.get_height()) / float(texture.get_width())
 			var area := Rect2(x - width * 0.5, bottom - height - h * 0.018, width, height)
-			if speed > 0.27:
-				draw_texture_rect(texture, Rect2(area.position + Vector2(18.0 * speed, 0), area.size), false, Color(1.0, 0.73, 0.42, 0.15 * speed))
-			draw_texture_rect(texture, area, false, Color(1.0, 1.0, 1.0, opacity))
+			if sliding and speed > 0.22:
+				# Multiple subframe samples with smooth weight decay, rather than a ghost.
+				var smear := speed * speed * 64.0
+				for tap in range(7, 0, -1):
+					var u := float(tap) / 7.0
+					draw_texture_rect(texture, Rect2(area.position + Vector2(smear * u, 0), area.size), false, Color(1.0, 0.78, 0.50, (1.0 - u * 0.69) * speed * opacity * 0.24))
+			draw_texture_rect(texture, area, false, Color(1.0, 1.0, 1.0, opacity * (1.0 - speed * 0.52)))
 		else:
 			draw_circle(Vector2(x, middle.y), minf(stride * 0.25, height * 0.2), Color(0.45, 0.23, 0.1, opacity))
 			draw_string(get_theme_default_font(), Vector2(x - 9, middle.y + 7), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, GOLD)
-	if sliding or burst > 0.0:
-		for i in range(64):
-			var phase := fposmod(float(i) * 0.6189 + age * (0.8 if sliding else 0.0) + settle * 2.3, 1.0)
-			var direction := Vector2.from_angle(float(i) * 2.39996)
-			var point := middle + direction * phase * Vector2(w * 0.49, h * 0.26)
-			var intensity := (1.0 - phase) * maxf(speed, burst)
-			var trail := (Vector2(1.0, direction.y * 0.25) if sliding else direction) * (4.0 + 64.0 * intensity)
-			draw_line(point, point + trail, Color(1.0, 0.54, 0.23, intensity), 1.0 + intensity * 3.0, true)
-			if intensity > 0.38:draw_line(point, point + trail * 0.48, Color(1.0, 0.89, 0.62, intensity), 1.4, true)
+	if sliding:
+		for i in range(52):
+			var rail_y := top if i % 2 == 0 else bottom
+			var face: float = -1.0 if i % 2 == 0 else 1.0
+			var t := fposmod(age * (3.0 + float(i % 7) * 0.17) + float(i) * 0.6189, 1.0)
+			var origin := Vector2(w * (0.10 + 0.8 * fposmod(float(i) * 0.328, 1.0)), rail_y)
+			var v := Vector2(-1.0, face * (0.12 + 0.26 * fposmod(float(i) * 0.741, 1.0)))
+			var p := origin + v * (30.0 + float(i % 9) * 9.0) * t
+			var bright := speed * (1.0 - t) * (1.0 - t)
+			_spark(p, p + v * (8.0 + 39.0 * bright), bright)
 	if burst > 0.0:
-		draw_line(Vector2(middle.x, top), Vector2(middle.x, bottom), Color(1.0, 0.8, 0.35, 0.21 * burst), stride * 0.73)
+		# Two anvils at the rail / locking tooth intersection, with the
+		# resulting spray moving away in all directions under gravity.
+		for point in [Vector2(middle.x + shake, top), Vector2(middle.x + shake, bottom)]:
+			if glow and burst > 0.0:
+				var spread := Vector2(106, 61) * (1.0 + impact_age)
+				draw_texture_rect(glow, Rect2(point - spread, spread * 2.0), false, Color(1.0, 1.0, 1.0, burst * burst))
+			for i in range(34):
+				var v := Vector2.from_angle(float(i) * 2.39996) * (150.0 + float(posmod(i * 83, 480)))
+				var p: Vector2 = point + v * impact_age + Vector2(0, 390 * impact_age * impact_age)
+				var bright := burst * (0.6 + float(i % 5) * 0.1)
+				_spark(p, p - v.normalized() * (3.0 + 25.0 * bright), bright)
 	var tip := clampf(h * 0.046, 13.0, 42.0)
 	for pair in [Vector2(top, 1.0), Vector2(bottom, -1.0)]:
 		var marker := Vector2(middle.x, pair.x)
@@ -228,5 +264,11 @@ func _draw() -> void:
 	if sliding:
 		label = "Аппарат выбирает…"
 	elif stage >= 2:
-		label = NAMES[clampi(winner_id, 1, 10) - 1]
+		label = Looks.NAMES[clampi(winner_id, 1, Looks.COUNT) - 1]
 	_caption(label, h * 0.809, int(clampf(h * 0.055, 15.0, 42.0)), GOLD)
+
+
+func _spark(p: Vector2, q: Vector2, bright: float) -> void:
+	draw_line(p, q, Color(1.0, 0.44, 0.11, bright * 0.72), 1.0 + bright * 3.0, true)
+	if bright > 0.23:
+		draw_line(p, p.lerp(q, 0.50), Color(1.0, 0.91, 0.54, bright), 1.0 + bright, true)

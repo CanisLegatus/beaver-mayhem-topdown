@@ -28,8 +28,9 @@ var strategy
 var controls=preload("res://scripts/input_router.gd").new()
 var assets=preload("res://scripts/systems/asset_bank.gd").new()
 var mode="menu"
-const CLASSIC_LOOK:=4
-const FAMILY_LOOK_COUNT:=10
+const FamilyLooks=preload("res://scripts/systems/family_looks.gd")
+const CLASSIC_LOOK:=FamilyLooks.CLASSIC
+const FAMILY_LOOK_COUNT:=FamilyLooks.COUNT
 var player_look_id:int=CLASSIC_LOOK
 var appearance_random:=RandomNumberGenerator.new()
 var roulette:Control
@@ -483,7 +484,7 @@ func draw_effects():
 func draw_aim_indicator():
  aim_indicator.draw_arc(Vector2.ZERO,7,0,TAU,16,Color(.8,.9,.7,.45),1)
 func set_player_look(value:Variant)->void:
- player_look_id=value if value is int and value>=1 and value<=FAMILY_LOOK_COUNT else CLASSIC_LOOK
+ player_look_id=value if FamilyLooks.valid_id(value) else CLASSIC_LOOK
  if is_instance_valid(player):player.apply_player_look(player_look_id)
  if is_instance_valid(view):view.hud.set_player_portrait(player_look_id)
 
