@@ -125,6 +125,21 @@ func setup(owner_game, type: String, pos: Vector2):
   visual.texture=frames[0]
   visual.scale=Vector2.ONE*(96.0/visual.texture.get_width())
  add_child(visual)
+ if kind=="player":apply_player_look(game.player_look_id)
+
+var outfit_texture:Texture2D
+func apply_player_look(look_id:int)->void:
+ if kind!="player" or not is_instance_valid(visual):return
+ outfit_texture=null
+ if look_id!=game.CLASSIC_LOOK:
+  outfit_texture=game.assets.get_texture("family/sprites/%02d"%look_id)
+ if outfit_texture:
+  visual.texture=outfit_texture
+ elif not frames.is_empty():
+  visual.texture=frames[0]
+ else:
+  visual.texture=game.assets.get_texture("player")
+ if visual.texture:visual.scale=Vector2.ONE*(96.0/visual.texture.get_width())
 
 func _notification(what):
  if what!=NOTIFICATION_LOCAL_TRANSFORM_CHANGED and what!=NOTIFICATION_EXIT_TREE:return
@@ -218,7 +233,7 @@ func _actor_step(dt):
    if mist:
     if mist.phase in [Mist.Phase.CLAW,Mist.Phase.BOLT]:frame_index=3
     if mist.phasing() or mist.phase in [Mist.Phase.DISSOLVE,Mist.Phase.REFORM]:frame_index=5
-   visual.texture=frames[frame_index]
+   visual.texture=outfit_texture if outfit_texture else frames[frame_index]
   visual.rotation = body_direction.angle() if mist else body_direction.angle()-PI/2
   if mist and (fire_anim>0 or mist.phase in [Mist.Phase.BOLT,Mist.Phase.CLAW]):visual.rotation=attack_direction.angle()
   var bob = sin(age*15)*0.05 if velocity.length()>10 else sin(age*3)*0.018
@@ -226,6 +241,10 @@ func _actor_step(dt):
   visual.scale = Vector2(size*(1+bob),size*(1-bob-recoil*0.1))*(2.0 if kind in ["elder","raskolnikov"] else 1.0)
   if mist and kind=="outcast_leader":visual.scale*=1.28
   visual.position = -aim * recoil*5
+  if outfit_texture and velocity.length_squared()>100:
+   # Different sprite, same movement/collision; give the cutout a soft alternating stride.
+   visual.position+=body_direction.orthogonal()*sin(age*18)*1.5
+   visual.rotation+=sin(age*18)*0.035
   visual.modulate = Color(3,1.2,1.0) if flash>0 else Color.WHITE
   if state in ["Rage","RageWindup"]:visual.modulate=Color(1.85,.29,.27)
   if mist:
@@ -423,7 +442,10 @@ func damage(amount):
   state="Dead"
   if kind=="player":collision_layer=0;collision_mask=0
   game.actor_died(self)
-  if frames.size()==6 and not mist: visual.texture=frames[5]
+  if outfit_texture:
+   visual.rotation+=PI*.38
+   visual.modulate=Color(.75,.65,.60)
+  elif frames.size()==6 and not mist: visual.texture=frames[5]
   if kind!="player":
    var tween=create_tween()
    tween.tween_property(visual,"rotation",visual.rotation+0.1,0.2)

@@ -153,7 +153,7 @@ func button(id:String,caption:String,glyph:String,area:Rect2,action:Callable,pri
 func landing():
  var save=latest_save()
  var rows=[
-  ["NewGame","НОВАЯ ИГРА","play",func():game.resume(),true],
+  ["NewGame","НОВАЯ ИГРА","play",game.open_family_roulette,true],
   ["Continue","ПРОДОЛЖИТЬ","save",func():load_slot(save),save!=""],
   ["Load","ЗАГРУЗИТЬ","load",func():game.show_screen("menu_load"),true],
   ["Settings","НАСТРОЙКИ","gear",func():game.show_screen("menu_settings"),true],

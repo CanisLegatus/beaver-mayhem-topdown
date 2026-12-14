@@ -34,6 +34,12 @@ func clear_panel():
 func art(parent,path:String,pos:Vector2,size:Vector2,mod=Color.WHITE):
  if not ResourceLoader.exists(path):return
  var t=TextureRect.new();t.texture=load(path);t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;t.position=pos;t.size=size;t.modulate=mod;t.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(t)
+func player_art_path()->String:
+ if game.player_look_id!=game.CLASSIC_LOOK:
+  var path="res://assets/family/portraits/%02d.png"%game.player_look_id
+  if ResourceLoader.exists(path):return path
+ return "res://assets/player.png"
+
 func item_texture(item)->String:
  if item=="heal":return "res://assets/ui/medkit.png"
  if item=="speed":return "res://assets/ui/tonic.png"
@@ -110,6 +116,7 @@ func sound_buttons(mode,y):
  button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(752,y),Vector2(172,48),func():game.sound.toggle_music();screen(mode))
 func screen(mode):
  map_open=false;clear_panel()
+ if mode=="family_roulette":return
  if mode=="graphics" and not graphics_return.begins_with("menu"):
   graphics_screen()
   return
@@ -151,7 +158,7 @@ $%d collected · %d areas explored."%[game.money,game.level.explored.size()]
   button(panel,"LOAD GAME",Vector2(752,105),Vector2(172,48),game.load_game)
   button(panel,"TEST OPTIONS",Vector2(566,165),Vector2(358,48),func():open_test_options(mode))
   button(panel,"AUDIO CREDITS",Vector2(566,433),Vector2(358,38),audio_credits)
- else:art(panel,"res://assets/player.png",Vector2(30,280),Vector2(180,185))
+ else:art(panel,player_art_path(),Vector2(30,280),Vector2(180,185))
  button(panel,"RESUME" if mode=="paused" else "RESPAWN" if mode=="dead" else "CONTINUE",Vector2(566,240),Vector2(358,60),game.resume if mode=="paused" else game.restart)
  sound_buttons(mode,314)
  button(panel,"GRAPHICS",Vector2(566,375),Vector2(358,48),func():open_graphics(mode))
@@ -212,7 +219,7 @@ func comic(speaker:String,text:String,page:int,count:int,next):
  clear_panel()
  title("THE GREAT WOOD DEAL");label(panel,"COMIC  %d / %d"%[page+1,count],Vector2(520,32),16,Color("91c9c2"))
  var frame=card(Rect2(28,83,458,383))
- art(frame,"res://assets/player.png",Vector2(6,65),Vector2(219,290),Color.WHITE if speaker=="BEAVER" else Color(.65,.72,.75))
+ art(frame,player_art_path(),Vector2(6,65),Vector2(219,290),Color.WHITE if speaker=="BEAVER" else Color(.65,.72,.75))
  art(frame,"res://assets/trump_%d.png"%((page+1)%3),Vector2(229,20),Vector2(220,335),Color.WHITE if speaker=="TRUMP" else Color(.65,.72,.75))
  var bubble=card(Rect2(520,83,412,286))
  bubble.add_theme_stylebox_override("panel",game.style(Color("eee4c9"),22))

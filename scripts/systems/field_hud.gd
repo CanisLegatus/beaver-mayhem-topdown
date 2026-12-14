@@ -132,6 +132,16 @@ func setup(v):
  quick_slots=[heal,tonic,weapon,tools,bag]
  for node in [left_name,left_score,right_score,battle_title,capture_label,world_clock,capture_caption,portraits.left,portraits.right]+reinforcement_nodes:
   centered_nodes[node]=node.position
+func set_player_portrait(look_id:int)->void:
+ var texture:Texture2D=game.assets.get_texture("family/sprites/%02d"%look_id) if look_id!=game.CLASSIC_LOOK else null
+ player_portrait.texture=icons.portrait
+ if texture:
+  var face:=AtlasTexture.new()
+  face.atlas=texture
+  face.region=Rect2(51,63,154,144)
+  face.filter_clip=true
+  player_portrait.texture=face
+
 func word(text_value,pos,font_size,color=WHITE)->Label:
  var l=view.label(self,text_value,pos,font_size,color)
  l.add_theme_color_override("font_shadow_color",Color(0,0,0,.8));l.add_theme_constant_override("shadow_offset_y",1)
