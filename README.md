@@ -15,7 +15,8 @@ in the workshop. [Billiards](docs/FAMILY_LIFE_BILLIARDS.md) starts at the table 
 the pantry. Approach a kitchen work surface and press **Готовить** for the
 [first-person kitchen](docs/FAMILY_LIFE_KITCHEN.md). The domino table is furniture for now. All wagers are campaign
 cash only. Chess and Go support seated and overhead views, adjustable strength,
-and offline opponents.
+and offline opponents. The home bookcase holds **Сказ о Замшеле**. Take it once, open and
+turn the pages by hand, then read from the inventory at any safe pause.
 
 Test Options can toggle immortality or set your balance to $1,000,000. Options are off by default and persist in saves. A physical phone installation and performance measurement are not part of automated release verification.
 

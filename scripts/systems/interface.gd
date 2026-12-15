@@ -208,6 +208,8 @@ func inventory_panel():
   if item!="resurrection":button(frame,"USE",Vector2(16,230),Vector2(260,52),func():game.resume();game.inventory.use(item))
  paragraph(panel,"Maximum HP: %d · armor %d / 4
 Running tonic remaining: %.1fs"%[game.player.max_hp,game.inventory.armor,game.inventory.boost],Vector2(28,425),520,18)
+ if game.inventory.owns_book("zamshel"):
+  button(panel,"Читать «Сказ о Замшеле»",Vector2(552,410),Vector2(380,49),func():game._open_book("zamshel"))
  return_button()
 func greet(npc):
  clear_panel();title("A MOMENT IN THE VILLAGE")

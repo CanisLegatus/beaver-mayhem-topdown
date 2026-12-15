@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Catalog=preload("res://scripts/home/catalog.gd")
-const PLAN_VERSION:=4
+const PLAN_VERSION:=5
 const ROOM_NAMES=["Кухня","Гостиная","Кабинет","Спальня","Кладовая","Мастерская"]
 # A real footprint assembled from overlapping/functionally connected patches.
 # Indices are durable flooring keys and are not changed by the remodel.
@@ -63,6 +63,7 @@ func reset()->void:
  _give_game_tables()
  if fits(placed,"counter",Vector2i(3,5),0):
   placed.append({"id":"counter","cell":Vector2i(3,5),"rot":0})
+ _give_bookcase()
 
 static func room_index(cell:Vector2i)->int:
  for i in ROOMS.size():
@@ -170,6 +171,15 @@ func _give_game_tables()->void:
    if added:break
   if not added:add_stock(id)
 
+func _give_bookcase()->void:
+ if stock.has("bookshelf") or placed.any(func(it):return it.id=="bookshelf"):return
+ for c:Vector2i in [Vector2i(5,1),Vector2i(2,3),Vector2i(4,3),Vector2i(9,2),Vector2i(14,3)]:
+  if not fits(placed,"bookshelf",c,0):continue
+  placed.append({"id":"bookshelf","cell":c,"rot":0})
+  if unobstructed(placed) and not seating_cells(placed.back(),accessible(placed)).is_empty():return
+  placed.pop_back()
+ add_stock("bookshelf")
+
 func snapshot()->Dictionary:
  return {"layout":PLAN_VERSION,"placed":placed.duplicate(true),"stock":stock.duplicate(true),"floors":floors.duplicate(true)}
 
@@ -230,7 +240,8 @@ func restore(data:Dictionary)->void:
  if not legacy and normalized.size()==valid.size() and normalized.all(func(e):return e in valid):
   placed=normalized
  else:placed=valid
- if saved_layout<PLAN_VERSION:_give_game_tables()
+ if saved_layout<4:_give_game_tables()
+ if saved_layout<5:_give_bookcase()
 
 func add_stock(id:String,count:int=1)->void:
  if id!="computer" and (Catalog.ITEMS.has(id) or Catalog.FLOORS.has(id)) and count>0:stock[id]=int(stock.get(id,0))+count

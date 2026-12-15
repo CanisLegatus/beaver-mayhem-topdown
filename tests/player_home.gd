@@ -51,10 +51,10 @@ func _run()->void:
   {"id":"table","cell":Vector2i(10,3),"rot":1},
   {"id":"fridge_cream","cell":Vector2i(4,2),"rot":0}
  ],"stock":{"rug_teal":2},"floors":{0:"jade",1:"walnut"}})
- check(migrated.placed.size()==11 and migrated.stock.get("rug_teal")==2 and ["stove","bed","chair","computer","table","fridge_cream"].all(func(id):return migrated.placed.any(func(it):return it.id==id)),"migration preserves all six legacy pieces and spare stock alongside five game tables")
+ check(migrated.placed.size()==12 and migrated.stock.get("rug_teal")==2 and ["stove","bed","chair","computer","table","fridge_cream"].all(func(id):return migrated.placed.any(func(it):return it.id==id)),"migration preserves all six legacy pieces and spare stock alongside five game tables")
  check(migrated.floors=={0:"jade",1:"walnut"} and migrated.snapshot().layout==Layout.PLAN_VERSION,"migration preserves room floor IDs")
  for entry in migrated.placed:
-  if entry.id in Catalog.GAME_TABLES:continue
+  if entry.id in Catalog.GAME_TABLES or entry.id=="bookshelf":continue
   check(Layout.room_index(entry.cell) in [0,1,2,3],"known former-room furniture migrated to a functional room")
  check(Layout.unobstructed(migrated.placed),"migrated room remains traversable")
  var before_tables=Layout.new()
@@ -64,10 +64,10 @@ func _run()->void:
  var rooms_with_tables:Dictionary={}
  for row in before_tables.placed:
   if row.id in Catalog.GAME_TABLES:rooms_with_tables[Layout.room_index(row.cell)]=true
- check(rooms_with_tables.size()==5 and before_tables.placed.size()==7,"migration grants each table once and places it in its own room")
+ check(rooms_with_tables.size()==5 and before_tables.placed.size()==8,"migration grants each table once and places it in its own room")
  var version_three:Dictionary=before_tables.snapshot()
  version_three.layout=3
- version_three.placed=version_three.placed.filter(func(it):return it.id!="billiards_table")
+ version_three.placed=version_three.placed.filter(func(it):return it.id not in ["billiards_table","bookshelf"])
  var from_three=Layout.new()
  from_three.restore(version_three)
  check(version_three.placed.all(func(it):return it in from_three.placed)
@@ -91,7 +91,7 @@ func _run()->void:
  if room==null:
   check(false,"actual E route opens house");quit(1);return
  check(game.mode=="home" and not game.simulating() and game.world.process_mode==Node.PROCESS_MODE_DISABLED,"world processing stopped")
- check(game.home_state.placed.size()==10 and game.home_state.placed.any(func(item):return item.id=="counter") and game.home_state.stock.is_empty(),"five furnishings including kitchen worktop, five already-owned game tables")
+ check(game.home_state.placed.size()==11 and game.home_state.placed.any(func(item):return item.id=="counter") and game.home_state.stock.is_empty(),"six furnishings including kitchen worktop and bookshelf, five already-owned game tables")
  var clock0:float=game.strategy.state.time
  var frame_time0:float=game.elapsed
  await create_timer(.48).timeout
@@ -183,7 +183,7 @@ func _run()->void:
  var old:Dictionary=f.get_var(false);f.close()
  old.erase("home")
  f=FileAccess.open(FILE,FileAccess.WRITE);f.store_var(old);f.close()
- check(Save.new().load_game(game,FILE)==OK and game.home_state.placed.size()==10 and game.home_state.placed.any(func(item):return item.id=="counter"),"existing saves without home data get the new starter house and tables")
+ check(Save.new().load_game(game,FILE)==OK and game.home_state.placed.size()==11 and game.home_state.placed.any(func(item):return item.id=="counter"),"existing saves without home data get the new starter house and tables")
  DirAccess.remove_absolute(FILE)
  root.remove_child(game);game.queue_free()
  await process_frame

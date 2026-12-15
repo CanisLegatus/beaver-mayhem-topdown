@@ -8,6 +8,8 @@ signal go_requested
 signal twenty_one_requested
 signal billiards_requested
 signal kitchen_requested
+signal book_requested
+const BookCatalog=preload("res://scripts/books/catalog.gd")
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Layout=preload("res://scripts/home/state.gd")
 const Motion=preload("res://scripts/combat/player_motion.gd")
@@ -70,6 +72,9 @@ var billiards_seats:Array[Vector2i]=[]
 var kitchen_button:Button
 var kitchen_surfaces:Array[Dictionary]=[]
 var kitchen_seats:Array[Vector2i]=[]
+var book_button:Button
+var shelf_items:Array[Dictionary]=[]
+var shelf_seats:Array[Vector2i]=[]
 var return_aura:=0.0
 var return_won:=false
 var preview_key:Array=[]
@@ -150,6 +155,9 @@ func _ready()->void:
  kitchen_button=_button("Готовить",Vector2(470,473),Vector2(160,43),_request_kitchen)
  kitchen_button.focus_mode=Control.FOCUS_NONE
  kitchen_button.hide()
+ book_button=_button("Взять книгу",Vector2(151,473),Vector2(160,43),_request_book)
+ book_button.focus_mode=Control.FOCUS_NONE
+ book_button.hide()
  jigota_button=_button("Войти в Джиготную",Vector2(636,473),Vector2(184,43),_request_jigota)
  status=Label.new()
  add_child(status)
@@ -320,6 +328,24 @@ func _request_kitchen()->void:
  clear_controls()
  kitchen_requested.emit()
 
+func bookshelf_interaction_point()->Vector2:
+ return cell_center(shelf_seats[0]) if not shelf_seats.is_empty() else Vector2.INF
+
+func _bookshelf_near()->bool:
+ if suspended or editing:return false
+ for c:Vector2i in shelf_seats:
+  if Layout.zone(c)==Layout.zone(_cell(avatar)) and avatar.distance_squared_to(cell_center(c))<=21.0*21.0:return true
+ return false
+
+func _request_book()->void:
+ if suspended or editing:return
+ if not game.inventory.owns_book(BookCatalog.FIRST):
+  if not _bookshelf_near() or not game.inventory.take_book(BookCatalog.FIRST):return
+  _note("«Сказ о Замшеле» теперь в инвентаре.")
+  return
+ clear_controls()
+ book_requested.emit()
+
 func _furniture_solids()->void:
  obstacles.clear()
  chess_item={}
@@ -332,6 +358,8 @@ func _furniture_solids()->void:
  billiards_seats.clear()
  kitchen_surfaces.clear()
  kitchen_seats.clear()
+ shelf_items.clear()
+ shelf_seats.clear()
  for item in state.placed:
   var bounds:=_foot_at(item)
   obstacles.append(Rect2(ORIGIN+Vector2(bounds.position)*SIZE,Vector2(bounds.size)*SIZE))
@@ -339,8 +367,9 @@ func _furniture_solids()->void:
   if item.id=="go_table":go_item=item
   if item.id=="twenty_one_table":twenty_one_item=item
   if item.id=="billiards_table":billiards_item=item
+  if item.id=="bookshelf":shelf_items.append(item)
   if item.id in ["stove","counter","sink"] and Layout.room_index(item.cell)==0:kitchen_surfaces.append(item)
- if not chess_item.is_empty() or not go_item.is_empty() or not twenty_one_item.is_empty() or not billiards_item.is_empty() or not kitchen_surfaces.is_empty():
+ if not chess_item.is_empty() or not go_item.is_empty() or not twenty_one_item.is_empty() or not billiards_item.is_empty() or not kitchen_surfaces.is_empty() or not shelf_items.is_empty():
   var reachable:=Layout.accessible(state.placed)
   if not chess_item.is_empty():chess_seats=Layout.seating_cells(chess_item,reachable)
   if not go_item.is_empty():go_seats=Layout.seating_cells(go_item,reachable)
@@ -349,6 +378,9 @@ func _furniture_solids()->void:
   for surface in kitchen_surfaces:
    for seat:Vector2i in Layout.seating_cells(surface,reachable):
     if seat not in kitchen_seats:kitchen_seats.append(seat)
+  for shelf in shelf_items:
+   for seat:Vector2i in Layout.seating_cells(shelf,reachable):
+    if seat not in shelf_seats:shelf_seats.append(seat)
 
 func _near_door(p:Vector2, reach:float=DOOR_REACH)->Dictionary:
  var best:Dictionary={}
@@ -701,6 +733,9 @@ func _process(dt:float)->void:
   twenty_one_button.visible=not go_button.visible and not jigota_button.visible and not chess_button.visible and _twenty_one_near()
   billiards_button.visible=not twenty_one_button.visible and not go_button.visible and not chess_button.visible and not jigota_button.visible and _billiards_near()
   kitchen_button.visible=_kitchen_near()
+  var carrying_book:bool=game.inventory.owns_book(BookCatalog.FIRST)
+  book_button.visible=not suspended and not editing and (carrying_book or _bookshelf_near())
+  book_button.text="Читать книгу" if carrying_book else "Взять книгу"
   door_button.visible=not billiards_button.visible and not go_button.visible and not twenty_one_button.visible and not chess_button.visible and not jigota_button.visible and not suspended and not editing and not door.is_empty() and absf(door.goal)<.01
   if not suspended:catalog_button.disabled=not editing and not _computer_near()
  if status_time>0:

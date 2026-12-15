@@ -1,5 +1,9 @@
 # v0.10.7 — Performance Update
 
+## Unreleased · Books
+
+- Take the edited author’s Tale of Zamshel from the home bookcase, inspect the 3D cover, and turn its pages by swiping. The book and bookmark stay in the campaign inventory.
+
 ## 0.15.0 · Family Life kitchen and billiards
 
 - First-person cooking from the kitchen work surface: scales and tare, eggs, tilt pouring, heat, recipe book, pancakes and chicken noodle soup.

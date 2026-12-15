@@ -42,6 +42,9 @@ var twenty_one_room:Control
 var billiards_room:Control
 var kitchen_room:Control
 var kitchen_sim
+var book_reader:Control
+var book_return:="playing"
+const ReadingCatalog=preload("res://scripts/books/catalog.gd")
 var jigota_charge=preload("res://scripts/jigota/charge.gd").new()
 var jigota_seed_rng:=RandomNumberGenerator.new()
 var jigota_previous_maze:=""
@@ -126,6 +129,7 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={})
   if "--legacy-world" in OS.get_cmdline_user_args():generation=1
   elif OS.has_feature("district_world_preview"):generation=8
   else:generation=6
+ if is_instance_valid(book_reader):_remove_book_reader()
  if is_instance_valid(jigota_trial):_return_from_jigota(false)
  if is_instance_valid(go_room):_return_from_go()
  if is_instance_valid(chess_room):_return_from_chess()
@@ -256,6 +260,9 @@ func request_dodge():
 
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
+ if mode=="reading":
+  if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(book_reader):book_reader.close_reader()
+  return
  if mode=="billiards":
   if is_instance_valid(billiards_room):
    if what==NOTIFICATION_WM_GO_BACK_REQUEST:billiards_room.cancel()
@@ -295,6 +302,10 @@ func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
 func _input(event):
  controls.release(event)
+ if mode=="reading":
+  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE and is_instance_valid(book_reader):
+   book_reader.close_reader();get_viewport().set_input_as_handled()
+  return
  if mode=="billiards":
   if is_instance_valid(billiards_room) and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
    billiards_room.cancel();get_viewport().set_input_as_handled()
@@ -562,6 +573,7 @@ func enter_home()->void:
  home_room.twenty_one_requested.connect(_open_twenty_one)
  home_room.billiards_requested.connect(_open_billiards)
  home_room.kitchen_requested.connect(_open_kitchen)
+ home_room.book_requested.connect(_open_book.bind(ReadingCatalog.FIRST))
  if home_room.has_signal("save_requested"):home_room.connect("save_requested",save_home)
  world_process_before_home=world.process_mode
  render_before_home=display.viewport.render_target_update_mode
@@ -668,6 +680,43 @@ func _return_from_kitchen()->void:
  if is_instance_valid(home_room):
   home_room.show()
   home_room.set_suspended(false)
+
+func _open_book(id:String)->void:
+ if mode not in ["playing","inventory","home"] or not inventory.owns_book(id) or is_instance_valid(book_reader):return
+ if not is_instance_valid(player) or player.dead or inventory.reviving>0:return
+ if mode=="home" and (not is_instance_valid(home_room) or home_room.editing or home_room.suspended or is_instance_valid(home_shop)):return
+ var pages:=ReadingCatalog.pages(id)
+ if pages.is_empty():return
+ book_return=mode
+ if book_return=="home":
+  home_room.set_suspended(true)
+  home_room.hide()
+ else:view.clear_panel()
+ controls.reset()
+ mode="reading"
+ book_reader=load("res://scripts/books/reader.gd").new()
+ book_reader.process_mode=Node.PROCESS_MODE_ALWAYS
+ book_reader.setup(ReadingCatalog.ITEMS[id].title,pages,inventory.book_page(id))
+ book_reader.changed.connect(func(page:int):inventory.mark_book(id,page))
+ book_reader.closed.connect(_close_book.bind(id),CONNECT_DEFERRED)
+ view.panel.add_child(book_reader)
+
+func _remove_book_reader()->void:
+ if is_instance_valid(book_reader):
+  book_reader.get_parent().remove_child(book_reader)
+  book_reader.queue_free()
+ book_reader=null
+
+func _close_book(page:int,id:String)->void:
+ if mode!="reading" or not is_instance_valid(book_reader):return
+ inventory.mark_book(id,page)
+ _remove_book_reader()
+ if book_return=="home" and is_instance_valid(home_room):
+  mode="home"
+  home_room.show()
+  home_room.set_suspended(false)
+ elif book_return=="inventory":view.inventory_panel()
+ else:resume()
 
 func _open_jigota()->void:
  if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or is_instance_valid(jigota_trial):return

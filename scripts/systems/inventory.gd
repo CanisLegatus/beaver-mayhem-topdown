@@ -1,4 +1,5 @@
 extends RefCounted
+const Books=preload("res://scripts/books/catalog.gd")
 const ITEMS={
  "heal":{"name":"Full healing","description":"Restore all HP. Use when injured.","price":24,"limit":5,"shop":"tavern"},
  "speed":{"name":"Running tonic","description":"Run 45% faster for 20 seconds.","price":35,"limit":3,"shop":"tavern"},
@@ -11,6 +12,7 @@ const BOOST_MULTIPLIER=1.45
 const ARMOR_HP=25
 const REVIVE_TIME=5.0
 var counts={"heal":0,"speed":0,"resurrection":0}
+var book_marks:Dictionary={}
 var armor=0
 var boost=0.0
 var reviving=0.0
@@ -42,8 +44,21 @@ func advance(dt):
  reviving=maxf(0,reviving-dt);g.player.visual.rotation=PI/2
  if reviving<=0:
   g.player.dead=false;g.player.hp=maxi(1,ceili(g.player.max_hp*.5));g.player.hit_grace=2;g.player.collision_layer=2;g.player.collision_mask=7;g.player.state="Idle";g.player.impacts.velocity=Vector2.ZERO;g.burst(g.player.position,Color("ffe6a1"),30);g.controls.reset()
-func snapshot():return {"counts":counts.duplicate(),"armor":armor,"boost":boost,"reviving":reviving}
+func take_book(id:String)->bool:
+ if not Books.ITEMS.has(id) or book_marks.has(id):return false
+ book_marks[id]=0
+ return true
+func owns_book(id:String)->bool:return book_marks.has(id)
+func book_page(id:String)->int:return int(book_marks.get(id,0))
+func mark_book(id:String,page:int)->void:
+ if owns_book(id):book_marks[id]=maxi(0,page)
+func snapshot():return {"counts":counts.duplicate(),"books":book_marks.duplicate(),"armor":armor,"boost":boost,"reviving":reviving}
 func restore(data):
+ book_marks.clear()
+ var saved_books:Variant=data.get("books",{})
+ if saved_books is Dictionary:
+  for id:String in Books.ITEMS:
+   if saved_books.get(id) is int:book_marks[id]=clampi(int(saved_books[id]),0,10000)
  for item in counts:counts[item]=clampi(int(data.get("counts",{}).get(item,0)),0,ITEMS[item].limit)
  armor=clampi(data.get("armor",0),0,ITEMS.armor.limit);boost=clampf(data.get("boost",0),0,BOOST_DURATION);reviving=clampf(data.get("reviving",0),0,REVIVE_TIME)
  var g=game.get_ref();g.player.max_hp=preload("res://scripts/balance.gd").PLAYER_HP+armor*ARMOR_HP

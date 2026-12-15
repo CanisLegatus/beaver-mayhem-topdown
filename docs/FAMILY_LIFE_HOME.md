@@ -9,11 +9,12 @@ existing save; it does not move when a faction captures the province.
 Use the home icon on the world map, then the ground-level **E / Войти домой**
 at the porch. The house has an asymmetric cutaway footprint: the porch leads into a vestibule and
 then an L-shaped living room, with a wide opening to the kitchen and separate
-doors to the bedroom, office, pantry and workshop. A stove, worktop, bed, chair and
+doors to the bedroom, office, pantry and workshop. A stove, worktop, bed, chair, bookcase and
 computer are the ordinary starter furniture. Five owned movable game tables
 start in separate rooms: chess in the office, Go in the living room, billiards
 in the pantry, Russian «21» in the workshop and a decorative domino table
-in the kitchen. A kitchen work surface also offers **Готовить**.
+in the kitchen. A kitchen work surface also offers **Готовить**. The bedroom
+bookcase gives a portable copy of **Сказ о Замшеле**; reading stores the bookmark.
 Movement uses WASD / arrows or touch, with the outdoor movement model,
 a following camera, and the same visual scale as the outdoor player.
 The wide kitchen and hall openings have no doors. Walk toward an interior
