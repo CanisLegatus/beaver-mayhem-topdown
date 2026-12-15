@@ -1,5 +1,5 @@
 extends Control
-signal finished(won:bool)
+signal finished(won:bool, exhausted:bool)
 
 const Maze=preload("res://scripts/jigota/maze.gd")
 const FONT=preload("res://assets/ui/front_menu/menu-bold.ttf")
@@ -12,7 +12,11 @@ const CAPTURED_CHARGE:=-3
 const BUTTON_CHARGE:=-2
 const POWER_BAR:=Rect2(689,407,244,13)
 const ENTER_TIME:=0.97
-const WIN_TIME:=2.05
+const WIN_TIME:=3.0
+const ROTOR_RAMP:=0.28
+const ROTOR_BRAKE:=1.83
+const ROTOR_STOP:=2.45
+const ROTOR_RATE:=6.8
 const AMBER:=Color("#ffe3a2")
 enum {ENTER, CORRIDORS, LAKE, REWIND, WON, DONE}
 var phase:=ENTER
@@ -36,6 +40,8 @@ var mat:ShaderMaterial
 var hud:Node2D
 var throw_button:Button
 var back_button:Button
+var reduced_motion:=false
+var miss_kick:=0.0
 
 func setup(owner,seed:int,room_position:Vector2)->void:
  game=owner
@@ -47,7 +53,9 @@ func _ready()->void:
  mouse_filter=Control.MOUSE_FILTER_STOP
  prior_music_pause=game.sound.music_player.stream_paused
  game.sound.music_player.stream_paused=true
+ reduced_motion="--reduce-motion" in OS.get_cmdline_user_args()
  maze=Maze.new()
+ maze.reduced_motion=reduced_motion
  maze.setup(seed_value, game.jigota_previous_maze)
  maze.input_enabled=false
  maze.arena_reached.connect(_arrived)
@@ -59,9 +67,10 @@ func _ready()->void:
  lake=load("res://scripts/jigota/lake.gd").new()
  maze.arena_root.add_child(lake)
  lake.attempt_resolved.connect(_resolved)
- var levels:Dictionary={"entry":-6.0,"step":-11.0,"throw":-4.5,"miss":-5.0,"rewind":-5.0,"success":-5.5}
+ var levels:Dictionary={"entry":-6.0,"step":-11.0,"throw":-4.5,"miss":-5.0,"rewind":-5.0,"success":-5.5,"win_impact":-.65,"miss_scream":-5.5,"pull_swell":-7.0}
  for key in levels:
   var stream:=AudioStreamPlayer.new()
+  stream.bus=&"SFX"
   var path:="res://assets/jigota/audio/%s.wav"%key
   if ResourceLoader.exists(path):stream.stream=load(path)
   stream.volume_db=levels[key]
@@ -97,6 +106,9 @@ func _button(text_:String,rect:Rect2)->Button:
 func _play(key:String)->void:
  if is_instance_valid(game) and game.sound.muted:return
  if sound.has(key) and sound[key].stream!=null:sound[key].play()
+
+func _has_audio(key:String)->bool:
+ return sound.has(key) and sound[key].stream!=null
 
 func _arrived()->void:
  if phase not in [CORRIDORS,ENTER]:return
@@ -173,17 +185,20 @@ func _resolved(hit:bool)->void:
   phase=WON;age=0.0
   maze.input_enabled=false
   throw_button.hide();back_button.hide()
-  _play("success")
-  if OS.has_feature("mobile") and not game.sound.muted:Input.vibrate_handheld(350,0.78)
+  _play("win_impact" if _has_audio("win_impact") else "success")
+  if OS.has_feature("mobile") and not game.sound.muted and not reduced_motion:Input.vibrate_handheld(480,0.80)
  elif remaining<=0:
   phase=REWIND;age=0.0
   maze.input_enabled=false
   throw_button.hide();back_button.hide()
-  _play("miss")
-  _play("rewind")
+  if _has_audio("miss_scream"):sound["miss_scream"].pitch_scale=.89
+  _play("miss_scream" if _has_audio("miss_scream") else "miss")
+  _play("pull_swell" if _has_audio("pull_swell") else "rewind")
   maze.begin_reverse()
  else:
-  _play("miss")
+  miss_kick=.38
+  if _has_audio("miss_scream"):sound["miss_scream"].pitch_scale=1.0+float(2-remaining)*.08
+  _play("miss_scream" if _has_audio("miss_scream") else "miss")
   throw_button.disabled=false
   throw_button.text="Удерживать бросок"
 
@@ -193,10 +208,22 @@ func cancel()->void:
 
 func _finish(won:bool)->void:
  if phase==DONE:return
+ var exhausted:=phase==REWIND and remaining==0
  phase=DONE
  _clear_charge()
  maze.input_enabled=false
- finished.emit(won)
+ finished.emit(won,exhausted)
+
+# Continuous angular position and velocity: initial kick, fast run, taper.
+static func rotor(t:float)->Vector2:
+ var at:=clampf(t,0.0,ROTOR_STOP)
+ if at<=ROTOR_RAMP:
+  var rate:=lerpf(1.35,ROTOR_RATE,at/ROTOR_RAMP)
+  return Vector2(TAU*at*(1.35+rate)*.5,rate)
+ var turns:=ROTOR_RAMP*(1.35+ROTOR_RATE)*.5+ROTOR_RATE*maxf(0.0,minf(at,ROTOR_BRAKE)-ROTOR_RAMP)
+ var braking:=maxf(0.0,at-ROTOR_BRAKE)
+ var rate:=ROTOR_RATE*(1.0-braking/(ROTOR_STOP-ROTOR_BRAKE))
+ return Vector2(TAU*(turns+braking*(ROTOR_RATE+rate)*.5),rate)
 
 func _process(dt:float)->void:
  age+=dt;all_time+=dt
@@ -204,6 +231,7 @@ func _process(dt:float)->void:
  var tunnel:float=0.0
  var blackout:float=0.0
  var gold:float=0.0
+ var spin_blur:float=0.0
  var center:=Vector2(.5,.5)
  if phase==ENTER:
   var t:=clampf(age/ENTER_TIME,0.0,1.0)
@@ -221,18 +249,38 @@ func _process(dt:float)->void:
    step_timer-=dt
    if step_timer<=0.0:
     _play("step");step_timer=.37
+ elif phase==LAKE:
+  miss_kick=maxf(0.0,miss_kick-dt)
+  if miss_kick>0.0 and not reduced_motion:
+   var kick:=miss_kick/.38
+   maze.camera.h_offset=sin(kick*17.0)*kick*.07
+   fx=.27*kick
+  else:maze.camera.h_offset=0.0
  elif phase==REWIND:
-  fx=.54
-  tunnel=.065
-  blackout=minf(.25,age*.073)
+  var pull:=clampf(age/maxf(maze._reverse_duration,.001),0.0,1.0)
+  fx=lerpf(.33,.90,pull*pull)
+  tunnel=lerpf(.026,.26,pull*pull)
+  blackout=smoothstep(.70,1.0,pull)*.50
+  if _has_audio("pull_swell"):sound["pull_swell"].pitch_scale=lerpf(.82,1.23,pull)
  elif phase==WON:
-  var shock:=exp(-age*3.4)
-  fx=.78*shock
-  gold=clampf(.62*shock+smoothstep(.42,1.7,age)*.61,0.0,1.0)
-  blackout=smoothstep(1.58,WIN_TIME,age)*.93
-  maze.camera.h_offset=sin(age*58.0)*shock*.19
-  maze.camera.v_offset=sin(age*75.0)*shock*.15
+  var shock:=exp(-age*2.9)
+  var rotation_state:=rotor(age)
+  var rate:=rotation_state.y/ROTOR_RATE
+  fx=clampf(.31+.46*shock+.19*rate,0.0,1.0)
+  tunnel=.13*shock+.09*rate
+  gold=clampf(.29*shock+smoothstep(.18,1.35,age)*.53,0.0,1.0)
+  blackout=smoothstep(2.38,WIN_TIME,age)*.96
+  if not reduced_motion:
+   maze.camera.rotation.z=rotation_state.x
+   spin_blur=rate*.88
+   maze.camera.h_offset=sin(age*34.0)*shock*.34
+   maze.camera.v_offset=cos(age*39.0)*shock*.25
+   maze.camera.fov=77.0+14.0*shock+9.0*rate
+   hud.z_index=10
   if age>=WIN_TIME:_finish(true);return
+ if reduced_motion:
+  fx*=.27
+  tunnel*=.18
  layer.visible=fx>0.001 or blackout>0.001 or gold>0.001
  if layer.visible:
   mat.set_shader_parameter("focus_uv",center)
@@ -240,6 +288,7 @@ func _process(dt:float)->void:
   mat.set_shader_parameter("tunnel",tunnel)
   mat.set_shader_parameter("darken",blackout)
   mat.set_shader_parameter("gold",gold)
+  mat.set_shader_parameter("spin_blur",spin_blur)
  queue_redraw()
  hud.queue_redraw()
 
@@ -285,5 +334,6 @@ func _hud_draw()->void:
  elif phase==WON:
   var v:=clampf(1.0-age/2.0,0.0,1.0)
   for i in range(4):
-   hud.draw_arc(size*.5,35.0+age*110.0+i*15.0,0,TAU,80,Color(1.0,.73,.27,v*.41),3.0,true)
+   var ring_age:=maxf(0.0,age-float(i)*.14)
+   if ring_age>0.0:hud.draw_arc(size*.5,35.0+ring_age*210.0+i*9.0,0,TAU,80,Color(1.0,.73,.27,v*.39 if not reduced_motion else v*.12),3.0,true)
   _caption("ДЖИГОТНОСТЬ ВОССТАНОВЛЕНА",Vector2(238,478),25)

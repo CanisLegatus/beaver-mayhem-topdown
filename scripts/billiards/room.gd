@@ -56,6 +56,9 @@ var winner:Label
 var play:Button
 var shoot:Button
 var overhead_button:Button
+var table_heading:HBoxContainer
+var table_dock:PanelContainer
+var table_thumb_dock:VBoxContainer
 var leave_address_button:Button
 var touch_spin_panel:PanelContainer
 var btn_help:Button
@@ -168,6 +171,7 @@ func _slider(parent:Node,minimum:float,maximum:float,value:float)->HSlider:
 
 func _build_hud()->void:
  var header:=HBoxContainer.new();add_child(header)
+ table_heading=header
  header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
  header.offset_left=18;header.offset_right=-18;header.offset_top=17
  title_label=_label(header,"Б И Л Ь Я Р Д",24);title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -175,6 +179,7 @@ func _build_hud()->void:
  btn_home=_button(header,"В дом",cancel)
  if touch_ui:header.add_theme_constant_override("separation",TOUCH_GAP)
  var panel:=_box()
+ table_dock=panel
  panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
  panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
  panel.offset_left=18;panel.offset_right=-268 if touch_ui else -18;panel.offset_bottom=-16;panel.grow_vertical=Control.GROW_DIRECTION_BEGIN
@@ -189,6 +194,7 @@ func _build_hud()->void:
  if touch_ui:
   # Stable right-thumb zone. No aim/commit button moves as the meter starts.
   var rail:=VBoxContainer.new()
+  table_thumb_dock=rail
   add_child(rail)
   rail.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
   rail.offset_left=-252;rail.offset_right=-18;rail.offset_bottom=-16
@@ -377,6 +383,21 @@ func _toggle_overhead()->void:
  _clear_touches()
  stage.overhead(centered)
  _update_hud()
+ if centered:
+  _frame_overhead()
+  _frame_overhead.call_deferred()
+
+func overhead_safe_rect()->Rect2:
+ var top:=table_heading.position.y+table_heading.size.y+8.0
+ var bottom:=table_dock.position.y-10.0
+ if is_instance_valid(table_thumb_dock):bottom=minf(bottom,table_thumb_dock.position.y-10.0)
+ if is_instance_valid(touch_spin_panel) and touch_spin_panel.visible:bottom=minf(bottom,touch_spin_panel.position.y-10.0)
+ return Rect2(12,top,size.x-24,maxf(1.0,bottom-top))
+
+func _frame_overhead()->void:
+ if not centered or size.y<=1.0:return
+ var visible:=overhead_safe_rect()
+ stage.frame_overhead(visible.position.y/size.y,visible.end.y/size.y)
 
 func _select(point:Vector2)->void:
  if sub==null or size.x<=0 or size.y<=0:return
@@ -556,6 +577,8 @@ func _physics_process(dt:float)->void:
    if not row.is_empty():
     stage.show_cue(row.position,aim,marker if timing else float(power.value),true)
     stage.show_guide(row.position,aim,table.balls,cue)
+ if centered:_frame_overhead()
+ stage.update_opponent_stance(dt,active and rules.turn==0)
  stage.sync_balls(table.balls,dt)
  ui_age+=dt
  if ui_age>.16:_update_hud();ui_age=0.0

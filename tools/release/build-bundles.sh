@@ -75,7 +75,7 @@ bash "$project/tools/go/prepare-katago.sh" "$KATAGO_DIR"
 bash "$project/tools/go/prepare-katago-models.sh" "$KATAGO_DIR"
 bash "$project/tools/chess/stockfish-source.sh" "$out/$stockfish_source"
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
-CHECKS='go_engine go_home go_record chess_engine chess_record chess_home twenty_one_home jigota swan_wings player_home home_macro_strategy kitchen_sim kitchen_home kitchen_touch billiards_physics billiards_rules billiards_home billiards_touch family_life_home family_3d_presentation interior_layout interior_portals resident_occupancy actor_proportions civic_buildings generated_doors interior_pursuit interior_pursuit_room indoor_pursuit_playthrough civic_services_playthrough civic_law civic_law_world local_civic_crowd storefront_hours transit_network transit_route_stress metro_pavilion transit_capacity transit_view metro_ride metro_station_journey surface_bus_home street_traffic interiors_transit_home loading_overlay engine_loading book_pages books_home chess_impact family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
+CHECKS='go_engine go_home go_record chess_engine chess_record chess_home twenty_one_home jigota bell_motion jigota_home_ejection swan_wings player_home home_macro_strategy kitchen_sim kitchen_home kitchen_touch billiards_physics billiards_rules billiards_home billiards_touch family_life_home family_3d_presentation interior_layout interior_portals resident_occupancy actor_proportions civic_buildings generated_doors interior_pursuit interior_pursuit_room indoor_pursuit_playthrough civic_services_playthrough civic_law civic_law_world local_civic_crowd storefront_hours transit_network transit_route_stress metro_pavilion transit_capacity transit_view metro_ride metro_station_journey surface_bus_home street_traffic interiors_transit_home loading_overlay engine_loading book_pages books_home chess_impact family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
 test -x "$tmp/BeaverMayhem.x86_64"
@@ -140,7 +140,8 @@ expected = (
     "lib/arm64-v8a/libchess_stockfish.so", "assets/stockfish-notices/Stockfish-Copying.txt",
     "scripts/jigota/maze.gdc", "scripts/jigota/layout.gdc", "scripts/jigota/lake.gdc",
     "scripts/jigota/trial.gdc", "scripts/jigota/charge.gdc",
-    *(f"assets/jigota/audio/{name}.wav" for name in ("entry", "step", "throw", "miss", "rewind", "success")),
+    "assets/jigota/audio/ATTRIBUTION.md",
+    *(f"assets/jigota/audio/{name}.wav" for name in ("entry", "step", "throw", "miss", "rewind", "success", "win_impact", "miss_scream", "pull_swell", "home_impact")),
     "fridge_cream", "assets/family/portraits/27.png", "assets/family/sprites/27.png",
 )
 with zipfile.ZipFile(sys.argv[1]) as apk:

@@ -20,6 +20,11 @@ func wait_for(pred:Callable,ms:int)->bool:
  while not pred.call() and Time.get_ticks_msec()<deadline:await physics_frame
  return pred.call()
 
+func _capture_table(name:String)->void:
+ if not OS.get_cmdline_user_args().has("--capture") or DisplayServer.get_name()=="headless":return
+ await process_frame;await RenderingServer.frame_post_draw
+ root.get_texture().get_image().save_png("/tmp/beaver-"+name+".png")
+
 func _run()->void:
  var game=Game.new()
  root.add_child(game)
@@ -68,6 +73,24 @@ func _run()->void:
  check(room.aim.dot((front-spot).normalized())>.999 and stage.ghost.visible,"first break automatically lines up with rack and shows the true imminent contact")
  room.overhead_button.pressed.emit()
  check(stage.view_camera()==stage.table_camera,"dedicated view shows the whole table from overhead")
+ check(stage.table_camera.position.y<2.42 and stage.table_camera.position.y>stage.CLOTH,"table camera starts under opaque ceiling and lamps")
+ check((stage.table_camera.cull_mask & stage.opponent.layers)==0 and (stage.camera.cull_mask & stage.opponent.layers)!=0,
+  "spectator can't block overhead but remains in the walk view")
+ await process_frame;await process_frame
+ room._frame_overhead()
+ var safe_box:Rect2=room.overhead_safe_rect()
+ for pocket:Vector2 in stage.POCKETS:
+  var pocket_px:Vector2=stage.table_camera.unproject_position(Vector3(pocket.x,stage.CLOTH,pocket.y))*room.size/Vector2(room.sub.size)
+  check(safe_box.has_point(pocket_px),"real pocket is visible between heading and bottom controls")
+ var wide:=SubViewport.new();wide.size=Vector2i(1280,540);wide.own_world_3d=true;root.add_child(wide)
+ var wide_stage:Node3D=stage.get_script().new();wide.add_child(wide_stage)
+ wide_stage.overhead(true);wide_stage.frame_overhead(.12,.65)
+ var wide_safe:=Rect2(12,540*.12,1256,540*.53)
+ for pocket:Vector2 in wide_stage.POCKETS:
+  var pocket_px:Vector2=wide_stage.table_camera.unproject_position(Vector3(pocket.x,wide_stage.CLOTH,pocket.y))
+  check(wide_safe.has_point(pocket_px),"wide-view pocket is visible between heading and bottom controls")
+ wide.queue_free()
+ await _capture_table("billiards-overhead-fixed")
  var target:=Vector2(.31,-.42)
  var projected:Vector2=stage.view_camera().unproject_position(Vector3(target.x,stage.CLOTH+stage.BALL,target.y))
  var screen:Vector2=projected*room.size/Vector2(room.sub.size)
@@ -78,6 +101,17 @@ func _run()->void:
  check(room.aim.dot((target-spot).normalized())>.999,"Android-style tap-release aims toward the real tabletop point")
  room.overhead_button.pressed.emit()
  check(stage.view_camera()==stage.address_camera,"address view restored without leaving the shot")
+ stage.opponent.position=Vector3(stage.RIVAL_HOME.x,.89,stage.RIVAL_HOME.y)
+ var rival_start:Vector3=stage.opponent.position
+ var safe:=true
+ for i in range(95):
+  stage.update_opponent_stance(1.0/60.0,true)
+  safe=safe and stage.opponent.position.z< -1.99 and absf(stage.opponent.position.x)<=1.67
+ check(safe and stage.opponent.position.distance_to(rival_start)>.9 and stage.opponent.position.z<-2.9,
+  "opponent walks to a safe stand in the rear aisle, never across table")
+ await _capture_table("billiards-spectator-fixed")
+ for i in range(95):stage.update_opponent_stance(1.0/60.0,false)
+ check(stage.opponent.position.distance_to(rival_start)<.10,"rival can walk back on its own turn")
  room.aim=(front-spot).normalized()
  room.power.value=.92
  room.shoot.pressed.emit()

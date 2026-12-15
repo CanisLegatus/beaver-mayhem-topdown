@@ -1,6 +1,6 @@
 # v0.10.7 — Performance Update
 
-## Unreleased · Family Life: Civic districts
+## 0.18.0 · Family Life: Civic districts & Jigota
 
 - Inhabited sectors generate police, hospital and administration interiors with access from the street. Administration is the entry point for strategy orders; the map stays available for inspection.
 - Local ambient pedestrians spawn outside view, head indoors in the evening, and do not create persistent actors. Vendors follow shop schedules.
@@ -8,6 +8,8 @@
 - Enterable 2D rooms use the same field scale, walking response and contextual action placement as outdoors. Interior doors swing away and wait for a clear path before closing. Visible enemies with a walkable approach can follow into the room without spawning duplicate actors.
 - Home and its activities keep aggregate wars and supply going without running the exterior actors.
 - Jigota throws charge while held and launch on release. The bell is farther across the lake; aim and strength both determine a hit. The three swans flap asynchronously.
+- Jigota’s bell races along four paths on oversized gates. Hits layer the scream, barking, blast and gongs with fast rotation. Three misses accelerate the rewind and throw the player into a real obstacle at home.
+- Billiards frames the whole table in overhead view. Opponents step away during the player’s turn.
 - Police vehicle dispatch and the arrest dialogue are not connected in this iteration.
 
 ## 0.17.0 · Family Life: Public transit

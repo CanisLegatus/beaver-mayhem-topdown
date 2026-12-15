@@ -5,6 +5,9 @@ const L := 1.750
 const BALL := .034
 const CLOTH := .865
 const STROKE_CONTACT := .19
+const SPECTATOR_LAYER := 2
+const RIVAL_HOME := Vector2(-.72,-2.16)
+const RIVAL_RETREATS := [Vector2(-1.65,-3.03),Vector2(1.65,-3.03)]
 const POCKETS := [Vector2(-.900,-1.775),Vector2(.900,-1.775),Vector2(-.910,0),Vector2(.910,0),Vector2(-.900,1.775),Vector2(.900,1.775)]
 var camera:Camera3D
 var player:CharacterBody3D
@@ -283,9 +286,10 @@ func _player() -> void:
  address_camera=Camera3D.new();address_camera.fov=56;address_camera.near=.04;add_child(address_camera)
  table_camera=Camera3D.new()
  table_camera.projection=Camera3D.PROJECTION_ORTHOGONAL;table_camera.size=2.69
+ table_camera.cull_mask&=~SPECTATOR_LAYER
  add_child(table_camera)
  # Long axis is horizontal on a landscape phone. Orbit is free in the walk view.
- table_camera.look_at_from_position(Vector3(0,4.35,0),Vector3(0,CLOTH,0),Vector3.RIGHT)
+ table_camera.look_at_from_position(Vector3(0,2.38,0),Vector3(0,CLOTH,0),Vector3.RIGHT)
  carry=_cue_model(camera);carry.position=Vector3(.23,-.28,-1.47)
  carry.rotation_degrees=Vector3(2.0,12.0,-18.0)
  cue=_cue_model(self);cue.hide()
@@ -340,7 +344,17 @@ func cue_address(ball:Vector2,direction:Vector2,active:bool)->void:
 
 func overhead(enable:bool)->void:
  overhead_active=enable
+ if enable:frame_overhead(.11,.65)
  view_camera().make_current()
+
+func frame_overhead(top:float,bottom:float)->void:
+ var dims:=get_viewport().get_visible_rect().size
+ if dims.x<=1.0 or dims.y<=1.0:return
+ var low:=clampf(top,0.0,.38)
+ var high:=clampf(bottom,low+.20,1.0)
+ table_camera.size=maxf(2.12/(high-low),4.13/(dims.x/dims.y))
+ var origin_x:=table_camera.size*((low+high)*.5-.5)
+ table_camera.look_at_from_position(Vector3(origin_x,2.38,0),Vector3(origin_x,CLOTH,0),Vector3.RIGHT)
 
 func _guide_material(c:Color)->StandardMaterial3D:
  var material:=StandardMaterial3D.new()
@@ -550,6 +564,8 @@ func impact(kind:String,at:Vector2,strength:float,audible:bool=true)->void:
 
 var opponent:Sprite3D
 var opponent_id:=-1
+var opponent_enabled:=false
+var opponent_stride:=0.0
 func set_opponent(look_id:int,active:bool=true)->void:
  if not is_instance_valid(opponent):
   opponent=Sprite3D.new()
@@ -557,7 +573,8 @@ func set_opponent(look_id:int,active:bool=true)->void:
   opponent.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
   opponent.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
   opponent.shaded=false
-  opponent.position=Vector3(-.72,.89,-2.16)
+  opponent.layers=SPECTATOR_LAYER
+  opponent.position=Vector3(RIVAL_HOME.x,.89,RIVAL_HOME.y)
   add_child(opponent)
  if look_id!=opponent_id:
   var path:="res://assets/family/portraits/%02d.png"%clampi(look_id,1,27)
@@ -565,7 +582,32 @@ func set_opponent(look_id:int,active:bool=true)->void:
    opponent.texture=load(path)
    opponent.pixel_size=1.77/maxf(1.0,opponent.texture.get_height())
   opponent_id=look_id
+ opponent_enabled=active
  opponent.visible=active and opponent.texture!=null
+
+func _sight_distance(point:Vector2, eye:Vector2, aim_target:Vector2)->float:
+ return point.distance_to(Geometry2D.get_closest_point_to_segment(point,eye,aim_target))
+
+func update_opponent_stance(dt:float,player_turn:bool)->void:
+ if not is_instance_valid(opponent) or not opponent_enabled:return
+ # All retreat positions share the clear rear aisle, beyond the rails.
+ var eye_cam:=address_camera if address else camera
+ var eye:=Vector2(eye_cam.global_position.x,eye_cam.global_position.z)
+ var target:=cue_ball if address else Vector2.ZERO
+ var current:=Vector2(opponent.position.x,opponent.position.z)
+ var destination:=RIVAL_HOME
+ if player_turn:
+  var best:=-INF
+  for candidate:Vector2 in RIVAL_RETREATS:
+   var score:=_sight_distance(candidate,eye,target)-current.distance_to(candidate)*.16
+   if score>best:best=score;destination=candidate
+ var next:=current.move_toward(destination,dt*1.72)
+ var step:=next.distance_to(current)
+ opponent_stride+=step*19.0
+ var bob:=sin(opponent_stride)*minf(.022,step*.82)
+ opponent.position=Vector3(next.x,.89+bob,next.y)
+ var hard_occlusion:=address and _sight_distance(next,eye,target)<.38 and next.distance_to(eye)<eye.distance_to(target)+.12
+ opponent.visible=opponent.texture!=null and not (player_turn and hard_occlusion)
 
 func silence()->void:
  for emitter:AudioStreamPlayer3D in sounds.values():

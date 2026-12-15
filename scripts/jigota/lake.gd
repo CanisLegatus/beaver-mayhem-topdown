@@ -5,11 +5,19 @@ signal projectile_launched
 signal water_contact(world_position: Vector3)
 
 const BELL_OFFSET := Vector3(0, 0, -7.0)
-const BELL_CENTER := Vector3(0, 1.65, -15.7)
+const BELL_CENTER := Vector3(0, 2.12, -15.7)
 const MIN_THROW_SPEED := 6.3
 const MAX_THROW_SPEED := 21.0
 const FALL := 5.2
 const WATER_Y := -0.07
+const BELL_PATTERN_SECONDS := 5.55
+const BELL_BLEND_SECONDS := 1.15
+const BELL_RANGE_X := 3.65
+const BELL_RANGE_DEPTH := 1.80
+const BELL_RANGE_Y := 0.59
+const GATE_WIDTH := 11.6
+const GATE_HEIGHT := 6.35
+const RAIL_HEIGHT := 4.68
 
 var _rng := RandomNumberGenerator.new()
 var _swans: Array[Node3D] = []
@@ -17,6 +25,10 @@ var _swan_wings: Array[Array] = []
 var _drifts: Array[Vector3] = []
 var _wakes: Array[MeshInstance3D] = []
 var _bell: Node3D
+var _bell_tether: Node3D
+var _bell_bridge: Node3D
+var _bell_carriage: Node3D
+var _bell_time := 0.0
 var _projectile: Node3D
 var _projectile_velocity := Vector3.ZERO
 var _projectile_age := 0.0
@@ -34,6 +46,7 @@ func _ready() -> void:
 	_rng.seed = 689193
 	_build_lake()
 	_build_bell()
+	_apply_bell_position()
 	_build_swans()
 	_batch_direct_meshes(self)
 	_batch_direct_meshes(_bell)
@@ -42,24 +55,73 @@ func _ready() -> void:
 	_build_splash()
 
 
+static func _bell_pattern(mode: int, angle: float) -> Vector2:
+	var x := sin(angle)
+	var z := cos(angle)
+	match mode:
+		0: return Vector2(x, clampf(x * 0.78 + sin(angle * 2.0) * 0.15, -1.0, 1.0))
+		1:
+			var norm := pow(pow(absf(x), 7.0) + pow(absf(z), 7.0), 1.0 / 7.0)
+			return Vector2(x, z) / norm
+		2: return Vector2(x, sin(angle * 2.0) * 0.96)
+		_: return Vector2(sin(angle + 0.19 * z), z)
+
+
+static func bell_offset_at(time: float) -> Vector3:
+	var t := maxf(time, 0.0)
+	var cycle := floori(t / BELL_PATTERN_SECONDS)
+	var phase := clampf(t - float(cycle) * BELL_PATTERN_SECONDS, 0.0, BELL_PATTERN_SECONDS)
+	var angle := t * 1.95 + 0.22 * sin(t * 0.81) - 0.55
+	var current := _bell_pattern(posmod(cycle, 4), angle)
+	var future := _bell_pattern(posmod(cycle + 1, 4), angle)
+	var blend := smoothstep(BELL_PATTERN_SECONDS - BELL_BLEND_SECONDS, BELL_PATTERN_SECONDS, phase)
+	var path := current.lerp(future, blend)
+	var hoist := sin(angle * 1.31 + 0.17) * 0.75 + sin(angle * 2.43 + 0.6) * 0.25
+	return Vector3(path.x * BELL_RANGE_X, hoist * BELL_RANGE_Y, path.y * BELL_RANGE_DEPTH)
+
+
+func _apply_bell_position() -> void:
+	var moved := BELL_CENTER - BELL_OFFSET + bell_offset_at(_bell_time)
+	_bell.position = moved + Vector3.UP * 0.56
+	_bell_bridge.position.z = moved.z
+	_bell_carriage.position.x = moved.x
+	var anchor := Vector3(moved.x, RAIL_HEIGHT - 0.17, moved.z)
+	var eye := _bell.position + Vector3.UP * 0.038
+	var cable := eye - anchor
+	_bell_tether.position = (anchor + eye) * 0.5
+	_bell_tether.quaternion = Quaternion(Vector3.UP, cable.normalized())
+	_bell_tether.scale.y = cable.length()
+
+
 func bell_target() -> Vector3:
-	return to_global(BELL_CENTER)
+	return to_global(BELL_CENTER + bell_offset_at(_bell_time))
 
 
 static func throw_speed(power: float) -> float:
 	return lerpf(MIN_THROW_SPEED, MAX_THROW_SPEED, clampf(power, 0.0, 1.0))
 
 
+func _intercept_velocity(origin: Vector3, flight_time: float) -> Vector3:
+	var target := to_global(BELL_CENTER + bell_offset_at(_bell_time + flight_time))
+	return (target - origin) / flight_time + Vector3.UP * (FALL * flight_time * 0.5)
+
+
 func ideal_test_direction(origin: Vector3, power: float) -> Vector3:
-	# Replay helper only. Player input never sees or uses this solution.
-	var delta := bell_target() - origin
-	var planar := Vector3(delta.x, 0.0, delta.z)
-	var range_ := planar.length()
-	var v2 := pow(throw_speed(power), 2)
-	var discriminant := v2 * v2 - FALL * (FALL * range_ * range_ + 2.0 * delta.y * v2)
-	if discriminant < 0.0 or range_ <= 0.0001:return Vector3.ZERO
-	var elevation := atan((v2 - sqrt(discriminant)) / (FALL * range_))
-	return planar.normalized() * cos(elevation) + Vector3.UP * sin(elevation)
+	# Replay/QA only; player input never calls this solver.
+	var speed_sq := pow(throw_speed(power), 2)
+	var previous := 0.015
+	for i in range(1, 300):
+		var flight := float(i + 1) * 0.015
+		if _intercept_velocity(origin, flight).length_squared() <= speed_sq:
+			var low := previous
+			var high := flight
+			for _j in 18:
+				var mid := (low + high) * 0.5
+				if _intercept_velocity(origin, mid).length_squared() > speed_sq:low = mid
+				else:high = mid
+			return _intercept_velocity(origin, (low + high) * 0.5).normalized()
+		previous = flight
+	return Vector3.ZERO
 
 
 func throw(origin: Vector3, direction: Vector3, power: float) -> bool:
@@ -86,6 +148,9 @@ func throw(origin: Vector3, direction: Vector3, power: float) -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	var old_bell := BELL_CENTER + bell_offset_at(_bell_time)
+	_bell_time += delta
+	_apply_bell_position()
 	if not _shot:
 		return
 	var before := _projectile.global_position
@@ -96,8 +161,10 @@ func _physics_process(delta: float) -> void:
 	var local_after := to_local(after)
 	# Held bell mesh is a flared frustum; intersect the sweep against two
 	# bounded body sections rather than awarding based on proximity to center.
+	var new_bell := BELL_CENTER + bell_offset_at(_bell_time)
 	for sample in range(1, 7):
-		var p := local_before.lerp(local_after, float(sample) / 6.0) - BELL_CENTER
+		var fraction := float(sample) / 6.0
+		var p := local_before.lerp(local_after, fraction) - old_bell.lerp(new_bell, fraction)
 		var radius := lerpf(0.59, 0.25, clampf((p.y + 0.39) / 0.78, 0.0, 1.0))
 		if p.y > -0.45 and p.y < 0.43 and Vector2(p.x, p.z).length() < radius + 0.035:
 			_finish(true)
@@ -240,24 +307,60 @@ func _build_bell() -> void:
 	var platform := Node3D.new()
 	add_child(platform)
 	platform.position = BELL_OFFSET
-	var wood := _mat(Color("#594738"), 0.9, 0.42)
-	var weathered := _mat(Color("#3a3532"), 0.88, 0.47)
-	var rope := _mat(Color("#ab9165"), 0.76, 0.42)
+	var stone := _mat(Color("#373742"), 0.91, 0.53)
+	var ash := _mat(Color("#555462"), 0.88, 0.50)
+	var dark := _mat(Color("#1b232b"), 0.87, 0.46)
+	var steel := _mat(Color("#303d48"), 0.53, 0.26)
+	var wood := _mat(Color("#5a4035"), 0.84, 0.40)
+	var weathered := _mat(Color("#2e2b30"), 0.88, 0.47)
+	var rope := _mat(Color("#c5a372"), 0.76, 0.42)
 	var bronze := _mat(Color("#a16633"), 0.48, 0.49)
 	var rim := _mat(Color("#d09851"), 0.45, 0.62)
 	var shadow := _mat(Color("#271b18"), 0.83, 0.50)
-	_cylinder(platform, 1.86, 2.18, 0.40, Vector3(0, -0.12, -9.21), weathered, 9)
-	for dir in [-1, 1]:
-		var x := float(dir) * 1.36
-		var post := _box(platform, Vector3(0.21, 3.08, 0.26), Vector3(x, 1.42, -9.0), wood)
-		post.rotation.z = dir * 0.035
-		_rod(platform, Vector3(x, 2.25, -8.97), Vector3(float(dir) * 0.66, 3.02, -8.98), 0.071, wood, 4)
-		for j in 3:
-			_cylinder(platform, 0.165, 0.165, 0.044, Vector3(x * 0.97, 2.73 + j * 0.062, -9.0), rope, 8)
-		_box(platform, Vector3(0.34, 0.13, 0.36), Vector3(x, 0.12, -9.0), weathered)
-	_box(platform, Vector3(3.30, 0.22, 0.25), Vector3(0, 3.04, -9.0), wood)
-	_box(platform, Vector3(2.84, 0.047, 0.29), Vector3(0, 3.17, -9.0), weathered)
-	_rod(platform, Vector3(0, 2.97, -9.0), Vector3(0, 2.25, -8.7), 0.025, rope, 7)
+	_box(platform, Vector3(GATE_WIDTH + 1.6, 0.56, 4.1), Vector3(0, -0.19, -10.6), dark)
+	_box(platform, Vector3(GATE_WIDTH + 0.59, 0.29, 3.5), Vector3(0, 0.09, -10.9), stone)
+	var gate_z := -11.65
+	for side in [-1, 1]:
+		var x := float(side) * GATE_WIDTH * 0.46
+		_box(platform, Vector3(1.47, 0.76, 2.44), Vector3(x, 0.46, gate_z), ash)
+		for j in 8:
+			var width := 1.26 - float(j) * 0.034
+			var y := 0.67 + float(j) * 0.66
+			_box(platform, Vector3(width, 0.638, 1.45), Vector3(x, y, gate_z), stone if j % 3 != 1 else ash)
+			if j % 3 == 0:
+				_box(platform, Vector3(width + 0.18, 0.085, 1.59), Vector3(x, y + 0.26, gate_z), dark)
+		_box(platform, Vector3(1.62, 0.29, 1.76), Vector3(x, 5.84, gate_z), ash)
+		_box(platform, Vector3(1.39, 0.38, 1.60), Vector3(x, 6.12, gate_z), stone)
+		_box(platform, Vector3(0.39, 0.34, 6.35), Vector3(x, RAIL_HEIGHT + 0.14, -8.67), weathered)
+		_box(platform, Vector3(0.22, 0.12, 6.18), Vector3(x, RAIL_HEIGHT + 0.37, -8.67), steel)
+		_rod(platform, Vector3(x, 3.24, gate_z + 0.70), Vector3(x, RAIL_HEIGHT + 0.07, -6.03), 0.12, dark, 6)
+		var door_x := float(side) * 2.37
+		_box(platform, Vector3(4.67, 4.92, 0.36), Vector3(door_x, 2.63, gate_z), dark)
+		for plank in 10:
+			var lx := door_x + (float(plank) - 4.5) * 0.463
+			_box(platform, Vector3(0.443, 4.72, 0.13), Vector3(lx, 2.63, gate_z + 0.20), wood if plank % 3 != 1 else weathered)
+		for y:float in [0.73, 1.94, 3.33, 4.50]:
+			_box(platform, Vector3(4.61, 0.18, 0.12), Vector3(door_x, y, gate_z + 0.32), steel)
+			for rung in 6:
+				_cylinder(platform, 0.045, 0.045, 0.05, Vector3(door_x + 0.68 * float(rung - 3) + 0.32, y, gate_z + 0.402), ash, 8).rotation.x = PI * 0.5
+		_rod(platform, Vector3(door_x - 2.08, 0.63, gate_z + 0.36), Vector3(door_x + 2.08, 4.68, gate_z + 0.36), 0.086, steel, 5)
+	_box(platform, Vector3(GATE_WIDTH, 0.66, 1.25), Vector3(0, 5.42, gate_z), stone)
+	_box(platform, Vector3(GATE_WIDTH + 0.3, 0.19, 1.37), Vector3(0, 5.83, gate_z), ash)
+	for j in 12:
+		var x := (float(j) - 5.5) * 0.89
+		_box(platform, Vector3(0.55, GATE_HEIGHT - 5.85, 0.82), Vector3(x, 6.08, gate_z + 0.12), stone if j % 3 != 1 else ash)
+	_bell_bridge = Node3D.new()
+	platform.add_child(_bell_bridge)
+	_box(_bell_bridge, Vector3(GATE_WIDTH - 0.52, 0.32, 0.40), Vector3(0, RAIL_HEIGHT, 0), weathered)
+	_box(_bell_bridge, Vector3(GATE_WIDTH - 0.62, 0.10, 0.12), Vector3(0, RAIL_HEIGHT + 0.18, 0.19), steel)
+	_bell_carriage = Node3D.new()
+	_bell_bridge.add_child(_bell_carriage)
+	_box(_bell_carriage, Vector3(0.40, 0.19, 0.45), Vector3(0, RAIL_HEIGHT - 0.17, 0), bronze)
+	for x:float in [-0.15, 0.15]:
+		_cylinder(_bell_carriage, 0.09, 0.09, 0.087, Vector3(x, RAIL_HEIGHT - 0.02, 0.22), steel, 9).rotation.x = PI * 0.5
+	_bell_tether = Node3D.new()
+	platform.add_child(_bell_tether)
+	_cylinder(_bell_tether, 0.039, 0.039, 1.0, Vector3.ZERO, rope, 7)
 	_bell = Node3D.new()
 	platform.add_child(_bell)
 	_bell.position = BELL_CENTER - BELL_OFFSET + Vector3.UP * 0.56
@@ -271,13 +374,16 @@ func _build_bell() -> void:
 	_cylinder(_bell, 0.551, 0.551, 0.014, Vector3(0, -0.946, 0), shadow)
 	_rod(_bell, Vector3(0, -0.76, 0), Vector3(0, -0.978, 0), 0.024, bronze)
 	_mesh(_bell, _sphere(Vector3(0.17, 0.17, 0.17)), Vector3(0, -0.98, 0), rim)
-	for dir in [-1, 1]:
-		var glass := _mat(Color("#f4b65f"), 0.45, 1.0)
-		var x := float(dir) * 1.00
-		_box(platform, Vector3(0.15, 0.19, 0.15), Vector3(x, 2.19, -8.59), glass)
-		_box(platform, Vector3(0.19, 0.042, 0.19), Vector3(x, 2.08, -8.59), weathered)
-		_box(platform, Vector3(0.19, 0.042, 0.19), Vector3(x, 2.30, -8.59), weathered)
-		_light(Vector3(x, 2.28, -8.35) + BELL_OFFSET, Color("#ffd086"), 1.8, 4.35)
+	var glass := _mat(Color("#ffbb68"), 0.43, 1.1)
+	for side in [-1, 1]:
+		var x := float(side) * 4.51
+		_box(platform, Vector3(0.28, 0.38, 0.28), Vector3(x, 3.23, -10.50), glass)
+		_box(platform, Vector3(0.34, 0.075, 0.34), Vector3(x, 2.99, -10.50), dark)
+		_box(platform, Vector3(0.34, 0.075, 0.34), Vector3(x, 3.48, -10.50), dark)
+		_light(Vector3(x, 3.3, -10.15) + BELL_OFFSET, Color("#ffd086"), 2.4, 6.4)
+	_light(Vector3(0, 4.12, -7.1) + BELL_OFFSET, Color("#ffc18a"), 1.38, 7.3)
+	_batch_direct_meshes(_bell_bridge)
+	_batch_direct_meshes(_bell_carriage)
 	_batch_direct_meshes(platform)
 
 

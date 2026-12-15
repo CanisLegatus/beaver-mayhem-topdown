@@ -31,7 +31,10 @@ var _slab_material: ShaderMaterial
 var _trail: Array[Vector4] = []
 var _reverse_index := 0
 var _reverse_clock := 0.0
-var _reverse_speed := 11.5
+var _reverse_speed := 0.0
+var _reverse_duration := 6.0
+var _reverse_distance := 0.0
+var reduced_motion := false
 var _trail_length := 0.0
 var _playback := false
 var _playback_speed := STEP_SPEED
@@ -242,7 +245,9 @@ func begin_reverse() -> void:
 	_reverse_clock = 0.0
 	_playback = false
 	# A long exploration still rewinds along the exact trail, without a long wait.
-	_reverse_speed = maxf(11.5, _trail_length / 7.0)
+	_reverse_duration = clampf(4.0 + _trail_length * 0.026, 4.8, 9.0)
+	_reverse_distance = 0.0
+	_reverse_speed = 0.0
 
 func _record(force: bool = false) -> void:
 	var at := avatar.position
@@ -255,7 +260,12 @@ func _record(force: bool = false) -> void:
 
 func _reverse(delta: float) -> void:
 	_reverse_clock += delta
-	var budget := delta * _reverse_speed
+	var progress := clampf(_reverse_clock / _reverse_duration, 0.0, 1.0)
+	var travel := _trail_length * (0.13 * progress + 0.87 * pow(progress, 3.0))
+	var budget := maxf(0.0, travel - _reverse_distance)
+	if progress >= 1.0:budget += 0.001
+	_reverse_speed = budget / maxf(delta, 0.00001)
+	_reverse_distance = travel
 	while _reverse_index > 0 and budget > 0.0:
 		var milestone: Vector4 = _trail[_reverse_index - 1]
 		var point := Vector3(milestone.x, milestone.y, milestone.z)
@@ -268,8 +278,13 @@ func _reverse(delta: float) -> void:
 			avatar.position = avatar.position.move_toward(point, budget)
 			budget = 0.0
 		avatar.rotation.y = lerp_angle(avatar.rotation.y, milestone.w, minf(delta * 9.0, 1.0))
-	camera.rotation = Vector3(sin(_reverse_clock * 16.0) * 0.045, 0.0, sin(_reverse_clock * 25.0) * 0.065)
-	camera.fov = move_toward(camera.fov, 98.0, 54.0 * delta)
+	if not reduced_motion:
+		var pull := progress * progress
+		camera.rotation = Vector3(sin(_reverse_clock * 18.0) * (0.045 + pull * 0.075), 0.0, sin(_reverse_clock * 26.0) * (0.075 + pull * 0.13))
+		camera.fov = lerpf(77.0, 104.0, pull)
+	else:
+		camera.rotation = Vector3.ZERO
+		camera.fov = 77.0
 	if _reverse_index <= 0:
 		set_physics_process(false)
 		back_at_house.emit()

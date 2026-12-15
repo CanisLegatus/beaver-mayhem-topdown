@@ -1404,7 +1404,7 @@ func _mount_jigota(script:GDScript)->void:
  jigota_trial.finished.connect(_return_from_jigota,CONNECT_DEFERRED)
  view.panel.add_child(jigota_trial)
 
-func _return_from_jigota(won:bool)->void:
+func _return_from_jigota(won:bool,exhausted:=false)->void:
  if not is_instance_valid(jigota_trial):return
  jigota_trial.get_parent().remove_child(jigota_trial)
  jigota_trial.queue_free();jigota_trial=null
@@ -1412,7 +1412,7 @@ func _return_from_jigota(won:bool)->void:
  if won:jigota_charge.refill()
  if is_instance_valid(home_room):
   home_room.set_suspended(false)
-  home_room.return_from_jigota(won)
+  home_room.return_from_jigota(won,exhausted)
 
 func _open_home_computer()->void:
  if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop):return

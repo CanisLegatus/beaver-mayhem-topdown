@@ -12,7 +12,7 @@ const CLIPS={
  "wood":["wood_a","wood_b"],"hit":["wood_b","wood_a"],"collision":["wood_a","latch"],
  "mist":["swish_a"],"blind":["cloth"],"deploy":["latch"],"unload":["latch","door"],"door":["door"],
  "coin":["coin_a","coin_b"],"ui":["click"],"use_item":["cloth"],"page":["page"],"alert":["latch"]}
-const PRIORITY={"shot":3,"charge":3,"windup":3,"death":3,"dodge":3,"explosion":2,"hit":2,"mist":2,"blind":3,"rocket_ignite":2,"alert":2,"ui":2}
+const PRIORITY={"home_impact":4,"shot":3,"charge":3,"windup":3,"death":3,"dodge":3,"explosion":2,"hit":2,"mist":2,"blind":3,"rocket_ignite":2,"alert":2,"ui":2}
 var muted=false:
  set(value):
   muted=value
@@ -42,6 +42,8 @@ func _ready():
    var path=SFX_ROOT+clip+".ogg"
    if ResourceLoader.exists(path):clips.append(load(path))
   if not clips.is_empty():bank[name]=clips
+ var impact_path:="res://assets/jigota/audio/home_impact.wav"
+ if ResourceLoader.exists(impact_path):bank["home_impact"]=[load(impact_path)]
  bank["step_grass"]=bank.get("step_grass",bank.get("step",[]))
  for i in range(VOICES):
   var flat=AudioStreamPlayer.new()
@@ -99,7 +101,7 @@ func play_sfx(name:String,position=Vector2.INF)->bool:
  var player=candidate.spatial if position.is_finite() else candidate.flat
  if position.is_finite():player.global_position=position
  player.stream=clips[variant]
- player.volume_db=-9 if priority>=2 else -13
+ player.volume_db=-2.8 if name=="home_impact" else -9 if priority>=2 else -13
  var spread=.018 if name in QUIET_PITCH else .05
  player.pitch_scale=audio_rng.randf_range(1-spread,1+spread)
  player.play()

@@ -151,8 +151,13 @@ func _run()->void:
   check(await until(func():return not failed.in_flight,270),"real projectile resolves")
   if i<2:check(failed.phase==Trial.LAKE,"same aim misses when too weak or too strong")
  check(failed.phase==Trial.REWIND and failed.maze.reversing,"third miss initiates path playback")
+ for frame in 12:await physics_frame
+ var early_speed:float=failed.maze._reverse_speed
+ for frame in 120:await physics_frame
+ check(failed.maze._reverse_speed>early_speed*2.0,"pull accelerates along the travelled route")
  check(await until(func():return game.mode=="home",1000),"reverse returns to 2D house")
  check(game.jigota_charge.exhausted() and not game.home_room.return_won,"failure does not replenish charge")
+ check(await until(func():return game.home_room.jigota_eject_left<=0.0 and game.home_room.jigota_stagger<=0.0,100),"wall landing restores input before another run")
  var win=await visit()
  if win==null:
   check(false,"second visit walked through regenerated layout");quit(1);return
@@ -175,7 +180,16 @@ func _run()->void:
  finger.pressed=false
  root.push_input(finger,true)
  check(win.in_flight and win.remaining==2,"same touch releases the aimed projectile")
- check(await until(func():return win.phase==Trial.WON,230),"physically intersects the bell")
+ check(not win.get_children().any(func(n):return n is Button and "вращением" in n.text or n is Button and "вращения" in n.text),"lake does not show a motion toggle")
+ check(await until(func():return win.phase==Trial.WON,230),"physically intersects the moving bell")
+ var rolled:=0.0
+ var old_roll:float=win.maze.camera.rotation.z
+ for frame in 112:
+  await physics_frame
+  var now_roll:float=win.maze.camera.rotation.z
+  rolled+=absf(angle_difference(old_roll,now_roll))
+  old_roll=now_roll
+ check(rolled>TAU*8.0 and Trial.rotor(1.0).y>6.5,"winning camera sustains full propeller-speed rotation")
  check(game.jigota_charge.exhausted(),"no refill before successful aura return")
  check(await until(func():return game.mode=="home",300),"impact fades back to 2D house")
  check(game.home_room.return_won and game.jigota_charge.remaining()>1795.0,"hit restores 30 minutes at return")

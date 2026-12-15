@@ -75,6 +75,13 @@ var shelf_items:Array[Dictionary]=[]
 var shelf_seats:Array[Vector2i]=[]
 var return_aura:=0.0
 var return_won:=false
+var jigota_eject:=Vector2.ZERO
+var jigota_eject_left:=0.0
+var jigota_stagger:=0.0
+var jigota_impact_left:=0.0
+var jigota_impact_at:=Vector2.ZERO
+var jigota_impact_dir:=Vector2.LEFT
+var jigota_debris:Array[Vector2]=[]
 var preview_key:Array=[]
 var preview_valid:=false
 var status:Label
@@ -479,7 +486,11 @@ func _place_view(dt:float)->void:
   var bounds:=Rect2(ORIGIN-Vector2(45,28),Vector2(21*SIZE+90,13*SIZE+76))
   var half:=(size*.5/zoom).min(bounds.size*.5)
   var center:=camera_at.clamp(bounds.position+half,bounds.end-half)
-  room_view=Transform2D(0.0,Vector2.ONE*zoom,0.0,size*.5-center*zoom)
+  var kick:=Vector2.ZERO
+  if jigota_impact_left>0.0:
+   var fade:=jigota_impact_left/.49
+   kick=(jigota_impact_dir*sin(jigota_impact_left*143.0)*12.0+jigota_impact_dir.orthogonal()*cos(jigota_impact_left*107.0)*6.0)*fade*fade
+  room_view=Transform2D(0.0,Vector2.ONE*zoom,0.0,size*.5-center*zoom+kick)
  if is_instance_valid(architecture):architecture.transform=room_view
 
 func _computer_near()->bool:
@@ -491,22 +502,78 @@ func _computer_near()->bool:
  return false
 
 func _jigota_near()->bool:
- return not suspended and not editing and Layout.room_index(_cell(avatar))==5 and avatar.distance_squared_to(cell_center(Layout.JIGOTA_GATE))<=50.0*50.0
+ return not suspended and not editing and jigota_eject_left<=0.0 and jigota_stagger<=0.0 and Layout.room_index(_cell(avatar))==5 and avatar.distance_squared_to(cell_center(Layout.JIGOTA_GATE))<=50.0*50.0
 
 func _request_jigota()->void:
  if not _jigota_near():return
  clear_controls()
  jigota_requested.emit()
 
-func return_from_jigota(won:bool)->void:
+func return_from_jigota(won:bool,exhausted:=false)->void:
+ clear_controls()
+ jigota_eject=Vector2.ZERO;jigota_eject_left=0.0;jigota_stagger=0.0;jigota_impact_left=0.0
+ jigota_debris.clear()
  avatar=cell_center(Layout.JIGOTA_GATE)-Vector2(13,0)
+ _recover_avatar();last_clear=avatar
+ motion.velocity=Vector2.ZERO
  direction=Vector2.LEFT
  return_won=won
  return_aura=1.5 if won else 0.65
- _note("Джиготность восстановлена" if won else "Дверь снова закрылась.")
+ if exhausted and not won:
+  # Prefer straight out of the doorway; choose a legal visible rebound
+  # angle if furniture is hugging the threshold in an edited house.
+  var flight:=Vector2.LEFT
+  var best:=-INF
+  for angle:float in [0.0,-.55,.55,-1.05,1.05]:
+   var ray:=Vector2.LEFT.rotated(angle)
+   var reach:=0.0
+   while reach<150.0 and _can_step(avatar+ray*(reach+2.0)):reach+=2.0
+   if reach<12.0:continue
+   var score:=42.0-absf(reach-54.0)*.20-absf(angle)*24.0+(15.0 if reach<150.0 else 0.0)
+   if score>best:best=score;flight=ray
+  jigota_eject=flight*470.0;jigota_eject_left=.33
+  _note("Джиготная выплюнула тебя обратно.")
+ else:
+  _note("Джиготность восстановлена" if won else "Дверь снова закрылась.")
+
+func _jigota_impulse(dt:float)->bool:
+ if jigota_eject_left<=0.0:
+  if jigota_stagger<=0.0:return false
+  jigota_stagger=maxf(0.0,jigota_stagger-dt)
+  _jigota_input_reset()
+  return true
+ var step:=minf(dt,jigota_eject_left)
+ jigota_eject_left=maxf(0.0,jigota_eject_left-step)
+ var shift:=jigota_eject*step
+ var samples:=maxi(1,ceili(shift.length()/2.0))
+ var move:=shift/float(samples)
+ direction=jigota_eject.normalized()
+ for i in range(samples):
+  if not _can_step(avatar+move):
+   _jigota_land(direction,true)
+   break
+  avatar+=move
+ last_clear=avatar
+ if jigota_eject_left<=0.0 and jigota_eject!=Vector2.ZERO:_jigota_land(direction,false)
+ _jigota_input_reset()
+ return true
+
+func _jigota_input_reset()->void:
+ motion.velocity=Vector2.ZERO;walking_to=Vector2.INF;actual_speed=0.0
+
+func _jigota_land(heading:Vector2,solid_hit:bool)->void:
+ jigota_eject=Vector2.ZERO;jigota_eject_left=0.0;jigota_stagger=.26 if solid_hit else .12
+ jigota_impact_at=avatar+heading*(BODY_RADIUS if solid_hit else 0.0)
+ jigota_impact_dir=heading;jigota_impact_left=.49 if solid_hit else .25
+ jigota_debris.clear()
+ for i in range(24 if solid_hit else 9):
+  var spread:=lerpf(-1.28,1.28,float(i%13)/12.0)
+  jigota_debris.append(-heading.rotated(spread)*float(46+(i*37)%140))
+ if not game.sound.play_sfx("home_impact"):game.sound.play_sfx("hit")
+ if OS.has_feature("mobile") and not game.sound.muted:Input.vibrate_handheld(160 if solid_hit else 65,.82 if solid_hit else .32)
 
 func field_action_text()->String:
- if suspended or editing:return ""
+ if suspended or editing or jigota_eject_left>0.0 or jigota_stagger>0.0:return ""
  if _jigota_near():return "Войти в Джиготную"
  if _chess_near():return "Сесть за шахматы"
  if _go_near():return "Сесть за го"
@@ -521,7 +588,7 @@ func field_action_text()->String:
  return ""
 
 func interact()->void:
- if suspended:return
+ if suspended or jigota_eject_left>0.0 or jigota_stagger>0.0:return
  if _jigota_near():
   _request_jigota()
  elif _chess_near():_request_chess()
@@ -712,6 +779,7 @@ func _guide_to(screen:Vector2)->void:
 
 func _physics_process(dt:float)->void:
  if suspended or editing:return
+ if _jigota_impulse(dt):return
  var axis:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
  axis=game.controls.movement if game.controls.left_id>=0 else (axis+touch_motion).limit_length()
  if axis.length_squared()>.01:walking_to=Vector2.INF
@@ -735,6 +803,7 @@ func _physics_process(dt:float)->void:
 func _process(dt:float)->void:
  t+=dt
  return_aura=maxf(0.0,return_aura-dt)
+ jigota_impact_left=maxf(0.0,jigota_impact_left-dt)
  if not suspended:_place_view(dt)
  if is_instance_valid(jigota_button):
   jigota_button.visible=_jigota_near()
@@ -957,6 +1026,7 @@ func _draw()->void:
   var painted:=Proportions.painted_rect(frame,Proportions.BASE/WORLD_PER_UNIT)
   var pivot:=avatar
   var angle:=direction.angle()-PI*.5
+  if jigota_eject_left>0.0 or jigota_stagger>0.0:angle-=.30+sin(jigota_stagger*22.0)*.20
   if stride and classic_frames.is_empty():
    pivot+=direction.orthogonal()*sin(t*18.0)*1.5/WORLD_PER_UNIT
    angle+=sin(t*18.0)*.035
@@ -977,6 +1047,16 @@ func _draw()->void:
    var radius:=18+float(i)*12+(1.0-ratio)*36
    draw_arc(avatar,radius,0,TAU,48,Color(hue,ratio*.67),2.7,true)
   if ambient:draw_texture_rect(ambient,Rect2(avatar-Vector2.ONE*92,Vector2.ONE*184),false,Color(hue,ratio*.9))
+ if jigota_impact_left>0.0:
+  var clock:=.49-jigota_impact_left
+  var opacity:=clampf(jigota_impact_left/.49,0.0,1.0)
+  var direction_angle:=(-jigota_impact_dir).angle()
+  draw_arc(jigota_impact_at,8.0+clock*108.0,direction_angle-1.10,direction_angle+1.10,24,Color(1.0,.73,.47,opacity*.85),2.3,true)
+  for i in range(jigota_debris.size()):
+   var velocity:=jigota_debris[i]
+   var at:=jigota_impact_at+velocity*clock+Vector2(0,90)*clock*clock
+   draw_line(at,at-velocity*.022,Color(.92,.66,.42,opacity*.74),1.0+float(i%3)*.65,true)
+   if i%4==0:draw_circle(at,3.8+clock*5.0,Color(.62,.47,.42,opacity*.29))
  draw_set_transform_matrix(Transform2D.IDENTITY)
  draw_rect(Rect2(8,9,303,51),Color("#151c1adc"))
  draw_string(font,Vector2(18,30),"ДОМ БОБРА  /  "+("РЕДАКТОР" if editing else "FAMILY LIFE"),HORIZONTAL_ALIGNMENT_LEFT,-1,22,TAN)
