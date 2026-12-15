@@ -2,3 +2,6 @@
 builds/
 *.keystore
 .venv/
+
+# Generated KataGo checkpoints for a packaged build
+/assets/go-katago/

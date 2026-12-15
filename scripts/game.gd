@@ -36,6 +36,7 @@ var appearance_random:=RandomNumberGenerator.new()
 var roulette:Control
 var home_room:Control
 var jigota_trial:Control
+var go_room:Control
 var chess_room:Control
 var jigota_charge=preload("res://scripts/jigota/charge.gd").new()
 var jigota_seed_rng:=RandomNumberGenerator.new()
@@ -122,6 +123,7 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={})
   elif OS.has_feature("district_world_preview"):generation=8
   else:generation=6
  if is_instance_valid(jigota_trial):_return_from_jigota(false)
+ if is_instance_valid(go_room):_return_from_go()
  if is_instance_valid(chess_room):_return_from_chess()
  if is_instance_valid(home_room):_close_home()
  mode="loading";controls.reset()
@@ -248,6 +250,9 @@ func request_dodge():
 
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
+ if mode=="go":
+  if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(go_room):go_room.cancel()
+  return
  if mode=="chess" and is_instance_valid(chess_room):
   if what==NOTIFICATION_WM_GO_BACK_REQUEST:chess_room.cancel()
   elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:chess_room.set_focused(false)
@@ -269,6 +274,11 @@ func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
 func _input(event):
  controls.release(event)
+ if mode=="go":
+  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE and is_instance_valid(go_room):
+   go_room.cancel()
+   get_viewport().set_input_as_handled()
+  return
  if mode=="chess":
   if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
    chess_room.cancel()
@@ -515,6 +525,7 @@ func enter_home()->void:
  home_room.computer_opened.connect(_open_home_computer)
  home_room.jigota_requested.connect(_open_jigota)
  home_room.chess_requested.connect(_open_chess)
+ home_room.go_requested.connect(_open_go)
  if home_room.has_signal("save_requested"):home_room.connect("save_requested",save_home)
  world_process_before_home=world.process_mode
  render_before_home=display.viewport.render_target_update_mode
@@ -538,6 +549,25 @@ func _return_from_chess()->void:
  if not is_instance_valid(chess_room):return
  chess_room.get_parent().remove_child(chess_room)
  chess_room.queue_free();chess_room=null
+ mode="home"
+ if is_instance_valid(home_room):
+  home_room.show()
+  home_room.set_suspended(false)
+
+func _open_go()->void:
+ if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or not home_room._go_near():return
+ home_room.set_suspended(true)
+ controls.reset()
+ mode="go"
+ go_room=load("res://scripts/go/room.gd").new()
+ go_room.setup(self,home_room.avatar_on_screen())
+ go_room.closed.connect(_return_from_go,CONNECT_DEFERRED)
+ view.panel.add_child(go_room)
+
+func _return_from_go()->void:
+ if not is_instance_valid(go_room):return
+ go_room.get_parent().remove_child(go_room)
+ go_room.queue_free();go_room=null
  mode="home"
  if is_instance_valid(home_room):
   home_room.show()
@@ -592,6 +622,7 @@ func home_back()->void:
  _close_home()
 
 func _close_home()->void:
+ _return_from_go()
  _return_from_chess()
  _close_home_computer()
  if is_instance_valid(home_room):

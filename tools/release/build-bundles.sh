@@ -69,22 +69,31 @@ export STOCKFISH_ARCHIVE_CACHE="$tmp/stockfish-cache"
 stockfish_source="stockfish-19-source.tar.gz"
 bash "$project/tools/chess/prepare-stockfish.sh" linux "$tmp/stockfish-linux"
 export STOCKFISH_BIN="$tmp/stockfish-linux/stockfish"
+export KATAGO_DOWNLOADS="$tmp/katago-cache"
+export KATAGO_DIR="$tmp/katago"
+bash "$project/tools/go/prepare-katago.sh" "$KATAGO_DIR"
+bash "$project/tools/go/prepare-katago-models.sh" "$KATAGO_DIR"
 bash "$project/tools/chess/stockfish-source.sh" "$out/$stockfish_source"
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
-CHECKS='chess_engine chess_home jigota player_home family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
+CHECKS='go_engine go_home chess_engine chess_home jigota player_home family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
 test -x "$tmp/BeaverMayhem.x86_64"
 "$tmp/BeaverMayhem.x86_64" --headless --quit-after 12
 zip -jq "$out/$linux" "$tmp/BeaverMayhem.x86_64" "$repo/LICENSE" "$repo/assets/audio/CREDITS.md" "$STOCKFISH_BIN" "$tmp"/stockfish-linux/notices/Stockfish-*
+(cd "$tmp" && zip -qr "$out/$linux" katago)
 unzip -tq "$out/$linux"
 
 assets=("$linux" "$stockfish_source")
 if [[ -n "$apk" ]]; then
+  mkdir -p "$project/assets/go-katago"
+  cp "$KATAGO_DIR"/{main.txt.gz,human.bin.gz,MODELS.txt,LICENSE-KataGo-Networks.html} "$project/assets/go-katago/"
   godot --headless --path "$project" --export-release Android "$tmp/unsigned.apk"
   bash "$project/tools/chess/build-stockfish-android.sh" "$out/$stockfish_source" "$tmp/stockfish-android" "${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
   python3 "$project/tools/chess/package-android-engine.py" "$tmp/unsigned.apk" "$tmp/chess.apk" "$tmp/stockfish-android"
-  "$tool/zipalign" -P 16 -f 4 "$tmp/chess.apk" "$tmp/aligned.apk"
+  bash "$project/tools/go/build-katago-android.sh" "$tmp/katago-android" "${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
+  python3 "$project/tools/go/package-katago-android.py" "$tmp/chess.apk" "$tmp/chess-and-go.apk" "$tmp/katago-android"
+  "$tool/zipalign" -P 16 -f 4 "$tmp/chess-and-go.apk" "$tmp/aligned.apk"
   "$tool/apksigner" sign --ks "$tmp/key.p12" --ks-key-alias "$(cat "$tmp/alias")" \
     --ks-pass "file:$tmp/password" --key-pass "file:$tmp/key_password" --v4-signing-enabled false \
     --out "$out/$apk" "$tmp/aligned.apk"
@@ -105,6 +114,9 @@ expected = (
     "scripts/home/room.gdc", "scripts/home/shop.gdc", "scripts/home/state.gdc",
     "scripts/chess/room.gdc", "scripts/chess/stage.gdc", "scripts/chess/stockfish.gdc",
     "scripts/chess/view_rig.gdc", "scripts/chess/table_terms.gdc",
+    "scripts/go/room.gdc", "scripts/go/stage.gdc", "scripts/go/katago.gdc", "scripts/go/model_cache.gdc",
+    "lib/arm64-v8a/libgo_katago.so", "go-katago/main.txt.gz", "go-katago/human.bin.gz",
+    "go-katago/LICENSE-KataGo-Networks.html", "assets/katago-notices/LICENSE-KataGo.txt",
     "lib/arm64-v8a/libchess_stockfish.so", "assets/stockfish-notices/Stockfish-Copying.txt",
     "scripts/jigota/maze.gdc", "scripts/jigota/layout.gdc", "scripts/jigota/lake.gdc",
     "scripts/jigota/trial.gdc", "scripts/jigota/charge.gdc",
