@@ -1,0 +1,518 @@
+extends Node3D
+## Single-room physical set. A tag on each collider is the rendering/gameplay seam.
+var camera:Camera3D
+var props:Dictionary={}
+var anchors:Dictionary={}
+var doors:Dictionary={}
+var opened:Dictionary={}
+var materials:Dictionary={}
+var food_views:Dictionary={}
+var flames:Node3D
+var flow:Node3D
+var steam:GPUParticles3D
+var smoke:GPUParticles3D
+var flame_light:OmniLight3D
+var yaw:=0.0
+var pitch:=-0.16
+var player:CharacterBody3D
+const TOP:=0.97
+
+func _ready()->void:
+ _room()
+ _stations()
+ _supplies()
+ player=CharacterBody3D.new()
+ player.collision_layer=0
+ player.collision_mask=1
+ add_child(player)
+ player.position=Vector3(0,0.82,2.1)
+ var collider:=CollisionShape3D.new()
+ var capsule:=CapsuleShape3D.new()
+ capsule.radius=.23;capsule.height=1.6
+ collider.shape=capsule
+ player.add_child(collider)
+ camera=Camera3D.new()
+ camera.position.y=.76
+ camera.fov=75
+ camera.rotation.x=pitch
+ camera.current=true
+ player.add_child(camera)
+
+func _mat(c:String,metal:=0.0,rough:=.72)->StandardMaterial3D:
+ var k:="%s/%s/%s"%[c,metal,rough]
+ if not materials.has(k):
+  var m:=StandardMaterial3D.new()
+  m.albedo_color=Color(c)
+  m.metallic=metal;m.roughness=rough
+  if c in ["79543a","845d40","966c48","734e38","8f6548","9b6946","b89162","9e6d49","594032","624432","995b3d"]:
+   m.albedo_texture=_wood_grain()
+  materials[k]=m
+ return materials[k]
+
+var grain:ImageTexture
+func _wood_grain()->ImageTexture:
+ if grain!=null:return grain
+ var image:=Image.create(96,96,false,Image.FORMAT_RGBA8)
+ var noise:=FastNoiseLite.new();noise.frequency=.026
+ for y in 96:
+  for x in 96:
+   var n:=noise.get_noise_2d(float(x)*.25,float(y)*7.)
+   var v:=clampf(.96+n*.10-sin(y*.72+n*3.)*.03,0.,1.)
+   image.set_pixel(x,y,Color(v,v,v))
+ image.generate_mipmaps()
+ grain=ImageTexture.create_from_image(image)
+ return grain
+
+func _mesh(parent:Node3D,shape:Mesh,p:Vector3,m:Material)->MeshInstance3D:
+ var n:=MeshInstance3D.new()
+ n.mesh=shape;n.material_override=m;n.position=p
+ parent.add_child(n)
+ return n
+
+func _box(parent:Node3D,p:Vector3,s:Vector3,c:String,metal:=0.0)->MeshInstance3D:
+ var mesh:=BoxMesh.new();mesh.size=s
+ return _mesh(parent,mesh,p,_mat(c,metal))
+
+func _cyl(parent:Node3D,p:Vector3,r:float,h:float,c:String,top:=-1.0,metal:=0.0)->MeshInstance3D:
+ var m:=CylinderMesh.new()
+ m.bottom_radius=r;m.top_radius=r if top<0.0 else top;m.height=h;m.radial_segments=24;m.rings=1
+ return _mesh(parent,m,p,_mat(c,metal))
+
+func _collider(body:CollisionObject3D,size:Vector3,at:=Vector3.ZERO)->void:
+ var shape:=BoxShape3D.new()
+ shape.size=size
+ var col:=CollisionShape3D.new()
+ col.shape=shape;col.position=at
+ body.add_child(col)
+
+func _base(id:String,p:Vector3,s:Vector3,c:String,parent:Node3D=null)->StaticBody3D:
+ var n:=StaticBody3D.new()
+ (self if parent==null else parent).add_child(n)
+ n.position=p
+ if not id.is_empty():
+  n.set_meta("role",id)
+  anchors[id]=n
+ _collider(n,s)
+ if not c.is_empty():_box(n,Vector3.ZERO,s,c)
+ return n
+
+func _room()->void:
+ var environment:=WorldEnvironment.new()
+ var env:=Environment.new()
+ env.background_mode=Environment.BG_COLOR;env.background_color=Color("2b3a43")
+ env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+ env.ambient_light_color=Color("fff1d8");env.ambient_light_energy=.55
+ env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+ environment.environment=env
+ add_child(environment)
+ var sun:=DirectionalLight3D.new()
+ add_child(sun)
+ sun.rotation_degrees=Vector3(-38,-27,-12)
+ sun.light_color=Color("ffe5b4");sun.light_energy=.94;sun.shadow_enabled=true
+ var pendant:=OmniLight3D.new()
+ add_child(pendant)
+ pendant.position=Vector3(0,2.55,0);pendant.light_color=Color("ffc887")
+ pendant.omni_range=6;pendant.light_energy=1.45
+ _base("",Vector3(0,-.07,0),Vector3(7,.13,6),"59402e")
+ # Long, staggered floorboards, not a square tile grid.
+ for j in 17:
+  var offset:=float(j%3)*.52
+  for i in 6:
+   var left:=maxf(-3.48,-4.55+i*1.52+offset)
+   var right:=minf(3.48,-3.04+i*1.52+offset)
+   if right-left<.02:continue
+   var colors:=["79543a","845d40","966c48","734e38","8f6548"]
+   _box(self,Vector3((left+right)*.5,.004,-2.81+j*.35),Vector3(right-left,.012,.345),colors[(i*11+j*7)%colors.size()])
+ _base("",Vector3(0,1.52,-3),Vector3(7,3.04,.12),"997b58")
+ _base("",Vector3(-3.5,1.52,0),Vector3(.12,3.04,6),"796347")
+ _base("",Vector3(3.5,1.52,0),Vector3(.12,3.04,6),"84684a")
+ _base("",Vector3(0,1.52,3),Vector3(7,3.04,.12),"897355")
+ _base("",Vector3(0,3.05,0),Vector3(7,.14,6),"5b4130")
+ _box(self,Vector3(0,.12,-2.91),Vector3(6.96,.21,.08),"503529")
+ _box(self,Vector3(0,2.83,-2.89),Vector3(6.96,.19,.16),"4e3428")
+ for i in 17:
+  for j in 4:
+   _box(self,Vector3(-2.87+i*.335+(j%2)*.10,1.02+j*.164,-2.924),Vector3(.326,.155,.026),["ded0ad","e8d9b7","cac8ad","ded9b8"][(i*13+j*3)%4])
+ # Window, cedar casing, bright cool panes, divided glass, warm shelf.
+ _box(self,Vector3(.45,2.08,-2.91),Vector3(2.12,1.24,.09),"3c2b21")
+ _box(self,Vector3(.45,2.08,-2.85),Vector3(1.95,1.08,.065),"9ed0d5")
+ _box(self,Vector3(.45,1.74,-2.807),Vector3(1.89,.34,.018),"588577")
+ for x in [-.53,.45,1.43]:
+  _box(self,Vector3(x,2.08,-2.80),Vector3(.047,1.07,.05),"e4bc83")
+ _box(self,Vector3(.45,2.08,-2.801),Vector3(1.92,.048,.048),"e4bc83")
+ _box(self,Vector3(.45,1.48,-2.75),Vector3(2.20,.10,.26),"664032")
+ # Quilted curtains and potted herbs add scale and break the wall silhouette.
+ _box(self,Vector3(.45,2.67,-2.73),Vector3(2.30,.04,.05),"4e4137",.36)
+ for side in [-1,1]:
+  for i in 7:
+   var x:=.45+float(side)*(.75+i*.051)
+   _box(self,Vector3(x,2.28,-2.70+sin(i*1.9)*.026),Vector3(.054,.71+i*.017,.055),"b6a387" if i%2 else "c3ad8b")
+  _box(self,Vector3(.45+float(side)*.90,2.13,-2.66),Vector3(.37,.021,.075),"754238")
+ for i in 2:
+  var at:=Vector3(.92+i*.26,1.57,-2.7)
+  _cyl(self,at,.061,.14,"81533d",.083)
+  _cyl(self,at+Vector3.UP*.071,.075,.009,"4e382d")
+  for leaf in 7:
+   var ang:=TAU*leaf/7.0
+   var stalk:=_cyl(self,at+Vector3(cos(ang)*.035,.13,sin(ang)*.035),.023,.095,"537853",.009)
+   stalk.rotation=Vector3(sin(ang)*.38,0,cos(ang)*-.38)
+ # Wall hook rail and fabric towel.
+ _box(self,Vector3(3.42,1.53,-1.45),Vector3(.055,.107,.82),"624535")
+ for i in 4:_box(self,Vector3(3.38,1.54,-1.72+i*.18),Vector3(.09,.036,.027),"ac9e85",.58)
+ for i in 7:
+  _box(self,Vector3(3.321+sin(i*2.)*.022,1.31,-1.64+i*.038),Vector3(.037,.41-i*.011,.040),"7c9c8b" if i%2 else "8fa99b")
+ _box(self,Vector3(3.38,1.51,.45),Vector3(.075,.52,.70),"50372b")
+ _box(self,Vector3(3.333,1.51,.45),Vector3(.024,.42,.59),"d7c391")
+ _box(self,Vector3(3.314,1.44,.45),Vector3(.017,.20,.53),"688775")
+ _box(self,Vector3(3.305,1.48,.44),Vector3(.016,.09,.43),"7a5e41")
+ # Two architectural ceiling beams and wired fixtures.
+ for x in [-2.7,2.7]:
+  _box(self,Vector3(x,2.92,0),Vector3(.22,.26,6),"594032")
+ for p:Vector3 in [Vector3(-1.6,2.48,-1.85),Vector3(1.70,2.48,.65)]:
+  _cyl(self,p+Vector3.UP*.28,.018,.54,"252321")
+  _cyl(self,p,.19,.20,"483629",.08,.42)
+  _cyl(self,p+Vector3.DOWN*.108,.14,.02,"eed3a2")
+
+func _hinge(id:String,p:Vector3,size:Vector3,c:String,slide:=false)->void:
+ var axis:=Node3D.new()
+ add_child(axis);axis.position=p
+ doors[id]=axis
+ axis.set_meta("slide",slide);axis.set_meta("closed_z",p.z)
+ var panel:=_base(id,Vector3(size.x*.5,0,0),size,c,axis)
+ _box(panel,Vector3(0,0,size.z*.5+.019),Vector3(size.x*.87,size.y*.82,.040),"7a6e53" if id=="fridge" else "54715e")
+ var pull_x:=size.x*.30 if not slide else 0.0
+ _box(panel,Vector3(pull_x,0,size.z*.5+.052),Vector3(.027,.16,.03),"d6a86e",.62)
+
+func _stations()->void:
+ var wood:="9b6946"
+ var green:="3d5e51"
+ _base("",Vector3(.10,.51,-2.52),Vector3(4.10,.88,.71),green)
+ _base("",Vector3(.10,.935,-2.52),Vector3(4.22,.07,.87),"b89162")
+ for i in 5:
+  var id:="cabinet" if i==1 else "drawer" if i==2 else "cabinet_"+str(i)
+  _hinge(id,Vector3(-1.9+i*.81,.49,-2.14),Vector3(.75,.72,.055),green,i==2)
+ # An actual cavity, so shelves stay inside the closed door and appear when it swings.
+ _base("",Vector3(-2.77,1.01,-2.835),Vector3(1.06,2.0,.085),"827a66")
+ for x in [-3.28,-2.26]:
+  _base("",Vector3(x,1.01,-2.38),Vector3(.080,2.0,.94),"b5aa92")
+ for y in [.08,2.03]:
+  _base("",Vector3(-2.77,y,-2.38),Vector3(1.12,.08,1.0),"b5aa92")
+ _hinge("fridge",Vector3(-3.31,1.02,-1.865),Vector3(1.08,1.98,.09),"c5b79b")
+ for i in 3:
+  _box(self,Vector3(-2.77,.41+i*.48,-2.34),Vector3(.96,.025,.79),"d4ccad")
+  _box(self,Vector3(-2.77,.38+i*.48,-1.948),Vector3(.96,.042,.022),"c0aa8a")
+ # Sink rim, basin, tap with a ray target separate from the worktop.
+ var basin:=_base("sink",Vector3(.38,TOP+.02,-2.51),Vector3(.85,.052,.57),"708487")
+ _box(basin,Vector3(0,.036,0),Vector3(.72,.027,.46),"37474d",.52)
+ _cyl(basin,Vector3(.15,.054,0),.043,.008,"252d2b")
+ var tap:=_base("faucet",Vector3(.39,1.17,-2.82),Vector3(.18,.39,.19),"")
+ _cyl(tap,Vector3(0,-.077,0),.029,.30,"a9b5b3",.029,.72)
+ _box(tap,Vector3(0,.072,.10),Vector3(.058,.058,.24),"b3c1bf",.7)
+ flow=Node3D.new();tap.add_child(flow)
+ _cyl(flow,Vector3(0,-.044,.21),.015,.207,"b3dfea",.012)
+ flow.hide()
+ var rack:=_base("rack",Vector3(1.06,1.03,-2.58),Vector3(.46,.13,.37),"735539")
+ for i in 6:_box(rack,Vector3(-.2+i*.08,.05,0),Vector3(.024,.068,.37),"be9868")
+ # Enamel hob, burners and independently visible flame group.
+ var gas:=_base("burner",Vector3(1.67,1.015,-2.50),Vector3(.73,.11,.73),"343a39")
+ for x in [-.16,.16]:
+  for z in [-.15,.15]:
+   _cyl(gas,Vector3(x,.059,z),.107,.018,"161b1c")
+   for k in 4:
+    var angle:=float(k)*PI*.5
+    var g:=_box(gas,Vector3(x+cos(angle)*.096,.074,z+sin(angle)*.096),Vector3(.062,.025,.028),"807867")
+    g.rotation.y=-angle
+ flames=Node3D.new();gas.add_child(flames)
+ flames.position=Vector3(-.16,.08,.15)
+ for i in 12:
+  var ang:=TAU*i/12.0
+  _cyl(flames,Vector3(cos(ang)*.073,.026,sin(ang)*.073),.012,.052,"45b8ed",.001)
+ flame_light=OmniLight3D.new();flames.add_child(flame_light)
+ flame_light.position.y=.12;flame_light.light_color=Color("58bcff");flame_light.omni_range=.9
+ flames.hide()
+ # Open shelving and a dining area.
+ _box(self,Vector3(-.81,1.86,-2.75),Vector3(1.85,.055,.35),wood)
+ for i in 4:_cyl(self,Vector3(-1.57+i*.41,1.97,-2.72),.079,.16,["934332","a58b4f","716848","8e744d"][i])
+ var table:=_base("table",Vector3(1.75,.79,.64),Vector3(1.62,.105,.94),"9e6d49")
+ for x in [-.66,.66]:
+  for z in [-.35,.35]:
+   _base("",Vector3(x,-.40,z),Vector3(.11,.76,.103),"624432",table)
+ _box(table,Vector3(0,.054,0),Vector3(.52,.01,.89),"86604a")
+ for i in 3:
+  _box(table,Vector3(-.15+i*.15,.062,0),Vector3(.027,.006,.88),"b39072")
+ _base("recipe",Vector3(1.82,.88,.51),Vector3(.30,.051,.23),"712e29")
+ _box(self,Vector3(1.82,.907,.51),Vector3(.26,.006,.19),"d7bb88")
+ for i in 6:_box(self,Vector3(1.82,.912,.44+i*.026),Vector3(.21,.006,.003),"7e6150")
+ var chairs:=[Vector3(1.74,.44,1.39),Vector3(2.73,.44,.60)]
+ for i in chairs.size():
+  var seat:=_base("",chairs[i],Vector3(.39,.073,.40),"805b44")
+  if i==1:seat.rotate_y(PI*.5)
+  for x in [-.16,.16]:
+   for z in [-.16,.16]:_box(seat,Vector3(x,-.18,z),Vector3(.046,.37,.045),"392b22")
+  for x in [-.16,.16]:_box(seat,Vector3(x,.23,.17),Vector3(.042,.46,.046),"49352a")
+  _box(seat,Vector3(0,.42,.17),Vector3(.38,.09,.06),"956849")
+ var scales:=_base("scales",Vector3(-1.59,1.004,-2.40),Vector3(.47,.071,.38),"484940")
+ _box(scales,Vector3(0,.044,-.026),Vector3(.40,.019,.24),"a6a8a2",.55)
+ _box(scales,Vector3(0,.048,.134),Vector3(.145,.012,.064),"6da47c")
+ _base("board",Vector3(-.20,1.0,-2.42),Vector3(.46,.043,.33),"995b3d")
+
+func _supplies()->void:
+ _base("",Vector3(2.94,.52,-.96),Vector3(.88,.9,1.05),"466453")
+ _base("",Vector3(2.94,.99,-.96),Vector3(.92,.08,1.10),"b89162")
+ for role:String in ["pan_station","pot_station"]:
+  var marker:=Marker3D.new()
+  add_child(marker)
+  marker.position=Vector3(1.51,1.118,-2.35) if role=="pan_station" else Vector3(1.84,1.177,-2.68)
+  anchors[role]=marker
+  anchors["burner_"+role.trim_suffix("_station")]=marker
+ var positions:={
+  "milk":Vector3(-1.92,1.12,-2.76),"egg":Vector3(-1.40,1.01,-2.75),"flour":Vector3(-1.14,1.12,-2.77),
+  "sugar":Vector3(-.905,1.08,-2.77),"salt":Vector3(-.71,1.06,-2.75),"oil":Vector3(-.51,1.10,-2.77),
+  "butter":Vector3(-.34,1.00,-2.76),"water":Vector3(-1.89,1.14,-2.20),
+  "chicken":Vector3(2.08,.88,.84),"potato":Vector3(1.85,.855,.96),"carrot":Vector3(1.53,.86,.98),
+  "onion":Vector3(1.36,.87,.94),"noodles":Vector3(2.32,.90,.40),"pepper":Vector3(2.20,.91,.35),
+  "bay":Vector3(1.38,.88,.40),"greens":Vector3(1.11,.88,.46),
+  "knife":Vector3(-.15,1.038,-2.27),"whisk":Vector3(-.53,1.017,-2.26),"ladle":Vector3(.1,1.02,-2.19),
+  "spatula":Vector3(2.07,1.02,-2.22),"plate":Vector3(1.04,1.11,-2.55),
+  "sponge":Vector3(.89,1.018,-2.18),"soap":Vector3(.95,1.11,-2.84),
+  "bowl":Vector3(-1.00,1.05,-2.37),"pan":Vector3(1.51,1.118,-2.35),"pot":Vector3(1.84,1.177,-2.68),
+  "lid":Vector3(2.09,1.004,-2.67),"cup":Vector3(-.52,1.08,-2.47),
+  "small_bowl":Vector3(2.72,1.086,-1.23),"large_bowl":Vector3(3.12,1.104,-1.20),
+  "soup_bowl":Vector3(2.78,1.084,-.78),"spoon":Vector3(2.98,1.040,-.75),
+  "teaspoon":Vector3(3.18,1.040,-.64),"fork":Vector3(2.80,1.040,-.56),
+ }
+ for id:String in positions:spawn_prop(id,positions[id])
+
+func spawn_prop(id:String,at:Vector3,variant:="")->RigidBody3D:
+ var kind:=id if variant.is_empty() else variant
+ var n:=RigidBody3D.new()
+ add_child(n)
+ n.position=at;n.set_meta("role",id)
+ n.mass=.26;n.linear_damp=.8;n.angular_damp=.76
+ n.freeze=true;n.contact_monitor=true;n.max_contacts_reported=2
+ props[id]=n;anchors[id]=n
+ var dims:=Vector3(.118,.18,.10)
+ var colors:={"milk":"e2e4d7","flour":"d4bd85","sugar":"d9a09b","salt":"cdd9ca",
+  "oil":"d6a439","water":"91b6bf","chicken":"b97c68","potato":"92713f","carrot":"dd7138",
+  "onion":"b89c6b","noodles":"bc9a50","pepper":"493b31","bay":"667445","greens":"42764a",
+  "butter":"dab474","soap":"739669","sponge":"efa947","egg":"ece0c5"}
+ match kind:
+  "bowl","small_bowl","large_bowl","soup_bowl","pot","pan","plate","lid","cup":
+   var r:=.135;var h:=.112;var c:="687e77"
+   match kind:
+    "pan":r=.156;h=.041;c="343837"
+    "pot":r=.149;h=.18;c="b07352"
+    "plate":r=.142;h=.033;c="e1d4b8"
+    "lid":r=.14;h=.025;c="858a83"
+    "cup":r=.060;h=.12;c="aabfc3"
+    "small_bowl":r=.087;h=.10;c="b59882"
+    "large_bowl":r=.157;h=.14;c="7f9a80"
+    "soup_bowl":r=.116;h=.095;c="c7b294"
+   _vessel(n,r,h,c)
+   dims=Vector3(2*r,h,2*r)
+   n.set_meta("vessel_size",Vector2(r,h))
+   if kind in ["pan","pot","cup"]:
+    _box(n,Vector3(r+.074,0,0),Vector3(.15,.027,.042),"43372e")
+   if kind=="lid":_cyl(n,Vector3(0,.034,0),.026,.041,"4b3932")
+  "knife","whisk","ladle","spatula","fork","spoon","teaspoon":
+   dims=Vector3(.31,.022,.042)
+   _box(n,Vector3(-.07,0,0),Vector3(.14,.02,.034),"53352b")
+   if kind=="knife":_box(n,Vector3(.076,0,0),Vector3(.153,.012,.054),"aab6b2",.63)
+   elif kind=="spatula":_box(n,Vector3(.08,0,0),Vector3(.15,.012,.078),"996343")
+   elif kind=="fork":
+    _box(n,Vector3(.045,0,0),Vector3(.12,.009,.017),"a5a9a0",.64)
+    _box(n,Vector3(.109,0,0),Vector3(.034,.009,.049),"a5a9a0",.64)
+    for i in 4:_box(n,Vector3(.146,0,-.018+i*.012),Vector3(.054,.008,.006),"a5a9a0",.64)
+   else:
+    _box(n,Vector3(.05,0,0),Vector3(.13,.01,.015),"a5a9a0",.64)
+    var head:=_cyl(n,Vector3(.15,0,0),.037,.012,"b3b0a2",.033,.57)
+    head.scale.x=1.5
+    if kind=="teaspoon":
+     for m:Node3D in n.get_children():
+      m.scale*=.64;m.position*=.64
+     dims*=.64
+  "egg","potato","onion","chicken":
+   dims=Vector3(.09,.077,.077)
+   if kind=="chicken":dims=Vector3(.23,.095,.16)
+   var shape:=SphereMesh.new()
+   shape.radius=.5;shape.height=1.;shape.radial_segments=12;shape.rings=6
+   _mesh(n,shape,Vector3.ZERO,_mat(colors[kind])).scale=dims
+   if kind=="egg":
+    for i in 2:
+     _mesh(n,shape,Vector3(.066+i*.066,-.009,0),_mat(colors[kind])).scale=dims*.93
+    dims.x=.22
+  "oil","water","soap","pepper","salt":
+   dims=Vector3(.083,.175,.083)
+   _cyl(n,Vector3(0,-.018,0),.041,.133,colors[kind],.036)
+   _cyl(n,Vector3(0,.062,0),.022,.032,"6a5943")
+   _box(n,Vector3(0,-.016,.040),Vector3(.047,.063,.003),"ded2b1")
+  _:
+   if kind in ["butter","carrot","bay","greens","sponge"]:dims=Vector3(.135,.046,.057)
+   _box(n,Vector3.ZERO,dims,colors.get(kind,"b49568"))
+   if dims.y>.07:
+    _box(n,Vector3(0,.016,dims.z*.51),Vector3(.083,.093,.003),"efdfb9")
+    _box(n,Vector3(0,.038,dims.z*.54),Vector3(.074,.027,.005),"65765a")
+ _collider(n,dims)
+ return n
+
+func _vessel(n:Node3D,r:float,h:float,c:String)->void:
+ # Open profile: a base and flared mesh strip, rather than a solid cylinder pretending to be a bowl.
+ _cyl(n,Vector3(0,-h*.43,0),r*.76,maxf(.006,h*.14),c)
+ var surface:=SurfaceTool.new()
+ surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var inner:=r*.76;var upper:=r
+ for i in 24:
+  var a:=TAU*i/24.0;var b:=TAU*(i+1)/24.0
+  var x:=Vector3(cos(a),0,sin(a));var y:=Vector3(cos(b),0,sin(b))
+  var low_a:=x*inner+Vector3.DOWN*h*.4;var low_b:=y*inner+Vector3.DOWN*h*.4
+  var top_a:=x*upper+Vector3.UP*h*.48;var top_b:=y*upper+Vector3.UP*h*.48
+  for p:Vector3 in [low_a,top_a,top_b,low_a,top_b,low_b,top_b,top_a,low_a,low_b,top_b,low_a]:
+   surface.add_vertex(p)
+ surface.generate_normals()
+ _mesh(n,surface.commit(),Vector3.ZERO,_mat(c,.21))
+ var ring:=TorusMesh.new()
+ ring.inner_radius=r*.95;ring.outer_radius=r*1.025;ring.rings=24;ring.ring_segments=8
+ _mesh(n,ring,Vector3.UP*h*.47,_mat(c,.23)).scale.y=.35
+
+func move_camera(axis:Vector2,look:Vector2,delta:float)->void:
+ if not is_instance_valid(camera):return
+ yaw-=look.x*.004
+ pitch=clampf(pitch-look.y*.004,-1.32,1.28)
+ player.rotation.y=yaw
+ camera.rotation.x=pitch
+ var direction:=player.basis*Vector3(axis.x,0,axis.y)
+ player.velocity=direction.limit_length()*2.2
+ player.move_and_slide()
+
+func aim(point:Vector2)->String:
+ if not is_instance_valid(camera):return ""
+ var origin:=camera.project_ray_origin(point)
+ var q:=PhysicsRayQueryParameters3D.create(origin,origin+camera.project_ray_normal(point)*4.0)
+ var hit:=get_world_3d().direct_space_state.intersect_ray(q)
+ if hit.is_empty():return ""
+ return str(hit.collider.get_meta("role",""))
+
+func position_of(id:String)->Vector3:
+ return anchors[id].global_position if anchors.has(id) and is_instance_valid(anchors[id]) else Vector3.INF
+
+func get_prop(id:String)->RigidBody3D:
+ return props.get(id) as RigidBody3D
+
+func toggle_storage(id:String)->void:
+ if not doors.has(id):return
+ var door:Node3D=doors[id]
+ var now:bool=not bool(opened.get(id,false))
+ opened[id]=now
+ var t:=create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+ if door.get_meta("slide"):t.tween_property(door,"position:z",float(door.get_meta("closed_z"))+(.29 if now else 0.),.22)
+ else:t.tween_property(door,"rotation:y",-1.56 if now else 0.,.26)
+
+func set_appliance(id:String,on:float)->void:
+ if id in ["burner","flame"] and is_instance_valid(flames):
+  flames.visible=on>.01
+  flames.scale.y=.35+clampf(on,0.,1.)*.95
+  flame_light.light_energy=on*1.4
+ elif id in ["sink","faucet","water"] and is_instance_valid(flow):
+  flow.visible=on>.01
+  flow.scale.x=clampf(on,.25,1.0)
+ elif id=="steam":
+  if not is_instance_valid(steam):steam=_vapor(Color(.9,.91,.85,.25),21,1.7)
+  steam.global_position=position_of("pot")+Vector3.UP*.14
+  steam.emitting=on>.05
+ elif id=="smoke":
+  if on<.05 and not is_instance_valid(smoke):return
+  if not is_instance_valid(smoke):smoke=_vapor(Color(.24,.23,.22,.33),15,1.7)
+  smoke.global_position=position_of("pan")+Vector3.UP*.07
+  smoke.emitting=on>.05
+
+func _vapor(color:Color,count:int,seconds:float)->GPUParticles3D:
+ var wisps:=GPUParticles3D.new();add_child(wisps)
+ wisps.emitting=false;wisps.amount=count;wisps.lifetime=seconds
+ var pm:=ParticleProcessMaterial.new()
+ pm.direction=Vector3.UP;pm.spread=24.;pm.gravity=Vector3.UP*.23
+ pm.initial_velocity_min=.2;pm.initial_velocity_max=.45
+ pm.scale_min=.10;pm.scale_max=.24
+ wisps.process_material=pm
+ var puff:=SphereMesh.new();puff.radius=.21;puff.height=.42;puff.radial_segments=7;puff.rings=3
+ var cloud:=StandardMaterial3D.new()
+ cloud.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;cloud.albedo_color=color
+ puff.material=cloud;wisps.draw_pass_1=puff
+ return wisps
+
+func _food_mesh(parent:Node3D,at:Vector3,r:float,h:float,colors:Array[Color])->MeshInstance3D:
+ var mesh:=CylinderMesh.new()
+ mesh.top_radius=r;mesh.bottom_radius=r*.95;mesh.height=h;mesh.radial_segments=24;mesh.rings=1
+ var m:=StandardMaterial3D.new();m.albedo_color=colors[0];m.roughness=.66
+ var part:=_mesh(parent,mesh,at,m)
+ return part
+
+func set_food(id:String,data:Dictionary)->void:
+ var prop:=get_prop(id)
+ if prop==null or not prop.has_meta("vessel_size"):return
+ if not food_views.has(id):
+  var group:=Node3D.new();prop.add_child(group)
+  food_views[id]={"group":group,"rebuilt":"","discs":[],"surface":null}
+ var view:Dictionary=food_views[id]
+ var group:Node3D=view.group
+ var size_:Vector2=prop.get_meta("vessel_size")
+ var pancakes:Array=data.get("pancakes",[])
+ var parts:Array=data.get("parts",[])
+ var chunks:Array=[]
+ var volume:=0.0
+ var liquids:=0.0
+ for part:Dictionary in parts:
+  var grams:=float(part.get("grams",0.0))
+  volume+=grams
+  var kind:String=part.get("ingredient","")
+  if kind in ["milk","water","egg","oil","butter"]:liquids+=grams
+  if kind in ["chicken","potato","carrot","onion","noodles","bay","greens"]:chunks.append(part)
+ var count:=mini(pancakes.size(),11)
+ var key:=str(count)+"|"+str(volume>1.)+"|"+str(chunks.size())+"|"+str(liquids>25.)
+ if key!=view.rebuilt:
+  for piece:Node3D in group.get_children():piece.queue_free()
+  view.rebuilt=key;view.discs=[];view.surface=null;view.chunks=[]
+  for i in count:
+   for face in 2:
+    var disc:=_food_mesh(group,Vector3.ZERO,1.,1.,[Color("e4b46a")])
+    disc.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    view.discs.append(disc)
+  if volume>1.:
+   view.surface=_food_mesh(group,Vector3.ZERO,1.,.003,[Color("c89c55")])
+   for i in mini(chunks.size(),24):
+    var kind:String=chunks[i].get("ingredient","")
+    var shades:={"chicken":"c9ad8c","potato":"e3c991","carrot":"dd823c","onion":"ded0ab","noodles":"eccd79","bay":"788c52","greens":"528448"}
+    var part:=_box(group,Vector3.ZERO,Vector3.ONE,shades.get(kind,"b58c53"))
+    view.chunks.append(part)
+ for i in count:
+  var cake:Dictionary=pancakes[i]
+  var radius:=clampf(float(cake.get("diameter_cm",14.0))*.005,.016,size_.x*.93)
+  var thick:=clampf(float(cake.get("thickness_mm",3.0))*.001,.0018,.024)
+  var offset:Vector2=cake.get("offset",Vector2.ZERO)
+  var brown:Array=cake.get("cook",[0.,0.])
+  var scorch:Array=cake.get("burn",[0.,0.])
+  var top:int=cake.get("side",0)
+  for face in 2:
+   var disc:MeshInstance3D=view.discs[i*2+face]
+   var f:=top if face==0 else 1-top
+   var gold:=Color("e9cf93").lerp(Color("ac5f24"),clampf(float(brown[f]),0.,1.))
+   var dark:=gold.lerp(Color("31211b"),clampf(float(scorch[f]),0.,1.))
+   (disc.material_override as StandardMaterial3D).albedo_color=dark
+   disc.scale=Vector3(radius,thick*.50,radius*(.94+.033*float(i%3)))
+   disc.position=Vector3(offset.x,-size_.y*.35+float(i)*.005+thick*(.7 if face==0 else .2),offset.y)
+ if is_instance_valid(view.surface):
+  var fill:=clampf(volume/maxf(30.,float(data.get("capacity",900.))),.055,.94)
+  var level:=lerpf(-size_.y*.39,size_.y*.37,fill)
+  var cross:=size_.x*(.79+.18*fill)
+  var foam:=clampf(float(data.get("foam",0.)),0.,1.)
+  var tint:=Color("d9b677") if not chunks.is_empty() and liquids>25. else Color("e1c49a")
+  if not chunks.is_empty():tint=tint.lerp(Color("f0e2bd"),foam*.54)
+  (view.surface.material_override as StandardMaterial3D).albedo_color=tint
+  view.surface.scale=Vector3(cross,1.,cross);view.surface.position.y=level
+  for i in view.chunks.size():
+   var chunk:MeshInstance3D=view.chunks[i]
+   var angle:=float(i)*2.399
+   var r:=sqrt(fmod(.19+i*.277,.9))*cross*.78
+   var cut:=clampf(float(chunks[i].get("cut",0.)),0.,1.)
+   chunk.position=Vector3(cos(angle)*r,level+.003,sin(angle)*r)
+   chunk.scale=Vector3(.031,.012,.024)*(1.0-cut*.60)
+   chunk.rotation.y=angle

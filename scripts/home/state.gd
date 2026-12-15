@@ -61,6 +61,8 @@ func reset()->void:
  stock={}
  floors={}
  _give_game_tables()
+ if fits(placed,"counter",Vector2i(3,5),0):
+  placed.append({"id":"counter","cell":Vector2i(3,5),"rot":0})
 
 static func room_index(cell:Vector2i)->int:
  for i in ROOMS.size():

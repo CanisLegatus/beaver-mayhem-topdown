@@ -6,6 +6,7 @@ signal jigota_requested
 signal chess_requested
 signal go_requested
 signal twenty_one_requested
+signal kitchen_requested
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Layout=preload("res://scripts/home/state.gd")
 const Motion=preload("res://scripts/combat/player_motion.gd")
@@ -62,6 +63,9 @@ var chess_seats:Array[Vector2i]=[]
 var twenty_one_button:Button
 var twenty_one_item:Dictionary={}
 var twenty_one_seats:Array[Vector2i]=[]
+var kitchen_button:Button
+var kitchen_surfaces:Array[Dictionary]=[]
+var kitchen_seats:Array[Vector2i]=[]
 var return_aura:=0.0
 var return_won:=false
 var preview_key:Array=[]
@@ -137,6 +141,9 @@ func _ready()->void:
  go_button.hide()
  twenty_one_button=_button("Сесть за «21»",Vector2(636,473),Vector2(184,43),_request_twenty_one)
  twenty_one_button.hide()
+ kitchen_button=_button("Готовить",Vector2(636,473),Vector2(184,43),_request_kitchen)
+ kitchen_button.focus_mode=Control.FOCUS_NONE
+ kitchen_button.hide()
  jigota_button=_button("Войти в Джиготную",Vector2(636,473),Vector2(184,43),_request_jigota)
  status=Label.new()
  add_child(status)
@@ -277,6 +284,21 @@ func _request_twenty_one()->void:
   clear_controls()
   twenty_one_requested.emit()
 
+func kitchen_interaction_point()->Vector2:
+ return cell_center(kitchen_seats[0]) if not kitchen_seats.is_empty() else Vector2.INF
+
+func _kitchen_near()->bool:
+ if suspended or editing or kitchen_seats.is_empty():return false
+ if Layout.room_index(_cell(avatar))!=0:return false
+ for c:Vector2i in kitchen_seats:
+  if avatar.distance_squared_to(cell_center(c))<=21.0*21.0:return true
+ return false
+
+func _request_kitchen()->void:
+ if not _kitchen_near():return
+ clear_controls()
+ kitchen_requested.emit()
+
 func _furniture_solids()->void:
  obstacles.clear()
  chess_item={}
@@ -285,17 +307,23 @@ func _furniture_solids()->void:
  go_seats.clear()
  twenty_one_item={}
  twenty_one_seats.clear()
+ kitchen_surfaces.clear()
+ kitchen_seats.clear()
  for item in state.placed:
   var bounds:=_foot_at(item)
   obstacles.append(Rect2(ORIGIN+Vector2(bounds.position)*SIZE,Vector2(bounds.size)*SIZE))
   if item.id=="chess_table":chess_item=item
   if item.id=="go_table":go_item=item
   if item.id=="twenty_one_table":twenty_one_item=item
- if not chess_item.is_empty() or not go_item.is_empty() or not twenty_one_item.is_empty():
+  if item.id in ["stove","counter","sink"] and Layout.room_index(item.cell)==0:kitchen_surfaces.append(item)
+ if not chess_item.is_empty() or not go_item.is_empty() or not twenty_one_item.is_empty() or not kitchen_surfaces.is_empty():
   var reachable:=Layout.accessible(state.placed)
   if not chess_item.is_empty():chess_seats=Layout.seating_cells(chess_item,reachable)
   if not go_item.is_empty():go_seats=Layout.seating_cells(go_item,reachable)
   if not twenty_one_item.is_empty():twenty_one_seats=Layout.seating_cells(twenty_one_item,reachable)
+  for surface in kitchen_surfaces:
+   for seat:Vector2i in Layout.seating_cells(surface,reachable):
+    if seat not in kitchen_seats:kitchen_seats.append(seat)
 
 func _near_door(p:Vector2, reach:float=DOOR_REACH)->Dictionary:
  var best:Dictionary={}
@@ -645,7 +673,8 @@ func _process(dt:float)->void:
   chess_button.visible=not jigota_button.visible and _chess_near()
   go_button.visible=not chess_button.visible and not jigota_button.visible and _go_near()
   twenty_one_button.visible=not go_button.visible and not jigota_button.visible and not chess_button.visible and _twenty_one_near()
-  door_button.visible=not go_button.visible and not twenty_one_button.visible and not chess_button.visible and not jigota_button.visible and not suspended and not editing and not door.is_empty() and absf(door.goal)<.01
+  kitchen_button.visible=not twenty_one_button.visible and not go_button.visible and not chess_button.visible and not jigota_button.visible and _kitchen_near()
+  door_button.visible=not kitchen_button.visible and not go_button.visible and not twenty_one_button.visible and not chess_button.visible and not jigota_button.visible and not suspended and not editing and not door.is_empty() and absf(door.goal)<.01
   if not suspended:catalog_button.disabled=not editing and not _computer_near()
  if status_time>0:
   status_time-=dt

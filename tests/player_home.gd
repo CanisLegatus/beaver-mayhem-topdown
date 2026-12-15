@@ -83,7 +83,7 @@ func _run()->void:
  if room==null:
   check(false,"actual E route opens house");quit(1);return
  check(game.mode=="home" and not game.simulating() and game.world.process_mode==Node.PROCESS_MODE_DISABLED,"world processing stopped")
- check(game.home_state.placed.size()==8 and game.home_state.stock.is_empty(),"four base furnishings and four already-owned game tables")
+ check(game.home_state.placed.size()==9 and game.home_state.placed.any(func(item):return item.id=="counter") and game.home_state.stock.is_empty(),"five furnishings including kitchen worktop, four already-owned game tables")
  var clock0:float=game.strategy.state.time
  var frame_time0:float=game.elapsed
  await create_timer(.48).timeout
@@ -175,7 +175,7 @@ func _run()->void:
  var old:Dictionary=f.get_var(false);f.close()
  old.erase("home")
  f=FileAccess.open(FILE,FileAccess.WRITE);f.store_var(old);f.close()
- check(Save.new().load_game(game,FILE)==OK and game.home_state.placed.size()==8,"existing saves without home data get the starter house and tables")
+ check(Save.new().load_game(game,FILE)==OK and game.home_state.placed.size()==9 and game.home_state.placed.any(func(item):return item.id=="counter"),"existing saves without home data get the new starter house and tables")
  DirAccess.remove_absolute(FILE)
  root.remove_child(game);game.queue_free()
  await process_frame
