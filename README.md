@@ -1,17 +1,19 @@
-# Beaver Mayhem — Family Life (v0.13.0)
+# Beaver Mayhem — Family Life (v0.14.0)
 
 Offline Godot 4.7.2 / GDScript / Compatibility action and strategy sandbox. Android ARM64 and Linux x86_64. No runtime Internet permission or LLM dependency.
 
-[Release and downloads](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.13.0). See the release notes for the APK channel: the World Edition is a separate installation and does not automatically import Android saves from other editions. Do not uninstall the older app just to try this release.
+[Release and downloads](https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/tag/v0.14.0). See the release notes for the APK channel: the World Edition is a separate installation and does not automatically import Android saves from other editions. Do not uninstall the older app just to try this release.
 
 New Game starts with an animated roulette of 27 cosmetic looks. Your house is marked on the map in Beaver territory. Use the home computer to buy furniture and flooring, then decorate in the grid editor. The outdoor simulation pauses while you are inside. Save from the house or pause menu as usual. Prior campaign saves of the same installed edition remain readable.
 
 The locked workshop door opens the [Jigota room](docs/JIGOTA.md): a shifting 3D maze, a lake with a bell, and a 30-minute real-time charge if you hit it.
 
-The four game tables start as movable furniture in different rooms. Only chess
-is playable in this release. The board in the office opens a first-person 3D
-match against [Stockfish 19](docs/HOME_CHESS.md), with adjustable camera angle,
-exact Elo, opponent-specific stakes using campaign cash, and a hint button.
+The four movable game tables start in separate rooms. Play first-person 3D
+[chess against Stockfish 19](docs/HOME_CHESS.md) in the office, Go against
+[KataGo](tools/go/README.md) in the living room, or [Russian «21»](docs/HOME_TWENTY_ONE.md)
+in the workshop. The domino table is furniture for now. All wagers are campaign
+cash only. Chess and Go support seated and overhead views, adjustable strength,
+and offline opponents.
 
 Test Options can toggle immortality or set your balance to $1,000,000. Options are off by default and persist in saves. A physical phone installation and performance measurement are not part of automated release verification.
 

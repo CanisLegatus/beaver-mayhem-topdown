@@ -8,6 +8,7 @@ signal hint_move(move: String)
 signal failed(reason: String)
 
 ## Bounds reported by the pinned Stockfish 19 runtime's UCI handshake.
+const AndroidNativeEngine = preload("res://scripts/systems/android_native_engine.gd")
 const MIN_ELO := 1320
 const MAX_ELO := 3190
 const START_TIMEOUT_MS := 12000
@@ -35,19 +36,7 @@ var _move_re := RegEx.create_from_string("^[a-h][1-8][a-h][1-8][qrbn]?$")
 var _fen_re := RegEx.create_from_string("^[1-8prnbqkPRNBQK/]+ [wb] (-|[KQkq]{1,4}) (-|[a-h][36]) [0-9]{1,4} [0-9]{1,4}$")
 
 static func installed_path() -> String:
- if OS.has_feature("android"):
-  var runtime := Engine.get_singleton("AndroidRuntime")
-  if runtime == null:return ""
-  var activity = runtime.getActivity()
-  if activity == null:return ""
-  # Godot 4.7 cannot read ApplicationInfo instance fields directly.
-  # Android's BaseDexClassLoader resolves the extracted package library.
-  var loader = activity.getClassLoader()
-  if loader == null:return ""
-  var resolved = loader.findLibrary(ANDROID_LIBRARY)
-  if not resolved is String:return ""
-  var path := String(resolved)
-  return path if path.is_absolute_path() and FileAccess.file_exists(path) else ""
+ if OS.has_feature("android"):return AndroidNativeEngine.resolve(ANDROID_LIBRARY)
  if not OS.has_feature("linux") or not OS.has_feature("x86_64"):return ""
  # Installed builds use only their own bundled binary; development builds
  # also accept the pinned development copy or a developer-supplied path.

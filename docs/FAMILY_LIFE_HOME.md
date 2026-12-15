@@ -11,7 +11,9 @@ at the porch. The house has an asymmetric cutaway footprint: the porch leads int
 then an L-shaped living room, with a wide opening to the kitchen and separate
 doors to the bedroom, office, pantry and workshop. A stove, bed, chair and
 computer are the ordinary starter furniture. Four already-owned movable game
-tables start in separate rooms; only the chess table is playable in this build. Movement uses WASD / arrows or touch, with the outdoor movement model,
+tables start in separate rooms: chess in the office, Go in the living room,
+Russian «21» in the workshop and a decorative domino table in the kitchen.
+Movement uses WASD / arrows or touch, with the outdoor movement model,
 a following camera, and the same visual scale as the outdoor player.
 The wide kitchen and hall openings have no doors. Walk toward an interior
 door or interact near it; its leaf swings away from you, blocks while
@@ -20,8 +22,8 @@ uses paired leaves. The workshop’s sealed Jigota gate still starts its
 separate trial. The space runs on a
 separate canvas; the outside world tree, its rendering, simulation time,
 combat, movement and strategic actions are paused while inside. Leaving
-returns to the same outside position. This update adds no automated
-household simulation, minigames or new world-time requirements.
+returns to the same outside position. Table games use the campaign wallet and keep the outdoor world paused.
+There is no automated household simulation.
 
 Approach the computer in the office and interact. There are 32 catalog
 objects including the starter computer (not a purchasable duplicate) and 12

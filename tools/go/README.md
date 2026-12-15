@@ -47,3 +47,5 @@ copy path were tested independently.
 
 Model attribution and redistribution notice:
 https://katagotraining.org/network_license/
+
+The shared Android launcher checks the installed binary using Java File permissions. Godot FileAccess filters out this protected package path.

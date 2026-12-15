@@ -15,7 +15,7 @@ jobs:
   build:
     if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && startsWith(github.ref, 'refs/heads/release/v')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       version: ${{ steps.version.outputs.value }}
       apk: ${{ steps.build.outputs.apk }}
@@ -61,6 +61,7 @@ jobs:
           manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if ! test -x "$manager"; then manager="$(command -v sdkmanager)"; fi
           "$manager" --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.1' 'ndk;28.2.13676358'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
       - name: Build and verify Linux and Android
@@ -112,7 +113,7 @@ jobs:
           fi
           test -n "$APK"
           assets=("$LINUX" "$APK" "$STOCKFISH_SOURCE" SHA256SUMS)
-          note=$'Family Life: Game tables\n\n- Four movable tables start in separate rooms. Rotate, move or store them through the home computer; the chess interaction and saved layout follow the furniture. Only chess is playable in this release.\n- Play first-person 3D chess against the genuine offline Stockfish 19. Set exact Elo 1320–3190, side and timing; choose a different beaver by Elo and play for campaign money. Use the viewport rail for a directly overhead angle or ask for a hint.\n- The engine only runs while a match is active. Corresponding Stockfish source and notices are supplied. Includes the existing house, Jigota room and all 27 appearances.'
+          note=$'Family Life: Game tables\n\n- Four movable tables start in separate rooms. Rotate, move or store them through the home computer; the chess interaction and saved layout follow the furniture. Chess, Go and Russian 21 are playable; the domino table is furniture for now.\n- Play first-person 3D chess against the genuine offline Stockfish 19. Set exact Elo 1320–3190, side and timing; choose a different beaver by Elo and play for campaign money. Use the viewport rail for a directly overhead angle or ask for a hint.\n- Play 3D Go against offline KataGo: 9×9, 13×13 and 19×19 with adjustable human-style rank and no handicap.\n- Play Russian 21 in a 3D salon with three beaver dealers and in-game stakes.\n- On Android, both engines use the corrected installed native-executable lookup. Chess and Go engines start only when a match begins. Corresponding Stockfish source and notices are supplied. Includes the existing house, Jigota room and all 27 appearances.'
           if [[ "$CHANNEL" == update ]]; then
             note+=$'\n\nAndroid ARM64 uses the verified original signer. Linux x86_64 is also available.'
           else

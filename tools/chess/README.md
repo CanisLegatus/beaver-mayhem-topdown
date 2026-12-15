@@ -61,3 +61,5 @@ exact evaluation network; ship included upstream GPLv3 and authors notices.
 The Linux archive executables and original source are at
 [Stockfish 19](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19).
 No upstream binaries, weights or NDK downloads belong in Git.
+
+The shared Android launcher checks the installed binary using Java File permissions. Godot FileAccess filters out this protected package path.

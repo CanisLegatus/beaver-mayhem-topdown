@@ -1,5 +1,12 @@
 # v0.10.7 — Performance Update
 
+## 0.14.0 · Family Life board games
+
+- Fix Android native engine discovery; Stockfish and KataGo resolve installed executables through the shared Android launcher.
+- Play Go on 9×9, 13×13 or 19×19 boards against offline KataGo, without handicap, with adjustable strength and 3D camera.
+- Play Russian «21» with 36 cards, three dealers and a 3D salon. Stakes in all three games use only in-game money.
+- All four tables remain movable; only the domino table is decorative.
+
 ## 0.13.0 · Game tables
 
 - Four distinct game tables start as movable home furniture. Rotate, relocate, or store them, and preserve the layout in saves. No table purchases yet.

@@ -75,7 +75,7 @@ bash "$project/tools/go/prepare-katago.sh" "$KATAGO_DIR"
 bash "$project/tools/go/prepare-katago-models.sh" "$KATAGO_DIR"
 bash "$project/tools/chess/stockfish-source.sh" "$out/$stockfish_source"
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
-CHECKS='go_engine go_home chess_engine chess_home jigota player_home family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
+CHECKS='go_engine go_home chess_engine chess_home twenty_one_home jigota player_home family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
 test -x "$tmp/BeaverMayhem.x86_64"
@@ -105,8 +105,8 @@ if [[ -n "$apk" ]]; then
   grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
   ! grep -Fq 'android.permission.INTERNET' <<< "$badging"
   # Validate the APK includes the world systems and Family Life and Jigota runtime assets.
-  python3 - "$out/$apk" <<'PYAPK'
-import sys, zipfile
+  python3 - "$out/$apk" "$project" <<'PYAPK'
+import hashlib, runpy, sys, zipfile
 expected = (
     "front_menu.gdc", "canis-legatus-splash", "backdrop",
     "campaign_districts.gdc", "lot_orientation.gdc",
@@ -114,6 +114,7 @@ expected = (
     "scripts/home/room.gdc", "scripts/home/shop.gdc", "scripts/home/state.gdc",
     "scripts/chess/room.gdc", "scripts/chess/stage.gdc", "scripts/chess/stockfish.gdc",
     "scripts/chess/view_rig.gdc", "scripts/chess/table_terms.gdc",
+    "scripts/systems/android_native_engine.gdc", "scripts/twenty_one/room.gdc", "scripts/twenty_one/rules.gdc", "scripts/twenty_one/stage.gdc",
     "scripts/go/room.gdc", "scripts/go/stage.gdc", "scripts/go/katago.gdc", "scripts/go/model_cache.gdc",
     "lib/arm64-v8a/libgo_katago.so", "go-katago/main.txt.gz", "go-katago/human.bin.gz",
     "go-katago/LICENSE-KataGo-Networks.html", "assets/katago-notices/LICENSE-KataGo.txt",
@@ -124,7 +125,18 @@ expected = (
     "fridge_cream", "assets/family/portraits/27.png", "assets/family/sprites/27.png",
 )
 with zipfile.ZipFile(sys.argv[1]) as apk:
+    helpers = runpy.run_path(sys.argv[2] + "/tools/chess/package-android-engine.py")
+    manifest = apk.read("AndroidManifest.xml")
+    assert manifest == helpers["set_native_extraction"](manifest), "Android must extract native executables"
+    pinned_models = {
+        "main.txt.gz": "48d6754de3c4754f95bf6a5ca40957a49e5e915aaaeede133a17b9ccf8fa5fcb",
+        "human.bin.gz": "637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5",
+    }
     paths = apk.namelist()
+    for model, expected_sha in pinned_models.items():
+        name, = (p for p in paths if p.endswith("/go-katago/" + model))
+        with apk.open(name) as stream:
+            assert hashlib.file_digest(stream, "sha256").hexdigest() == expected_sha, name
     assert all(any(name in path for path in paths) for name in expected), {
         name: any(name in path for path in paths) for name in expected
     }

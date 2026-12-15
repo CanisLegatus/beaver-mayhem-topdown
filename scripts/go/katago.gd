@@ -2,6 +2,7 @@ extends Node
 ## Non-blocking, numbered GTP over a native subprocess. Never synthesizes moves.
 signal answered(tag:String,ok:bool,message:String)
 signal failed(message:String)
+const AndroidNativeEngine = preload("res://scripts/systems/android_native_engine.gd")
 const ModelCache=preload("res://scripts/go/model_cache.gd")
 const MAX_PLY_TIMEOUT:=30_000
 const RANKS := ["20k","19k","18k","17k","16k","15k","14k","13k","12k","11k","10k","9k","8k","7k","6k","5k","4k","3k","2k","1k","1d","2d","3d","4d","5d","6d","7d","8d","9d","engine"]
@@ -27,15 +28,7 @@ static func assets_dir()->String:
  return ""
 
 static func binary_path(d:String)->String:
- if OS.has_feature("android"):
-  var runtime:=Engine.get_singleton("AndroidRuntime")
-  if runtime==null:return ""
-  var activity=runtime.getActivity()
-  if activity==null:return ""
-  var loader=activity.getClassLoader()
-  if loader==null:return ""
-  var path=loader.findLibrary("go_katago")
-  return String(path) if path is String and FileAccess.file_exists(path) else ""
+ if OS.has_feature("android"):return AndroidNativeEngine.resolve("go_katago")
  var path:=d.path_join("katago")
  return path if FileAccess.file_exists(path) else ""
 
