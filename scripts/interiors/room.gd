@@ -5,6 +5,7 @@ signal occupant_requested(id:String)
 const Proportions=preload("res://scripts/visual/actor_proportions.gd")
 
 const Layout=preload("res://scripts/interiors/layout.gd")
+const GuardRoom=preload("res://scripts/interiors/guard_room.gd")
 const Catalog=preload("res://scripts/home/catalog.gd")
 const TILE=46.0
 const Motion=preload("res://scripts/combat/player_motion.gd")
@@ -23,12 +24,15 @@ const DECOR={
 const NAMES={"bed":"Кровать","wardrobe":"Шкаф","stove":"Плита","sink":"Мойка","fridge":"Холодильник",
  "table":"Стол","chair":"Стул","sofa":"Диван","bookcase":"Книжный шкаф","counter":"Прилавок","shelf":"Стеллаж",
  "crate":"Ящик","barrel":"Бочка","workbench":"Верстак","locker":"Шкафчик","desk":"Письменный стол","plant":"Растение",
- "bunk":"Койка","console":"Терминал","altar":"Алтарь"}
+ "bunk":"Койка","console":"Терминал","altar":"Алтарь",
+ "guard_desk":"Стол охраны","guard_chair":"Стул охраны","guard_lockers":"Шкафчики смены",
+ "guard_kettle":"Чайник","guard_sorting_bin":"Контейнер для тары","guard_extinguisher":"Огнетушитель"}
 const ROOMS={"living":"ГОСТИНАЯ","bedroom":"СПАЛЬНЯ","kitchen":"КУХНЯ","hall":"ПРИХОЖАЯ","storage":"КЛАДОВАЯ",
  "storefront":"ТОРГОВЫЙ ЗАЛ","dining":"ОБЩИЙ ЗАЛ","workshop":"МАСТЕРСКАЯ","command":"УПРАВЛЕНИЕ",
  "police_desk":"ДЕЖУРНАЯ ЧАСТЬ","armory":"ОРУЖЕЙНАЯ","jail":"КАМЕРЫ","dispatch":"ДИСПЕТЧЕРСКАЯ",
  "hospital_reception":"РЕГИСТРАТУРА","ward":"ПАЛАТА","treatment":"ПРОЦЕДУРНАЯ","pharmacy":"АПТЕКА",
- "civil_registry":"ПРИЁМНАЯ","council":"ЗАЛ ПЛАНЁРОК","records":"АРХИВ","office":"КАБИНЕТ"}
+ "civil_registry":"ПРИЁМНАЯ","council":"ЗАЛ ПЛАНЁРОК","records":"АРХИВ","office":"КАБИНЕТ",
+ "guard_office":"БУДКА ОХРАНЫ","guard_vestibule":"ТАМБУР"}
 const CUES={"hq":"Открыть терминал","shop":"Прилавок","tavern":"Стойка","workshop":"Мастерская",
  "police":"Говорить с дежурным","hospital":"Обратиться в регистратуру","civil_admin":"Управлять сектором"}
 const LEGACY_SERVICE_ROOMS={"hq":"meeting","shop":"sales","tavern":"tavern","workshop":"workshop"}
@@ -53,6 +57,14 @@ var architecture:Node2D
 var ambient:GradientTexture2D
 var people: Array[Dictionary]=[]
 var person_slots:Dictionary={}
+var injured:Dictionary={}
+func assault(id:String)->void:
+ if injured.get(id,0.0)>clock:return
+ injured[id]=clock+9.0
+ if is_instance_valid(speech):speech.hide()
+ game.report_indoor_crime("attack_police" if portal.kind=="police" and id.begins_with("duty-") else "assault",id)
+ layer.queue_redraw()
+
 var layer:Node2D
 var label:Label
 var status:Label
@@ -121,7 +133,7 @@ func _ready()->void:
  if _shared_hud():
   # The field HUD already carries the room label; retain only changing
   # occupant, shop-hours and service feedback, clear of the field HUD.
-  bar.position.x=594.0;bar.size.x=346.0
+  bar.position.x=306.0;bar.size.x=346.0
   label.hide();status.position.x=2.0
  exit_button=_button("Выйти на улицу",Vector2(731,474),Vector2(205,51),request_exit)
  use_button=_button("Осмотреть",Vector2(481,474),Vector2(237,51),_interact)
@@ -142,6 +154,7 @@ func _ready()->void:
  else:
   for i in 3:player_frames.append(_asset("assets/player_%d.png"%i))
  if sprite==null:sprite=_asset("assets/player_0.png")
+ if is_instance_valid(game.player):motion=game.player.locomotion
  _place()
  resized.connect(_place)
  _refresh_people()
@@ -269,6 +282,23 @@ func _route(from:Vector2i,to:Vector2i)->PackedVector2Array:
   path.insert(0,_centre(here));here=found[here]
  return path
 
+# The police workflow may place the escorted player here only when there
+# is clear floor and a path to the ordinary exit with operable doors.
+func place_in_holding()->bool:
+ if portal.get("kind")!="police":return false
+ for section:Dictionary in plan.rooms:
+  if section.kind!="jail":continue
+  for y in range(section.rect.position.y,section.rect.end.y):
+   for x in range(section.rect.position.x,section.rect.end.x):
+    var cell:=Vector2i(x,y)
+    var point:=_centre(cell)
+    if not _clear(point) or _route(cell,plan.entry+Vector2i.UP).is_empty():continue
+    avatar=point
+    clear_controls()
+    _place()
+    return true
+ return false
+
 func _set_stick(value:Vector2)->void:
  touch_move=value
  if is_instance_valid(thumb):thumb.position=(move_pad.size-thumb.size)*.5+touch_move*32.0
@@ -321,8 +351,9 @@ func _physics_process(dt:float)->void:
   facing=before.direction_to(avatar)
   step_distance+=travelled
   if step_distance>=55.0:
-   step_distance=fmod(step_distance,55.0);game.sound.play_sfx("step_wood")
+   step_distance=fmod(step_distance,55.0);game.sound.indoor_step(_floor(_cell(avatar)))
  _place(dt)
+ if is_instance_valid(speech) and speech.visible and (clock>=speech.get_meta("until") or person_nearby().get("resident","")!=speaking_to):speech.hide()
  refresh_time+=dt
  if refresh_time>=.35:refresh_time=0.0;_refresh_people()
  var close:=_nearest()
@@ -388,9 +419,27 @@ func _interact()->void:
  if nearby.is_empty():return
  if nearby.has("door"):
   _open_door(nearby.door,avatar)
+ elif nearby.has("guard_desk"):
+  _open_guard_desk()
  elif nearby.has("resident"):
   occupant_requested.emit(str(nearby.resident))
  else:show_note(str(nearby.title))
+
+func _near_guard_desk()->bool:
+ if portal.get("kind")!=GuardRoom.KIND or not plan.has("guard_seat"):return false
+ var spot:=_centre(plan.guard_seat)
+ return avatar.distance_squared_to(spot)<=pow(TILE*.70,2.) and _clear(avatar) and _clear(avatar.lerp(spot,.5))
+
+func _open_guard_desk()->void:
+ if closed_already or game.mode!="building" or not _near_guard_desk():return
+ var board=game.get("work_board")
+ if not is_instance_valid(board) or not board.has_method("open_inside_guard"):
+  show_note("Стол готов, но журнал смен пока недоступен.")
+  return
+ # Keep avatar/camera and the leaves exactly here. The board controls overlay
+ # and returning to this same live room, just like other interior activities.
+ clear_controls()
+ board.open_inside_guard(portal)
 
 func _refresh_people()->void:
  var now:Array[Dictionary]=game.building_occupants(portal)
@@ -410,18 +459,56 @@ func _refresh_people()->void:
  if clock>=float(status.get_meta("until",0.0)):
   if str(portal.kind) in ["shop","tavern","workshop"]:
    status.text=game.level.model.civilians.post_status(str(portal.id),game.strategy.state)
+  elif portal.kind==GuardRoom.KIND:status.text="Смена на полигоне · подойди к столу"
   else:status.text="Внутри · %d"%people.size() if not people.is_empty() else "Никого нет"
+
+var speaking_to:=""
+var speech:Panel
+var reply:Label
+var turn:=0
+func speak(person:Dictionary)->void:
+ if not is_instance_valid(speech):
+  speech=Panel.new();speech.position=Vector2(257,88);speech.size=Vector2(445,102);speech.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  speech.add_theme_stylebox_override("panel",_style(Color("#152021"),accent));add_child(speech)
+  reply=_label(speech,"",Vector2(13,7),17,INK);reply.size=Vector2(420,92);reply.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ if speaking_to!=str(person.id):turn=0
+ speaking_to=str(person.id)
+ var lines:Array={
+  "civil_admin":["Управление сектором у стойки. Там же задания и снабжение.","Здесь всегда кто-то есть. Забавно, что обычно это я."],
+  "police":["Экипажи выезжают прямо отсюда. Проезд перед воротами не занимайте.","Розыск можно снять. А репутацию придётся заслужить."],
+  "hospital":["Приём круглосуточный. И по праздникам, к сожалению.","Отдохните и проверьте, остались ли аптечки."],
+  "hq":["Приказы оформляют в администрации. Здесь у нас только связь.","У нас всё спокойно. Пока радио молчит."],
+ }.get(portal.kind,["Проходи, только дверь закрой. Со двора дует.","К вечеру все возвращаются. Даже сосед, который обещал съехать.","Если увидишь автобус, махни мне. Опять опаздываю."])
+ reply.text=str(person.get("name","Житель"))+" · "+str(lines[turn%lines.size()])
+ turn+=1
+ speech.show()
+ speech.set_meta("until",clock+6.0)
+
+func _person_distance(id:String)->float:
+ if not person_slots.has(id) or injured.get(id,0.0)>clock:return INF
+ var at:=_centre(plan.anchors[person_slots[id]])
+ var length:=avatar.distance_to(at)
+ return length if length<65.0 and _clear(avatar.lerp(at,.5)) else INF
+
+func can_talk_to(id:String)->bool:
+ return not closed_already and is_finite(_person_distance(id))
+
+func person_nearby()->Dictionary:
+ var result:Dictionary={};var d:=65.0
+ for row:Dictionary in people:
+  var id:=str(row.id)
+  var length:=_person_distance(id)
+  if length>=d:continue
+  d=length;result={"title":"Говорить · "+str(row.get("name","Житель")).left(14),"resident":id}
+ return result
 
 func _nearest()->Dictionary:
  var door:=_near_door(avatar)
  if not door.is_empty():return {"door":door,"title":"Открыть дверь"}
- var result:Dictionary={};var d:=58.0
- for row:Dictionary in people:
-  var id:=str(row.id)
-  if not person_slots.has(id):continue
-  var length:=avatar.distance_to(_centre(plan.anchors[person_slots[id]]))
-  if length<d:
-   d=length;result={"title":"Говорить · "+str(row.get("name","Житель")).left(20),"resident":id}
+ if _near_guard_desk():return {"guard_desk":true,"title":GuardRoom.TITLE}
+ var result:=person_nearby()
+ if not result.is_empty():return result
+ var d:=58.0
  for p:Dictionary in plan.props:
   for occupied:Vector2i in p.get("cells",[p.cell]):
    var length:=avatar.distance_to(_centre(occupied))
@@ -471,7 +558,9 @@ func _draw_layout()->void:
  var threshold:=_centre(plan.entry)
  canvas.draw_rect(Rect2(threshold-Vector2(19,12),Vector2(38,25)),accent.darkened(.48))
  canvas.draw_line(threshold+Vector2(-15,8),threshold+Vector2(15,8),accent,2.0)
+ if plan.archetype==GuardRoom.KIND:GuardRoom.floor_marks(canvas,plan,TILE,ambient)
  for item:Dictionary in plan.props:
+  if plan.archetype==GuardRoom.KIND and GuardRoom.furniture(canvas,item,TILE):continue
   _draw_item(canvas,item)
  canvas.draw_set_transform(Vector2.ZERO)
 
@@ -496,7 +585,13 @@ func _draw_actors()->void:
   _shadow(canvas,at,13.0)
   if portrait!=null:
    var paint:=Proportions.painted_rect(portrait,Proportions.CIVILIAN/WORLD_PER_UNIT)
-   paint.position+=at;canvas.draw_texture_rect(portrait,paint,false)
+   paint.position+=at
+   if injured.get(id,0.0)>clock:
+    canvas.draw_set_transform(at,PI*.48)
+    paint.position-=at
+    canvas.draw_texture_rect(portrait,paint,false,Color("#ffaca2"))
+    canvas.draw_set_transform(Vector2.ZERO)
+   else:canvas.draw_texture_rect(portrait,paint,false)
  _shadow(canvas,avatar,14.0)
  var current:=sprite
  if player_frames.size()==3 and moving:current=player_frames[1+int(clock*9)%2]

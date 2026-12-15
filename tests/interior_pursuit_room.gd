@@ -49,17 +49,17 @@ func run()->void:
  check(inside.admit(a) and inside.occupants()==[room._centre(room.plan.entry)],"Repeated admit can't duplicate an actor")
  advance(inside,.18)
  check(hit.is_empty() and inside.occupants()[0].distance_to(room.avatar)>75.0,"Crossing doesn't deal instant damage or move the actor to the player")
- check(not inside.shoot(inside.occupants()[0],spend,hurt) and shots==0,"Furniture blocks a shot and doesn't consume ammo")
+ check(inside.shoot(inside.occupants()[0],spend,hurt) and shots==1 and a.hp==150,"Furniture blocks damage but misses consume cooldown")
  advance(inside,.80)
  var before:Vector2=inside.occupants()[0]
  check(before.y!=room._centre(room.plan.entry).y and before.x>room._centre(room.plan.entry).x,"Generic room path visibly turns around furniture")
  advance(inside,1.30)
  check(hit.size()==1 and hit[0]==[a,Balance.ENEMIES.lumberjack.melee],"Approach and telegraph land original enemy's melee")
  var health:=a.hp
- check(inside.shoot(inside.occupants()[0],spend,hurt) and shots==1 and a.hp==health-Balance.LOG_DAMAGE,"Counterattack spends once and damages the original actor")
+ check(inside.shoot(inside.occupants()[0],spend,hurt) and shots==2 and a.hp==health-Balance.LOG_DAMAGE,"Counterattack spends once and damages the original actor")
  var toward:=Vector2(room.avatar).direction_to(inside.occupants()[0])
- check(not inside.shoot_direction(-toward,spend,hurt) and shots==1,"Touch stick pointed away does not consume ammo")
- check(inside.shoot_direction(toward,spend,hurt) and shots==2 and a.hp==health-2*Balance.LOG_DAMAGE,"Touch stick uses the same actual enemy health, ammo and damage")
+ check(inside.shoot_direction(-toward,spend,hurt) and shots==3 and a.hp==health-Balance.LOG_DAMAGE,"Touch stick pointed away misses")
+ check(inside.shoot_direction(toward,spend,hurt) and shots==4 and a.hp==health-2*Balance.LOG_DAMAGE,"Touch stick uses the same actual enemy health, ammo and damage")
  inside.mount(room,false,hit_player,true)
  check(inside.occupants().size()==1,"Same-interior panel remount can preserve its active chaser")
  a.dead=true

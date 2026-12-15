@@ -1,11 +1,12 @@
 extends Control
 ## Surface service uses the same World2D, Camera2D, and streamed road chunks as walking.
 ## Only the ride and cosmetic traffic move physically; strategic time still advances.
-signal arrived
+signal disembarked(stop:Dictionary)
+var run:Dictionary={}
+var exit_button:Button
 
 const FONT=preload("res://assets/ui/front_menu/menu-bold.ttf")
 const BUS=preload("res://scripts/transit/bus_vehicle.gd")
-const ENGINE=preload("res://assets/engine.wav")
 const CREAM:=Color("#fff0c8")
 const TAN:=Color("#e7bb67")
 const EDGE_MARGIN:=190.0
@@ -20,7 +21,6 @@ var game
 var itinerary:Dictionary={}
 var route:Curve2D
 var vehicle:Sprite2D
-var engine:AudioStreamPlayer
 var progress:ProgressBar
 var details:Label
 var transit_name:Label
@@ -116,6 +116,12 @@ func _make_schedule(journey:Dictionary)->void:
 func _name(row:Dictionary,fallback:String)->String:
  return str(row.get("name",fallback))
 
+func board(owner,service:Dictionary)->void:
+ game=owner
+ run=service
+ game.surface_bus.rider=run
+ vehicle=run.node
+
 func _ready()->void:
  process_mode=Node.PROCESS_MODE_PAUSABLE
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -123,10 +129,8 @@ func _ready()->void:
  var parent_panel:=get_parent()
  if parent_panel.get_child_count()>0 and parent_panel.get_child(0) is ColorRect:parent_panel.get_child(0).hide()
  _hud()
- if not is_instance_valid(game) or not is_instance_valid(game.world) or distance<1.0:
-  set_process(false)
-  arrived.emit.call_deferred()
-  return
+ exit_button=Button.new();exit_button.position=Vector2(693,435);exit_button.size=Vector2(238,65)
+ exit_button.pressed.connect(leave);add_child(exit_button)
  player_visible=game.player.visible
  camera_position=game.camera.position
  camera_smoothing=game.camera.position_smoothing_enabled
@@ -135,22 +139,13 @@ func _ready()->void:
  game.display.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  game.world.show()
  game.display.picture.show()
- vehicle=BUS.make()
- game.world.add_child(vehicle)
- engine=AudioStreamPlayer.new()
- var loop:=ENGINE.duplicate() as AudioStreamWAV
- loop.loop_mode=AudioStreamWAV.LOOP_FORWARD
- loop.loop_begin=0;loop.loop_end=int(loop.get_length()*loop.mix_rate)
- engine.stream=loop;engine.bus="Ambience";engine.volume_db=-28.0
- add_child(engine)
  active=true
  _step(0.0)
 
 func stop_surface()->void:
  if not active:return
  active=false
- if is_instance_valid(engine):engine.stop()
- if is_instance_valid(vehicle):vehicle.hide();vehicle.queue_free()
+ if is_instance_valid(game) and game.surface_bus!=null:game.surface_bus.rider={}
  if not is_instance_valid(game):return
  if is_instance_valid(game.player):game.player.visible=player_visible
  if is_instance_valid(game.camera):
@@ -173,35 +168,19 @@ static func _distance_ratio(t:float)->float:
  if t>1.0-RAMP:return 1.0-.5*(1.0-t)*(1.0-t)/(RAMP*area)
  return (t-.5*RAMP)/area
 
-func _progress_step()->float:
- while leg_index<phases.size()-1 and elapsed>=float(phases[leg_index+1].start):leg_index+=1
- var phase:=phases[leg_index]
- var frac:=clampf((elapsed-float(phase.start))/(float(phase.end)-float(phase.start)),0.,1.)
- var throttle:=minf(clampf(frac/RAMP,0.,1.),clampf((1.0-frac)/RAMP,0.,1.))
- if not game.sound.muted:
-  engine.pitch_scale=.64+.45*throttle
-  engine.volume_db=-29.0+throttle*11.0
-  if not engine.playing:engine.play()
- elif engine.playing:engine.stop()
- return lerpf(float(phase.from),float(phase.to),_distance_ratio(frac))
-
 func _step(dt:float)->void:
- var length_:=_progress_step()
- var point:=route.sample_baked(length_,true)
- var direction:=route.sample_baked(minf(distance,length_+60.0),true)-route.sample_baked(maxf(0.,length_-60.0),true)
- if direction.length_squared()>.01:
-  direction=direction.normalized()
-  var aim:=direction.angle()
-  vehicle.rotation=aim if dt<=0 else lerp_angle(vehicle.rotation,aim,1.0-exp(-11.0*dt))
-  point+=BUS.right(direction)*BUS.LANE_OFFSET
- var kilometers:=0 if dt<=.0 else roundi(maxf(0.0,length_-route_mark)/dt/UNITS_PER_METRE*3.6)
- route_mark=length_
- var hard_snap:bool=dt<=.0 or point.distance_to(vehicle.position)>game.view_world_half().x*.55
- vehicle.position=point
- # Do not lock the bus to the screen centre: keep the original overhead zoom
- # and let the rig lead the road. It glides around corners and settles on the stop.
- var focus:=point+direction*lerpf(38.0,116.0,clampf(kilometers/43.0,0.0,1.0))
- game.camera.global_position=focus if hard_snap else game.camera.global_position.lerp(focus,1.0-exp(-5.4*dt))
+ if not active:return
+ var point:Vector2=vehicle.position
+ var dwell:float=game.surface_bus.DWELL
+ var here:float=run.phase_clock
+ var phase:Dictionary=run.phase
+ var fraction:=clampf((here-dwell)/phase.seconds,0.,1.)
+ var throttle:=minf(clampf(fraction/RAMP,0.,1.),clampf((1.-fraction)/RAMP,0.,1.))
+ var kilometers:=roundi(game.surface_bus.SPEED*throttle/UNITS_PER_METRE*3.6/(1.0-RAMP))
+ var focus:=point+Vector2.from_angle(vehicle.rotation)*lerpf(0.,90.,throttle)
+ var eased:Vector2=focus if dt<=.0 else game.camera.global_position.lerp(focus,1.0-exp(-5.4*dt))
+ game.player.position=point
+ game.camera.global_position=eased
  game.camera.force_update_scroll()
  var cell:=Vector2i((point/800.0).floor())
  var changed:=cell!=last_chunk
@@ -213,18 +192,30 @@ func _step(dt:float)->void:
  var busy:bool=not game.level.pending.is_empty() or not game.level.chunk_jobs.tasks.is_empty()
  if busy:game.level.pump_stream()
  _cull(game.camera.get_screen_center_position())
- progress.value=elapsed/total
- var second:=ceili(total-elapsed)
- if second!=last_clock or last_speed!=kilometers:
-  last_speed=kilometers
-  odometer.text="%d км/ч   ·   %d / %d м"%[kilometers,roundi(length_/UNITS_PER_METRE),roundi(distance/UNITS_PER_METRE)]
- if second!=last_clock or last_phase!=leg_index:
-  last_clock=second;last_phase=leg_index
-  var phase:=phases[leg_index]
-  if elapsed<PLATFORM_WAIT:details.text="Посадка · отправляемся"
-  elif elapsed>=float(phases[-1].end):details.text="Прибыли · выходим на остановке"
-  elif elapsed>=float(phase.end):details.text="%s · остановка"%phase.name
-  else:details.text="Следующая: %s   ·   %d с до прибытия"%[phase.name,second]
+ progress.value=fraction
+ transit_name.text=run.label+" · "+str(phase.stop.name).trim_prefix("Автобус · ")+" → "+str(phase.next.name).trim_prefix("Автобус · ")
+ details.text="Двери открыты · %d с"%ceili(dwell-.55-here) if run.open else "Следующая: "+str(phase.next.name)
+ odometer.text="%d км/ч"%kilometers
+ exit_button.visible=run.open
+ exit_button.text="Выйти · E"
+ if is_instance_valid(game.street_traffic):game.street_traffic._process(dt)
+
+func leave()->void:
+ if not active or not run.open or run.node!=vehicle:return
+ # Finish streaming the actual curb before resolving a safe landing.
+ # Never fall back to the departure location because a chunk is pending.
+ game.level.stream_at(run.door,true)
+ var safe:Vector2=game.surface_bus.landing(run)
+ if not safe.is_finite():
+  game.view.notice("У двери нет свободного места.")
+  return
+ var stop:Dictionary=run.phase.stop.duplicate()
+ stop.position=safe
+ finished=true
+ disembarked.emit(stop)
+
+func _unhandled_key_input(event:InputEvent)->void:
+ if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_E:leave()
 
 func _cull(center:Vector2)->void:
  var half:Vector2=game.view_world_half()+Vector2.ONE*EDGE_MARGIN
@@ -234,12 +225,7 @@ func _cull(center:Vector2)->void:
 
 func _process(dt:float)->void:
  if not active or finished:return
- elapsed=minf(total,elapsed+dt)
  _step(dt)
- if elapsed>=total:
-  finished=true
-  engine.stop()
-  arrived.emit()
 
 func clear_controls()->void:
  pass

@@ -14,3 +14,31 @@ The game uses edited excerpts of the following real recordings, not synthesized 
 | `crowd_loop.ogg` | [Restaurant ambience](https://commons.wikimedia.org/wiki/File:Restaurant_ambience.ogg) — stephan, from PDSounds | [Public domain dedication by author](https://commons.wikimedia.org/wiki/File:Restaurant_ambience.ogg#Licensing) |
 
 **Edits:** Excerpts were cut, equalized, level-adjusted, converted to mono (32 kHz, for world positioning), and re-encoded to Ogg Vorbis. Sustained beds have an overlap crossfade at the loop point. The crowd bed layers two separate portions of the original recording and is filtered to reduce speech intelligibility; it contains no scripted dialogue. Approach, braking, departure, and doors are independently triggered cues.
+
+
+## Beaver Mayhem Russian metro PA
+
+These are synthetic announcements generated offline with
+[Piper TTS 1.9.1](https://github.com/OHF-Voice/piper1-gpl), voice
+`ru_RU-denis-medium`. No official metro recording or named public announcer was
+imitated. The game ships only the finished mono recordings, never the TTS
+engine, weights, dataset or a network dependency. The PA filter and phrases
+are authored for this game.
+
+The exact [model card](https://huggingface.co/rhasspy/piper-voices/blob/58a8b9408e89ae616f72cdef2df05ebce43aa58d/ru/ru_RU/denis/medium/MODEL_CARD)
+declares the [Nabu Casa Russian volunteer dataset](https://github.com/OHF-Voice/voice-datasets)
+CC0 and the `nl_BE-rdh-medium` base CC0. The
+[Piper maintainer's license notes](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md)
+list this retrained Denis checkpoint in the CC0 rdh chain. This is **not**
+the old lessac-derived version of the same model filename.
+
+Developer-only rebuild:
+
+1. Install `piper-tts==1.9.1` and FFmpeg.
+2. Get the ONNX and companion JSON from the pinned
+   [voice revision](https://huggingface.co/rhasspy/piper-voices/tree/58a8b9408e89ae616f72cdef2df05ebce43aa58d/ru/ru_RU/denis/medium).
+3. From the repository directory, run `python tools/synthesize_metro_pa.py /path/ru_RU-denis-medium.onnx`.
+   The script refuses wrong weight/config hashes.
+
+Weight SHA-256: `879bc365cb14d1380e3f5ed6044162ccf54c99f6161871569b7f830aec3ce841`.
+Config SHA-256: `5891b94580ae739a8cdc5d17591db6800333f85164d13599aca893883d99b9eb`.

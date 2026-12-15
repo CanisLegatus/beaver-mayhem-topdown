@@ -76,6 +76,7 @@ static func _rng(world_seed:int,building_id:String,kind:String)->RandomNumberGen
  return rng
 
 static func generate(world_seed:int,building_id:String,kind:String)->Dictionary:
+ if kind=="waste_post":return preload("res://scripts/interiors/guard_room.gd").make(world_seed,building_id)
  var archetype:=classify(kind)
  var rng:=_rng(world_seed,building_id,archetype)
  var civic:=archetype in ["police","hospital","civil_admin"]

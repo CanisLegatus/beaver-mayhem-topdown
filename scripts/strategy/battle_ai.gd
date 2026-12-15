@@ -16,6 +16,7 @@ func _battle_ai_step(a,dt):
  var g=runtime.game;var s=runtime.state;var victim=null;var nearest=650.0 if a.status.blind<=0 else a.status.BLIND_VISION
  var profile=W.UNIT_MOTION[a.kind]
  var record=runtime.soldier_records.get(a.strategic_id,{})
+ if record.get("policing",false) and s.Dispatch.approach(runtime,a,dt,profile.sprint):return
  if record.get("boarding_vehicle","")!="":
   var car=s.fleet.vehicles.get(record.boarding_vehicle,{})
   if not car.is_empty() and car.status=="Loading":
@@ -126,7 +127,7 @@ func find_enemy(a,g,s,home,candidates:Array,victim,nearest_squared:float)->Array
   if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion():continue
   var distance=a.position.distance_squared_to(other.position)
   if distance>=nearest_squared and not (victim==null and other==g.player and g.allows_visible_ranged_attack(a,other)):continue
-  var enemy=((a.faction=="outcast" and s.hostile(a.faction,"player")) or s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
+  var enemy=(a.get_meta("policing",false) and s.civic_law.level(a.faction)>0 or (a.faction=="outcast" and s.hostile(a.faction,"player")) or s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
   if a.confused_time>0:enemy=other!=a
   if not enemy or not s.security.permits_hit(a.faction,a.position,a.operation_id,other,home):continue
   if a.kind=="outcast" or g.line_clear(a.position,other.position):victim=other;nearest_squared=distance

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Deterministic service built once per world. No globally simulated buses/trains.
 const Roads=preload("res://scripts/world/road_network.gd")
+const MetroNames=preload("res://scripts/transit/metro_names.gd")
 const CHUNK:=800.0
 const BUS_SPEED:=420.0
 const METRO_SPEED:=185.0
@@ -223,6 +224,11 @@ func _add_stop(mode:String,zone:String,p:Vector2,road:Vector2,id:int)->String:
  var bits:=zone.split("-")
  var name:=("Автобус" if mode=="bus" else "Метро")+" · %s-%s"%[int(bits[1])+1,int(bits[2])+1]
  var stop:Dictionary={"id":key,"mode":mode,"zone":zone,"name":name,"position":p,"road_position":road,"road_id":id}
+ if mode=="metro":
+  var pa_key:String=MetroNames.key(int(bits[1]),int(bits[2]),_model.province_count)
+  if not pa_key.is_empty():
+   stop.name=MetroNames.NAMES[pa_key]
+   stop["pa_key"]=pa_key
  _index[key]=stop;stops.append(stop);_neighbors[key]=[]
  var bucket:=Vector2i(p/CHUNK)
  if not _buckets.has(bucket):_buckets[bucket]=[]

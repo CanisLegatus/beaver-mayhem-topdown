@@ -33,6 +33,7 @@ var _velocity:=Vector2.ZERO
 var _opening:=false
 var _elapsed:=0.0
 var _from:=Vector2.ZERO
+const JobBinding=preload("res://scripts/books/job_bindings.gd")
 const BINDINGS:={
  "zamshel":["#245448","#133a31","#d4a959","#172422","I  ·  ЛЕСНАЯ ПЕЧАТЬ","ЗАМШЕЛ"],
  "censer":["#4b2734","#291722","#c18a57","#20171c","II  ·  ПЕПЕЛ И ДЫМ","КАДИЛО"],
@@ -89,15 +90,15 @@ func _ready()->void:
  _apply_rotation()
 
 func set_binding(value:String,style:String)->void:
- var chosen:=style if BINDINGS.has(style) else "zamshel"
+ var chosen:=style if BINDINGS.has(style) or JobBinding.valid(style) else "zamshel"
  if binding_id!=chosen or _bound_shell==null:
   binding_id=chosen
   _build_binding()
  set_title(value)
 
 func _build_binding()->void:
- binding_id=binding_id if BINDINGS.has(binding_id) else "zamshel"
- var colors:Array=BINDINGS[binding_id]
+ binding_id=binding_id if BINDINGS.has(binding_id) or JobBinding.valid(binding_id) else "zamshel"
+ var colors:Array=JobBinding.colors(binding_id) if JobBinding.valid(binding_id) else BINDINGS[binding_id]
  _leather=Color(colors[0])
  _dark_leather=Color(colors[1])
  _gold=Color(colors[2])
@@ -118,6 +119,7 @@ func _build_binding()->void:
  front_cover=_box(hinge,Vector3(0.92,0,0),Vector3(width,2.46,thickness),_leather)
  # Each decoration is cut or stamped into the matching physical cover.
  match binding_id:
+  _ when JobBinding.valid(binding_id):JobBinding.stamp(self)
   "censer":_censer()
   "thimble":_thimble()
   _:
@@ -230,7 +232,7 @@ func _thimble()->void:
 func set_title(value:String)->void:
  title_label.text=value
  # Cyrillic on a spine may need a narrower typeface to fit the bands.
- spine_label.text=value.left(34) if binding_id=="zamshel" else BINDINGS[binding_id][5]
+ spine_label.text=value.left(34) if binding_id=="zamshel" else JobBinding.colors(binding_id)[5] if JobBinding.valid(binding_id) else BINDINGS[binding_id][5]
  title_label.font_size=clampi(38-int(maxi(0,value.length()-16)*0.60),19,38)
  spine_label.font_size=clampi(27-int(maxi(0,value.length()-17)*0.68),15,27)
 

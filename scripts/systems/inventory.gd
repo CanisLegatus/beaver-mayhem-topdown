@@ -23,7 +23,7 @@ func quantity(item)->int:
  return armor if item=="armor" else g.damage_level if item=="damage" else g.rate_level if item=="rate" else counts.get(item,0)
 func use(item)->bool:
  var g=game.get_ref()
- if g.mode!="playing" or g.player.dead or reviving>0 or counts.get(item,0)<=0:return false
+ if (g.mode!="playing" and not (g.has_method("uses_indoor_hud") and g.uses_indoor_hud())) or g.player.dead or reviving>0 or counts.get(item,0)<=0:return false
  if item=="heal":
   if g.player.hp>=g.player.max_hp:return false
   counts[item]-=1;g.player.hp=g.player.max_hp;g.burst(g.player.position,Color("93edb5"),20)

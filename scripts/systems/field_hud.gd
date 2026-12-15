@@ -19,9 +19,16 @@ var hp:Label
 var cash:Label
 var progress:Label
 var objective:Label
+var talk_note:Label
+var note_left:=0.0
+var talking_context_battle:=false
+var mouse_context:Dictionary={}
+var swallow_mouse:=false
 var interact:Button
 var building_button:Button
 var transit_button:Button
+var transit_offer:=""
+var mouse_offer:=""
 var location:Label
 var province:Label
 var left_name:Label
@@ -88,7 +95,7 @@ func setup(v):
  capture_caption=word("",Vector2(233,59),9,MUTED)
  battle_nodes=[left_score,right_score,capture_label]
  portraits.left=picture("beaver",Rect2(8,29,40,43));portraits.right=picture("spacex",Rect2(174,29,40,43))
- pause_button=action("Ⅱ",Rect2(0,0,44,44),func():game.show_screen("paused"));pause_button.tooltip_text="Пауза / Esc"
+ pause_button=action("Ⅱ",Rect2(0,0,44,44),func():game.field_menu(game.show_screen.bind("paused")));pause_button.tooltip_text="Пауза / Esc"
  player_portrait=picture("portrait",Rect2(20,20,54,59))
  hp=word("",Vector2(82,22),15);cash=word("",Vector2(82,59),12,GOLD)
  status=word("",Vector2(199,55),11,MUTED)
@@ -99,16 +106,29 @@ func setup(v):
  reinforcement_time=word("",Vector2(196,10),14,GOLD)
  reinforcement_icon=picture("reinforcement",Rect2(6,5,37,30))
  reinforcement_nodes=[reinforcement_label,reinforcement_source,reinforcement_time,reinforcement_icon]
- map_button=action("",Rect2(0,0,140,140),view.toggle_map);map_button.tooltip_text="Живая карта / M"
+ map_button=action("",Rect2(0,0,140,140),func():game.field_menu(view.toggle_map));map_button.tooltip_text="Живая карта / M"
  for state in ["normal","hover","pressed","focus"]:map_button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
  map_button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
- command_button=action("⚑",Rect2(0,0,44,44),view.strategy_menu);command_button.tooltip_text="Фракции / F"
- journal_button=action("≡",Rect2(0,0,44,44),view.journal);journal_button.tooltip_text="Журнал расследования / J"
+ command_button=action("⚑",Rect2(0,0,44,44),func():game.field_menu(view.strategy_menu));command_button.tooltip_text="Фракции / F"
+ journal_button=action("≡",Rect2(0,0,44,44),func():game.field_menu(view.journal));journal_button.tooltip_text="Журнал расследования / J"
  combat_detail=word("",Vector2.ZERO,12,WHITE);combat_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;combat_detail.size=Vector2(244,0)
  objective=word("",Vector2.ZERO,12,GOLD);objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;objective.size=Vector2(244,0)
  interact=action("E · ВЗАИМОДЕЙСТВИЕ",Rect2(0,0,224,46),game.interact);interact.add_theme_font_size_override("font_size",16);interact.hide()
- building_button=action("G · ВОЙТИ",Rect2(0,0,224,48),game.enter_building);building_button.hide()
- transit_button=action("T · ТРАНСПОРТ",Rect2(0,0,224,48),game.open_transit);transit_button.hide()
+ building_button=action("G · ВОЙТИ",Rect2(0,0,224,48),_secondary_action);building_button.hide()
+ for button:Button in [interact,building_button]:
+  button.focus_mode=Control.FOCUS_NONE
+  button.pressed.disconnect(button.get_meta("hud_action"))
+
+ talk_note=word("Собеседник уже недоступен",Vector2.ZERO,15,GOLD)
+ talk_note.custom_minimum_size.x=284
+ talk_note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ talk_note.hide()
+ visibility_changed.connect(func():
+  if not visible:cancel_gestures())
+ transit_button=action("T · ТРАНСПОРТ",Rect2(0,0,224,48),_transit_clicked);transit_button.hide()
+ transit_button.button_down.connect(func():mouse_offer=transit_offer)
+ transit_button.add_theme_font_size_override("font_size",15)
+ transit_button.add_theme_color_override("font_disabled_color",GOLD)
  dodge=preload("res://scripts/systems/dodge_button.gd").new()
  dodge.text="»"
  dodge.size=Vector2.ONE*DODGE_SIZE
@@ -125,11 +145,11 @@ func setup(v):
  view.art(tonic,"res://assets/ui/tonic.png",Vector2(3,2),Vector2(44,42))
  heal_count=word("",Vector2(0,0),13);remove_child(heal_count);heal.add_child(heal_count);heal_count.position=Vector2(39,33)
  speed_count=word("",Vector2(0,0),13);remove_child(speed_count);tonic.add_child(speed_count);speed_count.position=Vector2(39,33)
- var weapon=action("",Rect2(0,0,170,53),view.inventory_panel,true);weapon.tooltip_text="Оружие и улучшения / I"
+ var weapon=action("",Rect2(0,0,170,53),func():game.field_menu(view.inventory_panel),true);weapon.tooltip_text="Оружие и улучшения / I"
  var weapon_art=TextureRect.new();weapon_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;weapon_art.texture=icons.launcher;weapon_art.position=Vector2(3,-7);weapon_art.size=Vector2(93,66);weapon_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;weapon_art.mouse_filter=Control.MOUSE_FILTER_IGNORE;weapon.add_child(weapon_art)
  weapon_stats=word("",Vector2.ZERO,11,GOLD);remove_child(weapon_stats);weapon.add_child(weapon_stats);weapon_stats.position=Vector2(93,27)
- var tools=action("",Rect2(0,0,47,53),view.strategy_menu);tools.tooltip_text="Командование / F"
- var bag=action("",Rect2(0,0,47,53),view.inventory_panel);bag.tooltip_text="Инвентарь / I"
+ var tools=action("",Rect2(0,0,47,53),func():game.field_menu(view.strategy_menu));tools.tooltip_text="Командование / F"
+ var bag=action("",Rect2(0,0,47,53),func():game.field_menu(view.inventory_panel));bag.tooltip_text="Инвентарь / I"
  view.art(tools,"res://assets/ui/tools.png",Vector2(4,4),Vector2(39,42))
  view.art(bag,"res://assets/ui/backpack.png",Vector2(4,4),Vector2(39,42))
  progress=word("",Vector2.ZERO,11,MUTED)
@@ -173,7 +193,7 @@ func action(text_value,rect,callback,accent=false)->Button:
  b.add_theme_stylebox_override("pressed",chrome(Color("42544a"),GOLD))
  b.add_theme_stylebox_override("disabled",chrome(Color(.04,.06,.07,.75),Color("475056")))
  b.add_theme_stylebox_override("focus",chrome(Color(0,0,0,0),GOLD))
- b.pressed.connect(callback);add_child(b);buttons.append(b);return b
+ b.pressed.connect(callback);b.set_meta("hud_action",callback);add_child(b);buttons.append(b);return b
 func layout(area:Rect2):
  var factor=minf(area.size.x/960.0,area.size.y/540.0)
  scale=Vector2.ONE*factor
@@ -198,6 +218,7 @@ func layout(area:Rect2):
  progress.position=quick_bar.position+Vector2(10,68)
  interact.position=Vector2(width-236,height-224)
  building_button.position=interact.position-Vector2(0,53)
+ talk_note.position=Vector2((width-284)*.5,160.)
  transit_button.position=interact.position-Vector2(240,0)
  dodge.position=stick_home(true)+Vector2(-99,-97)
  game.controls.touch_area=area
@@ -223,19 +244,6 @@ func _hud_step(dt):
  # Fit large test/save balances without hiding their exact value or armor.
  cash.add_theme_font_size_override("font_size",10 if game.money>=100000 else 12)
  indoor_run=game.uses_indoor_hud()
- if indoor_run:
-  var room:Control=game.indoor_field_room()
-  location.text="Дом" if game.mode=="home" else str(game.active_portal.get("label","Интерьер"))
-  province.text="Пров.: "+territory.district
-  var caption:String=room.field_action_text()
-  interact.text="E · "+caption
-  interact.tooltip_text=caption
-  interact.visible=not caption.is_empty()
-  for n in centered_nodes:n.hide()
-  for b in quick_slots:b.hide()
-  for n in [pause_button,map_button,command_button,journal_button,dodge,building_button,transit_button,combat_detail,objective,progress]:n.hide()
-  queue_redraw()
-  return
  for n in [pause_button,map_button,command_button,journal_button,dodge,battle_title,capture_caption,progress,objective]:n.show()
  for b in quick_slots:b.show()
  location.text=game.level.model.investigation.district(cell);province.text="Пров.: "+territory.district
@@ -247,6 +255,11 @@ func _hud_step(dt):
   for f in battle.sides:
    if f!=faction_right:faction_left=f;break
  var fighting=not battle.is_empty() or territory.capture>0 or territory.status=="Contested"
+ var danger:bool=fighting or game.indoor_pursuers_active() or game.player.hit_grace>0.
+ if danger and not talking_context_battle:cancel_gestures()
+ talking_context_battle=danger
+ note_left=maxf(0.,note_left-dt)
+ talk_note.visible=note_left>0.
  for n in battle_nodes:n.visible=fighting
  if fighting:
   if battle.is_empty():faction_left=territory.claimant if territory.claimant!="" else "beaver";faction_right=territory.owner
@@ -293,24 +306,52 @@ func _hud_step(dt):
  weapon_stats.text="УРОН +%d%%\nТЕМП +%d%%"%[game.damage_level*25,game.rate_level*10]
  progress.text="ИССЛЕДОВАНО %d / %d                         ПОБЕД %d"%[game.level.explored.size(),game.level.model.chunks.size(),game.kills]
  objective.text="БЕССМЕРТИЕ\n" if game.immortal else ""
+ if game.strategy.state.civic_enabled and territory.has("owner"):
+  var level:int=game.strategy.state.civic_law.level(territory.owner)
+  if level>0:objective.text+="РОЗЫСК %d\n"%level
  if game.inventory.boost>0:objective.text+="ТОНИК %.1fс\n"%game.inventory.boost
  if game.inventory.reviving>0:objective.text+="ВОЗРОЖДЕНИЕ %.1fс\n"%game.inventory.reviving
  if game.player.confused_time>0:objective.text+="ПОКАЯНИЕ %.1fс\n"%game.player.confused_time
  if is_instance_valid(game.pursuit) and not game.pursuit.vehicles.is_empty():objective.text+="ПРЕСЛЕДОВАНИЕ · ОСВОБОДИ ДОРОГУ"
+ if indoor_run:
+  var room:Control=game.indoor_field_room()
+  location.text="Дом" if game.mode=="home" else str(game.active_portal.get("label","Интерьер"))
+  province.text="Пров.: "+territory.district
+  var caption:String=room.field_action_text()
+  interact.text="E · "+caption
+  interact.tooltip_text=caption
+  interact.visible=not caption.is_empty()
+  for n in centered_nodes:n.hide()
+  var nearby:Dictionary=room.person_nearby() if room.has_method("person_nearby") else {}
+  building_button.visible=not nearby.is_empty() and caption!=nearby.title
+  if building_button.visible:building_button.text=str(nearby.title)
+  transit_button.hide()
+  queue_redraw()
+  return
+ building_button.text="G · ВОЙТИ"
  var at_home:bool=game.can_enter_home()
  var door:Dictionary=game.nearby_building() if not at_home else {}
  var stop:Dictionary=game.nearby_transit()
  var npc=game.nearby_npc()
  var context:bool=npc!=null or game.nearby_clue()!="" or game.nearby_terminal()!=""
  var service:bool=not game.nearby_service().is_empty()
- interact.text="E · ВОЙТИ ДОМОЙ" if at_home else "E · ВОЙТИ" if not door.is_empty() and not context else "E · ВЗАИМОДЕЙСТВИЕ"
+ interact.text="E · ГОВОРИТЬ" if npc!=null and not at_home else "E · ВОЙТИ ДОМОЙ" if at_home else "E · ВОЙТИ" if not door.is_empty() and not context else "E · ВЗАИМОДЕЙСТВИЕ"
  interact.tooltip_text=str(door.get("label",""))
  interact.visible=game.mode=="playing" and (at_home or context or service or not door.is_empty())
  building_button.visible=game.mode=="playing" and not door.is_empty() and context
  building_button.tooltip_text=str(door.get("label",""))
  transit_button.visible=game.mode=="playing" and not stop.is_empty()
+ transit_offer=""
  if not stop.is_empty():
-  transit_button.text="T · СПУСТИТЬСЯ В МЕТРО" if stop.mode=="metro" else "T · НА АВТОБУС"
+  transit_button.disabled=false
+  if stop.mode=="metro":
+   transit_button.text="T · СПУСТИТЬСЯ В МЕТРО"
+   transit_offer="metro:"+str(stop.id)
+  else:
+   var run:Dictionary=game.surface_bus.at_stop(stop.id)
+   transit_button.disabled=run.is_empty()
+   transit_offer=game.surface_bus.visit(run)
+   transit_button.text=game.surface_bus.estimate(stop.id) if run.is_empty() else "T · СЕСТЬ\n"+game.surface_bus.destination(run,run.phase)
   transit_button.tooltip_text=str(stop.name)
 
  update_status_position()
@@ -328,7 +369,7 @@ func blocks(pos)->bool:
  var p=get_global_transform().affine_inverse()*pos
  for b in buttons:
   if b.visible and Rect2(b.position,b.size).has_point(p):return true
- if PLAYER_CARD.has_point(p) or (not indoor_run and (battle_card.has_point(p) or quick_bar.has_point(p))):return true
+ if PLAYER_CARD.has_point(p) or quick_bar.has_point(p) or (not indoor_run and battle_card.has_point(p)):return true
  return not incoming.is_empty() and reinforcement_card.has_point(p)
 func plate(rect,border=Color("59636a")):
  draw_style_box(chrome(Color(.025,.04,.05,.94),border,12),rect)
@@ -341,21 +382,12 @@ func bar(rect,value,color):
   draw_line(filled.position+Vector2(5,2),filled.end-Vector2(5,filled.size.y-2),Color(1,1,1,.2),1)
 func _draw():
  if not is_instance_valid(game.player) or territory.is_empty():return
- if indoor_run:
-  draw_command_rail(PLAYER_CARD)
-  bar(Rect2(82,44,158,8),float(game.player.hp)/maxf(1,game.player.max_hp),Color("83bf39") if game.player.hp>game.player.max_hp*.3 else RED)
-  var indoor_motion=game.indoor_field_room()
-  if is_instance_valid(indoor_motion):
-   var mover=indoor_motion.get("motion")
-   if mover!=null:bar(Rect2(82,53,88,4),mover.stamina/mover.MAX_STAMINA,Color("66d6e1"))
-  draw_sticks()
-  return
  if game.player.status.blind>0:
   draw_rect(Rect2(Vector2.ZERO,size),Color("1a2c32"))
   var fog=game.assets.get_texture("fx_blind")
   if fog:draw_texture_rect(fog,Rect2(Vector2.ZERO,size),false,Color(1,1,1,.42))
  draw_command_rail(PLAYER_CARD)
- draw_command_rail(battle_card)
+ if not indoor_run:draw_command_rail(battle_card)
  if left_score.visible:
   draw_set_transform(battle_card.position)
   draw_colored_polygon(PackedVector2Array([Vector2(31,29),Vector2(87,29),Vector2(94,48),Vector2(87,69),Vector2(31,69)]),Color("126a8c"))
@@ -370,7 +402,7 @@ func _draw():
  var shield=PackedVector2Array([Vector2(184,58),Vector2(189,56),Vector2(194,58),Vector2(193,64),Vector2(189,68),Vector2(185,64),Vector2(184,58)])
  draw_colored_polygon(shield,Color("636e72"));draw_polyline(shield,WHITE,1,true)
  draw_circle(Vector2(25,91),6,GOLD);draw_circle(Vector2(25,91),2.5,INK);draw_colored_polygon(PackedVector2Array([Vector2(20,94),Vector2(30,94),Vector2(25,104)]),GOLD)
- if not incoming.is_empty():
+ if not indoor_run and not incoming.is_empty():
   plate(reinforcement_card,GOLD.darkened(.4))
   bar(Rect2(reinforcement_card.position+Vector2(47,42),Vector2(202,2)),incoming_progress,GOLD)
  draw_minimap()
@@ -404,7 +436,6 @@ func draw_swords(center):
 func draw_sticks():
  var c=game.controls
  for right in [false,true]:
-  if right and indoor_run and not game.indoor_pursuers_active():continue
   var origin=get_global_transform().affine_inverse()*(c.right_origin if right else c.left_origin)
   var value=c.aiming if right else c.movement
   draw_circle(origin,55,Color(.025,.04,.05,.22));draw_arc(origin,55,0,TAU,64,Color(.85,.88,.83,.33),1.5,true)
@@ -506,3 +537,124 @@ func _minimap_step():
  draw_colored_polygon(arrow,BLUE);draw_polyline(PackedVector2Array([arrow[0],arrow[1],arrow[2],arrow[3],arrow[0]]),Color("08131c"),1.5,true)
  draw_arc(center,69,0,TAU,96,GOLD,1.6,true);draw_arc(center,66,0,TAU,96,Color("62604d"),1,true)
  draw_string(ThemeDB.fallback_font,center+Vector2(-5,-62),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,12,WHITE)
+
+var fingers:Dictionary={}
+var swallowed:Dictionary={}
+func cancel_gestures()->void:
+ # Clear captured identity and keep swallowing the release of a cancelled
+ # gesture (including the OS generating one after a modal transition).
+ for index in fingers:
+  var button:Button=fingers[index].control
+  if is_instance_valid(button):button.set_pressed_no_signal(false)
+  swallowed[index]=true
+ fingers.clear()
+ mouse_offer=""
+ if not mouse_context.is_empty():
+  var button:Button=mouse_context.control
+  if is_instance_valid(button):button.set_pressed_no_signal(false)
+  swallow_mouse=true
+ mouse_context={}
+
+func guard_touch(event:InputEventScreenTouch)->bool:
+ if not event.pressed:return swallowed.erase(event.index)
+ if not mouse_context.is_empty() or not fingers.is_empty() and not fingers.has(event.index):cancel_gestures()
+ swallowed.erase(event.index)
+ return false
+
+func _capture_context(button:Button)->Dictionary:
+ if button!=interact and button!=building_button:return {}
+ var room=game.indoor_field_room()
+ if is_instance_valid(room) and room.has_method("person_nearby"):
+  var row:Dictionary=room.person_nearby()
+  if not row.is_empty() and (button==building_button or button.text=="E · "+str(row.title)):
+   return {"room":weakref(room),"id":str(row.resident)}
+ elif game.mode=="playing" and button==interact and button.text=="E · ГОВОРИТЬ":
+  var npc=game.nearby_npc()
+  # No target in range during press must never turn into a different one.
+  return {"npc":weakref(npc)} if is_instance_valid(npc) else {"lost":true}
+ return {}
+
+func _run_context(button:Button,target:Dictionary)->void:
+ if target.is_empty():
+  button.get_meta("hud_action").call()
+  return
+ var success:=false
+ if target.has("npc"):
+  var npc:Node2D=target.npc.get_ref()
+  success=game.talk_to(npc) if is_instance_valid(npc) else false
+ elif target.has("room"):
+  var room:Node=target.room.get_ref()
+  if is_instance_valid(room) and game.indoor_field_room()==room and room.can_talk_to(target.id):
+   game._building_conversation(target.id)
+   success=true
+ if not success:note_left=1.8
+
+func _capture_press(button:Button)->Dictionary:
+ var row:Dictionary={"control":button,"rect":button.get_global_rect(),"caption":button.text,"mode":game.mode,"offer":transit_offer,"target":_capture_context(button)}
+ if button==game.work_board.badge:row.work=game.work_board.gesture_token()
+ return row
+
+func _release_press(row:Dictionary,at:Vector2,cancelled:=false)->void:
+ var button:Button=row.control
+ if not is_instance_valid(button):return
+ button.set_pressed_no_signal(false)
+ if cancelled or not visible or game.mode!=row.mode or not row.rect.has_point(at) or row.rect!=button.get_global_rect():return
+ if row.has("work"):
+  if not button.is_visible_in_tree() or button.disabled or row.work.is_empty() or row.work!=game.work_board.gesture_token():return
+ elif row.target.is_empty() and (not button.is_visible_in_tree() or button.disabled or button.text!=row.caption):return
+ if button==transit_button:
+  if row.offer==transit_offer:game.open_transit(row.offer)
+ else:_run_context(button,row.target)
+
+func handle_context_mouse(e:InputEventMouseButton)->bool:
+ if e.pressed:
+  swallow_mouse=false
+  if not visible:return false
+  for button:Button in [interact,building_button,game.work_board.badge]:
+   if is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(e.position):
+    cancel_gestures()
+    mouse_context=_capture_press(button)
+    button.set_pressed_no_signal(true)
+    return true
+  return false
+ if swallow_mouse:
+  swallow_mouse=false
+  return true
+ if mouse_context.is_empty():return false
+ var row:=mouse_context
+ mouse_context={}
+ _release_press(row,e.position,e.canceled)
+ return true
+
+func _secondary_action()->void:
+ var room=game.indoor_field_room()
+ if is_instance_valid(room) and room.has_method("person_nearby"):
+  var row:Dictionary=room.person_nearby()
+  if not row.is_empty():game._building_conversation(str(row.resident))
+ else:game.enter_building()
+
+func _transit_clicked()->void:
+ if not mouse_offer.is_empty() and mouse_offer==transit_offer:game.open_transit(mouse_offer)
+ mouse_offer=""
+
+# Process native touch using the real button rect, including safe area scaling.
+# Do not rely on the Android mouse-emulation setting or let a lower panel
+# steal the release. A drag off the control cancels rather than firing.
+func handle_touch(event:InputEventScreenTouch)->bool:
+ var idx:=event.index
+ if not event.pressed:
+  if not fingers.has(idx):return false
+  var row:Dictionary=fingers[idx]
+  fingers.erase(idx)
+  _release_press(row,event.position,event.canceled)
+  return true
+ fingers.erase(idx)
+ if event.canceled:return false
+ if dodge_at(event.position):
+  game.request_dodge();return true
+ for button:Button in buttons:
+  if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(event.position):
+   fingers[idx]=_capture_press(button)
+   button.set_pressed_no_signal(true)
+   return true
+ return false

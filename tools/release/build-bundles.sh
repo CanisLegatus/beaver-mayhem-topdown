@@ -76,6 +76,8 @@ bash "$project/tools/go/prepare-katago-models.sh" "$KATAGO_DIR"
 bash "$project/tools/chess/stockfish-source.sh" "$out/$stockfish_source"
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
 CHECKS='go_engine go_home go_record chess_engine chess_record chess_home twenty_one_home jigota bell_motion jigota_home_ejection swan_wings player_home home_macro_strategy kitchen_sim kitchen_home kitchen_touch billiards_physics billiards_rules billiards_home billiards_touch family_life_home family_3d_presentation interior_layout interior_portals resident_occupancy actor_proportions civic_buildings generated_doors interior_pursuit interior_pursuit_room indoor_pursuit_playthrough civic_services_playthrough civic_law civic_law_world local_civic_crowd storefront_hours transit_network transit_route_stress metro_pavilion transit_capacity transit_view metro_ride metro_station_journey surface_bus_home street_traffic interiors_transit_home loading_overlay engine_loading book_pages books_home chess_impact family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
+# Regressions for the five released professions and their real gameplay paths.
+bash "$project/tools/check-family-life.sh"
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
 test -x "$tmp/BeaverMayhem.x86_64"
@@ -108,7 +110,7 @@ if [[ -n "$apk" ]]; then
   ! grep -Fq 'android.permission.INTERNET' <<< "$badging"
   # Validate the APK includes the world systems and Family Life and Jigota runtime assets.
   python3 - "$out/$apk" "$project" <<'PYAPK'
-import hashlib, runpy, sys, zipfile
+import hashlib, pathlib, runpy, sys, zipfile
 expected = (
     "front_menu.gdc", "canis-legatus-splash", "backdrop",
     "campaign_districts.gdc", "lot_orientation.gdc",
@@ -123,6 +125,10 @@ expected = (
     "scripts/visual/actor_proportions.gdc", "scripts/visual/actor_silhouettes.gdc",
     "scripts/transit/bus_vehicle.gdc", "scripts/transit/bus_surface.gdc", "scripts/transit/metro_station.gdc", "scripts/transit/metro_audio.gdc",
     "assets/audio/metro/ATTRIBUTION.md", "assets/transit/city_bus.svg",
+    "assets/audio/CREDITS.md", "scripts/transit/metro_map.gdc", "scripts/transit/metro_cabin.gdc",
+    "scripts/strategy/civic_dispatch.gdc", "scripts/interiors/guard_room.gdc", "scripts/jobs/freecell.gdc",
+    "scripts/jobs/guard_night.gdc", "scripts/jobs/retail_ledger.gdc", "scripts/jobs/courier.gdc",
+    "scripts/jobs/warehouse.gdc", "scripts/jobs/bakery_shift.gdc", "scripts/jobs/manual.gdc",
     *(f"assets/audio/metro/{name}.ogg" for name in ("approach", "brake", "departure", "door_open", "door_close", "rolling_loop", "crowd_loop", "platform_loop", "traction_loop", "curve_loop", "escalator_loop")),
     "scripts/chess/room.gdc", "scripts/chess/stage.gdc", "scripts/chess/stockfish.gdc",
     "scripts/chess/view_rig.gdc", "scripts/chess/table_terms.gdc", "scripts/chess/match_record.gdc",
@@ -144,6 +150,11 @@ expected = (
     *(f"assets/jigota/audio/{name}.wav" for name in ("entry", "step", "throw", "miss", "rewind", "success", "win_impact", "miss_scream", "pull_swell", "home_impact")),
     "fridge_cream", "assets/family/portraits/27.png", "assets/family/sprites/27.png",
 )
+project = pathlib.Path(sys.argv[2])
+for folder in ("assets/audio/street", "assets/audio/metro/pa_ru", "assets/audio/jobs/guard"):
+    tracks = sorted((project / folder).glob("*.ogg"))
+    assert tracks, f"Missing source audio tracks: {folder}"
+    expected += tuple(p.relative_to(project).as_posix() for p in tracks)
 with zipfile.ZipFile(sys.argv[1]) as apk:
     helpers = runpy.run_path(sys.argv[2] + "/tools/chess/package-android-engine.py")
     manifest = apk.read("AndroidManifest.xml")

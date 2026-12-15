@@ -111,30 +111,27 @@ func _run()->void:
   if origin.is_empty():continue
   await _at(origin.position)
   _check(game.view.hud.transit_button.visible,kind+" button only at stop")
-  game.view.hud.transit_button.pressed.emit();await _frames()
-  _check(game.mode=="station" and game.transit_stop.id==origin.id and (kind=="bus")==game.separated.is_bus,kind+" platform is correct local scene")
-  if game.mode!="station":continue
-  await _screen_shot(kind+"_platform")
-  var choices:Array=game.transit_choices
-  _check(choices.size()>1,kind+" offers destinations")
-  game.separated.destination_selected.emit(0)
-  await _frames()
-  _check(game.mode=="transit" and game.trip.mode==kind and game.trip.from.id==origin.id and game.trip.to.id!=origin.id,kind+" boards service on the chosen route")
-  if game.mode!="transit":continue
-  await _screen_shot(kind+"_interior")
-  var landing:Vector2=game.trip.exit
   if kind=="bus":
-   game.separated.elapsed=game.separated.total-.015
-   game.separated._process(.05)
+   _check(game.view.hud.transit_button.disabled,"no boarding an empty bus stop")
+   game.open_transit()
+   _check(game.mode=="playing" and game.transit_choices.is_empty(),"no destination menu")
+   _check(not game.surface_bus.by_stop.get(origin.id,[]).is_empty(),"real service scheduled")
+   _check(not game.surface_bus.estimate(origin.id).is_empty(),"departure shown")
   else:
-   _check(game.trip.leg_seconds[0]>=34,"metro route is a full timed leg")
-   game.separated.elapsed=game.separated.total-.01
-   game.separated.set_focused(true);game.separated._process(1.70)
+   var point:Vector2=game.view.hud.transit_button.get_global_rect().get_center()
+   for down in [true,false]:
+    var press:=InputEventScreenTouch.new()
+    press.index=3;press.position=point;press.pressed=down
+    root.push_input(press,true)
+    await process_frame
    await _frames()
-   _check(game.mode=="station" and game.separated.arriving,"train arrives in a 3D station rather than teleporting outdoors")
-   if game.mode=="station":game._transit_surface_exit()
-  await create_timer(.3).timeout
-  _check(game.mode=="playing" and game.player.position.distance_to(landing)<90 and game.player.position.distance_to(origin.position)>100,kind+" arrived and returns to a different reachable point")
+   _check(game.mode=="station" and game.separated.current_stop.id==origin.id,"real metro platform")
+   if game.mode!="station":continue
+   await _screen_shot(kind+"_platform")
+   _check(not game.separated.line.is_empty() and game.separated.leg_seconds>=34.,"autonomous metro service")
+   _check(game.transit_choices.is_empty(),"no destination selection")
+   game.separated.cancel();await _frames()
+   _check(game.mode=="playing" and game.player.position.distance_to(origin.position)<90,"return to same entrance")
  await _at(game.level.home_site.door)
  _check(game.can_enter_home(),"player's private home remains available")
  game.enter_home();await _frames()

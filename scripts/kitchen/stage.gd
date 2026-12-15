@@ -17,14 +17,14 @@ var doors:Dictionary={}
 var opened:Dictionary={}
 var materials:Dictionary={}
 var food_views:Dictionary={}
-var flames:Node3D
 var flow:Node3D
 var faucet_jet:Array[MeshInstance3D]=[]
 var faucet_droplets:Array[MeshInstance3D]=[]
 var faucet_endpoint:=Vector3.INF
 var steam:GPUParticles3D
 var smoke:GPUParticles3D
-var flame_light:OmniLight3D
+var burner_fx:Dictionary={}
+var burner_light:Dictionary={}
 var yaw:=0.0
 var pitch:=-0.16
 var player:CharacterBody3D
@@ -325,14 +325,22 @@ func _stations()->void:
     var angle:=float(k)*PI*.5
     var g:=_box(gas,Vector3(x+cos(angle)*.096,.074,z+sin(angle)*.096),Vector3(.062,.025,.028),"807867")
     g.rotation.y=-angle
- flames=Node3D.new();gas.add_child(flames)
- flames.position=Vector3(-.16,.08,.15)
- for i in 12:
-  var ang:=TAU*i/12.0
-  _cyl(flames,Vector3(cos(ang)*.073,.026,sin(ang)*.073),.012,.052,"45b8ed",.001)
- flame_light=OmniLight3D.new();flames.add_child(flame_light)
- flame_light.position.y=.12;flame_light.light_color=Color("58bcff");flame_light.omni_range=.9
- flames.hide()
+ for key:String in ["burner_pan","burner_pot"]:
+  var offset:=Vector3(-.16,.08,.15) if key=="burner_pan" else Vector3(.16,.08,-.15)
+  var jets:=Node3D.new();gas.add_child(jets)
+  jets.position=offset
+  burner_fx[key]=jets
+  for i in 12:
+   var ang:=TAU*float(i)/12.0
+   _cyl(jets,Vector3(cos(ang)*.073,.026,sin(ang)*.073),.012,.052,"45b8ed",.001)
+  var light:=OmniLight3D.new();jets.add_child(light)
+  light.position.y=.12;light.light_color=Color("58bcff");light.omni_range=.9
+  burner_light[key]=light
+  jets.hide()
+ var near_pan:=_base("knob_pan",Vector3(1.50,1.065,-2.14),Vector3(.11,.105,.055),"4a4845")
+ var near_pot:=_base("knob_pot",Vector3(1.83,1.065,-2.14),Vector3(.11,.105,.055),"4a4845")
+ _cyl(near_pan,Vector3(0,0,.033),.044,.027,"d7ad69",.042).rotation.x=PI*.5
+ _cyl(near_pot,Vector3(0,0,.033),.044,.027,"8cd1c5",.042).rotation.x=PI*.5
  # Open shelving and a dining area.
  _box(self,Vector3(-.81,1.86,-2.75),Vector3(1.85,.055,.35),wood)
  for i in 4:_cyl(self,Vector3(-1.57+i*.41,1.97,-2.72),.079,.16,["934332","a58b4f","716848","8e744d"][i])
@@ -373,10 +381,10 @@ func _supplies()->void:
   "sugar":Vector3(-.905,1.08,-2.77),"salt":Vector3(-.71,1.06,-2.75),"oil":Vector3(-.51,1.10,-2.77),
   "butter":Vector3(-.34,1.00,-2.76),"water":Vector3(-1.89,1.14,-2.20),
   "chicken":Vector3(2.08,.88,.84),"potato":Vector3(1.85,.855,.96),"carrot":Vector3(1.53,.86,.98),
-  "onion":Vector3(1.36,.87,.94),"noodles":Vector3(2.32,.90,.40),"pepper":Vector3(2.20,.91,.35),
+  "onion":Vector3(1.36,.87,.94),"noodles":Vector3(2.25,.95,.92),"pepper":Vector3(2.34,.94,.33),
   "bay":Vector3(1.38,.88,.40),"greens":Vector3(1.11,.88,.46),
-  "knife":Vector3(-.15,1.038,-2.27),"whisk":Vector3(-.53,1.017,-2.26),"ladle":Vector3(.1,1.02,-2.19),
-  "spatula":Vector3(2.07,1.02,-2.22),"plate":Vector3(1.04,1.11,-2.55),
+  "knife":Vector3(-.20,1.037,-2.65),"whisk":Vector3(-.53,1.017,-2.26),"ladle":Vector3(.1,1.02,-2.19),
+  "spatula":Vector3(2.66,1.075,-.56),"plate":Vector3(1.04,1.11,-2.55),
   "sponge":Vector3(.89,1.018,-2.18),"soap":Vector3(.95,1.11,-2.84),
   "bowl":Vector3(-1.00,1.05,-2.37),"pan":Vector3(1.51,1.118,-2.35),"pot":Vector3(1.84,1.177,-2.68),
   "lid":Vector3(2.09,1.004,-2.67),"cup":Vector3(-.52,1.08,-2.47),
@@ -427,7 +435,7 @@ func spawn_prop(id:String,at:Vector3,variant:="")->RigidBody3D:
      _mesh(n,grip,Vector3(r+.022,0,0),_mat("aabfc3",.18,.34)).rotation.x=PI*.5
    if kind=="lid":_cyl(n,Vector3(0,.034,0),.026,.041,"4b3932")
   "knife","whisk","ladle","spatula","fork","spoon","teaspoon":
-   dims=Vector3(.31,.022,.042)
+   dims=Vector3(.32,.048,.077)
    _box(n,Vector3(-.07,0,0),Vector3(.14,.02,.034),"53352b")
    if kind=="knife":
     var blade:=_box(n,Vector3(.076,0,0),Vector3(.153,.008,.040),"aab6b2",.63)
@@ -604,6 +612,49 @@ func set_pour(prop:RigidBody3D=null, target:=Vector3.INF, kind:="", rate:=0.0, s
 func half_height(obj:RigidBody3D)->float:
  return float(obj.get_meta("half_height",.055))
 
+func placement_point(id:String, aim:Vector2, obj:RigidBody3D, yaw_angle:float)->Vector3:
+ var center:=position_of(id)
+ if not center.is_finite():return Vector3.INF
+ var headroom:=support_height(id)+half_height(obj)+.014
+ if id=="sink":
+  var lip:=position_of("faucet_lip")
+  center.x=lip.x;center.z=lip.z
+ if id in ["table","counter"]:
+  var hit:=_ray(aim)
+  if not hit.is_empty() and str(hit.collider.get_meta("role",""))==id:center=hit.position
+  var r:=float(obj.get_meta("carry_radius",.065))
+  if id=="counter":
+   center.x=clampf(center.x,-2.01+r,2.2-r)
+   center.z=clampf(center.z,-2.955+r,-2.085-r)
+  else:
+   center.x=clampf(center.x,.94+r,2.56-r)
+   center.z=clampf(center.z,.17+r,1.11-r)
+ center.y=headroom
+ var shape:=BoxShape3D.new()
+ var col:CollisionShape3D
+ for child:Node in obj.get_children():
+  if child is CollisionShape3D:col=child;break
+ if col==null or not col.shape is BoxShape3D:return center
+ shape.size=(col.shape as BoxShape3D).size*.97
+ var q:=PhysicsShapeQueryParameters3D.new()
+ q.shape=shape
+ var excluded:Array[RID]=[obj.get_rid()]
+ if id=="sink":
+  # The faucet has a broad input target, not a solid block across its nozzle.
+  var tap:=anchors.get("faucet") as StaticBody3D
+  if tap!=null:excluded.append(tap.get_rid())
+ q.exclude=excluded
+ var basis:=Basis(Vector3.UP,yaw_angle)
+ var offsets:Array[Vector3]=[Vector3.ZERO]
+ if id in ["table","counter"]:offsets.append_array([Vector3(.11,0,0),Vector3(-.11,0,0),Vector3(.22,0,0),Vector3(-.22,0,0)])
+ for offset:Vector3 in offsets:
+  var test:=center+offset
+  if id=="counter" and (test.x < -1.99 or test.x > 2.19):continue
+  if id=="table" and (test.x < 1.03 or test.x > 2.47):continue
+  q.transform=Transform3D(basis,test+basis*col.position)
+  if get_world_3d().direct_space_state.intersect_shape(q,1).is_empty():return test
+ return Vector3.INF
+
 func support_height(id:String)->float:
  match id:
   "scales":return 1.058
@@ -698,10 +749,11 @@ func set_faucet(on:bool, receiver:=Vector3.INF)->void:
   drop.scale=Vector3.ONE*(1.0-phase*.73)
 
 func set_appliance(id:String,on:float)->void:
- if id in ["burner","flame"] and is_instance_valid(flames):
-  flames.visible=on>.01
-  flames.scale.y=.35+clampf(on,0.,1.)*.95
-  flame_light.light_energy=on*1.4
+ if burner_fx.has(id):
+  var jets:Node3D=burner_fx[id]
+  jets.visible=on>.01
+  jets.scale.y=.35+clampf(on,0.,1.)*.95
+  burner_light[id].light_energy=on*1.4
  elif id in ["sink","faucet","water"] and is_instance_valid(flow):
   set_faucet(on>.01)
  elif id=="steam":
@@ -756,7 +808,7 @@ func set_food(id:String,data:Dictionary)->void:
   volume+=grams
   var kind:String=part.get("ingredient","")
   if kind in ["milk","water","egg","oil","butter"]:liquids+=grams
-  if kind in ["chicken","potato","carrot","onion","noodles","bay","greens"]:chunks.append(part)
+  if kind in ["chicken","potato","carrot","onion","vermicelli","bay","greens"]:chunks.append(part)
  var count:=mini(pancakes.size(),11)
  var key:=str(count)+"|"+str(volume>1.)+"|"+str(chunks.size())+"|"+str(liquids>25.)
  if key!=view.rebuilt:
@@ -771,7 +823,7 @@ func set_food(id:String,data:Dictionary)->void:
    if id!="board":view.surface=_food_mesh(group,Vector3.ZERO,1.,.003,[Color("c89c55")])
    for i in mini(chunks.size(),24):
     var kind:String=chunks[i].get("ingredient","")
-    var shades:={"chicken":"c9ad8c","potato":"e3c991","carrot":"dd823c","onion":"ded0ab","noodles":"eccd79","bay":"788c52","greens":"528448"}
+    var shades:={"chicken":"c9ad8c","potato":"e3c991","carrot":"dd823c","onion":"ded0ab","vermicelli":"eccd79","bay":"788c52","greens":"528448"}
     var part:=_box(group,Vector3.ZERO,Vector3.ONE,shades.get(kind,"b58c53"))
     view.chunks.append(part)
  for i in count:

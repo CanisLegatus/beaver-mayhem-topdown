@@ -86,10 +86,10 @@ func at(id:String)->Dictionary:
 ## Resolve a safe step-out point from the identical world collision query
 ## used by existing player navigation. A parked object can force a small
 ## apron offset; the entrance and ID themselves don't move.
-func resolve(level,id:String)->Dictionary:
+func resolve(level,id:String,from_point:=Vector2.INF)->Dictionary:
  var entry:=at(id)
  if entry.is_empty():return {}
- var approach:=_safe_approach(level,entry)
+ var approach:=_safe_approach(level,entry,from_point)
  if not approach.is_finite():return {}
  var result:=entry.duplicate()
  result.approach=approach
@@ -115,17 +115,31 @@ func nearby(level,point:Vector2)->Dictionary:
     var d:=delta.length_squared()
     if d>float(entry.radius)*float(entry.radius) or delta.dot(entry.normal)<-9.0:continue
     if d>distance or (d==distance and not best.is_empty() and String(entry.id)>=String(best.id)):continue
-    var live:=resolve(level,entry.id)
+    var live:=resolve(level,entry.id,point)
     if live.is_empty() or not _open_segment(level,point,live.approach):continue
     distance=d;best=live
  return best
 
-func _safe_approach(level,entry:Dictionary)->Vector2:
+func _safe_approach(level,entry:Dictionary,from_point:=Vector2.INF)->Vector2:
  var desired:Vector2=entry.approach
- if not level.blocked(desired,ACTOR_CLEARANCE):return desired
  var normal:Vector2=entry.normal
  var side:=normal.orthogonal()
  var threshold:Vector2=entry.door
+ # A precinct car occupies the centre of its apron. Choose a real
+ # pavement edge before the parked car has even streamed into physics.
+ # Keep the approach on the side the player came from, never through it.
+ if entry.kind=="police":
+  var bay:Rect2=entry.building.get("civic_site",{}).get("parking",Rect2())
+  if bay.has_area():
+   var first:float=-1.0 if from_point.is_finite() and (from_point-threshold).dot(side)<0.0 else 1.0
+   for side_sign:float in [first,-first]:
+    for reach:float in [55.5,60.,64.,68.,71.]:
+     for rise:float in [32.,24.,40.]:
+      var apron:=threshold+normal*rise+side*(reach*side_sign)
+      if apron.distance_squared_to(threshold)>RADIUS*RADIUS or bay.grow(ACTOR_CLEARANCE).has_point(apron):continue
+      if not level.blocked(apron,ACTOR_CLEARANCE):return apron
+   return Vector2.INF
+ if not level.blocked(desired,ACTOR_CLEARANCE):return desired
  for depth:float in [32.0,45.0,58.0,66.0]:
   for side_offset:float in [0.0,13.0,-13.0,26.0,-26.0]:
    var candidate:=threshold+normal*depth+side*side_offset

@@ -128,5 +128,62 @@ func _run()->void:
  for i in range(48):jumped.tick(.25)
  run_for(small,12.0)
  check(is_equal_approx(jumped.vessels.pot.temp,small.vessels.pot.temp),"fixed simulation steps are deterministic across frame rates")
+ # Equal doses and packet counts at different input frame rates.
+ var frame_results:Array[float]=[]
+ for fps:int in [30,60,120]:
+  var sample=Sim.new()
+  sample.fill_water("pot",1500.)
+  sample.add("pot","chicken",400.)
+  sample.add("pot","potato",300.)
+  for stroke in 4:sample.prepare("pot","potato","chop")
+  var token:int=sample.new_dose()
+  var remaining:=70.0
+  var delivered:=0.0
+  for frame in fps*5:
+   if remaining<.0005:break
+   var accepted:float=sample.add("pot","vermicelli",minf(120.*.31/float(fps),remaining),-999.0,token)
+   remaining-=accepted
+   delivered+=accepted
+  check(absf(delivered-70.)<.001 and sample.vessels.pot.parts.size()<40,"slow pour retains accurate 70g at %d FPS"%fps)
+  frame_results.append(delivered)
+ var broth_only=Sim.new()
+ broth_only.fill_water("soup_bowl",180.)
+ broth_only.vessels.soup_bowl.parts[0].stock=.82
+ var weak_plate:Dictionary=broth_only.quality("soup_bowl")
+ check("broth_only" in weak_plate.errors and weak_plate.score<=44,"liquid-only plating never claims a good chicken noodle soup")
+ var counterexample=Sim.new()
+ counterexample.add("bowl","water",180.,58.)
+ var grade:Dictionary=counterexample.quality("bowl")
+ check("water_only" in grade.errors and grade.score<=14,"warm water is not plated food")
+ counterexample.add("bowl","pepper",.2,58.)
+ grade=counterexample.quality("bowl")
+ check("water_only" in grade.errors and grade.score<=14,"a pinch of pepper is not a food base")
+ counterexample.add("plate","chicken",60.,58.)
+ grade=counterexample.quality("plate")
+ check("raw_chicken" in grade.errors and grade.score<=12 and grade.text.begins_with("Курица сырая"),"warm raw chicken outside soup is not safe food")
+ counterexample.add("cup","flour",90.,58.)
+ grade=counterexample.quality("cup")
+ check("raw_flour" in grade.errors and grade.score<=32,"warm raw flour without water is not food")
+ counterexample.add("large_bowl","flour",90.,58.)
+ counterexample.add("large_bowl","milk",130.,58.)
+ counterexample.add("large_bowl","egg",50.,58.)
+ grade=counterexample.quality("large_bowl")
+ check("raw_batter" in grade.errors and "raw_egg" in grade.errors and grade.score<=22,"warm batter is raw before cooking even with good proportions")
+ counterexample.add("small_bowl","carrot",105.,21.)
+ counterexample.add("small_bowl","greens",10.,21.)
+ check(counterexample.quality("small_bowl").score>=90,"fresh salad is a valid experiment without cooking or a recipe key")
+ counterexample.add("pot","water",180.0,58.)
+ counterexample.add("pot","potato",60.,58.)
+ counterexample.add("pot","carrot",23.,58.)
+ counterexample.add("pot","salt",1.,58.)
+ for part:Dictionary in counterexample.vessels.pot.parts:
+  if part.ingredient in ["potato","carrot"]:part.cook=.81
+ check(counterexample.quality("pot").score>=90,"cooked vegetable soup is valid without chicken or prescribed noodles")
+ var snapshot:Dictionary=bytes_to_var(var_to_bytes(soup.save_snapshot()))
+ var roundtrip=Sim.new()
+ roundtrip.restore_save(snapshot)
+ check(is_equal_approx(roundtrip.mass("soup_bowl"),soup.mass("soup_bowl")),"kitchen state SaveStore Variant round-trip")
+ roundtrip.restore_save({})
+ check(is_equal_approx(roundtrip.mass("soup_bowl"),soup.mass("soup_bowl")),"missing legacy kitchen key is harmless")
  print("Kitchen simulation: %d checks, %d failures." % [checks,failures])
  quit(1 if failures>0 else 0)

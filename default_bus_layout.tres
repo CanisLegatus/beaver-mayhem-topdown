@@ -1,6 +1,11 @@
 [gd_resource type="AudioBusLayout" format=3]
 
+[sub_resource type="AudioEffectHardLimiter" id="HardLimiter_Mix"]
+ceiling_db = -1.0
+
 [resource]
+bus/0/effect/0/effect = SubResource("HardLimiter_Mix")
+bus/0/effect/0/enabled = true
 bus/1/name = &"Music"
 bus/1/solo = false
 bus/1/mute = false

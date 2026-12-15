@@ -204,6 +204,7 @@ func detail_page():
  elif page=="menu_audio":
   button("Sfx","ЭФФЕКТЫ: "+("ВЫКЛ." if game.sound.muted else "ВКЛ."),"audio",Rect2(326,170,316,44),func():game.sound.muted=not game.sound.muted;game.show_screen("menu_audio"))
   button("Music","МУЗЫКА: "+("ВЫКЛ." if game.sound.music_muted else "ВКЛ."),"audio",Rect2(326,227,316,44),func():game.sound.toggle_music();game.show_screen("menu_audio"))
+  button("CarRadio","АВТОРАДИО: %d%%"%game.sound.radio_level,"audio",Rect2(326,284,316,44),func():game.sound.cycle_radio();game.show_screen("menu_audio"))
  elif page=="graphics":
   var status=label_line("",Rect2(326,323,524,27),15,reading,Color("f7ad8a"))
   var selected=Graphics.RESOLUTIONS.find(game.graphics.resolution)

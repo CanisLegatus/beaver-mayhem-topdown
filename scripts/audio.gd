@@ -1,7 +1,11 @@
 extends Node
 
 const VOICES=16
-const QUIET_PITCH=["step_grass","step_stone","step_wood","shot","log","dodge"]
+# Two of the existing voices belong to actual foot contacts. An impact storm
+# must neither evict the player's feet nor add more players to the pool.
+const FOOT_VOICES:=2
+const STEP_DB:={"step_grass":-6.0,"step_stone":-5.0,"step_wood":-5.5,"step_tile":-5.5,"step_soft":-5.0}
+const QUIET_PITCH=["step_grass","step_stone","step_wood","step_tile","step_soft","shot","log","dodge"]
 const SFX_ROOT="res://assets/audio/sfx/"
 const FALLBACK=["reflect","collision","charge","deploy","electric","shield","radio","engine","orbital","turret","heavy_shot","shot","hit","windup","explosion","coin","victory","step","axe","blueprint","rocket_ignite","rocket_flight","death","wood"]
 const MUSIC=["res://assets/audio/music/sirens.ogg","res://assets/audio/music/crystal.ogg","res://assets/audio/music/mysterious.ogg"]
@@ -13,12 +17,38 @@ const CLIPS={
  "mist":["swish_a"],"blind":["cloth"],"deploy":["latch"],"unload":["latch","door"],"door":["door"],
  "coin":["coin_a","coin_b"],"ui":["click"],"use_item":["cloth"],"page":["page"],"alert":["latch"]}
 const PRIORITY={"home_impact":4,"shot":3,"charge":3,"windup":3,"death":3,"dodge":3,"explosion":2,"hit":2,"mist":2,"blind":3,"rocket_ignite":2,"alert":2,"ui":2}
-var muted=false:
+const PREFERENCES := "user://audio.cfg"
+const RADIO_LEVELS := [0,25,50,75,100]
+# Headless tools/tests opt in with an isolated path. Game saves never own
+# these switches, and loading an older campaign leaves the global mix alone.
+var preferences_path := PREFERENCES if DisplayServer.get_name()!="headless" else ""
+var preferences_ready:=false
+var muted:bool=false:
  set(value):
+  var changed:=value!=muted
   muted=value
   mute_bus("SFX",value)
   mute_bus("Ambience",value)
-var music_muted=false
+  if value and is_instance_valid(street):street.stop_street()
+  if changed:_save_preferences()
+var music_muted:bool=false:
+ set(value):
+  var changed:=value!=music_muted
+  music_muted=value
+  mute_bus("Music",value)
+  if is_instance_valid(music_player):music_player.stream_paused=value
+  if value and is_instance_valid(street):street.stop_radio()
+  if changed:_save_preferences()
+var radio_level:=100:
+ set(value):
+  var level:=clampi(roundi(value/25.0)*25,0,100)
+  var changed:=level!=radio_level
+  radio_level=level
+  if level==0 and is_instance_valid(street):street.stop_radio()
+  if changed:_save_preferences()
+
+var street
+
 var bank={}
 var music_player:AudioStreamPlayer
 var tracks:Array[AudioStream]=[]
@@ -31,7 +61,9 @@ var audio_rng=RandomNumberGenerator.new()
 
 func _ready():
  audio_rng.randomize()
- muted=DisplayServer.get_name()=="headless"
+ muted=DisplayServer.get_name()=="headless" and preferences_path.is_empty()
+ _load_preferences()
+ preferences_ready=true
  for name in FALLBACK:
   var path="res://assets/"+name+".wav"
   if ResourceLoader.exists(path):bank[name]=[load(path)]
@@ -42,6 +74,12 @@ func _ready():
    var path=SFX_ROOT+clip+".ogg"
    if ResourceLoader.exists(path):clips.append(load(path))
   if not clips.is_empty():bank[name]=clips
+ for name in ["step_wood","step_tile","step_soft","step_stone","step_grass"]:
+  var samples:Array[AudioStream]=[]
+  for suffix in ["a","b","c","d","e","f"]:
+   var path:="res://assets/audio/street/%s_%s.ogg"%[name,suffix]
+   if ResourceLoader.exists(path):samples.append(load(path))
+  if not samples.is_empty():bank[name]=samples
  var impact_path:="res://assets/jigota/audio/home_impact.wav"
  if ResourceLoader.exists(impact_path):bank["home_impact"]=[load(impact_path)]
  bank["step_grass"]=bank.get("step_grass",bank.get("step",[]))
@@ -69,6 +107,38 @@ func _ready():
   music_player.finished.connect(next_track)
   next_track()
 
+func attach_street(game)->void:
+ street=preload("res://scripts/systems/street_mix.gd").new()
+ add_child(street)
+ street.setup(game)
+
+func cycle_radio()->void:
+ radio_level=posmod(radio_level-25,125)
+
+func _load_preferences()->void:
+ if preferences_path.is_empty():return
+ var settings:=ConfigFile.new()
+ if settings.load(preferences_path)!=OK:return
+ var sfx:Variant=settings.get_value("audio","sfx_muted",false)
+ var music:Variant=settings.get_value("audio","music_muted",false)
+ var radio:Variant=settings.get_value("audio","radio_level",100)
+ if sfx is bool:muted=sfx
+ if music is bool:music_muted=music
+ if radio is int and radio in RADIO_LEVELS:radio_level=radio
+
+func _save_preferences()->void:
+ if not preferences_ready or preferences_path.is_empty():return
+ var settings:=ConfigFile.new()
+ settings.set_value("audio","sfx_muted",muted)
+ settings.set_value("audio","music_muted",music_muted)
+ settings.set_value("audio","radio_level",radio_level)
+ var temp:=preferences_path+".tmp"
+ var error:=settings.save(temp)
+ if error==OK:
+  error=DirAccess.rename_absolute(temp,preferences_path)
+  if error!=OK:DirAccess.remove_absolute(temp)
+ if error!=OK:push_warning("Could not save global audio preferences (%s)"%error)
+
 func mute_bus(bus:String,value:bool):
  var index=AudioServer.get_bus_index(bus)
  if index>=0:AudioServer.set_bus_mute(index,value)
@@ -80,15 +150,24 @@ func next_track():
  music_player.play()
  music_player.stream_paused=music_muted
 
+func indoor_step(material:String)->bool:
+ match material:
+  "linen","moss":return play_sfx("step_soft")
+  "stone","workshop","concrete","brick","terracotta","jade","slate","checker":return play_sfx("step_tile")
+ return play_sfx("step_wood")
+
 func play_sfx(name:String,position=Vector2.INF)->bool:
  if muted or not bank.has(name) or bank[name].is_empty():return false
  var priority=int(PRIORITY.get(name,1))
+ if priority>=2 and is_instance_valid(street):street.emphasis=.32
  var candidate={}
- for slot in voices:
+ var foot:=STEP_DB.has(name)
+ for index in range(0 if foot else FOOT_VOICES,FOOT_VOICES if foot else VOICES):
+  var slot:Dictionary=voices[index]
   if not slot.flat.playing and not slot.spatial.playing:
    candidate=slot
    break
-  if slot.priority<priority and (candidate.is_empty() or slot.priority<candidate.priority or (slot.priority==candidate.priority and slot.stamp<candidate.stamp)):
+  if (foot or slot.priority<priority) and (candidate.is_empty() or slot.priority<candidate.priority or (slot.priority==candidate.priority and slot.stamp<candidate.stamp)):
    candidate=slot
  if candidate.is_empty():return false
  candidate.flat.stop()
@@ -101,7 +180,7 @@ func play_sfx(name:String,position=Vector2.INF)->bool:
  var player=candidate.spatial if position.is_finite() else candidate.flat
  if position.is_finite():player.global_position=position
  player.stream=clips[variant]
- player.volume_db=-2.8 if name=="home_impact" else -9 if priority>=2 else -13
+ player.volume_db=STEP_DB[name] if foot else -2.8 if name=="home_impact" else -9 if priority>=2 else -13
  var spread=.018 if name in QUIET_PITCH else .05
  player.pitch_scale=audio_rng.randf_range(1-spread,1+spread)
  player.play()
@@ -125,7 +204,6 @@ func next_variant(name:String,count:int)->int:
 
 func toggle_music():
  music_muted=not music_muted
- music_player.stream_paused=music_muted
 
 func _exit_tree():
  for child in get_children():

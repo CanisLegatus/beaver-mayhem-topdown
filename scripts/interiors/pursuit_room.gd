@@ -18,6 +18,8 @@ var _household:=false
 var _damage:Callable
 var _inside:Dictionary={}
 var _clock:=0.0
+var trace:=PackedVector2Array()
+var trace_time:=0.0
 
 func mount(room:Control,household:bool,damage_player:Callable,preserve:=false)->void:
  if not preserve or _household!=household:clear()
@@ -129,6 +131,7 @@ func _approach(room,row:Dictionary,id:int,target:Vector2,step:float)->void:
  row.moving=true;row.point=next
 
 func advance(dt:float)->void:
+ trace_time=maxf(0.0,trace_time-dt)
  if _room==null or _inside.is_empty() or not is_finite(dt) or dt<=0.0:return
  var room=_room.get_ref()
  if not is_instance_valid(room):return
@@ -166,7 +169,7 @@ func advance(dt:float)->void:
  # Generic rooms render the floor-local sprites on a private CanvasItem.
  if not _household and is_instance_valid(room.layer):room.layer.queue_redraw()
 
-## `spend` performs real ammo/cooldown; it runs only for a valid aimed hit.
+## A miss consumes the same cooldown but can never hurt someone behind a wall.
 ## `hurt(actor,amount)` is the bridge to original HP and game death effects.
 func shoot(room_point:Vector2,spend:Callable,hurt:Callable)->bool:
  var room=_room.get_ref() if _room!=null else null
@@ -192,7 +195,25 @@ func _shoot(room,aim:Vector2,cone:float,spend:Callable,hurt:Callable)->bool:
   var projection:=(target-origin).dot(direction)
   if projection<0.0 or dist>best or (origin+direction*projection).distance_to(target)>maxf(HIT_RADIUS,projection*cone) or not _line(room,origin,target):continue
   best=dist;hit=row
- if hit.is_empty() or not spend.call():return false
+ if not _household:
+  for id in room.person_slots:
+   var target:Vector2=room._centre(room.plan.anchors[room.person_slots[id]])
+   var dist:=origin.distance_squared_to(target)
+   var projection:=(target-origin).dot(direction)
+   if projection<0.0 or dist>best or (origin+direction*projection).distance_to(target)>maxf(HIT_RADIUS,projection*cone) or not _line(room,origin,target):continue
+   best=dist;hit={"point":target,"resident":id}
+ if not spend.call():return false
+ var end:=origin
+ for i in range(1,51):
+  var point:=origin+direction*(SHOT_RANGE*float(i)/50.0)
+  if not _walkable(room,point):break
+  end=point
+ trace=PackedVector2Array([origin,hit.get("point",end)])
+ trace_time=.105
+ if hit.is_empty():return true
+ if hit.has("resident"):
+  room.assault(hit.resident)
+  return true
  hit.attack=0.0;hit.wait=maxf(.32,float(hit.wait));hit.flash=.20
  hurt.call(hit.actor.get_ref(),Balance.LOG_DAMAGE)
  if not is_instance_valid(room):return true
@@ -201,6 +222,10 @@ func _shoot(room,aim:Vector2,cone:float,spend:Callable,hurt:Callable)->bool:
  return true
 
 func draw(canvas:CanvasItem,basis:=Transform2D.IDENTITY)->void:
+ if trace_time>0 and trace.size()==2:
+  canvas.draw_set_transform_matrix(basis)
+  canvas.draw_line(trace[0],trace[1],Color(1,.74,.34,trace_time*7),2.2,true)
+  canvas.draw_circle(trace[1],3.7,Color("#ffe09c"))
  var rows:Array=_inside.values()
  rows.sort_custom(func(a,b):return a.point.y<b.point.y)
  for row:Dictionary in rows:

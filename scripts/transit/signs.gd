@@ -7,47 +7,22 @@ const METRO=Color("#77dbe9")
 var game
 var near:Array[Dictionary]=[]
 var last:=Vector2(INF,INF)
-var waiting_bus:Sprite2D
-var parked_at:=""
-
 func setup(owner)->void:
  game=owner
  z_index=4
  add_to_group("surface_transit_signs")
- waiting_bus=BusVehicle.make()
- waiting_bus.z_as_relative=false;waiting_bus.hide()
- add_child(waiting_bus)
 
 func _process(_delta:float)->void:
  if not is_instance_valid(game.player) or not game.simulating():return
  refresh_at(game.player.position,game.mode=="playing")
 
-func refresh_at(p:Vector2,show_waiting:bool)->void:
+func refresh_at(p:Vector2,_show_waiting:bool)->void:
  if last.distance_squared_to(p)>=115.0*115.0:
   last=p
   near.clear()
   for stop:Dictionary in game.transit_network.stops:
    if p.distance_squared_to(Vector2(stop.position))<1600.0*1600.0:near.append(stop)
   queue_redraw()
- if not is_instance_valid(waiting_bus):return
- var stop:Dictionary=game.transit_network.near_stop(p,260.0,"bus") if show_waiting else {}
- var key:=str(stop.get("id",""))
- if key==parked_at:return
- parked_at=key
- waiting_bus.visible=not key.is_empty()
- if key.is_empty():return
- var heading:=_bus_heading(stop)
- waiting_bus.rotation=heading.angle()
- waiting_bus.position=Vector2(stop.road_position)+BusVehicle.right(heading)*BusVehicle.LANE_OFFSET
-
-func _bus_heading(stop:Dictionary)->Vector2:
- var fallback:=BusVehicle.right(Vector2(stop.position).direction_to(Vector2(stop.road_position)))
- if fallback.is_zero_approx():fallback=Vector2.RIGHT
- var network=game.transit_network
- if network.has_method("bus_parking_heading"):
-  var road_heading:Vector2=network.bus_parking_heading(stop)
-  if not road_heading.is_zero_approx():return road_heading
- return fallback
 
 func _draw()->void:
  for stop:Dictionary in near:
@@ -136,3 +111,11 @@ func _flag(p:Vector2,letter:String,tint:Color)->void:
  draw_rect(Rect2(p-Vector2(11,41),Vector2(22,20)),Color("#27373b"))
  draw_rect(Rect2(p-Vector2(11,41),Vector2(22,20)),tint,false,2)
  draw_string(ThemeDB.fallback_font,p-Vector2(6,25),letter,HORIZONTAL_ALIGNMENT_CENTER,12,16,tint)
+func _bus_heading(stop:Dictionary)->Vector2:
+ var fallback:=BusVehicle.right(Vector2(stop.position).direction_to(Vector2(stop.road_position)))
+ if fallback.is_zero_approx():fallback=Vector2.RIGHT
+ var network=game.transit_network
+ if network.has_method("bus_parking_heading"):
+  var road_heading:Vector2=network.bus_parking_heading(stop)
+  if not road_heading.is_zero_approx():return road_heading
+ return fallback

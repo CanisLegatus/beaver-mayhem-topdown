@@ -35,6 +35,15 @@ func begin(portal:Dictionary,observer:Vector2,actors:Array,eligible:Callable,sig
   _pending[id]={"actor":weakref(actor),"points":waypoints,"index":0,"start":START_DELAY+STEP_STAGGER*_pending.size()}
  return _pending.size()
 
+func reinforce(actor,route:Callable)->bool:
+ if entrance_id.is_empty() or not _live(actor):return false
+ var id:int=actor.get_instance_id()
+ if _pending.has(id) or _inside.has(id):return false
+ var waypoints:=_checked_path(route.call(actor,approach),approach)
+ if waypoints.is_empty():return false
+ _pending[id]={"actor":weakref(actor),"points":waypoints,"index":0,"start":elapsed+STEP_STAGGER*_pending.size(),"until":elapsed+GIVE_UP_AFTER+actor.position.distance_to(approach)/60.0}
+ return true
+
 func _checked_path(route:Variant,target:Vector2)->PackedVector2Array:
  var result:=PackedVector2Array()
  if not (route is PackedVector2Array or route is Array) or route.is_empty():return result
@@ -58,12 +67,11 @@ func advance(portal_id:String,dt:float,eligible:Callable,move:Callable,enter:Cal
  if not eligible.is_valid() or not move.is_valid() or not enter.is_valid():return crossed
  var step:=minf(dt,MAX_FRAME_ADVANCE)
  elapsed+=step
- if elapsed>=GIVE_UP_AFTER:
-  _pending.clear()
-  return crossed
  for id in _pending.keys():
   if entrance_id!=portal_id:break
   var record:Dictionary=_pending[id]
+  if elapsed>=record.get("until",GIVE_UP_AFTER):
+   _pending.erase(id);continue
   var actor=record.actor.get_ref()
   if not _live(actor) or not eligible.call(actor) or not actor.global_position.is_finite():
    _pending.erase(id)

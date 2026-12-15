@@ -7,7 +7,6 @@ var dead=false
 var slow_time=0.0
 var drive_speed=0.0
 var blocked_for=0.0
-var previous_status=""
 var diagnostic=""
 var road_check_from=Vector2.INF
 var road_check_to=Vector2.INF
@@ -18,6 +17,7 @@ var contacts=preload("res://scripts/strategy/vehicle_contact.gd").new()
 var navigation=preload("res://scripts/strategy/vehicle_navigation.gd").new()
 func setup(r,id):
  runtime=r;vehicle_id=id;var v=r.state.fleet.vehicles[id];var spec=r.state.fleet.model(v)
+ disable_mode=CollisionObject2D.DISABLE_MODE_KEEP_ACTIVE
  faction=v.faction;position=v.position;rotation=v.heading
  collision_layer=4;collision_mask=1;set_meta("field_object",self)
  shape_node=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=spec.size;shape_node.shape=shape;add_child(shape_node)
@@ -26,6 +26,9 @@ func setup(r,id):
  add_child(art);z_index=120
 func _physics_process(dt):
  if not runtime.game.simulating():return
+ drive(dt)
+
+func drive(dt):
  var v=runtime.state.fleet.vehicles.get(vehicle_id,{})
  if v.is_empty() or v.status=="Destroyed":dead=true;queue_free();return
  if runtime.game.debug_hitboxes:
@@ -33,9 +36,8 @@ func _physics_process(dt):
   var visible_status="%s · %d aboard · %s"%[v.status,v.passengers.size(),reason]
   if diagnostic!=visible_status:diagnostic=visible_status;queue_redraw()
  elif diagnostic!="":diagnostic="";queue_redraw()
- if v.status!=previous_status:
-  previous_status=v.status
-  if v.status=="Traveling":runtime.game.sound.play_sfx("engine",position)
+ if v.status=="Parked" and v.has("station"):
+  position=v.position;rotation=v.heading
  if v.status not in ["Traveling","Returning"] or runtime.state.fleet.route_held(v):velocity=Vector2.ZERO;drive_speed=0;return
  if v.index>=v.route.size():runtime.state.fleet.reached(v);return
  var spec=runtime.state.fleet.model(v)
@@ -57,6 +59,9 @@ func _physics_process(dt):
   if (goal-position).dot(forward)>25:desired=(forward+side*clampf(lateral/40,-1,1)).normalized()
  var speed=spec.speed*(.5 if v.hp<spec.hp*.3 else 1.0)*(.5 if slow_time>0 else 1.0)
  slow_time=maxf(0,slow_time-dt)
+ var goal_door:Vector2=runtime.state.response_door if runtime.state.response_door.is_finite() else runtime.game.player.position
+ if v.has("officers") and position.distance_to(goal_door)<178.0 and runtime.game.line_clear(position,goal_door):
+  runtime.state.fleet.stop_to_unload(v);return
  if not navigation.points.is_empty() or not navigation.clear(self,position,goal):desired=navigation.direction(self,goal,dt)
  var steering_point=navigation.points[navigation.index] if navigation.index<navigation.points.size() else goal
  var straight=road and navigation.index>=navigation.points.size()
@@ -82,6 +87,8 @@ func _physics_process(dt):
  if blocked_for>=4.0:
   blocked_for=0.0
   var fleet=runtime.state.fleet
+  if v.has("officers"):
+   fleet.stop_to_unload(v);return
   if runtime.is_processing():
    if v.status=="Traveling" and fleet.can_drop_early(v) and (v.index==v.route.size()-1 or v.get("walking_drop",false)):
     fleet.stop_to_unload(v)
@@ -102,12 +109,19 @@ func _physics_process(dt):
  if v.index>=v.route.size():runtime.state.fleet.reached(v)
 func record_attacker(f):
  if f!="player":return
+ if runtime.state.civic_dispatch_ready:
+  var car=runtime.state.fleet.vehicles[vehicle_id]
+  if car.get("reported_at",-INF)+12.0>runtime.state.time:return
+  car["reported_at"]=runtime.state.time
  var zone:String=runtime.state.key(Vector2i(position/800))
  if not runtime.game.record_civic_offense(self,zone,"damage",faction):
   runtime.state.aggression(faction)
   runtime.state.security.assault(zone,position,faction)
 func damage(amount):
+ var parked:bool=runtime.state.fleet.vehicles[vehicle_id].status=="Parked"
  runtime.state.fleet.damage(vehicle_id,amount)
+ if parked and amount>0 and is_instance_valid(runtime.game.sound) and is_instance_valid(runtime.game.sound.street):
+  runtime.game.sound.street.alarm_at(position)
  if runtime.state.fleet.vehicles[vehicle_id].status=="Destroyed":
   dead=true;runtime.game.burst(position,Color.ORANGE,24);queue_free()
 # Vehicle steering owns movement; impacts cannot displace a fleet asset.

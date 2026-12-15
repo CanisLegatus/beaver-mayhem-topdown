@@ -51,6 +51,8 @@ func assign(v,task,route,passengers=[],cargo=0.0):
  v["boarding_deadline"]=s.time+120.0
  for key in ["route_origin","exit_retries","unload_relocations","walking_drop","far_trip"]:v.erase(key)
  var path=[v.position,Vector2(v.position.x,home.base.road_entry.y),home.base.road_entry]
+ if v.get("station","")==v.home:
+  path=[v.position,s.civic_sites[v.home].police.road_entry]
  path.append_array(Array(route));v.route=path
 # Only compare border/access state once for the whole fleet, not for each leg.
 func refresh_route_rules(s):
@@ -279,6 +281,11 @@ func reached(v):
    s.target.position=v.position;s.target.cell=Vector2i(v.position/800);s.target.state="Under Protection";s.target.owner=t.owner;s.target.erase("vehicle_id")
    for r in s.target.guards:r.position=v.position;r["aboard"]=false;r.physical=false
    t.militia.append_array(s.target.guards);s.target.guards=[];t.garrison=t.militia.size()
+  if v.get("station","")==v.home:
+   var post:Dictionary=s.civic_sites.get(v.home,{}).get("police",{})
+   if not post.is_empty():
+    v.position=post.vehicle_access[0]
+    v.heading=Vector2(post.normal).angle()+PI/2
   # Aborted trips return their original passengers/cargo exactly once.
   if s.operations.has(v.task):
    var o=s.operations[v.task]
@@ -290,6 +297,8 @@ func reached(v):
  else:v.status="Unloading";v.wait=2.0
 func arrive(v):
  var s=state.get_ref()
+ if v.has("officers"):
+  s.Dispatch.release(s,v);return
  if v.task.begins_with("pursuit-pickup:"):v.status="AwaitingBoarding";return
  if v.task=="custody":
   var t=s.territories[s.target.destination]
@@ -359,7 +368,7 @@ func unload_troops(v,o):
 func can_drop_early(v)->bool:
  var s=state.get_ref()
  var o=s.operations.get(v.task,{})
- return o.get("purpose","") in ["assault","reinforce","intercept"] and not v.passengers.is_empty()
+ return v.has("officers") or o.get("purpose","") in ["assault","reinforce","intercept"] and not v.passengers.is_empty()
 
 func stop_to_unload(v):
  v["walking_drop"]=true
@@ -388,6 +397,8 @@ func relocate_unload(v)->bool:
 func return_home(v):
  if v.has("far_trip"):apply_trip_pose(v,peek_travel(v))
  var s=state.get_ref();var t=s.territories[v.home]
+ if v.has("officers"):
+  v.status="Unloading";v.wait=.3;return
  var operation=s.operations.get(v.task,{})
  if not operation.is_empty():
   for r in operation.soldiers.duplicate():
@@ -411,8 +422,11 @@ func return_home(v):
    while v.slot in used:v.slot+=1
   else:v.status="Disabled";v.physical=false;return
  var start=s.key(Vector2i(v.position/800))
- var path=s.logistics.route(v.position,t.base.road_entry,v.faction,"",start)
+ var station=s.civic_sites.get(v.home,{}).get("police",{}) if v.get("station","")==v.home else {}
+ var path=s.logistics.route(v.position,station.get("road_entry",t.base.road_entry),v.faction,"",start)
  if path.is_empty():v.status="Disabled";v.physical=false;return
+ if not station.is_empty():
+  v.route=[v.position];v.route.append_array(Array(path));v.route.append(station.road_entry);v.route.append(station.vehicle_access[0]);v.index=1;v.status="Returning";v["route_origin"]=start;return
  v.route=[v.position];v.route.append_array(Array(path));v.route.append(t.base.road_entry);v.route.append(Vector2(t.base.slots[v.slot].x,t.base.road_entry.y));v.route.append(t.base.slots[v.slot]);v.index=0;v.status="Returning";v["route_origin"]=start
 func damage(id,amount):
  if not vehicles.has(id):return
@@ -421,7 +435,9 @@ func damage(id,amount):
  if v.has("far_trip"):apply_trip_pose(v,peek_travel(v))
  v.hp=maxf(0,v.hp-amount)
  if v.hp>0:return
- var s=state.get_ref();v.status="Destroyed";v.physical=false;v["destroyed_at"]=s.time
+ var s=state.get_ref()
+ if v.has("officers"):s.Dispatch.release(s,v,true)
+ v.status="Destroyed";v.physical=false;v["destroyed_at"]=s.time
  if v.task=="custody" and s.target.get("vehicle_id","")==v.id:
   s.target.state="Escaped";s.target.owner="neutral";s.target.position=v.position;s.target.cell=Vector2i(v.position/800);s.target.erase("vehicle_id")
   for r in s.target.guards.duplicate():

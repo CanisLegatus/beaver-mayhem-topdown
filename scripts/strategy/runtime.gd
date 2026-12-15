@@ -53,6 +53,8 @@ func setup(g):
  civilian_routes=g.level.model.civilians
  game=g;state.setup(game.level.model);motion.setup(state);state.motion.scheduler=weakref(self);state.exit_locator=Callable(self,"unload_position");state.vehicle_exit_locator=Callable(self,"vehicle_exit");battle.setup(self);traffic.setup(self)
  if game.level.model.generation>=8:
+  state.civic_dispatch_ready=state.civic_enabled
+  State.Dispatch.stage(state)
   civilian_routes.ambient_crowd_enabled=true
   local_crowd=preload("res://scripts/strategy/local_crowd.gd").new()
   local_crowd.setup(game,state)
@@ -310,6 +312,42 @@ func virtualize_all():
  delivery_nodes.clear()
  state.target.physical=false
  if is_instance_valid(convoy):convoy.queue_free();convoy=null
+func _restore_soldier(r,p):
+ var a=game.create_enemy(r.kind,p);a.strategic_id=r.id;a.hp=r.hp;a.max_hp=maxi(preload("res://scripts/balance.gd").ENEMIES[r.kind].hp,r.hp)
+ motion.restore(a,r.get("motion",{}))
+ if a.rage:a.rage.restore(r.get("rage",{}))
+ a.status.blind=r.get("blind",0.0)
+ if a.mist:
+  a.mist.restore(r.get("mist",{}))
+  if a.mist.hidden():a.collision_layer=0
+  if a.mist.phasing():a.collision_mask=2;a.collision_layer=0
+ a.strategic_ai_clock=float(posmod(r.id.hash(),100))*.001
+ a.navigation.clock=float(posmod(r.id.hash(),350))*.001
+ a.last_seen=r.get("last_seen",p)
+ a.slow_time=r.get("slow_time",0.0);a.confused_time=r.get("confused_time",0.0)
+ a.boss.restore(r.get("boss_abilities",{}))
+ if a.boss.burrow_time>0:a.collision_layer=0
+ a.abilities.waves=r.get("waves",0);a.abilities.pattern=r.get("pattern",0);a.abilities.drone_type=r.get("drone_type",0)
+ for key in r.get("cooldowns",{}):a.abilities.set(key,r.cooldowns[key])
+ soldiers[r.id]=a;game.level.active_enemies.append(a)
+ game.fields.restore_engineer(a,r.id)
+ return a
+
+func call_to_door(g,door:Vector2)->void:
+ # No update_presence() here: only the response to this address runs.
+ var key=state.key(Vector2i(door/800))
+ var t=state.territories.get(key,{})
+ if t.is_empty() or state.civic_law.encounter(t.owner).kind!="combat":return
+ for r in t.militia:
+  if not r.get("policing",false) or r.hp<=0:continue
+  var a=soldiers.get(r.id)
+  if not is_instance_valid(a):
+   a=_restore_soldier(r,r.position)
+   soldier_records[r.id]=r;r.physical=true
+   a.operation_id="patrol:"+key;a.faction=t.owner;a.home_cell=t.cell;a.patrol_origin=t.control
+  a.set_meta("policing",true)
+  g.doorway_pursuit.reinforce(a,g._door_pursuit_route)
+
 func update_presence(refresh_records=true):
  # Handoffs and leader routing consume a fresh actor snapshot, but idle
  # frames need not copy unchanged records for the whole loaded population.
@@ -339,7 +377,7 @@ func update_presence(refresh_records=true):
    var visible=playing and game.level.loaded.has(Vector2i(p/800)) and game.player.position.distance_to(p)<(1950 if is_instance_valid(soldiers.get(r.id)) else 1700)
    if not o.is_empty() and o.physical:visible=playing and game.level.loaded.has(Vector2i(p/800))
    if not visible:continue
-   var idle_patrol:bool=is_instance_valid(local_crowd) and not in_battle and roster.operation.begins_with("patrol:") and not r.get("leader",false) and not r.get("returning",false) and not r.get("frontier_pack",false) and r.get("rally_until",0.0)<=state.time and state.time-r.get("last_contact",-INF)>=30.0
+   var idle_patrol:bool=not r.get("policing",false) and is_instance_valid(local_crowd) and not in_battle and roster.operation.begins_with("patrol:") and not r.get("leader",false) and not r.get("returning",false) and not r.get("frontier_pack",false) and r.get("rally_until",0.0)<=state.time and state.time-r.get("last_contact",-INF)>=30.0
    if idle_patrol and not is_instance_valid(soldiers.get(r.id)):
     # Infrequent deterministic opportunities, near the player but never
     # appearing within sight. Real sorties, leaders and battles are untouched.
@@ -349,7 +387,7 @@ func update_presence(refresh_records=true):
     if not p.is_finite() or game.level.spawn_in_view(p,game.player.position):continue
     r.position=p
     idle_patrols+=1
-   if not idle_patrol and not first_pass and not is_instance_valid(soldiers.get(r.id)) and not in_battle and roster.operation.begins_with("patrol:") and state.time-r.get("materialized_at",-INF)>=24.0:
+   if not r.get("policing",false) and not idle_patrol and not first_pass and not is_instance_valid(soldiers.get(r.id)) and not in_battle and roster.operation.begins_with("patrol:") and state.time-r.get("materialized_at",-INF)>=24.0:
     p=concealed_patrol_point(r,roster.zone,p)
     if not p.is_finite():continue
     r.position=p
@@ -361,25 +399,9 @@ func update_presence(refresh_records=true):
    if not is_instance_valid(a):
     if is_processing() and (spawned>=preload("res://scripts/strategy/war_balance.gd").PRESENTATION_SPAWN_CAP or (spawned>0 and Time.get_ticks_usec()>deadline)):continue
     spawned+=1
-    a=game.create_enemy(r.kind,p);a.strategic_id=r.id;a.hp=r.hp;a.max_hp=maxi(preload("res://scripts/balance.gd").ENEMIES[r.kind].hp,r.hp)
-    motion.restore(a,r.get("motion",{}))
-    if a.rage:a.rage.restore(r.get("rage",{}))
-    a.status.blind=r.get("blind",0.0)
-    if a.mist:
-     a.mist.restore(r.get("mist",{}))
-     if a.mist.hidden():a.collision_layer=0
-     if a.mist.phasing():a.collision_mask=2;a.collision_layer=0
-    a.strategic_ai_clock=float(posmod(r.id.hash(),100))*.001
-    a.navigation.clock=float(posmod(r.id.hash(),350))*.001
-    a.last_seen=r.get("last_seen",p)
-    a.slow_time=r.get("slow_time",0.0);a.confused_time=r.get("confused_time",0.0)
-    a.boss.restore(r.get("boss_abilities",{}))
-    if a.boss.burrow_time>0:a.collision_layer=0
-    a.abilities.waves=r.get("waves",0);a.abilities.pattern=r.get("pattern",0);a.abilities.drone_type=r.get("drone_type",0)
-    for key in r.get("cooldowns",{}):a.abilities.set(key,r.cooldowns[key])
-    soldiers[r.id]=a;game.level.active_enemies.append(a)
-    game.fields.restore_engineer(a,r.id)
+    a=_restore_soldier(r,p)
    soldier_records[r.id]=r;r.physical=true
+   a.set_meta("policing",r.get("policing",false))
    a.set_meta("leader",r.get("leader",false))
    a.operation_id=roster.operation;a.faction=roster.faction;a.home_cell=state.territories[roster.zone].cell
    var region=state.territories[roster.zone]

@@ -10,7 +10,7 @@ const INGREDIENTS := {
  "water": {"density":1.0, "cp":4.18, "kind":"liquid"},
  "milk": {"density":1.03, "cp":3.92, "kind":"liquid", "cold":5.0},
  "egg": {"density":1.03, "cp":3.35, "kind":"liquid", "cold":5.0, "sets":63.0},
- "flour": {"density":0.55, "cp":1.58, "kind":"powder"},
+ "flour": {"density":0.55, "cp":1.58, "kind":"powder", "sets":65.0, "rate":0.035},
  "sugar": {"density":0.84, "cp":1.25, "kind":"powder"},
  "salt": {"density":1.22, "cp":0.86, "kind":"powder"},
  "oil": {"density":0.92, "cp":1.98, "kind":"liquid"},
@@ -48,6 +48,12 @@ var spilled_grams := 0.0
 var evaporated_grams := 0.0
 var _accumulator := 0.0
 var elapsed := 0.0
+var room_snapshot: Dictionary = {}
+var last_dose_id := 0
+
+func new_dose() -> int:
+ last_dose_id += 1
+ return last_dose_id
 
 func _init() -> void:
  for id: String in VESSEL_TYPES:
@@ -126,19 +132,62 @@ func _batch(v: Dictionary, p: Dictionary) -> bool:
  v.parts.append(p)
  return true
 
-func add(id: String, ingredient: String, grams: float, temperature: float = -999.0) -> float:
+func add(id: String, ingredient: String, grams: float, temperature: float = -999.0, dose_id: int = 0, washed:=false) -> float:
  if not vessels.has(id) or not INGREDIENTS.has(ingredient) or not is_finite(grams) or grams <= 0.0:return 0.0
  var v: Dictionary = vessels[id]
  var accepted := minf(grams, maxf(0.0, (float(v.capacity) - _volume(v)) * density(ingredient)))
  if accepted <= EPS:return 0.0
  var initial := float(INGREDIENTS[ingredient].get("cold", AMBIENT)) if temperature == -999.0 else clampf(temperature, 0.0, 290.0)
- if not is_finite(initial) or not _batch(v, _part(ingredient, accepted, initial)):return 0.0
- v.mix *= 1.0 - clampf(accepted / maxf(accepted + _mass(v), 1.0), 0.10, 0.6)
+ if not is_finite(initial):return 0.0
+ # Flow frames belong to a continuous physical parcel. Do not spend one of
+ # the bounded solid slots per render frame (particularly for vermicelli).
+ if dose_id>0 and ingredient=="vermicelli":
+  # Group strands into fixed-mass handfuls. Tiny frames append to one pack
+  # until its measured mass is reached, independent of the frame rate.
+  var remaining:=accepted
+  const STRAND_PACK_G:=5.0
+  while remaining>EPS:
+   var parcel:Dictionary={}
+   for i in range(v.parts.size()-1,-1,-1):
+    var candidate:Dictionary=v.parts[i]
+    if candidate.ingredient==ingredient and candidate.get("dose_id",0)==dose_id and float(candidate.grams)<=STRAND_PACK_G-EPS:
+     parcel=candidate
+     break
+   if parcel.is_empty():
+    var portion:=minf(remaining,STRAND_PACK_G)
+    var fresh:=_part(ingredient,portion,initial)
+    fresh.dose_id=dose_id
+    if not _batch(v,fresh):break
+    remaining-=portion
+   else:
+    var portion:=minf(remaining,STRAND_PACK_G-float(parcel.grams))
+    parcel.temp=lerpf(float(parcel.temp),initial,portion/(float(parcel.grams)+portion))
+    parcel.grams+=portion
+    _measure_piece(parcel,.8)
+    remaining-=portion
+  accepted-=remaining
+ else:
+  var parcel: Dictionary = {}
+  if dose_id>0:
+   for candidate: Dictionary in v.parts:
+    if candidate.ingredient == ingredient and candidate.get("dose_id",0)==dose_id:
+     parcel=candidate
+     break
+  if not parcel.is_empty():
+   parcel.temp=lerpf(float(parcel.temp),initial,accepted/(float(parcel.grams)+accepted))
+   parcel.grams+=accepted
+  else:
+   var fresh:=_part(ingredient,accepted,initial)
+   if dose_id>0:fresh.dose_id=dose_id
+   if washed:fresh.washed=true
+   if not _batch(v,fresh):return 0.0
+ if accepted<=EPS:return 0.0
+ v.mix *= 1.0 - clampf(accepted / maxf(_mass(v), 1.0), 0.0, 0.6)
  v.rest = 0.0
  return accepted
 
-func fill_water(id: String, ml: float) -> float:
- return add(id, "water", ml, 17.0)
+func fill_water(id: String, ml: float, dose_id:int=0) -> float:
+ return add(id, "water", ml, 17.0,dose_id)
 
 func tare(id: String) -> void:
  if vessels.has(id):vessels[id].tare = gross_grams(id)
@@ -294,7 +343,21 @@ func transfer(src: String, dst: String, ml: float) -> float:
  # A scoop may take one recognizable piece, not miniature versions of all pieces.
  var caught_piece := false
  var solids_only := liquid_available < EPS
- for p: Dictionary in from.parts.duplicate():
+ if dst=="ladle" and not solids_only:solid_budget=maxf(solid_budget,amount*.48)
+ var pool:Array=from.parts.duplicate()
+ if dst=="ladle" and not solids_only and amount<available:
+  # First select a varied bite of whole pieces. The inventory never
+  # chops an oversize chicken piece into the ladle without the knife.
+  var kinds:Dictionary={}
+  for candidate:Dictionary in pool:
+   if INGREDIENTS[candidate.ingredient].kind!="solid":continue
+   if not kinds.has(candidate.ingredient) or candidate.grams<kinds[candidate.ingredient].grams:
+    kinds[candidate.ingredient]=candidate
+  var variety:=kinds.values()
+  variety.sort_custom(func(a:Dictionary,b:Dictionary):return float(a.grams)<float(b.grams))
+  for candidate:Dictionary in variety:pool.erase(candidate)
+  pool=variety+pool
+ for p: Dictionary in pool:
   if INGREDIENTS[p.ingredient].kind != "solid":continue
   var piece_ml := float(p.grams) / density(p.ingredient)
   var budget := solid_budget
@@ -482,7 +545,17 @@ func quality(id: String) -> Dictionary:
  var broth := 0.0
  for part: Dictionary in v.parts:
   if part.ingredient=="water":broth += float(part.stock) * float(part.grams) / maxf(float(c.get("water",0.0)),1.0)
- var soup := float(c.get("water",0.0)) > 5.0 and (broth>.02 or float(c.get("chicken",0.0)) > 2.0 or float(c.get("potato",0.0)) > 2.0)
+ var water_mass:=float(c.get("water",0.0))
+ var meal_mass:=mass(id)
+ var soup_solid:=0.0
+ for ingredient:String in ["chicken","potato","carrot","onion","vermicelli"]:
+  soup_solid+=float(c.get(ingredient,0.0))
+ var soup:=water_mass>=5.0 and water_mass>=meal_mass*.14 and (broth>.02 or soup_solid>=2.0)
+ var broth_only:=soup and soup_solid<5.0
+ var edible_base:=soup_solid+float(c.get("egg",0.0))
+ var mostly_water:=water_mass>=meal_mass*.8 and broth<=.02 and edible_base<maxf(5.0,meal_mass*.035)
+ var raw_cereal:=false
+ var no_food:=false
  var pancake: bool = not v.pancakes.is_empty()
  var temp_sum := 0.0
  var mass_sum := 0.0
@@ -503,46 +576,102 @@ func quality(id: String) -> Dictionary:
   if float(c.get("egg",0.0)) < mass(id) * .04:errors.append("missing_egg")
   if cook_min < .64:errors.append("raw_batter")
  else:
-  var unfinished := PackedStringArray()
+  var unfinished:=PackedStringArray()
+  var cooked_flour:=0.0
   for p: Dictionary in v.parts:
    var grams := float(p.grams)
    temp_sum += grams * float(p.temp)
    mass_sum += grams
    scorch = maxf(scorch,float(p.burn))
-   if soup and p.ingredient in ["chicken","potato","carrot","onion","vermicelli"] and grams > 1.0 and float(p.cook) < .64 and p.ingredient not in unfinished:
-    unfinished.append(p.ingredient)
+   var ingredient:=str(p.ingredient)
+   var should_cook:=ingredient in ["chicken","egg","vermicelli","potato"] or (soup and ingredient in ["carrot","onion"])
+   if should_cook and grams>.08 and float(p.cook)<.64 and ingredient not in unfinished:
+    unfinished.append(ingredient)
+   if ingredient=="flour":
+    if float(p.cook)<.64 and grams>.08:raw_cereal=true
+    else:cooked_flour+=grams
+  for ingredient:String in unfinished:errors.append("raw_"+ingredient)
+  if raw_cereal:errors.append("raw_batter" if float(c.get("egg",0.0))+float(c.get("milk",0.0))+water_mass>3.0 else "raw_flour")
+  # A gravy or dumpling experiment can have cooked flour as body, but a
+  # pile of heated flour or hot spiced water still isn't a dish.
+  if float(c.get("milk",0.0))+float(c.get("egg",0.0))+water_mass>5.0:
+   edible_base+=cooked_flour
+  no_food=not soup and edible_base<maxf(4.0,meal_mass*.035)
   if soup:
-   for item: String in unfinished:errors.append("raw_" + item)
-   if broth < .23:errors.append("weak")
-   if float(v.foam) > .43:errors.append("foam")
-  else:
-   if float(c.get("flour",0.0)) > 1.0:errors.append("raw_batter")
-   else:errors.append("unbalanced")
+   if broth_only:
+    errors.append("broth_only")
+   elif mostly_water or soup_solid<water_mass*.065:
+    errors.append("thin_soup")
+   elif broth<.14 and float(c.get("chicken",0.0))>=4.0:
+    errors.append("weak")
+   if salt_fraction<.0010:errors.append("bland")
+   if float(v.foam)>.43:errors.append("foam")
+  elif mostly_water:errors.append("water_only")
+  elif no_food and not raw_cereal:
+   errors.append("drink_only" if float(c.get("milk",0.0))>meal_mass*.65 else "no_food")
  if scorch > .34:errors.append("burn")
  var average_temp := temp_sum / maxf(mass_sum,EPS)
- if average_temp < (36.0 if pancake else 44.0):errors.append("cold")
- if average_temp > 82.0:errors.append("hot")
- var score := clampi(100 - errors.size() * 12 - (18 if "raw_chicken" in errors else 0) - (15 if "burn" in errors else 0),0,100)
+ # Raw salads and drinks are not penalized merely for being served cold.
+ if (soup or pancake) and average_temp < (36.0 if pancake else 44.0):errors.append("cold")
+ if average_temp>82.0 and not no_food:errors.append("hot")
+ var score := clampi(100 - errors.size() * 12 - (15 if "burn" in errors else 0),0,100)
+ if "raw_chicken" in errors:score=mini(score,12)
+ if "raw_egg" in errors:score=mini(score,22)
+ if "raw_flour" in errors or "raw_batter" in errors:score=mini(score,32)
+ if mostly_water:score=mini(score,14)
+ elif no_food:score=mini(score,45 if "drink_only" in errors else 29)
+ elif broth_only:score=mini(score,44)
+ elif "thin_soup" in errors:score=mini(score,57)
+
  return {"score":score,"errors":errors,"text":_reaction(errors),"temp":average_temp,
   "dish":"pancakes" if pancake else ("soup" if soup else "experiment")}
 
 func _reaction(errors: Array[String]) -> String:
- if "salt" in errors and "burn" in errors:return "Блядь, горелая солёная хуйня!"
- var remarks: PackedStringArray = []
+ if "salt" in errors and "burn" in errors and "raw_chicken" not in errors and "raw_egg" not in errors:return "Блядь, горелая солёная хуйня!"
+ var remarks: Array[String] = []
  if "salt" in errors:remarks.append("Ебать, я соли насыпал!")
  if "burn" in errors:remarks.append("Пахнет костром. На вкус тоже.")
- if "raw_chicken" in errors:remarks.append("Курица сырая. Нахер, это не ем.")
+ if "raw_chicken" in errors:remarks.push_front("Курица сырая. Нахер, это не ем.")
+ elif "raw_egg" in errors:remarks.push_front("Яйцо сырое. Ещё бы пожарить.")
+ elif "raw_flour" in errors:remarks.push_front("Это сырая мука, не еда.")
  elif "raw_potato" in errors:remarks.append("А картошку сварить я, видимо, забыл.")
- elif "raw_batter" in errors:remarks.append("Снаружи блин, внутри клей.")
+ elif "raw_batter" in errors:remarks.push_front("Тесто ещё сырое.")
  elif "raw_vermicelli" in errors:remarks.append("Вермишель хрустит. Она должна?")
  elif "raw_carrot" in errors or "raw_onion" in errors:remarks.append("Овощи так и не размякли.")
  if "weak" in errors:remarks.append("Это суп или вода из-под курицы?")
- if "thick" in errors or "lumps" in errors:remarks.append("Тесто как бетон, и всё в комках.")
+ if "broth_only" in errors:remarks.append("Один бульон. А курица, картошка и лапша где?")
+ if "thin_soup" in errors:remarks.push_front("В тарелке почти один отвар, есть нечего.")
+ if "water_only" in errors:remarks.push_front("Это вода, не блюдо.")
+ if "drink_only" in errors:remarks.push_front("Напиток. А поесть-то чего?")
+ if "no_food" in errors:remarks.push_front("Это не блюдо. Нужна нормальная основа.")
+ if "bland" in errors:remarks.append("Пресновато.")
+ if "thick" in errors:remarks.append("Толстовато, мог бы растечься тоньше.")
+ if "lumps" in errors:remarks.append("В тесте остались комки.")
  if "sweet" in errors:remarks.append("Сахар со вкусом блинчика.")
  if "missing_egg" in errors:remarks.append("Кажется, яйцо я не разбил.")
  if "foam" in errors:remarks.append("Пену можно было снять.")
  if "cold" in errors:remarks.append("И уже остыло.")
  if "hot" in errors:remarks.append("Сука, язык обжёг!")
- if "unbalanced" in errors:remarks.append("Эксперимент. Не самый удачный.")
  if remarks.is_empty():return "Хуясе, а я умею готовить!"
  return " ".join(remarks.slice(0,3))
+
+func save_snapshot() -> Dictionary:
+ return {"schema":1,"vessels":vessels.duplicate(true),"room":room_snapshot.duplicate(true),
+  "elapsed":elapsed,"spilled":spilled_grams,"evaporated":evaporated_grams,"dose":last_dose_id}
+
+func restore_save(snapshot:Dictionary)->void:
+ if snapshot.get("schema")!=1:return
+ var incoming:Variant=snapshot.get("vessels",{})
+ if incoming is Dictionary:
+  for id:String in vessels.keys():
+   var row:Variant=incoming.get(id)
+   if not row is Dictionary or not row.get("parts") is Array or not row.get("pancakes") is Array:continue
+   if row.parts.size()>MAX_BATCHES or row.pancakes.size()>16:continue
+   for key:String in vessels[id].keys():
+    if row.has(key):vessels[id][key]=row[key]
+ var shell:Variant=snapshot.get("room",{})
+ if shell is Dictionary:room_snapshot=shell.duplicate(true)
+ elapsed=maxf(0.0,float(snapshot.get("elapsed",0.0)))
+ spilled_grams=maxf(0.0,float(snapshot.get("spilled",0.0)))
+ evaporated_grams=maxf(0.0,float(snapshot.get("evaporated",0.0)))
+ last_dose_id=maxi(0,int(snapshot.get("dose",0)))

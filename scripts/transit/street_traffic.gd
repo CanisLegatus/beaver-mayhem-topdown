@@ -64,7 +64,7 @@ func setup(owner)->void:
 
 func _process(dt:float)->void:
  if graph==null or not is_instance_valid(game) or not is_instance_valid(game.player):return
- if game.mode!="playing":return
+ if game.mode!="playing" and not (game.mode=="transit" and game.trip.get("mode")=="bus"):return
  var p:Vector2=game.player.position
  var step:=clampf(dt,0.,.09)
  clock-=step;sense_time-=step

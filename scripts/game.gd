@@ -14,6 +14,7 @@ const GraphicsSettings=preload("res://scripts/systems/graphics_settings.gd")
 const WorldDisplay=preload("res://scripts/systems/world_display.gd")
 const Portals=preload("res://scripts/interiors/portals.gd")
 const DoorwayPursuit=preload("res://scripts/interiors/pursuit.gd")
+var work_board=preload("res://scripts/jobs/board.gd").new()
 var doorway_pursuit:=DoorwayPursuit.new()
 var indoor_encounter:RefCounted
 var indoor_encounter_art:Node2D
@@ -35,6 +36,7 @@ var recovery_notice:=""
 var transit_stop:Dictionary={}
 var transit_choices:Array[Dictionary]=[]
 var trip:Dictionary={}
+var surface_bus:RefCounted
 var street_traffic:Node2D
 var external_action_age:=0.0
 var external_action_position:=Vector2.INF
@@ -133,6 +135,7 @@ func _ready():
  add_child(display)
  display.setup(get_window(),graphics)
  sound=Audio.new();display.viewport.add_child(sound)
+ sound.attach_street(self)
  view=Interface.new();add_child(view);view.setup(self)
  get_viewport().size_changed.connect(update_camera_zoom)
  var seed_value=0
@@ -182,6 +185,10 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={})
  jigota_charge.refill()
  var state_script=load("res://scripts/home/state.gd")
  kitchen_sim=null
+ var saved_kitchen:Variant=saved_home.get("kitchen",{})
+ if saved_kitchen is Dictionary and not saved_kitchen.is_empty():
+  kitchen_sim=preload("res://scripts/kitchen/simulation.gd").new()
+  kitchen_sim.restore_save(saved_kitchen)
  home_state=state_script.new()
  var room_snapshot:Variant=saved_home.get("interior",{})
  if room_snapshot is Dictionary and not room_snapshot.is_empty():home_state.restore(room_snapshot)
@@ -215,8 +222,13 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={})
  finale=Finale.new();world.add_child(finale);finale.set_process(false)
  strategy=preload("res://scripts/strategy/runtime.gd").new();world.add_child(strategy);strategy.setup(self)
  building_portals.setup(level.model)
+ preload("res://scripts/jobs/guard_post.gd").install(self)
+ if not work_board.is_inside_tree():add_child(work_board);work_board.setup(self)
+ work_board.reset_state()
  transit_network=TransitNetwork.new()
  transit_network.setup(level.model)
+ surface_bus=preload("res://scripts/transit/bus_service.gd").new()
+ surface_bus.setup(self)
  var signs:=preload("res://scripts/transit/signs.gd").new();world.add_child(signs);signs.setup(self)
  var storefront:=preload("res://scripts/interiors/storefront_sign.gd").new()
  world.add_child(storefront);storefront.setup(self)
@@ -311,9 +323,9 @@ func create_enemy(kind:String,pos:Vector2):
 func _home_world_isolated()->bool:
  return is_instance_valid(home_room) and home_room.is_inside_tree() and is_instance_valid(world) and world.process_mode==Node.PROCESS_MODE_DISABLED
 
-func simulating()->bool:return not administration_open and not _home_world_isolated() and mode in ["playing","map","strategy"]
+func simulating()->bool:return not is_instance_valid(preserved_panel) and not administration_open and not _home_world_isolated() and mode in ["playing","map","strategy"]
 func move_input()->Vector2:
- if mode!="playing":return Vector2.ZERO
+ if mode!="playing" and not uses_indoor_hud():return Vector2.ZERO
  var key=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
  return controls.movement if controls.left_id>=0 else key.limit_length()
 func aim_input()->Vector2:
@@ -323,11 +335,14 @@ func aim_input()->Vector2:
  return player.aim
 var debug_hitboxes=false
 func request_dodge():
- if mode!="playing" or player.dead or inventory.reviving>0 or jigota_charge.exhausted():return
+ if (mode!="playing" and not uses_indoor_hud()) or player.dead or inventory.reviving>0 or jigota_charge.exhausted():return
  if player.locomotion.dodge(move_input()):sound.play_sfx("dodge")
 
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST]:
+  _cancel_hud_gestures()
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="jobs":work_board.back.call_deferred();return
  if administration_open and what==NOTIFICATION_WM_GO_BACK_REQUEST:
   resume();return
  if mode in ["building","station","transit"]:
@@ -383,16 +398,36 @@ func _notification(what):
   elif mode.begins_with("menu_"):show_screen("menu")
   elif mode=="test_options" and view.test_return.begins_with("menu"):show_screen(view.test_return)
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
+func _cancel_hud_gestures()->void:
+ if is_instance_valid(view) and is_instance_valid(view.hud):view.hud.cancel_gestures()
+
 func _input(event):
  controls.release(event)
+ if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_G,KEY_E]:
+  _cancel_hud_gestures()
+ if event is InputEventScreenTouch:
+  if is_instance_valid(view) and is_instance_valid(view.hud) and view.hud.guard_touch(event):
+   get_viewport().set_input_as_handled();return
+
+ if event is InputEventMouseButton and event.device!=InputEvent.DEVICE_ID_EMULATION and event.button_index==MOUSE_BUTTON_LEFT and is_instance_valid(view) and is_instance_valid(view.hud) and view.hud.handle_context_mouse(event):
+  get_viewport().set_input_as_handled();return
+ if mode=="jobs":
+  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+   work_board.back();get_viewport().set_input_as_handled()
+  return
+ if view and view.hud and view.hud.visible and event is InputEventScreenTouch and view.hud.handle_touch(event):
+  get_viewport().set_input_as_handled();return
+ if uses_indoor_hud() and event is InputEventKey and event.pressed and not event.echo:
+  if event.keycode==KEY_SPACE:request_dodge()
+  elif event.keycode==KEY_1:inventory.use("heal")
+  elif event.keycode==KEY_2:inventory.use("speed")
  if event is InputEventMouseButton and uses_indoor_hud() and not view.blocks_gameplay(event.position):
   if event.pressed and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION and _try_indoor_shot(event.position):
    get_viewport().set_input_as_handled();return
  if uses_indoor_hud() and (event is InputEventScreenTouch or event is InputEventScreenDrag):
   # The field HUD owns touches on its buttons; the same left thumb stick
-  # handles walking in interiors. Right-side taps still go to the room.
-  var side_usable:bool=event.position.x<controls.touch_area.get_center().x or indoor_pursuers_active()
-  if (event is InputEventScreenTouch and event.pressed and side_usable and not view.blocks_gameplay(event.position)) or (event is InputEventScreenDrag and event.index in [controls.left_id,controls.right_id]):
+  # handles walking in interiors; the right stick controls aim and fire.
+  if (event is InputEventScreenTouch and event.pressed and not view.blocks_gameplay(event.position)) or (event is InputEventScreenDrag and event.index in [controls.left_id,controls.right_id]):
    controls.feed(event)
    if event.index in [controls.left_id,controls.right_id]:
     get_viewport().set_input_as_handled();return
@@ -505,14 +540,32 @@ func _advance_home_macro()->void:
  state.security.player_position=outside
  separated_clock=0.0
 
+func _physics_process(dt):
+ if indoor_entrance.is_empty() or not uses_indoor_hud() or not is_instance_valid(strategy):return
+ var s=strategy.state
+ if not s.response_door.is_finite():return
+ # Only run the dispatched vehicles near the door, not the dormant world.
+ for node in strategy.vehicle_nodes.values():
+  if not is_instance_valid(node):continue
+  var v:Dictionary=s.fleet.vehicles.get(node.vehicle_id,{})
+  if v.has("officers") and v.physical:node.drive(dt)
+
 func _process(dt):
  _advance_doorway_pursuit(dt)
+ if not indoor_entrance.is_empty() and is_instance_valid(strategy):
+  var s=strategy.state
+  var door:Vector2=indoor_entrance.approach
+  var t=s.territories.get(s.key(Vector2i(door/800)),{})
+  if not t.is_empty() and s.civic_law.encounter(t.owner).kind=="combat":
+   s.response_door=door
+   if separated_clock+dt>=.5:strategy.call_to_door(self,door)
  var at_home:=_home_world_isolated()
  if is_instance_valid(world):
   var surface_ride:bool=is_instance_valid(separated) and ((mode=="transit" and separated.has_method("stop_surface")) or (mode=="station" and transit_stop.get("mode")=="bus"))
   world.visible=surface_ride or (not at_home and mode not in ["map","strategy","home","jigota","building","station","transit"])
   display.picture.visible=world.visible
  var active_simulation=simulating()
+ if is_instance_valid(surface_bus) and (active_simulation or mode in ["station","transit","home","building"]):surface_bus.step(dt)
  if at_home and is_instance_valid(strategy):
   separated_clock+=dt
   if separated_clock>=.5:_advance_home_macro()
@@ -562,7 +615,9 @@ func launch(pos,dir,kind,friendly,allegiance="",source=null,report=true):
   p.operation_id=source.operation_id
   p.source_home=source.operation_id.trim_prefix("patrol:") if source.operation_id.begins_with("patrol:") else ""
  shots.add_child(p)
- if report and is_instance_valid(strategy):strategy.state.streets.gunfire(p.source_position,p.faction)
+ if report and is_instance_valid(strategy):
+  strategy.state.streets.gunfire(p.source_position,p.faction)
+  if is_instance_valid(strategy.local_crowd):strategy.local_crowd.hear_shot(p.source_position)
  if friendly and is_instance_valid(atmosphere):atmosphere.flash(pos,Color("ffcb83"),.07,.85)
  if not friendly and kind!="rocket":sound.play_sfx(kind,pos)
  return p
@@ -676,9 +731,11 @@ func nearby_npc():
  if not is_instance_valid(player):return null
  var npcs=[trump,keeper]
  for chunk in level.loaded.values():npcs.append_array(chunk.npcs)
+ if is_instance_valid(strategy) and is_instance_valid(strategy.local_crowd):
+  for extra in strategy.local_crowd.people:npcs.append(extra.actor)
  var closest=null;var distance=93.0
  for npc in npcs:
-  if not is_instance_valid(npc) or not npc.visible:continue
+  if not is_instance_valid(npc) or npc.is_queued_for_deletion() or not npc.visible:continue
   var d=player.position.distance_to(npc.position)
   if d<distance and line_clear(player.position,npc.position):closest=npc;distance=d
  return closest
@@ -703,15 +760,23 @@ func interact():
  var terminal=nearby_terminal()
  if terminal!="":
   view.strategy_menu();view.strategy_view.computer(terminal);return
- var clue=nearby_clue()
- if clue!="":view.notice(level.model.investigation.inspect(clue));return
  var npc=nearby_npc()
  if npc==null:
+  var clue=nearby_clue()
+  if clue!="":view.notice(level.model.investigation.inspect(clue));return
   var door:=nearby_building()
   if not door.is_empty():enter_building();return
   var service=nearby_service()
   if not service.is_empty():view.notice(service.type.to_upper()+" · "+level.model.civilians.post_status(service.id,strategy.state))
   return
+ talk_to(npc)
+
+func talk_to(npc:Node2D)->bool:
+ # Validate the selected identity, not whichever actor happens to be nearest.
+ if mode!="playing" or player.dead or not is_instance_valid(npc) or npc.is_queued_for_deletion():return false
+ if not npc.is_visible_in_tree() or not world.is_ancestor_of(npc) or npc.get("afraid"):return false
+ if player.position.distance_squared_to(npc.position)>=93.0*93.0 or not line_clear(player.position,npc.position):return false
+ _cancel_hud_gestures()
  controls.reset()
  if npc==trump:
   level.model.investigation.found=true;level.model.investigation.record("discovered","Trump was found at the residence.","Confirmed");finale.begin(self)
@@ -721,16 +786,17 @@ func interact():
    var person=level.model.investigation.people[npc.case_id]
    if person.get("missing",false):person.missing=false;strategy.state.contracts.contribute("find-"+person.id)
   if npc.role=="witness":
-   mode="dialogue";view.conversation(npc);return
+   mode="dialogue";view.conversation(npc);return true
   if npc.role!="merchant":
-   mode="greet";view.greet(npc);return
+   mode="greet";view.greet(npc);return true
   var person=level.model.investigation.people.get(npc.case_id,{})
-  if not level.model.civilians.available(person,strategy.state):view.notice(level.model.civilians.post_status(person.get("workplace",""),strategy.state));return
+  if not level.model.civilians.available(person,strategy.state):view.notice(level.model.civilians.post_status(person.get("workplace",""),strategy.state));return true
   var zone:String=strategy.state.key(Vector2i(npc.position/800))
   if strategy.state.civic_enabled and zone!="frontier" and not strategy.state.civic_services_allowed(zone):
-   npc.talking=false;merchant=null;view.notice("Торговля недоступна: фракция отказала в услугах.");return
+   npc.talking=false;merchant=null;view.notice("Торговля недоступна: фракция отказала в услугах.");return true
   mode="trade";rumor_known=true
   view.shop("Stay off the roads when you hear engines. Watch the lumberjacks’ windup!" if npc.role!="merchant" else "Welcome, traveller.")
+ return true
 func _update_external_actions(force:=false)->void:
  if mode!="playing" or not is_instance_valid(player) or player.dead or inventory.reviving>0:
   external_building={};external_stop={};return
@@ -747,6 +813,9 @@ func nearby_building()->Dictionary:
 
 func nearby_transit()->Dictionary:
  _update_external_actions()
+ if mode=="playing" and is_instance_valid(surface_bus):
+  var near:Dictionary=surface_bus.door_stop()
+  if not near.is_empty():return near
  return external_stop
 
 func _pursuit_candidate(actor)->bool:
@@ -754,6 +823,7 @@ func _pursuit_candidate(actor)->bool:
  if not Balance.ENEMIES.has(actor.kind):return false
  var state=strategy.state
  var faction:String=actor.faction
+ if actor.get_meta("policing",false) and state.civic_law.encounter(faction).kind=="combat":return true
  var hostile:bool=state.hostile("player",faction) or state.security.hostile_faction(faction) or state.operations.get(actor.operation_id,{}).get("ambush",false)
  if not hostile:return false
  return state.security.permits_hit(faction,actor.position,actor.operation_id,player,strategy.battle.home_zone(actor))
@@ -791,8 +861,7 @@ func _begin_doorway_pursuit(entrance:Dictionary)->void:
  candidates.sort_custom(func(a,b):return origin.distance_squared_to(a.position)<origin.distance_squared_to(b.position))
  # Limit only the new entrance-owned simulation; no new NPCs are spawned.
  doorway_pursuit.begin(entrance,origin,candidates.slice(0,22),_pursuit_candidate,_visible_before_entry,_door_pursuit_route,620.0)
- if doorway_pursuit.pending_count()>0:indoor_entrance=entrance.duplicate()
- else:doorway_pursuit.cancel(str(entrance.id))
+ indoor_entrance=entrance.duplicate()
 
 func _move_doorway_pursuer(actor,target:Vector2,dt:float)->void:
  var speed:float=Balance.ENEMIES[actor.kind].speed*1.32
@@ -811,7 +880,6 @@ func _draw_indoor_pursuit()->void:
  if is_instance_valid(room):indoor_encounter.draw(indoor_encounter_art,_indoor_pursuit_view(room))
 
 func _advance_doorway_pursuit(dt:float)->void:
- if indoor_entrance.is_empty():return
  var room:=indoor_field_room()
  if not is_instance_valid(room):return
  if not is_instance_valid(indoor_encounter):
@@ -823,9 +891,9 @@ func _advance_doorway_pursuit(dt:float)->void:
   indoor_encounter_art=Node2D.new()
   room.add_child(indoor_encounter_art)
   indoor_encounter_art.draw.connect(_draw_indoor_pursuit)
- doorway_pursuit.advance(str(indoor_entrance.id),dt,_pursuit_candidate,_move_doorway_pursuer,Callable(indoor_encounter,"admit"))
+ if not indoor_entrance.is_empty():doorway_pursuit.advance(str(indoor_entrance.id),dt,_pursuit_candidate,_move_doorway_pursuer,Callable(indoor_encounter,"admit"))
  player.hit_grace=maxf(0.0,player.hit_grace-dt)
- if inventory.reviving>0.0:inventory.advance(dt)
+ inventory.advance(dt)
  indoor_trigger=maxf(0.0,indoor_trigger-dt)
  if room.get("door_occupants")!=null:room.door_occupants.assign(indoor_encounter.occupants())
  indoor_encounter.advance(dt)
@@ -848,8 +916,23 @@ func _spend_indoor_shot()->bool:
 
 func _hit_indoor_actor(actor,amount:int)->void:
  if not is_instance_valid(actor) or actor.dead:return
+ if actor.get_meta("policing",false) and not indoor_entrance.is_empty():
+  report_indoor_crime("attack_police",str(actor.strategic_id))
  actor.last_attacker="player"
  actor.damage(amount+roundi(float(amount)*damage_level*.25))
+
+func report_indoor_crime(kind:String,victim:String)->void:
+ if indoor_entrance.is_empty():return
+ var s=strategy.state
+ var door:Vector2=indoor_entrance.approach
+ var zone:String=s.key(Vector2i(door/800))
+ var key:="%s/%s/%s"%[indoor_entrance.id,victim,floori(s.time/6.)]
+ var incident:Dictionary=s.record_player_crime(zone,kind,true,true,"",key,door)
+ if not incident.is_empty():
+  _cancel_hud_gestures()
+  s.response_door=door
+  s.Dispatch.step(s)
+  if mode=="building":separated.show_note("Розыск %d · Вызвана полиция"%incident.level)
 
 func _try_indoor_shot(screen_position:Vector2)->bool:
  var room:=indoor_field_room()
@@ -859,6 +942,7 @@ func _try_indoor_shot(screen_position:Vector2)->bool:
  return indoor_encounter.shoot(target,_spend_indoor_shot,_hit_indoor_actor)
 
 func _end_doorway_pursuit()->void:
+ if is_instance_valid(strategy):strategy.state.response_door=Vector2.INF
  if not indoor_entrance.is_empty():
   doorway_pursuit.cancel(str(indoor_entrance.id))
  if is_instance_valid(indoor_encounter):indoor_encounter.clear()
@@ -888,12 +972,15 @@ func _remove_separate_screen()->void:
  separated=null
 
 func _cancel_separate_by_input()->void:
- if mode=="transit" and trip.get("mode")=="metro":return
+ if mode=="transit":
+  if is_instance_valid(separated) and separated.has_method("leave"):separated.leave()
+  return
  if mode=="station" and transit_stop.get("mode")=="metro" and is_instance_valid(separated):
   separated.cancel();return
  _close_separate()
 
 func _close_separate(resume_world:=true)->void:
+ _cancel_hud_gestures()
  _end_doorway_pursuit()
  _remove_separate_screen()
  administration_open=false;administration_return_point=Vector2.INF
@@ -904,7 +991,7 @@ func _close_separate(resume_world:=true)->void:
   display.viewport.render_target_update_mode=separated_render_mode
   world.show();display.picture.show()
  if mode=="building" and not active_portal.is_empty() and resume_world:
-  var resolved:=building_portals.resolve(level,str(active_portal.id))
+  var resolved:=building_portals.resolve(level,str(active_portal.id),active_portal.approach)
   if not resolved.is_empty():player.position=resolved.approach
  active_portal={};trip={};transit_stop={};transit_choices.clear()
  external_action_age=0.0
@@ -912,6 +999,7 @@ func _close_separate(resume_world:=true)->void:
   resume();sound.play_sfx("door")
 
 func enter_building()->void:
+ _cancel_hud_gestures()
  if mode!="playing" or can_enter_home():return
  _update_external_actions(true)
  _enter_resolved_building(external_building,true)
@@ -995,6 +1083,16 @@ func building_occupants(portal:Dictionary)->Array[Dictionary]:
   var p:Dictionary=level.model.investigation.people.get(npc.case_id,{})
   if npc.role=="witness" and not p.is_empty() and not known.has(p.id):
    people.append(p.duplicate(true));known[p.id]=true
+ if strategy.state.civic_enabled:
+  var role:String={"police":"Дежурный","civil_admin":"Секретарь","hospital":"Врач","hq":"Связист"}.get(portal.kind,"")
+  if role!="":
+   people.push_front({"id":"duty-"+str(portal.id),"name":role,"faction":portal.faction,"duty":true})
+  elif portal.kind=="house":
+   var phase:float=fposmod(strategy.state.time+270.0,720.0)
+   var count:=1+posmod(str(portal.id).hash(),3) if phase>=630 or phase<270 else int(posmod(str(portal.id).hash(),3)==0)
+   for i in range(people.size(),count):
+    var nick:String=["Иван","Татьяна","Виктор","Настя","Семён","Даша"][posmod(str(portal.id).hash()+i,6)]
+    people.append({"id":"local-%s-%d"%[portal.id,i],"name":nick,"faction":portal.faction})
  return people
 
 func _building_conversation(id:String)->void:
@@ -1004,14 +1102,19 @@ func _building_conversation(id:String)->void:
   level.model.investigation.found=true;level.model.investigation.record("discovered","Trump was found at the residence.","Confirmed")
   finale.begin(self);return
  var person:Dictionary=level.model.investigation.people.get(id,{})
+ for row:Dictionary in separated.people:
+  if str(row.id)==id and (person.is_empty() or row.get("service","")!=""):
+   separated.speak(row)
+   return
  if person.is_empty():return
  var chunk:Variant=level.loaded.get(active_portal.cell,null)
  if is_instance_valid(chunk):
   for npc in chunk.npcs:
    if not is_instance_valid(npc) or npc.case_id!=id or npc.role!="witness":continue
-   _close_separate()
-   merchant=npc;merchant.talking=true;mode="dialogue";view.conversation(npc);return
- separated.show_note(str(person.get("name","Житель"))+" · "+("В гостях" if person.get("indoors_at","")==active_portal.id and person.get("home_building","")!=active_portal.id else "Дома"))
+   merchant=npc;merchant.talking=true
+   field_menu(func():mode="dialogue";view.conversation(npc))
+   return
+ separated.speak(person)
 
 func _building_service()->void:
  if mode!="building" or not is_instance_valid(separated):return
@@ -1048,61 +1151,34 @@ func _building_service()->void:
    view.shop("Добро пожаловать!");return
  separated.show_note(civilians.post_status(str(active_portal.id),strategy.state))
 
-func open_transit()->void:
+func open_transit(expected:String="")->void:
  if mode!="playing":return
  _update_external_actions(true)
- if external_stop.is_empty():return
- var station_path:="res://scripts/transit/metro_station.gd" if external_stop.mode=="metro" else "res://scripts/transit/station_view.gd"
- var station_script:=load(station_path) as GDScript if ResourceLoader.exists(station_path) else null
- if station_script==null or not station_script.can_instantiate():return
- transit_stop=external_stop.duplicate()
- if transit_stop.mode=="bus":transit_choices.assign(transit_network.bus_choices(str(transit_stop.id)))
- else:transit_choices.assign(transit_network.destinations(str(transit_stop.id)))
- var entries:Array=[]
- for stop:Dictionary in transit_choices:
-  entries.append({"name":str(stop.name),"summary":str(stop.get("summary","")),"line":str(stop.get("line","")),"direction":str(stop.get("direction",""))})
- _open_separate("station")
- separated=station_script.new()
- if transit_stop.mode=="metro":separated.setup(self,transit_stop,entries)
- else:separated.setup(str(transit_stop.name),entries,str(transit_stop.mode),display.viewport)
- separated.destination_selected.connect(_book_transit)
- separated.closed.connect(_close_separate.bind(true),CONNECT_DEFERRED)
+ var step:Dictionary=nearby_transit()
+ if step.is_empty():return
+ if expected.is_empty():expected=view.hud.transit_offer
+ transit_stop=step.duplicate()
+ transit_choices.clear()
+ if transit_stop.mode=="bus":
+  var run:Dictionary=surface_bus.at_stop(transit_stop.id)
+  if run.is_empty() or expected!=surface_bus.visit(run):return
+  trip={"mode":"bus","from":transit_stop,"service":run.id}
+  _open_separate("transit")
+  separated=preload("res://scripts/transit/bus_surface.gd").new()
+  separated.board(self,run)
+  separated.disembarked.connect(_public_exit)
+ else:
+  if expected!="metro:"+str(transit_stop.id):return
+  _open_separate("station")
+  separated=load("res://scripts/transit/metro_station.gd").new()
+  separated.setup(self,transit_stop)
+  separated.closed.connect(_close_separate.bind(true),CONNECT_DEFERRED)
+  separated.metro_exited.connect(_public_exit)
  view.panel.add_child(separated)
 
-func _book_transit(index:int)->void:
- if mode!="station" or index<0 or index>=transit_choices.size():return
- var target:Dictionary=transit_choices[index]
- var selected:Dictionary=transit_network.itinerary(str(transit_stop.id),str(target.id),str(target.get("line_id","")))
- if selected.is_empty():return
- var ride_path:="res://scripts/transit/bus_surface.gd" if selected.mode=="bus" else "res://scripts/transit/ride.gd"
- var ride_script:=load(ride_path) as GDScript if ResourceLoader.exists(ride_path) else null
- if ride_script==null or not ride_script.can_instantiate():return
- trip=selected
- var via:Array[Dictionary]=[]
- for id:String in trip.stop_ids:
-  var leg_stop:=transit_network.stop(id)
-  if not leg_stop.is_empty():via.append(leg_stop)
- trip["stops"]=via
- _remove_separate_screen()
- mode="transit"
- separated=ride_script.new()
- separated.setup(self,trip)
- separated.arrived.connect(_arrive_transit,CONNECT_DEFERRED)
- view.panel.add_child(separated)
-
-func _arrive_transit()->void:
- if mode!="transit" or trip.is_empty():return
- if trip.mode=="metro":
-  var script:=load("res://scripts/transit/metro_station.gd") as GDScript
-  if script!=null and script.can_instantiate():
-   _remove_separate_screen()
-   mode="station"
-   transit_stop=trip.to
-   separated=script.new()
-   separated.setup(self,trip.to,[],true)
-   separated.closed.connect(_transit_surface_exit,CONNECT_DEFERRED)
-   view.panel.add_child(separated)
-   return
+func _public_exit(stop:Dictionary)->void:
+ if mode not in ["station","transit"] or stop.is_empty():return
+ trip={"exit":stop.position,"mode":stop.mode}
  _transit_surface_exit()
 
 func _transit_surface_exit()->void:
@@ -1459,7 +1535,9 @@ func _close_home()->void:
  resume()
 
 func home_snapshot()->Dictionary:
- return {"site":level.home_site.duplicate(true),"interior":home_state.snapshot()}
+ var data:Dictionary={"site":level.home_site.duplicate(true),"interior":home_state.snapshot()}
+ if kitchen_sim!=null:data.kitchen=kitchen_sim.save_snapshot()
+ return data
 
 func save_home()->void:
  if mode!="home":return
@@ -1540,13 +1618,41 @@ func close_family_roulette()->void:
  show_screen("menu")
 
 func show_screen(next_mode):
+ _cancel_hud_gestures()
  mode=next_mode;controls.reset();view.screen(mode)
 func restart():
  if mode=="dead" and is_instance_valid(strategy):strategy.respawn()
  elif mode=="victory":
   trump.visual.modulate.a=1;resume()
  else:start_level();view.panel.hide()
+var preserved_panel:Control
+var previous_room:=""
+func field_menu(callback:Callable)->void:
+ _cancel_hud_gestures()
+ if not uses_indoor_hud():
+  callback.call();return
+ previous_room=mode
+ preserved_panel=view.panel
+ preserved_panel.hide()
+ preserved_panel.process_mode=Node.PROCESS_MODE_DISABLED
+ view.panel=Control.new()
+ view.panel.theme=preserved_panel.theme
+ view.add_child(view.panel)
+ controls.reset()
+ mode="playing"
+ callback.call()
+
 func resume():
+ _cancel_hud_gestures()
+ if is_instance_valid(preserved_panel):
+  view.panel.queue_free()
+  view.panel=preserved_panel
+  preserved_panel=null
+  view.panel.process_mode=Node.PROCESS_MODE_INHERIT
+  view.panel.show()
+  if is_instance_valid(merchant):merchant.talking=false
+  mode=previous_room;previous_room="";view.map_open=false;controls.reset()
+  return
  if administration_open:
   _return_to_administration();return
  trade_from_building=""

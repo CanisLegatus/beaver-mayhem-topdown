@@ -1,0 +1,279 @@
+extends SceneTree
+# Economic QA over the real work/camera panels, not calls to Rules.move or
+# GuardNight.intercept. Only the fixture world position and the speed at
+# which normal frame updates are fed are controlled by this test.
+const Game=preload("res://scripts/game.gd")
+const Rules=preload("res://scripts/jobs/freecell.gd")
+const Save=preload("res://scripts/investigation/save_store.gd")
+const Watch=preload("res://scripts/jobs/guard_night.gd")
+const FIXTURE="user://guard-night-acceptance.dat"
+const PAID_FIXTURE="user://guard-night-acceptance-paid.dat"
+var g
+var b
+var failures:=0
+var checks:=0
+var fast_steps:=0
+
+func _initialize()->void:_run.call_deferred()
+
+func _check(ok:bool,what:String)->bool:
+ checks+=1
+ if not ok:
+  failures+=1
+  printerr("FAIL night guard: ",what)
+ return ok
+
+func _frames(n:=3)->void:
+ for i in n:await process_frame
+
+func _button(node:Node,caption:String)->Button:
+ if not is_instance_valid(node):return null
+ if node is Button and node.is_visible_in_tree() and not node.disabled and node.text.begins_with(caption):return node
+ for child:Node in node.get_children():
+  var match_child:=_button(child,caption)
+  if match_child!=null:return match_child
+ return null
+
+func _labels(node:Node)->String:
+ if not is_instance_valid(node):return ""
+ var parts:Array[String]=[]
+ if node is Label and node.is_visible_in_tree():parts.append(node.text)
+ for child:Node in node.get_children():
+  parts.append(_labels(child))
+ return "\n".join(parts)
+
+func _touch(at:Vector2,pressed:bool,index:=1)->void:
+ var ev:=InputEventScreenTouch.new()
+ ev.position=at;ev.index=index;ev.pressed=pressed
+ root.push_input(ev,true)
+
+func _tap_here(point:Vector2)->void:
+ _touch(point,true)
+ await process_frame
+ _touch(point,false)
+ await _frames()
+
+func _tap(control:Button,label:String)->bool:
+ if not _check(is_instance_valid(control),label+" GUI control found"):return false
+ var r:=control.get_global_rect()
+ if not _check(control.is_visible_in_tree() and not control.disabled and root.get_visible_rect().grow(.7).encloses(r),label+" GUI touch target fits"):return false
+ await _tap_here(r.get_center())
+ return true
+
+func _state()->Dictionary:
+ return b.contract.get("shift",{})
+
+func _night()->Dictionary:
+ return _state().get("night",{})
+
+func _approach(point:Vector2)->void:
+ g.player.position=point
+ g.level.stream_at(point,true)
+ g.camera.reset_smoothing();g.camera.force_update_scroll()
+ g.external_action_age=0.0;b.timer=0.
+ await physics_frame;await _frames()
+
+func _enter_jobs()->bool:
+ if not await _tap(g.view.hud.pause_button,"Pause"):return false
+ if not _check(g.mode=="paused","enters actual pause menu"):return false
+ if not await _tap(_button(g.view.panel,"РАБОТА"),"Work from pause"):return false
+ return _check(g.mode=="jobs" and is_instance_valid(b.screen),"work panel opens without G")
+
+func _advance(seconds:float)->void:
+ # Accelerate real frame updates, not n.seconds/state edits. Lifetime of
+ # audio/visuals in these headless checks is not a real-time measure.
+ for i in roundi(seconds/.05):
+  if not is_instance_valid(b.screen) or b.screen.page!="shift":continue
+  var table:Control=b.screen.content
+  if is_instance_valid(table) and table.can_process() and table.has_method("_process"):
+   table._process(.05)
+   fast_steps+=1
+
+func _until(ready:Callable,timeout:=160.0)->bool:
+ for i in ceili(timeout/.05):
+  if ready.call():return true
+  _advance(.05)
+ return bool(ready.call())
+
+func _clock(n:Dictionary)->String:
+ var minutes:=posmod(1200+floori(float(n.get("seconds",0.))*780./Watch.DURATION),1440)
+ return "%02d:%02d"%[floori(float(minutes)/60.),minutes%60]
+
+func _card_target(table:Control,col:int,row:int)->Vector2:
+ var at:Vector3=table.anchors[col]
+ for node:Dictionary in table.positions:
+  if node.location==col and (node.row==row or row<0 and int(node.row)>=0):
+   at=node.pos+Vector3(0,0,-.52)
+   if row>=0:break
+ var pixel:Vector2=table.camera.unproject_position(at)*table.table_hit.size/Vector2(table.viewport.size)
+ return table.table_hit.get_global_transform_with_canvas()*pixel
+
+func _move(table:Control,step:Array)->bool:
+ var moves:=int(_state().moves)
+ var source:=_card_target(table,int(step[0]),int(step[1]))
+ var target:=_card_target(table,int(step[2]),-1)
+ if not root.get_visible_rect().has_point(source) or not root.get_visible_rect().has_point(target):return false
+ await _tap_here(source)
+ await _tap_here(target)
+ return int(_state().get("moves",-1))==moves+1
+
+func _play_cards(wanted:int)->bool:
+ var table:Control=b.screen.content
+ var cert:Dictionary=Rules.certified_deal(b.contract.variant)
+ if not _check(table.camera.current and table.cards.get_child_count()==52,"shift table has a native 3D camera and 52 cards"):return false
+ for step:Array in cert.solution:
+  if Rules.count_home(_state())>=wanted:break
+  if not await _move(table,step):
+   _check(false,"native card touches completed a certified legal move "+str(step))
+   return false
+ return _check(Rules.count_home(_state())>=wanted,"actual face-down/up moves put cards in homes")
+
+func _alert()->bool:
+ return str(_night().get("stage","")) in ["approach","carry"]
+
+func _walk_out()->bool:
+ if not await _tap(_button(b.screen,"Во двор"),"Inspect the yard"):return false
+ return _check(bool(_night().get("outside",false)),"yard view is active via player control")
+
+func _walk_in()->bool:
+ if not await _tap(_button(b.screen,"К столу"),"Back to the cards"):return false
+ return _check(not bool(_night().get("outside",true)),"returns to the same table with held state")
+
+func _saved_resume(path:String)->bool:
+ if not await _tap(_button(b.screen,"К смене"),"Suspend night"):return false
+ if not _check(b.screen.page=="summary","shift summary reached"):return false
+ var sec:float=_night().seconds
+ _advance(10.)
+ _check(absf(float(_night().seconds)-sec)<.10,"shift break doesn't consume the clock while on summary")
+ var exit_button:=_button(b.screen,"На улицу")
+ if exit_button==null:exit_button=_button(b.screen,"Вернуться на улицу")
+ if not await _tap(exit_button,"Retain shift and go to street"):return false
+ if not _check(g.mode=="playing","saving through the ordinary world mode"):return false
+ var cards:int=Rules.count_home(_state())
+ var losses:int=_night().lost
+ var money:int=g.money
+ var job_serial:int=b.contract.number
+ var store:=Save.new()
+ if not _check(store.save_game(g,path)==OK,"SaveStore wrote a real file for the active night"):return false
+ if not _check(store.load_game(g,path)==OK,"SaveStore restored the real file"):return false
+ b=g.work_board
+ await _frames()
+ if not _check(b.contract.get("id","")=="guard" and b.contract.number==job_serial,"same night contract, not a second hire"):return false
+ _check(Rules.count_home(_state())==cards and _night().lost==losses and g.money==money,"cards, theft history and cash persisted exactly")
+ _check(absf(float(_night().seconds)-sec)<.15,"saved night clock restored, not restarted")
+ if not await _enter_jobs():return false
+ return _check(b.screen.page=="shift","reopens the same guard booth")
+
+func _run()->void:
+ Input.emulate_mouse_from_touch=true
+ root.size=Vector2i(1200 if "wide" in OS.get_cmdline_user_args() else 960,540)
+ g=Game.new()
+ root.add_child(g)
+ await process_frame
+ g.start_level(42,8);g.resume();g.sound.muted=true;g.set_immortal(true)
+ b=g.work_board
+ var post:Dictionary=b.nearest("guard",g.player.position)
+ if not _check(not post.is_empty(),"seed 42 has a real, reachable guard entrance"):quit(1);return
+ await _approach(post.approach)
+ if not await _enter_jobs():quit(1);return
+ if not await _tap(_button(b.screen,"Охранник помойки"),"Guard job listing"):quit(1);return
+ var cash_before:int=g.money
+ if not await _tap(_button(b.screen,"Начать смену"),"Hire in reach of the actual doorway"):quit(1);return
+ if not _check(b.contract.get("id","")=="guard" and b.screen.page=="shift" and not _night().is_empty(),"guard starts a live night shift at the post"):quit(1);return
+ _check(_clock(_night())=="20:00" and int(_night().lost)==0 and Rules.count_home(_state())==0,"opening shift stamp and contents")
+ _check(_labels(b.screen).contains("20:00"),"actual HUD reports the opening clock")
+ _check(Watch.DURATION==720. and Watch.APPROACH==12. and Watch.RETURN==10.,
+  "12 real active minutes and normal 12 + 10 second thief windows")
+ var live_seconds:float=_night().seconds
+ await _frames(18)
+ _check(float(_night().seconds)-live_seconds>.10 and float(_night().seconds)-live_seconds<1.,"real unscripted process advances the active clock")
+
+ if not await _tap(_button(b.screen,"Будильник"),"Inspect the physical alarm"):quit(1);return
+ _check(_labels(b.screen).contains("Будильник") and (_labels(b.screen).contains("расчёт $0") or _labels(b.screen).contains("итог $0")),"alarm communicates shift status and current pay")
+ if "solved" in OS.get_cmdline_user_args():
+  if not await _play_cards(52):quit(1);return
+  _check(_state().done and Rules.count_home(_state())==52 and g.money==cash_before and b.contract.get("id","")=="guard",
+   "all cards home does not finish or pay the shift before 09:00")
+  print("Guard solved UI: ",checks," checks, ",failures," failures.")
+  g.queue_free()
+  await _frames()
+  quit(1 if failures>0 else 0)
+  return
+
+ var before_manual:float=_night().seconds
+ var table:Control=b.screen.content
+ var cert:Dictionary=Rules.certified_deal(b.contract.variant)
+ if not _check(await _move(table,cert.solution[0]),"a real card move before reading"):quit(1);return
+ var moves_before:int=_state().moves
+ var progress_before:=Rules.count_home(_state())
+ before_manual=_night().seconds
+ if not await _tap(_button(b.screen,"Правила"),"Open shift rules"):quit(1);return
+ var manual:Control=b.screen.manual
+ if not _check(is_instance_valid(manual),"warden rules are a real physical book"):quit(1);return
+ await _tap_here(manual.get_global_transform_with_canvas()*(manual.size*.5))
+ manual.set_process(false)
+ for i in 80:manual._process(1./60.)
+ _check(manual._reading and g.mode=="jobs","real cover opens without leaving the shift")
+ _advance(8.)
+ _check(absf(float(_night().seconds)-before_manual)<.25,"time paused during physical reading")
+ await _tap(manual._close,"Close guard guide")
+ _check(not is_instance_valid(b.screen.manual) and Rules.count_home(_state())==progress_before
+  and _state().moves==moves_before and b.screen.content==table,"closing the guide keeps the exact table and card work")
+ if not _check(await _move(table,cert.solution[1]),"the FIRST two card taps after returning from the book move the selected card"):
+  quit(1);return
+ _check(_until(func():return _alert(),100.),"one real thief approaches independently of input")
+ _check(_until(func():return int(_night().lost)==1,30.),"uninterrupted active thief carries away a sack")
+ _check(int(_night().lost)==1 and _clock(_night())!="20:00","thief changes inventory, not cards or cash")
+ if not await _saved_resume(FIXTURE):quit(1);return
+
+ var before_deal:Dictionary=_night().duplicate()
+ if not await _tap(_button(b.screen,"Повторить раздачу"),"Restart only the cards"):quit(1);return
+ if not await _tap(_button(b.screen,"Раздать заново"),"Confirm restarting the same deal"):quit(1);return
+ _check(Rules.count_home(_state())==0 and _state().moves==0 and float(_night().seconds)>=float(before_deal.seconds)
+  and int(_night().lost)==int(before_deal.lost) and _night().index==before_deal.index and not _state().done,
+  "restarting changes cards without resetting the night or bringing back a stolen sack")
+ if not await _play_cards(27):quit(1);return
+ _check(g.money==cash_before and Rules.count_home(_state())>=27,"no early payment while playing; card progress comes from homes")
+
+ var dogs_pass:=false
+ var signal_pass:=false
+ for i in 6:
+  if int(_night().get("index",6))>=6 or not _until(func():return _alert(),202.):break
+  if not await _walk_out():quit(1);return
+  # Use a charge late in the visible carry interval, making at least one
+  # following event fall inside its actual cooldown for this fixture.
+  if float(_night().dogs)<=0.:
+   _check(_until(func():return _night().stage=="carry" and float(_night().progress)>.65,24.),"thief reaches the sack and can still be stopped")
+   if not await _tap(_button(b.screen,"Собаки"),"Release available dogs"):quit(1);return
+   dogs_pass=_check(_night().last=="dogs" and _night().stage=="flee" and float(_night().dogs)>63.,"dogs interrupt a visible theft and enter cooldown") or dogs_pass
+  else:
+   if not await _tap(_button(b.screen,"Предупредить"),"Audible deterrent during dog cooldown"):quit(1);return
+   signal_pass=_check(_night().last=="bang" and _night().stage=="flee","fallback deterrent really interrupts the theft") or signal_pass
+  _check(_until(func():return _night().stage=="quiet" or _night().stage=="end",8.),"flee animation resolves without removing a second sack")
+  if not await _walk_in():quit(1);return
+  if int(_night().get("index",6))>=6:break
+ _check(dogs_pass and signal_pass,"both deterrents exercised through actual controls")
+ _check(g.money==cash_before and Rules.count_home(_state())>=27 and int(_night().lost)==1,"defense preserves current cards and costs only one sack")
+ var partial:=Rules.count_home(_state())
+ var expected:=maxi(0,roundi(100.*float(partial)/52.)-20*int(_night().lost))
+ var night_id:int=b.contract.number
+ _check(expected>0 and expected<100,"fixture proves non-zero partial pay after a loss")
+ _check(_until(func():return bool(_night().get("finished",false)),Watch.DURATION+2.),"real deadline opens morning settlement")
+ _check(_clock(_night())=="09:00" and g.money==cash_before,"dawn alarm precedes settlement")
+ _check(_until(func():return b.contract.is_empty(),3.),"automatic morning payroll after the alarm")
+ _check(g.money==cash_before+expected and b.screen.page=="receipt","exact partial payout once at dawn")
+ _check(_labels(b.screen).contains(str(partial)) and _labels(b.screen).contains("09:00"),"actual receipt shows morning and cards progress")
+
+ var receipt:String=b.last_receipt
+ _advance(40.)
+ _check(g.money==cash_before+expected and b.last_receipt==receipt and b.completed.get("guard",0)==1,"no duplicate payouts on repeated updates")
+ await _tap(_button(b.screen,"На улицу"),"Dismiss the completed shift")
+ var store:=Save.new()
+ _check(g.mode=="playing" and store.save_game(g,PAID_FIXTURE)==OK and store.load_game(g,PAID_FIXTURE)==OK,"completed night can be persisted through the real campaign store")
+ b=g.work_board
+ await _frames()
+ _check(b.contract.is_empty() and g.money==cash_before+expected and b.completed.get("guard",0)==1 and b.serial==night_id,"reloading a settled night cannot re-award funds")
+ print("Guard night UI: ",checks," checks, ",failures," failures. Stepped ",fast_steps," normal work frames; ",partial," cards → $",expected," after one sack.")
+ g.queue_free()
+ await _frames()
+ quit(1 if failures>0 else 0)

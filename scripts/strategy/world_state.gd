@@ -56,6 +56,8 @@ var civic_law:=CivicLaw.new()
 var civic_enabled:=false
 var civic_sites:Dictionary={}
 # Only a runtime that can dispatch, chase and negotiate should enable this.
+var response_door:=Vector2.INF
+const Dispatch=preload("res://scripts/strategy/civic_dispatch.gd")
 var civic_dispatch_ready:=false
 var motion=preload("res://scripts/strategy/soldier_motion.gd").new()
 var exit_locator=Callable()
@@ -267,6 +269,7 @@ func advance(dt,defer_background=false):
  styles.advance()
  security.advance(dt)
  began=measure_phase("security_styles",began)
+ if civic_dispatch_ready:Dispatch.step(self)
  fleet.advance(dt,defer_background,true)
  began=measure_phase("fleet",began)
  advance_defense(dt,defer_background)
@@ -961,6 +964,7 @@ func restore(s):
   for t in territories.values():
    if t.id!="frontier":t.base=model.bases[t.id].duplicate(true)
  fleet.migrate();fleet.migrate_custody()
+ if civic_dispatch_ready:Dispatch.stage(self)
  leaders.setup(self);leaders.records=s.get("leaders",{});Outcasts.adopt_legacy_elite(self);leaders.bootstrap()
  for v in fleet.vehicles.values():
   v.physical=false

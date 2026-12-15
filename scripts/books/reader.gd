@@ -3,6 +3,7 @@ extends Control
 signal closed(last_page:int)
 signal changed(page:int)
 
+const Binding=preload("res://scripts/books/job_bindings.gd")
 const Cover=preload("res://scripts/books/cover.gd")
 const PAPER=preload("res://assets/audio/sfx/page.ogg")
 # Avoid the source recording's sharp initial crack. The last, much softer
@@ -112,6 +113,22 @@ func _ready()->void:
   var invisible:=StyleBoxEmpty.new()
   for style in ["scroll","scroll_focus","grabber","grabber_highlight","grabber_pressed"]:
    body.get_v_scroll_bar().add_theme_stylebox_override(style,invisible)
+  if Binding.valid(book_style):
+   var press=Binding.ITEMS[book_style.substr(4)]
+   var ink=Color(press[0]).darkened(.14)
+   body.bbcode_enabled=true
+   body.position=Vector2(48,70)
+   body.size=Vector2(544,695)
+   body.add_theme_font_size_override("normal_font_size",29)
+   var imprint=Label.new()
+   imprint.text=press[3];imprint.position=Vector2(48,15)
+   imprint.add_theme_font_size_override("font_size",22);imprint.add_theme_color_override("font_color",ink)
+   surface.add_child(imprint)
+   for y in [52,780]:
+    var rule=ColorRect.new();rule.position=Vector2(48,y);rule.size=Vector2(544,3);rule.color=ink;surface.add_child(rule)
+   var folio=Label.new();folio.name="Folio";folio.position=Vector2(485,15);folio.size=Vector2(107,30)
+   folio.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;folio.add_theme_font_size_override("font_size",22)
+   folio.add_theme_color_override("font_color",ink);surface.add_child(folio)
   _texts.append(body)
  _inspection=SubViewportContainer.new()
  _inspection.stretch=true
@@ -187,7 +204,14 @@ func _left(index:int)->int:
  return -1 if index==0 else index
 
 func _paint(surface:int,index:int)->void:
- _texts[surface].text=pages[index] if index>=0 and index<pages.size() else ""
+ var copy=pages[index] if index>=0 and index<pages.size() else ""
+ if Binding.valid(book_style):
+  _screens[surface].get_node("Folio").text="%02d / %02d"%[index+1,pages.size()] if copy!="" else ""
+  if copy!="":
+   var ink=Binding.ITEMS[book_style.substr(4)][0]
+   var chunks=copy.split("\n",true,1)
+   copy="[font_size=36][color=#%s]%s[/color][/font_size]\n\n%s"%[ink,chunks[0],chunks[1] if chunks.size()>1 else ""]
+ _texts[surface].text=copy
  _texts[surface].get_v_scroll_bar().value=0
  _drawn_index[surface]=index
  _screens[surface].render_target_update_mode=SubViewport.UPDATE_ONCE
@@ -313,6 +337,12 @@ func _scroll(side:int,amount:float)->void:
  var scroller:=_texts[side].get_v_scroll_bar()
  scroller.value=clampf(scroller.value+amount,0.0,maxf(0.0,scroller.max_value-scroller.page))
  _screens[side].render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func _notification(what:int)->void:
+ if what not in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] or not is_node_ready():return
+ # Android does not guarantee a final pointer release after backgrounding.
+ if _pointer!=-2:_release(_pointer,_last,true)
+ _stop_paper()
 
 func _gui_input(event:InputEvent)->void:
  if event is InputEventScreenTouch:

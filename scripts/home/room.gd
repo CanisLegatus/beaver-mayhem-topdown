@@ -16,6 +16,7 @@ const SIZE=31
 # Stable editor coordinates; use world-scale motion, body and camera in play.
 const Proportions=preload("res://scripts/visual/actor_proportions.gd")
 const WORLD_PER_UNIT=2.0
+const FLOOR_DEFAULTS:=["pine","wood","walnut","white_oak","stone","workshop"]
 const BODY_RADIUS=15.0/WORLD_PER_UNIT
 const WALL_WIDTH=6.0
 const EXTERIOR_WIDTH=9.0
@@ -109,6 +110,7 @@ func setup(owner,house_state)->void:
  if is_instance_valid(game.player):motion.restore(game.player.locomotion.snapshot())
 
 func _ready()->void:
+ if is_instance_valid(game.player):motion=game.player.locomotion
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  mouse_filter=Control.MOUSE_FILTER_STOP
  clip_contents=true
@@ -798,7 +800,11 @@ func _physics_process(dt:float)->void:
   footstep_distance+=distance*WORLD_PER_UNIT
   if footstep_distance>=55.0:
    footstep_distance=fmod(footstep_distance,55.0)
-   game.sound.play_sfx("step_wood")
+   var cell:=_cell(avatar)
+   var zone:=Layout.room_index(cell)
+   var mat:String="slate" if Layout.ENTRANCE_HALL.has_point(cell) else "wood"
+   if zone>=0:mat=state.floors.get(zone,FLOOR_DEFAULTS[zone])
+   game.sound.indoor_step(mat)
 
 func _process(dt:float)->void:
  t+=dt
@@ -926,7 +932,7 @@ func _draw_architecture(canvas:Node2D)->void:
   shadow.position+=Vector2(5,7)
   canvas.draw_rect(shadow,Color("#151611"))
  for zone in Layout.ROOMS.size():
-  var id:String=state.floors.get(zone,["pine","wood","walnut","white_oak","stone","workshop"][zone])
+  var id:String=state.floors.get(zone,FLOOR_DEFAULTS[zone])
   for patch in Layout.ROOMS[zone]:_material(canvas,patch,id,Color(.94,.88,.80))
  _material(canvas,Layout.ENTRANCE_HALL,"slate",Color(.84,.83,.76))
  _material(canvas,Layout.PORCH,"wood",Color(.74,.75,.70))

@@ -81,6 +81,9 @@ func run():
  press("Sfx")
  press("Music");verify(game.sound.music_muted!=old_music,"Music toggle changes audio service")
  press("Music")
+ for level in [75,50,25,0,100]:
+  press("CarRadio")
+  verify(game.sound.radio_level==level and game.sound.music_muted==old_music and game.sound.muted==old_sfx,"Car radio adjusts independently")
  press("Back");verify(game.mode=="menu_settings","Audio returns to Settings")
  press("Visual");verify(game.mode=="graphics","Graphics opens from Settings")
  var resolution=page().get_node("Resolution")

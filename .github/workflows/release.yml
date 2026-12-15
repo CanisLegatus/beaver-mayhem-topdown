@@ -16,7 +16,7 @@ jobs:
   build:
     if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.value }}
       apk: ${{ steps.build.outputs.apk }}
@@ -114,7 +114,7 @@ jobs:
           fi
           test -n "$APK"
           assets=("$LINUX" "$APK" "$STOCKFISH_SOURCE" SHA256SUMS)
-          note=$'Family Life: Civic Districts & Jigota\n\n- Streets now have local crowds, scheduled shops, police stations, administration, hospitals and faction standing separate from warrants. Vehicle dispatch and arrest are not connected in this release.\n- Enterable 2D rooms use field-scale movement, contextual actions and hinged doors. Visible enemies can continue their pursuit through an entrance. While at home, strategic wars and supply advance without live exterior actors.\n- Jigota has a charged throw at a fast moving bell on oversized gates, asynchronous swans, a layered audio impact and rapid camera rotation on a hit. Three misses accelerate the rewind and throw the player out into the house. [Jigota sound credits](https://github.com/CanisLegatus/beaver-mayhem-topdown/blob/v0.18.0/assets/jigota/audio/ATTRIBUTION.md).\n- Billiards fits the full table and all six pockets above the controls. Your opponent gives the cue line room on your turn.'
+          note=$'Family Life 0.19: work, transport and a living town\n\n- Five jobs available for new hires: delivery courier, 3D shopkeeper, warehouse Sokoban, bakery and overnight dump guard. The guard plays full FreeCell while watching the yard through a 12-minute shift. Each job has a physical handbook.\n- Board a real route bus, ride it and step off on request at a stop. The metro has two connected lines, a route map, walkable coaches, passengers and announcements.\n- Pedestrians walk to destinations, react to gunfire and can be approached for dialogue. Police can drive out and follow a suspect through a real building door.\n- The 3D kitchen has more reliable focus, pouring, doses, burners, tools and recipe feedback. Street and home footsteps, engines, positional car radio and night ambience have been reworked.\n- Linux scenario tests and Android package/signature checks run in CI. A physical phone playthrough was not part of this verification.'
           if [[ "$CHANNEL" == update ]]; then
             note+=$'\n\nAndroid ARM64 uses the verified original signer. Linux x86_64 is also available.'
           else

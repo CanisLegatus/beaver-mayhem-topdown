@@ -26,7 +26,10 @@ func setup(g):
   lights.append({"node":light,"life":0.0,"assigned":false})
  if DisplayServer.get_name()!="headless" and ResourceLoader.exists("res://assets/rain.wav"):
   ambient=AudioStreamPlayer.new();ambient.bus="Ambience";ambient.stream=load("res://assets/rain.wav");ambient.volume_db=-29;add_child(ambient);ambient.finished.connect(func():
-   if intensity>.02:ambient.play())
+   if intensity>.02 and game.mode=="playing" and not game.sound.muted:ambient.play())
+func _notification(what:int)->void:
+ if what==NOTIFICATION_DISABLED and is_instance_valid(ambient):ambient.stop()
+
 func flash(pos:Vector2,color:Color,duration=.1,scale_value=1.2):
  for i in range(10,14):
   if lights[i].life<=0:
@@ -57,7 +60,7 @@ func _atmosphere_step(dt):
  intensity=smoothstep(0,5,rain_time)*(1.0-smoothstep(rain_duration-5,rain_duration,rain_time))
  mod.color=shade.lerp(shade*Color(.8,.87,.96),intensity)
  if ambient:
-  if game.sound.muted or intensity<=.02:
+  if game.mode!="playing" or game.sound.muted or intensity<=.02:
    if ambient.playing:ambient.stop()
   else:
    if not ambient.playing:ambient.play()

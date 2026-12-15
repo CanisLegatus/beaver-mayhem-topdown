@@ -72,11 +72,11 @@ func _run()->void:
  check(room.focus_id=="bowl" and room.holding.is_empty(),"tap elsewhere does not manually change target or pick up")
  var hover:=InputEventMouseMotion.new();hover.position=room.size*Vector2(.94,.15)
  room._gui_input(hover)
- await create_timer(.14).timeout
+ await create_timer(.65).timeout
  check(room.focus_id!="bowl" and room.holding.is_empty(),"moving desktop cursor off object clears its focus without pressing")
  hover.position=room.size*.5
  room._gui_input(hover)
- await physics_frame;await physics_frame
+ await create_timer(.25).timeout
  check(room.focus_id=="bowl" and room.holding.is_empty(),"desktop cursor focus requires no click")
  check(press(room,"Взять") and bowl.freeze and bowl.collision_layer==0,"dedicated action alone grabs and safely carries the bowl")
  room.hover_enabled=false
@@ -104,7 +104,7 @@ func _run()->void:
  check(press(room,"Взять"),"take egg as a physical object")
  room._choose("bowl")
  check(press(room,"Разбить яйцо") and absf(room.sim.scale_grams("bowl")-50.0)<.01,"cracking actually adds 50g to bowl")
- press(room,"Отпустить")
+ press(room,"Вернуть на место")
  room._choose("milk");press(room,"Взять")
  room._choose("bowl")
  check(press(room,"Открыть") and press(room,"Лить / сыпать"),"open carton before starting a pour")
@@ -117,11 +117,13 @@ func _run()->void:
  room.tilt.value=.83
  await create_timer(.32).timeout
  check(room.sim.mass("bowl")>65.0 and room.stage.pour_stream[0].visible,"right tilt uses the opposite lip and resumes metering")
- press(room,"Отпустить")
+ press(room,"Вернуть на место")
  await process_frame;await process_frame
  check(not room.stage.pour_stream[0].visible,"putting the carton down stops the stream")
- room._choose("burner")
- check(press(room,"Пламя +") and room.sim.vessels.pan.flame>0.0 and room.sim.vessels.pot.flame>0.0,"hob power affects cookware")
+ room._choose("knob_pan")
+ check(press(room,"Пламя +") and room.sim.vessels.pan.flame>0.0 and room.sim.vessels.pot.flame==0.0,"each burner adjusts only its cookware")
+ room._choose("knob_pot")
+ check(press(room,"Пламя +") and room.sim.vessels.pot.flame>0.0,"other burner adjusts the pot")
  room._choose("faucet")
  check(press(room,"Открыть кран") and room.stream_on and room.stage.flow.visible,"faucet controls actual state and visible jet")
  check(room.stage.faucet_endpoint.is_equal_approx(room.stage.position_of("faucet_drain")) and room.sim.volume("pot")==0.0,"without a vessel the stream drains into the sink")

@@ -156,6 +156,7 @@ Immortality and cash are saved with the game."%game.money,Vector2(28,126),442,22
 $%d collected · %d areas explored."%[game.money,game.level.explored.size()]
  paragraph(panel,desc,Vector2(30,205),488,20)
  if mode=="paused":
+  button(panel,"РАБОТА  /  СМЕНА",Vector2(30,312),Vector2(332,58),game.work_board.open)
   button(panel,"SAVE GAME",Vector2(566,105),Vector2(172,48),game.save_game)
   button(panel,"LOAD GAME",Vector2(752,105),Vector2(172,48),game.load_game)
   button(panel,"TEST OPTIONS",Vector2(566,165),Vector2(358,48),func():open_test_options(mode))
