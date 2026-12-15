@@ -52,25 +52,59 @@ func _bus_heading(stop:Dictionary)->Vector2:
 func _draw()->void:
  for stop:Dictionary in near:
   var p:Vector2=stop.position
-  if stop.mode=="metro":
-   # Small street pavilion, with a glazed roof over a recessed entrance
-   # and an illuminated approach, rather than a marker painted on the street.
-   draw_rect(Rect2(p-Vector2(42,35),Vector2(84,58)),Color("#181e20"))
-   draw_rect(Rect2(p-Vector2(39,39),Vector2(78,55)),Color("#58615b"))
-   draw_rect(Rect2(p-Vector2(37,37),Vector2(74,38)),Color("#253b3e"))
-   for i in 4:
-    var x:=p.x-34.0+float(i)*17.5
-    draw_rect(Rect2(x,p.y-33,15,29),Color("#446971"))
-    draw_line(Vector2(x,p.y-15),Vector2(x+13,p.y-28),Color("#62848a"),1)
-   draw_rect(Rect2(p-Vector2(39,4),Vector2(78,9)),Color("#b2bcac"))
-   draw_rect(Rect2(p-Vector2(19,2),Vector2(38,23)),Color("#111c23"))
-   for i in 5:
-    var y:=p.y+5+float(i)*3.2
-    draw_line(Vector2(p.x-16,y),Vector2(p.x+16,y),Color("#749093").darkened(float(i)*.08),2)
-   draw_line(p+Vector2(-20,25),p+Vector2(20,25),METRO,2)
-   _flag(p+Vector2(32,13),"М",METRO)
-  else:
-   _bus_stop(stop)
+  if stop.mode=="metro":_metro_pavilion(stop)
+  else:_bus_stop(stop)
+
+static func metro_exterior_angle(stop:Dictionary)->float:
+ var curb:=Vector2(stop.position).direction_to(Vector2(stop.road_position))
+ # The front door faces the nearest main verge. Keep a cardinal building
+ # alignment so the exterior matches the game's orthogonal lot architecture.
+ var front:=Vector2(signf(curb.x),0.0) if absf(curb.x)>absf(curb.y) else Vector2(0.0,signf(curb.y))
+ if front.is_zero_approx():front=Vector2.DOWN
+ return front.angle()-PI*.5
+
+func _metro_pavilion(stop:Dictionary)->void:
+ var p:Vector2=stop.position
+ var face:=metro_exterior_angle(stop)
+ draw_set_transform(p,face)
+ # Building outline, segmented stone apron, recessed stair opening and
+ # proper roof planes. All drawing stays in the graph's reserved footprint.
+ draw_rect(Rect2(-63,-48,131,92),Color(.06,.09,.09,.49))
+ draw_rect(Rect2(-63,-54,126,94),Color("#343a38"))
+ draw_rect(Rect2(-60,-51,120,88),Color("#8c9383"))
+ for x in range(-48,60,16):
+  draw_line(Vector2(x,6),Vector2(x,37),Color("#6b746b"),1.0)
+ for y in [12.0,23.0,35.0]:
+  draw_line(Vector2(-59,y),Vector2(59,y),Color("#616b60"),1.0)
+ draw_rect(Rect2(-57,-49,114,52),Color("#253a3e"))
+ draw_rect(Rect2(-54,-47,108,44),Color("#375963"))
+ for i in 6:
+  var left:=-52.0+i*17.4
+  draw_rect(Rect2(left,-44,15.2,37),Color("#446c76").lightened(float(i%3)*.035))
+  draw_colored_polygon(PackedVector2Array([Vector2(left+1,-43),Vector2(left+9,-43),Vector2(left+3,-8),Vector2(left+1,-8)]),Color(.56,.78,.79,.27))
+  draw_line(Vector2(left+14.5,-43),Vector2(left+14.5,-8),Color("#2b454a"),1.35)
+ draw_line(Vector2(-54,-46),Vector2(54,-46),Color("#a3bbaf"),2.0)
+ draw_line(Vector2(-53,-6),Vector2(53,-6),Color("#77a8a5"),2.0)
+ draw_rect(Rect2(-57,-2,114,9),Color("#27373a"))
+ draw_line(Vector2(-52,4),Vector2(-28,4),METRO,1.8)
+ draw_line(Vector2(28,4),Vector2(52,4),METRO,1.8)
+ draw_rect(Rect2(-28,0,56,29),Color("#232d30"))
+ draw_rect(Rect2(-24,1,48,25),Color("#121d24"))
+ for i in 6:
+  var y:=3.6+float(i)*3.65
+  draw_line(Vector2(-21,y),Vector2(21,y),Color("#71807a").lightened(float(i)*.041),1.6)
+ draw_rect(Rect2(-28,27,56,4),Color("#d2b988"))
+ draw_line(Vector2(-26,5),Vector2(-26,27),Color("#bfbd9f"),2.5)
+ draw_line(Vector2(26,5),Vector2(26,27),Color("#bfbd9f"),2.5)
+ # Lamp pools stay on the apron, rather than dressing or narrowing a lane.
+ for x in [-35.0,35.0]:
+  draw_circle(Vector2(x,17),9.2,Color(.39,.73,.68,.19))
+  draw_circle(Vector2(x,15),2.6,Color("#a7e4dc"))
+ draw_set_transform(Vector2.ZERO)
+ var marker:=p+Vector2(46,17).rotated(face)
+ draw_circle(marker,10.0,Color("#15313a"))
+ draw_arc(marker,10.0,0.0,TAU,24,METRO,1.5,true)
+ draw_string(ThemeDB.fallback_font,marker+Vector2(-6,5),"М",HORIZONTAL_ALIGNMENT_CENTER,12,15,METRO)
 
 func _bus_stop(stop:Dictionary)->void:
  var p:Vector2=stop.position

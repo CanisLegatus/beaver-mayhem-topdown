@@ -88,7 +88,11 @@ func _run()->void:
   await process_frame;await process_frame
   _check(game.mode=="home" and not game.simulating(),id+" returns to home without resuming outside world")
  AudioServer.remove_bus_effect(mix_bus,0)
+ game.sound.muted=true
  game.queue_free()
  await process_frame
+ # Positional Vorbis playback releases its last packet on the audio thread.
+ # Leave actual mixer time to retire streams before quitting a headless run.
+ await create_timer(.30).timeout
  print("Family 3D presentation: %d checks, %d failures."%[checks,failures])
  quit(1 if failures>0 else 0)

@@ -1,14 +1,18 @@
 # v0.10.7 — Performance Update
 
-## Unreleased · Interiors, street traffic and public transit
+## 0.17.0 · Family Life: Public transit
+
+### Interiors, character scale and transport
 
 - Generated buildings have separate seeded rooms, stable entrances and type-specific floor plans and furnishings. The player’s editable home still pauses the campaign.
 - Residents become occupancy records when indoors, then use the same doorway and character ID to walk out or travel to a nearby visit.
 - Visible sizes for standard characters now match the original hero silhouette, including civilians and alternate outfits. World bosses retain their original sizes and combat collision is unchanged. Generated furniture uses human-sized footprints; beds, couches, tables and counters reserve more room.
-- Generated bus stations sit at connected through roads. Pick a line and direction instead of bouncing across unrelated routes. Wide through-roads have opposed right-hand lanes sized for the full bus; narrow neighborhood streets remain local.
+- Generated bus stations sit at connected through roads. Pick a line and direction instead of bouncing across unrelated routes. Wide through-roads have opposed right-hand lanes sized for the full bus; narrow neighborhood streets remain local. The bus now stops at each listed station even when its line retraces a section of road.
 - Local, draw-only road traffic spawns around the viewport. Bus services follow the real streamed roads with the usual top-down camera. The sparser metro has a walkable 3D ticket hall, fare gates, escalator, platform, train and return to the street. Geographical distance sets 34–78 second runs per leg, plus intermediate station stops. Curving tunnels, beaver passengers and credited real-world positional recordings make waiting, departure and arrival audible.
 
-## Unreleased · Table game review and touch audit
+- Larger glazed surface metro pavilions reserve their full footprints outside the drivable road network, including at intersections. Bus shelters remain smaller and separate from the carriageway.
+
+### Table game review and touch controls
 
 - The tap fills cookware gradually, stops at the selected volume or capacity, and sends the stream to the sink if the vessel is removed. Tilt-pouring works in either direction and stops at capacity. The touch dock leaves the aiming area clear; secondary actions open separately.
 - Billiards uses a larger, fixed touch strike control that captures power on finger-down without handling the same tap twice. The movement pad no longer competes with the aim.

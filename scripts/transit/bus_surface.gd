@@ -40,21 +40,41 @@ var last_clock:=-1
 var last_phase:=-1
 var last_speed:=-1
 var route_mark:=0.0
+var station_offsets:Dictionary={}
 
 func setup(owner,journey:Dictionary)->void:
  game=owner
  itinerary=journey
- route=_make_curve(journey.get("points",PackedVector2Array()))
+ route=_make_curve(journey.get("points",PackedVector2Array()),journey.get("stops",[]),journey.get("stop_point_indexes",[]))
  distance=route.get_baked_length()
  _make_schedule(journey)
 
-func _make_curve(points:PackedVector2Array)->Curve2D:
+func _make_curve(points:PackedVector2Array,stops:Array=[],stop_point_indexes:Array=[])->Curve2D:
  var curve:=Curve2D.new()
  curve.bake_interval=6.0
  if points.is_empty():return curve
  curve.add_point(points[0])
+ # A road position can occur twice when a whole route doubles back. Consume
+ # the scheduled stops in travel order while building the path and save arc
+ # length at that occurrence, not the global closest projection afterwards.
+ station_offsets.clear()
+ var first_id:String=itinerary.get("from",{}).get("id","")
+ var last_id:String=itinerary.get("to",{}).get("id","")
+ var pending:Array[Dictionary]=[]
+ for stop in stops:
+  if stop is Dictionary and stop.get("id","") not in [first_id,last_id]:pending.append(stop)
+ var authoritative:=stop_point_indexes.size()==pending.size()+2
+ var next_stop:=0
  for i in range(1,points.size()-1):
   var at:=points[i]
+  var stop_at:=false
+  if next_stop<pending.size():
+   stop_at=i==int(stop_point_indexes[next_stop+1]) if authoritative else at.is_equal_approx(Vector2(pending[next_stop].get("road_position",Vector2.INF)))
+  if stop_at:
+   curve.add_point(at)
+   station_offsets[pending[next_stop].id]=curve.get_baked_length()
+   next_stop+=1
+   continue
   var before:=points[i-1]
   var after:=points[i+1]
   var heading:=before.direction_to(at)
@@ -78,8 +98,8 @@ func _make_schedule(journey:Dictionary)->void:
  var names:Array[String]=[_name(journey.get("from",{}),"Посадка")]
  for stop in journey.get("stops",[]):
   if not stop is Dictionary or stop.get("id","")==journey.get("from",{}).get("id","") or stop.get("id","")==journey.get("to",{}).get("id",""):continue
-  var offset:=route.get_closest_offset(Vector2(stop.get("road_position",stop.get("position",Vector2.ZERO))))
-  if offset>times[-1]+20.0 and offset<distance-20.0:
+  var offset:float=station_offsets.get(stop.get("id",""),-1.0)
+  if offset>times[-1]+.01 and offset<distance-.01:
    times.append(offset)
    names.append(_name(stop,"Остановка"))
  times.append(distance)

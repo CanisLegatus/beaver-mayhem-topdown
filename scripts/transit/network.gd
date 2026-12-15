@@ -7,6 +7,11 @@ const METRO_SPEED:=185.0
 const METRO_LEG_MIN:=34.0
 const METRO_LEG_MAX:=78.0
 const STATION_RADIUS:=58.0
+# All metro exterior art lies within 90u of its entrance, including the
+# illuminated landing and roof frame. Bus platform geometry is unchanged.
+const METRO_PAVILION_RADIUS:=90.0
+const METRO_SITE_HALF:=66.0
+const METRO_WALKING_SEPARATION:=1800.0
 const ROAD_EDGE_GAP:=4.0
 var stops:Array[Dictionary]=[]
 var lines:Array[Dictionary]=[]
@@ -59,12 +64,10 @@ func setup(model, road_network=null)->void:
    candidates.sort_custom(func(a:int,b:int)->bool:
     var aa:float=preference[a];var bb:float=preference[b]
     return a<b if is_equal_approx(aa,bb) else aa<bb)
-   for id:int in candidates:
-    var road:=_graph.get_point_position(id)
-    var point:=_stop_position(id,zone,false)
-    if not point.is_finite():continue
-    bus_grid[Vector2i(x,y)]=_add_stop("bus",zone,point,road,id)
-    break
+   var selected:=_station_site(candidates,zone,false)
+   if not selected.is_empty():
+    var id:int=selected.id
+    bus_grid[Vector2i(x,y)]=_add_stop("bus",zone,selected.position,_graph.get_point_position(id),id)
  var middle:=count/2
  var metro_grid:Dictionary={}
  for cell:Vector2i in bus_grid:
@@ -77,11 +80,14 @@ func setup(model, road_network=null)->void:
   # A separate entrance is not forced onto the one selected bus verge.
   # The wider transport corridor may have a base, water or a lot on that side.
   candidates.erase(bus.road_id);candidates.push_front(bus.road_id)
-  for id:int in candidates:
-   var point:=_stop_position(id,bus.zone,true)
-   if not point.is_finite():continue
-   metro_grid[cell]=_add_stop("metro",bus.zone,point,_graph.get_point_position(id),id)
-   break
+  var aligned:=PackedVector2Array()
+  if count>=7:
+   for placed:Vector2i in metro_grid:
+    if placed.x==cell.x or placed.y==cell.y:aligned.append(_index[metro_grid[placed]].position)
+  var selected:=_station_site(candidates,bus.zone,true,aligned)
+  if not selected.is_empty():
+   var id:int=selected.id
+   metro_grid[cell]=_add_stop("metro",bus.zone,selected.position,_graph.get_point_position(id),id)
  _grid_lines(bus_grid,count,"bus")
  _grid_lines(metro_grid,count,"metro")
  _build_bus_legs()
@@ -121,15 +127,16 @@ func _index_legacy_roads()->void:
    if id>=other:continue
    var b:=_graph.get_point_position(other)
    var edge:={"a":a,"b":b,"width":192.0}
-   var first:=Vector2i(((a.min(b)-Vector2.ONE*156.0)/CHUNK).floor())
-   var last:=Vector2i(((a.max(b)+Vector2.ONE*156.0)/CHUNK).floor())
+   var pad:=96.0+METRO_PAVILION_RADIUS+ROAD_EDGE_GAP
+   var first:=Vector2i(((a.min(b)-Vector2.ONE*pad)/CHUNK).floor())
+   var last:=Vector2i(((a.max(b)+Vector2.ONE*pad)/CHUNK).floor())
    for y in range(first.y,last.y+1):
     for x in range(first.x,last.x+1):
      var bucket:=Vector2i(x,y)
      if not _legacy_road_cells.has(bucket):_legacy_road_cells[bucket]=[]
      _legacy_road_cells[bucket].append(edge)
 
-func station_off_road(p:Vector2)->bool:
+func station_off_road(p:Vector2,footprint_radius:float=STATION_RADIUS)->bool:
  var cell:=Vector2i((p/CHUNK).floor())
  var edges:Array=[]
  if _model.generation<3:edges=_legacy_road_cells.get(cell,[])
@@ -138,11 +145,21 @@ func station_off_road(p:Vector2)->bool:
   edges=_near_pavement_cache[cell]
  for road:Dictionary in edges:
   var nearest:=Geometry2D.get_closest_point_to_segment(p,road.a,road.b)
-  var safe:=float(road.width)*.5+STATION_RADIUS+ROAD_EDGE_GAP
+  var safe:=float(road.width)*.5+footprint_radius+ROAD_EDGE_GAP
   if nearest.distance_squared_to(p)<safe*safe:return false
  return true
 
-func _stop_position(id:int,zone:String,metro:bool)->Vector2:
+func _station_site(candidates:Array,zone:String,metro:bool,aligned:=PackedVector2Array())->Dictionary:
+ # Exhaust the established placements before considering the wider survey;
+ # no already-valid stop or ordinary route is nudged to a different street.
+ for extended:bool in [false,true]:
+  if extended and not metro:break
+  for id:int in candidates:
+   var point:=_stop_position(id,zone,metro,aligned,extended)
+   if point.is_finite():return {"id":id,"position":point}
+ return {}
+
+func _stop_position(id:int,zone:String,metro:bool,aligned:=PackedVector2Array(),extended:=false)->Vector2:
  var road:=_graph.get_point_position(id)
  for other:int in _graph.get_point_connections(id):
   var aim:=road.direction_to(_graph.get_point_position(other))
@@ -150,29 +167,43 @@ func _stop_position(id:int,zone:String,metro:bool)->Vector2:
   var side:=Vector2(-aim.y,aim.x)
   # The entire footprint sits off the asphalt. Testing every local edge
   # matters at crossings where the second road is perpendicular to the first.
-  var distances:Array=[171.0,198.0,228.0,268.0,310.0] if metro else [146.0,166.0,192.0,230.0,270.0]
+  var distances:Array=[181.0,204.0,230.0,266.0,310.0,354.0,400.0] if metro else [146.0,166.0,192.0,230.0,270.0]
   var along:Array=[0.0,24.0,-24.0,48.0,-48.0]
+  if metro:along.append_array([76.0,-76.0,110.0,-110.0,150.0,-150.0])
   if _model.generation<7:
    # Old campaigns have fewer roadside nodes and wider lot exclusion
    # zones. Search farther along that same road for an unobstructed verge.
-   distances=[171.0,195.0,221.0,254.0,290.0,334.0,380.0]
-   along.append_array([76.0,-76.0,110.0,-110.0,150.0,-150.0,195.0,-195.0])
+   if metro:
+    distances=[192.0,221.0,254.0,290.0,334.0,380.0,424.0,472.0]
+    along.append_array([195.0,-195.0,240.0,-240.0])
+   else:
+    distances=[171.0,195.0,221.0,254.0,290.0,334.0,380.0]
+    along.append_array([76.0,-76.0,110.0,-110.0,150.0,-150.0,195.0,-195.0])
+  if extended:
+   # Search between graph samples and farther toward the same roadside
+   # margin, with the exact same footprint/water/lot/spacing gates.
+   distances=[176.0,190.0,213.0,249.0,284.0,324.0,372.0,419.0,478.0,526.0]
+   along=[0.0,72.0,-72.0,96.0,-96.0,123.0,-123.0,158.0,-158.0,188.0,-188.0,222.0,-222.0,264.0,-264.0,306.0,-306.0]
   for distance:float in distances:
    for sign_value:float in ([-1.0,1.0] if metro else [1.0,-1.0]):
     for n:float in along:
      var offset:=side*distance*sign_value+aim*n
      var p:=road+offset
-     if not station_off_road(p):continue
+     if not station_off_road(p,METRO_PAVILION_RADIUS if metro else STATION_RADIUS):continue
      if not _safe(p,zone,metro,true):continue
      if _model.generation>=7 and not _safe(road+offset*.55,zone,false):continue
-     if metro and near_stop(p,128.0,"bus").size()>0:continue
-     return p
+     if metro and near_stop(p,METRO_PAVILION_RADIUS+STATION_RADIUS+8.0,"bus").size()>0:continue
+     var far_enough:=true
+     for station:Vector2 in aligned:
+      if station.distance_squared_to(p)<=METRO_WALKING_SEPARATION*METRO_WALKING_SEPARATION:
+       far_enough=false;break
+     if far_enough:return p
  return Vector2.INF
 
 func _safe(p:Vector2,zone:String,metro:bool,whole_site:=false)->bool:
  var cell:=Vector2i(p/CHUNK)
  if _model.province(cell)!=zone:return false
- var clearance:=49.0 if whole_site else (34.0 if metro else 22.0)
+ var clearance:float=(METRO_SITE_HALF if metro else 49.0) if whole_site else (34.0 if metro else 22.0)
  var box:=Rect2(p-Vector2.ONE*clearance,Vector2.ONE*clearance*2.0)
  if _model.flooded(box):return false
  for y in range(cell.y-1,cell.y+2):
@@ -344,6 +375,8 @@ func itinerary(from_id:String,to_id:String,line_id:String="")->Dictionary:
   while ids[0]!=from_id:ids.push_front(previous[ids[0]])
  var a:Dictionary=_index[from_id];var b:Dictionary=_index[to_id]
  var points:=PackedVector2Array()
+ # A coordinate can recur later on the route; preserve chronological stop occurrences.
+ var stop_point_indexes:Array[int]=[0]
  var leg_seconds:Array[float]=[]
  for i in range(ids.size()-1):
   var leg:=_leg(_index[ids[i]],_index[ids[i+1]])
@@ -351,10 +384,12 @@ func itinerary(from_id:String,to_id:String,line_id:String="")->Dictionary:
   if a.mode=="metro":leg_seconds.append(clampf(12.0+leg[0].distance_to(leg[-1])/METRO_SPEED,METRO_LEG_MIN,METRO_LEG_MAX))
   for p:Vector2 in leg:
    if points.is_empty() or points[-1]!=p:points.append(p)
+  if points.size()-1<=stop_point_indexes[-1]:return {}
+  stop_point_indexes.append(points.size()-1)
  var length:=0.0
  for i in range(points.size()-1):length+=points[i].distance_to(points[i+1])
  var seconds:=clampf(4.0+length/BUS_SPEED+.65*(ids.size()-2),6.0,65.0)
  if a.mode=="metro":
   seconds=0.0
   for leg_time:float in leg_seconds:seconds+=leg_time
- return {"kind":a.mode,"mode":a.mode,"from":a,"to":b,"seconds":seconds,"leg_seconds":leg_seconds,"line":str(_line_index.get(line_id,{}).get("name","")).trim_prefix("Автобус "),"points":points,"stop_ids":ids,"exit":b.position,"distance":length}
+ return {"kind":a.mode,"mode":a.mode,"from":a,"to":b,"seconds":seconds,"leg_seconds":leg_seconds,"line":str(_line_index.get(line_id,{}).get("name","")).trim_prefix("Автобус "),"points":points,"stop_ids":ids,"stop_point_indexes":stop_point_indexes,"exit":b.position,"distance":length}
