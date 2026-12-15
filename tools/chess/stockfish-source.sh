@@ -28,5 +28,9 @@ Stockfish 19 (sf_19); source files and embedded NNUE weight data as supplied
 by the Stockfish developers. The official build recipes are available at
 https://github.com/official-stockfish/Stockfish/tree/sf_19/.github/workflows
 and the provided Makefile is at src/Makefile.
+The included build-stockfish-android.sh is the recipe used by this game with
+Android NDK r28c. To rebuild: bash build-stockfish-android.sh
+/path/to/stockfish-19-source.tar.gz /path/to/output /path/to/android-ndk-r28c
 NOTE
+install -m 755 "$(dirname "$0")/build-stockfish-android.sh" "$to/build-stockfish-android.sh"
 tar -czf "$out" -C "$tmp" stockfish-19-source

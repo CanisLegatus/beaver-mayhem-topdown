@@ -9,6 +9,16 @@ var refs:Dictionary={}
 var board_root:Node3D
 var marks:Node3D
 var white_side:=true
+const OPPONENTS := [
+ [1,"Курортник","#396e66",Vector2(198,133)],
+ [4,"Красный платок","#973a2b",Vector2(183,153)],
+ [5,"Бродяга","#655d35",Vector2(209,147)],
+ [10,"Инженер","#344775",Vector2(201,141)],
+ [20,"Маэстро","#4b3657",Vector2(208,100)],
+]
+var opposition:Node3D
+var opponent_level:=-1
+var opponent_portrait:Sprite3D
 var smoke:Node3D
 var wisps:Array[MeshInstance3D]=[]
 var elapsed:=0.0
@@ -68,7 +78,7 @@ func setup(color:String="white")->void:
  world.environment=env
  add_child(world)
  _room()
- _opponent()
+ set_opponent(0)
  _lamp(Vector3(-2,3.8,1.4),Vector3(0,1.0,-.8),Color("#ffe0ae"),2.45,47)
  _lamp(Vector3(2.4,2.4,-2.5),Vector3(0,1,-1.0),Color("#789cca"),1.35,52)
  camera=Camera3D.new()
@@ -159,38 +169,54 @@ func _room()->void:
   rank_label.rotation_degrees.x=-90.0
   rank_labels.append(rank_label)
 
-func _opponent()->void:
- var cloth:=_material("#293844")
+func opponent_name()->String:
+ return OPPONENTS[maxi(0,opponent_level)][1]
+
+func set_opponent(level_index:int)->void:
+ var chosen:=clampi(level_index,0,OPPONENTS.size()-1)
+ if chosen==opponent_level:return
+ opponent_level=chosen
+ if is_instance_valid(opposition):
+  remove_child(opposition)
+  opposition.queue_free()
+ wisps.clear()
+ opposition=Node3D.new();opposition.name="Opponent";add_child(opposition)
+ var profile:Array=OPPONENTS[chosen]
+ var cloth:=_material(profile[2])
  var fur:=_material("#925537")
  var coal:=_material("#241b18")
  var ember:=_material("#ec4923")
  ember.emission_enabled=true;ember.emission=Color("#f2451a");ember.emission_energy_multiplier=2.6
  for x in [-.42,.42]:
   for z in [-2.18,-1.53]:
-   _box(self,Vector3(x,.36,z),Vector3(.10,.68,.095),darkwood)
- _box(self,Vector3(0,.70,-1.86),Vector3(.96,.11,.73),darkwood)
- _box(self,Vector3(0,1.16,-2.18),Vector3(1.02,.92,.16),darkwood)
+   _box(opposition,Vector3(x,.36,z),Vector3(.10,.68,.095),darkwood)
+ _box(opposition,Vector3(0,.70,-1.86),Vector3(.96,.11,.73),darkwood)
+ _box(opposition,Vector3(0,1.16,-2.18),Vector3(1.02,.92,.16),darkwood)
  for x in [-.27,.31]:
-  var arm:=_ellipsoid(self,Vector3(x,1.18,-1.23),.065,.40,cloth)
+  var arm:=_ellipsoid(opposition,Vector3(x,1.18,-1.23),.065,.40,cloth)
   arm.rotation_degrees.x=75
-  _ellipsoid(self,Vector3(x,1.182,-1.06),.078,.10,fur)
+  _ellipsoid(opposition,Vector3(x,1.182,-1.06),.078,.10,fur)
  var face:=Sprite3D.new()
- face.texture=load(FACES % 10)
- if not face.texture:face.texture=load("res://assets/family/sprites/10.png")
+ face.texture=load(FACES % int(profile[0]))
+ if not face.texture:face.texture=load("res://assets/family/sprites/%02d.png" % int(profile[0]))
  if face.texture:
   face.pixel_size=1.53/maxf(face.texture.get_width(),face.texture.get_height())
   face.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
   face.alpha_scissor_threshold=.4
-  add_child(face);face.position=Vector3(-.05,1.465,-1.74);face.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  opposition.add_child(face);face.position=Vector3(-.05,1.465,-1.74);face.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   face.rotation_degrees.x=-9
  else:
-  _ellipsoid(self,Vector3(0,1.82,-1.76),.34,.66,fur)
+  _ellipsoid(opposition,Vector3(0,1.82,-1.76),.34,.66,fur)
+ opponent_portrait=face
  var mouth:=Vector3(.195,1.68,-1.699)
- var cigarette:=_lathe(self,mouth+Vector3(.07,-.023,.074),.20,.013,.013,ivory)
+ if face.texture:
+  var offset:Vector2=(profile[3] as Vector2)-face.texture.get_size()*.5
+  mouth=face.transform*Vector3(offset.x*face.pixel_size,-offset.y*face.pixel_size,.017)
+ var cigarette:=_lathe(opposition,mouth+Vector3(.07,-.023,.074),.20,.013,.013,ivory)
  cigarette.rotation_degrees=Vector3(61,0,-46)
- _ellipsoid(self,mouth+Vector3(.13,-.049,.135),.015,.026,coal)
- _ellipsoid(self,mouth+Vector3(.14,-.051,.146),.010,.020,ember)
- smoke=Node3D.new();add_child(smoke)
+ _ellipsoid(opposition,mouth+Vector3(.13,-.049,.135),.015,.026,coal)
+ _ellipsoid(opposition,mouth+Vector3(.14,-.051,.146),.010,.020,ember)
+ smoke=Node3D.new();opposition.add_child(smoke)
  smoke.position=mouth+Vector3(.14,-.046,.146)
  var haze:=Shader.new()
  haze.code="""shader_type spatial;

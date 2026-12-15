@@ -54,10 +54,23 @@ func _run()->void:
  check(game.mode=="chess" and house.suspended,"chess starts with outdoor and home movement paused")
  check(await wait_for(func():return room.phase=="menu"),"camera dive completes")
  check(room.stage.camera is Camera3D and room.sub.own_world_3d and not house.visible,"the player sits in a separate real 3D world")
+ var opponents:Dictionary={}
+ for level in range(5):
+  room._preview_opponent(level)
+  opponents[room.stage.opponent_name()]=true
+ check(opponents.size()==5,"the five difficulty levels preview different beaver opponents")
+ room.strength.select(0)
  room.budget.select(0)
  room.start_match()
  if not await wait_for(func():return room.phase=="game" and not room.pending):
   check(false,"engine opens a playable match: "+room.feedback.text);quit(1);return
+ check(room.stage.opponent_name()=="Курортник","difficulty selects the portrait and name in the live match")
+ check(room.stage.camera.position.is_equal_approx(Vector3(0,2.78,2.89)),"rail starts at the original seated eye")
+ room.camera_rail.value=.5
+ check(await wait_for(func():return is_equal_approx(room.current_view,.5)) and absf(room.stage.camera.position.z)>0.1,"intermediate camera height is usable")
+ room.camera_rail.value=1.0
+ check(await wait_for(func():return is_equal_approx(room.current_view,1.0)),"camera rail reaches the overhead endpoint")
+ check((-room.stage.camera.global_basis.z).dot(Vector3.DOWN)>.99999 and is_zero_approx(room.stage.camera.position.z),"overhead camera axis is precisely normal to the board")
  check(room.identity.begins_with("Stockfish 19") and room.legal.size()==20,"actual Stockfish returns all twenty initial legal moves")
  room.select_square("e2");room.select_square("e5")
  check(room.moves.is_empty(),"illegal square never sends a move")
@@ -66,6 +79,8 @@ func _run()->void:
  touch_square(room,"e4")
  check(await wait_for(func():return room.moves.size()==2 and not room.pending),"engine really replies to human e2e4")
  check(room.moves[0]=="e2e4" and room.moves[1].length()==4,"both UCI moves live on the same board")
+ room.camera_rail.value=0.0
+ check(await wait_for(func():return is_equal_approx(room.current_view,0.0)) and room.stage.camera.position.is_equal_approx(Vector3(0,2.78,2.89)),"moving down restores the exact original camera position")
  room._back_to_menu()
  room.side.select(1)
  room.start_match()

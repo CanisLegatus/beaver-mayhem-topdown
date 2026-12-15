@@ -10,7 +10,11 @@ fresh; no chess position is written into the campaign save.
 
 Choose white, black, or a random side; one of five Stockfish skill levels;
 the search budget per move; and an optional chess clock before starting.
-Touch a piece and then a square indicated on the actual 3D board. Promotion
+Each skill level has a different beaver portrait and name, previewed at the
+table before the first move.
+The vertical camera slider goes from the original seated view to a
+straight-down overhead view, without changing board orientation or move
+selection. Touch a piece and then a square indicated on the actual 3D board. Promotion
 has four touch choices. The team names reflect actual piece colors. Move
 legality, check and opponent move selection all come from Stockfish. The
 game coordinates the match and displays its state; no alternative AI is used.

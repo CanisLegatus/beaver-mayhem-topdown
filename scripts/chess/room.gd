@@ -2,6 +2,7 @@ extends Control
 ## The 2D house remains under this layer until the camera dive finishes.
 signal closed
 const Stockfish=preload("res://scripts/chess/stockfish.gd")
+const ViewRig=preload("res://scripts/chess/view_rig.gd")
 const Stage=preload("res://scripts/chess/stage.gd")
 const Rift=preload("res://scripts/jigota/rift.gdshader")
 const START="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -36,6 +37,8 @@ var promotion:Panel
 var end_card:Panel
 var end_text:Label
 var concede:Button
+var camera_rail:VSlider
+var current_view:=0.0
 var engine:Stockfish
 var moves:Array[String]=[]
 var legal:Array[String]=[]
@@ -162,6 +165,8 @@ func _make_ui()->void:
  time_control=_option(card,155,185,147,["Без часов","5 минут","10 минут"],0)
  feedback=_label(card,"Локальный соперник. Интернет не нужен.",Rect2(24,237,276,51),13,MINT)
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ strength.item_selected.connect(_preview_opponent)
+ _preview_opponent(strength.selected)
  _button(card,"Начать партию",Rect2(24,299,278,48),start_match)
  _button(card,"Вернуться в дом",Rect2(24,354,278,36),cancel)
  menu.hide()
@@ -175,6 +180,7 @@ func _make_ui()->void:
  black_clock=_label(strip,"ЧЁРНЫЕ    —",Rect2(112,59,106,27),13,MINT)
  concede=_button(hud,"Сдаться",Rect2(813,19,126,37),_concede)
  _button(hud,"В дом",Rect2(813,64,126,37),cancel)
+ _make_camera_rail()
  promotion=_plate(hud,Rect2(254,182,452,157))
  promotion.mouse_filter=Control.MOUSE_FILTER_STOP
  _label(promotion,"ПРЕВРАЩЕНИЕ ПЕШКИ",Rect2(24,13,402,30),20,GOLD)
@@ -190,6 +196,44 @@ func _make_ui()->void:
  _button(end_card,"Новая партия",Rect2(24,104,256,43),_back_to_menu)
  end_card.hide()
  hud.hide()
+
+func _preview_opponent(index:int)->void:
+ stage.set_opponent(index)
+ feedback.text="Соперник: %s\nИнтернет не нужен."%stage.opponent_name()
+
+func _knob(color:Color)->ImageTexture:
+ var image:=Image.create_empty(30,30,false,Image.FORMAT_RGBA8)
+ for y in range(30):
+  for x in range(30):
+   var d:=Vector2(x,y).distance_to(Vector2(14.5,14.5))
+   var fill:=color.lerp(Color("#ece0ca"),.4 if d>10.9 else 0.0)
+   if d<14.5:image.set_pixel(x,y,Color(fill,1.0-smoothstep(13.5,14.5,d)))
+ return ImageTexture.create_from_image(image)
+
+func _make_camera_rail()->void:
+ var rail_box:=_plate(hud,Rect2(860,130,80,330),Color("#181612e5"))
+ var a:=_label(rail_box,"Сверху",Rect2(0,10,80,22),13,GOLD)
+ var b:=_label(rail_box,"За столом",Rect2(0,296,80,22),13,MINT)
+ a.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ b.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ camera_rail=VSlider.new()
+ camera_rail.position=Vector2(12,40)
+ camera_rail.size=Vector2(56,247)
+ camera_rail.min_value=0.0
+ camera_rail.max_value=1.0
+ camera_rail.step=.01
+ camera_rail.tooltip_text="Высота камеры"
+ camera_rail.scrollable=false
+ var groove:=_style(Color("#342e24"),Color("#826a49"))
+ groove.content_margin_left=3.0
+ groove.content_margin_right=3.0
+ var filled:=_style(Color("#b8975e"),Color("#cba967"))
+ camera_rail.add_theme_stylebox_override("slider",groove)
+ camera_rail.add_theme_stylebox_override("grabber_area",filled)
+ camera_rail.add_theme_stylebox_override("grabber_area_highlight",filled)
+ camera_rail.add_theme_icon_override("grabber",_knob(GOLD))
+ camera_rail.add_theme_icon_override("grabber_highlight",_knob(Color("#fff0b5")))
+ rail_box.add_child(camera_rail)
 
 func _transition(at:float)->void:
  var x:=clampf(at/START_ZOOM_TIME,0.0,1.0)
@@ -212,6 +256,8 @@ func start_match()->void:
  _stop_engine()
  colors=["white","black"][randi()%2] if side.selected==2 else ("black" if side.selected==1 else "white")
  stage.set_side(colors)
+ stage.set_opponent(strength.selected)
+ _set_round_view()
  moves.clear();legal.clear();choices.clear();seen.clear()
  current_fen=START if base_fen.is_empty() else base_fen
  stage.set_board(current_fen)
@@ -232,10 +278,15 @@ func start_match()->void:
  if not engine.start({"level":LEVELS[strength.selected],"time_ms":[250,750,2000,5000][budget.selected],"threads":1,"hash":32}):
   if phase=="game":_engine_failed("Не удалось запустить Stockfish")
 
+func _set_round_view()->void:
+ camera_rail.set_value_no_signal(0.0)
+ current_view=0.0
+ ViewRig.apply(stage.camera,current_view)
+
 func _engine_ready(name_:String)->void:
  if phase!="game":return
  identity=name_
- engine_label.text=name_.substr(0,30)
+ engine_label.text="%s  /  %s"%[name_.substr(0,19),stage.opponent_name()]
  engine_started=true
  _refresh_position()
 
@@ -356,6 +407,10 @@ func _process(dt:float)->void:
  if phase=="enter":
   age+=dt;_transition(age)
  if not hud.visible:return
+ if not is_equal_approx(current_view,camera_rail.value):
+  current_view=lerpf(current_view,camera_rail.value,1.0-exp(-16.0*dt))
+  if absf(current_view-camera_rail.value)<.001:current_view=camera_rail.value
+  ViewRig.apply(stage.camera,current_view)
  if clock_enabled and engine_started and phase=="game" and focus_present:
   var color:=int(active=="b")
   remaining[color]=maxf(0.0,remaining[color]-dt)
