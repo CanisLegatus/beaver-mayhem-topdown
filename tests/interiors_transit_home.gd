@@ -71,7 +71,8 @@ func _run()->void:
  _check(room.plan.width>3 and room.plan.props.size()>3 and room.at_exit(),"generated and furnished room starts at its own exit")
  for subject:Dictionary in room.people:_check(room.person_slots.has(subject.id),"occupant appears once at an interior floor anchor")
  await _screen_shot("house_interior")
- room.exit_button.pressed.emit()
+ _check(game.view.hud.interact.visible and "Выйти на улицу" in game.view.hud.interact.text and not room.exit_button.visible,"single outdoor-style HUD action owns the indoor exit")
+ game.view.hud.interact.pressed.emit()
  await _frames()
  _check(game.mode=="playing" and game.player.position.distance_to(house.approach)<20.0,"exits to the same facade")
  game.enter_building()
@@ -82,11 +83,26 @@ func _run()->void:
  _check(not hq.is_empty(),"HQ has a real separate entrance")
  if not hq.is_empty():
   game.enter_building();await _frames()
-  _check(game.mode=="building" and game.active_portal.kind=="hq" and game.separated.service_button.visible,"HQ is furnished and exposes the terminal")
-  game.separated.service_button.pressed.emit()
+  var terminal_room:Control=game.separated
+  for zone:Dictionary in terminal_room.plan.rooms:
+   if zone.kind!="meeting":continue
+   var rect:Rect2i=zone.rect
+   for y in range(rect.position.y,rect.end.y):
+    for x in range(rect.position.x,rect.end.x):
+     if not terminal_room._free(Vector2i(x,y)):continue
+     terminal_room.avatar=terminal_room._centre(Vector2i(x,y))
+     if terminal_room.field_action_text()=="Открыть терминал":break
+    if terminal_room.field_action_text()=="Открыть терминал":break
   await _frames()
-  _check(game.mode=="strategy" and game.view.strategy_view.selected==hq.province,"terminal opens the existing command interface for the right province")
-  game.resume()
+  _check(game.mode=="building" and game.active_portal.kind=="hq" and game.view.hud.interact.visible and "Открыть терминал" in game.view.hud.interact.text and not terminal_room.service_button.visible,"HQ exposes the terminal only through its nearby shared context action")
+  game.view.hud.interact.pressed.emit()
+  await _frames()
+  if game.civic_administration_required():
+   _check(game.mode=="building" and "администрации" in game.separated.status.text,"HQ explains that orders moved to the administration desk")
+   game.separated.request_exit(true);await _frames()
+  else:
+   _check(game.mode=="strategy" and game.view.strategy_view.selected==hq.province,"legacy HQ terminal opens the existing command interface")
+   game.resume()
  for kind:String in ["bus","metro"]:
   var origin:Dictionary={}
   for item:Dictionary in game.transit_network.stops:

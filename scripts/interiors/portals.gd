@@ -13,7 +13,8 @@ const LABEL={
  "lodge":"Бобровый дом","bunkhouse":"Общежитие","sawmill":"Лесопилка",
  "farmhouse":"Фермерский дом","cottage":"Коттедж","sx_hangar":"Ангар",
  "sx_lab":"Лаборатория","izba":"Изба","shed":"Сарай","chapel":"Часовня",
- "archive":"Архив","armory":"Оружейная"
+ "archive":"Архив","armory":"Оружейная",
+ "police":"Полицейское управление","hospital":"Больница","civil_admin":"Гражданская администрация"
 }
 const OUTCAST_LABEL={"lodge":"Пристанище изгоев","archive":"Архив изгоев","chapel":"Часовня изгоев"}
 const FACTIONS={"beaver":"бобров","spacex":"SpaceX","redneck":"лесорубов","outcast":"изгоев","neutral":"нейтралов"}
@@ -26,19 +27,21 @@ func setup(model)->void:
   var buildings:Array=model.chunks[cell].get("buildings",[])
   for index in buildings.size():
    var b:Dictionary=buildings[index]
-   var id:="building-%d-%d-%d"%[cell.x,cell.y,index]
+   var id:=str(b.get("id","")) if b.has("civic_kind") else "building-%d-%d-%d"%[cell.x,cell.y,index]
    var role:=String(b.get("campaign_role",b.get("outcast_role",b.get("district_role",b.get("beaver_dam_role",b.get("hamlet_role",""))))))
    var kind:=String(b.get("type","house"))
    # The campaign's physical shop prop may use the generic barn footprint.
    if role=="shop":kind="shop"
+   if b.has("civic_kind"):role=str(b.civic_kind);kind=role
    var label:String=LABEL.get(role,LABEL.get(kind,"Здание"))
    if b.has("outcast_role"):label=OUTCAST_LABEL.get(role,label)
    var door:Vector2=b.rect.position+_local_door(b)
    var direction:=Orientation.facing(b)
+   var civic_site:Dictionary=b.get("civic_site",{})
    _register({
     "id":id,"kind":kind,"role":role,"label":label,"cell":cell,
     "province":model.province(cell),"faction":"outcast" if b.has("outcast_role") else model.owner_at(cell),
-    "door":door,"approach":door+direction*30.0,"normal":direction,"radius":RADIUS,
+    "door":door,"approach":civic_site.get("approach",door+direction*30.0),"normal":direction,"radius":RADIUS,
     "seed":int(b.get("seed",model.cell_seed(cell,index))),"rect":b.rect,"building":b
    })
  # Strategy HQs are real building nodes but are not part of chunks.buildings.
@@ -48,8 +51,11 @@ func setup(model)->void:
   var cell:Vector2i=base.cell
   var faction:String=model.owner_at(cell)
   var door:=Vector2(rect.get_center().x,rect.end.y)
+  var administration:Dictionary=model.civic_sites.get(province,{}).get("civil_admin",{})
+  var shared:bool=administration.get("shared_hq",false)
   _register({
-   "id":"hq-"+province,"kind":"hq","role":"hq","label":_hq_label(faction),"cell":cell,
+   "id":"hq-"+province,"kind":"civil_admin" if shared else "hq","role":"hq",
+   "label":"Администрация при штабе" if shared else _hq_label(faction),"cell":cell,
    "province":province,"faction":faction,"door":door,"approach":base.entrance,"normal":Vector2.DOWN,
    "radius":RADIUS,"seed":model.cell_seed(cell,976),"rect":rect,"building":base
   })
@@ -89,13 +95,13 @@ func resolve(level,id:String)->Dictionary:
  result.approach=approach
  if is_instance_valid(level.game) and is_instance_valid(level.game.strategy):
   var state=level.game.strategy.state
-  if state.has_outcast_occupation(entry.province) and entry.kind!="hq":
+  if state.has_outcast_occupation(entry.province) and entry.role!="hq":
    result.faction="outcast"
    result.role=result.building.get("outcast_role",result.building.get("occupation_role",entry.role))
    result.label=OUTCAST_LABEL.get(result.role,entry.label)
-  if entry.kind=="hq":
+  if entry.role=="hq":
    result.faction=state.territories.get(entry.province,{}).get("owner",entry.faction)
-   result.label=_hq_label(result.faction)
+   if entry.kind=="hq":result.label=_hq_label(result.faction)
  return result
 
 func nearby(level,point:Vector2)->Dictionary:

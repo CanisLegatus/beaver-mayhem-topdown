@@ -120,14 +120,36 @@ func _run()->void:
   check(failed.sound.has(id) and failed.sound[id].stream!=null,"sound asset loaded: "+id)
  var generated_seed:int=failed.seed_value
  var previous_map:String=failed.maze.map_signature
+ var shore_camera:Camera3D=failed.maze.camera
+ check(failed.lake.bell_target().distance_to(shore_camera.global_position)>14.0,"bell moved well beyond the former shore range")
+ var aimed_direction:Vector3=failed.lake.ideal_test_direction(shore_camera.global_position,.60)
+ check(aimed_direction.is_normalized(),"reachable ballistic arc at a partial charge")
+ var canceled:=InputEventScreenTouch.new()
+ canceled.index=22;canceled.pressed=true
+ failed._throw_button_input(canceled)
+ await physics_frame
+ canceled.pressed=false;canceled.canceled=true
+ failed._input(canceled)
+ check(not failed.in_flight and failed.remaining==3 and failed.charge_source==Trial.NO_CHARGE,"canceled touch consumes no attempt")
  for i in range(3):
-  var camera:Camera3D=failed.maze.camera
-  camera.look_at(camera.global_position+Vector3(0,-0.75,-1.0))
-  failed.maze.request_throw()
-  check(failed.in_flight and failed.remaining==2-i,"throw costs exactly one of three attempts")
-  failed.maze.request_throw()
+  shore_camera.look_at(shore_camera.global_position+(aimed_direction if i<2 else Vector3(1.0,.16,-1.0)))
+  var hold:=InputEventKey.new()
+  hold.keycode=KEY_SPACE;hold.pressed=true
+  failed._input(hold)
+  var charged_before:float=failed.power_fraction()
+  for frame in ([8,96,50][i]):await physics_frame
+  var measured:float=failed.power_fraction()
+  check(measured>charged_before and failed.remaining==3-i and not failed.in_flight,"holding only fills power; no projectile until release")
+  hold.pressed=false
+  failed._input(hold)
+  check(failed.in_flight and failed.remaining==2-i and absf(failed.last_throw_power-measured)<.03,"release spends exactly one attempt and uses current power")
+  hold.pressed=true
+  failed._input(hold)
+  hold.pressed=false
+  failed._input(hold)
   check(failed.remaining==2-i,"ignored repeated input in flight")
-  check(await until(func():return not failed.in_flight,200),"real projectile resolves")
+  check(await until(func():return not failed.in_flight,270),"real projectile resolves")
+  if i<2:check(failed.phase==Trial.LAKE,"same aim misses when too weak or too strong")
  check(failed.phase==Trial.REWIND and failed.maze.reversing,"third miss initiates path playback")
  check(await until(func():return game.mode=="home",1000),"reverse returns to 2D house")
  check(game.jigota_charge.exhausted() and not game.home_room.return_won,"failure does not replenish charge")
@@ -136,8 +158,23 @@ func _run()->void:
   check(false,"second visit walked through regenerated layout");quit(1);return
  check(win.seed_value!=generated_seed and win.maze.map_signature!=previous_map,"an entered maze gets a fresh seed")
  var camera:Camera3D=win.maze.camera
- camera.look_at(camera.global_position+win.lake.ideal_test_direction(camera.global_position))
- win.maze.request_throw()
+ var finger:=InputEventScreenTouch.new()
+ finger.index=31;finger.pressed=true
+ finger.position=win.throw_button.get_global_transform_with_canvas()*(win.throw_button.size*.5)
+ root.push_input(finger,true)
+ for frame in 51:await physics_frame
+ var power:float=win.power_fraction()
+ check(power>.50 and power<.70 and win.remaining==3,"touch holds a partial power without spending the attempt")
+ camera.look_at(camera.global_position+win.lake.ideal_test_direction(camera.global_position,power))
+ if "--capture-throw" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless":
+  # Keep a static charged frame so the capture preserves the actual meter.
+  win.set_physics_process(false)
+  await RenderingServer.frame_post_draw
+  root.get_texture().get_image().save_png("/tmp/beaver-jigota-charge.png")
+  win.set_physics_process(true)
+ finger.pressed=false
+ root.push_input(finger,true)
+ check(win.in_flight and win.remaining==2,"same touch releases the aimed projectile")
  check(await until(func():return win.phase==Trial.WON,230),"physically intersects the bell")
  check(game.jigota_charge.exhausted(),"no refill before successful aura return")
  check(await until(func():return game.mode=="home",300),"impact fades back to 2D house")

@@ -35,6 +35,7 @@ var country=preload("res://scripts/world/country_roads.gd").new()
 var hamlets=PackedVector2Array()
 var district_preview={}
 var campaign_districts={}
+var civic_sites:Dictionary={}
 func generate(value:int,version=1,pilot=false):
  district_preview={};campaign_districts={}
  generation=version
@@ -113,6 +114,13 @@ func generate(value:int,version=1,pilot=false):
   if generation>=4 and generation<7:preload("res://scripts/world/district_landscape.gd").place(self)
  preload("res://scripts/strategy/geography.gd").clear_base_access(self)
  civilians.clear_service_approaches(self)
+ # Reserve existing transit structures first, then add safe, purely seeded
+ # civic parcels without changing old building array indexes or scheduled homes.
+ civic_sites={}
+ if generation>=6:
+  var transit_seed_network:=preload("res://scripts/transit/network.gd").new()
+  transit_seed_network.setup(self)
+  civic_sites=preload("res://scripts/world/civic_buildings.gd").new().populate(self,transit_seed_network)
 func cell_seed(cell:Vector2i,epoch=0)->int:return absi(world_seed*48271+cell.x*73856093+cell.y*19349663+epoch*83492791)
 func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
  var rng=RandomNumberGenerator.new();rng.seed=cell_seed(cell)

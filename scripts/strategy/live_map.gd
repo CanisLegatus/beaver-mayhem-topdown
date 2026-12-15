@@ -202,6 +202,12 @@ func _draw():
    if leader.alive and leader.get("physical",false):
     var marker=game.strategy.live_position(leader)*scale_value
     draw_circle(marker,4,s.COLORS[leader.faction]);draw_arc(marker,6,0,TAU,12,Color.WHITE,1)
+ var civic=game.level.model.get("civic_sites")
+ if civic is Dictionary and zoom>=1.55:
+  for district:Dictionary in civic.values():
+   for site:Dictionary in district.values():
+    var point:Vector2=Vector2(site.door)*scale_value
+    if visible_area.has_point(point):Symbols.draw_mark(self,str(site.kind),point)
  for stop:Dictionary in game.transit_network.stops:
   var point:Vector2=Vector2(stop.position)*scale_value
   if not visible_area.has_point(point):continue

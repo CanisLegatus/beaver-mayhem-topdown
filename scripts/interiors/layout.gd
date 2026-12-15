@@ -8,8 +8,11 @@ const MATERIALS:={
  "warehouse":["concrete","workshop"], "office":["walnut","white_oak"], "meeting":["white_oak","stone"],
  "barracks":["workshop","pine"], "guardroom":["brick","stone"], "plant":["concrete","workshop"],
  "lab":["concrete","stone"], "chapel":["brick","stone"], "ruin":["brick","stone"],
+ "police_desk":["stone","workshop"], "armory":["workshop","concrete"], "jail":["concrete","brick"], "dispatch":["workshop","stone"],
+ "hospital_reception":["white_oak","stone"], "ward":["white_oak","stone"], "treatment":["concrete","stone"], "pharmacy":["white_oak","concrete"],
+ "civil_registry":["walnut","white_oak"], "council":["walnut","stone"], "records":["pine","stone"],
 }
-const LONG_FURNITURE:=["bed","bunk","sofa","counter","workbench","table"]
+const LONG_FURNITURE:=["bed","bunk","sofa","counter","workbench","table","sickbed","holding_bench","reception_desk","dispatch_console","registry_desk"]
 const FIXTURES:={
  "hall":["plant"], "living":["sofa","table","chair","bookcase","plant"],
  "kitchen":["stove","sink","fridge","table","chair"], "bedroom":["bed","wardrobe","desk"],
@@ -20,6 +23,17 @@ const FIXTURES:={
  "barracks":["bunk","bunk","locker","locker"], "guardroom":["desk","locker","shelf"],
  "plant":["console","workbench","locker","crate"], "lab":["console","desk","locker","counter"],
  "chapel":["altar","chair","chair","plant"], "ruin":["crate","barrel","shelf"],
+ "police_desk":["police_counter","chair","locker","case_map"],
+ "armory":["arms_rack","arms_rack","locker","workbench"],
+ "jail":["holding_bench","holding_bench","cell_bars","sink"],
+ "dispatch":["dispatch_console","case_map","chair","locker"],
+ "hospital_reception":["reception_desk","chair","sofa","plant"],
+ "ward":["sickbed","sickbed","sickbed","med_cabinet"],
+ "treatment":["sickbed","med_cabinet","sink","desk"],
+ "pharmacy":["med_cabinet","med_cabinet","shelf","counter"],
+ "civil_registry":["registry_desk","chair","sofa","form_stack"],
+ "council":["table","chair","chair","case_map"],
+ "records":["file_cabinet","file_cabinet","form_stack","bookcase"],
 }
 const SETS:={
  "home":["living","bedroom","kitchen","storage"],
@@ -32,11 +46,15 @@ const SETS:={
  "lab":["lab","office","storage","plant"],
  "chapel":["chapel","office","storage","meeting"],
  "abandoned":["ruin","storage","ruin","ruin"],
+ "police":["police_desk","armory","jail","dispatch"],
+ "hospital":["hospital_reception","ward","treatment","pharmacy"],
+ "civil_admin":["civil_registry","council","records","office"],
 }
 
 static func classify(kind:String)->String:
  var name:=kind.strip_edges().to_lower().replace("-","_").replace(" ","_")
  match name:
+  "police","hospital","civil_admin":return name
   "home","house","cabin","mansion","lodge","cottage","farmhouse","izba","residence","residential","bunkhouse","hotel":return "home"
   "shop","armory","store","market","general_store","merchant":return "shop"
   "tavern","inn","bar","restaurant","cafe","pub":return "tavern"
@@ -60,7 +78,8 @@ static func _rng(world_seed:int,building_id:String,kind:String)->RandomNumberGen
 static func generate(world_seed:int,building_id:String,kind:String)->Dictionary:
  var archetype:=classify(kind)
  var rng:=_rng(world_seed,building_id,archetype)
- var large:=archetype in ["public","fort","utility","workshop"]
+ var civic:=archetype in ["police","hospital","civil_admin"]
+ var large:=civic or archetype in ["public","fort","utility","workshop"]
  var width:=rng.randi_range(16,19) if large else rng.randi_range(14,17)
  var height:=rng.randi_range(13,16) if large else rng.randi_range(12,15)
  var map:=Vector2i(width,height)
@@ -71,7 +90,7 @@ static func generate(world_seed:int,building_id:String,kind:String)->Dictionary:
  var doors:Array[Vector2i]=[]
  var props:Array[Dictionary]=[]
  var anchors:Array[Vector2i]=[]
- var footprint:=rng.randi_range(0,2)
+ var footprint:=rng.randi_range(1,2) if civic else rng.randi_range(0,2)
  var style:Array=SETS[archetype]
  var left_kind:String=style[1] if rng.randf()<.5 else style[2]
  var right_kind:String=style[2] if left_kind==style[1] else style[1]
@@ -116,8 +135,17 @@ static func generate(world_seed:int,building_id:String,kind:String)->Dictionary:
   entry=Vector2i(hall_x+rng.randi_range(0,1),height-1)
  _door(floors,width,doors,entry,archetype)
  _furnish(floors,map,rooms,doors,entry,props,anchors,rng)
+ var internal_doors:Array[Dictionary]=[]
+ for cell in doors:
+  if cell==entry:continue
+  # The wall gap lies between either two side rooms and hall or between
+  # the entrance room and both rooms behind it.
+  var normal:=Vector2i.RIGHT if footprint!=0 else Vector2i.DOWN
+  internal_doors.append({"cell":cell,"normal":normal,
+   "hinge":1 if posmod(cell.x+cell.y,2)==0 else -1})
  return {"width":width,"height":height,"floors":floors,"entry":entry,"props":props,
-  "anchors":anchors,"rooms":rooms,"doors":doors,"archetype":archetype}
+  "anchors":anchors,"rooms":rooms,"doors":doors,"internal_doors":internal_doors,"archetype":archetype,
+  "service_room":style[0] if civic else ""}
 
 static func _room(floors:Array[String],width:int,rooms:Array[Dictionary],rect:Rect2i,kind:String,rng:RandomNumberGenerator)->void:
  var options:Array=MATERIALS[kind]

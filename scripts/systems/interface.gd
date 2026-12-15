@@ -15,9 +15,9 @@ var map_open=false
 var shop_message="Warm soup, sharp logs, honest prices."
 func setup(g):
  game=g
- hud=preload("res://scripts/systems/field_hud.gd").new();add_child(hud);hud.setup(self)
+ hud=preload("res://scripts/systems/field_hud.gd").new();add_child(hud);hud.setup(self);hud.z_index=1
  hp=hud.hp;cash=hud.cash;progress=hud.progress;objective=hud.objective;interact=hud.interact
- panel=Control.new();panel.theme=hud.menu_theme();panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT);panel.size=PANEL_SIZE;add_child(panel)
+ panel=Control.new();panel.theme=hud.menu_theme();panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT);panel.size=PANEL_SIZE;add_child(panel);move_child(hud,-1)
 func label(parent,text,pos,size,color=Color("d1d9cd"))->Label:
  var l=Label.new();l.text=text;l.position=pos;l.add_theme_font_size_override("font_size",size);l.add_theme_color_override("font_color",color);l.mouse_filter=Control.MOUSE_FILTER_IGNORE;parent.add_child(l);return l
 func paragraph(parent,text,pos,width,font_size=18)->Label:
@@ -146,8 +146,10 @@ Immortality and cash are saved with the game."%game.money,Vector2(28,126),442,22
  label(panel,"LIVING WORLD INTELLIGENCE · v"+version,Vector2(30,103),18,Color("91c9c2"))
  label(panel,titles.get(mode,""),Vector2(30,160),23,Color("efca88"))
  var desc=""
- if mode=="dead":desc="Lose half your carried cash.
-Your world, evidence and upgrades remain."
+ if mode=="dead":
+  if not game.recovery_notice.is_empty():desc=game.recovery_notice
+  elif game.civic_administration_required():desc="Возрождение в ближайшей доступной больнице вне боя. Половина наличных теряется."
+  else:desc="Lose half your carried cash.\nYour world, evidence and upgrades remain."
  if mode=="paused":desc="SEED %d
 %d areas explored · %d enemies defeated"%[game.world_seed,game.level.explored.size(),game.kills]
  if mode=="victory":desc="You survived the paperwork. He went orbital.
@@ -236,7 +238,7 @@ func _process(dt):
  if hud.visible:hud.refresh(dt)
  if strategy_view!=null:strategy_view.refresh(dt)
 func refresh_values():
- hud.visible=game.mode=="playing"
+ hud.visible=game.mode=="playing" or game.uses_indoor_hud()
  var viewport:Rect2=game.get_viewport_rect()
  var area=viewport
  if OS.has_feature("android"):

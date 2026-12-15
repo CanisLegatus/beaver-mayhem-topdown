@@ -75,7 +75,7 @@ bash "$project/tools/go/prepare-katago.sh" "$KATAGO_DIR"
 bash "$project/tools/go/prepare-katago-models.sh" "$KATAGO_DIR"
 bash "$project/tools/chess/stockfish-source.sh" "$out/$stockfish_source"
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
-CHECKS='go_engine go_home go_record chess_engine chess_record chess_home twenty_one_home jigota player_home kitchen_sim kitchen_home kitchen_touch billiards_physics billiards_rules billiards_home billiards_touch family_life_home family_3d_presentation interior_layout interior_portals resident_occupancy actor_proportions transit_network transit_route_stress metro_pavilion transit_capacity transit_view metro_ride metro_station_journey surface_bus_home street_traffic interiors_transit_home loading_overlay engine_loading book_pages books_home chess_impact family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
+CHECKS='go_engine go_home go_record chess_engine chess_record chess_home twenty_one_home jigota swan_wings player_home home_macro_strategy kitchen_sim kitchen_home kitchen_touch billiards_physics billiards_rules billiards_home billiards_touch family_life_home family_3d_presentation interior_layout interior_portals resident_occupancy actor_proportions civic_buildings generated_doors interior_pursuit interior_pursuit_room indoor_pursuit_playthrough civic_services_playthrough civic_law civic_law_world local_civic_crowd storefront_hours transit_network transit_route_stress metro_pavilion transit_capacity transit_view metro_ride metro_station_journey surface_bus_home street_traffic interiors_transit_home loading_overlay engine_loading book_pages books_home chess_impact family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
 test -x "$tmp/BeaverMayhem.x86_64"
@@ -115,6 +115,9 @@ expected = (
     "family_roulette.gdc", "family_looks.gdc", "motor.wav",
     "scripts/home/room.gdc", "scripts/home/shop.gdc", "scripts/home/state.gdc",
     "scripts/interiors/room.gdc", "scripts/interiors/layout.gdc", "scripts/interiors/portals.gdc",
+    "scripts/interiors/storefront_sign.gdc", "scripts/world/civic_buildings.gdc",
+    "scripts/strategy/civic_law.gdc", "scripts/strategy/local_crowd.gdc",
+    "scripts/interiors/pursuit.gdc", "scripts/interiors/pursuit_room.gdc",
     "scripts/transit/network.gdc", "scripts/transit/ride.gdc", "scripts/transit/station_view.gdc",
     "scripts/transit/signs.gdc", "scripts/transit/street_traffic.gdc",
     "scripts/visual/actor_proportions.gdc", "scripts/visual/actor_silhouettes.gdc",

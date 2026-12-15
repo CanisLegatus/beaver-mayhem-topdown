@@ -124,6 +124,9 @@ func _draw():
  if role!="merchant" and is_instance_valid(room):
   draw_string(ThemeDB.fallback_font,Vector2(-30,-44),activity.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("c5c69b"))
  if is_instance_valid(game.player) and position.distance_to(game.player.position)<140:
+  if activity=="Off duty" and walking:
+   draw_string_outline(ThemeDB.fallback_font,Vector2(-30,-40),"Уходит домой",HORIZONTAL_ALIGNMENT_LEFT,-1,12,4,Color("#1a2424"))
+   draw_string(ThemeDB.fallback_font,Vector2(-30,-40),"Уходит домой",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#d9c897"))
   draw_string(ThemeDB.fallback_font,Vector2(-30,-57),(game.level.model.investigation.people[case_id].name if case_id!="" else "E / TALK" if role=="merchant" or kind=="trump" else "E / GREET"),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("f6d58d"))
 
 func set_art(art_identity:String):
@@ -204,6 +207,9 @@ func street_routine(person,dt):
  else:goal=scheduled_waypoint(roam_target)
  person["fleeing"]=afraid
  activity="Shelter" if afraid else person.get("task","Walk")
+ if not afraid and role=="merchant" and activity in ["Home","Going home"] and game.level.model.civilians.is_managed_staff(person):
+  var city=game.level.model.civilians
+  if position.distance_to(city.door(city.buildings[person.workplace]))<220.0:activity="Off duty"
  var at_goal=position.distance_squared_to(goal)<=64.0
  if shared and not at_goal:game.strategy.panic.reuse(game.level,navigation,position,goal,shelter_group)
  var wait_for_corridor=shared and game.strategy.panic.waits_for_route(game.level,shelter_group,case_id)
@@ -278,7 +284,9 @@ func damage(_amount):
 func record_attacker(allegiance):
  if allegiance!="player" or case_id=="" or not is_instance_valid(game.strategy):return
  var person=game.level.model.investigation.people[case_id]
- game.strategy.state.aggression(game.strategy.state.territories[game.strategy.state.key(person.cell)].owner)
+ var jurisdiction:String=game.strategy.state.key(person.cell)
+ if not game.record_civic_offense(self,jurisdiction,"murder"):
+  game.strategy.state.aggression(game.strategy.state.territories[jurisdiction].owner)
 
 func configure_person(p):
  schedule_time=-INF

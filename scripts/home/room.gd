@@ -12,8 +12,6 @@ signal book_requested(from_shelf:bool)
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Layout=preload("res://scripts/home/state.gd")
 const Motion=preload("res://scripts/combat/player_motion.gd")
-const Inventory=preload("res://scripts/systems/inventory.gd")
-const Balance=preload("res://scripts/balance.gd")
 const SIZE=31
 # Stable editor coordinates; use world-scale motion, body and camera in play.
 const Proportions=preload("res://scripts/visual/actor_proportions.gd")
@@ -476,8 +474,7 @@ func _place_view(dt:float)->void:
  if editing:
   room_view=Transform2D.IDENTITY
  else:
-  var panel_scale:=maxf(.01,get_global_transform_with_canvas().get_scale().x)
-  var zoom:float=game.camera_zoom()*WORLD_PER_UNIT/panel_scale
+  var zoom:float=game.indoor_camera_scale(self,WORLD_PER_UNIT)
   camera_at=camera_at.lerp(avatar,1.0-exp(-8.0*dt)) if dt>0.0 else avatar
   var bounds:=Rect2(ORIGIN-Vector2(45,28),Vector2(21*SIZE+90,13*SIZE+76))
   var half:=(size*.5/zoom).min(bounds.size*.5)
@@ -508,6 +505,21 @@ func return_from_jigota(won:bool)->void:
  return_aura=1.5 if won else 0.65
  _note("Джиготность восстановлена" if won else "Дверь снова закрылась.")
 
+func field_action_text()->String:
+ if suspended or editing:return ""
+ if _jigota_near():return "Войти в Джиготную"
+ if _chess_near():return "Сесть за шахматы"
+ if _go_near():return "Сесть за го"
+ if _twenty_one_near():return "Сесть за «21»"
+ if _billiards_near():return "Играть в бильярд"
+ if _kitchen_near():return "Готовить"
+ if _bookshelf_near():return "Книжная полка"
+ if _computer_near():return "Компьютер"
+ if _cell(avatar).distance_to(Layout.ENTRY)<=1.05:return "Выйти на улицу"
+ var door:=_near_door(avatar)
+ if not door.is_empty() and absf(door.goal)<.01:return "Открыть дверь"
+ return ""
+
 func interact()->void:
  if suspended:return
  if _jigota_near():
@@ -516,6 +528,8 @@ func interact()->void:
  elif _go_near():_request_go()
  elif _twenty_one_near():_request_twenty_one()
  elif _billiards_near():_request_billiards()
+ elif _kitchen_near():_request_kitchen()
+ elif _bookshelf_near():_request_book()
  elif _computer_near() or editing:_request_computer()
  elif _cell(avatar).distance_to(Layout.ENTRY)<=1.05:
   exited.emit()
@@ -699,15 +713,14 @@ func _guide_to(screen:Vector2)->void:
 func _physics_process(dt:float)->void:
  if suspended or editing:return
  var axis:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
- axis=(axis+touch_motion).limit_length()
+ axis=game.controls.movement if game.controls.left_id>=0 else (axis+touch_motion).limit_length()
  if axis.length_squared()>.01:walking_to=Vector2.INF
  elif walking_to.is_finite():
   axis=avatar.direction_to(walking_to)
   if avatar.distance_to(walking_to)<5:walking_to=Vector2.INF;axis=Vector2.ZERO
  _recover_avatar()
  _advance_doors(dt,axis)
- var speed:float=Balance.PLAYER_SPEED*(Inventory.BOOST_MULTIPLIER if game.inventory.boost>0 else 1.0)
- if game.jigota_charge.exhausted():speed*=game.jigota_charge.SPENT_SPEED
+ var speed:float=game.player_walk_speed()
  var start:=avatar
  _move_avatar(motion.advance(axis,speed,dt)*dt/WORLD_PER_UNIT)
  var distance:=avatar.distance_to(start)
@@ -737,6 +750,14 @@ func _process(dt:float)->void:
   book_button.text="Книжная полка" if at_shelf else "Книги с собой"
   door_button.visible=not billiards_button.visible and not go_button.visible and not twenty_one_button.visible and not chess_button.visible and not jigota_button.visible and not suspended and not editing and not door.is_empty() and absf(door.goal)<.01
   if not suspended:catalog_button.disabled=not editing and not _computer_near()
+  if game.uses_indoor_hud():
+   for b:Button in [jigota_button,chess_button,go_button,twenty_one_button,billiards_button,kitchen_button,door_button,catalog_button,interaction_button]:b.hide()
+   # Inventory reading stays available anywhere. Shelf interaction itself
+   # lives on the same approach button as the other stations.
+   book_button.visible=carrying_book and not at_shelf
+  elif not suspended:
+   catalog_button.visible=editing
+   interaction_button.visible=not editing
  if status_time>0:
   status_time-=dt
   if status_time<=0:status.text=""

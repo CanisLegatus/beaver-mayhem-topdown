@@ -7,8 +7,12 @@ const Proportions=preload("res://scripts/visual/actor_proportions.gd")
 const Layout=preload("res://scripts/interiors/layout.gd")
 const Catalog=preload("res://scripts/home/catalog.gd")
 const TILE=46.0
-const BODY=7.5 # Hero radius 15 in the world; interiors use a 2:1 presentation.
-const SPEED=180.0
+const Motion=preload("res://scripts/combat/player_motion.gd")
+const WORLD_PER_UNIT=2.0
+const BODY=15.0/WORLD_PER_UNIT
+const LEAF_RADIUS:=1.6
+const DOOR_REACH:=25.0
+const SWING_SPEED:=12.0
 const EXIT_RANGE=69.0
 const INK=Color("#f7e8d0")
 const DECOR={
@@ -21,14 +25,29 @@ const NAMES={"bed":"Кровать","wardrobe":"Шкаф","stove":"Плита","
  "crate":"Ящик","barrel":"Бочка","workbench":"Верстак","locker":"Шкафчик","desk":"Письменный стол","plant":"Растение",
  "bunk":"Койка","console":"Терминал","altar":"Алтарь"}
 const ROOMS={"living":"ГОСТИНАЯ","bedroom":"СПАЛЬНЯ","kitchen":"КУХНЯ","hall":"ПРИХОЖАЯ","storage":"КЛАДОВАЯ",
- "storefront":"ТОРГОВЫЙ ЗАЛ","dining":"ОБЩИЙ ЗАЛ","workshop":"МАСТЕРСКАЯ","command":"УПРАВЛЕНИЕ"}
-const CUES={"hq":"Открыть терминал","shop":"Прилавок","tavern":"Стойка","workshop":"Мастерская"}
+ "storefront":"ТОРГОВЫЙ ЗАЛ","dining":"ОБЩИЙ ЗАЛ","workshop":"МАСТЕРСКАЯ","command":"УПРАВЛЕНИЕ",
+ "police_desk":"ДЕЖУРНАЯ ЧАСТЬ","armory":"ОРУЖЕЙНАЯ","jail":"КАМЕРЫ","dispatch":"ДИСПЕТЧЕРСКАЯ",
+ "hospital_reception":"РЕГИСТРАТУРА","ward":"ПАЛАТА","treatment":"ПРОЦЕДУРНАЯ","pharmacy":"АПТЕКА",
+ "civil_registry":"ПРИЁМНАЯ","council":"ЗАЛ ПЛАНЁРОК","records":"АРХИВ","office":"КАБИНЕТ"}
+const CUES={"hq":"Открыть терминал","shop":"Прилавок","tavern":"Стойка","workshop":"Мастерская",
+ "police":"Говорить с дежурным","hospital":"Обратиться в регистратуру","civil_admin":"Управлять сектором"}
+const LEGACY_SERVICE_ROOMS={"hq":"meeting","shop":"sales","tavern":"tavern","workshop":"workshop"}
+const SERVICE_ACTIONS={"police":"police_desk","hospital":"hospital_reception","civil_admin":"civil_registry"}
+const CIVIC_OBJECTS={
+ "police_counter":"Стойка дежурного", "case_map":"Карта сектора", "arms_rack":"Стойка оружия",
+ "holding_bench":"Лавка в камере", "cell_bars":"Решётка камеры", "dispatch_console":"Диспетчерский пульт",
+ "reception_desk":"Регистратура", "sickbed":"Больничная койка", "med_cabinet":"Медицинский шкаф",
+ "registry_desk":"Приёмная администрации", "form_stack":"Бланки", "file_cabinet":"Картотека"
+}
 var game
+var service_action:=""
 var portal:Dictionary
 var plan:Dictionary
 var avatar:=Vector2.ZERO
 var facing:=Vector2.DOWN
 var solids:= {}
+var door_leaves:Array[Dictionary]=[]
+var door_occupants:Array[Vector2]=[] # External follower positions in room coordinates.
 var cached_textures:= {}
 var architecture:Node2D
 var ambient:GradientTexture2D
@@ -46,6 +65,8 @@ var move_id:=-1
 var touch_move:=Vector2.ZERO
 var walk_goal:=Vector2.INF
 var walk_route:=PackedVector2Array()
+var motion:=Motion.new()
+var camera_at:=Vector2.ZERO
 var frame_scale:=1.0
 var frame_origin:=Vector2.ZERO
 var refresh_time:=0.0
@@ -60,11 +81,22 @@ var accent:=Color("#e4b575")
 func setup(owner,site:Dictionary)->void:
  game=owner
  portal=site.duplicate()
+ service_action=str(SERVICE_ACTIONS.get(portal.kind,""))
  plan=Layout.generate(game.world_seed,str(portal.id),str(portal.kind))
  for p:Dictionary in plan.props:
   if p.get("solid",true):
    for occupied:Vector2i in p.get("cells",[p.cell]):solids[occupied]=true
+ door_leaves.clear()
+ for gap:Dictionary in plan.internal_doors:
+  var midpoint:=_centre(gap.cell)
+  var normal:=Vector2(gap.normal)
+  var side:=normal.orthogonal()*float(gap.hinge)
+  var pivot:=midpoint+side*(TILE*.5-1.6)
+  door_leaves.append({"mid":midpoint,"pivot":pivot,"closed":-side*(TILE-3.2),
+   "normal":normal,"angle":0.0,"goal":0.0,"held":0.0})
  avatar=_centre(plan.entry+Vector2i.UP)
+ camera_at=avatar
+ if is_instance_valid(game.player):motion.restore(game.player.locomotion.snapshot())
  accent={"beaver":Color("#e8bf7d"),"redneck":Color("#e29565"),"spacex":Color("#6fced8"),
   "outcast":Color("#c1a06f"),"neutral":Color("#c5cfac")}.get(str(portal.get("faction","neutral")),accent)
 
@@ -86,11 +118,16 @@ func _ready()->void:
  label=_label(bar,str(portal.label),Vector2(18,3),23,INK);label.size=Vector2(552,45);label.clip_text=true
  status=_label(bar,"",Vector2(565,8),16,accent);status.size=Vector2(334,34);status.clip_text=true
  status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ if _shared_hud():
+  # The field HUD already carries the room label; retain only changing
+  # occupant, shop-hours and service feedback, clear of the field HUD.
+  bar.position.x=594.0;bar.size.x=346.0
+  label.hide();status.position.x=2.0
  exit_button=_button("Выйти на улицу",Vector2(731,474),Vector2(205,51),request_exit)
  use_button=_button("Осмотреть",Vector2(481,474),Vector2(237,51),_interact)
  use_button.hide()
- service_button=_button(CUES.get(portal.kind,""),Vector2(233,474),Vector2(235,51),func():service_requested.emit())
- service_button.visible=CUES.has(portal.kind)
+ service_button=_button(CUES.get(portal.kind,""),Vector2(233,474),Vector2(235,51),_service)
+ service_button.visible=CUES.has(portal.kind) and (service_action.is_empty() or at_service())
  if OS.has_feature("mobile") or "--family-touch-qa" in OS.get_cmdline_user_args():
   move_pad=Panel.new();move_pad.position=Vector2(18,411);move_pad.size=Vector2(115,115)
   move_pad.add_theme_stylebox_override("panel",_style(Color("#263531da"),accent));add_child(move_pad)
@@ -98,6 +135,9 @@ func _ready()->void:
   thumb.add_theme_stylebox_override("panel",_style(Color("#36564e"),accent));move_pad.add_child(thumb)
   move_pad.gui_input.connect(_pad)
   _set_stick(Vector2.ZERO)
+ if _shared_hud():
+  exit_button.hide();use_button.hide();service_button.hide()
+  if is_instance_valid(move_pad):move_pad.hide()
  if game.player_look_id!=game.CLASSIC_LOOK:sprite=_asset("assets/family/sprites/%02d.png"%game.player_look_id)
  else:
   for i in 3:player_frames.append(_asset("assets/player_%d.png"%i))
@@ -123,13 +163,20 @@ func _button(text:String,p:Vector2,s:Vector2,callback:Callable)->Button:
  b.add_theme_stylebox_override("pressed",_style(Color("#475548"),accent))
  b.pressed.connect(callback);add_child(b);return b
 
-func _place()->void:
+func _draw()->void:
+ draw_rect(Rect2(Vector2.ZERO,size),Color("#101a1a"))
+
+func _place(dt:=0.0)->void:
  if not is_instance_valid(layer):return
- var available:=Vector2(size.x-110,size.y-131)
- var extent:=Vector2(plan.width,plan.height)*TILE
- frame_scale=clampf(minf(available.x/extent.x,available.y/extent.y),.2,1.22)
- frame_origin=Vector2(size.x*.5,66+available.y*.5)-extent*frame_scale*.5
- architecture.queue_redraw()
+ frame_scale=game.indoor_camera_scale(self,WORLD_PER_UNIT)
+ camera_at=camera_at.lerp(avatar,1.0-exp(-8.0*dt)) if dt>0.0 else avatar
+ var bounds:=Rect2(Vector2(-18,-14),Vector2(plan.width,plan.height)*TILE+Vector2(36,28))
+ var half:=(size*.5/frame_scale).min(bounds.size*.5)
+ var center:=camera_at.clamp(bounds.position+half,bounds.end-half)
+ frame_origin=size*.5-center*frame_scale
+ var camera_transform:=Transform2D(0.0,Vector2.ONE*frame_scale,0.0,frame_origin)
+ architecture.transform=camera_transform
+ layer.transform=camera_transform
 
 func _asset(path:String)->Texture2D:
  var normalized:=path if path.begins_with("res://") else "res://"+path
@@ -147,6 +194,63 @@ func _free(c:Vector2i)->bool:return not _floor(c).is_empty() and not solids.has(
 func _clear(test:Vector2)->bool:
  for offset:Vector2 in [Vector2(-BODY,-BODY),Vector2(BODY,-BODY),Vector2(-BODY,BODY),Vector2(BODY,BODY)]:
   if not _free(_cell(test+offset)):return false
+ for door:Dictionary in door_leaves:
+  var pivot:Vector2=door.pivot
+  if test.distance_squared_to(pivot)>pow(TILE+BODY,2):continue
+  var tip:=pivot+Vector2(door.closed).rotated(float(door.angle))
+  if test.distance_to(Geometry2D.get_closest_point_to_segment(test,pivot,tip))<BODY+LEAF_RADIUS:return false
+ return true
+
+func _near_door(p:Vector2)->Dictionary:
+ var nearest:Dictionary={}
+ var distance:=DOOR_REACH
+ for door:Dictionary in door_leaves:
+  if absf(float(door.goal))>.01:continue
+  var pivot:Vector2=door.pivot
+  var approach:=p.distance_to(Geometry2D.get_closest_point_to_segment(p,pivot,pivot+Vector2(door.closed)))
+  if approach<distance:
+   distance=approach
+   nearest=door
+ return nearest
+
+func _open_door(door:Dictionary,p:Vector2)->void:
+ var normal:Vector2=door.normal
+ var away:=normal if (p-Vector2(door.mid)).dot(normal)<=0.0 else -normal
+ door.goal=signf(Vector2(door.closed).cross(away))*PI*.5
+ door.held=.65
+ game.sound.play_sfx("door")
+
+func _advance_doors(dt:float,axis:Vector2)->void:
+ for door:Dictionary in door_leaves:
+  var pivot:Vector2=door.pivot
+  var closed:Vector2=door.closed
+  var normal:Vector2=door.normal
+  var signed:float=(avatar-Vector2(door.mid)).dot(normal)
+  var plane:=Geometry2D.get_closest_point_to_segment(avatar,pivot,pivot+closed)
+  if absf(float(door.goal))<.01 and avatar.distance_to(plane)<=DOOR_REACH and axis.dot(normal)*signed<-.08:
+   _open_door(door,avatar)
+  var busy:=avatar.distance_to(door.mid)<TILE*1.65
+  if not busy:
+   for occupant:Vector2 in door_occupants:
+    if occupant.distance_to(door.mid)<TILE*1.65:busy=true;break
+  if busy:door.held=.65
+  else:door.held=maxf(0.0,float(door.held)-dt)
+  if door.held==0.0:door.goal=0.0
+  var current_angle:float=door.angle
+  var next_angle:=move_toward(current_angle,float(door.goal),dt*SWING_SPEED)
+  # Sample the small swept arc, not just its end. Never push a doorway
+  # occupant through a wall (a delayed leaf is preferable to a collision).
+  var samples:=maxi(1,ceili(absf(next_angle-current_angle)/.12))
+  for step in range(1,samples+1):
+   var angle:=lerpf(current_angle,next_angle,float(step)/float(samples))
+   var tip:=pivot+closed.rotated(angle)
+   if not _leaf_clear(pivot,tip):break
+   door.angle=angle
+
+func _leaf_clear(pivot:Vector2,tip:Vector2)->bool:
+ if avatar.distance_to(Geometry2D.get_closest_point_to_segment(avatar,pivot,tip))<BODY+LEAF_RADIUS:return false
+ for occupant:Vector2 in door_occupants:
+  if occupant.distance_to(Geometry2D.get_closest_point_to_segment(occupant,pivot,tip))<BODY+LEAF_RADIUS:return false
  return true
 
 func _route(from:Vector2i,to:Vector2i)->PackedVector2Array:
@@ -180,6 +284,7 @@ func _pad(event:InputEvent)->void:
 
 func clear_controls()->void:
  move_id=-1;_set_stick(Vector2.ZERO);walk_route.clear();walk_goal=Vector2.INF
+ motion.velocity=Vector2.ZERO
 
 func _gui_input(event:InputEvent)->void:
  if closed_already:return
@@ -192,32 +297,40 @@ func _physics_process(dt:float)->void:
  if closed_already:return
  var axis:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
   float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
- if move_id>=0:axis=touch_move
+ if _shared_hud() and game.controls.left_id>=0:axis=game.controls.movement
+ elif move_id>=0:axis=touch_move
  if axis.length_squared()>.02:
   walk_route.clear();walk_goal=Vector2.INF
  elif not walk_route.is_empty():
   while not walk_route.is_empty() and avatar.distance_to(walk_route[0])<4:walk_route.remove_at(0)
   if not walk_route.is_empty():axis=avatar.direction_to(walk_route[0])
  elif walk_goal.is_finite() and avatar.distance_to(walk_goal)>5:axis=avatar.direction_to(walk_goal)
- moving=false
- if axis.length_squared()>.02:
-  facing=axis.normalized()
-  var move:=axis.limit_length(1.0)*SPEED*dt
-  var x:=Vector2(avatar.x+move.x,avatar.y)
-  var y:=Vector2(avatar.x,avatar.y+move.y)
-  var before:=avatar
-  if _clear(x):avatar.x=x.x
-  y.x=avatar.x
-  if _clear(y):avatar.y=y.y
-  var travelled:=avatar.distance_to(before)
-  moving=travelled>.02;step_distance+=travelled
-  if step_distance>39:
-   step_distance=fmod(step_distance,39.0);game.sound.play_sfx("step_wood")
+ _advance_doors(dt,axis)
+ var before:=avatar
+ var displacement:=motion.advance(axis.limit_length(),game.player_walk_speed(),dt)*dt/WORLD_PER_UNIT
+ if _clear(avatar+displacement):
+  avatar+=displacement
+ else:
+  if _clear(avatar+Vector2(displacement.x,0)):avatar.x+=displacement.x
+  else:motion.velocity.x=0
+  if _clear(avatar+Vector2(0,displacement.y)):avatar.y+=displacement.y
+  else:motion.velocity.y=0
+ var travelled:=avatar.distance_to(before)*WORLD_PER_UNIT
+ moving=travelled/maxf(dt,.001)>10.0
+ if travelled>.04:
+  facing=before.direction_to(avatar)
+  step_distance+=travelled
+  if step_distance>=55.0:
+   step_distance=fmod(step_distance,55.0);game.sound.play_sfx("step_wood")
+ _place(dt)
  refresh_time+=dt
  if refresh_time>=.35:refresh_time=0.0;_refresh_people()
  var close:=_nearest()
- use_button.visible=not close.is_empty()
+ var own_hud:=not _shared_hud()
+ use_button.visible=own_hud and not close.is_empty()
  if not close.is_empty():use_button.text=str(close.title)
+ if not own_hud:service_button.hide();exit_button.hide()
+ elif not service_action.is_empty():service_button.visible=at_service()
  exit_button.disabled=not at_exit()
  clock+=dt;layer.queue_redraw()
 
@@ -229,11 +342,43 @@ func request_exit(force:=false)->void:
  clear_controls()
  exited.emit()
 
+func _shared_hud()->bool:
+ return game.has_method("uses_indoor_hud") and bool(game.uses_indoor_hud())
+
+func _context()->Dictionary:
+ var door:=_near_door(avatar)
+ if not door.is_empty():return {"door":door,"title":"Открыть дверь"}
+ if at_exit():return {"exit":true,"title":"Выйти на улицу"}
+ if at_service() or _at_legacy_service():return {"service":true,"title":str(CUES.get(portal.kind,""))}
+ return _nearest()
+
+func field_action_text()->String:
+ if closed_already:return ""
+ return str(_context().get("title",""))
+
 func interact()->void:
- var nearby:=_nearest()
- if not nearby.is_empty():_interact()
- elif at_exit():request_exit()
- elif service_button.visible:service_requested.emit()
+ var context:=_context()
+ if context.has("exit"):request_exit()
+ elif context.has("service"):_service()
+ elif not context.is_empty():_interact()
+
+func _at_legacy_service()->bool:
+ var kind:String=LEGACY_SERVICE_ROOMS.get(portal.kind,"")
+ if kind.is_empty():return false
+ var now:=_cell(avatar)
+ for room:Dictionary in plan.rooms:
+  if room.kind==kind and Rect2i(room.rect).has_point(now) and _free(now):return true
+ return false
+
+func at_service()->bool:
+ if service_action.is_empty():return false
+ var now:=_cell(avatar)
+ for room:Dictionary in plan.rooms:
+  if room.kind==plan.service_room and Rect2i(room.rect).has_point(now) and _free(now):return true
+ return false
+
+func _service()->void:
+ if service_action.is_empty() or at_service():service_requested.emit()
 
 func show_note(message:String)->void:
  status.text=message;status.set_meta("until",clock+4.0)
@@ -241,7 +386,9 @@ func show_note(message:String)->void:
 func _interact()->void:
  var nearby:=_nearest()
  if nearby.is_empty():return
- if nearby.has("resident"):
+ if nearby.has("door"):
+  _open_door(nearby.door,avatar)
+ elif nearby.has("resident"):
   occupant_requested.emit(str(nearby.resident))
  else:show_note(str(nearby.title))
 
@@ -261,9 +408,13 @@ func _refresh_people()->void:
   slots[id]=p;occupied[p]=true
  person_slots=slots;people=now
  if clock>=float(status.get_meta("until",0.0)):
-  status.text="Внутри · %d"%people.size() if not people.is_empty() else "Никого нет"
+  if str(portal.kind) in ["shop","tavern","workshop"]:
+   status.text=game.level.model.civilians.post_status(str(portal.id),game.strategy.state)
+  else:status.text="Внутри · %d"%people.size() if not people.is_empty() else "Никого нет"
 
 func _nearest()->Dictionary:
+ var door:=_near_door(avatar)
+ if not door.is_empty():return {"door":door,"title":"Открыть дверь"}
  var result:Dictionary={};var d:=58.0
  for row:Dictionary in people:
   var id:=str(row.id)
@@ -275,7 +426,7 @@ func _nearest()->Dictionary:
   for occupied:Vector2i in p.get("cells",[p.cell]):
    var length:=avatar.distance_to(_centre(occupied))
    if length<d:
-    d=length;result={"title":NAMES.get(str(p.kind),"Предмет")}
+    d=length;result={"title":CIVIC_OBJECTS.get(str(p.kind),NAMES.get(str(p.kind),"Предмет"))}
  return result
 
 func _floor_art(kind:String)->Texture2D:
@@ -284,12 +435,11 @@ func _floor_art(kind:String)->Texture2D:
 
 func _draw_layout()->void:
  var canvas:=architecture
- canvas.draw_rect(Rect2(Vector2.ZERO,size),Color("#101a1a"))
- var backdrop:=Rect2(frame_origin-Vector2(20,12),Vector2(plan.width,plan.height)*TILE*frame_scale+Vector2(40,24))
+ var backdrop:=Rect2(Vector2(-20,-12),Vector2(plan.width,plan.height)*TILE+Vector2(40,24))
  canvas.draw_rect(backdrop.grow(11),Color("#0c1415"))
  canvas.draw_rect(backdrop,Color("#202e2c"))
  canvas.draw_rect(backdrop,Color("#394943"),false,1)
- canvas.draw_set_transform(frame_origin,0,Vector2.ONE*frame_scale)
+ canvas.draw_set_transform(Vector2.ZERO)
  for y:int in range(int(plan.height)):
   for x:int in range(int(plan.width)):
    var c:=Vector2i(x,y);var material:=_floor(c)
@@ -327,7 +477,15 @@ func _draw_layout()->void:
 
 func _draw_actors()->void:
  var canvas:=layer
- canvas.draw_set_transform(frame_origin,0,Vector2.ONE*frame_scale)
+ canvas.draw_set_transform(Vector2.ZERO)
+ for door:Dictionary in door_leaves:
+  var pivot:Vector2=door.pivot
+  var tip:=pivot+Vector2(door.closed).rotated(float(door.angle))
+  canvas.draw_line(pivot+Vector2(1.5,2),tip+Vector2(1.5,2),Color("#201810"),5.0,true)
+  canvas.draw_line(pivot,tip,Color("#9c6d3b"),3.2,true)
+  canvas.draw_line(pivot-Vector2(0,1.3),tip-Vector2(0,1.3),Color("#d0a878"),1.0,true)
+  canvas.draw_circle(pivot,2.1,Color("#d5aa64"))
+  canvas.draw_circle(pivot.lerp(tip,.18),1.4,Color("#f8cdef"))
  for row:Dictionary in people:
   var id:=str(row.id)
   if not person_slots.has(id):continue
@@ -337,15 +495,20 @@ func _draw_actors()->void:
   var portrait:=_asset("assets/"+file+".png")
   _shadow(canvas,at,13.0)
   if portrait!=null:
-   var paint:=Proportions.painted_rect(portrait,Proportions.CIVILIAN*.5)
+   var paint:=Proportions.painted_rect(portrait,Proportions.CIVILIAN/WORLD_PER_UNIT)
    paint.position+=at;canvas.draw_texture_rect(portrait,paint,false)
  _shadow(canvas,avatar,14.0)
  var current:=sprite
- if moving and not player_frames.is_empty():current=player_frames[posmod(int(clock*12),player_frames.size())]
+ if player_frames.size()==3 and moving:current=player_frames[1+int(clock*9)%2]
  if current!=null:
-  var paint:=Proportions.painted_rect(current,Proportions.BASE*.5)
-  if facing.x<0:paint.position.x=-paint.position.x;paint.size.x=-paint.size.x
-  paint.position+=avatar
+  var paint:=Proportions.painted_rect(current,Proportions.BASE/WORLD_PER_UNIT)
+  var bob:=sin(clock*15)*.05 if moving else sin(clock*3)*.018
+  var angle:=facing.angle()-PI*.5
+  var at:=avatar
+  if moving and player_frames.is_empty():
+   at+=facing.orthogonal()*sin(clock*18)*1.5/WORLD_PER_UNIT
+   angle+=sin(clock*18)*.035
+  canvas.draw_set_transform(at,angle,Vector2(1.0+bob,1.0-bob))
   canvas.draw_texture_rect(current,paint,false)
  canvas.draw_set_transform(Vector2.ZERO)
 
@@ -354,6 +517,7 @@ func _shadow(canvas:Node2D,at:Vector2,radius:float)->void:
 
 func _draw_item(canvas:Node2D,item:Dictionary)->void:
  var kind:=str(item.kind)
+ if CIVIC_OBJECTS.has(kind):_draw_civic_item(canvas,item,kind);return
  var cells:Array=item.get("cells",[item.cell])
  var at:=_centre(item.cell)
  var wall_axis:=Vector2i.ZERO
@@ -374,12 +538,58 @@ func _draw_item(canvas:Node2D,item:Dictionary)->void:
   var dim:=tex*minf(cap.x/tex.x,cap.y/tex.y)
   var turn:=0.0
   if cells.size()>1 and (wall_axis.x!=0)==portrait:turn=PI*.5
-  canvas.draw_set_transform(frame_origin+at*frame_scale,turn,Vector2.ONE*frame_scale)
+  canvas.draw_set_transform(at,turn)
   canvas.draw_texture_rect(picture,Rect2(-dim*.5,dim),false)
-  canvas.draw_set_transform(frame_origin,0,Vector2.ONE*frame_scale)
+  canvas.draw_set_transform(Vector2.ZERO)
  else:
   var by_axis:=Vector2(max_minor,max_major) if wall_axis.x==0 else Vector2(max_major,max_minor)
   var box:=Rect2(at-by_axis*.5,by_axis)
   canvas.draw_rect(box,Color("#513a28"))
   canvas.draw_rect(box.grow(-3),Color("#a27d4f"))
   canvas.draw_line(box.position+Vector2(5,12),box.position+Vector2(box.size.x-5,12),accent.darkened(.32),2.0)
+
+func _draw_civic_item(canvas:Node2D,item:Dictionary,kind:String)->void:
+ var cells:Array=item.get("cells",[item.cell])
+ var at:=_centre(item.cell)
+ var long_axis:=Vector2.RIGHT
+ var length:=34.0
+ if cells.size()>1:
+  long_axis=_centre(cells[0]).direction_to(_centre(cells[1]))
+  at=(_centre(cells[0])+_centre(cells[1]))*.5
+  length=75.0
+ var box:=Rect2(-length*.5,-16.0,length,32.0)
+ _shadow(canvas,at,15.)
+ canvas.draw_set_transform(at,long_axis.angle())
+ var ink:=Color("#89a3a1")
+ var trim:=Color("#c1b893")
+ canvas.draw_rect(box.grow(1.),Color("#273331"))
+ canvas.draw_rect(box.grow(-1.5),Color("#58615b"))
+ match kind:
+  "sickbed":
+   canvas.draw_rect(box.grow(-3.),Color("#b8c5b7"))
+   canvas.draw_rect(Rect2(box.position+Vector2(length-19,4),Vector2(13,24)),Color("#f1e8cc"))
+   canvas.draw_rect(Rect2(box.position+Vector2(4,4),Vector2(length-25,24)),Color("#688e8c"))
+   canvas.draw_line(box.position+Vector2(9,8),box.position+Vector2(length-23,8),Color("#8eaaa0"),2.)
+  "arms_rack","cell_bars":
+   for i in 5:
+    var x:=box.position.x+5.+i*(length-10.)/4.
+    canvas.draw_line(Vector2(x,-12),Vector2(x,12),Color("#a8a99a"),2.6)
+   canvas.draw_line(Vector2(box.position.x+1,7),Vector2(box.end.x-1,7),Color("#544534"),3.)
+  "police_counter","registry_desk","reception_desk","dispatch_console":
+   canvas.draw_rect(box.grow(-3.),Color("#886646") if kind=="registry_desk" else Color("#76867b"))
+   canvas.draw_rect(Rect2(box.position+Vector2(7,5),Vector2(14,12)),Color("#263840"))
+   canvas.draw_rect(Rect2(box.position+Vector2(9,7),Vector2(10,8)),ink)
+   canvas.draw_rect(Rect2(box.end-Vector2(18,19),Vector2(12,11)),trim)
+   canvas.draw_line(Vector2(box.position.x+3,11),Vector2(box.end.x-3,11),Color("#415555"),2.)
+  "med_cabinet":
+   canvas.draw_rect(box.grow(-3.),trim)
+   canvas.draw_rect(Rect2(-8,-2,16,4),Color("#509079"))
+   canvas.draw_rect(Rect2(-2,-8,4,16),Color("#509079"))
+  "form_stack","case_map":
+   canvas.draw_rect(box.grow(-3.),Color("#d0bd9b"))
+   for i in 5:canvas.draw_line(Vector2(-11,9-4*i),Vector2(10,9-4*i),ink.darkened(.36),1.0)
+  _:
+   canvas.draw_rect(box.grow(-3.),Color("#92734e"))
+   canvas.draw_line(Vector2(box.position.x+5,-6),Vector2(box.end.x-6,-6),trim,1.8)
+   canvas.draw_line(Vector2(box.position.x+5,7),Vector2(box.end.x-6,7),trim,1.8)
+ canvas.draw_set_transform(Vector2.ZERO)

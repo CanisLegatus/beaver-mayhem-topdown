@@ -5,6 +5,12 @@ const Maze=preload("res://scripts/jigota/maze.gd")
 const FONT=preload("res://assets/ui/front_menu/menu-bold.ttf")
 const FX=preload("res://scripts/jigota/rift.gdshader")
 const MAX_THROWS:=3
+const FULL_POWER_TIME:=1.4
+const NO_CHARGE:=-5
+const KEY_CHARGE:=-4
+const CAPTURED_CHARGE:=-3
+const BUTTON_CHARGE:=-2
+const POWER_BAR:=Rect2(689,407,244,13)
 const ENTER_TIME:=0.97
 const WIN_TIME:=2.05
 const AMBER:=Color("#ffe3a2")
@@ -19,6 +25,9 @@ var age:=0.0
 var all_time:=0.0
 var remaining:=MAX_THROWS
 var in_flight:=false
+var charge_source:=NO_CHARGE
+var charge_elapsed:=0.0
+var last_throw_power:=0.0
 var step_timer:=0.0
 var prior_music_pause:=false
 var sound:Dictionary={}
@@ -43,7 +52,6 @@ func _ready()->void:
  maze.input_enabled=false
  maze.arena_reached.connect(_arrived)
  maze.back_at_house.connect(func():_finish(false))
- maze.throw_pressed.connect(_throw)
  add_child(maze)
  game.jigota_previous_maze=maze.map_signature
  maze.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -63,8 +71,9 @@ func _ready()->void:
  mat=ShaderMaterial.new();mat.shader=FX;layer.material=mat
  layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(layer);layer.z_index=9
- throw_button=_button("Бросить серп",Rect2(763,451,170,54))
- throw_button.pressed.connect(func():maze.request_throw())
+ throw_button=_button("Удерживать бросок",Rect2(689,444,244,60))
+ throw_button.focus_mode=Control.FOCUS_NONE
+ throw_button.gui_input.connect(_throw_button_input)
  back_button=_button("Вернуться",Rect2(22,22,121,43))
  back_button.pressed.connect(cancel)
  throw_button.hide()
@@ -95,13 +104,67 @@ func _arrived()->void:
  throw_button.show()
  queue_redraw()
 
-func _throw(origin:Vector3,direction:Vector3)->void:
- if phase!=LAKE or in_flight or remaining<=0:return
- if lake.throw(origin,direction):
-  in_flight=true
-  remaining-=1
-  throw_button.disabled=true
-  _play("throw")
+func _throw_button_input(event:InputEvent)->void:
+ if event is InputEventScreenTouch:
+  if event.pressed and not event.canceled:_start_charge(event.index)
+  throw_button.accept_event()
+ elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+  if event.device!=InputEvent.DEVICE_ID_EMULATION and event.pressed:_start_charge(BUTTON_CHARGE)
+  throw_button.accept_event()
+
+func _input(event:InputEvent)->void:
+ if phase!=LAKE:return
+ if event is InputEventScreenTouch and event.index==charge_source and (not event.pressed or event.canceled):
+  if event.canceled:_clear_charge()
+  else:_release_charge(event.index)
+  get_viewport().set_input_as_handled()
+ elif event is InputEventKey and (event.physical_keycode==KEY_SPACE or event.keycode==KEY_SPACE) and not event.echo:
+  if event.pressed:_start_charge(KEY_CHARGE)
+  else:_release_charge(KEY_CHARGE)
+  get_viewport().set_input_as_handled()
+ elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION:
+  if event.pressed and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+   _start_charge(CAPTURED_CHARGE);get_viewport().set_input_as_handled()
+  elif not event.pressed and charge_source in [CAPTURED_CHARGE,BUTTON_CHARGE]:
+   _release_charge(charge_source);get_viewport().set_input_as_handled()
+
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+  _clear_charge()
+
+func _physics_process(dt:float)->void:
+ if charge_source!=NO_CHARGE:
+  if phase!=LAKE or not maze.can_throw():_clear_charge()
+  else:charge_elapsed=minf(FULL_POWER_TIME,charge_elapsed+dt)
+
+func power_fraction()->float:return clampf(charge_elapsed/FULL_POWER_TIME,0.0,1.0)
+
+func _start_charge(source:int)->bool:
+ if phase!=LAKE or in_flight or remaining<=0 or charge_source!=NO_CHARGE or not maze.can_throw():return false
+ charge_source=source
+ charge_elapsed=0.0
+ throw_button.text="Отпусти для броска"
+ return true
+
+func _clear_charge()->void:
+ charge_source=NO_CHARGE
+ charge_elapsed=0.0
+ if is_instance_valid(throw_button):throw_button.text="Удерживать бросок"
+
+func _release_charge(source:int)->bool:
+ if source!=charge_source or charge_source==NO_CHARGE:return false
+ var power:=power_fraction()
+ _clear_charge()
+ if phase!=LAKE or in_flight or not maze.can_throw():return false
+ var camera:Camera3D=maze.camera
+ if not lake.throw(camera.global_position,-camera.global_basis.z,power):return false
+ last_throw_power=power
+ in_flight=true
+ remaining-=1
+ throw_button.disabled=true
+ throw_button.text="Серп в полёте"
+ _play("throw")
+ return true
 
 func _resolved(hit:bool)->void:
  if not in_flight or phase!=LAKE:return
@@ -122,6 +185,7 @@ func _resolved(hit:bool)->void:
  else:
   _play("miss")
   throw_button.disabled=false
+  throw_button.text="Удерживать бросок"
 
 func cancel()->void:
  if phase in [WON,DONE,REWIND]:return
@@ -130,6 +194,7 @@ func cancel()->void:
 func _finish(won:bool)->void:
  if phase==DONE:return
  phase=DONE
+ _clear_charge()
  maze.input_enabled=false
  finished.emit(won)
 
@@ -202,7 +267,16 @@ func _hud_draw()->void:
    hud.draw_line(p+Vector2(4,0),p+Vector2(9,0),Color(AMBER,.61),1.2)
    _caption("ДЖИГОТНАЯ  /  КОЛОКОЛ",Vector2(166,49),18)
    _caption("Попытки: %d / %d"%[remaining,MAX_THROWS],Vector2(740,50),20)
-   if not in_flight:_caption("Целься в колокол за озером",Vector2(27,491),15)
+   if not in_flight:
+    _caption("Целься выше и рассчитывай силу",Vector2(27,472),15)
+    _caption("Удерживай кнопку или пробел, затем отпусти",Vector2(27,499),15,Color("#e3e7e1"))
+   var power:=last_throw_power if in_flight else power_fraction()
+   var ink:=Color("#f4d897").lerp(Color("#ff944f"),power)
+   hud.draw_rect(POWER_BAR.grow(3.0),Color("#12131b"))
+   hud.draw_rect(POWER_BAR,Color("#272d36"))
+   if power>0.0:hud.draw_rect(Rect2(POWER_BAR.position,Vector2(POWER_BAR.size.x*power,POWER_BAR.size.y)),ink)
+   for n in [0.25,0.5,0.75]:hud.draw_line(POWER_BAR.position+Vector2(POWER_BAR.size.x*n,0),POWER_BAR.position+Vector2(POWER_BAR.size.x*n,POWER_BAR.size.y),Color("#12131baa"),1.0)
+   _caption("СИЛА  %d%%"%roundi(power*100.0),POWER_BAR.position-Vector2(0,10),16,ink)
   else:
    _caption("ДЖИГОТНАЯ  /  ЛАБИРИНТ",Vector2(166,49),18)
    _caption("WASD или левый палец — идти  ·  мышь или правый палец — смотреть",Vector2(26,508),14)

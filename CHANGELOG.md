@@ -1,5 +1,15 @@
 # v0.10.7 — Performance Update
 
+## Unreleased · Family Life: Civic districts
+
+- Inhabited sectors generate police, hospital and administration interiors with access from the street. Administration is the entry point for strategy orders; the map stays available for inspection.
+- Local ambient pedestrians spawn outside view, head indoors in the evening, and do not create persistent actors. Vendors follow shop schedules.
+- Sector defense draws from a finite station reserve and limits deployments to the size of the invading wave. Faction standing and warrants are separate; revival chooses the nearest permitted hospital outside a battle.
+- Enterable 2D rooms use the same field scale, walking response and contextual action placement as outdoors. Interior doors swing away and wait for a clear path before closing. Visible enemies with a walkable approach can follow into the room without spawning duplicate actors.
+- Home and its activities keep aggregate wars and supply going without running the exterior actors.
+- Jigota throws charge while held and launch on release. The bell is farther across the lake; aim and strength both determine a hit. The three swans flap asynchronously.
+- Police vehicle dispatch and the arrest dialogue are not connected in this iteration.
+
 ## 0.17.0 · Family Life: Public transit
 
 ### Interiors, character scale and transport

@@ -20,6 +20,7 @@ var home_counts={}
 var work_counts={}
 var rooms={}
 var residents_by_province={}
+var ambient_crowd_enabled:=false
 func setup(m):
  model=weakref(m);buildings.clear();home_counts.clear();work_counts.clear();rooms.clear();service_posts.clear();coverage_clock=0.0
  for cell in m.chunks:
@@ -147,6 +148,19 @@ const PRESENCE_MEMORY := 50.0
 func citizen_record(p:Dictionary)->bool:
  return str(p.get("id","")).begins_with("citizen-") and p.get("service","")=="" and p.get("alive",false) and not p.get("missing",false) and p.get("state","")!="EVACUATING"
 
+func nominal_household(p:Dictionary)->bool:
+ # Story witnesses/victims, evacuated records and businesses are authoritative.
+ # Only unnamed, non-interviewed residence slots become demographic records.
+ if not ambient_crowd_enabled or not citizen_record(p) or p.get("occupation","")!="Resident" or p.get("knowledge",[])!=["neighbors"] or not p.get("talked",[]).is_empty() or p.has("indoors_at") or p.has("outdoors_since") or not is_residence(str(p.get("home_building",""))):return false
+ var world=model.get_ref()
+ if world==null:return false
+ # Preview and scenario authors can give an existing citizen slot a proper
+ # name. Compare to the seeded generic name, never anonymize an authored one.
+ var data=world.investigation
+ var h:=absi(str(p.id).hash()+int(world.world_seed))
+ var ordinal:=floori(float(h)/float(data.FIRST.size()))
+ return p.get("name","")=="%s %s"%[data.FIRST[h%data.FIRST.size()],data.LAST[ordinal%data.LAST.size()]]
+
 func is_residence(id:String)->bool:
  return usable(id) and buildings[id].type in RESIDENCE_TYPES
 
@@ -155,6 +169,10 @@ func phase_for(p:Dictionary,time:float)->float:
 
 func current_home(p:Dictionary,s=null)->String:
  if not citizen_record(p):return ""
+ if nominal_household(p) and s!=null:
+  var day_phase:=fposmod(s.time+OPEN,DAY)
+  var dusk:=CLOSE+float(posmod(str(p.id).hash(),16))
+  return str(p.home_building) if day_phase<OPEN or day_phase>=dusk else ""
  var recorded:String=p.get("indoors_at","")
  if is_residence(recorded):return recorded
  if p.get("physical",false) or s==null:return ""
@@ -367,7 +385,7 @@ func build_schedule(p,s,plan:Dictionary):
  var work_usable=usable(p.workplace)
  if work_usable:
   var work=work_point(p)
-  if vendor:start=OPEN-clampf(target.distance_to(work)*1.6/42+25,35,OPEN)
+  if vendor:start=commute_start(p)
   if phase>=start and phase<CLOSE:
    target=work
    task="Work" if phase>=OPEN else "At workplace"
@@ -401,16 +419,50 @@ func staff_at(id)->Dictionary:
  var original=people.get("vendor-"+id,{})
  return people.get(original.get("replacement_id",""),original)
 
+# Calendar is shared by the exterior sign, the interior counter and the
+# actor schedule. Salaried shop workers are not anonymous crowd extras.
+static func counter_open(time:float)->bool:
+ var phase:=fposmod(time+OPEN,DAY)
+ return phase>=OPEN and phase<CLOSE
+
+static func service_hours()->String:
+ return "%s–%s"%[clock_text(0.0),clock_text(CLOSE-OPEN)]
+
+func is_managed_staff(p:Dictionary)->bool:
+ var id:String=p.get("workplace","")
+ return service_posts.has(id) and p.get("service","")!="" and staff_at(id).get("id","") == p.get("id","?")
+
+func commute_start(p:Dictionary)->float:
+ if not usable(p.get("home_building","")) or not usable(p.get("workplace","")):return OPEN
+ return OPEN-clampf(home_point(p).distance_to(work_point(p))*1.6/42+25,35,OPEN)
+
+func service_spawn_allowed(p:Dictionary,s,seen:float)->bool:
+ if not is_managed_staff(p):return true
+ var phase:=fposmod(s.time+OPEN,DAY)
+ # A recent, real pedestrian may resume a commute after crossing a chunk
+ # boundary. At night a new viewer may not conjure a vendor outside.
+ return (phase>=commute_start(p) and phase<CLOSE) or (s.time>=seen and s.time-seen<24.0)
+
+func storefront(id:String,s)->Dictionary:
+ if not service_posts.has(id) or not usable(id):
+  return {"state":"unavailable","label":"Заведение недоступно","hours":service_hours(),"ready":false}
+ var hours:=service_hours()
+ if not counter_open(s.time):
+  return {"state":"closed","label":"Закрыто · "+hours,"hours":hours,"ready":false}
+ var staff:Dictionary=staff_at(id)
+ if staff.is_empty():
+  return {"state":"vacant","label":"Нет продавца · "+hours,"hours":hours,"ready":false}
+ if not staff.get("alive",false):
+  var left:=maxi(0,ceili(float(staff.get("died_at",s.time))+VACANCY-s.time))
+  return {"state":"vacant","label":"Вакансия · %d:%02d до замены"%[left/60,left%60],"hours":hours,"ready":false}
+ if staff.get("fleeing",false):
+  return {"state":"sheltering","label":"Продавец в укрытии · "+hours,"hours":hours,"ready":false}
+ if not available(staff,s):
+  return {"state":"commute","label":"Продавец идёт на работу · "+hours,"hours":hours,"ready":false}
+ return {"state":"open","label":"Открыто · "+hours,"hours":hours,"ready":true,"staff_id":staff.id}
+
 func post_status(id,s)->String:
- var p=staff_at(id)
- if not p.get("alive",false):
-  var left=maxf(0,p.get("died_at",s.time)+VACANCY-s.time)
-  return "Вакансия · %d:%02d до замены"%[int(ceilf(left))/60,int(ceilf(left))%60]
- var phase=fposmod(s.time+OPEN,DAY)
- if phase<OPEN or phase>=CLOSE:return "Закрыто · 09:00–21:00"
- if p.get("fleeing",false):return "Продавец в укрытии"
- if available(p,s):return "Открыто"
- return "Продавец идёт на работу" if usable(id) else "Рабочее место недоступно"
+ return storefront(id,s).label
 
 func update_staff(s):
  if s.time<coverage_clock:return
@@ -440,8 +492,7 @@ func available(p,s)->bool:
  if not p.get("alive",false) or p.get("service","")=="":return false
  if not usable(p.get("workplace","")):return false
  if buildings[p.workplace].type!={"tavern":"tavern","armory":"shop","workshop":"workshop"}.get(p.service,""):return false
- var phase=fposmod(s.time+OPEN,DAY)
- return phase>=OPEN and phase<CLOSE and p.position.distance_to(work_point(p))<45 and not p.get("fleeing",false)
+ return counter_open(s.time) and p.position.distance_to(work_point(p))<45 and not p.get("fleeing",false)
 func needs_route(p,target:Vector2)->bool:
  return p.get("civil_route",[]).is_empty() or not p.get("civil_door_route",false) or p.get("civil_goal",Vector2.INF).distance_to(target)>50
 

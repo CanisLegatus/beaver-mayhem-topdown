@@ -47,7 +47,7 @@ func _run()->void:
    kinds[entry.kind]=true
    normal_axes[entry.normal]=true
    var level:=LevelStub.new()
-   var physical:bool=entry.kind!="hq"
+   var physical:bool=entry.role!="hq"
    var expected_door:Vector2=entry.door
    if physical:
     var geometry:=Geometry.new()

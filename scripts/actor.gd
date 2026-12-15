@@ -194,11 +194,9 @@ func _actor_step(dt):
  recoil = move_toward(recoil,0,dt*10)
  fire_anim=maxf(0,fire_anim-dt)
  if kind == "player":
-  var speed=Balance.PLAYER_SPEED * (preload("res://scripts/systems/inventory.gd").BOOST_MULTIPLIER if game.inventory.boost>0 else 1.0) * (.6 if slow_time>0 else 1.0) * (.55 if recoil>.5 else 1.0)
+  var speed:float=game.player_walk_speed()
   var exhausted:bool=game.jigota_charge.exhausted()
-  if exhausted:
-   speed*=game.jigota_charge.SPENT_SPEED
-   if locomotion.dodge_left>0:locomotion.stop_dodge()
+  if exhausted and locomotion.dodge_left>0:locomotion.stop_dodge()
   velocity=locomotion.advance(game.move_input(),speed,dt)
   var input_aim = game.aim_input()
   if input_aim.length() > 0.15: aim = input_aim.normalized()
@@ -542,6 +540,11 @@ func draw_ellipse_shadow():
 func record_attacker(allegiance):
  last_attacker=allegiance
  if allegiance=="player" and is_instance_valid(game.strategy):
-  game.strategy.state.aggression(faction)
-  game.strategy.state.security.assault(game.strategy.state.key(home_cell),game.player.position,faction)
-  if strategic_id!="":game.strategy.state.report_attack(game.strategy.state.key(Vector2i(position/800)),position,"player")
+  var law_zone:String=game.strategy.state.key(Vector2i(position/800))
+  var handled:bool=game.record_civic_offense(self,law_zone,"attack_police" if has_meta("civic_officer") else "assault",faction)
+  if not handled:
+   game.strategy.state.aggression(faction)
+   game.strategy.state.security.assault(game.strategy.state.key(home_cell),game.player.position,faction)
+  # A police incident is not an invading army. Preserve actual capture fights.
+  if strategic_id!="" and (not handled or not game.strategy.state.assault_at(law_zone).is_empty() or game.strategy.held==law_zone):
+   game.strategy.state.report_attack(law_zone,position,"player")

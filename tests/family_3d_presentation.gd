@@ -41,15 +41,15 @@ func _run()->void:
  var capture:=AudioEffectCapture.new()
  AudioServer.add_bus_effect(mix_bus,capture,0)
  var flows=[
-  ["kitchen","kitchen_interaction_point","kitchen_button"],
-  ["billiards","billiards_interaction_point","billiards_button"]
+  ["kitchen","kitchen_interaction_point","Готовить"],
+  ["billiards","billiards_interaction_point","бильярд"]
  ]
  for flow in flows:
   var id:String=flow[0]
   home.avatar=home.call(flow[1])
   await process_frame;await process_frame
-  var button:Button=home.get(flow[2])
-  _check(button.visible,id+" action visible at fixture")
+  var button:Button=game.view.hud.interact
+  _check(button.visible and String(flow[2]) in button.text,id+" shared action visible at fixture")
   button.pressed.emit()
   await ActivityAwait.mounted(game,id+"_room")
   var room:Control=game.get(id+"_room")

@@ -1,5 +1,6 @@
 extends Node2D
 const Actor=preload("res://scripts/actor.gd")
+const Balance=preload("res://scripts/balance.gd")
 const Contact=preload("res://scripts/combat/contact.gd")
 const Projectile=preload("res://scripts/projectile.gd")
 const Level=preload("res://scripts/world/world_runtime.gd")
@@ -12,6 +13,13 @@ const Trade=preload("res://scripts/systems/trade.gd")
 const GraphicsSettings=preload("res://scripts/systems/graphics_settings.gd")
 const WorldDisplay=preload("res://scripts/systems/world_display.gd")
 const Portals=preload("res://scripts/interiors/portals.gd")
+const DoorwayPursuit=preload("res://scripts/interiors/pursuit.gd")
+var doorway_pursuit:=DoorwayPursuit.new()
+var indoor_encounter:RefCounted
+var indoor_encounter_art:Node2D
+var indoor_trigger:=0.0
+var indoor_entrance:Dictionary={}
+
 const TransitNetwork=preload("res://scripts/transit/network.gd")
 var building_portals:=Portals.new()
 var transit_network:=TransitNetwork.new()
@@ -21,6 +29,9 @@ var separated_clock:=0.0
 var separated_render_mode:=SubViewport.UPDATE_WHEN_VISIBLE
 var separated_world_mode:=Node.PROCESS_MODE_INHERIT
 var active_portal:Dictionary={}
+var administration_open:=false
+var administration_return_point:=Vector2.INF
+var recovery_notice:=""
 var transit_stop:Dictionary={}
 var transit_choices:Array[Dictionary]=[]
 var trip:Dictionary={}
@@ -151,7 +162,8 @@ func open_frontier_preview(theme:String):
  start_level(42,6,theme)
  if mode=="playing":resume()
 func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={}):
- if mode in ["building","station","transit"]:_close_separate(false)
+ if administration_open or mode in ["building","station","transit"]:_close_separate(false)
+ administration_open=false;administration_return_point=Vector2.INF;recovery_notice=""
  active_portal={};transit_stop={};trip={};external_action_age=0.0;external_action_position=Vector2.INF
  external_building={};external_stop={};street_traffic=null
  if generation==0:
@@ -203,8 +215,11 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={})
  finale=Finale.new();world.add_child(finale);finale.set_process(false)
  strategy=preload("res://scripts/strategy/runtime.gd").new();world.add_child(strategy);strategy.setup(self)
  building_portals.setup(level.model)
+ transit_network=TransitNetwork.new()
  transit_network.setup(level.model)
  var signs:=preload("res://scripts/transit/signs.gd").new();world.add_child(signs);signs.setup(self)
+ var storefront:=preload("res://scripts/interiors/storefront_sign.gd").new()
+ world.add_child(storefront);storefront.setup(self)
  var traffic_script:=load("res://scripts/transit/street_traffic.gd") as GDScript if ResourceLoader.exists("res://scripts/transit/street_traffic.gd") else null
  if traffic_script!=null and traffic_script.can_instantiate():
   street_traffic=traffic_script.new();world.add_child(street_traffic);street_traffic.setup(self)
@@ -237,6 +252,19 @@ func camera_zoom()->float:
  var longest_side=maxf(viewport_size.x,viewport_size.y)
  var current_zoom:float=GraphicsSettings.CAMERA_ZOOMS[0]
  return maxf(current_zoom,longest_side/1400.0)*GraphicsSettings.CAMERA_ZOOMS[graphics.camera_index]/current_zoom
+# Indoor plans are authored on a smaller grid, but one world unit must
+# cover the same screen distance as outdoors at every camera setting.
+func indoor_camera_scale(surface:CanvasItem,world_per_unit:float)->float:
+ return camera_zoom()*world_per_unit/maxf(.01,surface.get_global_transform_with_canvas().get_scale().x)
+
+func player_walk_speed()->float:
+ var speed:float=Balance.PLAYER_SPEED*(inventory.BOOST_MULTIPLIER if inventory.boost>0 else 1.0)
+ if jigota_charge.exhausted():speed*=jigota_charge.SPENT_SPEED
+ if is_instance_valid(player):
+  if player.slow_time>0:speed*=.6
+  if player.recoil>.5:speed*=.55
+ return speed
+
 func update_camera_zoom():
  if is_instance_valid(camera):
   camera.zoom=Vector2.ONE*camera_zoom()
@@ -280,7 +308,10 @@ func create_enemy(kind:String,pos:Vector2):
  var enemy=Actor.new();enemy.setup(self,kind,pos);world.add_child(enemy);combatants.append(enemy)
  if is_instance_valid(pursuit):pursuit.track_near_miss_actor(enemy)
  return enemy
-func simulating()->bool:return mode in ["playing","map","strategy"]
+func _home_world_isolated()->bool:
+ return is_instance_valid(home_room) and home_room.is_inside_tree() and is_instance_valid(world) and world.process_mode==Node.PROCESS_MODE_DISABLED
+
+func simulating()->bool:return not administration_open and not _home_world_isolated() and mode in ["playing","map","strategy"]
 func move_input()->Vector2:
  if mode!="playing":return Vector2.ZERO
  var key=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
@@ -297,6 +328,8 @@ func request_dodge():
 
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
+ if administration_open and what==NOTIFICATION_WM_GO_BACK_REQUEST:
+  resume();return
  if mode in ["building","station","transit"]:
   if what==NOTIFICATION_WM_GO_BACK_REQUEST:_cancel_separate_by_input()
   elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED] and is_instance_valid(separated):
@@ -352,6 +385,17 @@ func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
 func _input(event):
  controls.release(event)
+ if event is InputEventMouseButton and uses_indoor_hud() and not view.blocks_gameplay(event.position):
+  if event.pressed and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION and _try_indoor_shot(event.position):
+   get_viewport().set_input_as_handled();return
+ if uses_indoor_hud() and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+  # The field HUD owns touches on its buttons; the same left thumb stick
+  # handles walking in interiors. Right-side taps still go to the room.
+  var side_usable:bool=event.position.x<controls.touch_area.get_center().x or indoor_pursuers_active()
+  if (event is InputEventScreenTouch and event.pressed and side_usable and not view.blocks_gameplay(event.position)) or (event is InputEventScreenDrag and event.index in [controls.left_id,controls.right_id]):
+   controls.feed(event)
+   if event.index in [controls.left_id,controls.right_id]:
+    get_viewport().set_input_as_handled();return
  if mode in ["building","station","transit"]:
   if event is InputEventKey and event.pressed and not event.echo:
    if event.keycode==KEY_ESCAPE:
@@ -440,14 +484,40 @@ func _input(event):
   return
  if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed and view.blocks_gameplay(event.position):return
  controls.feed(event)
+func _advance_home_macro()->void:
+ var state=strategy.state
+ # A finite locality is the aggregate-strategy mode. INF instead means
+ # unrestricted simulation. Move the query wholly out of the playable map
+ # for this slice while retaining exact outdoor scene and rendering state.
+ var locality:Vector2=state.local_simulation_center
+ var radius:float=state.local_simulation_radius
+ var zones:Dictionary=state.local_simulation_zones
+ var outside:Vector2=state.security.player_position
+ const OFF_MAP:=Vector2(-1000000.0,-1000000.0)
+ state.local_simulation_center=OFF_MAP;state.local_simulation_radius=0.0;state.local_simulation_zones={}
+ state.security.player_position=OFF_MAP
+ # Only global queues here; never pump local movement or ambient traffic.
+ var deadline:=Time.get_ticks_usec()+800
+ state.logistics.pump_supply(state,true,deadline)
+ state.advance(separated_clock,true)
+ if Time.get_ticks_usec()<deadline:state.fleet.pump_reroutes(deadline)
+ state.local_simulation_center=locality;state.local_simulation_radius=radius;state.local_simulation_zones=zones
+ state.security.player_position=outside
+ separated_clock=0.0
+
 func _process(dt):
+ _advance_doorway_pursuit(dt)
+ var at_home:=_home_world_isolated()
  if is_instance_valid(world):
   var surface_ride:bool=is_instance_valid(separated) and ((mode=="transit" and separated.has_method("stop_surface")) or (mode=="station" and transit_stop.get("mode")=="bus"))
-  world.visible=surface_ride or mode not in ["map","strategy","home","jigota","building","station","transit"]
+  world.visible=surface_ride or (not at_home and mode not in ["map","strategy","home","jigota","building","station","transit"])
   display.picture.visible=world.visible
  var active_simulation=simulating()
- if mode=="playing":external_action_age-=dt
- elif mode in ["building","station","transit"] and is_instance_valid(strategy):
+ if at_home and is_instance_valid(strategy):
+  separated_clock+=dt
+  if separated_clock>=.5:_advance_home_macro()
+ elif mode=="playing":external_action_age-=dt
+ elif (administration_open or mode in ["building","station","transit"]) and is_instance_valid(strategy):
   elapsed+=dt
   separated_clock+=dt
   if separated_clock>=.5:
@@ -517,8 +587,21 @@ func explode(pos):
  atmosphere.flash(pos,Color("ffbe73"),.3,2.2)
 func impact(pos):
  if explosions.size()<60:explosions.append({"p":pos,"age":0.0,"impact":true})
+# Contacts call this only after a real hit passes simulation checks.
+# Group burst damage against the same target into a single short incident.
+func record_civic_offense(target:Node,zone:String,kind:String,faction:String="")->bool:
+ if not is_instance_valid(strategy) or not bool(strategy.state.get("civic_enabled")) or not strategy.state.has_method("record_player_crime"):return false
+ var key:="%s:%d:%d"%[kind,target.get_instance_id(),floori(float(strategy.state.time)/3.0)]
+ strategy.state.record_player_crime(zone,kind,true,true,faction,key,player.position if is_instance_valid(player) else Vector2.INF)
+ return true
+
 func actor_died(actor):
- if actor==player:show_screen("dead")
+ if actor==player:
+  if mode=="home":_close_home()
+  elif mode=="building":_close_separate(false)
+  recovery_notice=""
+  if is_instance_valid(strategy) and strategy.state.has_method("clear_player_warrants"):strategy.state.clear_player_warrants()
+  show_screen("dead")
  elif actor.strategic_id!="":
   strategy.died(actor);kills+=1
   if coins.size()<160:coins.append(actor.position)
@@ -600,11 +683,21 @@ func nearby_npc():
   if d<distance and line_clear(player.position,npc.position):closest=npc;distance=d
  return closest
 func nearby_terminal()->String:
- if not is_instance_valid(strategy):return ""
+ if not is_instance_valid(strategy) or civic_administration_required():return ""
  for id in strategy.bases:
   if player.position.distance_to(strategy.bases[id].terminal_position())<80:return id
  return ""
+func indoor_field_room()->Control:
+ if mode=="building" and is_instance_valid(separated) and separated.has_method("field_action_text"):return separated
+ if mode=="home" and is_instance_valid(home_room) and home_room.visible and not home_room.suspended and not home_room.editing:return home_room
+ return null
+
+func uses_indoor_hud()->bool:return is_instance_valid(indoor_field_room())
+
 func interact():
+ var active_room:=indoor_field_room()
+ if is_instance_valid(active_room):
+  active_room.interact();return
  if mode!="playing":return
  if can_enter_home():enter_home();return
  var terminal=nearby_terminal()
@@ -633,6 +726,9 @@ func interact():
    mode="greet";view.greet(npc);return
   var person=level.model.investigation.people.get(npc.case_id,{})
   if not level.model.civilians.available(person,strategy.state):view.notice(level.model.civilians.post_status(person.get("workplace",""),strategy.state));return
+  var zone:String=strategy.state.key(Vector2i(npc.position/800))
+  if strategy.state.civic_enabled and zone!="frontier" and not strategy.state.civic_services_allowed(zone):
+   npc.talking=false;merchant=null;view.notice("Торговля недоступна: фракция отказала в услугах.");return
   mode="trade";rumor_known=true
   view.shop("Stay off the roads when you hear engines. Watch the lumberjacks’ windup!" if npc.role!="merchant" else "Welcome, traveller.")
 func _update_external_actions(force:=false)->void:
@@ -652,6 +748,125 @@ func nearby_building()->Dictionary:
 func nearby_transit()->Dictionary:
  _update_external_actions()
  return external_stop
+
+func _pursuit_candidate(actor)->bool:
+ if not is_instance_valid(actor) or actor==player or actor.dead or actor.hp<=0:return false
+ if not Balance.ENEMIES.has(actor.kind):return false
+ var state=strategy.state
+ var faction:String=actor.faction
+ var hostile:bool=state.hostile("player",faction) or state.security.hostile_faction(faction) or state.operations.get(actor.operation_id,{}).get("ambush",false)
+ if not hostile:return false
+ return state.security.permits_hit(faction,actor.position,actor.operation_id,player,strategy.battle.home_zone(actor))
+
+func _visible_before_entry(from:Vector2,to:Vector2)->bool:
+ var point:Vector2=world.get_canvas_transform()*to
+ return get_viewport_rect().has_point(point) and line_clear(from,to)
+
+func _door_pursuit_segment(a:Vector2,b:Vector2,body:float)->bool:
+ var slices:=maxi(1,ceili(a.distance_to(b)/8.0))
+ for i in range(1,slices+1):
+  if level.blocked(a.lerp(b,float(i)/slices),body):return false
+ return true
+
+func _door_pursuit_route(actor,to:Vector2)->PackedVector2Array:
+ var body:float=actor.body_radius
+ if _door_pursuit_segment(actor.position,to,body):return PackedVector2Array([to])
+ var path:PackedVector2Array=level.planner.path(level,actor.position,to)
+ if path.is_empty():return path
+ var before:Vector2=actor.position
+ for point in path:
+  if not _door_pursuit_segment(before,point,body):return PackedVector2Array()
+  before=point
+ if not _door_pursuit_segment(before,to,body):return PackedVector2Array()
+ if not before.is_equal_approx(to):path.append(to)
+ return path
+
+func _begin_doorway_pursuit(entrance:Dictionary)->void:
+ if mode!="playing" or entrance.is_empty():return
+ var path:="res://scripts/interiors/pursuit_room.gd"
+ if not ResourceLoader.exists(path):return
+ _end_doorway_pursuit()
+ var origin:Vector2=player.position
+ var candidates:Array=nearby_combatants(origin,620.0)
+ candidates.sort_custom(func(a,b):return origin.distance_squared_to(a.position)<origin.distance_squared_to(b.position))
+ # Limit only the new entrance-owned simulation; no new NPCs are spawned.
+ doorway_pursuit.begin(entrance,origin,candidates.slice(0,22),_pursuit_candidate,_visible_before_entry,_door_pursuit_route,620.0)
+ if doorway_pursuit.pending_count()>0:indoor_entrance=entrance.duplicate()
+ else:doorway_pursuit.cancel(str(entrance.id))
+
+func _move_doorway_pursuer(actor,target:Vector2,dt:float)->void:
+ var speed:float=Balance.ENEMIES[actor.kind].speed*1.32
+ var next:Vector2=actor.position.move_toward(target,dt*speed)
+ if _door_pursuit_segment(actor.position,next,actor.body_radius):
+  actor.aim=actor.position.direction_to(target)
+  actor.position=next
+
+func _indoor_pursuit_view(room:Control)->Transform2D:
+ if mode=="home":return room.room_view
+ return Transform2D(0.0,Vector2.ONE*float(room.frame_scale),0.0,room.frame_origin)
+
+func _draw_indoor_pursuit()->void:
+ if not is_instance_valid(indoor_encounter):return
+ var room:=indoor_field_room()
+ if is_instance_valid(room):indoor_encounter.draw(indoor_encounter_art,_indoor_pursuit_view(room))
+
+func _advance_doorway_pursuit(dt:float)->void:
+ if indoor_entrance.is_empty():return
+ var room:=indoor_field_room()
+ if not is_instance_valid(room):return
+ if not is_instance_valid(indoor_encounter):
+  var bridge:=load("res://scripts/interiors/pursuit_room.gd") as GDScript
+  if bridge==null or not bridge.can_instantiate():return
+  indoor_encounter=bridge.new()
+ if not is_instance_valid(indoor_encounter_art):
+  indoor_encounter.mount(room,mode=="home",_indoor_was_hit,true)
+  indoor_encounter_art=Node2D.new()
+  room.add_child(indoor_encounter_art)
+  indoor_encounter_art.draw.connect(_draw_indoor_pursuit)
+ doorway_pursuit.advance(str(indoor_entrance.id),dt,_pursuit_candidate,_move_doorway_pursuer,Callable(indoor_encounter,"admit"))
+ player.hit_grace=maxf(0.0,player.hit_grace-dt)
+ if inventory.reviving>0.0:inventory.advance(dt)
+ indoor_trigger=maxf(0.0,indoor_trigger-dt)
+ if room.get("door_occupants")!=null:room.door_occupants.assign(indoor_encounter.occupants())
+ indoor_encounter.advance(dt)
+ if is_instance_valid(indoor_encounter) and controls.right_id>=0 and controls.aiming.length_squared()>.06 and indoor_encounter.has_method("shoot_direction"):
+  indoor_encounter.shoot_direction(controls.aiming.normalized(),_spend_indoor_shot,_hit_indoor_actor)
+ if is_instance_valid(indoor_encounter_art):indoor_encounter_art.queue_redraw()
+
+func indoor_pursuers_active()->bool:
+ return is_instance_valid(indoor_encounter) and not indoor_encounter.occupants().is_empty()
+
+func _indoor_was_hit(_attacker,amount:int)->void:
+ if not is_instance_valid(indoor_field_room()) or player.dead:return
+ player.damage(amount)
+
+func _spend_indoor_shot()->bool:
+ if indoor_trigger>0.0 or player.dead or inventory.reviving>0.0:return false
+ indoor_trigger=Balance.FIRE_INTERVAL/(1.0+rate_level*Balance.RATE_STEP)
+ sound.play_sfx("shot")
+ return true
+
+func _hit_indoor_actor(actor,amount:int)->void:
+ if not is_instance_valid(actor) or actor.dead:return
+ actor.last_attacker="player"
+ actor.damage(amount+roundi(float(amount)*damage_level*.25))
+
+func _try_indoor_shot(screen_position:Vector2)->bool:
+ var room:=indoor_field_room()
+ if not is_instance_valid(room) or not is_instance_valid(indoor_encounter):return false
+ var local_screen:Vector2=room.get_global_transform_with_canvas().affine_inverse()*screen_position
+ var target:Vector2=_indoor_pursuit_view(room).affine_inverse()*local_screen
+ return indoor_encounter.shoot(target,_spend_indoor_shot,_hit_indoor_actor)
+
+func _end_doorway_pursuit()->void:
+ if not indoor_entrance.is_empty():
+  doorway_pursuit.cancel(str(indoor_entrance.id))
+ if is_instance_valid(indoor_encounter):indoor_encounter.clear()
+ if is_instance_valid(indoor_encounter_art):indoor_encounter_art.queue_free()
+ indoor_encounter=null
+ indoor_encounter_art=null
+ indoor_entrance={}
+ indoor_trigger=0.0
 
 func _open_separate(next_mode:String)->void:
  separated_entry=player.position
@@ -679,7 +894,9 @@ func _cancel_separate_by_input()->void:
  _close_separate()
 
 func _close_separate(resume_world:=true)->void:
+ _end_doorway_pursuit()
  _remove_separate_screen()
+ administration_open=false;administration_return_point=Vector2.INF
  if is_instance_valid(activity_veil):
   _cancel_activity_load(false)
  if is_instance_valid(world):
@@ -697,17 +914,56 @@ func _close_separate(resume_world:=true)->void:
 func enter_building()->void:
  if mode!="playing" or can_enter_home():return
  _update_external_actions(true)
- if external_building.is_empty():return
- var room_script:=load("res://scripts/interiors/room.gd") as GDScript
- if room_script==null or not room_script.can_instantiate():return
- active_portal=external_building.duplicate()
+ _enter_resolved_building(external_building,true)
+
+func _enter_resolved_building(portal:Dictionary,can_be_followed:=false)->bool:
+ if mode!="playing" or portal.is_empty():return false
+ active_portal=portal.duplicate()
+ if can_be_followed:_begin_doorway_pursuit(portal)
  _open_separate("building")
+ if _mount_building_room():return true
+ _close_separate()
+ return false
+
+func _mount_building_room()->bool:
+ var room_script:=load("res://scripts/interiors/room.gd") as GDScript
+ if room_script==null or not room_script.can_instantiate() or active_portal.is_empty():return false
  separated=room_script.new()
  separated.setup(self,active_portal)
  separated.exited.connect(_close_separate.bind(true),CONNECT_DEFERRED)
  separated.service_requested.connect(_building_service)
  separated.occupant_requested.connect(_building_conversation)
  view.panel.add_child(separated)
+ return true
+
+func civic_administration_required()->bool:
+ if not is_instance_valid(level) or level.model==null:return false
+ var sites=level.model.get("civic_sites")
+ return sites is Dictionary and not sites.is_empty()
+
+func can_issue_civic_orders()->bool:
+ return not civic_administration_required() or (administration_open and active_portal.get("kind")=="civil_admin" and mode in ["map","strategy"])
+
+func _open_administration_terminal()->void:
+ if mode!="building" or active_portal.get("kind")!="civil_admin" or not is_instance_valid(separated):return
+ if separated.has_method("at_service") and not separated.at_service():return
+ administration_return_point=separated.avatar
+ administration_open=true
+ _remove_separate_screen()
+ view.strategy_menu()
+ view.strategy_view.computer(str(active_portal.province))
+
+func _return_to_administration()->void:
+ administration_open=false
+ mode="building"
+ view.map_open=false
+ controls.reset()
+ view.clear_panel()
+ if not _mount_building_room():
+  _close_separate();return
+ if administration_return_point.is_finite() and separated._clear(administration_return_point):
+  separated.avatar=administration_return_point
+ administration_return_point=Vector2.INF
 
 func building_occupants(portal:Dictionary)->Array[Dictionary]:
  var civilians=level.model.civilians
@@ -760,11 +1016,22 @@ func _building_conversation(id:String)->void:
 func _building_service()->void:
  if mode!="building" or not is_instance_valid(separated):return
  var kind:=str(active_portal.kind)
+ if kind=="civil_admin":
+  _open_administration_terminal();return
+ if kind=="police":
+  separated.show_note("Дежурная часть · здесь находится резерв сектора.");return
+ if kind=="hospital":
+  separated.show_note("Приёмное отделение · помощь доступна вне боя.");return
  if kind=="hq":
+  if civic_administration_required():
+   separated.show_note("Захваты, снабжение и задания доступны в администрации.");return
   var province:=str(active_portal.province)
   _close_separate()
   view.strategy_menu();view.strategy_view.computer(province);return
  var civilians=level.model.civilians
+ var service_zone:=str(active_portal.province)
+ if strategy.state.civic_enabled and service_zone!="frontier" and not strategy.state.civic_services_allowed(service_zone):
+  separated.show_note("Торговля недоступна: фракция отказала в услугах.");return
  for p:Dictionary in building_occupants(active_portal):
   if p.get("workplace","")!=active_portal.id or p.get("service","")=="":continue
   # The same live shop actor, catalogue and wallet are used; legacy providers
@@ -779,7 +1046,7 @@ func _building_service()->void:
    trade_from_building=workplace
    merchant=npc;merchant.talking=true;mode="trade";rumor_known=true
    view.shop("Добро пожаловать!");return
- separated.show_note("Сейчас закрыто.")
+ separated.show_note(civilians.post_status(str(active_portal.id),strategy.state))
 
 func open_transit()->void:
  if mode!="playing":return
@@ -868,6 +1135,7 @@ func can_enter_home()->bool:
 
 func enter_home()->void:
  if not can_enter_home() or is_instance_valid(home_room):return
+ _begin_doorway_pursuit({"id":"player-home","approach":level.home_site.door})
  home_room=load("res://scripts/home/room.gd").new()
  home_room.setup(self,home_state)
  home_room.exited.connect(_close_home)
@@ -880,6 +1148,9 @@ func enter_home()->void:
  home_room.kitchen_requested.connect(_open_kitchen)
  home_room.book_requested.connect(_open_book_library)
  if home_room.has_signal("save_requested"):home_room.connect("save_requested",save_home)
+ strategy.sync()
+ separated_clock=strategy.strategic_clock
+ strategy.strategic_clock=0.0
  world_process_before_home=world.process_mode
  render_before_home=display.viewport.render_target_update_mode
  world.process_mode=Node.PROCESS_MODE_DISABLED
@@ -1171,6 +1442,7 @@ func home_back()->void:
  _close_home()
 
 func _close_home()->void:
+ _end_doorway_pursuit()
  _return_from_billiards()
  _return_from_kitchen()
  _return_from_go()
@@ -1180,6 +1452,8 @@ func _close_home()->void:
  if is_instance_valid(home_room):
   home_room.get_parent().remove_child(home_room)
   home_room.queue_free();home_room=null
+  if is_instance_valid(strategy):strategy.strategic_clock+=separated_clock
+  separated_clock=0.0
  if is_instance_valid(world):world.process_mode=world_process_before_home
  if is_instance_valid(display):display.viewport.render_target_update_mode=render_before_home
  resume()
@@ -1273,6 +1547,8 @@ func restart():
   trump.visual.modulate.a=1;resume()
  else:start_level();view.panel.hide()
 func resume():
+ if administration_open:
+  _return_to_administration();return
  trade_from_building=""
  controls.reset();
  if is_instance_valid(merchant):merchant.talking=false

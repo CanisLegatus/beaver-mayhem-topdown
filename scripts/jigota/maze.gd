@@ -2,7 +2,6 @@ extends Control
 ## A disposable 3D world. Only the successful/aborted result crosses into the house.
 signal arena_reached
 signal back_at_house
-signal throw_pressed(origin: Vector3, direction: Vector3)
 
 const Layout := preload("res://scripts/jigota/layout.gd")
 const GRID := Layout.GRID
@@ -354,8 +353,6 @@ func _gui_input(event: InputEvent) -> void:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			_mouse_owned = true
-		elif in_arena:
-			request_throw()
 		accept_event()
 
 func _input(event: InputEvent) -> void:
@@ -368,10 +365,6 @@ func _input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			_mouse_owned = false
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_SPACE and in_arena:
-			request_throw()
-			get_viewport().set_input_as_handled()
 
-func request_throw() -> void:
-	if in_arena and not reversing and avatar.position.z <= _exit_z + 1.70:
-		throw_pressed.emit(camera.global_position, -camera.global_basis.z)
+func can_throw() -> bool:
+	return input_enabled and in_arena and not reversing and avatar.position.z <= _exit_z + 1.70

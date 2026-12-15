@@ -44,6 +44,12 @@ func live_text()->String:
    if s.key(Vector2i(bld.rect.position/800))!=t.id:continue
    var seller=civilians.staff_at(id)
    services+="%s · %s · %s\n"%[bld.type.capitalize(),seller.get("name",""),civilians.post_status(id,s)]
+  var public_sites=game.level.model.get("civic_sites")
+  if public_sites is Dictionary and public_sites.has(t.id):
+   var site_titles:=[]
+   for role in ["police","hospital","civil_admin"]:
+    if public_sites[t.id].has(role):site_titles.append({"police":"Полиция","hospital":"Больница","civil_admin":"Администрация"}[role])
+   if not site_titles.is_empty():services+=" · ".join(site_titles)+"\n"
   var structures=[]
   for kind in t.buildings:structures.append("%s %d"%[kind.capitalize(),t.buildings[kind].level])
   var text="Владелец · %s    Состояние · %s\nГарнизон · %d бойцов\nШтаб · %d / 400 HP\nМестные ресурсы · %d    Запасы · %d%%\nСнабжение · %s\n\nРЕСУРСЫ ВЛАДЕЛЬЦА\nКазна $%d · дерево %d · промышленность %d\nТехнологии · %d    Исследования · %.1f\nДоход %.1f · содержание %.1f\n\nПОСТРОЙКИ\n%s"%[faction_name(t.owner),{"Secure":"спокойно","Contested":"бой","Occupied":"оккупирована"}.get(t.status,t.status),s.troop_count(t.id),t.base_hp,t.resources,t.stock,"есть маршрут" if t.supplied else "прервано",b.get("cash",0),b.get("wood",0),b.get("industry",0),b.get("tech",0),b.get("research",0),b.get("income",0),b.get("expenses",0),", ".join(structures) if not structures.is_empty() else "Пока нет"]
@@ -73,6 +79,7 @@ func refresh(dt):
 func open(tab="overview",message=""):
  current_tab=tab;game.controls.reset();game.mode="strategy";view.map_open=false;view.clear_panel();live_label=null;feed_label=null
  var s=game.strategy.state
+ var commands_available:bool=game.can_issue_civic_orders()
  var map_tab=tab=="territory"
  var title_x=500 if map_tab else 28
  view.label(view.panel,"КАРТА МИРА" if map_tab else "FACTION COMMAND",Vector2(title_x,20),30,Color("efca88"))
@@ -103,13 +110,17 @@ func open(tab="overview",message=""):
   view.button(view.panel,"К ИГРОКУ",Vector2(30,20),Vector2(150,39),canvas.recenter)
   view.button(view.panel,"ВЕСЬ МИР",Vector2(190,20),Vector2(150,39),func():canvas.zoom_at(Vector2.ONE*225,1.0/canvas.zoom))
   map_commands=view.button(view.panel,"КОМАНДЫ",Vector2(646,470),Vector2(130,50),func():open("computer"))
-  view.button(view.panel,"В ИГРУ",Vector2(789,470),Vector2(141,50),game.resume)
+  view.button(view.panel,"В ЗДАНИЕ" if game.administration_open else "В ИГРУ",Vector2(789,470),Vector2(141,50),game.resume)
   select_map_province(selected)
   return
  var summary=view.scroll_column(Rect2(28,84,422,366))
  var list=view.scroll_column(Rect2(476,84,456,366))
  if message!="":row(list,message)
- if tab=="computer":
+ if not commands_available and tab in ["computer","diplomacy","overview"]:
+  live_label=row(summary,live_text())
+  row(list,"Только просмотр")
+  row(list,"Захваты, снабжение, договоры и задания сначала оформляются в администрации населённого сектора.")
+ elif tab=="computer":
   if not s.territories.has(selected):selected=s.key(Vector2i(game.player.position/800))
   live_label=row(summary,live_text())
   if selected!="frontier":
@@ -118,8 +129,9 @@ func open(tab="overview",message=""):
    row(list,"Attack headquarters / capture 9 chunks",func():
     if game.strategy.begin_capture(selected,faction):game.resume()
     else:open("computer",game.strategy.capture_refusal(selected,faction)))
-   row(list,"Sabotage power: work at HQ for 15 sec",func():
-    if not game.strategy.begin_sabotage(selected):open("computer","Reach the enemy HQ computer first."))
+   if not game.administration_open:
+    row(list,"Sabotage power: work at HQ for 15 sec",func():
+     if not game.strategy.begin_sabotage(selected):open("computer","Reach the enemy HQ computer first."))
    for amount in [3,6,10]:
     row(list,"Commission %d soldiers / $%d"%[amount,amount*20],func():
      if game.money<amount*20 or s.reputation[faction]<15:open("computer","Need carried funds and friendly command access.");return
@@ -175,8 +187,10 @@ func open(tab="overview",message=""):
    row(list,"Invest $40 in "+f,func():
     if game.money<40:open("overview","Need $40.");return
     game.money-=40;s.factions[f].cash+=40;s.reward(f,"donation-"+f+str(int(s.time/300)),8);open("overview","Investment recorded."))
-  row(list,"WORLD CONTRACTS")
-  for offer in s.contracts.offers(s):row(list,"Accept "+offer.kind+" · "+s.place(offer.territory)+" / $%d"%offer.reward,func():s.contracts.accept(offer);open())
+  row(list,"ДОСТУПНЫЕ ЗАДАНИЯ")
+  var offers:Array=s.contracts.offers(s)
+  if offers.is_empty():row(list,"Новых заданий пока нет.")
+  for offer in offers:row(list,"Accept "+offer.kind+" · "+s.place(offer.territory)+" / $%d"%offer.reward,func():s.contracts.accept(offer);open())
   for id in s.contracts.accepted:
    row(list,"Claim "+id,func():
     var reward=s.contracts.claim(s,id);game.money+=reward;open("overview","Paid $%d. Live world outcome and your contribution are required."%reward))
@@ -187,7 +201,7 @@ func open(tab="overview",message=""):
     if t.owner=="beaver" and s.level(t,"fort")>0:forts+=1
    if not s.achievements.has("great-dam") and forts>=3 and game.money>=500 and s.factions.beaver.wood>=500:game.money-=500;s.factions.beaver.wood-=500;s.achievements["great-dam"]=true;s.event("Great Beaver Dam completed.")
    open())
- view.return_button("BACK TO WORLD")
+ view.return_button("В АДМИНИСТРАЦИЮ" if game.administration_open else "BACK TO WORLD")
  refresh(1)
 func faction_name(id:String)->String:
  return {"redneck":"Лесорубы","beaver":"Бобры","spacex":"SpaceX","outcast":"Изгои","neutral":"Нейтральная территория"}.get(id,id)
@@ -198,7 +212,7 @@ func select_map_province(id:String):
  details_scroll.scroll_vertical=0
  map_heading.text="Нейтральное кольцо" if id=="frontier" else game.strategy.state.place(id)
  map_heading.modulate=Color.WHITE if id=="frontier" else Color(game.strategy.state.COLORS[game.strategy.state.territories[id].owner]).lightened(.46)
- map_commands.disabled=id=="frontier"
+ map_commands.disabled=id=="frontier" or not game.can_issue_civic_orders()
  refresh(1)
 
 func show_legend():
@@ -211,7 +225,7 @@ func build_legend(container,colors):
  for faction_id in ["beaver","redneck","spacex","neutral"]:
   legend_entry(container,"",faction_name(faction_id),colors[faction_id])
  row(container,"ОБЪЕКТЫ И ПЕРЕМЕЩЕНИЯ")
- for entry in [["player","Игрок"],["target","Цель расследования"],["hq","Штаб провинции"],["home","Мой дом"],["battle","Активный бой · таймер рядом"],["attacker","Атакующая сторона"],["defender","Обороняющаяся сторона"],["reserve","Маршрут подкрепления"],["supply","Конвой снабжения"],["service","Заведение"],["open","Продавец работает"],["closed","Продавец недоступен"],["resident","Житель"]]:
+ for entry in [["player","Игрок"],["target","Цель расследования"],["hq","Штаб провинции"],["police","Полицейское управление"],["hospital","Больница"],["civil_admin","Администрация"],["home","Мой дом"],["battle","Активный бой · таймер рядом"],["attacker","Атакующая сторона"],["defender","Обороняющаяся сторона"],["reserve","Маршрут подкрепления"],["supply","Конвой снабжения"],["service","Заведение"],["open","Продавец работает"],["closed","Продавец недоступен"],["resident","Житель"]]:
   legend_entry(container,entry[0],entry[1],Color.TRANSPARENT)
 
 func legend_entry(container,kind:String,title:String,swatch:Color):

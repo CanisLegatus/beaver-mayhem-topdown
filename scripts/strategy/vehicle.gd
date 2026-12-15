@@ -101,7 +101,11 @@ func _physics_process(dt):
  if position.distance_to(goal)<arrival_radius:v.index+=1
  if v.index>=v.route.size():runtime.state.fleet.reached(v)
 func record_attacker(f):
- if f=="player":runtime.state.aggression(faction);runtime.state.security.assault(runtime.state.key(Vector2i(position/800)),position,faction)
+ if f!="player":return
+ var zone:String=runtime.state.key(Vector2i(position/800))
+ if not runtime.game.record_civic_offense(self,zone,"damage",faction):
+  runtime.state.aggression(faction)
+  runtime.state.security.assault(zone,position,faction)
 func damage(amount):
  runtime.state.fleet.damage(vehicle_id,amount)
  if runtime.state.fleet.vehicles[vehicle_id].status=="Destroyed":

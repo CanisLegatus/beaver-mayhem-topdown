@@ -22,6 +22,7 @@ func allowed(zone)->bool:
  var s=state.get_ref()
  if not s.territories.has(zone):return true
  var t=s.territories[zone]
+ if s.civic_enabled:return s.civic_law.may_enter(str(t.owner))
  return t.owner in ["beaver","neutral"] or s.access("player",t.owner) or records.get(zone,{}).get("permit_until",0.0)>s.time
 func advance(dt):
  var s=state.get_ref();var zone=s.key(Vector2i(player_position/800));var current=s.territories[zone].owner
@@ -36,7 +37,9 @@ func advance(dt):
   if r.hostile_until>s.time:r.state="Hostile"
   elif r.state=="Hostile":r.state="Suspicious";r.attacks=0
   if r.active and r.deadline>0 and s.time>=r.deadline and violating:
-   r.state="Hostile";r.hostile_until=s.time+90;r.reason="Warning ignored";r.active=false;r.guard=""
+   r.state="Hostile";r.hostile_until=s.time+90;r.reason="Warning ignored";r.guard=""
+   if s.civic_enabled:r.deadline=0.0 # one complaint per observed visit
+   else:r.active=false
   if not r.active and r.hostile_until<=s.time and r.suspicion<=0:r.state="Patrol"
   # An unloaded/dead guard relinquishes its lease; the original deadline survives.
   if r.guard!="" and s.time-r.guard_contact>3:r.guard=""
@@ -46,6 +49,13 @@ func observe(f,id,pos):
  if s.territories[zone].owner!=f or allowed(zone):return false
  var r=memory(f)
  r.last_seen=player_position;r.last_contact=s.time
+ if s.civic_enabled and not r.active:
+  s.record_player_crime(zone,"trespass",true,false,str(f))
+  r.active=true;r.state="Notice";r.intrusions+=1
+  r.suspicion=minf(100,r.suspicion+20);r.reason="Guard observed unauthorized entry"
+ # Dedicated officers will approach on their own; do not also assign a
+ # strategic soldier or open the legacy temporary-pass dialogue.
+ if s.civic_enabled and s.civic_dispatch_ready:return false
  if r.hostile_until>s.time:return false
  if r.guard!="" and r.guard!=id:return false
  r.guard=id;r.guard_contact=s.time
@@ -54,25 +64,42 @@ func observe(f,id,pos):
  return true
 func warned(f):
  var s=state.get_ref();var r=memory(f)
+ if s.civic_enabled and s.civic_dispatch_ready:return false
  if not r.active or r.deadline>0:return false
  r.state="EscortOut";r.warned_at=s.time;r.dialogue_at=s.time
  r.deadline=s.time+maxf(8,B.WARNING_TIME-r.suspicion*.12)
  return true
 func hostile_player(zone)->bool:
  var s=state.get_ref()
- return zone!="frontier" and memory(s.territories[zone].owner).hostile_until>s.time
+ return zone!="frontier" and s.territories.has(zone) and hostile_faction(s.territories[zone].owner)
 func hostile_faction(f)->bool:
- return memory(f).hostile_until>state.get_ref().time
+ var s=state.get_ref()
+ if s.civic_enabled and s.civic_dispatch_ready:return false
+ return memory(f).hostile_until>s.time
 func assault(zone,pos,attacked_faction=""):
  var s=state.get_ref()
  if zone=="frontier" and attacked_faction not in s.FACTIONS:return
  var f=attacked_faction if attacked_faction in s.FACTIONS else s.territories[zone].owner
+ if s.civic_enabled and s.civic_dispatch_ready:return
+ legacy_attack_lease(f,pos)
+
+func legacy_attack_lease(f,pos):
+ var s=state.get_ref()
  var r=memory(f)
  r.attacks+=1;r.state="Hostile";r.hostile_until=s.time+180;r.suspicion=100.0;r.last_seen=pos;r.last_contact=s.time;r.reason="Player attacked first";r.active=false;r.guard=""
  for id in records:
-  if s.territories[id].owner==f:records[id].permit_until=0.0
+  if s.territories.get(id,{}).get("owner","")==f:records[id].permit_until=0.0
+
+func clear_enforcement()->void:
+ for f in memories:
+  var r=memories[f]
+  r.active=false;r.attacks=0;r.guard="";r.hostile_until=0.0;r.deadline=0.0;r.search_until=0.0
+  r.state="Suspicious" if r.suspicion>0 else "Patrol"
+ for zone in records:record(zone)
+
 func negotiate(zone)->bool:
  var s=state.get_ref();var r=memory(s.territories[zone].owner);var local=record(zone);var f=s.territories[zone].owner
+ if s.civic_enabled:return false # a paid fine is not a border pass
  if r.attacks>0 and r.hostile_until>s.time:return false
  local.negotiations+=1
  if s.reputation[f]>=0:
@@ -80,6 +107,7 @@ func negotiate(zone)->bool:
  return false
 func pay(zone,money)->bool:
  var s=state.get_ref();var r=memory(s.territories[zone].owner);var local=record(zone)
+ if s.civic_enabled:return false
  if money<B.PASS_FEE or (r.attacks>0 and r.hostile_until>s.time):return false
  local.payments+=1;local.permit_until=s.time+B.PASS_DURATION;r.active=false;r.guard="";r.deadline=0.0;r.state="Suspicious";s.factions[s.territories[zone].owner].cash+=B.PASS_FEE
  return true

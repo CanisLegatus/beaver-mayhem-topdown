@@ -4,13 +4,16 @@ signal attempt_resolved(hit: bool)
 signal projectile_launched
 signal water_contact(world_position: Vector3)
 
-const BELL_CENTER := Vector3(0, 1.65, -8.7)
-const THROW_SPEED := 15.0
+const BELL_OFFSET := Vector3(0, 0, -7.0)
+const BELL_CENTER := Vector3(0, 1.65, -15.7)
+const MIN_THROW_SPEED := 6.3
+const MAX_THROW_SPEED := 21.0
 const FALL := 5.2
 const WATER_Y := -0.07
 
 var _rng := RandomNumberGenerator.new()
 var _swans: Array[Node3D] = []
+var _swan_wings: Array[Array] = []
 var _drifts: Array[Vector3] = []
 var _wakes: Array[MeshInstance3D] = []
 var _bell: Node3D
@@ -43,24 +46,29 @@ func bell_target() -> Vector3:
 	return to_global(BELL_CENTER)
 
 
-func ideal_test_direction(origin: Vector3) -> Vector3:
-	# For deterministic replay only; never called by player input.
-	var displacement := bell_target() - origin
-	var gravity := Vector3.DOWN * FALL
-	var timesq: float = displacement.length_squared() / (THROW_SPEED * THROW_SPEED)
-	for i in 12:
-		var candidate: Vector3 = displacement - gravity * timesq * 0.5
-		timesq = candidate.length_squared() / (THROW_SPEED * THROW_SPEED)
-	return (displacement - gravity * timesq * 0.5).normalized()
+static func throw_speed(power: float) -> float:
+	return lerpf(MIN_THROW_SPEED, MAX_THROW_SPEED, clampf(power, 0.0, 1.0))
 
 
-func throw(origin: Vector3, direction: Vector3) -> bool:
-	if _shot or direction.length_squared() < 0.5 or not is_inside_tree():
+func ideal_test_direction(origin: Vector3, power: float) -> Vector3:
+	# Replay helper only. Player input never sees or uses this solution.
+	var delta := bell_target() - origin
+	var planar := Vector3(delta.x, 0.0, delta.z)
+	var range_ := planar.length()
+	var v2 := pow(throw_speed(power), 2)
+	var discriminant := v2 * v2 - FALL * (FALL * range_ * range_ + 2.0 * delta.y * v2)
+	if discriminant < 0.0 or range_ <= 0.0001:return Vector3.ZERO
+	var elevation := atan((v2 - sqrt(discriminant)) / (FALL * range_))
+	return planar.normalized() * cos(elevation) + Vector3.UP * sin(elevation)
+
+
+func throw(origin: Vector3, direction: Vector3, power: float) -> bool:
+	if _shot or not origin.is_finite() or not direction.is_finite() or not is_finite(power) or direction.length_squared() < 0.5 or not is_inside_tree():
 		return false
 	_shot = true
 	_time = 0.0
 	_start = origin
-	_projectile_velocity = direction.normalized() * THROW_SPEED
+	_projectile_velocity = direction.normalized() * throw_speed(power)
 	_projectile_age = 0.0
 	_projectile = Node3D.new()
 	add_child(_projectile)
@@ -94,7 +102,7 @@ func _physics_process(delta: float) -> void:
 		if p.y > -0.45 and p.y < 0.43 and Vector2(p.x, p.z).length() < radius + 0.035:
 			_finish(true)
 			return
-	var boundary := absf(local_after.x) > 11.6 or local_after.z < -17.5 or local_after.z > 3.0
+	var boundary := absf(local_after.x) > 11.6 or local_after.z < -26.3 or local_after.z > 3.0
 	if local_after.y <= WATER_Y and local_after.z < -0.38:
 		var t := clampf((local_before.y - WATER_Y) / maxf(local_before.y - local_after.y, 0.00001), 0.0, 1.0)
 		var splash_at := local_before.lerp(local_after, t)
@@ -103,7 +111,7 @@ func _physics_process(delta: float) -> void:
 		water_contact.emit(to_global(splash_at))
 		_finish(false)
 		return
-	if boundary or _projectile_age > 2.5 or local_after.y < -0.1:
+	if boundary or _projectile_age > 4.5 or local_after.y < -0.1:
 		_finish(false)
 		return
 	_projectile.global_position = after
@@ -127,6 +135,7 @@ func _process(delta: float) -> void:
 		var swan := _swans[i]
 		swan.position = Vector3(d.x + sin(a) * d.z, WATER_Y + sin(_age * 1.43 + i) * 0.018, d.y + cos(a) * 0.62)
 		swan.rotation.y = atan2(cos(a) * d.z, -sin(a) * 0.62)
+		_animate_swan(i, _age)
 		var wake := _wakes[i]
 		wake.position = swan.position + Vector3(0.0, 0.017, 0.0)
 		wake.rotation.y = swan.rotation.y
@@ -150,7 +159,7 @@ func _process(delta: float) -> void:
 
 func _build_lake() -> void:
 	var water_plane := PlaneMesh.new()
-	water_plane.size = Vector2(26, 19.0)
+	water_plane.size = Vector2(26, 26.5)
 	var water := ShaderMaterial.new()
 	var shader := Shader.new()
 	shader.code = """
@@ -159,7 +168,7 @@ render_mode unshaded, cull_disabled;
 varying vec2 lake_p;
 void vertex() { lake_p = VERTEX.xz; }
 void fragment() {
-	vec2 p = lake_p + vec2(0.0, -9.83);
+	vec2 p = lake_p + vec2(0.0, -13.55);
 	float waves = sin(p.y*11.0 + p.x*1.9 + sin(p.x*3.1 - TIME*0.68)*0.82 + TIME*1.52);
 	float second = sin(p.y*7.0 - p.x*2.7 + sin(p.y*1.0)*1.9 - TIME*0.89);
 	float shimmer = pow(max(0.0, waves*.68+second*.32), 5.0);
@@ -170,7 +179,7 @@ void fragment() {
 }
 """
 	water.shader = shader
-	_mesh(self, water_plane, Vector3(0, WATER_Y, -9.83), water)
+	_mesh(self, water_plane, Vector3(0, WATER_Y, -13.55), water)
 	var shore := StaticBody3D.new()
 	shore.collision_layer = 1
 	add_child(shore)
@@ -200,9 +209,9 @@ void fragment() {
 	var rock := [_mat(Color("#17282e"), 0.9, 0.45), _mat(Color("#23373e"), 0.85, 0.48), _mat(Color("#2f4142"), 0.9, 0.40)]
 	for i in 78:
 		var side := -1.0 if i % 2 == 0 else 1.0
-		var at := Vector3(side * _rng.randf_range(3.2, 9.5), 0.06, _rng.randf_range(-15.0, 0.0))
+		var at := Vector3(side * _rng.randf_range(3.2, 9.5), 0.06, _rng.randf_range(-22.5, 0.0))
 		if i >= 58:
-			at = Vector3(_rng.randf_range(-11, 11), 0.05, _rng.randf_range(-16.5, -12.0))
+			at = Vector3(_rng.randf_range(-11, 11), 0.05, _rng.randf_range(-24.4, -21.0))
 		var boulder := _mesh(self, _sphere(Vector3(_rng.randf_range(0.58, 2.35), _rng.randf_range(0.26, 0.8), _rng.randf_range(0.48, 1.35)), 6, 3), at, rock[_rng.randi_range(0, 2)])
 		boulder.rotation.y = _rng.randf_range(0.0, TAU)
 	var reeds := _mat(Color("#334745"), 0.8, 0.45)
@@ -220,35 +229,38 @@ void fragment() {
 	for i in range(-6, 7):
 		var x := i * 2.04
 		var h := _rng.randf_range(1.75, 4.0)
-		_box(self, Vector3(_rng.randf_range(1.7, 2.45), h, 2.1), Vector3(x, h * 0.42 - 0.15, -17.76), backdrop)
-	var moon := _mesh(self, _sphere(Vector3(0.66, 0.66, 0.3)), Vector3(2.5, 3.6, -16.38), _mat(Color("#819bab"), 0.7, 0.9))
+		_box(self, Vector3(_rng.randf_range(1.7, 2.45), h, 2.1), Vector3(x, h * 0.42 - 0.15, -24.76), backdrop)
+	var moon := _mesh(self, _sphere(Vector3(0.66, 0.66, 0.3)), Vector3(2.5, 3.6, -23.38), _mat(Color("#819bab"), 0.7, 0.9))
 	moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_light(Vector3(2.4, 3.9, -5.7), Color("#86c5df"), 0.75, 8.0)
 	_light(Vector3(-2.2, 2.0, -0.75), Color("#678fa2"), 0.52, 4.65)
 
 
 func _build_bell() -> void:
+	var platform := Node3D.new()
+	add_child(platform)
+	platform.position = BELL_OFFSET
 	var wood := _mat(Color("#594738"), 0.9, 0.42)
 	var weathered := _mat(Color("#3a3532"), 0.88, 0.47)
 	var rope := _mat(Color("#ab9165"), 0.76, 0.42)
 	var bronze := _mat(Color("#a16633"), 0.48, 0.49)
 	var rim := _mat(Color("#d09851"), 0.45, 0.62)
 	var shadow := _mat(Color("#271b18"), 0.83, 0.50)
-	_cylinder(self, 1.86, 2.18, 0.40, Vector3(0, -0.12, -9.21), weathered, 9)
+	_cylinder(platform, 1.86, 2.18, 0.40, Vector3(0, -0.12, -9.21), weathered, 9)
 	for dir in [-1, 1]:
 		var x := float(dir) * 1.36
-		var post := _box(self, Vector3(0.21, 3.08, 0.26), Vector3(x, 1.42, -9.0), wood)
+		var post := _box(platform, Vector3(0.21, 3.08, 0.26), Vector3(x, 1.42, -9.0), wood)
 		post.rotation.z = dir * 0.035
-		_rod(self, Vector3(x, 2.25, -8.97), Vector3(float(dir) * 0.66, 3.02, -8.98), 0.071, wood, 4)
+		_rod(platform, Vector3(x, 2.25, -8.97), Vector3(float(dir) * 0.66, 3.02, -8.98), 0.071, wood, 4)
 		for j in 3:
-			_cylinder(self, 0.165, 0.165, 0.044, Vector3(x * 0.97, 2.73 + j * 0.062, -9.0), rope, 8)
-		_box(self, Vector3(0.34, 0.13, 0.36), Vector3(x, 0.12, -9.0), weathered)
-	_box(self, Vector3(3.30, 0.22, 0.25), Vector3(0, 3.04, -9.0), wood)
-	_box(self, Vector3(2.84, 0.047, 0.29), Vector3(0, 3.17, -9.0), weathered)
-	_rod(self, Vector3(0, 2.97, -9.0), Vector3(0, 2.25, -8.7), 0.025, rope, 7)
+			_cylinder(platform, 0.165, 0.165, 0.044, Vector3(x * 0.97, 2.73 + j * 0.062, -9.0), rope, 8)
+		_box(platform, Vector3(0.34, 0.13, 0.36), Vector3(x, 0.12, -9.0), weathered)
+	_box(platform, Vector3(3.30, 0.22, 0.25), Vector3(0, 3.04, -9.0), wood)
+	_box(platform, Vector3(2.84, 0.047, 0.29), Vector3(0, 3.17, -9.0), weathered)
+	_rod(platform, Vector3(0, 2.97, -9.0), Vector3(0, 2.25, -8.7), 0.025, rope, 7)
 	_bell = Node3D.new()
-	add_child(_bell)
-	_bell.position = BELL_CENTER + Vector3.UP * 0.56
+	platform.add_child(_bell)
+	_bell.position = BELL_CENTER - BELL_OFFSET + Vector3.UP * 0.56
 	_cylinder(_bell, 0.09, 0.09, 0.19, Vector3(0, -0.08, 0), rim)
 	_cylinder(_bell, 0.24, 0.35, 0.29, Vector3(0, -0.31, 0), bronze)
 	_cylinder(_bell, 0.35, 0.43, 0.27, Vector3(0, -0.58, 0), bronze)
@@ -262,10 +274,32 @@ func _build_bell() -> void:
 	for dir in [-1, 1]:
 		var glass := _mat(Color("#f4b65f"), 0.45, 1.0)
 		var x := float(dir) * 1.00
-		_box(self, Vector3(0.15, 0.19, 0.15), Vector3(x, 2.19, -8.59), glass)
-		_box(self, Vector3(0.19, 0.042, 0.19), Vector3(x, 2.08, -8.59), weathered)
-		_box(self, Vector3(0.19, 0.042, 0.19), Vector3(x, 2.30, -8.59), weathered)
-		_light(Vector3(x, 2.28, -8.35), Color("#ffd086"), 1.8, 4.35)
+		_box(platform, Vector3(0.15, 0.19, 0.15), Vector3(x, 2.19, -8.59), glass)
+		_box(platform, Vector3(0.19, 0.042, 0.19), Vector3(x, 2.08, -8.59), weathered)
+		_box(platform, Vector3(0.19, 0.042, 0.19), Vector3(x, 2.30, -8.59), weathered)
+		_light(Vector3(x, 2.28, -8.35) + BELL_OFFSET, Color("#ffd086"), 1.8, 4.35)
+	_batch_direct_meshes(platform)
+
+
+func _animate_swan(index: int, age: float) -> void:
+	# Two short shake-off beats per burst, staggered across the flock so it
+	# never behaves like a row of synchronized props. Keep swimming in place.
+	var period := 8.7 + float(index) * 2.45
+	var phase := fposmod(age + float(index) * 2.87 + period - 2.2, period)
+	var strongest := 0.0
+	for k in 2:
+		var side := -1.0 if k == 0 else 1.0
+		var lag := 0.10 * k + 0.035 * index
+		var t := phase - lag
+		var spread := smoothstep(0.0, 0.28, t) * (1.0 - smoothstep(1.02, 1.45, t))
+		var beat := 0.5 + 0.5 * cos(TAU * (t - 0.36) * 2.25)
+		var lift := spread * (0.18 + 0.78 * beat) * (1.0 - 0.12 * k)
+		var relaxed := 0.025 * sin(age * 2.1 + float(index) + float(k))
+		var shoulder: Node3D = _swan_wings[index][k]
+		shoulder.rotation = Vector3(0.025 + relaxed + lift, -side * (0.08 + 1.07 * spread), side * (0.12 + 0.05 * spread))
+		strongest = maxf(strongest, lift)
+	_swans[index].rotation.z = 0.022 * sin(age * 1.43 + float(index)) + 0.03 * strongest
+	_swans[index].position.y += strongest * 0.024
 
 
 func _build_swans() -> void:
@@ -282,12 +316,18 @@ func _build_swans() -> void:
 		swan.scale = Vector3.ONE * scale_
 		_mesh(swan, _sphere(Vector3(0.45, 0.26, 0.82)), Vector3(0, 0.105, 0), white)
 		_mesh(swan, _sphere(Vector3(0.35, 0.15, 0.36), 9, 5), Vector3(0, 0.17, -0.31), feather).rotation.x = 0.22
+		var pair: Array[Node3D] = []
 		for side in [-1, 1]:
-			var wing := _mesh(swan, _sphere(Vector3(0.16, 0.19, 0.62), 10, 5), Vector3(side * 0.17, 0.166, -0.035), white)
-			wing.rotation.z = side * 0.15
-			wing.rotation.y = side * 0.11
-			for j in 3:
-				_mesh(swan, _sphere(Vector3(0.038, 0.044, 0.36), 7, 4), Vector3(side * (0.165 + j * 0.025), 0.229 - j * 0.013, -0.13 - j * 0.03), feather).rotation.y = side * 0.11
+			var shoulder := Node3D.new()
+			swan.add_child(shoulder)
+			shoulder.position = Vector3(side * 0.145, 0.166, 0.19)
+			_mesh(shoulder, _sphere(Vector3(0.23, 0.16, 0.64), 10, 5), Vector3(side * 0.048, 0.017, -0.223), white)
+			for j in 4:
+				var quill := _mesh(shoulder, _sphere(Vector3(0.054, 0.052, 0.42), 8, 4), Vector3(side * (0.006 + j * 0.043), 0.049 - j * 0.016, -0.304 + j * 0.034), feather)
+				quill.rotation.y = side * (0.06 + j * 0.065)
+			_batch_direct_meshes(shoulder)
+			pair.append(shoulder)
+		_swan_wings.append(pair)
 		var neck := Curve3D.new()
 		var points := [
 			Vector3(0, 0.13, 0.29),

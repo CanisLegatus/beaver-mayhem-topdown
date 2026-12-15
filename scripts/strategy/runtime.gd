@@ -4,6 +4,7 @@ const CivilianLife=preload("res://scripts/strategy/civilian_life.gd")
 const State=preload("res://scripts/strategy/world_state.gd")
 var game
 var civilian_routes
+var local_crowd:Node2D
 var physical_civilians={}
 var resident_home_buckets={}
 var resident_record_source={}
@@ -51,6 +52,11 @@ var battle=preload("res://scripts/strategy/battle_ai.gd").new()
 func setup(g):
  civilian_routes=g.level.model.civilians
  game=g;state.setup(game.level.model);motion.setup(state);state.motion.scheduler=weakref(self);state.exit_locator=Callable(self,"unload_position");state.vehicle_exit_locator=Callable(self,"vehicle_exit");battle.setup(self);traffic.setup(self)
+ if game.level.model.generation>=8:
+  civilian_routes.ambient_crowd_enabled=true
+  local_crowd=preload("res://scripts/strategy/local_crowd.gd").new()
+  local_crowd.setup(game,state)
+  add_child(local_crowd)
  state.troops_disembarked.connect(func(pos):game.sound.play_sfx("unload",pos))
  var exit_shape=CircleShape2D.new()
  exit_shape.radius=17.0
@@ -185,9 +191,13 @@ func all_rosters(local_only=false)->Array:
     patrol_zones[actor.operation_id.trim_prefix("patrol:")]=true
  for id in patrol_zones:
   var t=state.territories[id]
-  if t.owner!="neutral" or not t.militia.is_empty():
+  var militia:Array=t.militia
+  if not militia.is_empty() and state.civic_enabled and state.assault_at(t.id).has("civic_wave_size"):
+   # A retained reserve remains inside the station, not an extra ambient wave.
+   militia=militia.filter(func(r):return r.get("physical",false))
+  if t.owner!="neutral" or not militia.is_empty():
    var patrol="frontier-pack" if t.id=="frontier" else "patrol:"+t.id
-   result.append({"records":t.militia,"faction":t.owner,"operation":patrol,"zone":t.id,"center":t.control})
+   result.append({"records":militia,"faction":t.owner,"operation":patrol,"zone":t.id,"center":t.control})
  for o in state.operations.values():
   if o.status not in ["Traveling","Assaulting","Intercepting"]:continue
   if local_only and (o.has("far_march") or o.get("far_battle",false)):continue
@@ -313,6 +323,10 @@ func update_presence(refresh_records=true):
   if t.id!="frontier" and t.bounds.grow(300).has_point(game.player.position):zones.append(t.id)
  if zones.is_empty():zones=["frontier"]
  var outcast_patrols=0
+ var idle_patrols:=0
+ if is_instance_valid(local_crowd):
+  for current in soldiers.values():
+   if is_instance_valid(current) and not current.dead and current.operation_id.begins_with("patrol:") and not current.get_meta("leader",false):idle_patrols+=1
  for roster in rosters:
   var o=state.operations.get(roster.operation,{})
 
@@ -325,7 +339,17 @@ func update_presence(refresh_records=true):
    var visible=playing and game.level.loaded.has(Vector2i(p/800)) and game.player.position.distance_to(p)<(1950 if is_instance_valid(soldiers.get(r.id)) else 1700)
    if not o.is_empty() and o.physical:visible=playing and game.level.loaded.has(Vector2i(p/800))
    if not visible:continue
-   if not first_pass and not is_instance_valid(soldiers.get(r.id)) and not in_battle and roster.operation.begins_with("patrol:") and state.time-r.get("materialized_at",-INF)>=24.0:
+   var idle_patrol:bool=is_instance_valid(local_crowd) and not in_battle and roster.operation.begins_with("patrol:") and not r.get("leader",false) and not r.get("returning",false) and not r.get("frontier_pack",false) and r.get("rally_until",0.0)<=state.time and state.time-r.get("last_contact",-INF)>=30.0
+   if idle_patrol and not is_instance_valid(soldiers.get(r.id)):
+    # Infrequent deterministic opportunities, near the player but never
+    # appearing within sight. Real sorties, leaders and battles are untouched.
+    if idle_patrols>=2 or not local_crowd.patrol_window(str(r.id),state.time):continue
+    if p.distance_squared_to(game.player.position)>1550.0*1550.0:continue
+    p=concealed_patrol_point(r,roster.zone,p)
+    if not p.is_finite() or game.level.spawn_in_view(p,game.player.position):continue
+    r.position=p
+    idle_patrols+=1
+   if not idle_patrol and not first_pass and not is_instance_valid(soldiers.get(r.id)) and not in_battle and roster.operation.begins_with("patrol:") and state.time-r.get("materialized_at",-INF)>=24.0:
     p=concealed_patrol_point(r,roster.zone,p)
     if not p.is_finite():continue
     r.position=p
@@ -412,7 +436,10 @@ func capture_refusal(id,f)->String:
  if t.owner==f:return "Провинция уже принадлежит выбранной фракции."
  if state.hostile("player",f):return "Выбранная фракция враждебна игроку."
  if not state.hostile(f,t.owner):return "Между выбранной фракцией и владельцем нет вражды."
- if game.player.position.distance_to(t.control)>=220:return "Подойдите к штабу, чтобы начать захват."
+ if state.civic_enabled:
+  if not game.administration_open or str(game.active_portal.get("province",""))!=str(id):
+   return "Начните захват в администрации этой провинции, затем отправляйтесь к её штабу."
+ elif game.player.position.distance_to(t.control)>=220:return "Подойдите к штабу, чтобы начать захват."
  return ""
 
 func begin_capture(id,f):
@@ -456,14 +483,58 @@ func update_work(dt):
  if game.player.position.distance_to(t.control)>160:work.clear();return
  work.remaining-=dt
  if work.remaining<=0:state.sabotage(t.id);work.clear()
+func civic_hospital_for(origin:Vector2,excluded:Array[String]=[])->Dictionary:
+ if not bool(state.get("civic_enabled")):return {}
+ var law=state.get("civic_law")
+ if law==null:return {}
+ var candidates:Array=[]
+ var civic=game.level.model.get("civic_sites")
+ if civic is Dictionary:
+  for district:Dictionary in civic.values():
+   if not district.has("hospital"):continue
+   var site:Dictionary=district.hospital.duplicate()
+   if str(site.id) in excluded or not state.territories.has(site.province):continue
+   site["faction"]=str(state.territories[site.province].owner)
+   site["position"]=site.approach
+   candidates.append(site)
+ return law.hospital(origin,candidates,func(site:Dictionary):return state.security.allowed(site.province),func(site:Dictionary):
+  var t:Dictionary=state.territories[site.province]
+  return t.status=="Contested" or not state.assault_at(t.id).is_empty())
+
 func respawn():
- respawns+=1;game.money=int(game.money*.5);var destination=game.level.model.spawn;var best=INF
- for t in state.territories.values():
-  if t.id=="frontier" or state.hostile("player",t.owner) or t.status=="Contested" or t.base_hp<=0:continue
-  var d=game.player.position.distance_to(t.control)
-  if d<best:destination=t.control;best=d
+ var destination:Vector2=game.level.model.spawn
+ var hospital_portal:Dictionary={}
+ var civic:=bool(state.get("civic_enabled"))
+ if civic:
+  # Recover after the simulated pause, not before a hospital's suitability
+  # can change. If a valid site is blocked on the loaded map, try the next.
+  state.advance(60,true)
+  var excluded:Array[String]=[]
+  var origin:Vector2=game.player.position
+  while true:
+   var site:=civic_hospital_for(origin,excluded)
+   if site.is_empty():break
+   game.level.stream_at(site.approach,true)
+   var candidate:Dictionary=game.building_portals.resolve(game.level,site.id)
+   if not candidate.is_empty():
+    hospital_portal=candidate;destination=candidate.approach;break
+   excluded.append(str(site.id))
+  if hospital_portal.is_empty():
+   game.level.stream_at(origin,true)
+   game.recovery_notice="Сейчас нет доступной больницы: приём закрыт или идёт бой. Повтори попытку позже."
+   game.show_screen("dead");return
+ else:
+  var best:=INF
+  for t in state.territories.values():
+   if t.id=="frontier" or state.hostile("player",t.owner) or t.status=="Contested" or t.base_hp<=0:continue
+   var d:float=game.player.position.distance_to(t.control)
+   if d<best:destination=t.control;best=d
+ respawns+=1;game.money=int(game.money*.5)
  game.player.position=destination;game.player.hp=game.player.max_hp;game.player.dead=false;game.player.collision_layer=2;game.player.collision_mask=7;game.player.hit_grace=4;game.player.impacts.velocity=Vector2.ZERO
- game.camera.reset_smoothing();game.level.stream_at(destination,true);sync(false);state.advance(60);game.resume()
+ game.camera.reset_smoothing();game.level.stream_at(destination,true);sync(false)
+ if not civic:state.advance(60)
+ game.recovery_notice="";game.resume()
+ if not hospital_portal.is_empty():game._enter_resolved_building(hospital_portal)
 func update_structures():
  for collection in [structures,bases]:
   for id in collection.keys():
@@ -523,6 +594,8 @@ func resident_spawn(p,first_pass:bool,occupied:Array)->Vector2:
  var phase=fposmod(state.time+CivilianLife.OPEN+(0 if service else p.get("schedule_offset",0)),CivilianLife.DAY)
  var working=phase>=CivilianLife.OPEN and phase<CivilianLife.CLOSE and city.usable(p.get("workplace",""))
  var seen:float=resident_seen_at.get(p.id,-INF)
+ var legacy:bool=is_instance_valid(game.keeper) and p.id==game.keeper.case_id
+ if service and not legacy and not city.service_spawn_allowed(p,state,seen):return Vector2.INF
  var indoors:String=city.current_home(p,state)
  if not indoors.is_empty():
   if not city.leave_due(p,indoors,state):return Vector2.INF
@@ -599,6 +672,9 @@ func update_civilians():
   var chunk=item[0];var npc=item[1]
   if not is_instance_valid(npc) or npc.is_queued_for_deletion() or not data.people.has(npc.case_id):continue
   var p=data.people[npc.case_id]
+  if civilian_routes.nominal_household(p):
+   p.physical=false
+   npc.queue_free();chunk.npcs.erase(npc);continue
   var cell=Vector2i(npc.position/800)
   var indoors:bool=civilian_routes.is_residence(p.get("indoors_at",""))
   if indoors or not p.alive or not game.level.loaded.has(cell) or npc.position.distance_squared_to(game.player.position)>1950.0*1950.0:
@@ -617,7 +693,7 @@ func update_civilians():
   resident_cursor=posmod(resident_cursor,ids.size())
   var id=ids[resident_cursor];resident_cursor+=1
   var p=data.people.get(id,{})
-  if p.is_empty() or not p.alive or present.has(id):continue
+  if p.is_empty() or not p.alive or present.has(id) or civilian_routes.nominal_household(p):continue
   var point=resident_spawn(p,first_pass,occupied)
   if not point.is_finite():continue
   spawned+=1;occupied.append(point)

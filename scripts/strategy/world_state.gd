@@ -51,6 +51,12 @@ var battles=preload("res://scripts/strategy/battle_tickets.gd").new()
 var styles=preload("res://scripts/strategy/territory_style.gd").new()
 var leaders=preload("res://scripts/strategy/leaders.gd").new()
 var security=preload("res://scripts/strategy/security.gd").new()
+const CivicLaw=preload("res://scripts/strategy/civic_law.gd")
+var civic_law:=CivicLaw.new()
+var civic_enabled:=false
+var civic_sites:Dictionary={}
+# Only a runtime that can dispatch, chase and negotiate should enable this.
+var civic_dispatch_ready:=false
 var motion=preload("res://scripts/strategy/soldier_motion.gd").new()
 var exit_locator=Callable()
 var vehicle_exit_locator=Callable()
@@ -62,12 +68,21 @@ var province_count=5
 var province_offset=0
 func setup(model):
  motion.setup(self)
+ var sites:Variant=model.get("civic_sites")
+ civic_sites=sites if sites is Dictionary else {}
+ civic_enabled=not civic_sites.is_empty()
+ civic_dispatch_ready=false
  generation=model.generation
  province_count=model.province_count;province_offset=model.province_offset
  seed_value=model.world_seed;rng.seed=seed_value
  for f in FACTIONS:factions[f]=FACTION_BUDGET.duplicate()
+ if civic_enabled:
+  for f:String in CivicLaw.DEFAULT_FACTIONS:
+   reputation[f]=0;trust[f]=0
  Outcasts.register(self)
+ _bind_civic_law({})
  territories=preload("res://scripts/strategy/geography.gd").territories(model)
+ _fill_population_defaults()
  styles.setup(self)
  logistics.setup(model,self)
  streets.setup(self)
@@ -87,6 +102,12 @@ func setup(model):
  leaders.setup(self);leaders.bootstrap()
  refresh_economy_display()
  event("%d provinces established. Each province contains 3x3 chunks and a central headquarters."%(territories.size()-1))
+func _fill_population_defaults()->void:
+ # Population is a per-sector input knob, not a population-wide AI roster.
+ if not civic_enabled:return
+ for t:Dictionary in territories.values():
+  if not t.has("population_density"):t.population_density=0.0 if t.id=="frontier" else 1.0
+
 func key(cell:Vector2i)->String:return preload("res://scripts/strategy/geography.gd").province(cell,province_offset,province_count)
 func has_outcast_occupation(id:String)->bool:
  var t=territories.get(id,{})
@@ -113,9 +134,44 @@ func hostile(a,b)->bool:
  if a=="bandits" or b=="bandits":return "player" in [a,b]
  if a==b or a=="neutral" or b=="neutral":return false
  if a=="player" or b=="player":
+  # Civic standing can restrict services, but is not a switch for
+  # ordinary soldiers to attack. The dedicated police response owns that.
+  if civic_enabled and civic_dispatch_ready:return false
   var f=b if a=="player" else a
   return reputation.get(f,0)<HOSTILE_THRESHOLD and not pact("player",f)
  return not pact(a,b)
+func _bind_civic_law(data:Dictionary)->void:
+ if not civic_enabled:return
+ for f:String in CivicLaw.DEFAULT_FACTIONS:
+  if not reputation.has(f):reputation[f]=0
+  if not trust.has(f):trust[f]=0
+ civic_law.bind_standing(reputation)
+ civic_law.restore(data)
+
+func record_player_crime(zone:String,kind:String,confirmed:bool,aggressive:=false,faction:="",incident_id:="",position:=Vector2.INF)->Dictionary:
+ if not civic_enabled or not confirmed:return {}
+ var owner:=faction if CivicLaw.DEFAULT_FACTIONS.has(faction) else str(territories.get(zone,{}).get("owner",""))
+ if owner=="" or (zone=="frontier" and not CivicLaw.DEFAULT_FACTIONS.has(faction)):return {}
+ var result:=civic_law.record_crime(owner,kind,true,aggressive,incident_id)
+ if result.is_empty():return result
+ if aggressive:
+  treaties.erase(pair("player",owner))
+  if not civic_dispatch_ready:
+   # Until a dispatcher is present, witnessed player attacks still get
+   # the existing short guard reaction. This does not set the warrant.
+   security.legacy_attack_lease(owner,position if position.is_finite() else security.player_position)
+ return result
+
+func clear_player_warrants()->void:
+ if not civic_enabled:return
+ civic_law.on_death()
+ security.clear_enforcement()
+
+func civic_services_allowed(zone:String)->bool:
+ if not civic_enabled or zone=="frontier" or not territories.has(zone):return false
+ var faction:=str(territories[zone].owner)
+ return civic_law.may_enter(faction) and civic_law.may_use_services(faction)
+
 func event(text):
  news.append({"time":time,"text":text})
  if news.size()>160:news.pop_front()
@@ -252,12 +308,16 @@ func advance(dt,defer_background=false):
      territories[o.target].garrison+=o.soldiers.size();territories[o.target].militia.append_array(o.soldiers);o.soldiers=[];o.status="Completed";o.outcome="Reinforced friendly territory";continue
     o.status="Assaulting";o.remaining=intervention_window(o)
     var t=territories[o.target];t.status="Contested"
-    for i in range(t.garrison):
-     if not t.militia.is_empty():o.defenders.append(t.militia.pop_back())
-
+    if _police_approach(t.id).is_finite():
+     o["civic_wave_size"]=o.soldiers.size()
+     _fill_civic_wave(o,t)
+    else:
+     for i in range(t.garrison):
+      if not t.militia.is_empty():o.defenders.append(t.militia.pop_back())
+     t.garrison=0
     battles.end("patrol:"+t.id)
     report_attack(t.id,o.position,o.faction)
-    t.garrison=0;battles.begin(o);event(o.faction+" attacks "+place(o.target))
+    battles.begin(o);event(o.faction+" attacks "+place(o.target))
   elif o.status=="Intercepting":
    if target.state!="In Transit":
     territories[o.source].militia.append_array(o.soldiers);territories[o.source].garrison=territories[o.source].militia.size();o.soldiers=[];o.status="Cancelled";continue
@@ -276,6 +336,7 @@ func advance(dt,defer_background=false):
    elif o.remaining<=0:
     territories[o.source].militia.append_array(o.soldiers);territories[o.source].garrison=territories[o.source].militia.size();o.soldiers=[];o.status="Failed";o.outcome="Convoy escaped"
   elif o.status=="Assaulting" and not o.physical:
+   if o.has("civic_wave_size") and not o.soldiers.is_empty():_fill_civic_wave(o,territories[o.target])
    if simulates_province(o.target) and simulates_position(territories[o.target].control):
     prepare_operation_area(o)
     for r in o.soldiers+o.defenders:
@@ -297,15 +358,50 @@ func walking_party_arrived(o)->bool:
   if r.position.distance_to(o.position)<490:return true
  return false
 
+func _police_approach(zone:String)->Vector2:
+ return civic_sites.get(zone,{}).get("police",{}).get("approach",Vector2.INF)
+
+func _fill_civic_wave(o,t)->int:
+ var door:=_police_approach(t.id)
+ if not door.is_finite() or not o.has("civic_wave_size"):return 0
+ var available:int=t.militia.size()
+ var count:=civic_law.invasion_defenders(o.civic_wave_size,available,o.defenders.size())
+ var deployed:Array=[]
+ # Invisible rosters start outside the door; don't move a live street patrol.
+ for physical:bool in [false,true]:
+  for i in range(t.militia.size()-1,-1,-1):
+   if deployed.size()>=count:break
+   var record:Dictionary=t.militia[i]
+   if record.get("physical",false)!=physical:continue
+   if not physical:
+    record.position=door
+    for key in ["walk_path","walk_goal","walk_index","motor_budget","motion"]:record.erase(key)
+   deployed.append(record)
+   t.militia.remove_at(i)
+ if deployed.is_empty():return 0
+ o.defenders.append_array(deployed)
+ t.garrison=t.militia.size()
+ battles.join(o.id,deployed,t.owner)
+ return deployed.size()
+
 func finish(o):
  if o.status!="Assaulting":return
+ var t=territories[o.target]
+ # Also on the physical-runtime completion path: a lost wave requests the
+ # next local contingent rather than prematurely changing province ownership.
+ if o.has("civic_wave_size") and not o.soldiers.is_empty() and o.defenders.is_empty():
+  if _fill_civic_wave(o,t)>0:
+   if o.remaining<=0:o.remaining=intervention_window(o)
+   return
  if not o.soldiers.is_empty() and o.defenders.is_empty() and not leaders.defending(o).is_empty():
   if not o.physical:resolve_offscreen(o)
   return
  battles.end(o.id)
- var t=territories[o.target]
  if o.soldiers.is_empty():
-  o.status="Failed";o.outcome="Defenders held";t.garrison=o.defenders.size();t.militia=o.defenders.duplicate()
+  o.status="Failed";o.outcome="Defenders held"
+  if o.has("civic_wave_size"):t.militia.append_array(o.defenders)
+  else:t.militia=o.defenders.duplicate()
+  t.garrison=t.militia.size()
  else:
   o.status="Completed";o.outcome="Territory captured"
   var outer_raid=o.faction==Outcasts.ID and o.source=="frontier" and o.get("purpose","")=="assault"
@@ -536,7 +632,18 @@ func measure_phase(label:String,began:int)->int:
  perf_timings.record(label,began)
  return Time.get_ticks_usec()
 
+func _needs_patrol_tick(t)->bool:
+ if not civic_enabled or not _police_approach(t.id).is_finite():return not t.militia.is_empty()
+ if assault_at(t.id).has("civic_wave_size"):return false # withheld reserve stays inside
+ for r:Dictionary in t.militia:
+  if r.get("physical",false):continue
+  if r.get("returning",false) or r.get("rally_until",0.0)>time or r.get("last_contact",-INF)+30>time:return true
+ return false
+
 func advance_patrol(t,dt):
+ var station:=_police_approach(t.id) if civic_enabled else Vector2.INF
+ var civic_garrison:=station.is_finite()
+ if civic_garrison and not _needs_patrol_tick(t):return
  var under_attack=t.get("attack_last",-100.0)+20>time
  var rally=Vector2.INF
  for r in t.militia:
@@ -546,15 +653,17 @@ func advance_patrol(t,dt):
  for r in t.militia:
   if r.get("physical",false) or not simulates_position(r.get("position",t.control)):continue
   if r.get("returning",false):
-   motion.go(r,t.control,dt,W.UNIT_MOTION[r.kind].patrol,t.owner)
-   if r.position.distance_to(t.control)<50:r.erase("returning")
+   var return_at:Vector2=station if civic_garrison else t.control
+   motion.go(r,return_at,dt,W.UNIT_MOTION[r.kind].patrol,t.owner)
+   if r.position.distance_to(return_at)<50:r.erase("returning")
    continue
   if not r.get("position",Vector2.INF).is_finite():r.position=t.control
   if r.get("last_contact",-100.0)+30>time and security.may_chase(t.owner,r.get("last_seen",r.position)):
    motion.go(r,r.get("last_seen",r.position),dt,W.UNIT_MOTION[r.kind].combat,t.owner)
   elif rally.is_finite() and r.get("rally_until",0.0)>time and r.position.distance_to(rally)>135:motion.go(r,rally,dt,W.UNIT_MOTION[r.kind].sprint,t.owner,t.id)
-  elif under_attack:motion.go(r,t.get("attack_position",t.control),dt,W.UNIT_MOTION[r.kind].sprint,t.owner)
-  else:motion.go(r,streets.goal(r,t.id,r.position),dt,W.UNIT_MOTION[r.kind].patrol,t.owner)
+  elif not civic_garrison:
+   if under_attack:motion.go(r,t.get("attack_position",t.control),dt,W.UNIT_MOTION[r.kind].sprint,t.owner)
+   else:motion.go(r,streets.goal(r,t.id,r.position),dt,W.UNIT_MOTION[r.kind].patrol,t.owner)
 
 func pump_patrols(deadline:int):
  if pending_patrols.is_empty():return
@@ -567,16 +676,19 @@ func pump_patrols(deadline:int):
 func advance_defense(dt,defer_patrols=false):
  for t in territories.values():
   if t.id=="frontier":continue
-  if not simulates_province(t.id):pending_patrols.erase(t.id)
+  var civic_siege:bool=civic_enabled and t.get("reserve_alert",false) and assault_at(t.id).has("civic_wave_size")
+  if civic_siege or not simulates_province(t.id):pending_patrols.erase(t.id)
   elif defer_patrols:
-   if not t.militia.is_empty():pending_patrols[t.id]=minf(1.0,dt+pending_patrols.get(t.id,0.0))
+   if _needs_patrol_tick(t):pending_patrols[t.id]=minf(1.0,dt+pending_patrols.get(t.id,0.0))
+   else:pending_patrols.erase(t.id)
   else:advance_patrol(t,dt)
   if not t.has("attack_started"):continue
   if t.get("reserve_alert",false) and time>=t.get("reserve_retry_at",t.attack_started+W.RESERVE_DELAY):
    t.reserve_retry_at=time+W.RESERVE_RETRY
    var assault=assault_at(t.id)
    if not assault.is_empty():
-    request_reserves(t,t.owner,assault.defenders.size(),assault.soldiers.size(),"",defer_patrols)
+    if not assault.has("civic_wave_size"):
+     request_reserves(t,t.owner,assault.defenders.size(),assault.soldiers.size(),"",defer_patrols)
     request_reserves(t,assault.faction,assault.soldiers.size(),assault.defenders.size(),assault.id,defer_patrols)
    elif time-t.get("attack_last",time)<W.DEFENSE_QUIET:
     var losses=t.get("defense_losses",0)
@@ -641,7 +753,7 @@ func active_reserve_shortfall(job,t)->int:
  if assault.get("status","")=="Assaulting" and assault.target==t.id:
   if job.assault!="":
    return reserve_shortfall(t,job.faction,assault.soldiers.size(),job.assault) if assault.faction==job.faction and not assault.defenders.is_empty() else 0
-  if t.owner!=job.faction or assault.soldiers.is_empty():return 0
+  if t.owner!=job.faction or assault.soldiers.is_empty() or assault.has("civic_wave_size"):return 0
   return reserve_shortfall(t,job.faction,assault.defenders.size(),"")
  if job.assault!="" or t.owner!=job.faction or time-t.get("attack_last",-INF)>=W.DEFENSE_QUIET:return 0
  return reserve_shortfall(t,job.faction,t.militia.size(),"")
@@ -800,8 +912,13 @@ func receive_reinforcements(o,units,pos):
   var defending_operation={}
   for other in operations.values():
    if other.id!=o.id and other.target==t.id and other.status=="Assaulting" and hostile(other.faction,t.owner):defending_operation=other;break
-  if not defending_operation.is_empty():
+  if not defending_operation.is_empty() and not defending_operation.has("civic_wave_size"):
    defending_operation.defenders.append_array(units);battles.join(defending_operation.id,units,o.faction)
+  elif not defending_operation.is_empty():
+   # Already underway on a legacy/manual order: do not auto-enlist this
+   # external convoy into the civic response or change its local wave cap.
+   for r in units:r["returning"]=true
+   territories[o.source].militia.append_array(units);territories[o.source].garrison=territories[o.source].militia.size()
   else:
    t.militia.append_array(units);t.garrison=t.militia.size();battles.join("patrol:"+t.id,units,o.faction)
  event(o.faction+" delivered "+str(units.size())+" reserves at the edge of "+place(t.id))
@@ -815,7 +932,7 @@ func capture(id,f,dt,allowed)->bool:
  if t.capture<capture_duration:return false
  change_owner(id,f);t.garrison=mini(2,floori(factions[f].cash/14));factions[f].cash-=t.garrison*14;ensure_rosters();t.status="Recovering";event(f+" secured "+id);reward(f,"capture-"+id,8);return true
 func snapshot():
- return {"seed":seed_value,"time":time,"tick_interval":tick_interval,"capture_duration":capture_duration,"accumulator":accumulator,"serial":serial,"territories":territories.duplicate(true),"adjacency":adjacency.duplicate(true),"factions":factions.duplicate(true),"operations":operations.duplicate(true),"treaties":treaties.duplicate(true),"reputation":reputation.duplicate(true),"trust":trust.duplicate(true),"rewards":rewards.duplicate(true),"news":news.duplicate(true),"intel":intel.duplicate(true),"achievements":achievements.duplicate(true),"target":target.duplicate(true),"rng":rng.state,"layout":3,"logistics":logistics.snapshot(),"fear":fear.duplicate(true),"negotiations":negotiations.duplicate(true),"living":living.snapshot(),"deliveries":deliveries.duplicate(true),"contracts":contracts.accepted.duplicate(true),"contributions":contracts.contributions.duplicate(true),"fleet":fleet.vehicles.duplicate(true),"battles":battles.battles.duplicate(true),"leaders":leaders.records.duplicate(true),"faction_memories":security.memories.duplicate(true),"security":security.records.duplicate(true),"security_player":security.player_position}
+ return {"seed":seed_value,"time":time,"tick_interval":tick_interval,"capture_duration":capture_duration,"accumulator":accumulator,"serial":serial,"territories":territories.duplicate(true),"adjacency":adjacency.duplicate(true),"factions":factions.duplicate(true),"operations":operations.duplicate(true),"treaties":treaties.duplicate(true),"reputation":reputation.duplicate(true),"trust":trust.duplicate(true),"rewards":rewards.duplicate(true),"news":news.duplicate(true),"intel":intel.duplicate(true),"achievements":achievements.duplicate(true),"target":target.duplicate(true),"rng":rng.state,"layout":3,"logistics":logistics.snapshot(),"fear":fear.duplicate(true),"negotiations":negotiations.duplicate(true),"living":living.snapshot(),"deliveries":deliveries.duplicate(true),"contracts":contracts.accepted.duplicate(true),"contributions":contracts.contributions.duplicate(true),"fleet":fleet.vehicles.duplicate(true),"battles":battles.battles.duplicate(true),"leaders":leaders.records.duplicate(true),"faction_memories":security.memories.duplicate(true),"security":security.records.duplicate(true),"security_player":security.player_position,"civic_law":civic_law.snapshot() if civic_enabled else {}}
 func restore(s):
  pending_patrols.clear()
  pending_reserves.clear()
@@ -825,6 +942,9 @@ func restore(s):
  styles.setup(self)
  seed_value=s.seed;time=s.time;tick_interval=s.get("tick_interval",50.0);capture_duration=s.get("capture_duration",75.0);accumulator=s.accumulator;serial=s.serial
  adjacency=s.get("adjacency",{});territories=s.territories;factions=s.factions;operations=s.operations;treaties=s.treaties;reputation=s.reputation;trust=s.trust;rewards=s.rewards;news=s.news;intel=s.intel;achievements=s.achievements;target=s.target;rng.state=s.rng
+ _fill_population_defaults()
+ var saved_civic:Variant=s.get("civic_law",{})
+ _bind_civic_law(saved_civic if saved_civic is Dictionary else {})
  restore_outcast_occupation()
  fleet.setup(self);fleet.vehicles=s.get("fleet",{});battles.setup(self);battles.battles=s.get("battles",{});security.setup(self);security.records=s.get("security",{});security.memories=s.get("faction_memories",{});security.migrate();security.player_position=s.get("security_player",Vector2.ZERO)
  target.physical=false
@@ -1007,7 +1127,7 @@ func prepare_operation_area(o):
   if not simulates_position(center):return
   var approach:Vector2=territories[o.source].control-center
   place_remote_formation(o.soldiers,center,approach)
-  place_remote_formation(o.defenders,center,-approach)
+  if not o.has("civic_wave_size"):place_remote_formation(o.defenders,center,-approach)
   o.position=center
   o.erase("far_battle")
  if o.has("far_march") and Trip.near(o.far_march,local_simulation_center,local_simulation_radius):
@@ -1204,6 +1324,7 @@ func migrate_legacy(old):
  reputation=old.get("reputation",reputation);trust=old.get("trust",trust);treaties=old.get("treaties",{});rewards=old.get("rewards",{});achievements=old.get("achievements",{})
  news=old.get("news",[])
  Outcasts.register(self)
+ _bind_civic_law({})
  var commander=false
  for t in territories.values():
   if t.id=="frontier":continue

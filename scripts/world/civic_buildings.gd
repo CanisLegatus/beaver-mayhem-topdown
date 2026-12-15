@@ -1,0 +1,234 @@
+extends RefCounted
+## Pure civic-site placement on the final generated world. A civic sector is
+## an inhabited 3×3 province; streamed chunks and frontier are not authorities.
+const Orientation=preload("res://scripts/world/lot_orientation.gd")
+const Layouts=preload("res://scripts/world/layouts.gd")
+const Roads=preload("res://scripts/world/road_network.gd")
+const District=preload("res://scripts/world/campaign_districts.gd")
+const Obstacles=preload("res://scripts/world/obstacles.gd")
+const KINDS:=["police","hospital","civil_admin"]
+const SIZES:={"police":Vector2(184,150),"hospital":Vector2(214,168),"civil_admin":Vector2(202,160)}
+const LABELS:={"police":"Полицейское управление","hospital":"Больница","civil_admin":"Гражданская администрация"}
+const CHUNK:=800.
+const ROAD_PAD:=12.
+const WALK_HALF:=24.
+const POLICE_HALF:=36.
+var _model
+var _roads:Dictionary={}
+var _blocked:Dictionary={}
+var _sites:Dictionary={}
+
+func populate(model,transit=null)->Dictionary:
+ _model=model
+ _roads.clear();_blocked.clear();_sites={}
+ if transit!=null:
+  for stop:Dictionary in transit.stops:
+   var p:Vector2=stop.position
+   _index_box(Rect2(p-Vector2.ONE*94.,Vector2.ONE*188.))
+ _index_roads()
+ for cell:Vector2i in _model.chunks:
+  for b:Dictionary in _model.chunks[cell].buildings:_index_box(b.rect.grow(12.0))
+ for base:Dictionary in _model.bases.values():
+  _index_box(base.rect.grow(22.0))
+  _index_box(base.parking.grow(12.0))
+  _index_box(base.driveway.grow(12.0))
+  _index_box(Rect2(Vector2(base.fort_site)-Vector2(112,68),Vector2(224,136)))
+ for p:Vector2 in [_model.spawn,_model.trump.position,_model.tavern.position]:
+  _index_box(Rect2(p-Vector2.ONE*92.,Vector2.ONE*184.))
+ for row:Dictionary in _model.investigation.people.values():
+  if not str(row.get("id","")).begins_with("witness-"):continue
+  var p:Vector2=row.get("position",Vector2.INF)
+  if p.is_finite():_index_box(Rect2(p-Vector2.ONE*80.,Vector2.ONE*160.))
+ for zone:String in _model.bases:
+  var placed:Dictionary={}
+  var samples:=_street_samples(zone)
+  for kind:String in KINDS:
+   var site:=_place(zone,kind,samples)
+   if site.is_empty() and kind=="civil_admin":site=_administration_in_hq(zone)
+   if not site.is_empty():placed[kind]=site
+  _sites[zone]=placed
+ return _sites
+
+func _index_roads()->void:
+ if _model.generation>=3:return
+ var network:=Roads.new()
+ network.setup(_model)
+ var graph:AStar2D=network.graph
+ for id:int in graph.get_point_ids():
+  var a:=graph.get_point_position(id)
+  for other:int in graph.get_point_connections(id):
+   if other<=id:continue
+   var b:=graph.get_point_position(other)
+   var edge:={"a":a,"b":b,"width":192.0}
+   var look:=Rect2(a.min(b),a.max(b)-a.min(b)).grow(180.0)
+   for cell:Vector2i in _cells(look):
+    if not _roads.has(cell):_roads[cell]=[]
+    _roads[cell].append(edge)
+
+func _cell(at:Vector2)->Vector2i:return Vector2i((at/CHUNK).floor())
+
+func _cells(r:Rect2)->Array[Vector2i]:
+ var start:=_cell(r.position)
+ var end:=_cell(r.end)
+ var out:Array[Vector2i]=[]
+ for y in range(start.y,end.y+1):
+  for x in range(start.x,end.x+1):out.append(Vector2i(x,y))
+ return out
+
+func _index_box(r:Rect2)->void:
+ for cell:Vector2i in _cells(r):
+  if not _blocked.has(cell):_blocked[cell]=[]
+  _blocked[cell].append(r)
+
+func _edges(cell:Vector2i)->Array:
+ if _roads.has(cell):return _roads[cell]
+ if _model.generation<3:return []
+ var selected:Array=_model.country.nearby_segments(cell)
+ _roads[cell]=selected
+ return selected
+
+func _overlaps(r:Rect2)->bool:
+ for cell:Vector2i in _cells(r):
+  for obstacle:Rect2 in _blocked.get(cell,[]):
+   if r.intersects(obstacle):return true
+ return false
+
+func _zone_cells(center:Vector2i)->Array[Vector2i]:
+ var out:Array[Vector2i]=[]
+ for y in range(-1,2):
+  for x in range(-1,2):out.append(center+Vector2i(x,y))
+ return out
+
+func _street_samples(zone:String)->Array[Dictionary]:
+ var base:Dictionary=_model.bases[zone]
+ var center:Vector2=base.rect.get_center()
+ var samples:Array[Dictionary]=[]
+ var seen:Dictionary={}
+ for cell in _zone_cells(base.cell):
+  for road:Dictionary in _edges(cell):
+   var a:Vector2=road.a
+   var b:Vector2=road.b
+   var width:=float(road.get("width",88.))
+   if width<42.0:continue
+   if a.distance_to(b)<18.0:continue
+   var fractions:=[.50,.22,.80,.15,.86,.32,.68]
+   if a.distance_to(b)>260.0:fractions.append_array([.29,.34,.37,.63,.66,.71])
+   for fraction:float in fractions:
+    var at:=a.lerp(b,fraction)
+    if _model.province(_cell(at))!=zone:continue
+    var key:=Vector2i((at/12.).round())
+    if seen.has(key):continue
+    seen[key]=true
+    samples.append({"at":at,"axis":a.direction_to(b),"width":width,
+     "rank":at.distance_squared_to(center)-(16000.0 if width>=150.0 else 0.0)})
+ samples.sort_custom(func(a,b):
+  if not is_equal_approx(a.rank,b.rank):return a.rank<b.rank
+  return a.at.x<b.at.x if is_equal_approx(a.at.y,b.at.y) else a.at.y<b.at.y)
+ return samples
+
+func _place(zone:String,kind:String,samples:Array[Dictionary])->Dictionary:
+ var size:Vector2=SIZES[kind]
+ for pass_index in range(4):
+  var scale:float=[1.,.86,.75,.66][pass_index]
+  # Search an actual free street lot before using a more compact equivalent.
+  for sample:Dictionary in samples:
+   if kind=="police" and sample.width<66.0:continue
+   for which:float in [1.0,-1.0]:
+    for setback:float in [0.0,24.0,49.0,-25.0,72.0]:
+     var snapped:=((size*scale/40.0).floor()*40.0).max(Vector2(120,80))
+     var site:=_candidate(zone,kind,sample,which,snapped,setback)
+     if not site.is_empty():return _install(site)
+ return {}
+
+func _administration_in_hq(zone:String)->Dictionary:
+ var base:Dictionary=_model.bases[zone]
+ var rect:Rect2=base.rect
+ var entrance:Vector2=base.entrance
+ var road:Vector2=base.road_entry
+ return {"id":"hq-"+zone,"kind":"civil_admin","province":zone,"cell":base.cell,"rect":rect,
+  "door":Vector2(rect.get_center().x,rect.end.y),"approach":entrance,"normal":Vector2.DOWN,
+  "road_entry":road,"parking":Rect2(),"foot_access":base.get("foot_access",PackedVector2Array([entrance,road])),
+  "vehicle_access":PackedVector2Array(),"shared_hq":true}
+
+func _candidate(zone:String,kind:String,sample:Dictionary,which:float,source:Vector2,setback:float)->Dictionary:
+ var point:Vector2=sample.at
+ var axis:Vector2=sample.axis
+ var side:=axis.orthogonal()*which
+ var normal:=Vector2(-signf(side.x),0.0) if absf(side.x)>absf(side.y) else Vector2(0.0,-signf(side.y))
+ if normal.is_zero_approx():return {}
+ var turn:=posmod(roundi((normal.angle()-PI*.5)/(PI*.5)),4)
+ var world_size:=Orientation.size_of(source,turn)
+ var wall_depth:=world_size.x if normal.x!=0.0 else world_size.y
+ var street_half:float=sample.width*.5
+ var road_gap:=100.0 if kind=="police" else 65.0
+ var center:=point+side*(street_half+wall_depth*.5+road_gap+setback)
+ var bounds:=Rect2(center-world_size*.5,world_size)
+ var cell:=_cell(center)
+ if not _model.chunks.has(cell) or _model.province(cell)!=zone:return {}
+ if not Rect2(Vector2(cell)*CHUNK+Vector2.ONE*16.,Vector2.ONE*(CHUNK-32.)).encloses(bounds):return {}
+ if _overlaps(bounds) or _model.flooded(bounds.grow(14.0)):return {}
+ var portal_geometry:Dictionary={"rect":bounds,"cells":Layouts.make(world_size,"rectangle")}
+ Orientation.configure(portal_geometry,source,turn,false)
+ var door:Vector2=bounds.position+portal_geometry.entrance_local
+ var approach:=door+normal*32.0
+ # The start of vehicle/foot access is measured from the exact game door.
+ # Only the access strip can touch asphalt; the building cannot.
+ var half:=POLICE_HALF if kind=="police" else WALK_HALF
+ var throat:=Rect2(approach.min(point),approach.max(point)-approach.min(point)).grow(half)
+ # Straight frontage is required: rectangles never cut across a nearby lot.
+ if _model.flooded(throat) or not _access_clear(approach,point,half):return {}
+ for r:Dictionary in _edges(cell):
+  if District.collision_with_route(bounds,r,float(r.get("width",88.))*.5+ROAD_PAD):return {}
+ var parking:=Rect2()
+ if kind=="police":
+  var bay:=door+normal*68.0
+  var park_size:=Vector2(72,58) if normal.x==0.0 else Vector2(58,72)
+  parking=Rect2(bay-park_size*.5,park_size)
+  if _overlaps(parking) or _model.flooded(parking):return {}
+  for r:Dictionary in _edges(cell):
+   if District.collision_with_route(parking,r,float(r.get("width",88.))*.5+6.0):return {}
+ return {"id":"civic-%s-%s"%[kind,zone],"kind":kind,"province":zone,"cell":cell,"rect":bounds,
+  "door":door,"approach":approach,"normal":normal,"road_entry":point,"road_width":sample.width,"parking":parking,
+  "foot_access":PackedVector2Array([approach,point]),
+  "vehicle_access":PackedVector2Array([parking.get_center(),point]) if kind=="police" else PackedVector2Array(),
+  "turn":turn,"source_size":source,"frontage":throat}
+
+func _access_clear(a:Vector2,b:Vector2,half:float)->bool:
+ var steps:=maxi(1,ceili(a.distance_to(b)/27.0))
+ for i in range(steps):
+  var start:=a.lerp(b,float(i)/steps)
+  var finish:=a.lerp(b,float(i+1)/steps)
+  var band:=Rect2(start.min(finish),start.max(finish)-start.min(finish)).grow(half)
+  if _overlaps(band):return false
+ return true
+
+func _install(site:Dictionary)->Dictionary:
+ var cell:Vector2i=site.cell
+ var kind:=str(site.kind)
+ var salt:=17101+KINDS.find(kind)*7919
+ var b:Dictionary=_model.building(site.rect.position,kind,_model.cell_seed(cell,salt))
+ b.rect=site.rect;b.form="rectangle";b.cells=Layouts.make(site.rect.size,"rectangle")
+ Orientation.configure(b,site.source_size,site.turn,false)
+ b["id"]=site.id
+ b["civic_kind"]=kind
+ b["civic_name"]=LABELS[kind]
+ b["visible_entrance"]=true
+ b["regional_style"]=_model.owner_at(cell)
+ b["civic_site"]=site
+ _model.chunks[cell].buildings.append(b)
+ _index_box(site.rect.grow(16.0))
+ _index_box(site.frontage)
+ if site.parking.has_area():_index_box(site.parking)
+ var clear:Array[Rect2]=[site.rect.grow(22.),site.frontage]
+ if site.parking.has_area():clear.append(site.parking.grow(14.))
+ var affected:Dictionary={}
+ for region:Rect2 in clear:
+  for affected_cell in _cells(region):affected[affected_cell]=true
+ for affected_cell:Vector2i in affected:
+  if not _model.chunks.has(affected_cell):continue
+  var props:Array=_model.chunks[affected_cell].props
+  _model.chunks[affected_cell].props=props.filter(func(prop):
+   if not Obstacles.solid_prop(prop.type):return not site.rect.has_point(prop.position)
+   var footprint:=Obstacles.prop_bounds(prop)
+   return not clear.any(func(zone_rect):return zone_rect.intersects(footprint)))
+ return site

@@ -76,6 +76,9 @@ func setup(g,info,geometry=null):
  roof.z_index=3500
  add_child(roof)
  roof.draw.connect(draw_roof)
+ if data.has("civic_kind"):
+  var insignia:=Node2D.new();insignia.name="CivicInsignia";insignia.z_index=3501
+  add_child(insignia);insignia.draw.connect(func():_draw_civic_insignia(insignia))
  if data.get("visible_entrance",false):
   porch_art=Node2D.new();porch_art.name="Doorstep";porch_art.position=door_position
   porch_art.rotation=door_normal.angle()-PI*.5
@@ -150,6 +153,7 @@ func draw_porch_sprite():
  if tex:porch_art.draw_texture_rect(tex,pad,false)
 
 func draw_turned_interior():
+ if data.has("civic_kind"):return
  var art=oriented_art
  var plan:Dictionary=art.blueprint
  if is_occupied_site():
@@ -176,6 +180,7 @@ func draw_turned_roof():
  else:Lumber.draw_roof(roof,size,plan,textures.get("roof_v3_0" if plan.get("farm",false) else "roof_v3_2"))
 
 func _draw():
+ if data.has("civic_kind"):_draw_civic_apron();return
  if is_instance_valid(oriented_art):return
  if data.has("regional_style") and is_occupied_site():
   if reveal:Outcast.draw_interior(self,occupied_plan(),true)
@@ -238,7 +243,72 @@ func occupied_plan()->Dictionary:
   rooms.append({"rect":district_plan.rooms[i].rect,"surface":surfaces[i%surfaces.size()]})
  if rooms.is_empty():rooms.append({"rect":Rect2(Vector2.ONE*9,data.rect.size-Vector2.ONE*18),"surface":"slate"})
  return {"rooms":rooms,"role":data.get("occupation_role","archive"),"door":door_position,"lamps":[Vector2(39,31),Vector2(data.rect.size.x-39,31)]}
+func _civic_tint()->Color:
+ return {"hospital":Color("#a1dbc3"),"police":Color("#7fa8de"),"civil_admin":Color("#e2bd78")}.get(data.get("civic_kind",""),Color("#c1bbab"))
+
+func _draw_civic_roof()->void:
+ var dim:Vector2=data.get("district_source_size",data.rect.size)
+ var ink:=_civic_tint()
+ var hue:Color={"beaver":Color("#605748"),"redneck":Color("#6a4c44"),"spacex":Color("#4b6166"),"neutral":Color("#595c51")}.get(data.get("regional_style","neutral"),Color("#575b53"))
+ var rect:=Rect2(Vector2.ZERO,dim)
+ roof.draw_rect(rect.grow(6.0),Color(.045,.07,.07,.48))
+ roof.draw_rect(rect,Color("#242d2b"))
+ roof.draw_rect(rect.grow(-5.),hue)
+ roof.draw_rect(rect.grow(-10.),hue.lightened(.14))
+ roof.draw_line(Vector2(8,dim.y*.46),Vector2(dim.x-8,dim.y*.46),hue.darkened(.29),3.0)
+ var bands:=6 if data.civic_kind=="hospital" else 4
+ for i in bands:
+  var left:=14.0+i*(dim.x-28.0)/float(bands)
+  var span:=(dim.x-38.0)/float(bands)
+  roof.draw_rect(Rect2(left,16,span,dim.y*.25),Color("#203439"))
+  roof.draw_rect(Rect2(left+2,18,span-4,dim.y*.25-5),hue.lerp(ink,.55).darkened(.14))
+  roof.draw_line(Vector2(left+3,19),Vector2(left+span-4,19),ink.lightened(.10),1.25)
+ for i in 2:
+  var at:=Vector2((.22+.56*i)*dim.x,dim.y*.66)
+  roof.draw_rect(Rect2(at-Vector2(12,10),Vector2(24,21)),Color("#333b38"))
+  for j in 3:roof.draw_line(at+Vector2(-8,j*4-4),at+Vector2(8,j*4-4),hue.lightened(.21),1.5)
+ var canonical_door:Vector2=roof.transform.affine_inverse()*Vector2(door_position)
+ var door_x:float=canonical_door.x
+ var stair:=Rect2(door_x-34.0,dim.y-12.0,68.0,18.0)
+ roof.draw_rect(stair,Color("#243937"))
+ roof.draw_line(stair.position+Vector2(5,13),stair.position+Vector2(63,13),ink,2.1)
+
+func _draw_civic_insignia(canvas:Node2D)->void:
+ var ink:=_civic_tint()
+ var at:Vector2=data.rect.size*.61
+ canvas.draw_circle(at,21.,Color("#1b2728"))
+ canvas.draw_arc(at,21.,0.0,TAU,22,ink,1.8,true)
+ match data.civic_kind:
+  "hospital":
+   canvas.draw_rect(Rect2(at-Vector2(12,3),Vector2(24,6)),ink)
+   canvas.draw_rect(Rect2(at-Vector2(3,12),Vector2(6,24)),ink)
+  "police":
+   canvas.draw_colored_polygon(PackedVector2Array([at+Vector2(-10,-9),at+Vector2(10,-9),at+Vector2(10,4),at+Vector2(0,12),at+Vector2(-10,4)]),ink)
+   canvas.draw_circle(at,4.0,Color("#233338"))
+  _:
+   canvas.draw_colored_polygon(PackedVector2Array([at+Vector2(-13,-5),at+Vector2(0,-12),at+Vector2(13,-5)]),ink)
+   canvas.draw_line(at+Vector2(-13,10),at+Vector2(13,10),ink,2.0)
+   for x in [-8.,0.,8.]:canvas.draw_line(at+Vector2(x,-2),at+Vector2(x,7),ink,2.0)
+
+func _draw_civic_apron()->void:
+ var site:Dictionary=data.civic_site
+ var p:Vector2=site.approach
+ var point:Vector2=site.road_entry
+ var verge:=point+point.direction_to(p)*(float(site.road_width)*.5+3.0)
+ var start:Vector2=site.door-position
+ var finish:=verge-position
+ draw_line(start,finish,Color("#5e6459"),29.0,true)
+ draw_line(start,finish,Color("#878c79"),24.0,true)
+ var park:Rect2=site.parking
+ if park.has_area():
+  park.position-=position
+  draw_rect(park,Color("#646c64"))
+  draw_rect(park.grow(-1.5),Color("#a39874"),false,1.8)
+
 func draw_roof():
+ if data.has("civic_kind"):
+  _draw_civic_roof()
+  return
  if is_instance_valid(oriented_art):
   draw_turned_roof();return
  if data.has("regional_style") and is_occupied_site():

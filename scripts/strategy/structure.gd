@@ -45,7 +45,8 @@ func navigation_rects()->Array:
  return result
 func record_attacker(f):
  last_faction=f
- if f=="player":runtime.state.aggression(runtime.state.territories[territory_id].owner)
+ if f=="player" and not runtime.game.record_civic_offense(self,territory_id,"damage"):
+  runtime.state.aggression(runtime.state.territories[territory_id].owner)
 func _draw():
  var t=runtime.state.territories[territory_id];var appearance=runtime.state.styles.at(position);var logs=runtime.game.assets.get_texture("ground_spacex" if appearance=="spacex" else "logs");var fort=t.buildings.get("fort",{})
  if not fort.is_empty():

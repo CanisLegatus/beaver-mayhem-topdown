@@ -62,6 +62,7 @@ var quick_bar:Rect2
 var map_center:Vector2
 var centered_nodes:Dictionary
 var quick_slots:Array[Button]
+var indoor_run:=false
 var territory={}
 var battle={}
 var incoming={}
@@ -221,6 +222,22 @@ func _hud_step(dt):
  hp.text="HP %d/%d"%[game.player.hp,game.player.max_hp];cash.text="$ %03d"%game.money;status.text=str(game.inventory.armor)
  # Fit large test/save balances without hiding their exact value or armor.
  cash.add_theme_font_size_override("font_size",10 if game.money>=100000 else 12)
+ indoor_run=game.uses_indoor_hud()
+ if indoor_run:
+  var room:Control=game.indoor_field_room()
+  location.text="Дом" if game.mode=="home" else str(game.active_portal.get("label","Интерьер"))
+  province.text="Пров.: "+territory.district
+  var caption:String=room.field_action_text()
+  interact.text="E · "+caption
+  interact.tooltip_text=caption
+  interact.visible=not caption.is_empty()
+  for n in centered_nodes:n.hide()
+  for b in quick_slots:b.hide()
+  for n in [pause_button,map_button,command_button,journal_button,dodge,building_button,transit_button,combat_detail,objective,progress]:n.hide()
+  queue_redraw()
+  return
+ for n in [pause_button,map_button,command_button,journal_button,dodge,battle_title,capture_caption,progress,objective]:n.show()
+ for b in quick_slots:b.show()
  location.text=game.level.model.investigation.district(cell);province.text="Пров.: "+territory.district
  battle=Signals.local_battle(s,territory.id);incoming={};incoming_eta=INF
  faction_left="beaver";faction_right=territory.owner if territory.owner!="beaver" else "spacex"
@@ -305,13 +322,13 @@ func route_distance(origin,route,index)->float:
  for i in range(index,route.size()):distance+=previous.distance_to(Vector2(route[i]));previous=Vector2(route[i])
  return distance
 func dodge_at(pos:Vector2)->bool:
- return visible and dodge._has_point(get_global_transform().affine_inverse()*pos-dodge.position)
+ return visible and dodge.visible and dodge._has_point(get_global_transform().affine_inverse()*pos-dodge.position)
 func blocks(pos)->bool:
  if dodge_at(pos):return true
  var p=get_global_transform().affine_inverse()*pos
  for b in buttons:
   if b.visible and Rect2(b.position,b.size).has_point(p):return true
- if PLAYER_CARD.has_point(p) or battle_card.has_point(p) or quick_bar.has_point(p):return true
+ if PLAYER_CARD.has_point(p) or (not indoor_run and (battle_card.has_point(p) or quick_bar.has_point(p))):return true
  return not incoming.is_empty() and reinforcement_card.has_point(p)
 func plate(rect,border=Color("59636a")):
  draw_style_box(chrome(Color(.025,.04,.05,.94),border,12),rect)
@@ -324,6 +341,15 @@ func bar(rect,value,color):
   draw_line(filled.position+Vector2(5,2),filled.end-Vector2(5,filled.size.y-2),Color(1,1,1,.2),1)
 func _draw():
  if not is_instance_valid(game.player) or territory.is_empty():return
+ if indoor_run:
+  draw_command_rail(PLAYER_CARD)
+  bar(Rect2(82,44,158,8),float(game.player.hp)/maxf(1,game.player.max_hp),Color("83bf39") if game.player.hp>game.player.max_hp*.3 else RED)
+  var indoor_motion=game.indoor_field_room()
+  if is_instance_valid(indoor_motion):
+   var mover=indoor_motion.get("motion")
+   if mover!=null:bar(Rect2(82,53,88,4),mover.stamina/mover.MAX_STAMINA,Color("66d6e1"))
+  draw_sticks()
+  return
  if game.player.status.blind>0:
   draw_rect(Rect2(Vector2.ZERO,size),Color("1a2c32"))
   var fog=game.assets.get_texture("fx_blind")
@@ -378,6 +404,7 @@ func draw_swords(center):
 func draw_sticks():
  var c=game.controls
  for right in [false,true]:
+  if right and indoor_run and not game.indoor_pursuers_active():continue
   var origin=get_global_transform().affine_inverse()*(c.right_origin if right else c.left_origin)
   var value=c.aiming if right else c.movement
   draw_circle(origin,55,Color(.025,.04,.05,.22));draw_arc(origin,55,0,TAU,64,Color(.85,.88,.83,.33),1.5,true)

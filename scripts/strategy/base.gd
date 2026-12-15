@@ -57,7 +57,8 @@ func navigation_rects()->Array:
  for wall in walls:result.append(Rect2(position+wall.position,wall.size))
  return result
 func record_attacker(f):
- if f=="player":runtime.state.aggression(runtime.state.territories[territory_id].owner)
+ if f=="player" and not runtime.game.record_civic_offense(self,territory_id,"damage"):
+  runtime.state.aggression(runtime.state.territories[territory_id].owner)
 func damage(amount):
  var t=runtime.state.territories[territory_id];t.base_hp=maxf(0,t.base_hp-amount)
  if t.base_hp<=0:t.sabotaged_until=maxf(t.sabotaged_until,runtime.state.time+300)

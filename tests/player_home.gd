@@ -94,8 +94,10 @@ func _run()->void:
  check(game.home_state.placed.size()==11 and game.home_state.placed.any(func(item):return item.id=="counter") and game.home_state.stock.is_empty(),"six furnishings including kitchen worktop and bookshelf, five already-owned game tables")
  var clock0:float=game.strategy.state.time
  var frame_time0:float=game.elapsed
- await create_timer(.48).timeout
- check(game.strategy.state.time==clock0 and game.elapsed==frame_time0 and game.player.position==outside,"strategic and local clocks and outside avatar frozen")
+ var before:Dictionary=game.strategy.state.local_simulation_zones.duplicate()
+ await create_timer(.72).timeout
+ check(game.strategy.state.time>clock0 and game.elapsed==frame_time0 and game.player.position==outside,"strategic clock advances while local time and outside avatar freeze")
+ check(game.strategy.state.local_simulation_zones==before and not game.world.visible,"macro slices leave exterior locality unchanged and hidden")
  room.set_physics_process(false)
  room.set_process(false)
  check(walk(room,Vector2i(10,7)),"walk from porch through hall into living room")

@@ -40,17 +40,16 @@ func _run()->void:
  check(seat.is_finite(),"stove has a walkable approach")
  house.avatar=house.cell_center(Vector2i(9,8))
  await process_frame;await process_frame
- check(not house.kitchen_button.visible,"cooking button stays hidden away from kitchen work surfaces")
- house.kitchen_button.pressed.emit()
+ check(not (game.view.hud.interact.visible and "Готовить" in game.view.hud.interact.text),"cooking action stays hidden away from work surfaces")
+ game.interact()
  check(game.kitchen_room==null,"hidden action cannot open cooking from elsewhere")
  house.avatar=seat
  await process_frame;await process_frame
- check(house.kitchen_button.visible,"stand next to a kitchen work surface to see cooking")
+ check(game.view.hud.interact.visible and "Готовить" in game.view.hud.interact.text,"stand next to a kitchen work surface to see shared action")
  var starter_counter:bool=house.kitchen_surfaces.any(func(item):return item.id=="counter")
  check(starter_counter,"new house has a physical prep worktop as well as a stove")
- house.interact()
- check(game.kitchen_room==null,"ordinary interact does not enter kitchen")
- house.kitchen_button.pressed.emit()
+ check(game.kitchen_room==null,"proximity alone does not enter the kitchen")
+ game.view.hud.interact.pressed.emit()
  await ActivityAwait.mounted(game,"kitchen_room")
  if game.kitchen_room==null:
   check(false,"stove launches kitchen");quit(1);return
@@ -164,7 +163,7 @@ func _run()->void:
  room.cancel()
  await process_frame;await process_frame
  check(game.mode=="home" and game.kitchen_room==null and house.visible and not house.suspended,"return restores house movement without resuming the world")
- house.kitchen_button.pressed.emit()
+ game.view.hud.interact.pressed.emit()
  await ActivityAwait.mounted(game,"kitchen_room")
  check(game.kitchen_room!=null and absf(game.kitchen_room.sim.volume("pot")-240.0)<.12,"session keeps food quantities on reentry")
  if game.kitchen_room!=null:game.kitchen_room.cancel()
