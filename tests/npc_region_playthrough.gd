@@ -27,11 +27,13 @@ func confirms(npc,region:String)->bool:
 
 func run():
  game=Game.new();root.add_child(game)
+ var crowd_regions:Dictionary={}
  for seed in [42,7,70]:
-  game.start_level(seed,8)
+  game.start_level(seed,8);game.resume()
   game.strategy.set_process(false);game.strategy.set_physics_process(false)
   var m=game.level.model
   var state=game.strategy.state
+  state.time=50
   var before=0
   for chunk in game.level.loaded.values():
    for n in chunk.npcs:
@@ -43,7 +45,7 @@ func run():
   var volunteers={}
   var occupied_candidate={}
   for p in m.investigation.people.values():
-   if not p.id.begins_with("citizen-") or p.cell!=regional_cell(p):continue
+   if not m.civilians.nominal_household(p) or p.cell!=regional_cell(p):continue
    var home:Vector2i=regional_cell(p)
    var chunk:Dictionary=m.chunks[home]
    var region:String=chunk.regional_style
@@ -55,12 +57,23 @@ func run():
    var p:Dictionary=volunteers[region]
    var pos:Vector2=p.position
    game.player.position=pos;game.level.stream_at(pos,true);game.strategy.update_civilians()
-   var actors=[]
+   var persistent:=false
    for chunk in game.level.loaded.values():
     for npc in chunk.npcs:
-     if npc.case_id==p.id and not npc.is_queued_for_deletion():actors.append(npc)
-   check(actors.size()==1,"resident spawns once in the real streamed "+region+" district")
-   if actors.size()==1:check(confirms(actors[0],region),"runtime texture "+region+": "+actors[0].identity)
+     if npc.case_id==p.id and not npc.is_queued_for_deletion():persistent=true
+   check(not persistent,"generic household is not a permanent actor in "+region)
+   var crowd=game.strategy.local_crowd
+   for row:Dictionary in crowd.people:
+    if is_instance_valid(row.actor):row.actor.queue_free()
+   crowd.people.clear()
+   var screen:=Rect2(pos-Vector2(350,240),Vector2(700,480))
+   for attempt in range(32):crowd.maintain(pos,screen)
+   for row:Dictionary in crowd.people:
+    var actor=row.actor
+    var style:String=m.chunks[row.source_cell].get("regional_style","")
+    if not ALLOWED.has(style):continue
+    crowd_regions[style]=true
+    check(actor.case_id.is_empty() and not screen.has_point(actor.position) and confirms(actor,style),"disposable street resident uses the local "+style+" texture")
   for p in m.investigation.people.values():
    if p.get("service","")=="" or m.chunks[regional_cell(p)].regional_style!="neutral":continue
    var shop=Npc.new();shop.setup(game,"keeper",p.position);shop.case_id=p.id
@@ -84,6 +97,8 @@ func run():
    npc.configure_person(p);check(confirms(npc,region),"liberation restores the original look")
    npc.free()
   await process_frame
+ for region in ["neutral","beaver","redneck","spacex"]:
+  check(crowd_regions.has(region),"real street-crowd rendering covered "+region)
  var texture=game.assets.get_texture("district_frontier/beaver_resident")
  var pixels=texture.get_image()
  if pixels.is_compressed():pixels.decompress()

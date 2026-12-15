@@ -1,4 +1,4 @@
-; Family Life 0.18: verify Outcast occupation after the last police reserve wave.
+; Family Life 0.18: verify regional sprites on real disposable street crowds.
 config_version=5
 [application]
 config/name="Beaver Mayhem: Wheels of War"

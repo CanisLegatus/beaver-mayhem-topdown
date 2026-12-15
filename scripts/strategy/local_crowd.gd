@@ -134,7 +134,7 @@ func _spawn(center:Vector2,screen:Rect2,center_cell:Vector2i)->bool:
   person.role="passerby"
   add_child(person)
   var target:=candidate+axis*75.0
-  people.append({"actor":person,"home":home,"origin":candidate,"axis":axis,"target":target,"speed":rng.randf_range(42.0,63.0),"returning":false})
+  people.append({"actor":person,"home":home,"source_cell":cell,"origin":candidate,"axis":axis,"target":target,"speed":rng.randf_range(42.0,63.0),"returning":false})
   spawns+=1
   return true
  return false
