@@ -9,6 +9,14 @@ const POCKETS := [Vector2(-.900,-1.775),Vector2(.900,-1.775),Vector2(-.910,0),Ve
 var camera:Camera3D
 var player:CharacterBody3D
 var address_camera:Camera3D
+var table_camera:Camera3D
+var overhead_active:=false
+var guide:Node3D
+var guide_markers:Array[Node3D]=[]
+var contact_markers:Array[Node3D]=[]
+var ghost:MeshInstance3D
+var guide_cache:=[]
+var last_contact:=Vector2.INF
 var carry:Node3D
 var cue:Node3D
 var balls:= {}
@@ -37,6 +45,7 @@ func _ready() -> void:
  _table()
  _player()
  _audio()
+ _build_guide()
  balls_root=Node3D.new()
  add_child(balls_root)
 
@@ -101,7 +110,7 @@ func _lighting() -> void:
  var environment:=Environment.new()
  environment.background_mode=Environment.BG_COLOR;environment.background_color=Color("281a19")
  environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
- environment.ambient_light_color=Color("e1cad1");environment.ambient_light_energy=.42
+ environment.ambient_light_color=Color("dcc9d6");environment.ambient_light_energy=.48
  environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC
  world.environment=environment;add_child(world)
  var sun:=DirectionalLight3D.new()
@@ -117,7 +126,7 @@ func _lighting() -> void:
   var light:=OmniLight3D.new()
   light.position=Vector3(0,2.38,z)
   light.omni_range=3.10;light.omni_attenuation=1.28
-  light.light_color=Color("ffe5b5");light.light_energy=1.02
+  light.light_color=Color("ffe5b5");light.light_energy=.94
   if absf(z)<.1:light.shadow_enabled=true
   add_child(light)
  var window:=OmniLight3D.new()
@@ -271,7 +280,12 @@ func _player() -> void:
  player.rotation.y=yaw
  camera=Camera3D.new();camera.position.y=.79;camera.fov=67;camera.current=true
  camera.rotation.x=pitch;player.add_child(camera)
- address_camera=Camera3D.new();address_camera.fov=58;add_child(address_camera)
+ address_camera=Camera3D.new();address_camera.fov=56;address_camera.near=.04;add_child(address_camera)
+ table_camera=Camera3D.new()
+ table_camera.projection=Camera3D.PROJECTION_ORTHOGONAL;table_camera.size=2.69
+ add_child(table_camera)
+ # Long axis is horizontal on a landscape phone. Orbit is free in the walk view.
+ table_camera.look_at_from_position(Vector3(0,4.35,0),Vector3(0,CLOTH,0),Vector3.RIGHT)
  carry=_cue_model(camera);carry.position=Vector3(.23,-.28,-1.47)
  carry.rotation_degrees=Vector3(2.0,12.0,-18.0)
  cue=_cue_model(self);cue.hide()
@@ -298,7 +312,7 @@ func walk(axis:Vector2, look_delta:Vector2, delta:float) -> void:
  carry.position.y=lerpf(carry.position.y,-.28+sin(n*3.0)*.023*axes.length(),minf(delta*11.,1.0))
 
 func view_camera()->Camera3D:
- return address_camera if address else camera
+ return table_camera if overhead_active else (address_camera if address else camera)
 
 func aim_point(screen:Vector2)->Vector2:
  var cam:=view_camera()
@@ -314,20 +328,98 @@ func aim_point(screen:Vector2)->Vector2:
 func cue_address(ball:Vector2,direction:Vector2,active:bool)->void:
  address=active
  if not address:
+  overhead_active=false
   camera.make_current()
   carry.show()
   cue_active=false
   if stroke_tween==null or not stroke_tween.is_running():cue.hide()
   return
  carry.hide()
- address_camera.make_current()
+ if not overhead_active:address_camera.make_current()
  _address_pose(ball,direction)
+
+func overhead(enable:bool)->void:
+ overhead_active=enable and address
+ view_camera().make_current()
+
+func _guide_material(c:Color)->StandardMaterial3D:
+ var material:=StandardMaterial3D.new()
+ material.albedo_color=c
+ material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ return material
+
+func _build_guide()->void:
+ guide=Node3D.new();add_child(guide)
+ var disk:=CylinderMesh.new()
+ disk.top_radius=.0065;disk.bottom_radius=disk.top_radius;disk.height=.0018;disk.radial_segments=12
+ var near_mat:=_guide_material(Color("#d7f0d7"))
+ var object_mat:=_guide_material(Color("#eac18a"))
+ for i in 25:
+  var dot:=_mesh(guide,disk,Vector3.ZERO,near_mat)
+  dot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  guide_markers.append(dot)
+ for i in 6:
+  var dot:=_mesh(guide,disk,Vector3.ZERO,object_mat)
+  dot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  contact_markers.append(dot)
+ var ring:=TorusMesh.new()
+ ring.inner_radius=BALL-.0025;ring.outer_radius=BALL+.0025
+ ring.rings=29;ring.ring_segments=6
+ ghost=_mesh(guide,ring,Vector3.ZERO,near_mat)
+ ghost.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ guide.hide()
+
+func clear_guide()->void:
+ if is_instance_valid(guide):guide.hide()
+ guide_cache=[]
+ last_contact=Vector2.INF
+
+func show_guide(origin:Vector2,direction:Vector2,rows:Array,cue_id:int)->void:
+ if direction.length_squared()<.99 or not is_instance_valid(guide):return
+ if guide_cache==[origin,direction,cue_id]:return
+ guide_cache=[origin,direction,cue_id]
+ guide.show()
+ # Geometric first collision, not a predicted pot or bank. The solver is untouched.
+ var tx:=((W-BALL)*signf(direction.x)-origin.x)/direction.x if absf(direction.x)>.00001 else INF
+ var tz:=((L-BALL)*signf(direction.y)-origin.y)/direction.y if absf(direction.y)>.00001 else INF
+ var max_dist:=maxf(.0,minf(tx,tz))
+ var collider:=Vector2.INF
+ for row:Dictionary in rows:
+  if not bool(row.active) or int(row.id)==cue_id:continue
+  var pos:Vector2=row.position
+  var delta:=pos-origin
+  var t:=delta.dot(direction)
+  var dist_sq:=delta.length_squared()-t*t
+  var sum_r:=BALL*2.0
+  if t<=0.0 or dist_sq>=sum_r*sum_r:continue
+  var contact:=maxf(0.0,t-sqrt(sum_r*sum_r-maxf(0.0,dist_sq)))
+  if contact<max_dist:
+   max_dist=contact;collider=pos
+ var end:=origin+direction*max_dist
+ last_contact=end if collider.is_finite() else Vector2.INF
+ ghost.position=Vector3(end.x,CLOTH+.004,end.y)
+ ghost.visible=max_dist>.012 and collider.is_finite()
+ var dots:=mini(guide_markers.size(),ceili(max_dist/.075))
+ for i in guide_markers.size():
+  var node:Node3D=guide_markers[i]
+  var dist:=.055+float(i)*(max_dist-.055)/float(maxi(1,dots))
+  var point:=origin+direction*dist
+  node.position=Vector3(point.x,CLOTH+.006,point.y)
+  node.visible=i<dots and dist<max_dist
+ for i in contact_markers.size():
+  var node:Node3D=contact_markers[i]
+  var contact_dir:Vector2=(collider-end).normalized() if collider.is_finite() else Vector2.ZERO
+  var spot:=collider+contact_dir*(.043+float(i)*.041) if collider.is_finite() else Vector2.ZERO
+  node.position=Vector3(spot.x,CLOTH+.006,spot.y)
+  node.visible=collider.is_finite() and absf(spot.x)<W and absf(spot.y)<L
 
 func _address_pose(ball:Vector2,direction:Vector2)->void:
  var d:=direction.normalized() if not direction.is_zero_approx() else Vector2.UP
  var eye:=ball-d*.64
  address_camera.position=Vector3(eye.x,CLOTH+.38,eye.y)
- address_camera.look_at(Vector3(ball.x+d.x*.65,CLOTH+.032,ball.y+d.y*.65),Vector3.UP)
+ # Aim the camera lower than the cue ray. The active cue ball and tip sit
+ # above the bottom controls rather than behind them, even on smaller screens.
+ address_camera.look_at(Vector3(ball.x+d.x*.13,CLOTH+.032,ball.y+d.y*.13),Vector3.UP)
 
 func show_cue(ball:Vector2,direction:Vector2,power:float=0.0,enabled:bool=true)->void:
  cue_active=enabled
@@ -404,8 +496,11 @@ func _audio()->void:
  # Small original synthesised impulse responses; table events remain the solver's.
  for key:String in ["cue","ball","cushion","pocket"]:
   var p:=AudioStreamPlayer3D.new()
-  p.max_polyphony=3;p.unit_size=2.0;p.max_distance=7.
-  p.stream=_sound(key);add_child(p);sounds[key]=p
+  p.max_polyphony=4;p.unit_size=4.2;p.max_distance=10.
+  if AudioServer.get_bus_index("SFX")>=0:p.bus=&"SFX"
+  var path:="res://assets/billiards/audio/%s.ogg"%key
+  p.stream=load(path) if ResourceLoader.exists(path) else _sound(key)
+  add_child(p);sounds[key]=p
 
 func _sound(key:String)->AudioStreamWAV:
  var rate:=22050
@@ -439,7 +534,7 @@ func impact(kind:String,at:Vector2,strength:float,audible:bool=true)->void:
   var p:AudioStreamPlayer3D=sounds[resolved]
   p.position=Vector3(at.x,CLOTH+.02,at.y)
   p.pitch_scale=lerpf(.89,1.18,normalized)
-  p.volume_db=-8.0+linear_to_db(maxf(.055,pow(normalized,.58)))
+  p.volume_db=-3.0+linear_to_db(maxf(.10,pow(normalized,.54)))
   p.play()
  if resolved not in ["cue","pocket","ball"] or normalized<.58:return
  var now=float(Time.get_ticks_msec())/1000.0
@@ -472,9 +567,12 @@ func set_opponent(look_id:int,active:bool=true)->void:
   opponent_id=look_id
  opponent.visible=active and opponent.texture!=null
 
+func silence()->void:
+ for emitter:AudioStreamPlayer3D in sounds.values():
+  if is_instance_valid(emitter):emitter.stop()
+
 func _exit_tree()->void:
  if stroke_tween!=null:
   stroke_tween.kill()
   stroke_tween=null
- for player_audio:AudioStreamPlayer3D in sounds.values():
-  if is_instance_valid(player_audio):player_audio.stop()
+ silence()

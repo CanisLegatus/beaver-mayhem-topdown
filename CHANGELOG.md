@@ -1,6 +1,10 @@
 # v0.10.7 — Performance Update
 
-## Unreleased · Books and loading
+## 0.16.0 · Kitchen and billiards polish, books and loading
+
+- Kitchen focus follows the cursor or the mobile reticle without grabbing anything. Take and carry props separately, adjust distance/tilt, see the placement target and watch the stream when pouring.
+- Billiards separates lining up from striking: optional overhead view, first-contact guide, desired-power slider and a timed stroke. The released power drives the existing ball simulation and free-pyramid rules.
+- Both activities now output positional effects to the sound mixer and render without the former half-resolution mobile viewport. Smoothed geometry, material and lighting updates keep utensils, balls and the cue readable.
 
 - An animated loading veil shows before house activities and while native chess and Go engines prepare; it clears when ready or on exit.
 - Three original stories by the author of the game, individually copyedited and bound: the Tale of Zamshel, the Great Censer and the Lost Thimble. Take each from the home bookcase, inspect it in 3D and swipe real leaves with paper sound. Individual bookmarks follow the inventory and save.

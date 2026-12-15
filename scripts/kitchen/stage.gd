@@ -1,6 +1,16 @@
 extends Node3D
 ## Single-room physical set. A tag on each collider is the rendering/gameplay seam.
+signal prop_impact(id:String,speed:float,spot:Vector3)
+
 var camera:Camera3D
+var bevel_meshes:Dictionary={}
+var hovered:Node3D
+var outline:ShaderMaterial
+var outline_meshes:Array[MeshInstance3D]=[]
+var placement:MeshInstance3D
+var held_probe:=SphereShape3D.new()
+var pour_stream:Array[MeshInstance3D]=[]
+var impact_clock:Dictionary={}
 var props:Dictionary={}
 var anchors:Dictionary={}
 var doors:Dictionary={}
@@ -33,17 +43,39 @@ func _ready()->void:
  player.add_child(collider)
  camera=Camera3D.new()
  camera.position.y=.76
- camera.fov=75
+ camera.fov=68
+ camera.near=.04
+ camera.far=28.0
  camera.rotation.x=pitch
  camera.current=true
  player.add_child(camera)
+ var listener:=AudioListener3D.new()
+ camera.add_child(listener);listener.make_current()
+ var shader:=Shader.new()
+ shader.code="shader_type spatial; render_mode unshaded,cull_front; void vertex(){ VERTEX += NORMAL * 0.006; } void fragment(){ ALBEDO=vec3(1.0,0.70,0.27); }"
+ outline=ShaderMaterial.new();outline.shader=shader
+ var ring:=TorusMesh.new()
+ ring.inner_radius=.081;ring.outer_radius=.101;ring.rings=32;ring.ring_segments=8
+ var indicator:=StandardMaterial3D.new();indicator.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ indicator.albedo_color=Color("ffc46f")
+ placement=_mesh(self,ring,Vector3.ZERO,indicator)
+ placement.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ placement.scale.y=.35
+ placement.hide()
+ var segment:=CylinderMesh.new()
+ segment.bottom_radius=.006;segment.top_radius=.009;segment.height=1.0;segment.radial_segments=12
+ for i in 6:
+  var part:=_mesh(self,segment,Vector3.ZERO,StandardMaterial3D.new())
+  part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  part.hide();pour_stream.append(part)
 
 func _mat(c:String,metal:=0.0,rough:=.72)->StandardMaterial3D:
  var k:="%s/%s/%s"%[c,metal,rough]
  if not materials.has(k):
   var m:=StandardMaterial3D.new()
   m.albedo_color=Color(c)
-  m.metallic=metal;m.roughness=rough
+  m.metallic=metal*.65;m.roughness=rough if metal<.1 else lerpf(.55,.29,metal)
+  m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
   if c in ["79543a","845d40","966c48","734e38","8f6548","9b6946","b89162","9e6d49","594032","624432","995b3d"]:
    m.albedo_texture=_wood_grain()
   materials[k]=m
@@ -52,12 +84,12 @@ func _mat(c:String,metal:=0.0,rough:=.72)->StandardMaterial3D:
 var grain:ImageTexture
 func _wood_grain()->ImageTexture:
  if grain!=null:return grain
- var image:=Image.create(96,96,false,Image.FORMAT_RGBA8)
+ var image:=Image.create(256,128,false,Image.FORMAT_RGBA8)
  var noise:=FastNoiseLite.new();noise.frequency=.026
- for y in 96:
-  for x in 96:
+ for y in 128:
+  for x in 256:
    var n:=noise.get_noise_2d(float(x)*.25,float(y)*7.)
-   var v:=clampf(.96+n*.10-sin(y*.72+n*3.)*.03,0.,1.)
+   var v:=clampf(.92+n*.16-sin(y*.48+n*4.)*.044+sin(y*2.7+n*2.0)*.014,0.,1.)
    image.set_pixel(x,y,Color(v,v,v))
  image.generate_mipmaps()
  grain=ImageTexture.create_from_image(image)
@@ -70,12 +102,46 @@ func _mesh(parent:Node3D,shape:Mesh,p:Vector3,m:Material)->MeshInstance3D:
  return n
 
 func _box(parent:Node3D,p:Vector3,s:Vector3,c:String,metal:=0.0)->MeshInstance3D:
- var mesh:=BoxMesh.new();mesh.size=s
- return _mesh(parent,mesh,p,_mat(c,metal))
+ var radius:=minf(.022,minf(s.x,minf(s.y,s.z))*.22)
+ if radius<.0027 or maxf(s.x,maxf(s.y,s.z))>4.5:
+  var plain:=BoxMesh.new();plain.size=s
+  return _mesh(parent,plain,p,_mat(c,metal))
+ if not bevel_meshes.has(s):bevel_meshes[s]=_beveled_box(s,radius)
+ return _mesh(parent,bevel_meshes[s],p,_mat(c,metal))
+
+func _beveled_box(extent:Vector3, radius:float)->ArrayMesh:
+ var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var half:=extent*.5
+ var inset:=half-Vector3.ONE*radius
+ for axis in 3:
+  var u:=(axis+1)%3;var v:=(axis+2)%3
+  for sign_:float in [-1.0,1.0]:
+   for row in 4:
+    for col in 4:
+     var indices:=[Vector2i(col,row),Vector2i(col,row+1),Vector2i(col+1,row+1),Vector2i(col,row),Vector2i(col+1,row+1),Vector2i(col+1,row)]
+     if sign_<0.0:indices.reverse()
+     for ix:Vector2i in indices:
+      var base:=Vector3.ZERO;base[axis]=sign_*half[axis]
+      base[u]=_bevel_point(half[u],radius,ix.x);base[v]=_bevel_point(half[v],radius,ix.y)
+      var flat:=base.clamp(-inset,inset)
+      var normal:=(base-flat).normalized()
+      surface.set_normal(normal)
+      surface.set_uv(Vector2(.5+base[u]/extent[u],.5+base[v]/extent[v]))
+      surface.add_vertex(flat+normal*radius)
+ surface.index()
+ return surface.commit()
+
+func _bevel_point(h:float, radius:float, i:int)->float:
+ match i:
+  0:return -h
+  1:return -h+radius
+  2:return 0.0
+  3:return h-radius
+  _:return h
 
 func _cyl(parent:Node3D,p:Vector3,r:float,h:float,c:String,top:=-1.0,metal:=0.0)->MeshInstance3D:
  var m:=CylinderMesh.new()
- m.bottom_radius=r;m.top_radius=r if top<0.0 else top;m.height=h;m.radial_segments=24;m.rings=1
+ m.bottom_radius=r;m.top_radius=r if top<0.0 else top;m.height=h;m.radial_segments=32;m.rings=1
  return _mesh(parent,m,p,_mat(c,metal))
 
 func _collider(body:CollisionObject3D,size:Vector3,at:=Vector3.ZERO)->void:
@@ -84,6 +150,7 @@ func _collider(body:CollisionObject3D,size:Vector3,at:=Vector3.ZERO)->void:
  var col:=CollisionShape3D.new()
  col.shape=shape;col.position=at
  body.add_child(col)
+ if body is RigidBody3D:body.set_meta("carry_radius",clampf(size.length()*.5,.035,.23))
 
 func _base(id:String,p:Vector3,s:Vector3,c:String,parent:Node3D=null)->StaticBody3D:
  var n:=StaticBody3D.new()
@@ -101,18 +168,30 @@ func _room()->void:
  var env:=Environment.new()
  env.background_mode=Environment.BG_COLOR;env.background_color=Color("2b3a43")
  env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
- env.ambient_light_color=Color("fff1d8");env.ambient_light_energy=.55
+ env.ambient_light_color=Color("eceae2");env.ambient_light_energy=.53
  env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+ env.tonemap_exposure=.87
  environment.environment=env
  add_child(environment)
  var sun:=DirectionalLight3D.new()
  add_child(sun)
- sun.rotation_degrees=Vector3(-38,-27,-12)
- sun.light_color=Color("ffe5b4");sun.light_energy=.94;sun.shadow_enabled=true
+ sun.rotation_degrees=Vector3(-50,157,0)
+ sun.light_color=Color("fff4e6");sun.light_energy=.52;sun.shadow_enabled=true
+ sun.directional_shadow_max_distance=13.;sun.shadow_blur=1.6
  var pendant:=OmniLight3D.new()
  add_child(pendant)
  pendant.position=Vector3(0,2.55,0);pendant.light_color=Color("ffc887")
- pendant.omni_range=6;pendant.light_energy=1.45
+ pendant.omni_range=5.5;pendant.light_energy=.90
+ var daylight:=OmniLight3D.new()
+ add_child(daylight)
+ daylight.position=Vector3(.44,2.18,-2.16);daylight.light_color=Color("a9eaff")
+ daylight.omni_range=5.;daylight.light_energy=.52
+ var key:=SpotLight3D.new();add_child(key)
+ key.position=Vector3(-1.6,2.38,-1.85)
+ key.rotation.x=-PI*.5
+ key.spot_range=4.5;key.spot_angle=60.;key.spot_angle_attenuation=.27
+ key.light_color=Color("fff3e4");key.light_energy=.34
+ key.shadow_enabled=not OS.has_feature("mobile");key.shadow_blur=1.8
  _base("",Vector3(0,-.07,0),Vector3(7,.13,6),"59402e")
  # Long, staggered floorboards, not a square tile grid.
  for j in 17:
@@ -127,6 +206,12 @@ func _room()->void:
  _base("",Vector3(-3.5,1.52,0),Vector3(.12,3.04,6),"796347")
  _base("",Vector3(3.5,1.52,0),Vector3(.12,3.04,6),"84684a")
  _base("",Vector3(0,1.52,3),Vector3(7,3.04,.12),"897355")
+ # Wide lower wall slats and paint rail break up long flat camera-facing walls.
+ for side in [-1,1]:
+  var x:=float(side)*3.405
+  _box(self,Vector3(x,.53,0),Vector3(.034,1.04,5.94),"584e3d")
+  _box(self,Vector3(x-float(side)*.026,1.055,0),Vector3(.068,.067,5.94),"765438")
+  for i in 12:_box(self,Vector3(x-float(side)*.020,.53,-2.79+i*.51),Vector3(.008,1.0,.008),"3f382d")
  _base("",Vector3(0,3.05,0),Vector3(7,.14,6),"5b4130")
  _box(self,Vector3(0,.12,-2.91),Vector3(6.96,.21,.08),"503529")
  _box(self,Vector3(0,2.83,-2.89),Vector3(6.96,.19,.16),"4e3428")
@@ -187,7 +272,8 @@ func _stations()->void:
  var wood:="9b6946"
  var green:="3d5e51"
  _base("",Vector3(.10,.51,-2.52),Vector3(4.10,.88,.71),green)
- _base("",Vector3(.10,.935,-2.52),Vector3(4.22,.07,.87),"b89162")
+ _base("counter",Vector3(.10,.935,-2.52),Vector3(4.22,.07,.87),"b89162")
+ var landing:=Marker3D.new();add_child(landing);landing.position=Vector3(-.14,.97,-2.25);anchors["counter"]=landing
  for i in 5:
   var id:="cabinet" if i==1 else "drawer" if i==2 else "cabinet_"+str(i)
   _hinge(id,Vector3(-1.9+i*.81,.49,-2.14),Vector3(.75,.72,.055),green,i==2)
@@ -290,6 +376,8 @@ func spawn_prop(id:String,at:Vector3,variant:="")->RigidBody3D:
  n.position=at;n.set_meta("role",id)
  n.mass=.26;n.linear_damp=.8;n.angular_damp=.76
  n.freeze=true;n.contact_monitor=true;n.max_contacts_reported=2
+ var feel:=PhysicsMaterial.new();feel.bounce=.14;feel.friction=.74;n.physics_material_override=feel
+ n.body_entered.connect(func(_other:Node):_body_contact(id,n))
  props[id]=n;anchors[id]=n
  var dims:=Vector3(.118,.18,.10)
  var colors:={"milk":"e2e4d7","flour":"d4bd85","sugar":"d9a09b","salt":"cdd9ca",
@@ -312,12 +400,28 @@ func spawn_prop(id:String,at:Vector3,variant:="")->RigidBody3D:
    dims=Vector3(2*r,h,2*r)
    n.set_meta("vessel_size",Vector2(r,h))
    if kind in ["pan","pot","cup"]:
-    _box(n,Vector3(r+.074,0,0),Vector3(.15,.027,.042),"43372e")
+    if kind=="pan":_box(n,Vector3(r+.074,0,0),Vector3(.15,.027,.042),"43372e")
+    elif kind=="pot":
+     for side in [-1,1]:
+      for z in [-.037,.037]:_box(n,Vector3(side*(r+.026),.025,z),Vector3(.065,.024,.021),"695139",.47)
+      _box(n,Vector3(side*(r+.056),.022,0),Vector3(.016,.024,.079),"695139",.47)
+    else:
+     var grip:=TorusMesh.new();grip.inner_radius=.025;grip.outer_radius=.038;grip.rings=18;grip.ring_segments=8
+     _mesh(n,grip,Vector3(r+.022,0,0),_mat("aabfc3",.18,.34)).rotation.x=PI*.5
    if kind=="lid":_cyl(n,Vector3(0,.034,0),.026,.041,"4b3932")
   "knife","whisk","ladle","spatula","fork","spoon","teaspoon":
    dims=Vector3(.31,.022,.042)
    _box(n,Vector3(-.07,0,0),Vector3(.14,.02,.034),"53352b")
-   if kind=="knife":_box(n,Vector3(.076,0,0),Vector3(.153,.012,.054),"aab6b2",.63)
+   if kind=="knife":
+    var blade:=_box(n,Vector3(.076,0,0),Vector3(.153,.008,.040),"aab6b2",.63)
+    blade.rotation.y=-.065
+    _box(n,Vector3(.076,-.001,.023),Vector3(.14,.004,.008),"d4dddc",.69)
+   elif kind=="whisk":
+    _cyl(n,Vector3(.012,0,0),.010,.041,"a5a9a0",.010,.64).rotation.z=PI*.5
+    for angle in [0.0,PI/3.0,2.0*PI/3.0]:
+     var loop:=TorusMesh.new();loop.inner_radius=.028;loop.outer_radius=.031;loop.rings=20;loop.ring_segments=6
+     var wire:=_mesh(n,loop,Vector3(.077,0,0),_mat("d8dfdf",.70,.31))
+     wire.rotation.x=angle;wire.scale=Vector3(2.4,1.0,1.05)
    elif kind=="spatula":_box(n,Vector3(.08,0,0),Vector3(.15,.012,.078),"996343")
    elif kind=="fork":
     _box(n,Vector3(.045,0,0),Vector3(.12,.009,.017),"a5a9a0",.64)
@@ -335,12 +439,24 @@ func spawn_prop(id:String,at:Vector3,variant:="")->RigidBody3D:
    dims=Vector3(.09,.077,.077)
    if kind=="chicken":dims=Vector3(.23,.095,.16)
    var shape:=SphereMesh.new()
-   shape.radius=.5;shape.height=1.;shape.radial_segments=12;shape.rings=6
+   shape.radius=.5;shape.height=1.;shape.radial_segments=24;shape.rings=12
    _mesh(n,shape,Vector3.ZERO,_mat(colors[kind])).scale=dims
    if kind=="egg":
     for i in 2:
      _mesh(n,shape,Vector3(.066+i*.066,-.009,0),_mat(colors[kind])).scale=dims*.93
     dims.x=.22
+  "carrot":
+   dims=Vector3(.19,.064,.071)
+   _cyl(n,Vector3.ZERO,.028,.17,colors[kind],.010).rotation.z=-PI*.5
+   for i in 4:
+    var leaf:=_cyl(n,Vector3(-.092,.014*i/3.0,.008*(i-2)),.010,.062,"537e44",.002)
+    leaf.rotation.z=1.05+.19*i
+  "bay","greens":
+   dims=Vector3(.14,.032,.105)
+   var leaf:=SphereMesh.new();leaf.radius=.5;leaf.height=1.;leaf.radial_segments=16;leaf.rings=8
+   for i in 4:
+    var green:=_mesh(n,leaf,Vector3((i-2)*.027,.007,0),_mat(colors[kind]))
+    green.scale=Vector3(.058,.008,.032);green.rotation.y=float(i)*.78
   "oil","water","soap","pepper","salt":
    dims=Vector3(.083,.175,.083)
    _cyl(n,Vector3(0,-.018,0),.041,.133,colors[kind],.036)
@@ -352,27 +468,43 @@ func spawn_prop(id:String,at:Vector3,variant:="")->RigidBody3D:
    if dims.y>.07:
     _box(n,Vector3(0,.016,dims.z*.51),Vector3(.083,.093,.003),"efdfb9")
     _box(n,Vector3(0,.038,dims.z*.54),Vector3(.074,.027,.005),"65765a")
+ var names:={"milk":"МОЛОКО","flour":"МУКА","sugar":"САХАР","salt":"СОЛЬ","oil":"МАСЛО","pepper":"ПЕРЕЦ","noodles":"ЛАПША","water":"ВОДА","soap":"МЫЛО"}
+ if names.has(kind):
+  var title:=Label3D.new();n.add_child(title)
+  title.text=names[kind];title.font_size=28;title.pixel_size=.00050 if kind in ["salt","pepper","soap","water","oil"] else .00065
+  title.modulate=Color("353833");title.outline_size=0
+  title.position=Vector3(0,.006,dims.z*.56)
  _collider(n,dims)
+ n.set_meta("half_height",dims.y*.5)
  return n
 
 func _vessel(n:Node3D,r:float,h:float,c:String)->void:
- # Open profile: a base and flared mesh strip, rather than a solid cylinder pretending to be a bowl.
- _cyl(n,Vector3(0,-h*.43,0),r*.76,maxf(.006,h*.14),c)
- var surface:=SurfaceTool.new()
- surface.begin(Mesh.PRIMITIVE_TRIANGLES)
- var inner:=r*.76;var upper:=r
- for i in 24:
-  var a:=TAU*i/24.0;var b:=TAU*(i+1)/24.0
-  var x:=Vector3(cos(a),0,sin(a));var y:=Vector3(cos(b),0,sin(b))
-  var low_a:=x*inner+Vector3.DOWN*h*.4;var low_b:=y*inner+Vector3.DOWN*h*.4
-  var top_a:=x*upper+Vector3.UP*h*.48;var top_b:=y*upper+Vector3.UP*h*.48
-  for p:Vector3 in [low_a,top_a,top_b,low_a,top_b,low_b,top_b,top_a,low_a,low_b,top_b,low_a]:
-   surface.add_vertex(p)
- surface.generate_normals()
- _mesh(n,surface.commit(),Vector3.ZERO,_mat(c,.21))
+ # A watertight turned profile with thickness; opposite coplanar faces self-shadowed in GL.
+ var profile:Array[Vector2]=[
+  Vector2(0,-h*.5),Vector2(r*.71,-h*.5),Vector2(r*.79,-h*.42),
+  Vector2(r*.982,h*.37),Vector2(r,h*.47),Vector2(r*.989,h*.50),
+  Vector2(r*.948,h*.46),Vector2(r*.925,h*.34),Vector2(r*.755,-h*.29),
+  Vector2(r*.68,-h*.36),Vector2(0,-h*.36)]
+ var surface:=SurfaceTool.new();surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+ const SIDES:=36
+ for slab in profile.size()-1:
+  for i in SIDES:
+   for vertex:Vector2i in [Vector2i(i,slab),Vector2i(i+1,slab+1),Vector2i(i,slab+1),Vector2i(i,slab),Vector2i(i+1,slab),Vector2i(i+1,slab+1)]:
+    var ang:=TAU*float(vertex.x)/SIDES
+    var sample:=profile[vertex.y]
+    var tangent:Vector2=profile[mini(vertex.y+1,profile.size()-1)]-profile[maxi(0,vertex.y-1)]
+    var normal:=Vector3(cos(ang)*tangent.y,-tangent.x,sin(ang)*tangent.y).normalized()
+    surface.set_normal(normal)
+    surface.set_uv(Vector2(float(vertex.x)/SIDES,float(vertex.y)/float(profile.size()-1)))
+    surface.add_vertex(Vector3(cos(ang)*sample.x,sample.y,sin(ang)*sample.x))
+ surface.index()
+ var glaze:=StandardMaterial3D.new()
+ glaze.albedo_color=Color(c).lightened(.15);glaze.metallic=.02;glaze.roughness=.38
+ _mesh(n,surface.commit(),Vector3.ZERO,glaze)
  var ring:=TorusMesh.new()
- ring.inner_radius=r*.95;ring.outer_radius=r*1.025;ring.rings=24;ring.ring_segments=8
- _mesh(n,ring,Vector3.UP*h*.47,_mat(c,.23)).scale.y=.35
+ ring.inner_radius=r*.951;ring.outer_radius=r*1.013;ring.rings=32;ring.ring_segments=10
+ var rim:=_mesh(n,ring,Vector3.UP*h*.46,_mat("d3cbbb" if c!="343837" else "7c8582",.15,.42))
+ rim.scale.y=.35
 
 func move_camera(axis:Vector2,look:Vector2,delta:float)->void:
  if not is_instance_valid(camera):return
@@ -384,13 +516,113 @@ func move_camera(axis:Vector2,look:Vector2,delta:float)->void:
  player.velocity=direction.limit_length()*2.2
  player.move_and_slide()
 
-func aim(point:Vector2)->String:
+func aim(point:Vector2, assisted:=false)->String:
  if not is_instance_valid(camera):return ""
+ var aimed:=_ray(point)
+ if not aimed.is_empty():
+  var id:=str(aimed.collider.get_meta("role",""))
+  if not id.is_empty() and id!="counter":return id
+ if assisted:
+  var spread:=maxf(3.0,get_viewport().size.y*.012)
+  for offset:Vector2 in [Vector2(-1,0),Vector2(1,0),Vector2(0,-1),Vector2(0,1)]:
+   var near_hit:=_ray(point+offset*spread)
+   if not near_hit.is_empty():
+    var id:=str(near_hit.collider.get_meta("role",""))
+    if not id.is_empty() and id!="counter":return id
+ return "" if aimed.is_empty() else str(aimed.collider.get_meta("role",""))
+
+func _ray(point:Vector2)->Dictionary:
  var origin:=camera.project_ray_origin(point)
- var q:=PhysicsRayQueryParameters3D.create(origin,origin+camera.project_ray_normal(point)*4.0)
- var hit:=get_world_3d().direct_space_state.intersect_ray(q)
- if hit.is_empty():return ""
- return str(hit.collider.get_meta("role",""))
+ var q:=PhysicsRayQueryParameters3D.create(origin,origin+camera.project_ray_normal(point)*3.35)
+ return get_world_3d().direct_space_state.intersect_ray(q)
+
+func focus(id:String)->void:
+ for mesh in outline_meshes:
+  if is_instance_valid(mesh):mesh.material_overlay=null
+ outline_meshes.clear()
+ hovered=anchors.get(id) as Node3D
+ if not is_instance_valid(hovered):return
+ for child in hovered.get_children():
+  if child is MeshInstance3D:
+   child.material_overlay=outline
+   outline_meshes.append(child)
+
+func mark_placement(point:Vector3)->void:
+ if not is_instance_valid(placement):return
+ placement.visible=point.is_finite()
+ if placement.visible:placement.global_position=point
+
+func set_pour(prop:RigidBody3D=null, target:=Vector3.INF, kind:="", rate:=0.0)->void:
+ var show:=is_instance_valid(prop) and target.is_finite() and rate>.001
+ if not show:
+  for part in pour_stream:part.hide()
+  return
+ var origin:=prop.global_position-prop.global_basis.x*.078+prop.global_basis.y*half_height(prop)*.65
+ var width:=clampf(rate,.28,1.0)
+ var dust:=not kind in ["water","milk","oil"]
+ var contents:=Color("f9eddb") if kind=="milk" else Color("d8ad4c") if kind=="oil" else Color("81c9e8") if kind=="water" else Color("e4d7b4")
+ var last:=origin
+ for i in pour_stream.size():
+  var t:=float(i+1)/float(pour_stream.size())
+  var point:=origin.lerp(target,t)
+  point.y=lerpf(origin.y,target.y,t*t)
+  var part:MeshInstance3D=pour_stream[i]
+  var d:=point-last
+  if d.length_squared()<.00002:part.hide();continue
+  var axis:=d.normalized()
+  var right:=axis.cross(Vector3.FORWARD).normalized()
+  if right.length_squared()<.1:right=axis.cross(Vector3.RIGHT).normalized()
+  part.global_transform=Transform3D(Basis(right,axis,right.cross(axis)),last.lerp(point,.5))
+  part.scale=Vector3(width,d.length()*(.65 if dust else 1.1),width)
+  var paint:=part.material_override as StandardMaterial3D;paint.albedo_color=contents;paint.roughness=.38
+  part.show()
+  last=point
+
+func half_height(obj:RigidBody3D)->float:
+ return float(obj.get_meta("half_height",.055))
+
+func support_height(id:String)->float:
+ match id:
+  "scales":return 1.058
+  "burner","burner_pan","burner_pot":return 1.102
+  "table":return .846
+  "sink":return 1.017
+  "rack":return 1.118
+  "counter":return .97
+  "pot":return position_of("pot").y+half_height(get_prop("pot"))
+  _:return position_of(id).y
+
+func safe_hold(distance:float, prop:RigidBody3D)->Vector3:
+ var origin:=camera.global_position
+ # Keep the item above the bottom controls and slightly off the aim ray.
+ var rest:=camera.global_transform*Vector3(.37,-.13,-distance)
+ var motion:=rest-origin
+ # Sweep the prop's volume, not just its origin: bowls and pots must not
+ # straddle the counter, a knife, or the wall when they approach at an angle.
+ held_probe.radius=float(prop.get_meta("carry_radius",.065))
+ var query:=PhysicsShapeQueryParameters3D.new()
+ query.shape=held_probe
+ query.transform=Transform3D(Basis.IDENTITY,origin)
+ query.motion=motion
+ query.exclude=[prop.get_rid()]
+ query.margin=.008
+ var sweep:=get_world_3d().direct_space_state.cast_motion(query)
+ var travel:=1.0 if sweep.is_empty() else sweep[0]
+ if travel<1.0:travel=maxf(0.0,travel-.025/maxf(motion.length(),.025))
+ return origin+motion*travel
+
+func _body_contact(id:String,body:RigidBody3D)->void:
+ if body.freeze:return
+ # The solver can already have removed the normal velocity on contact; kept movement sample is evaluated every physics tick.
+ var speed:=maxf(body.linear_velocity.length(),float(body.get_meta("prior_speed",0.0)))
+ var now:=Time.get_ticks_msec()
+ if speed<.58 or (impact_clock.has(id) and now-int(impact_clock[id])<200):return
+ impact_clock[id]=now
+ prop_impact.emit(id,speed,body.global_position)
+
+func _physics_process(_dt:float)->void:
+ for obj:RigidBody3D in props.values():
+  if not obj.freeze and not obj.sleeping:obj.set_meta("prior_speed",obj.linear_velocity.length())
 
 func position_of(id:String)->Vector3:
  return anchors[id].global_position if anchors.has(id) and is_instance_valid(anchors[id]) else Vector3.INF
@@ -447,14 +679,16 @@ func _food_mesh(parent:Node3D,at:Vector3,r:float,h:float,colors:Array[Color])->M
  return part
 
 func set_food(id:String,data:Dictionary)->void:
- var prop:=get_prop(id)
- if prop==null or not prop.has_meta("vessel_size"):return
+ var prop:Node3D=get_prop(id)
+ if id=="board" and prop==null:
+  prop=anchors.get(id) as Node3D
+ if prop==null or not (prop.has_meta("vessel_size") or id=="board"):return
  if not food_views.has(id):
   var group:=Node3D.new();prop.add_child(group)
   food_views[id]={"group":group,"rebuilt":"","discs":[],"surface":null}
  var view:Dictionary=food_views[id]
  var group:Node3D=view.group
- var size_:Vector2=prop.get_meta("vessel_size")
+ var size_:Vector2=prop.get_meta("vessel_size",Vector2(.154,.05))
  var pancakes:Array=data.get("pancakes",[])
  var parts:Array=data.get("parts",[])
  var chunks:Array=[]
@@ -477,7 +711,7 @@ func set_food(id:String,data:Dictionary)->void:
     disc.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     view.discs.append(disc)
   if volume>1.:
-   view.surface=_food_mesh(group,Vector3.ZERO,1.,.003,[Color("c89c55")])
+   if id!="board":view.surface=_food_mesh(group,Vector3.ZERO,1.,.003,[Color("c89c55")])
    for i in mini(chunks.size(),24):
     var kind:String=chunks[i].get("ingredient","")
     var shades:={"chicken":"c9ad8c","potato":"e3c991","carrot":"dd823c","onion":"ded0ab","noodles":"eccd79","bay":"788c52","greens":"528448"}
@@ -508,6 +742,9 @@ func set_food(id:String,data:Dictionary)->void:
   if not chunks.is_empty():tint=tint.lerp(Color("f0e2bd"),foam*.54)
   (view.surface.material_override as StandardMaterial3D).albedo_color=tint
   view.surface.scale=Vector3(cross,1.,cross);view.surface.position.y=level
+ if volume>1.:
+  var cross:=size_.x*.89
+  var level:float=view.surface.position.y if is_instance_valid(view.surface) else .030
   for i in view.chunks.size():
    var chunk:MeshInstance3D=view.chunks[i]
    var angle:=float(i)*2.399

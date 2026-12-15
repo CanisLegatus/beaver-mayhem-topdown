@@ -9,6 +9,35 @@ const OPPONENTS=["Тихий Боб","Бармен Кедр","Маэстро З�
 const MINIMUM=[5,20,50]
 const STRENGTH=[0.26,0.58,0.92]
 const GOLD=Color("#ffe6b0")
+const JADE=Color("#72dfb4")
+const TARGET_WINDOW:=.085
+const TIMING_TRAVEL:=1.23
+
+class StrokeMeter extends Control:
+ var target:=.48
+ var marker:=0.0
+ var running:=false
+ func _draw()->void:
+  var left:=14.0
+  var width:=maxf(1.0,size.x-28.0)
+  var y:=size.y*.57
+  draw_style_box(_rounded(Color("#10151b"),5),Rect2(left,y-5.0,width,10.0))
+  var start:=left+width*maxf(0.0,target-TARGET_WINDOW)
+  var end:=left+width*minf(1.0,target+TARGET_WINDOW)
+  draw_style_box(_rounded(Color("#2e9a80"),4),Rect2(start,y-6.0,end-start,12.0))
+  for i in 11:
+   var x:=left+width*float(i)*.1
+   draw_line(Vector2(x,y+8.0),Vector2(x,y+(13.0 if i%5==0 else 10.0)),Color("#cba483"),1.0)
+  var line:=left+width*target
+  draw_line(Vector2(line,y-12.0),Vector2(line,y+5.0),Color("#e7fff3"),2.0,true)
+  if running:
+   var x:=left+width*marker
+   var c:=JADE if absf(marker-target)<=TARGET_WINDOW else Color("#ffcf72")
+   draw_line(Vector2(x,y-13.0),Vector2(x,y+8.0),c,3.0,true)
+   draw_colored_polygon(PackedVector2Array([Vector2(x-5.0,y-16.0),Vector2(x+5.0,y-16.0),Vector2(x,y-9.0)]),c)
+ func _rounded(c:Color,r:int)->StyleBoxFlat:
+  var box:=StyleBoxFlat.new();box.bg_color=c;box.set_corner_radius_all(r);return box
+
 var game
 var table:=Physics.new()
 var rules:=Rules.new()
@@ -21,6 +50,23 @@ var score:Label
 var winner:Label
 var play:Button
 var shoot:Button
+var overhead_button:Button
+var spin_button:Button
+var phase_caption:Label
+var power_label:Label
+var power_row:HBoxContainer
+var timing_label:Label
+var power_value:Label
+var spin_row:HBoxContainer
+var meter:StrokeMeter
+var centered:=false
+var show_spin:=false
+var timing:=false
+var timing_age:=0.0
+var marker:=0.0
+var target_power:=0.48
+var released_power:=-1.0
+var last_target_error:=-1.0
 var address_button:Button
 var lobby:PanelContainer
 var help:PanelContainer
@@ -65,10 +111,12 @@ func _ready()->void:
  mouse_filter=Control.MOUSE_FILTER_PASS
  table.setup_rack()
  scene=SubViewportContainer.new()
- scene.stretch=true;scene.stretch_shrink=2 if OS.has_feature("mobile") else 1
+ scene.stretch=true;scene.stretch_shrink=1
  scene.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(scene)
  scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  sub=SubViewport.new();sub.own_world_3d=true;sub.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+ sub.audio_listener_enable_3d=true
+ sub.msaa_3d=Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
  scene.add_child(sub)
  stage=Stage.new();sub.add_child(stage);stage.sync_balls(table.balls,0.0)
  _build_hud()
@@ -78,8 +126,8 @@ func _ready()->void:
  _update_hud()
 
 func _skin(alpha:float)->StyleBoxFlat:
- var s:=StyleBoxFlat.new();s.bg_color=Color(0.10,0.050,0.069,alpha);s.border_color=Color("#ac8055")
- s.set_border_width_all(1);s.set_corner_radius_all(9)
+ var s:=StyleBoxFlat.new();s.bg_color=Color(0.057,0.065,0.081,alpha);s.border_color=Color("#786152")
+ s.set_border_width_all(1);s.set_corner_radius_all(8)
  s.content_margin_left=11;s.content_margin_right=11;s.content_margin_top=7;s.content_margin_bottom=7
  return s
 
@@ -113,17 +161,39 @@ func _build_hud()->void:
  panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
  panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
  panel.offset_left=18;panel.offset_right=-18;panel.offset_bottom=-16;panel.grow_vertical=Control.GROW_DIRECTION_BEGIN
- var bar:=VBoxContainer.new();panel.add_child(bar)
+ var bar:=VBoxContainer.new();bar.add_theme_constant_override("separation",4);panel.add_child(bar)
  var top:=HBoxContainer.new();bar.add_child(top)
- score=_label(top,"",19);score.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- status=_label(bar,"",15)
- address_button=_button(top,"Прицел",_flip_address)
- shoot=_button(top,"Удар",_request_shot)
- shot_hud=PanelContainer.new();shot_hud.add_theme_stylebox_override("panel",_skin(.75));bar.add_child(shot_hud)
- var inputs:=HBoxContainer.new();shot_hud.add_child(inputs)
- _label(inputs,"Сила",14);power=_slider(inputs,.035,1,.48)
- _label(inputs,"Боковик",14);spin_x=_slider(inputs,-1,1,0)
- _label(inputs,"Накат / оттяжка",14);spin_y=_slider(inputs,-1,1,0)
+ top.add_theme_constant_override("separation",8)
+ score=_label(top,"",18);score.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ phase_caption=_label(top,"",14)
+ phase_caption.add_theme_color_override("font_color",JADE)
+ address_button=_button(top,"Занять позицию",_flip_address)
+ overhead_button=_button(top,"Сверху",_toggle_overhead)
+ shoot=_button(top,"Зарядить удар",_request_shot)
+ shoot.custom_minimum_size.x=152
+ var highlight:=_skin(1.0);highlight.bg_color=Color("#184a42");highlight.border_color=Color("#75d7b4")
+ shoot.add_theme_stylebox_override("normal",highlight)
+ var hover:=highlight.duplicate() as StyleBoxFlat;hover.bg_color=Color("#29675b");shoot.add_theme_stylebox_override("hover",hover)
+ status=_label(bar,"",14)
+ status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ shot_hud=PanelContainer.new();shot_hud.add_theme_stylebox_override("panel",_skin(.72));bar.add_child(shot_hud)
+ var pad:=VBoxContainer.new();pad.add_theme_constant_override("separation",2);shot_hud.add_child(pad)
+ var inputs:=HBoxContainer.new();inputs.add_theme_constant_override("separation",8);pad.add_child(inputs)
+ power_row=inputs
+ power_label=_label(inputs,"Желаемая сила",14)
+ power=_slider(inputs,.035,1,.48)
+ power.value_changed.connect(func(value:float):
+  if not timing:target_power=value
+  if meter!=null:_update_meter()
+ )
+ power_value=_label(inputs,"48%",15);power_value.custom_minimum_size.x=49
+ spin_button=_button(inputs,"Подкрутка ▾",func():show_spin=not show_spin;_update_hud())
+ timing_label=_label(pad,"",14);timing_label.hide()
+ meter=StrokeMeter.new();meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ meter.custom_minimum_size.y=34;pad.add_child(meter)
+ spin_row=HBoxContainer.new();pad.add_child(spin_row)
+ _label(spin_row,"Боковик",14);spin_x=_slider(spin_row,-1,1,0)
+ _label(spin_row,"Накат / оттяжка",14);spin_y=_slider(spin_row,-1,1,0)
  lobby=_box()
  lobby.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
  lobby.offset_left=18;lobby.offset_top=69
@@ -142,7 +212,11 @@ func _build_hud()->void:
  _label(notes,"Сначала разбой, потом любой шар может стать битком.",15)
  _label(notes,"Побеждает тот, кто первым забьёт восемь.",15)
  _label(notes,"WASD / левый стик — ходьба. ПКМ / свайп — обзор.",15)
- _label(notes,"Тапни шар, встань ближе и нажми «Прицел». Точка накладки влияет на вращение.",15)
+ _label(notes,"1 / Подойди к шару и нажми «Занять позицию».",15)
+ _label(notes,"2 / Прицелься тапом или горизонтальным свайпом. Q / E — точная доводка.",15)
+ _label(notes,"3 / Выбери силу. «Зарядить» → нажми снова, когда метка в зелёной зоне.",15)
+ _label(notes,"Промах по зоне не штрафует: шар получает ту силу, где остановилась метка.",15)
+ _label(notes,"F — позиция, V — вид сверху, пробел — зарядить / ударить.",15)
  _button(notes,"Закрыть",func():help.hide());help.hide()
  hold_prompt=_box();hold_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
  hold_prompt.offset_left=-200;hold_prompt.offset_right=200;hold_prompt.offset_top=-55
@@ -186,7 +260,7 @@ func _start()->void:
  if stage.has_method("set_opponent"):stage.set_opponent([1,5,19][rival.selected])
  stage.sync_balls(table.balls,0.0)
  cue=0;active=true;done=false;shot_live=false;penalty_pending=false
- feedback="Разбой цветным шаром. Подойди и займи позицию."
+ feedback="Цветной шар уже выбран для разбоя. Подойди к нему и нажми «Занять позицию»."
  lobby.hide();_update_hud()
 
 func _available()->bool:
@@ -194,20 +268,36 @@ func _available()->bool:
 
 func _flip_address()->void:
  if addressed:
-  addressed=false;stage.cue_address(Vector2.ZERO,aim,false);_update_hud();return
+  _cancel_meter()
+  addressed=false;centered=false
+  stage.cue_address(Vector2.ZERO,aim,false);stage.clear_guide();_update_hud();return
  if not _available():return
  var row:Dictionary=table.ball(cue)
  if row.is_empty() or not rules.can_strike(cue,table.balls):
   feedback="Выбери доступный шар.";_update_hud();return
  var eye:Vector3=stage.camera.global_position
  var pos:Vector2=row.position
- if Vector2(eye.x,eye.z).distance_squared_to(pos)>2.35*2.35:
-  feedback="Подойди к шару с нужной стороны.";_update_hud();return
+ if not _in_reach(pos):
+  feedback="Подойди по дорожке к выбранному шару.";_update_hud();return
  var primary_direction:=pos-Vector2(eye.x,eye.z)
  if primary_direction.length_squared()>.001:aim=primary_direction.normalized()
- addressed=true
+ if rules.opening:
+  # First shot starts aimed at the rack, not the irrelevant last walking direction.
+  aim=(Physics.RACK_APEX-pos).normalized()
+ addressed=true;centered=false
  stage.cue_address(pos,aim,true)
  stage.show_cue(pos,aim,float(power.value),true)
+ stage.show_guide(pos,aim,table.balls,cue)
+ _update_hud()
+
+func _in_reach(pos:Vector2)->bool:
+ var eye:Vector3=stage.camera.global_position
+ return Vector2(eye.x,eye.z).distance_squared_to(pos)<2.35*2.35
+
+func _toggle_overhead()->void:
+ if not addressed or timing or not _available():return
+ centered=not centered
+ stage.overhead(centered)
  _update_hud()
 
 func _select(point:Vector2)->void:
@@ -222,14 +312,14 @@ func _select(point:Vector2)->void:
    penalty_pending=false
    _finish_if_won()
   return
- if not _available():return
+ if not _available() or timing:return
  if addressed:
   var row:Dictionary=table.ball(cue)
   if not row.is_empty() and hit.distance_squared_to(row.position)>.04*.04:
    aim=(hit-Vector2(row.position)).normalized()
  else:
   var selected:=_closest(hit,0.072,true)
-  if selected>=0:cue=selected;feedback="Выбран шар %d. Нажми «Прицел» рядом со столом."%cue
+  if selected>=0:cue=selected;feedback="Выбран шар %d. Подойди и нажми «Занять позицию»."%cue
 
 func _closest(hit:Vector2,reach:float,legal:bool)->int:
  var nearest:=-1
@@ -242,11 +332,42 @@ func _closest(hit:Vector2,reach:float,legal:bool)->int:
 
 func _request_shot()->void:
  if not _available() or not addressed:return
+ if not timing:
+  timing=true;timing_age=0.0;marker=.035;target_power=power.value
+  released_power=-1.0;last_target_error=-1.0
+  _update_hud()
+  return
+ var achieved:=clampf(marker,.035,1.0)
+ released_power=achieved
+ last_target_error=absf(achieved-target_power)
+ timing=false
  var english:=Vector2(spin_x.value,spin_y.value).limit_length()
- _schedule_hit(cue,aim,.16+pow(float(power.value),1.25)*7.0,english)
+ _schedule_hit(cue,aim,.16+pow(achieved,1.25)*7.0,english)
+
+func _advance_meter(dt:float)->void:
+ timing_age+=maxf(0.0,dt)
+ var cycle:=fposmod(timing_age/TIMING_TRAVEL,2.0)
+ marker=lerpf(.035,1.0,1.0-absf(1.0-cycle))
+ _update_meter()
+
+func _cancel_meter()->void:
+ timing=false;timing_age=0.0;marker=.035
+
+func _update_meter()->void:
+ if meter==null:return
+ meter.running=timing
+ meter.target=target_power if timing else float(power.value)
+ meter.marker=marker
+ meter.queue_redraw()
+ power_value.text="%d%%"%roundi(100.0*(marker if timing else float(power.value)))
+ var on_target:=timing and absf(marker-target_power)<=TARGET_WINDOW
+ power_value.add_theme_color_override("font_color",JADE if on_target else GOLD)
+ timing_label.text="ЦЕЛЬ %d%%  ·  СЕЙЧАС %d%%"%[roundi(target_power*100.0),roundi(marker*100.0)]
+ timing_label.add_theme_color_override("font_color",JADE if on_target else GOLD)
 
 func _schedule_hit(id:int,direction:Vector2,speed:float,english:Vector2)->void:
  if not pending_hit.is_empty() or shot_live or not rules.can_strike(id,table.balls):return
+ stage.clear_guide()
  pending_hit={"ball":id,"direction":direction,"speed":speed,"english":english}
  var animation_power:=clampf(speed/7.0,0.0,1.0)
  pending_time=Stage.STROKE_CONTACT
@@ -263,11 +384,11 @@ func _commit_hit()->void:
  _impact("cue",table.ball(int(hit.ball)).position,clampf(float(hit.speed)/5.0,.15,1.0))
  if addressed:follow_time=.24
  shot_live=true
- feedback="Шары в движении."
+ feedback=("Удар %d%%  ·  цель %d%%"%[roundi(released_power*100.0),roundi(target_power*100.0)]) if rules.turn==0 and released_power>=0.0 else "Шары в движении."
 
 func _settle_shot()->void:
  shot_live=false
- if addressed:addressed=false;stage.cue_address(Vector2.ZERO,aim,false)
+ if addressed:addressed=false;centered=false;stage.cue_address(Vector2.ZERO,aim,false)
  var outcome:Dictionary
  if rules.has_method("adjudicate"):
   outcome=rules.adjudicate(table)
@@ -328,6 +449,7 @@ func _opponent(dt:float)->void:
 
 func _physics_process(dt:float)->void:
  if stage==null or not focus or hold_prompt.visible:return
+ if timing and not help.visible:_advance_meter(dt)
  if not addressed and not help.visible:
   var axis:=move_axis+Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
   stage.walk(axis.limit_length(),look_delta,dt)
@@ -339,7 +461,7 @@ func _physics_process(dt:float)->void:
   if addressed:
    follow_time-=dt
    if follow_time<=0.0:
-    addressed=false;stage.cue_address(Vector2.ZERO,aim,false)
+    addressed=false;centered=false;stage.cue_address(Vector2.ZERO,aim,false)
   table.step(dt)
   rules.observe(table.events,table.balls)
   for event:Dictionary in table.events:
@@ -349,10 +471,13 @@ func _physics_process(dt:float)->void:
  else:
   _opponent(dt)
   if addressed:
-   var delta:=float(Input.is_key_pressed(KEY_E))-float(Input.is_key_pressed(KEY_Q))
-   if delta!=0.0:aim=aim.rotated(delta*dt*.5)
+   if not timing:
+    var correction:=float(Input.is_key_pressed(KEY_E))-float(Input.is_key_pressed(KEY_Q))
+    if correction!=0.0:aim=aim.rotated(correction*dt*.42)
    var row:Dictionary=table.ball(cue)
-   if not row.is_empty():stage.show_cue(row.position,aim,float(power.value),true)
+   if not row.is_empty():
+    stage.show_cue(row.position,aim,marker if timing else float(power.value),true)
+    stage.show_guide(row.position,aim,table.balls,cue)
  stage.sync_balls(table.balls,dt)
  ui_age+=dt
  if ui_age>.16:_update_hud();ui_age=0.0
@@ -366,18 +491,35 @@ func _update_hud()->void:
  if lobby.visible:
   play.disabled=int(game.money)<int(MINIMUM[rival.selected])
  score.text="%d : %d   ·   %s"%[rules.scores[0],rules.scores[1],"Твой ход" if rules.turn==0 else OPPONENTS[rival.selected]]
- shot_hud.visible=addressed and active
- shoot.visible=addressed and active
- shoot.disabled=not _available()
+ var ready:=_available()
+ shot_hud.visible=addressed and active and ready
+ shoot.visible=addressed and active and ready
+ shoot.disabled=not ready
+ shoot.text="Ударить сейчас" if timing else "Зарядить удар"
+ power.editable=not timing
+ power_row.visible=not timing
+ timing_label.visible=timing
+ spin_button.disabled=timing
+ spin_row.visible=show_spin and not timing
+ spin_button.text="Подкрутка ▴" if show_spin and not timing else "Подкрутка ▾"
  address_button.visible=active
- address_button.disabled=not (_available() or addressed)
- address_button.text="Убрать кий" if addressed else "Прицел"
- status.text="Выбери шар, который соперник отдаст за штраф." if penalty_pending else feedback
+ address_button.disabled=not (ready or addressed)
+ address_button.text="Отойти" if addressed else "Занять позицию"
+ overhead_button.visible=addressed and ready
+ overhead_button.disabled=timing
+ overhead_button.text="К кию" if centered else "Сверху"
+ phase_caption.text="03  УДАР" if timing else ("02  ПРИЦЕЛ" if addressed and ready else ("01  ПОЗИЦИЯ" if ready else ""))
+ if penalty_pending:status.text="Выбери шар, который соперник отдаст за штраф."
+ elif timing:status.text="Останови метку в зелёной зоне. Где остановишь, такой и будет сила."
+ elif addressed and ready:status.text="Тап или свайп вправо / влево: прицел. Выбери силу → «Зарядить удар»."
+ else:status.text=feedback
+ _update_meter()
 
 func _gui_input(event:InputEvent)->void:
  if not focus or hold_prompt.visible or help.visible:return
  if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-  look_delta+=event.relative
+  if addressed and not timing:aim=aim.rotated(-event.relative.x*.0022)
+  elif not addressed:look_delta+=event.relative
  elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and event.device!=-1:
   _select(event.position)
  elif event is InputEventScreenTouch:
@@ -388,19 +530,26 @@ func _gui_input(event:InputEvent)->void:
    look_touch=-1
  elif event is InputEventScreenDrag and event.index==look_touch:
   if event.position.distance_squared_to(touch_start)>25:dragged=true
-  if dragged and not addressed:look_delta+=event.relative
+  if dragged:
+   if addressed and not timing:aim=aim.rotated(-event.relative.x*.0022)
+   elif not addressed:look_delta+=event.relative
 
 func _unhandled_key_input(event:InputEvent)->void:
  if not focus or hold_prompt.visible or help.visible:return
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_F:_flip_address()
   elif event.keycode==KEY_SPACE:_request_shot()
+  elif event.keycode==KEY_V:_toggle_overhead()
 
 func set_focused(value:bool)->void:
  focus=value;look_touch=-1;move_touch=-1;look_delta=Vector2.ZERO;move_axis=Vector2.ZERO
+ if not value:
+  _cancel_meter();_update_hud()
+  if stage!=null:stage.silence()
 
 func cancel()->void:
  if help.visible:help.hide();return
+ if timing:_cancel_meter();_update_hud();return
  if hold_prompt.visible:hold_prompt.hide();return
  if active and not done:hold_prompt.show();return
  _leave()

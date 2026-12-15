@@ -75,12 +75,13 @@ bash "$project/tools/go/prepare-katago.sh" "$KATAGO_DIR"
 bash "$project/tools/go/prepare-katago-models.sh" "$KATAGO_DIR"
 bash "$project/tools/chess/stockfish-source.sh" "$out/$stockfish_source"
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
-CHECKS='go_engine go_home chess_engine chess_home twenty_one_home jigota player_home kitchen_sim kitchen_home billiards_physics billiards_rules billiards_home family_life_home loading_overlay engine_loading book_pages books_home chess_impact family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
+CHECKS='go_engine go_home chess_engine chess_home twenty_one_home jigota player_home kitchen_sim kitchen_home billiards_physics billiards_rules billiards_home family_life_home family_3d_presentation loading_overlay engine_loading book_pages books_home chess_impact family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
 test -x "$tmp/BeaverMayhem.x86_64"
 "$tmp/BeaverMayhem.x86_64" --headless --quit-after 12
-zip -jq "$out/$linux" "$tmp/BeaverMayhem.x86_64" "$repo/LICENSE" "$repo/assets/audio/CREDITS.md" "$STOCKFISH_BIN" "$tmp"/stockfish-linux/notices/Stockfish-*
+cp "$project/assets/billiards/audio/CREDITS.md" "$tmp/Billiards-Audio-Credits.md"
+zip -jq "$out/$linux" "$tmp/BeaverMayhem.x86_64" "$repo/LICENSE" "$repo/assets/audio/CREDITS.md" "$tmp/Billiards-Audio-Credits.md" "$STOCKFISH_BIN" "$tmp"/stockfish-linux/notices/Stockfish-*
 (cd "$tmp" && zip -qr "$out/$linux" katago)
 unzip -tq "$out/$linux"
 
@@ -120,6 +121,8 @@ expected = (
     "assets/books/zamshel.txt", "assets/books/censer.txt", "assets/books/thimble.txt",
     "scripts/kitchen/room.gdc", "scripts/kitchen/simulation.gdc", "scripts/kitchen/stage.gdc", "assets/kitchen/audio/CREDITS.md",
     "scripts/billiards/room.gdc", "scripts/billiards/physics.gdc", "scripts/billiards/rules.gdc", "scripts/billiards/stage.gdc",
+    "assets/billiards/audio/CREDITS.md",
+    *(f"assets/billiards/audio/{name}.ogg" for name in ("cue", "ball", "cushion", "pocket")),
     "scripts/go/room.gdc", "scripts/go/stage.gdc", "scripts/go/katago.gdc", "scripts/go/model_cache.gdc",
     "lib/arm64-v8a/libgo_katago.so", "go-katago/main.txt.gz", "go-katago/human.bin.gz",
     "go-katago/LICENSE-KataGo-Networks.html", "assets/katago-notices/LICENSE-KataGo.txt",

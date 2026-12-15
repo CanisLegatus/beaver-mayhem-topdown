@@ -22,6 +22,7 @@ func press(room, label:String)->bool:
  return false
 
 func _run()->void:
+ root.size=Vector2i(960,540)
  var game=Game.new()
  root.add_child(game)
  await process_frame
@@ -59,6 +60,36 @@ func _run()->void:
  var elapsed:float=game.elapsed
  check(game.mode=="kitchen" and not house.visible and house.suspended,"one real kitchen takes focus")
  check(room.stage.camera is Camera3D and room.sub.own_world_3d and room.stage.props.size()>=26,"actual objects and camera in one kitchen viewport")
+ # The mounted kitchen uses real 3D ray hits rather than choosing an ID in the test.
+ var bowl:RigidBody3D=room.stage.get_prop("bowl")
+ room.stage.player.position=bowl.global_position+Vector3(0,-.17,.77)
+ var vector:Vector3=bowl.global_position-(room.stage.player.position+Vector3.UP*.76)
+ room.stage.yaw=atan2(-vector.x,-vector.z)
+ room.stage.pitch=atan2(vector.y,Vector2(vector.x,vector.z).length())
+ await physics_frame;await physics_frame;await process_frame
+ check(room.focus_id=="bowl" and room.holding.is_empty() and not room.stage.outline_meshes.is_empty(),"centred look highlights 3D bowl without picking it up")
+ var touch:=InputEventScreenTouch.new();touch.position=room.size*Vector2(.84,.24);touch.pressed=true
+ room._gui_input(touch);touch.pressed=false;room._gui_input(touch)
+ check(room.focus_id=="bowl" and room.holding.is_empty(),"tap elsewhere does not manually change target or pick up")
+ var hover:=InputEventMouseMotion.new();hover.position=room.size*Vector2(.94,.15)
+ room._gui_input(hover)
+ await create_timer(.14).timeout
+ check(room.focus_id!="bowl" and room.holding.is_empty(),"moving desktop cursor off object clears its focus without pressing")
+ hover.position=room.size*.5
+ room._gui_input(hover)
+ await physics_frame;await physics_frame
+ check(room.focus_id=="bowl" and room.holding.is_empty(),"desktop cursor focus requires no click")
+ check(press(room,"Взять") and bowl.freeze and bowl.collision_layer==0,"dedicated action alone grabs and safely carries the bowl")
+ room.hover_enabled=false
+ await create_timer(.25).timeout
+ var held_pos:Vector2=room.stage.camera.unproject_position(bowl.global_position)*room.size/Vector2(room.sub.size)
+ check(held_pos.y<room.panel_rect.position.y,"held prop stays above the bottom controls")
+ room._choose("table")
+ await process_frame;await process_frame
+ check(room.stage.placement.visible,"visible drop point for aimed placement surface")
+ check(press(room,"Поставить") and not bowl.freeze and bowl.collision_layer!=0,"placing restores collisions and active physics")
+ # Move the prop back before restoring the complete recipe regression sequence.
+ bowl.freeze=true;bowl.position=Vector3(-1.00,1.05,-2.37)
  room._choose("recipe")
  check(press(room,"Читать") and room.book.visible and room.page_body.text.contains("100 г"),"real recipe book opens from world context")
  room._page(1)
@@ -80,11 +111,13 @@ func _run()->void:
  check(press(room,"Открыть") and press(room,"Лить / сыпать"),"open carton before starting a pour")
  room.tilt.value=0.0
  await create_timer(.15).timeout
- check(room.sim.mass("bowl")==50.0,"level milk carton does not pour")
+ check(room.sim.mass("bowl")==50.0 and not room.stage.pour_stream[0].visible,"level milk carton does not pour or draw a stream")
  room.tilt.value=.8
  await create_timer(.25).timeout
- check(room.sim.mass("bowl")>51.0,"tilt physically meters the milk")
+ check(room.sim.mass("bowl")>51.0 and room.stage.pour_stream[0].visible,"tilt meters the milk and shows the stream")
  press(room,"Отпустить")
+ await process_frame;await process_frame
+ check(not room.stage.pour_stream[0].visible,"putting the carton down stops the stream")
  room._choose("burner")
  check(press(room,"Пламя +") and room.sim.vessels.pan.flame>0.0 and room.sim.vessels.pot.flame>0.0,"hob power affects cookware")
  room._choose("faucet")

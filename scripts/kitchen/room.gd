@@ -12,7 +12,7 @@ const INGREDIENTS := {
  "onion":"Лук","noodles":"Вермишель","vermicelli":"Вермишель","pepper":"Чёрный перец","bay":"Лавровый лист","greens":"Зелень",
 }
 const NAMES := {
- "scales":"Весы","bowl":"Миска","small_bowl":"Малая миска","large_bowl":"Большая миска","pan":"Сковорода","pot":"Кастрюля","pot_lid":"Крышка",
+ "scales":"Весы","bowl":"Миска","small_bowl":"Малая миска","large_bowl":"Большая миска","pan":"Сковорода","pot":"Кастрюля","pot_lid":"Крышка","lid":"Крышка","counter":"Столешница","burner_pan":"Конфорка","burner_pot":"Конфорка",
  "sink":"Раковина","faucet":"Кран","burner":"Конфорка","fridge":"Холодильник","cabinet":"Шкаф","drawer":"Ящик",
  "rack":"Сушилка","recipe":"Книга рецептов","table":"Обеденный стол","knife":"Нож","board":"Разделочная доска",
  "whisk":"Венчик","ladle":"Половник","spatula":"Лопатка","plate":"Тарелка","soup_bowl":"Суповая тарелка",
@@ -41,6 +41,10 @@ var focus_id := ""
 var holding := ""
 var flow_target := ""
 var flow_budget := 0.0
+var gesture_time:=0.0
+var gesture_span:=.36
+var gesture_target:=""
+var gesture_type:=""
 var scale_id := ""
 var on_hob: Dictionary = {}
 var on_pot := false
@@ -65,6 +69,13 @@ var opened: Dictionary = {}
 var grabbed_layer := 0
 var grabbed_mask := 0
 var held_yaw := 0.0
+var held_distance := 0.82
+var target_miss_time := 0.0
+var hover_enabled := true
+var desktop_cursor_active := false
+var desktop_cursor_position := Vector2.ZERO
+var last_aim_cursor:=Vector2.ZERO
+var panel_rect: PanelContainer
 var audio: Dictionary = {}
 
 func setup(owner, entry: Vector2, existing = null) -> void:
@@ -78,12 +89,14 @@ func _ready() -> void:
  if sim==null:sim=Sim.new()
  scene=SubViewportContainer.new()
  scene.stretch=true
- scene.stretch_shrink=2 if OS.has_feature("mobile") else 1
+ scene.stretch_shrink=1
  scene.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(scene)
  scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  sub=SubViewport.new()
  sub.own_world_3d=true
+ sub.audio_listener_enable_3d=true
+ sub.msaa_3d=Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
  sub.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  scene.add_child(sub)
  stage=Stage.new()
@@ -97,7 +110,7 @@ func _ready() -> void:
  add_child(splash)
  splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  create_tween().tween_property(splash,"modulate:a",0.0,0.65)
- _say("Ткни предмет, чтобы осмотреть. Потяни экран, чтобы оглядеться." if OS.has_feature("mobile") else "WASD · ПКМ обзор · ЛКМ выбрать · E взять / применить")
+ _say("Проведи по экрану: наведи прицел и выбери действие." if OS.has_feature("mobile") else "WASD: ходить · ПКМ: оглядеться · Наведи курсор · E: действие · Q: отпустить")
  _actions()
 
 func _make_hud() -> void:
@@ -107,6 +120,8 @@ func _make_hud() -> void:
  header.offset_left=19;header.offset_right=-19;header.offset_top=17
  title_label=_label(header,"К У Х Н Я",24)
  title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ title_label.add_theme_color_override("font_outline_color",Color("352620"))
+ title_label.add_theme_constant_override("outline_size",4)
  _button(header,"Рецепты",_toggle_book)
  _button(header,"В дом",cancel)
  var center:=CenterContainer.new()
@@ -115,7 +130,10 @@ func _make_hud() -> void:
  center.mouse_filter=Control.MOUSE_FILTER_IGNORE
  cross=_label(center,"+",17)
  cross.modulate=Color(1.0,1.0,1.0,0.7)
+ cross.add_theme_color_override("font_outline_color",Color("212323"))
+ cross.add_theme_constant_override("outline_size",4)
  var panel:=PanelContainer.new()
+ panel_rect=panel
  add_child(panel)
  panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
  panel.offset_left=18;panel.offset_right=-18;panel.offset_bottom=-15
@@ -134,6 +152,12 @@ func _make_hud() -> void:
  tilt=HSlider.new();tilt.min_value=-1;tilt.max_value=1;tilt.step=0.01;tilt.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  tilt.custom_minimum_size=Vector2(120,30);exact_row.add_child(tilt)
  _button(exact_row,"↻",func():held_yaw=wrapf(held_yaw+PI*0.25,-PI,PI))
+ var distance:=HSlider.new()
+ distance.min_value=0.56;distance.max_value=1.18;distance.step=0.01;distance.value=held_distance
+ distance.custom_minimum_size=Vector2(62,30);distance.tooltip_text="Дальность удержания"
+ _label(exact_row,"↔",18)
+ exact_row.add_child(distance)
+ distance.value_changed.connect(func(value:float):held_distance=value)
  if OS.has_feature("mobile"):
   move_pad=Panel.new()
   add_child(move_pad)
@@ -230,11 +254,15 @@ func _grab(id:String) -> void:
   return
  if not holding.is_empty():return
  holding=id
- held_yaw=0.0
+ held_yaw=wrapf(obj.global_rotation.y-stage.camera.global_rotation.y,-PI,PI)
+ obj.linear_velocity=Vector3.ZERO;obj.angular_velocity=Vector3.ZERO
+ obj.set_meta("prior_speed",0.0)
+ _play_cue(_material_cue(id),-19.0)
  if scale_id==_data_id(id):scale_id=""
  if on_hob.erase(id):sim.flame(id,0.0)
  if id=="lid" and on_pot:sim.cover("pot",false);on_pot=false
  grabbed_layer=obj.collision_layer;grabbed_mask=obj.collision_mask
+ obj.freeze_mode=RigidBody3D.FREEZE_MODE_KINEMATIC
  obj.freeze=true;obj.collision_layer=0;obj.collision_mask=0
  _say("В руках: "+_name(id))
  _actions()
@@ -247,8 +275,10 @@ func _drop(target:String) -> void:
   if target=="burner" and holding in ["pan","pot"] and stage.position_of("burner_"+holding).is_finite():
    anchor="burner_"+holding
   var point:Vector3=stage.position_of(anchor)
-  if point.is_finite():obj.global_position=point+Vector3.UP*0.15
-  obj.global_rotation=Vector3.ZERO
+  if point.is_finite():
+   var rest:float=stage.support_height(anchor)
+   obj.global_position=Vector3(point.x,rest+stage.half_height(obj)+0.014,point.z)
+  obj.global_rotation=Vector3(0,stage.camera.global_rotation.y+held_yaw,0)
  if target=="scales" and _vessel(holding):scale_id=_data_id(holding)
  if target.begins_with("burner") and holding in ["pan","pot"]:
   on_hob[holding]=true
@@ -257,14 +287,17 @@ func _drop(target:String) -> void:
   sim.cover("pot",true);on_pot=true
  obj.collision_layer=grabbed_layer;obj.collision_mask=grabbed_mask
  obj.freeze=false
- _play_cue("metal" if holding in ["pot","pan","lid","knife","spoon","fork","ladle"] else "porcelain",-8.0)
  holding="";flow_target="";tilt.value=0.0
+ stage.mark_placement(Vector3.INF)
  _say("Предмет отпущен.")
  _actions()
 
 func _choose(id:String) -> void:
- if id=="" or focus_id==id:return
+ if focus_id==id:return
  focus_id=id
+ stage.focus(id)
+ cross.modulate=Color("ffdf9a") if not id.is_empty() else Color(1.0,1.0,1.0,0.65)
+ if not flow_target.is_empty() and _data_id(id)!=flow_target:flow_target=""
  _actions()
 
 func _action(label:String, action:Callable) -> void:
@@ -282,7 +315,7 @@ func _actions() -> void:
   if id in VESSEL_POSITIONS or (holding=="lid" and id=="pot"):_action("Поставить",func():_drop(id))
   else:_action("Отпустить",func():_drop(""))
   if holding in PACKAGED and not opened.has(holding):
-   _action("Открыть",func():opened[holding]=true;_say("Упаковка открыта.");_actions())
+   _action("Открыть",func():opened[holding]=true;_play_cue("porcelain",-21.0);_say("Упаковка открыта.");_actions())
   elif _vessel(id) and id!=holding:
    if holding=="egg":_action("Разбить яйцо",func():_play_cue("egg_crack");_add(dest,"egg",50.0))
    elif INGREDIENTS.has(holding):
@@ -290,7 +323,7 @@ func _actions() -> void:
      _action("Лить / сыпать",func():_toggle_flow(dest))
     else:_action("Добавить порцию",func():_add(dest,src,amount.value))
    elif holding in ["whisk","spoon","fork","teaspoon"]:
-    _action("Перемешать",func():sim.stir(dest,0.22))
+    _action("Перемешать",func():sim.stir(dest,0.22);_gesture(dest,"stir");_play_cue("porcelain",-13.0))
    elif holding=="ladle":
     _action("Зачерпнуть",func():_transfer(dest,"ladle"))
     _action("Вылить",func():_transfer("ladle",dest))
@@ -311,7 +344,7 @@ func _actions() -> void:
    _action("Промыть",func():_prepare(src,"wash"))
  else:
   if _body(id)!=null:_action("Взять",func():_grab(id))
-  if id in STORAGE:_action("Открыть / закрыть",func():stage.toggle_storage(id))
+  if id in STORAGE:_action("Открыть / закрыть",func():stage.toggle_storage(id);_play_cue("metal",-19.0))
   if id=="scales" and not scale_id.is_empty():_action("Тара",func():sim.tare(scale_id))
   if id.begins_with("burner"):
    _action("Пламя −",func():_heat(-0.25));_action("Пламя +",func():_heat(0.25))
@@ -328,7 +361,7 @@ func _actions() -> void:
  _refresh()
 
 func _flip() -> void:
- if sim.flip("pan"):_say("Перевёрнут! Теперь жарится вторая сторона.")
+ if sim.flip("pan"):_gesture("pan","flip");_play_cue("metal",-13.0);_say("Перевёрнут! Теперь жарится вторая сторона.")
  else:_say("Низ ещё не схватился. Блин пока не переворачивается.")
 
 func _prepare(id:String, action:String) -> void:
@@ -338,7 +371,7 @@ func _prepare(id:String, action:String) -> void:
  var changed:=false
  for ingredient:String in sim.contents(id):
   changed=sim.prepare(id,ingredient,action) or changed
- if changed and action in ["chop","peel"]:_play_cue("chop")
+ if changed and action in ["chop","peel"]:_gesture(id,"chop");_play_cue("chop")
  _say("Готово." if changed else "В этой ёмкости нечего обработать.")
 
 func _add(id:String, ingredient:String, grams:float) -> void:
@@ -384,6 +417,7 @@ func _tap_water() -> void:
 func _fill(id:String) -> void:
  if not stream_on:_tap_water()
  sim.fill_water(id,amount.value)
+ _play_cue("pour",-10.0)
  _say("Набрано из-под крана.")
 
 func _wash(id:String) -> void:
@@ -413,30 +447,60 @@ func _refresh() -> void:
  if focus_id=="faucet":info="   ·   "+("Открыт" if stream_on else "Закрыт")
  readout.text=(_name(focus_id) if not focus_id.is_empty() else "Осмотр кухни")+info+("   /   В руках: "+_name(holding) if not holding.is_empty() else "")
 
+func _gesture(target:String, action:String)->void:
+ gesture_target=target;gesture_type=action
+ gesture_span=.42 if action=="stir" else .29
+ gesture_time=gesture_span
+
 func _process(delta:float) -> void:
  if inactive or closed_already:return
  age+=delta
+ gesture_time=maxf(0.0,gesture_time-delta)
  if not book.visible:
   if not holding.is_empty():
    var obj:=_body(holding)
    if obj!=null and stage.camera!=null:
     var cam:Camera3D=stage.camera
-    var dest:=cam.global_transform*Vector3(0.32,-0.23,-0.84)
+    var dest:Vector3=stage.safe_hold(held_distance,obj)
     if not flow_target.is_empty():
      var lip:Vector3=stage.position_of(flow_target)
-     if lip.is_finite() and cam.global_position.distance_squared_to(lip)<9.0:dest=lip+Vector3(0.04,0.28,0.08)
-    obj.global_position=obj.global_position.lerp(dest,minf(1.0,delta*24.0))
-    obj.global_rotation=Vector3(0.0,cam.global_rotation.y+held_yaw,tilt.value*1.25)
+     if lip.is_finite() and cam.global_position.distance_squared_to(lip)<9.0:
+      var left:=cam.global_basis.x
+      left.y=0.0;left=left.normalized()
+      dest=lip+left*0.10+Vector3.UP*(stage.half_height(obj)+0.16)
+    var rotation:=Vector3(0.0,cam.global_rotation.y+held_yaw,-tilt.value*1.35)
+    if gesture_time>0.0 and str(focus_id)==gesture_target:
+     var target:Vector3=stage.position_of(gesture_target)
+     var phase:=1.0-gesture_time/gesture_span
+     var pulse:=sin(phase*PI)
+     if target.is_finite():
+      var touch:=target+Vector3.UP*.13
+      if gesture_type=="chop":touch+=Vector3.UP*absf(sin(phase*TAU))*.068
+      elif gesture_type=="stir":touch+=Vector3(cos(phase*TAU)*.057,0,sin(phase*TAU)*.057)
+      else:rotation.z+=pulse*.78
+      dest=dest.lerp(touch,pulse)
+    obj.global_position=obj.global_position.lerp(dest,1.0-exp(-delta*19.0))
+    obj.global_rotation=Vector3(lerp_angle(obj.global_rotation.x,rotation.x,1.0-exp(-delta*22.0)),lerp_angle(obj.global_rotation.y,rotation.y,1.0-exp(-delta*22.0)),lerp_angle(obj.global_rotation.z,rotation.z,1.0-exp(-delta*22.0)))
+   var marker:=Vector3.INF
+   if focus_id in VESSEL_POSITIONS or (holding=="lid" and focus_id=="pot"):
+    var anchor: String= "burner_"+holding if focus_id=="burner" and holding in ["pan","pot"] else focus_id
+    marker=stage.position_of(anchor)
+    if marker.is_finite():marker.y=stage.support_height(anchor)+.009
+   stage.mark_placement(marker)
    if holding=="pan" and absf(tilt.value)>0.05:sim.spread("pan",Vector2(tilt.value,0),delta)
-  if not flow_target.is_empty() and not holding.is_empty() and absf(tilt.value)>0.22:
+  if not flow_target.is_empty() and not holding.is_empty() and tilt.value>0.22:
    var rate:=3.5 if holding in ["salt","pepper"] else 120.0
    var mass:=minf(rate*delta*absf(tilt.value),flow_budget)
    sim.add(flow_target,_data_id(holding),mass*Sim.density(_data_id(holding)) if holding in FLUIDS else mass)
+   var lip:Vector3=stage.position_of(flow_target)
+   stage.set_pour(_body(holding),lip+Vector3.UP*.049,holding,tilt.value)
    if flow_budget==amount.value:_play_cue("pour")
    flow_budget-=mass
    if flow_budget<=0.01:
     flow_target=""
     _say("Порция закончилась.")
+  else:stage.set_pour()
+ else:stage.set_pour()
  sim.tick(delta*8.0)
  focus_time+=delta
  if focus_time>0.15:
@@ -461,35 +525,52 @@ func _physics_process(delta:float) -> void:
  direction+=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
  stage.move_camera(direction.limit_length(1.0),look_delta,delta)
  look_delta=Vector2.ZERO
+ if not hover_enabled:return
+ var cursor_mode:=desktop_cursor_active and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not OS.has_feature("mobile")
+ cross.visible=not cursor_mode
+ var point:=last_aim_cursor if cursor_mode else size*0.5
+ if cursor_mode and panel_rect.get_rect().has_point(point):return
+ # A small centre reticle allowance helps finger aiming; never select through the first physical obstacle.
+ var id:=_aim(point,not cursor_mode)
+ if id.is_empty():
+  target_miss_time+=delta
+  if target_miss_time>=0.105:_choose("")
+ else:
+  target_miss_time=0.0
+  _choose(id)
 
-func _aim(point:Vector2) -> void:
- if sub==null or size.x<=0 or size.y<=0:return
- _choose(str(stage.aim(point*Vector2(sub.size)/size)))
+func _aim(point:Vector2, assisted:=false) -> String:
+ if sub==null or size.x<=0 or size.y<=0 or sub.size.x<2 or not Rect2(Vector2.ZERO,size).has_point(point):return ""
+ return str(stage.aim(point*Vector2(sub.size)/size,assisted))
 
 func _gui_input(event:InputEvent) -> void:
  if inactive or book.visible or closed_already:return
- if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-  look_delta+=event.relative
- elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and event.device!=-1:
-  _aim(get_local_mouse_position())
+ if event is InputEventMouseMotion and event.device!=-1:
+  desktop_cursor_active=true
+  last_aim_cursor=event.position
+  if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):look_delta+=event.relative
  elif event is InputEventScreenTouch:
-  if event.pressed and look_index<0:
+  desktop_cursor_active=false
+  if event.pressed and look_index<0 and event.index!=move_index:
    look_index=event.index;last_touch=event.position;moved_touch=false
-  elif not event.pressed and event.index==look_index:
-   if not moved_touch:_aim(event.position)
-   look_index=-1
+  elif not event.pressed and event.index==look_index:look_index=-1
  elif event is InputEventScreenDrag and event.index==look_index:
-  if event.position.distance_squared_to(last_touch)>25.0:moved_touch=true
+  if event.position.distance_squared_to(last_touch)>15.0:moved_touch=true
   if moved_touch:look_delta+=event.relative
+
+func _input(event:InputEvent) -> void:
+ # Keep cursor coordinates fresh over the HUD without treating a widget as world input.
+ if event is InputEventMouseMotion and event.device!=-1 and not inactive and not closed_already:
+  last_aim_cursor=get_global_transform_with_canvas().affine_inverse()*event.position
 
 func _unhandled_key_input(event:InputEvent) -> void:
  if inactive or book.visible or closed_already:return
  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_E:
-  _aim(size*0.5)
   var choices:=tools_row.get_children()
-  for button:Button in choices:
-   if button.text!="Отпустить" or choices.size()==1:
-    button.pressed.emit();break
+  if not choices.is_empty():
+   var choice:Button=choices[0]
+   if choices.size()>1 and choice.text in ["Отпустить","Поставить"]:choice=choices[1]
+   choice.pressed.emit()
  elif event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_Q and not holding.is_empty():
   _drop("")
 
@@ -503,13 +584,26 @@ func _mount_foley() -> void:
   if stream is AudioStreamOggVorbis:stream.loop=id in ["faucet","boil","sizzle","smoke"]
   var cue:=AudioStreamPlayer3D.new()
   cue.stream=stream;cue.unit_size=2.0;cue.max_distance=7.0;cue.max_polyphony=2
+  cue.bus=&"SFX" if AudioServer.get_bus_index(&"SFX")>=0 else &"Master"
   stage.add_child(cue)
   var spot:Vector3=stage.position_of(effects[id])
   if spot.is_finite():cue.global_position=spot
   audio[id]=cue
+ stage.prop_impact.connect(_impact_sound)
+
+func _material_cue(id:String) -> String:
+ return "metal" if id in ["pot","pan","lid","knife","spoon","fork","ladle","whisk","teaspoon"] else "porcelain"
+
+func _impact_sound(id:String, speed:float, spot:Vector3) -> void:
+ if INGREDIENTS.has(id) or id in ["sponge","soap"]:return
+ var effect:=_material_cue(id)
+ if audio.has(effect):
+  var player:AudioStreamPlayer3D=audio[effect]
+  player.global_position=spot
+ _play_cue(effect,clampf(-18.0+speed*3.0,-17.0,-6.0))
 
 func _sound_allowed() -> bool:
- return game==null or (not game.sound.muted and not inactive and not closed_already)
+ return not inactive and not closed_already and (game==null or not game.sound.muted)
 
 func _play_cue(id:String, db:float=-8.0) -> void:
  if not audio.has(id) or not _sound_allowed():return
@@ -536,7 +630,8 @@ func _update_foley() -> void:
 func reset_controls() -> void:
  _set_stick(Vector2.ZERO)
  look_delta=Vector2.ZERO;look_index=-1;move_index=-1
- flow_target="";moved_touch=false
+ flow_target="";moved_touch=false;gesture_time=0.0
+ if is_instance_valid(stage):stage.set_pour()
 
 func set_focused(value:bool) -> void:
  inactive=not value
@@ -549,6 +644,7 @@ func cancel() -> void:
   _toggle_book();return
  if closed_already:return
  closed_already=true
+ for cue:AudioStreamPlayer3D in audio.values():cue.stop()
  reset_controls()
  if not holding.is_empty():_drop("")
  for id:String in on_hob:sim.flame(id,0.0)
