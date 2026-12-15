@@ -75,7 +75,7 @@ bash "$project/tools/go/prepare-katago.sh" "$KATAGO_DIR"
 bash "$project/tools/go/prepare-katago-models.sh" "$KATAGO_DIR"
 bash "$project/tools/chess/stockfish-source.sh" "$out/$stockfish_source"
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
-CHECKS='go_engine go_home chess_engine chess_home twenty_one_home jigota player_home family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
+CHECKS='go_engine go_home chess_engine chess_home twenty_one_home jigota player_home kitchen_sim kitchen_home billiards_physics billiards_rules billiards_home family_life_home family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
 test -x "$tmp/BeaverMayhem.x86_64"
@@ -115,6 +115,8 @@ expected = (
     "scripts/chess/room.gdc", "scripts/chess/stage.gdc", "scripts/chess/stockfish.gdc",
     "scripts/chess/view_rig.gdc", "scripts/chess/table_terms.gdc",
     "scripts/systems/android_native_engine.gdc", "scripts/twenty_one/room.gdc", "scripts/twenty_one/rules.gdc", "scripts/twenty_one/stage.gdc",
+    "scripts/kitchen/room.gdc", "scripts/kitchen/simulation.gdc", "scripts/kitchen/stage.gdc", "assets/kitchen/audio/CREDITS.md",
+    "scripts/billiards/room.gdc", "scripts/billiards/physics.gdc", "scripts/billiards/rules.gdc", "scripts/billiards/stage.gdc",
     "scripts/go/room.gdc", "scripts/go/stage.gdc", "scripts/go/katago.gdc", "scripts/go/model_cache.gdc",
     "lib/arm64-v8a/libgo_katago.so", "go-katago/main.txt.gz", "go-katago/human.bin.gz",
     "go-katago/LICENSE-KataGo-Networks.html", "assets/katago-notices/LICENSE-KataGo.txt",

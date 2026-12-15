@@ -40,6 +40,8 @@ var go_room:Control
 var chess_room:Control
 var twenty_one_room:Control
 var billiards_room:Control
+var kitchen_room:Control
+var kitchen_sim
 var jigota_charge=preload("res://scripts/jigota/charge.gd").new()
 var jigota_seed_rng:=RandomNumberGenerator.new()
 var jigota_previous_maze:=""
@@ -132,6 +134,7 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={})
  mode="loading";controls.reset()
  jigota_charge.refill()
  var state_script=load("res://scripts/home/state.gd")
+ kitchen_sim=null
  home_state=state_script.new()
  var room_snapshot:Variant=saved_home.get("interior",{})
  if room_snapshot is Dictionary and not room_snapshot.is_empty():home_state.restore(room_snapshot)
@@ -259,6 +262,12 @@ func _notification(what):
    elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:billiards_room.set_focused(false)
    elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]:billiards_room.set_focused(true)
   return
+ if mode=="kitchen":
+  if is_instance_valid(kitchen_room):
+   if what==NOTIFICATION_WM_GO_BACK_REQUEST:kitchen_room.cancel()
+   elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:kitchen_room.set_focused(false)
+   elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]:kitchen_room.set_focused(true)
+  return
  if mode=="go":
   if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(go_room):go_room.cancel()
   return
@@ -289,6 +298,10 @@ func _input(event):
  if mode=="billiards":
   if is_instance_valid(billiards_room) and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
    billiards_room.cancel();get_viewport().set_input_as_handled()
+  return
+ if mode=="kitchen":
+  if is_instance_valid(kitchen_room) and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+   kitchen_room.cancel();get_viewport().set_input_as_handled()
   return
  if mode=="go":
   if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE and is_instance_valid(go_room):
@@ -548,6 +561,7 @@ func enter_home()->void:
  home_room.go_requested.connect(_open_go)
  home_room.twenty_one_requested.connect(_open_twenty_one)
  home_room.billiards_requested.connect(_open_billiards)
+ home_room.kitchen_requested.connect(_open_kitchen)
  if home_room.has_signal("save_requested"):home_room.connect("save_requested",save_home)
  world_process_before_home=world.process_mode
  render_before_home=display.viewport.render_target_update_mode
@@ -634,6 +648,27 @@ func _return_from_billiards()->void:
   home_room.show()
   home_room.set_suspended(false)
 
+func _open_kitchen()->void:
+ if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or not home_room._kitchen_near():return
+ home_room.set_suspended(true)
+ home_room.hide()
+ controls.reset()
+ mode="kitchen"
+ kitchen_room=load("res://scripts/kitchen/room.gd").new()
+ kitchen_room.setup(self,home_room.avatar_on_screen(),kitchen_sim)
+ kitchen_sim=kitchen_room.sim
+ kitchen_room.closed.connect(_return_from_kitchen,CONNECT_DEFERRED)
+ view.panel.add_child(kitchen_room)
+
+func _return_from_kitchen()->void:
+ if not is_instance_valid(kitchen_room):return
+ kitchen_room.get_parent().remove_child(kitchen_room)
+ kitchen_room.queue_free();kitchen_room=null
+ mode="home"
+ if is_instance_valid(home_room):
+  home_room.show()
+  home_room.set_suspended(false)
+
 func _open_jigota()->void:
  if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or is_instance_valid(jigota_trial):return
  if not home_room._jigota_near():return
@@ -684,6 +719,7 @@ func home_back()->void:
 
 func _close_home()->void:
  _return_from_billiards()
+ _return_from_kitchen()
  _return_from_go()
  _return_from_twenty_one()
  _return_from_chess()
