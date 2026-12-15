@@ -1,5 +1,12 @@
 # v0.10.7 — Performance Update
 
+## Unreleased · Table game review and touch audit
+
+- The tap fills cookware gradually, stops at the selected volume or capacity, and sends the stream to the sink if the vessel is removed. Tilt-pouring works in either direction and stops at capacity. The touch dock leaves the aiming area clear; secondary actions open separately.
+- Billiards uses a larger, fixed touch strike control that captures power on finger-down without handling the same tap twice. The movement pad no longer competes with the aim.
+- Chess captures have distinct force by captured piece, contact lighting, debris and short camera kick. Added an algebraic move journal, read-only replay on the real board, board flip and PGN copy.
+- Go shows the move number/pass and supports read-only move review and standard SGF export while preserving the original KataGo match.
+
 ## 0.16.0 · Kitchen and billiards polish, books and loading
 
 - Kitchen focus follows the cursor or the mobile reticle without grabbing anything. Take and carry props separately, adjust distance/tilt, see the placement target and watch the stream when pouring.

@@ -6,6 +6,9 @@ const Sim = preload("res://scripts/kitchen/simulation.gd")
 const Guide = preload("res://scripts/kitchen/recipes.gd")
 const FONT = preload("res://assets/ui/front_menu/menu-bold.ttf")
 const INK := Color("#fff1cc")
+const WATER_RATE_ML := 210.0
+const SINK_RANGE := 2.35
+const TOUCH_TARGET := 56.0
 const INGREDIENTS := {
  "milk":"Молоко","egg":"Яйца","flour":"Мука","sugar":"Сахар","salt":"Соль","oil":"Растительное масло",
  "butter":"Сливочное масло","water":"Вода","chicken":"Курица","potato":"Картофель","carrot":"Морковь",
@@ -30,7 +33,7 @@ var scene: SubViewportContainer
 var title_label: Label
 var readout: Label
 var hint: Label
-var tools_row: HBoxContainer
+var tools_row: HFlowContainer
 var exact_row: HBoxContainer
 var amount: SpinBox
 var tilt: HSlider
@@ -41,6 +44,11 @@ var focus_id := ""
 var holding := ""
 var flow_target := ""
 var flow_budget := 0.0
+var pouring := false
+var faucet_fill := ""
+var faucet_remaining := 0.0
+var faucet_delivered := 0.0
+var touch_controls := OS.has_feature("mobile")
 var gesture_time:=0.0
 var gesture_span:=.36
 var gesture_target:=""
@@ -73,9 +81,10 @@ var held_distance := 0.82
 var target_miss_time := 0.0
 var hover_enabled := true
 var desktop_cursor_active := false
-var desktop_cursor_position := Vector2.ZERO
 var last_aim_cursor:=Vector2.ZERO
 var panel_rect: PanelContainer
+var more_panel: PanelContainer
+var more_list: VBoxContainer
 var audio: Dictionary = {}
 
 func setup(owner, entry: Vector2, existing = null) -> void:
@@ -110,14 +119,14 @@ func _ready() -> void:
  add_child(splash)
  splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  create_tween().tween_property(splash,"modulate:a",0.0,0.65)
- _say("Проведи по экрану: наведи прицел и выбери действие." if OS.has_feature("mobile") else "WASD: ходить · ПКМ: оглядеться · Наведи курсор · E: действие · Q: отпустить")
+ _say("Проведи по экрану: наведи прицел и выбери действие." if touch_controls else "WASD: ходить · ПКМ: оглядеться · Наведи курсор · E: действие · Q: отпустить")
  _actions()
 
 func _make_hud() -> void:
  var header := HBoxContainer.new()
  add_child(header)
  header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
- header.offset_left=19;header.offset_right=-19;header.offset_top=17
+ header.offset_left=19;header.offset_right=-19;header.offset_top=12 if touch_controls else 17
  title_label=_label(header,"К У Х Н Я",24)
  title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  title_label.add_theme_color_override("font_outline_color",Color("352620"))
@@ -136,7 +145,7 @@ func _make_hud() -> void:
  panel_rect=panel
  add_child(panel)
  panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
- panel.offset_left=18;panel.offset_right=-18;panel.offset_bottom=-15
+ panel.offset_left=145 if touch_controls else 18;panel.offset_right=-18;panel.offset_bottom=-15
  panel.grow_vertical=Control.GROW_DIRECTION_BEGIN
  panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
  panel.add_theme_stylebox_override("panel",_paper(true))
@@ -144,26 +153,34 @@ func _make_hud() -> void:
  layout.add_theme_constant_override("separation",4)
  panel.add_child(layout)
  readout=_label(layout,"",17);hint=_label(layout,"",14)
- tools_row=HBoxContainer.new();layout.add_child(tools_row)
+ readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ tools_row=HFlowContainer.new()
+ tools_row.alignment=FlowContainer.ALIGNMENT_END if touch_controls else FlowContainer.ALIGNMENT_BEGIN
+ tools_row.add_theme_constant_override("h_separation",8 if touch_controls else 5)
+ tools_row.add_theme_constant_override("v_separation",7 if touch_controls else 4)
+ layout.add_child(tools_row)
  exact_row=HBoxContainer.new();layout.add_child(exact_row)
  _label(exact_row,"Порция, г / мл",14)
- amount=SpinBox.new();amount.min_value=0.1;amount.max_value=2000;amount.step=0.1;amount.value=50.0;amount.custom_minimum_size.x=96;exact_row.add_child(amount)
+ amount=SpinBox.new();amount.min_value=0.1;amount.max_value=2000;amount.step=0.1;amount.value=50.0
+ amount.custom_minimum_size=Vector2(101 if touch_controls else 96,TOUCH_TARGET if touch_controls else 30)
+ exact_row.add_child(amount)
  _label(exact_row,"Наклон",14)
  tilt=HSlider.new();tilt.min_value=-1;tilt.max_value=1;tilt.step=0.01;tilt.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- tilt.custom_minimum_size=Vector2(120,30);exact_row.add_child(tilt)
+ tilt.custom_minimum_size=Vector2(94,TOUCH_TARGET if touch_controls else 30);exact_row.add_child(tilt)
  _button(exact_row,"↻",func():held_yaw=wrapf(held_yaw+PI*0.25,-PI,PI))
  var distance:=HSlider.new()
  distance.min_value=0.56;distance.max_value=1.18;distance.step=0.01;distance.value=held_distance
- distance.custom_minimum_size=Vector2(62,30);distance.tooltip_text="Дальность удержания"
+ distance.custom_minimum_size=Vector2(92 if touch_controls else 62,TOUCH_TARGET if touch_controls else 30);distance.tooltip_text="Дальность удержания"
  _label(exact_row,"↔",18)
  exact_row.add_child(distance)
  distance.value_changed.connect(func(value:float):held_distance=value)
- if OS.has_feature("mobile"):
+ if touch_controls:
   move_pad=Panel.new()
   add_child(move_pad)
   move_pad.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
   move_pad.offset_left=19;move_pad.offset_right=125
-  move_pad.offset_top=-240;move_pad.offset_bottom=-134
+  move_pad.offset_top=-121;move_pad.offset_bottom=-15
   move_pad.add_theme_stylebox_override("panel",_paper(true))
   move_pad.self_modulate.a=0.68
   move_pad.gui_input.connect(_pad_input)
@@ -171,6 +188,16 @@ func _make_hud() -> void:
   move_thumb.size=Vector2(38,38);move_thumb.position=Vector2(34,34)
   move_thumb.mouse_filter=Control.MOUSE_FILTER_IGNORE
   move_thumb.add_theme_stylebox_override("panel",_paper(false))
+ more_panel=PanelContainer.new()
+ more_panel.custom_minimum_size.x=238
+ more_panel.add_theme_stylebox_override("panel",_paper(true))
+ add_child(more_panel)
+ more_list=VBoxContainer.new()
+ more_list.add_theme_constant_override("separation",7)
+ more_panel.add_child(more_list)
+ more_panel.hide()
+ panel_rect.resized.connect(_position_more)
+ more_panel.resized.connect(_position_more)
  book=PanelContainer.new()
  add_child(book)
  book.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -190,7 +217,7 @@ func _make_hud() -> void:
 
 func _pad_input(event:InputEvent) -> void:
  if event is InputEventScreenTouch:
-  if event.pressed and move_index<0:move_index=event.index
+  if event.pressed and move_index<0 and event.index!=look_index:move_index=event.index
   elif not event.pressed and move_index==event.index:
    move_index=-1
    _set_stick(Vector2.ZERO)
@@ -216,7 +243,8 @@ func _label(parent:Node, value:String, px:int) -> Label:
 
 func _button(parent:Node, value:String, fn:Callable) -> Button:
  var b:=Button.new();b.text=value;b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size.y=36
- b.add_theme_font_override("font",FONT);b.add_theme_font_size_override("font_size",14)
+ if touch_controls:b.custom_minimum_size=Vector2(TOUCH_TARGET,TOUCH_TARGET)
+ b.add_theme_font_override("font",FONT);b.add_theme_font_size_override("font_size",16 if touch_controls else 14)
  b.add_theme_stylebox_override("normal",_paper(false));b.add_theme_color_override("font_color",INK)
  parent.add_child(b)
  if fn.is_valid():b.pressed.connect(fn)
@@ -288,6 +316,7 @@ func _drop(target:String) -> void:
  obj.collision_layer=grabbed_layer;obj.collision_mask=grabbed_mask
  obj.freeze=false
  holding="";flow_target="";tilt.value=0.0
+ _stop_fill()
  stage.mark_placement(Vector3.INF)
  _say("Предмет отпущен.")
  _actions()
@@ -298,6 +327,7 @@ func _choose(id:String) -> void:
  stage.focus(id)
  cross.modulate=Color("ffdf9a") if not id.is_empty() else Color(1.0,1.0,1.0,0.65)
  if not flow_target.is_empty() and _data_id(id)!=flow_target:flow_target=""
+ if not _at_sink(id):_stop_fill()
  _actions()
 
 func _action(label:String, action:Callable) -> void:
@@ -305,8 +335,10 @@ func _action(label:String, action:Callable) -> void:
 
 func _actions() -> void:
  if tools_row==null:return
- for old in tools_row.get_children():
-  tools_row.remove_child(old);old.queue_free()
+ more_panel.hide()
+ for group:Container in [tools_row,more_list]:
+  for old:Node in group.get_children():
+   group.remove_child(old);old.queue_free()
  var id:=focus_id
  var dest:=_data_id(id)
  var src:=_data_id(holding)
@@ -338,9 +370,9 @@ func _actions() -> void:
   if holding=="knife" and _vessel(id):
    _action("Нарезать",func():_prepare(dest,"chop"))
    _action("Очистить",func():_prepare(dest,"peel"))
-  if _vessel(holding) and id in ["sink","faucet"]:
-   _action("Набрать воды",func():_fill(src))
-   _action("Слить",func():sim.drain(src,amount.value))
+  if _vessel(holding) and _at_sink(id):
+   _action("Остановить набор" if not faucet_fill.is_empty() else "Набрать воды",func():_fill(src))
+   _action("Слить",func():_drain_sink(src))
    _action("Промыть",func():_prepare(src,"wash"))
  else:
   if _body(id)!=null:_action("Взять",func():_grab(id))
@@ -348,7 +380,6 @@ func _actions() -> void:
   if id=="scales" and not scale_id.is_empty():_action("Тара",func():sim.tare(scale_id))
   if id.begins_with("burner"):
    _action("Пламя −",func():_heat(-0.25));_action("Пламя +",func():_heat(0.25))
-  if id in ["faucet","sink"]:_action("Кран",_tap_water)
   if id=="recipe":_action("Читать",_toggle_book)
   if _vessel(id):
    if id=="board" and sim.mass("board")>0.0:
@@ -358,7 +389,26 @@ func _actions() -> void:
     _action("Зажарку в суп",func():_transfer_all("pan","pot"))
    if id=="pot":_action("Снять пену",func():sim.skim("pot",0.5))
    if id in ["plate","soup_bowl"]:_action("Попробовать",func():_taste(dest))
+ if _at_sink(id):_action("Закрыть кран" if stream_on else "Открыть кран",_tap_water)
+ _pack_touch_actions()
  _refresh()
+
+func _pack_touch_actions()->void:
+ var buttons:=tools_row.get_children()
+ if not touch_controls or buttons.size()<=3:return
+ for i in range(2,buttons.size()):
+  var button:=buttons[i] as Button
+  if button.text.ends_with("кран"):continue
+  button.reparent(more_list,false)
+  button.pressed.connect(more_panel.hide)
+ if more_list.get_child_count()>0:
+  _button(tools_row,"Ещё · %d"%more_list.get_child_count(),func():
+   more_panel.visible=not more_panel.visible
+   _position_more.call_deferred())
+
+func _position_more()->void:
+ if not is_instance_valid(more_panel) or not more_panel.visible:return
+ more_panel.position=Vector2(size.x-more_panel.size.x-18,maxf(78.0,panel_rect.position.y-more_panel.size.y-8))
 
 func _flip() -> void:
  if sim.flip("pan"):_gesture("pan","flip");_play_cue("metal",-13.0);_say("Перевёрнут! Теперь жарится вторая сторона.")
@@ -410,15 +460,96 @@ func _heat(change:float) -> void:
  for id:String in on_hob:sim.flame(id,stove_power)
  _say("Пламя: %d%%"%roundi(stove_power*100.0))
 
+func _at_sink(id:String)->bool:
+ return id in ["sink","faucet"]
+
 func _tap_water() -> void:
  stream_on=not stream_on
- stage.set_appliance("faucet",1.0 if stream_on else 0.0)
+ if not stream_on:_stop_fill()
+ stage.set_faucet(stream_on)
+ _actions()
+
+func _stop_fill() -> void:
+ faucet_fill=""
+ faucet_remaining=0.0
 
 func _fill(id:String) -> void:
- if not stream_on:_tap_water()
- sim.fill_water(id,amount.value)
- _play_cue("pour",-10.0)
- _say("Набрано из-под крана.")
+ if not faucet_fill.is_empty():
+  _stop_fill()
+  _say("Набор остановлен.")
+  _actions()
+  return
+ if not _at_sink(focus_id) or not sim.vessels.has(id) or _data_id(holding)!=id or _body(holding)==null:return
+ if stage.camera.global_position.distance_to(stage.position_of("faucet_lip"))>SINK_RANGE:
+  _say("Подойди ближе к крану.");return
+ if not stream_on:
+  stream_on=true
+  stage.set_faucet(true)
+ flow_target=""
+ faucet_fill=id
+ faucet_remaining=amount.value
+ faucet_delivered=0.0
+ _say("Посуда под струёй. Набираем %.0f мл."%faucet_remaining)
+ _actions()
+
+func _faucet_tick(delta:float) -> void:
+ var exit_point:=Vector3.INF
+ if not faucet_fill.is_empty():
+  var obj:=_body(holding)
+  if not stream_on or obj==null or book.visible or _data_id(holding)!=faucet_fill or not _at_sink(focus_id) or stage.camera.global_position.distance_to(stage.position_of("faucet_lip"))>SINK_RANGE:
+   _stop_fill()
+   _actions()
+  elif obj.global_position.distance_to(stage.faucet_hold(obj))<.075:
+   exit_point=obj.global_position+Vector3.UP*minf(stage.half_height(obj)*.50,.065)
+   var requested:=minf(WATER_RATE_ML*delta,faucet_remaining)
+   if requested>.0001:
+    var accepted:float=sim.fill_water(faucet_fill,requested)
+    faucet_remaining-=accepted
+    faucet_delivered+=accepted
+    var full:=accepted+.0001<requested
+    if full or faucet_remaining<=.005:
+     var served:=faucet_delivered
+     _stop_fill()
+     _say(("Посуда полная. " if full else "")+"Набрано %.0f мл."%served)
+     _actions()
+ stage.set_faucet(stream_on,exit_point)
+
+func _pour_tick(delta:float) -> void:
+ var obj:=_body(holding) if not holding.is_empty() else null
+ var lean:=absf(obj.global_rotation.z)/1.35 if obj!=null else 0.0
+ if book.visible or flow_target.is_empty() or obj==null or absf(tilt.value)<=.22 or lean<=.22:
+  stage.set_pour()
+  pouring=false
+  return
+ var rate:=3.5 if holding in ["salt","pepper"] else 120.0
+ var kind:=_data_id(holding)
+ var density:=Sim.density(kind) if holding in FLUIDS else 1.0
+ var requested:=minf(rate*delta*minf(lean,absf(tilt.value)),flow_budget)
+ var target:Vector3=stage.position_of(flow_target)
+ if not target.is_finite() or stage.camera.global_position.distance_squared_to(target)>9.0:
+  flow_target="";stage.set_pour();pouring=false
+  return
+ var accepted:float=sim.add(flow_target,kind,requested*density)/density
+ flow_budget-=accepted
+ if accepted>.0001:
+  var target_obj:=_body(flow_target)
+  var height:float=stage.half_height(target_obj)*.65 if target_obj!=null else .035
+  stage.set_pour(obj,target+Vector3.UP*height,holding,minf(lean,absf(tilt.value)),signf(tilt.value))
+  if not pouring:
+   if audio.has("pour"):audio["pour"].global_position=target
+   _play_cue("pour")
+  pouring=true
+ if accepted+.0001<requested or flow_budget<=.005:
+  _say("Ёмкость заполнена." if accepted+.0001<requested else "Порция закончилась.")
+  flow_target=""
+  pouring=false
+  if accepted<=.0001:stage.set_pour()
+
+func _drain_sink(id:String)->void:
+ _stop_fill()
+ var drained:float=sim.drain(id,amount.value)
+ _say("Слито %.0f мл."%drained if drained>.01 else "Нечего сливать.")
+ _actions()
 
 func _wash(id:String) -> void:
  if not stream_on:
@@ -445,7 +576,13 @@ func _refresh() -> void:
  if focus_id=="scales" and not scale_id.is_empty():info="   ·   %+.1f г"%sim.scale_grams(scale_id)
  if focus_id.begins_with("burner"):info="   ·   %d%%"%roundi(stove_power*100.0)
  if focus_id=="faucet":info="   ·   "+("Открыт" if stream_on else "Закрыт")
- readout.text=(_name(focus_id) if not focus_id.is_empty() else "Осмотр кухни")+info+("   /   В руках: "+_name(holding) if not holding.is_empty() else "")
+ var held:=""
+ if not holding.is_empty():
+  held="   /   В руках: "+_name(holding)
+  if _at_sink(focus_id) and _vessel(holding):
+   held+=" · %.0f мл"%sim.volume(_data_id(holding))
+   if not faucet_fill.is_empty():held+=" (набор %.0f / %.0f)"%[faucet_delivered,faucet_delivered+faucet_remaining]
+ readout.text=(_name(focus_id) if not focus_id.is_empty() else "Осмотр кухни")+info+held
 
 func _gesture(target:String, action:String)->void:
  gesture_target=target;gesture_type=action
@@ -462,13 +599,14 @@ func _process(delta:float) -> void:
    if obj!=null and stage.camera!=null:
     var cam:Camera3D=stage.camera
     var dest:Vector3=stage.safe_hold(held_distance,obj)
-    if not flow_target.is_empty():
+    if not faucet_fill.is_empty():dest=stage.faucet_hold(obj)
+    elif not flow_target.is_empty():
      var lip:Vector3=stage.position_of(flow_target)
      if lip.is_finite() and cam.global_position.distance_squared_to(lip)<9.0:
-      var left:=cam.global_basis.x
-      left.y=0.0;left=left.normalized()
-      dest=lip+left*0.10+Vector3.UP*(stage.half_height(obj)+0.16)
-    var rotation:=Vector3(0.0,cam.global_rotation.y+held_yaw,-tilt.value*1.35)
+      var yaw:=cam.global_rotation.y+held_yaw
+      var sideways:=Vector3(cos(yaw),0.0,-sin(yaw))
+      dest=lip-sideways*(.10*signf(tilt.value))+Vector3.UP*(stage.half_height(obj)+0.16)
+    var rotation:=Vector3(0.0,cam.global_rotation.y+held_yaw,-tilt.value*1.35 if faucet_fill.is_empty() else 0.0)
     if gesture_time>0.0 and str(focus_id)==gesture_target:
      var target:Vector3=stage.position_of(gesture_target)
      var phase:=1.0-gesture_time/gesture_span
@@ -488,19 +626,8 @@ func _process(delta:float) -> void:
     if marker.is_finite():marker.y=stage.support_height(anchor)+.009
    stage.mark_placement(marker)
    if holding=="pan" and absf(tilt.value)>0.05:sim.spread("pan",Vector2(tilt.value,0),delta)
-  if not flow_target.is_empty() and not holding.is_empty() and tilt.value>0.22:
-   var rate:=3.5 if holding in ["salt","pepper"] else 120.0
-   var mass:=minf(rate*delta*absf(tilt.value),flow_budget)
-   sim.add(flow_target,_data_id(holding),mass*Sim.density(_data_id(holding)) if holding in FLUIDS else mass)
-   var lip:Vector3=stage.position_of(flow_target)
-   stage.set_pour(_body(holding),lip+Vector3.UP*.049,holding,tilt.value)
-   if flow_budget==amount.value:_play_cue("pour")
-   flow_budget-=mass
-   if flow_budget<=0.01:
-    flow_target=""
-    _say("Порция закончилась.")
-  else:stage.set_pour()
- else:stage.set_pour()
+ _pour_tick(delta)
+ _faucet_tick(delta)
  sim.tick(delta*8.0)
  focus_time+=delta
  if focus_time>0.15:
@@ -525,8 +652,8 @@ func _physics_process(delta:float) -> void:
  direction+=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
  stage.move_camera(direction.limit_length(1.0),look_delta,delta)
  look_delta=Vector2.ZERO
- if not hover_enabled:return
- var cursor_mode:=desktop_cursor_active and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not OS.has_feature("mobile")
+ if not hover_enabled or more_panel.visible:return
+ var cursor_mode:=desktop_cursor_active and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not touch_controls
  cross.visible=not cursor_mode
  var point:=last_aim_cursor if cursor_mode else size*0.5
  if cursor_mode and panel_rect.get_rect().has_point(point):return
@@ -564,7 +691,7 @@ func _input(event:InputEvent) -> void:
   last_aim_cursor=get_global_transform_with_canvas().affine_inverse()*event.position
 
 func _unhandled_key_input(event:InputEvent) -> void:
- if inactive or book.visible or closed_already:return
+ if inactive or book.visible or more_panel.visible or closed_already:return
  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_E:
   var choices:=tools_row.get_children()
   if not choices.is_empty():
@@ -630,8 +757,12 @@ func _update_foley() -> void:
 func reset_controls() -> void:
  _set_stick(Vector2.ZERO)
  look_delta=Vector2.ZERO;look_index=-1;move_index=-1
- flow_target="";moved_touch=false;gesture_time=0.0
- if is_instance_valid(stage):stage.set_pour()
+ flow_target="";moved_touch=false;gesture_time=0.0;pouring=false
+ _stop_fill()
+ if is_instance_valid(stage):
+  stage.set_pour()
+  stage.set_faucet(stream_on)
+ _actions()
 
 func set_focused(value:bool) -> void:
  inactive=not value
@@ -640,6 +771,8 @@ func set_focused(value:bool) -> void:
   for cue:AudioStreamPlayer3D in audio.values():cue.stop()
 
 func cancel() -> void:
+ if more_panel.visible:
+  more_panel.hide();return
  if book.visible:
   _toggle_book();return
  if closed_already:return

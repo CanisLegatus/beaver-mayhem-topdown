@@ -12,6 +12,11 @@ const GOLD=Color("#ffe6b0")
 const JADE=Color("#72dfb4")
 const TARGET_WINDOW:=.085
 const TIMING_TRAVEL:=1.23
+# The project renders a nominal 960 × 540 canvas. This gives a 48 px hit
+# target at our 640 × 360 compact-landscape reference, not a dp guarantee.
+const TOUCH_TARGET:=72.0
+const TOUCH_GAP:=9
+
 
 class StrokeMeter extends Control:
  var target:=.48
@@ -51,6 +56,11 @@ var winner:Label
 var play:Button
 var shoot:Button
 var overhead_button:Button
+var leave_address_button:Button
+var touch_spin_panel:PanelContainer
+var btn_help:Button
+var btn_home:Button
+var touch_ui:=false
 var spin_button:Button
 var phase_caption:Label
 var power_label:Label
@@ -107,6 +117,7 @@ func setup(owner, _entry:Vector2)->void:
  game=owner
 
 func _ready()->void:
+ touch_ui=OS.has_feature("mobile") or (OS.has_feature("editor") and "--family-touch-qa" in OS.get_cmdline_user_args())
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  mouse_filter=Control.MOUSE_FILTER_PASS
  table.setup_rack()
@@ -116,7 +127,7 @@ func _ready()->void:
  scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  sub=SubViewport.new();sub.own_world_3d=true;sub.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  sub.audio_listener_enable_3d=true
- sub.msaa_3d=Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
+ sub.msaa_3d=Viewport.MSAA_2X if touch_ui else Viewport.MSAA_4X
  scene.add_child(sub)
  stage=Stage.new();sub.add_child(stage);stage.sync_balls(table.balls,0.0)
  _build_hud()
@@ -136,18 +147,23 @@ func _box()->PanelContainer:
 
 func _label(parent:Node,value:String,font_size:int)->Label:
  var l:=Label.new();l.text=value;l.mouse_filter=Control.MOUSE_FILTER_IGNORE
- l.add_theme_font_override("font",FONT);l.add_theme_font_size_override("font_size",font_size)
+ l.add_theme_font_override("font",FONT);l.add_theme_font_size_override("font_size",maxi(font_size,18) if touch_ui else font_size)
  l.add_theme_color_override("font_color",GOLD);parent.add_child(l);return l
 
 func _button(parent:Node,value:String,action:Callable)->Button:
- var b:=Button.new();b.text=value;b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size.y=36
+ var b:=Button.new();b.text=value;b.focus_mode=Control.FOCUS_NONE
+ b.custom_minimum_size=Vector2(TOUCH_TARGET,TOUCH_TARGET) if touch_ui else Vector2(0,36)
  b.add_theme_font_override("font",FONT);b.add_theme_stylebox_override("normal",_skin(1.0))
  b.add_theme_stylebox_override("hover",_skin(.75));b.add_theme_color_override("font_color",GOLD)
- parent.add_child(b);b.pressed.connect(action);return b
+ if touch_ui:b.add_theme_font_size_override("font_size",18)
+ parent.add_child(b)
+ if action.is_valid():b.pressed.connect(action)
+ return b
 
 func _slider(parent:Node,minimum:float,maximum:float,value:float)->HSlider:
  var node:=HSlider.new();node.min_value=minimum;node.max_value=maximum;node.step=.01;node.value=value
- node.custom_minimum_size=Vector2(104,26);node.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ node.custom_minimum_size=Vector2(136,TOUCH_TARGET) if touch_ui else Vector2(104,26)
+ node.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  parent.add_child(node);return node
 
 func _build_hud()->void:
@@ -155,22 +171,45 @@ func _build_hud()->void:
  header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
  header.offset_left=18;header.offset_right=-18;header.offset_top=17
  title_label=_label(header,"Б И Л Ь Я Р Д",24);title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- _button(header,"Правила",func():help.visible=not help.visible)
- _button(header,"В дом",cancel)
+ btn_help=_button(header,"Правила",_toggle_rules)
+ btn_home=_button(header,"В дом",cancel)
+ if touch_ui:header.add_theme_constant_override("separation",TOUCH_GAP)
  var panel:=_box()
  panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
  panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
- panel.offset_left=18;panel.offset_right=-18;panel.offset_bottom=-16;panel.grow_vertical=Control.GROW_DIRECTION_BEGIN
+ panel.offset_left=18;panel.offset_right=-268 if touch_ui else -18;panel.offset_bottom=-16;panel.grow_vertical=Control.GROW_DIRECTION_BEGIN
  var bar:=VBoxContainer.new();bar.add_theme_constant_override("separation",4);panel.add_child(bar)
  var top:=HBoxContainer.new();bar.add_child(top)
  top.add_theme_constant_override("separation",8)
  score=_label(top,"",18);score.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  phase_caption=_label(top,"",14)
  phase_caption.add_theme_color_override("font_color",JADE)
- address_button=_button(top,"Занять позицию",_flip_address)
- overhead_button=_button(top,"Сверху",_toggle_overhead)
- shoot=_button(top,"Зарядить удар",_request_shot)
- shoot.custom_minimum_size.x=152
+ var primary:Container=top
+ var utilities:Container=top
+ if touch_ui:
+  # Stable right-thumb zone. No aim/commit button moves as the meter starts.
+  var rail:=VBoxContainer.new()
+  add_child(rail)
+  rail.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+  rail.offset_left=-252;rail.offset_right=-18;rail.offset_bottom=-16
+  rail.grow_vertical=Control.GROW_DIRECTION_BEGIN
+  rail.add_theme_constant_override("separation",TOUCH_GAP)
+  var secondary:=HBoxContainer.new()
+  secondary.add_theme_constant_override("separation",TOUCH_GAP)
+  rail.add_child(secondary)
+  utilities=secondary;primary=rail
+  leave_address_button=_button(utilities,"Отойти",_flip_address)
+  leave_address_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ address_button=_button(primary,"Занять позицию",_flip_address)
+ overhead_button=_button(utilities,"Вид сверху" if touch_ui else "Сверху",_toggle_overhead)
+ if touch_ui:overhead_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ shoot=_button(primary,"Зарядить удар",Callable() if touch_ui else _request_shot)
+ shoot.custom_minimum_size.x=180 if touch_ui else 152
+ if touch_ui:
+  # Stock BaseButton Press reacts to native touch and its emulated mouse event.
+  # Only the native event may change the state of this deliberately two-step action.
+  shoot.button_mask=0
+  shoot.gui_input.connect(_strike_touch_input)
  var highlight:=_skin(1.0);highlight.bg_color=Color("#184a42");highlight.border_color=Color("#75d7b4")
  shoot.add_theme_stylebox_override("normal",highlight)
  var hover:=highlight.duplicate() as StyleBoxFlat;hover.bg_color=Color("#29675b");shoot.add_theme_stylebox_override("hover",hover)
@@ -191,32 +230,48 @@ func _build_hud()->void:
  timing_label=_label(pad,"",14);timing_label.hide()
  meter=StrokeMeter.new();meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
  meter.custom_minimum_size.y=34;pad.add_child(meter)
- spin_row=HBoxContainer.new();pad.add_child(spin_row)
- _label(spin_row,"Боковик",14);spin_x=_slider(spin_row,-1,1,0)
- _label(spin_row,"Накат / оттяжка",14);spin_y=_slider(spin_row,-1,1,0)
+ if touch_ui:
+  touch_spin_panel=_box()
+  touch_spin_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+  touch_spin_panel.offset_left=18;touch_spin_panel.offset_right=424;touch_spin_panel.offset_bottom=-177
+  touch_spin_panel.grow_vertical=Control.GROW_DIRECTION_BEGIN
+  var adjustments:=VBoxContainer.new();touch_spin_panel.add_child(adjustments)
+  _label(adjustments,"Подкрутка",18)
+  var lateral:=HBoxContainer.new();adjustments.add_child(lateral)
+  _label(lateral,"Боковик",14);spin_x=_slider(lateral,-1,1,0)
+  var vertical:=HBoxContainer.new();adjustments.add_child(vertical)
+  _label(vertical,"Накат / оттяжка",14);spin_y=_slider(vertical,-1,1,0)
+  _button(adjustments,"Готово",func():show_spin=false;_update_hud())
+  touch_spin_panel.hide()
+ else:
+  spin_row=HBoxContainer.new();pad.add_child(spin_row)
+  _label(spin_row,"Боковик",14);spin_x=_slider(spin_row,-1,1,0)
+  _label(spin_row,"Накат / оттяжка",14);spin_y=_slider(spin_row,-1,1,0)
  lobby=_box()
  lobby.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
- lobby.offset_left=18;lobby.offset_top=69
+ lobby.offset_left=18;lobby.offset_top=101 if touch_ui else 69
  var options:=VBoxContainer.new();lobby.add_child(options)
  _label(options,"Свободная пирамида",20)
  rival=OptionButton.new()
  for id in OPPONENTS.size():rival.add_item(OPPONENTS[id],id)
  rival.item_selected.connect(func(_id:int):_sync_wager());options.add_child(rival)
+ if touch_ui:rival.custom_minimum_size.y=TOUCH_TARGET
  _label(options,"Ставка · деньги кампании",14)
  wager=SpinBox.new();wager.min_value=MINIMUM[0];wager.max_value=1000000;wager.step=1;wager.value=MINIMUM[0];options.add_child(wager)
+ if touch_ui:wager.custom_minimum_size.y=TOUCH_TARGET
  play=_button(options,"Начать партию",_start)
  winner=_label(options,"",14)
  help=_box();help.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
- help.offset_top=71;help.offset_left=240;help.offset_right=-31
+ help.offset_top=101 if touch_ui else 71;help.offset_left=30 if touch_ui else 240;help.offset_right=-31
  var notes:=VBoxContainer.new();help.add_child(notes)
  _label(notes,"Сначала разбой, потом любой шар может стать битком.",15)
  _label(notes,"Побеждает тот, кто первым забьёт восемь.",15)
- _label(notes,"WASD / левый стик — ходьба. ПКМ / свайп — обзор.",15)
+ _label(notes,"Левый стик — ходьба. Правый край экрана — обзор." if touch_ui else "WASD — ходьба. ПКМ — обзор.",15)
  _label(notes,"1 / Подойди к шару и нажми «Занять позицию».",15)
- _label(notes,"2 / Прицелься тапом или горизонтальным свайпом. Q / E — точная доводка.",15)
+ _label(notes,"2 / Тапни точку или веди пальцем по горизонтали для доводки." if touch_ui else "2 / Тап или мышь. Q / E — точная доводка.",15)
  _label(notes,"3 / Выбери силу. «Зарядить» → нажми снова, когда метка в зелёной зоне.",15)
  _label(notes,"Промах по зоне не штрафует: шар получает ту силу, где остановилась метка.",15)
- _label(notes,"F — позиция, V — вид сверху, пробел — зарядить / ударить.",15)
+ if not touch_ui:_label(notes,"F — позиция, V — вид сверху, пробел — зарядить / ударить.",15)
  _button(notes,"Закрыть",func():help.hide());help.hide()
  hold_prompt=_box();hold_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
  hold_prompt.offset_left=-200;hold_prompt.offset_right=200;hold_prompt.offset_top=-55
@@ -224,24 +279,43 @@ func _build_hud()->void:
  _label(ask,"Выйти из партии? Ставка останется сопернику.",15)
  _button(ask,"Продолжить",func():hold_prompt.hide())
  _button(ask,"Сдаться и выйти",_leave);hold_prompt.hide()
- if OS.has_feature("mobile"):_create_pad()
+ if touch_ui:_create_pad()
+
+func _strike_touch_input(event:InputEvent)->void:
+ if event is InputEventScreenTouch:
+  if event.pressed and not event.canceled and event.device!=InputEvent.DEVICE_ID_EMULATION:_request_shot()
+  shoot.accept_event()
+ elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+  if event.pressed and event.device!=InputEvent.DEVICE_ID_EMULATION:_request_shot()
+  shoot.accept_event()
 
 func _create_pad()->void:
  move_pad=Panel.new();add_child(move_pad);move_pad.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
- move_pad.offset_left=18;move_pad.offset_right=124;move_pad.offset_top=-257;move_pad.offset_bottom=-151
+ move_pad.offset_left=18;move_pad.offset_right=148;move_pad.offset_top=-244;move_pad.offset_bottom=-114
  move_pad.add_theme_stylebox_override("panel",_skin(.68));move_pad.gui_input.connect(_pad)
- thumb=Panel.new();move_pad.add_child(thumb);thumb.size=Vector2(38,38);thumb.position=Vector2(34,34)
+ thumb=Panel.new();move_pad.add_child(thumb);thumb.size=Vector2(52,52);thumb.position=Vector2(39,39)
  thumb.mouse_filter=Control.MOUSE_FILTER_IGNORE;thumb.add_theme_stylebox_override("panel",_skin(.95))
 
 func _pad(event:InputEvent)->void:
+ if addressed or centered or lobby.visible or help.visible or hold_prompt.visible:return
  if event is InputEventScreenTouch:
   if event.pressed and move_touch<0:move_touch=event.index
   elif not event.pressed and move_touch==event.index:
    move_touch=-1;move_axis=Vector2.ZERO
  if (event is InputEventScreenTouch or event is InputEventScreenDrag) and event.index==move_touch:
-  move_axis=((event.position-move_pad.size*.5)/41).limit_length()
- thumb.position=(move_pad.size-thumb.size)*.5+move_axis*35
+  move_axis=((event.position-move_pad.size*.5)/51).limit_length()
+ thumb.position=(move_pad.size-thumb.size)*.5+move_axis*40
  move_pad.accept_event()
+
+func _clear_touches()->void:
+ look_touch=-1;move_touch=-1
+ look_delta=Vector2.ZERO;move_axis=Vector2.ZERO
+ if is_instance_valid(thumb):thumb.position=(move_pad.size-thumb.size)*.5
+
+func _toggle_rules()->void:
+ help.visible=not help.visible
+ if help.visible:_clear_touches()
+ _update_hud()
 
 func _sync_wager()->void:
  wager.min_value=MINIMUM[rival.selected]
@@ -270,6 +344,7 @@ func _flip_address()->void:
  if addressed:
   _cancel_meter()
   addressed=false;centered=false
+  _clear_touches()
   stage.cue_address(Vector2.ZERO,aim,false);stage.clear_guide();_update_hud();return
  if not _available():return
  var row:Dictionary=table.ball(cue)
@@ -285,6 +360,8 @@ func _flip_address()->void:
   # First shot starts aimed at the rack, not the irrelevant last walking direction.
   aim=(Physics.RACK_APEX-pos).normalized()
  addressed=true;centered=false
+ _clear_touches()
+ stage.overhead(false)
  stage.cue_address(pos,aim,true)
  stage.show_cue(pos,aim,float(power.value),true)
  stage.show_guide(pos,aim,table.balls,cue)
@@ -295,8 +372,9 @@ func _in_reach(pos:Vector2)->bool:
  return Vector2(eye.x,eye.z).distance_squared_to(pos)<2.35*2.35
 
 func _toggle_overhead()->void:
- if not addressed or timing or not _available():return
+ if not active or done or timing or shot_live or not pending_hit.is_empty() or (not _available() and not penalty_pending):return
  centered=not centered
+ _clear_touches()
  stage.overhead(centered)
  _update_hud()
 
@@ -450,7 +528,7 @@ func _opponent(dt:float)->void:
 func _physics_process(dt:float)->void:
  if stage==null or not focus or hold_prompt.visible:return
  if timing and not help.visible:_advance_meter(dt)
- if not addressed and not help.visible:
+ if not addressed and not centered and not help.visible:
   var axis:=move_axis+Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
   stage.walk(axis.limit_length(),look_delta,dt)
  look_delta=Vector2.ZERO
@@ -499,27 +577,33 @@ func _update_hud()->void:
  power.editable=not timing
  power_row.visible=not timing
  timing_label.visible=timing
+ meter.visible=timing or not touch_ui
  spin_button.disabled=timing
- spin_row.visible=show_spin and not timing
+ if spin_row!=null:spin_row.visible=show_spin and not timing
+ if touch_spin_panel!=null:touch_spin_panel.visible=show_spin and addressed and ready and not timing
  spin_button.text="Подкрутка ▴" if show_spin and not timing else "Подкрутка ▾"
- address_button.visible=active
+ address_button.visible=active and not (touch_ui and addressed)
  address_button.disabled=not (ready or addressed)
  address_button.text="Отойти" if addressed else "Занять позицию"
- overhead_button.visible=addressed and ready
+ if leave_address_button!=null:
+  leave_address_button.visible=active and addressed and ready
+  leave_address_button.disabled=not ready
+ overhead_button.visible=active and (ready or penalty_pending)
  overhead_button.disabled=timing
- overhead_button.text="К кию" if centered else "Сверху"
+ overhead_button.text=("К кию" if addressed else "К столу") if centered else ("Сверху" if addressed or not touch_ui else "Вид сверху")
+ if move_pad!=null:move_pad.visible=active and not addressed and not centered and not help.visible and not hold_prompt.visible
  phase_caption.text="03  УДАР" if timing else ("02  ПРИЦЕЛ" if addressed and ready else ("01  ПОЗИЦИЯ" if ready else ""))
- if penalty_pending:status.text="Выбери шар, который соперник отдаст за штраф."
- elif timing:status.text="Останови метку в зелёной зоне. Где остановишь, такой и будет сила."
- elif addressed and ready:status.text="Тап или свайп вправо / влево: прицел. Выбери силу → «Зарядить удар»."
+ if penalty_pending:status.text="Выбери штрафной шар. «Вид сверху» покажет весь стол." if touch_ui else "Выбери шар, который соперник отдаст за штраф."
+ elif timing:status.text="Поймай метку в зелёной зоне. Сила зависит от момента нажатия." if touch_ui else "Останови метку в зелёной зоне. Где остановишь, такой и будет сила."
+ elif addressed and ready:status.text="Тап — направление. Свайп — доводка. Задай силу и заряди." if touch_ui else "Тап или свайп вправо / влево: прицел. Выбери силу → «Зарядить удар»."
  else:status.text=feedback
  _update_meter()
 
 func _gui_input(event:InputEvent)->void:
- if not focus or hold_prompt.visible or help.visible:return
+ if not focus or hold_prompt.visible or help.visible or lobby.visible:return
  if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
   if addressed and not timing:aim=aim.rotated(-event.relative.x*.0022)
-  elif not addressed:look_delta+=event.relative
+  elif not addressed and not centered:look_delta+=event.relative
  elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and event.device!=-1:
   _select(event.position)
  elif event is InputEventScreenTouch:
@@ -531,8 +615,8 @@ func _gui_input(event:InputEvent)->void:
  elif event is InputEventScreenDrag and event.index==look_touch:
   if event.position.distance_squared_to(touch_start)>25:dragged=true
   if dragged:
-   if addressed and not timing:aim=aim.rotated(-event.relative.x*.0022)
-   elif not addressed:look_delta+=event.relative
+   if addressed and not timing and not centered:aim=aim.rotated(-event.relative.x*.0022)
+   elif not addressed and not centered:look_delta+=event.relative
 
 func _unhandled_key_input(event:InputEvent)->void:
  if not focus or hold_prompt.visible or help.visible:return
@@ -541,17 +625,23 @@ func _unhandled_key_input(event:InputEvent)->void:
   elif event.keycode==KEY_SPACE:_request_shot()
   elif event.keycode==KEY_V:_toggle_overhead()
 
+func _input(event:InputEvent)->void:
+ if not touch_ui or not is_instance_valid(move_pad):return
+ if event is InputEventScreenTouch and not event.pressed and event.index==move_touch:
+  move_touch=-1;move_axis=Vector2.ZERO
+  if is_instance_valid(thumb):thumb.position=(move_pad.size-thumb.size)*.5
+
 func set_focused(value:bool)->void:
- focus=value;look_touch=-1;move_touch=-1;look_delta=Vector2.ZERO;move_axis=Vector2.ZERO
+ focus=value;_clear_touches()
  if not value:
   _cancel_meter();_update_hud()
   if stage!=null:stage.silence()
 
 func cancel()->void:
- if help.visible:help.hide();return
+ if help.visible:help.hide();_clear_touches();_update_hud();return
  if timing:_cancel_meter();_update_hud();return
- if hold_prompt.visible:hold_prompt.hide();return
- if active and not done:hold_prompt.show();return
+ if hold_prompt.visible:hold_prompt.hide();_clear_touches();_update_hud();return
+ if active and not done:hold_prompt.show();_clear_touches();_update_hud();return
  _leave()
 
 func _leave()->void:

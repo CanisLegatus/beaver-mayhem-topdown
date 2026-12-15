@@ -5,9 +5,8 @@ furniture in the office. Approach it and press **E** or **Сесть за шах
 Move, rotate or store it through the home computer's normal furniture editor.
 Its board and interaction move together, and the placement is saved with the
 house. Crowded older saves get any table that cannot fit in owned stock,
-without losing or moving their existing furniture. The Go, dominoes and 21
-tables also start in the house (living room, kitchen, workshop), but are not
-playable yet. The four tables are not sold in this build.
+without losing or moving their existing furniture. Go and 21 have separate
+playable stations; the dominoes table is decorative.
 The first-person camera takes you to a separate room with
 meshed chess pieces, a wooden board, a seated beaver based on the game's own
 portraits, a cigarette, and drifting 3D smoke. The house and campaign stay
@@ -28,8 +27,7 @@ position. A win pays twice the player's wager, a draw returns it, and
 resignation or confirmed exit loses it. Starting failures never debit the
 wallet; an engine failure during play refunds the wager. The four planned
 tabletop games have independent stations: chess in the office, Go in the
-living room, dominoes in the kitchen, and 21 in the workshop. Only chess has
-gameplay in this branch.
+living room, dominoes in the kitchen, and 21 in the workshop.
 The vertical camera slider goes from the original seated view to a
 straight-down overhead view, without changing board orientation or move
 selection. Touch a piece and then a square indicated on the actual 3D board. Promotion
@@ -38,6 +36,15 @@ legality, check and opponent move selection all come from Stockfish. The
 game coordinates the match and displays its state; no alternative AI is used.
 The binary has no network dependency and runs only while a match is active.
 
+Open **Журнал** to review prior positions on the physical board, **Развернуть**
+to play/view from the opposite orientation, and **Копировать PGN** to copy algebraic
+notation. Reviewing never rewinds the engine, pauses a running clock or
+changes the wager. The four capture tiers are based on the captured piece,
+not the attacker: sound, physical impulse, contact sparks and camera kick
+are lighter for a pawn and most pronounced for a queen. The journal and
+replay are inspired by [Lichess](https://lichess.org/features), with local
+controls and original implementation.
+
 ## Reproduce the Linux build/test
 
 Run this from the checkout using Godot 4.7.2. The fetch checks the SHA-256
@@ -45,7 +52,7 @@ of the immutable upstream Stockfish 19 Linux x86-64 archive.
 
 ```sh
 bash tools/chess/prepare-stockfish.sh linux builds/chess
-GODOT_BIN="$(command -v godot)" CHECKS='chess_engine chess_home player_home jigota' bash tools/check.sh
+GODOT_BIN="$(command -v godot)" CHECKS='chess_engine chess_record chess_home player_home jigota' bash tools/check.sh
 ```
 
 The chess integration test walks through the actual home interaction with a

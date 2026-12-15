@@ -84,8 +84,7 @@ func rebuild(n:int,black:bool)->void:
   for y:int in rows:
    if n==9 and ((x==4)!=(y==4)):continue
    _lathe(grid,Vector3(x*step-SPAN*.5,SURFACE+.004,y*step-SPAN*.5),.006,.013,.013,ink)
- for child in board_root.get_children():board_root.remove_child(child);child.queue_free()
- stones.clear();last_marker=null
+ _clear_stones()
  stone_mesh=SphereMesh.new()
  stone_mesh.radius=step*.45;stone_mesh.height=step*.28
  stone_mesh.radial_segments=18;stone_mesh.rings=10
@@ -100,7 +99,16 @@ func stone_position(p:Vector2i)->Vector3:
  var q:=p if player_black else Vector2i(size_go-1,size_go-1)-p
  return Vector3(q.x*SPAN/(size_go-1)-SPAN*.5,SURFACE,q.y*SPAN/(size_go-1)-SPAN*.5)
 
-func update_stones(pos)->void:
+func _clear_stones()->void:
+ for child in board_root.get_children():
+  board_root.remove_child(child);child.queue_free()
+ stones.clear();last_marker=null
+
+func show_review_position(pos)->void:
+ _clear_stones()
+ update_stones(pos,false)
+
+func update_stones(pos,animate:=true)->void:
  if is_instance_valid(last_marker):last_marker.hide();last_marker.queue_free()
  for point in stones.keys():
   if int(pos.at(point))>0:continue
@@ -118,7 +126,7 @@ func update_stones(pos)->void:
    var site:=stone_position(p)+Vector3.UP*stone_mesh.height*.5
    var stone:=_mesh(board_root,stone_mesh,site,obsidian if c==1 else ivory)
    stones[p]=stone
-   if p==pos.recent:
+   if animate and p==pos.recent:
     var fall:=create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
     stone.position.y+=.15
     fall.tween_property(stone,"position",site,.17)

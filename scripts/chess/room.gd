@@ -4,6 +4,7 @@ signal closed
 const Stockfish=preload("res://scripts/chess/stockfish.gd")
 const Terms=preload("res://scripts/chess/table_terms.gd")
 const ViewRig=preload("res://scripts/chess/view_rig.gd")
+const Record=preload("res://scripts/chess/match_record.gd")
 const Stage=preload("res://scripts/chess/stage.gd")
 const Rift=preload("res://scripts/jigota/rift.gdshader")
 const START="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -68,6 +69,18 @@ var seen:Dictionary={}
 var base_fen:="" # empty in ordinary play; an optional FEN permits deterministic integration checks
 var pass_pointer:=false
 var pointer_started:=Vector2.ZERO
+var pointer_id:=-1
+var history_panel:Panel
+var history_scroll:ScrollContainer
+var history_list:VBoxContainer
+var history_label:Label
+var history_buttons:Dictionary={}
+var history_toggle:Button
+var export_button:Button
+var board_flipped:=false
+var record:=Record.new()
+var replay_index:=-1
+var pending_san:=""
 
 func setup(owner,origin:Vector2)->void:
  game=owner
@@ -79,7 +92,7 @@ func _ready()->void:
  clip_contents=true
  sub=SubViewport.new()
  sub.own_world_3d=true
- sub.msaa_3d=Viewport.MSAA_DISABLED
+ sub.msaa_3d=Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
  sub.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  add_child(sub)
  stage=Stage.new()
@@ -108,7 +121,7 @@ func _ready()->void:
 
 func _fit_view()->void:
  if size.x>0 and size.y>0:
-  var factor:=minf(960.0/size.x,540.0/size.y)
+  var factor:=clampf(minf(1600.0/size.x,900.0/size.y),.65,1.65)
   sub.size=Vector2i((size*factor).round()).max(Vector2i.ONE)
 
 func _style(bg:Color,edge:Color)->StyleBoxFlat:
@@ -154,7 +167,7 @@ func _button(parent:Node,value:String,box:Rect2,callback:Callable)->Button:
 func _option(parent:Node,x:float,y:float,width:float,entries:PackedStringArray,default_index:int)->OptionButton:
  var option:=OptionButton.new()
  option.position=Vector2(x,y)
- option.custom_minimum_size=Vector2(width,37)
+ option.custom_minimum_size=Vector2(width,48)
  for item in entries:option.add_item(item)
  option.select(default_index)
  parent.add_child(option)
@@ -170,19 +183,19 @@ func _make_ui()->void:
  _label(card,"ЦВЕТ",Rect2(24,89,120,21),12,LOW)
  _label(card,"ELO СОПЕРНИКА",Rect2(157,89,148,21),12,LOW)
  side=_option(card,24,112,118,["Белые","Чёрные","Случайно"],0)
- elo_picker=_number(card,Rect2(157,112,157,37),Terms.ELO_MIN,Terms.ELO_MAX,Terms.ELO_STEP)
+ elo_picker=_number(card,Rect2(157,112,157,48),Terms.ELO_MIN,Terms.ELO_MAX,Terms.ELO_STEP)
  _label(card,"РАСЧЁТ НА ХОД",Rect2(24,160,140,21),12,LOW)
  _label(card,"ЧАСЫ",Rect2(157,160,148,21),12,LOW)
  budget=_option(card,24,183,118,["0,25 с","0,75 с","2 с","5 с"],1)
  time_control=_option(card,157,183,157,["Без часов","5 минут","10 минут"],0)
  _label(card,"СТАВКА  /  $",Rect2(24,231,124,23),12,GOLD)
- stake_picker=_number(card,Rect2(24,255,118,37),1,100,1)
+ stake_picker=_number(card,Rect2(24,255,118,48),1,100,1)
  minimum_label=_label(card,"",Rect2(157,239,158,24),14,GOLD)
  wallet_label=_label(card,"",Rect2(157,263,158,24),14,MINT)
- feedback=_label(card,"",Rect2(24,301,290,38),13,MINT)
+ feedback=_label(card,"",Rect2(24,307,290,37),13,MINT)
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- start_button=_button(card,"Начать партию",Rect2(24,348,290,43),start_match)
- _button(card,"Вернуться в дом",Rect2(24,399,290,37),cancel)
+ start_button=_button(card,"Начать партию",Rect2(24,348,290,48),start_match)
+ _button(card,"Вернуться в дом",Rect2(24,403,290,48),cancel)
  elo_picker.value_changed.connect(_elo_changed)
  stake_picker.value_changed.connect(func(_value:float):_sync_stake_button())
  _elo_changed(elo_picker.value)
@@ -195,10 +208,10 @@ func _make_ui()->void:
  state_label=_label(strip,"",Rect2(12,27,199,25),16,MILK)
  white_clock=_label(strip,"БЕЛЫЕ    —",Rect2(12,59,103,27),13,MILK)
  black_clock=_label(strip,"ЧЁРНЫЕ    —",Rect2(112,59,106,27),13,MINT)
- concede=_button(hud,"Сдаться",Rect2(813,19,126,37),_concede)
+ concede=_button(hud,"Сдаться",Rect2(805,127,134,48),_concede)
  pot_label=_label(strip,"",Rect2(12,86,216,25),13,GOLD)
- hint_button=_button(hud,"Подсказка",Rect2(673,19,126,37),_request_hint)
- _button(hud,"В дом",Rect2(813,64,126,37),cancel)
+ hint_button=_button(hud,"Подсказка",Rect2(805,16,134,48),_request_hint)
+ _button(hud,"В дом",Rect2(805,183,134,48),cancel)
  exit_prompt=ConfirmationDialog.new()
  exit_prompt.title="Выйти из партии?"
  exit_prompt.dialog_text="Ставка не вернётся, если уйти до конца партии."
@@ -208,21 +221,128 @@ func _make_ui()->void:
  exit_prompt.min_size=Vector2i(430,150)
  add_child(exit_prompt)
  _make_camera_rail()
- promotion=_plate(hud,Rect2(254,182,452,157))
+ _build_history()
+ _button(hud,"Развернуть",Rect2(805,72,134,48),_flip_board)
+ promotion=_plate(hud,Rect2(254,151,452,210))
  promotion.mouse_filter=Control.MOUSE_FILTER_STOP
  _label(promotion,"ПРЕВРАЩЕНИЕ ПЕШКИ",Rect2(24,13,402,30),20,GOLD)
  for entry in [["Ферзь","q"],["Ладья","r"],["Слон","b"],["Конь","n"]]:
   var i:=["q","r","b","n"].find(entry[1])
-  _button(promotion,entry[0],Rect2(19+i*106,72,98,54),_promote.bind(entry[1]))
+  _button(promotion,entry[0],Rect2(19+i*106,62,98,54),_promote.bind(entry[1]))
+ _button(promotion,"Отмена",Rect2(150,137,152,48),_cancel_promotion)
  promotion.hide()
  end_card=_plate(hud,Rect2(328,170,304,168))
  end_card.mouse_filter=Control.MOUSE_FILTER_STOP
  end_text=_label(end_card,"",Rect2(16,12,270,77),20,GOLD)
  end_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  end_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- _button(end_card,"Новая партия",Rect2(24,104,256,43),_back_to_menu)
+ _button(end_card,"Новая партия",Rect2(24,104,256,48),_back_to_menu)
  end_card.hide()
  hud.hide()
+
+func _build_history()->void:
+ history_toggle=_button(hud,"Журнал",Rect2(22,150,116,48),_toggle_history)
+ history_panel=_plate(hud,Rect2(22,207,235,315),Color("#151614f4"))
+ history_panel.mouse_filter=Control.MOUSE_FILTER_STOP
+ history_label=_label(history_panel,"",Rect2(11,5,212,37),14,GOLD)
+ history_scroll=ScrollContainer.new()
+ history_scroll.position=Vector2(9,43);history_scroll.size=Vector2(217,150)
+ history_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ history_panel.add_child(history_scroll)
+ history_list=VBoxContainer.new();history_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ history_scroll.add_child(history_list)
+ history_buttons.start=_button(history_panel,"|‹",Rect2(8,202,50,48),_review.bind(0))
+ history_buttons.prev=_button(history_panel,"‹",Rect2(63,202,50,48),_step_review.bind(-1))
+ history_buttons.next=_button(history_panel,"›",Rect2(118,202,50,48),_step_review.bind(1))
+ history_buttons.live=_button(history_panel,"›|",Rect2(173,202,50,48),_review.bind(-1))
+ history_buttons.start.tooltip_text="Начальная позиция"
+ history_buttons.prev.tooltip_text="Предыдущий полуход"
+ history_buttons.next.tooltip_text="Следующий полуход"
+ history_buttons.live.tooltip_text="Вернуться в партию"
+ export_button=_button(history_panel,"Копировать PGN",Rect2(8,257,215,48),_export_pgn)
+ history_panel.hide()
+
+func _toggle_history()->void:
+ if promotion.visible:return
+ history_panel.visible=not history_panel.visible
+ history_toggle.text="Скрыть" if history_panel.visible else "Журнал"
+ end_card.visible=phase=="done" and not history_panel.visible
+ if history_panel.visible:
+  _refresh_review_ui()
+  await get_tree().process_frame
+  if is_instance_valid(history_scroll) and replay_index<0:history_scroll.scroll_vertical=int(history_scroll.get_v_scroll_bar().max_value)
+ else:_review(-1)
+
+func _refresh_history(reset:=false)->void:
+ # Append one row per confirmed half-move; review is deliberately separate from authoritative game state.
+ if reset:
+  history_toggle.text="Журнал"
+  for old in history_list.get_children():history_list.remove_child(old);old.queue_free()
+ while history_list.get_child_count()<record.rows.size():
+  var i:=history_list.get_child_count()
+  var line:Dictionary=record.rows[i]
+  var prefix:=str(line.number)+(". " if line.color=="w" else "… ")
+  var row:=_button(history_list,prefix+str(line.san),Rect2(0,0,180,48),_review.bind(i+1))
+  row.custom_minimum_size.y=48;row.alignment=HORIZONTAL_ALIGNMENT_LEFT
+ _refresh_review_ui()
+ if history_panel.visible and replay_index<0:
+  await get_tree().process_frame
+  if is_instance_valid(history_scroll) and replay_index<0:history_scroll.scroll_vertical=int(history_scroll.get_v_scroll_bar().max_value)
+
+func _refresh_review_ui()->void:
+ var count:=record.rows.size()
+ history_label.text=("Начальная позиция" if replay_index==0 else "Просмотр: %d / %d"%[replay_index,count]) if replay_index>=0 else ("В партии · %d полуходов"%count if count>0 else "Ходов пока нет")
+ history_label.tooltip_text="Часы продолжают идти во время просмотра" if clock_enabled and phase=="game" else "Просмотр не меняет партию"
+ history_buttons.start.disabled=replay_index==0 or count==0
+ history_buttons.prev.disabled=replay_index==0 or count==0
+ history_buttons.next.disabled=replay_index<0
+ history_buttons.live.disabled=replay_index<0
+ export_button.disabled=count==0
+ for row in history_list.get_children():
+  row.modulate=GOLD if row.get_index()+1==replay_index else Color.WHITE
+
+func _review(index:int)->void:
+ if index>=0 and not history_panel.visible:return
+ if index>record.rows.size():index=-1
+ if replay_index==index:return
+ replay_index=index
+ selected="";stage.mark("",[])
+ var count:=record.rows.size()
+ var row:Dictionary=record.rows[index-1] if index>0 else (record.rows[count-1] if index<0 and count>0 else {})
+ var position:String=current_fen if index<0 else str(row.get("fen",record.initial))
+ stage.set_board(position,"",str(row.get("move","")))
+ _refresh_review_ui()
+
+func _step_review(delta:int)->void:
+ var count:=record.rows.size()
+ var from:=count if replay_index<0 else replay_index
+ _review(-1 if replay_index>=0 and from+delta>count else clampi(from+delta,0,count))
+
+func _flip_board()->void:
+ if promotion.visible:return
+ board_flipped=not board_flipped
+ stage.set_side(("black" if colors=="white" else "white") if board_flipped else colors)
+ var row:Dictionary=record.rows[replay_index-1] if replay_index>0 else (record.rows[-1] if replay_index<0 and not record.rows.is_empty() else {})
+ stage.set_board(current_fen if replay_index<0 else str(row.get("fen",record.initial)),"",str(row.get("move","")))
+ selected=""
+
+func _export_pgn()->void:
+ if record.rows.is_empty():return
+ var opponent:=stage.opponent_name()+" (Stockfish)"
+ var pgn:=record.as_pgn("Игрок" if colors=="white" else opponent,opponent if colors=="white" else "Игрок")
+ DisplayServer.clipboard_set(pgn)
+ history_label.text="PGN скопирован"
+
+func _unhandled_key_input(event:InputEvent)->void:
+ if not event is InputEventKey or not event.pressed or event.echo or not hud.visible:return
+ if promotion.visible or exit_prompt.visible:return
+ match event.keycode:
+  KEY_LEFT,KEY_RIGHT:
+   if not history_panel.visible:_toggle_history()
+   _step_review(-1 if event.keycode==KEY_LEFT else 1)
+  KEY_F:_flip_board()
+  _:return
+ get_viewport().set_input_as_handled()
 
 func _number(parent:Node,box:Rect2,minimum:int,maximum:int,increment:int)->SpinBox:
  var picker:=SpinBox.new()
@@ -269,14 +389,14 @@ func _knob(color:Color)->ImageTexture:
  return ImageTexture.create_from_image(image)
 
 func _make_camera_rail()->void:
- var rail_box:=_plate(hud,Rect2(860,130,80,330),Color("#181612e5"))
+ var rail_box:=_plate(hud,Rect2(860,241,80,281),Color("#181612e5"))
  var a:=_label(rail_box,"Сверху",Rect2(0,10,80,22),13,GOLD)
- var b:=_label(rail_box,"За столом",Rect2(0,296,80,22),13,MINT)
+ var b:=_label(rail_box,"За столом",Rect2(0,248,80,22),13,MINT)
  a.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  b.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  camera_rail=VSlider.new()
  camera_rail.position=Vector2(12,40)
- camera_rail.size=Vector2(56,247)
+ camera_rail.size=Vector2(56,198)
  camera_rail.min_value=0.0
  camera_rail.max_value=1.0
  camera_rail.step=.01
@@ -333,6 +453,10 @@ func start_match()->void:
  _set_round_view()
  moves.clear();legal.clear();choices.clear();seen.clear()
  current_fen=START if base_fen.is_empty() else base_fen
+ record.begin(current_fen,not base_fen.is_empty())
+ pending_san="";board_flipped=false
+ replay_index=-1
+ history_panel.hide();_refresh_history(true)
  stage.set_board(current_fen)
  selected="";stage.mark(selected,[])
  pending=true;engine_started=false
@@ -385,7 +509,12 @@ func _position_received(fen:String,valid:Array[String],in_check:bool)->void:
  active=fen.get_slice(" ",1)
  legal=valid
  var last:="" if moves.is_empty() else moves[-1]
- stage.set_board(fen,last)
+ var have_new_move:bool=record.rows.size()<moves.size()
+ if have_new_move:
+  record.append(last,pending_san,fen,in_check,valid.is_empty())
+  _refresh_history()
+ elif moves.is_empty():record.initial=fen
+ if replay_index<0:stage.set_board(fen,last if have_new_move else "",last)
  selected="";stage.mark(selected,[])
  var key:=" ".join(fen.split(" ",false).slice(0,4))
  seen[key]=int(seen.get(key,0))+1
@@ -424,13 +553,14 @@ func _best_move(move:String)->void:
  _play(move)
 
 func _play(move:String)->void:
+ pending_san=Record.san_before_move(current_fen,move,legal)
  moves.append(move)
  selected="";stage.mark(selected,[])
  game.sound.play_sfx("latch")
  _refresh_position()
 
 func select_square(square:String)->void:
- if phase!="game" or pending or not _player_turn() or promotion.visible:return
+ if phase!="game" or pending or not _player_turn() or promotion.visible or replay_index>=0:return
  if square.is_empty():return
  if not selected.is_empty():
   var possible:Array[String]=[]
@@ -448,6 +578,9 @@ func select_square(square:String)->void:
  selected=square if not targets.is_empty() else ""
  stage.mark(selected,targets)
 
+func _cancel_promotion()->void:
+ promotion.hide();choices.clear()
+
 func _promote(kind:String)->void:
  if not promotion.visible:return
  for move in choices:
@@ -457,7 +590,7 @@ func _promote(kind:String)->void:
    return
 
 func _request_hint()->void:
- if phase!="game" or pending or not _player_turn() or promotion.visible:return
+ if phase!="game" or pending or not _player_turn() or promotion.visible or replay_index>=0:return
  pending=true;hint_waiting=true
  state_label.text="Stockfish ищет ход…"
  if not engine.request_hint(moves,base_fen):_engine_failed("Движок не начал расчёт подсказки.")
@@ -485,12 +618,14 @@ func _settle(result:String)->int:
 func _end(message:String,result:String="draw")->void:
  var amount:=held_stake
  _settle(result)
+ record.result="1/2-1/2" if result=="draw" else ("1-0" if (result=="win")== (colors=="white") else "0-1")
  phase="done";pending=true
  concede.disabled=true
  state_label.text="Партия завершена"
  stage.mark("",[])
  var money_result:="Ставка возвращена" if result=="draw" else ("Выигрыш: +$%d"%amount if result=="win" else "Проигрыш: −$%d"%amount)
- end_text.text=message+"\n"+money_result;end_card.show();promotion.hide()
+ end_text.text=message+"\n"+money_result;end_card.visible=not history_panel.visible;promotion.hide()
+ _refresh_history()
  _stop_engine()
 
 func _engine_failed(reason:String)->void:
@@ -531,7 +666,10 @@ func _process(dt:float)->void:
   current_view=lerpf(current_view,camera_rail.value,1.0-exp(-16.0*dt))
   if absf(current_view-camera_rail.value)<.001:current_view=camera_rail.value
   ViewRig.apply(stage.camera,current_view)
- hint_button.disabled=phase!="game" or pending or not _player_turn() or promotion.visible
+ var frame:=smoothstep(0.0,1.0,current_view)
+ stage.camera.fov=lerpf(49.0,44.0,frame)+(5.5 if history_panel.visible else .0)
+ stage.composition_pan=-.09 if history_panel.visible else .0
+ hint_button.disabled=phase!="game" or pending or not _player_turn() or promotion.visible or replay_index>=0
  concede.disabled=phase!="game" or held_stake<=0
  if clock_enabled and held_stake>0 and _opening_loader==null and phase=="game" and focus_present and not exit_prompt.visible:
   var color:=int(active=="b")
@@ -543,27 +681,32 @@ func _process(dt:float)->void:
  black_clock.modulate.a=1.0 if active=="b" else .62
 
 func _gui_input(event:InputEvent)->void:
- if not surface.visible or phase!="game" or exit_prompt.visible:return
+ if not surface.visible or phase!="game" or exit_prompt.visible or replay_index>=0:return
  if event is InputEventMouse:
   if event.device==InputEvent.DEVICE_ID_EMULATION:return
   if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
    select_square(stage.square_at(event.position*Vector2(sub.size)/size))
    accept_event()
  elif event is InputEventScreenTouch:
-  if event.pressed:
+  if event.pressed and pointer_id<0:
    pointer_started=event.position
-   pass_pointer=true
-  elif pass_pointer:
-   pass_pointer=false
+   pointer_id=event.index;pass_pointer=true
+  elif pass_pointer and pointer_id==event.index:
+   pointer_id=-1;pass_pointer=false
    if not event.canceled and pointer_started.distance_to(event.position)<18.0:
     select_square(stage.square_at(event.position*Vector2(sub.size)/size))
   accept_event()
 
 func set_focused(value:bool)->void:
  focus_present=value
+ if not value:pass_pointer=false;pointer_id=-1
 
 func cancel()->void:
  if phase=="closed":return
+ if is_instance_valid(history_panel) and history_panel.visible:
+  _toggle_history();return
+ if promotion.visible:
+  _cancel_promotion();return
  if is_instance_valid(_opening_loader):
   _settle("void")
   _leave()

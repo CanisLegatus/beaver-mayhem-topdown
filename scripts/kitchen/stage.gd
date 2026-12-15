@@ -19,6 +19,9 @@ var materials:Dictionary={}
 var food_views:Dictionary={}
 var flames:Node3D
 var flow:Node3D
+var faucet_jet:Array[MeshInstance3D]=[]
+var faucet_droplets:Array[MeshInstance3D]=[]
+var faucet_endpoint:=Vector3.INF
 var steam:GPUParticles3D
 var smoke:GPUParticles3D
 var flame_light:OmniLight3D
@@ -291,11 +294,25 @@ func _stations()->void:
  var basin:=_base("sink",Vector3(.38,TOP+.02,-2.51),Vector3(.85,.052,.57),"708487")
  _box(basin,Vector3(0,.036,0),Vector3(.72,.027,.46),"37474d",.52)
  _cyl(basin,Vector3(.15,.054,0),.043,.008,"252d2b")
- var tap:=_base("faucet",Vector3(.39,1.17,-2.82),Vector3(.18,.39,.19),"")
- _cyl(tap,Vector3(0,-.077,0),.029,.30,"a9b5b3",.029,.72)
- _box(tap,Vector3(0,.072,.10),Vector3(.058,.058,.24),"b3c1bf",.7)
- flow=Node3D.new();tap.add_child(flow)
- _cyl(flow,Vector3(0,-.044,.21),.015,.207,"b3dfea",.012)
+ var tap:=_base("faucet",Vector3(.39,1.26,-2.82),Vector3(.18,.58,.21),"")
+ _cyl(tap,Vector3(0,-.045,0),.029,.434,"a9b5b3",.029,.72)
+ _box(tap,Vector3(0,.15,.082),Vector3(.058,.058,.222),"b3c1bf",.7)
+ _cyl(tap,Vector3(0,.117,.181),.028,.051,"b3c1bf",.024,.68)
+ var nozzle:=Marker3D.new();tap.add_child(nozzle);nozzle.position=Vector3(0,.091,.181);anchors["faucet_lip"]=nozzle
+ var drain:=Marker3D.new();tap.add_child(drain);drain.position=Vector3(0,-.205,.205);anchors["faucet_drain"]=drain
+ flow=Node3D.new();add_child(flow)
+ var water:=StandardMaterial3D.new()
+ water.albedo_color=Color(.60,.87,.94,.75);water.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ water.roughness=.21;water.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ var jet:=CylinderMesh.new()
+ jet.height=1.0;jet.top_radius=.011;jet.bottom_radius=.009;jet.radial_segments=10;jet.rings=1
+ for i in 4:
+  var part:=_mesh(flow,jet,Vector3.ZERO,water);part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  faucet_jet.append(part)
+ var drop:=SphereMesh.new();drop.radius=.004;drop.height=.008;drop.radial_segments=8;drop.rings=4
+ for i in 7:
+  var part:=_mesh(flow,drop,Vector3.ZERO,water);part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  faucet_droplets.append(part)
  flow.hide()
  var rack:=_base("rack",Vector3(1.06,1.03,-2.58),Vector3(.46,.13,.37),"735539")
  for i in 6:_box(rack,Vector3(-.2+i*.08,.05,0),Vector3(.024,.068,.37),"be9868")
@@ -552,12 +569,18 @@ func mark_placement(point:Vector3)->void:
  placement.visible=point.is_finite()
  if placement.visible:placement.global_position=point
 
-func set_pour(prop:RigidBody3D=null, target:=Vector3.INF, kind:="", rate:=0.0)->void:
+func set_pour(prop:RigidBody3D=null, target:=Vector3.INF, kind:="", rate:=0.0, side:=1.0)->void:
  var show:=is_instance_valid(prop) and target.is_finite() and rate>.001
  if not show:
   for part in pour_stream:part.hide()
   return
- var origin:=prop.global_position-prop.global_basis.x*.078+prop.global_basis.y*half_height(prop)*.65
+ var right:=prop.global_basis.x
+ var mouth_offset:=.078
+ for c:Node in prop.get_children():
+  if c is CollisionShape3D and c.shape is BoxShape3D:
+   mouth_offset=(c.shape as BoxShape3D).size.x*.44
+   break
+ var origin:=prop.global_position+right*(mouth_offset*side)+prop.global_basis.y*half_height(prop)*.82
  var width:=clampf(rate,.28,1.0)
  var dust:=not kind in ["water","milk","oil"]
  var contents:=Color("f9eddb") if kind=="milk" else Color("d8ad4c") if kind=="oil" else Color("81c9e8") if kind=="water" else Color("e4d7b4")
@@ -570,9 +593,9 @@ func set_pour(prop:RigidBody3D=null, target:=Vector3.INF, kind:="", rate:=0.0)->
   var d:=point-last
   if d.length_squared()<.00002:part.hide();continue
   var axis:=d.normalized()
-  var right:=axis.cross(Vector3.FORWARD).normalized()
-  if right.length_squared()<.1:right=axis.cross(Vector3.RIGHT).normalized()
-  part.global_transform=Transform3D(Basis(right,axis,right.cross(axis)),last.lerp(point,.5))
+  var tangent:=axis.cross(Vector3.FORWARD).normalized()
+  if tangent.length_squared()<.1:tangent=axis.cross(Vector3.RIGHT).normalized()
+  part.global_transform=Transform3D(Basis(tangent,axis,tangent.cross(axis)),last.lerp(point,.5))
   part.scale=Vector3(width,d.length()*(.65 if dust else 1.1),width)
   var paint:=part.material_override as StandardMaterial3D;paint.albedo_color=contents;paint.roughness=.38
   part.show()
@@ -639,14 +662,48 @@ func toggle_storage(id:String)->void:
  if door.get_meta("slide"):t.tween_property(door,"position:z",float(door.get_meta("closed_z"))+(.29 if now else 0.),.22)
  else:t.tween_property(door,"rotation:y",-1.56 if now else 0.,.26)
 
+func faucet_hold(obj:RigidBody3D)->Vector3:
+ var lip:=position_of("faucet_lip")
+ var half:=half_height(obj)
+ return Vector3(lip.x,clampf(lip.y-.085-half,1.06,1.24),lip.z)
+
+func set_faucet(on:bool, receiver:=Vector3.INF)->void:
+ if not is_instance_valid(flow):return
+ flow.visible=on
+ if not on:
+  faucet_endpoint=Vector3.INF
+  return
+ var start:=position_of("faucet_lip")
+ var end:=receiver if receiver.is_finite() else position_of("faucet_drain")
+ faucet_endpoint=end
+ var time:=float(Time.get_ticks_msec())/1000.0
+ var from:=start
+ for i in faucet_jet.size():
+  var t:=float(i+1)/float(faucet_jet.size())
+  var point:=start.lerp(end,t)+Vector3(sin(time*30+t*7)*.003,0.0,cos(time*26+t*5)*.003)*sin(PI*t)
+  var mesh:=faucet_jet[i]
+  var axis:=(point-from).normalized()
+  var right:=axis.cross(Vector3.FORWARD).normalized()
+  if right.length_squared()<.1:right=axis.cross(Vector3.RIGHT).normalized()
+  mesh.global_transform=Transform3D(Basis(right,axis,right.cross(axis)),from.lerp(point,.5))
+  var width:=.89+sin(time*25.0+float(i)*.56)*.10
+  mesh.scale=Vector3(width,point.distance_to(from)+.006,width)
+  from=point
+ for i in faucet_droplets.size():
+  var phase:=fposmod(time*(3.3+float(i%3)*.33)+float(i)*.27,1.0)
+  var radius:=phase*(.025 if receiver.is_finite() else .077)
+  var theta:=TAU*float(i)/float(faucet_droplets.size())
+  var drop:=faucet_droplets[i]
+  drop.global_position=end+Vector3(cos(theta)*radius,sin(phase*PI)*.024,sin(theta)*radius)
+  drop.scale=Vector3.ONE*(1.0-phase*.73)
+
 func set_appliance(id:String,on:float)->void:
  if id in ["burner","flame"] and is_instance_valid(flames):
   flames.visible=on>.01
   flames.scale.y=.35+clampf(on,0.,1.)*.95
   flame_light.light_energy=on*1.4
  elif id in ["sink","faucet","water"] and is_instance_valid(flow):
-  flow.visible=on>.01
-  flow.scale.x=clampf(on,.25,1.0)
+  set_faucet(on>.01)
  elif id=="steam":
   if not is_instance_valid(steam):steam=_vapor(Color(.9,.91,.85,.25),21,1.7)
   steam.global_position=position_of("pot")+Vector3.UP*.14

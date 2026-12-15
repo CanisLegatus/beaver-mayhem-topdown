@@ -2,6 +2,7 @@ extends Control
 signal closed
 const Bridge=preload("res://scripts/go/katago.gd")
 const Position=preload("res://scripts/go/position.gd")
+const Record=preload("res://scripts/go/record.gd")
 const Stage=preload("res://scripts/go/stage.gd")
 const View=preload("res://scripts/chess/view_rig.gd")
 const Terms=preload("res://scripts/chess/table_terms.gd")
@@ -36,6 +37,18 @@ var engine:Bridge
 var _opening_loader:Control
 var _model_install:Bridge.ModelCache.Installer
 var board:Position
+var record:Record
+var review_index:=-1
+var review_panel:Panel
+var review_header:Panel
+var live_header:Panel
+var review_status:Label
+var review_notice:Label
+var review_back:Button
+var review_next:Button
+var history_button:Button
+var leave_button:Button
+var replay_button:Button
 var player:=1
 var held:=0
 var asked:=0
@@ -108,7 +121,7 @@ func _option(parent:Node,x:float,y:float,width:float,entries:PackedStringArray,d
  var option:=OptionButton.new()
  option.position=Vector2(x,y)
  option.fit_to_longest_item=false
- option.custom_minimum_size=Vector2(width,37)
+ option.custom_minimum_size=Vector2(width,48)
  for item in entries:option.add_item(item)
  option.select(default_index)
  parent.add_child(option)
@@ -134,28 +147,33 @@ func _make_ui()->void:
  _label(menu,"Камни",Rect2(184,88,130,24),16)
  board_choice=_option(menu,20,114,145,["9 × 9","13 × 13","19 × 19"],0)
  side_choice=_option(menu,184,114,145,["Чёрные","Белые","Случайно"],0)
- _label(menu,"Уровень",Rect2(20,160,162,24),16)
- _label(menu,"Время на ход",Rect2(184,160,140,24),16)
+ _label(menu,"Уровень",Rect2(20,166,162,24),16)
+ _label(menu,"Время на ход",Rect2(184,166,140,24),16)
  var ranks:=PackedStringArray()
  for rank:String in Bridge.RANKS:ranks.append("KataGo Max" if rank=="engine" else rank)
- rank_choice=_option(menu,20,186,155,ranks,0)
- budget_choice=_option(menu,184,186,145,["0,5 сек","1 сек","2 сек"],1)
- _label(menu,"Ставка · игровые $",Rect2(20,233,305,26),16)
- stake=_number(menu,Rect2(20,261,308,37),1,999999,1)
+ rank_choice=_option(menu,20,192,155,ranks,0)
+ budget_choice=_option(menu,184,192,145,["0,5 сек","1 сек","2 сек"],1)
+ _label(menu,"Ставка · игровые $",Rect2(20,242,305,26),16)
+ stake=_number(menu,Rect2(20,269,308,48),1,999999,1)
  stake.value_changed.connect(func(_v):_refresh_terms())
- balance=_label(menu,"",Rect2(20,306,325,43),15)
+ balance=_label(menu,"",Rect2(20,319,325,41),15)
  balance.autowrap_mode=TextServer.AUTOWRAP_WORD
- start_button=_button(menu,"Начать партию",Rect2(20,359,308,44),start_match)
- feedback=_label(menu,"",Rect2(20,408,310,44),13)
+ start_button=_button(menu,"Начать партию",Rect2(20,361,308,48),start_match)
+ feedback=_label(menu,"",Rect2(20,414,205,64),13)
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- _button(menu,"Встать",Rect2(241,448,87,30),cancel)
+ _button(menu,"Встать",Rect2(241,429,87,48),cancel)
  menu.hide()
  board_choice.item_selected.connect(func(i):stage.rebuild([9,13,19][i],true))
  rank_choice.item_selected.connect(func(_i):stake.value=_minimum();_refresh_terms())
  hud=Control.new();hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);hud.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(hud);hud.hide()
- status=_label(_plate(hud,Rect2(23,17,740,40)),"",Rect2(12,1,717,38),18)
- pass_button=_button(hud,"Пас",Rect2(24,470,109,43),func():play_go(Vector2i(-1,-1)))
- _button(hud,"Встать / сдаться",Rect2(146,470,164,43),cancel)
+ live_header=_plate(hud,Rect2(23,17,740,40))
+ status=_label(live_header,"",Rect2(12,1,717,38),18)
+ pass_button=_button(hud,"Пас",Rect2(24,467,109,48),func():play_go(Vector2i(-1,-1)))
+ leave_button=_button(hud,"Встать / сдаться",Rect2(146,467,164,48),cancel)
+ replay_button=_button(hud,"Новая партия",Rect2(323,467,141,48),_again)
+ replay_button.hide()
+ history_button=_button(hud,"История",Rect2(477,467,122,48),_open_review)
+ _make_review()
  height_rail=_rail(855,"ВИД")
  zoom=_rail(914,"ЗУМ")
  dialog=ConfirmationDialog.new();dialog.title="Закончить партию?"
@@ -163,10 +181,74 @@ func _make_ui()->void:
  dialog.confirmed.connect(_leave);add_child(dialog)
  stake.value=_minimum();_refresh_terms()
 
+func _make_review()->void:
+ review_panel=_plate(hud,Rect2(24,460,735,62))
+ review_header=_plate(hud,Rect2(23,17,740,54))
+ review_status=_label(review_header,"",Rect2(13,0,710,29),17,GOLD)
+ review_notice=_label(review_header,"",Rect2(13,28,710,21),13,MILK)
+ review_back=_button(review_panel,"‹  Ход",Rect2(13,6,101,48),func():_review_step(-1))
+ review_next=_button(review_panel,"Ход  ›",Rect2(122,6,101,48),func():_review_step(1))
+ _button(review_panel,"К началу",Rect2(232,6,108,48),func():_show_review(0))
+ _button(review_panel,"Записать SGF",Rect2(349,6,156,48),_export_review)
+ _button(review_panel,"Вернуться к партии",Rect2(514,6,207,48),_close_review)
+ review_panel.hide();review_header.hide()
+
+func _open_review()->void:
+ if not phase in ["turn","result"] or record==null:return
+ if is_instance_valid(dialog) and dialog.visible:return
+ review_panel.show();review_header.show();live_header.hide()
+ review_notice.text=""
+ leave_button.hide();pass_button.hide();replay_button.hide();history_button.hide()
+ _show_review(record.moves.size())
+ _update_camera()
+
+func _show_review(index:int)->void:
+ if record==null or not review_panel.visible:return
+ review_index=clampi(index,0,record.moves.size())
+ var position:=record.view_at(review_index)
+ stage.show_review_position(position)
+ review_back.disabled=review_index==0
+ review_next.disabled=review_index==record.moves.size()
+ review_status.text="Разбор · %d / %d · %s · снято %d:%d"%[
+  review_index,record.moves.size(),record.describe(review_index),position.captures[1],position.captures[2]]
+
+func _review_step(offset:int)->void:
+ if review_index>=0:_show_review(review_index+offset)
+
+func _close_review()->void:
+ if review_index<0:return
+ review_index=-1
+ review_panel.hide();review_header.hide();live_header.show()
+ stage.show_review_position(board)
+ _update_camera()
+ leave_button.show();pass_button.show();history_button.show()
+ replay_button.visible=phase=="result"
+
+func _export_review()->void:
+ if review_index<0 or record==null:return
+ var names:=["Ты","KataGo"] if player==1 else ["KataGo","Ты"]
+ var sgf:=record.sgf(names[0],names[1])
+ var copied:=DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD)
+ if copied:DisplayServer.clipboard_set(sgf)
+ var folder:="user://go-games"
+ var saved_name:=""
+ if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))==OK:
+  var stamp:=Time.get_datetime_string_from_system().replace(":", "-")
+  var filename:="%s-%d-%d.sgf"%[stamp,OS.get_process_id(),Time.get_ticks_usec()]
+  var file:=FileAccess.open(folder.path_join(filename),FileAccess.WRITE)
+  if file!=null:
+   if file.store_string(sgf):saved_name=filename
+   file.close()
+ if not saved_name.is_empty():
+  review_notice.text="go-games/%s"%saved_name
+  if copied:review_notice.text+=" · скопировано"
+ elif copied:review_notice.text="SGF скопирован. Записать файл не удалось."
+ else:review_notice.text="Не удалось записать SGF."
+
 func _rail(x:float,title:String)->VSlider:
- _plate(hud,Rect2(x-10,123,47,286))
- _label(hud,title,Rect2(x-5,131,40,25),11)
- var rail:=VSlider.new();rail.position=Vector2(x-7,164);rail.size=Vector2(40,225)
+ _plate(hud,Rect2(x-14,123,54,286))
+ _label(hud,title,Rect2(x-8,131,48,25),11)
+ var rail:=VSlider.new();rail.position=Vector2(x-11,164);rail.size=Vector2(48,225)
  rail.min_value=0;rail.max_value=1;rail.step=.01
  rail.value_changed.connect(func(_v):_update_camera())
  hud.add_child(rail);return rail
@@ -190,7 +272,7 @@ func _refresh_terms()->void:
 func _update_camera()->void:
  View.apply(stage.camera,height_rail.value)
  var cam:=stage.camera
- cam.fov=lerpf(cam.fov,26.0,zoom.value)
+ cam.fov=lerpf(cam.fov+(8.0 if review_index>=0 else 0.0),26.0,zoom.value)
  cam.position+=Vector3(camera_pan.x,0,camera_pan.y)*zoom.value
 
 func _process(delta:float)->void:
@@ -233,6 +315,7 @@ func start_match()->void:
    return
  _refresh_terms()
  board=Position.new(board_size)
+ record=Record.new(board)
  stage.rebuild(board_size,player==1);stage.update_stones(board)
  engine=Bridge.new();add_child(engine)
  engine.answered.connect(_engine_reply);engine.failed.connect(_void)
@@ -244,7 +327,7 @@ func _command(tag:String,cmd:String)->void:
 func _engine_reply(tag:String,ok:bool,value:String)->void:
  if not ok:
   if tag=="play":
-   phase="turn";status.text="Этот ход не разрешён. Выбери другое пересечение.";pass_button.disabled=false
+   phase="turn";status.text="Этот ход не разрешён. Выбери другое пересечение.";pass_button.disabled=false;history_button.disabled=false
   else:_void("KataGo отклонил настройку или команду: "+value)
   return
  match tag:
@@ -262,12 +345,17 @@ func _engine_reply(tag:String,ok:bool,value:String)->void:
    held=asked;game.money-=held;menu.hide();hud.show();_next_turn()
   "play","generate":
    var answer:=move_token if tag=="play" else value
-   if answer.to_lower()=="resign":_finish("Соперник сдался.","win");return
+   if answer.to_lower()=="resign":
+    _finish("Соперник сдался.","win",_color(player)+"+R")
+    return
+   var color:=board.turn
+   var point:=board.point_from(answer)
    if answer.to_lower()=="pass":
     board.pass_turn()
-   elif not board.play(board.point_from(answer)):
+   elif not board.play(point):
     _void("Позиция на столе разошлась с KataGo.");return
-   if answer.to_lower()!="pass":game.sound.play_sfx("wood")
+   record.append_move(color,point,board)
+   if point!=Record.PASS:game.sound.play_sfx("wood")
    stage.update_stones(board)
    if board.consecutive_passes>=2:
     phase="score";status.text="Оба спасовали. KataGo считает очки…";_command("score","final_score")
@@ -275,17 +363,20 @@ func _engine_reply(tag:String,ok:bool,value:String)->void:
   "score":
    var score:=value.to_upper()
    if score in ["0","DRAW","JIGO"]:
-    _finish("Ничья.","draw")
+    _finish("Ничья.","draw","0")
    elif score.begins_with("B+") or score.begins_with("W+"):
     var won:=(score.begins_with("B+") and player==1) or (score.begins_with("W+") and player==2)
-    _finish(("Победа" if won else "Поражение")+" · "+value,"win" if won else "loss")
+    _finish(("Победа" if won else "Поражение")+" · "+value,"win" if won else "loss",score)
    else:_void("KataGo не вернул итоговый счёт.")
 
 func _next_turn()->void:
  var mine:=board.turn==player
  phase="turn" if mine else "reply"
  pass_button.disabled=not mine
+ history_button.disabled=not mine
  status.text=("%s · %d×%d · ставка $%d · снято %d:%d"%["Твой ход" if mine else "Соперник думает…",board.width,board.width,held,board.captures[1],board.captures[2]])
+ if not record.moves.is_empty():
+  status.text+=" · #%d %s"%[record.moves.size(),record.moves.back().coordinate]
  if mine:_end_opening_loading()
  else:_command("generate","genmove "+_color(board.turn))
 
@@ -293,29 +384,30 @@ func _color(turn:int)->String:
  return "B" if turn==1 else "W"
 
 func play_go(point:Vector2i)->void:
- if phase!="turn":return
+ if phase!="turn" or review_index>=0:return
  var pass_:=point==Vector2i(-1,-1)
  if not pass_ and board.candidate(point).is_empty():return
  move_token=board.coordinate(point)
- phase="reply";pass_button.disabled=true
+ phase="reply";pass_button.disabled=true;history_button.disabled=true
  _command("play","play %s %s"%[_color(player),move_token])
 
 func _gui_input(event:InputEvent)->void:
- if phase!="turn":return
+ if not phase in ["turn","result"]:return
  var down:=false
  var up:=false
  var p:=Vector2.ZERO
  if event is InputEventScreenTouch and event.index==0:
+  if event.canceled:pointer=Vector2.INF;accept_event();return
   down=event.pressed;up=not event.pressed;p=event.position
  elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION:
   down=event.pressed;up=not event.pressed;p=event.position
  if down:pointer=p;accept_event()
  if up:
   var distance:=pointer.distance_to(p)
-  if distance<16:
+  if distance<16 and review_index<0 and phase=="turn":
    var point:=stage.pick(p*Vector2(sub.size)/size)
    if board.inside(point):play_go(point)
-  elif distance<INF:
+  elif distance>=16 and distance<INF:
    camera_pan=(camera_pan+(pointer-p)*.0037).clamp(Vector2(-.65,-.65),Vector2(.65,.65))
    _update_camera()
   pointer=Vector2.INF;accept_event()
@@ -337,15 +429,16 @@ func _stop()->void:
  if is_instance_valid(engine):engine.stop();engine.queue_free()
  engine=null
 
-func _finish(message:String,outcome:String)->void:
+func _finish(message:String,outcome:String,result_sgf:String)->void:
+ record.result=result_sgf
  var settled:=held
  _settle(outcome);_stop();phase="result";pass_button.disabled=true
  status.text=message+(" · выигрыш +$%d"%settled if outcome=="win" else (" · ставка возвращена" if outcome=="draw" else " · проигрыш −$%d"%settled))
- _button(hud,"Новая партия",Rect2(323,470,141,43),_again)
+ replay_button.show()
+ history_button.disabled=false
 
 func _again()->void:
- var replay:Node=hud.get_child(hud.get_child_count()-1)
- if replay is Button:replay.queue_free()
+ replay_button.hide()
  hud.hide();menu.show();phase="menu";feedback.text="";_refresh_terms()
 
 func _void(reason:String)->void:
@@ -357,6 +450,9 @@ func _void(reason:String)->void:
  _refresh_terms()
 
 func cancel()->void:
+ if review_index>=0:
+  _close_review()
+  return
  if is_instance_valid(_opening_loader):
   _settle("void")
   _leave()

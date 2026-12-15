@@ -86,6 +86,10 @@ func _run()->void:
  var room=game.chess_room
  check(game.mode=="chess" and house.suspended,"chess starts with outdoor and home movement paused")
  check(await wait_for(func():return room.phase=="menu"),"camera dive completes")
+ var lobby:Rect2=room.get_global_rect()
+ for control:Control in [room.side,room.elo_picker,room.budget,room.time_control,room.stake_picker,room.start_button]:
+  check(minf(control.size.x,control.size.y)>=48.0 and lobby.encloses(control.get_global_rect()),"setup control has a 48-unit visible target")
+
  check(room.engine==null,"sitting at the board opens settings without spawning Stockfish")
  check(room.engine==null,"viewing the room and settings starts no chess process")
  check(room.stage.camera is Camera3D and room.sub.own_world_3d and not house.visible,"the player sits in a separate real 3D world")
@@ -126,6 +130,22 @@ func _run()->void:
  touch_square(room,"e4")
  check(await wait_for(func():return room.moves.size()==2 and not room.pending),"engine really replies to human e2e4")
  check(room.moves[0]=="e2e4" and room.moves[1].length()==4,"both UCI moves live on the same board")
+ check(room.record.rows.size()==2 and room.record.rows[0].san=="e4" and room.record.rows[0].move=="e2e4","record stores SAN for real confirmed moves")
+ room._toggle_history();room._review(0)
+ check(room.stage.refs.has("e2") and not room.stage.refs.has("e4") and room.replay_index==0,"read-only replay restores starting 3D board")
+ var live_fen:String=room.current_fen
+ var real_balance:int=game.money
+ touch_square(room,"d2");touch_square(room,"d4")
+ check(room.current_fen==live_fen and game.money==real_balance and room.moves.size()==2,"review input cannot move pieces or charge a second stake")
+ room._step_review(1)
+ check(room.replay_index==1 and room.stage.refs.has("e4") and room.stage._last_move_key=="e2e4","review one ply updates the 3D pieces and last-move marker")
+ room._flip_board()
+ check(not room.stage.white_side and room.colors=="white" and room.replay_index==1,"flip changes camera-relative coordinates without changing player color or replay")
+ var pgn:String=room.record.as_pgn("White","Black")
+ check(pgn.contains("[Result \"*\"]") and pgn.contains("1. e4") and pgn.ends_with("*\n"),"standard PGN exports confirmed moves and result")
+ room._toggle_history()
+ check(room.replay_index==-1 and room.current_fen==live_fen and room.held_stake==15,"return to live preserves position and stake")
+ room._flip_board()
  room.camera_rail.value=0.0
  check(await wait_for(func():return is_equal_approx(room.current_view,0.0)) and room.stage.camera.position.is_equal_approx(Vector3(0,2.78,2.89)),"moving down restores the exact original camera position")
  var running_pid:int=room.engine._pid

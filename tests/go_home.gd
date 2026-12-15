@@ -78,10 +78,39 @@ func _run()->void:
   check(await wait_for(func():return room.phase in ["turn","menu"]),"KataGo legal response to real player move")
   if room.phase!="turn":check(false,room.feedback.text);quit(1);return
   check(room.board.at(p0)==room.player and room.board.points.count(3-room.player)>=1,"state reflects native response")
+  var live_moves:int=room.record.moves.size()
+  var board_before:PackedByteArray=room.board.points.duplicate()
+  var bank_before:int=game.money
+  room._open_review()
+  check(room.review_index==live_moves and room.review_panel.visible,"review begins at actual position")
+  room._show_review(0)
+  check(room.stage.stones.is_empty() and not room.review_status.text.is_empty(),"review jumps back to initial board")
+  check(room.review_back.size.y>=48 and room.review_next.size.y>=48 and room.pass_button.size.y>=48 and room.height_rail.size.x>=48 and room.board_choice.size.y>=48,"history tap areas match the main mobile HUD")
+  var shoot:=InputEventScreenTouch.new()
+  shoot.position=room.stage.camera.unproject_position(room.stage.stone_position(p0))*room.size/Vector2(room.sub.size)
+  shoot.pressed=true;room._gui_input(shoot)
+  shoot.pressed=false;room._gui_input(shoot)
+  room.play_go(Vector2i(-1,-1))
+  check(room.record.moves.size()==live_moves and room.board.points==board_before and game.money==bank_before,
+   "touch and pass in review never reach KataGo or change the wager")
+  room._review_step(1)
+  check(room.stage.stones.size()==1,"replay first engine-accepted stone")
+  room._export_review()
+  var exported:=false
+  for filename:String in DirAccess.get_files_at("user://go-games"):
+   if FileAccess.get_file_as_string("user://go-games".path_join(filename)).begins_with(
+    "(;FF[4]GM[1]CA[UTF-8]AP[Beaver Mayhem]SZ[%d]"%room.board.width):
+    exported=true
+  check(exported,"current match exports a local UTF-8 SGF")
+  room.cancel()
+  check(room.review_index<0 and room.phase=="turn" and room.stage.stones.size()==live_moves,
+   "back closes review and restores the actual board")
   room._void("Тест прерывания движка")
   check(game.money==220,"void refunds exactly once")
  room.cancel()
  await process_frame;await process_frame
  check(game.mode=="home" and game.go_room==null and home.visible and not game.simulating(),"return to house resumes local controls only")
+ game.queue_free()
+ await process_frame;await process_frame
  print("go_home %d checks, %d failures"%[count,failed])
  quit(1 if failed else 0)

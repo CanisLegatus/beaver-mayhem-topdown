@@ -36,6 +36,14 @@ func _test()->void:
  stage.set_board("4k3/8/8/3P4/8/8/8/4K3 b - - 0 1","e4d5")
  stage.set_board("8/4k3/8/3P4/8/8/8/4K3 w - - 1 2","e8e7")
  verify(stage._launched.size()==1,"new move cannot cancel or duplicate the preceding capture")
+ stage.set_board("4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1")
+ stage.set_board("4k3/8/8/3P4/8/8/8/4K3 b - - 0 1","e4d5")
+ await create_timer(.30).timeout
+ verify(stage.capture_tier("p")==0 and stage.capture_tier("B")==1 and stage.capture_tier("r")==2 and stage.last_capture_tier==3,"captured piece value drives four tiers")
+ verify(stage._impact_sparks.amount==32 and stage._impact_rings[1].visible and stage._jolt>.035,"queen has visible secondary shockwave, abundant sparks and stronger camera shake")
+ verify(stage._launched[0].linear_velocity.length()>4.5,"queen launches harder than a pawn")
+ await create_timer(.70).timeout
+ verify(is_zero_approx(stage.camera.h_offset) and is_zero_approx(stage.camera.v_offset) and not stage._impact_rings[0].visible,"camera and flashes decay completely")
  stage.set_side("black")
  verify(stage.refs.is_empty() and stage._launched.is_empty(),"reset clears actors and temporary bodies")
  stage.queue_free();await process_frame

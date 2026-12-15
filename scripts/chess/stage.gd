@@ -13,6 +13,16 @@ var _promotion_node:Node3D
 var _launched:Array[RigidBody3D]=[]
 var _sounds:Dictionary={}
 var _jolt:=0.0
+var composition_pan:=0.0
+var _impact_time:=0.0
+var _impact_duration:=0.0
+var _impact_force:=0.0
+var _impact_rings:Array[MeshInstance3D]=[]
+var _impact_sparks:CPUParticles3D
+var _impact_light:OmniLight3D
+var _last_move:Node3D
+var last_capture_tier:=0
+var _last_move_key:=""
 var refs:Dictionary={}
 var board_root:Node3D
 var marks:Node3D
@@ -95,6 +105,7 @@ func setup(color:String="white")->void:
  camera.position=Vector3(0,2.78,2.89)
  camera.look_at(Vector3(0,1.42,-.22))
  camera.current=true
+ var ears:=AudioListener3D.new();camera.add_child(ears);ears.make_current()
  get_viewport().audio_listener_enable_3d=true
  _setup_impacts()
 
@@ -102,6 +113,7 @@ func set_side(color:String)->void:
  var next_white:=color!="black"
  if white_side==next_white:return
  _finish_presentation(true)
+ if is_instance_valid(_last_move):mark_last("")
  white_side=next_white
  for node:Node3D in refs.values():
   node.hide();node.queue_free()
@@ -166,6 +178,7 @@ func _room()->void:
    _box(self,Vector3((col-3.5)*UNIT,TOP+.027,(row-3.5)*UNIT),Vector3(UNIT-.002,.014,UNIT-.002),tiles[(row+col)%2])
  board_root=Node3D.new();add_child(board_root)
  marks=Node3D.new();add_child(marks)
+ _last_move=Node3D.new();add_child(_last_move)
  for f in range(8):
   var file_label:=Label3D.new()
   file_label.text=FILES[f] if white_side else FILES[7-f]
@@ -249,10 +262,23 @@ void fragment() {
 
 func _process(dt:float)->void:
  elapsed+=dt
- if _jolt>0.0:
-  _jolt=maxf(0.0,_jolt-dt*.17)
-  camera.h_offset=sin(elapsed*105.0)*_jolt
-  camera.v_offset=cos(elapsed*81.0)*_jolt*.7
+ if is_instance_valid(camera) and _impact_time<=0.0:camera.h_offset=composition_pan
+ if _impact_time>0.0:
+  _impact_time=maxf(0.0,_impact_time-dt)
+  var progress:=1.0-_impact_time/_impact_duration
+  var fade:=1.0-progress
+  _jolt=_impact_force*fade*fade
+  camera.h_offset=composition_pan+sin(progress*TAU*3.1)*_jolt
+  camera.v_offset=cos(progress*TAU*2.7)*_jolt*.69
+  _impact_light.light_energy=_impact_force*23.0*fade*fade
+  for i in _impact_rings.size():
+   var ring:=_impact_rings[i]
+   if not ring.visible:continue
+   if progress>=1.0:ring.hide();continue
+   var radius:=.52+progress*(1.60+_impact_force*15.0)*(1.0+float(i)*.27)
+   ring.scale=Vector3(radius,.25,radius)
+   var mat:=ring.material_override as StandardMaterial3D
+   mat.albedo_color.a=fade*fade*(.68 if i==0 else .42)
  for i in range(wisps.size()):
   var life:=fposmod(elapsed*.42+float(i)/wisps.size(),1.0)
   var w:=wisps[i]
@@ -325,7 +351,7 @@ func _shape_piece(piece:String)->Node3D:
    _box(n,Vector3(0,height+.080,0),Vector3(.086,.024,.027),ring)
  return n
 
-func set_board(fen:String,last_move:String="")->void:
+func set_board(fen:String,last_move:String="",shown_move:String="")->void:
  if not is_instance_valid(board_root):return
  var wanted:Dictionary={}
  var field:=fen.get_slice(" ",0).split("/")
@@ -391,6 +417,7 @@ func set_board(fen:String,last_move:String="")->void:
  for orphan:Node3D in refs.values():
   orphan.hide();orphan.queue_free()
  refs=next
+ mark_last(last_move if not last_move.is_empty() else shown_move)
 
 func _show_promotion(promoted:Node3D)->void:
  if is_instance_valid(_promotion_node):_promotion_node.queue_free();_promotion_node=null
@@ -406,6 +433,7 @@ func _finish_presentation(clear_bodies:bool)->void:
   if node.has_meta("goal"):node.position=node.get_meta("goal")
   node.show()
  if clear_bodies:
+  _clear_impact()
   for body:RigidBody3D in _launched:
    if is_instance_valid(body):body.queue_free()
   _launched.clear()
@@ -419,15 +447,37 @@ func _setup_impacts()->void:
   var shape:=BoxShape3D.new();shape.size=spec[1]
   var collider:=CollisionShape3D.new()
   collider.shape=shape;surface.add_child(collider)
- for kind:String in ["move","strike","bounce"]:
+ for kind:String in ["move","strike","strike_major","bounce"]:
   var player:=AudioStreamPlayer3D.new()
   player.stream=_synth(kind);player.max_polyphony=2;player.unit_size=3.0
+  player.bus=&"SFX" if AudioServer.get_bus_index(&"SFX")>=0 else &"Master"
   add_child(player);_sounds[kind]=player
+ for i in 2:
+  var rim:=TorusMesh.new();rim.inner_radius=.14+float(i)*.087;rim.outer_radius=rim.inner_radius+.018
+  rim.rings=32;rim.ring_segments=6
+  var glaze:=_material("#fdb249")
+  glaze.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+  glaze.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+  var ring:=_mesh(self,rim,Vector3.ZERO,glaze)
+  ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  ring.hide();_impact_rings.append(ring)
+ _impact_sparks=CPUParticles3D.new();add_child(_impact_sparks)
+ _impact_sparks.emitting=false;_impact_sparks.one_shot=true;_impact_sparks.explosiveness=1.0
+ _impact_sparks.lifetime=.35;_impact_sparks.local_coords=false;_impact_sparks.gravity=Vector3.DOWN*4.4
+ _impact_sparks.spread=78.;_impact_sparks.initial_velocity_min=.6;_impact_sparks.initial_velocity_max=2.2
+ _impact_sparks.angular_velocity_min=-155.;_impact_sparks.angular_velocity_max=155.
+ var chip:=BoxMesh.new();chip.size=Vector3(.013,.009,.023)
+ var paint:=_material("#ffe2a2");paint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ chip.material=paint;_impact_sparks.mesh=chip
+ var tint:=Gradient.new();tint.colors=PackedColorArray([Color("#fff3b1"),Color("#fd9d4c"),Color(0.5,.20,.06,0.0)])
+ tint.offsets=PackedFloat32Array([0.0,.37,1.0]);_impact_sparks.color_ramp=tint
+ _impact_light=OmniLight3D.new();_impact_light.light_color=Color("#f5bc78")
+ _impact_light.omni_range=.85;_impact_light.light_energy=0.0;add_child(_impact_light)
 
 func _synth(kind:String)->AudioStreamWAV:
  # Original procedural resonances: quick carved-piece clicks and lower wooden thumps.
  var rate:=22050
- var params:Array={"move":[.10,265.0,1700.0,66.0,.22],"strike":[.18,135.0,1120.0,37.0,.72],"bounce":[.13,205.0,1880.0,58.0,.34]}[kind]
+ var params:Array={"move":[.10,265.0,1700.0,66.0,.22],"strike":[.18,135.0,1120.0,37.0,.72],"strike_major":[.28,89.0,1430.0,27.0,.81],"bounce":[.13,205.0,1880.0,58.0,.34]}[kind]
  var samples:=roundi(rate*float(params[0]))
  var data:=PackedByteArray();data.resize(samples*2)
  var rng:=RandomNumberGenerator.new();rng.seed=3377+kind.hash()%1024
@@ -440,10 +490,10 @@ func _synth(kind:String)->AudioStreamWAV:
  clip.format=AudioStreamWAV.FORMAT_16_BITS;clip.mix_rate=rate;clip.data=data
  return clip
 
-func _play_impact(kind:String,at:Vector3)->void:
+func _play_impact(kind:String,at:Vector3,gain:=0.0,pitch:=1.0)->void:
  if effects_muted or not _sounds.has(kind):return
  var player:AudioStreamPlayer3D=_sounds[kind]
- player.position=at;player.play()
+ player.position=at;player.volume_db=gain;player.pitch_scale=pitch;player.play()
 
 func _launch_capture(victim:Node3D,direction:Vector3)->void:
  if not is_instance_valid(victim):return
@@ -460,8 +510,11 @@ func _launch_capture(victim:Node3D,direction:Vector3)->void:
  add_child(body)
  var center:=victim.global_position
  var kind:String=victim.get_meta("piece").to_lower()
+ var severity:=capture_tier(kind)
+ last_capture_tier=severity
  var height:float={"p":.19,"n":.27,"b":.33,"r":.24,"q":.33,"k":.35}.get(kind,.24)
- body.global_position=center+Vector3.UP*(height*.49)
+ # Tapered carved pieces leave clearance under their collider when tipped.
+ body.global_position=center+Vector3.UP*(height*.5+.030)
  var shape:=CylinderShape3D.new();shape.radius=.075;shape.height=height
  var collider:=CollisionShape3D.new()
  collider.shape=shape;body.add_child(collider)
@@ -470,18 +523,62 @@ func _launch_capture(victim:Node3D,direction:Vector3)->void:
  var sideways:Vector3=Vector3.RIGHT if absf(center.x)>=absf(center.z) else Vector3.BACK
  if edge.dot(sideways)<0.0:sideways=-sideways
  var out:Vector3=(direction*.64+sideways*.86).normalized()
- body.apply_central_impulse((out*3.0+Vector3.UP*2.35)*body.mass)
- body.angular_velocity=Vector3.UP.cross(out)*11.5+Vector3.UP*3.0
+ var force:float=[2.5,3.55,4.35,5.25][severity]
+ var lift:float=[1.90,2.50,2.95,3.45][severity]
+ body.linear_velocity=out*force+Vector3.UP*lift
+ body.angular_velocity=Vector3.UP.cross(out)*(9.5+severity*2.6)+Vector3.UP*(2.5+severity*1.35)
  body.body_entered.connect(func(_surface:Node):
-  if body.linear_velocity.length()>.23:_play_impact("bounce",body.position)
+  if is_instance_valid(body):_play_impact("bounce",body.position,-4.0+severity*1.5,1.08-severity*.065)
  , CONNECT_DEFERRED|CONNECT_ONE_SHOT)
  _launched.append(body)
- _jolt=.016
- _play_impact("strike",center)
+ _burst(center,out,severity)
+ _play_impact("strike_major" if severity>=2 else "strike",center,-5.0+severity*1.35,1.12-.065*severity)
  create_tween().tween_callback(func():
   _launched.erase(body)
   if is_instance_valid(body):body.queue_free()
  ).set_delay(2.25)
+
+static func capture_tier(kind:String)->int:
+ return int({"p":0,"n":1,"b":1,"r":2,"q":3}.get(kind.to_lower(),0))
+
+func _clear_impact()->void:
+ _impact_time=0.0;_jolt=0.0
+ if is_instance_valid(camera):camera.h_offset=0.0;camera.v_offset=0.0
+ if is_instance_valid(_impact_sparks):_impact_sparks.emitting=false
+ if is_instance_valid(_impact_light):_impact_light.light_energy=0.0
+ for ring in _impact_rings:ring.hide()
+
+func _burst(at:Vector3,out:Vector3,tier:int)->void:
+ _impact_force=[.020,.035,.057,.086][tier]
+ _impact_duration=[.21,.29,.36,.44][tier]
+ _impact_time=_impact_duration
+ _impact_light.global_position=at+Vector3.UP*.13
+ for i in _impact_rings.size():
+  var ring:=_impact_rings[i]
+  ring.global_position=at+Vector3.UP*(.011+float(i)*.003)
+  ring.visible=i==0 or tier>=2
+  ring.scale=Vector3(.52,.25,.52)
+  var mat:=ring.material_override as StandardMaterial3D
+  mat.albedo_color=Color("#ffd088" if tier<2 else "#ffab63")
+ _impact_sparks.global_position=at+Vector3.UP*.063
+ _impact_sparks.amount=[8,15,22,32][tier]
+ _impact_sparks.lifetime=.31+tier*.065
+ _impact_sparks.direction=(out*.65+Vector3.UP*.65).normalized()
+ _impact_sparks.initial_velocity_max=1.75+tier*.55
+ _impact_sparks.restart()
+ _impact_sparks.emitting=true
+
+func mark_last(move:String)->void:
+ if _last_move_key==move and not move.is_empty():return
+ _last_move_key=move
+ for child in _last_move.get_children():child.hide();child.queue_free()
+ if move.length()<4:return
+ var mat:=_material("#cb8846")
+ mat.emission_enabled=true;mat.emission=Color("#714522")
+ for square in [move.substr(0,2),move.substr(2,2)]:
+  var p:=_point(square)+Vector3.UP*.005
+  for sign_:float in [-1.0,1.0]:
+   _box(_last_move,p+Vector3(sign_*.118,0,0),Vector3(.011,.005,.24),mat)
 
 func mark(square:String,targets:Array[String])->void:
  if not is_instance_valid(marks):return

@@ -339,7 +339,7 @@ func cue_address(ball:Vector2,direction:Vector2,active:bool)->void:
  _address_pose(ball,direction)
 
 func overhead(enable:bool)->void:
- overhead_active=enable and address
+ overhead_active=enable
  view_camera().make_current()
 
 func _guide_material(c:Color)->StandardMaterial3D:

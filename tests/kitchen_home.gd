@@ -112,28 +112,61 @@ func _run()->void:
  room.tilt.value=0.0
  await create_timer(.15).timeout
  check(room.sim.mass("bowl")==50.0 and not room.stage.pour_stream[0].visible,"level milk carton does not pour or draw a stream")
- room.tilt.value=.8
- await create_timer(.25).timeout
- check(room.sim.mass("bowl")>51.0 and room.stage.pour_stream[0].visible,"tilt meters the milk and shows the stream")
+ room.tilt.value=-.8
+ await create_timer(.32).timeout
+ check(room.sim.mass("bowl")>51.0 and room.stage.pour_stream[0].visible,"left tilt meters the milk and shows the stream")
+ room.tilt.value=.83
+ await create_timer(.32).timeout
+ check(room.sim.mass("bowl")>65.0 and room.stage.pour_stream[0].visible,"right tilt uses the opposite lip and resumes metering")
  press(room,"Отпустить")
  await process_frame;await process_frame
  check(not room.stage.pour_stream[0].visible,"putting the carton down stops the stream")
  room._choose("burner")
  check(press(room,"Пламя +") and room.sim.vessels.pan.flame>0.0 and room.sim.vessels.pot.flame>0.0,"hob power affects cookware")
  room._choose("faucet")
- check(press(room,"Кран") and room.stream_on,"faucet controls actual state")
+ check(press(room,"Открыть кран") and room.stream_on and room.stage.flow.visible,"faucet controls actual state and visible jet")
+ check(room.stage.faucet_endpoint.is_equal_approx(room.stage.position_of("faucet_drain")) and room.sim.volume("pot")==0.0,"without a vessel the stream drains into the sink")
  room._choose("pot");press(room,"Взять")
  check(room.sim.vessels.pot.flame==0.0,"removing pot from flame stops heat input")
  room._choose("sink")
  room.amount.value=240
- check(press(room,"Набрать воды") and is_equal_approx(room.sim.volume("pot"),240.0),"sink transfers water to the held pot")
+ check(press(room,"Набрать воды") and room.sim.volume("pot")==0.0,"filling starts a physical sequence rather than instantly changing volume")
+ await create_timer(.65).timeout
+ var partial:float=room.sim.volume("pot")
+ check(partial>15.0 and partial<240.0,"faucet increases volume progressively")
+ check(not room.stage.faucet_endpoint.is_equal_approx(room.stage.position_of("faucet_drain")),"visible stream reaches the vessel instead of going through it")
+ check(press(room,"Закрыть кран") and not room.stage.flow.visible and room.faucet_fill.is_empty(),"closing the tap stops jet and active filling")
+ await create_timer(.22).timeout
+ check(is_equal_approx(room.sim.volume("pot"),partial),"closed faucet cannot add more water")
+ room.amount.value=240.0-partial
+ check(press(room,"Набрать воды"),"restart fill to add the remaining amount")
+ await create_timer(1.7).timeout
+ check(absf(room.sim.volume("pot")-240.0)<.12 and room.faucet_fill.is_empty(),"chosen quantity stops within volume tolerance")
+ room.amount.value=110
+ room._choose("sink")
+ check(press(room,"Набрать воды"),"start a second fill")
+ room._choose("table")
+ await create_timer(.24).timeout
+ check(absf(room.sim.volume("pot")-240.0)<.12 and room.faucet_fill.is_empty(),"moving the focus away cancels filling")
+ check(room.stage.faucet_endpoint.is_equal_approx(room.stage.position_of("faucet_drain")),"tap left open drains after vessel moves away")
+ room._choose("sink")
+ var capacity:float=room.sim.vessels.pot.capacity
+ room.sim.fill_water("pot",capacity-room.sim.volume("pot")-16.0)
+ room.amount.value=100.0
+ check(press(room,"Набрать воды"),"requesting more than free capacity starts the same stream")
+ await create_timer(.48).timeout
+ check(absf(room.sim.volume("pot")-capacity)<.12 and room.faucet_fill.is_empty(),"flow stops at the actual vessel capacity")
+ room.amount.value=72.0
+ check(press(room,"Слить") and absf(room.sim.volume("pot")-(capacity-72.0))<.12,"sink drains precisely through the action")
+ room.sim.drain("pot",room.sim.volume("pot")-240.0)
+
  check(game.elapsed==elapsed and not game.simulating(),"kitchen activities cannot advance outdoor time")
  room.cancel()
  await process_frame;await process_frame
  check(game.mode=="home" and game.kitchen_room==null and house.visible and not house.suspended,"return restores house movement without resuming the world")
  house.kitchen_button.pressed.emit()
  await ActivityAwait.mounted(game,"kitchen_room")
- check(game.kitchen_room!=null and is_equal_approx(game.kitchen_room.sim.volume("pot"),240.0),"session keeps food quantities on reentry")
+ check(game.kitchen_room!=null and absf(game.kitchen_room.sim.volume("pot")-240.0)<.12,"session keeps food quantities on reentry")
  if game.kitchen_room!=null:game.kitchen_room.cancel()
  print("Kitchen through the house: %d checks, %d failures."%[checks,failures])
  quit(1 if failures>0 else 0)

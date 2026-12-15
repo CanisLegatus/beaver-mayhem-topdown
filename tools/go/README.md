@@ -11,6 +11,14 @@ to 9 dan, or regular KataGo search. Profiles mimic skill bands, not certified
 rank/Elo. A separate move budget caps search. Five opponent characters set
 different minimums in fictional game cash. No real-money payment exists.
 
+The room keeps board coordinates and the last-move marker visible, and shows
+the current move number or pass. Use the review controls to inspect earlier
+positions without changing live turns, wagers or the KataGo session. Export
+an SGF file from the record; the game saves it locally and copies the text
+when the platform clipboard is available. The interaction is based on the
+game-record workflow in [Sabaki](https://sabaki.yichuanshen.de/) and the
+[SGF FF4 Go specification](https://www.red-bean.com/sgf/go.html).
+
 ## Linux x86-64 (AVX2/FMA)
 
 ```sh
