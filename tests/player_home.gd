@@ -51,8 +51,8 @@ func _run()->void:
   {"id":"table","cell":Vector2i(10,3),"rot":1},
   {"id":"fridge_cream","cell":Vector2i(4,2),"rot":0}
  ],"stock":{"rug_teal":2},"floors":{0:"jade",1:"walnut"}})
- check(migrated.placed.size()==10 and migrated.stock.get("rug_teal")==2,"migration preserves all furniture and spare stock")
- check(migrated.floors=={0:"jade",1:"walnut"} and migrated.snapshot().layout==3,"migration preserves room floor IDs")
+ check(migrated.placed.size()==11 and migrated.stock.get("rug_teal")==2 and ["stove","bed","chair","computer","table","fridge_cream"].all(func(id):return migrated.placed.any(func(it):return it.id==id)),"migration preserves all six legacy pieces and spare stock alongside five game tables")
+ check(migrated.floors=={0:"jade",1:"walnut"} and migrated.snapshot().layout==Layout.PLAN_VERSION,"migration preserves room floor IDs")
  for entry in migrated.placed:
   if entry.id in Catalog.GAME_TABLES:continue
   check(Layout.room_index(entry.cell) in [0,1,2,3],"known former-room furniture migrated to a functional room")
@@ -64,7 +64,15 @@ func _run()->void:
  var rooms_with_tables:Dictionary={}
  for row in before_tables.placed:
   if row.id in Catalog.GAME_TABLES:rooms_with_tables[Layout.room_index(row.cell)]=true
- check(rooms_with_tables.size()==4 and before_tables.placed.size()==6,"migration grants each table once and places it in its own room")
+ check(rooms_with_tables.size()==5 and before_tables.placed.size()==7,"migration grants each table once and places it in its own room")
+ var version_three:Dictionary=before_tables.snapshot()
+ version_three.layout=3
+ version_three.placed=version_three.placed.filter(func(it):return it.id!="billiards_table")
+ var from_three=Layout.new()
+ from_three.restore(version_three)
+ check(version_three.placed.all(func(it):return it in from_three.placed)
+  and from_three.placed.filter(func(it):return it.id=="billiards_table").size()==1,
+  "0.14.0 furniture coordinates unchanged; grant only one billiards table")
  var again=Layout.new()
  again.restore(migrated.snapshot())
  check(again.snapshot()==migrated.snapshot(),"saved new layout remains identical through round trip")
