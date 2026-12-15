@@ -1,4 +1,5 @@
 extends SceneTree
+const FieldTap=preload("res://tests/field_hud_tap.gd")
 const ActivityAwait=preload("res://tests/activity_await.gd")
 
 const Game=preload("res://scripts/game.gd")
@@ -49,7 +50,7 @@ func _run()->void:
  var starter_counter:bool=house.kitchen_surfaces.any(func(item):return item.id=="counter")
  check(starter_counter,"new house has a physical prep worktop as well as a stove")
  check(game.kitchen_room==null,"proximity alone does not enter the kitchen")
- game.view.hud.interact.pressed.emit()
+ await FieldTap.tap(game.view.hud.interact)
  await ActivityAwait.mounted(game,"kitchen_room")
  if game.kitchen_room==null:
   check(false,"stove launches kitchen");quit(1);return
@@ -165,7 +166,7 @@ func _run()->void:
  room.cancel()
  await process_frame;await process_frame
  check(game.mode=="home" and game.kitchen_room==null and house.visible and not house.suspended,"return restores house movement without resuming the world")
- game.view.hud.interact.pressed.emit()
+ await FieldTap.tap(game.view.hud.interact)
  await ActivityAwait.mounted(game,"kitchen_room")
  check(game.kitchen_room!=null and absf(game.kitchen_room.sim.volume("pot")-240.0)<.12,"session keeps food quantities on reentry")
  if game.kitchen_room!=null:game.kitchen_room.cancel()

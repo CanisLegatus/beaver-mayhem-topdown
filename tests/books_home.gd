@@ -1,4 +1,5 @@
 extends SceneTree
+const FieldTap=preload("res://tests/field_hud_tap.gd")
 const ActivityAwait=preload("res://tests/activity_await.gd")
 
 const BookCatalog=preload("res://scripts/books/catalog.gd")
@@ -49,7 +50,7 @@ func _run()->void:
  house.avatar=at_shelf
  await process_frame;await process_frame
  _check(action.is_visible_in_tree() and action.tooltip_text=="Книжная полка" and not house.book_button.visible,"the shared HUD exposes the only bookcase action by the shelf")
- action.pressed.emit()
+ await FieldTap.tap(action)
  var shelf:Control=game.book_library
  _check(shelf!=null and game.mode=="book_library" and shelf.actions.size()==3,"all three volumes are selectable on the real bookcase")
  if shelf==null:

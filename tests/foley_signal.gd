@@ -1,4 +1,5 @@
 extends SceneTree
+const FieldTap=preload("res://tests/field_hud_tap.gd")
 # Whole-game capture after the master bus, not a direct sound-bank test.
 const Game=preload("res://scripts/game.gd")
 var game
@@ -85,7 +86,7 @@ func run():
   var local:Dictionary=game.nearby_building()
   if not local.is_empty() and local.id==site.id:break
  var button:Button=game.view.hud.building_button if game.view.hud.building_button.visible else game.view.hud.interact
- button.pressed.emit()
+ await FieldTap.tap(button)
  await create_timer(.8).timeout
  if game.separated==null:printerr("building entry failed");quit(1);return
  var room=game.separated

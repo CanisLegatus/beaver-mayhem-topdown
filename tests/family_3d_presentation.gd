@@ -1,4 +1,5 @@
 extends SceneTree
+const FieldTap=preload("res://tests/field_hud_tap.gd")
 # Regression shared by both activities. Opens both using the real in-house
 # buttons instead of mounting their viewports in an artificial root scene.
 const Game=preload("res://scripts/game.gd")
@@ -50,7 +51,7 @@ func _run()->void:
   await process_frame;await process_frame
   var button:Button=game.view.hud.interact
   _check(button.visible and String(flow[2]) in button.text,id+" shared action visible at fixture")
-  button.pressed.emit()
+  await FieldTap.tap(button)
   await ActivityAwait.mounted(game,id+"_room")
   var room:Control=game.get(id+"_room")
   if room==null or game.mode!=id:

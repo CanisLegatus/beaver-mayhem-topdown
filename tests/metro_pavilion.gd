@@ -1,4 +1,5 @@
 extends SceneTree
+const FieldTap=preload("res://tests/field_hud_tap.gd")
 
 const World=preload("res://scripts/world/world_data.gd")
 const Network=preload("res://scripts/transit/network.gd")
@@ -90,7 +91,7 @@ func _entry()->void:
   await RenderingServer.frame_post_draw
   root.get_texture().get_image().save_png("/tmp/beaver_metro_pavilion_final.png")
  if action.visible:
-  action.pressed.emit()
+  await FieldTap.tap(action)
   await process_frame;await process_frame
   _check(game.mode=="station" and game.transit_stop.id==selected.id and game.separated.get_script().resource_path.ends_with("metro_station.gd"),"normal pavilion control still opens the correct 3D concourse")
  game.queue_free();await process_frame

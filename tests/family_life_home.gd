@@ -1,4 +1,5 @@
 extends SceneTree
+const FieldTap=preload("res://tests/field_hud_tap.gd")
 const ActivityAwait=preload("res://tests/activity_await.gd")
 
 const Game=preload("res://scripts/game.gd")
@@ -30,7 +31,7 @@ func _run()->void:
   _check(false,"real house entry");quit(1);return
  home.avatar=home.kitchen_interaction_point()
  await process_frame;await process_frame
- game.view.hud.interact.pressed.emit()
+ await FieldTap.tap(game.view.hud.interact)
  _check(is_instance_valid(game.activity_veil),"loading state is cancellable before mounting")
  var loading_macro:float=game.strategy.state.time
  var loading_exterior:float=game.elapsed
@@ -59,7 +60,7 @@ func _run()->void:
   await process_frame;await process_frame
   var action:Button=game.view.hud.interact
   _check(action.is_visible_in_tree() and action.text=="E · "+flow[2],id+" shows the exact shared HUD action")
-  action.pressed.emit()
+  await FieldTap.tap(action)
   _check(game.mode=="activity_loading" and is_instance_valid(game.activity_veil) and game.get(id+"_room")==null,id+" displays the preloader before building the 3D scene")
   await ActivityAwait.mounted(game,id+"_room")
   var room:Control=game.get(id+"_room")

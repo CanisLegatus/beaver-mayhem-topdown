@@ -1,4 +1,5 @@
 extends SceneTree
+const FieldTap=preload("res://tests/field_hud_tap.gd")
 # Full game entry points, not a separately mounted lobby or law model.
 const Game=preload("res://scripts/game.gd")
 var checks:=0
@@ -116,7 +117,7 @@ func _run()->void:
  room.avatar=desk
  await _frames()
  _check(room.at_service() and game.view.hud.interact.visible and "Управлять сектором" in game.view.hud.interact.text,"the shared field button exposes the administrative desk")
- game.view.hud.interact.pressed.emit();await _frames()
+ await FieldTap.tap(game.view.hud.interact);await _frames()
  _check(game.administration_open and game.can_issue_civic_orders() and not game.simulating(),"administrative console is authorized while tactical exterior remains paused")
  _check(game.world.process_mode==Node.PROCESS_MODE_DISABLED and not game.display.picture.visible,"the player is not running outside inside the administrative console")
  _check(_has_button(game.view.panel,"Commission") and _has_button(game.view.panel,"Send supplies"),"existing orders and logistics survive the move")
