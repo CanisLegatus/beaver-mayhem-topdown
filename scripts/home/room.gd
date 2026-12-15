@@ -8,8 +8,7 @@ signal go_requested
 signal twenty_one_requested
 signal billiards_requested
 signal kitchen_requested
-signal book_requested
-const BookCatalog=preload("res://scripts/books/catalog.gd")
+signal book_requested(from_shelf:bool)
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Layout=preload("res://scripts/home/state.gd")
 const Motion=preload("res://scripts/combat/player_motion.gd")
@@ -339,12 +338,10 @@ func _bookshelf_near()->bool:
 
 func _request_book()->void:
  if suspended or editing:return
- if not game.inventory.owns_book(BookCatalog.FIRST):
-  if not _bookshelf_near() or not game.inventory.take_book(BookCatalog.FIRST):return
-  _note("«Сказ о Замшеле» теперь в инвентаре.")
-  return
+ var at_shelf:=_bookshelf_near()
+ if not at_shelf and game.inventory.book_marks.is_empty():return
  clear_controls()
- book_requested.emit()
+ book_requested.emit(at_shelf)
 
 func _furniture_solids()->void:
  obstacles.clear()
@@ -733,9 +730,10 @@ func _process(dt:float)->void:
   twenty_one_button.visible=not go_button.visible and not jigota_button.visible and not chess_button.visible and _twenty_one_near()
   billiards_button.visible=not twenty_one_button.visible and not go_button.visible and not chess_button.visible and not jigota_button.visible and _billiards_near()
   kitchen_button.visible=_kitchen_near()
-  var carrying_book:bool=game.inventory.owns_book(BookCatalog.FIRST)
-  book_button.visible=not suspended and not editing and (carrying_book or _bookshelf_near())
-  book_button.text="Читать книгу" if carrying_book else "Взять книгу"
+  var at_shelf:=_bookshelf_near()
+  var carrying_book:bool=not game.inventory.book_marks.is_empty()
+  book_button.visible=not suspended and not editing and (carrying_book or at_shelf)
+  book_button.text="Книжная полка" if at_shelf else "Книги с собой"
   door_button.visible=not billiards_button.visible and not go_button.visible and not twenty_one_button.visible and not chess_button.visible and not jigota_button.visible and not suspended and not editing and not door.is_empty() and absf(door.goal)<.01
   if not suspended:catalog_button.disabled=not editing and not _computer_near()
  if status_time>0:

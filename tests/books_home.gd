@@ -1,4 +1,5 @@
 extends SceneTree
+const ActivityAwait=preload("res://tests/activity_await.gd")
 
 const BookCatalog=preload("res://scripts/books/catalog.gd")
 const Game=preload("res://scripts/game.gd")
@@ -20,6 +21,11 @@ func _run()->void:
  var manuscript:=FileAccess.get_file_as_string(BookCatalog.ITEMS[id].file)
  var pages:=BookCatalog.pages(id)
  _check(pages.size()>3 and "".join(pages)==manuscript,"pages preserve the entire edited manuscript")
+ _check(BookCatalog.ORDER==["zamshel","censer","thimble"] and BookCatalog.ITEMS.size()==3,"all and only three original author volumes")
+ for volume:String in BookCatalog.ORDER:
+  var source:=FileAccess.get_file_as_string(BookCatalog.ITEMS[volume].file)
+  _check(source.length()>1200 and "".join(BookCatalog.pages(volume))==source,"every volume has its own complete paginated story")
+
  _check(manuscript.contains("хозяйские места") and manuscript.contains("первые двадцать монет") and manuscript.contains("это были газы"),"author's anchors remain")
  var game=Game.new()
  root.add_child(game)
@@ -42,11 +48,17 @@ func _run()->void:
  _check(not game.inventory.owns_book(id) and not house.book_button.visible,"no book generated from afar")
  house.avatar=at_shelf
  await process_frame;await process_frame
- _check(house.book_button.visible and house.book_button.text=="Взять книгу","take action appears by the bookcase")
+ _check(house.book_button.visible and house.book_button.text=="Книжная полка","bookcase action appears by the shelf")
  house.book_button.pressed.emit()
- await process_frame;await process_frame
- _check(game.inventory.owns_book(id) and house.book_button.text=="Читать книгу","tale physically acquired in the inventory")
- house.book_button.pressed.emit()
+ var shelf:Control=game.book_library
+ _check(shelf!=null and game.mode=="book_library" and shelf.actions.size()==3,"all three volumes are selectable on the real bookcase")
+ if shelf==null:
+  quit(1);return
+ shelf.actions[id].pressed.emit()
+ shelf.actions["censer"].pressed.emit()
+ _check(game.inventory.owns_book(id) and game.inventory.owns_book("censer") and not game.inventory.owns_book("thimble"),"each copy moves into a separate inventory slot")
+ shelf.actions[id].pressed.emit()
+ await ActivityAwait.mounted(game,"book_reader")
  var reader=game.book_reader
  if reader==null:
   _check(false,"reader opens at home");quit(1);return
@@ -57,7 +69,7 @@ func _run()->void:
  var deadline:=Time.get_ticks_msec()+3000
  while game.inventory.book_page(id)!=1 and Time.get_ticks_msec()<deadline:
   await create_timer(0.02).timeout
- _check(game.inventory.book_page(id)==1,"physical turn updates the bookmark")
+ _check(game.inventory.book_page(id)==1 and game.inventory.book_page("censer")==0,"physical turn updates that book’s bookmark only")
  reader.close_reader()
  await process_frame;await process_frame
  _check(game.mode=="home" and not house.suspended and house.visible,"close restores home")
@@ -70,11 +82,17 @@ func _run()->void:
  game.view.inventory_panel()
  var read_button:Button
  for child in game.view.panel.get_children():
-  if child is Button and child.text.contains("Сказ о Замшеле"):read_button=child;break
+  if child is Button and child.text.begins_with("Книги"):read_button=child;break
  _check(read_button!=null,"book listed in outdoor inventory")
  if read_button==null:
   DirAccess.remove_absolute(SLOT);quit(1);return
  read_button.pressed.emit()
+ var carried:Control=game.book_library
+ _check(carried!=null and carried.actions.size()==2 and not carried.actions.has("thimble"),"traveling inventory shows only the picked-up volumes")
+ if carried==null or not carried.actions.has(id):
+  DirAccess.remove_absolute(SLOT);quit(1);return
+ carried.actions[id].pressed.emit()
+ await ActivityAwait.mounted(game,"book_reader")
  _check(game.mode=="reading" and game.book_reader!=null and not game.simulating(),"read away from the shelf")
  if game.book_reader==null:
   DirAccess.remove_absolute(SLOT);quit(1);return

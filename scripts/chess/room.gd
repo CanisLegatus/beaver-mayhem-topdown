@@ -51,6 +51,7 @@ var concede:Button
 var camera_rail:VSlider
 var current_view:=0.0
 var engine:Stockfish
+var _opening_loader:Control
 var moves:Array[String]=[]
 var legal:Array[String]=[]
 var choices:Array[String]=[]
@@ -319,6 +320,13 @@ func start_match()->void:
   return
  held_stake=0;hint_waiting=false
  _stop_engine()
+ phase="game";pending=true;engine_started=false
+ var loader:Control=game.begin_loading("Запускаем Stockfish")
+ _opening_loader=loader
+ # process_frame is emitted before drawing; give the overlay a rendered frame.
+ for i in range(2):
+  await get_tree().process_frame
+  if phase!="game" or not is_instance_valid(loader) or _opening_loader!=loader or not is_inside_tree():return
  colors=["white","black"][randi()%2] if side.selected==2 else ("black" if side.selected==1 else "white")
  stage.set_side(colors)
  stage.set_opponent(Terms.opponent_index(configured_elo))
@@ -388,6 +396,7 @@ func _position_received(fen:String,valid:Array[String],in_check:bool)->void:
   _end("Ничья");return
  if _player_turn():
   pending=false
+  _end_opening_loading()
   state_label.text="Твой ход · шах!" if in_check else "Твой ход"
  else:
   pending=true
@@ -497,7 +506,13 @@ func _back_to_menu()->void:
  hud.hide();menu.show()
  _elo_changed(elo_picker.value)
 
+func _end_opening_loading()->void:
+ if is_instance_valid(_opening_loader) and is_instance_valid(game):
+  game.end_loading(_opening_loader)
+ _opening_loader=null
+
 func _stop_engine()->void:
+ _end_opening_loading()
  if is_instance_valid(engine):
   engine.stop()
   engine.queue_free()
@@ -518,7 +533,7 @@ func _process(dt:float)->void:
   ViewRig.apply(stage.camera,current_view)
  hint_button.disabled=phase!="game" or pending or not _player_turn() or promotion.visible
  concede.disabled=phase!="game" or held_stake<=0
- if clock_enabled and held_stake>0 and phase=="game" and focus_present and not exit_prompt.visible:
+ if clock_enabled and held_stake>0 and _opening_loader==null and phase=="game" and focus_present and not exit_prompt.visible:
   var color:=int(active=="b")
   remaining[color]=maxf(0.0,remaining[color]-dt)
   if remaining[color]<=0.0:_end("Время вышло. "+("Ты проиграл" if _player_turn() else "Ты выиграл"),"loss" if _player_turn() else "win")
@@ -549,6 +564,10 @@ func set_focused(value:bool)->void:
 
 func cancel()->void:
  if phase=="closed":return
+ if is_instance_valid(_opening_loader):
+  _settle("void")
+  _leave()
+  return
  if phase=="game" and held_stake>0:
   if exit_prompt.visible:
    exit_prompt.hide()

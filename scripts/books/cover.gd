@@ -33,6 +33,14 @@ var _velocity:=Vector2.ZERO
 var _opening:=false
 var _elapsed:=0.0
 var _from:=Vector2.ZERO
+const BINDINGS:={
+ "zamshel":["#245448","#133a31","#d4a959","#172422","I  ·  ЛЕСНАЯ ПЕЧАТЬ","ЗАМШЕЛ"],
+ "censer":["#4b2734","#291722","#c18a57","#20171c","II  ·  ПЕПЕЛ И ДЫМ","КАДИЛО"],
+ "thimble":["#344f6b","#213344","#dfa275","#14222f","III  ·  ПОЛЕВОЙ ЖУРНАЛ","НАПАЛЕЧНИК"],
+}
+var binding_id:="zamshel"
+var _studio:WorldEnvironment
+var _bound_shell:Node3D
 var _leather:=Color("#245448")
 var _dark_leather:=Color("#133a31")
 var _gold:=Color("#d4a959")
@@ -40,6 +48,7 @@ var _paper:=Color("#e9d8b1")
 
 func _ready()->void:
  var view:=WorldEnvironment.new()
+ _studio=view
  view.environment=Environment.new()
  view.environment.background_mode=Environment.BG_COLOR
  view.environment.background_color=Color("#172422")
@@ -72,41 +81,157 @@ func _ready()->void:
   if i%2==0:
    for edge in [-1,1]:
     _box(model,Vector3(0.06,1.161*edge,depth),Vector3(1.65,0.003,0.003),tint)
- rear_cover=_box(model,Vector3(0,0,-0.188),Vector3(1.88,2.46,0.065),_leather)
- spine=_box(model,Vector3(-0.9,0,0),Vector3(0.085,2.46,0.44),_dark_leather)
- for y in [-0.94,-0.73,0.73,0.94]:
-  _box(spine,Vector3(-0.047,y,0),Vector3(0.009,0.025,0.43),_gold)
- # The title remains genuine text and wraps on the leather cover, not on a billboard.
- spine_label=_label(spine,Vector3(-0.05,0,0),28,0.006)
- spine_label.rotation_degrees=Vector3(0,-90,90)
- spine_label.width=300
- spine_label.autowrap_mode=TextServer.AUTOWRAP_OFF
  hinge=Node3D.new()
  hinge.position=Vector3(-0.92,0,0.19)
  model.add_child(hinge)
- front_cover=_box(hinge,Vector3(0.92,0,0),Vector3(1.88,2.46,0.065),_leather)
- _inlay(front_cover,0.035,1.0)
- _inlay(rear_cover,-0.035,-1.0)
- title_label=_label(front_cover,Vector3(0,0.51,0.058),38,0.006)
- title_label.width=232
+ _build_binding()
+ _create_facing()
+ _apply_rotation()
+
+func set_binding(value:String,style:String)->void:
+ var chosen:=style if BINDINGS.has(style) else "zamshel"
+ if binding_id!=chosen or _bound_shell==null:
+  binding_id=chosen
+  _build_binding()
+ set_title(value)
+
+func _build_binding()->void:
+ binding_id=binding_id if BINDINGS.has(binding_id) else "zamshel"
+ var colors:Array=BINDINGS[binding_id]
+ _leather=Color(colors[0])
+ _dark_leather=Color(colors[1])
+ _gold=Color(colors[2])
+ _studio.environment.background_color=Color(colors[3])
+ if is_instance_valid(_bound_shell):
+  model.remove_child(_bound_shell)
+  _bound_shell.queue_free()
+ if is_instance_valid(front_cover):
+  hinge.remove_child(front_cover)
+  front_cover.queue_free()
+ _bound_shell=Node3D.new()
+ _bound_shell.name="Binding_"+binding_id
+ model.add_child(_bound_shell)
+ var thickness:=0.070 if binding_id=="censer" else (0.046 if binding_id=="thimble" else 0.065)
+ var width:=1.86 if binding_id=="thimble" else 1.88
+ rear_cover=_box(_bound_shell,Vector3(0,0,-0.188),Vector3(width,2.46,thickness),_leather)
+ spine=_box(_bound_shell,Vector3(-0.9,0,0),Vector3(0.085,2.46,0.44),_dark_leather)
+ front_cover=_box(hinge,Vector3(0.92,0,0),Vector3(width,2.46,thickness),_leather)
+ # Each decoration is cut or stamped into the matching physical cover.
+ match binding_id:
+  "censer":_censer()
+  "thimble":_thimble()
+  _:
+   for y in [-0.94,-0.73,0.73,0.94]:
+    _box(spine,Vector3(-0.047,y,0),Vector3(0.009,0.025,0.43),_gold)
+   _inlay(front_cover,0.035,1.0)
+   _inlay(rear_cover,-0.035,-1.0)
+   _emblem(front_cover,-0.23,0.048,1.0)
+   _emblem(rear_cover,0.0,-0.048,-1.0)
+ spine_label=_label(spine,Vector3(-0.072,0,0),25,0.0065)
+ spine_label.rotation_degrees=Vector3(0,-90,90)
+ spine_label.width=300
+ spine_label.autowrap_mode=TextServer.AUTOWRAP_OFF
+ title_label=_label(front_cover,Vector3(0,0.53,0.075),38,0.006)
+ title_label.width=237
+ title_label.line_spacing=-2
  title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- var badge:=_label(front_cover,Vector3(0,-0.79,0.054),19,0.007)
- badge.text="БИБЛИОТЕКА"
+ var badge:=_label(front_cover,Vector3(0,-0.86,0.070),16,0.006)
+ badge.text=colors[4]
  badge.modulate=_gold
- var rear_mark:=_label(rear_cover,Vector3(0,-0.83,-0.052),17,0.007)
+ var rear_mark:=_label(rear_cover,Vector3(0,-0.83,-0.061),16,0.006)
  rear_mark.rotation_degrees.y=180
  rear_mark.text="BEAVER MAYHEM"
  rear_mark.modulate=_gold
- _emblem(front_cover,-0.23,0.048,1.0)
- _emblem(rear_cover,0.0,-0.048,-1.0)
- _create_facing()
- _apply_rotation()
+
+func _line(parent:Node3D,a:Vector2,b:Vector2,z:float,width:float,tone:Color)->void:
+ var middle:=(a+b)*0.5
+ var segment:=_box(parent,Vector3(middle.x,middle.y,z),Vector3(a.distance_to(b),width,0.005),tone)
+ segment.rotation.z=(b-a).angle()
+
+func _path(parent:Node3D,p:PackedVector2Array,z:float,width:float,tone:Color)->void:
+ for i in range(1,p.size()):_line(parent,p[i-1],p[i],z,width,tone)
+
+func _disc(parent:Node3D,at:Vector3,radius:float,color:Color,sides:=24)->MeshInstance3D:
+ var mesh:=CylinderMesh.new()
+ mesh.top_radius=radius
+ mesh.bottom_radius=radius
+ mesh.radial_segments=sides
+ mesh.rings=1
+ mesh.height=0.012
+ var stamp:=MeshInstance3D.new()
+ stamp.mesh=mesh
+ stamp.rotation.x=PI*0.5
+ stamp.position=at
+ var mat:=StandardMaterial3D.new()
+ mat.albedo_color=color
+ mat.roughness=0.48
+ stamp.material_override=mat
+ parent.add_child(stamp)
+ return stamp
+
+func _censer()->void:
+ # Narrow brass corners and cross-bound ribbing, rather than a rectangular foil frame.
+ for side in [-1,1]:
+  for top in [-1,1]:
+   _path(front_cover,[Vector2(side*.74,top*.75),Vector2(side*.74,top*1.04),Vector2(side*.48,top*1.04)],.045,.014,_gold)
+  _line(front_cover,Vector2(side*.18,.18),Vector2(side*.32,.18),.046,.008,_gold)
+ for y in [-1.0,-.63,.63,1.0]:
+  _box(spine,Vector3(-.052,y,0),Vector3(.034,.060,.43),_gold.darkened(.32))
+  _box(spine,Vector3(-.073,y,0),Vector3(.008,.015,.43),_gold)
+ # Shallow brass vessel: stepped hemispheres create a shell-like silhouette.
+ _disc(front_cover,Vector3(0,-.33,.047),.292,_gold)
+ _box(front_cover,Vector3(0,-.14,.059),Vector3(.61,.36,.022),_leather)
+ _line(front_cover,Vector2(-.30,-.316),Vector2(.30,-.316),.077,.026,_gold.lightened(.20))
+ _path(front_cover,[Vector2(-.22,-.335),Vector2(-.13,-.54),Vector2(.13,-.54),Vector2(.22,-.335)],.064,.012,_dark_leather)
+ for i in 5:
+  var x:float=float(i-2)*.08
+  _line(front_cover,Vector2(x,-.35),Vector2(x*.55,-.56),.067,.010,_dark_leather)
+ _line(front_cover,Vector2(-.12,-.619),Vector2(.12,-.619),.059,.028,_gold)
+ for k in 3:
+  var points:=PackedVector2Array()
+  for i in 13:
+   var y:=float(i)/12.0
+   points.append(Vector2(float(k-1)*.063+sin(y*6.6+k)*.055,-.26+y*(.36-float(k%2)*.10)))
+  _path(front_cover,points,.051,.011,_gold.lerp(Color("#e1c4ab"),.48+float(k)*.13))
+ _disc(rear_cover,Vector3(0,0,-.046),.14,_gold.darkened(.15),12)
+ _disc(rear_cover,Vector3(0,0,-.058),.11,_dark_leather,12)
+
+func _thimble()->void:
+ # Sewn canvas notebook, copper corner rivets and a blind-stamped search grid.
+ for y in [-1.0,-.66,.66,1.0]:
+  for z in [-.15,-.075,0.0,.075,.15]:
+   var stitch:=_box(spine,Vector3(-.051,y,z),Vector3(.018,.022,.030),Color("#c1a68d"))
+   stitch.rotation.x=.39
+ for side in [-1,1]:
+  _box(front_cover,Vector3(side*.785,0,.026),Vector3(.10,2.40,.010),_dark_leather)
+  for top in [-1,1]:
+   _box(front_cover,Vector3(side*.795,top*1.09,.041),Vector3(.15,.16,.022),_gold.darkened(.30))
+   _disc(front_cover,Vector3(side*.795,top*1.09,.056),.033,_gold.lightened(.17),12)
+ for i in 7:
+  var x:float=-.54+float(i)*.18
+  var y:float=-.72+float(i)*.15
+  _line(front_cover,Vector2(x,-.72),Vector2(x,.18),.036,.007,_dark_leather.lightened(.24))
+  _line(front_cover,Vector2(-.54,y),Vector2(.54,y),.036,.007,_dark_leather.lightened(.24))
+ _path(front_cover,[Vector2(-.54,-.57),Vector2(-.36,-.57),Vector2(-.36,-.42),Vector2(-.18,-.42)],.046,.013,_gold)
+ _path(front_cover,[Vector2(.54,.03),Vector2(.36,.03),Vector2(.36,-.12),Vector2(.18,-.12)],.046,.013,_gold)
+ for i in 18:
+  var y:float=float(i)/17.0
+  var w:float=lerpf(.23,.175,y)*sqrt(maxf(.12,1.0-pow(maxf(0.0,y-.74)*2.8,2)))
+  _box(front_cover,Vector3(0,-.59+y*.60,.067),Vector3(w*2.0,.038,.020),_gold.lerp(Color("#914728"),y*.35))
+ for i in 6:
+  for j in 5:
+   var x:float=(float(j)-2.0+.45*float(i%2))*.061
+   _disc(front_cover,Vector3(x,-.49+float(i)*.077,.082),.016,_gold.darkened(.48),8)
+ _line(front_cover,Vector2(-.25,-.60),Vector2(.25,-.60),.075,.029,_gold.lightened(.20))
+ for i in 5:
+  _line(rear_cover,Vector2(-.49,-.38+float(i)*.18),Vector2(.49,-.38+float(i)*.18),-.035,.008,_gold.darkened(.27))
+
 
 func set_title(value:String)->void:
  title_label.text=value
  # Cyrillic on a spine may need a narrower typeface to fit the bands.
- spine_label.text=value.left(34)
- title_label.font_size=clampi(38-int(maxi(0,value.length()-17)*0.70),20,38)
+ spine_label.text=value.left(34) if binding_id=="zamshel" else BINDINGS[binding_id][5]
+ title_label.font_size=clampi(38-int(maxi(0,value.length()-16)*0.60),19,38)
  spine_label.font_size=clampi(27-int(maxi(0,value.length()-17)*0.68),15,27)
 
 func _label(parent:Node3D,at:Vector3,font_size:int,pixel_size:float)->Label3D:

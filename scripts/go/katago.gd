@@ -32,9 +32,9 @@ static func binary_path(d:String)->String:
  var path:=d.path_join("katago")
  return path if FileAccess.file_exists(path) else ""
 
-func start(rank:int,seconds:float)->bool:
+func start(rank:int,seconds:float,prepared_directory:="")->bool:
  stop()
- var directory:=assets_dir()
+ var directory:=assets_dir() if prepared_directory.is_empty() else prepared_directory
  var executable:=binary_path(directory) if not directory.is_empty() else ""
  if executable.is_empty():return false
  var human:=rank<RANKS.size()-1

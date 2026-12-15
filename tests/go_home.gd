@@ -1,4 +1,5 @@
 extends SceneTree
+const ActivityAwait=preload("res://tests/activity_await.gd")
 
 const Game=preload("res://scripts/game.gd")
 const Position=preload("res://scripts/go/position.gd")
@@ -45,6 +46,7 @@ func _run()->void:
  home.avatar=home.go_interaction_point()
  check(home._go_near(),"moved furniture has a valid reachable seat")
  home.interact()
+ await ActivityAwait.mounted(game,"go_room")
  if game.go_room==null:check(false,"real table opens Go");quit(1);return
  var room=game.go_room
  check(not game.simulating(),"world paused")

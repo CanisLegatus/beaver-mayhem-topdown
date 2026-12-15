@@ -1,4 +1,5 @@
 extends SceneTree
+const ActivityAwait=preload("res://tests/activity_await.gd")
 const Game=preload("res://scripts/game.gd")
 const Charge=preload("res://scripts/jigota/charge.gd")
 const Save=preload("res://scripts/investigation/save_store.gd")
@@ -28,6 +29,7 @@ func until(test:Callable,lim:=1800)->bool:
 func visit()->Node:
  game.home_room.avatar=game.home_room.cell_center(Layout.JIGOTA_GATE)-Vector2(12,0)
  game.home_room.interact()
+ await ActivityAwait.mounted(game,"jigota_trial")
  var trial=game.jigota_trial
  if not is_instance_valid(trial):return null
  await until(func():return trial.phase==Trial.CORRIDORS,110)

@@ -1,4 +1,5 @@
 extends SceneTree
+const ActivityAwait=preload("res://tests/activity_await.gd")
 
 const Game=preload("res://scripts/game.gd")
 var checks:=0
@@ -49,6 +50,7 @@ func _run()->void:
  house.interact()
  check(game.kitchen_room==null,"ordinary interact does not enter kitchen")
  house.kitchen_button.pressed.emit()
+ await ActivityAwait.mounted(game,"kitchen_room")
  if game.kitchen_room==null:
   check(false,"stove launches kitchen");quit(1);return
  var room=game.kitchen_room
@@ -97,7 +99,7 @@ func _run()->void:
  await process_frame;await process_frame
  check(game.mode=="home" and game.kitchen_room==null and house.visible and not house.suspended,"return restores house movement without resuming the world")
  house.kitchen_button.pressed.emit()
- await process_frame
+ await ActivityAwait.mounted(game,"kitchen_room")
  check(game.kitchen_room!=null and is_equal_approx(game.kitchen_room.sim.volume("pot"),240.0),"session keeps food quantities on reentry")
  if game.kitchen_room!=null:game.kitchen_room.cancel()
  print("Kitchen through the house: %d checks, %d failures."%[checks,failures])

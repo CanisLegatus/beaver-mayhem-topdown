@@ -1,4 +1,5 @@
 extends SceneTree
+const ActivityAwait=preload("res://tests/activity_await.gd")
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Save=preload("res://scripts/investigation/save_store.gd")
 const Layout=preload("res://scripts/home/state.gd")
@@ -79,6 +80,7 @@ func _run()->void:
  house.last_clear=house.avatar
  house_pos=house.avatar
  house.interact()
+ await ActivityAwait.mounted(game,"chess_room")
  if game.chess_room==null:
   check(false,"actual E interaction enters chess from house");quit(1);return
  var room=game.chess_room

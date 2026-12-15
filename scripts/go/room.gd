@@ -33,6 +33,8 @@ var zoom:VSlider
 var height_rail:VSlider
 var dialog:ConfirmationDialog
 var engine:Bridge
+var _opening_loader:Control
+var _model_install:Bridge.ModelCache.Installer
 var board:Position
 var player:=1
 var held:=0
@@ -210,12 +212,31 @@ func start_match()->void:
  if asked<_minimum() or asked>int(game.money):_refresh_terms();return
  var board_size:int=[9,13,19][board_choice.selected]
  player=randi_range(1,2) if side_choice.selected==2 else side_choice.selected+1
+ var rank:=rank_choice.selected
+ var budget:float=[.5,1.0,2.0][budget_choice.selected]
+ phase="opening";start_button.disabled=true;feedback.text="Запускаем офлайн KataGo…"
+ var loader:Control=game.begin_loading("Запускаем KataGo")
+ _opening_loader=loader
+ for i in range(2):
+  await get_tree().process_frame
+  if phase!="opening" or not is_instance_valid(loader) or _opening_loader!=loader or not is_inside_tree():return
+ var directory:=""
+ if OS.has_feature("android"):
+  _model_install=Bridge.ModelCache.Installer.new()
+  while not _model_install.advance():
+   await get_tree().process_frame
+   if phase!="opening" or not is_instance_valid(loader) or _opening_loader!=loader or not is_inside_tree():return
+  directory=_model_install.result
+  _model_install=null
+  if directory.is_empty():
+   _void("Не удалось подготовить модели KataGo.")
+   return
+ _refresh_terms()
  board=Position.new(board_size)
  stage.rebuild(board_size,player==1);stage.update_stones(board)
- phase="opening";_refresh_terms();feedback.text="Запускаем офлайн KataGo…"
  engine=Bridge.new();add_child(engine)
  engine.answered.connect(_engine_reply);engine.failed.connect(_void)
- if not engine.start(rank_choice.selected,[.5,1.0,2.0][budget_choice.selected]):_void("KataGo не установлен для этой сборки.")
+ if not engine.start(rank,budget,directory):_void("KataGo не установлен для этой сборки.")
 
 func _command(tag:String,cmd:String)->void:
  if is_instance_valid(engine):engine.request(tag,cmd)
@@ -265,7 +286,8 @@ func _next_turn()->void:
  phase="turn" if mine else "reply"
  pass_button.disabled=not mine
  status.text=("%s · %d×%d · ставка $%d · снято %d:%d"%["Твой ход" if mine else "Соперник думает…",board.width,board.width,held,board.captures[1],board.captures[2]])
- if not mine:_command("generate","genmove "+_color(board.turn))
+ if mine:_end_opening_loading()
+ else:_command("generate","genmove "+_color(board.turn))
 
 func _color(turn:int)->String:
  return "B" if turn==1 else "W"
@@ -302,7 +324,16 @@ func _settle(outcome:String)->void:
  game.money+=Terms.payout(held,outcome)
  held=0;asked=0
 
+func _end_opening_loading()->void:
+ if is_instance_valid(_opening_loader) and is_instance_valid(game):
+  game.end_loading(_opening_loader)
+ _opening_loader=null
+
 func _stop()->void:
+ _end_opening_loading()
+ if _model_install!=null:
+  _model_install.cancel()
+  _model_install=null
  if is_instance_valid(engine):engine.stop();engine.queue_free()
  engine=null
 
@@ -326,6 +357,10 @@ func _void(reason:String)->void:
  _refresh_terms()
 
 func cancel()->void:
+ if is_instance_valid(_opening_loader):
+  _settle("void")
+  _leave()
+  return
  if held>0:dialog.popup_centered()
  else:_leave()
 

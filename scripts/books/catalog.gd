@@ -1,7 +1,12 @@
 extends RefCounted
 
 const FIRST:="zamshel"
-const ITEMS:={FIRST:{"title":"Сказ о Замшеле","file":"res://assets/books/zamshel.txt"}}
+const ORDER:=[FIRST,"censer","thimble"]
+const ITEMS:={
+ FIRST:{"title":"Сказ о Замшеле","file":"res://assets/books/zamshel.txt","short":"Замшел","accent":"#dbba72","leather":"#33594a","mark":"♠"},
+ "censer":{"title":"Сказ о великой кадильнице","file":"res://assets/books/censer.txt","short":"Кадильница","accent":"#e6ab60","leather":"#59313e","mark":"♦"},
+ "thimble":{"title":"Фукорийский разоблачитель змей и пропавший напалечник","file":"res://assets/books/thimble.txt","short":"Напалечник","accent":"#e2af77","leather":"#365473","mark":"⬡"},
+}
 const PAGE_LIMIT:=360
 
 static func pages(id:String)->Array[String]:

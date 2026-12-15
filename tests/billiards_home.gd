@@ -1,4 +1,5 @@
 extends SceneTree
+const ActivityAwait=preload("res://tests/activity_await.gd")
 
 const Game=preload("res://scripts/game.gd")
 const Physics=preload("res://scripts/billiards/physics.gd")
@@ -35,6 +36,7 @@ func _run()->void:
  check(seat.is_finite() and house.billiards_item.id=="billiards_table","starter placement has genuine walkable seat against the billiards table")
  house.avatar=seat
  house.interact()
+ await ActivityAwait.mounted(game,"billiards_room")
  if game.billiards_room==null:
   check(false,"real table opens billiards");quit(1);return
  var room=game.billiards_room

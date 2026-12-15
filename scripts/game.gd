@@ -43,8 +43,14 @@ var billiards_room:Control
 var kitchen_room:Control
 var kitchen_sim
 var book_reader:Control
+var book_library:Control
+var book_library_return:="inventory"
 var book_return:="playing"
 const ReadingCatalog=preload("res://scripts/books/catalog.gd")
+const ActivityLoader=preload("res://scripts/systems/activity_loader.gd")
+const LoadingOverlay=preload("res://scripts/systems/loading_overlay.gd")
+var activity_veil:Control
+var activity_return:="home"
 var jigota_charge=preload("res://scripts/jigota/charge.gd").new()
 var jigota_seed_rng:=RandomNumberGenerator.new()
 var jigota_previous_maze:=""
@@ -129,6 +135,8 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={})
   if "--legacy-world" in OS.get_cmdline_user_args():generation=1
   elif OS.has_feature("district_world_preview"):generation=8
   else:generation=6
+ if is_instance_valid(activity_veil):_cancel_activity_load(false)
+ if is_instance_valid(book_library):_remove_book_library()
  if is_instance_valid(book_reader):_remove_book_reader()
  if is_instance_valid(jigota_trial):_return_from_jigota(false)
  if is_instance_valid(go_room):_return_from_go()
@@ -260,6 +268,12 @@ func request_dodge():
 
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
+ if mode=="activity_loading":
+  if what==NOTIFICATION_WM_GO_BACK_REQUEST:_cancel_activity_load()
+  return
+ if mode=="book_library":
+  if what==NOTIFICATION_WM_GO_BACK_REQUEST:_close_book_library()
+  return
  if mode=="reading":
   if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(book_reader):book_reader.close_reader()
   return
@@ -302,6 +316,14 @@ func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
 func _input(event):
  controls.release(event)
+ if mode=="activity_loading":
+  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+   _cancel_activity_load();get_viewport().set_input_as_handled()
+  return
+ if mode=="book_library":
+  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+   _close_book_library();get_viewport().set_input_as_handled()
+  return
  if mode=="reading":
   if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE and is_instance_valid(book_reader):
    book_reader.close_reader();get_viewport().set_input_as_handled()
@@ -573,7 +595,7 @@ func enter_home()->void:
  home_room.twenty_one_requested.connect(_open_twenty_one)
  home_room.billiards_requested.connect(_open_billiards)
  home_room.kitchen_requested.connect(_open_kitchen)
- home_room.book_requested.connect(_open_book.bind(ReadingCatalog.FIRST))
+ home_room.book_requested.connect(_open_book_library)
  if home_room.has_signal("save_requested"):home_room.connect("save_requested",save_home)
  world_process_before_home=world.process_mode
  render_before_home=display.viewport.render_target_update_mode
@@ -583,12 +605,67 @@ func enter_home()->void:
  show_screen("home")
  view.panel.add_child(home_room)
 
+func begin_loading(detail:String)->Control:
+ var layer:=CanvasLayer.new()
+ layer.layer=100
+ layer.process_mode=Node.PROCESS_MODE_ALWAYS
+ layer.set_meta("temporary_preloader",true)
+ add_child(layer)
+ var screen:=LoadingOverlay.new()
+ screen.setup(detail,player_look_id)
+ layer.add_child(screen)
+ return screen
+
+func end_loading(screen:Control)->void:
+ if not is_instance_valid(screen):return
+ var layer:=screen.get_parent()
+ if is_instance_valid(layer) and layer.has_meta("temporary_preloader"):layer.queue_free()
+
+func _load_activity(path:String,detail:String,mount:Callable)->void:
+ if is_instance_valid(activity_veil):return
+ activity_return=mode
+ if activity_return=="home" and is_instance_valid(home_room):home_room.set_suspended(true)
+ controls.reset()
+ mode="activity_loading"
+ var screen:=begin_loading(detail)
+ activity_veil=screen
+ var source:=await ActivityLoader.load_script(self,path,_is_current_loader.bind(weakref(screen)))
+ if not is_instance_valid(screen) or activity_veil!=screen or mode!="activity_loading":return
+ if source==null:
+  _cancel_activity_load()
+  if mode=="home" and is_instance_valid(home_room):home_room._note("Не удалось открыть: "+detail)
+  else:view.notice("Не удалось открыть: "+detail)
+  return
+ mount.call(source)
+ await get_tree().process_frame
+ await get_tree().process_frame
+ if is_instance_valid(screen) and activity_veil==screen:
+  activity_veil=null
+  end_loading(screen)
+
+func _is_current_loader(reference:WeakRef)->bool:
+ var target:Variant=reference.get_ref()
+ return target!=null and activity_veil==target
+
+func _cancel_activity_load(return_to_screen:=true)->void:
+ var screen:=activity_veil
+ activity_veil=null
+ end_loading(screen)
+ if not return_to_screen:return
+ if activity_return=="home" and is_instance_valid(home_room):
+  mode="home"
+  home_room.show()
+  home_room.set_suspended(false)
+ elif activity_return=="inventory":view.inventory_panel()
+ else:resume()
+
 func _open_chess()->void:
  if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or not home_room._chess_near():return
- home_room.set_suspended(true)
- controls.reset()
+ _load_activity("res://scripts/chess/room.gd","Шахматная комната",_mount_chess)
+
+func _mount_chess(script:GDScript)->void:
  mode="chess"
- chess_room=load("res://scripts/chess/room.gd").new()
+ chess_room=script.new()
  chess_room.setup(self,home_room.avatar_on_screen())
  chess_room.closed.connect(_return_from_chess,CONNECT_DEFERRED)
  view.panel.add_child(chess_room)
@@ -604,10 +681,11 @@ func _return_from_chess()->void:
 
 func _open_go()->void:
  if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or not home_room._go_near():return
- home_room.set_suspended(true)
- controls.reset()
+ _load_activity("res://scripts/go/room.gd","Комната го",_mount_go)
+
+func _mount_go(script:GDScript)->void:
  mode="go"
- go_room=load("res://scripts/go/room.gd").new()
+ go_room=script.new()
  go_room.setup(self,home_room.avatar_on_screen())
  go_room.closed.connect(_return_from_go,CONNECT_DEFERRED)
  view.panel.add_child(go_room)
@@ -623,10 +701,11 @@ func _return_from_go()->void:
 
 func _open_twenty_one()->void:
  if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or not home_room._twenty_one_near():return
- home_room.set_suspended(true)
- controls.reset()
+ _load_activity("res://scripts/twenty_one/room.gd","Карточный салон",_mount_twenty_one)
+
+func _mount_twenty_one(script:GDScript)->void:
  mode="twenty_one"
- twenty_one_room=load("res://scripts/twenty_one/room.gd").new()
+ twenty_one_room=script.new()
  twenty_one_room.setup(self,home_room.avatar_on_screen())
  twenty_one_room.closed.connect(_return_from_twenty_one,CONNECT_DEFERRED)
  view.panel.add_child(twenty_one_room)
@@ -642,11 +721,12 @@ func _return_from_twenty_one()->void:
 
 func _open_billiards()->void:
  if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or not home_room._billiards_near():return
- home_room.set_suspended(true)
+ _load_activity("res://scripts/billiards/room.gd","Бильярдная",_mount_billiards)
+
+func _mount_billiards(script:GDScript)->void:
  home_room.hide()
- controls.reset()
  mode="billiards"
- billiards_room=load("res://scripts/billiards/room.gd").new()
+ billiards_room=script.new()
  billiards_room.setup(self,home_room.avatar_on_screen())
  billiards_room.closed.connect(_return_from_billiards,CONNECT_DEFERRED)
  view.panel.add_child(billiards_room)
@@ -662,11 +742,12 @@ func _return_from_billiards()->void:
 
 func _open_kitchen()->void:
  if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or not home_room._kitchen_near():return
- home_room.set_suspended(true)
+ _load_activity("res://scripts/kitchen/room.gd","Кухня",_mount_kitchen)
+
+func _mount_kitchen(script:GDScript)->void:
  home_room.hide()
- controls.reset()
  mode="kitchen"
- kitchen_room=load("res://scripts/kitchen/room.gd").new()
+ kitchen_room=script.new()
  kitchen_room.setup(self,home_room.avatar_on_screen(),kitchen_sim)
  kitchen_sim=kitchen_room.sim
  kitchen_room.closed.connect(_return_from_kitchen,CONNECT_DEFERRED)
@@ -681,6 +762,43 @@ func _return_from_kitchen()->void:
   home_room.show()
   home_room.set_suspended(false)
 
+func _open_book_library(at_shelf:bool=false)->void:
+ if mode not in ["home","inventory"] or is_instance_valid(book_library):return
+ if at_shelf and (mode!="home" or not is_instance_valid(home_room) or not home_room._bookshelf_near()):return
+ if not at_shelf and inventory.book_marks.is_empty():return
+ book_library_return=mode
+ if mode=="home":
+  home_room.set_suspended(true)
+  home_room.hide()
+ else:view.clear_panel()
+ controls.reset()
+ mode="book_library"
+ book_library=load("res://scripts/books/library.gd").new()
+ book_library.setup(inventory,at_shelf)
+ book_library.closed.connect(_close_book_library,CONNECT_DEFERRED)
+ book_library.read_requested.connect(_read_from_library,CONNECT_DEFERRED)
+ view.panel.add_child(book_library)
+
+func _read_from_library(id:String)->void:
+ if mode!="book_library":return
+ _close_book_library()
+ _open_book(id)
+
+func _remove_book_library()->void:
+ if is_instance_valid(book_library):
+  book_library.get_parent().remove_child(book_library)
+  book_library.queue_free()
+ book_library=null
+
+func _close_book_library()->void:
+ if mode!="book_library":return
+ _remove_book_library()
+ if book_library_return=="home" and is_instance_valid(home_room):
+  mode="home"
+  home_room.show()
+  home_room.set_suspended(false)
+ else:view.inventory_panel()
+
 func _open_book(id:String)->void:
  if mode not in ["playing","inventory","home"] or not inventory.owns_book(id) or is_instance_valid(book_reader):return
  if not is_instance_valid(player) or player.dead or inventory.reviving>0:return
@@ -688,15 +806,17 @@ func _open_book(id:String)->void:
  var pages:=ReadingCatalog.pages(id)
  if pages.is_empty():return
  book_return=mode
+ _load_activity("res://scripts/books/reader.gd","Книга",_mount_book.bind(id,pages))
+
+func _mount_book(script:GDScript,id:String,pages:Array[String])->void:
  if book_return=="home":
-  home_room.set_suspended(true)
   home_room.hide()
  else:view.clear_panel()
- controls.reset()
  mode="reading"
- book_reader=load("res://scripts/books/reader.gd").new()
+ book_reader=script.new()
  book_reader.process_mode=Node.PROCESS_MODE_ALWAYS
- book_reader.setup(ReadingCatalog.ITEMS[id].title,pages,inventory.book_page(id))
+ book_reader.setup(ReadingCatalog.ITEMS[id].title,pages,inventory.book_page(id),id)
+ book_reader.effects_muted=sound.muted
  book_reader.changed.connect(func(page:int):inventory.mark_book(id,page))
  book_reader.closed.connect(_close_book.bind(id),CONNECT_DEFERRED)
  view.panel.add_child(book_reader)
@@ -721,10 +841,11 @@ func _close_book(page:int,id:String)->void:
 func _open_jigota()->void:
  if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or is_instance_valid(jigota_trial):return
  if not home_room._jigota_near():return
- home_room.set_suspended(true)
- controls.reset()
+ _load_activity("res://scripts/jigota/trial.gd","Джиготная",_mount_jigota)
+
+func _mount_jigota(script:GDScript)->void:
  mode="jigota"
- jigota_trial=load("res://scripts/jigota/trial.gd").new()
+ jigota_trial=script.new()
  jigota_trial.setup(self,jigota_seed_rng.randi(),home_room.avatar_on_screen())
  jigota_trial.finished.connect(_return_from_jigota,CONNECT_DEFERRED)
  view.panel.add_child(jigota_trial)

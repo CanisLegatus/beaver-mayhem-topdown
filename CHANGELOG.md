@@ -1,8 +1,9 @@
 # v0.10.7 — Performance Update
 
-## Unreleased · Books
+## Unreleased · Books and loading
 
-- Take the edited author’s Tale of Zamshel from the home bookcase, inspect the 3D cover, and turn its pages by swiping. The book and bookmark stay in the campaign inventory.
+- An animated loading veil shows before house activities and while native chess and Go engines prepare; it clears when ready or on exit.
+- Three original stories by the author of the game, individually copyedited and bound: the Tale of Zamshel, the Great Censer and the Lost Thimble. Take each from the home bookcase, inspect it in 3D and swipe real leaves with paper sound. Individual bookmarks follow the inventory and save.
 
 ## 0.15.0 · Family Life kitchen and billiards
 

@@ -1,4 +1,5 @@
 extends SceneTree
+const ActivityAwait=preload("res://tests/activity_await.gd")
 const Game=preload("res://scripts/game.gd")
 const Rules=preload("res://scripts/twenty_one/rules.gd")
 const Layout=preload("res://scripts/home/state.gd")
@@ -76,6 +77,7 @@ func _run()->void:
  house.avatar=seat;house.last_clear=seat;house._place_view(0)
  var frozen:float=game.elapsed
  house.interact()
+ await ActivityAwait.mounted(game,"twenty_one_room")
  var room=game.twenty_one_room
  if room==null:check(false,"actual house interaction opens 21");quit(1);return
  check(game.mode=="twenty_one" and house.suspended and game.world.process_mode==Node.PROCESS_MODE_DISABLED,"outdoor world remains paused")
