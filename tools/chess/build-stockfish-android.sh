@@ -7,7 +7,7 @@ destination=${2:?destination directory required}
 ndk=${3:-${ANDROID_NDK_HOME:-}}
 : "${ndk:?pass an Android NDK r28c directory or set ANDROID_NDK_HOME}"
 export PATH="$(realpath "$ndk")/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
-command -v aarch64-linux-android29-clang++ >/dev/null
+command -v aarch64-linux-android24-clang++ >/dev/null
 mkdir -p "$destination"
 destination=$(realpath "$destination")
 tmp=$(mktemp -d)
@@ -19,7 +19,9 @@ test -f "$source/src/nn-1a298aa575a0.nnue"
 # Use the conservative ARMv8 baseline on every supported ARM64 Android
 # device. The official evaluation network and playing algorithm are unchanged.
 # The NDK uses a PIE executable with the platform linker and static libc++.
-make -C "$source/src" -j "${STOCKFISH_BUILD_JOBS:-4}" build ARCH=armv8 COMP=ndk   EXTRALDFLAGS="-Wl,-z,max-page-size=16384,-z,common-page-size=16384"
+make -C "$source/src" -j "${STOCKFISH_BUILD_JOBS:-4}" build ARCH=armv8 COMP=ndk \
+  COMPCXX=aarch64-linux-android24-clang++ \
+  EXTRALDFLAGS="-Wl,-z,max-page-size=16384,-z,common-page-size=16384"
 test -x "$source/src/stockfish"
 llvm-strip "$source/src/stockfish"
 python3 - "$source/src/stockfish" <<'PY'

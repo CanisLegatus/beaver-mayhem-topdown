@@ -78,6 +78,28 @@ def set_native_extraction(manifest: bytes) -> bytes:
     raise SystemExit("Template no longer declares application android:extractNativeLibs")
 
 
+def native_elf_is_aligned(executable: Path) -> bool:
+    with executable.open("rb") as stream:
+        elf = stream.read(64)
+        if len(elf) != 64 or elf[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", elf, 18)[0] != 183:
+            return False
+        stream.seek(struct.unpack_from("<Q", elf, 32)[0])
+        entry_size, count = struct.unpack_from("<HH", elf, 54)
+        if entry_size != 56 or not 1 <= count <= 64:
+            return False
+        loads = 0
+        for _ in range(count):
+            entry = stream.read(entry_size)
+            if len(entry) != entry_size:
+                return False
+            kind, _, offset, address, _, _, _, align = struct.unpack("<IIQQQQQQ", entry)
+            if kind == 1: # PT_LOAD
+                loads += 1
+                if align < 16384 or offset % 16384 != address % 16384:
+                    return False
+        return loads > 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
@@ -87,10 +109,8 @@ def main():
     executable = args.engine_dir / Path(ELF_PATH).name
     if args.input.resolve() == args.output.resolve():
         parser.error("output APK must not overwrite input")
-    with executable.open("rb") as stream:
-        elf = stream.read(20)
-    if len(elf) != 20 or elf[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", elf, 18)[0] != 183:
-        parser.error("engine package requires a little-endian Android ARM64 ELF")
+    if not native_elf_is_aligned(executable):
+        parser.error("engine package requires a 16 KiB aligned Android ARM64 ELF")
     notices = args.engine_dir / "notices"
     expected_notices = [notices / f"Stockfish-{name}" for name in ("Copying.txt", "AUTHORS", "Source.txt")]
     if not all(path.is_file() for path in expected_notices):
