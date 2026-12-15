@@ -80,6 +80,19 @@ func _civilian_step(dt):
   if person.has("civil_route"):person.erase("civil_route")
   if not talking:street_routine(person,dt)
   person.position=position;person.cell=Vector2i(position/800);person.district=game.level.model.investigation.district(person.cell)
+  var residence_id:String=schedule_plan.get("residence_destination","")
+  if not talking and not afraid and residence_id!="" and is_instance_valid(game.strategy):
+   if game.level.model.civilians.enter_residence(person,residence_id,position):
+    # Disable the outdoor body immediately; the room gets the very same record.
+    hide()
+    for node in get_children():
+     if node is CollisionObject2D:
+      node.set_deferred("collision_layer",0)
+      node.set_deferred("collision_mask",0)
+    for chunk in game.level.loaded.values():
+     chunk.npcs.erase(self)
+    queue_free()
+    return
  elif is_instance_valid(room) and role!="merchant" and not talking:routine(dt)
 
  if frames.size()==3:
@@ -164,7 +177,7 @@ func street_routine(person,dt):
  if not afraid:
   if was_afraid:shelter_group={}
   if was_afraid or schedule_time!=s.time or scheduled_home!=person.get("home_building","") or scheduled_work!=person.get("workplace",""):
-   scheduled_target=game.level.model.civilians.goal(person,s,schedule_plan)
+   scheduled_target=game.level.model.civilians.world_goal(person,s,schedule_plan)
    schedule_time=s.time
    scheduled_home=person.get("home_building","")
    scheduled_work=person.get("workplace","")

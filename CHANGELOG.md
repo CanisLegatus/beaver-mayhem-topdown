@@ -1,5 +1,11 @@
 # v0.10.7 — Performance Update
 
+## Unreleased · Interiors, street traffic and public transit
+
+- Generated buildings have separate seeded rooms, stable entrances and type-specific floor plans and furnishings. The player’s editable home still pauses the campaign.
+- Residents become occupancy records when indoors, then use the same doorway and character ID to walk out or travel to a nearby visit.
+- Local, draw-only road traffic spawns around the viewport. Bus services follow the road network, and metro trips start at a separate platform and cross the city from inside the moving 3D train.
+
 ## Unreleased · Table game review and touch audit
 
 - The tap fills cookware gradually, stops at the selected volume or capacity, and sends the stream to the sink if the vessel is removed. Tilt-pouring works in either direction and stops at capacity. The touch dock leaves the aiming area clear; secondary actions open separately.

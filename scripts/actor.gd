@@ -1,5 +1,6 @@
 extends CharacterBody2D
 const Balance = preload("res://scripts/balance.gd")
+const PORTAL_THRESHOLD_LAYER:=256
 const Contact=preload("res://scripts/combat/contact.gd")
 const PlayerMotion=preload("res://scripts/combat/player_motion.gd")
 const Rage=preload("res://scripts/combat/rage.gd")
@@ -89,6 +90,7 @@ func setup(owner_game, type: String, pos: Vector2):
  max_hp = hp
  collision_layer = 2 if kind == "player" else 4
  collision_mask = 1 | 2 | 4
+ if kind=="player":collision_mask|=PORTAL_THRESHOLD_LAYER
  var shape = CollisionShape2D.new()
  var circle = CircleShape2D.new()
  body_radius = 15 if kind == "player" else 34 if kind in ["elder","raskolnikov"] else 21 if kind=="outcast_leader" else 17
@@ -160,6 +162,7 @@ func _physics_process(dt):
 
 func _actor_step(dt):
  if not game or not game.simulating() or is_queued_for_deletion() or get_parent()!=game.world:return
+ if kind=="player" and not dead:collision_mask|=PORTAL_THRESHOLD_LAYER
  if kind=="player" and game.inventory.reviving>0:
   velocity=Vector2.ZERO;queue_redraw();return
  if dead:

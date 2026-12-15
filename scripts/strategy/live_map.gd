@@ -202,6 +202,12 @@ func _draw():
    if leader.alive and leader.get("physical",false):
     var marker=game.strategy.live_position(leader)*scale_value
     draw_circle(marker,4,s.COLORS[leader.faction]);draw_arc(marker,6,0,TAU,12,Color.WHITE,1)
+ for stop:Dictionary in game.transit_network.stops:
+  var point:Vector2=Vector2(stop.position)*scale_value
+  if not visible_area.has_point(point):continue
+  var tint:=Color("#70dbef") if stop.mode=="metro" else Color("#ffcf72")
+  draw_circle(point,4.2,Color("#172327"))
+  draw_rect(Rect2(point-Vector2(2.5,2.5),Vector2(5,5)),tint,stop.mode=="metro",1.3)
  Symbols.draw_mark(self,"target",s.custody_position()*scale_value)
  if not game.level.home_site.is_empty():Symbols.draw_mark(self,"home",game.level.home_site.door*scale_value)
  var p=game.player.position*scale_value

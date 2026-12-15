@@ -116,7 +116,7 @@ func sound_buttons(mode,y):
  button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(752,y),Vector2(172,48),func():game.sound.toggle_music();screen(mode))
 func screen(mode):
  map_open=false;clear_panel()
- if mode in ["family_roulette","home"]:return
+ if mode in ["family_roulette","home","building","station","transit"]:return
  if mode=="graphics" and not graphics_return.begins_with("menu"):
   graphics_screen()
   return

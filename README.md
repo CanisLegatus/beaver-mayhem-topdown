@@ -6,6 +6,11 @@ Offline Godot 4.7.2 / GDScript / Compatibility action and strategy sandbox. Andr
 
 New Game starts with an animated roulette of 27 cosmetic looks. Your house is marked on the map in Beaver territory. Use the home computer to buy furniture and flooring, then decorate in the grid editor. The outdoor simulation pauses while you are inside. Save from the house or pause menu as usual. Prior campaign saves of the same installed edition remain readable.
 
+Walk up to a building door and use the contextual entrance (or **G**) for a
+separate, seeded interior. **T** opens a nearby bus stop or metro entrance.
+The metro has its own platform and a moving first-person 3D carriage. See
+[buildings and public transit](docs/INTERIORS_TRANSIT.md).
+
 The locked workshop door opens the [Jigota room](docs/JIGOTA.md): a shifting 3D maze, a lake with a bell, and a 30-minute real-time charge if you hit it.
 
 Five movable game tables start in separate rooms. Play first-person 3D

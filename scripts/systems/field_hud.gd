@@ -20,6 +20,8 @@ var cash:Label
 var progress:Label
 var objective:Label
 var interact:Button
+var building_button:Button
+var transit_button:Button
 var location:Label
 var province:Label
 var left_name:Label
@@ -104,6 +106,8 @@ func setup(v):
  combat_detail=word("",Vector2.ZERO,12,WHITE);combat_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;combat_detail.size=Vector2(244,0)
  objective=word("",Vector2.ZERO,12,GOLD);objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;objective.size=Vector2(244,0)
  interact=action("E · ВЗАИМОДЕЙСТВИЕ",Rect2(0,0,224,46),game.interact);interact.add_theme_font_size_override("font_size",16);interact.hide()
+ building_button=action("G · ВОЙТИ",Rect2(0,0,224,48),game.enter_building);building_button.hide()
+ transit_button=action("T · ТРАНСПОРТ",Rect2(0,0,224,48),game.open_transit);transit_button.hide()
  dodge=preload("res://scripts/systems/dodge_button.gd").new()
  dodge.text="»"
  dodge.size=Vector2.ONE*DODGE_SIZE
@@ -192,6 +196,8 @@ func layout(area:Rect2):
   x+=button.size.x+9
  progress.position=quick_bar.position+Vector2(10,68)
  interact.position=Vector2(width-236,height-224)
+ building_button.position=interact.position-Vector2(0,53)
+ transit_button.position=interact.position-Vector2(240,0)
  dodge.position=stick_home(true)+Vector2(-99,-97)
  game.controls.touch_area=area
  game.controls.stick_radius=55.0*factor
@@ -275,8 +281,21 @@ func _hud_step(dt):
  if game.player.confused_time>0:objective.text+="ПОКАЯНИЕ %.1fс\n"%game.player.confused_time
  if is_instance_valid(game.pursuit) and not game.pursuit.vehicles.is_empty():objective.text+="ПРЕСЛЕДОВАНИЕ · ОСВОБОДИ ДОРОГУ"
  var at_home:bool=game.can_enter_home()
- interact.text="E · ВОЙТИ ДОМОЙ" if at_home else "E · ВЗАИМОДЕЙСТВИЕ"
- interact.visible=game.mode=="playing" and (at_home or game.nearby_npc()!=null or game.nearby_clue()!="" or game.nearby_terminal()!="" or not game.nearby_service().is_empty())
+ var door:Dictionary=game.nearby_building() if not at_home else {}
+ var stop:Dictionary=game.nearby_transit()
+ var npc=game.nearby_npc()
+ var context:bool=npc!=null or game.nearby_clue()!="" or game.nearby_terminal()!=""
+ var service:bool=not game.nearby_service().is_empty()
+ interact.text="E · ВОЙТИ ДОМОЙ" if at_home else "E · ВОЙТИ" if not door.is_empty() and not context else "E · ВЗАИМОДЕЙСТВИЕ"
+ interact.tooltip_text=str(door.get("label",""))
+ interact.visible=game.mode=="playing" and (at_home or context or service or not door.is_empty())
+ building_button.visible=game.mode=="playing" and not door.is_empty() and context
+ building_button.tooltip_text=str(door.get("label",""))
+ transit_button.visible=game.mode=="playing" and not stop.is_empty()
+ if not stop.is_empty():
+  transit_button.text="T · СПУСТИТЬСЯ В МЕТРО" if stop.mode=="metro" else "T · НА АВТОБУС"
+  transit_button.tooltip_text=str(stop.name)
+
  update_status_position()
  refresh_clock-=dt
  if refresh_clock<=0:refresh_clock=.2;refresh_map()

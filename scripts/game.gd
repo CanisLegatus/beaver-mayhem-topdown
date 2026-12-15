@@ -11,6 +11,26 @@ const Finale=preload("res://scripts/systems/finale.gd")
 const Trade=preload("res://scripts/systems/trade.gd")
 const GraphicsSettings=preload("res://scripts/systems/graphics_settings.gd")
 const WorldDisplay=preload("res://scripts/systems/world_display.gd")
+const Portals=preload("res://scripts/interiors/portals.gd")
+const TransitNetwork=preload("res://scripts/transit/network.gd")
+var building_portals:=Portals.new()
+var transit_network:=TransitNetwork.new()
+var separated:Control
+var separated_entry:=Vector2.ZERO
+var separated_clock:=0.0
+var separated_render_mode:=SubViewport.UPDATE_WHEN_VISIBLE
+var separated_world_mode:=Node.PROCESS_MODE_INHERIT
+var active_portal:Dictionary={}
+var transit_stop:Dictionary={}
+var transit_choices:Array[Dictionary]=[]
+var trip:Dictionary={}
+var street_traffic:Node2D
+var external_action_age:=0.0
+var external_action_position:=Vector2.INF
+var external_building:Dictionary={}
+var external_stop:Dictionary={}
+var trade_from_building:=""
+
 var graphics=GraphicsSettings.new()
 var display:Node
 var inventory=preload("res://scripts/systems/inventory.gd").new()
@@ -131,6 +151,9 @@ func open_frontier_preview(theme:String):
  start_level(42,6,theme)
  if mode=="playing":resume()
 func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={}):
+ if mode in ["building","station","transit"]:_close_separate(false)
+ active_portal={};transit_stop={};trip={};external_action_age=0.0;external_action_position=Vector2.INF
+ external_building={};external_stop={};street_traffic=null
  if generation==0:
   if "--legacy-world" in OS.get_cmdline_user_args():generation=1
   elif OS.has_feature("district_world_preview"):generation=8
@@ -179,6 +202,12 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={})
  keeper=NPC.new();keeper.setup(self,"keeper",level.model.tavern.position);world.add_child(keeper);keeper.hide();merchant=keeper
  finale=Finale.new();world.add_child(finale);finale.set_process(false)
  strategy=preload("res://scripts/strategy/runtime.gd").new();world.add_child(strategy);strategy.setup(self)
+ building_portals.setup(level.model)
+ transit_network.setup(level.model)
+ var signs:=preload("res://scripts/transit/signs.gd").new();world.add_child(signs);signs.setup(self)
+ var traffic_script:=load("res://scripts/transit/street_traffic.gd") as GDScript if ResourceLoader.exists("res://scripts/transit/street_traffic.gd") else null
+ if traffic_script!=null and traffic_script.can_instantiate():
+  street_traffic=traffic_script.new();world.add_child(street_traffic);street_traffic.setup(self)
  if not level.model.district_preview.is_empty():
   var welcome:String=level.model.district_preview.get("theme","redneck")
   strategy.state.reputation[welcome]=85 # Inspect the test site without a border fight.
@@ -268,6 +297,11 @@ func request_dodge():
 
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
+ if mode in ["building","station","transit"]:
+  if what==NOTIFICATION_WM_GO_BACK_REQUEST:_close_separate()
+  elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and is_instance_valid(separated):
+   if separated.has_method("clear_controls"):separated.clear_controls()
+  return
  if mode=="activity_loading":
   if what==NOTIFICATION_WM_GO_BACK_REQUEST:_cancel_activity_load()
   return
@@ -316,6 +350,13 @@ func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
 func _input(event):
  controls.release(event)
+ if mode in ["building","station","transit"]:
+  if event is InputEventKey and event.pressed and not event.echo:
+   if event.keycode==KEY_ESCAPE:
+    _close_separate();get_viewport().set_input_as_handled()
+   elif event.keycode==KEY_E and mode=="building" and is_instance_valid(separated) and separated.has_method("interact"):
+    separated.interact();get_viewport().set_input_as_handled()
+  return
  if mode=="activity_loading":
   if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
    _cancel_activity_load();get_viewport().set_input_as_handled()
@@ -378,6 +419,8 @@ func _input(event):
   if event.physical_keycode==KEY_SPACE or event.keycode==KEY_SPACE:request_dodge()
   if event.keycode==KEY_F3:debug_hitboxes=not debug_hitboxes
   if event.keycode==KEY_E and mode=="playing":interact()
+  if event.keycode==KEY_G and mode=="playing":enter_building()
+  if event.keycode==KEY_T and mode=="playing":open_transit()
   if event.keycode==KEY_1 and mode=="playing":inventory.use("heal")
   if event.keycode==KEY_2 and mode=="playing":inventory.use("speed")
   if event.keycode==KEY_I and mode=="playing":view.inventory_panel()
@@ -397,9 +440,19 @@ func _input(event):
  controls.feed(event)
 func _process(dt):
  if is_instance_valid(world):
-  world.visible=mode not in ["map","strategy","home","jigota"]
+  world.visible=mode not in ["map","strategy","home","jigota","building","station","transit"]
   display.picture.visible=world.visible
  var active_simulation=simulating()
+ if mode=="playing":external_action_age-=dt
+ elif mode in ["building","station","transit"] and is_instance_valid(strategy):
+  elapsed+=dt
+  separated_clock+=dt
+  if separated_clock>=.5:
+   # The strategic world keeps time; the dormant physical scene must not aim
+   # at the player standing behind a door or run thousands of invisible actors.
+   strategy.state.advance(separated_clock,true)
+   strategy.pump_residents(Time.get_ticks_usec()+800)
+   separated_clock=0.0
  if active_simulation:
   combatants=combatants.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
   inventory.advance(dt)
@@ -558,6 +611,8 @@ func interact():
  if clue!="":view.notice(level.model.investigation.inspect(clue));return
  var npc=nearby_npc()
  if npc==null:
+  var door:=nearby_building()
+  if not door.is_empty():enter_building();return
   var service=nearby_service()
   if not service.is_empty():view.notice(service.type.to_upper()+" · "+level.model.civilians.post_status(service.id,strategy.state))
   return
@@ -577,6 +632,204 @@ func interact():
   if not level.model.civilians.available(person,strategy.state):view.notice(level.model.civilians.post_status(person.get("workplace",""),strategy.state));return
   mode="trade";rumor_known=true
   view.shop("Stay off the roads when you hear engines. Watch the lumberjacks’ windup!" if npc.role!="merchant" else "Welcome, traveller.")
+func _update_external_actions(force:=false)->void:
+ if mode!="playing" or not is_instance_valid(player) or player.dead or inventory.reviving>0:
+  external_building={};external_stop={};return
+ if not force and external_action_age>0.0 and external_action_position.distance_squared_to(player.position)<24.0*24.0:return
+ external_action_age=.12
+ external_action_position=player.position
+ external_building=building_portals.nearby(level,player.position)
+ external_stop=transit_network.near_stop(player.position)
+ if not external_stop.is_empty() and not line_clear(player.position,external_stop.position):external_stop={}
+
+func nearby_building()->Dictionary:
+ _update_external_actions()
+ return external_building
+
+func nearby_transit()->Dictionary:
+ _update_external_actions()
+ return external_stop
+
+func _open_separate(next_mode:String)->void:
+ separated_entry=player.position
+ separated_clock=0.0
+ separated_world_mode=world.process_mode
+ separated_render_mode=display.viewport.render_target_update_mode
+ strategy.sync()
+ world.process_mode=Node.PROCESS_MODE_DISABLED
+ display.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ show_screen(next_mode)
+ world.hide();display.picture.hide()
+ sound.play_sfx("door")
+
+func _remove_separate_screen()->void:
+ if is_instance_valid(separated):
+  if separated.get_parent()!=null:separated.get_parent().remove_child(separated)
+  separated.queue_free()
+ separated=null
+
+func _close_separate(resume_world:=true)->void:
+ _remove_separate_screen()
+ if is_instance_valid(activity_veil):
+  _cancel_activity_load(false)
+ if is_instance_valid(world):
+  world.process_mode=separated_world_mode
+  display.viewport.render_target_update_mode=separated_render_mode
+  world.show();display.picture.show()
+ if mode=="building" and not active_portal.is_empty() and resume_world:
+  var resolved:=building_portals.resolve(level,str(active_portal.id))
+  if not resolved.is_empty():player.position=resolved.approach
+ active_portal={};trip={};transit_stop={};transit_choices.clear()
+ external_action_age=0.0
+ if resume_world:
+  resume();sound.play_sfx("door")
+
+func enter_building()->void:
+ if mode!="playing" or can_enter_home():return
+ _update_external_actions(true)
+ if external_building.is_empty():return
+ var room_script:=load("res://scripts/interiors/room.gd") as GDScript
+ if room_script==null or not room_script.can_instantiate():return
+ active_portal=external_building.duplicate()
+ _open_separate("building")
+ separated=room_script.new()
+ separated.setup(self,active_portal)
+ separated.exited.connect(_close_separate.bind(true),CONNECT_DEFERRED)
+ separated.service_requested.connect(_building_service)
+ separated.occupant_requested.connect(_building_conversation)
+ view.panel.add_child(separated)
+
+func building_occupants(portal:Dictionary)->Array[Dictionary]:
+ var civilians=level.model.civilians
+ var people:Array[Dictionary]=civilians.home_occupants(str(portal.id),strategy.state)
+ var known:Dictionary={}
+ for row:Dictionary in people:known[str(row.id)]=true
+ var local:Variant=level.loaded.get(portal.cell,null)
+ var story_npcs:Array=[trump,keeper]
+ if is_instance_valid(local):story_npcs.append_array(local.npcs)
+ if civilians.service_posts.has(str(portal.id)):
+  var vendor_name:="vendor-"+str(portal.id)
+  var vendor:Dictionary=level.model.investigation.people.get(vendor_name,{})
+  var vendors:Array[String]=[vendor_name]
+  if vendor.has("replacement_id"):vendors.append(str(vendor.replacement_id))
+  for npc in story_npcs:
+   if not is_instance_valid(npc) or npc.case_id.is_empty() or npc.case_id in vendors:continue
+   vendors.append(npc.case_id)
+  for id:String in vendors:
+   var worker:Dictionary=level.model.investigation.people.get(id,{})
+   if worker.get("workplace","")!=portal.id or not worker.get("alive",false) or known.has(id):continue
+   if civilians.available(worker,strategy.state):
+    people.append(worker.duplicate(true));known[id]=true
+ for npc in story_npcs:
+  if not is_instance_valid(npc) or not npc.visible or not Rect2(portal.rect).has_point(npc.position):continue
+  if npc==trump:
+   if not known.has("trump-unique"):
+    people.append({"id":"trump-unique","name":"Трамп","faction":portal.faction});known["trump-unique"]=true
+   continue
+  var p:Dictionary=level.model.investigation.people.get(npc.case_id,{})
+  if npc.role=="witness" and not p.is_empty() and not known.has(p.id):
+   people.append(p.duplicate(true));known[p.id]=true
+ return people
+
+func _building_conversation(id:String)->void:
+ if mode!="building" or not is_instance_valid(separated):return
+ if id=="trump-unique":
+  _close_separate()
+  level.model.investigation.found=true;level.model.investigation.record("discovered","Trump was found at the residence.","Confirmed")
+  finale.begin(self);return
+ var person:Dictionary=level.model.investigation.people.get(id,{})
+ if person.is_empty():return
+ var chunk:Variant=level.loaded.get(active_portal.cell,null)
+ if is_instance_valid(chunk):
+  for npc in chunk.npcs:
+   if not is_instance_valid(npc) or npc.case_id!=id or npc.role!="witness":continue
+   _close_separate()
+   merchant=npc;merchant.talking=true;mode="dialogue";view.conversation(npc);return
+ separated.show_note(str(person.get("name","Житель"))+" · "+("В гостях" if person.get("indoors_at","")==active_portal.id and person.get("home_building","")!=active_portal.id else "Дома"))
+
+func _building_service()->void:
+ if mode!="building" or not is_instance_valid(separated):return
+ var kind:=str(active_portal.kind)
+ if kind=="hq":
+  var province:=str(active_portal.province)
+  _close_separate()
+  view.strategy_menu();view.strategy_view.computer(province);return
+ var civilians=level.model.civilians
+ for p:Dictionary in building_occupants(active_portal):
+  if p.get("workplace","")!=active_portal.id or p.get("service","")=="":continue
+  # The same live shop actor, catalogue and wallet are used; legacy providers
+  # keep their authored placement while their building gains a separate room.
+  var chunk:Variant=level.loaded.get(active_portal.cell,null)
+  var candidates:Array=[keeper]
+  if is_instance_valid(chunk):candidates.append_array(chunk.npcs)
+  for npc in candidates:
+   if not is_instance_valid(npc) or npc.case_id!=p.id or not npc.visible:continue
+   var workplace:=str(active_portal.id)
+   _close_separate()
+   trade_from_building=workplace
+   merchant=npc;merchant.talking=true;mode="trade";rumor_known=true
+   view.shop("Добро пожаловать!");return
+ separated.show_note("Сейчас закрыто.")
+
+func open_transit()->void:
+ if mode!="playing":return
+ _update_external_actions(true)
+ if external_stop.is_empty():return
+ var station_script:=load("res://scripts/transit/station_view.gd") as GDScript if ResourceLoader.exists("res://scripts/transit/station_view.gd") else null
+ if station_script==null or not station_script.can_instantiate():return
+ transit_stop=external_stop.duplicate()
+ transit_choices.assign(transit_network.destinations(str(transit_stop.id)))
+ var entries:Array=[]
+ for stop:Dictionary in transit_choices:
+  entries.append({"name":str(stop.name),"summary":""})
+ _open_separate("station")
+ separated=station_script.new()
+ separated.setup(str(transit_stop.name),entries,str(transit_stop.mode))
+ separated.destination_selected.connect(_book_transit)
+ separated.closed.connect(_close_separate.bind(true),CONNECT_DEFERRED)
+ view.panel.add_child(separated)
+
+func _book_transit(index:int)->void:
+ if mode!="station" or index<0 or index>=transit_choices.size():return
+ var selected:Dictionary=transit_network.itinerary(str(transit_stop.id),str(transit_choices[index].id))
+ if selected.is_empty():return
+ var ride_script:=load("res://scripts/transit/ride.gd") as GDScript if ResourceLoader.exists("res://scripts/transit/ride.gd") else null
+ if ride_script==null or not ride_script.can_instantiate():return
+ trip=selected
+ var via:Array[Dictionary]=[]
+ for id:String in trip.stop_ids:
+  var leg_stop:=transit_network.stop(id)
+  if not leg_stop.is_empty():via.append(leg_stop)
+ trip["stops"]=via
+ _remove_separate_screen()
+ mode="transit"
+ separated=ride_script.new()
+ separated.setup(self,trip)
+ separated.arrived.connect(_arrive_transit,CONNECT_DEFERRED)
+ view.panel.add_child(separated)
+
+func _arrive_transit()->void:
+ if mode!="transit" or trip.is_empty():return
+ var destination:Vector2=trip.exit
+ _close_separate()
+ player.position=destination
+ level.stream_at(destination,true)
+ if level.blocked(destination,19.0):
+  var clear:=false
+  for radius:float in [25.0,41.0,62.0,86.0]:
+   for i in range(12):
+    var at:=destination+Vector2.from_angle(TAU*float(i)/12.0)*radius
+    if not level.blocked(at,19.0):destination=at;clear=true;break
+   if clear:break
+  if not clear:destination=separated_entry;player.position=destination;level.stream_at(destination,true)
+ player.position=destination
+ player.velocity=Vector2.ZERO
+ player.impacts.velocity=Vector2.ZERO
+ player.locomotion.stop_dodge()
+ camera.reset_smoothing();camera.force_update_scroll()
+ external_action_age=0.0
+
+
 func can_enter_home()->bool:
  if mode!="playing" or not is_instance_valid(player) or player.dead or inventory.reviving>0:return false
  if level.home_site.is_empty():return false
@@ -990,6 +1243,7 @@ func restart():
   trump.visual.modulate.a=1;resume()
  else:start_level();view.panel.hide()
 func resume():
+ trade_from_building=""
  controls.reset();
  if is_instance_valid(merchant):merchant.talking=false
  mode="playing";view.map_open=false;view.panel.hide()

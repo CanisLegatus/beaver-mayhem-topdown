@@ -523,6 +523,18 @@ func resident_spawn(p,first_pass:bool,occupied:Array)->Vector2:
  var phase=fposmod(state.time+CivilianLife.OPEN+(0 if service else p.get("schedule_offset",0)),CivilianLife.DAY)
  var working=phase>=CivilianLife.OPEN and phase<CivilianLife.CLOSE and city.usable(p.get("workplace",""))
  var seen:float=resident_seen_at.get(p.id,-INF)
+ var indoors:String=city.current_home(p,state)
+ if not indoors.is_empty():
+  if not city.leave_due(p,indoors,state):return Vector2.INF
+  # The discharge is a doorway crossing; it can be seen happening. No random
+  # reappearance elsewhere, and an occupied/blocked threshold simply waits.
+  var threshold:Vector2=city.door(city.buildings[indoors])
+  if not game.level.loaded.has(Vector2i(threshold/800)):return Vector2.INF
+  if threshold.distance_squared_to(game.player.position)>W.MID_RADIUS*W.MID_RADIUS:return Vector2.INF
+  if game.level.blocked(threshold,18):return Vector2.INF
+  for other in occupied:
+   if threshold.distance_squared_to(other)<34.0*34.0:return Vector2.INF
+  return threshold
  var candidates=[]
  if first_pass or state.time-seen<24.0:candidates.append(p.position)
  if p.get("missing",false) or (not ordinary and not service):
@@ -533,7 +545,8 @@ func resident_spawn(p,first_pass:bool,occupied:Array)->Vector2:
  elif service or phase<CivilianLife.OPEN or phase>=CivilianLife.DAY-15:
   if city.usable(p.get("home_building","")):candidates.append(city.home_point(p))
  else:
-  if working:candidates.append(city.work_point(p))
+  if working:
+   candidates.append(city.door(city.buildings[p.workplace]) if city.citizen_record(p) and city.is_residence(p.workplace) else city.work_point(p))
   var zone=state.key(p.get("home_cell",p.cell))
   if zone!="frontier":
    var tour=state.streets.tour(zone)
@@ -543,6 +556,7 @@ func resident_spawn(p,first_pass:bool,occupied:Array)->Vector2:
     candidates.append(point+Vector2(posmod(p.id.hash()+31*i,65)-32,posmod(p.id.hash()+17*i,63)-31))
  if not service or not working or first_pass or state.time-seen<24.0:candidates.append(p.position)
  for point in candidates:
+  if city.citizen_record(p) and city.is_residence(city.building_at(point).get("id","")):continue
   var cell=Vector2i(point/800)
   if not game.level.loaded.has(cell) or point.distance_squared_to(game.player.position)>W.MID_RADIUS*W.MID_RADIUS:continue
   # Skip visible candidates before testing the more costly geometry fallback.
@@ -586,7 +600,9 @@ func update_civilians():
   if not is_instance_valid(npc) or npc.is_queued_for_deletion() or not data.people.has(npc.case_id):continue
   var p=data.people[npc.case_id]
   var cell=Vector2i(npc.position/800)
-  if not p.alive or not game.level.loaded.has(cell) or npc.position.distance_squared_to(game.player.position)>1950.0*1950.0:
+  var indoors:bool=civilian_routes.is_residence(p.get("indoors_at",""))
+  if indoors or not p.alive or not game.level.loaded.has(cell) or npc.position.distance_squared_to(game.player.position)>1950.0*1950.0:
+   if not indoors and p.alive:civilian_routes.mark_outdoor(p,state.time)
    npc.queue_free();chunk.npcs.erase(npc);continue
   if cell!=chunk.data.cell:
    var target_chunk=game.level.loaded[cell]
@@ -608,6 +624,7 @@ func update_civilians():
   p.position=point;p.cell=Vector2i(point/800);p.district=data.district(p.cell)
   var node=preload("res://scripts/systems/npc.gd").new();node.setup(game,"keeper",point);node.role="witness";node.case_id=id;node.configure_person(p)
   var chunk=game.level.loaded[p.cell];chunk.add_child(node);chunk.npcs.append(node)
+  civilian_routes.mark_outdoor(p,state.time)
   p.physical=true;physical_civilians[id]=true;resident_seen_at[id]=state.time
   var body=StaticBody2D.new();body.collision_layer=4;body.collision_mask=0;body.set_meta("civilian",node)
   var shape=CollisionShape2D.new();var circle=CircleShape2D.new();circle.radius=17;shape.shape=circle;body.add_child(shape);node.add_child(body)

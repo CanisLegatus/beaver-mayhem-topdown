@@ -136,6 +136,129 @@ func rebuild_resident_index():
   if not residents_by_province.has(zone):residents_by_province[zone]=[]
   residents_by_province[zone].append(p.id)
 
+# Occupancy is a flag on the existing investigation record, not another NPC pool.
+# Only outdoor residents have agents. Nearby actors use real doorway crossings;
+# for unobserved, unmaterialized residents, an off-hours address is only nominal.
+const RESIDENCE_TYPES := ["house", "cabin", "mansion"]
+const VISIT_START := CLOSE + 10.0
+const VISIT_END := DAY - 25.0
+const PRESENCE_MEMORY := 50.0
+
+func citizen_record(p:Dictionary)->bool:
+ return str(p.get("id","")).begins_with("citizen-") and p.get("service","")=="" and p.get("alive",false) and not p.get("missing",false) and p.get("state","")!="EVACUATING"
+
+func is_residence(id:String)->bool:
+ return usable(id) and buildings[id].type in RESIDENCE_TYPES
+
+func phase_for(p:Dictionary,time:float)->float:
+ return fposmod(time+OPEN+float(p.get("schedule_offset",0)),DAY)
+
+func current_home(p:Dictionary,s=null)->String:
+ if not citizen_record(p):return ""
+ var recorded:String=p.get("indoors_at","")
+ if is_residence(recorded):return recorded
+ if p.get("physical",false) or s==null:return ""
+ var home:String=p.get("home_building","")
+ if not is_residence(home):return ""
+ var elapsed:float=s.time-float(p.get("outdoors_since",-INF))
+ if elapsed>=0.0 and elapsed<PRESENCE_MEMORY:return ""
+ # Legacy saves already parked unmaterialized residents at a real indoor point;
+ # let them leave by the same door instead of spawning a node inside the house.
+ if not p.has("outdoors_since") and building_at(p.position).get("id","")==home:return home
+ var phase:=phase_for(p,s.time)
+ if phase<OPEN or phase>=DAY-15.0:return home
+ return ""
+
+func home_occupants(building_id:String,s=null)->Array[Dictionary]:
+ var result:Array[Dictionary]=[]
+ if not is_residence(building_id):return result
+ var m=model.get_ref()
+ for p in m.investigation.people.values():
+  # Apart from matching recorded visitors, only consider this home's tenants.
+  if p.get("indoors_at","")!=building_id and p.get("home_building","")!=building_id:continue
+  if current_home(p,s)==building_id:
+   result.append(p.duplicate(true))
+ result.sort_custom(func(a:Dictionary,b:Dictionary)->bool:return a.id<b.id)
+ return result
+
+func visit_target(p:Dictionary,s)->String:
+ if not citizen_record(p):return ""
+ var home:String=p.get("home_building","")
+ if not is_residence(home):return ""
+ var phase:=phase_for(p,s.time)
+ if phase<VISIT_START or phase>=VISIT_END:return ""
+ var day:=floori((s.time+OPEN+float(p.get("schedule_offset",0)))/DAY)
+ if posmod(p.id.hash()+day,4)!=0:return ""
+ var m=model.get_ref()
+ var cell:=Vector2i(buildings[home].rect.position/800)
+ var home_door:=door(buildings[home])
+ var options:Array[String]=[]
+ for y in range(cell.y-1,cell.y+2):
+  for x in range(cell.x-1,cell.x+2):
+   for b in m.chunks.get(Vector2i(x,y),{}).get("buildings",[]):
+    var id:String=b.get("id","")
+    if id==home or not is_residence(id):continue
+    if home_door.distance_squared_to(door(b))>600.0*600.0:continue
+    var zone:String=s.key(Vector2i(b.rect.position/800))
+    if zone!=s.key(cell) and not s.access(p.faction,s.territories[zone].owner):continue
+    options.append(id)
+ if options.is_empty():return ""
+ options.sort()
+ return options[posmod((p.id+str(day)).hash(),options.size())]
+
+func world_goal(p:Dictionary,s,plan:Dictionary)->Vector2:
+ var target:=goal(p,s,plan)
+ plan.erase("residence_destination")
+ if not citizen_record(p) or plan.is_empty():return target
+ var inside_id:String
+ var task:String=plan.get("task","")
+ if task in ["Home","Forced home"]:
+  inside_id=p.get("home_building","")
+ elif task=="Walk":
+  var day:=floori((s.time+OPEN+float(p.get("schedule_offset",0)))/DAY)
+  # Recompute at schedule edges, not each frame. Reject a vanished visit venue.
+  var phase:=phase_for(p,s.time)
+  var window:=VISIT_START<=phase and phase<VISIT_END
+  if not plan.has("visit_day") or plan.visit_day!=day or plan.visit_window!=window:
+   plan["visit_day"]=day;plan["visit_window"]=window;plan["visit_target"]=visit_target(p,s)
+  inside_id=plan.get("visit_target","")
+ elif task in ["Work","At workplace"] and is_residence(p.get("workplace","")):
+  # Some legacy home-zone jobs have a residential lot as their workplace.
+  # Keep these on the porch rather than animate a second occupant in the room.
+  target=door(buildings[p.workplace])
+  p["destination"]=target
+ if is_residence(inside_id):
+  target=door(buildings[inside_id])
+  p["destination"]=target
+  p["task"]="Visiting" if inside_id!=p.get("home_building","") else "Going home"
+  plan["residence_destination"]=inside_id
+ return target
+
+func enter_residence(p:Dictionary,id:String,point:Vector2)->bool:
+ if not citizen_record(p) or not is_residence(id) or point.distance_squared_to(door(buildings[id]))>10.0*10.0:return false
+ p["indoors_at"]=id
+ p["physical"]=false
+ p["fleeing"]=false
+ p["task"]="Home" if id==p.get("home_building","") else "Visiting"
+ p["position"]=door(buildings[id])
+ p["cell"]=Vector2i(p.position/800)
+ p["civil_route"]=[]
+ route_jobs.erase(p.id)
+ return true
+
+func leave_due(p:Dictionary,id:String,s)->bool:
+ if not is_residence(id):return true
+ var phase:=phase_for(p,s.time)
+ if id!=p.get("home_building",""):return phase>=VISIT_END or phase<VISIT_START
+ if phase>=OPEN and phase<CLOSE:return phase>=OPEN+posmod(p.id.hash(),17)
+ if phase>=CLOSE and phase<DAY-15.0:return true
+ return false
+
+func mark_outdoor(p:Dictionary,time:float)->void:
+ if not citizen_record(p):return
+ p.erase("indoors_at")
+ p["outdoors_since"]=time
+
 func door(b)->Vector2:
  var orientation=preload("res://scripts/world/lot_orientation.gd")
  return b.rect.position+orientation.local_door(b)+orientation.facing(b)*30
@@ -343,6 +466,7 @@ func install_route(p,request:Dictionary,streets:PackedVector2Array):
  p["civil_door_route"]=true
 
 func advance(p,s,dt,plan_now=false):
+ if is_residence(p.get("indoors_at","")):return
  var target=goal(p,s)
  if p.get("physical",false) or p.position.distance_to(target)<8:return
  if needs_route(p,target):

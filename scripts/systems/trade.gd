@@ -11,7 +11,8 @@ static func unavailable(game,item:String)->String:
  if not Catalog.ITEMS.has(item):return "Unknown item."
  if not is_instance_valid(game.merchant) or game.merchant.case_id=="":return "The seller is absent."
  var p=game.level.model.investigation.people.get(game.merchant.case_id,{})
- if not game.merchant.visible or game.merchant.is_queued_for_deletion() or game.player.position.distance_to(game.merchant.position)>125:return "The seller is not available here."
+ var remote_visit:bool=not game.trade_from_building.is_empty() and p.get("workplace","")==game.trade_from_building
+ if not game.merchant.visible or game.merchant.is_queued_for_deletion() or (not remote_visit and game.player.position.distance_to(game.merchant.position)>125):return "The seller is not available here."
  if p.get("workplace","")!="" and game.merchant.position.distance_to(game.level.model.civilians.work_point(p))>45:return "The seller is away from the service post."
  if not game.level.model.civilians.available(p,game.strategy.state):return "Seller is "+p.get("task","absent").to_lower()+". Return during working hours."
  if p.get("service","")!=Catalog.ITEMS[item].shop:return "This item is sold at the "+Catalog.ITEMS[item].shop+"."

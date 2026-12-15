@@ -69,6 +69,8 @@ func setup(g,info,geometry=null):
    if texture!=null:textures[key]=texture
  for rect in walls:add_solid(rect)
  for item in furniture:add_solid(item.rect)
+ if data.has("id"):add_portal_threshold()
+
  roof=Node2D.new()
  roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
  roof.z_index=3500
@@ -90,6 +92,20 @@ func setup(g,info,geometry=null):
   add_child(oriented_art);oriented_art.draw.connect(draw_turned_interior)
   roof.transform=geometry.visual_transform
 
+func add_portal_threshold()->void:
+ # Player-only and one-way out, so older saves already inside a legacy shell
+ # never become trapped. Civilians can still use their scheduled door route.
+ var gate:=StaticBody2D.new()
+ gate.position=door_position
+ gate.collision_layer=256
+ gate.collision_mask=0
+ gate.rotation=door_normal.angle()+PI*.5
+ var shape:=RectangleShape2D.new()
+ shape.size=Vector2(133,9)
+ var barrier:=CollisionShape2D.new()
+ barrier.shape=shape;barrier.one_way_collision=true
+ barrier.one_way_collision_margin=3.0
+ gate.add_child(barrier);add_child(gate)
 func add_solid(rect:Rect2):
  var body=StaticBody2D.new();body.set_meta("solid_rect",rect);body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0
  var collision=CollisionShape2D.new();var shape=RectangleShape2D.new();shape.size=rect.size;collision.shape=shape;body.add_child(collision);add_child(body)
@@ -105,7 +121,8 @@ func _process(dt):
  var rect=Rect2(position,data.rect.size)
  var distance=game.player.position.distance_to(rect.get_center())
  var was_revealed=reveal
- if not district_plan.is_empty() or data.get("district_service",false) or data.has("frontier_art_role") or data.has("regional_style"):reveal=contains_floor(game.player.position)
+ if data.has("id") and not contains_floor(game.player.position):reveal=false
+ elif not district_plan.is_empty() or data.get("district_service",false) or data.has("frontier_art_role") or data.has("regional_style"):reveal=contains_floor(game.player.position)
  elif (contains_floor(game.player.position) if modular else rect.grow(40).has_point(game.player.position)) or distance<185:reveal=true
  elif not rect.grow(90).has_point(game.player.position) and distance>230:reveal=false
  roof_alpha=move_toward(roof_alpha,0.0 if reveal else 1.0,dt*3.2)
