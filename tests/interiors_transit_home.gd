@@ -139,8 +139,11 @@ func _run()->void:
  _check(game.can_enter_home(),"player's private home remains available")
  game.enter_home();await _frames()
  var before:float=game.strategy.state.time
- await create_timer(.6).timeout
- _check(game.mode=="home" and not game.simulating() and game.strategy.state.time==before,"own house retains the pause rule")
+ var exterior_elapsed:float=game.elapsed
+ var home_entry:Vector2=game.player.position
+ await create_timer(.65).timeout
+ _check(game.mode=="home" and not game.simulating() and game.world.process_mode==Node.PROCESS_MODE_DISABLED and game.elapsed==exterior_elapsed and game.player.position==home_entry,"own house suspends exterior actors and the physical clock")
+ _check(game.strategy.state.time>before,"aggregate strategy continues while visiting the own house")
  game._close_home()
  game.queue_free();await process_frame
  print("Interiors and transit integration: %d checks, %d failures."%[checks,failures])

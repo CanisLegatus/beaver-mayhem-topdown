@@ -1,3 +1,4 @@
+; Family Life 0.18: verify the independent indoor strategy and exterior simulation.
 config_version=5
 [application]
 config/name="Beaver Mayhem: Wheels of War"
