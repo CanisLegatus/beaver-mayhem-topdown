@@ -121,20 +121,48 @@ func run():
   crowd.people[i].actor.position=starts[i]
   if crowd.people[i].has("done"):crowd.people[i].done=false
 
- var row=crowd.people[0]
- g.player.position=row.actor.position+Vector2(4.,4.)
- g.level.stream_at(g.player.position,true)
- g.camera.reset_smoothing();g.camera.force_update_scroll()
- await process_frame;await process_frame;await process_frame
- var button:Button=g.view.hud.interact
+
+ # The benchmark's last shot is intentionally live. Freeze automatic
+ # crowd ticks just for this fixture; advance the real crowd timer below
+ # without depending on the machine's time between simulated touches.
+ crowd.set_process(false)
+ var row:Dictionary=crowd.people[0]
+ var passerby:Node2D=row.actor
+ await approach_passerby(passerby)
+ var hud=g.view.hud
+ var button:Button=hud.interact
+ check(g.nearby_npc()==passerby and passerby.get("afraid") and row.fear>0.0,"last timed shot left the selected passerby frightened")
  check(button.visible and "ГОВОРИТЬ" in button.text,"live passerby action")
- var pos=button.get_global_rect().get_center()
- for pressed in [true,false]:
-  var t:=InputEventScreenTouch.new()
-  t.index=7;t.pressed=pressed;t.position=pos;root.push_input(t,true)
-  await process_frame
- check(g.mode=="greet" and is_instance_valid(g.merchant) and g.merchant.role=="passerby","native touch opens street dialogue")
+ await tap_passerby(button)
+ check(g.mode=="playing" and g.merchant!=passerby and hud.talk_note.visible,"frightened target declines with an unavailable hint")
+
+ # Let fear expire through the same simulation which handles flight.
+ # Do not set afraid/fear or change the chosen actor to satisfy the tap.
+ for frame in 360:
+  if not passerby.get("afraid"):break
+  crowd._process(1./60.)
+ check(not passerby.get("afraid") and row.fear<=0.0,"same passerby recovers through the normal timer")
+ await approach_passerby(passerby)
+ check(g.nearby_npc()==passerby and button.visible and "ГОВОРИТЬ" in button.text,"same recovered passerby is the live HUD target")
+ await tap_passerby(button)
+ check(g.mode=="greet" and is_instance_valid(g.merchant) and g.merchant==passerby and g.merchant.role=="passerby","native touch opens street dialogue")
  print("Street mode ",g.mode)
  g.queue_free();await process_frame
  print("Civic observation: ",checks," checks, ",failures," failures")
  quit(1 if failures else 0)
+
+func approach_passerby(passerby:Node2D)->void:
+ var origin:=passerby.position
+ for delta:Vector2 in [Vector2(4.,4.),Vector2(14.,0.),Vector2(-14.,0.),Vector2(0.,14.),Vector2(0.,-14.)]:
+  g.player.position=origin+delta
+  g.level.stream_at(g.player.position,true)
+  if g.nearby_npc()==passerby:break
+ g.camera.reset_smoothing();g.camera.force_update_scroll()
+ await process_frame;await process_frame;await process_frame
+
+func tap_passerby(button:Button)->void:
+ var pos:=button.get_global_rect().get_center()
+ for pressed in [true,false]:
+  var t:=InputEventScreenTouch.new()
+  t.index=7;t.pressed=pressed;t.position=pos;root.push_input(t,true)
+  await process_frame
