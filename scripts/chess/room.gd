@@ -508,6 +508,7 @@ func _clock(value:float)->String:
  return "%02d:%02d"%[floori(seconds/60.0),seconds%60]
 
 func _process(dt:float)->void:
+ if is_instance_valid(stage):stage.effects_muted=game.sound.muted
  if phase=="enter":
   age+=dt;_transition(age)
  if not hud.visible:return

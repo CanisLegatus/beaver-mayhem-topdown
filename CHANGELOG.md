@@ -1,9 +1,10 @@
 # v0.10.7 — Performance Update
 
-## Unreleased · Family Life kitchen and billiards
+## 0.15.0 · Family Life kitchen and billiards
 
 - First-person cooking from the kitchen work surface: scales and tare, eggs, tilt pouring, heat, recipe book, pancakes and chicken noodle soup.
 - First-person Russian free-pyramid billiards with cue controls, six physical pockets, AI opponents, and stakes in campaign money only.
+- Captured chess pieces now fly and tumble after contact, with separate sound for movement, the strike and landing.
 - Both features share one home and preserve chess, Go, Russian «21», the Jigota room and existing campaign furniture.
 
 ## 0.14.0 · Family Life board games

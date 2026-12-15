@@ -5,6 +5,14 @@ const UNIT := .265
 const FILES := "abcdefgh"
 const FACES := "res://assets/family/portraits/%02d.png"
 var camera:Camera3D
+var effects_muted:=false
+var _move_tween:Tween
+var _pending_capture:Node3D
+var _pending_direction:=Vector3.ZERO
+var _promotion_node:Node3D
+var _launched:Array[RigidBody3D]=[]
+var _sounds:Dictionary={}
+var _jolt:=0.0
 var refs:Dictionary={}
 var board_root:Node3D
 var marks:Node3D
@@ -87,10 +95,13 @@ func setup(color:String="white")->void:
  camera.position=Vector3(0,2.78,2.89)
  camera.look_at(Vector3(0,1.42,-.22))
  camera.current=true
+ get_viewport().audio_listener_enable_3d=true
+ _setup_impacts()
 
 func set_side(color:String)->void:
  var next_white:=color!="black"
  if white_side==next_white:return
+ _finish_presentation(true)
  white_side=next_white
  for node:Node3D in refs.values():
   node.hide();node.queue_free()
@@ -238,6 +249,10 @@ void fragment() {
 
 func _process(dt:float)->void:
  elapsed+=dt
+ if _jolt>0.0:
+  _jolt=maxf(0.0,_jolt-dt*.17)
+  camera.h_offset=sin(elapsed*105.0)*_jolt
+  camera.v_offset=cos(elapsed*81.0)*_jolt*.7
  for i in range(wisps.size()):
   var life:=fposmod(elapsed*.42+float(i)/wisps.size(),1.0)
   var w:=wisps[i]
@@ -322,18 +337,50 @@ func set_board(fen:String,last_move:String="")->void:
     col+=c.to_int()
    elif col<8:
     wanted[FILES[col]+str(8-row)]=c;col+=1
+ _finish_presentation(last_move.is_empty())
  var next:Dictionary={}
  if last_move.length()>=4:
   var from:=last_move.substr(0,2)
   var to:=last_move.substr(2,2)
-  if refs.has(from) and wanted.has(to) and refs[from].get_meta("piece")==wanted[to]:
+  if refs.has(from) and wanted.has(to):
    var moved:Node3D=refs[from]
+   var piece:String=moved.get_meta("piece")
+   var target:=to
+   # At FEN reconciliation time the en-passant pawn still occupies its old rank.
+   if not refs.has(to) and piece.to_lower()=="p" and from[0]!=to[0]:
+    var side_square:=to[0]+from[1]
+    if refs.has(side_square) and not wanted.has(side_square):target=side_square
+   var victim:Node3D=refs.get(target)
+   if is_instance_valid(victim) and victim.get_meta("piece")!=piece:
+    refs.erase(target)
+    _pending_capture=victim
+   else:victim=null
    refs.erase(from)
-   next[to]=moved
-   var track:=create_tween()
    var goal:=_point(to)
-   track.tween_property(moved,"position",moved.position.lerp(goal,.48)+Vector3.UP*.10,.105)
-   track.tween_property(moved,"position",goal,.14)
+   moved.set_meta("goal",goal)
+   next[to]=moved
+   _move_tween=create_tween()
+   var direction:=moved.position.direction_to(goal)
+   if is_instance_valid(victim):
+    direction=moved.position.direction_to(victim.position)
+    _pending_direction=direction
+    var approach:=moved.position.lerp(victim.position,.64)+Vector3.UP*.105
+    var contact:=victim.position-direction*.145+Vector3.UP*.02
+    _move_tween.tween_property(moved,"position",approach,.14).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+    _move_tween.tween_property(moved,"position",contact,.085).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+    _move_tween.tween_callback(_launch_capture.bind(victim,direction))
+    _move_tween.tween_property(moved,"position",goal,.13).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+   else:
+    _move_tween.tween_property(moved,"position",moved.position.lerp(goal,.47)+Vector3.UP*.09,.11)
+    _move_tween.tween_property(moved,"position",goal,.13).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+    _move_tween.tween_callback(_play_impact.bind("move",goal))
+   if piece!=wanted[to]:
+    _promotion_node=moved
+    var promoted:=_shape_piece(wanted[to])
+    promoted.position=goal
+    promoted.hide()
+    next[to]=promoted
+    _move_tween.tween_callback(_show_promotion.bind(promoted))
  for square:String in wanted:
   if next.has(square):continue
   if refs.has(square) and refs[square].get_meta("piece")==wanted[square]:
@@ -344,6 +391,97 @@ func set_board(fen:String,last_move:String="")->void:
  for orphan:Node3D in refs.values():
   orphan.hide();orphan.queue_free()
  refs=next
+
+func _show_promotion(promoted:Node3D)->void:
+ if is_instance_valid(_promotion_node):_promotion_node.queue_free();_promotion_node=null
+ if is_instance_valid(promoted):promoted.show()
+
+func _finish_presentation(clear_bodies:bool)->void:
+ if _move_tween!=null:_move_tween.kill();_move_tween=null
+ if is_instance_valid(_pending_capture):
+  if clear_bodies:_pending_capture.queue_free();_pending_capture=null
+  else:_launch_capture(_pending_capture,_pending_direction)
+ if is_instance_valid(_promotion_node):_promotion_node.queue_free();_promotion_node=null
+ for node:Node3D in refs.values():
+  if node.has_meta("goal"):node.position=node.get_meta("goal")
+  node.show()
+ if clear_bodies:
+  for body:RigidBody3D in _launched:
+   if is_instance_valid(body):body.queue_free()
+  _launched.clear()
+
+func _setup_impacts()->void:
+ # Isolate incidental physics from the playable model and camera ray.
+ for spec:Array in [[Vector3(0,1.10,0),Vector3(2.81,.10,2.81)],[Vector3(0,-.05,0),Vector3(9,.10,9)]]:
+  var surface:=StaticBody3D.new()
+  surface.collision_layer=2;surface.collision_mask=0
+  add_child(surface);surface.position=spec[0]
+  var shape:=BoxShape3D.new();shape.size=spec[1]
+  var collider:=CollisionShape3D.new()
+  collider.shape=shape;surface.add_child(collider)
+ for kind:String in ["move","strike","bounce"]:
+  var player:=AudioStreamPlayer3D.new()
+  player.stream=_synth(kind);player.max_polyphony=2;player.unit_size=3.0
+  add_child(player);_sounds[kind]=player
+
+func _synth(kind:String)->AudioStreamWAV:
+ # Original procedural resonances: quick carved-piece clicks and lower wooden thumps.
+ var rate:=22050
+ var params:Array={"move":[.10,265.0,1700.0,66.0,.22],"strike":[.18,135.0,1120.0,37.0,.72],"bounce":[.13,205.0,1880.0,58.0,.34]}[kind]
+ var samples:=roundi(rate*float(params[0]))
+ var data:=PackedByteArray();data.resize(samples*2)
+ var rng:=RandomNumberGenerator.new();rng.seed=3377+kind.hash()%1024
+ for i in range(samples):
+  var t:=float(i)/rate
+  var env:=exp(-t*float(params[3]))*minf(1.0,t/.0013)
+  var signal_value:float=(sin(t*TAU*float(params[1]))*.62+sin(t*TAU*float(params[2]))*.35+rng.randf_range(-1,1)*.70*exp(-t*240))*env*float(params[4])
+  data.encode_s16(i*2,roundi(clampf(signal_value,-1.0,1.0)*32700))
+ var clip:=AudioStreamWAV.new()
+ clip.format=AudioStreamWAV.FORMAT_16_BITS;clip.mix_rate=rate;clip.data=data
+ return clip
+
+func _play_impact(kind:String,at:Vector3)->void:
+ if effects_muted or not _sounds.has(kind):return
+ var player:AudioStreamPlayer3D=_sounds[kind]
+ player.position=at;player.play()
+
+func _launch_capture(victim:Node3D,direction:Vector3)->void:
+ if not is_instance_valid(victim):return
+ _pending_capture=null
+ while _launched.size()>=4:
+  var old:RigidBody3D=_launched.pop_front()
+  if is_instance_valid(old):old.queue_free()
+ var body:=RigidBody3D.new()
+ body.collision_layer=0;body.collision_mask=2
+ body.contact_monitor=true;body.max_contacts_reported=1
+ body.mass=.21;body.linear_damp=.28;body.angular_damp=.45
+ var mat:=PhysicsMaterial.new();mat.bounce=.26;mat.friction=.54
+ body.physics_material_override=mat
+ add_child(body)
+ var center:=victim.global_position
+ var kind:String=victim.get_meta("piece").to_lower()
+ var height:float={"p":.19,"n":.27,"b":.33,"r":.24,"q":.33,"k":.35}.get(kind,.24)
+ body.global_position=center+Vector3.UP*(height*.49)
+ var shape:=CylinderShape3D.new();shape.radius=.075;shape.height=height
+ var collider:=CollisionShape3D.new()
+ collider.shape=shape;body.add_child(collider)
+ victim.reparent(body,true)
+ var edge:=center;edge.y=0.0
+ var sideways:Vector3=Vector3.RIGHT if absf(center.x)>=absf(center.z) else Vector3.BACK
+ if edge.dot(sideways)<0.0:sideways=-sideways
+ var out:Vector3=(direction*.64+sideways*.86).normalized()
+ body.apply_central_impulse((out*3.0+Vector3.UP*2.35)*body.mass)
+ body.angular_velocity=Vector3.UP.cross(out)*11.5+Vector3.UP*3.0
+ body.body_entered.connect(func(_surface:Node):
+  if body.linear_velocity.length()>.23:_play_impact("bounce",body.position)
+ , CONNECT_DEFERRED|CONNECT_ONE_SHOT)
+ _launched.append(body)
+ _jolt=.016
+ _play_impact("strike",center)
+ create_tween().tween_callback(func():
+  _launched.erase(body)
+  if is_instance_valid(body):body.queue_free()
+ ).set_delay(2.25)
 
 func mark(square:String,targets:Array[String])->void:
  if not is_instance_valid(marks):return

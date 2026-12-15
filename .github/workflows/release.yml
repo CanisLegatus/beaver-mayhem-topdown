@@ -1,7 +1,8 @@
 name: Build and release Beaver Mayhem
 on:
   push:
-    branches: ['release/v*']
+    branches: [main]
+    paths: ['project.godot']
   workflow_dispatch:
 
 permissions:
@@ -13,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && startsWith(github.ref, 'refs/heads/release/v')
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -26,15 +27,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Check release branch and version
+      - name: Check main release snapshot and version
         id: version
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#release/v}"
-          git fetch --no-tags --depth=1 origin main
-          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          version="$(awk -F '"' '/^config\/version=/{print $2}' project.godot)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          grep -Fxq "config/version=\"$version\"" project.godot
+          grep -Fxq "version/name=\"$version\"" export_presets.cfg
           echo "value=$version" >> "$GITHUB_OUTPUT"
       - name: Install checked Godot engine and templates
         run: |
@@ -113,7 +114,7 @@ jobs:
           fi
           test -n "$APK"
           assets=("$LINUX" "$APK" "$STOCKFISH_SOURCE" SHA256SUMS)
-          note=$'Family Life: Game tables\n\n- Four movable tables start in separate rooms. Rotate, move or store them through the home computer; the chess interaction and saved layout follow the furniture. Chess, Go and Russian 21 are playable; the domino table is furniture for now.\n- Play first-person 3D chess against the genuine offline Stockfish 19. Set exact Elo 1320–3190, side and timing; choose a different beaver by Elo and play for campaign money. Use the viewport rail for a directly overhead angle or ask for a hint.\n- Play 3D Go against offline KataGo: 9×9, 13×13 and 19×19 with adjustable human-style rank and no handicap.\n- Play Russian 21 in a 3D salon with three beaver dealers and in-game stakes.\n- On Android, both engines use the corrected installed native-executable lookup. Chess and Go engines start only when a match begins. Corresponding Stockfish source and notices are supplied. Includes the existing house, Jigota room and all 27 appearances.'
+          note=$'Family Life: Kitchen & Billiards\n\n- A first-person kitchen opens near a work surface: tare the scales, pour by tilting, crack eggs, and cook pancakes or chicken noodle soup.\n- Russian free-pyramid billiards: walk around the 3D table, address the cue ball, control shot power and spin, and play offline against a beaver. Only campaign money is used for stakes.\n- Chess captures now have a contact strike, spatial hit and landing sounds, and a captured piece that flies and tumbles with physics. Stockfish 19 plays the same rules.\n- Go, Russian 21, the Jigota room, 27 looks and movable home furnishings remain available. Domino remains decorative.'
           if [[ "$CHANNEL" == update ]]; then
             note+=$'\n\nAndroid ARM64 uses the verified original signer. Linux x86_64 is also available.'
           else
