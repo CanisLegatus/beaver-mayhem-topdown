@@ -1,5 +1,6 @@
 extends CharacterBody2D
 const Balance = preload("res://scripts/balance.gd")
+const Proportions=preload("res://scripts/visual/actor_proportions.gd")
 const PORTAL_THRESHOLD_LAYER:=256
 const Contact=preload("res://scripts/combat/contact.gd")
 const PlayerMotion=preload("res://scripts/combat/player_motion.gd")
@@ -55,6 +56,8 @@ var alerted = false
 var patrol_origin = Vector2.ZERO
 var visual: Sprite2D
 var frames=[]
+var _visual_anchor_texture:Texture2D
+var _visual_size:=1.0
 var fire_anim=0.0
 var last_seen=Vector2.ZERO
 var last_strategic_contact=-INF
@@ -119,14 +122,14 @@ func setup(owner_game, type: String, pos: Vector2):
  var path = "res://assets/" + ("player" if kind=="beaver" else kind) + ".png"
  if ResourceLoader.exists(path):
   visual.texture = game.assets.get_texture("player" if kind=="beaver" else kind)
-  visual.scale = Vector2.ONE * (88.0 / visual.texture.get_width())*(2.0 if kind in ["elder","raskolnikov"] else 1.0)
  for i in range(6):
   var frame_path="res://assets/"+("player" if kind=="beaver" else kind)+"_"+str(i)+".png"
   if ResourceLoader.exists(frame_path): frames.append(game.assets.get_texture(("player" if kind=="beaver" else kind)+"_"+str(i)))
  if frames.size()==6:
   visual.texture=frames[0]
-  visual.scale=Vector2.ONE*(96.0/visual.texture.get_width())
+  _update_visual_size()
  add_child(visual)
+ _update_visual_size()
  if kind=="player":apply_player_look(game.player_look_id)
 
 var outfit_texture:Texture2D
@@ -141,7 +144,17 @@ func apply_player_look(look_id:int)->void:
   visual.texture=frames[0]
  else:
   visual.texture=game.assets.get_texture("player")
- if visual.texture:visual.scale=Vector2.ONE*(96.0/visual.texture.get_width())
+ _update_visual_size()
+
+func _update_visual_size()->void:
+ if visual.texture==null or visual.texture==_visual_anchor_texture:return
+ _visual_anchor_texture=visual.texture
+ var measured:=visual.texture
+ # Dissolve/phase effects are a separate layer of the appearance; do not magnify their smoke.
+ if mist and frames.size()==6 and measured==frames[5]:measured=frames[0]
+ _visual_size=Proportions.fit(measured,Proportions.target_extent(kind))
+ visual.offset=Proportions.center(measured)
+ visual.scale=Vector2.ONE*_visual_size
 
 func _notification(what):
  if what!=NOTIFICATION_LOCAL_TRANSFORM_CHANGED and what!=NOTIFICATION_EXIT_TREE:return
@@ -244,9 +257,8 @@ func _actor_step(dt):
   visual.rotation = body_direction.angle() if mist else body_direction.angle()-PI/2
   if mist and (fire_anim>0 or mist.phase in [Mist.Phase.BOLT,Mist.Phase.CLAW]):visual.rotation=attack_direction.angle()
   var bob = sin(age*15)*0.05 if velocity.length()>10 else sin(age*3)*0.018
-  var size = 96.0 / visual.texture.get_width() if visual.texture else 1.0
-  visual.scale = Vector2(size*(1+bob),size*(1-bob-recoil*0.1))*(2.0 if kind in ["elder","raskolnikov"] else 1.0)
-  if mist and kind=="outcast_leader":visual.scale*=1.28
+  _update_visual_size()
+  visual.scale=Vector2(_visual_size*(1+bob),_visual_size*(1-bob-recoil*.1))
   visual.position = -aim * recoil*5
   if outfit_texture and velocity.length_squared()>100:
    # Different sprite, same movement/collision; give the cutout a soft alternating stride.

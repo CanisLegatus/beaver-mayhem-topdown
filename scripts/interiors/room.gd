@@ -2,11 +2,12 @@ extends Control
 signal exited
 signal service_requested
 signal occupant_requested(id:String)
+const Proportions=preload("res://scripts/visual/actor_proportions.gd")
 
 const Layout=preload("res://scripts/interiors/layout.gd")
 const Catalog=preload("res://scripts/home/catalog.gd")
 const TILE=46.0
-const BODY=10.0
+const BODY=7.5 # Hero radius 15 in the world; interiors use a 2:1 presentation.
 const SPEED=180.0
 const EXIT_RANGE=69.0
 const INK=Color("#f7e8d0")
@@ -29,7 +30,6 @@ var avatar:=Vector2.ZERO
 var facing:=Vector2.DOWN
 var solids:= {}
 var cached_textures:= {}
-var sprite_atlases:Dictionary={}
 var architecture:Node2D
 var ambient:GradientTexture2D
 var people: Array[Dictionary]=[]
@@ -62,7 +62,8 @@ func setup(owner,site:Dictionary)->void:
  portal=site.duplicate()
  plan=Layout.generate(game.world_seed,str(portal.id),str(portal.kind))
  for p:Dictionary in plan.props:
-  if p.get("solid",true):solids[p.cell]=true
+  if p.get("solid",true):
+   for occupied:Vector2i in p.get("cells",[p.cell]):solids[occupied]=true
  avatar=_centre(plan.entry+Vector2i.UP)
  accent={"beaver":Color("#e8bf7d"),"redneck":Color("#e29565"),"spacex":Color("#6fced8"),
   "outcast":Color("#c1a06f"),"neutral":Color("#c5cfac")}.get(str(portal.get("faction","neutral")),accent)
@@ -97,10 +98,10 @@ func _ready()->void:
   thumb.add_theme_stylebox_override("panel",_style(Color("#36564e"),accent));move_pad.add_child(thumb)
   move_pad.gui_input.connect(_pad)
   _set_stick(Vector2.ZERO)
- if game.player_look_id!=game.CLASSIC_LOOK:sprite=_avatar_art("assets/family/sprites/%02d.png"%game.player_look_id)
+ if game.player_look_id!=game.CLASSIC_LOOK:sprite=_asset("assets/family/sprites/%02d.png"%game.player_look_id)
  else:
-  for i in 3:player_frames.append(_avatar_art("assets/player_%d.png"%i))
- if sprite==null:sprite=_avatar_art("assets/player_0.png")
+  for i in 3:player_frames.append(_asset("assets/player_%d.png"%i))
+ if sprite==null:sprite=_asset("assets/player_0.png")
  _place()
  resized.connect(_place)
  _refresh_people()
@@ -134,17 +135,6 @@ func _asset(path:String)->Texture2D:
  var normalized:=path if path.begins_with("res://") else "res://"+path
  if not cached_textures.has(normalized):cached_textures[normalized]=load(normalized) if ResourceLoader.exists(normalized) else null
  return cached_textures[normalized] as Texture2D
-
-func _avatar_art(path:String)->Texture2D:
- if sprite_atlases.has(path):return sprite_atlases[path]
- var texture:=_asset(path)
- if texture==null:return null
- var region:=texture.get_image().get_used_rect()
- if not region.has_area():return texture
- var cropped:=AtlasTexture.new();cropped.atlas=texture;cropped.region=Rect2(region);cropped.filter_clip=true
- sprite_atlases[path]=cropped
- return cropped
-
 
 func _centre(cell:Vector2i)->Vector2:return (Vector2(cell)+Vector2.ONE*.5)*TILE
 func _cell(at:Vector2)->Vector2i:return Vector2i((at/TILE).floor())
@@ -282,9 +272,10 @@ func _nearest()->Dictionary:
   if length<d:
    d=length;result={"title":"Говорить · "+str(row.get("name","Житель")).left(20),"resident":id}
  for p:Dictionary in plan.props:
-  var length:=avatar.distance_to(_centre(p.cell))
-  if length<d:
-   d=length;result={"title":NAMES.get(str(p.kind),"Предмет")}
+  for occupied:Vector2i in p.get("cells",[p.cell]):
+   var length:=avatar.distance_to(_centre(occupied))
+   if length<d:
+    d=length;result={"title":NAMES.get(str(p.kind),"Предмет")}
  return result
 
 func _floor_art(kind:String)->Texture2D:
@@ -343,17 +334,19 @@ func _draw_actors()->void:
   var at:=_centre(plan.anchors[person_slots[id]])
   var faction:=str(row.get("faction",portal.get("faction","beaver")))
   var file:String={"spacex":"civilian_spacex","redneck":"civilian_redneck","neutral":"civilian_worker","outcast":"civilian_worker"}.get(faction,"civilian_beaver")
-  var portrait:=_avatar_art("assets/"+file+".png")
+  var portrait:=_asset("assets/"+file+".png")
   _shadow(canvas,at,13.0)
-  if portrait!=null:canvas.draw_texture_rect(portrait,Rect2(at-Vector2(19,23),Vector2(38,43)),false)
+  if portrait!=null:
+   var paint:=Proportions.painted_rect(portrait,Proportions.CIVILIAN*.5)
+   paint.position+=at;canvas.draw_texture_rect(portrait,paint,false)
  _shadow(canvas,avatar,14.0)
  var current:=sprite
  if moving and not player_frames.is_empty():current=player_frames[posmod(int(clock*12),player_frames.size())]
  if current!=null:
-  var body_size:=Vector2(39,44)
-  var top:=avatar-Vector2(21,27)
-  if facing.x<0:top.x+=body_size.x;body_size.x=-body_size.x
-  canvas.draw_texture_rect(current,Rect2(top,body_size),false)
+  var paint:=Proportions.painted_rect(current,Proportions.BASE*.5)
+  if facing.x<0:paint.position.x=-paint.position.x;paint.size.x=-paint.size.x
+  paint.position+=avatar
+  canvas.draw_texture_rect(current,paint,false)
  canvas.draw_set_transform(Vector2.ZERO)
 
 func _shadow(canvas:Node2D,at:Vector2,radius:float)->void:
@@ -361,18 +354,32 @@ func _shadow(canvas:Node2D,at:Vector2,radius:float)->void:
 
 func _draw_item(canvas:Node2D,item:Dictionary)->void:
  var kind:=str(item.kind)
+ var cells:Array=item.get("cells",[item.cell])
  var at:=_centre(item.cell)
+ var wall_axis:=Vector2i.ZERO
+ if cells.size()>1:
+  at=(_centre(cells[0])+_centre(cells[1]))*.5
+  wall_axis=Vector2i(cells[1])-Vector2i(cells[0])
  var catalog_id:=String(DECOR.get(kind,kind))
  var src:=String(Catalog.item(catalog_id).get("art",""))
  if src.is_empty():src="res://assets/"+kind+".png"
  var picture:=_asset(src)
  _shadow(canvas,at,15.0)
+ var max_minor:=38.0 if kind not in ["chair","plant","crate","barrel"] else 30.0
+ var max_major:=78.0 if cells.size()>1 else 40.0
  if picture!=null:
-  var ratio:=minf(43.0/picture.get_width(),50.0/picture.get_height())
-  var dim:=picture.get_size()*ratio
-  canvas.draw_texture_rect(picture,Rect2(at-dim*.5,dim),false)
+  var tex:=picture.get_size()
+  var portrait:=tex.y>=tex.x
+  var cap:=Vector2(max_minor,max_major) if portrait else Vector2(max_major,max_minor)
+  var dim:=tex*minf(cap.x/tex.x,cap.y/tex.y)
+  var turn:=0.0
+  if cells.size()>1 and (wall_axis.x!=0)==portrait:turn=PI*.5
+  canvas.draw_set_transform(frame_origin+at*frame_scale,turn,Vector2.ONE*frame_scale)
+  canvas.draw_texture_rect(picture,Rect2(-dim*.5,dim),false)
+  canvas.draw_set_transform(frame_origin,0,Vector2.ONE*frame_scale)
  else:
-  var box:=Rect2(at-Vector2(17,17),Vector2(34,34))
+  var by_axis:=Vector2(max_minor,max_major) if wall_axis.x==0 else Vector2(max_major,max_minor)
+  var box:=Rect2(at-by_axis*.5,by_axis)
   canvas.draw_rect(box,Color("#513a28"))
   canvas.draw_rect(box.grow(-3),Color("#a27d4f"))
-  canvas.draw_line(box.position+Vector2(5,12),box.position+Vector2(29,12),accent.darkened(.32),2.0)
+  canvas.draw_line(box.position+Vector2(5,12),box.position+Vector2(box.size.x-5,12),accent.darkened(.32),2.0)

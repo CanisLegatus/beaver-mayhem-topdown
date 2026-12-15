@@ -298,9 +298,11 @@ func request_dodge():
 func firing()->bool:return mode=="playing" and controls.firing()
 func _notification(what):
  if mode in ["building","station","transit"]:
-  if what==NOTIFICATION_WM_GO_BACK_REQUEST:_close_separate()
-  elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and is_instance_valid(separated):
-   if separated.has_method("clear_controls"):separated.clear_controls()
+  if what==NOTIFICATION_WM_GO_BACK_REQUEST:_cancel_separate_by_input()
+  elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED] and is_instance_valid(separated):
+   var focused:bool=what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]
+   if separated.has_method("set_focused"):separated.set_focused(focused)
+   elif not focused and separated.has_method("clear_controls"):separated.clear_controls()
   return
  if mode=="activity_loading":
   if what==NOTIFICATION_WM_GO_BACK_REQUEST:_cancel_activity_load()
@@ -353,7 +355,7 @@ func _input(event):
  if mode in ["building","station","transit"]:
   if event is InputEventKey and event.pressed and not event.echo:
    if event.keycode==KEY_ESCAPE:
-    _close_separate();get_viewport().set_input_as_handled()
+    _cancel_separate_by_input();get_viewport().set_input_as_handled()
    elif event.keycode==KEY_E and mode=="building" and is_instance_valid(separated) and separated.has_method("interact"):
     separated.interact();get_viewport().set_input_as_handled()
   return
@@ -440,7 +442,8 @@ func _input(event):
  controls.feed(event)
 func _process(dt):
  if is_instance_valid(world):
-  world.visible=mode not in ["map","strategy","home","jigota","building","station","transit"]
+  var surface_ride:bool=is_instance_valid(separated) and ((mode=="transit" and separated.has_method("stop_surface")) or (mode=="station" and transit_stop.get("mode")=="bus"))
+  world.visible=surface_ride or mode not in ["map","strategy","home","jigota","building","station","transit"]
   display.picture.visible=world.visible
  var active_simulation=simulating()
  if mode=="playing":external_action_age-=dt
@@ -664,9 +667,16 @@ func _open_separate(next_mode:String)->void:
 
 func _remove_separate_screen()->void:
  if is_instance_valid(separated):
+  if separated.has_method("stop_surface"):separated.stop_surface()
   if separated.get_parent()!=null:separated.get_parent().remove_child(separated)
   separated.queue_free()
  separated=null
+
+func _cancel_separate_by_input()->void:
+ if mode=="transit" and trip.get("mode")=="metro":return
+ if mode=="station" and transit_stop.get("mode")=="metro" and is_instance_valid(separated):
+  separated.cancel();return
+ _close_separate()
 
 func _close_separate(resume_world:=true)->void:
  _remove_separate_screen()
@@ -775,25 +785,30 @@ func open_transit()->void:
  if mode!="playing":return
  _update_external_actions(true)
  if external_stop.is_empty():return
- var station_script:=load("res://scripts/transit/station_view.gd") as GDScript if ResourceLoader.exists("res://scripts/transit/station_view.gd") else null
+ var station_path:="res://scripts/transit/metro_station.gd" if external_stop.mode=="metro" else "res://scripts/transit/station_view.gd"
+ var station_script:=load(station_path) as GDScript if ResourceLoader.exists(station_path) else null
  if station_script==null or not station_script.can_instantiate():return
  transit_stop=external_stop.duplicate()
- transit_choices.assign(transit_network.destinations(str(transit_stop.id)))
+ if transit_stop.mode=="bus":transit_choices.assign(transit_network.bus_choices(str(transit_stop.id)))
+ else:transit_choices.assign(transit_network.destinations(str(transit_stop.id)))
  var entries:Array=[]
  for stop:Dictionary in transit_choices:
-  entries.append({"name":str(stop.name),"summary":""})
+  entries.append({"name":str(stop.name),"summary":str(stop.get("summary","")),"line":str(stop.get("line","")),"direction":str(stop.get("direction",""))})
  _open_separate("station")
  separated=station_script.new()
- separated.setup(str(transit_stop.name),entries,str(transit_stop.mode))
+ if transit_stop.mode=="metro":separated.setup(self,transit_stop,entries)
+ else:separated.setup(str(transit_stop.name),entries,str(transit_stop.mode),display.viewport)
  separated.destination_selected.connect(_book_transit)
  separated.closed.connect(_close_separate.bind(true),CONNECT_DEFERRED)
  view.panel.add_child(separated)
 
 func _book_transit(index:int)->void:
  if mode!="station" or index<0 or index>=transit_choices.size():return
- var selected:Dictionary=transit_network.itinerary(str(transit_stop.id),str(transit_choices[index].id))
+ var target:Dictionary=transit_choices[index]
+ var selected:Dictionary=transit_network.itinerary(str(transit_stop.id),str(target.id),str(target.get("line_id","")))
  if selected.is_empty():return
- var ride_script:=load("res://scripts/transit/ride.gd") as GDScript if ResourceLoader.exists("res://scripts/transit/ride.gd") else null
+ var ride_path:="res://scripts/transit/bus_surface.gd" if selected.mode=="bus" else "res://scripts/transit/ride.gd"
+ var ride_script:=load(ride_path) as GDScript if ResourceLoader.exists(ride_path) else null
  if ride_script==null or not ride_script.can_instantiate():return
  trip=selected
  var via:Array[Dictionary]=[]
@@ -810,6 +825,21 @@ func _book_transit(index:int)->void:
 
 func _arrive_transit()->void:
  if mode!="transit" or trip.is_empty():return
+ if trip.mode=="metro":
+  var script:=load("res://scripts/transit/metro_station.gd") as GDScript
+  if script!=null and script.can_instantiate():
+   _remove_separate_screen()
+   mode="station"
+   transit_stop=trip.to
+   separated=script.new()
+   separated.setup(self,trip.to,[],true)
+   separated.closed.connect(_transit_surface_exit,CONNECT_DEFERRED)
+   view.panel.add_child(separated)
+   return
+ _transit_surface_exit()
+
+func _transit_surface_exit()->void:
+ if trip.is_empty():return
  var destination:Vector2=trip.exit
  _close_separate()
  player.position=destination

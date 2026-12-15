@@ -21,6 +21,8 @@ func _require(ok:bool,what:String)->void:
 
 func _run()->void:
  var shapes:Dictionary={}
+ var full_beds:=0
+ var bedroom_count:=0
  for kind:String in CASES:
   var archetype:String=CASES[kind]
   _require(Layout.classify(kind)==archetype,"archetype "+kind)
@@ -36,10 +38,17 @@ func _run()->void:
    _require(plan.floors[(entry.y-1)*grid.x+entry.x]!="","entry landing "+source)
    var blocked:Dictionary={}
    var unique_props:=true
+   for r:Dictionary in plan.rooms:
+    if r.kind=="bedroom":bedroom_count+=1
    for prop:Dictionary in plan.props:
-    var at:Vector2i=prop.cell
-    unique_props=unique_props and bounds.has_point(at) and not blocked.has(at) and plan.floors[at.y*grid.x+at.x]!="" and not plan.doors.has(at)
-    blocked[at]=true
+    var footprint:Array=prop.cells
+    unique_props=unique_props and footprint.size()==(2 if prop.kind in Layout.LONG_FURNITURE else 1)
+    if prop.kind=="bed" and footprint.size()==2:full_beds+=1
+    if footprint.size()==2:
+     unique_props=unique_props and Vector2i(footprint[0]).distance_to(Vector2i(footprint[1]))==1.0
+    for at:Vector2i in footprint:
+     unique_props=unique_props and bounds.has_point(at) and not blocked.has(at) and plan.floors[at.y*grid.x+at.x]!="" and not plan.doors.has(at)
+     blocked[at]=true
    _require(unique_props and plan.props.size()>=4,"valid unique props "+source)
    var reachable:=Layout.reachable(plan.floors,grid,entry,blocked)
    var walkable:=0
@@ -65,6 +74,7 @@ func _run()->void:
  var base:=Layout.generate(377,"house-e29","house")
  _require(Layout.generate(377,"house-e30","house")!=base,"building ID drives variation")
  _require(Layout.generate(378,"house-e29","house")!=base,"world seed drives variation")
+ _require(full_beds==bedroom_count,"full-length bed in every generated bedroom (%d/%d)"%[full_beds,bedroom_count])
  _require(shapes.size()>630,"ample seed variation (>630 layouts in 686 samples)")
  print("Procedural interiors: %d generated plans, %d distinct, %d checks, %d failures."%[CASES.size()*49,shapes.size(),checks,failures])
  quit(1 if failures>0 else 0)

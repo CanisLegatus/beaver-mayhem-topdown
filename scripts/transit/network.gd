@@ -3,25 +3,36 @@ extends RefCounted
 const Roads=preload("res://scripts/world/road_network.gd")
 const CHUNK:=800.0
 const BUS_SPEED:=420.0
-const METRO_SPEED:=730.0
+const METRO_SPEED:=185.0
+const METRO_LEG_MIN:=34.0
+const METRO_LEG_MAX:=78.0
+const STATION_RADIUS:=58.0
+const ROAD_EDGE_GAP:=4.0
 var stops:Array[Dictionary]=[]
 var lines:Array[Dictionary]=[]
 var _index:Dictionary={}
 var _neighbors:Dictionary={}
 var _paths:Dictionary={}
 var _buckets:Dictionary={}
+var _bus_legs:Dictionary={}
+var _legacy_road_cells:Dictionary={}
+var _near_pavement_cache:Dictionary={}
+var _line_index:Dictionary={}
+var _bus_lines:Dictionary={}
 var _model
 var _graph:AStar2D
 
 func setup(model, road_network=null)->void:
  stops.clear();lines.clear();_index.clear();_neighbors.clear();_paths.clear();_buckets.clear()
+ _bus_legs.clear();_line_index.clear();_bus_lines.clear();_legacy_road_cells.clear();_near_pavement_cache.clear()
  _model=model
  if road_network is AStar2D:_graph=road_network
- elif road_network!=null:_graph=road_network.graph
+ elif road_network!=null:_graph=road_network.bus_graph()
  else:
   var network:=Roads.new()
-  network.setup(model);_graph=network.graph
+  network.setup(model);_graph=network.bus_graph()
  if _graph==null or _graph.get_point_count()==0:return
+ _index_legacy_roads()
  var component:Dictionary=_road_component()
  var choices:Dictionary={}
  var largest:=0
@@ -42,9 +53,11 @@ func setup(model, road_network=null)->void:
    if not choices.has(zone):continue
    var candidates:Array=choices[zone]
    var center:Vector2=model.bases[zone].road_entry
+   var preference:Dictionary={}
+   for candidate:int in candidates:
+    preference[candidate]=_platform_rank(candidate,center)
    candidates.sort_custom(func(a:int,b:int)->bool:
-    var aa:=_graph.get_point_position(a).distance_squared_to(center)
-    var bb:=_graph.get_point_position(b).distance_squared_to(center)
+    var aa:float=preference[a];var bb:float=preference[b]
     return a<b if is_equal_approx(aa,bb) else aa<bb)
    for id:int in candidates:
     var road:=_graph.get_point_position(id)
@@ -56,12 +69,32 @@ func setup(model, road_network=null)->void:
  var metro_grid:Dictionary={}
  for cell:Vector2i in bus_grid:
   if cell.x!=middle and cell.y!=middle:continue
+  # The metro skips intervening provinces; the bus still serves every province.
+  var along:=cell.x if cell.y==middle else cell.y
+  if count>=7 and along!=0 and along!=count-1 and along!=middle and abs(along-middle)%2!=0:continue
   var bus:Dictionary=_index[bus_grid[cell]]
-  var point:=_stop_position(bus.road_id,bus.zone,true)
-  if not point.is_finite():continue
-  metro_grid[cell]=_add_stop("metro",bus.zone,point,bus.road_position,bus.road_id)
+  var candidates:Array=(choices[bus.zone] as Array).duplicate()
+  # A separate entrance is not forced onto the one selected bus verge.
+  # The wider transport corridor may have a base, water or a lot on that side.
+  candidates.erase(bus.road_id);candidates.push_front(bus.road_id)
+  for id:int in candidates:
+   var point:=_stop_position(id,bus.zone,true)
+   if not point.is_finite():continue
+   metro_grid[cell]=_add_stop("metro",bus.zone,point,_graph.get_point_position(id),id)
+   break
  _grid_lines(bus_grid,count,"bus")
  _grid_lines(metro_grid,count,"metro")
+ _build_bus_legs()
+
+func _platform_rank(id:int,center:Vector2)->float:
+ var here:=_graph.get_point_position(id)
+ var neighbors:=_graph.get_point_connections(id)
+ var bonus:=0.0
+ if neighbors.size()==2:
+  var left:=here.direction_to(_graph.get_point_position(neighbors[0]))
+  var right:=here.direction_to(_graph.get_point_position(neighbors[1]))
+  if left.dot(right)<-.89:bonus=24000.0
+ return here.distance_squared_to(center)-bonus
 
 func _road_component()->Dictionary:
  var visited:Dictionary={}
@@ -80,27 +113,66 @@ func _road_component()->Dictionary:
   for point:int in queue:result[point]=queue.size()
  return result
 
+func _index_legacy_roads()->void:
+ if _model.generation>=3:return
+ for id:int in _graph.get_point_ids():
+  var a:=_graph.get_point_position(id)
+  for other:int in _graph.get_point_connections(id):
+   if id>=other:continue
+   var b:=_graph.get_point_position(other)
+   var edge:={"a":a,"b":b,"width":192.0}
+   var first:=Vector2i(((a.min(b)-Vector2.ONE*156.0)/CHUNK).floor())
+   var last:=Vector2i(((a.max(b)+Vector2.ONE*156.0)/CHUNK).floor())
+   for y in range(first.y,last.y+1):
+    for x in range(first.x,last.x+1):
+     var bucket:=Vector2i(x,y)
+     if not _legacy_road_cells.has(bucket):_legacy_road_cells[bucket]=[]
+     _legacy_road_cells[bucket].append(edge)
+
+func station_off_road(p:Vector2)->bool:
+ var cell:=Vector2i((p/CHUNK).floor())
+ var edges:Array=[]
+ if _model.generation<3:edges=_legacy_road_cells.get(cell,[])
+ else:
+  if not _near_pavement_cache.has(cell):_near_pavement_cache[cell]=_model.country.nearby_segments(cell)
+  edges=_near_pavement_cache[cell]
+ for road:Dictionary in edges:
+  var nearest:=Geometry2D.get_closest_point_to_segment(p,road.a,road.b)
+  var safe:=float(road.width)*.5+STATION_RADIUS+ROAD_EDGE_GAP
+  if nearest.distance_squared_to(p)<safe*safe:return false
+ return true
+
 func _stop_position(id:int,zone:String,metro:bool)->Vector2:
  var road:=_graph.get_point_position(id)
  for other:int in _graph.get_point_connections(id):
   var aim:=road.direction_to(_graph.get_point_position(other))
   if aim==Vector2.ZERO:continue
   var side:=Vector2(-aim.y,aim.x)
-  var distance:=166.0 if metro else 103.0
-  for sign_value:float in ([-1.0,1.0] if metro else [1.0,-1.0]):
-   for n:float in [0.0,24.0,-24.0,48.0,-48.0]:
-    var offset:=side*distance*sign_value+aim*n
-    var p:=road+offset
-    if not _safe(p,zone,metro):continue
-    if not _safe(road+offset*.55,zone,false):continue
-    if metro and near_stop(p,128.0,"bus").size()>0:continue
-    return p
- return road if not metro and _safe(road,zone,false) else Vector2.INF
+  # The entire footprint sits off the asphalt. Testing every local edge
+  # matters at crossings where the second road is perpendicular to the first.
+  var distances:Array=[171.0,198.0,228.0,268.0,310.0] if metro else [146.0,166.0,192.0,230.0,270.0]
+  var along:Array=[0.0,24.0,-24.0,48.0,-48.0]
+  if _model.generation<7:
+   # Old campaigns have fewer roadside nodes and wider lot exclusion
+   # zones. Search farther along that same road for an unobstructed verge.
+   distances=[171.0,195.0,221.0,254.0,290.0,334.0,380.0]
+   along.append_array([76.0,-76.0,110.0,-110.0,150.0,-150.0,195.0,-195.0])
+  for distance:float in distances:
+   for sign_value:float in ([-1.0,1.0] if metro else [1.0,-1.0]):
+    for n:float in along:
+     var offset:=side*distance*sign_value+aim*n
+     var p:=road+offset
+     if not station_off_road(p):continue
+     if not _safe(p,zone,metro,true):continue
+     if _model.generation>=7 and not _safe(road+offset*.55,zone,false):continue
+     if metro and near_stop(p,128.0,"bus").size()>0:continue
+     return p
+ return Vector2.INF
 
-func _safe(p:Vector2,zone:String,metro:bool)->bool:
+func _safe(p:Vector2,zone:String,metro:bool,whole_site:=false)->bool:
  var cell:=Vector2i(p/CHUNK)
  if _model.province(cell)!=zone:return false
- var clearance:=34.0 if metro else 22.0
+ var clearance:=49.0 if whole_site else (34.0 if metro else 22.0)
  var box:=Rect2(p-Vector2.ONE*clearance,Vector2.ONE*clearance*2.0)
  if _model.flooded(box):return false
  for y in range(cell.y-1,cell.y+2):
@@ -142,6 +214,78 @@ func _grid_lines(grid:Dictionary,count:int,mode:String)->void:
     if last not in _neighbors[first]:_neighbors[first].append(last)
     if first not in _neighbors[last]:_neighbors[last].append(first)
 
+# Route topology and its actual road polylines are built alongside the map.
+# Adjacent pieces are shared by all bookings on the same line.
+func _build_bus_legs()->void:
+ for line:Dictionary in lines:
+  if line.mode!="bus":continue
+  var ids:Array=line.stop_ids
+  var run_ok:=true
+  for i in range(ids.size()-1):
+   var a:Dictionary=_index[ids[i]];var b:Dictionary=_index[ids[i+1]]
+   var key:=str(a.id)+">"+str(b.id)
+   if not _bus_legs.has(key):
+    var route:=_graph.get_point_path(a.road_id,b.road_id)
+    if route.is_empty():
+     run_ok=false
+     break
+    _bus_legs[key]=route
+    var reversed:=route.duplicate();reversed.reverse()
+    _bus_legs[str(b.id)+">"+str(a.id)]=reversed
+  if not run_ok:continue
+  _line_index[line.id]=line
+  for id:String in ids:
+   if not _bus_lines.has(id):_bus_lines[id]=[]
+   _bus_lines[id].append(line.id)
+
+func bus_choices(from_id:String)->Array[Dictionary]:
+ var result:Array[Dictionary]=[]
+ for line_id:String in _bus_lines.get(from_id,[]):
+  var line:Dictionary=_line_index[line_id]
+  var ids:Array=line.stop_ids
+  var at:int=ids.find(from_id)
+  if at<0:continue
+  for dir:int in [-1,1]:
+   var terminal:Dictionary=_index[ids.front() if dir<0 else ids.back()]
+   var index:=at+dir
+   while index>=0 and index<ids.size():
+    var stop:Dictionary=_index[ids[index]].duplicate()
+    stop["line_id"]=line_id
+    stop["line"]=str(line.name).trim_prefix("Автобус ")
+    stop["direction"]=str(terminal.name).trim_prefix("Автобус · ")
+    stop["summary"]="Остановок: %d"%absi(index-at)
+    result.append(stop)
+    index+=dir
+ return result
+
+func bus_line_count(from_id:String)->int:
+ return _bus_lines.get(from_id,[]).size()
+
+func bus_parking_heading(s:Dictionary)->Vector2:
+ if _graph==null or s.is_empty() or not _graph.has_point(int(s.get("road_id",-1))):return Vector2.RIGHT
+ var road:Vector2=s.road_position
+ var curb:=road.direction_to(Vector2(s.position))
+ var nearest:=Vector2.RIGHT
+ var minimum:=2.0
+ for n:int in _graph.get_point_connections(s.road_id):
+  var direction:=road.direction_to(_graph.get_point_position(n))
+  if direction.is_zero_approx():continue
+  var score:=absf(direction.dot(curb))-.08*minf(1.0,road.distance_to(_graph.get_point_position(n))/220.0)
+  if score<minimum:
+   minimum=score;nearest=direction
+ if Vector2(-nearest.y,nearest.x).dot(curb)<0.0:nearest=-nearest
+ return nearest
+
+func _line_route(from_id:String,to_id:String,line_id:String)->Array[String]:
+ var ids:Array[String]=[]
+ if not _line_index.has(line_id):return ids
+ var all:Array=_line_index[line_id].stop_ids
+ var start:=all.find(from_id);var target:=all.find(to_id)
+ if start<0 or target<0 or start==target:return ids
+ var direction:=signi(target-start)
+ for i in range(start,target+direction,direction):ids.append(all[i])
+ return ids
+
 func near_stop(p:Vector2,radius:float=85.0,mode:String="")->Dictionary:
  var found:Dictionary={}
  var best:=radius*radius
@@ -180,27 +324,37 @@ func _leg(a:Dictionary,b:Dictionary)->PackedVector2Array:
  if _paths.has(key):return _paths[key]
  var route:=PackedVector2Array()
  if a.mode=="bus":
-  route=_graph.get_point_path(a.road_id,b.road_id)
+  route=_bus_legs.get(key,PackedVector2Array())
   if route.is_empty():return route
  else:route=PackedVector2Array([a.position,b.position])
  if _paths.size()>=256:_paths.clear()
  _paths[key]=route
  return route
 
-func itinerary(from_id:String,to_id:String)->Dictionary:
+func itinerary(from_id:String,to_id:String,line_id:String="")->Dictionary:
  if from_id==to_id or not _index.has(from_id) or not _index.has(to_id):return {}
- var previous:=_traverse(from_id,to_id)
- if not previous.has(to_id):return {}
- var ids:Array[String]=[to_id]
- while ids[0]!=from_id:ids.push_front(previous[ids[0]])
+ var ids:Array[String]=[]
+ if not line_id.is_empty():
+  ids=_line_route(from_id,to_id,line_id)
+  if ids.is_empty():return {}
+ else:
+  var previous:=_traverse(from_id,to_id)
+  if not previous.has(to_id):return {}
+  ids.append(to_id)
+  while ids[0]!=from_id:ids.push_front(previous[ids[0]])
  var a:Dictionary=_index[from_id];var b:Dictionary=_index[to_id]
  var points:=PackedVector2Array()
+ var leg_seconds:Array[float]=[]
  for i in range(ids.size()-1):
   var leg:=_leg(_index[ids[i]],_index[ids[i+1]])
   if leg.is_empty():return {}
+  if a.mode=="metro":leg_seconds.append(clampf(12.0+leg[0].distance_to(leg[-1])/METRO_SPEED,METRO_LEG_MIN,METRO_LEG_MAX))
   for p:Vector2 in leg:
    if points.is_empty() or points[-1]!=p:points.append(p)
  var length:=0.0
  for i in range(points.size()-1):length+=points[i].distance_to(points[i+1])
- var seconds:=clampf(4.0+length/(BUS_SPEED if a.mode=="bus" else METRO_SPEED)+.65*(ids.size()-2),6.0,65.0)
- return {"kind":a.mode,"mode":a.mode,"from":a,"to":b,"seconds":seconds,"points":points,"stop_ids":ids,"exit":b.position,"distance":length}
+ var seconds:=clampf(4.0+length/BUS_SPEED+.65*(ids.size()-2),6.0,65.0)
+ if a.mode=="metro":
+  seconds=0.0
+  for leg_time:float in leg_seconds:seconds+=leg_time
+ return {"kind":a.mode,"mode":a.mode,"from":a,"to":b,"seconds":seconds,"leg_seconds":leg_seconds,"line":str(_line_index.get(line_id,{}).get("name","")).trim_prefix("Автобус "),"points":points,"stop_ids":ids,"exit":b.position,"distance":length}

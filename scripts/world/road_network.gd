@@ -1,6 +1,8 @@
 extends RefCounted
 # Small world-wide graph for persistent travel; rendering/physics remain streamed.
 var graph=AStar2D.new()
+const BUS_MIN_WIDTH:=152.0
+const BUS_LANE_OFFSET:=38.0
 var model
 func setup(data):
  model=data
@@ -28,6 +30,22 @@ func setup(data):
      graph.add_point(next_id,path[i]);graph.connect_points(previous,next_id)
      previous=next_id;next_id+=1
     graph.connect_points(previous,q.y*count+q.x)
+# Bus services use the generated through corridors only. The existing public
+# road graph remains unchanged for actors, props and local traffic.
+func bus_graph()->AStar2D:
+ if model==null or model.generation<3:return graph
+ var result:=AStar2D.new()
+ for id:int in graph.get_point_ids():
+  var a:Vector2=graph.get_point_position(id)
+  for other:int in graph.get_point_connections(id):
+   if other<id:continue
+   var b:Vector2=graph.get_point_position(other)
+   if float(model.country.segments.get(Vector2i(id,other),{}).get("width",0.0))<BUS_MIN_WIDTH:continue
+   if not result.has_point(id):result.add_point(id,a)
+   if not result.has_point(other):result.add_point(other,b)
+   result.connect_points(id,other)
+ return result
+
 func clear(a:Vector2,b:Vector2)->bool:
  for i in range(21):
   var p=a.lerp(b,i/20.0)

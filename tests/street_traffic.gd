@@ -54,6 +54,14 @@ func _run()->void:
  _check(traffic.last_scan_cell==Vector2i((p/800.).floor()),"no distant car simulation is indexed")
  if traffic.cars.is_empty():
   quit(1);return
+ for car:Traffic.Car in traffic.cars:
+  _check(car.width>=53.0 and car.length>=132.0,"no miniature cars beside a normal beaver")
+  _check(traffic._edge_width(car.from_id,car.to_id)>=Traffic.MIN_WIDTH,"full size cars stay on wide roads")
+ var pickup:=Traffic.traffic_dimensions(4)
+ var on_bus_road:float=traffic._lane_offset(160.0)
+ var clearance:=on_bus_road+38.0-(pickup.x+68.0)*.5
+ _check(clearance>=10.0,"full size pickup clears a 68-unit opposing bus")
+ _check(Traffic.MIN_WIDTH*.5-traffic._lane_offset(Traffic.MIN_WIDTH)-pickup.x*.5>=2.0,"full width pickups fit both minimum-width lanes without shrinking")
  var first:Traffic.Car=traffic.cars.front()
  var at:=first.pos
 

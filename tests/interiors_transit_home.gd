@@ -107,7 +107,16 @@ func _run()->void:
   if game.mode!="transit":continue
   await _screen_shot(kind+"_interior")
   var landing:Vector2=game.trip.exit
-  game.separated.elapsed=game.separated.total-.015
+  if kind=="bus":
+   game.separated.elapsed=game.separated.total-.015
+   game.separated._process(.05)
+  else:
+   _check(game.trip.leg_seconds[0]>=34,"metro route is a full timed leg")
+   game.separated.elapsed=game.separated.total-.01
+   game.separated.set_focused(true);game.separated._process(1.70)
+   await _frames()
+   _check(game.mode=="station" and game.separated.arriving,"train arrives in a 3D station rather than teleporting outdoors")
+   if game.mode=="station":game._transit_surface_exit()
   await create_timer(.3).timeout
   _check(game.mode=="playing" and game.player.position.distance_to(landing)<90 and game.player.position.distance_to(origin.position)>100,kind+" arrived and returns to a different reachable point")
  await _at(game.level.home_site.door)

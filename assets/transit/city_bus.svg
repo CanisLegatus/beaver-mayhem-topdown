@@ -1,0 +1,26 @@
+<svg width="192" height="76" viewBox="0 0 192 76" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="top" x2="0" y2="1">
+      <stop stop-color="#f8dfa3"/><stop offset=".48" stop-color="#d9b670"/><stop offset="1" stop-color="#997343"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#94b7b2"/><stop offset=".38" stop-color="#4f777d"/><stop offset="1" stop-color="#243841"/>
+    </linearGradient>
+  </defs>
+  <rect x="7" y="9" width="181" height="64" rx="18" fill="#121515" opacity=".34"/>
+  <g fill="#292a30"><rect x="29" y="3" width="21" height="69" rx="4"/><rect x="137" y="3" width="21" height="69" rx="4"/></g>
+  <rect x="3" y="7" width="182" height="61" rx="17" fill="#262b2b" stroke="#362c24" stroke-width="2"/>
+  <path d="M22 8H160Q177 8 182 24V52Q177 66 160 67H21Q7 67 5 54V23Q7 8 22 8Z" fill="url(#top)"/>
+  <path d="M12 14H158Q173 14 176 25M12 61H158Q173 61 176 51" fill="none" stroke="#ffe0a2" stroke-width="2" opacity=".58"/>
+  <path d="M164 15Q177 20 178 31V45Q177 55 164 60L155 58Q159 37 155 17Z" fill="url(#glass)" stroke="#684e35" stroke-width="2"/>
+  <path d="M168 20Q173 24 174 31V45Q174 51 171 54L171 23Z" fill="#b1cdc4" opacity=".46"/>
+  <path d="M17 17H122L124 21H17ZM17 58H124L122 62H17Z" fill="#413e32" opacity=".63"/>
+  <path d="M22 17V22M48 17V22M74 17V22M100 17V22M22 57V62M48 57V62M74 57V62M100 57V62" stroke="#bfac83" stroke-width="2"/>
+  <path d="M15 22Q20 38 15 53H11Q7 38 11 22Z" fill="#3c5457"/>
+  <rect x="41" y="29" width="75" height="17" rx="3" fill="#b1905e" stroke="#ebcc91" stroke-width="2"/>
+  <path d="M48 33V42M52 33V42M56 33V42M60 33V42M64 33V42M96 33V42M100 33V42M104 33V42M108 33V42" stroke="#70593d" stroke-width="1.25"/>
+  <path d="M74 34H89V41H74Z" fill="#eadfc1" opacity=".8"/>
+  <path d="M176 13L182 18L181 25L175 22ZM176 61L182 56L181 49L175 52Z" fill="#fff1bc"/>
+  <path d="M8 16H13V24H6ZM6 51H13V59H8Z" fill="#a64038"/>
+  <path d="M158 8V4H147Q145 4 145 8M158 68V72H147Q145 72 145 68" fill="none" stroke="#303b38" stroke-width="3"/>
+</svg>

@@ -9,6 +9,7 @@ const MATERIALS:={
  "barracks":["workshop","pine"], "guardroom":["brick","stone"], "plant":["concrete","workshop"],
  "lab":["concrete","stone"], "chapel":["brick","stone"], "ruin":["brick","stone"],
 }
+const LONG_FURNITURE:=["bed","bunk","sofa","counter","workbench","table"]
 const FIXTURES:={
  "hall":["plant"], "living":["sofa","table","chair","bookcase","plant"],
  "kitchen":["stove","sink","fridge","table","chair"], "bedroom":["bed","wardrobe","desk"],
@@ -158,11 +159,27 @@ static func _furnish(floors:Array[String],map:Vector2i,rooms:Array[Dictionary],d
    var pool:=candidates if fixture in ["table","chair","plant"] else walls
    for cell in pool:
     if occupied.has(cell):continue
-    occupied[cell]=true
-    if reachable(floors,map,entry,occupied).size()==count-occupied.size():
-     props.append({"cell":cell,"kind":fixture,"solid":fixture!="plant"})
-     break
-    occupied.erase(cell)
+    var candidates_for_object:Array[Vector2i]=[]
+    if fixture in LONG_FURNITURE:
+     # A bed, sofa or counter has a real two-cell footprint. Rotate to
+     # fit the room rather than shrinking it to a chair-sized square.
+     for d:Vector2i in [Vector2i.DOWN,Vector2i.RIGHT,Vector2i.UP,Vector2i.LEFT]:
+      var second:=cell+d
+      if not rect.has_point(second) or reserved.has(second) or occupied.has(second):continue
+      if fixture!="table" and not second in walls:continue
+      candidates_for_object.append(second)
+    else:candidates_for_object.append(cell)
+    var placed:=false
+    for other in candidates_for_object:
+     var footprint:Array[Vector2i]=[cell]
+     if other!=cell:footprint.append(other)
+     for tile in footprint:occupied[tile]=true
+     if reachable(floors,map,entry,occupied).size()==count-occupied.size():
+      props.append({"cell":cell,"kind":fixture,"solid":fixture!="plant","cells":footprint})
+      placed=true
+      break
+     for tile in footprint:occupied.erase(tile)
+    if placed:break
   # Assign one unobstructed NPC spot per room, preferring its open center.
   candidates.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return (a-rect.get_center()).length_squared()<(b-rect.get_center()).length_squared())
   for p in candidates:

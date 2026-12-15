@@ -12,16 +12,23 @@ var is_bus:=false
 var clock:=0.0
 var _last_redraw:=0.0
 var right_card:PanelContainer
+var world_viewport:SubViewport
+var route_buttons:Array[Button]=[]
 
-func setup(station_name_:String,destinations_:Array,mode_:String="metro")->void:
+func setup(station_name_:String,destinations_:Array,mode_:String="metro",surface_viewport:SubViewport=null)->void:
  station_name=station_name_
  destinations=destinations_.duplicate(true)
  is_bus=mode_.to_lower() in ["bus","автобус"]
+ world_viewport=surface_viewport
 
 func _ready()->void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  mouse_filter=Control.MOUSE_FILTER_STOP
  resized.connect(queue_redraw)
+ if is_bus and is_instance_valid(world_viewport):
+  world_viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+  var parent_panel:=get_parent()
+  if parent_panel.get_child_count()>0 and parent_panel.get_child(0) is ColorRect:parent_panel.get_child(0).hide()
  var header:=PanelContainer.new();add_child(header)
  header.mouse_filter=Control.MOUSE_FILTER_STOP
  header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -34,16 +41,19 @@ func _ready()->void:
  row.add_child(_button("На поверхность" if not is_bus else "Назад",_exit,160.0))
  right_card=PanelContainer.new();add_child(right_card)
  right_card.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
- right_card.offset_top=104;right_card.offset_bottom=-22;right_card.offset_left=-328;right_card.offset_right=-18
+ right_card.offset_top=104;right_card.offset_bottom=-22;right_card.offset_left=-406 if is_bus else -328;right_card.offset_right=-18
  right_card.add_theme_stylebox_override("panel",_skin("112525ed","5a756c",14))
  var layout:=VBoxContainer.new();right_card.add_child(layout);layout.add_theme_constant_override("separation",10)
- layout.add_child(_label("Куда едем?",22))
- layout.add_child(_label("Выбери остановку" if is_bus else "Выбери станцию назначения",14,MINT))
+ layout.add_child(_label("Маршруты от этой остановки" if is_bus else "Куда едем?",22))
+ layout.add_child(_label("Линия → направление → остановка" if is_bus else "Выбери станцию назначения",14,MINT))
  var scroll:=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
  scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;layout.add_child(scroll)
  var list:=VBoxContainer.new();list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;list.add_theme_constant_override("separation",8);scroll.add_child(list)
  if destinations.is_empty():list.add_child(_label("Рейсов сейчас нет",16))
  for index in destinations.size():
+  if is_bus:
+   _bus_option(list,index,destinations[index])
+   continue
   var entry=destinations[index]
   var name_:=str(entry.get("name",entry.get("title",entry.get("id","Остановка"))) if entry is Dictionary else entry)
   var summary:=str(entry.get("summary","") if entry is Dictionary else "")
@@ -51,6 +61,29 @@ func _ready()->void:
   var button:=_button(name_+("  ·  "+summary if not summary.is_empty() else ""),_choose.bind(index),0.)
   button.tooltip_text=name_;button.alignment=HORIZONTAL_ALIGNMENT_LEFT;button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
   list.add_child(button)
+
+func _bus_option(list:VBoxContainer,index:int,entry:Variant)->void:
+ var row:Dictionary=entry if entry is Dictionary else {"name":str(entry)}
+ var line:=str(row.get("line","Автобус"))
+ var direction:=str(row.get("direction",""))
+ var stop_name:=str(row.get("name","Остановка"))
+ var summary:=str(row.get("summary",""))
+ var route_label:=line+(" → "+direction if not direction.is_empty() else "")
+ var caption:=route_label+"
+"+stop_name+(" · "+summary if not summary.is_empty() else "")
+ var button:=_button("",_choose.bind(index),0.0)
+ button.custom_minimum_size.y=66.
+ button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ button.tooltip_text=caption
+ button.accessibility_name=caption
+ list.add_child(button);route_buttons.append(button)
+ var text_:=VBoxContainer.new()
+ text_.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ button.add_child(text_);text_.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ text_.offset_left=12.;text_.offset_right=-10.;text_.offset_top=9.;text_.offset_bottom=-7.
+ text_.add_theme_constant_override("separation",4)
+ text_.add_child(_label(route_label,13,MINT))
+ text_.add_child(_label(stop_name+(" · "+summary if not summary.is_empty() else ""),16))
 
 func _skin(bg:String,edge:String,padding:int)->StyleBoxFlat:
  var box:=StyleBoxFlat.new();box.bg_color=Color(bg);box.border_color=Color(edge)
@@ -77,6 +110,7 @@ func _button(words:String,action:Callable,w:=0.0)->Button:
 
 func _draw()->void:
  if size.x<=0 or size.y<=0:return
+ if is_bus and is_instance_valid(world_viewport):return
  var s:=size
  var w:=s.x;var h:=s.y
  draw_rect(Rect2(Vector2.ZERO,s),Color("#172c34"))

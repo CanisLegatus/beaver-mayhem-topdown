@@ -1,4 +1,5 @@
 extends Node2D
+const Proportions=preload("res://scripts/visual/actor_proportions.gd")
 var case_id=""
 var kind="trump"
 var game
@@ -12,7 +13,8 @@ var room
 var home=Vector2.ZERO
 var roam_target=Vector2.ZERO
 var roam_clock=0.0
-var art_size=80.0
+var _visual_anchor_texture:Texture2D
+var _visual_size:=1.0
 var identity="keeper"
 var activity="Rest"
 var routine_step=0
@@ -49,8 +51,15 @@ func setup(g,type:String,pos:Vector2):
   if ResourceLoader.exists(path):frames.append(game.assets.get_texture(kind+"_"+str(i)))
  visual=Sprite2D.new()
  if not frames.is_empty():
-  visual.texture=frames[0];visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()));visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()))
+  visual.texture=frames[0];_update_visual_size()
  add_child(visual)
+func _update_visual_size()->void:
+ if visual.texture==null or visual.texture==_visual_anchor_texture:return
+ _visual_anchor_texture=visual.texture
+ _visual_size=Proportions.fit(visual.texture,Proportions.CIVILIAN)
+ visual.offset=Proportions.center(visual.texture)
+ visual.scale=Vector2.ONE*_visual_size
+
 func _process(dt):
  var timings=game.perf_timings
  var started=Time.get_ticks_usec() if timings else 0
@@ -97,7 +106,8 @@ func _civilian_step(dt):
 
  if frames.size()==3:
   visual.texture=frames[int(age*3)%3] if talking or activity in ["Work","Cook","Tend plants"] else frames[0]
-  visual.scale=Vector2(1+sin(age*3)*.02,1-sin(age*3)*.02)*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()))
+  _update_visual_size()
+  visual.scale=Vector2(1+sin(age*3)*.02,1-sin(age*3)*.02)*_visual_size
  visual.rotation=sin(age*12)*.07 if walking else sin(age*4)*.06 if activity in ["Work","Cook","Tend plants"] else -.08 if activity=="Rest" else 0
  visual.position.y=sin(age*12)*2 if walking else 0
  var near=position.distance_squared_to(game.player.position)<140.0*140.0
@@ -125,9 +135,8 @@ func set_art(art_identity:String):
  if frames.is_empty():
   var texture=game.assets.get_texture(art_identity)
   if texture:frames=[texture,texture,texture]
- art_size=68.0
  if not frames.is_empty():
-  visual.texture=frames[0];visual.scale=Vector2.ONE*(art_size/maxi(visual.texture.get_width(),visual.texture.get_height()))
+  visual.texture=frames[0];_update_visual_size()
 
 func routine(dt):
  if not is_instance_valid(room):return

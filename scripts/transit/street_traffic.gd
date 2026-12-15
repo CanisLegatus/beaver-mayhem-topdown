@@ -3,8 +3,8 @@ extends Node2D
 ## Join one route hop at a time; no path search, fleet record, physics body or save data.
 const LIMIT := 8
 const CELL := 800.0
-const MIN_WIDTH := 66.0
-const SPAWN_MARGIN := 122.0
+const MIN_WIDTH := 128.0
+const SPAWN_MARGIN := 144.0
 const SCAN_RADIUS := 1500.0
 const RETIRE_RADIUS := 1670.0
 const PLAN_INTERVAL := .46
@@ -23,8 +23,8 @@ class Car extends RefCounted:
  var angle:=-PI*.5
  var trail:=PackedVector2Array()
  var knot:=0
- var length:=56.0
- var width:=26.0
+ var length:=132.0
+ var width:=53.0
  var cruise:=174.0
  var limit:=174.0
  var speed:=168.0
@@ -139,19 +139,18 @@ func _try_spawn(player_pos:Vector2,screen:Rect2)->bool:
    var point:=center+_right(incoming)*offset
    if screen.grow(35.0).has_point(point):
     rejected_visible+=1;continue
-   if not _safe_spawn(point,incoming):continue
+   var skin:=rng.randi_range(0,4)
+   var dimensions:=traffic_dimensions(skin)
+   if not _safe_spawn(point,incoming,dimensions):continue
    var car:=Car.new()
    car.token=next_token;next_token+=1
    car.from_id=from_id;car.to_id=to_id
    car.pos=point;car.direction=incoming;car.angle=incoming.angle()
-   car.cruise=rng.randf_range(150.0,197.0) if width<120.0 else rng.randf_range(181.0,228.0)
+   car.cruise=rng.randf_range(168.0,218.0)
    car.speed=car.cruise*.94;car.limit=car.cruise
-   car.skin=rng.randi_range(0,4)
-   var nominal_width:=34.0 if car.skin==4 else (30.0 if car.skin%2==0 else 32.0)
-   var nominal_length:=83.0 if car.skin==4 else (71.0 if car.skin%2==0 else 76.0)
-   # Narrow neighborhood branches still carry two opposing lanes.
-   car.width=minf(nominal_width,width*.43)
-   car.length=nominal_length*(.82+.18*car.width/nominal_width)
+   car.skin=skin
+   car.width=dimensions.x
+   car.length=dimensions.y
    if not _make_hop(car):continue
    cars.append(car)
    nearest_scan=minf(nearest_scan,point.distance_to(player_pos));spawns+=1
@@ -172,15 +171,22 @@ func _edge_width(from_id:int,to_id:int)->float:
  var edge:Dictionary=country.segments.get(Vector2i(mini(from_id,to_id),maxi(from_id,to_id)),{})
  return float(edge.get("width",0.0))
 
-func _safe_spawn(point:Vector2,incoming:Vector2)->bool:
- if game.level.blocked(point,17.0):return false
+static func traffic_dimensions(skin:int)->Vector2:
+ if skin==4:return Vector2(60.0,152.0)
+ return Vector2(53.0,132.0) if skin%2==0 else Vector2(55.0,140.0)
+
+func _safe_spawn(point:Vector2,incoming:Vector2,dimensions:Vector2)->bool:
+ # Check rear, centre and nose with the same scale used for drawing.
+ for along:float in [-dimensions.y*.40,0.0,dimensions.y*.40]:
+  if game.level.blocked(point+incoming*along,dimensions.x*.47):return false
  for car:Car in cars:
-  if car.pos.distance_squared_to(point)<99.0*99.0:return false
+  var offset:=car.pos-point
+  if absf(offset.dot(incoming))<(car.length+dimensions.y)*.5+22.0 and absf(offset.cross(incoming))<(car.width+dimensions.x)*.5+6.0:return false
  var traffic=_persistent_traffic()
  if traffic!=null:
   for row:Dictionary in traffic.nearby(traffic.cars,point):
-   if Vector2(row.position).distance_squared_to(point)<95.0*95.0:return false
- return not game.level.blocked(point+incoming*24.,17.)
+   if Vector2(row.position).distance_squared_to(point)<(dimensions.y*.5+80.0)**2:return false
+ return true
 
 func _persistent_traffic():
  if not is_instance_valid(game.strategy):return null
@@ -190,7 +196,7 @@ func _right(d:Vector2)->Vector2:
  return Vector2(-d.y,d.x)
 
 func _lane_offset(width:float)->float:
- return clampf(width*.23,15.2,32.0)
+ return clampf(width*.245,31.0,38.0)
 
 func _next_id(a:int,b:int,heading:Vector2)->int:
  var winner:=-1
@@ -219,7 +225,7 @@ func _make_hop(car:Car)->bool:
  if outgoing.length_squared()<.9:return false
  var in_offset:=_lane_offset(_edge_width(car.from_id,car.to_id))
  var out_offset:=_lane_offset(_edge_width(car.to_id,next))
- var trim:=minf(43.0,minf(a.distance_to(b),b.distance_to(c))*.36)
+ var trim:=minf(58.0,minf(a.distance_to(b),b.distance_to(c))*.43)
  var approach:=b-incoming*trim+_right(incoming)*in_offset
  if (advance_dot(car.pos,approach,incoming))<0.0:approach=car.pos
  var leave:=b+outgoing*trim+_right(outgoing)*out_offset
@@ -283,7 +289,7 @@ func _speed_limit(car:Car,player_pos:Vector2)->float:
   if other==car or other.pos.distance_squared_to(car.pos)>195.0*195.0:continue
   var follow:=other.direction.dot(car.direction)>.43
   if follow or car.token>other.token or other.pos.distance_squared_to(car.pos)<69.0*69.0:
-   target=minf(target,_object_limit(car,other.pos,other.width*.55 if follow else other.length*.38))
+   target=minf(target,_object_limit(car,other.pos,other.width*.55 if follow else other.width*.56))
  var traffic=_persistent_traffic()
  if traffic!=null:
   var count:=0

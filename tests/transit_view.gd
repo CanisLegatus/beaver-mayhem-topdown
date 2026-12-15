@@ -11,19 +11,19 @@ func check(ok:bool,msg:String)->void:
  if not ok:failures+=1;printerr("Transit view: ",msg)
 func _run()->void:
  root.size=Vector2i(960,540)
- var station=Station.new();station.setup("Бобровая",[{"name":"Заводская","seconds":45}])
+ var station=Station.new();station.setup("Бобровая",[{"name":"Заводская","seconds":45}],"bus")
  root.add_child(station);station.destination_selected.connect(func(i:int):selected.append(i))
  await process_frame
- check(station.right_card.visible and station.station_name=="Бобровая","separate station destination board is mounted")
+ check(station.is_bus and station.right_card.visible and station.station_name=="Бобровая","bus destination board is mounted")
  station._choose(0);station._choose(0)
  check(selected==[0],"boarding accepts one selection only")
  station.queue_free();await process_frame
  var ride=Ride.new();ride.setup(null,{"kind":"metro","from":{"name":"Бобровая"},"to":{"name":"Заводская"},"seconds":.46,"stops":[{"name":"Бобровая"},{"name":"Фабричная"},{"name":"Заводская"}]})
  root.add_child(ride);ride.arrived.connect(func():arrival_count+=1)
  await process_frame
- check(ride.viewport.own_world_3d and ride.camera.current and ride.track.size()==9,"actual isolated 3D subway interior and pooled tunnel scenery")
+ check(ride.viewport.own_world_3d and ride.camera.current and ride.track.size()>=9,"actual isolated 3D subway interior and pooled tunnel scenery")
  check(ride.transit_name.text.contains("Бобровая") and not ride.transit_name.text.contains("name"),"HUD uses human stop names")
- check(ride.rail_stream.playing,"trip has a native filtered travel loop")
+ check(is_instance_valid(ride.rolling) and ride.rolling.playing and ride.rolling.stream is AudioStreamOggVorbis,"trip plays a real positional field recording")
  check(ride.display_stops==["Фабричная","Заводская"],"next-stop indicator never treats boarding location as an upcoming station")
  var first_z:float=ride.track[0].position.z
  var finger:=InputEventScreenTouch.new();finger.index=2;finger.pressed=true;ride._gui_input(finger)
@@ -33,16 +33,9 @@ func _run()->void:
  check(ride.track[0].position.z!=first_z and ride.progress.value>0.0,"scenery moves as trip advances")
  ride.set_focused(false);var old:float=ride.elapsed
  await create_timer(.15).timeout
- check(is_equal_approx(ride.elapsed,old) and not ride.rail_stream.playing,"background trip stops, no hidden audio")
+ check(is_equal_approx(ride.elapsed,old) and not is_instance_valid(ride.rolling),"background trip stops, no hidden audio")
  ride.set_focused(true)
  await create_timer(.60).timeout
- check(arrival_count==1 and ride.finished and not ride.rail_stream.playing and is_equal_approx(ride.progress.value,1.0),"arrival emitted once at destination and loop stops")
- ride.queue_free();await process_frame
- var bus=Ride.new();bus.setup(null,{"kind":"bus","from":"Пилорама","to":"Дамба","seconds":4.})
- root.add_child(bus);await process_frame
- check(bus.track.size()==12 and bus.stations.is_empty() and bus.mode=="bus","bus is distinct 3D cabin and road scenery")
- var motion:=InputEventMouseMotion.new();motion.relative=Vector2(-30,60);motion.button_mask=MOUSE_BUTTON_MASK_LEFT
- bus._gui_input(motion)
- check(bus.yaw>0.0 and bus.pitch<0.0,"desktop mouse drag looks around independently")
- bus.queue_free();await process_frame
+ check(arrival_count==1 and ride.finished and not is_instance_valid(ride.rolling) and is_equal_approx(ride.progress.value,1.0),"arrival emitted once at destination and loop stops")
+ ride.queue_free();await process_frame;await create_timer(.3).timeout
  print("Transit presentation: %d checks, %d failures."%[checks,failures]);quit(1 if failures>0 else 0)

@@ -4,7 +4,9 @@
 
 - Generated buildings have separate seeded rooms, stable entrances and type-specific floor plans and furnishings. The player’s editable home still pauses the campaign.
 - Residents become occupancy records when indoors, then use the same doorway and character ID to walk out or travel to a nearby visit.
-- Local, draw-only road traffic spawns around the viewport. Bus services follow the road network, and metro trips start at a separate platform and cross the city from inside the moving 3D train.
+- Visible sizes for standard characters now match the original hero silhouette, including civilians and alternate outfits. World bosses retain their original sizes and combat collision is unchanged. Generated furniture uses human-sized footprints; beds, couches, tables and counters reserve more room.
+- Generated bus stations sit at connected through roads. Pick a line and direction instead of bouncing across unrelated routes. Wide through-roads have opposed right-hand lanes sized for the full bus; narrow neighborhood streets remain local.
+- Local, draw-only road traffic spawns around the viewport. Bus services follow the real streamed roads with the usual top-down camera. The sparser metro has a walkable 3D ticket hall, fare gates, escalator, platform, train and return to the street. Geographical distance sets 34–78 second runs per leg, plus intermediate station stops. Curving tunnels, beaver passengers and credited real-world positional recordings make waiting, departure and arrival audible.
 
 ## Unreleased · Table game review and touch audit
 

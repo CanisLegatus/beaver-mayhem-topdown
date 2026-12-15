@@ -2,7 +2,8 @@ extends RefCounted
 
 const GRID=100
 const CHUNK=800
-const MAIN=126.0
+const MAIN=160.0
+const BUS_THROUGH=160.0
 const LOCAL=88.0
 const LANE=68.0
 var graph=AStar2D.new()
@@ -27,7 +28,7 @@ func build(model):
  grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
  grid.update()
  for chunk in model.chunks.values():
-  for building in chunk.buildings:avoid(building.rect.grow(98 if model.generation>=7 else 68))
+  for building in chunk.buildings:avoid(building.rect.grow(98 if model.generation>=7 else 72))
   if chunk.get("district_preview",false):
    for parcel in chunk.get("district_preview_road_exclusion",[]):avoid(parcel)
  for base in model.bases.values():
@@ -61,7 +62,7 @@ func build(model):
     if distance>=best:continue
     best=distance;site_index=i;origin=known
   var target=sites.pop_at(site_index)
-  if connect_sites(origin,target,main_width if step%3!=1 else LOCAL):anchors.append(target)
+  if connect_sites(origin,target,main_width if step%3!=1 else BUS_THROUGH):anchors.append(target)
  for crossing in crossings:connect_sites(crossing[0],crossing[1],main_width)
  if model.generation>=4:connect_provinces(model,base_sites)
  # Several settled areas get a second through road instead of a tree of dead ends.

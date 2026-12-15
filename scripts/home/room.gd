@@ -16,6 +16,7 @@ const Inventory=preload("res://scripts/systems/inventory.gd")
 const Balance=preload("res://scripts/balance.gd")
 const SIZE=31
 # Stable editor coordinates; use world-scale motion, body and camera in play.
+const Proportions=preload("res://scripts/visual/actor_proportions.gd")
 const WORLD_PER_UNIT=2.0
 const BODY_RADIUS=15.0/WORLD_PER_UNIT
 const WALL_WIDTH=6.0
@@ -932,15 +933,14 @@ func _draw()->void:
   var frame:=player_sprite
   if classic_frames.size()==3 and stride:frame=classic_frames[1+int(t*9)%2]
   var bob:=sin(t*15.0)*.05 if stride else sin(t*3.0)*.018
-  var width:=96.0/WORLD_PER_UNIT
-  var extent:=Vector2(width,width*float(frame.get_height())/maxf(1,frame.get_width()))
+  var painted:=Proportions.painted_rect(frame,Proportions.BASE/WORLD_PER_UNIT)
   var pivot:=avatar
   var angle:=direction.angle()-PI*.5
   if stride and classic_frames.is_empty():
    pivot+=direction.orthogonal()*sin(t*18.0)*1.5/WORLD_PER_UNIT
    angle+=sin(t*18.0)*.035
   draw_set_transform_matrix(room_view*Transform2D(angle,Vector2(1.0+bob,1.0-bob),0.0,pivot))
-  draw_texture_rect(frame,Rect2(-extent*.5,extent),false)
+  draw_texture_rect(frame,painted,false)
   draw_set_transform_matrix(room_view)
  else:draw_circle(avatar,BODY_RADIUS,TAN)
  var g:=cell_center(Layout.JIGOTA_GATE)+Vector2(16,0)

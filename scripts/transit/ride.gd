@@ -4,11 +4,8 @@ signal arrived
 const FONT=preload("res://assets/ui/front_menu/menu-bold.ttf")
 const CREAM:=Color("#f6dfb4")
 const TEAL:=Color("#9fded7")
-const PITCH_LIMIT:=.43
-const YAW_LIMIT:=1.00
 var game
 var itinerary:Dictionary={}
-var mode:="metro"
 var total:=1.0
 var elapsed:=0.0
 var finished:=false
@@ -29,15 +26,37 @@ var finger:=-1
 var transit_name:Label
 var details:Label
 var progress:ProgressBar
-var motion:=0.0
-var rail_stream:AudioStreamPlayer
 var display_stops:Array[String]=[]
 var viewport_wrap:SubViewportContainer
+const METRO_AUDIO_PATH:="res://scripts/transit/metro_audio.gd"
+const PASSENGERS:=[preload("res://assets/family/portraits/01.png"),preload("res://assets/family/portraits/04.png"),preload("res://assets/family/portraits/07.png")]
+const TRACK_SEGMENT:=5.0
+const STATION_DWELL:=7.0
+const MAX_TRAIN_SPEED:=18.0
+var leg_seconds:Array[float]=[]
+var trip_starts:Array[float]=[]
+var dwell_seconds:=STATION_DWELL
+var current_leg:=0
+var in_station:=false
+var door_openness:=0.0
+var door_leaves:Array[Node3D]=[]
+var platform_signs:Array[Array]=[]
+var passengers:Array[Sprite3D]=[]
+var passenger_bases:Array[Vector3]=[]
+var audio3d:Node3D
+var rolling:AudioStreamPlayer3D
+var chatter:AudioStreamPlayer3D
+var traction:AudioStreamPlayer3D
+var curve_sound:AudioStreamPlayer3D
+var station_ambience:AudioStreamPlayer3D
+var stage_voice:Dictionary={}
+var distance_along:=0.0
+var bend:=0.0
+var running_speed:=0.0
 
 func setup(owner,journey:Dictionary)->void:
  game=owner
  itinerary=journey.duplicate(true)
- mode="bus" if str(journey.get("mode",journey.get("kind","metro"))).to_lower() in ["bus","автобус"] else "metro"
  total=maxf(.1,float(journey.get("seconds",8.0)))
  for value in journey.get("stops",[]):
   var name_:=_stop_name(value,"")
@@ -46,6 +65,23 @@ func setup(owner,journey:Dictionary)->void:
  if not display_stops.is_empty() and display_stops.front()==source_name:display_stops.pop_front()
  var destination_name:=_stop_name(journey.get("to"),"")
  if not destination_name.is_empty() and (display_stops.is_empty() or display_stops.back()!=destination_name):display_stops.append(destination_name)
+ _prepare_legs(journey)
+
+func _prepare_legs(journey:Dictionary)->void:
+ var provided:Array[float]=[]
+ for duration in journey.get("leg_seconds",[]):provided.append(float(duration))
+ var legs:=maxi(1,display_stops.size())
+ var given:=provided.size()==legs
+ var estimate:=total
+ dwell_seconds=STATION_DWELL if given else minf(STATION_DWELL,estimate/float(legs)*.24)
+ total=0.0
+ for i in legs:
+  trip_starts.append(total)
+  var duration:=maxf(.1,float(provided[i])) if given else maxf(.031,(estimate-dwell_seconds*(legs-1))/legs)
+  leg_seconds.append(duration)
+  total+=duration
+  if i<legs-1:total+=dwell_seconds
+
 
 func _stop_name(value,fallback:String)->String:
  if value is Dictionary:return str(value.get("name",value.get("title",fallback)))
@@ -58,7 +94,7 @@ func _ready()->void:
  viewport_wrap=SubViewportContainer.new();viewport_wrap.stretch=true
  viewport_wrap.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(viewport_wrap);viewport_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- viewport=SubViewport.new();viewport.own_world_3d=true
+ viewport=SubViewport.new();viewport.own_world_3d=true;viewport.audio_listener_enable_3d=true
  viewport.msaa_3d=Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
  viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  viewport_wrap.add_child(viewport)
@@ -66,10 +102,10 @@ func _ready()->void:
  window_feed=Node3D.new();rig.add_child(window_feed)
  cabin=Node3D.new();rig.add_child(cabin)
  _light()
- if mode=="bus":_bus()
- else:_subway()
+ _subway()
  camera=Camera3D.new();camera.fov=65.0;camera.near=.04;cabin.add_child(camera)
  camera.current=true
+ var listener:=AudioListener3D.new();camera.add_child(listener);listener.make_current()
  _hud()
  _mount_audio()
  _step(0.0)
@@ -107,18 +143,18 @@ func _text(parent:Node3D, words:String,p:Vector3,px:float,font_size:=52,turn:=0.
 func _light()->void:
  var world:=WorldEnvironment.new();var env:=Environment.new()
  env.background_mode=Environment.BG_COLOR
- env.background_color=Color("#8cb9c7" if mode=="bus" else "#091118")
+ env.background_color=Color("#091118")
  env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
- env.ambient_light_color=Color("#e9ebd9" if mode=="bus" else "#b3c9cc")
- env.ambient_light_energy=.75
+ env.ambient_light_color=Color("#b3c9cc")
+ env.ambient_light_energy=.50
  world.environment=env;rig.add_child(world)
  for z in [-3.6,.4,4.0]:
   var lamp:=OmniLight3D.new();cabin.add_child(lamp);lamp.position=Vector3(0,2.14,z)
-  lamp.omni_range=4.2;lamp.light_color=Color("#fbe6b7" if mode=="bus" else "#bbece6")
-  lamp.light_energy=.78 if mode=="bus" else .67
- if mode=="bus":
-  var sun:=DirectionalLight3D.new();rig.add_child(sun);sun.rotation_degrees=Vector3(-43,-47,0)
-  sun.light_color=Color("#fff1c6");sun.light_energy=.62
+  lamp.omni_range=4.2;lamp.light_color=Color("#bbece6")
+  lamp.light_energy=.67 if z>.0 else .44
+  if z>3.:lamp.light_color=Color("#ffe6bd")
+  if is_equal_approx(z,.4) and not OS.has_feature("mobile"):
+   lamp.shadow_enabled=true;lamp.shadow_blur=1.8
 
 func _subway()->void:
  _box(cabin,Vector3(0,-.055,0),Vector3(2.94,.11,11.50),"425b60")
@@ -133,10 +169,15 @@ func _subway()->void:
  for i in 12:_box(cabin,Vector3(0,.006,-5.4+i*.99),Vector3(2.84,.013,.024),"607377")
  for side in [-1,1]:
   var x:=1.44*float(side)
-  for at:Vector2 in [Vector2(.40,.81),Vector2(2.19,.41)]:
-   _box(cabin,Vector3(x,at.x,0),Vector3(.14,at.y,11.44),"557777" if at.x>1 else "345058")
+  _box(cabin,Vector3(x,2.19,0),Vector3(.14,.41,11.44),"557777")
+  # Waist panels stop at the portal instead of crossing the opening.
+  for half in [-1,1]:
+   _box(cabin,Vector3(x,.40,3.335*half),Vector3(.14,.81,4.76),"345058")
+   _box(cabin,Vector3(x-.078*side,.61,3.335*half),Vector3(.020,.036,4.73),"648484",0.,.39)
+   _box(cabin,Vector3(x-.084*side,.11,3.335*half),Vector3(.027,.075,4.72),"293943")
   for z in [-5.62,-3.49,-1.69,1.69,3.49,5.62]:
-   _box(cabin,Vector3(x,1.33,z),Vector3(.15,1.13,.14),"547279")
+   var frame:=_box(cabin,Vector3(x,1.33,z),Vector3(.15,1.13,.14),"547279")
+   if not OS.has_feature("mobile"):frame.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
   for z in [-4.62,-2.61,2.61,4.62]:
    _box(cabin,Vector3(x-.034*side,.794,z),Vector3(.16,.047,1.72),"a4aba0")
    _box(cabin,Vector3(x-.034*side,1.951,z),Vector3(.16,.047,1.72),"a4aba0")
@@ -149,115 +190,78 @@ func _subway()->void:
     _box(cabin,Vector3(x-.25*side,.66,z+float(j-1.5)*.64),Vector3(.61,.025,.02),"60343d")
    for end in [-1,1]:
     _bar(cabin,Vector3(x-.48*side,1.17,z+1.41*end),.020,2.34,"c7d7cd")
-  # Double doors with real portal windows and textured threshold.
+  # The right-hand doors really open onto the platform; the other side stays closed.
   for door_side in [-1,1]:
    var z:=.43*float(door_side)
-   _box(cabin,Vector3(x-.010*side,.40,z),Vector3(.14,.81,.82),"607f80")
-   _box(cabin,Vector3(x-.010*side,1.91,z),Vector3(.14,.32,.82),"789499")
-   for edge in [-.385,.385]:_box(cabin,Vector3(x-.014*side,1.27,z+edge),Vector3(.14,.96,.043),"acbab3")
-   _box(cabin,Vector3(x-.11*side,1.07,z-.28*door_side),Vector3(.028,.102,.056),"e5bc7b")
+   var leaf:=Node3D.new();cabin.add_child(leaf);leaf.position.z=z
+   if side==1:door_leaves.append(leaf)
+   _box(leaf,Vector3(x-.010*side,.40,0),Vector3(.14,.81,.82),"607f80")
+   _box(leaf,Vector3(x-.010*side,1.91,0),Vector3(.14,.32,.82),"789499")
+   _box(leaf,Vector3(x-.089*side,.78,0),Vector3(.018,.056,.78),"9ab0a9",0.,.33)
+   _box(leaf,Vector3(x-.087*side,.16,0),Vector3(.022,.13,.78),"374d53")
+   for edge in [-.385,.385]:_box(leaf,Vector3(x-.014*side,1.27,edge),Vector3(.14,.96,.043),"acbab3")
+   _box(leaf,Vector3(x-.11*side,1.07,-.28*door_side),Vector3(.028,.102,.056),"e5bc7b")
   _box(cabin,Vector3(x-.13*side,.018,0),Vector3(.11,.024,1.8),"c8a05b")
   _box(cabin,Vector3(x-.063*side,2.12,0),Vector3(.10,.14,1.90),"1e363e")
   _text(cabin,"БОБРОВСКОЕ МЕТРО  •  ВАГОН",Vector3(x-.121*side,2.12,0),.0014,52,-PI*.5*side,TEAL)
  for rail in [-.67,.67]:
-  _box(cabin,Vector3(rail,2.34,0),Vector3(.13,.05,10.45),"b6f0dc",.78)
+  _box(cabin,Vector3(rail,2.39,0),Vector3(.21,.08,10.51),"31474a")
+  _box(cabin,Vector3(rail,2.34,0),Vector3(.095,.038,10.45),"c7eadc",.62)
   for j in 8:
    var bar:=_bar(cabin,Vector3(rail,2.17,-4.7+j*1.35),.014,.29,"829e9d");bar.rotation.x=PI*.5
    var loop:=_bar(cabin,Vector3(rail,2.11,-4.7+j*1.35),.010,.20,"b48f63");loop.rotation.z=PI*.5
+ # Sprites use the existing roster; upright passengers and seated ones share the same world lighting.
+ _passenger(Vector3(-.89,0,-1.30),0,1.60)
+ _passenger(Vector3(.90,.02,-3.39),1,1.28)
+ _passenger(Vector3(-.94,.04,2.77),2,1.25)
  for i in 9:_tunnel_chunk(i)
  for i in 2:_platform(i)
+
+func _passenger(at:Vector3,index:int,height:float)->void:
+ var sprite:=Sprite3D.new();sprite.texture=PASSENGERS[index%PASSENGERS.size()]
+ sprite.pixel_size=height/float(sprite.texture.get_height());sprite.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
+ sprite.shaded=true;sprite.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
+ sprite.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+ cabin.add_child(sprite);sprite.position=at+Vector3.UP*(height*.49)
+ passengers.append(sprite);passenger_bases.append(sprite.position)
 
 func _tunnel_chunk(i:int)->void:
  var node:=Node3D.new();window_feed.add_child(node);track.append(node)
  var band:="1f313b" if i%2==0 else "253943"
  for side in [-1,1]:
   var x:=2.46*float(side)
-  _box(node,Vector3(x,1.0,0),Vector3(.24,4.0,4.98),band)
+  _box(node,Vector3(x,1.0,0),Vector3(.24,4.0,5.08),band)
   _box(node,Vector3(x-.155*side,1.40,0),Vector3(.19,3.8,.29),"3d535a")
   _box(node,Vector3(x-.18*side,1.50,-.88),Vector3(.07,.063,.17),"519289",.78)
   _box(node,Vector3(x-.13*side,.77,0),Vector3(.043,.029,4.99),"7c6150")
   _box(node,Vector3(x-.13*side,.88,0),Vector3(.043,.029,4.99),"444f55")
   if i%3==0:_box(node,Vector3(x-.173*side,1.95,2.01),Vector3(.095,.065,.63),"fbc574",.85)
- _box(node,Vector3(0,-.26,0),Vector3(4.7,.16,5.0),"212c34")
+ _box(node,Vector3(0,-.26,0),Vector3(4.7,.16,5.08),"212c34")
+ _box(node,Vector3(0,2.96,0),Vector3(4.90,.18,5.08),"182531")
+ for rail in [-.73,.73]:_box(node,Vector3(rail,-.15,0),Vector3(.06,.064,5.08),"677477",0.,.39)
+ for j in 7:_box(node,Vector3(0,-.17,-2.16+j*.72),Vector3(2.05,.05,.13),"414543")
 
 func _platform(index:int)->void:
  var station:=Node3D.new();window_feed.add_child(station);stations.append(station)
- # Platform occupies the opposite side to the windowed passenger's nearest seat.
- _box(station,Vector3(2.12,.14,0),Vector3(1.05,.29,10.2),"6a7774")
- _box(station,Vector3(1.65,.296,0),Vector3(.07,.016,10.06),"deb95f",.25)
- _box(station,Vector3(2.19,1.29,0),Vector3(.15,2.50,10.04),"657b7a")
- for i in 10:
-  _box(station,Vector3(2.106,.84,-4.51+i),Vector3(.040,.102,.98),"3c6d6c")
-  _box(station,Vector3(2.083,1.98,-4.51+i),Vector3(.053,.081,.98),"d0e7c7",.42)
- for z0 in [-3.3,0,3.3]:
-  _box(station,Vector3(2.059,1.60,z0),Vector3(.06,.31,2.42),"183c44")
-  var name_:=_stop_name(itinerary.get("from") if index==0 else itinerary.get("to"),"ПЕРРОН")
-  _text(station,name_.to_upper().substr(0,31),Vector3(2.017,1.60,z0),.0033,48,-PI*.5,TEAL)
-
-func _bus()->void:
- _box(cabin,Vector3(0,-.06,0),Vector3(2.76,.12,10.8),"4d544c")
- _box(cabin,Vector3(0,2.34,0),Vector3(2.76,.15,10.82),"a6aa8e")
- _box(cabin,Vector3(0,.36,-5.38),Vector3(2.76,.72,.10),"49574e")
- _box(cabin,Vector3(0,2.13,-5.38),Vector3(2.76,.44,.10),"657167")
- _box(cabin,Vector3(0,1.25,-5.38),Vector3(.046,1.32,.08),"879182")
- _box(cabin,Vector3(-.62,.765,-4.93),Vector3(1.01,.16,.71),"2c3b39")
- var wheel:=TorusMesh.new();wheel.inner_radius=.123;wheel.outer_radius=.152;wheel.rings=18;wheel.ring_segments=8
- var rim:=MeshInstance3D.new();rim.mesh=wheel;rim.material_override=_mat("141b1a");cabin.add_child(rim)
- rim.position=Vector3(-.62,1.015,-4.71);rim.rotation.x=-.24
- _text(cabin,"МАРШРУТ  •  БОБРОВСКИЙ АВТОБУС",Vector3(0,2.13,-5.313),.0015,61)
- for side in [-1,1]:
-  var x:=1.34*float(side)
-  _box(cabin,Vector3(x,.38,0),Vector3(.11,.76,10.8),"6b805b")
-  _box(cabin,Vector3(x,2.16,0),Vector3(.11,.24,10.8),"79816b")
-  for j in 7:
-   var z:=-5.34+j*1.78
-   _box(cabin,Vector3(x,1.39,z),Vector3(.11,1.44,.093),"beb49a")
-   _box(cabin,Vector3(x-.023*side,.78,z+.87),Vector3(.11,.048,1.68),"c5b293")
-  for j in 5:
-   var z:=-2.69+j*1.47
-   _bar(cabin,Vector3(x-.40*side,1.13,z+.41),.018,2.21,"e4b46c")
-   for column in [.36,.86]:
-    var seat_x:float=column*side
-    _box(cabin,Vector3(seat_x,.32,z),Vector3(.39,.47,.39),"576050")
-    _box(cabin,Vector3(seat_x,.55,z),Vector3(.44,.13,.55),"805240")
-    _box(cabin,Vector3(seat_x,.89,z+.25),Vector3(.42,.68,.135),"835442")
-    _box(cabin,Vector3(seat_x,1.20,z+.278),Vector3(.25,.075,.071),"c2926c")
- _box(cabin,Vector3(0,2.245,0),Vector3(.22,.04,10.15),"ecdeac",.67)
- for i in 12:_road_chunk(i)
-
-func _road_chunk(i:int)->void:
- var node:=Node3D.new();window_feed.add_child(node);track.append(node)
- _box(node,Vector3(0,-.37,0),Vector3(70,.38,9.98),"789262")
- _box(node,Vector3(.85,-.162,0),Vector3(7.7,.062,9.98),"514d42")
- _box(node,Vector3(1.85,-.124,0),Vector3(.075,.018,4.6),"d9c897")
- for side in [-1,1]:
-  var x:float=side*(5.2+float(i%3)*1.3)
-  _box(node,Vector3(x,.53,1.7),Vector3(.15,1.50,.15),"644c37")
-  var family:="4b7351" if i%2==0 else "69865a"
-  if i%3==0:
-   for level in 3:_crown(node,Vector3(x,1.4+level*.38,1.65),.74-level*.12,.91,family,true)
-  else:
-   _crown(node,Vector3(x,1.78,1.59),.60,1.34,family)
-   _crown(node,Vector3(x+.26,1.89,1.84),.41,.84,family)
-  _box(node,Vector3(side*4.86,-.136,0),Vector3(.66,.068,9.98),"a7a28a")
-  if (i+side)%3==0:
-   var h:float=1.6+float(i%3)*.22
-   var at:=Vector3(x+side*2.35,h*.50,-1.9)
-   _box(node,at,Vector3(3.43,h,3.41),"bf9775" if i%2==0 else "b0a684")
-   var roof:=_box(node,at+Vector3.UP*(h*.5+.42),Vector3(3.69,.13,2.40),"7d5847")
-   roof.rotation.x=-.38
-   var other:=_box(node,at+Vector3(0,h*.5+.42,1.55),Vector3(3.69,.13,2.40),"865c47")
-   other.rotation.x=.38
-   _box(node,at+Vector3(-side*1.718,.22,.47),Vector3(.06,.46,.54),"a5d1d1",.11)
-  if i%2==0:_box(node,Vector3(x-side*.89,.56,-4),Vector3(.04,1.39,.04),"c29b62")
-
-func _crown(parent:Node3D,p:Vector3,r:float,h:float,ink:String,cone:=false)->void:
- var n:=MeshInstance3D.new();n.material_override=_mat(ink)
- if cone:
-  var tip:=CylinderMesh.new();tip.top_radius=.025;tip.bottom_radius=r;tip.height=h;tip.radial_segments=9;tip.rings=0;n.mesh=tip
- else:
-  var leaves:=SphereMesh.new();leaves.radius=r;leaves.height=h;leaves.radial_segments=11;leaves.rings=5;n.mesh=leaves
- n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parent.add_child(n);n.position=p
+ platform_signs.append([])
+ _box(station,Vector3(3.42,-.07,0),Vector3(3.66,.14,26.8),"788881")
+ _box(station,Vector3(1.70,.022,0),Vector3(.29,.023,26.7),"e8bb59",.15)
+ _box(station,Vector3(5.24,1.37,0),Vector3(.18,2.91,26.9),"708b89")
+ _box(station,Vector3(2.78,2.94,0),Vector3(5.1,.10,26.8),"435963")
+ for i in 14:
+  var z:=-12.5+i*1.94
+  _box(station,Vector3(5.13,1.08,z),Vector3(.054,.09,1.92),"34565b")
+  if i%2==0:
+   _box(station,Vector3(3.42,2.83,z),Vector3(.14,.08,1.32),"dedab2",.83)
+   _box(station,Vector3(5.11,1.25,z),Vector3(.09,2.58,.13),"4c6369")
+ for z0 in [-8.0,0.0,8.0]:
+  _box(station,Vector3(5.11,1.79,z0),Vector3(.064,.41,3.98),"13323d")
+  platform_signs[index].append(_text(station,"ПЕРРОН",Vector3(5.063,1.79,z0),.005,48,-PI*.5,TEAL))
+ for i in 3:
+  var sprite:=Sprite3D.new();sprite.texture=PASSENGERS[(index+i)%PASSENGERS.size()]
+  sprite.pixel_size=1.5/float(sprite.texture.get_height());sprite.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
+  sprite.shaded=true;sprite.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD;station.add_child(sprite)
+  sprite.position=Vector3(3.05+float(i%2)*.49,.74,-5.7+i*5.25)
 
 func _panel_style(ink:=Color("#162326e9"))->StyleBoxFlat:
  var skin:=StyleBoxFlat.new();skin.bg_color=ink;skin.border_color=Color("#526b67")
@@ -277,8 +281,8 @@ func _hud()->void:
  banner.add_theme_stylebox_override("panel",_panel_style())
  var line:=HBoxContainer.new();line.mouse_filter=Control.MOUSE_FILTER_IGNORE;banner.add_child(line)
  transit_name=_label("",24);transit_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;line.add_child(transit_name)
- var kind:=_label("АВТОБУС" if mode=="bus" else "МЕТРО  /  ПЕРЕГОН",16,TEAL)
- kind.custom_minimum_size.x=152;kind.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;line.add_child(kind)
+ var kind:=_label("МЕТРО",16,TEAL)
+ kind.custom_minimum_size.x=83;kind.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;line.add_child(kind)
  var footer:=PanelContainer.new();footer.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(footer)
  footer.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE);footer.grow_vertical=Control.GROW_DIRECTION_BEGIN
  footer.offset_left=18;footer.offset_right=-18;footer.offset_bottom=-17
@@ -287,71 +291,157 @@ func _hud()->void:
  details=_label("",15,TEAL);info.add_child(details)
  progress=ProgressBar.new();progress.mouse_filter=Control.MOUSE_FILTER_IGNORE;progress.show_percentage=false;progress.custom_minimum_size.y=7;progress.max_value=1.0
  progress.add_theme_stylebox_override("background",_panel_style(Color("#253a3a")))
- progress.add_theme_stylebox_override("fill",_panel_style(Color("#acbe92" if mode=="bus" else "#64c1ad")))
+ progress.add_theme_stylebox_override("fill",_panel_style(Color("#64c1ad")))
  info.add_child(progress)
  var hint:=_label("Свайп: оглядеться" if OS.has_feature("mobile") else "Мышь с зажатой кнопкой / стрелки: оглядеться   ·   R: вернуть взгляд",13,Color("#d2d7ca"))
  info.add_child(hint)
 
 func _mount_audio()->void:
- var samples:=PackedByteArray();var rate:=22050;var seconds:=2.0
- samples.resize(int(rate*seconds)*2)
- for i in int(rate*seconds):
-  var t:=float(i)/rate
-  var harmonic:=sin(TAU*t*(41.0 if mode=="bus" else 55.0))
-  var rumble:=harmonic*.46+sin(TAU*t*(82.0 if mode=="bus" else 110.0))*.16+sin(TAU*t*174.0)*.05
-  var groove:=pow(maxf(0.0,cos(TAU*t*(5.0 if mode=="bus" else 7.5))),14.0)*sin(TAU*t*_resonance(t))*.13
-  samples.encode_s16(i*2,roundi(clampf(rumble+groove,-1,1)*20000))
- var loop:=AudioStreamWAV.new();loop.format=AudioStreamWAV.FORMAT_16_BITS;loop.mix_rate=rate
- loop.data=samples;loop.loop_mode=AudioStreamWAV.LOOP_FORWARD;loop.loop_end=int(rate*seconds)
- rail_stream=AudioStreamPlayer.new();rail_stream.stream=loop;rail_stream.volume_db=-17.0
- rail_stream.bus=&"SFX" if AudioServer.get_bus_index(&"SFX")>=0 else &"Master"
- add_child(rail_stream)
+ if not ResourceLoader.exists(METRO_AUDIO_PATH):return
+ var script:=load(METRO_AUDIO_PATH) as GDScript
+ if script==null or not script.can_instantiate():return
+ audio3d=script.new();cabin.add_child(audio3d)
 
-func _resonance(t:float)->float:
- return 73.0+sin(TAU*t*7.0)*5.0
+func _smooth_integral(x:float)->float:
+ return x*x*x*(1.0-x*.5)
+
+func _run_distance(t:float,duration:float)->float:
+ var ramp:=minf(duration*.25,7.0)
+ if t<ramp:return MAX_TRAIN_SPEED*ramp*_smooth_integral(t/ramp)
+ if t>duration-ramp:return MAX_TRAIN_SPEED*(duration-ramp-ramp*_smooth_integral((duration-t)/ramp))
+ return MAX_TRAIN_SPEED*(t-ramp*.5)
+
+func _path(s:float,span:float,phase:float)->float:
+ # Long straight approaches ease into the two curves. Endpoints and tangents are zero.
+ var edge:=smoothstep(8.,minf(56.,span*.47),s)*(1.0-smoothstep(span-minf(56.,span*.47),span-8.,s))
+ return edge*(2.15*sin(s*.041+phase)+1.85*sin(s*.075+phase*.47))
+
+func _platform_state(index:int, shown:bool, z:float, stop_name:String)->void:
+ var node:=stations[index];node.visible=shown
+ if not shown:return
+ node.position.z=z
+ for label:Label3D in platform_signs[index]:
+  if label.text!=stop_name:label.text=stop_name
+
+func _metro_step(dt:float)->void:
+ var old_leg:=current_leg
+ while current_leg<leg_seconds.size()-1 and elapsed>=trip_starts[current_leg+1]:current_leg+=1
+ var duration:=leg_seconds[current_leg]
+ var local_time:=elapsed-trip_starts[current_leg]
+ var travel:=minf(local_time,duration)
+ var remaining:=maxf(0.0,duration-travel)
+ var ramp:=minf(duration*.25,7.0)
+ var norm_speed:=smoothstep(0.,ramp,travel)*smoothstep(0.,ramp,remaining)
+ running_speed=norm_speed*MAX_TRAIN_SPEED
+ var span:=_run_distance(duration,duration)
+ distance_along=_run_distance(travel,duration)
+ var source:=_stop_name(itinerary.get("from"),"Отправление") if current_leg==0 else display_stops[current_leg-1]
+ var next:=display_stops[current_leg] if current_leg<display_stops.size() else _stop_name(itinerary.get("to"),"Прибытие")
+ var dwell_age:=maxf(0.0,local_time-duration)
+ in_station=local_time>=duration and current_leg<leg_seconds.size()-1
+ door_openness=0.0
+ if in_station:door_openness=smoothstep(.15,.80,dwell_age)*(1.0-smoothstep(dwell_seconds-1.10,dwell_seconds-.16,dwell_age))
+ elif current_leg==leg_seconds.size()-1 and local_time>=duration:
+  door_openness=smoothstep(.12,.77,local_time-duration)
+ for i in door_leaves.size():door_leaves[i].position.z=(-1.0 if i==0 else 1.0)*(.43+door_openness*.72)
+ _platform_state(0,distance_along<30.0,distance_along,source)
+ _platform_state(1,span-distance_along<35.0 and distance_along>span*.1,distance_along-span,next)
+ if span<12.0 and travel>=duration:
+  _platform_state(0,false,0.,source)
+  _platform_state(1,true,0.,next)
+ var phase:=float(current_leg)*1.422+float(source.hash()%101)*.048
+ var lateral:=_path(distance_along,span,phase)
+ var tangent:=(_path(distance_along+.45,span,phase)-_path(distance_along-.45,span,phase))/.90
+ var curvature:=_path(distance_along+2.0,span,phase)+_path(distance_along-2.0,span,phase)-2.0*lateral
+ bend=curvature*norm_speed
+ var base_rail:=floori(distance_along/TRACK_SEGMENT)
+ for i in track.size():
+  var segment:=base_rail-5+i
+  var sample:=float(segment)*TRACK_SEGMENT
+  var difference:=sample-distance_along
+  var world:=track[posmod(segment,track.size())]
+  world.position=Vector3(_path(sample,span,phase)-lateral-tangent*difference,0.,-difference)
+  var slope:=(_path(sample+TRACK_SEGMENT*.5,span,phase)-_path(sample-TRACK_SEGMENT*.5,span,phase))/TRACK_SEGMENT
+  world.rotation.y=atan(tangent-slope)
+  world.visible=absf(sample)>13.0 and absf(span-sample)>13.0
+ var tremor:=norm_speed*.011
+ cabin.position=Vector3(sin(elapsed*8.0)*tremor,cos(elapsed*15.0)*tremor*.34,0.)
+ cabin.rotation.z=lerpf(cabin.rotation.z,clampf(bend*.45,-.08,.08),minf(1.0,dt*2.7))
+ for i in passengers.size():
+  passengers[i].position=passenger_bases[i]+Vector3(sin(elapsed*2.1+i)*.017*norm_speed,sin(elapsed*1.7+i*.44)*.01,0.)
+ camera.position=Vector3(.03,1.57,3.66);camera.rotation=Vector3(-.055+pitch,-.33+yaw,0.0)
+ var destination:=_stop_name(itinerary.get("to"),next)
+ transit_name.text=_stop_name(itinerary.get("from"),"Отправление")+"  →  "+destination
+ if in_station:details.text=next+"  ·  Стоянка"
+ elif remaining<.2:details.text=next+"  ·  Открываем двери"
+ elif local_time<ramp:details.text="Отправление  ·  "+next
+ elif remaining<ramp:details.text="Прибываем  ·  "+next
+ else:details.text="Следующая: "+next
+ progress.value=minf(1.,elapsed/total)
+ _metro_audio_step(local_time,remaining,dwell_age,norm_speed,old_leg!=current_leg)
+
+func _metro_audio_step(local_time:float,remaining:float,dwell_age:float,normalized_speed:float,changed:bool)->void:
+ if not is_instance_valid(audio3d):return
+ var muted:bool=game!=null and is_instance_valid(game) and game.get("sound")!=null and bool(game.sound.muted)
+ if muted or not active:
+  _stop_metro_audio()
+  return
+ if changed:stage_voice.clear()
+ if not is_instance_valid(rolling) or not rolling.playing:
+  rolling=audio3d.loop_at("rolling",Vector3(.0,-.20,-.75),-27.,12.)
+ if not is_instance_valid(chatter) or not chatter.playing:
+  chatter=audio3d.loop_at("crowd",Vector3(-.78,1.07,-1.2),-17.,12.)
+ if not is_instance_valid(traction) or not traction.playing:
+  traction=audio3d.loop_at("traction",Vector3(-.50,-.22,.1),-44.,10.)
+ if not is_instance_valid(curve_sound) or not curve_sound.playing:
+  curve_sound=audio3d.loop_at("curve",Vector3(.50,-.20,-2.),-55.,10.)
+ if is_instance_valid(rolling):
+  audio3d.motion(rolling,normalized_speed)
+  rolling.volume_db=lerpf(-59.,-14.,pow(normalized_speed,.44))
+ if is_instance_valid(traction):
+  var thrust:=smoothstep(.15,1.0,local_time)*(1.-smoothstep(4.8,11.,local_time))
+  traction.volume_db=lerpf(-60.,-15.,thrust)
+ if is_instance_valid(curve_sound):curve_sound.volume_db=lerpf(-65.,-21.,smoothstep(.018,.19,absf(bend)))
+ if door_openness>.02 and (not is_instance_valid(station_ambience) or not station_ambience.playing):
+  station_ambience=audio3d.loop_at("platform",Vector3(3.40,1.10,0.),-28.,12.)
+ if is_instance_valid(station_ambience):station_ambience.volume_db=lerpf(-63.,-17.,door_openness)
+ if total<3.0:return # Extremely short automated fixtures only exercise ambience.
+ if local_time<1.5 and not stage_voice.has("departure"):
+  stage_voice.departure=audio3d.play_at("departure",Vector3(-.53,-.20,-.78),-17.,14.)
+ if remaining<8.0 and remaining>.4 and not stage_voice.has("brake"):
+  stage_voice.brake=audio3d.play_at("brake",Vector3(.48,-.36,-1.9),-12.,18.)
+ if remaining<=.01 and dwell_age>.22 and not stage_voice.has("open"):
+  stage_voice.open=audio3d.play_at("door_open",Vector3(1.44,.95,0),-12.,11.)
+ if in_station and dwell_age>dwell_seconds-1.10 and not stage_voice.has("close"):
+  stage_voice.close=audio3d.play_at("door_close",Vector3(1.44,.95,0),-12.,11.)
+
+func _stop_metro_audio()->void:
+ for stream in [rolling,chatter,traction,curve_sound,station_ambience]:
+  if is_instance_valid(stream):
+   stream.stop();stream.queue_free()
+ rolling=null;chatter=null;traction=null;curve_sound=null;station_ambience=null
+ for stream in stage_voice.values():
+  if is_instance_valid(stream):
+   stream.stop();stream.queue_free()
 
 func _step(dt:float)->void:
- var t:=clampf(elapsed/total,0.0,1.0)
- var blend:=smoothstep(0.0,.13,t)*(1.0-smoothstep(.86,1.0,t))
- motion+=dt*(2.3+blend*(13.0 if mode=="metro" else 9.0))
- var span:=5.0 if mode=="metro" else 10.0
- var capacity:=span*track.size()
- for i in track.size():track[i].position.z=fposmod(motion+float(i)*span,capacity)-capacity*.67
- if mode=="metro" and stations.size()==2:
-  stations[0].visible=t<.30;stations[0].position.z=-1.5+smoothstep(0.0,.31,t)*18.0
-  stations[1].visible=t>.68;stations[1].position.z=lerpf(-20.0,0.0,smoothstep(.66,.99,t))
- var tremor:=blend*(.010 if mode=="metro" else .019)
- cabin.position=Vector3(sin(elapsed*8.0)*tremor,cos(elapsed*15.0)*tremor*.34,0)
- cabin.rotation.z=sin(elapsed*3.1)*tremor*.31
- var view:=Vector3(.10,1.49,3.54) if mode=="metro" else Vector3(.06,1.48,2.28)
- camera.position=view;camera.rotation=Vector3(-.065+pitch,-.095+yaw,0.0)
- var from:=_stop_name(itinerary.get("from"),"Отправление");var to:=_stop_name(itinerary.get("to"),"Прибытие")
- transit_name.text=from+"  →  "+to
- var waypoint:=""
- if not display_stops.is_empty():waypoint="   ·   Следующая: "+display_stops[mini(int(t*display_stops.size()),display_stops.size()-1)]
- details.text=("Прибытие" if t>.985 else "%d с до прибытия"%ceili(total-elapsed))+waypoint
- progress.value=t
- if is_instance_valid(rail_stream):
-  var muted:bool=game!=null and is_instance_valid(game) and game.get("sound")!=null and bool(game.sound.muted)
-  if muted or finished or not active:
-   if rail_stream.playing:rail_stream.stop()
-  else:
-   rail_stream.pitch_scale=.71+blend*.43
-   rail_stream.volume_db=-24.0+blend*9.0
-   if not rail_stream.playing:rail_stream.play()
+ _metro_step(dt)
 
 func _process(dt:float)->void:
  if finished or not active:return
  var look:=Vector2(float(Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_UP)))
  if not look.is_zero_approx():_look(look*dt*240.0)
- elapsed=minf(total,elapsed+dt)
+ var arrival_tail:=1.6 if total>3.0 else 0.0
+ elapsed=minf(total+arrival_tail,elapsed+dt)
  _step(dt)
- if elapsed>=total:
-  finished=true;rail_stream.stop();arrived.emit()
+ if elapsed>=total+arrival_tail:
+  finished=true
+  _stop_metro_audio()
+  arrived.emit()
 
 func _look(delta:Vector2)->void:
- yaw=clampf(yaw-delta.x*.0039,-YAW_LIMIT,YAW_LIMIT)
- pitch=clampf(pitch-delta.y*.0038,-PITCH_LIMIT,PITCH_LIMIT)
+ yaw=wrapf(yaw-delta.x*.0039,-PI,PI)
+ pitch=clampf(pitch-delta.y*.0038,-.78,.78)
  nudged=true
 
 func _gui_input(event:InputEvent)->void:
@@ -378,4 +468,4 @@ func _notification(what:int)->void:
 
 func set_focused(value:bool)->void:
  active=value;finger=-1
- if is_instance_valid(rail_stream) and not value:rail_stream.stop()
+ if not value:_stop_metro_audio()
