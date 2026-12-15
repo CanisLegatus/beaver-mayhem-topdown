@@ -5,6 +5,7 @@ const GAME_TABLES := {
  "go_table":{"game":"go","room":1,"cell":Vector2i(11,2)},
  "domino_table":{"game":"domino","room":0,"cell":Vector2i(5,5)},
  "twenty_one_table":{"game":"twenty_one","room":5,"cell":Vector2i(16,10)},
+ "billiards_table":{"game":"billiards","room":4,"cell":Vector2i(3,10)},
 }
 
 const ITEMS:Dictionary = {
@@ -20,6 +21,7 @@ const ITEMS:Dictionary = {
  "go_table":{"title":"Стол для го","cost":0,"size":Vector2i(2,1),"art":"res://assets/table.png","category":"Мебель","starter_only":true},
  "domino_table":{"title":"Стол для домино","cost":0,"size":Vector2i(2,1),"art":"res://assets/table.png","category":"Мебель","starter_only":true},
  "twenty_one_table":{"title":"Карточный стол «21»","cost":0,"size":Vector2i(2,1),"art":"res://assets/table.png","category":"Мебель","starter_only":true},
+ "billiards_table":{"title":"Бильярдный стол","cost":0,"size":Vector2i(2,2),"art":"res://assets/home/billiards_table.svg","category":"Мебель","starter_only":true},
  "table_round": {"title":"Круглый дубовый стол","cost":65,"size":Vector2i(1,1),"art":"res://assets/home/table_round.svg","category":"Мебель"},
  "table_long": {"title":"Длинный стол","cost":105,"size":Vector2i(3,1),"art":"res://assets/home/table_long.svg","category":"Мебель"},
  "coffee_table": {"title":"Журнальный столик","cost":35,"size":Vector2i(1,1),"art":"res://assets/home/coffee_table.svg","category":"Мебель"},

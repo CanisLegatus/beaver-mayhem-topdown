@@ -50,7 +50,7 @@ func _run()->void:
  var stations:Dictionary={}
  for row in house.state.placed:
   if Catalog.GAME_TABLES.has(row.id):stations[Layout.room_index(row.cell)]=true
- check(stations.size()==4 and house.chess_room_title()=="КАБИНЕТ","four movable tables start in distinct rooms")
+ check(stations.size()==5 and house.chess_room_title()=="КАБИНЕТ","five movable tables start in distinct rooms")
  var office_seat:Vector2=house.chess_interaction_point()
  house.enter_editor()
  house._tap(house.chess_item.cell)

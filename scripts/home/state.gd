@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Catalog=preload("res://scripts/home/catalog.gd")
-const PLAN_VERSION:=3
+const PLAN_VERSION:=4
 const ROOM_NAMES=["Кухня","Гостиная","Кабинет","Спальня","Кладовая","Мастерская"]
 # A real footprint assembled from overlapping/functionally connected patches.
 # Indices are durable flooring keys and are not changed by the remodel.
