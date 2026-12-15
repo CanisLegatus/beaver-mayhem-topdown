@@ -44,12 +44,12 @@ func _run()->void:
  _check(at_shelf.is_finite() and house.shelf_items.size()==1,"real movable bookcase, reachable from the floor")
  house.avatar=house.cell_center(Vector2i(9,8))
  await process_frame;await process_frame
- house.book_button.pressed.emit()
- _check(not game.inventory.owns_book(id) and not house.book_button.visible,"no book generated from afar")
+ var action:Button=game.view.hud.interact
+ _check(not game.inventory.owns_book(id) and game.book_library==null and not (action.visible and action.tooltip_text=="Книжная полка"),"the shared HUD cannot open the bookcase from afar")
  house.avatar=at_shelf
  await process_frame;await process_frame
- _check(house.book_button.visible and house.book_button.text=="Книжная полка","bookcase action appears by the shelf")
- house.book_button.pressed.emit()
+ _check(action.is_visible_in_tree() and action.tooltip_text=="Книжная полка" and not house.book_button.visible,"the shared HUD exposes the only bookcase action by the shelf")
+ action.pressed.emit()
  var shelf:Control=game.book_library
  _check(shelf!=null and game.mode=="book_library" and shelf.actions.size()==3,"all three volumes are selectable on the real bookcase")
  if shelf==null:
