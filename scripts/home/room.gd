@@ -206,32 +206,49 @@ func _build_solids()->void:
    "mid":pivot+closed*.5,"angle":0.0,"goal":0.0,"held":0.0})
  _furniture_solids()
 
+# Only шахматы are enabled. Future stations have independent room placements,
+# but no menu, prompt, collision or saved furniture until implemented.
+const GAME_STATIONS := {
+ "chess": {"room":2,"title":"Шахматы","cell":Vector2i(19,3),"enabled":true},
+ "go": {"room":1,"title":"Го","cell":Vector2i(11,2),"enabled":false},
+ "domino": {"room":0,"title":"Домино","cell":Vector2i(5,5),"enabled":false},
+ "twenty_one": {"room":5,"title":"21","cell":Vector2i(16,10),"enabled":false},
+}
+
 func _set_chess_fixture()->void:
- # Durable house furniture is never relocated. Choose an open location
- # for the common tabletop station from this save's actual floor plan.
- var candidates:Array[Vector2i]=[Vector2i(11,2),Vector2i(9,2),Vector2i(11,5)]
+ # Durable house furniture is never relocated; if the office is full, use
+ # a folding board with no floor collision instead of taking player storage.
+ var room:int=GAME_STATIONS.chess.room
+ var candidates:Array[Vector2i]=[GAME_STATIONS.chess.cell,Vector2i(19,5),Vector2i(16,2)]
  for c in plan_cells:
-  if Layout.room_index(c)==1 and not c in candidates:candidates.append(c)
+  if Layout.room_index(c)==room and not c in candidates:candidates.append(c)
  for c in candidates:
   if not Layout.fits(state.placed,"table",c,0):continue
   var test_plan:Array=state.placed.duplicate()
   test_plan.append({"id":"table","cell":c,"rot":0})
-  if Layout.unobstructed(test_plan):
+  if Layout.unobstructed(test_plan) and _seat_for(c,true,test_plan)!=Vector2i(-1,-1):
    chess_cell=c
    chess_built_in=true
    return
- # A densely decorated living room can still use an existing table.
- for item in state.placed:
-  if item.id=="table":
-   chess_cell=item.cell
-   return
- # A crowded save can hang a folding board at the living-room wall.
- # Unlike the freestanding fixture it is neither solid nor owned furniture.
  var reachable:=Layout.accessible(state.placed)
  for c in candidates:
   if reachable.has(c):
    chess_cell=c
    return
+
+func _seat_for(fixture:Vector2i,solid:bool,plan:Array)->Vector2i:
+ var reachable:=Layout.accessible(plan)
+ var offsets:Array=[Vector2i(1,1),Vector2i(0,1),Vector2i(1,-1),Vector2i(0,-1),Vector2i(2,0),Vector2i(-1,0)] if solid else [Vector2i.ZERO]
+ for offset:Vector2i in offsets:
+  var c:=fixture+offset
+  if Layout.room_index(c)==Layout.room_index(fixture) and reachable.has(c):return c
+ return Vector2i(-1,-1)
+
+func chess_interaction_point()->Vector2:
+ var plan:Array=state.placed.duplicate()
+ if chess_built_in:plan.append({"id":"table","cell":chess_cell,"rot":0})
+ var c:=_seat_for(chess_cell,chess_built_in,plan)
+ return cell_center(c) if c.x>=0 else Vector2.INF
 
 func _chess_near()->bool:
  if suspended or editing or chess_cell.x<0:return false
@@ -239,10 +256,6 @@ func _chess_near()->bool:
  return Layout.zone(_cell(avatar))==Layout.zone(chess_cell) and avatar.distance_squared_to(at)<47.0*47.0
 
 func _chess_center()->Vector2:
- var i:=_occupied(chess_cell)
- if i>=0:
-  var bounds:=_foot_at(state.placed[i])
-  return ORIGIN+(Vector2(bounds.position)+Vector2(bounds.size)*.5)*SIZE
  return cell_center(chess_cell)+Vector2(SIZE*.5 if chess_built_in else 0.0,0.0)
 
 func _request_chess()->void:
@@ -488,6 +501,7 @@ func _placement_valid(c:Vector2i)->bool:
  if moving>=0:preview.remove_at(moving)
  preview.append({"id":selection,"cell":c,"rot":rotation_turn})
  if chess_built_in:preview.append({"id":"table","cell":chess_cell,"rot":0})
+ if chess_cell.x>=0 and _seat_for(chess_cell,chess_built_in,preview).x<0:return false
  return Layout.unobstructed(preview,_cell(avatar))
 
 func _tap(cell:Vector2i)->void:

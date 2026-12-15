@@ -1,17 +1,28 @@
 # Family Life · chess at home
 
-Use the chess table in your house. It appears in an open part of the living
-room, without replacing purchased furniture. Approach it and press **E** or
+Use the chess table in your house. It appears in an open part of the office, without replacing purchased furniture. Approach it and press **E** or
 **Сесть за шахматы**. The first-person camera takes you to a separate room with
 meshed chess pieces, a wooden board, a seated beaver based on the game's own
 portraits, a cigarette, and drifting 3D smoke. The house and campaign stay
 paused. Going back returns you to the same tile. A new match currently starts
 fresh; no chess position is written into the campaign save.
 
-Choose white, black, or a random side; one of five Stockfish skill levels;
-the search budget per move; and an optional chess clock before starting.
-Each skill level has a different beaver portrait and name, previewed at the
-table before the first move.
+Choose white, black, or a random side, set an exact opponent Elo (1320–3190,
+in steps of 10), set the search budget per move, and optionally use a chess
+clock. The chosen value is sent to Stockfish 19 through UCI_Elo with strength
+limiting enabled. The five opponent brackets have a different beaver portrait,
+name and minimum wager ($5, $20, $50, $100 or $200). There is no material
+handicap. The optional hint uses the same Stockfish engine at full strength
+without making the move for the player, then restores the chosen Elo.
+
+Use existing campaign money; there is no real money, purchase or cash-out.
+The wager is debited once after the engine confirms a valid starting
+position. A win pays twice the player's wager, a draw returns it, and
+resignation or confirmed exit loses it. Starting failures never debit the
+wallet; an engine failure during play refunds the wager. The four planned
+tabletop games have independent stations: chess in the office, Go in the
+living room, dominoes in the kitchen, and 21 in the workshop. Only chess has
+gameplay in this branch.
 The vertical camera slider goes from the original seated view to a
 straight-down overhead view, without changing board orientation or move
 selection. Touch a piece and then a square indicated on the actual 3D board. Promotion

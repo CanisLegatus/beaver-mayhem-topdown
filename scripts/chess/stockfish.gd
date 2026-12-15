@@ -4,14 +4,19 @@ extends Node
 signal ready_for_play(identity: String)
 signal position_received(fen: String, legal_moves: Array[String], in_check: bool)
 signal best_move(move: String)
+signal hint_move(move: String)
 signal failed(reason: String)
 
+## Bounds reported by the pinned Stockfish 19 runtime's UCI handshake.
+const MIN_ELO := 1320
+const MAX_ELO := 3190
 const START_TIMEOUT_MS := 12000
 const POSITION_TIMEOUT_MS := 8000
 const MAX_READ := 32768
 const ANDROID_LIBRARY := "chess_stockfish"
 
-enum Phase {CLOSED, HANDSHAKE, CONFIGURE, IDLE, POSITION, SEARCH}
+enum Phase {CLOSED, HANDSHAKE, CONFIGURE, IDLE, POSITION, SEARCH,
+ HINT_CONFIGURE, HINT_SEARCH, HINT_RESTORE}
 var phase: Phase = Phase.CLOSED
 var identity := ""
 var _pid := -1
@@ -24,6 +29,8 @@ var _fen := ""
 var _checkers := false
 var _legal: Array[String] = []
 var _settings := {}
+var _hint_position := ""
+var _hint_result := ""
 var _move_re := RegEx.create_from_string("^[a-h][1-8][a-h][1-8][qrbn]?$")
 var _fen_re := RegEx.create_from_string("^[1-8prnbqkPRNBQK/]+ [wb] (-|[KQkq]{1,4}) (-|[a-h][36]) [0-9]{1,4} [0-9]{1,4}$")
 
@@ -85,6 +92,8 @@ func stop() -> void:
  _error_text = ""
  _deadline = 0
  identity = ""
+ _hint_position = ""
+ _hint_result = ""
  phase = Phase.CLOSED
 
 func _exit_tree() -> void:
@@ -109,6 +118,30 @@ func request_best(moves: Array[String], fen: String = "") -> bool:
  phase = Phase.SEARCH
  _deadline = Time.get_ticks_msec() + milliseconds + POSITION_TIMEOUT_MS
  return _send(position + "\ngo movetime %d" % milliseconds)
+
+## Give the player the real, unrestricted engine recommendation. Temporary
+## settings and search traces must never influence the handicap-free opponent.
+func request_hint(moves: Array[String], fen: String = "") -> bool:
+ if phase != Phase.IDLE:return false
+ var position := _position_command(moves, fen)
+ if position.is_empty():return false
+ _hint_position = position
+ _hint_result = ""
+ phase = Phase.HINT_CONFIGURE
+ _deadline = Time.get_ticks_msec() + POSITION_TIMEOUT_MS
+ return _send("setoption name UCI_LimitStrength value false\n" +
+  "setoption name Skill Level value 20\nsetoption name Clear Hash\nisready")
+
+func _strength_commands() -> Array[String]:
+ if _settings.has("elo"):
+  return [
+   "setoption name UCI_Elo value %d" % clampi(int(_settings.elo), MIN_ELO, MAX_ELO),
+   "setoption name UCI_LimitStrength value true",
+  ]
+ return [
+  "setoption name UCI_LimitStrength value false",
+  "setoption name Skill Level value %d" % clampi(int(_settings.get("level", 20)), 0, 20),
+ ]
 
 func _position_command(moves: Array[String], fen: String) -> String:
  if moves.size() > 600:return ""
@@ -171,12 +204,7 @@ func _line(line: String) -> void:
     "setoption name Ponder value false",
     "setoption name UCI_Chess960 value false",
    ]
-   if _settings.has("elo"):
-    choices.append("setoption name UCI_LimitStrength value true")
-    choices.append("setoption name UCI_Elo value %d" % clampi(int(_settings.elo), 1320, 3190))
-   else:
-    choices.append("setoption name UCI_LimitStrength value false")
-    choices.append("setoption name Skill Level value %d" % clampi(int(_settings.get("level", 20)), 0, 20))
+   choices.append_array(_strength_commands())
    choices.append("ucinewgame")
    choices.append("isready")
    _send("\n".join(choices))
@@ -199,14 +227,37 @@ func _line(line: String) -> void:
    var parts := line.split(": ", true, 1)
    if parts.size() == 2 and parts[1] == "1" and _move_re.search(parts[0]) != null:
     _legal.append(parts[0])
- elif phase == Phase.SEARCH and line.begins_with("bestmove "):
+ elif phase == Phase.HINT_CONFIGURE and line == "readyok":
+  var cap := 1600 if OS.has_feature("android") else 3000
+  var milliseconds := clampi(int(_settings.get("hint_time_ms", 1200)), 300, cap)
+  phase = Phase.HINT_SEARCH
+  _deadline = Time.get_ticks_msec() + milliseconds + POSITION_TIMEOUT_MS
+  _send(_hint_position + "\ngo movetime %d" % milliseconds)
+ elif phase == Phase.HINT_RESTORE and line == "readyok":
+  var move := _hint_result
+  _hint_position = ""
+  _hint_result = ""
+  phase = Phase.IDLE
+  _deadline = 0
+  hint_move.emit(move)
+ elif phase in [Phase.SEARCH, Phase.HINT_SEARCH] and line.begins_with("bestmove "):
   var move := line.get_slice(" ", 1)
   if move != "(none)" and move != "0000" and _move_re.search(move) == null:
    _report("Некорректный ход Stockfish.")
    return
-  phase = Phase.IDLE
-  _deadline = 0
-  best_move.emit("" if move in ["(none)", "0000"] else move)
+  var legal_move := "" if move in ["(none)", "0000"] else move
+  if phase == Phase.HINT_SEARCH:
+   _hint_result = legal_move
+   phase = Phase.HINT_RESTORE
+   _deadline = Time.get_ticks_msec() + POSITION_TIMEOUT_MS
+   var restore := _strength_commands()
+   restore.append("setoption name Clear Hash")
+   restore.append("isready")
+   _send("\n".join(restore))
+  else:
+   phase = Phase.IDLE
+   _deadline = 0
+   best_move.emit(legal_move)
 
 func _report(reason: String) -> void:
  stop()

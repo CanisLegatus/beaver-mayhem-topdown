@@ -44,7 +44,10 @@ func _run()->void:
  var house=game.home_room
  var hidden_outdoor_clock:float=game.elapsed
  var house_pos:=Vector2.ZERO
- house.avatar=house.cell_center(house.chess_cell)+Vector2(12,31)
+ var stations:Dictionary={}
+ for row in house.GAME_STATIONS.values():stations[row.room]=true
+ check(stations.size()==4 and house.GAME_STATIONS.chess.room==2,"all games reserve distinct rooms; chess is in the office")
+ house.avatar=house.chess_interaction_point()
  house.last_clear=house.avatar
  house_pos=house.avatar
  house.interact()
@@ -54,17 +57,26 @@ func _run()->void:
  check(game.mode=="chess" and house.suspended,"chess starts with outdoor and home movement paused")
  check(await wait_for(func():return room.phase=="menu"),"camera dive completes")
  check(room.stage.camera is Camera3D and room.sub.own_world_3d and not house.visible,"the player sits in a separate real 3D world")
+ check(int(room.elo_picker.value)==1320 and room.elo_picker.max_value==3190 and room.elo_picker.step==10.0,"numeric Elo starts at actual Stockfish minimum")
+ check(room.start_button.disabled and int(game.money)==0,"a poor player cannot start a wager")
+ room.start_match()
+ check(room.engine==null and room.phase=="menu","start is guarded, not just the button")
+ game.money=500
  var opponents:Dictionary={}
- for level in range(5):
-  room._preview_opponent(level)
+ var floors:Array[int]=[]
+ for value in [1320,1600,1900,2200,3190]:
+  room.elo_picker.value=value
   opponents[room.stage.opponent_name()]=true
- check(opponents.size()==5,"the five difficulty levels preview different beaver opponents")
- room.strength.select(0)
+  floors.append(int(room.stake_picker.min_value))
+ check(opponents.size()==5 and floors==[5,20,50,100,200],"all five Elo brackets preview rival and separate minimum stake")
+ room.elo_picker.value=1330
+ room.stake_picker.value=15
  room.budget.select(0)
  room.start_match()
  if not await wait_for(func():return room.phase=="game" and not room.pending):
   check(false,"engine opens a playable match: "+room.feedback.text);quit(1);return
- check(room.stage.opponent_name()=="Курортник","difficulty selects the portrait and name in the live match")
+ check(room.stage.opponent_name()=="Курортник" and room.configured_elo==1330,"precise Elo selects the portrait in the live match")
+ check(int(game.money)==485 and room.held_stake==15,"wallet debits exactly the selected wager once after real engine start")
  check(room.stage.camera.position.is_equal_approx(Vector3(0,2.78,2.89)),"rail starts at the original seated eye")
  room.camera_rail.value=.5
  check(await wait_for(func():return is_equal_approx(room.current_view,.5)) and absf(room.stage.camera.position.z)>0.1,"intermediate camera height is usable")
@@ -72,6 +84,9 @@ func _run()->void:
  check(await wait_for(func():return is_equal_approx(room.current_view,1.0)),"camera rail reaches the overhead endpoint")
  check((-room.stage.camera.global_basis.z).dot(Vector3.DOWN)>.99999 and is_zero_approx(room.stage.camera.position.z),"overhead camera axis is precisely normal to the board")
  check(room.identity.begins_with("Stockfish 19") and room.legal.size()==20,"actual Stockfish returns all twenty initial legal moves")
+ room._request_hint()
+ check(await wait_for(func():return not room.hint_waiting and not room.pending)
+  and room.state_label.text.begins_with("Подсказка") and room.moves.is_empty(),"genuine hint highlights a legal move without playing it")
  room.select_square("e2");room.select_square("e5")
  check(room.moves.is_empty(),"illegal square never sends a move")
  touch_square(room,"e2")
@@ -81,11 +96,13 @@ func _run()->void:
  check(room.moves[0]=="e2e4" and room.moves[1].length()==4,"both UCI moves live on the same board")
  room.camera_rail.value=0.0
  check(await wait_for(func():return is_equal_approx(room.current_view,0.0)) and room.stage.camera.position.is_equal_approx(Vector3(0,2.78,2.89)),"moving down restores the exact original camera position")
+ room._concede()
+ check(room.phase=="done" and room.held_stake==0 and int(game.money)==485,"resignation keeps only the original debit")
  room._back_to_menu()
  room.side.select(1)
  room.start_match()
  check(await wait_for(func():return room.moves.size()==1 and not room.pending),"Stockfish opens when player chooses black")
- room._back_to_menu()
+ room._concede();room._back_to_menu()
  room.side.select(0)
  room.base_fen="4k3/P7/8/8/8/8/8/4K3 w - - 0 1"
  room.start_match()
@@ -94,12 +111,31 @@ func _run()->void:
  check(room.promotion.visible and room.moves.is_empty(),"promotion requires player to pick a piece")
  room._promote("q")
  check(await wait_for(func():return not room.moves.is_empty() and room.current_fen.begins_with("Q")),"queen promotion verified by Stockfish FEN")
- room._back_to_menu()
+ room._concede();room._back_to_menu()
+ var before_win:=int(game.money)
+ var winning_stake:=int(room.stake_picker.value)
  room.base_fen="7k/6Q1/6K1/8/8/8/8/8 b - - 0 1"
  room.start_match()
  check(await wait_for(func():return room.phase=="done") and room.end_text.text.begins_with("Мат"),"checkmate is recognized from no legal moves plus checkers")
+ check(int(game.money)==before_win+winning_stake,"winning pays out both halves of the bank")
+ var before_draw:=int(game.money)
+ room._back_to_menu()
+ room.base_fen="7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"
+ room.start_match()
+ check(await wait_for(func():return room.phase=="done") and room.end_text.text.begins_with("Ничья") and int(game.money)==before_draw,"stalemate refunds exactly the wager")
+ room._back_to_menu();room.base_fen=""
+ room.start_match()
+ check(await wait_for(func():return room.phase=="game" and not room.pending),"separate match for interruption tests")
+ room._engine_failed("Тест прерывания")
+ check(int(game.money)==before_draw and room.phase=="menu","engine failure refunds only once")
+ room.start_match()
+ check(await wait_for(func():return room.phase=="game" and not room.pending),"separate match for exit tests")
+ var forfeited:int=room.held_stake
  room.cancel()
+ check(room.exit_prompt.visible and game.chess_room==room and room.held_stake==forfeited and forfeited>0,"leaving asks before treating it as loss")
+ room.exit_prompt.confirmed.emit()
  check(await wait_for(func():return game.chess_room==null),"exit tears down the engine and scene")
+ check(int(game.money)==before_draw-forfeited,"confirmed exit forfeits the wager exactly once")
  check(game.mode=="home" and not house.suspended and house.visible and house.avatar.is_equal_approx(house_pos),"same spot and controls restored")
  check(game.elapsed==hidden_outdoor_clock and not game.simulating(),"no outdoor ticks while seated or after returning to house")
  root.remove_child(game);game.queue_free()

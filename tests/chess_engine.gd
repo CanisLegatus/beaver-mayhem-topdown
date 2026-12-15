@@ -6,6 +6,9 @@ var identity := ""
 var failure := ""
 var position := {}
 var answer := ""
+var suggestion := ""
+var hint_phase := -1
+var hint_count := 0
 var checks := 0
 var broken := 0
 
@@ -19,7 +22,12 @@ func _run() -> void:
  io.failed.connect(func(reason: String):failure = reason)
  io.position_received.connect(func(fen: String, legal: Array[String], check: bool):position = {"fen":fen, "legal":legal, "check":check})
  io.best_move.connect(func(move: String):answer = move)
- _check(io.start({"level":0, "time_ms":150}), "start actual stockfish executable")
+ io.hint_move.connect(func(move: String):
+  suggestion = move
+  hint_phase = io.phase
+  hint_count += 1
+ )
+ _check(io.start({"level":0, "time_ms":150, "hint_time_ms":350}), "start actual stockfish executable")
  await _wait_until(func():return not identity.is_empty())
  _check(identity == "Stockfish 19", "official UCI identity")
  if identity.is_empty():
@@ -54,6 +62,27 @@ func _run() -> void:
  _check(position.get("legal", [0]).is_empty() and position.get("check", false), "recognize checkmate")
  await _send_position([], "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
  _check(position.get("legal", [0]).is_empty() and not position.get("check", true), "recognize stalemate")
+
+ const MATE_IN_ONE := "7k/8/5KQ1/8/8/8/8/8 w - - 0 1"
+ var before_hint := answer
+ _check(io.request_hint([], MATE_IN_ONE), "submit separate unrestricted hint")
+ _check(not io.request_best([], MATE_IN_ONE), "no opponent search during hint")
+ await _wait_until(func():return hint_count == 1)
+ _check(suggestion == "g6g7", "unrestricted Stockfish 19 finds mate in one")
+ _check(answer == before_hint and hint_phase == Stockfish.Phase.IDLE, "hint only emits after acknowledged restoration; no opponent reply")
+ await _send_position([suggestion], MATE_IN_ONE)
+ _check(position.get("legal", [0]).is_empty() and position.get("check", false), "hint is genuine checkmate")
+ _check(io._strength_commands() == ["setoption name UCI_LimitStrength value false", "setoption name Skill Level value 0"], "hint restores requested beginner skill")
+ _check(not io.request_hint(["e2e4\nquit"]), "reject newline in hint moves")
+
+ identity = ""
+ _check(io.start({"elo":1700, "time_ms":150, "hint_time_ms":350}), "restart engine at specific Elo")
+ await _wait_until(func():return not identity.is_empty())
+ before_hint = answer
+ _check(io.request_hint([], MATE_IN_ONE), "request hint with Elo-limited opponent")
+ await _wait_until(func():return hint_count == 2)
+ _check(suggestion == "g6g7" and answer == before_hint and hint_phase == Stockfish.Phase.IDLE, "unrestricted hint also returns at Elo mode without a reply")
+ _check(io._strength_commands() == ["setoption name UCI_Elo value 1700", "setoption name UCI_LimitStrength value true"], "restore original Elo and enable limit")
 
  _check(failure.is_empty(), "engine ran without errors: "+failure)
  io.stop()

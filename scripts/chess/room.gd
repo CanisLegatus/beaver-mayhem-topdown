@@ -2,6 +2,7 @@ extends Control
 ## The 2D house remains under this layer until the camera dive finishes.
 signal closed
 const Stockfish=preload("res://scripts/chess/stockfish.gd")
+const Terms=preload("res://scripts/chess/table_terms.gd")
 const ViewRig=preload("res://scripts/chess/view_rig.gd")
 const Stage=preload("res://scripts/chess/stage.gd")
 const Rift=preload("res://scripts/jigota/rift.gdshader")
@@ -11,7 +12,6 @@ const MINT=Color("#aecbb5")
 const MILK=Color("#f4e9d7")
 const LOW=Color("#998b79")
 const START_ZOOM_TIME=.8
-const LEVELS=[0,5,10,15,20]
 var game
 var source:=Vector2(480,270)
 var phase:="enter"
@@ -24,7 +24,18 @@ var mat:ShaderMaterial
 var menu:Control
 var hud:Control
 var side:OptionButton
-var strength:OptionButton
+var elo_picker:SpinBox
+var stake_picker:SpinBox
+var wallet_label:Label
+var minimum_label:Label
+var pot_label:Label
+var start_button:Button
+var hint_button:Button
+var exit_prompt:ConfirmationDialog
+var configured_elo:=Terms.ELO_MIN
+var pending_stake:=0
+var held_stake:=0
+var hint_waiting:=false
 var budget:OptionButton
 var time_control:OptionButton
 var state_label:Label
@@ -152,34 +163,49 @@ func _make_ui()->void:
  menu=Control.new()
  menu.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(menu)
- var card:=_plate(menu,Rect2(24,62,326,411))
- _label(card,"ШАХМАТЫ",Rect2(22,16,285,38),29,GOLD)
- _label(card,"ГОСТИНАЯ  /  STOCKFISH 19",Rect2(24,55,285,20),13,MINT)
+ var card:=_plate(menu,Rect2(24,43,338,464))
+ _label(card,"ШАХМАТЫ",Rect2(22,16,288,38),29,GOLD)
+ _label(card,"КАБИНЕТ  /  STOCKFISH 19",Rect2(24,55,285,20),13,MINT)
  _label(card,"ЦВЕТ",Rect2(24,89,120,21),12,LOW)
- _label(card,"СИЛА СОПЕРНИКА",Rect2(155,89,148,21),12,LOW)
+ _label(card,"ELO СОПЕРНИКА",Rect2(157,89,148,21),12,LOW)
  side=_option(card,24,112,118,["Белые","Чёрные","Случайно"],0)
- strength=_option(card,155,112,147,["Новичок","Любитель","Клубный","Сильный","Максимум"],1)
- _label(card,"РАСЧЁТ НА ХОД",Rect2(24,162,140,21),12,LOW)
- _label(card,"ЧАСЫ",Rect2(155,162,148,21),12,LOW)
- budget=_option(card,24,185,118,["0,25 с","0,75 с","2 с","5 с"],1)
- time_control=_option(card,155,185,147,["Без часов","5 минут","10 минут"],0)
- feedback=_label(card,"Локальный соперник. Интернет не нужен.",Rect2(24,237,276,51),13,MINT)
+ elo_picker=_number(card,Rect2(157,112,157,37),Terms.ELO_MIN,Terms.ELO_MAX,Terms.ELO_STEP)
+ _label(card,"РАСЧЁТ НА ХОД",Rect2(24,160,140,21),12,LOW)
+ _label(card,"ЧАСЫ",Rect2(157,160,148,21),12,LOW)
+ budget=_option(card,24,183,118,["0,25 с","0,75 с","2 с","5 с"],1)
+ time_control=_option(card,157,183,157,["Без часов","5 минут","10 минут"],0)
+ _label(card,"СТАВКА  /  $",Rect2(24,231,124,23),12,GOLD)
+ stake_picker=_number(card,Rect2(24,255,118,37),1,100,1)
+ minimum_label=_label(card,"",Rect2(157,239,158,24),14,GOLD)
+ wallet_label=_label(card,"",Rect2(157,263,158,24),14,MINT)
+ feedback=_label(card,"",Rect2(24,301,290,38),13,MINT)
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- strength.item_selected.connect(_preview_opponent)
- _preview_opponent(strength.selected)
- _button(card,"Начать партию",Rect2(24,299,278,48),start_match)
- _button(card,"Вернуться в дом",Rect2(24,354,278,36),cancel)
+ start_button=_button(card,"Начать партию",Rect2(24,348,290,43),start_match)
+ _button(card,"Вернуться в дом",Rect2(24,399,290,37),cancel)
+ elo_picker.value_changed.connect(_elo_changed)
+ stake_picker.value_changed.connect(func(_value:float):_sync_stake_button())
+ _elo_changed(elo_picker.value)
  menu.hide()
  hud=Control.new()
  hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(hud)
- var strip:=_plate(hud,Rect2(22,16,225,96),Color("#181612e5"))
+ var strip:=_plate(hud,Rect2(22,16,240,125),Color("#181612e5"))
  engine_label=_label(strip,"STOCKFISH",Rect2(12,7,199,22),13,GOLD)
  state_label=_label(strip,"",Rect2(12,27,199,25),16,MILK)
  white_clock=_label(strip,"БЕЛЫЕ    —",Rect2(12,59,103,27),13,MILK)
  black_clock=_label(strip,"ЧЁРНЫЕ    —",Rect2(112,59,106,27),13,MINT)
  concede=_button(hud,"Сдаться",Rect2(813,19,126,37),_concede)
+ pot_label=_label(strip,"",Rect2(12,86,216,25),13,GOLD)
+ hint_button=_button(hud,"Подсказка",Rect2(673,19,126,37),_request_hint)
  _button(hud,"В дом",Rect2(813,64,126,37),cancel)
+ exit_prompt=ConfirmationDialog.new()
+ exit_prompt.title="Выйти из партии?"
+ exit_prompt.dialog_text="Ставка не вернётся, если уйти до конца партии."
+ exit_prompt.ok_button_text="Выйти и потерять ставку"
+ exit_prompt.cancel_button_text="Продолжить"
+ exit_prompt.confirmed.connect(_leave)
+ exit_prompt.min_size=Vector2i(430,150)
+ add_child(exit_prompt)
  _make_camera_rail()
  promotion=_plate(hud,Rect2(254,182,452,157))
  promotion.mouse_filter=Control.MOUSE_FILTER_STOP
@@ -197,9 +223,40 @@ func _make_ui()->void:
  end_card.hide()
  hud.hide()
 
-func _preview_opponent(index:int)->void:
- stage.set_opponent(index)
- feedback.text="Соперник: %s\nИнтернет не нужен."%stage.opponent_name()
+func _number(parent:Node,box:Rect2,minimum:int,maximum:int,increment:int)->SpinBox:
+ var picker:=SpinBox.new()
+ picker.position=box.position
+ picker.custom_minimum_size=box.size
+ picker.min_value=minimum
+ picker.max_value=maximum
+ picker.step=increment
+ picker.get_line_edit().context_menu_enabled=false
+ parent.add_child(picker)
+ return picker
+
+func _elo_changed(value:float)->void:
+ configured_elo=clampi(int(value),Terms.ELO_MIN,Terms.ELO_MAX)
+ stage.set_opponent(Terms.opponent_index(configured_elo))
+ var floor:=Terms.minimum(configured_elo)
+ var carried:=int(stake_picker.value) if stake_picker.value>stake_picker.min_value else floor
+ stake_picker.set_block_signals(true)
+ stake_picker.min_value=floor
+ stake_picker.max_value=maxi(floor,int(game.money))
+ stake_picker.value=clampi(carried,floor,int(stake_picker.max_value))
+ stake_picker.set_block_signals(false)
+ _sync_stake_button()
+
+func _sync_stake_button()->void:
+ if not is_instance_valid(start_button):return
+ var floor:=Terms.minimum(configured_elo)
+ var wallet:=int(game.money)
+ minimum_label.text="Минимум: $%d"%floor
+ wallet_label.text="Кошелёк: $%d"%wallet
+ start_button.disabled=not Terms.valid(configured_elo,int(stake_picker.value),wallet)
+ if wallet<floor:
+  feedback.text="%s · нужно ещё $%d"%[stage.opponent_name(),floor-wallet]
+ else:
+  feedback.text="%s · чистый выигрыш $%d"%[stage.opponent_name(),int(stake_picker.value)]
 
 func _knob(color:Color)->ImageTexture:
  var image:=Image.create_empty(30,30,false,Image.FORMAT_RGBA8)
@@ -253,10 +310,18 @@ func _transition(at:float)->void:
 
 func start_match()->void:
  if phase!="menu":return
+ if elo_picker.get_line_edit().has_focus():elo_picker.apply()
+ if stake_picker.get_line_edit().has_focus():stake_picker.apply()
+ configured_elo=int(elo_picker.value)
+ pending_stake=int(stake_picker.value)
+ if not Terms.valid(configured_elo,pending_stake,int(game.money)):
+  _sync_stake_button()
+  return
+ held_stake=0;hint_waiting=false
  _stop_engine()
  colors=["white","black"][randi()%2] if side.selected==2 else ("black" if side.selected==1 else "white")
  stage.set_side(colors)
- stage.set_opponent(strength.selected)
+ stage.set_opponent(Terms.opponent_index(configured_elo))
  _set_round_view()
  moves.clear();legal.clear();choices.clear();seen.clear()
  current_fen=START if base_fen.is_empty() else base_fen
@@ -269,13 +334,15 @@ func start_match()->void:
  phase="game";concede.disabled=false
  end_card.hide();promotion.hide();menu.hide();hud.show()
  state_label.text="Запускаю Stockfish…"
+ pot_label.text="Ставка: $%d"%pending_stake
  engine=Stockfish.new()
  add_child(engine)
  engine.ready_for_play.connect(_engine_ready)
  engine.position_received.connect(_position_received)
  engine.best_move.connect(_best_move)
+ engine.hint_move.connect(_hint_move)
  engine.failed.connect(_engine_failed)
- if not engine.start({"level":LEVELS[strength.selected],"time_ms":[250,750,2000,5000][budget.selected],"threads":1,"hash":32}):
+ if not engine.start({"elo":configured_elo,"time_ms":[250,750,2000,5000][budget.selected],"threads":1,"hash":32}):
   if phase=="game":_engine_failed("Не удалось запустить Stockfish")
 
 func _set_round_view()->void:
@@ -286,7 +353,7 @@ func _set_round_view()->void:
 func _engine_ready(name_:String)->void:
  if phase!="game":return
  identity=name_
- engine_label.text="%s  /  %s"%[name_.substr(0,19),stage.opponent_name()]
+ engine_label.text="%s  /  Elo %d"%[stage.opponent_name(),configured_elo]
  engine_started=true
  _refresh_position()
 
@@ -299,6 +366,13 @@ func _player_turn()->bool:
 
 func _position_received(fen:String,valid:Array[String],in_check:bool)->void:
  if phase!="game":return
+ if held_stake==0:
+  if not Terms.valid(configured_elo,pending_stake,int(game.money)):
+   _engine_failed("Не хватает денег на ставку.")
+   return
+  game.money-=pending_stake
+  held_stake=pending_stake
+  pot_label.text="Ставка: $%d     Банк: $%d"%[held_stake,held_stake*2]
  current_fen=fen
  active=fen.get_slice(" ",1)
  legal=valid
@@ -308,7 +382,7 @@ func _position_received(fen:String,valid:Array[String],in_check:bool)->void:
  var key:=" ".join(fen.split(" ",false).slice(0,4))
  seen[key]=int(seen.get(key,0))+1
  if legal.is_empty():
-  _end(("Мат. Ты проиграл" if _player_turn() else "Мат. Ты выиграл") if in_check else "Ничья: пат")
+  _end(("Мат. Ты проиграл" if _player_turn() else "Мат. Ты выиграл") if in_check else "Ничья: пат",("loss" if _player_turn() else "win") if in_check else "draw")
   return
  if int(seen[key])>=5 or int(fen.get_slice(" ",4))>=150 or _dead_position(fen):
   _end("Ничья");return
@@ -373,25 +447,55 @@ func _promote(kind:String)->void:
    _play(move)
    return
 
-func _concede()->void:
- if phase=="game" and engine_started:_end("Ты сдал партию")
+func _request_hint()->void:
+ if phase!="game" or pending or not _player_turn() or promotion.visible:return
+ pending=true;hint_waiting=true
+ state_label.text="Stockfish ищет ход…"
+ if not engine.request_hint(moves,base_fen):_engine_failed("Движок не начал расчёт подсказки.")
 
-func _end(message:String)->void:
+func _hint_move(move:String)->void:
+ if not hint_waiting or phase!="game":return
+ hint_waiting=false;pending=false
+ if move in legal:
+  state_label.text="Подсказка: %s → %s"%[move.substr(0,2),move.substr(2,2)]
+  selected=move.substr(0,2)
+  var targets:Array[String]=[move.substr(2,2)]
+  stage.mark(selected,targets)
+ else:state_label.text="Твой ход"
+
+func _concede()->void:
+ if phase=="game" and held_stake>0:_end("Ты сдал партию","loss")
+
+func _settle(result:String)->int:
+ var payout:=Terms.payout(held_stake,result)
+ game.money+=payout
+ held_stake=0
+ pending_stake=0
+ return payout
+
+func _end(message:String,result:String="draw")->void:
+ var amount:=held_stake
+ _settle(result)
  phase="done";pending=true
  concede.disabled=true
  state_label.text="Партия завершена"
  stage.mark("",[])
- end_text.text=message;end_card.show();promotion.hide()
+ var money_result:="Ставка возвращена" if result=="draw" else ("Выигрыш: +$%d"%amount if result=="win" else "Проигрыш: −$%d"%amount)
+ end_text.text=message+"\n"+money_result;end_card.show();promotion.hide()
  _stop_engine()
 
 func _engine_failed(reason:String)->void:
+ var returned:=_settle("void")
+ phase="done"
  _back_to_menu()
- feedback.text="Движок недоступен. "+reason
+ feedback.text=reason+(" Ставка возвращена." if returned>0 else "")
 
 func _back_to_menu()->void:
+ if held_stake>0:return
  phase="menu"
  _stop_engine()
  hud.hide();menu.show()
+ _elo_changed(elo_picker.value)
 
 func _stop_engine()->void:
  if is_instance_valid(engine):
@@ -411,17 +515,19 @@ func _process(dt:float)->void:
   current_view=lerpf(current_view,camera_rail.value,1.0-exp(-16.0*dt))
   if absf(current_view-camera_rail.value)<.001:current_view=camera_rail.value
   ViewRig.apply(stage.camera,current_view)
- if clock_enabled and engine_started and phase=="game" and focus_present:
+ hint_button.disabled=phase!="game" or pending or not _player_turn() or promotion.visible
+ concede.disabled=phase!="game" or held_stake<=0
+ if clock_enabled and held_stake>0 and phase=="game" and focus_present and not exit_prompt.visible:
   var color:=int(active=="b")
   remaining[color]=maxf(0.0,remaining[color]-dt)
-  if remaining[color]<=0.0:_end("Время вышло. "+("Ты проиграл" if _player_turn() else "Ты выиграл"))
+  if remaining[color]<=0.0:_end("Время вышло. "+("Ты проиграл" if _player_turn() else "Ты выиграл"),"loss" if _player_turn() else "win")
  white_clock.text="БЕЛЫЕ   "+(_clock(remaining[0]) if clock_enabled else "—")
  black_clock.text="ЧЁРНЫЕ  "+(_clock(remaining[1]) if clock_enabled else "—")
  white_clock.modulate.a=1.0 if active=="w" else .62
  black_clock.modulate.a=1.0 if active=="b" else .62
 
 func _gui_input(event:InputEvent)->void:
- if not surface.visible or phase!="game":return
+ if not surface.visible or phase!="game" or exit_prompt.visible:return
  if event is InputEventMouse:
   if event.device==InputEvent.DEVICE_ID_EMULATION:return
   if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
@@ -442,6 +548,16 @@ func set_focused(value:bool)->void:
 
 func cancel()->void:
  if phase=="closed":return
+ if phase=="game" and held_stake>0:
+  if exit_prompt.visible:
+   exit_prompt.hide()
+  else:exit_prompt.popup_centered()
+  return
+ _leave()
+
+func _leave()->void:
+ if phase=="closed":return
+ _settle("loss")
  phase="closed"
  _stop_engine()
  closed.emit()
