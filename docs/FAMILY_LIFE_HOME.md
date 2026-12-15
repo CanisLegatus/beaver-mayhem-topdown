@@ -10,7 +10,13 @@ Use the home icon on the world map, then the ground-level **E / Войти до�
 at the porch. The house has an asymmetric cutaway footprint: the porch leads into a vestibule and
 then an L-shaped living room, with a wide opening to the kitchen and separate
 doors to the bedroom, office, pantry and workshop. A stove, bed, chair and
-computer are the only starter furniture. Movement uses WASD / arrows or touch. The space runs on a
+computer are the only starter furniture. Movement uses WASD / arrows or touch, with the outdoor movement model,
+a following camera, and the same visual scale as the outdoor player.
+The wide kitchen and hall openings have no doors. Walk toward an interior
+door or interact near it; its leaf swings away from you, blocks while
+closed, and closes again only after you leave the swing area. The porch
+uses paired leaves. The workshop’s sealed Jigota gate still starts its
+separate trial. The space runs on a
 separate canvas; the outside world tree, its rendering, simulation time,
 combat, movement and strategic actions are paused while inside. Leaving
 returns to the same outside position. This update adds no automated
@@ -24,7 +30,7 @@ first buyable computer accessories, sinks, refrigerators, rugs, plants and
 other variants are ordinary placement objects, not separate appliances
 with simulated functions.
 
-**Редактировать дом** opens the grid. Pick a stored object or tap a placed
+**Редактировать дом** switches to the full floor plan and opens the grid. Pick a stored object or tap a placed
 object, choose a cell, and tap to place it. Hold/drag on mobile to preview
 before releasing; object placement supports rotation and returning to stock.
 Unwalkable placements, overlap, occupied doorways and cutting access to
@@ -47,5 +53,7 @@ Run the native Godot `tests/player_home.gd` check after the editor import.
 It covers exterior placement across 15 seed/generation combinations,
 determinism, the actual entry gate, room movement and computer proximity,
 purchases, native touch vs its synthetic mouse duplicate, blocked doors,
-room flooring, furniture movement, new and old layout saves, and outside timing.
+door swing and passage from both sides, wall sliding and overlap recovery,
+camera scale, room flooring, furniture movement, new and old layout saves,
+and outside timing.
 The same tests validate every catalog asset path.

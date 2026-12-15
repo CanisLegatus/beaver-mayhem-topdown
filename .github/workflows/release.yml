@@ -109,7 +109,7 @@ jobs:
           fi
           test -n "$APK"
           assets=("$LINUX" "$APK" SHA256SUMS)
-          note=$'Family Life: Jigota\n\n- A locked workshop door opens a new first-person 9×9 maze on every visit. Manually navigate long routes, branching corridors, dead ends and loops. The labyrinth light now reaches 2.5 times farther.\n- Reach the lake and ring the bell in three throws. Three misses rewind your actual route; a hit restores 30 minutes of real-time Jigota. When it runs out, running and firing slow down and dodge is disabled.\n- Includes all 27 beaver appearances, the roulette and the private home with a shop and furniture editor.'
+          note=$'Family Life: House movement\n\n- The house uses the same character scale, walking acceleration and camera zoom as the outdoor game, with a following camera during play and the full plan in the editor.\n- Doors swing away from the player, work from both sides and close when clear. Updated wall and furniture collision prevents clipping through corners and allows the beaver to slide free.\n- Carries forward the Jigota maze, bell challenge, house shop and all 27 appearances.'
           if [[ "$CHANNEL" == update ]]; then
             note+=$'\n\nAndroid ARM64 uses the verified original signer. Linux x86_64 is also available.'
           else

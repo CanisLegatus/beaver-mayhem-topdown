@@ -5,7 +5,18 @@ signal save_requested
 signal jigota_requested
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Layout=preload("res://scripts/home/state.gd")
+const Motion=preload("res://scripts/combat/player_motion.gd")
+const Inventory=preload("res://scripts/systems/inventory.gd")
+const Balance=preload("res://scripts/balance.gd")
 const SIZE=31
+# Stable editor coordinates; use world-scale motion, body and camera in play.
+const WORLD_PER_UNIT=2.0
+const BODY_RADIUS=15.0/WORLD_PER_UNIT
+const WALL_WIDTH=6.0
+const EXTERIOR_WIDTH=9.0
+const LEAF_RADIUS=1.6
+const DOOR_REACH=25.0
+const SWING_SPEED=12.0
 const ORIGIN=Vector2(134,58)
 const TAN=Color("#f5d399")
 const TEAL=Color("#6dd5bd")
@@ -46,15 +57,35 @@ var preview_valid:=false
 var status:Label
 var status_time:=0.0
 var t:=0.0
+var motion:=Motion.new()
+var last_clear:=Vector2.ZERO
+var camera_at:=Vector2.ZERO
+var room_view:=Transform2D.IDENTITY
+var walls:Array[Rect2]=[]
+var obstacles:Array[Rect2]=[]
+var doors:Array[Dictionary]=[]
+var door_button:Button
+var classic_frames:Array[Texture2D]=[]
+var actual_speed:=0.0
+var footstep_distance:=0.0
+
 
 func setup(owner,house_state)->void:
  game=owner
  state=house_state
- avatar=cell_center(Layout.ENTRY)+Vector2(0,-12)
+ avatar=cell_center(Layout.ENTRY)
+ last_clear=avatar
+ camera_at=avatar
+ if is_instance_valid(game.player):motion.restore(game.player.locomotion.snapshot())
 
 func _ready()->void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  mouse_filter=Control.MOUSE_FILTER_STOP
+ clip_contents=true
+ var backdrop:=ColorRect.new()
+ backdrop.color=Color("#151c1a");backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);backdrop.show_behind_parent=true
+ add_child(backdrop)
  var grad:=Gradient.new()
  grad.offsets=PackedFloat32Array([0.0,0.60,1.0])
  grad.colors=PackedColorArray([Color(1.0,0.72,0.40,0.23),Color(1.0,0.62,0.32,0.09),Color(1.0,0.35,0.08,0.0)])
@@ -70,8 +101,13 @@ func _ready()->void:
   for x in range(21):
    var c:=Vector2i(x,y)
    if Layout.is_walkable(c):plan_cells.append(c)
- player_sprite=_texture("res://assets/family/sprites/%02d.png"%game.player_look_id)
+ _build_solids()
+ if game.player_look_id==game.CLASSIC_LOOK:
+  for i in range(3):classic_frames.append(_texture("res://assets/player_%d.png"%i))
+  player_sprite=classic_frames[0]
+ else:player_sprite=_texture("res://assets/family/sprites/%02d.png"%game.player_look_id)
  if not player_sprite:player_sprite=_texture("res://assets/player_0.png")
+ _place_view(0.0)
  catalog_button=_button("Компьютер",Vector2(18,473),Vector2(125,43),interact)
  interaction_button=_button("Выйти",Vector2(826,473),Vector2(116,43),_request_exit)
  editor_button=_button("Готово",Vector2(826,473),Vector2(116,43),leave_editor)
@@ -82,6 +118,7 @@ func _ready()->void:
  picker.position=Vector2(152,473);picker.size=Vector2(295,43)
  picker.item_selected.connect(_picked)
  save_button=_button("Сохранить",Vector2(808,16),Vector2(134,35),func():save_requested.emit())
+ door_button=_button("Открыть дверь",Vector2(659,473),Vector2(161,43),_use_door)
  jigota_button=_button("Войти в Джиготную",Vector2(636,473),Vector2(184,43),_request_jigota)
  status=Label.new()
  add_child(status)
@@ -97,6 +134,7 @@ func _button(caption:String,p:Vector2,s:Vector2,call:Callable)->Button:
 
 func clear_controls()->void:
  walking_to=Vector2.INF;touch_id=-1;touch_motion=Vector2.ZERO
+ motion.velocity=Vector2.ZERO;actual_speed=0.0
 
 func set_suspended(value:bool)->void:
  suspended=value
@@ -136,29 +174,141 @@ func _occupied(cell:Vector2i,ignore:int=-1)->int:
   if i!=ignore and _foot_at(state.placed[i]).has_point(cell):return i
  return -1
 
-func _passable(cell:Vector2i)->bool:
- if not Layout.is_walkable(cell):return false
- return _occupied(cell)<0
+func _build_solids()->void:
+ for c in plan_cells:
+  for d:Vector2i in Layout.SIDES:
+   var n:Vector2i=c+d
+   if Layout.connects(c,n):continue
+   var outside:=not Layout.is_walkable(n)
+   if not outside and d in [Vector2i.LEFT,Vector2i.UP]:continue
+   var line:=_edge(c,d)
+   var half:=(EXTERIOR_WIDTH if outside else WALL_WIDTH)*.5
+   var p:=Vector2(minf(line[0].x,line[1].x),minf(line[0].y,line[1].y))
+   walls.append(Rect2(p,(line[1]-line[0]).abs()).grow(half))
+ for i in [3,4,5,6,9,10]:
+  var pair:Array=Layout.CONNECTIONS[i]
+  var normal:=Vector2(pair[1]-pair[0])
+  var limits:=_edge(pair[0],pair[1]-pair[0])
+  var pivot:=limits[0]
+  var closed:=limits[1]-limits[0]
+  # Paired leaves at the porch hinge on the two outside jambs.
+  if i==10:
+   pivot=limits[1]
+   closed=-closed
+  doors.append({"pivot":pivot,"closed":closed,"normal":normal,
+   "mid":pivot+closed*.5,"angle":0.0,"goal":0.0,"held":0.0})
+ _furniture_solids()
 
-func _crosses_wall(a:Vector2i,b:Vector2i)->bool:
- if a==b:return false
- if not Layout.is_walkable(a) or not Layout.is_walkable(b):return true
- if Layout.zone(a)==Layout.zone(b):return false
- if Layout.connects(a,b):return false
- # The body samples its corners when slipping through a doorway.
- # A diagonal probe must have an open cardinal route around that corner.
- var delta:Vector2i=(b-a).abs()
- if delta==Vector2i.ONE:
-  for mid in [Vector2i(a.x,b.y),Vector2i(b.x,a.y)]:
-   if Layout.connects(a,mid) and Layout.connects(mid,b):return false
- return true
+func _furniture_solids()->void:
+ obstacles.clear()
+ for item in state.placed:
+  var bounds:=_foot_at(item)
+  obstacles.append(Rect2(ORIGIN+Vector2(bounds.position)*SIZE,Vector2(bounds.size)*SIZE))
+
+func _near_door(p:Vector2, reach:float=DOOR_REACH)->Dictionary:
+ var best:Dictionary={}
+ for door in doors:
+  var nearest:=Geometry2D.get_closest_point_to_segment(p,door.pivot,door.pivot+door.closed)
+  var dist:=p.distance_to(nearest)
+  if dist<reach:
+   reach=dist;best=door
+ return best
+
+func _open_door(door:Dictionary,p:Vector2)->void:
+ var normal:Vector2=door.normal
+ var away:=normal if (p-door.mid).dot(normal)<=0.0 else -normal
+ door.goal=signf((door.closed as Vector2).cross(away))*PI*.5
+ door.held=.65
+ game.sound.play_sfx("door")
+
+func _use_door()->void:
+ if suspended or editing:return
+ var door:=_near_door(avatar)
+ if not door.is_empty() and absf(door.goal)<.01:
+  _open_door(door,avatar)
+
+func _advance_doors(dt:float,axis:Vector2)->void:
+ for door in doors:
+  var plane:=Geometry2D.get_closest_point_to_segment(avatar,door.pivot,door.pivot+door.closed)
+  var normal:Vector2=door.normal
+  var signed:float=(avatar-door.mid).dot(normal)
+  var approach:=axis.dot(normal)*signed<-.08
+  if absf(door.goal)<.01 and avatar.distance_to(plane)<=DOOR_REACH and approach:
+   _open_door(door,avatar)
+  if avatar.distance_to(door.mid)<SIZE*1.65:door.held=.65
+  else:door.held=maxf(0,door.held-dt)
+  if door.held==0.0:door.goal=0.0
+  var angle:=move_toward(door.angle,door.goal,dt*SWING_SPEED)
+  if not is_equal_approx(angle,door.angle):
+   var tip:Vector2=door.pivot+(door.closed as Vector2).rotated(angle)
+   # A moving leaf may never sweep through the capsule. If this happens,
+   # keep it stopped until the way is clear instead of pushing the player.
+   if Geometry2D.get_closest_point_to_segment(avatar,door.pivot,tip).distance_to(avatar)>=BODY_RADIUS+LEAF_RADIUS:
+    door.angle=angle
+
+func _circle_hits(p:Vector2,rect:Rect2)->bool:
+ if not rect.grow(BODY_RADIUS).has_point(p):return false
+ var nearest:=p.clamp(rect.position,rect.end)
+ return p.distance_squared_to(nearest)<BODY_RADIUS*BODY_RADIUS
 
 func _can_step(new_pos:Vector2)->bool:
- var from:=_cell(avatar)
- for side in [Vector2(7,7),Vector2(-7,7),Vector2(7,-7),Vector2(-7,-7)]:
-  var cell:=_cell(new_pos+side)
-  if not _passable(cell) or _crosses_wall(from,cell):return false
+ if not Layout.is_walkable(_cell(new_pos)):return false
+ for rect in walls:
+  if _circle_hits(new_pos,rect):return false
+ for rect in obstacles:
+  if _circle_hits(new_pos,rect):return false
+ for door in doors:
+  if new_pos.distance_squared_to(door.pivot)>(SIZE+BODY_RADIUS)*(SIZE+BODY_RADIUS):continue
+  var leaf:Vector2=door.pivot+(door.closed as Vector2).rotated(door.angle)
+  if new_pos.distance_squared_to(Geometry2D.get_closest_point_to_segment(new_pos,door.pivot,leaf))<pow(BODY_RADIUS+LEAF_RADIUS,2):return false
  return true
+
+func _recover_avatar()->void:
+ if _can_step(avatar):return
+ if _can_step(last_clear):
+  avatar=last_clear
+ else:
+  var nearest:=cell_center(Layout.ENTRY)
+  var best:=INF
+  for c in plan_cells:
+   var p:=cell_center(c)
+   var distance:=p.distance_squared_to(avatar)
+   if distance<best and _can_step(p):
+    nearest=p;best=distance
+  avatar=nearest
+ motion.velocity=Vector2.ZERO
+
+func _move_avatar(delta:Vector2)->void:
+ _recover_avatar()
+ var pieces:=maxi(1,ceili(delta.length()/2.0))
+ var part:=delta/float(pieces)
+ for i in range(pieces):
+  var target:=avatar+part
+  if _can_step(target):
+   avatar=target
+   continue
+  # Slide along a solid axis without ever accepting an intersecting center.
+  if _can_step(avatar+Vector2(part.x,0)):avatar.x+=part.x
+  else:motion.velocity.x=0.0
+  if _can_step(avatar+Vector2(0,part.y)):avatar.y+=part.y
+  else:motion.velocity.y=0.0
+ last_clear=avatar
+
+func avatar_on_screen()->Vector2:
+ return room_view*avatar
+
+func _place_view(dt:float)->void:
+ if editing:
+  room_view=Transform2D.IDENTITY
+ else:
+  var panel_scale:=maxf(.01,get_global_transform_with_canvas().get_scale().x)
+  var zoom:float=game.camera_zoom()*WORLD_PER_UNIT/panel_scale
+  camera_at=camera_at.lerp(avatar,1.0-exp(-8.0*dt)) if dt>0.0 else avatar
+  var bounds:=Rect2(ORIGIN-Vector2(45,28),Vector2(21*SIZE+90,13*SIZE+76))
+  var half:=(size*.5/zoom).min(bounds.size*.5)
+  var center:=camera_at.clamp(bounds.position+half,bounds.end-half)
+  room_view=Transform2D(0.0,Vector2.ONE*zoom,0.0,size*.5-center*zoom)
+ if is_instance_valid(architecture):architecture.transform=room_view
 
 func _computer_near()->bool:
  for e in state.placed:
@@ -192,7 +342,8 @@ func interact()->void:
   computer_opened.emit()
  elif _cell(avatar).distance_to(Layout.ENTRY)<=1.05:
   exited.emit()
- else:_note("Подойди к компьютеру в кабинете.")
+ elif not _near_door(avatar).is_empty():_use_door()
+ else:_note("Подойди к компьютеру или двери.")
 
 func _request_exit()->void:
  if suspended or editing:return
@@ -202,12 +353,14 @@ func _request_exit()->void:
 func enter_editor()->void:
  editing=true;clear_controls()
  _clear_selection()
+ _place_view(0.0)
  _buttons()
  queue_redraw()
 
 func leave_editor()->void:
  editing=false;clear_controls()
  _clear_selection()
+ _place_view(0.0)
  _buttons()
  queue_redraw()
 
@@ -261,6 +414,7 @@ func _stash_item()->void:
  if moving>=0 and selection!="computer":
   state.add_stock(selection)
   state.placed.remove_at(moving)
+  _furniture_solids()
   _clear_selection();_buttons();queue_redraw()
   _note("Предмет возвращён в запас.")
 
@@ -270,6 +424,8 @@ func _note(message:String)->void:
 
 func _placement_valid(c:Vector2i)->bool:
  if selection.is_empty() or not Layout.fits(state.placed,selection,c,rotation_turn,moving,_cell(avatar)):return false
+ var proposed:=Layout.footprint(selection,c,rotation_turn)
+ if _circle_hits(avatar,Rect2(ORIGIN+Vector2(proposed.position)*SIZE,Vector2(proposed.size)*SIZE)):return false
  var preview:Array=state.placed.duplicate()
  if moving>=0:preview.remove_at(moving)
  preview.append({"id":selection,"cell":c,"rot":rotation_turn})
@@ -293,6 +449,7 @@ func _tap(cell:Vector2i)->void:
   if moving>=0:state.placed[moving]=data
   elif state.take_stock(selection):state.placed.append(data)
   else:return
+  _furniture_solids()
   _clear_selection();_buttons();_note("Предмет установлен.")
  else:
   var i:=_occupied(cell)
@@ -311,7 +468,9 @@ func _gui_input(event:InputEvent)->void:
   hover=_cell(event.position)
  elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
   hover=_cell(event.position)
-  if editing:_tap(hover);accept_event()
+  if editing:_tap(hover)
+  else:_guide_to(event.position)
+  accept_event()
  elif event is InputEventScreenTouch:
   if event.pressed and touch_id<0:
    touch_id=event.index;touch_start=event.position;cursor=event.position
@@ -320,7 +479,7 @@ func _gui_input(event:InputEvent)->void:
    if editing and not event.canceled:
     hover=_cell(event.position);_tap(hover)
    elif touch_start.distance_to(event.position)<11 and not event.canceled:
-    walking_to=event.position
+    _guide_to(event.position)
    touch_motion=Vector2.ZERO;touch_id=-1
   accept_event()
  elif event is InputEventScreenDrag and event.index==touch_id:
@@ -348,26 +507,45 @@ func _unhandled_key_input(event:InputEvent)->void:
   else:_request_exit()
   get_viewport().set_input_as_handled()
 
+func _guide_to(screen:Vector2)->void:
+ var target:=room_view.affine_inverse()*screen
+ var door:=_near_door(target,8.0)
+ if not door.is_empty() and _near_door(avatar)==door and absf(door.goal)<.01:
+  _open_door(door,avatar)
+ else:walking_to=target if Layout.is_walkable(_cell(target)) else Vector2.INF
+
+func _physics_process(dt:float)->void:
+ if suspended or editing:return
+ var axis:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
+ axis=(axis+touch_motion).limit_length()
+ if axis.length_squared()>.01:walking_to=Vector2.INF
+ elif walking_to.is_finite():
+  axis=avatar.direction_to(walking_to)
+  if avatar.distance_to(walking_to)<5:walking_to=Vector2.INF;axis=Vector2.ZERO
+ _recover_avatar()
+ _advance_doors(dt,axis)
+ var speed:float=Balance.PLAYER_SPEED*(Inventory.BOOST_MULTIPLIER if game.inventory.boost>0 else 1.0)
+ if game.jigota_charge.exhausted():speed*=game.jigota_charge.SPENT_SPEED
+ var start:=avatar
+ _move_avatar(motion.advance(axis,speed,dt)*dt/WORLD_PER_UNIT)
+ var distance:=avatar.distance_to(start)
+ actual_speed=distance*WORLD_PER_UNIT/maxf(dt,.001)
+ if distance>.08:
+  direction=start.direction_to(avatar)
+  footstep_distance+=distance*WORLD_PER_UNIT
+  if footstep_distance>=55.0:
+   footstep_distance=fmod(footstep_distance,55.0)
+   game.sound.play_sfx("step_wood")
+
 func _process(dt:float)->void:
  t+=dt
  return_aura=maxf(0.0,return_aura-dt)
- if is_instance_valid(jigota_button):jigota_button.visible=_jigota_near()
- if not suspended and not editing:
-  var axis:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
-  axis=(axis+touch_motion).limit_length()
-  if axis.length_squared()>.01:walking_to=Vector2.INF
-  elif walking_to.is_finite():
-   axis=avatar.direction_to(walking_to)
-   if avatar.distance_to(walking_to)<5:walking_to=Vector2.INF;axis=Vector2.ZERO
-  if axis.length_squared()>.01:
-   direction=axis
-   var delta:=axis*minf(dt,.04)*132
-   var target:=avatar+Vector2(delta.x,0)
-   if _can_step(target):avatar=target
-   target=avatar+Vector2(0,delta.y)
-   if _can_step(target):avatar=target
-  catalog_button.disabled=not _computer_near()
- elif not suspended:catalog_button.disabled=false
+ if not suspended:_place_view(dt)
+ if is_instance_valid(jigota_button):
+  jigota_button.visible=_jigota_near()
+  var door:=_near_door(avatar)
+  door_button.visible=not jigota_button.visible and not suspended and not editing and not door.is_empty() and absf(door.goal)<.01
+  if not suspended:catalog_button.disabled=not editing and not _computer_near()
  if status_time>0:
   status_time-=dt
   if status_time<=0:status.text=""
@@ -384,12 +562,12 @@ func _draw_item(id:String,cell:Vector2i,rot:int,tint:Color)->void:
  var local:=Rect2(Vector2.ZERO,footprint)
  var art:=_texture(entry.get("art","res://assets/"+id+".png"))
  if art:
-  draw_set_transform(p+footprint*.5,float(rot)*PI*.5)
+  draw_set_transform_matrix(room_view*Transform2D(float(rot)*PI*.5,p+footprint*.5))
   var ext:=footprint if rot%2==0 else Vector2(footprint.y,footprint.x)
   var ratio:=minf((ext.x-2)/art.get_width(),(ext.y-2)/art.get_height())
   var dim:=art.get_size()*ratio
   draw_texture_rect(art,Rect2(-dim*.5,dim),false,tint)
-  draw_set_transform(Vector2.ZERO)
+  draw_set_transform_matrix(room_view)
  else:
   var color:=Color("#776049") if id!="computer" else Color("#609e90")
   draw_rect(Rect2(p+Vector2.ONE*3,local.size-Vector2.ONE*6),color*tint)
@@ -425,7 +603,6 @@ func _material(canvas:Node2D, patch:Rect2i, id:String, modulation:Color)->void:
 
 func _draw_architecture(canvas:Node2D)->void:
  if state==null:return
- canvas.draw_rect(Rect2(Vector2.ZERO,size),Color("#151c1a"))
  var ground:=_texture("res://assets/ground_beaver.png")
  var ground_plate:=Rect2(87,58,810,406)
  if ground:
@@ -470,15 +647,6 @@ func _draw_architecture(canvas:Node2D)->void:
   var edge:=_edge(c,n-c)
   var side:Vector2=(edge[1]-edge[0]).normalized()
   canvas.draw_line(edge[0]+side*3,edge[1]-side*3,Color("#9a7550"),2,true)
-  var k:=Layout.zone(c)
-  var l:=Layout.zone(n)
-  # Framed door leaf, not a blocker. Wide kitchen/hall openings stay leafless.
-  if k==3 or l==2 or l==4 or l==5:
-   var pivot:Vector2=edge[0]+side*3
-   var leaf:=pivot+Vector2(n-c)*18
-   canvas.draw_line(pivot,leaf,Color("#302617"),5,true)
-   canvas.draw_line(pivot,leaf,Color("#b28f60"),2,true)
-   canvas.draw_circle(pivot,2.1,Color("#d5aa64"))
  # The sealed threshold sits in the outside workshop wall, not in its walk area.
  var gate_pos:=cell_center(Layout.JIGOTA_GATE)+Vector2(SIZE*.5,0)
  var gate_rect:=Rect2(gate_pos-Vector2(7,15),Vector2(17,30))
@@ -493,17 +661,17 @@ func _draw_architecture(canvas:Node2D)->void:
 func _draw()->void:
  if state==null:return
  var font:=get_theme_default_font()
- draw_string(font,Vector2(18,30),"ДОМ БОБРА  /  "+("РЕДАКТОР" if editing else "FAMILY LIFE"),HORIZONTAL_ALIGNMENT_LEFT,-1,22,TAN)
- draw_string(font,Vector2(18,53),"Мир на паузе",HORIZONTAL_ALIGNMENT_LEFT,-1,14,TEAL)
+ draw_set_transform_matrix(room_view)
  if editing:
   for c in plan_cells:
    if Layout.room_index(c)>=0:draw_rect(_tile(c),Color(.96,.85,.66,.20),false,1)
- for i in Layout.ROOM_NAMES.size():
-  var p:=ORIGIN+Vector2(Layout.LABEL_CELLS[i])*SIZE+Vector2(8,19)
-  draw_string_outline(font,p,Layout.ROOM_NAMES[i],HORIZONTAL_ALIGNMENT_LEFT,-1,13,4,Color("#262017"))
-  draw_string(font,p,Layout.ROOM_NAMES[i],HORIZONTAL_ALIGNMENT_LEFT,-1,13,TAN)
- var hallway:=ORIGIN+Vector2(9,10)*SIZE+Vector2(10,18)
- draw_string(font,hallway,"Прихожая",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#d2cfb6"))
+ if editing:
+  for i in Layout.ROOM_NAMES.size():
+   var p:=ORIGIN+Vector2(Layout.LABEL_CELLS[i])*SIZE+Vector2(8,19)
+   draw_string_outline(font,p,Layout.ROOM_NAMES[i],HORIZONTAL_ALIGNMENT_LEFT,-1,13,4,Color("#262017"))
+   draw_string(font,p,Layout.ROOM_NAMES[i],HORIZONTAL_ALIGNMENT_LEFT,-1,13,TAN)
+  var hallway:=ORIGIN+Vector2(9,10)*SIZE+Vector2(10,18)
+  draw_string(font,hallway,"Прихожая",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#d2cfb6"))
  for i in state.placed.size():
   var e:Dictionary=state.placed[i]
   _draw_item(e.id,e.cell,e.get("rot",0),Color(1,1,1,.34) if i==moving else Color.WHITE)
@@ -521,12 +689,30 @@ func _draw()->void:
    _draw_item(selection,hover,rotation_turn,Color(1,1,1,.67) if valid else Color(1,.46,.39,.62))
   else:
    draw_rect(Rect2(ORIGIN+Vector2(hover)*SIZE,Vector2.ONE*SIZE),TEAL,false,2)
+ for door in doors:
+  var pivot:Vector2=door.pivot
+  var leaf:=pivot+(door.closed as Vector2).rotated(door.angle)
+  draw_line(pivot+Vector2(1.5,2),leaf+Vector2(1.5,2),Color("#201810"),5.0,true)
+  draw_line(pivot,leaf,Color("#9c6d3b"),3.2,true)
+  draw_line(pivot-Vector2(0,1.3),leaf-Vector2(0,1.3),Color("#d0a878"),1.0,true)
+  draw_circle(pivot,2.1,Color("#d5aa64"))
+  draw_circle(leaf.lerp(pivot,.18),1.4,Color("#edc883"))
  if player_sprite:
-  var extent:=Vector2.ONE*56
-  draw_set_transform(avatar,direction.angle()-PI*.5)
-  draw_texture_rect(player_sprite,Rect2(-extent*.5,extent),false)
-  draw_set_transform(Vector2.ZERO)
- else:draw_circle(avatar,8,TAN)
+  var stride:=actual_speed>10.0
+  var frame:=player_sprite
+  if classic_frames.size()==3 and stride:frame=classic_frames[1+int(t*9)%2]
+  var bob:=sin(t*15.0)*.05 if stride else sin(t*3.0)*.018
+  var width:=96.0/WORLD_PER_UNIT
+  var extent:=Vector2(width,width*float(frame.get_height())/maxf(1,frame.get_width()))
+  var pivot:=avatar
+  var angle:=direction.angle()-PI*.5
+  if stride and classic_frames.is_empty():
+   pivot+=direction.orthogonal()*sin(t*18.0)*1.5/WORLD_PER_UNIT
+   angle+=sin(t*18.0)*.035
+  draw_set_transform_matrix(room_view*Transform2D(angle,Vector2(1.0+bob,1.0-bob),0.0,pivot))
+  draw_texture_rect(frame,Rect2(-extent*.5,extent),false)
+  draw_set_transform_matrix(room_view)
+ else:draw_circle(avatar,BODY_RADIUS,TAN)
  var g:=cell_center(Layout.JIGOTA_GATE)+Vector2(16,0)
  if ambient:
   var amount:=.21+.08*sin(t*2.7)
@@ -540,13 +726,18 @@ func _draw()->void:
    var radius:=18+float(i)*12+(1.0-ratio)*36
    draw_arc(avatar,radius,0,TAU,48,Color(hue,ratio*.67),2.7,true)
   if ambient:draw_texture_rect(ambient,Rect2(avatar-Vector2.ONE*92,Vector2.ONE*184),false,Color(hue,ratio*.9))
+ draw_set_transform_matrix(Transform2D.IDENTITY)
+ draw_rect(Rect2(8,9,303,51),Color("#151c1adc"))
+ draw_string(font,Vector2(18,30),"ДОМ БОБРА  /  "+("РЕДАКТОР" if editing else "FAMILY LIFE"),HORIZONTAL_ALIGNMENT_LEFT,-1,22,TAN)
+ draw_string(font,Vector2(18,53),"Мир на паузе",HORIZONTAL_ALIGNMENT_LEFT,-1,14,TEAL)
  if not editing:
+  draw_rect(Rect2(581,25,165,38),Color("#151c1adc"))
   var f:float=game.jigota_charge.fraction()
   draw_string(font,Vector2(590,45),"Джиготность %d%%"%ceili(f*100),HORIZONTAL_ALIGNMENT_LEFT,-1,12,TAN)
   draw_rect(Rect2(591,53,145,5),Color("#332839"))
   draw_rect(Rect2(591,53,145*f,5),Color("#d5a5ed"))
  if not editing:
-  var help:="WASD или веди пальцем · E у компьютера"
+  var help:="WASD / веди пальцем · E для действия"
   draw_string(font,Vector2(160,501),help,HORIZONTAL_ALIGNMENT_LEFT,-1,14,TAN)
   if touch_id>=0 and touch_motion.length_squared()>.01:
    draw_circle(touch_start,29,Color(0,0,0,.32))

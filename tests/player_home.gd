@@ -20,7 +20,7 @@ func check(ok:bool, description:String)->void:
 
 func walk(room, cell:Vector2i)->bool:
  room.walking_to=room.cell_center(cell)
- for step in range(160):room._process(1.0/60)
+ for step in range(160):room._physics_process(1.0/60)
  return room.avatar.distance_to(room.cell_center(cell))<=6
 
 func _run()->void:
@@ -79,11 +79,45 @@ func _run()->void:
  var frame_time0:float=game.elapsed
  await create_timer(.48).timeout
  check(game.strategy.state.time==clock0 and game.elapsed==frame_time0 and game.player.position==outside,"strategic and local clocks and outside avatar frozen")
+ room.set_physics_process(false)
  room.set_process(false)
  check(walk(room,Vector2i(10,7)),"walk from porch through hall into living room")
  check(walk(room,Vector2i(5,7)) and walk(room,Vector2i(10,7)),"walk across the open kitchen threshold")
  check(walk(room,Vector2i(10,4)),"walk north through living room")
  check(walk(room,Vector2i(16,4)),"walk into office through side door")
+ # Real door leaves block the opening until they animate; verify both
+ # approach directions and a safe close after leaving the room.
+ var office:Dictionary=room.doors[1]
+ var mid:Vector2=office.mid
+ var normal:Vector2=office.normal
+ for side:float in [-1.0,1.0]:
+  room.avatar=mid+normal*side*15.0
+  office.angle=0.0;office.goal=0.0;office.held=0.0
+  check(not room._can_step(mid),"closed office leaf physically blocks from side %.0f"%side)
+  room.touch_motion=-normal*side
+  for i in range(24):room._physics_process(1.0/60)
+  var swing:Vector2=(office.closed as Vector2).rotated(office.angle)
+  check(swing.dot(normal*side)<-20.0,"office leaf swings away from side %.0f"%side)
+  check((room.avatar-mid).dot(normal*side)<0.0 and room._can_step(room.avatar),"walk through without clipping on side %.0f"%side)
+  room.clear_controls()
+ room.avatar=room.cell_center(Vector2i(16,4))
+ for i in range(70):room._physics_process(1.0/60)
+ check(is_zero_approx(office.angle) and not room._can_step(mid),"office door closes when clear")
+ var origin:Vector2=room.cell_center(Vector2i(13,3))
+ room.avatar=origin;room.last_clear=origin
+ room._move_avatar(Vector2(50,0))
+ check(room._cell(room.avatar)==Vector2i(13,3) and room._can_step(room.avatar),"swept movement cannot tunnel through the office wall")
+ var stuck:Vector2=room.avatar
+ room._move_avatar(Vector2(-12,10))
+ check(room.avatar.x<stuck.x-10.0 and room._can_step(room.avatar),"walking diagonally away releases the wall contact")
+ room.avatar=origin+Vector2(15.5,0)
+ room._recover_avatar()
+ check(room._can_step(room.avatar),"recover player overlapping a wall")
+ room._place_view(0.0)
+ var panel_scale:float=room.get_global_transform_with_canvas().get_scale().x
+ check(is_equal_approx(room.room_view.get_scale().x*panel_scale/room.WORLD_PER_UNIT,game.camera_zoom()),"interior camera uses the exterior zoom and actor scale")
+ room.avatar=room.cell_center(Vector2i(16,4))
+ room._place_view(0.0)
  room.interact()
  var shop=game.home_shop
  if shop==null:

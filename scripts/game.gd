@@ -518,7 +518,7 @@ func _open_jigota()->void:
  controls.reset()
  mode="jigota"
  jigota_trial=load("res://scripts/jigota/trial.gd").new()
- jigota_trial.setup(self,jigota_seed_rng.randi(),home_room.avatar)
+ jigota_trial.setup(self,jigota_seed_rng.randi(),home_room.avatar_on_screen())
  jigota_trial.finished.connect(_return_from_jigota,CONNECT_DEFERRED)
  view.panel.add_child(jigota_trial)
 

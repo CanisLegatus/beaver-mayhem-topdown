@@ -1,5 +1,10 @@
 # v0.10.7 — Performance Update
 
+## 0.12.1 · House movement
+
+- A following camera, outdoor-scale beaver sprites and the outdoor walking model inside the player home. The furniture editor retains its full floor plan.
+- Solid walls and furniture slide and recover rather than trapping the player. Bedroom, office, pantry, workshop and porch doors swing away from the approaching player and close when clear.
+
 ## 0.12.0 · Jigota
 
 - The workshop door leads to a freshly generated first-person maze and an eerie lake with a bell. Three misses trigger a rewind; a hit returns the beaver with thirty minutes of real-time Jigota.
