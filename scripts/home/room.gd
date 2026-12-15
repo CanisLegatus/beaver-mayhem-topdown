@@ -4,6 +4,7 @@ signal computer_opened
 signal save_requested
 signal jigota_requested
 signal chess_requested
+signal twenty_one_requested
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Layout=preload("res://scripts/home/state.gd")
 const Motion=preload("res://scripts/combat/player_motion.gd")
@@ -54,6 +55,9 @@ var jigota_button:Button
 var chess_button:Button
 var chess_item:Dictionary={}
 var chess_seats:Array[Vector2i]=[]
+var twenty_one_button:Button
+var twenty_one_item:Dictionary={}
+var twenty_one_seats:Array[Vector2i]=[]
 var return_aura:=0.0
 var return_won:=false
 var preview_key:Array=[]
@@ -125,6 +129,8 @@ func _ready()->void:
  door_button=_button("Открыть дверь",Vector2(659,473),Vector2(161,43),_use_door)
  chess_button=_button("Сесть за шахматы",Vector2(636,473),Vector2(184,43),_request_chess)
  chess_button.hide()
+ twenty_one_button=_button("Сесть за «21»",Vector2(636,473),Vector2(184,43),_request_twenty_one)
+ twenty_one_button.hide()
  jigota_button=_button("Войти в Джиготную",Vector2(636,473),Vector2(184,43),_request_jigota)
  status=Label.new()
  add_child(status)
@@ -225,15 +231,40 @@ func _request_chess()->void:
   clear_controls()
   chess_requested.emit()
 
+func twenty_one_interaction_point()->Vector2:
+ return cell_center(twenty_one_seats[0]) if not twenty_one_seats.is_empty() else Vector2.INF
+
+func twenty_one_room_title()->String:
+ if twenty_one_item.is_empty():return "ДОМ БОБРА"
+ var index:=Layout.room_index(twenty_one_item.cell)
+ return str(Layout.ROOM_NAMES[index]).to_upper() if index>=0 else "ДОМ БОБРА"
+
+func _twenty_one_near()->bool:
+ if suspended or editing or twenty_one_item.is_empty():return false
+ if Layout.zone(_cell(avatar))!=Layout.zone(twenty_one_item.cell):return false
+ for c:Vector2i in twenty_one_seats:
+  if avatar.distance_squared_to(cell_center(c))<=21.0*21.0:return true
+ return false
+
+func _request_twenty_one()->void:
+ if _twenty_one_near():
+  clear_controls()
+  twenty_one_requested.emit()
+
 func _furniture_solids()->void:
  obstacles.clear()
  chess_item={}
  chess_seats.clear()
+ twenty_one_item={}
+ twenty_one_seats.clear()
  for item in state.placed:
   var bounds:=_foot_at(item)
   obstacles.append(Rect2(ORIGIN+Vector2(bounds.position)*SIZE,Vector2(bounds.size)*SIZE))
   if item.id=="chess_table":chess_item=item
- if not chess_item.is_empty():chess_seats=Layout.seating_cells(chess_item,Layout.accessible(state.placed))
+  if item.id=="twenty_one_table":twenty_one_item=item
+ var reachable:=Layout.accessible(state.placed)
+ if not chess_item.is_empty():chess_seats=Layout.seating_cells(chess_item,reachable)
+ if not twenty_one_item.is_empty():twenty_one_seats=Layout.seating_cells(twenty_one_item,reachable)
 
 func _near_door(p:Vector2, reach:float=DOOR_REACH)->Dictionary:
  var best:Dictionary={}
@@ -368,6 +399,7 @@ func interact()->void:
  if _jigota_near():
   _request_jigota()
  elif _chess_near():_request_chess()
+ elif _twenty_one_near():_request_twenty_one()
  elif _computer_near() or editing:_request_computer()
  elif _cell(avatar).distance_to(Layout.ENTRY)<=1.05:
   exited.emit()
@@ -578,8 +610,9 @@ func _process(dt:float)->void:
  if is_instance_valid(jigota_button):
   jigota_button.visible=_jigota_near()
   var door:=_near_door(avatar)
-  chess_button.visible=_chess_near()
-  door_button.visible=not chess_button.visible and not jigota_button.visible and not suspended and not editing and not door.is_empty() and absf(door.goal)<.01
+  chess_button.visible=not jigota_button.visible and _chess_near()
+  twenty_one_button.visible=not jigota_button.visible and not chess_button.visible and _twenty_one_near()
+  door_button.visible=not twenty_one_button.visible and not chess_button.visible and not jigota_button.visible and not suspended and not editing and not door.is_empty() and absf(door.goal)<.01
   if not suspended:catalog_button.disabled=not editing and not _computer_near()
  if status_time>0:
   status_time-=dt
@@ -744,6 +777,10 @@ func _draw()->void:
   _draw_item(e.id,e.cell,e.get("rot",0),Color(1,1,1,.34) if i==moving else Color.WHITE)
  if _chess_near():
   var bounds:=_foot_at(chess_item)
+  var center:=ORIGIN+(Vector2(bounds.position)+Vector2(bounds.size)*.5)*SIZE
+  draw_arc(center,21.0,0.0,TAU,32,Color(TAN,.66),1.25,true)
+ if _twenty_one_near():
+  var bounds:=_foot_at(twenty_one_item)
   var center:=ORIGIN+(Vector2(bounds.position)+Vector2(bounds.size)*.5)*SIZE
   draw_arc(center,21.0,0.0,TAU,32,Color(TAN,.66),1.25,true)
  if editing and Layout.room_index(hover)>=0:
