@@ -1,5 +1,12 @@
 # v0.10.7 — Performance Update
 
+## 0.13.0 · Game tables
+
+- Four distinct game tables start as movable home furniture. Rotate, relocate, or store them, and preserve the layout in saves. No table purchases yet.
+- Play first-person 3D chess at the chess table against the real offline Stockfish 19 engine. Choose Elo 1320–3190, side, move time, and clocks; ask Stockfish for a hint.
+- Five original beaver opponents use different minimum wagers from in-game cash. The camera moves from the seated angle to directly overhead.
+- Go, dominoes and 21 have furnishings only; those games are not enabled in this build.
+
 ## 0.12.1 · House movement
 
 - A following camera, outdoor-scale beaver sprites and the outdoor walking model inside the player home. The furniture editor retains its full floor plan.

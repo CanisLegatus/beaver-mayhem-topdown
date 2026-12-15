@@ -185,6 +185,7 @@ func _process(_delta: float) -> void:
    _report("Слишком длинный ответ Stockfish.")
    return
  if _pid > 0 and not OS.is_process_running(_pid):
+  _pid = -1 # The status poll has already reaped the child.
   _report("Stockfish завершился." if _error_text.is_empty() else "Stockfish завершился: " + _error_text.strip_edges())
  elif _deadline > 0 and Time.get_ticks_msec() >= _deadline:
   _report("Stockfish не ответил вовремя.")

@@ -126,7 +126,7 @@ func _populate() -> void:
   ids = ["fridge_cream","table","armchair","rug_rust"] + ids.filter(func(key):return key not in ["fridge_cream","table","armchair","rug_rust"])
  var filter:=category.get_item_text(category.selected) if category.selected>0 and not floors else ""
  for id:String in ids:
-  if id=="computer" or not data.has(id):continue
+  if id=="computer" or not data.has(id) or data[id].get("starter_only",false):continue
   if filter!="" and str(data[id].get("category",""))!=filter:continue
   _card(id,data[id])
  var scroller:=grid.get_parent() as ScrollContainer
@@ -193,7 +193,7 @@ func select_product(id:String) -> void:
 
 func purchase(id:String) -> bool:
  var entry:=_entry(id)
- if entry.is_empty() or id=="computer" or game==null or state==null:return false
+ if entry.is_empty() or id=="computer" or entry.get("starter_only",false) or game==null or state==null:return false
  var amount:=int(entry.cost)
  if amount<0 or int(game.money)<amount:
   notice.text="Недостаточно денег."

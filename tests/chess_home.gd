@@ -1,4 +1,7 @@
 extends SceneTree
+const Catalog=preload("res://scripts/home/catalog.gd")
+const Save=preload("res://scripts/investigation/save_store.gd")
+const Layout=preload("res://scripts/home/state.gd")
 const Game=preload("res://scripts/game.gd")
 var checks:=0
 var failures:=0
@@ -45,8 +48,33 @@ func _run()->void:
  var hidden_outdoor_clock:float=game.elapsed
  var house_pos:=Vector2.ZERO
  var stations:Dictionary={}
- for row in house.GAME_STATIONS.values():stations[row.room]=true
- check(stations.size()==4 and house.GAME_STATIONS.chess.room==2,"all games reserve distinct rooms; chess is in the office")
+ for row in house.state.placed:
+  if Catalog.GAME_TABLES.has(row.id):stations[Layout.room_index(row.cell)]=true
+ check(stations.size()==4 and house.chess_room_title()=="КАБИНЕТ","four movable tables start in distinct rooms")
+ var office_seat:Vector2=house.chess_interaction_point()
+ house.enter_editor()
+ house._tap(house.chess_item.cell)
+ house._rotate_item()
+ house._tap(Vector2i(12,6))
+ house.leave_editor()
+ check(house.chess_item.cell==Vector2i(12,6) and house.chess_item.rot==1 and house.chess_room_title()=="ГОСТИНАЯ","rotate and move chess to a different room in the actual editor")
+ house.avatar=office_seat
+ check(not house._chess_near(),"old room no longer opens the game")
+ house.enter_editor()
+ house._tap(house.chess_item.cell)
+ house._stash_item()
+ house.leave_editor()
+ check(house.chess_item.is_empty() and not house._chess_near() and house.state.stock.get("chess_table")==1,"stashing removes the board and its action")
+ var saved=Layout.new()
+ saved.restore(house.state.snapshot())
+ check(saved.stock.get("chess_table")==1 and not saved.placed.any(func(e):return e.id=="chess_table"),"save reload does not respawn a stashed table")
+ house.select_item("chess_table")
+ house._tap(Vector2i(12,6))
+ house.leave_editor()
+ check(house.chess_item.cell==Vector2i(12,6) and not house.state.stock.has("chess_table"),"restore the board from ordinary owned furniture stock")
+ var moved=Layout.new()
+ moved.restore(house.state.snapshot())
+ check(moved.snapshot()==house.state.snapshot(),"table placement round trips with other furniture")
  house.avatar=house.chess_interaction_point()
  house.last_clear=house.avatar
  house_pos=house.avatar
@@ -56,6 +84,8 @@ func _run()->void:
  var room=game.chess_room
  check(game.mode=="chess" and house.suspended,"chess starts with outdoor and home movement paused")
  check(await wait_for(func():return room.phase=="menu"),"camera dive completes")
+ check(room.engine==null,"sitting at the board opens settings without spawning Stockfish")
+ check(room.engine==null,"viewing the room and settings starts no chess process")
  check(room.stage.camera is Camera3D and room.sub.own_world_3d and not house.visible,"the player sits in a separate real 3D world")
  check(int(room.elo_picker.value)==1320 and room.elo_picker.max_value==3190 and room.elo_picker.step==10.0,"numeric Elo starts at actual Stockfish minimum")
  check(room.start_button.disabled and int(game.money)==0,"a poor player cannot start a wager")
@@ -96,7 +126,9 @@ func _run()->void:
  check(room.moves[0]=="e2e4" and room.moves[1].length()==4,"both UCI moves live on the same board")
  room.camera_rail.value=0.0
  check(await wait_for(func():return is_equal_approx(room.current_view,0.0)) and room.stage.camera.position.is_equal_approx(Vector3(0,2.78,2.89)),"moving down restores the exact original camera position")
+ var running_pid:int=room.engine._pid
  room._concede()
+ check(room.engine==null and await wait_for(func():return not DirAccess.dir_exists_absolute("/proc/%d"%running_pid)),"finishing the game stops the actual Stockfish process")
  check(room.phase=="done" and room.held_stake==0 and int(game.money)==485,"resignation keeps only the original debit")
  room._back_to_menu()
  room.side.select(1)
@@ -117,6 +149,7 @@ func _run()->void:
  room.base_fen="7k/6Q1/6K1/8/8/8/8/8 b - - 0 1"
  room.start_match()
  check(await wait_for(func():return room.phase=="done") and room.end_text.text.begins_with("Мат"),"checkmate is recognized from no legal moves plus checkers")
+ check(room.engine==null,"finished match stops and releases its engine")
  check(int(game.money)==before_win+winning_stake,"winning pays out both halves of the bank")
  var before_draw:=int(game.money)
  room._back_to_menu()

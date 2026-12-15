@@ -51,11 +51,20 @@ func _run()->void:
   {"id":"table","cell":Vector2i(10,3),"rot":1},
   {"id":"fridge_cream","cell":Vector2i(4,2),"rot":0}
  ],"stock":{"rug_teal":2},"floors":{0:"jade",1:"walnut"}})
- check(migrated.placed.size()==6 and migrated.stock.get("rug_teal")==2,"migration preserves all furniture and spare stock")
- check(migrated.floors=={0:"jade",1:"walnut"} and migrated.snapshot().layout==2,"migration preserves room floor IDs")
+ check(migrated.placed.size()==10 and migrated.stock.get("rug_teal")==2,"migration preserves all furniture and spare stock")
+ check(migrated.floors=={0:"jade",1:"walnut"} and migrated.snapshot().layout==3,"migration preserves room floor IDs")
  for entry in migrated.placed:
+  if entry.id in Catalog.GAME_TABLES:continue
   check(Layout.room_index(entry.cell) in [0,1,2,3],"known former-room furniture migrated to a functional room")
  check(Layout.unobstructed(migrated.placed),"migrated room remains traversable")
+ var before_tables=Layout.new()
+ before_tables.restore({"layout":2,"placed":[{"id":"computer","cell":Vector2i(18,3),"rot":0},{"id":"chair","cell":Vector2i(19,3),"rot":0}]})
+ check(before_tables.placed.any(func(e):return e.id=="computer" and e.cell==Vector2i(18,3))
+  and before_tables.placed.any(func(e):return e.id=="chair" and e.cell==Vector2i(19,3)), "v2 save adds boards without shifting existing office furniture")
+ var rooms_with_tables:Dictionary={}
+ for row in before_tables.placed:
+  if row.id in Catalog.GAME_TABLES:rooms_with_tables[Layout.room_index(row.cell)]=true
+ check(rooms_with_tables.size()==4 and before_tables.placed.size()==6,"migration grants each table once and places it in its own room")
  var again=Layout.new()
  again.restore(migrated.snapshot())
  check(again.snapshot()==migrated.snapshot(),"saved new layout remains identical through round trip")
@@ -74,7 +83,7 @@ func _run()->void:
  if room==null:
   check(false,"actual E route opens house");quit(1);return
  check(game.mode=="home" and not game.simulating() and game.world.process_mode==Node.PROCESS_MODE_DISABLED,"world processing stopped")
- check(game.home_state.placed.size()==4 and game.home_state.stock.is_empty(),"four starter items only")
+ check(game.home_state.placed.size()==8 and game.home_state.stock.is_empty(),"four base furnishings and four already-owned game tables")
  var clock0:float=game.strategy.state.time
  var frame_time0:float=game.elapsed
  await create_timer(.48).timeout
@@ -124,6 +133,7 @@ func _run()->void:
   check(false,"physical computer opens shop");quit(1);return
  check(room.suspended and not room.visible,"monitor consumes home input")
  game.money=250
+ check(not shop.cards.has("chess_table") and not shop.purchase("chess_table"),"already-owned game tables cannot be duplicated through the shop")
  shop.select_product("fridge_cream")
  check(shop.purchase("fridge_cream") and game.money==110 and game.home_state.stock.get("fridge_cream")==1,"actual transaction charges and gives a fridge")
  check(not shop.purchase("fridge_red") and game.money==110,"no purchase without enough cash")
@@ -165,7 +175,7 @@ func _run()->void:
  var old:Dictionary=f.get_var(false);f.close()
  old.erase("home")
  f=FileAccess.open(FILE,FileAccess.WRITE);f.store_var(old);f.close()
- check(Save.new().load_game(game,FILE)==OK and game.home_state.placed.size()==4,"existing saves without home data get starter home")
+ check(Save.new().load_game(game,FILE)==OK and game.home_state.placed.size()==8,"existing saves without home data get the starter house and tables")
  DirAccess.remove_absolute(FILE)
  root.remove_child(game);game.queue_free()
  await process_frame

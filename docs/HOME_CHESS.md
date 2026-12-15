@@ -1,7 +1,14 @@
 # Family Life · chess at home
 
-Use the chess table in your house. It appears in an open part of the office, without replacing purchased furniture. Approach it and press **E** or
-**Сесть за шахматы**. The first-person camera takes you to a separate room with
+Use the chess table in your house. It starts as already-owned movable
+furniture in the office. Approach it and press **E** or **Сесть за шахматы**.
+Move, rotate or store it through the home computer's normal furniture editor.
+Its board and interaction move together, and the placement is saved with the
+house. Crowded older saves get any table that cannot fit in owned stock,
+without losing or moving their existing furniture. The Go, dominoes and 21
+tables also start in the house (living room, kitchen, workshop), but are not
+playable yet. The four tables are not sold in this build.
+The first-person camera takes you to a separate room with
 meshed chess pieces, a wooden board, a seated beaver based on the game's own
 portraits, a cigarette, and drifting 3D smoke. The house and campaign stay
 paused. Going back returns you to the same tile. A new match currently starts

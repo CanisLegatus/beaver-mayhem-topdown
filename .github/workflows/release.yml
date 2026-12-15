@@ -112,7 +112,7 @@ jobs:
           fi
           test -n "$APK"
           assets=("$LINUX" "$APK" "$STOCKFISH_SOURCE" SHA256SUMS)
-          note=$'Family Life: Chess\n\n- Approach a chess table in your house and take a seat in a full first-person 3D room. Select the side, clock and thinking budget.\n- The opponent is a local copy of official Stockfish 19; source and license notices are supplied with the release. No network connection is required.\n- Carries forward Jigota, the house and its editor, and all 27 appearances.'
+          note=$'Family Life: Game tables\n\n- Four movable tables start in separate rooms. Rotate, move or store them through the home computer; the chess interaction and saved layout follow the furniture. Only chess is playable in this release.\n- Play first-person 3D chess against the genuine offline Stockfish 19. Set exact Elo 1320–3190, side and timing; choose a different beaver by Elo and play for campaign money. Use the viewport rail for a directly overhead angle or ask for a hint.\n- The engine only runs while a match is active. Corresponding Stockfish source and notices are supplied. Includes the existing house, Jigota room and all 27 appearances.'
           if [[ "$CHANNEL" == update ]]; then
             note+=$'\n\nAndroid ARM64 uses the verified original signer. Linux x86_64 is also available.'
           else

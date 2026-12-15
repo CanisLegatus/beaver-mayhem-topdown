@@ -52,8 +52,8 @@ var stash_button:Button
 var save_button:Button
 var jigota_button:Button
 var chess_button:Button
-var chess_cell:=Vector2i(-1,-1)
-var chess_built_in:=false
+var chess_item:Dictionary={}
+var chess_seats:Array[Vector2i]=[]
 var return_aura:=0.0
 var return_won:=false
 var preview_key:Array=[]
@@ -105,7 +105,6 @@ func _ready()->void:
   for x in range(21):
    var c:=Vector2i(x,y)
    if Layout.is_walkable(c):plan_cells.append(c)
- _set_chess_fixture()
  _build_solids()
  if game.player_look_id==game.CLASSIC_LOOK:
   for i in range(3):classic_frames.append(_texture("res://assets/player_%d.png"%i))
@@ -206,57 +205,20 @@ func _build_solids()->void:
    "mid":pivot+closed*.5,"angle":0.0,"goal":0.0,"held":0.0})
  _furniture_solids()
 
-# Only шахматы are enabled. Future stations have independent room placements,
-# but no menu, prompt, collision or saved furniture until implemented.
-const GAME_STATIONS := {
- "chess": {"room":2,"title":"Шахматы","cell":Vector2i(19,3),"enabled":true},
- "go": {"room":1,"title":"Го","cell":Vector2i(11,2),"enabled":false},
- "domino": {"room":0,"title":"Домино","cell":Vector2i(5,5),"enabled":false},
- "twenty_one": {"room":5,"title":"21","cell":Vector2i(16,10),"enabled":false},
-}
-
-func _set_chess_fixture()->void:
- # Durable house furniture is never relocated; if the office is full, use
- # a folding board with no floor collision instead of taking player storage.
- var room:int=GAME_STATIONS.chess.room
- var candidates:Array[Vector2i]=[GAME_STATIONS.chess.cell,Vector2i(19,5),Vector2i(16,2)]
- for c in plan_cells:
-  if Layout.room_index(c)==room and not c in candidates:candidates.append(c)
- for c in candidates:
-  if not Layout.fits(state.placed,"table",c,0):continue
-  var test_plan:Array=state.placed.duplicate()
-  test_plan.append({"id":"table","cell":c,"rot":0})
-  if Layout.unobstructed(test_plan) and _seat_for(c,true,test_plan)!=Vector2i(-1,-1):
-   chess_cell=c
-   chess_built_in=true
-   return
- var reachable:=Layout.accessible(state.placed)
- for c in candidates:
-  if reachable.has(c):
-   chess_cell=c
-   return
-
-func _seat_for(fixture:Vector2i,solid:bool,plan:Array)->Vector2i:
- var reachable:=Layout.accessible(plan)
- var offsets:Array=[Vector2i(1,1),Vector2i(0,1),Vector2i(1,-1),Vector2i(0,-1),Vector2i(2,0),Vector2i(-1,0)] if solid else [Vector2i.ZERO]
- for offset:Vector2i in offsets:
-  var c:=fixture+offset
-  if Layout.room_index(c)==Layout.room_index(fixture) and reachable.has(c):return c
- return Vector2i(-1,-1)
-
 func chess_interaction_point()->Vector2:
- var plan:Array=state.placed.duplicate()
- if chess_built_in:plan.append({"id":"table","cell":chess_cell,"rot":0})
- var c:=_seat_for(chess_cell,chess_built_in,plan)
- return cell_center(c) if c.x>=0 else Vector2.INF
+ return cell_center(chess_seats[0]) if not chess_seats.is_empty() else Vector2.INF
+
+func chess_room_title()->String:
+ if chess_item.is_empty():return "ДОМ БОБРА"
+ var index:=Layout.room_index(chess_item.cell)
+ return str(Layout.ROOM_NAMES[index]).to_upper() if index>=0 else "ДОМ БОБРА"
 
 func _chess_near()->bool:
- if suspended or editing or chess_cell.x<0:return false
- var at:=_chess_center()
- return Layout.zone(_cell(avatar))==Layout.zone(chess_cell) and avatar.distance_squared_to(at)<47.0*47.0
-
-func _chess_center()->Vector2:
- return cell_center(chess_cell)+Vector2(SIZE*.5 if chess_built_in else 0.0,0.0)
+ if suspended or editing or chess_item.is_empty():return false
+ if Layout.zone(_cell(avatar))!=Layout.zone(chess_item.cell):return false
+ for c:Vector2i in chess_seats:
+  if avatar.distance_squared_to(cell_center(c))<=21.0*21.0:return true
+ return false
 
 func _request_chess()->void:
  if _chess_near():
@@ -265,11 +227,13 @@ func _request_chess()->void:
 
 func _furniture_solids()->void:
  obstacles.clear()
+ chess_item={}
+ chess_seats.clear()
  for item in state.placed:
   var bounds:=_foot_at(item)
   obstacles.append(Rect2(ORIGIN+Vector2(bounds.position)*SIZE,Vector2(bounds.size)*SIZE))
- if chess_built_in:
-  obstacles.append(Rect2(ORIGIN+Vector2(chess_cell)*SIZE,Vector2(2*SIZE,SIZE)))
+  if item.id=="chess_table":chess_item=item
+ if not chess_item.is_empty():chess_seats=Layout.seating_cells(chess_item,Layout.accessible(state.placed))
 
 func _near_door(p:Vector2, reach:float=DOOR_REACH)->Dictionary:
  var best:Dictionary={}
@@ -495,13 +459,10 @@ func _note(message:String)->void:
 func _placement_valid(c:Vector2i)->bool:
  if selection.is_empty() or not Layout.fits(state.placed,selection,c,rotation_turn,moving,_cell(avatar)):return false
  var proposed:=Layout.footprint(selection,c,rotation_turn)
- if chess_built_in and proposed.intersects(Rect2i(chess_cell,Vector2i(2,1))):return false
  if _circle_hits(avatar,Rect2(ORIGIN+Vector2(proposed.position)*SIZE,Vector2(proposed.size)*SIZE)):return false
  var preview:Array=state.placed.duplicate()
  if moving>=0:preview.remove_at(moving)
  preview.append({"id":selection,"cell":c,"rot":rotation_turn})
- if chess_built_in:preview.append({"id":"table","cell":chess_cell,"rot":0})
- if chess_cell.x>=0 and _seat_for(chess_cell,chess_built_in,preview).x<0:return false
  return Layout.unobstructed(preview,_cell(avatar))
 
 func _tap(cell:Vector2i)->void:
@@ -649,6 +610,38 @@ func _draw_item(id:String,cell:Vector2i,rot:int,tint:Color)->void:
    draw_rect(Rect2(p+Vector2(7,5),Vector2(maxf(15,footprint.x-14),18)),Color("#15282d")*tint)
    draw_line(p+Vector2(11,14),p+Vector2(22,14),TEAL*tint,2)
 
+ if id in Catalog.GAME_TABLES:_draw_tabletop(id,p+footprint*.5,rot,tint)
+
+func _draw_tabletop(id:String,center:Vector2,rot:int,tint:Color)->void:
+ draw_set_transform_matrix(room_view*Transform2D(float(rot)*PI*.5,center))
+ if id=="chess_table":
+  draw_rect(Rect2(-11,-11,22,22),Color("#34221e")*tint)
+  for rank in range(8):
+   for file in range(8):
+    var ink:=Color("#e7cb8f") if (file+rank)%2==0 else Color("#5b3e31")
+    draw_rect(Rect2(Vector2(-8,-8)+Vector2(file,rank)*2.0,Vector2(2,2)),ink*tint)
+ elif id=="go_table":
+  draw_rect(Rect2(-10,-10,20,20),Color("#d1a26d")*tint)
+  for i in range(-4,5):
+   draw_line(Vector2(i*2,-8),Vector2(i*2,8),Color("#60452f")*tint,.65)
+   draw_line(Vector2(-8,i*2),Vector2(8,i*2),Color("#60452f")*tint,.65)
+  draw_circle(Vector2(-4,2),1.65,Color("#222422")*tint)
+  draw_circle(Vector2(2,4),1.65,Color("#faffed")*tint)
+ elif id=="domino_table":
+  draw_rect(Rect2(-12,-9,24,18),Color("#234234")*tint)
+  for i in range(3):
+   var at:=Vector2(i*6-8,i*2-5)
+   draw_rect(Rect2(at,Vector2(4,8)),Color("#e6d3b1")*tint)
+   draw_circle(at+Vector2(2,2),.6,Color("#252523")*tint)
+   draw_circle(at+Vector2(2,6),.6,Color("#252523")*tint)
+ elif id=="twenty_one_table":
+  draw_rect(Rect2(-12,-9,24,18),Color("#593034")*tint)
+  for i in range(3):
+   var at:=Vector2(i*5-8,-4+i)
+   draw_rect(Rect2(at,Vector2(6,9)),Color("#dad1b3")*tint)
+   draw_rect(Rect2(at+Vector2(1.5,1.5),Vector2(3,6)),Color("#a56861")*tint)
+ draw_set_transform_matrix(room_view)
+
 func _tile(c:Vector2i)->Rect2:
  return Rect2(ORIGIN+Vector2(c)*SIZE,Vector2.ONE*SIZE)
 
@@ -749,15 +742,10 @@ func _draw()->void:
  for i in state.placed.size():
   var e:Dictionary=state.placed[i]
   _draw_item(e.id,e.cell,e.get("rot",0),Color(1,1,1,.34) if i==moving else Color.WHITE)
- if chess_cell.x>=0:
-  if chess_built_in:_draw_item("table",chess_cell,0,Color.WHITE)
-  var p:=_chess_center()
-  draw_rect(Rect2(p-Vector2(11,11),Vector2(22,22)),Color("#34221e"))
-  for rank in range(8):
-   for file in range(8):
-    draw_rect(Rect2(p-Vector2(8,8)+Vector2(file,rank)*2.0,Vector2(2,2)),Color("#e7cb8f") if (file+rank)%2==0 else Color("#5b3e31"))
-  if _chess_near():
-   draw_arc(p,21,0,TAU,32,Color(TAN,.66),1.25,true)
+ if _chess_near():
+  var bounds:=_foot_at(chess_item)
+  var center:=ORIGIN+(Vector2(bounds.position)+Vector2(bounds.size)*.5)*SIZE
+  draw_arc(center,21.0,0.0,TAU,32,Color(TAN,.66),1.25,true)
  if editing and Layout.room_index(hover)>=0:
   if not floor_selection.is_empty():
    for rr in Layout.ROOMS[Layout.room_index(hover)]:

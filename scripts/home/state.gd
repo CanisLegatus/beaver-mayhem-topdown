@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Catalog=preload("res://scripts/home/catalog.gd")
-const PLAN_VERSION:=2
+const PLAN_VERSION:=3
 const ROOM_NAMES=["Кухня","Гостиная","Кабинет","Спальня","Кладовая","Мастерская"]
 # A real footprint assembled from overlapping/functionally connected patches.
 # Indices are durable flooring keys and are not changed by the remodel.
@@ -60,6 +60,7 @@ func reset()->void:
   {"id":"computer","cell":TERMINAL,"rot":0}]
  stock={}
  floors={}
+ _give_game_tables()
 
 static func room_index(cell:Vector2i)->int:
  for i in ROOMS.size():
@@ -120,18 +121,52 @@ static func accessible(plan:Array,start:=ENTRY)->Dictionary:
    seen[b]=true;queue.append(b)
  return seen
 
+static func seating_cells(item:Dictionary, reachable:Dictionary)->Array[Vector2i]:
+ var bounds:=footprint(item.id,item.cell,item.get("rot",0))
+ var index:=room_index(item.cell)
+ var result:Array[Vector2i]=[]
+ # Favor the front of the tabletop, then either side, then the back.
+ for direction:Vector2i in [Vector2i.DOWN,Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP]:
+  for y in range(bounds.position.y,bounds.end.y):
+   for x in range(bounds.position.x,bounds.end.x):
+    var spot:=Vector2i(x,y)+direction
+    if not bounds.has_point(spot) and room_index(spot)==index and reachable.has(spot) and not spot in result:
+     result.append(spot)
+ return result
+
 static func unobstructed(plan:Array, avatar:=ENTRY)->bool:
  var seen:=accessible(plan)
  if not seen.has(avatar) or not seen.has(JIGOTA_GATE):return false
  for door in DOORS:
   if not seen.has(door):return false
  for item in plan:
-  if item.id!="computer":continue
-  var index:=room_index(item.cell)
-  for d in SIDES:
-   if seen.has(item.cell+d) and room_index(item.cell+d)==index:return true
-  return false
+  if item.id=="computer" or item.id in Catalog.GAME_TABLES:
+   if seating_cells(item,seen).is_empty():return false
  return true
+
+func _give_game_tables()->void:
+ for id:String in Catalog.GAME_TABLES:
+  if stock.has(id) or placed.any(func(item):return item.id==id):continue
+  var spec:Dictionary=Catalog.GAME_TABLES[id]
+  var first:Vector2i=spec.cell
+  var options:Array[Vector2i]=[first]
+  for patch:Rect2i in ROOMS[spec.room]:
+   for y in range(patch.position.y,patch.end.y):
+    for x in range(patch.position.x,patch.end.x):
+     var cell:=Vector2i(x,y)
+     if not cell in options:options.append(cell)
+  options.sort_custom(func(a:Vector2i,b:Vector2i):return a.distance_squared_to(first)<b.distance_squared_to(first))
+  var added:=false
+  for c in options:
+   for rot in [0,1]:
+    if not fits(placed,id,c,rot):continue
+    placed.append({"id":id,"cell":c,"rot":rot})
+    if unobstructed(placed):
+     added=true
+     break
+    placed.pop_back()
+   if added:break
+  if not added:add_stock(id)
 
 func snapshot()->Dictionary:
  return {"layout":PLAN_VERSION,"placed":placed.duplicate(true),"stock":stock.duplicate(true),"floors":floors.duplicate(true)}
@@ -148,7 +183,8 @@ func restore(data:Dictionary)->void:
    if i is int and i>=0 and i<ROOMS.size() and saved_floors[i] is String and Catalog.FLOORS.has(saved_floors[i]):floors[i]=saved_floors[i]
  var entries=data.get("placed")
  if not entries is Array:return
- var legacy:bool=data.get("layout",1)!=PLAN_VERSION
+ var saved_layout:=int(data.get("layout",1))
+ var legacy:=saved_layout<2
  var normalized:Array=[]
  for e in entries.slice(0,180):
   if not e is Dictionary or not e.get("id") is String or not e.get("cell") is Vector2i or not e.get("rot",0) is int or not Catalog.ITEMS.has(e.id):continue
@@ -192,6 +228,7 @@ func restore(data:Dictionary)->void:
  if not legacy and normalized.size()==valid.size() and normalized.all(func(e):return e in valid):
   placed=normalized
  else:placed=valid
+ if saved_layout<PLAN_VERSION:_give_game_tables()
 
 func add_stock(id:String,count:int=1)->void:
  if id!="computer" and (Catalog.ITEMS.has(id) or Catalog.FLOORS.has(id)) and count>0:stock[id]=int(stock.get(id,0))+count

@@ -10,7 +10,8 @@ Use the home icon on the world map, then the ground-level **E / Войти до�
 at the porch. The house has an asymmetric cutaway footprint: the porch leads into a vestibule and
 then an L-shaped living room, with a wide opening to the kitchen and separate
 doors to the bedroom, office, pantry and workshop. A stove, bed, chair and
-computer are the only starter furniture. Movement uses WASD / arrows or touch, with the outdoor movement model,
+computer are the ordinary starter furniture. Four already-owned movable game
+tables start in separate rooms; only the chess table is playable in this build. Movement uses WASD / arrows or touch, with the outdoor movement model,
 a following camera, and the same visual scale as the outdoor player.
 The wide kitchen and hall openings have no doors. Walk toward an interior
 door or interact near it; its leaf swings away from you, blocks while

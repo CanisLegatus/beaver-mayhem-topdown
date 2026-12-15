@@ -104,6 +104,7 @@ expected = (
     "family_roulette.gdc", "family_looks.gdc", "motor.wav",
     "scripts/home/room.gdc", "scripts/home/shop.gdc", "scripts/home/state.gdc",
     "scripts/chess/room.gdc", "scripts/chess/stage.gdc", "scripts/chess/stockfish.gdc",
+    "scripts/chess/view_rig.gdc", "scripts/chess/table_terms.gdc",
     "lib/arm64-v8a/libchess_stockfish.so", "assets/stockfish-notices/Stockfish-Copying.txt",
     "scripts/jigota/maze.gdc", "scripts/jigota/layout.gdc", "scripts/jigota/lake.gdc",
     "scripts/jigota/trial.gdc", "scripts/jigota/charge.gdc",

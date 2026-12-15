@@ -165,7 +165,7 @@ func _make_ui()->void:
  add_child(menu)
  var card:=_plate(menu,Rect2(24,43,338,464))
  _label(card,"ШАХМАТЫ",Rect2(22,16,288,38),29,GOLD)
- _label(card,"КАБИНЕТ  /  STOCKFISH 19",Rect2(24,55,285,20),13,MINT)
+ _label(card,game.home_room.chess_room_title()+"  /  STOCKFISH 19",Rect2(24,55,285,20),13,MINT)
  _label(card,"ЦВЕТ",Rect2(24,89,120,21),12,LOW)
  _label(card,"ELO СОПЕРНИКА",Rect2(157,89,148,21),12,LOW)
  side=_option(card,24,112,118,["Белые","Чёрные","Случайно"],0)
