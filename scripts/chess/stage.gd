@@ -1,0 +1,337 @@
+extends Node3D
+## Local 3D presentation; authoritative moves and positions arrive as UCI + FEN.
+const TOP := 1.12
+const UNIT := .265
+const FILES := "abcdefgh"
+const FACES := "res://assets/family/portraits/%02d.png"
+var camera:Camera3D
+var refs:Dictionary={}
+var board_root:Node3D
+var marks:Node3D
+var white_side:=true
+var smoke:Node3D
+var wisps:Array[MeshInstance3D]=[]
+var elapsed:=0.0
+var rank_labels:Array[Label3D]=[]
+var file_labels:Array[Label3D]=[]
+var lightwood:StandardMaterial3D
+var darkwood:StandardMaterial3D
+var brass:StandardMaterial3D
+var ivory:StandardMaterial3D
+var obsidian:StandardMaterial3D
+
+func _material(hex_color:String, roughness:=.6, metal:=0.0)->StandardMaterial3D:
+ var m:=StandardMaterial3D.new()
+ m.albedo_color=Color(hex_color);m.roughness=roughness;m.metallic=metal
+ return m
+
+func _mesh(parent:Node3D, model:Mesh, p:Vector3, mat:Material)->MeshInstance3D:
+ var n:=MeshInstance3D.new()
+ n.mesh=model;n.material_override=mat
+ parent.add_child(n);n.position=p
+ return n
+
+func _box(parent:Node3D,p:Vector3,dim:Vector3,mat:Material)->MeshInstance3D:
+ var box:=BoxMesh.new();box.size=dim
+ return _mesh(parent,box,p,mat)
+
+func _lathe(parent:Node3D,p:Vector3,height:float,bottom:float,top:float,mat:Material)->MeshInstance3D:
+ var cylinder:=CylinderMesh.new()
+ cylinder.height=height;cylinder.bottom_radius=bottom;cylinder.top_radius=top
+ cylinder.radial_segments=16;cylinder.rings=0
+ return _mesh(parent,cylinder,p,mat)
+
+func _ellipsoid(parent:Node3D,p:Vector3,r:float,h:float,mat:Material)->MeshInstance3D:
+ var sphere:=SphereMesh.new()
+ sphere.radius=r;sphere.height=h
+ sphere.radial_segments=16;sphere.rings=8
+ return _mesh(parent,sphere,p,mat)
+
+func _lamp(p:Vector3,towards:Vector3,tint:Color,energy:float,angle:float)->void:
+ var l:=SpotLight3D.new()
+ add_child(l);l.position=p;l.look_at(towards)
+ l.light_color=tint;l.light_energy=energy;l.spot_range=9.0;l.spot_angle=angle
+ l.shadow_enabled=true;l.shadow_bias=.1
+
+func setup(color:String="white")->void:
+ white_side=color!="black"
+ lightwood=_material("#bc9160")
+ darkwood=_material("#402620")
+ brass=_material("#c19750",.3,.5)
+ ivory=_material("#ede0c1",.29)
+ obsidian=_material("#212d30",.28)
+ var world:=WorldEnvironment.new()
+ var env:=Environment.new()
+ env.background_mode=Environment.BG_COLOR;env.background_color=Color("#151522")
+ env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+ env.ambient_light_color=Color("#a1b5d3");env.ambient_light_energy=.39
+ world.environment=env
+ add_child(world)
+ _room()
+ _opponent()
+ _lamp(Vector3(-2,3.8,1.4),Vector3(0,1.0,-.8),Color("#ffe0ae"),2.45,47)
+ _lamp(Vector3(2.4,2.4,-2.5),Vector3(0,1,-1.0),Color("#789cca"),1.35,52)
+ camera=Camera3D.new()
+ camera.fov=49.0;camera.near=.04
+ add_child(camera)
+ camera.position=Vector3(0,2.78,2.89)
+ camera.look_at(Vector3(0,1.42,-.22))
+ camera.current=true
+
+func set_side(color:String)->void:
+ var next_white:=color!="black"
+ if white_side==next_white:return
+ white_side=next_white
+ for node:Node3D in refs.values():
+  node.hide();node.queue_free()
+ refs.clear()
+ mark("",[])
+ for i in range(file_labels.size()):
+  file_labels[i].text=FILES[i if white_side else 7-i]
+  rank_labels[i].text=str(8-i if white_side else i+1)
+
+func _room()->void:
+ var plaster:=_material("#485553")
+ var floor:=_material("#48342b")
+ _box(self,Vector3(0,-.13,0),Vector3(9,.22,9),floor)
+ for x in range(-10,11):
+  var plank:=_box(self,Vector3(float(x)*.40,0,0),Vector3(.391,.027,8.0),_material("#604837" if x%3==0 else "#553d31"))
+  if x%2==0:plank.position.z=.06
+ _box(self,Vector3(0,1.78,-3.1),Vector3(8.7,3.56,.19),plaster)
+ _box(self,Vector3(-3.8,1.7,-.3),Vector3(.19,3.4,5.7),plaster)
+ _box(self,Vector3(3.8,1.7,-.3),Vector3(.19,3.4,5.7),plaster)
+ _box(self,Vector3(0,.41,-2.98),Vector3(8,.81,.11),darkwood)
+ for i in range(-7,8):
+  _box(self,Vector3(float(i)*.56,.42,-2.9),Vector3(.041,.81,.04),lightwood)
+ var window_glass:=_material("#192b45")
+ window_glass.emission_enabled=true;window_glass.emission=Color("#283c56")
+ _box(self,Vector3(-1.9,2.09,-2.94),Vector3(1.56,1.63,.045),window_glass)
+ for x in [-2.7,-1.9,-1.1]:
+  _box(self,Vector3(x,2.09,-2.88),Vector3(.07,1.72,.10),darkwood)
+ for y in [1.24,2.10,2.94]:
+  _box(self,Vector3(-1.9,y,-2.88),Vector3(1.65,.07,.10),darkwood)
+ for i in range(10):
+  var x:float=1.44+float(i)*.135
+  var h:float=.32+float(i%3)*.06
+  var shade:=_material(["#72513c","#775044","#4d5a48","#777148"][i%4])
+  _box(self,Vector3(x,1.42+h*.5,-2.72),Vector3(.103,h,.18),shade)
+  _box(self,Vector3(x,1.45,-2.618),Vector3(.085,.021,.006),brass)
+ _box(self,Vector3(2.1,1.42,-2.74),Vector3(1.62,.08,.42),darkwood)
+ _box(self,Vector3(0,.02,.1),Vector3(3.98,.024,3.40),_material("#552e31"))
+ var amber:=_material("#ffc776")
+ amber.emission_enabled=true;amber.emission=Color("#ffb650")
+ _box(self,Vector3(2.40,.89,-2.61),Vector3(.72,.07,.63),darkwood)
+ _lathe(self,Vector3(2.40,.98,-2.64),.12,.17,.10,brass)
+ _lathe(self,Vector3(2.40,1.28,-2.64),.48,.028,.028,brass)
+ _lathe(self,Vector3(2.40,1.57,-2.64),.34,.27,.15,amber)
+ var lamp:=OmniLight3D.new()
+ add_child(lamp);lamp.position=Vector3(2.40,1.46,-2.49)
+ lamp.light_color=Color("#ffd19a");lamp.light_energy=.78;lamp.omni_range=2.2
+ for x in [-1.85,1.85]:
+  _box(self,Vector3(x,.038,.1),Vector3(.035,.008,3.29),brass)
+ for z in [-1.50,1.70]:
+  _box(self,Vector3(0,.038,z),Vector3(3.73,.008,.035),brass)
+ for x in [-1.02,1.02]:
+  for z in [-1.03,1.03]:
+   _lathe(self,Vector3(x,.53,z),1.01,.087,.12,darkwood)
+   _lathe(self,Vector3(x,.16,z),.065,.105,.105,brass)
+ _box(self,Vector3(0,1.015,0),Vector3(2.77,.16,2.77),darkwood)
+ _box(self,Vector3(0,1.100,0),Vector3(2.81,.041,2.81),lightwood)
+ _box(self,Vector3(0,TOP-.005,0),Vector3(2.30,.044,2.30),brass)
+ _box(self,Vector3(0,TOP+.006,0),Vector3(2.25,.04,2.25),darkwood)
+ var tiles:=[_material("#dbb989",.74),_material("#536365",.76)]
+ for row in range(8):
+  for col in range(8):
+   _box(self,Vector3((col-3.5)*UNIT,TOP+.027,(row-3.5)*UNIT),Vector3(UNIT-.002,.014,UNIT-.002),tiles[(row+col)%2])
+ board_root=Node3D.new();add_child(board_root)
+ marks=Node3D.new();add_child(marks)
+ for f in range(8):
+  var file_label:=Label3D.new()
+  file_label.text=FILES[f] if white_side else FILES[7-f]
+  file_label.modulate=Color("#dec28e");file_label.font_size=36;file_label.pixel_size=.00175
+  add_child(file_label);file_label.position=Vector3((f-3.5)*UNIT,TOP+.030,1.088)
+  file_label.rotation_degrees.x=-90.0
+  file_labels.append(file_label)
+  var rank_label:=Label3D.new()
+  rank_label.text=str(8-f if white_side else 1+f)
+  rank_label.modulate=Color("#dec28e");rank_label.font_size=36;rank_label.pixel_size=.00175
+  add_child(rank_label);rank_label.position=Vector3(-1.088,TOP+.030,(f-3.5)*UNIT)
+  rank_label.rotation_degrees.x=-90.0
+  rank_labels.append(rank_label)
+
+func _opponent()->void:
+ var cloth:=_material("#293844")
+ var fur:=_material("#925537")
+ var coal:=_material("#241b18")
+ var ember:=_material("#ec4923")
+ ember.emission_enabled=true;ember.emission=Color("#f2451a");ember.emission_energy_multiplier=2.6
+ for x in [-.42,.42]:
+  for z in [-2.18,-1.53]:
+   _box(self,Vector3(x,.36,z),Vector3(.10,.68,.095),darkwood)
+ _box(self,Vector3(0,.70,-1.86),Vector3(.96,.11,.73),darkwood)
+ _box(self,Vector3(0,1.16,-2.18),Vector3(1.02,.92,.16),darkwood)
+ for x in [-.27,.31]:
+  var arm:=_ellipsoid(self,Vector3(x,1.18,-1.23),.065,.40,cloth)
+  arm.rotation_degrees.x=75
+  _ellipsoid(self,Vector3(x,1.182,-1.06),.078,.10,fur)
+ var face:=Sprite3D.new()
+ face.texture=load(FACES % 10)
+ if not face.texture:face.texture=load("res://assets/family/sprites/10.png")
+ if face.texture:
+  face.pixel_size=1.53/maxf(face.texture.get_width(),face.texture.get_height())
+  face.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
+  face.alpha_scissor_threshold=.4
+  add_child(face);face.position=Vector3(-.05,1.465,-1.74);face.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  face.rotation_degrees.x=-9
+ else:
+  _ellipsoid(self,Vector3(0,1.82,-1.76),.34,.66,fur)
+ var mouth:=Vector3(.195,1.68,-1.699)
+ var cigarette:=_lathe(self,mouth+Vector3(.07,-.023,.074),.20,.013,.013,ivory)
+ cigarette.rotation_degrees=Vector3(61,0,-46)
+ _ellipsoid(self,mouth+Vector3(.13,-.049,.135),.015,.026,coal)
+ _ellipsoid(self,mouth+Vector3(.14,-.051,.146),.010,.020,ember)
+ smoke=Node3D.new();add_child(smoke)
+ smoke.position=mouth+Vector3(.14,-.046,.146)
+ var haze:=Shader.new()
+ haze.code="""shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float opacity = 0.1;
+void fragment() {
+ float r = length(UV*2.0-1.0);
+ float rv = sin(UV.x*31.0+UV.y*26.0)*cos(UV.y*35.0)*0.13+0.87;
+ ALBEDO = vec3(0.78,0.82,0.82);
+ ALPHA = opacity * rv * pow(max(0.0,1.0-r),1.7);
+}
+"""
+ for i in range(16):
+  var puff:=QuadMesh.new();puff.size=Vector2.ONE*.20; puff.orientation=PlaneMesh.FACE_Z
+  var mat:=ShaderMaterial.new();mat.shader=haze
+  var w:=_mesh(smoke,puff,Vector3.ZERO,mat)
+  w.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  wisps.append(w)
+
+func _process(dt:float)->void:
+ elapsed+=dt
+ for i in range(wisps.size()):
+  var life:=fposmod(elapsed*.42+float(i)/wisps.size(),1.0)
+  var w:=wisps[i]
+  var n:=float(i)*2.71
+  w.position=Vector3(life*.18+sin(life*7+n)*life*.10,life*.72,sin(life*8+n)*life*.07)
+  w.rotation.z=life*.8+n
+  w.scale=Vector3.ONE*(.36+3.1*life)
+  (w.material_override as ShaderMaterial).set_shader_parameter("opacity",sin(PI*life)*.43)
+
+func _point(square:String)->Vector3:
+ var f:=FILES.find(square.substr(0,1))
+ var rank:=square.substr(1,1).to_int()
+ var z:=4.5-rank
+ var x:=f-3.5
+ return Vector3(x if white_side else -x,0.0,z if white_side else -z)*UNIT+Vector3(0,TOP+.035,0)
+
+func square_at(viewport_pixel:Vector2)->String:
+ if not is_instance_valid(camera):return ""
+ var ray:=camera.project_ray_normal(viewport_pixel)
+ var start:=camera.project_ray_origin(viewport_pixel)
+ var point=Plane(Vector3.UP,TOP+.035).intersects_ray(start,ray)
+ if point==null:return ""
+ var p:Vector3=point
+ var f:=floori(p.x/UNIT+4.0)
+ var row:=floori(p.z/UNIT+4.0)
+ if f<0 or f>7 or row<0 or row>7:return ""
+ return FILES[f if white_side else 7-f]+str(8-row if white_side else row+1)
+
+func _shape_piece(piece:String)->Node3D:
+ var n:=Node3D.new()
+ board_root.add_child(n);n.set_meta("piece",piece)
+ var white:=piece==piece.to_upper()
+ var mat:=ivory if white else obsidian
+ var ring:=brass if white else lightwood
+ var kind:=piece.to_lower()
+ var height:float={"p":.126,"n":.183,"b":.21,"r":.173,"q":.232,"k":.259}.get(kind,.14)
+ _lathe(n,Vector3(0,.014,0),.028,.084,.077,mat)
+ _lathe(n,Vector3(0,.030,0),.012,.076,.073,ring)
+ _lathe(n,Vector3(0,(height+.043)*.5,0),height-.043,.063,.029,mat)
+ _lathe(n,Vector3(0,height-.013,0),.023,.046,.054,mat)
+ match kind:
+  "p":
+   _ellipsoid(n,Vector3(0,height+.015,0),.040,.072,mat)
+  "n":
+   var neck:=_ellipsoid(n,Vector3(0,height+.018,0),.043,.096,mat)
+   neck.rotation_degrees.x=25.0
+   var head:=_box(n,Vector3(0,height+.060,.026),Vector3(.068,.063,.112),mat)
+   head.rotation_degrees.x=-19.0
+   for x in [-.019,.019]:
+    _box(n,Vector3(x,height+.100,-.01),Vector3(.016,.040,.021),mat)
+  "r":
+   _lathe(n,Vector3(0,height+.016,0),.042,.057,.061,mat)
+   for i in range(6):
+    var a:=TAU*i/6.0
+    var c:=_box(n,Vector3(cos(a)*.047,height+.046,sin(a)*.047),Vector3(.030,.027,.026),mat)
+    c.rotation.y=-a
+  "b":
+   var hat:=_ellipsoid(n,Vector3(0,height+.043,0),.042,.103,mat)
+   hat.rotation_degrees.z=-12.0
+   _ellipsoid(n,Vector3(-.011,height+.101,0),.014,.028,ring)
+  "q":
+   _lathe(n,Vector3(0,height+.020,0),.050,.036,.059,mat)
+   for i in range(6):
+    var a:=TAU*i/6.0
+    _ellipsoid(n,Vector3(cos(a)*.050,height+.055,sin(a)*.050),.014,.036,ring)
+   _ellipsoid(n,Vector3(0,height+.066,0),.021,.050,mat)
+  "k":
+   _lathe(n,Vector3(0,height+.012,0),.039,.042,.054,mat)
+   _box(n,Vector3(0,height+.067,0),Vector3(.024,.091,.026),ring)
+   _box(n,Vector3(0,height+.080,0),Vector3(.086,.024,.027),ring)
+ return n
+
+func set_board(fen:String,last_move:String="")->void:
+ if not is_instance_valid(board_root):return
+ var wanted:Dictionary={}
+ var field:=fen.get_slice(" ",0).split("/")
+ if field.size()!=8:return
+ for row in range(8):
+  var col:=0
+  for c:String in field[row]:
+   if c.is_valid_int():
+    col+=c.to_int()
+   elif col<8:
+    wanted[FILES[col]+str(8-row)]=c;col+=1
+ var next:Dictionary={}
+ if last_move.length()>=4:
+  var from:=last_move.substr(0,2)
+  var to:=last_move.substr(2,2)
+  if refs.has(from) and wanted.has(to) and refs[from].get_meta("piece")==wanted[to]:
+   var moved:Node3D=refs[from]
+   refs.erase(from)
+   next[to]=moved
+   var track:=create_tween()
+   var goal:=_point(to)
+   track.tween_property(moved,"position",moved.position.lerp(goal,.48)+Vector3.UP*.10,.105)
+   track.tween_property(moved,"position",goal,.14)
+ for square:String in wanted:
+  if next.has(square):continue
+  if refs.has(square) and refs[square].get_meta("piece")==wanted[square]:
+   next[square]=refs[square];refs.erase(square)
+  else:
+   var p:=_shape_piece(wanted[square]);p.position=_point(square)
+   next[square]=p
+ for orphan:Node3D in refs.values():
+  orphan.hide();orphan.queue_free()
+ refs=next
+
+func mark(square:String,targets:Array[String])->void:
+ if not is_instance_valid(marks):return
+ for child in marks.get_children():
+  child.hide();child.queue_free()
+ var selected:=_material("#dc9c40")
+ selected.emission_enabled=true;selected.emission=Color("#7d4415")
+ var legal:=_material("#5acf9f")
+ legal.emission_enabled=true;legal.emission=Color("#267750")
+ if square.length()==2:
+  var p:=_point(square)+Vector3.UP*.008
+  for s in [-1,1]:
+   _box(marks,p+Vector3(s*.121,0,0),Vector3(.018,.009,.246),selected)
+   _box(marks,p+Vector3(0,0,s*.121),Vector3(.246,.009,.018),selected)
+ for target in targets:
+  if target.length()==2:
+   _lathe(marks,_point(target)+Vector3.UP*.010,.008,.031,.031,legal)

@@ -63,19 +63,28 @@ cat > "$tmp/config/godot/editor_settings-4.7.tres" <<SETTINGS
 export/android/android_sdk_path = "$ANDROID_HOME"
 export/android/java_sdk_path = "$JAVA_HOME"
 SETTINGS
+# Fetch the immutable upstream binaries, then include their matching source
+# and NNUE in the public build artifacts rather than vendoring 200+ MB in Git.
+export STOCKFISH_ARCHIVE_CACHE="$tmp/stockfish-cache"
+stockfish_source="stockfish-19-source.tar.gz"
+bash "$project/tools/chess/prepare-stockfish.sh" linux "$tmp/stockfish-linux"
+export STOCKFISH_BIN="$tmp/stockfish-linux/stockfish"
+bash "$project/tools/chess/stockfish-source.sh" "$out/$stockfish_source"
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
-CHECKS='jigota player_home family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
+CHECKS='chess_engine chess_home jigota player_home family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh"
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
 test -x "$tmp/BeaverMayhem.x86_64"
 "$tmp/BeaverMayhem.x86_64" --headless --quit-after 12
-zip -jq "$out/$linux" "$tmp/BeaverMayhem.x86_64" "$repo/LICENSE" "$repo/assets/audio/CREDITS.md"
+zip -jq "$out/$linux" "$tmp/BeaverMayhem.x86_64" "$repo/LICENSE" "$repo/assets/audio/CREDITS.md" "$STOCKFISH_BIN" "$tmp"/stockfish-linux/notices/Stockfish-*
 unzip -tq "$out/$linux"
 
-assets=("$linux")
+assets=("$linux" "$stockfish_source")
 if [[ -n "$apk" ]]; then
   godot --headless --path "$project" --export-release Android "$tmp/unsigned.apk"
-  "$tool/zipalign" -P 16 -f 4 "$tmp/unsigned.apk" "$tmp/aligned.apk"
+  bash "$project/tools/chess/build-stockfish-android.sh" "$out/$stockfish_source" "$tmp/stockfish-android" "${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
+  python3 "$project/tools/chess/package-android-engine.py" "$tmp/unsigned.apk" "$tmp/chess.apk" "$tmp/stockfish-android"
+  "$tool/zipalign" -P 16 -f 4 "$tmp/chess.apk" "$tmp/aligned.apk"
   "$tool/apksigner" sign --ks "$tmp/key.p12" --ks-key-alias "$(cat "$tmp/alias")" \
     --ks-pass "file:$tmp/password" --key-pass "file:$tmp/key_password" --v4-signing-enabled false \
     --out "$out/$apk" "$tmp/aligned.apk"
@@ -94,6 +103,8 @@ expected = (
     "campaign_districts.gdc", "lot_orientation.gdc",
     "family_roulette.gdc", "family_looks.gdc", "motor.wav",
     "scripts/home/room.gdc", "scripts/home/shop.gdc", "scripts/home/state.gdc",
+    "scripts/chess/room.gdc", "scripts/chess/stage.gdc", "scripts/chess/stockfish.gdc",
+    "lib/arm64-v8a/libchess_stockfish.so", "assets/stockfish-notices/Stockfish-Copying.txt",
     "scripts/jigota/maze.gdc", "scripts/jigota/layout.gdc", "scripts/jigota/lake.gdc",
     "scripts/jigota/trial.gdc", "scripts/jigota/charge.gdc",
     *(f"assets/jigota/audio/{name}.wav" for name in ("entry", "step", "throw", "miss", "rewind", "success")),
@@ -118,5 +129,5 @@ PYAPK
 fi
 (cd "$out" && sha256sum "${assets[@]}" > SHA256SUMS && sha256sum -c SHA256SUMS)
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
-  printf 'channel=%s\napk=%s\nlinux=%s\n' "$channel" "$apk" "$linux" >> "$GITHUB_OUTPUT"
+  printf 'channel=%s\napk=%s\nlinux=%s\nstockfish_source=%s\n' "$channel" "$apk" "$linux" "$stockfish_source" >> "$GITHUB_OUTPUT"
 fi

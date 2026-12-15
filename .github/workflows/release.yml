@@ -21,6 +21,7 @@ jobs:
       apk: ${{ steps.build.outputs.apk }}
       linux: ${{ steps.build.outputs.linux }}
       channel: ${{ steps.build.outputs.channel }}
+      stockfish_source: ${{ steps.build.outputs.stockfish_source }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -59,7 +60,7 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if ! test -x "$manager"; then manager="$(command -v sdkmanager)"; fi
-          "$manager" --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.1'
+          "$manager" --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.1' 'ndk;28.2.13676358'
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
       - name: Build and verify Linux and Android
@@ -74,6 +75,7 @@ jobs:
           path: |
             dist/*.apk
             dist/*.zip
+            dist/stockfish-19-source.tar.gz
             dist/SHA256SUMS
           if-no-files-found: error
           compression-level: 0
@@ -97,6 +99,7 @@ jobs:
           APK: ${{ needs.build.outputs.apk }}
           LINUX: ${{ needs.build.outputs.linux }}
           CHANNEL: ${{ needs.build.outputs.channel }}
+          STOCKFISH_SOURCE: ${{ needs.build.outputs.stockfish_source }}
         run: |
           set -euo pipefail
           tag="v$VERSION"
@@ -108,8 +111,8 @@ jobs:
             test "$target" = "$GITHUB_SHA"
           fi
           test -n "$APK"
-          assets=("$LINUX" "$APK" SHA256SUMS)
-          note=$'Family Life: House movement\n\n- The house uses the same character scale, walking acceleration and camera zoom as the outdoor game, with a following camera during play and the full plan in the editor.\n- Doors swing away from the player, work from both sides and close when clear. Updated wall and furniture collision prevents clipping through corners and allows the beaver to slide free.\n- Carries forward the Jigota maze, bell challenge, house shop and all 27 appearances.'
+          assets=("$LINUX" "$APK" "$STOCKFISH_SOURCE" SHA256SUMS)
+          note=$'Family Life: Chess\n\n- Approach a chess table in your house and take a seat in a full first-person 3D room. Select the side, clock and thinking budget.\n- The opponent is a local copy of official Stockfish 19; source and license notices are supplied with the release. No network connection is required.\n- Carries forward Jigota, the house and its editor, and all 27 appearances.'
           if [[ "$CHANNEL" == update ]]; then
             note+=$'\n\nAndroid ARM64 uses the verified original signer. Linux x86_64 is also available.'
           else

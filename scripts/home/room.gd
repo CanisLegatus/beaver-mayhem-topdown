@@ -3,6 +3,7 @@ signal exited
 signal computer_opened
 signal save_requested
 signal jigota_requested
+signal chess_requested
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Layout=preload("res://scripts/home/state.gd")
 const Motion=preload("res://scripts/combat/player_motion.gd")
@@ -50,6 +51,9 @@ var rotate_button:Button
 var stash_button:Button
 var save_button:Button
 var jigota_button:Button
+var chess_button:Button
+var chess_cell:=Vector2i(-1,-1)
+var chess_built_in:=false
 var return_aura:=0.0
 var return_won:=false
 var preview_key:Array=[]
@@ -101,6 +105,7 @@ func _ready()->void:
   for x in range(21):
    var c:=Vector2i(x,y)
    if Layout.is_walkable(c):plan_cells.append(c)
+ _set_chess_fixture()
  _build_solids()
  if game.player_look_id==game.CLASSIC_LOOK:
   for i in range(3):classic_frames.append(_texture("res://assets/player_%d.png"%i))
@@ -108,7 +113,7 @@ func _ready()->void:
  else:player_sprite=_texture("res://assets/family/sprites/%02d.png"%game.player_look_id)
  if not player_sprite:player_sprite=_texture("res://assets/player_0.png")
  _place_view(0.0)
- catalog_button=_button("Компьютер",Vector2(18,473),Vector2(125,43),interact)
+ catalog_button=_button("Компьютер",Vector2(18,473),Vector2(125,43),_request_computer)
  interaction_button=_button("Выйти",Vector2(826,473),Vector2(116,43),_request_exit)
  editor_button=_button("Готово",Vector2(826,473),Vector2(116,43),leave_editor)
  rotate_button=_button("Повернуть",Vector2(660,473),Vector2(105,43),_rotate_item)
@@ -119,6 +124,8 @@ func _ready()->void:
  picker.item_selected.connect(_picked)
  save_button=_button("Сохранить",Vector2(808,16),Vector2(134,35),func():save_requested.emit())
  door_button=_button("Открыть дверь",Vector2(659,473),Vector2(161,43),_use_door)
+ chess_button=_button("Сесть за шахматы",Vector2(636,473),Vector2(184,43),_request_chess)
+ chess_button.hide()
  jigota_button=_button("Войти в Джиготную",Vector2(636,473),Vector2(184,43),_request_jigota)
  status=Label.new()
  add_child(status)
@@ -199,11 +206,57 @@ func _build_solids()->void:
    "mid":pivot+closed*.5,"angle":0.0,"goal":0.0,"held":0.0})
  _furniture_solids()
 
+func _set_chess_fixture()->void:
+ # Durable house furniture is never relocated. Choose an open location
+ # for the common tabletop station from this save's actual floor plan.
+ var candidates:Array[Vector2i]=[Vector2i(11,2),Vector2i(9,2),Vector2i(11,5)]
+ for c in plan_cells:
+  if Layout.room_index(c)==1 and not c in candidates:candidates.append(c)
+ for c in candidates:
+  if not Layout.fits(state.placed,"table",c,0):continue
+  var test_plan:Array=state.placed.duplicate()
+  test_plan.append({"id":"table","cell":c,"rot":0})
+  if Layout.unobstructed(test_plan):
+   chess_cell=c
+   chess_built_in=true
+   return
+ # A densely decorated living room can still use an existing table.
+ for item in state.placed:
+  if item.id=="table":
+   chess_cell=item.cell
+   return
+ # A crowded save can hang a folding board at the living-room wall.
+ # Unlike the freestanding fixture it is neither solid nor owned furniture.
+ var reachable:=Layout.accessible(state.placed)
+ for c in candidates:
+  if reachable.has(c):
+   chess_cell=c
+   return
+
+func _chess_near()->bool:
+ if suspended or editing or chess_cell.x<0:return false
+ var at:=_chess_center()
+ return Layout.zone(_cell(avatar))==Layout.zone(chess_cell) and avatar.distance_squared_to(at)<47.0*47.0
+
+func _chess_center()->Vector2:
+ var i:=_occupied(chess_cell)
+ if i>=0:
+  var bounds:=_foot_at(state.placed[i])
+  return ORIGIN+(Vector2(bounds.position)+Vector2(bounds.size)*.5)*SIZE
+ return cell_center(chess_cell)+Vector2(SIZE*.5 if chess_built_in else 0.0,0.0)
+
+func _request_chess()->void:
+ if _chess_near():
+  clear_controls()
+  chess_requested.emit()
+
 func _furniture_solids()->void:
  obstacles.clear()
  for item in state.placed:
   var bounds:=_foot_at(item)
   obstacles.append(Rect2(ORIGIN+Vector2(bounds.position)*SIZE,Vector2(bounds.size)*SIZE))
+ if chess_built_in:
+  obstacles.append(Rect2(ORIGIN+Vector2(chess_cell)*SIZE,Vector2(2*SIZE,SIZE)))
 
 func _near_door(p:Vector2, reach:float=DOOR_REACH)->Dictionary:
  var best:Dictionary={}
@@ -337,13 +390,17 @@ func interact()->void:
  if suspended:return
  if _jigota_near():
   _request_jigota()
- elif _computer_near() or editing:
-  clear_controls()
-  computer_opened.emit()
+ elif _chess_near():_request_chess()
+ elif _computer_near() or editing:_request_computer()
  elif _cell(avatar).distance_to(Layout.ENTRY)<=1.05:
   exited.emit()
  elif not _near_door(avatar).is_empty():_use_door()
  else:_note("Подойди к компьютеру или двери.")
+
+func _request_computer()->void:
+ if not suspended and (_computer_near() or editing):
+  clear_controls()
+  computer_opened.emit()
 
 func _request_exit()->void:
  if suspended or editing:return
@@ -425,10 +482,12 @@ func _note(message:String)->void:
 func _placement_valid(c:Vector2i)->bool:
  if selection.is_empty() or not Layout.fits(state.placed,selection,c,rotation_turn,moving,_cell(avatar)):return false
  var proposed:=Layout.footprint(selection,c,rotation_turn)
+ if chess_built_in and proposed.intersects(Rect2i(chess_cell,Vector2i(2,1))):return false
  if _circle_hits(avatar,Rect2(ORIGIN+Vector2(proposed.position)*SIZE,Vector2(proposed.size)*SIZE)):return false
  var preview:Array=state.placed.duplicate()
  if moving>=0:preview.remove_at(moving)
  preview.append({"id":selection,"cell":c,"rot":rotation_turn})
+ if chess_built_in:preview.append({"id":"table","cell":chess_cell,"rot":0})
  return Layout.unobstructed(preview,_cell(avatar))
 
 func _tap(cell:Vector2i)->void:
@@ -544,7 +603,8 @@ func _process(dt:float)->void:
  if is_instance_valid(jigota_button):
   jigota_button.visible=_jigota_near()
   var door:=_near_door(avatar)
-  door_button.visible=not jigota_button.visible and not suspended and not editing and not door.is_empty() and absf(door.goal)<.01
+  chess_button.visible=_chess_near()
+  door_button.visible=not chess_button.visible and not jigota_button.visible and not suspended and not editing and not door.is_empty() and absf(door.goal)<.01
   if not suspended:catalog_button.disabled=not editing and not _computer_near()
  if status_time>0:
   status_time-=dt
@@ -675,6 +735,15 @@ func _draw()->void:
  for i in state.placed.size():
   var e:Dictionary=state.placed[i]
   _draw_item(e.id,e.cell,e.get("rot",0),Color(1,1,1,.34) if i==moving else Color.WHITE)
+ if chess_cell.x>=0:
+  if chess_built_in:_draw_item("table",chess_cell,0,Color.WHITE)
+  var p:=_chess_center()
+  draw_rect(Rect2(p-Vector2(11,11),Vector2(22,22)),Color("#34221e"))
+  for rank in range(8):
+   for file in range(8):
+    draw_rect(Rect2(p-Vector2(8,8)+Vector2(file,rank)*2.0,Vector2(2,2)),Color("#e7cb8f") if (file+rank)%2==0 else Color("#5b3e31"))
+  if _chess_near():
+   draw_arc(p,21,0,TAU,32,Color(TAN,.66),1.25,true)
  if editing and Layout.room_index(hover)>=0:
   if not floor_selection.is_empty():
    for rr in Layout.ROOMS[Layout.room_index(hover)]:
