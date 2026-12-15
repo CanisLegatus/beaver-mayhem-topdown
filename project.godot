@@ -1,4 +1,4 @@
-; Family Life 0.18: verify the bookcase through the live shared indoor HUD.
+; Family Life 0.18: verify Outcast occupation after the last police reserve wave.
 config_version=5
 [application]
 config/name="Beaver Mayhem: Wheels of War"

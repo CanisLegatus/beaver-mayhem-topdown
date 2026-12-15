@@ -182,11 +182,19 @@ func run():
   var previous:String=state.territories[zone].owner
   var target=model.campaign_districts[zone].cell
   var target_data=model.chunks[target]
-  for soldier in raid.defenders:state.battles.loss(raid.id,soldier.id,soldier.get("faction",previous))
-  raid.defenders.clear()
-  for leader in state.leaders.defending(raid):leader.position=state.territories[zone].control+Vector2(0,900)
-  state.finish(raid)
-  check(state.has_outcast_occupation(zone) and District.active_occupation(game,target),"Outcast roads follow the genuine raid state")
+  var territory:Dictionary=state.territories[zone]
+  for leader in state.leaders.defending(raid):leader.position=territory.control+Vector2(0,900)
+  # A police station now releases its reserves in waves. Defeating the first
+  # group must not repaint the province before its actual capture.
+  var wave_limit:int=territory.militia.size()+raid.defenders.size()+1
+  for wave in range(wave_limit):
+   if raid.status!="Assaulting":break
+   for soldier in raid.defenders:state.battles.loss(raid.id,soldier.id,soldier.get("faction",previous))
+   raid.defenders.clear()
+   state.finish(raid)
+   if raid.status=="Assaulting":
+    check(territory.owner==previous and not District.active_occupation(game,target),"the original roads remain while reinforcements defend the province")
+  check(raid.status=="Completed" and state.has_outcast_occupation(zone) and District.active_occupation(game,target),"Outcast roads follow the genuine completed raid")
   if not output.is_empty():await capture("streets-outcast",Vector2(target)*800+Vector2.ONE*400,target_data.campaign_walks[0].path[1],1.22)
  var save=Save.new()
  var path="user://streets-roundtrip.dat"
