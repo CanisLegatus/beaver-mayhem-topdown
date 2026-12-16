@@ -1,5 +1,12 @@
 # v0.10.7 — Performance Update
 
+## 0.21.0 · Metro Ring
+
+- Ride a bidirectional central ring and connecting branches in World Edition. Shared stations have separate platforms and signed walkable transfers. One fare covers the underground journey.
+- SpaceX runs Aurora, the Beavers run Zapruda, and the Lumberjacks run Kedr. Each operator announces its first stop beyond its territory and turns back. Alight and board the next operator to continue in the same direction.
+- Toggle zones, battles, bus routes and metro independently on the world map. The same city optimization work reduces repeated minimap, bus bounds and terrain work without changing local simulation rules.
+- The former cross-territory express has been replaced by territorial services. Walking was faster on all three measured routes; for example, Sosnovaya to South Depot took 155 seconds on foot and 252–275 seconds by metro, depending on connections.
+
 ## 0.18.0 · Family Life: Civic districts & Jigota
 
 - Inhabited sectors generate police, hospital and administration interiors with access from the street. Administration is the entry point for strategy orders; the map stays available for inspection.
