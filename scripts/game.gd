@@ -83,6 +83,11 @@ var book_return:="playing"
 const ReadingCatalog=preload("res://scripts/books/catalog.gd")
 const ActivityLoader=preload("res://scripts/systems/activity_loader.gd")
 const LoadingOverlay=preload("res://scripts/systems/loading_overlay.gd")
+const ExperimentLoader=preload("res://scripts/world/experiment_loader.gd")
+var experiment_jobs=preload("res://scripts/world/background_jobs.gd").new()
+var experiment_gate:ExperimentLoader
+var experiment_screen:Control
+
 var activity_veil:Control
 var activity_return:="home"
 var jigota_charge=preload("res://scripts/jigota/charge.gd").new()
@@ -147,6 +152,11 @@ func _ready():
  elif "--hamlet-preview" in OS.get_cmdline_user_args():open_frontier_preview("neutral")
  elif "--outcast-preview" in OS.get_cmdline_user_args():open_frontier_preview("outcast")
  elif "--district-preview" in OS.get_cmdline_user_args():open_district_preview()
+ elif OS.has_feature("world_10x_experiment") or "--world10x-background-proof" in OS.get_cmdline_user_args():
+  _boot_large_experiment(seed_value)
+ elif "--world-10x-experiment" in OS.get_cmdline_user_args():
+  start_level(seed_value,11)
+  if mode=="playing":resume()
  elif "--large-district-test" in OS.get_cmdline_user_args():
   start_level(seed_value,10)
   if mode=="playing":resume()
@@ -157,6 +167,50 @@ func _ready():
  else:
   start_level(seed_value)
   show_screen("menu")
+var experiment_ready:Dictionary={}
+var experiment_seed:int
+var experiment_frame_delay:=0
+
+func _boot_large_experiment(seed_value:int)->void:
+ mode="loading"
+ experiment_seed=seed_value if seed_value!=0 else maxi(1,int(randi()&0x7fffffff))
+ experiment_gate=ExperimentLoader.new()
+ experiment_screen=begin_loading("Тестовый мир ×10 · строим карту")
+ experiment_jobs.submit("world",experiment_gate.prepare.bind(experiment_seed))
+
+func _advance_experiment_boot()->void:
+ if experiment_gate!=null:
+  if not experiment_jobs.ready("world"):return
+  experiment_ready=experiment_jobs.take("world")
+  experiment_gate=null
+  if experiment_ready.is_empty():
+   end_loading(experiment_screen);experiment_screen=null
+   get_tree().quit()
+   return
+  experiment_screen.set_detail("Карта готова · запускаем игру")
+  experiment_frame_delay=2
+  return
+ if experiment_frame_delay>0:
+  experiment_frame_delay-=1
+  return
+ var prepared:=experiment_ready
+ experiment_ready={}
+ start_level(experiment_seed,11,false,{},prepared)
+ end_loading(experiment_screen);experiment_screen=null
+ if not is_instance_valid(strategy):
+  push_error("Новый мир не прошёл проверку загрузки.")
+  get_tree().quit(1)
+ elif "--world10x-background-proof" in OS.get_cmdline_user_args():resume()
+ else:show_screen("menu")
+
+func _exit_tree()->void:
+ if experiment_gate!=null:experiment_gate.cancel()
+ experiment_jobs.drain()
+ experiment_gate=null
+ experiment_ready={}
+ experiment_screen=null
+ if is_instance_valid(work_board) and not work_board.is_inside_tree():work_board.free()
+
 func style(color:Color,radius:int)->StyleBoxFlat:
  var s=StyleBoxFlat.new();s.bg_color=color;s.set_corner_radius_all(radius);return s
 func open_campaign_districts(seed_value=0):
@@ -172,6 +226,7 @@ func open_frontier_preview(theme:String):
  start_level(42,6,theme)
  if mode=="playing":resume()
 static func campaign_generation(args:PackedStringArray,world_edition:bool)->int:
+ if "--world-10x-experiment" in args or OS.has_feature("world_10x_experiment"):return 11
  if "--legacy-world" in args:return 1
  if "--large-district-test" in args:return 10
  if "--district-world-next" in args:return 9
@@ -179,7 +234,7 @@ static func campaign_generation(args:PackedStringArray,world_edition:bool)->int:
  # The existing exported World Edition enters the new campaign. Explicit
  # old saves and development-preview routes still choose their own version.
  return 10 if world_edition else 6
-func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={}):
+func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},prepared:Dictionary={}):
  if administration_open or mode in ["building","station","transit"]:_close_separate(false)
  administration_open=false;administration_return_point=Vector2.INF;recovery_notice=""
  active_portal={};transit_stop={};trip={};external_action_age=0.0;external_action_position=Vector2.INF
@@ -219,7 +274,7 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={})
  shots=Node2D.new();world.add_child(shots)
  fields=preload("res://scripts/combat/fields.gd").new();fields.setup(self);world.add_child(fields)
  proximity_frame=-1;actor_view_frame=-1;combat_cells.clear();shot_cells.clear()
- level=Level.new();world.add_child(level);level.setup(self,world_seed,generation,pilot,prior_plot if prior_plot is Dictionary else {})
+ level=Level.new();world.add_child(level);level.setup(self,world_seed,generation,pilot,prior_plot if prior_plot is Dictionary else {},prepared)
  var case_errors=level.model.investigation.validate()
  if not case_errors.is_empty():
   view.notice("World validation failed: "+str(case_errors));return
@@ -360,6 +415,10 @@ func request_dodge():
 
 func firing(consume:=false)->bool:return (mode=="playing" or uses_indoor_hud()) and controls.firing(consume)
 func _notification(what):
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and experiment_gate!=null:
+  experiment_gate.cancel()
+  if is_instance_valid(experiment_screen):experiment_screen.set_detail("Отменяем построение мира")
+  return
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_WM_GO_BACK_REQUEST]:
   _cancel_hud_gestures()
   controls.reset()
@@ -423,6 +482,12 @@ func _cancel_hud_gestures()->void:
  if is_instance_valid(view) and is_instance_valid(view.hud):view.hud.cancel_gestures()
 
 func _input(event):
+ if experiment_gate!=null:
+  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+   experiment_gate.cancel()
+   if is_instance_valid(experiment_screen):experiment_screen.set_detail("Отменяем построение мира")
+  get_viewport().set_input_as_handled()
+  return
  controls.release(event)
  if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_G,KEY_E]:
   _cancel_hud_gestures()
@@ -582,6 +647,9 @@ func _physics_process(dt):
   if v.has("officers") and v.physical:node.drive(dt)
 
 func _process(dt):
+ if is_instance_valid(experiment_screen):
+  _advance_experiment_boot()
+  return
  if not indoor_entrance.is_empty() and is_instance_valid(strategy):
   var s=strategy.state
   var door:Vector2=indoor_entrance.approach
@@ -1752,7 +1820,8 @@ func load_game(use_district_slot:bool=false):
  var store=preload("res://scripts/investigation/save_store.gd").new()
  var generation:int=level.model.generation
  var slot:String=store.PATH
- if generation==10:slot=store.DISTRICT_LARGE_TEST_PATH
+ if generation==11:slot=store.WORLD_10X_PATH
+ elif generation==10:slot=store.DISTRICT_LARGE_TEST_PATH
  elif generation==9:slot=store.DISTRICT_PLAN_PATH
  elif use_district_slot or generation==8:slot=store.DISTRICT_STREETS_PATH
  elif generation==7:slot=store.DISTRICT_PATH

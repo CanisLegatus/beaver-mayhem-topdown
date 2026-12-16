@@ -174,9 +174,10 @@ func _step(dt:float)->void:
  var dwell:float=game.surface_bus.DWELL
  var here:float=run.phase_clock
  var phase:Dictionary=run.phase
+ var speed:float=game.surface_bus.speed_at(phase,here-dwell)
  var fraction:=clampf((here-dwell)/phase.seconds,0.,1.)
- var throttle:=minf(clampf(fraction/RAMP,0.,1.),clampf((1.-fraction)/RAMP,0.,1.))
- var kilometers:=roundi(game.surface_bus.SPEED*throttle/UNITS_PER_METRE*3.6/(1.0-RAMP))
+ var throttle:=clampf(speed/maxf(1.,phase.get("cruise",0.) if phase.get("cruise",0.)>0. else game.surface_bus.SPEED/(1.0-RAMP)),0.,1.)
+ var kilometers:=roundi(speed/UNITS_PER_METRE*3.6)
  var focus:=point+Vector2.from_angle(vehicle.rotation)*lerpf(0.,90.,throttle)
  var eased:Vector2=focus if dt<=.0 else game.camera.global_position.lerp(focus,1.0-exp(-5.4*dt))
  game.player.position=point

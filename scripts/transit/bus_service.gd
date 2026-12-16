@@ -5,6 +5,8 @@ const Art=preload("res://scripts/transit/bus_vehicle.gd")
 const Route=preload("res://scripts/transit/bus_surface.gd")
 const DWELL:=8.0
 const SPEED:=244.0
+const EXPERIMENT_SPEED_FACTOR:=3.0
+const EXPERIMENT_ACCEL:=305.0
 const GUARD:=165.0 # bigger than the half-diagonal of the painted bus
 const WARM:=850.0
 const BERTH_GUIDE:=160.0
@@ -37,12 +39,19 @@ func setup(owner)->void:
    var length:=curve.get_baked_length()
    if length<1:phases.clear();break
    var duration:=maxf(2.0,length/SPEED)
+   var ramp:=0.0
+   var cruise:=0.0
+   if game.level.model.generation==11:
+    # Preserve physical acceleration; a short leg may never reach cruise.
+    cruise=minf(SPEED/(1.0-Route.RAMP)*EXPERIMENT_SPEED_FACTOR,sqrt(length*EXPERIMENT_ACCEL))
+    ramp=cruise/EXPERIMENT_ACCEL
+    duration=length/cruise+ramp
    var h:Vector2=network.bus_parking_heading(a)
    var next_h:Vector2=network.bus_parking_heading(b)
    var guide_span:=minf(BERTH_GUIDE,length*.49)
    var departure_yaw:=_berth_guide(curve,length,h,guide_span,true)
    var arrival_yaw:=_berth_guide(curve,length,next_h,guide_span,false)
-   phases.append({"start":start,"end":start+DWELL+duration,"stop":a,"next":b,"curve":curve,"length":length,"seconds":duration,"heading":h,"next_heading":next_h,
+   phases.append({"start":start,"end":start+DWELL+duration,"stop":a,"next":b,"curve":curve,"length":length,"seconds":duration,"ramp_seconds":ramp,"cruise":cruise,"heading":h,"next_heading":next_h,
     "baked_bounds":_baked_bounds(curve),"guide_span":guide_span,"departure_yaw":departure_yaw,"arrival_yaw":arrival_yaw})
    start+=DWELL+duration
   if phases.is_empty():continue
@@ -120,9 +129,8 @@ func step(dt:float)->void:
   if not boarded and not active.intersects(phase.baked_bounds,true):
    if is_instance_valid(run.node):run.node.queue_free();run.node=null
    continue
-  var fraction:=clampf((here-DWELL)/phase.seconds,0.0,1.0)
   var curve:Curve2D=phase.curve
-  var distance:float=phase.length*Route._distance_ratio(fraction)
+  var distance:float=distance_at(phase,here-DWELL)
   var point:=curve.sample_baked(distance)
   if not boarded and not active.has_point(point):
    if is_instance_valid(run.node):run.node.queue_free();run.node=null
@@ -163,6 +171,22 @@ func step(dt:float)->void:
    if not run.node.has_meta("doors_painted"):
     run.node.set_meta("doors_painted",true)
     run.node.draw.connect(_mark_door.bind(weakref(run.node)))
+
+static func distance_at(phase:Dictionary,elapsed:float)->float:
+ var t:=clampf(elapsed,0.,phase.seconds)
+ var ramp:float=phase.get("ramp_seconds",0.)
+ if ramp<=0.:return phase.length*Route._distance_ratio(t/phase.seconds)
+ if t<ramp:return 0.5*EXPERIMENT_ACCEL*t*t
+ var remaining:float=phase.seconds-t
+ if remaining<ramp:return phase.length-0.5*EXPERIMENT_ACCEL*remaining*remaining
+ return phase.cruise*(t-0.5*ramp)
+
+static func speed_at(phase:Dictionary,elapsed:float)->float:
+ var t:=clampf(elapsed,0.,phase.seconds)
+ var ramp:float=phase.get("ramp_seconds",0.)
+ if ramp>0.:return minf(phase.cruise,EXPERIMENT_ACCEL*minf(t,phase.seconds-t))
+ var fraction:float=t/phase.seconds
+ return phase.length/phase.seconds/(1.-Route.RAMP)*minf(clampf(fraction/Route.RAMP,0.,1.),clampf((1.-fraction)/Route.RAMP,0.,1.))
 
 func _curb_offset(stop:Dictionary,heading:Vector2)->float:
  var edge:Vector2=stop.position-stop.road_position

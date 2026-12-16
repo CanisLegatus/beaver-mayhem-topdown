@@ -52,6 +52,29 @@ func build_index():
 
 func nearest(pos,zone:String="")->int:return Search.nearest(roads,pos,zone)
 
+# Physical province adjacency only needs connectivity, not a stored path.
+# Compute once for the startup topology; policies and real routes still use Search.
+func province_components(territories:Dictionary)->Dictionary:
+ var components:Dictionary={}
+ for id:int in points:
+  if components.has(id):continue
+  var pending:Array[int]=[id]
+  components[id]=id
+  var i:=0
+  while i<pending.size():
+   var at:=pending[i]
+   i+=1
+   for next:int in links.get(at,[]):
+    if components.has(next):continue
+    components[next]=id
+    pending.append(next)
+ var result:Dictionary={}
+ for zone:String in territories:
+  if zone=="frontier":continue
+  var at:int=nearest(territories[zone].control)
+  if components.has(at):result[zone]=components[at]
+ return result
+
 func allowed_zones(faction:String,allow_target:String="",allow_origin:String="")->Dictionary:
  var allowed={}
  if faction=="":

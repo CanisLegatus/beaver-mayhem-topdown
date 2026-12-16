@@ -135,7 +135,7 @@ func _local_materials(cell:Vector2i)->Array:
    place.rect=rect
    result.append(place)
   # Use authored log piles, not every tree or randomly generated twig.
-  for prop in terrain.get("props",[]):
+  for prop in model.chunk_props(terrain):
    if prop.get("type","")!="logs" or not prop.get("position") is Vector2:continue
    result.append(source_identity("beaver","logs","day",prop.position))
  elif model.owner_at(cell)=="spacex":

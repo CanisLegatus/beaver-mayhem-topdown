@@ -34,7 +34,9 @@ func _run()->void:
  root.size=Vector2i(960,540)
  game=Game.new();root.add_child(game)
  await process_frame
- game.start_level(42,8);game.resume();game.sound.muted=true
+ var wide:bool="--world-10x-experiment" in OS.get_cmdline_user_args()
+ if not wide:game.start_level(42,8)
+ game.resume();game.sound.muted=true
  var service=game.surface_bus
  _check(not service.routes.is_empty(),"campaign has autonomous bus service")
  if service.routes.is_empty():quit(1);return
@@ -51,7 +53,7 @@ func _run()->void:
  var visible_spawn:=false
  var bus_was_offscreen:=false
  var selected:Dictionary={}
- for i in 2000:
+ for i in (ceili(run.total/.05)+200 if wide else 2000):
   var live=is_instance_valid(run.node)
   service.step(.05)
   if not live and is_instance_valid(run.node):
@@ -99,7 +101,8 @@ func _run()->void:
  var max_step:=0.
  for i in 1600:
   var old:Vector2=ride.vehicle.position
-  service.step(.05);ride._step(.05)
+  var test_dt:=1./60. if wide else .05
+  service.step(test_dt);ride._step(test_dt)
   max_step=maxf(max_step,ride.vehicle.position.distance_to(old))
   if first.distance_to(ride.vehicle.position)>920.:break
  _check(max_step<36.,"no jump while driving")

@@ -25,7 +25,7 @@ static func reserve_bases(model):
    var fort_site=base+Vector2(180,730)
    var slots=[]
    for column in range(3):slots.append(base+Vector2(535+column*88,690))
-   data.props=data.props.filter(func(p):return not chosen.grow(35).has_point(p.position) and not parking.grow(30).has_point(p.position) and not driveway.has_point(p.position) and not Rect2(fort_site-Vector2(110,65),Vector2(220,130)).has_point(p.position))
+   model.filter_props(data,func(p):return not chosen.grow(35).has_point(p.position) and not parking.grow(30).has_point(p.position) and not driveway.has_point(p.position) and not Rect2(fort_site-Vector2(110,65),Vector2(220,130)).has_point(p.position))
    var id=model.province(cell)
    model.bases[id]={"id":id,"cell":cell,"rect":chosen,"terminal":chosen.get_center()+Vector2(0,-15),"entrance":chosen.get_center()+Vector2(0,70),"fort_site":fort_site,"parking":parking,"slots":slots,"driveway":driveway,"road_entry":base+Vector2(650,440)}
 # The existing HQ and bay positions are stable across old saves. Remove solid props
@@ -58,7 +58,7 @@ static func clear_base_access(model):
   for cell in touched:
    if not model.chunks.has(cell):continue
    var data=model.chunks[cell]
-   data.props=data.props.filter(func(prop):
+   model.filter_props(data,func(prop):
     if not Obstacles.solid_prop(prop.type):return true
     var footprint=Obstacles.prop_bounds(prop)
     return not reserved.any(func(corridor):return corridor.intersects(footprint))

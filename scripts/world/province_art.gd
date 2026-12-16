@@ -35,6 +35,7 @@ static func assign(model):
  var base_at={}
  for b in model.bases.values():base_at[b.cell]=b
  for data in model.chunks.values():
+  if model.generation_cancelled():return
   var cell:Vector2i=data.cell
   var style:String=model.owner_at(cell)
   var roads:Array=model.country.nearby_segments(cell)
@@ -74,7 +75,7 @@ static func assign(model):
   # Retain underlying biome where it makes sense, remove scattered artifacts
   # and use authored regional material kits through the entire map.
   var keep=[]
-  for prop in data.props:
+  for prop in model.chunk_props(data):
    if prop.get("district_market_stall",false):
     keep.append(prop);continue
    var name:String=prop.type
@@ -90,7 +91,7 @@ static func assign(model):
      prop["regional_art"]=ART+ASSETS[style][0]
      prop["regional_extent"]=rng.randf_range(89,134)
     keep.append(prop)
-  data.props=keep
+  model.pack_props(data,keep)
   var sites=[]
   if use in ["field","works"] or style=="spacex":
    var limit=1 if style=="spacex" and use in ["wild","center"] else 2

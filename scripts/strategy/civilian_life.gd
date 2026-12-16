@@ -80,7 +80,7 @@ func prepare(m,populate_now:bool=true):
     data.buildings=data.buildings.filter(func(old):return not old.rect.intersects(b.rect.grow(10)))
     data.buildings.append(b)
  for data in m.chunks.values():
-  data.props=data.props.filter(func(p):
+  m.filter_props(data,func(p):
    for b in data.buildings:
     var entrance=b.rect.position+(preload("res://scripts/world/layouts.gd").door(b) if not b.get("cells",[]).is_empty() else Vector2(120,b.rect.size.y))
     if b.rect.grow(45).has_point(p.position) or Rect2(entrance-Vector2(85,20),Vector2(170,200)).has_point(p.position):return false
@@ -97,13 +97,14 @@ func clear_service_approaches(m):
     var cell=Vector2i(x,y)
     if not m.chunks.has(cell):continue
     var data=m.chunks[cell]
-    data.props=data.props.filter(func(prop):
+    m.filter_props(data,func(prop):
      return not Obstacles.solid_prop(prop.type) or not approach.intersects(Obstacles.prop_bounds(prop))
     )
 
 func bootstrap():
  var m=model.get_ref()
  for cell in m.chunks:
+  if m.generation_cancelled():return
   var data=m.chunks[cell]
   if data.buildings.is_empty():continue
   var homes=data.buildings.filter(func(b):return b.type in ["house","cabin","mansion"])
@@ -129,6 +130,7 @@ func bootstrap():
   p["home_cell"]=cell;p.cell=Vector2i(p.position/800)
   p["service"]=SERVICES[b.type];p["workplace"]=b.id;p["fresh_home"]=true
  for p in m.investigation.people.values():
+  if m.generation_cancelled():return
   assign(p)
   if p.get("fresh_home",false):
    m.investigation.move_person(p,work_point(p) if p.get("service","")!="" else home_point(p));p.cell=Vector2i(p.position/800);p.erase("fresh_home")

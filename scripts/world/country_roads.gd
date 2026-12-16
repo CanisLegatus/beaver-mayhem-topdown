@@ -11,6 +11,8 @@ var cells={}
 var segments={}
 var grid:AStarGrid2D
 var columns=0
+var sparse:=false
+var solid_mask:=PackedByteArray()
 var junctions={}
 var preview_point_ids={}
 var preview_next_id=0
@@ -21,12 +23,17 @@ func build(model):
  preview_point_ids.clear()
  main_width=176.0 if model.generation>=7 else MAIN
  columns=model.world_size()/GRID
- grid=AStarGrid2D.new()
- grid.region=Rect2i(0,0,columns,columns)
- grid.cell_size=Vector2.ONE*GRID
- grid.offset=Vector2.ONE*GRID*.5
- grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
- grid.update()
+ sparse=model.generation>=11
+ if sparse:
+  solid_mask.resize(columns*columns)
+  solid_mask.fill(0)
+ else:
+  grid=AStarGrid2D.new()
+  grid.region=Rect2i(0,0,columns,columns)
+  grid.cell_size=Vector2.ONE*GRID
+  grid.offset=Vector2.ONE*GRID*.5
+  grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+  grid.update()
  for chunk in model.chunks.values():
   for building in chunk.buildings:avoid(building.rect.grow(98 if model.generation>=7 else 72))
   if chunk.get("district_preview",false):
@@ -70,21 +77,26 @@ func build(model):
   if posmod(i+model.world_seed,4)!=0:continue
   var neighbor=find_neighbor(anchors,anchors[i],9.0,34.0)
   if neighbor!=anchors[i]:connect_sites(anchors[i],neighbor,LOCAL)
+ var anchor_tiles:Dictionary={}
+ if sparse:
+  for i in anchors.size():_anchor_insert(anchor_tiles,anchors[i],i)
  for chunk in model.chunks.values():
   for building in chunk.buildings:
    if building.type not in ["tavern","shop","workshop"]:continue
    var entry=snap(Vector2(building.rect.get_center().x,building.rect.end.y+78))
-   var near=find_neighbor(anchors,entry,0,500)
-   if connect_sites(near,entry,LANE):anchors.append(entry)
+   var near:=_nearest_anchor(anchor_tiles,entry,500) if sparse else find_neighbor(anchors,entry,0,500)
+   if connect_sites(near,entry,LANE):
+    if sparse:_anchor_insert(anchor_tiles,entry,anchors.size())
+    anchors.append(entry)
  for chunk in model.chunks.values():
   for building in chunk.buildings:
    if building.type not in ["cabin","barn","farmhouse","house"] or posmod(building.seed,5)!=0:continue
    var entry=snap(Vector2(building.rect.get_center().x,building.rect.end.y+80))
-   var neighbor=find_neighbor(anchors,entry,0,7.0)
+   var neighbor:=_nearest_anchor(anchor_tiles,entry,7.) if sparse else find_neighbor(anchors,entry,0,7.0)
    if entry!=neighbor:connect_sites(neighbor,entry,LANE)
  if model.generation>=7:ensure_campaign_hubs(model,base_sites,initial)
  _build_district_preview(model)
- grid=null
+ grid=null;solid_mask.clear()
 
 func connect_provinces(model,base_sites:Dictionary):
  var span:int=model.province_span/GRID
@@ -98,17 +110,52 @@ func connect_provinces(model,base_sites:Dictionary):
     if not base_sites.has(neighbor):continue
     var origin=Vector2i(x*span+fringe,y*span+fringe)
     var size=Vector2i.ONE*span+direction*span
+    var suburb=model.owners[id]=="redneck" and model.owners[neighbor]=="redneck"
+    if sparse:
+     var path:=_window_path(base_sites[id],base_sites[neighbor],Rect2i(origin,size),suburb)
+     for i in range(path.size()-1):connect_step(path[i],path[i+1],main_width)
+     continue
     var local=AStarGrid2D.new()
     local.region=Rect2i(origin,size)
-    var suburb=model.owners[id]=="redneck" and model.owners[neighbor]=="redneck"
     local.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER if suburb else AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
     local.update()
     for row in range(origin.y,origin.y+size.y):
      for column in range(origin.x,origin.x+size.x):
       var point=Vector2i(column,row)
-      if grid.is_point_solid(point):local.set_point_solid(point,true)
+      if _grid_solid(point):local.set_point_solid(point,true)
     var path=local.get_id_path(base_sites[id],base_sites[neighbor])
     for i in range(path.size()-1):connect_step(path[i],path[i+1],main_width)
+
+func _grid_position(point:Vector2i)->Vector2:
+ return Vector2(point)*GRID+Vector2.ONE*GRID*.5
+
+func _grid_solid(point:Vector2i)->bool:
+ return solid_mask[point.y*columns+point.x]!=0 if sparse else grid.is_point_solid(point)
+
+func _set_grid_solid(point:Vector2i)->void:
+ if sparse:solid_mask[point.y*columns+point.x]=1
+ else:grid.set_point_solid(point,true)
+
+func _window_path(a:Vector2i,b:Vector2i,limit:Rect2i,orthogonal:=false)->Array[Vector2i]:
+ if not limit.has_point(a) or not limit.has_point(b):return []
+ var bounds:=Rect2i(a.min(b),(a-b).abs()+Vector2i.ONE)
+ for padding in [12,28,64,128,256]:
+  var window:=bounds.grow(padding).intersection(limit)
+  var local:=AStarGrid2D.new()
+  local.region=window
+  local.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_NEVER if orthogonal else AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+  local.update()
+  for y in range(window.position.y,window.end.y):
+   for x in range(window.position.x,window.end.x):
+    if solid_mask[y*columns+x]!=0:local.set_point_solid(Vector2i(x,y),true)
+  var path:=local.get_id_path(a,b)
+  if not path.is_empty():return path
+  if window==limit:break
+ return []
+
+func _route_path(a:Vector2i,b:Vector2i)->Array[Vector2i]:
+ if not sparse:return grid.get_id_path(a,b)
+ return _window_path(a,b,Rect2i(Vector2i.ZERO,Vector2i.ONE*columns))
 
 func avoid(rect:Rect2):
  var first=Vector2i((rect.position/GRID).floor()).max(Vector2i.ZERO)
@@ -116,21 +163,49 @@ func avoid(rect:Rect2):
  for y in range(first.y,last.y+1):
   for x in range(first.x,last.x+1):
    var point=Vector2i(x,y)
-   if rect.has_point(grid.get_point_position(point)):grid.set_point_solid(point,true)
+   if rect.has_point(_grid_position(point)):_set_grid_solid(point)
 
 func snap(pos:Vector2)->Vector2i:
  var center=Vector2i((pos/GRID).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*(columns-1))
- if not grid.is_point_solid(center):return center
+ if not _grid_solid(center):return center
  for radius in range(1,12):
   var best=INF;var chosen=center
   for y in range(maxi(0,center.y-radius),mini(columns,center.y+radius+1)):
    for x in range(maxi(0,center.x-radius),mini(columns,center.x+radius+1)):
     var point=Vector2i(x,y)
-    if grid.is_point_solid(point):continue
-    var distance=pos.distance_squared_to(grid.get_point_position(point))
+    if _grid_solid(point):continue
+    var distance=pos.distance_squared_to(_grid_position(point))
     if distance<best:chosen=point;best=distance
   if best<INF:return chosen
  return center
+
+const ANCHOR_TILE:=32
+
+func _anchor_insert(buckets:Dictionary,point:Vector2i,order:int)->void:
+ var key:=point/ANCHOR_TILE
+ if not buckets.has(key):buckets[key]=[]
+ buckets[key].append([point,order])
+
+func _nearest_anchor(buckets:Dictionary,point:Vector2i,maximum:int)->Vector2i:
+ var key:=point/ANCHOR_TILE
+ var stop:=ceili(float(maximum)/ANCHOR_TILE)+1
+ var best:=maximum*maximum
+ var order:=2147483647
+ var answer:=point
+ for layer in range(stop+1):
+  for y in range(-layer,layer+1):
+   for x in range(-layer,layer+1):
+    if maxi(absi(x),absi(y))!=layer:continue
+    for anchor in buckets.get(key+Vector2i(x,y),[]):
+     var distance:=int(point.distance_squared_to(anchor[0]))
+     if distance<best or (distance==best and distance<maximum*maximum and int(anchor[1])<order):
+      best=distance;order=anchor[1];answer=anchor[0]
+  # Any point outside the scanned square is at least this far away.
+  var low:Vector2i=(key-Vector2i.ONE*layer)*ANCHOR_TILE
+  var high:Vector2i=(key+Vector2i.ONE*(layer+1))*ANCHOR_TILE
+  var unseen:=mini(mini(point.x-low.x+1,point.y-low.y+1),mini(high.x-point.x,high.y-point.y))
+  if unseen*unseen>best:break
+ return answer
 
 func find_neighbor(anchors:Array[Vector2i],origin:Vector2i,minimum:float,maximum:float)->Vector2i:
  var answer=origin
@@ -142,7 +217,7 @@ func find_neighbor(anchors:Array[Vector2i],origin:Vector2i,minimum:float,maximum
  return answer
 
 func connect_sites(a:Vector2i,b:Vector2i,width:float)->bool:
- var path=grid.get_id_path(a,b)
+ var path=_route_path(a,b)
  if path.is_empty():return false
  for i in range(path.size()-1):connect_step(path[i],path[i+1],width)
  return true
@@ -150,8 +225,8 @@ func connect_sites(a:Vector2i,b:Vector2i,width:float)->bool:
 func connect_step(a:Vector2i,b:Vector2i,width:float):
  var first=a.y*columns+a.x
  var second=b.y*columns+b.x
- if not graph.has_point(first):graph.add_point(first,grid.get_point_position(a))
- if not graph.has_point(second):graph.add_point(second,grid.get_point_position(b))
+ if not graph.has_point(first):graph.add_point(first,_grid_position(a))
+ if not graph.has_point(second):graph.add_point(second,_grid_position(b))
  if main_width>MAIN:
   preview_point_ids[_preview_key(graph.get_point_position(first))]=first
   preview_point_ids[_preview_key(graph.get_point_position(second))]=second
@@ -228,13 +303,14 @@ func _build_district_preview(model):
    var entry_id=_preview_point(entry)
    if not graph.get_id_path(live,entry_id).is_empty():break
    var start=snap(entry)
-   var start_pos=grid.get_point_position(start)
+   var start_pos=_grid_position(start)
    if not _preview_clear_approach(model,entry,start_pos):continue
    var targets=Array(graph.get_point_ids()).filter(func(id):return id<columns*columns and entry.distance_squared_to(graph.get_point_position(id))<1800.0*1800.0)
    targets.sort_custom(func(a,b):return entry.distance_squared_to(graph.get_point_position(a))<entry.distance_squared_to(graph.get_point_position(b)))
    for id in targets:
     if graph.get_id_path(live,id).is_empty():continue
-    var path=grid.get_point_path(start,Vector2i(id%columns,id/columns))
+    var path:=PackedVector2Array()
+    for id_point:Vector2i in _route_path(start,Vector2i(id%columns,id/columns)):path.append(_grid_position(id_point))
     if path.is_empty():continue
     var prior=entry_id
     for point in path:
@@ -352,7 +428,7 @@ func _preview_reindex():
 
 func ensure_campaign_hubs(model,base_sites:Dictionary,initial:Vector2i):
  var root_id=initial.y*columns+initial.x
- if not graph.has_point(root_id):graph.add_point(root_id,grid.get_point_position(initial))
+ if not graph.has_point(root_id):graph.add_point(root_id,_grid_position(initial))
  preview_next_id=columns*columns
  for id in graph.get_point_ids():preview_point_ids[_preview_key(graph.get_point_position(id))]=id
  for key in base_sites:

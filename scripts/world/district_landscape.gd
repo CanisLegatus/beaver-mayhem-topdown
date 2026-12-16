@@ -22,7 +22,7 @@ static func place(model):
    if model.flooded(patch) or blocked(model,data,patch,border,sites):continue
    sites.append({"faction":faction,"rect":patch,"variant":rng.randi_range(0,3)})
   data["district_sites"]=sites
-  data.props=data.props.filter(func(prop):
+  model.filter_props(data,func(prop):
    for site in sites:
     var core:Rect2=site.rect.grow(-27 if faction=="beaver" else 8)
     if core.has_point(prop.position):return false

@@ -199,6 +199,7 @@ func detail_page():
   # Keep old slot IDs and files; only new campaigns write the Gen10 slot.
   var slots=[[Save.DISTRICT_STREETS_PATH,"МИР С НОВЫМИ УЛИЦАМИ"],[Save.DISTRICT_PATH,"ПРОЦЕДУРНЫЙ МИР"],[Save.PATH,"КЛАССИЧЕСКАЯ КАМПАНИЯ"],
    [Save.DISTRICT_LARGE_TEST_PATH,"БОЛЬШОЙ МИР · РАЙОНЫ"]]
+  if world_10x_menu():slots=[[Save.WORLD_10X_PATH,"МИР ×10 · ТЕСТОВОЕ СОХРАНЕНИЕ"]]
   for i in slots.size():
    var slot:String=slots[i][0]
    var present=FileAccess.file_exists(slot)
@@ -254,7 +255,11 @@ func graphic_option(id:String,caption:String,choices:Array,selected:int,y:int,ap
  )
  add_child(control)
 
+func world_10x_menu()->bool:
+ return OS.has_feature("world_10x_experiment") or "--world-10x-experiment" in OS.get_cmdline_user_args()
+
 func latest_save()->String:
+ if world_10x_menu():return Save.WORLD_10X_PATH if FileAccess.file_exists(Save.WORLD_10X_PATH) else ""
  var newest=""
  var time=-1
  for slot in [Save.DISTRICT_LARGE_TEST_PATH,Save.DISTRICT_STREETS_PATH,Save.DISTRICT_PATH,Save.PATH]:

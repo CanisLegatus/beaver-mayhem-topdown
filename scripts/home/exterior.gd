@@ -102,7 +102,7 @@ static func clear_apron(model, chosen:Dictionary)->void:
   if not path_cell in cells:cells.append(path_cell)
  for cell in cells:
   if model.chunks.has(cell):
-   model.chunks[cell].props=model.chunks[cell].props.filter(func(p):return not apron.has_point(p.position) and (path==Vector2.INF or Geometry2D.get_closest_point_to_segment(p.position,door,path).distance_to(p.position)>30.0))
+   model.filter_props(model.chunks[cell],func(p):return not apron.has_point(p.position) and (path==Vector2.INF or Geometry2D.get_closest_point_to_segment(p.position,door,path).distance_to(p.position)>30.0))
 
 func setup(game, chosen:Dictionary)->void:
  site=chosen

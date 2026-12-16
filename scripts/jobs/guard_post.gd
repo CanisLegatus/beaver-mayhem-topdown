@@ -107,7 +107,7 @@ func _walk_clear(model,e:Dictionary,route:PackedVector2Array)->bool:
     var g:=BuildingGeometry.new();g.setup(b)
     for r:Rect2 in g.walls:shapes.append(Rect2(g.position+r.position,r.size))
     for f:Dictionary in g.furniture:shapes.append(Rect2(g.position+f.rect.position,f.rect.size))
-   for prop:Dictionary in data.get("props",[]):
+   for prop:Dictionary in model.chunk_props(data):
     if not Obstacles.solid_prop(prop.type):continue
     var rect:Rect2=Obstacles.prop_bounds(prop)
     if rect.grow(DOOR_CLEARANCE).intersects(candidate_area):shapes.append(rect)

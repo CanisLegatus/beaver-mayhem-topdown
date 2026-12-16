@@ -248,8 +248,7 @@ func _install(site:Dictionary)->Dictionary:
   for affected_cell in _cells(region):affected[affected_cell]=true
  for affected_cell:Vector2i in affected:
   if not _model.chunks.has(affected_cell):continue
-  var props:Array=_model.chunks[affected_cell].props
-  _model.chunks[affected_cell].props=props.filter(func(prop):
+  _model.filter_props(_model.chunks[affected_cell],func(prop):
    if not Obstacles.solid_prop(prop.type):return not site.rect.has_point(prop.position)
    var footprint:=Obstacles.prop_bounds(prop)
    return not clear.any(func(zone_rect):return zone_rect.intersects(footprint)))

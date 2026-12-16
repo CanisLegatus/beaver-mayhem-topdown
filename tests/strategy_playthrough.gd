@@ -8,15 +8,27 @@ var started_capture=false
 var capture_id="zone-0-2"
 func start():
  root.size=Vector2i(540,960);root.content_scale_size=root.size;body_shape.radius=15
- game=Game.new();root.add_child(game);game.start_level(42);game.resume();game.sound.muted=true
+ game=Game.new();root.add_child(game)
+ var wide:bool="--world-10x-experiment" in OS.get_cmdline_user_args()
+ if not wide:game.start_level(42)
+ game.resume();game.sound.muted=true
  game.player.hp=100000;game.player.max_hp=100000
  game.strategy.state.tick_interval=100000
+ if wide and game.strategy.state.territories[capture_id].owner=="beaver":
+  for t:Dictionary in game.strategy.state.territories.values():
+   if t.id!="frontier" and t.owner!="beaver":capture_id=t.id;break
  var territory=game.strategy.state.territories[capture_id]
  territory.militia=territory.militia.slice(0,2);territory.garrison=2
  # Controlled capture fixture isolates input/combat/holding; transport is exercised separately.
  for v in game.strategy.state.fleet.vehicles.values():
   if v.faction==territory.owner:v.status="Disabled";v.wait=100000.0
  goal=game.strategy.state.territories[capture_id].control
+ if wide:
+  var offset:=Vector2(0.,220.)
+  game.player.position=goal+offset
+  game.level.stream_at(game.player.position,true)
+  game.camera.reset_smoothing()
+  game.strategy.update_presence()
  route=game.pursuit.road.route(game.player.position,goal)
  physics_frame.connect(step)
 func step():

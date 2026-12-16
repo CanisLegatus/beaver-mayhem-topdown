@@ -301,7 +301,7 @@ func _commit(site:Dictionary)->void:
  for cell:Vector2i in _cells(pad.merge(access)):
   if not world.chunks.has(cell):continue
   var parcel:Dictionary=world.chunks[cell]
-  parcel.props=parcel.props.filter(func(p):
+  world.filter_props(parcel,func(p):
    if not Obstacles.solid_prop(p.type):return not pad.has_point(p.position)
    var box:=Obstacles.prop_bounds(p)
    return not pad.intersects(box) and not access.intersects(box))

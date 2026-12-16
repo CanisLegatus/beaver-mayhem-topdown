@@ -51,7 +51,7 @@ if [[ "$channel" == standalone ]]; then
   sed -i "s|^package/unique_name=.*|package/unique_name=\"$package\"|; s|^package/name=.*|package/name=\"Beaver Mayhem World Edition\"|" "$project/export_presets.cfg"
 fi
 test "$(grep -c '^custom_features="district_world_preview"$' "$project/export_presets.cfg")" = 2
-code="$(sed -n 's/^version\/code=\([0-9]*\)$/\1/p' "$project/export_presets.cfg")"
+code="$(awk '/^\[preset\.0\.options\]$/{selected=1; next} /^\[/{selected=0} selected && /^version\/code=/{sub(/^[^=]*=/,""); print; exit}' "$project/export_presets.cfg")"
 [[ "$code" =~ ^[1-9][0-9]*$ ]]
 grep -Fxq "config/version=\"$version\"" "$project/project.godot"
 grep -Fxq "version/name=\"$version\"" "$project/export_presets.cfg"

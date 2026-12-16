@@ -4,6 +4,7 @@ extends RefCounted
 ## Construct once for a validated version, never infer a profile from save contents.
 const CHUNK:=800
 const LARGE:=10
+const EXPERIMENT:=11
 const OUTSIDE:=Vector2i(-1,-1)
 var generation:int
 var province_count:int
@@ -19,8 +20,8 @@ func _init(version:int):
  var wide:=generation>=6
  var inner:=generation in [2,3,4]
  province_count=7 if wide or inner else 5
- province_cells=5 if generation==LARGE else 3
- province_offset=6 if generation==LARGE else (3 if wide else (1 if inner else 0))
+ province_cells=16 if generation==EXPERIMENT else (5 if generation==LARGE else 3)
+ province_offset=19 if generation==EXPERIMENT else (6 if generation==LARGE else (3 if wide else (1 if inner else 0)))
  province_span=province_cells*CHUNK
  # Legacy 1/5 have only one extra row/column on the southeast.
  chunk_count=province_count*province_cells+2*province_offset if province_offset>0 else 16
@@ -66,7 +67,7 @@ func eligible(cell:Vector2i,inset:int=0)->bool:
  return q!=OUTSIDE and block(q).grow(-inset).has_point(cell)
 
 func valid_territories(t)->bool:
- if generation<1 or generation>LARGE or not t is Dictionary:return false
+ if generation<1 or generation>EXPERIMENT or not t is Dictionary:return false
  if t.size()!=province_count*province_count+1 or not t.get("frontier") is Dictionary:return false
  var f:Dictionary=t.frontier
  if f.get("id")!="frontier" or not f.get("cells") is Array or not f.cells.is_empty():return false

@@ -282,9 +282,7 @@ func _safe(p:Vector2,zone:String,metro:bool,whole_site:=false)->bool:
    var data:Dictionary=_model.chunks.get(Vector2i(x,y),{})
    for b:Dictionary in data.get("buildings",[]):
     if b.rect.grow(10).intersects(box):return false
-   for prop:Dictionary in data.get("props",[]):
-    var at:Vector2=prop.position
-    if at.distance_squared_to(p)<pow(clearance+36.0,2.0):return false
+   if _model.any_prop_near(data,p,clearance+36.0):return false
  var base:Dictionary=_model.bases.get(zone,{})
  if not base.is_empty() and (base.rect.grow(14).intersects(box) or base.parking.grow(8).intersects(box)):return false
  return true

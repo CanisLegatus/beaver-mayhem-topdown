@@ -149,7 +149,8 @@ func _run()->void:
  root.size=Vector2i(1200 if "wide" in args else 960,540)
  game=Game.new();root.add_child(game);await process_frame
  two_train_audio="--audio-proof" in args
- game.start_level(42,8);game.resume();game.sound.muted=not two_train_audio
+ if "--world-10x-experiment" not in args:game.start_level(42,8)
+ game.resume();game.sound.muted=not two_train_audio
  game.sound.music_muted=true
  var G=game.transit_network
  var lines:Array=G.lines.filter(func(a):return a.mode=="metro")
@@ -174,11 +175,20 @@ func _run()->void:
    var coord:Vector2i=Vector2i((Vector2(origin.position)/800.).floor())
    original_side=game.level.model.owner_at(coord)
  if origin.is_empty():quit(1);return
- game.player.position=origin.position
- game.level.stream_at(origin.position,true)
+ var street_door:Vector2=origin.get("street_entrance",origin.position)
+ game.player.position=street_door
+ game.level.stream_at(street_door,true)
  game.camera.reset_smoothing();game.camera.force_update_scroll()
  game.external_action_age=0.;game.money=25
  await _frames()
+ if "--world-10x-experiment" in args:
+  var screen_pos:Vector2=game.world.get_global_transform_with_canvas()*street_door
+  _check(game.display.viewport.get_visible_rect().has_point(screen_pos),"camera shows the physical station threshold")
+  _check(game.player.position.distance_to(street_door)<85. and not game.level.blocked(game.player.position,17.),"actor stands within usable, collision-free metro approach")
+  var button:Button=game.view.hud.transit_button
+  var r:=button.get_global_rect()
+  var actual:Dictionary=game.nearby_transit()
+  print("ENTRY_TRACE ",JSON.stringify({"mode":game.mode,"stop":origin.id,"actor":str(game.player.position),"threshold":str(origin.get("street_entrance",origin.position)),"actor_blocked":game.level.blocked(game.player.position,17.),"choice":actual.get("id",""),"bus_door_open":not game.surface_bus.at_stop().is_empty(),"button_visible":button.is_visible_in_tree(),"button_disabled":button.disabled,"button_bounds":str(r),"root_view":str(root.get_visible_rect())}))
  await _tap(game.view.hud.transit_button,"street entrance")
  await _frames()
  station=game.separated
@@ -208,7 +218,7 @@ func _run()->void:
  _check(_walk(Vector2(0.,16.95)) and _walk(Vector2(0.,2.7)) and _walk(Vector2(0.,-6.)),"return via original escalator")
  await _frames()
  await _tap(station.action,"street exit")
- _check(game.mode=="playing" and game.player.position.distance_to(origin.position)<90. and game.money==17,"physical exit at original entrance")
+ _check(game.mode=="playing" and game.player.position.distance_to(street_door)<90. and game.money==17,"physical exit at original entrance")
  game.queue_free();await process_frame;await process_frame
  print("Double track ",root.size," ",checks," checks, ",failures," failures. Art ",station_art)
  quit(1 if failures>0 else 0)

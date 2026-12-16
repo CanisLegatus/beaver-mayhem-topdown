@@ -92,12 +92,16 @@ func setup(model):
  styles.setup(self)
  logistics.setup(model,self)
  streets.setup(self)
+ var connected:Dictionary=logistics.province_components(territories) if generation>=Topology.EXPERIMENT else {}
  for t in territories.values():
   adjacency[t.id]=[]
   if t.id=="frontier":continue
   for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
    var z=t.zone+d;var id="zone-%d-%d"%[z.x,z.y]
-   if territories.has(id) and not logistics.route(t.control,territories[id].control).is_empty():adjacency[t.id].append(id)
+   if not territories.has(id):continue
+   if generation>=Topology.EXPERIMENT:
+    if connected.has(t.id) and connected.has(id) and connected[t.id]==connected[id]:adjacency[t.id].append(id)
+   elif not logistics.route(t.control,territories[id].control).is_empty():adjacency[t.id].append(id)
  target={"id":"trump-unique","position":model.trump.position,"cell":model.trump.cell,"home":model.trump.position,"home_cell":model.trump.cell,"state":"At Residence","owner":territories[key(model.trump.cell)].owner,"escort":"","destination":"","last_move":0.0,"route":[],"route_index":0,"physical":false,"transport_hp":180.0,"guards":[],"raid_cooldown":300.0}
  if generation==5:Outcasts.establish(self,model)
  if generation>=model.WIDE_FRONTIER_GENERATION:Outcasts.seed_frontier(self,model)
@@ -1299,7 +1303,7 @@ static func valid_payload(s,generation:int=0)->bool:
  for name in ["time","accumulator","tick_interval","capture_duration"]:
   if not (s.get(name) is float or s.get(name) is int) or not is_finite(float(s[name])):return false
  if s.tick_interval<=0 or s.capture_duration<=0 or s.territories.size() not in [26,50] or not s.get("news") is Array:return false
- if generation==Topology.LARGE:
+ if generation>=Topology.LARGE:
   if not Topology.new(generation).valid_territories(s.territories):return false
  for id in s.territories:
   var t=s.territories[id]
@@ -1307,7 +1311,7 @@ static func valid_payload(s,generation:int=0)->bool:
   if not t.get("cell") is Vector2i or not t.get("cells") is Array or not t.get("control") is Vector2 or not t.get("militia") is Array or not t.get("buildings") is Dictionary or not t.get("queue") is Array:return false
   if id=="frontier" and t.owner!="neutral":return false
   if t.has("outcast_occupation") and not t.outcast_occupation is bool:return false
-  if generation!=Topology.LARGE and id!="frontier" and t.cells.size()!=9:return false
+  if generation<Topology.LARGE and id!="frontier" and t.cells.size()!=9:return false
   if not t.get("garrison") is int or t.garrison<0:return false
   for r in t.militia:
    if not valid_soldier(r):return false

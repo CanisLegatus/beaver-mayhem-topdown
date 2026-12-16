@@ -33,9 +33,12 @@ var max_nav_slice_us=0
 var max_chunk_ms=0.0
 var max_build_ms=0.0
 var max_population_ms=0.0
-func setup(g,seed_value,generation=1,pilot=false,saved_site:Dictionary={}):
+func setup(g,seed_value,generation=1,pilot=false,saved_site:Dictionary={},prepared:Dictionary={}):
  game=g
- var time=Time.get_ticks_msec();model.generate(seed_value,generation,pilot);generation_ms=Time.get_ticks_msec()-time
+ if prepared.is_empty():
+  var time=Time.get_ticks_msec();model.generate(seed_value,generation,pilot);generation_ms=Time.get_ticks_msec()-time
+ else:
+  model=prepared.model;generation_ms=prepared.generation_ms
  home_site=Exterior.find_site(model,saved_site)
  if not home_site.is_empty():
   Exterior.clear_apron(model,home_site)
@@ -114,7 +117,7 @@ func pump_stream():
  for key in pending:
   if chunk_jobs.tasks.size()>=chunk_workers or Time.get_ticks_usec()>=deadline:break
   if staging.has(key) or chunk_jobs.tasks.has(key):continue
-  var info=model.chunks[key]
+  var info=model.streaming_chunk(model.chunks[key])
   # Copy only the generation data the worker reads.
   var snapshot={"cell":key,"buildings":info.buildings.duplicate(true),"props":info.props.duplicate(true)}
   chunk_jobs.submit(key,Geometry.prepare.bind(snapshot,model.cell_seed(key,14)),true)
@@ -127,7 +130,7 @@ func pump_stream():
    if not chunk_jobs.ready(key):break
    var geometry=chunk_jobs.take(key)
    var node=Chunk.new()
-   node.begin_setup(game,model.chunks[key],geometry)
+   node.begin_setup(game,model.streaming_chunk(model.chunks[key]),geometry)
    staging[key]=node
   var node=staging[key];stream_steps+=1
   var step_started=Time.get_ticks_usec();var stage=node.build_stage
@@ -149,7 +152,7 @@ func load_chunk(key:Vector2i,pos:Vector2):
  if loaded.has(key):return
  if staging.has(key):staging[key].free();staging.erase(key)
  pending.erase(key)
- var started=Time.get_ticks_usec();var node=Chunk.new();loaded[key]=node;node.setup(game,model.chunks[key]);add_child(node);node.publish();nav_revision+=1
+ var started=Time.get_ticks_usec();var node=Chunk.new();loaded[key]=node;node.setup(game,model.streaming_chunk(model.chunks[key]));add_child(node);node.publish();nav_revision+=1
  var built=Time.get_ticks_usec();populate(key,pos)
  max_build_ms=maxf(max_build_ms,(built-started)/1000.0);max_population_ms=maxf(max_population_ms,(Time.get_ticks_usec()-built)/1000.0);max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-started)/1000.0)
 func _exit_tree():

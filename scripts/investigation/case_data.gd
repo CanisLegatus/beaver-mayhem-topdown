@@ -141,23 +141,75 @@ func inspect(id:String)->String:
   record(id,text,"Confirmed");return text
  var text=target_description() if clue.target else "Delivery ledger: contact "+address(clue.to)+"."
  record(id,text,"Confirmed");return text
+const VALIDATION_CELL:=800.
+# For Gen11, nearest road nodes and reachability are exact; a source-rooted
+# traversal replaces a fresh A* route for every witness and ordinary resident.
+func _validation_index(graph:AStar2D)->Dictionary:
+ var index:Dictionary={}
+ var ordinal:=0
+ for id:int in graph.get_point_ids():
+  if graph.get_point_connections(id).is_empty():continue
+  var point:=graph.get_point_position(id)
+  var cell:=Vector2i((point/VALIDATION_CELL).floor())
+  if not index.has(cell):index[cell]=[]
+  index[cell].append([point,id,ordinal])
+  ordinal+=1
+ return index
+
+func _validation_nearest(index:Dictionary,p:Vector2)->int:
+ var cell:=Vector2i((p/VALIDATION_CELL).floor())
+ var best:=INF
+ var order:=2147483647
+ var id:=-1
+ var limit:int=model.chunk_count+1
+ for layer in limit:
+  for y in range(-layer,layer+1):
+   for x in range(-layer,layer+1):
+    if maxi(absi(x),absi(y))!=layer:continue
+    for row in index.get(cell+Vector2i(x,y),[]):
+     var d:=p.distance_squared_to(row[0])
+     if d<best or (d==best and int(row[2])<order):
+      best=d;id=row[1];order=row[2]
+  var lo:=Vector2(cell-Vector2i.ONE*layer)*VALIDATION_CELL
+  var hi:=Vector2(cell+Vector2i.ONE*(layer+1))*VALIDATION_CELL
+  var unseen:=minf(minf(p.x-lo.x,p.y-lo.y),minf(hi.x-p.x,hi.y-p.y))
+  if unseen*unseen>best:break
+ return id
+
+func _validation_connected(graph:AStar2D,start:int)->Dictionary:
+ if not graph.has_point(start):return {}
+ var seen:Dictionary={start:true}
+ var queue:Array[int]=[start]
+ var i:=0
+ while i<queue.size():
+  var at:=queue[i];i+=1
+  for next:int in graph.get_point_connections(at):
+   if seen.has(next):continue
+   seen[next]=true;queue.append(next)
+ return seen
+
 func validate()->Array:
  var errors=[]
  if not model.chunks.has(model.trump.cell):errors.append("missing target")
  var roads=preload("res://scripts/world/road_network.gd").new();roads.setup(model)
  var origin=roads.nearest(model.spawn)
- var target=roads.nearest(model.trump.position)
- if roads.graph.get_id_path(origin,target).is_empty():errors.append("unreachable target")
+ var index:Dictionary=_validation_index(roads.graph) if model.generation>=11 else {}
+ var reachable:Dictionary=_validation_connected(roads.graph,origin) if model.generation>=11 else {}
+ var target:int=_validation_nearest(index,model.trump.position) if model.generation>=11 else roads.nearest(model.trump.position)
+ var target_accessible:bool=reachable.has(target) if model.generation>=11 else not roads.graph.get_id_path(origin,target).is_empty()
+ if not target_accessible:errors.append("unreachable target")
  var target_sources=0
  for p in people.values():
   var home_cell=p.get("home_cell",p.cell)
   if not model.chunks.has(home_cell) or model.chunks[home_cell].buildings.is_empty():errors.append("missing home")
-  if roads.graph.get_id_path(origin,roads.nearest(p.position)).is_empty():errors.append("unreachable witness")
+  var connected:bool=reachable.has(_validation_nearest(index,p.position)) if model.generation>=11 else not roads.graph.get_id_path(origin,roads.nearest(p.position)).is_empty()
+  if not connected:errors.append("unreachable witness")
   for key in ["next","alternate"]:
    if p.has(key) and not people.has(p[key]):errors.append("broken witness link")
   if p.district!=district(p.cell):errors.append("wrong address")
  for c in clues.values():
-  if roads.graph.get_id_path(origin,roads.nearest(c.position)).is_empty():errors.append("unreachable evidence")
+  var connected:bool=reachable.has(_validation_nearest(index,c.position)) if model.generation>=11 else not roads.graph.get_id_path(origin,roads.nearest(c.position)).is_empty()
+  if not connected:errors.append("unreachable evidence")
   if not people.has(c.to):errors.append("broken link")
   if c.target:target_sources+=1
  if target_sources<2:errors.append("no redundant physical source")

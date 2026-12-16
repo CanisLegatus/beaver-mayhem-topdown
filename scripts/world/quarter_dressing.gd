@@ -83,7 +83,7 @@ static func fits(model,cell:Vector2i,site:Dictionary,stops:Array=[],used:Array=[
   if _access_box(area,path,30.):return false
  for farm:Dictionary in used:
   if area.grow(11.).intersects(farm.rect):return false
- for prop:Dictionary in data.props:
+ for prop:Dictionary in model.chunk_props(data):
   if _stall_index(site,prop)<0 and Obstacles.solid_prop(prop.type) and area.intersects(Obstacles.prop_bounds(prop).grow(8.)):return false
  var base:Dictionary=model.bases.get(model.province(cell),{})
  if not base.is_empty():
@@ -261,7 +261,7 @@ static func install(model,cell:Vector2i,role:String,stops:Array=[])->Array:
  var existing:Array=data.get("district_sites",[])
  for row:Dictionary in sites:
   if row.render_variant!="market_square":
-   data.props=data.props.filter(func(p):
+   model.filter_props(data,func(p):
     return Obstacles.solid_prop(p.type) or not row.rect.has_point(p.position))
   for existing_prop:Dictionary in data.props:
    var stall_index:=_stall_index(row,existing_prop)

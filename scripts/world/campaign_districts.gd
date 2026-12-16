@@ -215,7 +215,7 @@ static func install(model,id:String,layout:Dictionary):
  data["campaign_variant"]=layout.variant
  if layout.style=="neutral":
   data["campaign_name"]=NAMES[posmod(model.world_seed+int(id.get_slice("-",1))*3,NAMES.size())]
- data.props=data.props.filter(func(p):
+ model.filter_props(data,func(p):
   for b in layout.buildings:
    if b.rect.grow(25).has_point(p.position):return false
   for walk in layout.walks:
