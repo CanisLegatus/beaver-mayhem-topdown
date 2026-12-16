@@ -56,10 +56,12 @@ bash "$project/tools/go/build-katago-android.sh" "$tmp/katago-android" "$ndk"
 python3 "$project/tools/go/package-katago-android.py" "$tmp/chess.apk" "$tmp/engines.apk" "$tmp/katago-android"
 "$tool/zipalign" -P 16 -f 4 "$tmp/engines.apk" "$tmp/aligned.apk"
 openssl rand -hex 32 > "$tmp/password"
+# apksigner keeps a separate read cursor per password file path.
+cp "$tmp/password" "$tmp/key-password"
 keytool -genkeypair -storetype PKCS12 -keystore "$tmp/preview.p12" -storepass:file "$tmp/password" \
   -keypass:file "$tmp/password" -alias world-10x-test -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Beaver Mayhem 10x experiment"
 "$tool/apksigner" sign --ks "$tmp/preview.p12" --ks-key-alias world-10x-test --ks-pass "file:$tmp/password" \
-  --key-pass "file:$tmp/password" --v4-signing-enabled false --out "$out/$apk" "$tmp/aligned.apk"
+  --key-pass "file:$tmp/key-password" --v4-signing-enabled false --out "$out/$apk" "$tmp/aligned.apk"
 unzip -tq "$out/$apk"
 "$tool/zipalign" -c -P 16 4 "$out/$apk"
 "$tool/apksigner" verify --print-certs "$out/$apk" > "$tmp/signature"
