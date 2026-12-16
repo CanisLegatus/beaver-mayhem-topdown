@@ -2,6 +2,9 @@ name: Build Beaver Mayhem World 10x (experiment only)
 on:
   push:
     branches: [experiment/world-10x]
+    paths-ignore:
+      - '.github/workflows/world-10x-experiment.yml'
+      - '.github/workflows/world-10x-prerelease.yml'
   workflow_dispatch:
 
 permissions:
