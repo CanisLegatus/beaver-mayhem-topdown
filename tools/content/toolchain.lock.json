@@ -1,0 +1,147 @@
+{
+  "sculta": {
+    "revision": "72f85d57e766fcaab7cf7d23e638c77cd653566a",
+    "license": "GPL-3.0-or-later",
+    "skill": "SKILL.md",
+    "skill_sha256": "5efce4f7f1d61d13f17c56e0e3176bc5cbe9826de8dcb174833c0fea2a9c6a27",
+    "version": "0.4.7",
+    "archives": {
+      "linux-arm64": {
+        "file": "sculta-linux-aarch64-musl.tar.gz",
+        "sha256": "214a9b47ebfdcca1d7e2f16b012c8f73300663c81f85b783384d12f1ae4e532d"
+      },
+      "linux-x86_64": {
+        "file": "sculta-linux-x86_64-musl.tar.gz",
+        "sha256": "6372c368ff2fd2c5525d400ef1746ea8765617c0c0f701809933027d6d107f29"
+      },
+      "macos-arm64": {
+        "file": "sculta-macos-aarch64.tar.gz",
+        "sha256": "5dad2c36edd2341759995ee164d1462e0f54d67aeedbf73d1cc2a4467e7ae554"
+      },
+      "macos-x86_64": {
+        "file": "sculta-macos-x86_64.tar.gz",
+        "sha256": "df10df3d161469af1540b35d14dcd3450871097845d17a4dda5904c4a93af9cc"
+      },
+      "windows-x86_64": {
+        "file": "sculta-windows-x86_64.zip",
+        "sha256": "e3219806d314595138a8cba5ab9cbee6c8dc3f2d212ceaa5bbff75808eb30eea"
+      }
+    }
+  },
+  "hullyeah": {
+    "revision": "ca18b4f8c5a0f328724ec8fa9ba53ecd50718eca",
+    "license": "MIT OR Apache-2.0",
+    "skill": "SKILL.md",
+    "skill_sha256": "a90520f26c49d0fd4074f9f7798671e23cc8342520bfcfa100b91f6e3e0a320e",
+    "version": "0.4.0",
+    "archives": {
+      "macos-arm64": {
+        "file": "hullyeah-v0.4.0-darwin-arm64.tar.gz",
+        "sha256": "ebe646450de55d29cf353deb0c38122f1572b0afeadbe584412a7c8e55d5103f"
+      },
+      "linux-arm64": {
+        "file": "hullyeah-v0.4.0-linux-aarch64.tar.gz",
+        "sha256": "f5277108eab7f5d8ec803932b64d19d17424fe23bad22a03fa9e80af980ff6e1"
+      },
+      "linux-x86_64": {
+        "file": "hullyeah-v0.4.0-linux-x86_64.tar.gz",
+        "sha256": "772c232a56312ce4855d66f5ea34df7d39a2e8681815933a3aedc187dc7eaf94"
+      },
+      "windows-x86_64": {
+        "file": "hullyeah-v0.4.0-windows-x86_64.zip",
+        "sha256": "15fad5a05711e391a72288ef482ff3074cdf976eaa6537ee787c7b1cacee4671"
+      }
+    }
+  },
+  "bonedry": {
+    "revision": "be28c17cebe86d4c6d7d508c2ac3c9a39c2efabc",
+    "license": "MIT OR Apache-2.0",
+    "skill": "SKILL.md",
+    "skill_sha256": "5fb72056803e71dc9be73fbc53ec98e8823c555cf95ea06aa1ee71ee6e990f36",
+    "version": "0.2.0",
+    "archives": {
+      "linux-arm64": {
+        "file": "bonedry-linux-arm64.tar.gz",
+        "sha256": "717d7232d3433c2c97c7c461a1991b88b5af86584327fcb0359e628333e774ec"
+      },
+      "linux-x86_64": {
+        "file": "bonedry-linux-x86_64.tar.gz",
+        "sha256": "bfde84eb3750ac05fd2ba50cca4dab8423e83b8ca3776bfcbca9ad2a5cafb1d1"
+      },
+      "macos-arm64": {
+        "file": "bonedry-macos-arm64.tar.gz",
+        "sha256": "a64a8d33d5f58f57ccd9494118a68a4513de6dca96f087d3a5d81e0e9380d2fc"
+      },
+      "macos-x86_64": {
+        "file": "bonedry-macos-x86_64.tar.gz",
+        "sha256": "9551b1032150f99ccc58e26d4d01684910b6417969afabca4b3de47537fc54e2"
+      },
+      "windows-x86_64": {
+        "file": "bonedry-windows-x86_64.zip",
+        "sha256": "9ee38c8f24e299eee587eb1216c343605aba3449070bf382c037c7a9c8681a30"
+      }
+    }
+  },
+  "jolteon": {
+    "revision": "211fdc43be42782a6597f5432a77b14f6e5b5b29",
+    "license": "MIT",
+    "skill": "SKILL.md",
+    "skill_sha256": "bd617b44684c97556dc1e02a6671725585247c2d7a7ae067887dddedfa069267",
+    "version": "0.1.0",
+    "source_sha256": "469f8337e272ced680246d8141fe53af2822d7bb8980c52f35f873b4ea40c11e"
+  },
+  "rootcause": {
+    "revision": "3c993c50bb1ac86576d937660b1fc7a65131b9a1",
+    "license": "MIT",
+    "skill": "plugin/skills/rootcause/SKILL.md",
+    "skill_sha256": "9dd777d71828d1e93475dc4ccad09debc70541ea04c2bb49ed1fa35e1b36c694",
+    "version": "0.1.0",
+    "source_sha256": "04379f5865177b9a5cda3c18eb4e36d37d49c04ef210809a1a116d3ee06d7b4e"
+  },
+  "clipen": {
+    "revision": "2859771ffef13fbe35cab388fb8b8e7241b4582b",
+    "license": "MIT OR Apache-2.0",
+    "skill": "SKILL.md",
+    "skill_sha256": "9d571b0e58d2fe215b823798174347f93b0546ba7810a39e0cb7f9ca1b8f702b",
+    "version": "0.6.0",
+    "archives": {
+      "linux-arm64": {
+        "file": "clipen-linux-aarch64-musl.tar.gz",
+        "sha256": "3044f86a57725c3b7f4ed2e00c2e0fcf81fd2e4b86565f2c8f4a82a557b51080"
+      },
+      "linux-x86_64": {
+        "file": "clipen-linux-x86_64-musl.tar.gz",
+        "sha256": "db6864b8a6d522de1b142918a99ecf3ff94fedf2669e8523538e1358ebd7b0b5"
+      },
+      "macos-arm64": {
+        "file": "clipen-macos-aarch64.tar.gz",
+        "sha256": "f8fde8e9b10abe20551e5c3e2a0929117efce8904fb1f0e2ca8fa923d225c602"
+      },
+      "macos-x86_64": {
+        "file": "clipen-macos-x86_64.tar.gz",
+        "sha256": "cc38723295911b178ae8dadd8bfb3a08a95c4eca1d0186ddd57b39222b723229"
+      },
+      "windows-x86_64": {
+        "file": "clipen-windows-x86_64.zip",
+        "sha256": "93c209057b0dc76b32f8b5e42f918ff2f468378804dd051d8b8142786a483c5d"
+      }
+    }
+  },
+  "caulker": {
+    "revision": "6b67119bb24fc5b664a3f96ece4084267888717a",
+    "license": "MIT OR Apache-2.0",
+    "skill": "SKILL.md",
+    "skill_sha256": "471c380b3ee03849067491ae1453554d5b5919371cdc7522ef2b2151d7025098",
+    "version": "0.3.0",
+    "source_sha256": "92faa6f52a1e541a93be9582532e8d1529f6687adc6978dfa2d7838aa678b0a2"
+  },
+  "skills": {
+    "revision": "e7fd434cec6b31982148a5e0b7bde4e1b89a05b4",
+    "license": "MIT",
+    "skill": "skills/sprite-stacking-stack/SKILL.md",
+    "skill_sha256": "b195ee1e4f2a37f64a6ff9c990ff6802a4080d998197b10b01eb68e9b456d9ef"
+  },
+  "flareup": {
+    "unavailable": "No verified public wrong-nebula Flareup source, version, license or archive; npm flareup is unrelated. See skills (sprite-stacking-stack) for optional effects only."
+  }
+}

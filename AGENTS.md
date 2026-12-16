@@ -1,5 +1,15 @@
 # Beaver Mayhem
 
+## Content production (required for relevant tasks)
+
+Before creating or changing art, **read [.agents/skills/beaver-content/SKILL.md](.agents/skills/beaver-content/SKILL.md)** even if your agent does not discover skills automatically. For a train, interior, model, animation, nature asset, sprite, preview, UI illustration or map graphic, select the matching stages below yourself. Run `python3 tools/content/tool.py smoke TOOL [TOOL ...]` from the root (Python 3.11+); it installs only those pins outside the game, verifies them and prints the official skills to read. Use `run TOOL ...` for actual production. Do not wait for the user to name a tool.
+
+Sculta models → Hullyeah static LOD/hulls → BoneDry articulation as needed → Jolteon previews. Caulker for architecture, RootCause for nature, Clipen for vectors. For sprites include `skills` (upstream sprite-stacking-stack); Flareup FX is currently **unavailable**, not a sprite renderer. Follow the project fallback. Skip a stage only when irrelevant or blocked; report why and verify the alternative. No install for unrelated code work.
+
+Keep the overworld 2D and existing 3D interactions in Godot 4. Author offline, never ship the toolchain. Follow [the content gates](tools/content/README.md) before integrating assets. These instructions do not authorize a release, version change, bulk rewrite or modifications to another agent's workspace.
+
+## Gameplay and historical release notes
+
 Work only in this project. Godot 4, GDScript, Compatibility renderer, offline Android ARM64 and Linux. Preserve working combat, investigation, trade, comics and Roadster.
 
 Current street/defense override (v0.7.2): no occupation-driven resident evacuation. Residents tour their own province streets and temporarily flee local gunfire; merchants retain their service posts. Guards patrol all nine chunks and respond to local attacks. Start reserve dispatch 30 seconds after fighting begins; trucks take 50–75% of a donor garrison, leaving at least 25% of normal capacity. Donors may be distant but need a friendly/access road route. Preserve actual soldier IDs/wounds through boarding, transit and edge disembarkation.
