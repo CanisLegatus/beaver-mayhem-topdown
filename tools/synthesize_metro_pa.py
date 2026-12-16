@@ -38,9 +38,14 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     words = (ROOT / "scripts/transit/metro_names.gd").read_text(encoding="utf-8")
     leading = list(re.findall(r'^ "([a-z]+)":"([^"]+)"', words, flags=re.MULTILINE))
-    if len(leading) != 9:
-        raise SystemExit("Check atlas station names before rebuilding the PA.")
-    clips = [("close", "Осторожно, двери закрываются. Поезд отправляется.")]
+    keys = {key for key, _ in leading}
+    legacy_keys = {"delyanka", "zaprud", "plotina", "zarech", "kosmo", "sosny", "rynok", "lug", "depo"}
+    if not legacy_keys <= keys or len(keys) != len(leading):
+        raise SystemExit("Check atlas station names and duplicate keys before rebuilding the PA.")
+    clips = [
+        ("close", "Осторожно, двери закрываются. Поезд отправляется."),
+        ("frontier_terminal", "Здесь заканчивается территория. Конечная для этого поезда. Чтобы продолжить поездку, пересядьте на следующий состав."),
+    ]
     for key, name in leading:
         # eSpeak interprets «луга» as the genitive singular (лу́га).
         # Explicit IPA keeps the intended plural, луга́, along with natural pauses.

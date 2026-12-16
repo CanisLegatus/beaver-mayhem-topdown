@@ -4,6 +4,17 @@ extends Control
 signal metro_exited(stop:Dictionary)
 signal closed
 const FARE:=8
+const Plan=preload("res://scripts/transit/metro_services.gd")
+const Link=preload("res://scripts/transit/metro_interchange.gd")
+var services_plan:=Plan.new()
+var hall_clocks:Dictionary={}
+var operator_id:=""
+var run_id:=""
+var terminal_reason:=""
+var terminal_id:=""
+var terminal_name:=""
+var hall_origin:=0.
+var handover_count:=0
 const Track=preload("res://scripts/transit/metro_double_track.gd")
 const Direct=preload("res://scripts/transit/metro_direct_link.gd")
 const Express=preload("res://scripts/transit/metro_express_spec.gd")
@@ -98,6 +109,7 @@ func setup(owner,stop:Dictionary)->void:
  game=owner
  current_stop=stop
  station_name=str(stop.name)
+ services_plan.snapshot(game)
  _collect_lines()
  # Arrivals run during the ticket purchase and descent, not when triggered
  # by crossing a particular spot on the platform.
@@ -110,6 +122,13 @@ func setup(owner,stop:Dictionary)->void:
 
 func _collect_lines()->void:
  services.clear()
+ if services_plan.enabled:
+  hall_clocks.clear()
+  services_plan.platforms(current_stop.id,str(line.get("id","")))
+  services.assign(services_plan.halls)
+  direct_terminal=""
+  has_direct_link=false
+  return
  direct_terminal=""
  for row in game.transit_network.lines:
   if row.mode!="metro" or current_stop.id not in row.stop_ids:continue
@@ -122,6 +141,14 @@ func _collect_lines()->void:
 func _select_service()->void:
  if services.is_empty():
   line={};next_stop={}
+  return
+ if services_plan.enabled:
+  line=services_plan.halls[services_plan.hall]
+  direction=-1 if Plan.neighbour(line,current_stop.id,1).is_empty() else 1
+  operator_id=services_plan.owners[current_stop.id]
+  _next_leg()
+  track_side=Track.rail(direction)
+  leg_side=track_side
   return
  var service:=_service_option(departure_number)
  line=service.row
@@ -145,6 +172,8 @@ func _service_option(number:int)->Dictionary:
 func _rail_options(side:int)->Array[Dictionary]:
  var output:Array[Dictionary]=[]
  var dir:=1 if side==0 else -1
+ if services_plan.enabled:
+  return services_plan.options(services_plan.halls[services_plan.hall],current_stop.id,dir)
  for row:Dictionary in services:
   var ids:Array=row.stop_ids
   var index:=ids.find(current_stop.id)
@@ -157,9 +186,27 @@ func _track_offer(side:int)->String:
  var offer:Dictionary=rail_clocks[side].current
  if offer.is_empty():return "ВЫСАДКА"
  if offer.get("alight_only",false):return "КОНЕЧНАЯ · ВЫСАДКА"
+ if services_plan.enabled:return "%s · %s → %s"%[offer.row.name,Plan.operator_name(offer.operator_id),offer.terminal]
  return "%s → %s"%[offer.row.name,offer.terminal]
 
 func _reset_local_rails(number:int,wait:float)->void:
+ if services_plan.enabled:
+  var active_hall:=services_plan.hall
+  for i in services_plan.halls.size():
+   services_plan.hall=i
+   var clocks:=[RailClock.new(),RailClock.new()]
+   for side in 2:
+    var incoming:=_rail_options(side)
+    var slot:=clock_epoch+phase+float(i*7+side*13)
+    if incoming.size()==2:
+     clocks[side].setup_mix(incoming,slot)
+    else:
+     clocks[side].setup(incoming,number,fposmod(wait+float(i*7+side*13),38.)+.4)
+   hall_clocks[services_plan.hall_id()]=clocks
+  services_plan.hall=active_hall
+  rail_clocks=hall_clocks[services_plan.hall_id()]
+  service_revision=-1
+  return
  for side in 2:
   var rows:=_rail_options(side)
   if rows.size()==2 and Express.is_express(rows[0].row)!=Express.is_express(rows[1].row):
@@ -169,6 +216,25 @@ func _reset_local_rails(number:int,wait:float)->void:
    var offset:=maxf(.4,wait) if side==0 else fposmod(wait+17.,38.)+.3
    rail_clocks[side].setup(rows,number,offset)
  service_revision=-1
+
+func _change_hall(sign_x:int)->void:
+ # Shift the station-local frame behind two opaque elbows. Neither the
+ # camera nor the pedestrian changes world position. Both platform clocks
+ # were already running independently during the transfer walk.
+ services_plan.hall+=sign_x
+ var shift:=float(sign_x)*Link.STEP
+ pose.x-=shift
+ gallery.origin+=shift
+ hall_origin+=shift
+ gallery.platform.position.x=gallery.origin
+ gallery.vault_index=-10000
+ rail_clocks=hall_clocks[services_plan.hall_id()]
+ service_revision=-1
+ gallery.lane_offer_revision.fill(-1)
+ gallery.link.update(services_plan)
+ gallery.riders.change_hall(self)
+ handover_count+=1
+ hud_context=-1
 
 func _express_notice()->String:
  if game.level.model.generation!=Express.GENERATION:return ""
@@ -185,15 +251,27 @@ func _adopt_alighting()->void:
  var alight_only:=Track.rail(direction)!=track_side
  var terminal:=str(game.transit_network.stop(ids.back() if direction>0 else ids.front()).get("name",""))
  var option:={"row":line,"dir":direction,"terminal":terminal,"line":str(line.id),"alight_only":alight_only}
+ if services_plan.enabled:
+  option=services_plan.offer(line,current_stop.id,direction,operator_id,alight_only)
+  option.run_id=run_id
+  option.arrival_reason=terminal_reason
  rail_clocks[track_side].adopt_open(option,dwell_left,door_slide)
  service_revision=rail_clocks[track_side].revision
+
+func _step_rail(pair:Array,side:int,dt:float,hold:bool)->String:
+ var clock=pair[side]
+ var opposite=pair[1-side]
+ var cue:String=clock.step(dt,hold,not opposite.pocket.is_empty())
+ if services_plan.enabled and cue=="departure" and clock.current.get("alight_only",false):
+  opposite.reserve_return(clock.current)
+ return cue
 
 func _idle_service(dt:float)->void:
  var side:=track_side if not in_direct_link and Track.gap(pose,track_side) else Track.side_at(pose)
  var focus=rail_clocks[side]
  var far=rail_clocks[1-side]
- var sound_key:String=focus.step(dt,(not in_direct_link and Track.gap(pose,side)) or gallery.riders.doorway_busy(side))
- var far_cue:String=far.step(dt,gallery.riders.doorway_busy(1-side))
+ var sound_key:String=_step_rail(rail_clocks,side,dt,(not in_direct_link and Track.gap(pose,side)) or gallery.riders.doorway_busy(side))
+ var far_cue:String=_step_rail(rail_clocks,1-side,dt,gallery.riders.doorway_busy(1-side))
  var old_side:=track_side
  track_side=side
  var chosen:Dictionary=focus.current
@@ -201,7 +279,18 @@ func _idle_service(dt:float)->void:
   service_revision=focus.revision
   if old_side!=side:gallery.riders.switch_service(self,old_side)
   if not chosen.is_empty():
-   line=chosen.row;direction=chosen.dir;departure_number=focus.ordinal*2+side;_next_leg()
+   line=chosen.row;direction=chosen.dir;departure_number=focus.ordinal*2+side
+   if services_plan.enabled:
+    operator_id=chosen.operator_id
+    run_id=chosen.run_id
+    terminal_reason=chosen.get("arrival_reason","frontier" if chosen.alight_only else "")
+   _next_leg()
+  elif services_plan.enabled:
+   line=services_plan.halls[services_plan.hall]
+   operator_id=services_plan.owners[current_stop.id]
+   run_id="";terminal_reason=""
+   direction=-1 if side==0 else 1
+   _next_leg()
  # Keep the ticket/diagram valid even on a terminal side with no departing
  # train; never render/open an imaginary vehicle there.
  train_open=focus.stage==1 and not chosen.is_empty()
@@ -221,9 +310,16 @@ func _idle_service(dt:float)->void:
 func _next_leg()->void:
  var ids:Array=line.stop_ids
  var i:=ids.find(current_stop.id)
- if i==0:direction=1
- if i==ids.size()-1:direction=-1
- next_stop=game.transit_network.stop(ids[i+direction])
+ if services_plan.enabled:
+  if Plan.neighbour(line,current_stop.id,direction).is_empty():direction=-direction
+  next_stop=game.transit_network.stop(Plan.neighbour(line,current_stop.id,direction))
+  var limit:=services_plan.endpoint(line,current_stop.id,direction,operator_id)
+  terminal_id=limit.terminal_id
+  terminal_name=limit.terminal
+ else:
+  if i==0:direction=1
+  if i==ids.size()-1:direction=-1
+  next_stop=game.transit_network.stop(ids[i+direction])
  service_card=game.transit_network.metro_service_card(current_stop.id,next_stop.id,line.id)
  if not service_card.is_empty():
   leg_span=service_card.scene_metres;leg_seconds=service_card.seconds
@@ -256,10 +352,22 @@ func _arrive()->void:
   current_stop=next_stop
   station_name=str(current_stop.name)
   for label in station_signs:label.text=station_name
+  if services_plan.enabled:
+   terminal_reason=""
+   if services_plan.owners[current_stop.id]!=operator_id:terminal_reason="frontier"
+   elif Plan.neighbour(line,current_stop.id,direction).is_empty():terminal_reason="end"
+   if not terminal_reason.is_empty():
+    direction=-direction
   _collect_lines()
   _next_leg()
   var cadence:=fposmod(28.-(clock_epoch+phase)+posmod(current_stop.id.hash(),23),48.)
   _reset_local_rails(departure_number,cadence)
+  if services_plan.enabled:
+   gallery.link.update(services_plan)
+   var offer:=services_plan.offer(line,current_stop.id,direction,operator_id,not terminal_reason.is_empty())
+   offer.run_id=run_id;offer.arrival_reason=terminal_reason
+   rail_clocks[track_side].adopt_open(offer,RailClock.DWELL,0.)
+   gallery.lane_offer_revision.fill(-1)
  moving=false;travel=0.;ride_speed=0.
  reached_train=true;train_open=true;dwell_left=14.0
  wait_left=0.;train.position.x=0.
@@ -267,6 +375,10 @@ func _arrive()->void:
 
 func _service(dt:float)->void:
  idle_scene=not boarding and not moving
+ if not moving and hall_clocks.size()>1:
+  for hall in hall_clocks:
+   if hall==services_plan.hall_id():continue
+   for side in 2:_step_rail(hall_clocks[hall],side,dt,false)
  if idle_scene:
   _idle_service(dt)
   return
@@ -274,7 +386,7 @@ func _service(dt:float)->void:
  # The other local service keeps going until the player actually leaves.
  if not moving:
   var other=rail_clocks[1-track_side]
-  var other_cue:String=other.step(dt,gallery.riders.doorway_busy(1-track_side))
+  var other_cue:String=_step_rail(rail_clocks,1-track_side,dt,gallery.riders.doorway_busy(1-track_side))
   gallery.show_other(track_side,other)
   if gallery.other.visible and not other_cue.is_empty():_cue(other_cue,gallery.other)
  else:gallery.hide_other()
@@ -289,8 +401,9 @@ func _service(dt:float)->void:
    closing=false;reached_train=false;_cue("departure")
    if boarding:
     leg_side=Track.rail(direction)
-    if leg_side!=track_side:leg_seconds+=16.
+    if leg_side!=track_side:leg_seconds+=32. if services_plan.enabled else 16.
     moving=true;travel=0.;brake_cue=false
+    terminal_reason=""
    else:
     leaving=6.;wait_left=27.;offer_cue=false;brake_cue=false
  elif moving:
@@ -358,7 +471,7 @@ func _ready()->void:
  if not line.is_empty():
   metro_map.install_sign(game.transit_network,gallery.platform,Vector3(-6.0,PLATFORM_Y+2.01,17.92),0.,3.35)
   metro_map.install_sign(game.transit_network,gallery.platform,Vector3(6.0,PLATFORM_Y+2.01,Track.MIRROR-17.92),PI,3.35)
-  metro_map.install_sign(game.transit_network,train,Vector3(-2.5,1.98,2.067),PI,1.49)
+  metro_map.install_sign(game.transit_network,train,Vector3(-2.5,1.925,1.775) if services_plan.enabled else Vector3(-2.5,1.98,2.067),PI,1.49)
  _advance(0.0)
 
 func _mat(c:String,emission:float=0.0)->StandardMaterial3D:
@@ -450,8 +563,9 @@ func _build()->void:
  _box(Vector3(0,PLATFORM_Y-.13,20.72),Vector3(29,.26,11.32),"67665e")
  _box(Vector3(0,PLATFORM_Y-1.11,29.5),Vector3(68,.27,5.6),"22292c")
  _box(Vector3(-5.2,PLATFORM_Y+4.1,23.5),Vector3(23,.32,19),"252a2a")
- for x in [-15.0,15.0]:
-  _box(Vector3(x,PLATFORM_Y+1.85,19.65),Vector3(.37,4.0,9.3),"6f776b")
+ if not services_plan.enabled:
+  for x in [-15.0,15.0]:
+   _box(Vector3(x,PLATFORM_Y+1.85,19.65),Vector3(.37,4.0,9.3),"6f776b")
  # Between the two running tracks: a segmented barrier and an open
  # visual field. Far-platform luminaires are in the shared gallery.
  for panel_x in range(-16,17,4):
@@ -485,6 +599,7 @@ func _build()->void:
 func _build_train()->void:
  train=Node3D.new();root_3d.add_child(train)
  train.position=Vector3(0,PLATFORM_Y,29.32)
+ if services_plan.enabled:return
  _box(Vector3(0,-.075,0),Vector3(16.0,.15,4.55),"374d4d",0,train)
  _box(Vector3(0,2.65,0),Vector3(16.0,.2,4.55),"667775",0,train)
  for x in [-8.0,8.0]:
@@ -512,7 +627,16 @@ func _build_train()->void:
   _box(Vector3(-8.08,.71,z),Vector3(.13,.21,.23),"e9dcb6",1.15,train)
   headlights.append(_light(Vector3(-8.32,.81,z),"ffd8a1",1.6,8.2,train))
 
-func _floor(p:Vector2)->float:return Track.floor_at(p)
+func _floor(p:Vector2)->float:
+ if services_plan.enabled:
+  if p.y<16.18 and absf(p.x)>17.:return PLATFORM_Y
+  if p.x>14.25:return PLATFORM_Y
+ return Track.floor_at(p)
+
+func _rider_floor(p:Vector2)->float:
+ # Deck and bridge project onto the same XZ plane. A passenger cannot
+ # acquire four metres of elevation by walking through the aisle.
+ return PLATFORM_Y if services_plan.enabled and boarding else _floor(p)
 
 func _walk_step(next:Vector2)->void:
  var direct:=in_direct_link
@@ -521,35 +645,49 @@ func _walk_step(next:Vector2)->void:
   elif not direct and (ticket or arriving) and Direct.enters(next,pose):direct=true
  if direct and not Direct.in_x(next.x):return
  if not direct and not _can_move(next):return
- var from_floor:=Direct.elevation(pose.y) if in_direct_link else _floor(pose)
- var next_floor:=Direct.elevation(next.y) if direct else _floor(next)
+ var from_floor:=Direct.elevation(pose.y) if in_direct_link else _rider_floor(pose)
+ var next_floor:=Direct.elevation(next.y) if direct else _rider_floor(next)
  if absf(next_floor-from_floor)>=.54:return
  pose=next;in_direct_link=direct
+ if services_plan.enabled and not boarding:
+  var crossing:=Link.crossing(pose)
+  if crossing!=0:_change_hall(crossing)
 
 func _can_move(p:Vector2)->bool:
  if p.y< -7.10 or p.y>Track.MIRROR-16.18:return false
+ if services_plan.enabled and not boarding and Link.accepts(p):
+  return not services_plan.adjacent(signi(int(p.x))).is_empty()
  if p.y<4.2:
   if absf(p.x)>4.8:return false
   if Rect2(-4.86,-3.22,2.56,1.55).grow(.19).has_point(p):return false
   return not (absf(p.y-2.33)<.38 and (not (ticket or arriving) or absf(p.x)>1.05))
  if p.y<16.18:return absf(p.x)<=1.40
- if Track.passage(p):return true
+ if not boarding and Track.passage(p):return true
  var side:=Track.side_at(p)
  var q:=Track.canonical(p,side)
- if Track.platform_area(p,side):
+ if _on_platform(p,side):
   for x in [-12.0,-8.0,-4.0,4.0,8.0,12.0]:
    if absf(q.x-x)<.48 and absf(q.y-17.1)<.48:return false
   for x in [-10.0,9.0]:
    if absf(q.x-x)<1.55 and absf(q.y-19.15)<.42:return false
   return true
+ if services_plan.enabled and not boarding:
+  if not is_instance_valid(gallery.vehicle.body) or not gallery.vehicle.body.visible:return false
+  if gallery.vehicle.faction!=operator_id:return false
  if idle_scene and not boarding and rail_clocks[track_side].current.get("alight_only",false):return false
- if side!=track_side or absf(q.x)>7.67 or q.y<=Track.PLATFORM_END or q.y>31.28:return false
+ if side!=track_side or absf(q.x)>(25.26 if services_plan.enabled else 7.67) or q.y<=Track.PLATFORM_END or q.y>31.28:return false
  if q.y>=27.49 and not gallery.cabin_clear(q):return false
  if (not train_open or door_slide<.78) and (not boarding or q.y<27.5):return false
  if q.y<27.49 and not _at_door(q.x):return false
  return true
 
+func _on_platform(p:Vector2,side:int)->bool:
+ if not services_plan.enabled:return Track.platform_area(p,side)
+ var q:=Track.canonical(p,side)
+ return absf(q.x)<=26.8 and q.y>=16.18 and q.y<=Track.PLATFORM_END and Track.side_at(p)==side
+
 func _at_door(x:float)->bool:
+ if services_plan.enabled:return gallery.vehicle.at_door(x)
  for mark:float in MARKS:
   if absf(x-mark)<.65:return true
  return false
@@ -623,7 +761,7 @@ func _hud()->void:
  metro_map.hide()
 
 func _map_access()->bool:
- return not line.is_empty() and (Track.booth(pose) or in_direct_link or boarding or Track.passage(pose) or Track.platform_area(pose,Track.side_at(pose)))
+ return not line.is_empty() and (Track.booth(pose) or in_direct_link or boarding or Track.passage(pose) or _on_platform(pose,Track.side_at(pose)) or services_plan.enabled and Link.accepts(pose))
 
 func _toggle_map()->void:
  if not is_instance_valid(metro_map):return
@@ -651,14 +789,14 @@ func _advance(dt:float)->void:
  # carries one up. At each end walking can exit the belt normally.
  if in_direct_link:
   movement.y+=dt*Direct.assistance(pose.y)*(-1. if arriving else 1.)
- elif pose.y>4.32 and pose.y<15.68:
+ elif pose.y>4.32 and pose.y<15.68 and absf(pose.x)<2.:
   movement.y+=dt*(1.28 if not arriving else -1.28)
  _walk_step(pose+Vector2(movement.x,0))
  _walk_step(pose+Vector2(0,movement.y))
  if ticket and pose.y>2.75:gate_used=true
  gate_fin.visible=not ticket
  var q:=Track.canonical(pose,track_side)
- if not in_direct_link and train_open and Track.side_at(pose)==track_side and absf(q.x)<7.67 and q.y>=27.5 and q.y<=31.28:
+ if not in_direct_link and (boarding or not Track.passage(pose)) and train_open and Track.side_at(pose)==track_side and absf(q.x)<(25.26 if services_plan.enabled else 7.67) and q.y>=27.5 and q.y<=31.28:
   boarding=true;arriving=false
  elif boarding and train_open and q.y<=26.18:
   boarding=false;arriving=true
@@ -673,7 +811,7 @@ func _advance(dt:float)->void:
  var bob:=sin(phase*10.0)*.021*raw.length()
  # Gallery is the only owner of the moving-car / recycled platform
  # camera transform. This pose remains in the station's local frame.
- var feet:=Direct.elevation(pose.y) if in_direct_link else _floor(pose)
+ var feet:=Direct.elevation(pose.y) if in_direct_link else _rider_floor(pose)
  camera.position=Vector3(pose.x,feet+1.58+bob+.013*ride_speed*sin(phase*11.),pose.y)
  camera.rotation=Vector3(pitch,yaw,.005*ride_speed*sin(travel*.57))
  gallery.step(dt)
@@ -692,8 +830,12 @@ func _mix_audio(dt:float)->void:
  if moving and is_instance_valid(platform_audio):
   platform_leak*=1.-smoothstep(5.,18.,absf(train.global_position.x-platform_audio.global_position.x))
  var here:Vector3=camera.global_position
- var identity:="%s/%d"%[line.get("id",""),departure_number]
- var duck_db:float=announcer.tick(dt,train.visible,here,enabled,identity,train_open,moving,dwell_left,travel,current_stop,next_stop)
+ var identity:=run_id if services_plan.enabled else "%s/%d"%[line.get("id",""),departure_number]
+ if services_plan.enabled:
+  # Simulate a distributed PA with one audible loudspeaker, including
+  # the end coaches, rather than playing the same clip three times.
+  announcer.speaker.position.x=clampf(train.to_local(here).x,-20.,20.)
+ var duck_db:float=announcer.tick(dt,train.visible,here,enabled,identity,train_open,moving,dwell_left,travel,current_stop,next_stop,terminal_reason=="frontier")
  var under_pa:=db_to_linear(-duck_db)
  for voice in one_shots:
   if is_instance_valid(voice):voice.volume_db=float(voice.get_meta(&"metro_base_db",-12.))-duck_db*.82
@@ -730,7 +872,7 @@ func _drop_cues()->void:
  one_shots.clear()
 
 func _warning()->bool:
- return not in_direct_link and (boarding or Track.platform_area(pose,track_side)) and (closing or train_open and dwell_left<=MetroPA.DOOR_WARNING)
+ return not in_direct_link and (boarding or _on_platform(pose,track_side)) and (closing or train_open and dwell_left<=MetroPA.DOOR_WARNING)
 
 func _alternate(at:String)->Dictionary:
  if not is_instance_valid(metro_map) or line.is_empty():return {}
@@ -746,16 +888,21 @@ func _map_state()->Dictionary:
  var ids:Array=line.stop_ids
  var terminal:Dictionary=game.transit_network.stop(ids.back() if direction>0 else ids.front())
  var station_ix:=ids.find(station)
- var name:=str(terminal.get("name",""))
+ var name:=terminal_name if services_plan.enabled else str(terminal.get("name",""))
  var label:=" %s → %s"%[line.name,name]
+ if services_plan.enabled:label=" %s · %s → %s"%[line.name,Plan.operator_name(operator_id),name]
  var here:="Ты здесь · "+station_name
  var now:=""
  var follow:=""
  var transfer:=""
  var rail=rail_clocks[track_side]
  var next_offer:Dictionary={} if rail.entries.is_empty() else rail.entries[posmod(rail.ordinal+1,rail.entries.size())]
+ if services_plan.enabled and not rail.pocket.is_empty() and not rail.current.get("alight_only",false):
+  next_offer=rail.pocket
  var transfer_id:String=metro_map.transfer_stop(station,route_id,direction)
  var transfer_name:String=metro_map.name_of(transfer_id)
+ var distance:=absi(ids.find(transfer_id)-station_ix)
+ if line.get("circular",false):distance=posmod((ids.find(transfer_id)-station_ix)*direction,ids.size())
  if boarding:
   label="В вагоне ·"+label
   if moving:
@@ -780,7 +927,6 @@ func _map_state()->Dictionary:
   now="Для посадки перейди на путь %d"%[2-track_side]
  if _warning():now="Внимание: двери закрываются" if closing else "Двери закроются через %d с"%ceili(maxf(0.,dwell_left))
  if not transfer_id.is_empty():
-  var distance:=absi(ids.find(transfer_id)-station_ix)
   if boarding and moving and distance==0:
    # The platform behind the train is not an upcoming interchange.
    transfer_id="";transfer_name=""
@@ -790,7 +936,7 @@ func _map_state()->Dictionary:
  if not alternate.is_empty():
   if station==transfer_id:
    transfer="Здесь на %s · %s"%[alternate.name,"выйди из вагона" if boarding else "тот же билет"]
-  else:transfer="%s · через %d ост. на %s"%[transfer_name,absi(ids.find(transfer_id)-station_ix),alternate.name]
+  else:transfer="%s · через %d ост. на %s"%[transfer_name,distance,alternate.name]
  if transfer.is_empty():transfer="В этом направлении пересадки нет"
  if boarding:
   if transfer_id==station and not moving:follow="Выйди и дождись состава другой линии."
@@ -801,10 +947,26 @@ func _map_state()->Dictionary:
   else:follow="Следом: %s → %s"%[next_row.name,next_offer.terminal]
  var express_notice:=_express_notice() if not boarding else ""
  if not express_notice.is_empty():follow=express_notice
- return {"station":station,"line":route_id,"next_station":next_stop.get("id",""),"service":departure_number,
+ var to_branch:=0
+ if services_plan.enabled:
+  if services_plan.halls.size()>1:to_branch=1 if services_plan.hall==0 else -1
+  if terminal_reason=="frontier":
+   now="Конец территории · поезд вернётся"
+   follow="Выйди и дождись следующего состава." if boarding else "Следующий состав · "+Plan.operator_name(services_plan.owners[station])
+   if Plan.neighbour(line,station,1 if track_side==0 else -1).is_empty():follow="Конец линии · переход на путь %d"%(2-track_side)
+   label="Только высадка · "+Plan.operator_name(operator_id)
+  elif to_branch!=0 and not boarding:follow=_interchange_hint(to_branch)
+ return {"operator_id":operator_id,"operator_name":Plan.operator_name(operator_id) if services_plan.enabled else "","run_id":run_id,
+  "terminal_reason":terminal_reason,"terminal_id":terminal_id,"upcoming_operator":next_offer.get("operator_id",""),
+  "hall_id":services_plan.hall_id(),"transfer_direction":to_branch,
+  "station":station,"line":route_id,"next_station":next_stop.get("id",""),"service":departure_number,
   "boarded":boarding,"moving":moving,"progress":snappedf(travel/maxf(.1,leg_seconds),.01),"here_label":here,
   "current_label":label,"now":now,"warning":_warning(),"transfer":transfer_id,"transfer_label":transfer,"follow":follow,
   "upcoming_line":str(next_offer.get("line","")),"express":Express.is_express(line),"terminal":name,"track":track_side+1,"transfer_color":alternate.get("color",MetroMap.INK)}
+
+func _interchange_hint(side:int)->String:
+ var target:=services_plan.adjacent(side)
+ return "Переход на %s · синий зал %s"%[target,"А" if side>0 else "Б"]
 
 func _hud_clock(dt:float)->void:
  # Gates, warnings and state changes are immediate. Rounding a seconds
@@ -856,6 +1018,19 @@ func _feedback()->void:
    if not actual.is_empty():
     status.text="Здесь пересадка на %s · стоянка %d с"%[change.name,ceili(maxf(0.,dwell_left))]
    else:status.text+=" · Пересадка на "+str(change.name)
+ if services_plan.enabled:
+  if not run_id.is_empty():hud_title.text+="  ·  "+Plan.operator_name(operator_id)
+  if not boarding and Link.accepts(pose):
+   status.text="Переход · зал "+str(line.name)+" · тот же билет"
+  elif terminal_reason=="frontier" and (boarding or pose.y>=16.18):
+   status.text="Конец территории. Поезд вернётся. "+("Выйди на платформу." if boarding else "Дождись состава: "+Plan.operator_name(services_plan.owners[current_stop.id]))
+   if Plan.neighbour(line,current_stop.id,1 if track_side==0 else -1).is_empty():status.text="Граница и конец линии · обратно на пути %d"%(2-track_side)
+   tint=Color("ffbf82")
+  elif not boarding and services_plan.halls.size()>1 and pose.y>=16.18:
+   if track_side==1:status.text+=" · Пересадка через путь 1"
+   else:status.text+=" · "+_interchange_hint(1 if services_plan.hall==0 else -1)
+  if not boarding and pose.y>=16.18 and not live.is_empty() and terminal_reason!="frontier":
+   status.text=status.text.replace(Plan.operator_name(operator_id)+" · ","").replace(" · "+Plan.operator_name(operator_id)+" →"," →")
  if status.get_theme_color("font_color")!=tint:status.add_theme_color_override("font_color",tint)
  door_notice.visible=not map_open and _warning()
  if door_notice.visible:

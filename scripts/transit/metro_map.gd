@@ -18,6 +18,8 @@ var stop_by_id:Dictionary={}
 var connections:Dictionary={}
 var live:Dictionary={}
 var geometry:Dictionary={}
+var layout_area:=Rect2()
+var city_ring:=false
 var poster_mode:=false
 var dismiss_button:Button
 var mounted_boards:Array[Dictionary]=[]
@@ -25,7 +27,8 @@ var panel_rect:=Rect2()
 
 func setup(network,poster:=false)->void:
  poster_mode=poster
- route_lines.clear();express_variants.clear();stop_by_id.clear();connections.clear()
+ route_lines.clear();express_variants.clear();stop_by_id.clear();connections.clear();geometry.clear()
+ city_ring=false
  if network==null:return
  for candidate:Dictionary in network.lines:
   if candidate.get("mode")!="metro":continue
@@ -45,7 +48,9 @@ func setup(network,poster:=false)->void:
   if row.get("service_class","")=="express":
    row.color=ORANGE
    express_variants.append(row)
-  else:route_lines.append(row)
+  else:
+   route_lines.append(row)
+   city_ring=city_ring or bool(row.get("circular",false))
   for id:String in ids:
    if not connections.has(id):connections[id]=[]
    connections[id].append(str(row.id))
@@ -88,7 +93,7 @@ func set_live(value:Dictionary)->void:
  # changes (or when the local train's doors change phase).
  var strip:Dictionary={"station":live.get("station",""),"line":live.get("line",""),"boarded":live.get("boarded",false),
   "next_station":live.get("next_station",""),"here_label":live.get("here_label",""),
-  "terminal":live.get("terminal","")}
+  "terminal":live.get("terminal",""),"operator_name":live.get("operator_name",""),"terminal_reason":live.get("terminal_reason","")}
  for row:Dictionary in mounted_boards:
   var face:Control=row.face
   if is_instance_valid(face) and face.live!=strip:
@@ -148,7 +153,11 @@ func transfer_stop(station:String,line_id:String,direction:int)->String:
  var ids:Array=row.get("stop_ids",[])
  var index:=ids.find(station)
  if index<0:return ""
- for j:int in range(index,ids.size() if direction>0 else -1,1 if direction>0 else -1):
+ var dir:=-1 if direction<0 else 1
+ for offset:int in ids.size():
+  var j:=index+offset*dir
+  if row.get("circular",false):j=posmod(j,ids.size())
+  elif j<0 or j>=ids.size():break
   if corridor_count(ids[j])>1:return ids[j]
  return ""
 
@@ -253,12 +262,59 @@ func _place_rows(area:Rect2)->void:
  geometry={"points":rows,"cross":false,"hub":""}
 
 func diagram_bounds()->Rect2:
- if poster_mode:return Rect2(Vector2(104.,98.),Vector2(size.x-208.,size.y-166.))
- return Rect2(panel_rect.position+Vector2(102.,132.),Vector2(panel_rect.size.x-204.,maxf(92.,panel_rect.size.y-306.)))
+ if poster_mode:return Rect2(Vector2(104.,98.),Vector2(maxf(2.,size.x-208.),maxf(2.,size.y-166.)))
+ return Rect2(panel_rect.position+Vector2(102.,132.),Vector2(maxf(2.,panel_rect.size.x-204.),maxf(92.,panel_rect.size.y-306.)))
+
+func _place_city(area:Rect2)->bool:
+ var unique:Dictionary={}
+ var left:=INF
+ var top:=INF
+ var right:=-INF
+ var bottom:=-INF
+ for id:String in stop_by_id:
+  var p:Variant=stop_by_id[id].get("position")
+  if not p is Vector2:return false
+  unique[id]=p
+  left=minf(left,p.x);right=maxf(right,p.x);top=minf(top,p.y);bottom=maxf(bottom,p.y)
+ if unique.is_empty() or not is_finite(left) or not is_finite(top):return false
+ for id:String in unique:
+  var p:Vector2=unique[id]
+  unique[id]=area.position+area.size*Vector2((p.x-left)/maxf(right-left,1.),(p.y-top)/maxf(bottom-top,1.))
+ var rows:Array[Dictionary]=[]
+ for row:Dictionary in route_lines:
+  var line_points:Dictionary={}
+  for id:String in row.stop_ids:line_points[id]=unique[id]
+  rows.append(line_points)
+ var label_boxes:Dictionary={}
+ var reserved:Array[Rect2]=[]
+ for p:Vector2 in unique.values():reserved.append(Rect2(p-Vector2.ONE*12.,Vector2.ONE*24.))
+ var ids:Array=unique.keys()
+ ids.sort_custom(func(a,b):return corridor_count(a)>corridor_count(b) or (corridor_count(a)==corridor_count(b) and str(a)<str(b)))
+ var safe:=Rect2(Vector2(14.,58.),Vector2(maxf(0.,size.x-28.),maxf(0.,size.y-103.))) if poster_mode else Rect2(panel_rect.position+Vector2(18.,97.),Vector2(maxf(0.,panel_rect.size.x-36.),maxf(0.,panel_rect.size.y-255.)))
+ for id:String in ids:
+  var p:Vector2=unique[id]
+  var width:=minf(151.,FONT.get_string_size(name_of(id),HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+2.)
+  for offset:Vector2 in [Vector2(16.,-8.),Vector2(-width-16.,-8.),Vector2(-width*.5,16.),Vector2(-width*.5,-34.),Vector2(14.,15.),Vector2(-width-14.,15.)]:
+   var bounds:=Rect2(p+offset,Vector2(width,17.))
+   if not safe.encloses(bounds) or reserved.any(func(r):return r.intersects(bounds.grow(2.))):continue
+   label_boxes[id]=bounds;reserved.append(bounds)
+   break
+ geometry={"points":rows,"city":true,"cross":false,"hub":"","label_boxes":label_boxes}
+ return true
+
+func route_edges(line:Dictionary)->Array[Vector2i]:
+ var out:Array[Vector2i]=[]
+ var count:int=line.get("stop_ids",[]).size()
+ if count<2:return out
+ for i in count-1:out.append(Vector2i(i,i+1))
+ if count>2 and line.get("circular",false):out.append(Vector2i(count-1,0))
+ return out
 
 func diagram_layout()->Dictionary:
  var area:=diagram_bounds()
- if not _place_cross(area):_place_rows(area)
+ if not geometry.is_empty() and layout_area==area:return geometry
+ layout_area=area
+ if not (city_ring and _place_city(area)) and not _place_cross(area):_place_rows(area)
  if not express_variants.is_empty():
   var express_points:Dictionary={}
   for express:Dictionary in express_variants:
@@ -299,20 +355,23 @@ func _draw_graph()->void:
  var station:=str(live.get("station",""))
  var hopped:=str(live.get("next_station",""))
  var progress:=float(live.get("progress",0.))
+ var city:=bool(geometry.get("city",false))
+ var seen:Dictionary={}
  for row in route_lines.size():
   var route:Dictionary=route_lines[row]
   var pts:Dictionary=geometry.points[row]
   var ids:Array=route.stop_ids
   var tone:Color=route.color
-  for i in range(ids.size()-1):
-   var p:Vector2=pts[ids[i]]
-   var q:Vector2=pts[ids[i+1]]
+  for edge:Vector2i in route_edges(route):
+   var p:Vector2=pts[ids[edge.x]]
+   var q:Vector2=pts[ids[edge.y]]
    draw_line(p,q,Color("263942"),13.,true)
    draw_line(p,q,tone,6. if route.id==active else 4.5,true)
-  var edge:Vector2=pts[ids.front()]
-  var marker:=edge+Vector2(-39.,-1.) if not geometry.cross or row==0 else edge+Vector2(0.,-24.)
-  _card(Rect2(marker-Vector2(18.,10.),Vector2(36.,20.)),DEEP,tone,4)
-  _txt(marker+Vector2(-16.,5.),str(route.label),14,32.,tone,HORIZONTAL_ALIGNMENT_CENTER)
+  if not city:
+   var edge:Vector2=pts[ids.front()]
+   var marker:=edge+Vector2(-39.,-1.) if not geometry.cross or row==0 else edge+Vector2(0.,-24.)
+   _card(Rect2(marker-Vector2(18.,10.),Vector2(36.,20.)),DEEP,tone,4)
+   _txt(marker+Vector2(-16.,5.),str(route.label),14,32.,tone,HORIZONTAL_ALIGNMENT_CENTER)
  for row in route_lines.size():
   var route:Dictionary=route_lines[row]
   var pts:Dictionary=geometry.points[row]
@@ -320,18 +379,24 @@ func _draw_graph()->void:
    var p:Vector2=pts[id]
    var junction:=corridor_count(id)>1
    if junction and geometry.cross and row==1:continue
+   if city and seen.has(id):continue
+   seen[id]=true
    var is_here:=id==station and (not bool(live.get("moving",false)) or poster_mode)
    if is_here:draw_circle(p,16.,Color("487471"),true,-1,true)
    _dot(p,route.color,junction)
    if is_here:draw_arc(p,14.,0.,TAU,32,WHITE,2.0,true)
    # A shared hub has only one visible dot. Approaching on the vertical
    # line must still illuminate the horizontal row's shared marker.
-   var on_route:bool=route.id==active or (junction and geometry.cross and active in connections[id])
+   var on_route:bool=route.id==active or (junction and (geometry.cross or city) and active in connections[id])
    var is_next:bool=id==hopped and on_route and station!=hopped and bool(live.get("boarded",false))
    if is_next and not is_here:draw_arc(p,9.,0.,TAU,32,ORANGE,1.7,true)
    var placement:=(-1 if not junction else 1) if row==0 or not geometry.cross else 2
-   _label_at(p,id,WHITE if is_here or junction else DIM,
-    minf(185.,area.size.x/float(maxi(2,route.stop_ids.size()-1))) if placement<2 else 175.,placement)
+   if city:
+    var box:Rect2=geometry.label_boxes.get(id,Rect2())
+    if box.has_area():_txt(box.position+Vector2(0.,13.),name_of(id),13,box.size.x,WHITE if is_here or junction else DIM)
+   else:
+    _label_at(p,id,WHITE if is_here or junction else DIM,
+     minf(185.,area.size.x/float(maxi(2,route.stop_ids.size()-1))) if placement<2 else 175.,placement)
   if route.id==active and pts.has(station) and pts.has(hopped) and station!=hopped and bool(live.get("moving",false)):
    var a:Vector2=pts[station]
    var b:Vector2=pts[hopped]
@@ -341,6 +406,15 @@ func _draw_graph()->void:
    draw_circle(at,10.5,DARK,true,-1,true)
    draw_colored_polygon(glyph,WHITE)
 
+ if city:
+  var legend_y:=size.y-46. if poster_mode else panel_rect.end.y-165.
+  var x:=32. if poster_mode else panel_rect.position.x+24.
+  for route:Dictionary in route_lines:
+   var label:=str(route.label)
+   var w:=clampf(FONT.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+28.,65.,156.)
+   draw_line(Vector2(x,legend_y-5.),Vector2(x+15.,legend_y-5.),route.color,4.,true)
+   _txt(Vector2(x+20.,legend_y),label,13,w-20.,route.color)
+   x+=w+9.
  _draw_express(active,station,hopped,progress)
 
 func _draw()->void:
@@ -351,8 +425,11 @@ func _draw()->void:
   _txt(Vector2(32.,43.),"МЕТРО • СХЕМА ЛИНИЙ",26,size.x-64.,INK)
   _draw_graph()
   var caption:=str(live.get("here_label",""))
+  var company:=str(live.get("operator_name",""))
+  if not company.is_empty():caption+="  ·  "+company
   var terminal:=str(live.get("terminal",""))
   if not terminal.is_empty():caption+="  ·  до "+terminal
+  if str(live.get("terminal_reason",""))=="frontier":caption+="  ·  смена состава"
   if not express_variants.is_empty():caption+="  ·  Пунктир: экспресс без промежуточных остановок"
   _txt(Vector2(32.,size.y-26.),caption,17,size.x-64.,DIM)
   return
@@ -380,4 +457,7 @@ func _draw()->void:
  _txt(Vector2(sub_x,foot+23.),"ПЕРЕСАДКА И ОЖИДАНИЕ",14,w-half-42.,TINTS[1])
  _txt(Vector2(sub_x,foot+46.),str(live.get("transfer_label","")),15,w-half-42.,live.get("transfer_color",INK))
  _txt(Vector2(sub_x,foot+69.),str(live.get("follow","")),14,w-half-42.,DIM)
- _txt(Vector2(x,panel_rect.end.y-22.),"Пунктир — экспресс без остановок · Билет тот же" if not express_variants.is_empty() else "Кольцо — пересадка   ·   Белый маркер — ты   ·   Билет действует при пересадке",14,w,DIM)
+ var legend:="Двойной значок — пересадка   ·   Белый маркер — ты   ·   Билет действует при пересадке"
+ if not express_variants.is_empty():legend="Пунктир — экспресс без остановок · Билет тот же"
+ elif city_ring and str(live.get("terminal_reason",""))=="frontier":legend="Граница территории: выйди и дождись поезда следующей фракции. Билет тот же."
+ _txt(Vector2(x,panel_rect.end.y-22.),legend,14,w,DIM)

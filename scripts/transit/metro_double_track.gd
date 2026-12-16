@@ -37,7 +37,7 @@ static func floor_at(p:Vector2)->float:
 static func gap(p:Vector2,side:int)->bool:
  if passage(p):return false
  var q:=canonical(p,side)
- return absf(q.x)<8.1 and q.y>PLATFORM_END and q.y<27.50 and side_at(p)==side
+ return absf(q.x)<24.7 and q.y>PLATFORM_END and q.y<27.50 and side_at(p)==side
 
 static func platform_area(p:Vector2,side:int)->bool:
  var q:=canonical(p,side)

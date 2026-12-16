@@ -5,6 +5,10 @@ const MAP_SIZE=450.0
 const Layers=preload("res://scripts/strategy/atlas_layers.gd")
 var atlas=Layers.new()
 var layer_buttons:={}
+var overlay_buttons:={}
+const LAYER_PATH:="user://atlas.cfg"
+const PRESETS:={"all":[true,true,true,true],"transit":[false,false,true,true],"services":[false,false,false,false],"strategy":[true,true,false,false]}
+const LAYER_NAMES:={"zones":"Зоны","battles":"Бои","bus":"Автобус","metro":"Метро"}
 var panel_fingers:={}
 var hint:Label
 var drag_last:=Vector2.ZERO
@@ -59,6 +63,8 @@ func _process(dt):
   queue_redraw()
 func refresh_signals():
  battle_signals.clear()
+ support_routes.clear()
+ if not atlas.visible_layers.battles:return
  var s=game.strategy.state
  for t in s.territories.values():
   if t.id=="frontier":continue
@@ -85,7 +91,16 @@ func cancel_gesture():
 func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_EXIT_TREE] or (what==NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):cancel_gesture()
 
+func battle_at(pos:Vector2)->String:
+ if not atlas.visible_layers.battles:return ""
+ var size_px:=Vector2(74,30) if zoom>=1.8 or game.level.model.generation==1 else Vector2(22,22)
+ for id in battle_signals:
+  var center:Vector2=game.strategy.state.territories[id].bounds.get_center()*MAP_SCALE*zoom+offset
+  if Rect2(center-size_px*.5,size_px).has_point(pos):return id
+ return ""
+
 func select_at(pos:Vector2):
+ if not atlas.visible_layers.zones:return
  var p=(pos-offset)/(MAP_SCALE*zoom)
  var id=game.strategy.state.key(Vector2i(p/800))
  if not game.strategy.state.territories.has(id):return
@@ -93,7 +108,8 @@ func select_at(pos:Vector2):
 
 func begin_tap(pos:Vector2,twice:bool):
  tap_origin=pos;drag_last=pos;moved=false;double_tap=twice
- held_id=atlas.pick(pos).get("id","")
+ held_id=battle_at(pos)
+ if held_id.is_empty():held_id=atlas.pick(pos).get("id","")
 
 func end_tap(pos:Vector2):
  if moved or blocked or pos.distance_squared_to(tap_origin)>64. or not Rect2(Vector2.ZERO,size).has_point(pos):return
@@ -103,6 +119,11 @@ func end_tap(pos:Vector2):
    if previous_pin.is_empty():atlas.clear_pin(game)
    else:atlas.set_pin(game,previous_pin)
   zoom_at(pos,2.)
+  return
+ var battle:=battle_at(pos)
+ if not battle.is_empty():
+  if battle==held_id:
+   selected=battle;choose.call(selected);queue_redraw()
   return
  var marker:=atlas.pick(pos)
  if held_id!=marker.get("id",""):return
@@ -186,26 +207,79 @@ func control_touch(event:InputEvent,button:Button):
    button.pressed.emit()
  button.accept_event()
 
+# Fast presets are shortcuts, not mutually exclusive gates. Manual toggles
+# retain the selected preset's building visibility; no new savegame fields.
 func switch_layer(kind:String):
- cancel_gesture();atlas.layer=kind
+ atlas.layer=kind
+ var i:=0
+ for key in LAYER_NAMES:
+  atlas.visible_layers[key]=PRESETS[kind][i]
+  i+=1
+ apply_layers(true)
+
+func toggle_overlay(key:String):
+ atlas.visible_layers[key]=not atlas.visible_layers[key]
+ apply_layers(true)
+
+func apply_layers(save:bool):
+ cancel_gesture();previous_time=-10000;previous_pin={}
+ atlas.live.clear();atlas.live_labels.clear()
+ refresh_signals()
+ var active:Array=[]
+ for key in LAYER_NAMES:
+  var on:bool=atlas.visible_layers[key]
+  active.append(on)
+  var toggle:Button=overlay_buttons[key]
+  toggle.set_pressed_no_signal(on);toggle.queue_redraw()
  for key in layer_buttons:
   var b:Button=layer_buttons[key]
-  b.set_pressed_no_signal(key==kind)
-  b.add_theme_color_override("font_color",Color("fff4d4") if key==kind else Color("b5cac9"))
- atlas.live.clear();atlas.live_labels.clear()
+  var pressed:bool=key==atlas.layer and PRESETS[key]==active
+  b.set_pressed_no_signal(pressed)
+  b.add_theme_color_override("font_color",Color("fff4d4") if pressed else Color("b5cac9"))
+ if save:
+  var prefs:=ConfigFile.new()
+  prefs.set_value("atlas","preset",atlas.layer)
+  for key in LAYER_NAMES:prefs.set_value("atlas",key,atlas.visible_layers[key])
+  if prefs.save(LAYER_PATH)!=OK:push_warning("Atlas settings could not be saved")
+ if is_instance_valid(hint):hint.text=atlas.info()
  queue_redraw()
+
+func draw_switch(b:Button,key:String):
+ var on:bool=atlas.visible_layers[key]
+ var a:=Vector2(13,24);var z:=Vector2(26,24)
+ var tint:=Color("79dec4") if on else Color("708388")
+ b.draw_line(a,z,tint,15.)
+ b.draw_circle(a,7.5,tint,true,-1,true);b.draw_circle(z,7.5,tint,true,-1,true)
+ b.draw_circle(z if on else a,5.,Color("10222b"),true,-1,true)
 
 func controls(view):
  for i in 4:
-  var key:String=["all","transit","services","strategy"][i]
-  var b:Button=view.button(view.panel,["Всё","Транспорт","Здания","Фронт"][i],Vector2(503+i*108,166),Vector2(103,48),switch_layer.bind(key))
+  var key:String=PRESETS.keys()[i]
+  var b:Button=view.button(view.panel,["Всё","Транспорт","Здания","Фронт"][i],Vector2(503+i*108,122),Vector2(103,48),switch_layer.bind(key))
   b.add_theme_font_size_override("font_size",15)
   b.toggle_mode=true
   layer_buttons[key]=b
- switch_layer("all")
- hint=view.label(view.panel,atlas.info(),Vector2(505,221),15,Color("ffe2a3"))
+  var flag:String=LAYER_NAMES.keys()[i]
+  var t:Button=view.button(view.panel,LAYER_NAMES[flag],Vector2(503+i*108,174),Vector2(103,48),toggle_overlay.bind(flag))
+  t.add_theme_font_size_override("font_size",14)
+  t.toggle_mode=true
+  for state in ["normal","pressed","hover","hover_pressed","focus"]:
+   var style:=t.get_theme_stylebox(state if state!="hover_pressed" else "pressed").duplicate() as StyleBox
+   style.content_margin_left=35.
+   t.add_theme_stylebox_override(state,style)
+  t.draw.connect(draw_switch.bind(t,flag))
+  overlay_buttons[flag]=t
+ var prefs:=ConfigFile.new()
+ if prefs.load(LAYER_PATH)==OK:
+  var preset=prefs.get_value("atlas","preset","all")
+  if preset is String and PRESETS.has(preset):atlas.layer=preset
+  for key in LAYER_NAMES:
+   var enabled=prefs.get_value("atlas",key,true)
+   if enabled is bool:atlas.visible_layers[key]=enabled
+ apply_layers(false)
+ hint=view.label(view.panel,atlas.info(),Vector2(505,228),15,Color("ffe2a3"))
  hint.clip_text=true;hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;hint.size=Vector2(358,43);hint.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- var remove=view.button(view.panel,"Снять",Vector2(868,217),Vector2(62,48),func():atlas.clear_pin(game);hint.text=atlas.info();queue_redraw())
+ var remove=view.button(view.panel,"Снять",Vector2(868,226),Vector2(62,48),func():atlas.clear_pin(game);hint.text=atlas.info();queue_redraw())
  remove.add_theme_font_size_override("font_size",14)
  for i in 2:
   var factor:=2. if i==0 else .5
@@ -259,13 +333,16 @@ func _draw():
  var s=game.strategy.state;var scale_value=MAP_SCALE*zoom
  draw_set_transform(offset)
  var visible_area=Rect2(-offset,Vector2.ONE*MAP_SIZE)
- draw_frontier(s,scale_value)
+ var zones:bool=atlas.visible_layers.zones
+ var battles:bool=atlas.visible_layers.battles
+ if zones:draw_frontier(s,scale_value)
  for t in s.territories.values():
   if t.id=="frontier":continue
   var rect=Rect2(t.bounds.position*scale_value,t.bounds.size*scale_value)
   if not rect.intersects(visible_area):continue
-  draw_rect(rect,s.COLORS[t.owner]*Color(1,1,1,.54 if scale_value<.145 else .20));draw_rect(rect,Color("c3d5bc"),false,1)
-  var combat=battle_signals.has(t.id)
+  if zones:
+   draw_rect(rect,s.COLORS[t.owner]*Color(1,1,1,.54 if scale_value<.145 else .20));draw_rect(rect,Color("c3d5bc"),false,1)
+  var combat=battles and battle_signals.has(t.id)
   if combat:
    draw_rect(rect,Color(1,.07,.04,.38+sin(animation_time*5)*.12));draw_rect(rect,Symbols.BATTLE,false,2)
    if zoom<1.8 and game.level.model.generation!=1:Symbols.draw_mark(self,"battle",rect.get_center())
@@ -274,24 +351,25 @@ func _draw():
     var clock="%d:%02d"%[int(ceilf(timer))/60,int(ceilf(timer))%60]
     if zoom>=1.5 or game.level.model.generation==1:clock=battle_signals[t.id].timer_label+" "+clock
     draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,28),clock,HORIZONTAL_ALIGNMENT_LEFT,74,10,Color.WHITE)
-   draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,13),t.district,HORIZONTAL_ALIGNMENT_LEFT,74,9,Color("fff2d5"))
-  elif (zoom>=1.82 or game.level.model.generation==1) and scale_value<.145 and atlas.layer in ["all","strategy"]:
+   if zones:draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,13),t.district,HORIZONTAL_ALIGNMENT_LEFT,74,9,Color("fff2d5"))
+  elif (zoom>=1.82 or game.level.model.generation==1) and scale_value<.145 and zones:
    var lines=t.district.split(" ")
    for i in range(mini(2,lines.size())):draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,15+i*15),lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("fff2d5"))
   var base=t.base.terminal*scale_value
-  if atlas.layer in ["all","strategy"]:Symbols.draw_mark(self,"hq",base)
-  if t.owner=="outcast":
+  if zones:Symbols.draw_mark(self,"hq",base)
+  if zones and t.owner=="outcast":
    var crest=game.assets.get_texture("ui/outcast")
    if crest:draw_texture_rect(crest,Rect2(base+Vector2(5,-10),Vector2(21,21)),false)
-  if (zoom>=1.82 or game.level.model.generation==1) and scale_value<.145 and atlas.layer in ["all","strategy"]:draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,rect.size.y-5),"%d/%d · %d чел."%[t.zone.x+1,t.zone.y+1,s.troop_count(t.id)],HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
-  if t.id==selected:draw_rect(rect,Color.WHITE,false,3)
+  if (zoom>=1.82 or game.level.model.generation==1) and scale_value<.145 and zones:draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,rect.size.y-5),"%d/%d · %d чел."%[t.zone.x+1,t.zone.y+1,s.troop_count(t.id)],HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
+  if zones and t.id==selected:draw_rect(rect,Color.WHITE,false,3)
  atlas.details(self,scale_value,visible_area)
- draw_support_routes(scale_value,visible_area)
+ if battles:draw_support_routes(scale_value,visible_area)
  # Keep battle roles above roads and every live entity marker above the roles.
- if zoom>=1.8 or game.level.model.generation==1:
+ if battles and (zoom>=1.8 or game.level.model.generation==1):
   for id in battle_signals:
    if visible_area.has_point(s.territories[id].bounds.get_center()*scale_value):draw_battle_signal(s.territories[id],battle_signals[id],scale_value)
- if (zoom>=1.5 or game.level.model.generation==1) and atlas.layer in ["all","strategy"]:
+ var detailed:bool=zoom>=1.5 or game.level.model.generation==1
+ if detailed and battles:
   # Far rosters are strategic numbers rather than precise positions.
   for actor in game.strategy.soldiers.values():
    if not is_instance_valid(actor) or actor.dead:continue
@@ -299,11 +377,14 @@ func _draw():
    if visible_area.has_point(point):draw_circle(point,1.7,s.COLORS.get(actor.faction,s.COLORS.neutral))
   for o in s.operations.values():
    if o.status in ["Preparing","Traveling","Assaulting"]:draw_circle(s.operation_position(o)*scale_value,3,s.COLORS[o.faction])
+ if detailed and zones:
   for d in s.deliveries.values():
    if d.status=="Traveling":
     var delivery=s.fleet.vehicles.get(d.get("vehicle_id",""),{})
     Symbols.draw_mark(self,"supply",(d.position if delivery.is_empty() else s.fleet.peek_pose(delivery))*scale_value)
+ if detailed and (battles or zones):
   for v in s.fleet.vehicles.values():
+   if not (zones if v.role=="supply" else battles):continue
    if v.status=="Destroyed":continue
    var projected=s.fleet.peek_travel(v)
    var p=Vector2(projected.position)*scale_value;var color=s.COLORS[v.faction]
@@ -317,9 +398,10 @@ func _draw():
   for t in s.territories.values():
    if t.id=="frontier":continue
    if not Rect2(t.bounds.position*scale_value,t.bounds.size*scale_value).intersects(visible_area):continue
-   draw_rect(Rect2(t.base.parking.position*scale_value,t.base.parking.size*scale_value),Color("b6c995"),false,1)
-   var text=s.battles.summary(t.id)
+   if zones:draw_rect(Rect2(t.base.parking.position*scale_value,t.base.parking.size*scale_value),Color("b6c995"),false,1)
+   var text=s.battles.summary(t.id) if battles else ""
    if text!="":draw_string(ThemeDB.fallback_font,t.bounds.position*scale_value+Vector2(4,67),text.get_slice("\n",0),HORIZONTAL_ALIGNMENT_LEFT,80,8,Color.WHITE)
+ if detailed and zones:
   var civilians=game.level.model.civilians
   for id in game.strategy.physical_civilians:
    var person=game.level.model.investigation.people.get(id,{})
@@ -337,7 +419,7 @@ func _draw():
     draw_circle(marker,4,s.COLORS[leader.faction]);draw_arc(marker,6,0,TAU,12,Color.WHITE,1)
  atlas.draw_pin(self,scale_value)
  Symbols.draw_mark(self,"target",s.custody_position()*scale_value)
- if not game.level.home_site.is_empty() and game.level.explored.has(game.level.home_site.cell) and atlas.lod==0:Symbols.draw_mark(self,"home",game.level.home_site.door*scale_value)
+ if atlas.layer in ["all","services"] and not game.level.home_site.is_empty() and game.level.explored.has(game.level.home_site.cell) and atlas.lod==0:Symbols.draw_mark(self,"home",game.level.home_site.door*scale_value)
  var p=game.player.position*scale_value
  Symbols.draw_mark(self,"player",p);draw_line(p,p+game.player.aim*11,Color.WHITE,2)
  draw_set_transform(Vector2.ZERO)

@@ -11,6 +11,21 @@ const NAMES:Dictionary={
  "rynok":"Старый рынок",
  "lug":"Заливные луга",
  "depo":"Южное депо",
+ "medny":"Медный лес",
+ "vysota":"Высота",
+ "ples":"Плёсы",
+ "sad":"Северный сад",
+ "ratusha":"Ратуша",
+ "park":"Восточный парк",
+ "bridge":"Южный мост",
+ "mill":"Мельница",
+ "dubki":"Дубки",
+ "ozera":"Озёра",
+ "sloboda":"Слобода",
+ "utes":"Утёс",
+ "lukomorye":"Лукоморье",
+ "kurgan":"Курган",
+ "vyshka":"Вышка",
 }
 
 static func key(x:int,y:int,size:int)->String:

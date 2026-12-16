@@ -1,5 +1,6 @@
 extends RefCounted
 ## Deterministic service built once per world. No globally simulated buses/trains.
+const Orbit=preload("res://scripts/transit/metro_orbit.gd")
 const Roads=preload("res://scripts/world/road_network.gd")
 const Express=preload("res://scripts/transit/metro_express_spec.gd")
 const MetroNames=preload("res://scripts/transit/metro_names.gd")
@@ -73,55 +74,56 @@ func setup(model, road_network=null)->void:
     bus_grid[Vector2i(x,y)]=_add_stop("bus",zone,selected.position,_graph.get_point_position(id),id)
  var middle:=count/2
  var metro_grid:=_planned_metro() if model.generation>=9 else {}
+ var modern:bool=model.generation>=10
+ var planned:=metro_grid.keys()
+ var feeder:=Orbit.feeder_site(model.world_seed,middle,planned) if modern else Vector2i(-1,-1)
  for cell:Vector2i in bus_grid:
   if metro_grid.has(cell):continue
-  if cell.x!=middle and cell.y!=middle:continue
+  if modern:
+   if cell!=feeder and not Orbit.required(cell,middle):continue
+  elif cell.x!=middle and cell.y!=middle:continue
   # The metro skips intervening provinces; the bus still serves every province.
   var along:=cell.x if cell.y==middle else cell.y
-  if count>=7 and along!=0 and along!=count-1 and along!=middle and abs(along-middle)%2!=0:continue
-  var bus:Dictionary=_index[bus_grid[cell]]
-  var candidates:Array=(choices[bus.zone] as Array).duplicate()
-  # A separate entrance is not forced onto the one selected bus verge.
-  # The wider transport corridor may have a base, water or a lot on that side.
-  candidates.erase(bus.road_id);candidates.push_front(bus.road_id)
-  var aligned:=PackedVector2Array()
-  if count>=7:
-   for placed:Vector2i in metro_grid:
-    if placed.x==cell.x or placed.y==cell.y:aligned.append(_index[metro_grid[placed]].position)
-  var selected:=_station_site(candidates,bus.zone,true,aligned)
-  if not selected.is_empty():
-   var id:int=selected.id
-   metro_grid[cell]=_add_stop("metro",bus.zone,selected.position,_graph.get_point_position(id),id)
+  if not modern and count>=7 and along!=0 and along!=count-1 and along!=middle and abs(along-middle)%2!=0:continue
+  _survey_metro(cell,bus_grid,metro_grid,choices,count,modern)
+ var bend:Dictionary={}
+ if modern:
+  bend=Orbit.corner(metro_grid,middle,model.owners)
+  if not bend.is_empty() and bus_grid.has(bend.cell):
+   _survey_metro(bend.cell,bus_grid,metro_grid,choices,count,true)
  _grid_lines(bus_grid,count,"bus")
- _grid_lines(metro_grid,count,"metro")
- if model.generation==Express.GENERATION:_express_rows(middle,count)
+ if modern:
+  for row in Orbit.rows(metro_grid,middle,count,planned,self,bend):_link_line(row)
+ else:_grid_lines(metro_grid,count,"metro")
  _build_bus_legs()
 
-func _express_rows(middle:int,count:int)->void:
- # Use real termini on the two published trunk axes, not a new local stop
- # or a shortcut in the previous generation's default routing graph.
- for suffix:String in ["Г"+str(middle+1),"В"+str(middle+1)]:
-  var local:Dictionary=_line_index.get("metro:"+suffix,{})
-  if local.is_empty() or local.stop_ids.size()<4:continue
-  var a:=stop(local.stop_ids.front())
-  var b:=stop(local.stop_ids.back())
-  var start:=str(a.zone).split("-")
-  var end:=str(b.zone).split("-")
-  var axis:=1 if suffix.begins_with("Г") else 2
-  if start.size()!=3 or end.size()!=3 or int(start[axis])!=0 or int(end[axis])!=count-1:continue
-  if Vector2(a.position).distance_to(b.position)<Express.MIN_EXPRESS_WORLD_UNITS:continue
-  var id:String=local.id+":express"
-  var row:={"id":id,"mode":"metro","name":"Метро "+suffix+" · Экспресс",
-   "stop_ids":[a.id,b.id],"service_class":"express","base_line":local.id}
-  lines.append(row);_line_index[id]=row
+func _survey_metro(cell:Vector2i,bus_grid:Dictionary,metro_grid:Dictionary,choices:Dictionary,count:int,modern:bool)->void:
+ var bus:Dictionary=_index[bus_grid[cell]]
+ var candidates:Array=(choices[bus.zone] as Array).duplicate()
+ # A separate entrance is not forced onto the one selected bus verge.
+ # The wider transport corridor may have a base, water or a lot on that side.
+ candidates.erase(bus.road_id);candidates.push_front(bus.road_id)
+ var aligned:=PackedVector2Array()
+ if count>=7:
+  for placed:Vector2i in metro_grid:
+   if modern or placed.x==cell.x or placed.y==cell.y:aligned.append(_index[metro_grid[placed]].position)
+ var selected:=_station_site(candidates,bus.zone,true,aligned)
+ if not selected.is_empty():
+  var id:int=selected.id
+  metro_grid[cell]=_add_stop("metro",bus.zone,selected.position,_graph.get_point_position(id),id)
 
 func metro_service_card(from_id:String,to_id:String,line_id:String)->Dictionary:
  var row:Dictionary=_line_index.get(line_id,{})
- if not Express.is_express(row):return {}
+ if line_id.is_empty():
+  for lid:String in stop(from_id).get("transfer_lines",[]):
+   var card:=metro_service_card(from_id,to_id,lid)
+   if not card.is_empty():return card
+ if row.is_empty() or not (row.has("circular") or Express.is_express(row)):return {}
  var ids:Array=row.stop_ids
  var a:=ids.find(from_id)
  var b:=ids.find(to_id)
- if a<0 or b<0 or absi(a-b)!=1:return {}
+ if a<0 or b<0 or a==b:return {}
+ if absi(a-b)!=1 and not (row.get("circular",false) and absi(a-b)==ids.size()-1):return {}
  var path:=_leg(stop(from_id),stop(to_id))
  if path.size()<2:return {}
  var length:=0.0
@@ -298,7 +300,20 @@ func _add_stop(mode:String,zone:String,p:Vector2,road:Vector2,id:int,metadata:Di
   if not pa_key.is_empty():
    stop.name=MetroNames.NAMES[pa_key]
    stop["pa_key"]=pa_key
+  if _model.generation>=10:
+   stop.province=zone
+   stop.transfer_lines=[]
+   var title:=Orbit.title(Vector2i(int(bits[1]),int(bits[2])),_model.province_count/2)
+   if not title.is_empty():stop.name=title
+   var towards:=p.direction_to(road)
+   var front:=Vector2(signf(towards.x),0.) if absf(towards.x)>absf(towards.y) else Vector2(0.,signf(towards.y))
+   stop.street_entrance=p+front*40.
+   stop.footprint=Rect2(p-Vector2.ONE*METRO_SITE_HALF,Vector2.ONE*METRO_SITE_HALF*2.)
+   stop.access_path=PackedVector2Array([stop.street_entrance,road])
  stop.merge(metadata,true)
+ if mode=="metro" and _model.generation>=10:
+  var recording:Variant=MetroNames.NAMES.find_key(stop.name)
+  if recording!=null:stop.pa_key=recording
  # A named stop is never announced using an unrelated legacy recording.
  if stop.has("pa_key") and str(stop.name)!=MetroNames.NAMES[stop.pa_key]:stop.erase("pa_key")
  _index[key]=stop;stops.append(stop);_neighbors[key]=[]
@@ -322,12 +337,18 @@ func _grid_lines(grid:Dictionary,count:int,mode:String)->void:
    var suffix:=("Г" if axis==0 else "В")+str(fixed+1)
    var label:=("Автобус " if mode=="bus" else "Метро ")+suffix
    var row:={"id":mode+":"+suffix,"mode":mode,"name":label,"stop_ids":ids}
-   lines.append(row)
-   if mode=="metro":_line_index[row.id]=row
-   for i in range(ids.size()-1):
-    var first:=ids[i];var last:=ids[i+1]
-    if last not in _neighbors[first]:_neighbors[first].append(last)
-    if first not in _neighbors[last]:_neighbors[last].append(first)
+   _link_line(row)
+
+func _link_line(row:Dictionary)->void:
+ var ids:Array=row.stop_ids
+ lines.append(row)
+ if row.mode=="metro":_line_index[row.id]=row
+ if row.has("circular"):
+  for id:String in ids:_index[id].transfer_lines.append(row.id)
+ for i in range(ids.size() if row.get("circular",false) else ids.size()-1):
+  var first:String=ids[i];var last:String=ids[(i+1)%ids.size()]
+  if last not in _neighbors[first]:_neighbors[first].append(last)
+  if first not in _neighbors[last]:_neighbors[last].append(first)
 
 # Route topology and its actual road polylines are built alongside the map.
 # Adjacent pieces are shared by all bookings on the same line.
@@ -397,6 +418,11 @@ func _line_route(from_id:String,to_id:String,line_id:String)->Array[String]:
  var all:Array=_line_index[line_id].stop_ids
  var start:=all.find(from_id);var target:=all.find(to_id)
  if start<0 or target<0 or start==target:return ids
+ if _line_index[line_id].get("circular",false):
+  var forward:=posmod(target-start,all.size())
+  var step:=1 if forward*2<=all.size() else -1
+  for i in range(mini(forward,all.size()-forward)+1):ids.append(all[posmod(start+i*step,all.size())])
+  return ids
  var direction:=signi(target-start)
  for i in range(start,target+direction,direction):ids.append(all[i])
  return ids
@@ -496,6 +522,6 @@ func itinerary(from_id:String,to_id:String,line_id:String="")->Dictionary:
  if a.mode=="metro":
   seconds=0.0
   for leg_time:float in leg_seconds:seconds+=leg_time
- var trip:={"kind":a.mode,"mode":a.mode,"from":a,"to":b,"seconds":seconds,"leg_seconds":leg_seconds,"line":str(_line_index.get(line_id,{}).get("name","")).trim_prefix("Автобус "),"points":points,"stop_ids":ids,"stop_point_indexes":stop_point_indexes,"exit":b.position,"distance":length}
+ var trip:={"kind":a.mode,"mode":a.mode,"from":a,"to":b,"seconds":seconds,"leg_seconds":leg_seconds,"line":str(_line_index.get(line_id,{}).get("name","")).trim_prefix("Автобус "),"points":points,"stop_ids":ids,"stop_point_indexes":stop_point_indexes,"exit":b.get("street_entrance",b.position) if b.has("transfer_lines") else b.position,"distance":length}
  if not service_cards.is_empty():trip["service_cards"]=service_cards
  return trip

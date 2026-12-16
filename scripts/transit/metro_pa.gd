@@ -18,6 +18,7 @@ var last_clip:=""
 var last_text:=""
 var sequence:=0
 var last_duration:=0.0
+const FRONTIER_TEXT:="Здесь заканчивается территория. Конечная для этого поезда. Чтобы продолжить поездку, пересядьте на следующий состав."
 
 func setup(train:Node3D)->void:
  speaker=AudioStreamPlayer3D.new()
@@ -32,7 +33,7 @@ func setup(train:Node3D)->void:
  train.add_child(speaker)
  speaker.position=Vector3(0,1.9,-1.7)
 
-func tick(dt:float,train_visible:bool,listener:Vector3,enabled:bool,service:String,open:bool,moving:bool,dwell:float,travel:float,current:Dictionary,next:Dictionary)->float:
+func tick(dt:float,train_visible:bool,listener:Vector3,enabled:bool,service:String,open:bool,moving:bool,dwell:float,travel:float,current:Dictionary,next:Dictionary,frontier:=false)->float:
  if not is_instance_valid(speaker):return 0.0
  if service!=stamp:
   speaker.stop()
@@ -46,7 +47,9 @@ func tick(dt:float,train_visible:bool,listener:Vector3,enabled:bool,service:Stri
  var nearby:=enabled and train_visible and speaker.global_position.distance_squared_to(listener)<RADIUS*RADIUS
  if open and not was_open:
   warning_sent=false
-  if nearby:_play("arrival",current)
+  # The boundary PA replaces the shorter arrival chime. Next-stop and
+  # closing messages remain independent, with 10.95 s for the 8.754 s clip.
+  if nearby:_play("frontier_terminal" if frontier else "arrival",current)
  if open and dwell<=DOOR_WARNING and not warning_sent:
   warning_sent=true
   if nearby:_play("close",{})
@@ -62,11 +65,12 @@ func tick(dt:float,train_visible:bool,listener:Vector3,enabled:bool,service:Stri
 func _play(kind:String,stop:Dictionary)->void:
  var key:=str(stop.get("pa_key",""))
  # Never substitute a different station for malformed or unvoiced data.
- if kind!="close" and not NAMES.NAMES.has(key):return
- var clip:=kind if kind=="close" else kind+"_"+key
+ if kind not in ["close","frontier_terminal"] and not NAMES.NAMES.has(key):return
+ var clip:=kind if kind in ["close","frontier_terminal"] else kind+"_"+key
  var path:=ROOT+clip+".ogg"
- if not ResourceLoader.exists(path,"AudioStreamOggVorbis"):return
- var recording:=load(path) as AudioStreamOggVorbis
+ var recording:AudioStreamOggVorbis
+ if ResourceLoader.exists(path,"AudioStreamOggVorbis"):recording=load(path) as AudioStreamOggVorbis
+ elif kind=="frontier_terminal" and FileAccess.file_exists(path):recording=AudioStreamOggVorbis.load_from_file(path)
  if recording==null:return
  if speaker.playing:speaker.stop()
  speaker.stream=recording
@@ -74,6 +78,7 @@ func _play(kind:String,stop:Dictionary)->void:
  last_clip=clip
  last_duration=recording.get_length()
  last_text="Осторожно, двери закрываются. Поезд отправляется." if kind=="close" else ("Следующая станция: " if kind=="next" else "Станция: ")+str(stop.name)
+ if kind=="frontier_terminal":last_text=FRONTIER_TEXT
  sequence+=1
 
 func stop()->void:

@@ -81,12 +81,11 @@ func open(tab="overview",message=""):
  var s=game.strategy.state
  var commands_available:bool=game.can_issue_civic_orders()
  var map_tab=tab=="territory"
- var title_x=500 if map_tab else 28
- view.label(view.panel,"КАРТА МИРА" if map_tab else "FACTION COMMAND",Vector2(title_x,20),30,Color("efca88"))
+ if not map_tab:view.label(view.panel,"FACTION COMMAND",Vector2(28,20),30,Color("efca88"))
  for i in range(4):
   var target=["overview","territory","diplomacy","news"][i]
   var nav_x=500+i*110 if map_tab else 476+i*115
-  var nav_y=72 if map_tab else 20
+  var nav_y=70 if map_tab else 20
   var nav=view.button(view.panel,["FACTIONS","LIVE MAP","TREATIES","NEWS"][i],Vector2(nav_x,nav_y),Vector2(104,46),func():open(target))
   nav.add_theme_font_size_override("font_size",15)
   nav.disabled=target==tab
@@ -99,8 +98,8 @@ func open(tab="overview",message=""):
   canvas.position=Vector2(24,68);canvas.size=canvas.custom_minimum_size
   canvas.selected=selected;view.panel.add_child(canvas)
   canvas.controls(view)
-  var sidebar=Rect2(503,270,427,186)
-  map_heading=view.label(view.panel,"",Vector2(503,127),23,Color("efca88"))
+  var sidebar=Rect2(503,280,427,178)
+  map_heading=view.label(view.panel,"",Vector2(503,17),23,Color("efca88"))
   var details=view.scroll_column(sidebar,8)
   details_scroll=details.get_parent()
   live_label=row(details,"")
@@ -224,12 +223,13 @@ func show_legend():
  map_heading.text="Легенда карты";map_heading.modulate=Color.WHITE
 
 func build_legend(container,colors):
- row(container,"УВЕЛИЧЕНИЕ И МАРШРУТ")
+ row(container,"СЛОИ И МАРШРУТ")
+ row(container,"«Транспорт», «Здания» и «Фронт» — готовые наборы. Переключатели под ними работают отдельно. Нажмите «Всё» для сброса.")
  row(container,"Двойное касание или щипок — масштаб. На ПК — колесо и перетаскивание.")
  row(container,"В режиме района коснитесь места. Золотая линия — дороги, пунктир — подходы. Проверьте доступ к району и обходы у входа.")
  var express:bool=game.transit_network.lines.any(func(line):return line.get("service_class","")=="express")
- legend_entry(container,"metro","Метро · пунктиром экспресс" if express else "Метро · линии как в вагоне",Color.TRANSPARENT)
- legend_entry(container,"bus","Автобус · слой «Транспорт»",Color.TRANSPARENT)
+ legend_entry(container,"metro","Метро · пунктиром экспресс" if express else "Метро · двойной контур — пересадка",Color.TRANSPARENT)
+ legend_entry(container,"bus","Автобус · остановки при увеличении",Color.TRANSPARENT)
  legend_entry(container,"shop","Магазин · разведанный квартал",Color.TRANSPARENT)
  row(container,"ВЛАДЕНИЯ")
  for faction_id in ["beaver","redneck","spacex","neutral","outcast"]:

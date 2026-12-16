@@ -42,3 +42,8 @@ Developer-only rebuild:
 
 Weight SHA-256: `879bc365cb14d1380e3f5ed6044162ccf54c99f6161871569b7f830aec3ce841`.
 Config SHA-256: `5891b94580ae739a8cdc5d17591db6800333f85164d13599aca893883d99b9eb`.
+
+All new city-station clips and the territorial end-of-service announcement
+(frontier_terminal.ogg) use the same verified Denis voice and PA filter.
+Terminal clip SHA-256:
+fb9713eabddefeb32365cefcb491a6086c5b606cb90694a0134221edf18b6ed8.

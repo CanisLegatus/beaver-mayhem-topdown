@@ -8,6 +8,16 @@ const Track=preload("res://scripts/transit/metro_double_track.gd")
 const Y:=-6.4
 const Z:=29.32
 const SPAN:=480.
+const Car=preload("res://scripts/transit/metro_vehicle.gd")
+var vehicle:=Car.new()
+var other_vehicle:=Car.new()
+var link=preload("res://scripts/transit/metro_interchange.gd").new()
+var service_legend:=""
+var neighbour_legend:=""
+var neighbour_run:=""
+const TURN_RUN:=150.
+const TURN_RADIUS:=65.
+const TURN_EXTRA:=2.*TURN_RUN+PI*TURN_RADIUS
 # A closed balloon loop, not a rotation of the car on straight tracks.
 # It first continues beyond the stop, turns with a tangent into an
 # off-platform bypass, and gently converges to the opposite track.
@@ -103,12 +113,16 @@ func install(host,env:Environment)->void:
  _building()
  _two_tracks()
  if s.game.level.model.generation==Express.GENERATION:_direct_shaft()
- _car()
+ if s.services_plan.enabled:
+  _extended_hall()
+  link.install(self)
+  vehicle.install(s.train,s.operator_id)
+ else:_car()
  _cast()
  _mount_platform_profiles()
  _theme(s.current_stop)
  _batch(platform)
- _batch(s.train)
+ if not s.services_plan.enabled:_batch(s.train)
  _proxy_car()
  _tunnel()
  riders.install(s,platform)
@@ -332,6 +346,28 @@ func _direct_shaft()->void:
  s._sign("ПЛАТФОРМА  →",Vector3(Direct.X,Y+1.92,Direct.BOTTOM+1.27),.0032,PI,direct_kit)
  _batch(direct_kit)
 
+func _extended_hall()->void:
+ # Two 56 m decks for the long three-car sets. The uncovered centre
+ # aperture above the pre-existing footbridge stays clear on both levels.
+ for sign_x in [-1.,1.]:
+  var x:float=21.25*sign_x
+  for side in 2:
+   var z:=20.72 if side==0 else Track.MIRROR-20.72
+   var edge:=26.23 if side==0 else Track.MIRROR-26.23
+   _piece(platform,Vector3(x,Y-.13,z),Vector3(13.5,.26,11.32),"596e6d")
+   _piece(platform,Vector3(x,Y+4.1,z),Vector3(13.5,.2,11.32),"273341")
+   _piece(platform,Vector3(x,Y+.02,edge),Vector3(13.5,.04,.32),"f6c96e",3)
+   _piece(platform,Vector3(sign_x*27.77,Y+1.94,z),Vector3(.34,3.91,11.45),"365360")
+   for k in range(15,28,3):
+    _piece(platform,Vector3(sign_x*k,Y+3.81,z),Vector3(1.95,.115,.16),"d3f7fe",3)
+    _piece(platform,Vector3(sign_x*k,Y+.025,edge+(.44 if side else -.44)),Vector3(1.3,.02,.11),"f8c76f",3)
+  _piece(platform,Vector3(x,Y+1.9,52.92),Vector3(13.5,4.04,.24),"466172")
+  _piece(platform,Vector3(sign_x*16.55,Y+1.84,16.),Vector3(4.1,3.68,.22),"375468")
+  _piece(platform,Vector3(sign_x*24.7,Y+1.84,16.),Vector3(6.55,3.68,.22),"375468")
+  _piece(platform,Vector3(x,Y+1.27,34.5),Vector3(13.50,4.7,.25),"233544")
+  _piece(platform,Vector3(x,Y+2.45,34.33),Vector3(9.3,.125,.08),"ffd08f",3)
+  _piece(platform,Vector3(x,Y+2.45,34.67),Vector3(9.3,.125,.08),"ffd08f",3)
+
 func _car()->void:
  var train:Node3D=s.train
  # A long dark window mask, warm light bands, inset cab and steel bumpers.
@@ -372,12 +408,16 @@ func _car()->void:
  cabin.install(self)
 
 func cabin_clear(p:Vector2)->bool:
- return cabin.clear(p)
+ return vehicle.clear(p) if s.services_plan.enabled else cabin.clear(p)
 
 func _proxy_car()->void:
  # Same footprint, voids and timing as the service across the tracks.
  # This is an exterior mesh, not a second 3D viewport/cabin/PA/crowd.
  other=Node3D.new();other.name="NeighbourConsist";s.root_3d.add_child(other)
+ if s.services_plan.enabled:
+  other_vehicle.install(other,s.operator_id)
+  other.hide()
+  return
  for band in [[-.09,.18,"34494d"],[2.63,.17,"183544"]]:
   _piece(other,Vector3(0,band[0],0),Vector3(16.18,band[1],4.36),band[2],2)
  for sign in [-1.,1.]:
@@ -427,7 +467,12 @@ func show_other(active_side:int,clock)->void:
  if not other.visible:return
  other.position=Vector3(origin+clock.offset()*Track.sign_of(side),Y,Track.z(side))
  other.rotation.y=Track.heading(side)
- _update_other_leaves(clock.slide)
+ if s.services_plan.enabled:
+  if neighbour_run!=clock.current.run_id:
+   neighbour_run=clock.current.run_id
+   neighbour_legend=s._track_offer(side)
+  other_vehicle.sync(clock.current.operator_id,clock.slide,neighbour_legend)
+ else:_update_other_leaves(clock.slide)
 
 func _update_other_leaves(slide:float)->void:
  if is_equal_approx(slide,other_last_slide):return
@@ -503,7 +548,7 @@ func _layout_profile(stop_id:String)->void:
  for row:Dictionary in s.game.transit_network.lines:
   if row.mode!="metro" or row.get("service_class","")=="express" or stop_id not in row.stop_ids:continue
   routes+=1
-  terminal=terminal or stop_id in [row.stop_ids.front(),row.stop_ids.back()]
+  terminal=terminal or (not row.get("circular",false) and stop_id in [row.stop_ids.front(),row.stop_ids.back()])
  station_role="interchange" if routes>1 else ("terminal" if terminal else "local")
  var lamps_count:=0
  var structure_count:=0
@@ -616,6 +661,21 @@ func _batch(parent:Node3D)->void:
 
 func _tunnel()->void:
  var base:=Node3D.new();s.root_3d.add_child(base)
+ if s.services_plan.enabled:
+  # A broad, column-free return gallery provides swept clearance for the
+  # fixed cab noses over the curved reverse track. Rails remain standard.
+  for side in [-1.,1.]:
+   _piece(base,Vector3(0,1.39,side*13.60),Vector3(10.1,5.80,.27),"1b2634")
+   _piece(base,Vector3(0,1.27,side*13.43),Vector3(9.8,.27,.13),"38505b")
+   _piece(base,Vector3(0,1.70,side*12.96),Vector3(1.32,.11,.16),"fdd093",3)
+   _piece(base,Vector3(0,-1.19,side*.79),Vector3(8.32,.15,.12),"909699",1)
+  _piece(base,Vector3(0,-1.55,0),Vector3(10.1,.18,27.34),"142220")
+  _piece(base,Vector3(0,4.34,0),Vector3(10.1,.18,27.34),"21323c")
+  _piece(base,Vector3(0,4.18,0),Vector3(.35,.19,27.1),"48677a")
+  for side in [-1.,1.]:
+   _piece(base,Vector3(0,4.02,side*4.9),Vector3(2.88,.12,.19),"eed796",3)
+  _pool_vaults(base)
+  return
  # Elliptical masonry, steel conduits, sleepers and warm maintenance lamps.
  for i in 12:
   var a:=2.*PI*float(i)/12.
@@ -630,6 +690,9 @@ func _tunnel()->void:
   _piece(base,Vector3(0,1.42,z*2.91),Vector3(1.48,.27,.12),"354652",1)
   _piece(base,Vector3(0,1.43,z*2.83),Vector3(1.24,.14,.08),"ffcf81",3)
   _piece(base,Vector3(0,1.09,z*2.94),Vector3(.14,.28,.09),"cd9559",1)
+ _pool_vaults(base)
+
+func _pool_vaults(base:Node3D)->void:
  _batch(base);arch.append(base)
  for i in range(1,15):
   var row:Node3D=base.duplicate()
@@ -640,7 +703,11 @@ func _curve(d:float)->float:
  var span:float=s.leg_span
  var t:=clampf((d-48.)/maxf(1.,span-96.),0.,1.)
  var wave:=sin(PI*t)
- return 28.*sin(2.*PI*t)*wave*wave
+ var amplitude:=28.
+ if s.services_plan.enabled:
+  # Bound curvature even between two unusually close district entrances.
+  amplitude=minf(24.,pow(maxf(0.,span-96.),2.)*.00012)
+ return amplitude*sin(2.*PI*t)*wave*wave
 
 func _rail_z(d:float)->float:
  var side:float=Track.z(s.track_side)
@@ -655,7 +722,7 @@ func _vaults(world_x:float)->void:
   var row:=arch[i]
   var x:=8.*(centre+i-7)+4.
   var d:float=(origin-x)*leg_sign
-  row.visible=absf(x-platform.position.x)>=18.
+  row.visible=absf(x-platform.position.x)>=(32. if s.services_plan.enabled else 18.)
   if not row.visible:continue
   var a:=_rail_z(d-4.*leg_sign);var b:=_rail_z(d+4.*leg_sign)
   row.position=Vector3(x,Y,(a+b)*.5)
@@ -665,6 +732,16 @@ func _vaults(world_x:float)->void:
 func _turn_point(at:float,old_side:int)->Vector2:
  var start_z:=Track.z(old_side)
  var swoop:=Track.sign_of(old_side)
+ if s.services_plan.enabled:
+  if at<=TURN_RUN:return Vector2(origin-swoop*at,start_z)
+  if at<TURN_RUN+PI*TURN_RADIUS:
+   var angle:=(at-TURN_RUN)/TURN_RADIUS
+   return Vector2(origin-swoop*(TURN_RUN+TURN_RADIUS*sin(angle)),start_z+swoop*TURN_RADIUS*(1.-cos(angle)))
+  var distance:=at-TURN_RUN-PI*TURN_RADIUS
+  # Converge smoothly before reaching the opposite station's approach.
+  var range_end:=maxf(1.,TURN_RUN+s.leg_span-40.)
+  var curve:=lerpf(start_z+swoop*2.*TURN_RADIUS,Track.z(1-old_side),smoothstep(0.,range_end,distance))
+  return Vector2(origin+swoop*(distance-TURN_RUN),curve)
  var circle_len:=PI*LOOP_RADIUS
  if at<=LOOP_RUN:return Vector2(origin-swoop*at,start_z)
  if at<LOOP_RUN+circle_len:
@@ -685,7 +762,7 @@ func _turn_vaults(d:float,side:int)->void:
   var a:=_turn_point(at-4.,side)
   var b:=_turn_point(at+4.,side)
   var mid:=_turn_point(at,side)
-  row.visible=absf(mid.x-platform.position.x)>=18. or absf(mid.y-Track.z(s.leg_side))>13.
+  row.visible=absf(mid.x-platform.position.x)>=(32. if s.services_plan.enabled else 18.) or absf(mid.y-Track.z(s.leg_side))>13.
   if not row.visible:continue
   row.position=Vector3(mid.x,Y,mid.y)
   row.rotation.y=atan2(a.y-b.y,b.x-a.x)
@@ -700,10 +777,10 @@ func position_train()->void:
   leg_sign=Track.sign_of(s.leg_side)
   var progress:float=s.travel/maxf(.1,s.leg_seconds)
   completed_span=s.leg_span
-  var length:=completed_span+LOOP_EXTRA if turning else completed_span
+  var length:=completed_span+(TURN_EXTRA if s.services_plan.enabled else LOOP_EXTRA) if turning else completed_span
   d=length*.5*(1.-cos(PI*progress))
   speed=length*.5*PI*sin(PI*progress)/s.leg_seconds
-  if d>=length*.54 and not recycled:
+  if d>=(length*.54 if not s.services_plan.enabled or not turning else TURN_RUN) and not recycled:
    recycled=true
    platform.position.x=origin-leg_sign*completed_span
    _theme(s.next_stop)
@@ -738,6 +815,7 @@ func position_train()->void:
   bend=clampf((_rail_z(d+5.)+_rail_z(d-5.)-2.*_rail_z(d))*3.,-1.,1.)
   _vaults(x)
  platform.visible=absf(platform.position.x-s.train.position.x)<74. or not s.moving
+ if turning and s.services_plan.enabled and absf(s.train.position.z-Track.z(s.leg_side))>38.:platform.visible=false
  # Outside: advertise the same terminus as the station. Inside: the next
  # stop, even if the express is reversing at the end of the line.
  var target:=str(s.next_stop.get("id",""))
@@ -747,10 +825,14 @@ func position_train()->void:
   var ids:Array=s.line.stop_ids
   var terminal:Dictionary=s.game.transit_network.stop(ids.back() if s.direction>0 else ids.front())
   var express:bool=s.line.get("service_class","")=="express"
+  if s.services_plan.enabled:service_legend=str(s.line.name).trim_prefix("Метро ")+" · "+str(s.terminal_name)
   for panel in destination:
    var name:String=s.next_stop.name if panel.get_meta("next_stop",false) else str(terminal.get("name",s.next_stop.name))
    panel.text=("ЭКСПРЕСС · "+name) if express else name
 
+ if s.services_plan.enabled:
+  var observer:=Track.canonical(s.pose,s.track_side).x if s.boarding else 999.
+  vehicle.sync(s.operator_id,s.door_slide,service_legend,observer)
  for q in lane_doors_signs.size():
   var revision:int=s.rail_clocks[q].revision
   if lane_offer_revision[q]!=revision:
@@ -782,11 +864,11 @@ func step(dt:float)->void:
  var dark:=smoothstep(15.,32.,platform_dist) if s.moving else 0.
  var lamp_phase:=absf(fposmod(s.train.position.x,8.)-4.)
  var pulse:=1.-smoothstep(.2,2.9,lamp_phase)
- cabin.step(s,dark,pulse)
+ if not s.services_plan.enabled:cabin.step(s,dark,pulse)
  bounce.light_energy=.18+(1.-dark)*.37+dark*pulse*1.72
  var rider:=Track.canonical(s.pose,s.track_side)
  bounce.position.z=1.66 if rider.y>Z else -1.66
- bounce.position.x=clampf(rider.x,-6.,6.)
+ bounce.position.x=clampf(rider.x,-22.,22.) if s.services_plan.enabled else clampf(rider.x,-6.,6.)
  if platform.visible:
   # The opposite platform's two batches aren't submitted in the upper
   # concourse; in a leg the whole station is behind an occluded bend.

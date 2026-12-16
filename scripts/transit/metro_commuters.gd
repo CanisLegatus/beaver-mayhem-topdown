@@ -14,6 +14,7 @@ var platform:Node3D
 var opened:=[false,false]
 var renewed:=[-2147483648,-2147483648]
 var door_activity:=[0,0]
+var last_run:=["",""]
 var boarded:=0
 var alighted:=0
 var walking_in:=0
@@ -108,6 +109,16 @@ func reset_platform(s,first:=false)->void:
   for i in MARKS.size():
    if not first or not s.rail_clocks[side].current.is_empty():_enter(s,i,first,side)
 
+func change_hall(s)->void:
+ for person in people:person.node.queue_free()
+ people.clear()
+ opened=[false,false];door_activity=[0,0]
+ for side in 2:
+  var clock=s.rail_clocks[side]
+  renewed[side]=clock.ordinal
+  if not clock.current.is_empty():_load_car(s,s.train if side==s.track_side else s.gallery.other,side)
+ reset_platform(s,true)
+
 func _arrivals(s,side:int,car:Node3D,only_exit:bool)->void:
  opened[side]=true;stops+=1
  var free:=[true,true,true]
@@ -187,7 +198,11 @@ func _live_side(s,side:int)->void:
  elif not opened[side] and slide>=.91:
   var terminal:bool=clock.current.get("alight_only",false) or (focused and Track.rail(s.direction)!=side)
   _arrivals(s,side,car,terminal)
- if clock.current.is_empty() or clock.stage!=0 or clock.wait_left<8. or renewed[side]==clock.ordinal:return
+ if clock.current.is_empty() or clock.stage!=0:return
+ if s.services_plan.enabled:
+  if last_run[side]==clock.current.run_id:return
+  last_run[side]=clock.current.run_id
+ elif clock.wait_left<minf(8.,clock.gap) or renewed[side]==clock.ordinal:return
  if focused and not s.idle_scene:return
  # As the previous consist clears the camera range, recycle only its
  # carried riders. Do not touch the waiting queue on the other platform.
