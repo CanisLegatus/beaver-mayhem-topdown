@@ -13,8 +13,9 @@ static func unavailable(game,item:String)->String:
  var p=game.level.model.investigation.people.get(game.merchant.case_id,{})
  var remote_visit:bool=not game.trade_from_building.is_empty() and p.get("workplace","")==game.trade_from_building
  if not game.merchant.visible or game.merchant.is_queued_for_deletion() or (not remote_visit and game.player.position.distance_to(game.merchant.position)>125):return "The seller is not available here."
- if p.get("workplace","")!="" and game.merchant.position.distance_to(game.level.model.civilians.work_point(p))>45:return "The seller is away from the service post."
- if not game.level.model.civilians.available(p,game.strategy.state):return "Seller is "+p.get("task","absent").to_lower()+". Return during working hours."
+ var city=game.level.model.civilians
+ var ready:bool=city.available_here(p,game.strategy.state,game.merchant.position,remote_visit)
+ if not ready:return "Seller is "+p.get("task","absent").to_lower()+". Return during working hours."
  if p.get("service","")!=Catalog.ITEMS[item].shop:return "This item is sold at the "+Catalog.ITEMS[item].shop+"."
  if game.inventory.quantity(item)>=Catalog.ITEMS[item].limit:return "Maximum stock / upgrade level reached."
  if game.money<price(game,item):return "Collect more coins first."

@@ -7,6 +7,8 @@ const DWELL:=8.0
 const SPEED:=244.0
 const GUARD:=165.0 # bigger than the half-diagonal of the painted bus
 const WARM:=850.0
+const BERTH_GUIDE:=160.0
+const HEADING_SAMPLE:=8.0
 var routes:Array[Dictionary]=[]
 var clock:=0.0
 var game
@@ -37,7 +39,11 @@ func setup(owner)->void:
    var duration:=maxf(2.0,length/SPEED)
    var h:Vector2=network.bus_parking_heading(a)
    var next_h:Vector2=network.bus_parking_heading(b)
-   phases.append({"start":start,"end":start+DWELL+duration,"stop":a,"next":b,"curve":curve,"length":length,"seconds":duration,"heading":h,"next_heading":next_h})
+   var guide_span:=minf(BERTH_GUIDE,length*.49)
+   var departure_yaw:=_berth_guide(curve,length,h,guide_span,true)
+   var arrival_yaw:=_berth_guide(curve,length,next_h,guide_span,false)
+   phases.append({"start":start,"end":start+DWELL+duration,"stop":a,"next":b,"curve":curve,"length":length,"seconds":duration,"heading":h,"next_heading":next_h,
+    "guide_span":guide_span,"departure_yaw":departure_yaw,"arrival_yaw":arrival_yaw})
    start+=DWELL+duration
   if phases.is_empty():continue
   var count:=maxi(1,ceili(start/65.0))
@@ -48,6 +54,39 @@ func setup(owner)->void:
     if not by_stop.has(stop_id):by_stop[stop_id]=[]
     by_stop[stop_id].append(run)
  builder.free()
+
+static func _tangent(curve:Curve2D,length:float,at:float,fallback:Vector2)->Vector2:
+ var a:=curve.sample_baked(maxf(0.,at-50.))
+ var b:=curve.sample_baked(minf(length,at+50.))
+ return fallback if a.distance_squared_to(b)<.00001 else a.direction_to(b)
+
+static func _berth_guide(curve:Curve2D,length:float,berth_heading:Vector2,span:float,departure:bool)->PackedFloat32Array:
+ # Unwrap the approach once, starting where the bus is fully aligned to
+ # the road. lerp_angle on each frame could choose opposite turns for
+ # -180° and +180° and instantly push a bus across BOTH lanes.
+ var segments:=maxi(1,ceili(span/HEADING_SAMPLE))
+ var samples:=PackedFloat32Array()
+ samples.resize(segments+1)
+ var berth_yaw:=berth_heading.angle()
+ var raw:=_tangent(curve,length,span if departure else length-span,berth_heading)
+ var yaw:=raw.angle()
+ var relative:=angle_difference(berth_yaw,yaw)
+ if absf(absf(relative)-PI)<.001:relative=PI+angle_difference(PI,relative)
+ samples[segments]=relative
+ for i in range(segments-1,-1,-1):
+  var d:=span*float(i)/float(segments)
+  raw=_tangent(curve,length,d if departure else length-d,raw)
+  var next:=raw.angle()
+  relative+=angle_difference(yaw,next)
+  yaw=next
+  samples[i]=relative
+ return samples
+
+static func _guide_yaw(samples:PackedFloat32Array,along:float,influence:float,berth:Vector2)->float:
+ var t:=along*float(samples.size()-1)
+ var a:=mini(samples.size()-1,floori(t))
+ var b:=mini(samples.size()-1,a+1)
+ return berth.angle()+lerpf(samples[a],samples[b],t-float(a))*influence
 
 func step(dt:float)->void:
  if not is_instance_valid(game.player) or not is_instance_valid(game.camera):return
@@ -75,21 +114,29 @@ func step(dt:float)->void:
   if not boarded and not active.has_point(point):
    if is_instance_valid(run.node):run.node.queue_free();run.node=null
    continue
-  var direction:=curve.sample_baked(maxf(0.,distance-50.)).direction_to(curve.sample_baked(minf(phase.length,distance+50.)))
-  # Ease into the curb pose on both directions. The end of one leg and the
-  # start of the next are exactly the same world pose, even at a terminus.
-  var angle:=direction.angle()
-  if distance<160:angle=lerp_angle(phase.heading.angle(),angle,smoothstep(0.,160.,distance))
-  if phase.length-distance<160:angle=lerp_angle(phase.next_heading.angle(),angle,smoothstep(0.,160.,phase.length-distance))
-  var heading:=Vector2.from_angle(angle)
-  # For deep shelters pull into the outer edge of the lane. The berth is
-  # shared on arrival and departure; only the last 160 units are affected.
+  var course:=_tangent(curve,phase.length,distance,phase.heading)
+  var angle:=course.angle()
+  var lane_side:=Art.right(course)
   var berth:=0.
-  if distance<160.:
-   berth=_curb_offset(phase.stop,phase.heading)*(1.-smoothstep(0.,160.,distance))
-  if phase.length-distance<160.:
-   berth=_curb_offset(phase.next,phase.next_heading)*(1.-smoothstep(0.,160.,phase.length-distance))
-  point+=Art.right(heading)*(Art.LANE_OFFSET+berth)
+  var span:float=phase.guide_span
+  var until_stop:float=phase.length-distance
+  # Interpolate the lane centre separately from body yaw. A vehicle
+  # rotating toward its berth cannot move its whole centre in a circle.
+  # The blend stays between the existing road lane and the existing berth.
+  if distance<span:
+   var approach:=clampf(distance/span,0.,1.)
+   var w:=smoothstep(0.,1.,approach)
+   angle=_guide_yaw(phase.departure_yaw,approach,w,phase.heading)
+   lane_side=Art.right(phase.heading).lerp(lane_side,w)
+   berth=_curb_offset(phase.stop,phase.heading)*(1.-w)
+  elif until_stop<span:
+   var approach:=clampf(until_stop/span,0.,1.)
+   var w:=smoothstep(0.,1.,approach)
+   angle=_guide_yaw(phase.arrival_yaw,approach,w,phase.next_heading)
+   lane_side=Art.right(phase.next_heading).lerp(lane_side,w)
+   berth=_curb_offset(phase.next,phase.next_heading)*(1.-w)
+  var heading:=Vector2.from_angle(angle)
+  point+=lane_side*(Art.LANE_OFFSET+berth)
   if not is_instance_valid(run.node):
    if screen.has_point(point):continue
    run.node=Art.make()

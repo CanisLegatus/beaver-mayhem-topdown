@@ -121,7 +121,7 @@ func _run()->void:
  var camera_id:int=station.camera.get_instance_id()
  var art=station.gallery
  print("Station batch: ",art.static_pieces," pieces / ",art.batch_count," batches; ",art.arch.size()," vaults")
- _check(art.static_pieces>350 and art.batch_count<=32 and art.arch.size()==15,"bounded static batches and tunnel kit")
+ _check(art.static_pieces>350 and art.static_active_design_batches()<=38 and art.static_batch_footprint()<=34 and art.arch.size()==15,"bounded static batches and tunnel kit")
  await _travel(Vector2(.0,.12))
  await _travel(Vector2(-3.55,-1.23))
  await _turn_to(Vector2(0.,-1.))

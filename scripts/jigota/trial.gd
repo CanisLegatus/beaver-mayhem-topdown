@@ -10,6 +10,9 @@ const NO_CHARGE:=-5
 const KEY_CHARGE:=-4
 const CAPTURED_CHARGE:=-3
 const BUTTON_CHARGE:=-2
+const BACK_RECT:=Rect2(22,22,121,48)
+const BACK_IDLE:=-2
+const BACK_MOUSE:=-1
 const POWER_BAR:=Rect2(689,407,244,13)
 const ENTER_TIME:=0.97
 const WIN_TIME:=3.0
@@ -40,6 +43,8 @@ var mat:ShaderMaterial
 var hud:Node2D
 var throw_button:Button
 var back_button:Button
+var back_pointer:=BACK_IDLE
+var back_armed:=false
 var reduced_motion:=false
 var miss_kick:=0.0
 
@@ -83,7 +88,7 @@ func _ready()->void:
  throw_button=_button("Удерживать бросок",Rect2(689,444,244,60))
  throw_button.focus_mode=Control.FOCUS_NONE
  throw_button.gui_input.connect(_throw_button_input)
- back_button=_button("Вернуться",Rect2(22,22,121,43))
+ back_button=_button("Вернуться",BACK_RECT)
  back_button.pressed.connect(cancel)
  throw_button.hide()
  back_button.hide()
@@ -124,7 +129,53 @@ func _throw_button_input(event:InputEvent)->void:
   if event.device!=InputEvent.DEVICE_ID_EMULATION and event.pressed:_start_charge(BUTTON_CHARGE)
   throw_button.accept_event()
 
+# Own the whole real gesture. Dragging out cancels even if the pointer
+# comes back in before release; synthesized mouse must not act twice.
+func _back_input(event:InputEvent)->bool:
+ if not is_instance_valid(back_button) or not back_button.is_visible_in_tree() or phase not in [CORRIDORS,LAKE]:return false
+ var pointer:int
+ var down:=false
+ var canceled:=false
+ var motion:=false
+ var pos:Vector2
+ if event is InputEventScreenTouch:
+  pointer=event.index;down=event.pressed;canceled=event.canceled;pos=event.position
+ elif event is InputEventScreenDrag:
+  pointer=event.index;motion=true;pos=event.position
+ elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+  pointer=BACK_MOUSE;down=event.pressed;pos=event.position
+ elif event is InputEventMouseMotion and back_pointer==BACK_MOUSE:
+  pointer=BACK_MOUSE;motion=true;pos=event.position
+ else:return false
+ var local:=back_button.get_global_transform_with_canvas().affine_inverse()*pos
+ var inside:=Rect2(Vector2.ZERO,back_button.size).has_point(local)
+ if pointer==BACK_MOUSE:
+  if event.device==InputEvent.DEVICE_ID_EMULATION:return inside
+  # The captured pointer belongs to first-person aim.
+  if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and back_pointer!=BACK_MOUSE:return false
+ if pointer==back_pointer:
+  if motion:
+   if not inside and back_armed:
+    back_armed=false;back_button.set_pressed_no_signal(false)
+  elif not down or canceled:
+   var commit:=back_armed and inside and not canceled
+   _clear_back()
+   if commit:cancel()
+  return true
+ if down and not canceled and inside:
+  if back_pointer==BACK_IDLE:
+   back_pointer=pointer;back_armed=true;back_button.set_pressed_no_signal(true)
+  return true
+ return false
+
+func _clear_back()->void:
+ back_pointer=BACK_IDLE;back_armed=false
+ if is_instance_valid(back_button):back_button.set_pressed_no_signal(false)
+
 func _input(event:InputEvent)->void:
+ if _back_input(event):
+  get_viewport().set_input_as_handled()
+  return
  if phase!=LAKE:return
  if event is InputEventScreenTouch and event.index==charge_source and (not event.pressed or event.canceled):
   if event.canceled:_clear_charge()
@@ -143,6 +194,7 @@ func _input(event:InputEvent)->void:
 func _notification(what:int)->void:
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
   _clear_charge()
+  _clear_back()
 
 func _physics_process(dt:float)->void:
  if charge_source!=NO_CHARGE:
@@ -184,12 +236,14 @@ func _resolved(hit:bool)->void:
  if hit:
   phase=WON;age=0.0
   maze.input_enabled=false
+  _clear_back()
   throw_button.hide();back_button.hide()
   _play("win_impact" if _has_audio("win_impact") else "success")
   if OS.has_feature("mobile") and not game.sound.muted and not reduced_motion:Input.vibrate_handheld(480,0.80)
  elif remaining<=0:
   phase=REWIND;age=0.0
   maze.input_enabled=false
+  _clear_back()
   throw_button.hide();back_button.hide()
   if _has_audio("miss_scream"):sound["miss_scream"].pitch_scale=.89
   _play("miss_scream" if _has_audio("miss_scream") else "miss")
@@ -210,6 +264,7 @@ func _finish(won:bool)->void:
  if phase==DONE:return
  var exhausted:=phase==REWIND and remaining==0
  phase=DONE
+ _clear_back()
  _clear_charge()
  maze.input_enabled=false
  finished.emit(won,exhausted)

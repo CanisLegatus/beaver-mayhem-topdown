@@ -183,16 +183,7 @@ func _actor_step(dt):
    impacts.update(self,dt);velocity=impacts.velocity;move_and_slide()
   else:collision_layer=0;collision_mask=0
   return
- age += dt
- status.advance(dt)
- hit_grace=maxf(0,hit_grace-dt)
- shield_time=maxf(0,shield_time-dt);slow_time=maxf(0,slow_time-dt);confused_time=maxf(0,confused_time-dt)
- impacts.update(self,dt)
-
- cooldown = maxf(0,cooldown-dt)
- flash = maxf(0,flash-dt)
- recoil = move_toward(recoil,0,dt*10)
- fire_anim=maxf(0,fire_anim-dt)
+ _advance_combat_clocks(dt)
  if kind == "player":
   var speed:float=game.player_walk_speed()
   var exhausted:bool=game.jigota_charge.exhausted()
@@ -208,14 +199,9 @@ func _actor_step(dt):
     var weighted=distance*(.25 if other.faction=="beaver" else 1.0)
     if weighted<nearest:candidate=other;nearest=weighted
    if candidate!=null:aim=(candidate.position-position).normalized()
-  if game.firing() and cooldown <= 0:
-   var shot=game.launch(global_position + aim*27, aim, "log", true, "player", self)
-   if shot:game.sound.play_sfx("shot")
-   cooldown = Balance.FIRE_INTERVAL/(1.0+game.rate_level*Balance.RATE_STEP)*(game.jigota_charge.SPENT_FIRE_CYCLE if exhausted else 1.0)
-   impacts.velocity=-aim*Balance.RECOIL_IMPULSE
+  if game.firing(true) and commit_player_fire(func(dir:Vector2):
+   return game.launch(global_position+dir*27.0,dir,"log",true,"player",self)):
    game.camera.offset=-aim*5
-   recoil = 1.0
-   fire_anim=0.14
  else:
   velocity=motion_velocity
   update_enemy(dt)
@@ -411,6 +397,36 @@ func update_charge(dt):
   state="Exhausted";velocity=Vector2.ZERO
   if charge_time<=0:charge_phase=0;charge_clock=Balance.CHARGE_COOLDOWN
 
+func _advance_combat_clocks(dt:float)->void:
+ age += dt
+ status.advance(dt)
+ hit_grace=maxf(0,hit_grace-dt)
+ shield_time=maxf(0,shield_time-dt);slow_time=maxf(0,slow_time-dt);confused_time=maxf(0,confused_time-dt)
+ impacts.update(self,dt)
+
+ cooldown = maxf(0,cooldown-dt)
+ flash = maxf(0,flash-dt)
+ recoil = move_toward(recoil,0,dt*10)
+ fire_anim=maxf(0,fire_anim-dt)
+
+# Same weapon owner, cooldown, exhaustion and recoil in both physical spaces.
+# The scene supplies only the muzzle/collision domain.
+func commit_player_fire(spawn:Callable)->bool:
+ if cooldown>0.0 or dead or game.inventory.reviving>0.0:return false
+ var shot=spawn.call(aim)
+ if shot!=null:game.sound.play_sfx("shot")
+ var exhausted:bool=game.jigota_charge.exhausted()
+ cooldown=Balance.FIRE_INTERVAL/(1.0+game.rate_level*Balance.RATE_STEP)*(game.jigota_charge.SPENT_FIRE_CYCLE if exhausted else 1.0)
+ impacts.velocity=-aim*Balance.RECOIL_IMPULSE
+ recoil=1.0;fire_anim=.14
+ return true
+
+func tick_room_player(dt:float,aim_dir:Vector2,trigger:bool,spawn:Callable)->void:
+ if dead or game.inventory.reviving>0.0:return
+ _advance_combat_clocks(dt)
+ if aim_dir.length()>.15:aim=aim_dir.normalized()
+ if trigger:commit_player_fire(spawn)
+
 func receive_impulse(force:Vector2):
  var mass=.45 if kind in ["elder","raskolnikov","musk"] else .85 if kind=="engineer" else 1.0
  impacts.velocity=(impacts.velocity+force*mass).limit_length(preload("res://scripts/strategy/war_balance.gd").IMPACT_LIMIT)
@@ -436,10 +452,10 @@ func can_take_hit(amount:int)->bool:
 func damage(amount):
  if not can_take_hit(amount):return
  if kind=="player":hit_grace=Balance.PLAYER_HIT_GRACE
- if kind!="player" and is_instance_valid(game.strategy) and game.strategy.state.hostile(last_attacker,faction):
+ if kind!="player" and not game.uses_indoor_hud() and is_instance_valid(game.strategy) and game.strategy.state.hostile(last_attacker,faction):
   game.strategy.state.report_attack(game.strategy.state.key(Vector2i(position/800)),position,last_attacker)
  last_damage=amount
- if kind!="player" and strategic_id=="" and not mist and is_instance_valid(game.pursuit):
+ if kind!="player" and not game.uses_indoor_hud() and strategic_id=="" and not mist and is_instance_valid(game.pursuit):
   var observed=visible_target and position.distance_to(game.player.position)<Balance.ENEMIES[kind].vision and game.line_clear(position,game.player.position)
   var where=game.player.position if observed else last_seen if alerted else position
   game.pursuit.alert(self,where,observed)
@@ -546,5 +562,5 @@ func record_attacker(allegiance):
    game.strategy.state.aggression(faction)
    game.strategy.state.security.assault(game.strategy.state.key(home_cell),game.player.position,faction)
   # A police incident is not an invading army. Preserve actual capture fights.
-  if strategic_id!="" and (not handled or not game.strategy.state.assault_at(law_zone).is_empty() or game.strategy.held==law_zone):
+  if not game.uses_indoor_hud() and strategic_id!="" and (not handled or not game.strategy.state.assault_at(law_zone).is_empty() or game.strategy.held==law_zone):
    game.strategy.state.report_attack(law_zone,position,"player")

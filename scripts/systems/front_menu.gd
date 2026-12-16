@@ -196,11 +196,13 @@ func detail_page():
  var headline:String={"menu_load":"СОХРАНЕНИЯ","menu_settings":"НАСТРОЙКИ","menu_audio":"ЗВУК","menu_help":"СПРАВОЧНИК","menu_exit":"ВЫЙТИ ИЗ ИГРЫ?","graphics":"ГРАФИКА"}.get(page,"МЕНЮ")
  label_line(headline,Rect2(327,104,520,45),29,heavy,LIGHT)
  if page=="menu_load":
-  var slots=[[Save.DISTRICT_STREETS_PATH,"МИР С НОВЫМИ УЛИЦАМИ"],[Save.DISTRICT_PATH,"ПРОЦЕДУРНЫЙ МИР"],[Save.PATH,"КЛАССИЧЕСКАЯ КАМПАНИЯ"]]
+  # Keep old slot IDs and files; only new campaigns write the Gen10 slot.
+  var slots=[[Save.DISTRICT_STREETS_PATH,"МИР С НОВЫМИ УЛИЦАМИ"],[Save.DISTRICT_PATH,"ПРОЦЕДУРНЫЙ МИР"],[Save.PATH,"КЛАССИЧЕСКАЯ КАМПАНИЯ"],
+   [Save.DISTRICT_LARGE_TEST_PATH,"БОЛЬШОЙ МИР · РАЙОНЫ"]]
   for i in slots.size():
    var slot:String=slots[i][0]
    var present=FileAccess.file_exists(slot)
-   button("Slot"+str(i),slots[i][1] if present else slots[i][1]+" · ПУСТО","save",Rect2(326,170+60*i,530,43),func():load_slot(slot),false,present)
+   button("Slot"+str(i),slots[i][1] if present else slots[i][1]+" · ПУСТО","save",Rect2(326,154+51*i,530,48),func():load_slot(slot),false,present)
  elif page=="menu_audio":
   button("Sfx","ЭФФЕКТЫ: "+("ВЫКЛ." if game.sound.muted else "ВКЛ."),"audio",Rect2(326,170,316,44),func():game.sound.muted=not game.sound.muted;game.show_screen("menu_audio"))
   button("Music","МУЗЫКА: "+("ВЫКЛ." if game.sound.music_muted else "ВКЛ."),"audio",Rect2(326,227,316,44),func():game.sound.toggle_music();game.show_screen("menu_audio"))
@@ -255,7 +257,7 @@ func graphic_option(id:String,caption:String,choices:Array,selected:int,y:int,ap
 func latest_save()->String:
  var newest=""
  var time=-1
- for slot in [Save.DISTRICT_STREETS_PATH,Save.DISTRICT_PATH,Save.PATH]:
+ for slot in [Save.DISTRICT_LARGE_TEST_PATH,Save.DISTRICT_STREETS_PATH,Save.DISTRICT_PATH,Save.PATH]:
   if not FileAccess.file_exists(slot):continue
   var stamp=FileAccess.get_modified_time(slot)
   if stamp>time:time=stamp;newest=slot

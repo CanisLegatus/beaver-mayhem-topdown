@@ -121,7 +121,7 @@ func _run()->void:
  if not is_instance_valid(station) or game.mode!="station":_check(false,"real entrance starts 3D metro");quit(1);return
  _check(station.metro_map.route_lines.size()==2 and station.metro_map.stop_by_id.size()==9,"map uses real stations one time per id")
  _check(station.metro_map.connections[transfer_id].size()==2,"map connects the shared interchange")
- _check(station.metro_map.mounted_boards.size()==2,"same generated plan mounted in 3D at platform and in the car")
+ _check(station.metro_map.mounted_boards.size()==3,"same generated plan mounted on both platforms and in the car")
  _check(not station.map_button.visible,"map cannot obstruct fare purchase initially")
  _check(_walk(Vector2(0,0.)) and _walk(Vector2(-3.55,-1.23)),"walked from street to cashier")
  await _tap(station.action,"ticket")

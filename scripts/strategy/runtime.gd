@@ -48,11 +48,14 @@ var escort_destination=""
 var respawns=0
 var convoy
 var work={}
+var siege=preload("res://scripts/strategy/siege_handoff.gd").new()
 var battle=preload("res://scripts/strategy/battle_ai.gd").new()
 func setup(g):
  civilian_routes=g.level.model.civilians
  game=g;state.setup(game.level.model);motion.setup(state);state.motion.scheduler=weakref(self);state.exit_locator=Callable(self,"unload_position");state.vehicle_exit_locator=Callable(self,"vehicle_exit");battle.setup(self);traffic.setup(self)
  if game.level.model.generation>=8:
+  siege.setup(self)
+  state.siege_step=siege.advance
   state.civic_dispatch_ready=state.civic_enabled
   State.Dispatch.stage(state)
   civilian_routes.ambient_crowd_enabled=true
@@ -372,6 +375,9 @@ func update_presence(refresh_records=true):
    var r=roster.records[i]
    if r.get("aboard",false) or r.get("hp",0)<=0:continue
    var in_battle=o.get("status","")=="Assaulting" or state.battles.battles.get(roster.operation,{}).get("status","")=="Active"
+   if r.get("precinct_exit",false):
+    if o.get("status","")=="Assaulting":siege.depart(o,r)
+    else:r.erase("precinct_exit")
    var p=r.get("position",Vector2.INF)
    if not p.is_finite():p=roster.center+Vector2(i%3*44,i/3*44);r.position=p
    var visible=playing and game.level.loaded.has(Vector2i(p/800)) and game.player.position.distance_to(p)<(1950 if is_instance_valid(soldiers.get(r.id)) else 1700)
@@ -398,6 +404,10 @@ func update_presence(refresh_records=true):
    var a=soldiers.get(r.id)
    if not is_instance_valid(a):
     if is_processing() and (spawned>=preload("res://scripts/strategy/war_balance.gd").PRESENTATION_SPAWN_CAP or (spawned>0 and Time.get_ticks_usec()>deadline)):continue
+    if o.get("status","")=="Assaulting" and o.has("civic_wave_size"):
+     p=siege.entry(o,r,p)
+     if not p.is_finite():continue
+     r.position=p
     spawned+=1
     a=_restore_soldier(r,p)
    soldier_records[r.id]=r;r.physical=true

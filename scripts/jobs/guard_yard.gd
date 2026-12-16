@@ -15,6 +15,10 @@ var escape_from:=Vector3.ZERO
 var flee_index:=-1
 var flash:=0.0
 var recovery:Dictionary={}
+var lamp_glass:StandardMaterial3D
+var render_key:=[]
+var relight_at:=-1.0
+var visual_updates:=0
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const SACK_Z:=-10.3
 const SACK_CENTER:=Vector3(0,0,SACK_Z)
@@ -25,6 +29,23 @@ const FENCE_D:=.195
 func _mat(c:String,roughness:=.88)->StandardMaterial3D:
  var m:=StandardMaterial3D.new();m.albedo_color=Color(c);m.roughness=roughness
  return m
+
+func textured(file:String,tint:String,frequency:=1.0,roughness:=.88)->StandardMaterial3D:
+ var m:=_mat(tint,roughness)
+ var path:="res://assets/jobs/guard/"+file+".png"
+ if ResourceLoader.exists(path):m.albedo_texture=load(path)
+ m.uv1_triplanar=true
+ m.uv1_scale=Vector3.ONE*frequency
+ m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+ return m
+
+func _batch(poses:Array[Transform3D],m:Material)->void:
+ if poses.is_empty():return
+ var mesh:=BoxMesh.new()
+ var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D;batch.mesh=mesh
+ batch.instance_count=poses.size()
+ for i in poses.size():batch.set_instance_transform(i,poses[i])
+ var inst:=MultiMeshInstance3D.new();inst.multimesh=batch;inst.material_override=m;add_child(inst)
 
 func _box(p:Node3D,at:Vector3,size:Vector3,m:Material)->MeshInstance3D:
  var n:=MeshInstance3D.new()
@@ -39,8 +60,13 @@ func _ball(p:Node3D,at:Vector3,size:Vector3,m:Material)->MeshInstance3D:
 func _sack(i:int,dark:Material,seam:Material)->Node3D:
  var n:=Node3D.new();add_child(n)
  var shade:float=1.0+float(i%3)*.10
- _ball(n,Vector3(0,.27,0),Vector3(.68,.57,.60)*shade,dark)
- _box(n,Vector3(0,.54,0),Vector3(.11,.105,.09),seam)
+ _ball(n,Vector3(0,.24,0),Vector3(.67,.47,.62)*shade,dark)
+ _ball(n,Vector3(-.095,.36,.016),Vector3(.44,.32,.46)*shade,dark)
+ _ball(n,Vector3(-.027,.52,.006),Vector3(.23,.22,.24),dark)
+ var tie:=_box(n,Vector3(-.036,.52,.019),Vector3(.24,.033,.25),seam)
+ tie.rotation.z=-.12
+ var folded:=_box(n,Vector3(-.15,.51,.055),Vector3(.09,.022,.042),seam)
+ folded.rotation.z=.43
  return n
 
 func _thief(coat:Material,boots:Material,fuzz:Material,pale:Material)->Node3D:
@@ -70,13 +96,13 @@ func _dog(body:Material,pale:Material)->Node3D:
  _box(n,Vector3(0,.33,.32),Vector3(.08,.08,.23),body)
  return n
 
-func setup()->void:
- var yard_light:=_mat("#4e5e43")
+func setup(_high_quality:=true)->void:
+ var yard_light:=textured("yard","#99ae8b",.62)
  ground=yard_light
  var road:=_mat("#2d352d")
  var post:=_mat("#252e26")
  var grey:=_mat("#677263")
- var burlap:=_mat("#4b4734")
+ var burlap:=textured("burlap","#e5d7ae",1.65)
  var rope:=_mat("#b79c62")
  var leaf:=_mat("#273e34")
  var coat:=_mat("#58616c")
@@ -84,7 +110,40 @@ func setup()->void:
  var boot:=_mat("#342925")
  var pale:=_mat("#eddfba")
  var dog_mat:=_mat("#3a251f")
- _box(self,Vector3(0,-.16,-14.5),Vector3(25.0,.29,20.0),ground)
+ _box(self,Vector3(0,-.16,-14.5),Vector3(32.0,.29,23.0),ground)
+ var tin:=textured("tin","#a1b8a3",.55,.77)
+ var wood:=textured("pine","#987b55",.50)
+ var gutter:=_mat("#333630",.61)
+ # A real background silhouette and a second fence line create depth instead
+ # of a flat colored wall. Both gates and the six routed entrances stay open.
+ _box(self,Vector3(-10.25,1.47,-22.4),Vector3(7.1,2.95,3.0),tin)
+ var lean_to:=_box(self,Vector3(-10.25,3.11,-22.2),Vector3(7.4,.12,3.4),gutter)
+ lean_to.rotation.x=-.145
+ _box(self,Vector3(8.85,1.9,-23.8),Vector3(6.5,3.8,3.0),wood)
+ var low_roof:=_box(self,Vector3(8.85,3.92,-23.53),Vector3(6.9,.14,4.0),gutter)
+ low_roof.rotation.x=.115
+ for x in [6.8,7.45]:
+  _box(self,Vector3(x,2.04,-22.26),Vector3(.47,.46,.035),_mat("#786a48"))
+ var strips:Array[Transform3D]=[]
+ for i in range(46):
+  var z:float=-18.93+float(i%23)*.565
+  var x:=8.06 if i<23 else -8.06
+  var height:=.38+float(posmod(i*17,7))*.032
+  strips.append(Transform3D(Basis.from_scale(Vector3(.08,height,.28)),Vector3(x,height*.46,z)))
+ _batch(strips,wood)
+ for x in [-12.0,11.3,14.25]:
+  for z in [-24.0,-19.0,-14.0]:
+   _ball(self,Vector3(x,2.76,z),Vector3(2.8,5.5,2.2),leaf)
+   _box(self,Vector3(x,.6,z),Vector3(.29,1.36,.30),post)
+ for i in 3:
+  var cx:=3.35+float(i)*.71
+  _box(self,Vector3(cx,.24,-9.46),Vector3(.57,.49,.59),wood)
+  _box(self,Vector3(cx,.50,-9.46),Vector3(.60,.033,.62),gutter)
+ # Low wheel stops along the service edge, away from every interception lane.
+ var curbs:Array[Transform3D]=[]
+ for i in 16:
+  curbs.append(Transform3D(Basis.from_scale(Vector3(.55,.07,.21)),Vector3(float(i-8)*.65,.035,-8.82)))
+ _batch(curbs,gutter)
  _box(self,Vector3(0,.0,-10.15),Vector3(16.0,.022,2.1),road)
  _box(self,Vector3(-6.07,.02,-15.0),Vector3(2.4,.026,10.6),road)
  for x in [-8.0,8.0]:
@@ -105,7 +164,10 @@ func setup()->void:
  _box(self,Vector3(2.65,1.72,-9.55),Vector3(.10,3.44,.105),post)
  _box(self,Vector3(2.37,3.36,-9.60),Vector3(.58,.13,.19),grey)
  lamp=OmniLight3D.new();lamp.position=Vector3(2.14,3.19,-9.60);lamp.light_color=Color("#ffc984")
- lamp.omni_range=11.2;lamp.light_energy=1.1;add_child(lamp)
+ lamp.omni_range=10.5;lamp.omni_attenuation=1.24;lamp.light_energy=1.1;add_child(lamp)
+ lamp_glass=_mat("#fed99a",.44)
+ lamp_glass.emission_enabled=true;lamp_glass.emission=Color("#ffb062")
+ _box(self,Vector3(2.17,3.26,-9.62),Vector3(.37,.036,.125),lamp_glass)
  for i in range(MAX_BAGS):
   var row:=i/3
   var x:float=float(i%3-1)*.70+.14*row
@@ -158,19 +220,27 @@ func observe(n:Dictionary,dt:float)->void:
  var from:=visitor_entrance(index)
  var toward:=sack_spots[bag_id]+Vector3(0,0,.33)
  var exit:=visitor_exit(index)
- var tone:=light_for(seconds)
- ground.albedo_color=Color("#354a3c").lerp(tone,.26)
- lamp.light_energy=lerpf(1.9,.45,tone.r)+flash*.55
+ if absf(seconds-relight_at)>.12 or relight_at<0.0:
+  relight_at=seconds
+  var d:=darkness(seconds)
+  ground.albedo_color=Color("#a9ba99").lerp(Color("#667c8e"),d)
+  lamp.light_energy=lerpf(.43,1.59,d)
+  lamp_glass.emission_energy_multiplier=lerpf(.38,1.42,d)
  flash=move_toward(flash,0.0,dt*1.6)
+ if flash>0.01:lamp.light_energy=maxf(lamp.light_energy,1.0+flash*.58)
  if stage=="flee" and prev_stage=="carry" and lost<MAX_BAGS:
   var picked:Node3D=bags[bag_id]
   var at:Vector3=picked.position
   var settle:=Vector3(at.x,0,at.z)
   recovery={"id":bag_id,"from":at,"ground":settle,"tail":clampf(settle.distance_to(sack_spots[bag_id])/3.5,.32,2.2),"elapsed":0.0}
- for i in range(MAX_BAGS):
-  bags[i].visible=i>=lost
-  bags[i].position=sack_spots[i]
-  bags[i].rotation=Vector3.ZERO
+ var key:=[stage,index,lost]
+ if key!=render_key:
+  render_key=key;visual_updates+=1
+  for i in range(MAX_BAGS):
+   bags[i].visible=i>=lost
+   if i!=int(recovery.get("id",-1)):
+    bags[i].position=sack_spots[i]
+    bags[i].rotation=Vector3.ZERO
  var moving:=stage in ["approach","carry","flee","escaped"]
  thief.visible=moving
  var speed:=1.0 if stage=="approach" or stage=="carry" else 1.65
@@ -214,6 +284,8 @@ func observe(n:Dictionary,dt:float)->void:
   var dropping:=.32
   if id<lost or elapsed>=dropping+float(recovery.tail) or stage=="carry":
    recovery.clear()
+   bags[id].position=sack_spots[id]
+   bags[id].rotation=Vector3.ZERO
   else:
    var sack:Node3D=bags[id]
    if elapsed<dropping:

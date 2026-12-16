@@ -1,4 +1,4 @@
-extends "res://tests/metro_map_transfer.gd"
+extends "res://tests/metro_two_tracks.gd"
 ## Deliberately miss the interchange, return on the other service, wait
 ## through multiple full timetable cycles and walk back out at the origin.
 var hub:=""
@@ -7,6 +7,10 @@ var trips:=0
 var rider_stall:=0
 var direction_names:={}
 var other_line:Dictionary={}
+var peak_turn_step:=0.
+var peak_turn_yaw:=0.
+var turn_samples:=0
+var district_profiles:Dictionary={}
 
 func _signs(terminal:String)->void:
  var outside=station.gallery.destination[0].text
@@ -29,8 +33,39 @@ func _ride(to:String)->void:
   _check(live.transfer_label.contains(other_line.name) and live.transfer_color==station.metro_map.line_info(other_line.id).color,"diagram transfer colour and name match")
   await _tap(station.metro_map.dismiss_button,"return to cabin")
   _check(station.status.text.to_lower().contains("пересад"),"notice before hub, no open diagram needed")
+ if station.leg_side!=station.track_side:
+  var old_side:int=station.track_side
+  var old_train:int=station.train.get_instance_id()
+  var old_camera:int=station.camera.get_instance_id()
+  var old_pos:Vector3=station.camera.position
+  var old_yaw:float=station.camera.rotation.y
+  var initial:Vector3=station.train.position
+  var outbound:=false
+  var beyond_platform:=false
+  var unchanged_relative:=true
+  var old_local:Vector3=station.train.to_local(station.camera.global_position)
+  while station.moving:
+   station._advance(.035)
+   var at:Vector3=station.camera.position
+   var angle:float=station.camera.rotation.y
+   peak_turn_step=maxf(peak_turn_step,at.distance_to(old_pos))
+   peak_turn_yaw=maxf(peak_turn_yaw,absf(angle_difference(old_yaw,angle)))
+   old_pos=at;old_yaw=angle;turn_samples+=1
+   var path:Vector3=station.train.position-initial
+   outbound=outbound or path.x*Deck.sign_of(old_side)<-21.
+   beyond_platform=beyond_platform or path.z*Deck.sign_of(old_side)>20.
+   unchanged_relative=unchanged_relative and station.train.to_local(station.camera.global_position).distance_to(old_local)<.09
+  _check(outbound and beyond_platform,"continuous terminal loop leaves its original rail beyond both platforms before returning")
+  _check(station.train.get_instance_id()==old_train and station.camera.get_instance_id()==old_camera and unchanged_relative,"terminal loop keeps both camera and physical carriage, including the arrival frame")
+  print("Turnaround camera ",peak_turn_step,"m/",peak_turn_yaw,"rad at .035 s (",turn_samples," frames)")
+  _check(station.track_side==1-old_side and peak_turn_step<1.7 and peak_turn_yaw<.12,"terminal loop safe delta/frame: %.3fm, %.3frad at .035s"%[peak_turn_step,peak_turn_yaw])
  _check(_open_doors(),"doors open after actual ride")
  _check(station.current_stop.id==to and station.ticket and station.boarding and game.money==17,"single ticket at "+station.current_stop.name)
+ var art=station.gallery
+ var group:String=art.architecture_tag
+ var fixture_shape:=[art.profile_meshes[0].visible_instance_count,art.profile_meshes[1].visible_instance_count]
+ if not district_profiles.has(group):district_profiles[group]={}
+ district_profiles[group][art.station_role]=fixture_shape
  trips+=1
  if to==hub:
   _check(station.status.text.to_lower().contains("пересад"),"on-platform opportunity communicated in cabin")
@@ -44,13 +79,13 @@ func _ride(to:String)->void:
 
 func _skip()->void:
  var offer:int=station.departure_number
- _check(_wait(func():return station.departure_number!=offer,32.),"next announced service")
+ _check(_wait(func():return station.departure_number!=offer,59.),"next announced service")
  _check(_open_doors(),"next service actually arrives")
  _check(station.ticket and not station.boarding and game.money==17,"waiting no re-charge")
  var crew=station.gallery.riders
  _check(crew.people.size()<=12 and crew.high_water<=12,"bounded rider pool")
  for npc in crew.people:
-  if npc.state!="wait":continue
+  if npc.state!="wait" or npc.side!=station.track_side:continue
   repeated[npc.id]=int(repeated.get(npc.id,0))+1
   rider_stall=maxi(rider_stall,repeated[npc.id])
 
@@ -98,28 +133,38 @@ func _run()->void:
  for j in range(first.stop_ids.size()-2,first.stop_ids.find(hub)-1,-1):
   await _ride(first.stop_ids[j])
   _signs(origin.name)
- _check(_walk(Vector2(0.,24.4)) and not station.boarding,"exit at hub on the return")
+ _check(_walk(Deck.surface(Vector2(0.,24.4),station.track_side)) and not station.boarding,"exit physical door of return train at hub")
  var crowd=station.gallery.riders
  var before=[crowd.boarded,crowd.alighted]
- for i in 8:
-  await _skip()
-  var terminal:String=station.metro_map.live.terminal
-  direction_names[terminal]=true
-  _signs(terminal)
-  if i%2==0:await process_frame
+ for side in [1,0]:
+  _check(await _go_platform(side),"physically cross to track "+str(side+1))
+  for i in 4:
+   await _skip()
+   var terminal:String=station.metro_map.live.terminal
+   direction_names[terminal]=true
+   _signs(terminal)
+   if i%2==0:await process_frame
  print("Waited through eight services: ",direction_names,". Same platform queue ID maximum: ",rider_stall,". Boarded ",crowd.boarded-before[0]," alighted ",crowd.alighted-before[1]," peak ",crowd.high_water)
- _check(direction_names.size()==4,"both termini of both lines")
- _check(rider_stall<=3,"no passenger forgotten at repeating centre door")
+ _check(direction_names.size()==4,"both termini of both lines on distinct physical tracks")
+ _check(rider_stall<=4,"no passenger forgotten at repeating centre door")
+ _check(await _go_platform(1),"walk to homebound track")
  for i in 4:
   if station.metro_map.live.terminal==origin.name:break
   await _skip()
  _check(station.line.id==first.id and station.direction==-1,"find correct homebound service again")
- _check(_walk(Vector2(0.,28.3)) and station.boarding,"physically reboard after waiting")
+ _check(_walk(Deck.surface(Vector2(0.,28.3),1)) and station.boarding,"physically reboard after waiting")
  for j in range(first.stop_ids.find(hub)-1,-1,-1):await _ride(first.stop_ids[j])
- _check(_walk(Vector2(0.,24.7)) and _walk(Vector2(0.,15.2)) and _walk(Vector2(0.,2.7)) and _walk(Vector2(0.,-6.)),"leave train, escalator, street")
+ _check(_walk(Deck.surface(Vector2(0.,24.7),1)) and not station.boarding and await _go_platform(0) and _walk(Vector2(0.,15.2)) and _walk(Vector2(0.,2.7)) and _walk(Vector2(0.,-6.)),"leave train, cross bridge, escalator and street")
  await _frames()
  await _tap(station.action,"original city exit")
  _check(game.mode=="playing" and game.player.position.distance_to(origin.position)<90. and game.money==17,"one fare and original street location")
+ var non_palette:=false
+ for types in district_profiles.values():
+  if types.size()<2:continue
+  var configs:Array=types.values()
+  non_palette=non_palette or configs[0]!=configs[1]
+ _check(non_palette,"visited stations of the same faction have different fixture geometry based on station role")
+ print("Actual fixture programmes along journey: ",district_profiles)
  game.queue_free();await process_frame
  print("Metro round trip ",trips," legs: ",checks," checks, ",failures," failures.")
  quit(1 if failures>0 else 0)

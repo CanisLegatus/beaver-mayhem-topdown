@@ -13,6 +13,7 @@ const ORANGE:=Color("ffb77c")
 const TINTS:=[Color("73dbc6"),Color("eec07c"),Color("9fbfff"),Color("edadc0")]
 const POSTER:=Vector2i(832,418)
 var route_lines:Array[Dictionary]=[]
+var express_variants:Array[Dictionary]=[]
 var stop_by_id:Dictionary={}
 var connections:Dictionary={}
 var live:Dictionary={}
@@ -24,7 +25,7 @@ var panel_rect:=Rect2()
 
 func setup(network,poster:=false)->void:
  poster_mode=poster
- route_lines.clear();stop_by_id.clear();connections.clear()
+ route_lines.clear();express_variants.clear();stop_by_id.clear();connections.clear()
  if network==null:return
  for candidate:Dictionary in network.lines:
   if candidate.get("mode")!="metro":continue
@@ -41,7 +42,10 @@ func setup(network,poster:=false)->void:
   row.color=TINTS[route_lines.size()%TINTS.size()]
   row.label=_short(str(row.get("name","")))
   row.number=route_lines.size()+1
-  route_lines.append(row)
+  if row.get("service_class","")=="express":
+   row.color=ORANGE
+   express_variants.append(row)
+  else:route_lines.append(row)
   for id:String in ids:
    if not connections.has(id):connections[id]=[]
    connections[id].append(str(row.id))
@@ -145,13 +149,22 @@ func transfer_stop(station:String,line_id:String,direction:int)->String:
  var index:=ids.find(station)
  if index<0:return ""
  for j:int in range(index,ids.size() if direction>0 else -1,1 if direction>0 else -1):
-  if connections.get(ids[j],[]).size()>1:return ids[j]
+  if corridor_count(ids[j])>1:return ids[j]
  return ""
 
 func line_info(line_id:String)->Dictionary:
  for line:Dictionary in route_lines:
   if line.id==line_id:return line
+ for line:Dictionary in express_variants:
+  if line.id==line_id:return line
  return {}
+
+func corridor_count(id:String)->int:
+ var families:Dictionary={}
+ for row_id:String in connections.get(id,[]):
+  var row:=line_info(row_id)
+  families[row.get("base_line",row_id)]=true
+ return families.size()
 
 func name_of(id:String)->String:
  return str(stop_by_id.get(id,{}).get("name",""))
@@ -246,7 +259,37 @@ func diagram_bounds()->Rect2:
 func diagram_layout()->Dictionary:
  var area:=diagram_bounds()
  if not _place_cross(area):_place_rows(area)
+ if not express_variants.is_empty():
+  var express_points:Dictionary={}
+  for express:Dictionary in express_variants:
+   for i in route_lines.size():
+    if route_lines[i].id!=express.base_line:continue
+    var native:Dictionary=geometry.points[i]
+    var points:Dictionary={}
+    for id:String in express.stop_ids:
+     if native.has(id):points[id]=native[id]
+    if points.size()==express.stop_ids.size():express_points[express.id]=points
+  geometry["express_points"]=express_points
  return geometry
+
+func _draw_express(active:String,station:String,next:String,progress:float)->void:
+ var routes:Dictionary=geometry.get("express_points",{})
+ for row:Dictionary in express_variants:
+  var pts:Dictionary=routes.get(row.id,{})
+  if pts.is_empty():continue
+  var a:Vector2=pts[row.stop_ids.front()]
+  var b:Vector2=pts[row.stop_ids.back()]
+  var lane:=Vector2(12.,0.) if absf(a.y-b.y)>absf(a.x-b.x) else Vector2(0.,13.)
+  var tone:=WHITE if row.id==active else ORANGE
+  draw_line(a,a+lane,tone,2.,true);draw_line(b,b+lane,tone,2.,true)
+  draw_dashed_line(a+lane,b+lane,tone,3. if row.id==active else 2.,8.,true,true)
+  if row.id==active and station!=next and pts.has(station) and pts.has(next) and bool(live.get("moving",false)):
+   var begin:Vector2=pts[station]
+   var end:Vector2=pts[next]
+   var nose:=begin.direction_to(end)
+   var at:=begin.lerp(end,clampf(progress,.08,.92))+lane
+   draw_circle(at,10.5,DARK,true,-1,true)
+   draw_colored_polygon(PackedVector2Array([at+nose*12.,at-nose*8.+nose.orthogonal()*6.,at-nose*8.-nose.orthogonal()*6.]),WHITE)
 
 func _draw_graph()->void:
  if route_lines.is_empty():return
@@ -275,7 +318,7 @@ func _draw_graph()->void:
   var pts:Dictionary=geometry.points[row]
   for id:String in route.stop_ids:
    var p:Vector2=pts[id]
-   var junction:bool=connections[id].size()>1
+   var junction:=corridor_count(id)>1
    if junction and geometry.cross and row==1:continue
    var is_here:=id==station and (not bool(live.get("moving",false)) or poster_mode)
    if is_here:draw_circle(p,16.,Color("487471"),true,-1,true)
@@ -298,6 +341,8 @@ func _draw_graph()->void:
    draw_circle(at,10.5,DARK,true,-1,true)
    draw_colored_polygon(glyph,WHITE)
 
+ _draw_express(active,station,hopped,progress)
+
 func _draw()->void:
  if route_lines.is_empty():return
  if poster_mode:
@@ -308,6 +353,7 @@ func _draw()->void:
   var caption:=str(live.get("here_label",""))
   var terminal:=str(live.get("terminal",""))
   if not terminal.is_empty():caption+="  ·  до "+terminal
+  if not express_variants.is_empty():caption+="  ·  Пунктир: экспресс без промежуточных остановок"
   _txt(Vector2(32.,size.y-26.),caption,17,size.x-64.,DIM)
   return
  draw_rect(Rect2(Vector2.ZERO,size),Color(0.018,0.048,0.062,.76))
@@ -334,4 +380,4 @@ func _draw()->void:
  _txt(Vector2(sub_x,foot+23.),"ПЕРЕСАДКА И ОЖИДАНИЕ",14,w-half-42.,TINTS[1])
  _txt(Vector2(sub_x,foot+46.),str(live.get("transfer_label","")),15,w-half-42.,live.get("transfer_color",INK))
  _txt(Vector2(sub_x,foot+69.),str(live.get("follow","")),14,w-half-42.,DIM)
- _txt(Vector2(x,panel_rect.end.y-22.),"Кольцо — пересадка   ·   Белый маркер — ты   ·   Билет действует при пересадке",14,w,DIM)
+ _txt(Vector2(x,panel_rect.end.y-22.),"Пунктир — экспресс без остановок · Билет тот же" if not express_variants.is_empty() else "Кольцо — пересадка   ·   Белый маркер — ты   ·   Билет действует при пересадке",14,w,DIM)

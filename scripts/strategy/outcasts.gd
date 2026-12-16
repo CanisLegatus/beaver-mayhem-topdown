@@ -61,7 +61,7 @@ static func seed_frontier(s,model):
  var sides=4 if model.province_offset>0 else 2
  var sites=model.frontier_sites()
  var inner=Vector2.ONE*(model.province_offset*800+30)
- var outer=inner+Vector2.ONE*(model.province_count*2400-60)
+ var outer=inner+Vector2.ONE*(model.province_count*s.topology.province_span-60)
  for i in range(sites.size()):
   if (i/sides)%2==1 or sites[i].distance_to(model.spawn)<1050:continue
   var target=s.key(Vector2i(sites[i].clamp(inner,outer)/800))

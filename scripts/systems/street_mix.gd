@@ -10,6 +10,12 @@ const UPDATE_INTERVAL := 1.0/25.0
 const SILENCE := -70.0
 const SCORE_DB := -19.0
 const BUS_CUE_RADIUS:=210.0
+# Police voice only: nearer calls cut through engines without extending
+# hearing range or changing ambience, car, or Master gain.
+const SIREN_NEAR_BOOST_DB:=9.0
+const SIREN_FAR_BOOST_DB:=4.0
+const SIREN_ATTACK:=.31
+const SIREN_RELEASE:=.27
 # Timed before the doors close, leaving a short, usable exit window.
 const BUS_CUE_NAMES:=["bus_door_open","bus_depart","bus_door_close"]
 
@@ -39,6 +45,8 @@ var cabin_blend:=0.0
 var transit_run:Dictionary={}
 var siren_id:=""
 var siren_distance:=0.0
+var siren_level:=0.0
+var siren_target_db:=SILENCE
 var station_car:=""
 var alarm_timer:=0.0
 var horn_timer:=0.0
@@ -96,7 +104,7 @@ func stop_street()->void:
  active=false
  for m in motors:
   m.token="";m.engine.stop();m.tyres.stop()
- horn.stop();alarm.stop();siren.stop();siren_id="";stop_radio()
+ horn.stop();alarm.stop();_stop_siren();stop_radio()
  bus_cue.stop();bus_cue_id="";transit_run={};cabin_blend=0.0
  horn_timer=0.;alarm_timer=0.;mix_timer=0.;emphasis=0.
 
@@ -192,22 +200,46 @@ func _add(out:Array,listener:Vector2,id:String,p:Vector2,speed:float,heavy:bool,
   if m.token==id:rank-=58.;break
  out.append({"id":id,"pos":p,"distance":distance,"rank":rank,"speed":speed,"heavy":heavy,"station":station})
 
+static func siren_level_db(distance:float,cabin:float)->float:
+ var d:=clampf(distance,0.,RADIUS)
+ var boost:=lerpf(SIREN_NEAR_BOOST_DB,SIREN_FAR_BOOST_DB,smoothstep(180.,RADIUS,d))
+ # Source sample peak is -11.4 dBFS. Never boost its zero-distance
+ # channel above +0.5 dB, leaving headroom before the Master limiter.
+ return minf(.5,-8.-30.*d/RADIUS+boost)-15.*clampf(cabin,0.,1.)
+
+func _stop_siren()->void:
+ siren.stop()
+ siren.volume_db=SILENCE
+ siren_id="";siren_level=0.;siren_target_db=SILENCE
+
+func _apply_siren_envelope()->void:
+ var amplitude:=smoothstep(0.,1.,siren_level)
+ siren.volume_db=maxf(SILENCE,siren_target_db+linear_to_db(maxf(.0001,amplitude)))
+
 func _dispatch(point:Vector2,id:String,distance:float,step:float)->void:
- # Exactly one siren, attached to the closest actual police response vehicle.
- # A wanted level or an abstract dispatch alone is not an audible car.
- if id.is_empty():
-  if siren_id.is_empty():return
-  siren.volume_db=move_toward(siren.volume_db,SILENCE,step*145.)
-  if siren.volume_db<=-56.:siren.stop();siren_id=""
-  return
- if siren_id!=id:
+ # Exactly one siren, attached to a real response vehicle. Fade the old
+ # voice before repositioning if the nearest car changes; no overlap/pop.
+ if id!=siren_id and not siren_id.is_empty():
+  if is_instance_valid(game.strategy):
+   var previous=game.strategy.vehicle_nodes.get(siren_id)
+   if is_instance_valid(previous):siren.global_position=previous.global_position
+  siren_level=move_toward(siren_level,0.,step/SIREN_RELEASE)
+  _apply_siren_envelope()
+  if siren_level>0.:return
+  _stop_siren()
+ if id.is_empty():return
+ var nominal:=siren_level_db(distance,cabin_blend)
+ if siren_id!=id or not siren.playing:
   siren_id=id;siren_distance=distance;siren.pitch_scale=1.
-  siren.volume_db=SILENCE
+  siren_level=0.;siren_target_db=nominal;siren.volume_db=SILENCE
+  siren.global_position=point;siren.play()
+  return
  siren.global_position=point
- siren.pitch_scale=lerpf(siren.pitch_scale,clampf(1.+(siren_distance-distance)/(step*3800.),.92,1.08),minf(1.,step*11.))
+ siren.pitch_scale=lerpf(siren.pitch_scale,clampf(1.+(siren_distance-distance)/(maxf(.001,step)*3800.),.92,1.08),minf(1.,step*11.))
  siren_distance=distance
- siren.volume_db=move_toward(siren.volume_db,-8.-30.*distance/RADIUS-15.*cabin_blend,step*195.)
- if not siren.playing:siren.play()
+ siren_target_db=move_toward(siren_target_db,nominal,step*110.)
+ siren_level=move_toward(siren_level,1.,step/SIREN_ATTACK)
+ _apply_siren_envelope()
 
 func _local(listener:Vector2,step:float)->Array:
  var out:Array=[]

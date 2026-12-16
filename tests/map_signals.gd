@@ -15,6 +15,21 @@ func map_node(node):
  return null
 func frames():
  for i in range(4):await process_frame
+func select_at(canvas,point:Vector2,touch:bool):
+ var pos:Vector2=canvas.get_global_transform_with_canvas()*point
+ if touch:
+  var event:=InputEventScreenTouch.new()
+  event.index=0;event.position=pos;event.pressed=true
+  root.push_input(event,true)
+  var release:=event.duplicate() as InputEventScreenTouch
+  release.pressed=false;root.push_input(release,true)
+ else:
+  var event:=InputEventMouseButton.new()
+  event.button_index=MOUSE_BUTTON_LEFT;event.position=pos;event.pressed=true
+  root.push_input(event,true)
+  var release:=event.duplicate() as InputEventMouseButton
+  release.pressed=false;root.push_input(release,true)
+ await frames()
 func snap(name):
  if not capture:return
  await frames();await RenderingServer.frame_post_draw
@@ -22,7 +37,7 @@ func snap(name):
 func run():
  capture="--capture" in OS.get_cmdline_user_args()
  root.size=Vector2i(960,540);root.content_scale_size=root.size;root.content_scale_mode=Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
- game=preload("res://scripts/game.gd").new();root.add_child(game);game.start_level(42);game.resume();game.sound.muted=true
+ game=preload("res://scripts/game.gd").new();root.add_child(game);game.start_level(42,6);game.resume();game.sound.muted=true
  game.set_process(false);game.world.process_mode=Node.PROCESS_MODE_DISABLED;game.view.set_process(false)
  var s=game.strategy.state;var territory=s.territories["zone-1-2"]
  check(Signals.battle_info(s,territory,game.player.position).is_empty(),"quiet province has no battle markers")
@@ -30,13 +45,22 @@ func run():
  game.view.toggle_map();var time_before=s.time;game.strategy._process(.5)
  check(game.mode=="map" and s.time>time_before,"actual strategic update advances world time while the map is open")
  game.resume()
+ # Record the generated defender before any assault state changes.
+ var defender:String=territory.owner
  var assault=s.order("beaver",territory.id,4)
  check(assault!="","real assault order available across the faction border")
  if assault=="":game.queue_free();await frames();quit(1);return
  var o=s.operations[assault];o.status="Assaulting";o.remaining=62;territory.status="Contested";s.battles.begin(o)
  var info=Signals.battle_info(s,territory,game.player.position)
- check(info.defender=="redneck" and info.attackers[0].faction=="beaver","sword reads assault faction; shield reads defending owner")
- check(info.attackers[0].side.y>.5 and info.deadline==62,"approach side and deadline come from the live assault")
+ check(not info.is_empty() and not info.attackers.is_empty() and info.defender==defender and info.attackers[0].faction=="beaver",
+  "sword reads assault faction; shield reads defending owner")
+ # Use the real incoming road crossing, not a hard-coded compass direction.
+ var bearing:=Vector2.ZERO
+ for i in range(1,o.route.size()):
+  if territory.bounds.has_point(o.route[i]) and not territory.bounds.has_point(o.route[i-1]):
+   bearing=territory.bounds.get_center().direction_to(o.route[i-1]);break
+ check(not bearing.is_zero_approx() and info.attackers[0].side.dot(bearing)>.99 and info.deadline==62,
+  "approach side and deadline come from the live assault")
  var original_route=o.route.duplicate()
  for direction in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
   o.route=[territory.bounds.get_center()+direction*3000,territory.bounds.get_center()]
@@ -77,6 +101,21 @@ func run():
   DirAccess.make_dir_recursive_absolute("res://docs/evidence/map-signals/frames")
   for i in range(16):
    canvas.animation_time=float(i)/10;canvas.queue_redraw();await snap("frames/%02d"%i)
+ # Project the *active* battle icon through the displayed map transform;
+ # a hard-coded screen point may belong to a different province in this world.
+ var center:Vector2=territory.bounds.get_center()*canvas.MAP_SCALE*canvas.zoom+canvas.offset
+ var other:Vector2=s.territories["zone-1-3"].bounds.get_center()*canvas.MAP_SCALE*canvas.zoom+canvas.offset
+ var details=game.view.strategy_view
+ await select_at(canvas,other,false)
+ check(details.selected=="zone-1-3","neighbor's displayed province responds")
+ await select_at(canvas,center,false)
+ check(details.current_tab=="territory" and details.selected==territory.id and canvas.battle_signals.has(territory.id),
+  "active battle icon still selects the province inline with a mouse")
+ await select_at(canvas,other,false)
+ check(details.selected=="zone-1-3","mouse moved selection away before touch check")
+ await select_at(canvas,center,true)
+ check(details.current_tab=="territory" and details.selected==territory.id and canvas.battle_signals.has(territory.id),
+  "active battle icon still selects the province inline with a touch")
  # Capture hold alone must also show attack/defense roles and its deadline.
  var capture_t=s.territories["zone-4-4"];capture_t.capture=15;capture_t.claimant="spacex"
  info=Signals.battle_info(s,capture_t,capture_t.control)
@@ -88,7 +127,4 @@ func run():
  var began=Time.get_ticks_usec()
  for i in range(120):canvas.refresh_signals()
  print("MAP SIGNAL PROFILE mean ",snappedf(float(Time.get_ticks_usec()-began)/120/1000,.001)," ms for 25 provinces; excludes drawing")
- # The overlay uses drawing only, preserving the original province click handler.
- var mouse=InputEventMouseButton.new();mouse.button_index=MOUSE_BUTTON_LEFT;mouse.pressed=true;mouse.position=canvas.get_global_transform()*Vector2(126,211);root.push_input(mouse);mouse.pressed=false;root.push_input(mouse);mouse.pressed=false;root.push_input(mouse);await frames()
- check(game.view.strategy_view.current_tab=="territory" and game.view.strategy_view.selected==territory.id,"battle icon area still selects the province inline")
  game.queue_free();await frames();print("MAP SIGNAL errors=",errors);quit(0 if errors==0 else 1)

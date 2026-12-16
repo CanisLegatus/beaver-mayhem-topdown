@@ -12,6 +12,7 @@ signal book_requested(from_shelf:bool)
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Layout=preload("res://scripts/home/state.gd")
 const Motion=preload("res://scripts/combat/player_motion.gd")
+const CutawayRoom=preload("res://scripts/home/cutaway_room.gd")
 const SIZE=31
 # Stable editor coordinates; use world-scale motion, body and camera in play.
 const Proportions=preload("res://scripts/visual/actor_proportions.gd")
@@ -47,6 +48,8 @@ var assets:Dictionary={}
 var player_sprite:Texture2D
 var ambient:GradientTexture2D
 var architecture:Node2D
+var combat_layer:Node2D
+var cutaway:TextureRect
 var plan_cells:Array[Vector2i]=[]
 var catalog_button:Button
 var editor_button:Button
@@ -129,6 +132,11 @@ func _ready()->void:
  architecture.show_behind_parent=true
  add_child(architecture)
  architecture.draw.connect(_draw_architecture.bind(architecture))
+ cutaway=CutawayRoom.new()
+ add_child(cutaway)
+ cutaway.setup(self,game.low_quality)
+ combat_layer=Node2D.new()
+ add_child(combat_layer)
  for y in range(13):
   for x in range(21):
    var c:=Vector2i(x,y)
@@ -184,11 +192,17 @@ func clear_controls()->void:
 
 func set_suspended(value:bool)->void:
  suspended=value
+ if value:_clear_room_flight()
+ if is_instance_valid(cutaway):cutaway.sync(self,ORIGIN,SIZE)
  clear_controls()
  mouse_filter=Control.MOUSE_FILTER_IGNORE if value else Control.MOUSE_FILTER_STOP
  for child in get_children():
   if child is BaseButton:child.disabled=value
  _buttons()
+
+func _clear_room_flight()->void:
+ if is_instance_valid(game.indoor_encounter):game.indoor_encounter.discard_flight()
+ game.controls.reset()
 
 func suspend_input(value:bool)->void:
  set_suspended(value)
@@ -352,6 +366,7 @@ func _request_book()->void:
  book_requested.emit(at_shelf)
 
 func _furniture_solids()->void:
+ if is_instance_valid(cutaway):cutaway.furniture_changed()
  obstacles.clear()
  chess_item={}
  chess_seats.clear()
@@ -445,6 +460,19 @@ func _can_step(new_pos:Vector2)->bool:
   if new_pos.distance_squared_to(Geometry2D.get_closest_point_to_segment(new_pos,door.pivot,leaf))<pow(BODY_RADIUS+LEAF_RADIUS,2):return false
  return true
 
+func _projectile_clear(at:Vector2)->bool:
+ if not Layout.is_walkable(_cell(at)):return false
+ for rect:Rect2 in walls:
+  if rect.has_point(at):return false
+ for rect:Rect2 in obstacles:
+  if rect.has_point(at):return false
+ for door:Dictionary in doors:
+  var pivot:Vector2=door.pivot
+  if at.distance_squared_to(pivot)>pow(SIZE+LEAF_RADIUS,2):continue
+  var tip:=pivot+Vector2(door.closed).rotated(float(door.angle))
+  if at.distance_to(Geometry2D.get_closest_point_to_segment(at,pivot,tip))<=LEAF_RADIUS:return false
+ return true
+
 func _recover_avatar()->void:
  if _can_step(avatar):return
  if _can_step(last_clear):
@@ -494,6 +522,8 @@ func _place_view(dt:float)->void:
    kick=(jigota_impact_dir*sin(jigota_impact_left*143.0)*12.0+jigota_impact_dir.orthogonal()*cos(jigota_impact_left*107.0)*6.0)*fade*fade
   room_view=Transform2D(0.0,Vector2.ONE*zoom,0.0,size*.5-center*zoom+kick)
  if is_instance_valid(architecture):architecture.transform=room_view
+ if is_instance_valid(combat_layer):combat_layer.transform=room_view
+ if is_instance_valid(cutaway):cutaway.sync(self,ORIGIN,SIZE)
 
 func _computer_near()->bool:
  for e in state.placed:
@@ -616,7 +646,7 @@ func _request_exit()->void:
  else:_note("Выход через прихожую и крыльцо.")
 
 func enter_editor()->void:
- editing=true;clear_controls()
+ editing=true;clear_controls();_clear_room_flight()
  _clear_selection()
  _place_view(0.0)
  _buttons()
@@ -704,6 +734,7 @@ func _tap(cell:Vector2i)->void:
    var old:String=state.floors.get(room,"")
    if not old.is_empty():state.add_stock(old)
    state.floors[room]=floor_selection
+   if is_instance_valid(cutaway):cutaway.floors_changed()
    architecture.queue_redraw()
    _clear_selection();_buttons();_note("Покрытие уложено.")
  elif not selection.is_empty():
@@ -782,8 +813,7 @@ func _guide_to(screen:Vector2)->void:
 func _physics_process(dt:float)->void:
  if suspended or editing:return
  if _jigota_impulse(dt):return
- var axis:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
- axis=game.controls.movement if game.controls.left_id>=0 else (axis+touch_motion).limit_length()
+ var axis:Vector2=(game.move_input()+touch_motion).limit_length()
  if axis.length_squared()>.01:walking_to=Vector2.INF
  elif walking_to.is_finite():
   axis=avatar.direction_to(walking_to)
@@ -792,7 +822,12 @@ func _physics_process(dt:float)->void:
  _advance_doors(dt,axis)
  var speed:float=game.player_walk_speed()
  var start:=avatar
- _move_avatar(motion.advance(axis,speed,dt)*dt/WORLD_PER_UNIT)
+ var velocity:=Vector2.ZERO
+ if not game.player.dead and game.inventory.reviving<=0.0:
+  if game.jigota_charge.exhausted() and motion.dodge_left>0:motion.stop_dodge()
+  velocity=motion.advance(axis,speed,dt)+game.player.impacts.velocity
+ else:motion.velocity=Vector2.ZERO
+ _move_avatar(velocity*dt/WORLD_PER_UNIT)
  var distance:=avatar.distance_to(start)
  actual_speed=distance*WORLD_PER_UNIT/maxf(dt,.001)
  if distance>.08:
@@ -1031,7 +1066,7 @@ func _draw()->void:
   var bob:=sin(t*15.0)*.05 if stride else sin(t*3.0)*.018
   var painted:=Proportions.painted_rect(frame,Proportions.BASE/WORLD_PER_UNIT)
   var pivot:=avatar
-  var angle:=direction.angle()-PI*.5
+  var angle:float=(game.player.aim if game.firing() or game.player.fire_anim>0.0 else direction).angle()-PI*.5
   if jigota_eject_left>0.0 or jigota_stagger>0.0:angle-=.30+sin(jigota_stagger*22.0)*.20
   if stride and classic_frames.is_empty():
    pivot+=direction.orthogonal()*sin(t*18.0)*1.5/WORLD_PER_UNIT

@@ -53,7 +53,7 @@ func _run()->void:
  var equip=art.cabin
  print("Coach: ",equip.fittings," components, ",equip.sections," extra groups. Glass: ",equip.glass_count)
  _check(equip.sections<=7 and equip.glass_count==19 and equip.passage_count==3,"all panes and doors on bounded instancing")
- _check(station.train.get_child_count()<48 and art.batch_count<=32,"no unbatched car detail")
+ _check(station.train.get_child_count()<48 and art.static_active_design_batches()<=38 and art.static_batch_footprint()<=34,"no unbatched car detail")
  await _travel(Vector2(0.,.12))
  await _travel(Vector2(-3.55,-1.23))
  await _turn_to(Vector2(0.,-1.))

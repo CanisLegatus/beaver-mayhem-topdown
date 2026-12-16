@@ -341,6 +341,7 @@ func _spawn(center:Vector2,screen:Rect2,center_cell:Vector2i)->bool:
   person.setup(game,"keeper",candidate)
   person.configure_person({"id":"citizen-extra-"+str(spawns),"home_cell":cell,"cell":cell,"faction":str(model.owners.get(model.province(cell),"beaver"))})
   person.role="passerby"
+  person.enable_passer_hits()
   add_child(person)
   if spawns%2:axis=-axis
   var endpoint:Vector2=edge.b if axis.dot(Vector2(edge.a).direction_to(edge.b))>0 else edge.a

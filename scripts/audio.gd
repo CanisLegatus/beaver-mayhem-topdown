@@ -111,6 +111,7 @@ func attach_street(game)->void:
  street=preload("res://scripts/systems/street_mix.gd").new()
  add_child(street)
  street.setup(game)
+ preload("res://scripts/systems/district_soundscapes.gd").install(game,self)
 
 func cycle_radio()->void:
  radio_level=posmod(radio_level-25,125)

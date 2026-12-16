@@ -98,7 +98,8 @@ func open(tab="overview",message=""):
   canvas.setup(game,select_map_province)
   canvas.position=Vector2(24,68);canvas.size=canvas.custom_minimum_size
   canvas.selected=selected;view.panel.add_child(canvas)
-  var sidebar=Rect2(503,172,427,284)
+  canvas.controls(view)
+  var sidebar=Rect2(503,270,427,186)
   map_heading=view.label(view.panel,"",Vector2(503,127),23,Color("efca88"))
   var details=view.scroll_column(sidebar,8)
   details_scroll=details.get_parent()
@@ -107,10 +108,11 @@ func open(tab="overview",message=""):
   legend_scroll=legend.get_parent();legend_scroll.hide()
   build_legend(legend,s.COLORS)
   view.button(view.panel,"ЛЕГЕНДА",Vector2(503,470),Vector2(130,50),show_legend)
-  view.button(view.panel,"К ИГРОКУ",Vector2(30,20),Vector2(150,39),canvas.recenter)
-  view.button(view.panel,"ВЕСЬ МИР",Vector2(190,20),Vector2(150,39),func():canvas.zoom_at(Vector2.ONE*225,1.0/canvas.zoom))
+  view.button(view.panel,"К ИГРОКУ",Vector2(30,12),Vector2(150,48),canvas.recenter)
+  view.button(view.panel,"ВЕСЬ МИР",Vector2(190,12),Vector2(150,48),func():canvas.zoom_at(Vector2.ONE*225,1.0/canvas.zoom))
   map_commands=view.button(view.panel,"КОМАНДЫ",Vector2(646,470),Vector2(130,50),func():open("computer"))
   view.button(view.panel,"В ЗДАНИЕ" if game.administration_open else "В ИГРУ",Vector2(789,470),Vector2(141,50),game.resume)
+  canvas.bind_controls(view.panel)
   select_map_province(selected)
   return
  var summary=view.scroll_column(Rect2(28,84,422,366))
@@ -126,7 +128,7 @@ func open(tab="overview",message=""):
   if selected!="frontier":
    var t=s.territories[selected]
    for f in s.FACTIONS:row(list,"Represent "+f+ (" ✓" if faction==f else ""),func():faction=f;open("computer"))
-   row(list,"Attack headquarters / capture 9 chunks",func():
+   row(list,"Attack headquarters / take province (%d chunks)"%t.cells.size(),func():
     if game.strategy.begin_capture(selected,faction):game.resume()
     else:open("computer",game.strategy.capture_refusal(selected,faction)))
    if not game.administration_open:
@@ -210,7 +212,8 @@ func select_map_province(id:String):
  selected=id
  details_scroll.show();legend_scroll.hide()
  details_scroll.scroll_vertical=0
- map_heading.text="Нейтральное кольцо" if id=="frontier" else game.strategy.state.place(id)
+ map_heading.clip_text=true;map_heading.size=Vector2(427,35)
+ map_heading.text="Нейтральное кольцо" if id=="frontier" else game.strategy.state.place(id).replace("province","район")
  map_heading.modulate=Color.WHITE if id=="frontier" else Color(game.strategy.state.COLORS[game.strategy.state.territories[id].owner]).lightened(.46)
  map_commands.disabled=id=="frontier" or not game.can_issue_civic_orders()
  refresh(1)
@@ -221,8 +224,15 @@ func show_legend():
  map_heading.text="Легенда карты";map_heading.modulate=Color.WHITE
 
 func build_legend(container,colors):
+ row(container,"УВЕЛИЧЕНИЕ И МАРШРУТ")
+ row(container,"Двойное касание или щипок — масштаб. На ПК — колесо и перетаскивание.")
+ row(container,"В режиме района коснитесь места. Золотая линия — дороги, пунктир — подходы. Проверьте доступ к району и обходы у входа.")
+ var express:bool=game.transit_network.lines.any(func(line):return line.get("service_class","")=="express")
+ legend_entry(container,"metro","Метро · пунктиром экспресс" if express else "Метро · линии как в вагоне",Color.TRANSPARENT)
+ legend_entry(container,"bus","Автобус · слой «Транспорт»",Color.TRANSPARENT)
+ legend_entry(container,"shop","Магазин · разведанный квартал",Color.TRANSPARENT)
  row(container,"ВЛАДЕНИЯ")
- for faction_id in ["beaver","redneck","spacex","neutral"]:
+ for faction_id in ["beaver","redneck","spacex","neutral","outcast"]:
   legend_entry(container,"",faction_name(faction_id),colors[faction_id])
  row(container,"ОБЪЕКТЫ И ПЕРЕМЕЩЕНИЯ")
  for entry in [["player","Игрок"],["target","Цель расследования"],["hq","Штаб провинции"],["police","Полицейское управление"],["hospital","Больница"],["civil_admin","Администрация"],["home","Мой дом"],["battle","Активный бой · таймер рядом"],["attacker","Атакующая сторона"],["defender","Обороняющаяся сторона"],["reserve","Маршрут подкрепления"],["supply","Конвой снабжения"],["service","Заведение"],["open","Продавец работает"],["closed","Продавец недоступен"],["resident","Житель"]]:
@@ -233,6 +243,7 @@ func legend_entry(container,kind:String,title:String,swatch:Color):
  var mark=Control.new();mark.custom_minimum_size=Vector2(32,23);line.add_child(mark)
  mark.draw.connect(func():
   if kind=="":mark.draw_rect(Rect2(5,6,14,11),swatch)
+  elif kind in ["metro","bus","shop","police","hospital","civil_admin","home"]:preload("res://scripts/strategy/atlas_layers.gd").glyph(mark,kind,Vector2(13,11),Color("73dbc6") if kind=="metro" else Color("a2c9ff"))
   else:Symbols.draw_mark(mark,kind,Vector2(13,11)))
  var caption=row(line,title)
  caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL

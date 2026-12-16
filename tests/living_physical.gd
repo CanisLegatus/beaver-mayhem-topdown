@@ -43,6 +43,23 @@ func run():
  vendor.position+=Vector2(200,0);cash=game.money;Trade.buy(game,"speed")
  check(game.money==cash,"seller absent from post cannot sell through stale shop UI")
  vendor.position-=Vector2(200,0)
+ # A pending UI can see either stale side independently. Keep the moved
+ # node within 125 units of the player, but outside the actual 45-unit counter.
+ var actor_post:Vector2=node.position
+ var work:Vector2=game.level.model.civilians.work_point(vendor)
+ var stock:int=game.inventory.counts.speed
+ node.position=work+Vector2(60.,0.)
+ check(game.player.position.distance_to(node.position)<125. and not Trade.buy(game,"speed").begins_with("Purchased") and game.money==cash and game.inventory.counts.speed==stock,"live node outside counter rejects purchase even if record and player proximity pass")
+ game.trade_from_building=vendor.workplace
+ check(not Trade.buy(game,"speed").begins_with("Purchased") and game.money==cash and game.inventory.counts.speed==stock,"interior counter also rejects an absent live node")
+ node.position=actor_post
+ var record_post:Vector2=vendor.position
+ vendor.position=work+Vector2(60.,0.)
+ check(not Trade.buy(game,"speed").begins_with("Purchased") and game.money==cash and game.inventory.counts.speed==stock,"interior counter also rejects an absent persistent record")
+ vendor.position=record_post
+ var remote_price:=Trade.price(game,"speed")
+ check(Trade.buy(game,"speed").begins_with("Purchased") and game.money==cash-remote_price and game.inventory.counts.speed==stock+1,"both restored counter positions permit exactly one normal interior purchase")
+ game.trade_from_building=""
  # Use the same physical service binding for workshop/armory catalog integration.
  open_service("workshop");game.inventory.counts.resurrection=0;cash=game.money
  check(Trade.buy(game,"resurrection").begins_with("Purchased") and game.money<cash,"workshop sells automatic resurrection")

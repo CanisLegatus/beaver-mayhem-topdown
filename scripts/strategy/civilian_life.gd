@@ -6,6 +6,8 @@ const VACANCY=DAY*3
 const W=preload("res://scripts/strategy/war_balance.gd")
 const RoadSearch=preload("res://scripts/strategy/road_search.gd")
 const Obstacles=preload("res://scripts/world/obstacles.gd")
+const Market=preload("res://scripts/strategy/market_shift.gd")
+var market_post:Dictionary={}
 const SERVICES={"tavern":"tavern","shop":"armory","workshop":"workshop"}
 var service_posts={}
 var coverage_clock=0.0
@@ -28,6 +30,7 @@ func setup(m):
    var b=m.chunks[cell].buildings[i];var id="building-%d-%d-%d"%[cell.x,cell.y,i]
    b["id"]=id;buildings[id]=b
    if SERVICES.has(b.type):service_posts[id]=b
+ market_post=Market.prepare(m,service_posts)
 func prepare(m,populate_now:bool=true):
  # Fill missing infrastructure deterministically, keeping roads and HQ parking reserved.
  for cell in m.chunks:
@@ -38,9 +41,12 @@ func prepare(m,populate_now:bool=true):
    b.rect.size=Vector2(240,240);b.form="rectangle";b.cells=[]
    if m.generation<3 or not m.flooded(b.rect):data.buildings.append(b)
  var service_cells=[]
+ var profile=preload("res://scripts/strategy/geography.gd").topology(m)
  for y in range(m.province_count):
   for x in range(m.province_count):
-   var base=Vector2i(x*3,y*3)+Vector2i.ONE*m.province_offset
+   # Keep the three everyday services close to the hub even in a wide province.
+   # The extra outer ring adds districts, not a new walking scale.
+   var base:Vector2i=profile.center(Vector2i(x,y))-Vector2i.ONE
    if m.generation<3:
     for i in range(3):service_cells.append([base+Vector2i(i,0),i])
    else:
@@ -48,6 +54,7 @@ func prepare(m,populate_now:bool=true):
     var rng=RandomNumberGenerator.new();rng.seed=m.cell_seed(base,92)
     for i in range(3):service_cells.append([base+parcels.pop_at(rng.randi_range(0,parcels.size()-1)),i])
  if m.generation>=2:
+  # Frontier village spacing is a local walking cadence, not a province stride.
   for edge in range(1,m.chunk_count-1,3):
    for side in [Vector2i(edge,0),Vector2i(edge,m.chunk_count-1),Vector2i(0,edge),Vector2i(m.chunk_count-1,edge)]:service_cells.append([side,(edge/3)%3])
  for entry in service_cells:
@@ -353,6 +360,8 @@ func goal(p,s,plan=null)->Vector2:
  if plan.is_empty():return p.position
  var target:Vector2=plan.target
  var task:String=plan.task
+ if task=="At fair" and p.position.distance_squared_to(target)>=8.0*8.0:
+  task="Going to fair"
  if task=="Home" and p.position.distance_squared_to(target)>45.0*45.0:
   task="Going home"
  elif task=="Work" or task=="At workplace":
@@ -389,9 +398,15 @@ func build_schedule(p,s,plan:Dictionary):
   if phase>=start and phase<CLOSE:
    target=work
    task="Work" if phase>=OPEN else "At workplace"
+ var market:Dictionary=market_shift_for(p,s)
+ if not market.is_empty() and market.venue in ["going","stall"]:
+  target=market.point
+  task="At fair"
  var decision_access={}
  var phase_end=DAY
- for boundary in [start,OPEN,CLOSE,DAY-15]:
+ var boundaries:Array=[start,OPEN,CLOSE,DAY-15]
+ if not market.is_empty():boundaries.append_array([market.depart,market.start,market.end,market.back])
+ for boundary in boundaries:
   if boundary>phase:phase_end=minf(phase_end,boundary)
  if not vendor and phase>=CLOSE and phase<DAY-15:
   task="Walk"
@@ -428,6 +443,61 @@ static func counter_open(time:float)->bool:
 static func service_hours()->String:
  return "%s–%s"%[clock_text(0.0),clock_text(CLOSE-OPEN)]
 
+func market_shift_for(p:Dictionary,s)->Dictionary:
+ var id:String=market_post.get("id","")
+ if id.is_empty() or p.get("workplace","")!=id or not usable(id) or not is_managed_staff(p):return {}
+ var result:=market_post.duplicate()
+ result["venue"]=Market.venue(market_post,fposmod(s.time+OPEN,DAY))
+ return result
+
+func market_waypoints(p:Dictionary,s,from:Vector2,to:Vector2)->PackedVector2Array:
+ # Optional walk sequence only for this market's one actor. The native street
+ # motor still owns every metre and its original door, nav and collisions.
+ var shift:=market_shift_for(p,s)
+ if shift.is_empty():return PackedVector2Array()
+ var points:PackedVector2Array=shift.path
+ if shift.venue in ["going","stall"] and to==shift.point:
+  if from.distance_squared_to(to)<30.0*30.0:return PackedVector2Array()
+  points=points.duplicate()
+  points.reverse()
+  if building_at(from).get("id","")!=shift.id:
+   # If the vendor was already out (cold chunk, recovery from panic), join
+   # the closest public point instead of sending them back through the shop.
+   var index:=0
+   for i in range(1,points.size()):
+    if from.distance_squared_to(points[i])<from.distance_squared_to(points[index]):index=i
+   points=points.slice(index)
+  return points
+ if shift.venue in ["returning","counter"] and to==work_point(p) and from.distance_squared_to(shift.point)<100.0*100.0:
+  return points
+ return PackedVector2Array()
+
+func market_hours()->String:
+ if market_post.is_empty():return ""
+ return "%s–%s"%[clock_text(float(market_post.start)-OPEN),clock_text(float(market_post.end)-OPEN)]
+
+func fair_status(s)->Dictionary:
+ if market_post.is_empty():return {}
+ var id:String=market_post.id
+ var hours:=market_hours()
+ var staff:Dictionary=staff_at(id)
+ var shift:Dictionary=market_shift_for(staff,s)
+ var venue:String=shift.get("venue","")
+ var label:="Ярмарка закрыта · "+hours
+ var ready:=false
+ var state:="closed"
+ if not usable(id):
+  state="unavailable";label="Ярмарка недоступна"
+ elif staff.is_empty() or not staff.get("alive",false):
+  state="vacant";label="Нет продавца · "+hours
+ elif staff.get("fleeing",false) and venue in ["going","stall"]:
+  state="sheltering";label="Продавец в укрытии · "+hours
+ elif venue=="going" or venue=="stall":
+  ready=venue=="stall" and staff.get("physical",false) and available_here(staff,s,staff.position)
+  state="open" if ready else "commute"
+  label=("Ярмарка открыта · " if ready else "Продавец идёт к прилавку · ")+hours
+ return {"point":market_post.point,"state":state,"label":label,"ready":ready,"staff_id":staff.get("id","")}
+
 func is_managed_staff(p:Dictionary)->bool:
  var id:String=p.get("workplace","")
  return service_posts.has(id) and p.get("service","")!="" and staff_at(id).get("id","") == p.get("id","?")
@@ -457,6 +527,11 @@ func storefront(id:String,s)->Dictionary:
   return {"state":"vacant","label":"Вакансия · %d:%02d до замены"%[left/60,left%60],"hours":hours,"ready":false}
  if staff.get("fleeing",false):
   return {"state":"sheltering","label":"Продавец в укрытии · "+hours,"hours":hours,"ready":false}
+ var market:Dictionary=market_shift_for(staff,s)
+ match market.get("venue",""):
+  "going":return {"state":"market","label":"Продавец идёт на площадь · "+market_hours(),"hours":hours,"ready":false}
+  "stall":return {"state":"market","label":"Продавец на площади · "+market_hours(),"hours":hours,"ready":false}
+  "returning":return {"state":"commute","label":"Продавец возвращается с площади · "+hours,"hours":hours,"ready":false}
  if not available(staff,s):
   return {"state":"commute","label":"Продавец идёт на работу · "+hours,"hours":hours,"ready":false}
  return {"state":"open","label":"Открыто · "+hours,"hours":hours,"ready":true,"staff_id":staff.id}
@@ -488,11 +563,29 @@ func update_staff(s):
   m.investigation.people["vendor-"+id]["replacement_id"]=replacement.id
   s.event(replacement.name+" now works at "+s.place(zone)+" "+b.type)
 
-func available(p,s)->bool:
- if not p.get("alive",false) or p.get("service","")=="":return false
+func _staff_ready(p:Dictionary,s)->bool:
+ if not p.get("alive",false) or p.get("service","")=="" or p.get("fleeing",false):return false
  if not usable(p.get("workplace","")):return false
  if buildings[p.workplace].type!={"tavern":"tavern","armory":"shop","workshop":"workshop"}.get(p.service,""):return false
- return counter_open(s.time) and p.position.distance_to(work_point(p))<45 and not p.get("fleeing",false)
+ return counter_open(s.time)
+
+func available(p,s)->bool:
+ # Interior/record-only queries must never resolve the fair vendor.
+ return available_here(p,s,p.get("position",Vector2.INF),true)
+
+func available_here(p:Dictionary,s,at:Vector2,counter_only:=false)->bool:
+ if not _staff_ready(p,s):return false
+ # World motion normally mirrors the node into the record each update, but
+ # trades freeze motion. Reject either stale side against the same venue.
+ var recorded:Vector2=p.get("position",Vector2.INF)
+ var shift:=market_shift_for(p,s)
+ match shift.get("venue","counter"):
+  "stall":
+   return not counter_only and at.distance_squared_to(shift.point)<38.0*38.0 and recorded.distance_squared_to(shift.point)<38.0*38.0
+  "counter":
+   var counter:=work_point(p)
+   return at.distance_squared_to(counter)<45.0*45.0 and recorded.distance_squared_to(counter)<45.0*45.0
+  _:return false
 func needs_route(p,target:Vector2)->bool:
  return p.get("civil_route",[]).is_empty() or not p.get("civil_door_route",false) or p.get("civil_goal",Vector2.INF).distance_to(target)>50
 

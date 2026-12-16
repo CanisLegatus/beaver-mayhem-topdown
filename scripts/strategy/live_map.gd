@@ -2,6 +2,23 @@ extends Control
 const Symbols=preload("res://scripts/strategy/atlas_symbols.gd")
 const Signals=preload("res://scripts/strategy/map_signals.gd")
 const MAP_SIZE=450.0
+const Layers=preload("res://scripts/strategy/atlas_layers.gd")
+var atlas=Layers.new()
+var layer_buttons:={}
+var panel_fingers:={}
+var hint:Label
+var drag_last:=Vector2.ZERO
+var held_id:=""
+var blocked:=false
+var double_tap:=false
+var previous_pin:={}
+var previous_tap:=Vector2.INF
+var previous_time:=-10000
+var frame_us:=0
+var refresh_us:=0
+var max_zoom:=24.
+var prepared_us:=0
+
 var MAP_SCALE=MAP_SIZE/12800.0
 var zoom=1.0
 var offset=Vector2.ZERO
@@ -21,16 +38,24 @@ var refresh_clock=0.0
 var battle_signals={}
 var support_routes=[]
 func setup(g,callback):
+ var began=Time.get_ticks_usec()
  game=g;choose=callback;custom_minimum_size=Vector2.ONE*MAP_SIZE;mouse_filter=Control.MOUSE_FILTER_STOP
  clip_contents=true
  MAP_SCALE=MAP_SIZE/game.level.model.world_size()
  background=Node2D.new();background.show_behind_parent=true;add_child(background)
+ max_zoom=maxf(16.,.56/MAP_SCALE)
+ atlas.setup(g)
  prepare_background()
  background.draw.connect(draw_background)
+ prepared_us=Time.get_ticks_usec()-began
 func _process(dt):
  animation_time+=dt;refresh_clock-=dt
  if refresh_clock<=0:
+  var began=Time.get_ticks_usec()
   refresh_signals();refresh_clock=.1
+  atlas.update(game)
+  if is_instance_valid(hint):hint.text=atlas.info()
+  refresh_us=Time.get_ticks_usec()-began
   queue_redraw()
 func refresh_signals():
  battle_signals.clear()
@@ -42,6 +67,7 @@ func refresh_signals():
  support_routes=Signals.reinforcement_routes(s)
 func recenter():
  if zoom<2.0:zoom=2.0
+ cancel_gesture()
  offset=Vector2.ONE*MAP_SIZE*.5-game.player.position*MAP_SCALE*zoom
  apply_view()
 func apply_view():
@@ -50,58 +76,158 @@ func apply_view():
  background.position=offset;background.scale=Vector2.ONE*zoom
  queue_redraw()
 func zoom_at(anchor:Vector2,delta:float):
- var next=clampf(zoom*delta,1.0,6.0)
+ var next=clampf(zoom*delta,1.0,max_zoom)
  offset=anchor-(anchor-offset)*(next/zoom);zoom=next
  apply_view()
+func cancel_gesture():
+ panel_fingers.clear();fingers.clear();mouse_down=false;moved=true;held_id="";double_tap=false;blocked=false
+
+func _notification(what):
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_EXIT_TREE] or (what==NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):cancel_gesture()
+
 func select_at(pos:Vector2):
  var p=(pos-offset)/(MAP_SCALE*zoom)
  var id=game.strategy.state.key(Vector2i(p/800))
+ if not game.strategy.state.territories.has(id):return
  selected=id;choose.call(id)
+
+func begin_tap(pos:Vector2,twice:bool):
+ tap_origin=pos;drag_last=pos;moved=false;double_tap=twice
+ held_id=atlas.pick(pos).get("id","")
+
+func end_tap(pos:Vector2):
+ if moved or blocked or pos.distance_squared_to(tap_origin)>64. or not Rect2(Vector2.ZERO,size).has_point(pos):return
+ if double_tap:
+  # Godot sends a full ordinary tap before the double. Undo only that pin.
+  if previous_tap.distance_squared_to(pos)<24.*24. and Time.get_ticks_msec()-previous_time<650:
+   if previous_pin.is_empty():atlas.clear_pin(game)
+   else:atlas.set_pin(game,previous_pin)
+  zoom_at(pos,2.)
+  return
+ var marker:=atlas.pick(pos)
+ if held_id!=marker.get("id",""):return
+ previous_pin=atlas.pin;previous_tap=pos;previous_time=Time.get_ticks_msec()
+ if not marker.is_empty():
+  if not atlas.valid(game,marker):return
+  atlas.set_pin(game,marker)
+  selected=marker.district
+  choose.call(selected)
+ else:
+  select_at(pos)
+  if zoom>=1.82:
+   atlas.set_pin(game,{"id":"manual","kind":"point","pos":(pos-offset)/(MAP_SCALE*zoom),"label":"Метка"})
+ if is_instance_valid(hint):hint.text=atlas.info()
+ queue_redraw()
+
+func drag_one(pos:Vector2):
+ if blocked:return
+ if pos.distance_squared_to(tap_origin)>64.:moved=true
+ if moved:
+  offset+=pos-drag_last;drag_last=pos;apply_view()
+
 func _gui_input(event):
  if event is InputEventScreenTouch:
-  if event.pressed:
-   if fingers.is_empty():tap_origin=event.position;moved=false
+  if event.canceled:
+   cancel_gesture()
+  elif event.pressed:
+   if fingers.is_empty():
+    mouse_down=false;begin_tap(event.position,event.double_tap)
    fingers[event.index]=event.position
    if fingers.size()>1:moved=true
+   if fingers.size()>2:blocked=true
   elif fingers.has(event.index):
    fingers.erase(event.index)
-   if fingers.is_empty() and not moved and not event.canceled:select_at(event.position)
+   if fingers.is_empty():
+    end_tap(event.position)
+    blocked=false
+   elif fingers.size()==1:drag_last=fingers.values()[0]
   accept_event()
- elif event is InputEventScreenDrag and fingers.has(event.index):
-  var prior=fingers[event.index]
+ elif event is InputEventScreenDrag and fingers.has(event.index) and not blocked:
+  var prior:Vector2=fingers[event.index]
   fingers[event.index]=event.position
-  if fingers.size()==1:
-   if event.position.distance_to(tap_origin)>8:moved=true
-   if moved:offset+=event.position-prior;apply_view()
+  if fingers.size()==1:drag_one(event.position)
   elif fingers.size()==2:
    var keys=fingers.keys()
-   var other=fingers[keys[1] if keys[0]==event.index else keys[0]]
+   var other:Vector2=fingers[keys[1] if keys[0]==event.index else keys[0]]
    var old_center=(prior+other)*.5;var center=(event.position+other)*.5
+   # Preserve the world position under the old midpoint, including translation.
+   var previous=maxf(16.,prior.distance_to(other))
    offset+=center-old_center
-   zoom_at(center,event.position.distance_to(other)/maxf(1.0,prior.distance_to(other)))
+   zoom_at(center,maxf(16.,event.position.distance_to(other))/previous)
   accept_event()
- elif event.device!=InputEvent.DEVICE_ID_EMULATION and event is InputEventMouseButton:
+ elif event.device!=InputEvent.DEVICE_ID_EMULATION and event is InputEventMouseButton and fingers.is_empty():
   if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-   zoom_at(event.position,1.2 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0/1.2)
+   if mouse_down:moved=true;drag_last=event.position
+   zoom_at(event.position,1.32 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0/1.32)
   elif event.button_index==MOUSE_BUTTON_LEFT:
-   mouse_down=event.pressed
-   if mouse_down:tap_origin=event.position;moved=false
-   elif not moved:select_at(event.position)
+   if event.pressed:
+    mouse_down=true;begin_tap(event.position,event.double_click)
+   elif mouse_down:
+    mouse_down=false
+    if not event.canceled:end_tap(event.position)
   accept_event()
  elif event.device!=InputEvent.DEVICE_ID_EMULATION and event is InputEventMouseMotion and mouse_down:
-  if event.position.distance_to(tap_origin)>8:moved=true
-  if moved:offset+=event.relative;apply_view()
+  drag_one(event.position)
   accept_event()
+
+func bind_controls(panel):
+ # Native Android buttons normally receive Godot's emulated click. Only
+ # handle a raw release ourselves if the platform disabled emulation.
+ for button in panel.get_children():
+  if button is Button:button.gui_input.connect(control_touch.bind(button))
+
+func control_touch(event:InputEvent,button:Button):
+ if not event is InputEventScreenTouch or Input.emulate_mouse_from_touch:return
+ if event.pressed and not event.canceled:
+  if not button.disabled and panel_fingers.is_empty():panel_fingers[event.index]=button
+ elif panel_fingers.has(event.index):
+  var original=panel_fingers[event.index];panel_fingers.erase(event.index)
+  if not event.canceled and not button.disabled and original==button and Rect2(Vector2.ZERO,button.size).has_point(event.position):
+   button.pressed.emit()
+ button.accept_event()
+
+func switch_layer(kind:String):
+ cancel_gesture();atlas.layer=kind
+ for key in layer_buttons:
+  var b:Button=layer_buttons[key]
+  b.set_pressed_no_signal(key==kind)
+  b.add_theme_color_override("font_color",Color("fff4d4") if key==kind else Color("b5cac9"))
+ atlas.live.clear();atlas.live_labels.clear()
+ queue_redraw()
+
+func controls(view):
+ for i in 4:
+  var key:String=["all","transit","services","strategy"][i]
+  var b:Button=view.button(view.panel,["Всё","Транспорт","Здания","Фронт"][i],Vector2(503+i*108,166),Vector2(103,48),switch_layer.bind(key))
+  b.add_theme_font_size_override("font_size",15)
+  b.toggle_mode=true
+  layer_buttons[key]=b
+ switch_layer("all")
+ hint=view.label(view.panel,atlas.info(),Vector2(505,221),15,Color("ffe2a3"))
+ hint.clip_text=true;hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;hint.size=Vector2(358,43);hint.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ var remove=view.button(view.panel,"Снять",Vector2(868,217),Vector2(62,48),func():atlas.clear_pin(game);hint.text=atlas.info();queue_redraw())
+ remove.add_theme_font_size_override("font_size",14)
+ for i in 2:
+  var factor:=2. if i==0 else .5
+  view.button(view.panel,"+" if i==0 else "−",Vector2(357+i*63,12),Vector2(54,48),zoom_at.bind(Vector2(225,225),factor))
+
 func prepare_background():
  var model=game.level.model
+ var cached:Dictionary=game.level.get_meta("atlas_static",{})
+ if not cached.is_empty():
+  biome_texture=cached.texture;river_line=cached.river;road_lines=cached.roads
+  return
  var edge=int(MAP_SIZE)
  var image=Image.create_empty(edge,edge,false,Image.FORMAT_RGBA8)
  image.fill(Color("163237"))
  if model.generation>=3:
-  for y in range(0,edge,3):
-   for x in range(0,edge,3):
-    var world=Vector2(x+1,y+1)/MAP_SCALE
-    image.fill_rect(Rect2i(x,y,3,3),model.land_tint(world).darkened(.35))
+  # Bilinear interpolation between native biome samples; no 250px
+  # pixel blocks under the largest zoom. Keep the atlas texture tiny.
+  var terrain=Image.create_empty(50,50,false,Image.FORMAT_RGBA8)
+  for y in 50:
+   for x in 50:terrain.set_pixel(x,y,model.land_tint(Vector2(x*9+4,y*9+4)/MAP_SCALE).darkened(.35))
+  terrain.resize(edge,edge,Image.INTERPOLATE_BILINEAR)
+  image=terrain
  else:
   for cell in model.chunks:
    var origin=Vector2i((Vector2(cell)*800.0*MAP_SCALE).round())
@@ -110,6 +236,15 @@ func prepare_background():
  biome_texture=ImageTexture.create_from_image(image)
  for point in model.river_points:river_line.append(point*MAP_SCALE)
  var roads=game.strategy.state.logistics
+ if model.generation>=3:
+  for segment:Dictionary in model.country.segments.values():
+   if segment.width>=150.:
+    road_lines.append(segment.a*MAP_SCALE);road_lines.append(segment.b*MAP_SCALE)
+ else:legacy_roads(roads)
+
+ game.level.set_meta("atlas_static",{"texture":biome_texture,"river":river_line,"roads":road_lines})
+
+func legacy_roads(roads):
  for id in roads.points:
   for other in roads.links.get(id,[]):
    if int(other)<=int(id):continue
@@ -117,9 +252,10 @@ func prepare_background():
 
 func draw_background():
  background.draw_texture(biome_texture,Vector2.ZERO)
- if river_line.size()>1:background.draw_polyline(river_line,Color("4a8397"),2.0)
- if not road_lines.is_empty():background.draw_multiline(road_lines,Color(.9,.8,.6,.45),.8)
+ if river_line.size()>1:background.draw_polyline(river_line,Color("4a8397"),1.1)
+ if not road_lines.is_empty():background.draw_multiline(road_lines,Color(.9,.8,.6,.40),.46)
 func _draw():
+ var began=Time.get_ticks_usec()
  var s=game.strategy.state;var scale_value=MAP_SCALE*zoom
  draw_set_transform(offset)
  var visible_area=Rect2(-offset,Vector2.ONE*MAP_SIZE)
@@ -128,7 +264,7 @@ func _draw():
   if t.id=="frontier":continue
   var rect=Rect2(t.bounds.position*scale_value,t.bounds.size*scale_value)
   if not rect.intersects(visible_area):continue
-  draw_rect(rect,s.COLORS[t.owner]*Color(1,1,1,.48));draw_rect(rect,Color("c3d5bc"),false,1)
+  draw_rect(rect,s.COLORS[t.owner]*Color(1,1,1,.54 if scale_value<.145 else .20));draw_rect(rect,Color("c3d5bc"),false,1)
   var combat=battle_signals.has(t.id)
   if combat:
    draw_rect(rect,Color(1,.07,.04,.38+sin(animation_time*5)*.12));draw_rect(rect,Symbols.BATTLE,false,2)
@@ -139,22 +275,23 @@ func _draw():
     if zoom>=1.5 or game.level.model.generation==1:clock=battle_signals[t.id].timer_label+" "+clock
     draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,28),clock,HORIZONTAL_ALIGNMENT_LEFT,74,10,Color.WHITE)
    draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,13),t.district,HORIZONTAL_ALIGNMENT_LEFT,74,9,Color("fff2d5"))
-  elif zoom>=1.5 or game.level.model.generation==1:
+  elif (zoom>=1.82 or game.level.model.generation==1) and scale_value<.145 and atlas.layer in ["all","strategy"]:
    var lines=t.district.split(" ")
-   for i in range(mini(2,lines.size())):draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,15+i*13),lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("fff2d5"))
+   for i in range(mini(2,lines.size())):draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,15+i*15),lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("fff2d5"))
   var base=t.base.terminal*scale_value
-  Symbols.draw_mark(self,"hq",base)
+  if atlas.layer in ["all","strategy"]:Symbols.draw_mark(self,"hq",base)
   if t.owner=="outcast":
    var crest=game.assets.get_texture("ui/outcast")
    if crest:draw_texture_rect(crest,Rect2(base+Vector2(5,-10),Vector2(21,21)),false)
-  if zoom>=1.5 or game.level.model.generation==1:draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,rect.size.y-5),"%d/%d · %d troops"%[t.zone.x+1,t.zone.y+1,s.troop_count(t.id)],HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
+  if (zoom>=1.82 or game.level.model.generation==1) and scale_value<.145 and atlas.layer in ["all","strategy"]:draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,rect.size.y-5),"%d/%d · %d чел."%[t.zone.x+1,t.zone.y+1,s.troop_count(t.id)],HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color.WHITE)
   if t.id==selected:draw_rect(rect,Color.WHITE,false,3)
+ atlas.details(self,scale_value,visible_area)
  draw_support_routes(scale_value,visible_area)
  # Keep battle roles above roads and every live entity marker above the roles.
  if zoom>=1.8 or game.level.model.generation==1:
   for id in battle_signals:
    if visible_area.has_point(s.territories[id].bounds.get_center()*scale_value):draw_battle_signal(s.territories[id],battle_signals[id],scale_value)
- if zoom>=1.5 or game.level.model.generation==1:
+ if (zoom>=1.5 or game.level.model.generation==1) and atlas.layer in ["all","strategy"]:
   # Far rosters are strategic numbers rather than precise positions.
   for actor in game.strategy.soldiers.values():
    if not is_instance_valid(actor) or actor.dead:continue
@@ -184,10 +321,6 @@ func _draw():
    var text=s.battles.summary(t.id)
    if text!="":draw_string(ThemeDB.fallback_font,t.bounds.position*scale_value+Vector2(4,67),text.get_slice("\n",0),HORIZONTAL_ALIGNMENT_LEFT,80,8,Color.WHITE)
   var civilians=game.level.model.civilians
-  for b in civilians.service_posts.values():
-   var center=civilians.door(b)*scale_value
-   if not visible_area.has_point(center):continue
-   Symbols.draw_mark(self,"service",center)
   for id in game.strategy.physical_civilians:
    var person=game.level.model.investigation.people.get(id,{})
    if person.is_empty() or not person.alive or not visible_area.has_point(person.position*scale_value):continue
@@ -197,36 +330,27 @@ func _draw():
    var open=civilians.available(person,s)
    Symbols.draw_mark(self,"open" if open else "closed",center)
   for paper in game.level.model.investigation.clues.values():
-   if not paper.found:draw_rect(Rect2(paper.position*scale_value-Vector2(1,1),Vector2(2,2)),Color("f4eacd"))
+   if not paper.found and game.level.explored.has(Vector2i(paper.position/800.)):draw_rect(Rect2(paper.position*scale_value-Vector2(1,1),Vector2(2,2)),Color("f4eacd"))
   for leader in s.leaders.records.values():
    if leader.alive and leader.get("physical",false):
     var marker=game.strategy.live_position(leader)*scale_value
     draw_circle(marker,4,s.COLORS[leader.faction]);draw_arc(marker,6,0,TAU,12,Color.WHITE,1)
- var civic=game.level.model.get("civic_sites")
- if civic is Dictionary and zoom>=1.55:
-  for district:Dictionary in civic.values():
-   for site:Dictionary in district.values():
-    var point:Vector2=Vector2(site.door)*scale_value
-    if visible_area.has_point(point):Symbols.draw_mark(self,str(site.kind),point)
- for stop:Dictionary in game.transit_network.stops:
-  var point:Vector2=Vector2(stop.position)*scale_value
-  if not visible_area.has_point(point):continue
-  var tint:=Color("#70dbef") if stop.mode=="metro" else Color("#ffcf72")
-  draw_circle(point,4.2,Color("#172327"))
-  draw_rect(Rect2(point-Vector2(2.5,2.5),Vector2(5,5)),tint,stop.mode=="metro",1.3)
+ atlas.draw_pin(self,scale_value)
  Symbols.draw_mark(self,"target",s.custody_position()*scale_value)
- if not game.level.home_site.is_empty():Symbols.draw_mark(self,"home",game.level.home_site.door*scale_value)
+ if not game.level.home_site.is_empty() and game.level.explored.has(game.level.home_site.cell) and atlas.lod==0:Symbols.draw_mark(self,"home",game.level.home_site.door*scale_value)
  var p=game.player.position*scale_value
  Symbols.draw_mark(self,"player",p);draw_line(p,p+game.player.aim*11,Color.WHITE,2)
  draw_set_transform(Vector2.ZERO)
+ atlas.legend(self)
  draw_rect(Rect2(398,4,48,19),Color("17282a"))
  draw_string(ThemeDB.fallback_font,Vector2(404,18),game.level.model.civilians.clock_text(s.time),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("ffe09c"))
+ frame_us=Time.get_ticks_usec()-began
 
 func draw_frontier(s,pixels:float):
  var model=game.level.model
  var edge=model.world_size()*pixels
  var start=model.province_offset*800.0*pixels
- var middle=model.province_count*2400.0*pixels
+ var middle=model.province_count*s.territories["zone-0-0"].bounds.size.x*pixels
  var fringe=edge-start-middle
  var strips=[Rect2(0,edge-fringe,edge,fringe),Rect2(edge-fringe,start,fringe,middle)]
  if start>0:

@@ -3,6 +3,8 @@ const VERSION=4
 const PATH="user://woodland-save.dat"
 const DISTRICT_PATH="user://woodland-districts-save.dat"
 const DISTRICT_STREETS_PATH="user://woodland-streets-save.dat"
+const DISTRICT_PLAN_PATH="user://woodland-district-plan-save.dat"
+const DISTRICT_LARGE_TEST_PATH="user://woodland-large-district-test-save.dat"
 func clean(value):
  if typeof(value)==TYPE_OBJECT:return null
  if value is Dictionary:
@@ -15,7 +17,9 @@ func clean(value):
   return result
  return value
 func save_game(game,path=PATH)->Error:
- if path==PATH and game.level.model.generation==8:path=DISTRICT_STREETS_PATH
+ if path==PATH and game.level.model.generation==10:path=DISTRICT_LARGE_TEST_PATH
+ elif path==PATH and game.level.model.generation==9:path=DISTRICT_PLAN_PATH
+ elif path==PATH and game.level.model.generation==8:path=DISTRICT_STREETS_PATH
  elif path==PATH and game.level.model.generation==7:path=DISTRICT_PATH
  if not game.level.model.district_preview.is_empty():return ERR_UNAVAILABLE
  game.strategy.sync()
@@ -68,6 +72,10 @@ func load_game(game,path=PATH)->Error:
   if not group is Dictionary or not group.get("ids") is Array:return ERR_FILE_CORRUPT
   for id in group.ids:
    if not state.members.has(id):return ERR_FILE_CORRUPT
+ var generation=state.get("generation",1)
+ if not generation is int or generation not in [1,2,3,4,5,6,7,8,9,10]:return ERR_FILE_CORRUPT
+ if path==DISTRICT_LARGE_TEST_PATH and generation!=10:return ERR_FILE_CORRUPT
+ if generation==10 and state.version!=VERSION:return ERR_FILE_CORRUPT
  if state.version>=2:
   if not state.get("strategy") is Dictionary:return ERR_FILE_CORRUPT
   if state.version==2:
@@ -78,9 +86,8 @@ func load_game(game,path=PATH)->Error:
    preload("res://scripts/strategy/outcasts.gd").introduce_legacy(migrated,data)
    migrated.leaders.bootstrap()
    state.strategy=migrated.snapshot();state["strategy_runtime"]={}
-  if not preload("res://scripts/strategy/world_state.gd").valid_payload(state.strategy):return ERR_FILE_CORRUPT
- var generation=state.get("generation",1)
- if generation not in [1,2,3,4,5,6,7,8] or (state.version>=2 and state.strategy.territories.size()!=(50 if generation in [2,3,4,6,7,8] else 26)):return ERR_FILE_CORRUPT
+  if not preload("res://scripts/strategy/world_state.gd").valid_payload(state.strategy,generation):return ERR_FILE_CORRUPT
+  if state.strategy.territories.size()!=(50 if generation in [2,3,4,6,7,8,9,10] else 26):return ERR_FILE_CORRUPT
  var saved_home:Variant=state.get("home",{})
  game.start_level(state.seed,generation,false,saved_home if saved_home is Dictionary else {})
  game.set_player_look(state.get("look_id",game.CLASSIC_LOOK))

@@ -20,7 +20,6 @@ class Fixture:
 var checks:=0
 var failures:=0
 var hit:Array=[]
-var shots:=0
 func check(ok:bool,what:String)->void:
  checks+=1
  if not ok:
@@ -28,10 +27,6 @@ func check(ok:bool,what:String)->void:
   push_error(what)
 func _initialize()->void:call_deferred("run")
 func hit_player(source:Node2D,damage:int)->void:hit.append([source,damage])
-func spend()->bool:
- shots+=1
- return true
-func hurt(actor:Enemy,amount:int)->void:actor.hp-=amount
 func advance(adapter,seconds:float)->void:
  for i in range(ceili(seconds*40.0)):adapter.advance(.025)
 func run()->void:
@@ -49,17 +44,17 @@ func run()->void:
  check(inside.admit(a) and inside.occupants()==[room._centre(room.plan.entry)],"Repeated admit can't duplicate an actor")
  advance(inside,.18)
  check(hit.is_empty() and inside.occupants()[0].distance_to(room.avatar)>75.0,"Crossing doesn't deal instant damage or move the actor to the player")
- check(inside.shoot(inside.occupants()[0],spend,hurt) and shots==1 and a.hp==150,"Furniture blocks damage but misses consume cooldown")
+ var shelter:float=inside._wall_fraction(room,room.avatar,inside.occupants()[0])
+ check(shelter>0.0 and shelter<1.0 and a.hp==150,"Furniture crosses the shared projectile lane before the attacker")
  advance(inside,.80)
  var before:Vector2=inside.occupants()[0]
  check(before.y!=room._centre(room.plan.entry).y and before.x>room._centre(room.plan.entry).x,"Generic room path visibly turns around furniture")
  advance(inside,1.30)
  check(hit.size()==1 and hit[0]==[a,Balance.ENEMIES.lumberjack.melee],"Approach and telegraph land original enemy's melee")
- var health:=a.hp
- check(inside.shoot(inside.occupants()[0],spend,hurt) and shots==2 and a.hp==health-Balance.LOG_DAMAGE,"Counterattack spends once and damages the original actor")
- var toward:=Vector2(room.avatar).direction_to(inside.occupants()[0])
- check(inside.shoot_direction(-toward,spend,hurt) and shots==3 and a.hp==health-Balance.LOG_DAMAGE,"Touch stick pointed away misses")
- check(inside.shoot_direction(toward,spend,hurt) and shots==4 and a.hp==health-2*Balance.LOG_DAMAGE,"Touch stick uses the same actual enemy health, ammo and damage")
+ # Real wall impact, mouse fire, dash and flight are tested through the
+ # normal HUD in indoor_weapon_journey/home_weapon_journey, not a fake hitscan.
+ check(inside._wall_fraction(room,room.avatar,inside.occupants()[0])>1.0,
+  "the attacker reached an unobstructed physical lane only after routing")
  inside.mount(room,false,hit_player,true)
  check(inside.occupants().size()==1,"Same-interior panel remount can preserve its active chaser")
  a.dead=true
@@ -86,7 +81,7 @@ func run()->void:
  check(inside.admit(house_actor),"Player occupying the house entry does not block all legal arrival")
  var admitted:Vector2=inside.occupants()[0]
  check(admitted.distance_to(home.avatar)>=Adapter.MIN_SPACING and House.connects(House.ENTRY,home._cell(admitted)),"Family home arrival stays adjacent and never overlaps the player")
- check(inside.shoot(admitted,spend,hurt) and house_actor.hp<150,"The actual occupied threshold allows an immediate clear counterattack")
+ check(inside._wall_fraction(home,home.avatar,admitted)>1.0,"connected home threshold has a real clear path")
  var valid:=false
  for d:Vector2i in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
   var to:=House.ENTRY+d

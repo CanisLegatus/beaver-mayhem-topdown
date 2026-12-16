@@ -207,7 +207,7 @@ func _run()->void:
  for down in [true,false]:
   click.pressed=down;root.push_input(click,true)
  await frames(12)
- check(room.injured.has(target) and city.civic_law.level(region.owner)==1,"actual indoor hit, intact warrant with active job")
+ check(not g.indoor_civilian_alive(target) and city.civic_law.level(region.owner)>0,"lethal projectile and intact warrant with active job")
  check(not b.badge.visible and b.contract.shift==state,"indoor alarm did not leak Work or end the shift")
  check(state.orders[state.target].deadline==deadline and g.elapsed>jobs_time,"deadline remains absolute")
  check(await walk_room(room,room._centre(room.plan.entry)),"can return to door after indoor incident")

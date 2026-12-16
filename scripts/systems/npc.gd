@@ -1,5 +1,9 @@
 extends Node2D
 const Proportions=preload("res://scripts/visual/actor_proportions.gd")
+const Vitals=preload("res://scripts/combat/civilian_vitals.gd")
+const Contact=preload("res://scripts/combat/contact.gd")
+var street_vitals:Dictionary={}
+var pending_attacker:=""
 var case_id=""
 var kind="trump"
 var game
@@ -255,8 +259,12 @@ func choose_shelter(streets,zone,threat:Vector2,until:float,now:float):
 
 func scheduled_waypoint(destination:Vector2)->Vector2:
  if street_destination.distance_to(destination)>10:
-  var route=game.level.model.civilians.doorway_route(position,destination)
+  var city=game.level.model.civilians
+  var route=city.doorway_route(position,destination)
   street_portals=route.exit
+  if role=="merchant" and not city.market_post.is_empty():
+   var p:Dictionary=game.level.model.investigation.people.get(case_id,{})
+   street_portals.append_array(city.market_waypoints(p,game.strategy.state,position,destination))
   street_portals.append_array(route.entry)
   street_index=0
   street_destination=destination
@@ -273,20 +281,47 @@ func dialogue()->String:
  if afraid:return "Keep away from the windows. They're chasing someone outside!"
  return {"worker":"I mend tools here. If engines approach, leave the road.","npc_cook":"Soup needs patience. Those patrols have none.","npc_farmer":"I tend the seedlings. Patrols follow the paths between our houses.","resident":"I was reading. The noise outside makes it hard to concentrate."}.get(identity,"Good evening, traveller.")
 
-func damage(_amount):
- if case_id=="":return
- var data=game.level.model.investigation
- data.people[case_id].alive=false;data.people[case_id]["died_at"]=game.strategy.state.time
- data.record("lost-"+case_id,data.people[case_id].name+" is dead. Other witnesses and roadside documents remain available.","Source lost")
- for chunk in game.level.loaded.values():chunk.npcs.erase(self)
- game.burst(position,Color("bdae77"),8);queue_free()
+func enable_passer_hits()->void:
+ # An area is a projectile target, not a solid object in a foot traffic lane.
+ if not street_vitals.is_empty():return
+ street_vitals={"alive":true}
+ var hurt:=Area2D.new();hurt.name="CivilianHurtbox"
+ hurt.collision_layer=Contact.ENEMY_HURT;hurt.collision_mask=0
+ hurt.monitoring=false;hurt.monitorable=false;hurt.set_meta("civilian",self)
+ var body:=CollisionShape2D.new();var circle:=CircleShape2D.new();circle.radius=17.
+ body.shape=circle;hurt.add_child(body);add_child(hurt)
 
-func record_attacker(allegiance):
- if allegiance!="player" or case_id=="" or not is_instance_valid(game.strategy):return
- var person=game.level.model.investigation.people[case_id]
- var jurisdiction:String=game.strategy.state.key(person.cell)
- if not game.record_civic_offense(self,jurisdiction,"murder"):
-  game.strategy.state.aggression(game.strategy.state.territories[jurisdiction].owner)
+func vitality()->Dictionary:
+ if not case_id.is_empty() and is_instance_valid(game.level):
+  return game.level.model.investigation.people.get(case_id,{})
+ return street_vitals
+
+func targetable()->bool:
+ if not is_inside_tree() or not is_visible_in_tree() or is_queued_for_deletion():return false
+ var record:=vitality()
+ return not record.is_empty() and Vitals.alive(record)
+
+func can_take_hit(amount:int)->bool:return amount>0 and targetable()
+
+func record_attacker(allegiance):pending_attacker=str(allegiance)
+
+func damage(amount:int)->void:
+ var attacker:=pending_attacker;pending_attacker=""
+ if not can_take_hit(amount):return
+ var record:=vitality()
+ var result:=Vitals.hit(record,amount)
+ if not result.killed:return
+ var state=game.strategy.state
+ var data=game.level.model.investigation
+ if not case_id.is_empty():data.civilian_lost(case_id,record,state.time)
+ if attacker=="player":
+  var jurisdiction:String=state.key(Vector2i((position/800.).floor()))
+  if not game.record_civic_offense(self,jurisdiction,"murder"):
+   state.aggression(state.territories[jurisdiction].owner)
+ for chunk in game.level.loaded.values():chunk.npcs.erase(self)
+ hide()
+ game.burst(position,Color("bdae77"),8)
+ queue_free()
 
 func configure_person(p):
  schedule_time=-INF

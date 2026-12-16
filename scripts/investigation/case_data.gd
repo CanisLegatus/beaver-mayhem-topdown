@@ -8,6 +8,9 @@ signal clue_sites_changed
 
 var districts={}
 var people={}
+# Procedural interior-only locals/duty staff use the same persistent HP,
+# without making another campaign resident or duplicating a household ID.
+var room_vitals:Dictionary={}
 var clues={}
 var journal={}
 var events={}
@@ -17,7 +20,7 @@ var model:
  get:return model_ref.get_ref()
  set(value):model_ref=weakref(value)
 func generate(data):
- model=data;districts.clear();people.clear();clues.clear();journal.clear();events.clear();found=false
+ model=data;districts.clear();people.clear();room_vitals.clear();clues.clear();journal.clear();events.clear();found=false
  var rng=RandomNumberGenerator.new();rng.seed=model.world_seed
  var a=rng.randi_range(0,7);var b=rng.randi_range(0,7)
  for y in range(ceili(model.chunk_count/2.0)):
@@ -102,8 +105,14 @@ func validate()->Array:
   if c.target:target_sources+=1
  if target_sources<2:errors.append("no redundant physical source")
  return errors
-func snapshot()->Dictionary:return {"people":people,"clues":clues,"journal":journal,"events":events,"found":found}
+func civilian_lost(id:String,p:Dictionary,when:float)->void:
+ p["died_at"]=when;p["physical"]=false
+ record("lost-"+id,str(p.get("name","Житель"))+" is dead. Other witnesses and roadside documents remain available.","Source lost")
+
+func snapshot()->Dictionary:return {"people":people,"room_vitals":room_vitals,"clues":clues,"journal":journal,"events":events,"found":found}
 func restore(state:Dictionary):
+ var vitals:Variant=state.get("room_vitals",{})
+ room_vitals=vitals if vitals is Dictionary else {}
  for id in state.get("people",{}):
   if people.has(id):people[id].merge(state.people[id],true)
   else:people[id]=state.people[id]

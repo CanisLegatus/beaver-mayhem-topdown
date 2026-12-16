@@ -86,14 +86,30 @@ func _run()->void:
    var initial:Vector2=walk.avatar
    var field_motion:RefCounted=preload("res://scripts/combat/player_motion.gd").new()
    field_motion.restore(walk.motion.snapshot())
-   walk.move_id=0
-   walk.touch_move=Vector2.RIGHT*.8
+   # Exercise the same captured left stick as the live shared FieldHUD.
+   var hud:Control=game.view.hud
+   var origin:Vector2=hud.get_global_transform_with_canvas()*hud.stick_home(false)
+   var offset:=Vector2.RIGHT*float(game.controls.stick_radius)*.8
+   var press:=InputEventScreenTouch.new()
+   press.index=8;press.position=origin;press.pressed=true
+   root.push_input(press,true)
+   var drag:=InputEventScreenDrag.new()
+   drag.index=press.index;drag.position=origin+offset;drag.relative=offset
+   root.push_input(drag,true)
+   var routed:Vector2=game.move_input()
+   var captured:bool=game.controls.left_id==press.index and routed.is_equal_approx(Vector2.RIGHT*.8)
    var street_distance:=0.0
    for i in range(18):
     walk._physics_process(1.0/60.0)
     var v:Vector2=field_motion.advance(Vector2.RIGHT*.8,game.player_walk_speed(),1.0/60.0)
     street_distance+=v.x/60.0
-   _check(absf((walk.avatar.x-initial.x)*walk.WORLD_PER_UNIT-street_distance)<.02,"street and room advance identical distance with the same analog input")
+   var room_distance:float=(walk.avatar.x-initial.x)*walk.WORLD_PER_UNIT
+   press.position=drag.position;press.pressed=false
+   root.push_input(press,true)
+   var released:bool=game.controls.left_id<0 and game.move_input().is_zero_approx()
+   var error:=absf(room_distance-street_distance)
+   print("Civic analog parity: axis ",routed," · street ",street_distance," · room ",room_distance," · diff ",error)
+   _check(captured and released and street_distance>0.0 and error<.02,"street and room advance identical distance with the same analog input")
    walk.clear_controls()
 
   game.separated.request_exit(true);await _frames()

@@ -2,16 +2,22 @@ extends RefCounted
 const Obstacles=preload("res://scripts/world/obstacles.gd")
 const WALK_CLEARANCE=28.0
 const YARD_CLEARANCE=92.0
-# Historical layouts and the wide frontier share the same full-size provinces.
-static func province(cell:Vector2i,offset=0,count=5)->String:
+const Topology=preload("res://scripts/world/province_topology.gd")
+# WorldData owns the profile. Older generators may not have one.
+static func topology(model):
+ var existing=model.get("topology")
+ return existing if existing!=null else Topology.new(model.generation)
+# Compatibility for older scalar callers; new models call topology.province().
+static func province(cell:Vector2i,offset=0,count=5,side:int=3)->String:
  cell-=Vector2i.ONE*offset
- if cell.x<0 or cell.y<0 or cell.x>=count*3 or cell.y>=count*3:return "frontier"
- return "zone-%d-%d"%[cell.x/3,cell.y/3]
+ if cell.x<0 or cell.y<0 or cell.x>=count*side or cell.y>=count*side:return "frontier"
+ return "zone-%d-%d"%[cell.x/side,cell.y/side]
 static func reserve_bases(model):
  model.bases.clear()
+ var profile=topology(model)
  for y in range(model.province_count):
   for x in range(model.province_count):
-   var cell=Vector2i(x*3+1,y*3+1)+Vector2i.ONE*model.province_offset;var data=model.chunks[cell];var base=Vector2(cell)*800
+   var cell:Vector2i=profile.center(Vector2i(x,y));var data=model.chunks[cell];var base=Vector2(cell)*800
    # Generation reserves the lower half of every HQ chunk before investigation homes.
    var chosen=Rect2(base+Vector2(105,530),Vector2(180,90))
    var parking=Rect2(base+Vector2(490,515),Vector2(290,270))
@@ -64,12 +70,11 @@ static func add_clearance(rects:Array,route:PackedVector2Array,padding:float):
 
 static func territories(model)->Dictionary:
  var result={}
+ var profile=topology(model)
  for y in range(model.province_count):
   for x in range(model.province_count):
    var id="zone-%d-%d"%[x,y];var b=model.bases[id];var owner=model.owners[id]
-   var cells=[]
-   for cy in range(y*3,y*3+3):
-    for cx in range(x*3,x*3+3):cells.append(Vector2i(cx,cy)+Vector2i.ONE*model.province_offset)
-   result[id]={"id":id,"cell":b.cell,"cells":cells,"district":model.investigation.district(b.cell),"zone":Vector2i(x,y),"bounds":Rect2(Vector2(x,y)*2400+Vector2.ONE*model.province_offset*800,Vector2(2400,2400)),"base":b.duplicate(true),"base_hp":400.0,"owner":owner,"status":"Secure","garrison":9,"militia":[],"buildings":{},"queue":[],"history":[],"resources":3+posmod(model.cell_seed(b.cell),4),"supplied":true,"capture":0.0,"claimant":"","control":b.entrance,"site":b.fort_site,"buildable":b.fort_site.is_finite(),"stock":40.0,"sabotaged_until":0.0}
+   var cells:Array=profile.cells(Vector2i(x,y))
+   result[id]={"id":id,"cell":b.cell,"cells":cells,"district":model.investigation.district(b.cell),"zone":Vector2i(x,y),"bounds":profile.bounds(Vector2i(x,y)),"base":b.duplicate(true),"base_hp":400.0,"owner":owner,"status":"Secure","garrison":9,"militia":[],"buildings":{},"queue":[],"history":[],"resources":3+posmod(model.cell_seed(b.cell),4),"supplied":true,"capture":0.0,"claimant":"","control":b.entrance,"site":b.fort_site,"buildable":b.fort_site.is_finite(),"stock":40.0,"sabotaged_until":0.0}
  result.frontier={"id":"frontier","cell":Vector2i.ONE*(model.chunk_count-1),"cells":[],"district":"Border wilderness","zone":Vector2i(-1,-1),"bounds":Rect2(),"base":{},"base_hp":0.0,"owner":"neutral","status":"Frontier","garrison":0,"militia":[],"buildings":{},"queue":[],"history":[],"resources":0,"supplied":false,"capture":0.0,"claimant":"","control":Vector2.ONE*(model.world_size()-400),"site":Vector2.ONE*(model.world_size()-400),"buildable":false,"stock":0.0,"sabotaged_until":0.0}
  return result

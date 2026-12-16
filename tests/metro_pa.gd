@@ -1,6 +1,7 @@
 extends SceneTree
 # PNG-free transport sound acceptance: actual Seed 42 metro rotations,
 # station HUD, first-person collisions, scheduled doors and each direction.
+const Deck=preload("res://scripts/transit/metro_double_track.gd")
 const Game=preload("res://scripts/game.gd")
 const Names=preload("res://scripts/transit/metro_names.gd")
 const NS=preload("res://scripts/transit/metro_pa.gd")
@@ -103,10 +104,15 @@ func _ride(service:Dictionary,from:Dictionary,reverse:bool)->bool:
  await _tap(station.action)
  if not station.ticket:return false
  if not _walk(station,Vector2(0,1.2)) or not _walk(station,Vector2(0,4.7)) or not _walk(station,Vector2(0,22.3)):return false
+ var side:=int(reverse)
+ if reverse:
+  if not _walk(station,Vector2(6.68,Deck.LANDING)) or not _walk(station,Vector2(Deck.BRIDGE_X,Deck.LANDING)):return false
+  if not _walk(station,Vector2(Deck.BRIDGE_X,Deck.MIRROR-Deck.LANDING)) or not _walk(station,Vector2(6.68,Deck.MIRROR-Deck.LANDING)):return false
+  if not _walk(station,Deck.surface(Vector2(0.,24.45),side)):return false
  for art in 2000:
   if station.train_open and station.door_slide>.86:break
   station._advance(.025)
- if not station.train_open or not _walk(station,Vector2(0,28.6)):return false
+ if not station.train_open or not _walk(station,Deck.surface(Vector2(0.,28.6),side)):return false
  var before:int=pa.sequence
  while station.dwell_left>3.32:station._advance(.04)
  _clear()
@@ -150,7 +156,11 @@ func _ride(service:Dictionary,from:Dictionary,reverse:bool)->bool:
  # Walk off the same stationary car and physically back through the turnstile.
  if station.train_open:
   station.dwell_left=12. # Keep the live doors open while testing exit.
-  if not _walk(station,Vector2(0,24.5)):return false
+  if not _walk(station,Deck.surface(Vector2(0.,24.5),side)):return false
+ if reverse:
+  if not _walk(station,Vector2(6.65,Deck.MIRROR-Deck.LANDING)) or not _walk(station,Vector2(Deck.BRIDGE_X,Deck.MIRROR-Deck.LANDING)):return false
+  if not _walk(station,Vector2(Deck.BRIDGE_X,Deck.LANDING)) or not _walk(station,Vector2(6.65,Deck.LANDING)):return false
+  if not _walk(station,Vector2(0.,20.)):return false
  if not _walk(station,Vector2(0,15.2)) or not _walk(station,Vector2(0,2.7)) or not _walk(station,Vector2(0,-6.0)):return false
  await _tap(station.action)
  await process_frame

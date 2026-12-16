@@ -1,5 +1,6 @@
 extends RefCounted
 
+const QuarterDressing=preload("res://scripts/world/quarter_dressing.gd")
 const TECH_KEYS=["tech_campus_0","tech_campus_1","tech_campus_2","tech_campus_3"]
 
 static func place(model):
@@ -43,6 +44,8 @@ static func blocked(model,data,patch:Rect2,roads:Array,sites:Array)->bool:
  return false
 
 static func draw_ground(canvas,site):
+ if site.has("render_variant"):
+  QuarterDressing.draw_ground(canvas,site);return
  var rect:Rect2=site.rect;var center=rect.get_center()
  match site.faction:
   "beaver":
@@ -78,6 +81,7 @@ static func draw_ground(canvas,site):
    canvas.draw_line(lower,lower-Vector2(54,0),accent,3)
 
 static func draw_objects(canvas,site):
+ if site.has("render_variant"):return # Planned props already draw and collide natively.
  var rect:Rect2=site.rect;var center=rect.get_center()
  if site.faction=="redneck":
   for side in [-1.0,1.0]:

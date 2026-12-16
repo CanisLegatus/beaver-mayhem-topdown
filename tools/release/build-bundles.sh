@@ -79,6 +79,7 @@ qa_status=0
 CHECKS='go_engine go_home go_record chess_engine chess_record chess_home twenty_one_home jigota bell_motion jigota_home_ejection swan_wings player_home home_macro_strategy kitchen_sim kitchen_home kitchen_touch billiards_physics billiards_rules billiards_home billiards_touch family_life_home family_3d_presentation interior_layout interior_portals resident_occupancy actor_proportions civic_buildings generated_doors interior_pursuit interior_pursuit_room indoor_pursuit_playthrough civic_services_playthrough civic_law civic_law_world local_civic_crowd storefront_hours transit_network transit_route_stress metro_pavilion transit_capacity transit_view metro_ride metro_station_journey surface_bus_home street_traffic interiors_transit_home loading_overlay engine_loading book_pages books_home chess_impact family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh" || qa_status=1
 # Regressions for the five released professions and their real gameplay paths.
 bash "$project/tools/check-family-life.sh" || qa_status=1
+bash "$project/tools/check-large-districts.sh" || qa_status=1
 (( qa_status == 0 )) || { echo "QA failed; export and publication blocked." >&2; exit 1; }
 linux="beaver-mayhem-v$version-linux-x86_64.zip"
 godot --headless --path "$project" --export-release Linux "$tmp/BeaverMayhem.x86_64"
@@ -123,6 +124,11 @@ expected = (
     "scripts/strategy/civic_law.gdc", "scripts/strategy/local_crowd.gdc",
     "scripts/interiors/pursuit.gdc", "scripts/interiors/pursuit_room.gdc",
     "scripts/transit/network.gdc", "scripts/transit/ride.gdc", "scripts/transit/station_view.gdc",
+    "scripts/world/province_topology.gdc", "scripts/world/district_planner.gdc",
+    "scripts/world/quarter_dressing.gdc", "scripts/world/square_festival.gdc",
+    "assets/quarter_civic/evening_bell.ogg", "scripts/transit/metro_express_spec.gdc",
+    "scripts/strategy/siege_handoff.gdc", "scripts/combat/civilian_vitals.gdc",
+    "scripts/transit/metro_direct_link.gdc", "scripts/transit/metro_direct_belt.gdshader",
     "scripts/transit/signs.gdc", "scripts/transit/street_traffic.gdc",
     "scripts/visual/actor_proportions.gdc", "scripts/visual/actor_silhouettes.gdc",
     "scripts/transit/bus_vehicle.gdc", "scripts/transit/bus_surface.gdc", "scripts/transit/metro_station.gdc", "scripts/transit/metro_audio.gdc",

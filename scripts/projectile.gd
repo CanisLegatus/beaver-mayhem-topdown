@@ -9,6 +9,8 @@ var source_actor: WeakRef
 var source_position:Vector2
 var operation_id=""
 var source_home=""
+var room_adapter:WeakRef
+var world_per_unit:=1.0
 var direction = Vector2.RIGHT
 var kind = "log"
 var friendly = true
@@ -42,6 +44,11 @@ func setup(g,pos,dir,type,is_friendly):
  var image="rocket" if kind=="rocket" else "projectile_"+kind
  texture=game.assets.get_texture(image)
 
+func set_room_context(adapter:RefCounted,scale_:float)->void:
+ room_adapter=weakref(adapter);world_per_unit=maxf(.01,scale_)
+ # The same art and effective size in both scene coordinate systems.
+ scale=Vector2.ONE/world_per_unit
+
 func _physics_process(dt):
  var timings=game.perf_timings
  var started=Time.get_ticks_usec() if timings else 0
@@ -49,7 +56,11 @@ func _physics_process(dt):
  if timings:timings.record("projectile",started)
 
 func _projectile_step(dt):
- if spent or not game.simulating() or is_queued_for_deletion() or get_parent()!=game.shots:return
+ if spent or is_queued_for_deletion():return
+ var local_context=room_adapter.get_ref() if room_adapter!=null else null
+ if room_adapter==null:
+  if not game.simulating() or get_parent()!=game.shots:return
+ elif local_context==null or not local_context.projectile_active(self):return
  age+=dt
  if age>5: queue_free(); return
  if kind=="rocket":
@@ -68,7 +79,7 @@ func _projectile_step(dt):
    game.burst(position-direction*22,Color("ffc56a"),2)
    game.atmosphere.flash(position,Color("ffac54"),.1,.7)
  var step=minf(speed*dt,maxf(0,max_distance-travelled))
- var next=position+direction*step
+ var next=position+direction*step/world_per_unit
  travelled+=step
  var leaves_view=false
  if friendly:
@@ -89,6 +100,19 @@ func _projectile_step(dt):
     elif delta[axis]<0:fraction=minf(fraction,(view.position[axis]-start[axis])/delta[axis])
    next=position.lerp(next,fraction)
    leaves_view=true
+ if local_context!=null:
+  var local_hit:Dictionary=local_context.projectile_ray(self,position,next)
+  if not local_hit.is_empty():
+   position=local_hit.position
+   var victim=local_hit.get("collider")
+   if is_instance_valid(victim):
+    var amount:int=damage_override if damage_override>0 else Balance.SHOT_DAMAGE[kind]
+    if not friendly and game.strategy.state.factions.has(faction):amount=int(amount*(1+.12*game.strategy.state.factions[faction].tech))
+    if _contact_damage(victim,amount)<0:return
+   local_context.projectile_impact(self,local_hit)
+   spent=true;queue_free();return
+  _flight_end(next,leaves_view)
+  return
  var mask=1 | (4 if friendly else 2)
  if faction!="" and is_instance_valid(game.strategy):mask=7
  var skip=source_rid
@@ -117,16 +141,10 @@ func _projectile_step(dt):
    if damage_override==0:amount=Balance.TROOP_SHOT_DAMAGE.get(kind,amount)
    elif kind=="blueprint" and damage_override==Balance.BLUEPRINT_FAN_DAMAGE:amount=Balance.TROOP_BLUEPRINT_FAN
   if not friendly and is_instance_valid(game.strategy) and game.strategy.state.factions.has(faction):amount=int(amount*(1+.12*game.strategy.state.factions[faction].tech))
-  if collider.has_method("can_take_hit") and not collider.can_take_hit(amount):
+  var damage_result:=_contact_damage(collider,amount)
+  if damage_result==0:
    game.impact(position);spent=true;queue_free();return
-  if collider.has_method("record_attacker"):collider.record_attacker(faction)
-  if friendly and kind=="log" and collider.has_method("receive_log"):
-   if not collider.receive_log(self):return
-  elif collider.has_method("damage"):
-   collider.damage(int(amount*(1.0+game.damage_level*.25)) if friendly else amount)
-   if kind=="mist" and collider.get("status")!=null and not collider.dead:
-    collider.status.apply_blind()
-    if collider==game.player:game.sound.play_sfx("blind")
+  if damage_result<0:return
   spent=true
   if kind=="rocket":
    game.explode(position)
@@ -137,6 +155,23 @@ func _projectile_step(dt):
    game.sound.play_sfx("wood" if kind=="log" else "hit",position)
   queue_free()
   return
+ _flight_end(next,leaves_view)
+
+# Same original health, dodge immunity, reflection/shield and damage path.
+# -1 resumes a reflected shot, 0 stops an immune hit, 1 handled normally.
+func _contact_damage(collider,amount:int)->int:
+ if collider.has_method("can_take_hit") and not collider.can_take_hit(amount):return 0
+ if collider.has_method("record_attacker"):collider.record_attacker(faction)
+ if friendly and kind=="log" and collider.has_method("receive_log"):
+  if not collider.receive_log(self):return -1
+ elif collider.has_method("damage"):
+  collider.damage(int(amount*(1.0+game.damage_level*.25)) if friendly else amount)
+  if kind=="mist" and collider.get("status")!=null and not collider.dead:
+   collider.status.apply_blind()
+   if collider==game.player:game.sound.play_sfx("blind")
+ return 1
+
+func _flight_end(next:Vector2,leaves_view:bool)->void:
  position=next
  if travelled>=max_distance:
   spent=true;queue_free();return

@@ -25,6 +25,9 @@ static func ray(game,from:Vector2,to:Vector2,mask:int,skip:RID=RID())->Dictionar
    if is_instance_valid(actor) and actor.get_rid()!=skip and actor.targetable():
     hit.collider=actor
     return hit
+  elif collider.has_meta("civilian"):
+   var resident=collider.get_meta("civilian")
+   if is_instance_valid(resident) and (not resident.has_method("targetable") or resident.targetable()):return hit
   elif not collider.has_method("targetable"):return hit
   excluded.append(hit.rid)
   query.exclude=excluded

@@ -21,7 +21,7 @@ func tap(b:Button):
 func run():
  root.size=Vector2i(960,540)
  g=Game.new();root.add_child(g);await process_frame
- g.start_level(42,8);g.resume();g.sound.muted=true
+ g.start_level(42,8);g.resume();g.sound.muted=true;g.set_immortal(true)
  var s=g.strategy.state
  var h=g.view.hud
  var site:Dictionary
@@ -60,9 +60,9 @@ func run():
  room._place()
  # The reverse ray is empty: no warrant for a miss into furniture/wall.
  var opposite:Vector2=room.avatar+(room.avatar-aim)
- g._try_indoor_shot(room.get_global_transform_with_canvas()*g._indoor_pursuit_view(room)*opposite)
- check(g.indoor_encounter.trace.size()==2 and s.civic_law.level(t.owner)==0,"miss is not an assault")
- while g.indoor_trigger>0.:await process_frame
+ check(g._try_indoor_shot(room.get_global_transform_with_canvas()*g._indoor_pursuit_view(room)*opposite),"a miss still consumes shared fire cycle")
+ while g.player.cooldown>0.:await physics_frame
+ check(g.indoor_civilian_alive(id) and s.civic_law.level(t.owner)==0,"miss cannot wound or register an assault")
  var roster=t.militia.map(func(r):return r.id)
  var p:Vector2=room.get_global_transform_with_canvas()*g._indoor_pursuit_view(room)*aim
  check(g.get_viewport_rect().has_point(p),"target is on screen")
@@ -70,26 +70,34 @@ func run():
  click.pressed=true;click.position=p;click.button_index=MOUSE_BUTTON_LEFT
  root.push_input(click,true)
  click.pressed=false;root.push_input(click,true)
- await frames()
- print("aim ",aim," avatar ",room.avatar," input ",p," trace ",g.indoor_encounter.trace," incident ",s.civic_law.level(t.owner)," ",car.status," ",car.passengers)
- check(room.injured.has(id) and s.civic_law.level(t.owner)==1 and s.reputation[t.owner]==-16,"one actual hit and one assault")
+ for _i in range(40):
+  if not g.indoor_civilian_alive(id):break
+  await physics_frame
+ print("aim ",aim," avatar ",room.avatar," input ",p," incident ",s.civic_law.level(t.owner)," ",car.status," ",car.passengers)
+ check(not g.indoor_civilian_alive(id) and not room.person_slots.has(id) and s.civic_law.level(t.owner)>0,"one actual lethal hit and law outcome")
  check(g.indoor_encounter.occupants().is_empty(),"no instant spawn")
  print("route points ",car.route.size())
+ var warranted:int=s.civic_law.level(t.owner)
  var ids:Array=car.passengers.duplicate()
- check(ids.size()==3 and ids.all(func(i):return i in roster),"dispatch roster")
- if ids.size()!=3:quit(1);return
+ check(ids.size()==4 and ids.all(func(i):return i in roster),"dispatch roster")
+ if ids.size()!=4:quit(1);return
  var last:Vector2=car.position
  var travelled:=0.0
  for i in 3300:
   await physics_frame
   if i%180==0:print("frame ",i," ",car.status," ",car.position," idx ",car.index," door ",s.response_door)
   travelled+=car.position.distance_to(last);last=car.position
-  if g.indoor_pursuers_active() and g.indoor_encounter.occupants().size()==3:break
-  if i>850 and g.indoor_pursuers_active():break
+  if ids.all(func(id):
+   var actor=g.strategy.soldiers.get(id)
+   return is_instance_valid(actor) and g.indoor_encounter._inside.has(actor.get_instance_id())
+  ):break
  print("distance ",travelled," car ",car.position," crew ",car.passengers," inside ",g.indoor_encounter.occupants()," pending ",g.doorway_pursuit.pending_count())
  check(travelled>80 and car.passengers.is_empty(),"car arrived and discharged")
  check(g.indoor_pursuers_active(),"officer really entered through doorway")
- check(g.indoor_encounter.occupants().size()==3,"all three followed from car")
+ check(ids.all(func(id):
+  var actor=g.strategy.soldiers.get(id)
+  return is_instance_valid(actor) and g.indoor_encounter._inside.has(actor.get_instance_id())
+ ),"full four-person response followed from car")
  var first:=false
  for officer in ids:
   var actor=g.strategy.soldiers.get(officer)
@@ -97,7 +105,7 @@ func run():
    print(officer," ",actor.position," → ",site.approach)
    if g.indoor_encounter._inside.has(actor.get_instance_id()) and actor.position.distance_to(site.approach)<=12:first=true
  check(first,"same officer, same outside door")
- check(t.militia.size()==roster.size() and s.civic_law.level(t.owner)==1,"no second warrant or duplicate roster")
+ check(t.militia.size()==roster.size() and s.civic_law.level(t.owner)==warranted,"no second warrant or duplicate roster")
  g._close_separate()
  check(g.mode=="playing" and g.indoor_entrance.is_empty() and not s.response_door.is_finite(),"indoor response isolated to this address")
  check(ids.all(func(i):return is_instance_valid(g.strategy.soldiers.get(i))),"same officers retained on leaving")

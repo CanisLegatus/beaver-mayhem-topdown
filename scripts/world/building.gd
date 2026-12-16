@@ -1,4 +1,6 @@
 extends Node2D
+const ServiceRoofs=preload("res://scripts/world/service_roof_art.gd")
+const BuildingTheme=preload("res://scripts/world/building_theme_catalog.gd")
 const Orientation=preload("res://scripts/world/lot_orientation.gd")
 const Support=preload("res://scripts/world/campus_support_art.gd")
 const ProvinceArt=preload("res://scripts/world/province_art.gd")
@@ -22,6 +24,7 @@ var door_position=Vector2(120,290)
 var resident_positions=[]
 var district_plan={}
 var oriented_art
+var service_style:Dictionary={}
 var porch_art:Node2D
 var door_normal=Vector2.DOWN
 class RotatedArt extends Node2D:
@@ -70,13 +73,25 @@ func setup(g,info,geometry=null):
  for rect in walls:add_solid(rect)
  for item in furniture:add_solid(item.rect)
  if data.has("id"):add_portal_threshold()
+ var civic_asset:=BuildingTheme.hospital_asset(data)
+ if game!=null and game.level.model.generation>=9 and not civic_asset.is_empty():
+  var custom=game.assets.get_texture(civic_asset)
+  if custom!=null:textures["themed_civic"]=custom
+ if game!=null and game.level.model.generation>=9 and not textures.has("themed_civic"):
+  if ServiceRoofs.role(data)!="":
+   var faction:String=data.get("regional_style","")
+   if faction=="":faction=game.level.model.owner_at(Vector2i((position/800.).floor()))
+   service_style=ServiceRoofs.spec(data,faction)
+   if not service_style.is_empty():
+    service_style["door"]=geometry.visual_transform.affine_inverse()*door_position
+    if service_style.ornament.has_area():textures["service_roof_kit"]=game.assets.get_texture(ServiceRoofs.ATLAS)
 
  roof=Node2D.new()
  roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
  roof.z_index=3500
  add_child(roof)
  roof.draw.connect(draw_roof)
- if data.has("civic_kind"):
+ if data.has("civic_kind") and not textures.has("themed_civic") and service_style.is_empty():
   var insignia:=Node2D.new();insignia.name="CivicInsignia";insignia.z_index=3501
   add_child(insignia);insignia.draw.connect(func():_draw_civic_insignia(insignia))
  if data.get("visible_entrance",false):
@@ -159,25 +174,47 @@ func draw_turned_interior():
  if is_occupied_site():
   if not reveal:return
   var echo=occupied_plan()
-  echo.door=plan.door
+  echo.door=plan.get("door",art.transform.affine_inverse()*door_position)
   echo.rooms=Orientation.pieces(echo.rooms,art.transform.affine_inverse())
   echo.lamps=[Vector2(28,28),Vector2(art.data.rect.size.x-29,29)]
   Outcast.draw_interior(art,echo,true)
  elif art.data.has("hamlet_role"):Hamlet.draw_interior(art,plan)
  elif art.data.has("beaver_dam_role"):Dam.draw_interior(art,plan)
  elif plan.get("architecture","")=="spacex":SpaceX.draw_interior(art,plan)
- else:Lumber.draw_interior(art,plan)
+ elif plan.has("farm") and plan.has("rooms"):Lumber.draw_interior(art,plan)
+ else:_draw_turned_generic(art)
+
+func _draw_turned_generic(art)->void:
+ # Compact normal shops and houses still rotate but have no bespoke lumber
+ # blueprint. Use their own canonical floor, collision walls and furniture.
+ var info:Dictionary=art.data
+ var floor_key:="floor_stone" if info.type=="shop" else "floor_wood"
+ var floor_tex=game.assets.get_texture(floor_key)
+ for cell:Vector2i in info.cells:
+  var p:=Vector2(cell)*40.
+  Lumber.plank(art,Rect2(p,Vector2.ONE*40.),floor_tex,Color("cfba9e"),Color("765b49"))
+ for item:Dictionary in art.furniture:
+  if art.textures.has(item.type):art.draw_texture_rect(art.textures[item.type],item.rect.grow(3.),false)
+  else:art.draw_rect(item.rect,Color("705644"))
+ for wall:Rect2 in art.walls:
+  art.draw_rect(wall.grow(1.),Color("354239"))
+  art.draw_rect(wall,Color("ae8968"),false,1.0)
 
 func draw_turned_roof():
  var art=oriented_art
  var plan:Dictionary=art.blueprint
  var size:Vector2=art.data.rect.size
  if is_occupied_site():
-  Outcast.draw_roof(roof,size,{"role":data.get("occupation_role","archive"),"door":plan.door},game.assets,true)
+  Outcast.draw_roof(roof,size,{"role":data.get("occupation_role","archive"),"door":plan.get("door",art.transform.affine_inverse()*door_position)},game.assets,true)
  elif art.data.has("hamlet_role"):Hamlet.draw_roof(roof,size,plan,game.assets)
  elif art.data.has("beaver_dam_role"):Dam.draw_roof(roof,size,plan,game.assets)
  elif plan.get("architecture","")=="spacex":SpaceX.draw_roof(roof,size,plan)
- else:Lumber.draw_roof(roof,size,plan,textures.get("roof_v3_0" if plan.get("farm",false) else "roof_v3_2"))
+ elif plan.has("farm"):Lumber.draw_roof(roof,size,plan,textures.get("roof_v3_0" if plan.farm else "roof_v3_2"))
+ elif not ProvinceArt.draw_roof(roof,art.data,game.assets,false):
+  for cell:Vector2i in art.data.cells:
+   var tile:=Rect2(Vector2(cell)*40.,Vector2.ONE*40.)
+   roof.draw_rect(tile,Color("846c5e"))
+   roof.draw_rect(tile.grow(-1.5),Color("ae9984"),false,1.0)
 
 func _draw():
  if data.has("civic_kind"):_draw_civic_apron();return
@@ -247,6 +284,9 @@ func _civic_tint()->Color:
  return {"hospital":Color("#a1dbc3"),"police":Color("#7fa8de"),"civil_admin":Color("#e2bd78")}.get(data.get("civic_kind",""),Color("#c1bbab"))
 
 func _draw_civic_roof()->void:
+ if textures.has("themed_civic"):
+  BuildingTheme.draw_hospital(roof,data,textures.themed_civic)
+  return
  var dim:Vector2=data.get("district_source_size",data.rect.size)
  var ink:=_civic_tint()
  var hue:Color={"beaver":Color("#605748"),"redneck":Color("#6a4c44"),"spacex":Color("#4b6166"),"neutral":Color("#595c51")}.get(data.get("regional_style","neutral"),Color("#575b53"))
@@ -306,6 +346,9 @@ func _draw_civic_apron()->void:
   draw_rect(park.grow(-1.5),Color("#a39874"),false,1.8)
 
 func draw_roof():
+ if not service_style.is_empty():
+  ServiceRoofs.draw(roof,service_style,textures.get("service_roof_kit"))
+  return
  if data.has("civic_kind"):
   _draw_civic_roof()
   return

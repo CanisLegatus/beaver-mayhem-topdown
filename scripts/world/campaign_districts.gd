@@ -41,7 +41,7 @@ static func populate(model):
  # No captured faction land is ever used to seed neutral village ownership.
  var peripheral=[]
  var start:int=model.province_offset
- var end:int=start+model.province_count*3-1
+ var end:int=start+model.province_count*model.province_cells-1
  var side_band=2
  for side in range(4):
   var candidates=[]
@@ -246,6 +246,98 @@ static func draw_ground(canvas,data):
   var ink=Color("4b5c53") if occupied else Color("8c9a9b") if faction=="spacex" else Color("9d896b")
   canvas.draw_line(walk.path[0],walk.path[1],Color(ink,.55),20,true)
   canvas.draw_circle(walk.path[0],16,Color(ink,.65),true,-1,true)
+
+static func draw_planned(canvas,data:Dictionary)->void:
+ # Fallback geometry for the pilot, until theme artwork is wired. The
+ # market courtyard is permanently car-free; no vehicle surface is drawn.
+ for path:Dictionary in data.get("pedestrian_streets",[]):
+  var a:Vector2=path.a;var b:Vector2=path.b
+  var tone:=Color("afb08e") if not active_occupation(canvas.game,data.cell) else Color("687462")
+  canvas.draw_line(a,b,tone.darkened(.28),path.width+3.,true)
+  canvas.draw_line(a,b,tone,path.width-3.,true)
+  var n:Vector2=a.direction_to(b).orthogonal()*(path.width*.5-5.)
+  for slot in range(1,maxi(2,int(a.distance_to(b)/14.))):
+   var at:=a+ a.direction_to(b)*float(slot)*14.
+   if at.distance_squared_to(a)>a.distance_squared_to(b):break
+   canvas.draw_line(at-n,at+n,tone.darkened(.17),.85)
+ for site:Dictionary in data.get("planned_parcels",[]):
+  if site.has("render_variant"):
+   if site.building_kind=="":draw_atlas_ground(canvas,site)
+   continue
+  if site.use!="plaza":continue
+  var dressed:bool=data.get("quarter_art_sites",[]).any(func(row):return row.get("render_variant","")=="market_square" and row.get("parcel_id","")==site.id)
+  if dressed:continue
+  var court:Rect2=site.footprint
+  var occupied:=active_occupation(canvas.game,data.cell)
+  var pavement:=Color("666c5b") if occupied else Color("bdab84")
+  canvas.draw_rect(court.grow(3.),Color("4d584b"))
+  canvas.draw_rect(court,pavement)
+  for col in range(1,6):
+   var x:float=court.position.x+court.size.x*col/6.
+   canvas.draw_line(Vector2(x,court.position.y+9.),Vector2(x,court.end.y-9.),pavement.darkened(.19),1.8)
+  for row in range(1,5):
+   var y:float=court.position.y+court.size.y*row/5.
+   canvas.draw_line(Vector2(court.position.x+9.,y),Vector2(court.end.x-9.,y),pavement.darkened(.19),1.8)
+  canvas.draw_line(site.position,site.approach,pavement,34.,true)
+  var off_road:Vector2=Vector2(site.road_join).lerp(site.approach,.60)
+  canvas.draw_line(site.approach,off_road,pavement,34.,true)
+  if site.has("market_landmark"):
+   var emblem:Vector2=site.market_landmark.position
+   var metal:=Color("a57149") if not occupied else Color("79816b")
+   canvas.draw_circle(emblem,16.,metal.darkened(.38),true,-1.,true)
+   canvas.draw_arc(emblem,12.5,0.,TAU,20,metal.lightened(.32),1.7,true)
+   for q:int in 4:
+    var ray:=Vector2.RIGHT.rotated(float(q)*PI*.5)
+    canvas.draw_line(emblem+ray*8.,emblem+ray*10.5,metal.lightened(.28),1.2,true)
+   canvas.draw_line(emblem,emblem+Vector2(-3.,-7.),Color("f2d9a2"),1.5,true)
+   canvas.draw_line(emblem,emblem+Vector2(6.,2.),Color("f2d9a2"),1.5,true)
+
+static func draw_atlas_ground(canvas,site:Dictionary)->void:
+ # Non-building parcels are real reserved, off-road geometries with their
+ # own shape and route. These are drawn as ground uses, not simulated stock.
+ var area:Rect2=site.footprint
+ var key:String=site.render_variant
+ var occupied:=active_occupation(canvas.game,site.cell)
+ var color:=Color("b49e78") if not occupied else Color("6c7360")
+ if key in ["terraces","orchard","green","clinic","reeds","rings","medical","watch","hamlet"]:color=Color("778467")
+ elif key in ["orbital","solar","test_grid","recovery","buffer"]:color=Color("65777e")
+ elif key in ["berth","lock","river_market"]:color=Color("8d8070")
+ var dark:=color.darkened(.29)
+ var pale:=color.lightened(.26)
+ if occupied:color=color.lerp(Color("555b52"),.57);dark=dark.lerp(Color("393e38"),.62);pale=pale.lerp(color,.48)
+ canvas.draw_rect(area.grow(2.),dark)
+ canvas.draw_rect(area,color)
+ canvas.draw_rect(area.grow(-5.),pale,false,1.0)
+ match key:
+  "solar","terraces","reeds":
+   for row in range(1,6):
+    var at:=Vector2(area.position.x+11.,area.position.y+area.size.y*row/6.)
+    canvas.draw_rect(Rect2(at,Vector2(area.size.x-22.,maxf(5.,area.size.y/11.))),dark)
+    canvas.draw_line(at,at+Vector2(area.size.x-22.,0.),pale,1.7)
+  "rings","orchard","clinic","green","medical","hamlet":
+   var c:=area.get_center()
+   for factor:float in [.19,.33]:
+    canvas.draw_arc(c,minf(area.size.x,area.size.y)*factor,0.,TAU,22,pale,2.,true)
+   for d:Vector2 in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+    canvas.draw_line(c+d*10.,c+d*minf(area.size.x,area.size.y)*.42,dark,1.8,true)
+  "orbital","buffer","test_grid":
+   var c:=area.get_center()
+   var r:float=minf(area.size.x,area.size.y)*.36
+   canvas.draw_arc(c,r,0.,TAU,24,pale,2.1,true)
+   canvas.draw_line(Vector2(area.position.x+9.,c.y),Vector2(area.end.x-9.,c.y),pale,3.,true)
+   canvas.draw_line(Vector2(c.x,area.position.y+9.),Vector2(c.x,area.end.y-9.),dark,2.,true)
+  "lock","berth","river_market","frontier_market":
+   for col in range(1,7):
+    var x:float=area.position.x+area.size.x*col/7.
+    canvas.draw_line(Vector2(x,area.position.y+8.),Vector2(x,area.end.y-8.),dark,1.6)
+  _:
+   for k in range(1,4):
+    var y:float=area.position.y+area.size.y*k/4.
+    canvas.draw_line(Vector2(area.position.x+9.,y),Vector2(area.end.x-9.,y),dark,1.9)
+ # Continuous local entrance without covering the street with court paint.
+ var verge:Vector2=Vector2(site.approach).lerp(site.road_join,.50)
+ canvas.draw_line(site.position,site.approach,color,26.,true)
+ canvas.draw_line(site.approach,verge,color,26.,true)
 
 static func draw_details(canvas,data):
  var occupied=active_occupation(canvas.game,data.cell)

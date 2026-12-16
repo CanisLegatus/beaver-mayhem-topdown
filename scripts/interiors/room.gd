@@ -214,6 +214,15 @@ func _clear(test:Vector2)->bool:
   if test.distance_to(Geometry2D.get_closest_point_to_segment(test,pivot,tip))<BODY+LEAF_RADIUS:return false
  return true
 
+func _projectile_clear(at:Vector2)->bool:
+ if not _free(_cell(at)):return false
+ for door:Dictionary in door_leaves:
+  var pivot:Vector2=door.pivot
+  if at.distance_squared_to(pivot)>pow(TILE+LEAF_RADIUS,2):continue
+  var tip:=pivot+Vector2(door.closed).rotated(float(door.angle))
+  if at.distance_to(Geometry2D.get_closest_point_to_segment(at,pivot,tip))<=LEAF_RADIUS:return false
+ return true
+
 func _near_door(p:Vector2)->Dictionary:
  var nearest:Dictionary={}
  var distance:=DOOR_REACH
@@ -327,7 +336,7 @@ func _physics_process(dt:float)->void:
  if closed_already:return
  var axis:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
   float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
- if _shared_hud() and game.controls.left_id>=0:axis=game.controls.movement
+ if _shared_hud():axis=game.move_input()
  elif move_id>=0:axis=touch_move
  if axis.length_squared()>.02:
   walk_route.clear();walk_goal=Vector2.INF
@@ -337,7 +346,12 @@ func _physics_process(dt:float)->void:
  elif walk_goal.is_finite() and avatar.distance_to(walk_goal)>5:axis=avatar.direction_to(walk_goal)
  _advance_doors(dt,axis)
  var before:=avatar
- var displacement:=motion.advance(axis.limit_length(),game.player_walk_speed(),dt)*dt/WORLD_PER_UNIT
+ var velocity:=Vector2.ZERO
+ if not game.player.dead and game.inventory.reviving<=0.0:
+  if game.jigota_charge.exhausted() and motion.dodge_left>0:motion.stop_dodge()
+  velocity=motion.advance(axis.limit_length(),game.player_walk_speed(),dt)+game.player.impacts.velocity
+ else:motion.velocity=Vector2.ZERO
+ var displacement:=velocity*dt/WORLD_PER_UNIT
  if _clear(avatar+displacement):
   avatar+=displacement
  else:
@@ -598,7 +612,7 @@ func _draw_actors()->void:
  if current!=null:
   var paint:=Proportions.painted_rect(current,Proportions.BASE/WORLD_PER_UNIT)
   var bob:=sin(clock*15)*.05 if moving else sin(clock*3)*.018
-  var angle:=facing.angle()-PI*.5
+  var angle:float=(game.player.aim if game.firing() or game.player.fire_anim>0.0 else facing).angle()-PI*.5
   var at:=avatar
   if moving and player_frames.is_empty():
    at+=facing.orthogonal()*sin(clock*18)*1.5/WORLD_PER_UNIT

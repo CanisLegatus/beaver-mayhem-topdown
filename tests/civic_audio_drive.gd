@@ -14,6 +14,28 @@ func run():
  var mic:=AudioEffectCapture.new();mic.buffer_length=38.0
  AudioServer.add_bus_effect(0,mic)
  var speaker=g.sound.street
+ # Dedicated tap bus preserves original Ambience routing and isolates one
+ # native vehicle's actual Godot-mixed PCM. No carrier/mixer in test code.
+ var profile:="--siren-profile" in OS.get_cmdline_user_args()
+ var bus_index:=-1
+ var siren_capture:AudioEffectCapture
+ if profile:
+  bus_index=AudioServer.get_bus_count()
+  AudioServer.add_bus()
+  AudioServer.set_bus_name(bus_index,"PoliceProbe")
+  AudioServer.set_bus_send(bus_index,"Ambience")
+  siren_capture=AudioEffectCapture.new();siren_capture.buffer_length=.50
+  AudioServer.add_bus_effect(bus_index,siren_capture)
+  speaker.siren.bus="PoliceProbe"
+ var near:=PackedVector2Array()
+ var far:=PackedVector2Array()
+ var closest:=INF
+ var furthest:=0.
+ var gain_near:=0.
+ var gain_far:=0.
+ var attack_samples:Array[Vector2]=[]
+ var last_gain:=-INF
+
  var sounded:=false
  var alarmed:=false
  var max_gain:=0.0
@@ -72,7 +94,21 @@ func run():
  var seen:=false
  for i in 1600:
   await physics_frame
+  var frames:PackedVector2Array=[]
+  if profile:
+   var count:=siren_capture.get_frames_available()
+   if count>0:frames=siren_capture.get_buffer(count)
   if speaker.siren.playing and speaker.siren_id==car.id:
+   if profile:
+    var distance:float=speaker.siren.global_position.distance_to(g.player.position)
+    closest=minf(closest,distance);furthest=maxf(furthest,distance)
+    if attack_samples.size()<18 and not is_equal_approx(last_gain,speaker.siren.volume_db):
+     attack_samples.append(Vector2(float(Time.get_ticks_msec()),speaker.siren.volume_db))
+     last_gain=speaker.siren.volume_db
+    if distance<=280. and distance>=125.:
+     near.append_array(frames);gain_near=maxf(gain_near,speaker.siren.volume_linear)
+    if distance>=455. and distance<=615.:
+     far.append_array(frames);gain_far=maxf(gain_far,speaker.siren.volume_linear)
    if first_siren<0:first_siren=mic.get_frames_available()
    last_siren=mic.get_frames_available()
    sounded=true
@@ -108,8 +144,34 @@ func run():
  wav.stereo=true;wav.data=bytes
  wav.save_to_wav("user://dispatch.wav")
  print(ProjectSettings.globalize_path("user://dispatch.wav"))
+ if profile:
+  print("Police positional distances [",closest,", ",furthest,"] attack changes time_ms, db=",attack_samples)
+  _sample(near,"near-125-280",gain_near)
+  _sample(far,"far-455-615",gain_far)
+  print("Isolated bus capture dropped ",siren_capture.get_discarded_frames())
+  AudioServer.remove_bus(bus_index)
  AudioServer.remove_bus_effect(0,AudioServer.get_bus_effect_count(0)-1)
  s.clear_player_warrants()
  check(s.civic_law.level(t.owner)==0 and s.reputation[t.owner]==-10,"warrant clear preserves standing")
  print("Dispatch: ",checks," checks, ",failures," failures")
  quit(1 if failures else 0)
+
+
+func _sample(clip:PackedVector2Array,name:String,gain:float):
+ var energy:=0.
+ var peak:=0.
+ var clipping:=0
+ var bytes:=PackedByteArray();bytes.resize(clip.size()*4)
+ for i in clip.size():
+  var x:=clip[i]
+  peak=maxf(peak,maxf(absf(x.x),absf(x.y)))
+  energy+=x.length_squared()
+  clipping+=int(absf(x.x)>=.999)+int(absf(x.y)>=.999)
+  bytes.encode_s16(i*4,roundi(clampf(x.x,-1,1)*32767.))
+  bytes.encode_s16(i*4+2,roundi(clampf(x.y,-1,1)*32767.))
+ print("Police PCM ",name," frames=",clip.size()," rms_dBFS=",linear_to_db(sqrt(energy/maxi(2,2*clip.size()))),
+  " peak_dBFS=",linear_to_db(peak)," gain_dB=",linear_to_db(gain)," clip_samples=",clipping)
+ var wav:=AudioStreamWAV.new()
+ wav.format=AudioStreamWAV.FORMAT_16_BITS;wav.mix_rate=int(AudioServer.get_mix_rate());wav.stereo=true
+ wav.data=bytes;wav.save_to_wav("user://siren-"+name+".wav")
+ print("PCM ",ProjectSettings.globalize_path("user://siren-"+name+".wav"))

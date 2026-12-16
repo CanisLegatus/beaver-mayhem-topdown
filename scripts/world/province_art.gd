@@ -58,7 +58,7 @@ static func assign(model):
     b["visible_entrance"]=true
     if style=="spacex" and b.get("district_role","") not in ["sx_lab","sx_hangar"]:
      b["sx_support_v8"]=true
-   if b.has("campaign_role") or protected.has(cell) or b.type in ["shop","workshop","tavern"]:continue
+   if b.has("district_use") or b.has("campaign_role") or protected.has(cell) or b.type in ["shop","workshop","tavern"]:continue
    adapt_building(model,data,b,style,rng)
   var populated=[]
   var landform=""
@@ -75,6 +75,8 @@ static func assign(model):
   # and use authored regional material kits through the entire map.
   var keep=[]
   for prop in data.props:
+   if prop.get("district_market_stall",false):
+    keep.append(prop);continue
    var name:String=prop.type
    var natural=name.begins_with("tree") or name in ["rock","bush","undergrowth","roots","stump"]
    if not natural:continue
@@ -161,6 +163,9 @@ static func fits(model,data,base:Dictionary,roads:Array,pieces:Array,area:Rect2,
  if not bounds.encloses(area) or model.flooded(area):return false
  if not base.is_empty() and [base.parking.grow(41),base.driveway.grow(48),base.rect.grow(46)].any(func(b):return b.intersects(area)):return false
  if data.buildings.any(func(b):return b.rect.grow(27).intersects(area) or (District.entrance_apron(b) if b.has("visible_entrance") else District.approach(b.rect)).grow(6).intersects(area)):return false
+ for site:Dictionary in data.get("planned_parcels",[]):
+  if site.footprint.grow(12.).intersects(area):return false
+  if District.collision_with_route(area,{"a":site.path[0],"b":site.path[1]},24.):return false
  if data.get("campaign_walks",[]).any(func(w):return District.collision_with_route(area,{"a":w.path[0],"b":w.path[1]},21.0)):return false
  if pieces.any(func(p):return area.grow(27).intersects(p.rect)):return false
  if roads.any(func(r):return District.collision_with_route(area,r,r.width*.5+14.0)):return false

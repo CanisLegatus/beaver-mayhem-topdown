@@ -78,3 +78,41 @@ and game-time phase transitions. Rebuild with
 `python tools/synthesize_guard_ambience.py crickets.mp3 road.mp3 birds.mp3`
 (FFmpeg, NumPy, SciPy). Verified public preview IDs: 810306_1050391,
 640635_9782868, 798842_17200815. No files are streamed at runtime.
+
+### Woodland districts
+The mono Ogg beds under `assets/audio/district/` are original edits of
+CC0 1.0 field recordings, with no streaming or identifiable spoken dialogue:
+- `square.ogg`: kayaker25, [urbanmarket2](https://freesound.org/people/kayaker25/sounds/849935/).
+  A muted crowd bed with a very small baked reflection.
+- `verge.ogg` and the quiet backing of `timber.ogg`: Kristoffer_Andersson,
+  [Forest Wind, Birds, Creak Trees Quiet](https://freesound.org/people/Kristoffer_Andersson/sounds/687309/).
+- `water.ogg`: SamsterBirdies, [Large brook, creek, stream, water sound](https://freesound.org/people/SamsterBirdies/sounds/584270/).
+- `timber.ogg`: Comradar, [tree_creak_2](https://freesound.org/people/Comradar/sounds/797992/),
+  with original procedural timber contacts.
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Edits include
+equal-power loop overlaps, level/band shaping and mono conversion. Rebuild
+from the repository root with `python tools/synthesize_district_audio.py /path/to/previews`
+(using Python 3.12.16, FFmpeg 7.1.6, NumPy 2.3.5 and SciPy 1.17.0).
+The approved edit uses the following public previews (respectively save as
+`849935.mp3`, `687309.mp3`, `584270.mp3`, `797992.mp3`):
+[market](https://cdn.freesound.org/previews/849/849935_18576651-hq.mp3),
+[forest](https://cdn.freesound.org/previews/687/687309_8407191-hq.mp3),
+[brook](https://cdn.freesound.org/previews/584/584270_5487341-hq.mp3),
+[wood creak](https://cdn.freesound.org/previews/797/797992_17170252-hq.mp3).
+No source music is used. The tests load the committed OGGs rather than
+requiring these source recordings or rebuilding the audio.
+
+`district/hangar.ogg` is an original CC0 procedural sound, without samples:
+61 seconds of centrifugal air, soft housing resonance and a short, quiet
+baked reflection. It plays only at a physically mapped active SpaceX
+laboratory or hangar in the Gen9 game. Rebuild with
+`python tools/synthesize_district_vent.py` (same FFmpeg/Python/NumPy/SciPy
+versions above). No real SpaceX facility recordings, voices or equipment data.
+
+### Evening of Lights
+
+`quarter_civic/evening_bell.ogg` is a short excerpt of
+[Gong or Bell, vibrant](https://commons.wikimedia.org/wiki/File:Gong_or_bell_vibrant.ogg)
+by stephan, released into the public domain by the original author.
+We trimmed a single strike, made it mono, high-passed, softened its tail and
+encoded it as non-looping Vorbis. It is not the layered Jigota sound.

@@ -68,6 +68,7 @@ static func draw_ground(canvas,_model,cell):
   var campaign=preload("res://scripts/world/campaign_districts.gd")
   var art=preload("res://scripts/world/province_art.gd")
   art.draw_ground(canvas,parcel)
+  if _model.generation>=9:campaign.draw_planned(canvas,parcel)
   if parcel.has("campaign_district"):campaign.draw_ground(canvas,parcel)
   else:preload("res://scripts/world/district_landscape.gd").draw_front_yards(canvas,parcel,_model)
   for site in parcel.get("district_sites",[]):preload("res://scripts/world/district_landscape.gd").draw_ground(canvas,site)

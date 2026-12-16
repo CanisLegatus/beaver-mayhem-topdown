@@ -1,5 +1,8 @@
 extends RefCounted
 const Layouts=preload("res://scripts/world/layouts.gd")
+const Topology=preload("res://scripts/world/province_topology.gd")
+const DistrictPlanner=preload("res://scripts/world/district_planner.gd")
+const Atlas=preload("res://scripts/world/district_atlas.gd")
 const SIZE=12800
 const CHUNK=800
 const COUNT=16
@@ -23,6 +26,9 @@ var generation=1
 var chunk_count=16
 var province_count=5
 var province_offset=0
+var province_cells=3
+var province_span=2400
+var topology=Topology.new(1)
 var owners={}
 var bridge_segments:Array[int]=[]
 var bases={}
@@ -36,13 +42,19 @@ var hamlets=PackedVector2Array()
 var district_preview={}
 var campaign_districts={}
 var civic_sites:Dictionary={}
+var district_blueprints:Dictionary={}
+var district_plans:Dictionary={}
+var district_pilot:Dictionary={}
+var district_diagnostics:Dictionary={}
+var district_centre:Dictionary={}
 func generate(value:int,version=1,pilot=false):
- district_preview={};campaign_districts={}
+ district_preview={};campaign_districts={};district_blueprints={};district_plans={};district_pilot={};district_diagnostics={};district_centre={}
  generation=version
  var wide=version>=WIDE_FRONTIER_GENERATION
- province_count=LARGE_PROVINCE_COUNT if wide or version in [2,3,4] else 5
- province_offset=WIDE_FRONTIER_WIDTH if wide else 1 if version in [2,3,4] else 0
- chunk_count=province_count*3+2*province_offset if province_offset>0 else COUNT
+ topology=Topology.new(version)
+ province_count=topology.province_count;province_offset=topology.province_offset
+ province_cells=topology.province_cells;province_span=topology.province_span
+ chunk_count=topology.chunk_count
  world_seed=value;chunks.clear();river_points.clear();bridge_segments.clear();build_owners()
  var rng=RandomNumberGenerator.new();rng.seed=world_seed
  spawn=Vector2(1600+rng.randi_range(0,2)*800+400,11620)
@@ -54,14 +66,19 @@ func generate(value:int,version=1,pilot=false):
   if posmod(world_seed,4)!=0:
    var river_y=(8+posmod(world_seed,7))*800.0 if generation==2 else (7+3*posmod(world_seed,3))*800.0
    if wide:river_y+=2*CHUNK
+   if generation==Topology.LARGE:river_y*=float(chunk_count)/27.0
+   var large_bridge_columns:Array[int]=[]
+   if generation==Topology.LARGE:
+    for column in range(1,chunk_count-1,province_cells):large_bridge_columns.append(column)
    for i in range(chunk_count*4+2):
     var bend=sin(i*.29+world_seed%40)*42 if generation==2 else sin(i*.068+world_seed%40)*545+sin(i*.18+world_seed%19)*95
     river_points.append(Vector2(i*200-100,river_y+bend))
     var bridge_columns=[2,5,8,11,14,17,20] if generation>=4 else [2,7,12,17,21]
     if wide:bridge_columns=[1,4,7,10,13,16,19,22,25]
+    if generation==Topology.LARGE:bridge_columns=large_bridge_columns
     if i%4==2 and i<chunk_count*4 and (generation==2 or i/4 in bridge_columns):bridge_segments.append(i)
  if generation>=3:spawn=Vector2(spawn.x,world_size()-360)
- if wide:spawn+=Vector2(WIDE_FRONTIER_WIDTH*CHUNK,0)
+ if wide:spawn+=Vector2(province_offset*CHUNK,0)
  terrain_noise.seed=world_seed;terrain_noise.frequency=.00065
  regions=[Vector2(3000,3500),Vector2(9200,3000),Vector2(3500,7900),Vector2(9500,8200)]
  for i in range(regions.size()):regions[i]+=Vector2(rng.randf_range(-500,500),rng.randf_range(-500,500))
@@ -70,7 +87,14 @@ func generate(value:int,version=1,pilot=false):
  hamlets.clear()
  if generation>=3:
   var places=RandomNumberGenerator.new();places.seed=world_seed*7121
-  for i in range(18):hamlets.append(Vector2(places.randf_range(1300,world_size()-1300),places.randf_range(1100,world_size()-1100)))
+  # Preserve sizeable quiet stretches; district roles do not require filling every new chunk.
+  for i in range(28 if generation==Topology.LARGE else 18):hamlets.append(Vector2(places.randf_range(1300,world_size()-1300),places.randf_range(1100,world_size()-1100)))
+ # Gen10 plans roles and neighbors from bare terrain before construction.
+ var planner=DistrictPlanner.new() if generation>=9 and not pilot else null
+ var district_candidates:Array=[]
+ if planner!=null and generation==Topology.LARGE:
+  district_blueprints=Atlas.assign(world_seed,owners,Atlas.wet_zones(self))
+  district_candidates=planner.draft(self)
  for y in range(chunk_count):
   for x in range(chunk_count):
    var cell=Vector2i(x,y)
@@ -80,7 +104,14 @@ func generate(value:int,version=1,pilot=false):
  tavern={"cell":tavern_cell,"position":Vector2(tavern_cell)*CHUNK+Vector2(600,285),"outside":Vector2(tavern_cell)*CHUNK+Vector2(400,460)}
  var tc=Vector2i(rng.randi_range(4,11),rng.randi_range(3,10))
  if generation>=2:tc+=Vector2i(rng.randi_range(0,6),rng.randi_range(0,7))
- if wide:
+ if generation==Topology.LARGE:
+  tc=topology.core.position+Vector2i((Vector2(tc)/27.0*float(topology.core.size.x)).floor())
+  var rim:Rect2i=topology.core.grow(-2)
+  for retry in range(32):
+   if rim.has_point(tc) and dry_story_cell(tc):break
+   tc=Vector2i(rng.randi_range(rim.position.x,rim.end.x-1),rng.randi_range(rim.position.y,rim.end.y-1))
+  if not dry_story_cell(tc):tc=topology.core.end-Vector2i.ONE*2
+ elif wide:
   tc+=Vector2i(2,2)
   while not dry_story_cell(tc):tc=Vector2i(rng.randi_range(6,19),rng.randi_range(5,20))
  elif generation>=3:
@@ -98,12 +129,20 @@ func generate(value:int,version=1,pilot=false):
  elif pilot is String and pilot in ["beaver","neutral","outcast"]:preload("res://scripts/world/district_frontier_preview.gd").apply(self,pilot)
  elif pilot is bool and pilot:preload("res://scripts/world/district_preview.gd").apply(self)
  civilians.prepare(self,generation<7)
+ if planner!=null and generation<Topology.LARGE:
+  # Preserve older generated coordinates and assignments.
+  district_candidates=planner.draft(self)
+  district_blueprints=Atlas.assign(world_seed,owners,Atlas.wet_zones(self))
  if generation>=3:
   country.build(self)
   if generation>=7:
    preload("res://scripts/world/campaign_districts.gd").populate(self)
    if generation>=8:country.grow_neighborhood_network(self)
    country.sculpt_campaign_streets(self)
+   if planner!=null:
+    district_plans=planner.install(self,district_candidates)
+    var role_streets:Dictionary=country.add_profile_streets(self,district_blueprints,district_plans)
+    district_plans=planner.extend_atlas(self,district_blueprints,district_plans,role_streets)
    preload("res://scripts/world/province_art.gd").assign(self)
    civilians.setup(self);civilians.bootstrap()
   for cell in chunks:
@@ -121,6 +160,15 @@ func generate(value:int,version=1,pilot=false):
   var transit_seed_network:=preload("res://scripts/transit/network.gd").new()
   transit_seed_network.setup(self)
   civic_sites=preload("res://scripts/world/civic_buildings.gd").new().populate(self,transit_seed_network)
+  if generation>=9 and not pilot:district_centre=preload("res://scripts/world/district_centre.gd").apply(self,transit_seed_network)
+  if generation>=9:
+   var dressing=preload("res://scripts/world/quarter_dressing.gd")
+   for plan:Dictionary in district_plans.values():
+    var dressed_cells:Dictionary={plan.cell:true}
+    for parcel:Dictionary in plan.get("parcels",[]):
+     if parcel.get("cell") is Vector2i:dressed_cells[parcel.cell]=true
+    for cell:Vector2i in dressed_cells:
+     if chunks.has(cell):dressing.install(self,cell,plan.role,transit_seed_network.stops)
 func cell_seed(cell:Vector2i,epoch=0)->int:return absi(world_seed*48271+cell.x*73856093+cell.y*19349663+epoch*83492791)
 func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
  var rng=RandomNumberGenerator.new();rng.seed=cell_seed(cell)
@@ -135,8 +183,9 @@ func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
  if park:amount=0
  if faction=="spacex" and biome in ["town","suburb"]:amount=maxi(2,amount)
  if faction=="beaver" and biome=="forest":amount=mini(amount,1)
+ var reserve_hq:bool=topology.is_hq(cell) if generation==Topology.LARGE else posmod(cell.x-province_offset,3)==1 and posmod(cell.y-province_offset,3)==1
  for i in range(amount):
-  if posmod(cell.x-province_offset,3)==1 and posmod(cell.y-province_offset,3)==1 and i>=2:continue
+  if reserve_hq and i>=2:continue
   var type=(["house","workshop","barn"] if biome=="town" else ["house","shop","tavern"] if biome=="suburb" else ["cabin","barn"])[rng.randi_range(0,2) if biome in ["town","suburb"] else rng.randi_range(0,1)]
   if faction=="redneck" and type in ["barn","cabin"]:type="house"
   var b=building(base+corners[i],type,rng.randi())
@@ -231,12 +280,12 @@ func world_size()->int:
 
 func frontier_sites()->Array[Vector2]:
  var sites:Array[Vector2]=[]
- var near=province_offset if province_offset>0 else province_count*3
- var far=province_offset+province_count*3
+ var near=province_offset if province_offset>0 else province_count*province_cells
+ var far=province_offset+province_count*province_cells
  var bottom=(far+chunk_count)*.5*CHUNK
  var depth=near*.5*CHUNK
  for column in range(province_count):
-  var center=(province_offset+column*3+1.5)*CHUNK
+  var center=(province_offset+column*province_cells+province_cells*.5)*CHUNK
   if province_offset>0:
    sites.append(Vector2(center,depth))
    sites.append(Vector2(depth,center))
@@ -245,7 +294,7 @@ func frontier_sites()->Array[Vector2]:
  return sites
 
 func province(cell:Vector2i)->String:
- return preload("res://scripts/strategy/geography.gd").province(cell,province_offset,province_count)
+ return topology.province(cell)
 
 func build_owners():
  owners.clear()

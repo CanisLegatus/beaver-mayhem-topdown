@@ -111,20 +111,20 @@ func _ui()->void:
  _label(card,"ОЧКО  /  %s"%game.home_room.twenty_one_room_title(),Rect2(21,54,290,22),13,MUTE)
  _label(card,"КРУПЬЕ",Rect2(21,96,290,18),12,GOLD)
  picker=OptionButton.new()
- picker.position=Vector2(21,119);picker.custom_minimum_size=Vector2(290,39)
+ picker.position=Vector2(21,119);picker.custom_minimum_size=Vector2(290,48)
  for row in Rules.DEALERS:picker.add_item(row.name)
  card.add_child(picker)
  _label(card,"СТАВКА ИЗ ИГРОВОГО КОШЕЛЬКА",Rect2(21,177,290,18),12,GOLD)
  stake=SpinBox.new();stake.position=Vector2(21,202)
- stake.custom_minimum_size=Vector2(111,39);stake.min_value=1;stake.step=1
+ stake.custom_minimum_size=Vector2(111,48);stake.min_value=1;stake.step=1
  card.add_child(stake)
  funding=_label(card,"",Rect2(146,199,163,42),14,PAPER)
- explanation=_label(card,"",Rect2(21,252,290,51),13,MUTE)
+ explanation=_label(card,"",Rect2(21,254,290,47),13,MUTE)
  explanation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- start_button=_button(card,"Сдать карты",Rect2(21,314,290,43),start)
- _button(card,"Правила стола",Rect2(21,365,141,35),_show_rules)
- _button(card,"В дом",Rect2(170,365,141,35),cancel)
- _label(card,"36 КАРТ  ·  БЕЗ РЕАЛЬНЫХ ДЕНЕГ",Rect2(21,414,290,17),11,MUTE)
+ start_button=_button(card,"Сдать карты",Rect2(21,311,290,50),start)
+ _button(card,"Правила стола",Rect2(21,367,141,48),_show_rules)
+ _button(card,"В дом",Rect2(170,367,141,48),cancel)
+ _label(card,"36 КАРТ  ·  БЕЗ РЕАЛЬНЫХ ДЕНЕГ",Rect2(21,426,290,17),11,MUTE)
  picker.item_selected.connect(_dealer_changed)
  stake.value_changed.connect(func(_v:float):_funds())
  hud=Control.new();hud.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(hud);hud.hide()
@@ -132,20 +132,20 @@ func _ui()->void:
  dealer_label=_label(strip,"",Rect2(11,7,202,22),13,GOLD)
  player_label=_label(strip,"",Rect2(11,35,202,28),19,PAPER)
  bank_label=_label(strip,"",Rect2(11,69,202,22),13,MUTE)
- _button(hud,"В дом",Rect2(824,18,118,37),cancel)
+ _button(hud,"В дом",Rect2(824,15,118,48),cancel)
  var footer:=_panel(hud,Rect2(245,432,470,97))
  summary=_label(footer,"",Rect2(12,4,446,37),16,GOLD)
  summary.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- hit_button=_button(footer,"Ещё карту",Rect2(52,46,172,37),hit)
- stand_button=_button(footer,"Пас",Rect2(242,46,172,37),stand)
- again_button=_button(footer,"Следующая партия",Rect2(106,46,258,37),_return_to_lobby)
+ hit_button=_button(footer,"Ещё карту",Rect2(52,44,172,48),hit)
+ stand_button=_button(footer,"Пас",Rect2(242,44,172,48),stand)
+ again_button=_button(footer,"Следующая партия",Rect2(106,44,258,48),_return_to_lobby)
  again_button.hide()
  rules_card=_panel(self,Rect2(153,94,655,352))
  rules_card.mouse_filter=Control.MOUSE_FILTER_STOP
  _label(rules_card,"ПРАВИЛА САЛОНА",Rect2(24,18,606,40),26,GOLD)
  var text:=_label(rules_card,Rules.HELP+"\nПобеда приносит чистый выигрыш в размер ставки. Игра только на игровые деньги.",Rect2(24,75,603,187),17,PAPER)
  text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- _button(rules_card,"За стол",Rect2(24,279,605,44),func():rules_card.hide())
+ _button(rules_card,"За стол",Rect2(24,279,605,48),func():rules_card.hide())
  rules_card.hide()
  exit_prompt=ConfirmationDialog.new()
  exit_prompt.title="Покинуть стол?"
@@ -155,6 +155,8 @@ func _ui()->void:
  exit_prompt.confirmed.connect(_leave)
  exit_prompt.min_size=Vector2i(440,150)
  add_child(exit_prompt)
+ exit_prompt.get_ok_button().custom_minimum_size.y=48.0
+ exit_prompt.get_cancel_button().custom_minimum_size.y=48.0
  _dealer_changed(0)
 
 func _show_rules()->void:

@@ -2,6 +2,7 @@ extends Node2D
 const Actor=preload("res://scripts/actor.gd")
 const Balance=preload("res://scripts/balance.gd")
 const Contact=preload("res://scripts/combat/contact.gd")
+const CivilianVitals=preload("res://scripts/combat/civilian_vitals.gd")
 const Projectile=preload("res://scripts/projectile.gd")
 const Level=preload("res://scripts/world/world_runtime.gd")
 const Audio=preload("res://scripts/audio.gd")
@@ -18,7 +19,7 @@ var work_board=preload("res://scripts/jobs/board.gd").new()
 var doorway_pursuit:=DoorwayPursuit.new()
 var indoor_encounter:RefCounted
 var indoor_encounter_art:Node2D
-var indoor_trigger:=0.0
+var indoor_room_shots:Node2D
 var indoor_entrance:Dictionary={}
 
 const TransitNetwork=preload("res://scripts/transit/network.gd")
@@ -146,6 +147,12 @@ func _ready():
  elif "--hamlet-preview" in OS.get_cmdline_user_args():open_frontier_preview("neutral")
  elif "--outcast-preview" in OS.get_cmdline_user_args():open_frontier_preview("outcast")
  elif "--district-preview" in OS.get_cmdline_user_args():open_district_preview()
+ elif "--large-district-test" in OS.get_cmdline_user_args():
+  start_level(seed_value,10)
+  if mode=="playing":resume()
+ elif "--district-world-next" in OS.get_cmdline_user_args():
+  start_level(seed_value,9)
+  if mode=="playing":resume()
  elif "--district-world" in OS.get_cmdline_user_args():open_campaign_districts(seed_value)
  else:
   start_level(seed_value)
@@ -164,15 +171,20 @@ func open_spacex_preview():
 func open_frontier_preview(theme:String):
  start_level(42,6,theme)
  if mode=="playing":resume()
+static func campaign_generation(args:PackedStringArray,world_edition:bool)->int:
+ if "--legacy-world" in args:return 1
+ if "--large-district-test" in args:return 10
+ if "--district-world-next" in args:return 9
+ if "--district-world" in args:return 8
+ # The existing exported World Edition enters the new campaign. Explicit
+ # old saves and development-preview routes still choose their own version.
+ return 10 if world_edition else 6
 func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={}):
  if administration_open or mode in ["building","station","transit"]:_close_separate(false)
  administration_open=false;administration_return_point=Vector2.INF;recovery_notice=""
  active_portal={};transit_stop={};trip={};external_action_age=0.0;external_action_position=Vector2.INF
  external_building={};external_stop={};street_traffic=null
- if generation==0:
-  if "--legacy-world" in OS.get_cmdline_user_args():generation=1
-  elif OS.has_feature("district_world_preview"):generation=8
-  else:generation=6
+ if generation==0: generation=campaign_generation(OS.get_cmdline_user_args(),OS.has_feature("district_world_preview"))
  if is_instance_valid(activity_veil):_cancel_activity_load(false)
  if is_instance_valid(book_library):_remove_book_library()
  if is_instance_valid(book_reader):_remove_book_reader()
@@ -232,6 +244,9 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={})
  var signs:=preload("res://scripts/transit/signs.gd").new();world.add_child(signs);signs.setup(self)
  var storefront:=preload("res://scripts/interiors/storefront_sign.gd").new()
  world.add_child(storefront);storefront.setup(self)
+ var festival=preload("res://scripts/world/square_festival.gd").new()
+ if festival.setup(self):world.add_child(festival)
+ else:festival.free()
  var traffic_script:=load("res://scripts/transit/street_traffic.gd") as GDScript if ResourceLoader.exists("res://scripts/transit/street_traffic.gd") else null
  if traffic_script!=null and traffic_script.can_instantiate():
   street_traffic=traffic_script.new();world.add_child(street_traffic);street_traffic.setup(self)
@@ -326,9 +341,14 @@ func _home_world_isolated()->bool:
 func simulating()->bool:return not is_instance_valid(preserved_panel) and not administration_open and not _home_world_isolated() and mode in ["playing","map","strategy"]
 func move_input()->Vector2:
  if mode!="playing" and not uses_indoor_hud():return Vector2.ZERO
- var key=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
+ var key=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
+  float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
  return controls.movement if controls.left_id>=0 else key.limit_length()
 func aim_input()->Vector2:
+ if uses_indoor_hud():
+  if controls.right_id>=0:return controls.aiming
+  if controls.mouse_active:return _indoor_aim_at(controls.mouse_position)
+  return player.aim
  if mode!="playing":return player.aim
  if controls.right_id>=0:return controls.aiming
  if controls.mouse_active:return world.get_canvas_transform().affine_inverse()*controls.mouse_position-player.global_position
@@ -338,10 +358,11 @@ func request_dodge():
  if (mode!="playing" and not uses_indoor_hud()) or player.dead or inventory.reviving>0 or jigota_charge.exhausted():return
  if player.locomotion.dodge(move_input()):sound.play_sfx("dodge")
 
-func firing()->bool:return mode=="playing" and controls.firing()
+func firing(consume:=false)->bool:return (mode=="playing" or uses_indoor_hud()) and controls.firing(consume)
 func _notification(what):
- if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST]:
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_WM_GO_BACK_REQUEST]:
   _cancel_hud_gestures()
+  controls.reset()
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="jobs":work_board.back.call_deferred();return
  if administration_open and what==NOTIFICATION_WM_GO_BACK_REQUEST:
   resume();return
@@ -421,9 +442,18 @@ func _input(event):
   if event.keycode==KEY_SPACE:request_dodge()
   elif event.keycode==KEY_1:inventory.use("heal")
   elif event.keycode==KEY_2:inventory.use("speed")
- if event is InputEventMouseButton and uses_indoor_hud() and not view.blocks_gameplay(event.position):
-  if event.pressed and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION and _try_indoor_shot(event.position):
-   get_viewport().set_input_as_handled();return
+ if uses_indoor_hud() and event.device!=InputEvent.DEVICE_ID_EMULATION:
+  if event is InputEventMouseMotion:
+   controls.feed(event)
+  elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not view.blocks_gameplay(event.position):
+   var room:=indoor_field_room()
+   # Book carry/save buttons belong to the family room rather than FieldHUD.
+   var on_room_button:=false
+   for node in room.get_children():
+    if node is BaseButton and node.is_visible_in_tree() and not node.disabled and node.get_global_rect().has_point(event.position):
+     on_room_button=true;break
+   if not on_room_button:
+    controls.feed(event);get_viewport().set_input_as_handled();return
  if uses_indoor_hud() and (event is InputEventScreenTouch or event is InputEventScreenDrag):
   # The field HUD owns touches on its buttons; the same left thumb stick
   # handles walking in interiors; the right stick controls aim and fire.
@@ -541,6 +571,7 @@ func _advance_home_macro()->void:
  separated_clock=0.0
 
 func _physics_process(dt):
+ if uses_indoor_hud():_advance_doorway_pursuit(dt)
  if indoor_entrance.is_empty() or not uses_indoor_hud() or not is_instance_valid(strategy):return
  var s=strategy.state
  if not s.response_door.is_finite():return
@@ -551,7 +582,6 @@ func _physics_process(dt):
   if v.has("officers") and v.physical:node.drive(dt)
 
 func _process(dt):
- _advance_doorway_pursuit(dt)
  if not indoor_entrance.is_empty() and is_instance_valid(strategy):
   var s=strategy.state
   var door:Vector2=indoor_entrance.approach
@@ -646,6 +676,11 @@ func impact(pos):
 # Group burst damage against the same target into a single short incident.
 func record_civic_offense(target:Node,zone:String,kind:String,faction:String="")->bool:
  if not is_instance_valid(strategy) or not bool(strategy.state.get("civic_enabled")) or not strategy.state.has_method("record_player_crime"):return false
+ if mode in ["building","home"] and not indoor_entrance.is_empty() and target.get_meta("policing",false):
+  var id:Variant=target.get("strategic_id")
+  if id!=null and not str(id).is_empty():
+   report_indoor_crime("attack_police",str(id))
+   return true
  var key:="%s:%d:%d"%[kind,target.get_instance_id(),floori(float(strategy.state.time)/3.0)]
  strategy.state.record_player_crime(zone,kind,true,true,faction,key,player.position if is_instance_valid(player) else Vector2.INF)
  return true
@@ -737,8 +772,17 @@ func nearby_npc():
  for npc in npcs:
   if not is_instance_valid(npc) or npc.is_queued_for_deletion() or not npc.visible:continue
   var d=player.position.distance_to(npc.position)
+  if d<93.0 and _is_fair_vendor(npc) and line_clear(player.position,npc.position):return npc
   if d<distance and line_clear(player.position,npc.position):closest=npc;distance=d
  return closest
+func _is_fair_vendor(npc:Node2D)->bool:
+ var city=level.model.civilians
+ if city.market_post.is_empty() or player.position.distance_squared_to(city.market_post.point)>74.0*74.0:return false
+ if npc.get("role")!="merchant" or npc.get("afraid"):return false
+ var p:Dictionary=level.model.investigation.people.get(npc.case_id,{})
+ if p.get("workplace","")!=city.market_post.id:return false
+ return city.market_shift_for(p,strategy.state).get("venue","")=="stall" and city.available_here(p,strategy.state,npc.position)
+
 func nearby_terminal()->String:
  if not is_instance_valid(strategy) or civic_administration_required():return ""
  for id in strategy.bases:
@@ -790,12 +834,14 @@ func talk_to(npc:Node2D)->bool:
   if npc.role!="merchant":
    mode="greet";view.greet(npc);return true
   var person=level.model.investigation.people.get(npc.case_id,{})
-  if not level.model.civilians.available(person,strategy.state):view.notice(level.model.civilians.post_status(person.get("workplace",""),strategy.state));return true
+  if not level.model.civilians.available_here(person,strategy.state,npc.position):
+   npc.talking=false;merchant=null
+   view.notice(level.model.civilians.post_status(person.get("workplace",""),strategy.state));return true
   var zone:String=strategy.state.key(Vector2i(npc.position/800))
   if strategy.state.civic_enabled and zone!="frontier" and not strategy.state.civic_services_allowed(zone):
    npc.talking=false;merchant=null;view.notice("Торговля недоступна: фракция отказала в услугах.");return true
   mode="trade";rumor_known=true
-  view.shop("Stay off the roads when you hear engines. Watch the lumberjacks’ windup!" if npc.role!="merchant" else "Welcome, traveller.")
+  view.shop("Ярмарка лесорубов · "+level.model.civilians.market_hours() if _is_fair_vendor(npc) else "Welcome, traveller.")
  return true
 func _update_external_actions(force:=false)->void:
  if mode!="playing" or not is_instance_valid(player) or player.dead or inventory.reviving>0:
@@ -804,8 +850,12 @@ func _update_external_actions(force:=false)->void:
  external_action_age=.12
  external_action_position=player.position
  external_building=building_portals.nearby(level,player.position)
- external_stop=transit_network.near_stop(player.position)
- if not external_stop.is_empty() and not line_clear(player.position,external_stop.position):external_stop={}
+ if level.model.generation>=9 and transit_network.has_method("near_entry"):
+  external_stop=transit_network.near_entry(player.position)
+ else:external_stop=transit_network.near_stop(player.position)
+ if not external_stop.is_empty():
+  var entrance:Vector2=external_stop.get("street_entrance",external_stop.position)
+  if not line_clear(player.position,entrance):external_stop={}
 
 func nearby_building()->Dictionary:
  _update_external_actions()
@@ -891,35 +941,27 @@ func _advance_doorway_pursuit(dt:float)->void:
   indoor_encounter_art=Node2D.new()
   room.add_child(indoor_encounter_art)
   indoor_encounter_art.draw.connect(_draw_indoor_pursuit)
+  if mode=="home":indoor_room_shots=room.combat_layer
+  else:
+   indoor_room_shots=Node2D.new()
+   room.layer.add_child(indoor_room_shots)
+  indoor_encounter.attach_projectiles(indoor_room_shots,float(room.WORLD_PER_UNIT))
  if not indoor_entrance.is_empty():doorway_pursuit.advance(str(indoor_entrance.id),dt,_pursuit_candidate,_move_doorway_pursuer,Callable(indoor_encounter,"admit"))
- player.hit_grace=maxf(0.0,player.hit_grace-dt)
  inventory.advance(dt)
- indoor_trigger=maxf(0.0,indoor_trigger-dt)
+ var trigger:=firing(true)
+ # House knockback effects are a non-interactive recovery, as on other UI.
+ if mode=="home" and (room.jigota_eject_left>0.0 or room.jigota_stagger>0.0):trigger=false
+ player.tick_room_player(dt,aim_input(),trigger,Callable(indoor_encounter,"player_fire"))
  if room.get("door_occupants")!=null:room.door_occupants.assign(indoor_encounter.occupants())
  indoor_encounter.advance(dt)
- if is_instance_valid(indoor_encounter) and controls.right_id>=0 and controls.aiming.length_squared()>.06 and indoor_encounter.has_method("shoot_direction"):
-  indoor_encounter.shoot_direction(controls.aiming.normalized(),_spend_indoor_shot,_hit_indoor_actor)
  if is_instance_valid(indoor_encounter_art):indoor_encounter_art.queue_redraw()
 
 func indoor_pursuers_active()->bool:
  return is_instance_valid(indoor_encounter) and not indoor_encounter.occupants().is_empty()
 
-func _indoor_was_hit(_attacker,amount:int)->void:
+func _indoor_was_hit(attacker,amount:int)->void:
  if not is_instance_valid(indoor_field_room()) or player.dead:return
- player.damage(amount)
-
-func _spend_indoor_shot()->bool:
- if indoor_trigger>0.0 or player.dead or inventory.reviving>0.0:return false
- indoor_trigger=Balance.FIRE_INTERVAL/(1.0+rate_level*Balance.RATE_STEP)
- sound.play_sfx("shot")
- return true
-
-func _hit_indoor_actor(actor,amount:int)->void:
- if not is_instance_valid(actor) or actor.dead:return
- if actor.get_meta("policing",false) and not indoor_entrance.is_empty():
-  report_indoor_crime("attack_police",str(actor.strategic_id))
- actor.last_attacker="player"
- actor.damage(amount+roundi(float(amount)*damage_level*.25))
+ Contact.apply(attacker,player,amount)
 
 func report_indoor_crime(kind:String,victim:String)->void:
  if indoor_entrance.is_empty():return
@@ -934,12 +976,18 @@ func report_indoor_crime(kind:String,victim:String)->void:
   s.Dispatch.step(s)
   if mode=="building":separated.show_note("Розыск %d · Вызвана полиция"%incident.level)
 
-func _try_indoor_shot(screen_position:Vector2)->bool:
+func _indoor_aim_at(screen_position:Vector2)->Vector2:
  var room:=indoor_field_room()
- if not is_instance_valid(room) or not is_instance_valid(indoor_encounter):return false
- var local_screen:Vector2=room.get_global_transform_with_canvas().affine_inverse()*screen_position
- var target:Vector2=_indoor_pursuit_view(room).affine_inverse()*local_screen
- return indoor_encounter.shoot(target,_spend_indoor_shot,_hit_indoor_actor)
+ if not is_instance_valid(room):return Vector2.ZERO
+ var local:Vector2=room.get_global_transform_with_canvas().affine_inverse()*screen_position
+ return _indoor_pursuit_view(room).affine_inverse()*local-Vector2(room.avatar)
+
+func _try_indoor_shot(screen_position:Vector2)->bool:
+ if not uses_indoor_hud() or not is_instance_valid(indoor_encounter):return false
+ var direction:=_indoor_aim_at(screen_position)
+ if direction.length_squared()<.001:return false
+ player.aim=direction.normalized()
+ return player.commit_player_fire(Callable(indoor_encounter,"player_fire"))
 
 func _end_doorway_pursuit()->void:
  if is_instance_valid(strategy):strategy.state.response_door=Vector2.INF
@@ -947,10 +995,11 @@ func _end_doorway_pursuit()->void:
   doorway_pursuit.cancel(str(indoor_entrance.id))
  if is_instance_valid(indoor_encounter):indoor_encounter.clear()
  if is_instance_valid(indoor_encounter_art):indoor_encounter_art.queue_free()
+ if is_instance_valid(indoor_room_shots):indoor_room_shots.queue_free()
+ indoor_room_shots=null
  indoor_encounter=null
  indoor_encounter_art=null
  indoor_entrance={}
- indoor_trigger=0.0
 
 func _open_separate(next_mode:String)->void:
  separated_entry=player.position
@@ -1093,7 +1142,31 @@ func building_occupants(portal:Dictionary)->Array[Dictionary]:
    for i in range(people.size(),count):
     var nick:String=["Иван","Татьяна","Виктор","Настя","Семён","Даша"][posmod(str(portal.id).hash()+i,6)]
     people.append({"id":"local-%s-%d"%[portal.id,i],"name":nick,"faction":portal.faction})
- return people
+ return people.filter(func(row):return row.id=="trump-unique" or indoor_civilian_alive(str(row.id)))
+
+func indoor_civilian_alive(id:String)->bool:
+ if id.is_empty() or id=="trump-unique":return false
+ var data=level.model.investigation
+ return CivilianVitals.alive(data.people.get(id,data.room_vitals.get(id,{})))
+
+func hit_indoor_civilian(id:String,amount:int,faction:String)->Dictionary:
+ var rejected:={"accepted":false,"killed":false,"hp":0}
+ if mode!="building" or not is_instance_valid(separated) or active_portal.is_empty() or not indoor_civilian_alive(id) or amount<=0:return rejected
+ var found:Dictionary={}
+ for row:Dictionary in separated.get("people"):
+  if str(row.id)==id:found=row;break
+ if found.is_empty():return rejected
+ var data=level.model.investigation
+ var persistent:bool=data.people.has(id)
+ var record:Dictionary=data.people[id] if persistent else data.room_vitals.get(id,{"alive":true})
+ var result:=CivilianVitals.hit(record,amount)
+ if not persistent and result.accepted:data.room_vitals[id]=record
+ if result.killed:
+  if persistent:data.civilian_lost(id,record,strategy.state.time)
+  if faction=="player":
+   var duty_police:bool=active_portal.kind=="police" and bool(found.get("duty",false))
+   report_indoor_crime("attack_police" if duty_police else "murder",id)
+ return result
 
 func _building_conversation(id:String)->void:
  if mode!="building" or not is_instance_valid(separated):return
@@ -1143,7 +1216,8 @@ func _building_service()->void:
   var candidates:Array=[keeper]
   if is_instance_valid(chunk):candidates.append_array(chunk.npcs)
   for npc in candidates:
-   if not is_instance_valid(npc) or npc.case_id!=p.id or not npc.visible:continue
+   if not is_instance_valid(npc) or npc.is_queued_for_deletion() or npc.case_id!=p.id or not npc.visible:continue
+   if not civilians.available_here(p,strategy.state,npc.position,true):continue
    var workplace:=str(active_portal.id)
    _close_separate()
    trade_from_building=workplace
@@ -1178,7 +1252,7 @@ func open_transit(expected:String="")->void:
 
 func _public_exit(stop:Dictionary)->void:
  if mode not in ["station","transit"] or stop.is_empty():return
- trip={"exit":stop.position,"mode":stop.mode}
+ trip={"exit":stop.get("street_entrance",stop.position),"mode":stop.mode}
  _transit_surface_exit()
 
 func _transit_surface_exit()->void:
@@ -1676,9 +1750,14 @@ func load_campaign_districts():
  load_game(true)
 func load_game(use_district_slot:bool=false):
  var store=preload("res://scripts/investigation/save_store.gd").new()
- var slot=store.DISTRICT_STREETS_PATH if use_district_slot or level.model.generation==8 else store.DISTRICT_PATH if level.model.generation==7 else store.PATH
+ var generation:int=level.model.generation
+ var slot:String=store.PATH
+ if generation==10:slot=store.DISTRICT_LARGE_TEST_PATH
+ elif generation==9:slot=store.DISTRICT_PLAN_PATH
+ elif use_district_slot or generation==8:slot=store.DISTRICT_STREETS_PATH
+ elif generation==7:slot=store.DISTRICT_PATH
  var result=store.load_game(self,slot)
- if use_district_slot and result==ERR_FILE_NOT_FOUND:result=store.load_game(self,store.DISTRICT_PATH)
+ if use_district_slot and generation<9 and result==ERR_FILE_NOT_FOUND:result=store.load_game(self,store.DISTRICT_PATH)
  view.notice("Game restored." if result==OK else "Cannot load save: "+error_string(result))
 
 func nearby_service():

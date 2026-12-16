@@ -39,15 +39,37 @@ func populate(model,transit=null)->Dictionary:
   if not str(row.get("id","")).begins_with("witness-"):continue
   var p:Vector2=row.get("position",Vector2.INF)
   if p.is_finite():_index_box(Rect2(p-Vector2.ONE*80.,Vector2.ONE*160.))
+ _index_district_parcels()
  for zone:String in _model.bases:
-  var placed:Dictionary={}
+  var placed:Dictionary=_sites.get(zone,{})
   var samples:=_street_samples(zone)
   for kind:String in KINDS:
+   if placed.has(kind):continue
    var site:=_place(zone,kind,samples)
    if site.is_empty() and kind=="civil_admin":site=_administration_in_hq(zone)
    if not site.is_empty():placed[kind]=site
   _sites[zone]=placed
  return _sites
+
+func _index_district_parcels()->void:
+ if _model.generation<9:return
+ for plan:Dictionary in _model.district_plans.values():
+  for parcel:Dictionary in plan.parcels:
+   if parcel.use=="hospital":continue
+   # Neither a civic fallback nor its driveway can erase the market,
+   # station apron or reserved pedestrian approach.
+   _index_box(parcel.footprint.grow(12.))
+   _index_box(Rect2(parcel.approach.min(parcel.road_join),parcel.approach.max(parcel.road_join)-parcel.approach.min(parcel.road_join)).grow(WALK_HALF))
+ var p:Dictionary=_model.district_pilot.get("hospital",{})
+ if p.is_empty():return
+ var band:=Rect2(Vector2(p.approach).min(p.road_join),Vector2(p.approach).max(p.road_join)-Vector2(p.approach).min(p.road_join)).grow(WALK_HALF)
+ var actual={
+  "id":"civic-hospital-"+str(p.zone),"kind":"hospital","province":p.zone,"cell":p.cell,
+  "rect":p.footprint,"door":p.service_door,"approach":p.approach,"normal":p.normal,
+  "road_entry":p.road_join,"road_width":p.road_width,"parking":Rect2(),"foot_access":p.path,
+  "vehicle_access":PackedVector2Array(),"turn":p.turn,"source_size":p.source_size,"frontage":band}
+ p["portal_id"]=actual.id
+ _sites[p.zone]={"hospital":_install(actual)}
 
 func _index_roads()->void:
  if _model.generation>=3:return

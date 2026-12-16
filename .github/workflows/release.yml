@@ -1,4 +1,4 @@
-name: Build and release Beaver Mayhem
+name: Release Beaver Mayhem | Districts & Express
 on:
   push:
     branches: [main]
@@ -114,7 +114,16 @@ jobs:
           fi
           test -n "$APK"
           assets=("$LINUX" "$APK" "$STOCKFISH_SOURCE" SHA256SUMS)
-          note=$'Family Life 0.19: work, transport and a living town\n\n- Five jobs available for new hires: delivery courier, 3D shopkeeper, warehouse Sokoban, bakery and overnight dump guard. The guard plays full FreeCell while watching the yard through a 12-minute shift. Each job has a physical handbook.\n- Board a real route bus, ride it and step off on request at a stop. The metro has two connected lines, a route map, walkable coaches, passengers and announcements.\n- Pedestrians walk to destinations, react to gunfire and can be approached for dialogue. Police can drive out and follow a suspect through a real building door.\n- The 3D kitchen has more reliable focus, pouring, doses, burners, tools and recipe feedback. Street and home footsteps, engines, positional car radio and night ambience have been reworked.\n- Linux scenario tests and Android package/signature checks run in CI. A physical phone playthrough was not part of this verification.'
+          note=$(cat <<'RELEASE_NOTES'
+          ## Districts & Express
+
+          - Explore the larger World Edition campaign: 47×47 chunks, 49 provinces and 30 district roles across the three factions. Look for pedestrian town centres, distinct civic buildings, working market stalls and the Evening of Lights.
+          - Use a zoomable map with district, street, transit and service layers. The metro has two independently operating tracks, walkable transfers and long-distance express trains. Buses turn into stops smoothly.
+          - The family home and the night guard’s yard have updated 3D presentation and sound. Existing jobs and home activities are still available.
+          - Walking, dashing and shooting now share the same controls in the street and normal 2D interiors. Walls block projectiles; civilian hits, police response, and the positional siren behave consistently. Garrison members now reach fights at district borders, and a shop cannot charge you if its seller has left the counter or stall.
+          - Linux automated gameplay and Android package/signature checks passed before publication. No physical Android device was tested, and mobile performance was not measured.
+          RELEASE_NOTES
+          )
           if [[ "$CHANNEL" == update ]]; then
             note+=$'\n\nAndroid ARM64 uses the verified original signer. Linux x86_64 is also available.'
           else
@@ -124,4 +133,4 @@ jobs:
           cd dist
           sha256sum -c SHA256SUMS
           gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest --title "Beaver Mayhem $VERSION: Family Life" --notes "$note"
+            --target "$GITHUB_SHA" --latest --title "Beaver Mayhem $VERSION: Districts & Express" --notes "$note"

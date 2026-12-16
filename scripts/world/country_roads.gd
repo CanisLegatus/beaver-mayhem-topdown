@@ -87,7 +87,7 @@ func build(model):
  grid=null
 
 func connect_provinces(model,base_sites:Dictionary):
- var span=24
+ var span:int=model.province_span/GRID
  var fringe=model.province_offset*CHUNK/GRID
  for y in range(model.province_count):
   for x in range(model.province_count):
@@ -604,3 +604,76 @@ func place_neighborhood_road(route:PackedVector2Array,width:float,kind:String):
   _preview_add_edge(u,v,width,true)
   var id=Vector2i(mini(u,v),maxi(u,v))
   if segments.has(id):segments[id]["street_kind"]=kind
+
+func district_road_fraction(cell:Vector2i,extra:=PackedVector2Array(),width:=0.)->float:
+ # Coarse union, not length*width: junctions are not counted two times.
+ var origin:=Vector2(cell)*CHUNK
+ var local:=Rect2(origin,Vector2.ONE*CHUNK)
+ var roads=nearby_segments(cell).filter(func(r):return Rect2(Vector2(r.a).min(r.b),Vector2(r.a).max(r.b)-Vector2(r.a).min(r.b)).grow(r.width*.5).intersects(local))
+ var owned:=0
+ for row in 16:
+  for col in 16:
+   var sample:=origin+Vector2(25.+col*50.,25.+row*50.)
+   var found:=false
+   for r:Dictionary in roads:
+    if Geometry2D.get_closest_point_to_segment(sample,r.a,r.b).distance_squared_to(sample)<=pow(r.width*.5,2.):
+     found=true;break
+   if not found:
+    for j in range(1,extra.size()):
+     if Geometry2D.get_closest_point_to_segment(sample,extra[j-1],extra[j]).distance_squared_to(sample)<=pow(width*.5,2.):
+      found=true;break
+   owned+=int(found)
+ return float(owned)/256.
+
+func add_profile_streets(model,plans:Dictionary,protected:Dictionary)->Dictionary:
+ var applied={}
+ var ordered:=plans.keys()
+ ordered.sort()
+ for zone:String in ordered:
+  if protected.has(zone):continue
+  var p:Dictionary=plans[zone]
+  var width:float=p.street_width
+  var core:Vector2i=model.bases[zone].cell
+  var center:Vector2=Vector2(core)*CHUNK+Vector2.ONE*400.
+  var allowed=[]
+  for offset in [Vector2i.ZERO,Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT,Vector2i(-1,-1),Vector2i(1,-1),Vector2i(-1,1),Vector2i(1,1)]:
+   var cell:Vector2i=core+offset
+   if model.chunks.has(cell) and model.province(cell)==zone:allowed.append(cell)
+  allowed.sort_custom(func(a,b):return model.cell_seed(a,p.template_id.hash()%271)<model.cell_seed(b,p.template_id.hash()%271))
+  var result={}
+  for cell:Vector2i in allowed:
+   var local=nearby_segments(cell)
+   var o:=Vector2(cell)*CHUNK
+   var inner:=Rect2(o+Vector2.ONE*105.,Vector2.ONE*590.)
+   var sources=[]
+   var seen={}
+   for edge:Dictionary in local:
+    if edge.width<68. or Vector2(edge.a).distance_to(edge.b)<18.:continue
+    for a:Vector2 in [edge.a,edge.b]:
+     if not inner.has_point(a) or seen.has(a):continue
+     seen[a]=true
+     sources.append({"at":a,"axis":Vector2(edge.a).direction_to(edge.b)})
+   if sources.is_empty():continue
+   sources.sort_custom(func(a,b):return Vector2(a.at).distance_squared_to(center)<Vector2(b.at).distance_squared_to(center))
+   var existing:=district_road_fraction(cell)
+   if existing>p.road_fraction_range.y:continue
+   for row:Dictionary in sources.slice(0,8):
+    var axis:Vector2=row.axis
+    var length:=148.+width*.72
+    for side:float in [1.,-1.]:
+     var normal:=axis.orthogonal()*side
+     var end:Vector2=row.at+normal*length
+     var points:=PackedVector2Array([row.at,row.at+normal*length*.53,end])
+     if p.role in ["suburb","workers","research"]:points.set(2,end+axis*54.)
+     elif p.role in ["waterworks","woodland","food"]:points.set(1,row.at+normal*length*.47-axis*31.)
+     if not valid_neighborhood_road(model,cell,points,width,local):continue
+     var ratio:=district_road_fraction(cell,points,width)
+     if ratio>p.road_fraction_range.y:continue
+     place_neighborhood_road(points,width,"district_"+str(p.role))
+     result={"cell":cell,"path":points,"width":width,"before":existing,"after":ratio,"kind":"district_"+str(p.role)}
+     break
+    if not result.is_empty():break
+   if not result.is_empty():break
+  if not result.is_empty():applied[zone]=result
+ _preview_reindex()
+ return applied

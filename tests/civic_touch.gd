@@ -75,7 +75,7 @@ func run():
    check(g.inventory.boost>0,"tonic works")
    await tap(h.dodge)
    check(room.motion.stamina<room.motion.MAX_STAMINA and room.motion==g.player.locomotion,"real dodge spends shared stamina")
-   check(g._try_indoor_shot(Vector2(722,395)) and g.indoor_encounter.trace.size()==2,"fire without pursuers")
+   check(g._try_indoor_shot(Vector2(722,395)) and g.player.cooldown>0.0,"fire cycle without pursuers uses the same cooldown")
    await tap(h.quick_slots[-1]);check(g.mode=="inventory","inventory opens")
    g.resume();await frames();check(g.mode=="building" and g.separated==room and room.visible,"same room after inventory")
   g._close_separate();await frames()

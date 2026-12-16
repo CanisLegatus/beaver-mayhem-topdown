@@ -62,12 +62,15 @@ var civic_dispatch_ready:=false
 var motion=preload("res://scripts/strategy/soldier_motion.gd").new()
 var exit_locator=Callable()
 var vehicle_exit_locator=Callable()
+var siege_step=Callable()
 var demand_clock=0.0
 var contracts=preload("res://scripts/strategy/contracts.gd").new()
 var rng=RandomNumberGenerator.new()
 var generation=1
 var province_count=5
 var province_offset=0
+const Topology=preload("res://scripts/world/province_topology.gd")
+var topology=Topology.new(1)
 func setup(model):
  motion.setup(self)
  var sites:Variant=model.get("civic_sites")
@@ -75,6 +78,7 @@ func setup(model):
  civic_enabled=not civic_sites.is_empty()
  civic_dispatch_ready=false
  generation=model.generation
+ topology=preload("res://scripts/strategy/geography.gd").topology(model)
  province_count=model.province_count;province_offset=model.province_offset
  seed_value=model.world_seed;rng.seed=seed_value
  for f in FACTIONS:factions[f]=FACTION_BUDGET.duplicate()
@@ -103,14 +107,14 @@ func setup(model):
  fleet.setup(self);fleet.bootstrap();battles.setup(self);security.setup(self)
  leaders.setup(self);leaders.bootstrap()
  refresh_economy_display()
- event("%d provinces established. Each province contains 3x3 chunks and a central headquarters."%(territories.size()-1))
+ event("%d provinces established. Each province contains %dx%d chunks and a central headquarters."%[territories.size()-1,topology.province_cells,topology.province_cells])
 func _fill_population_defaults()->void:
  # Population is a per-sector input knob, not a population-wide AI roster.
  if not civic_enabled:return
  for t:Dictionary in territories.values():
   if not t.has("population_density"):t.population_density=0.0 if t.id=="frontier" else 1.0
 
-func key(cell:Vector2i)->String:return preload("res://scripts/strategy/geography.gd").province(cell,province_offset,province_count)
+func key(cell:Vector2i)->String:return topology.province(cell)
 func has_outcast_occupation(id:String)->bool:
  var t=territories.get(id,{})
  return id!="frontier" and t.get("owner","")==Outcasts.ID and t.get("outcast_occupation",false)==true
@@ -310,6 +314,9 @@ func advance(dt,defer_background=false):
     if territories[o.target].owner==o.faction:
      territories[o.target].garrison+=o.soldiers.size();territories[o.target].militia.append_array(o.soldiers);o.soldiers=[];o.status="Completed";o.outcome="Reinforced friendly territory";continue
     o.status="Assaulting";o.remaining=intervention_window(o)
+    # A projected trip arrived, not the bodies at its obsolete camp coordinates.
+    # Make this transition atomic even if the player arrives before the next step.
+    if o.get("far_arrived",false) and not o.physical:o["far_battle"]=true
     var t=territories[o.target];t.status="Contested"
     if _police_approach(t.id).is_finite():
      o["civic_wave_size"]=o.soldiers.size()
@@ -338,12 +345,17 @@ func advance(dt,defer_background=false):
      finish_interception(o)
    elif o.remaining<=0:
     territories[o.source].militia.append_array(o.soldiers);territories[o.source].garrison=territories[o.source].militia.size();o.soldiers=[];o.status="Failed";o.outcome="Convoy escaped"
+  elif o.status=="Assaulting" and o.physical:
+   # A streamed member forbids aggregate resolution, not walking to the stream.
+   if siege_step.is_valid():siege_step.call(o,dt)
   elif o.status=="Assaulting" and not o.physical:
    if o.has("civic_wave_size") and not o.soldiers.is_empty():_fill_civic_wave(o,territories[o.target])
    if simulates_province(o.target) and simulates_position(territories[o.target].control):
     prepare_operation_area(o)
-    for r in o.soldiers+o.defenders:
-     if r.has("position") and not r.get("physical",false) and simulates_position(r.position):motion.go(r,territories[o.target].control,dt,70,r.get("faction",o.faction),o.target)
+    if siege_step.is_valid() and o.has("civic_wave_size"):siege_step.call(o,dt)
+    else:
+     for r in o.soldiers+o.defenders:
+      if r.has("position") and not r.get("physical",false) and simulates_position(r.position):motion.go(r,territories[o.target].control,dt,70,r.get("faction",o.faction),o.target)
    elif local_simulation_center.is_finite():o["far_battle"]=true
    if o.soldiers.is_empty() or o.defenders.is_empty():finish(o)
    elif o.remaining<=0:
@@ -378,6 +390,7 @@ func _fill_civic_wave(o,t)->int:
    if record.get("physical",false)!=physical:continue
    if not physical:
     record.position=door
+    if siege_step.is_valid():record["precinct_exit"]=true
     for key in ["walk_path","walk_goal","walk_index","motor_budget","motion"]:record.erase(key)
    deployed.append(record)
    t.militia.remove_at(i)
@@ -448,7 +461,7 @@ func economic_tick():
    if t.status=="Recovering":t.status="Secure"
    if t.status!="Contested" and t.garrison<(Outcasts.GARRISON if f==Outcasts.ID else 9)+level(t,"barracks")*3 and b.cash>70 and t.supplied:
     b.cash-=14;t.garrison+=1
-    t.militia.append(soldier(f,t.id,Vector2(t.cells[rng.randi_range(0,8)])*800+Vector2(400,440)))
+    t.militia.append(soldier(f,t.id,Vector2(t.cells[rng.randi_range(0,t.cells.size()-1)])*800+Vector2(400,440)))
   for o in operations.values():
    if o.faction==f and o.status not in ["Completed","Failed","Cancelled","Garrison"]:
     expense+=o.soldiers.size()*.7
@@ -1139,6 +1152,12 @@ func prepare_operation_area(o):
   if simulates_position(pose.position):
    o.position=pose.position;o.route_index=pose.index;o.erase("far_march")
    place_remote_formation(o.soldiers,o.position,-Vector2(pose.direction))
+   # The lead waypoint just woke up, not necessarily the trailing ranks.
+   # Keep their actual route suffix until they can use the local scheduler.
+   if o.source=="frontier" and o.faction==Outcasts.ID and siege_step.is_valid():
+    for unit in o.soldiers:
+     if unit.get("physical",false) or unit.get("aboard",false) or simulates_position(unit.position):continue
+     motion.install_route(unit,territories[o.target].control,o.route.slice(o.route_index))
  if o.has("far_stranded"):
   var dt=maxf(0,time-o.far_stranded.at)
   var remaining:Vector2=territories[o.target].control-o.far_stranded.from
@@ -1158,7 +1177,11 @@ func advance_army(o,dt):
     o.position=o.route[-1];o.route_index=o.route.size();o.erase("far_march");o["far_arrived"]=true
    return
  for r in o.soldiers:
-  if not r.get("physical",false) and simulates_position(r.get("position",o.position)):motion.go(r,territories[o.target].control,dt,W.UNIT_MOTION[r.kind].sprint,o.faction,o.target)
+  if r.get("physical",false) or r.get("aboard",false):continue
+  if simulates_position(r.get("position",o.position)):
+   motion.go(r,territories[o.target].control,dt,W.UNIT_MOTION[r.kind].sprint,o.faction,o.target)
+  elif o.source=="frontier" and o.faction==Outcasts.ID and siege_step.is_valid() and simulates_position(o.position) and not r.get("walk_path",[]).is_empty():
+   motion.walk(r,dt,W.UNIT_MOTION[r.kind].sprint,r.position)
  var budget=dt*speed
  while budget>0 and o.route_index<o.route.size():
   var point=Vector2(o.route[o.route_index]);var d=o.position.distance_to(point)
@@ -1267,7 +1290,7 @@ func sabotage(id)->bool:
  var t=territories[id]
  t.sabotaged_until=time+600;t.base_hp=maxf(0,t.base_hp-100);t.stock=maxf(0,t.stock-40)
  event("Infrastructure sabotaged at "+place(id));contracts.contribute("sabotage-"+id);return true
-static func valid_payload(s)->bool:
+static func valid_payload(s,generation:int=0)->bool:
  if not s is Dictionary or s.get("layout",0)!=3:return false
  for name in ["territories","adjacency","factions","operations","treaties","reputation","trust","fear","negotiations","target","intel","rewards","achievements","logistics","living","deliveries"]:
   if not s.get(name) is Dictionary:return false
@@ -1276,13 +1299,15 @@ static func valid_payload(s)->bool:
  for name in ["time","accumulator","tick_interval","capture_duration"]:
   if not (s.get(name) is float or s.get(name) is int) or not is_finite(float(s[name])):return false
  if s.tick_interval<=0 or s.capture_duration<=0 or s.territories.size() not in [26,50] or not s.get("news") is Array:return false
+ if generation==Topology.LARGE:
+  if not Topology.new(generation).valid_territories(s.territories):return false
  for id in s.territories:
   var t=s.territories[id]
   if not t is Dictionary or t.get("id")!=id or t.get("owner") not in FACTIONS+["neutral"]:return false
   if not t.get("cell") is Vector2i or not t.get("cells") is Array or not t.get("control") is Vector2 or not t.get("militia") is Array or not t.get("buildings") is Dictionary or not t.get("queue") is Array:return false
   if id=="frontier" and t.owner!="neutral":return false
   if t.has("outcast_occupation") and not t.outcast_occupation is bool:return false
-  if id!="frontier" and t.cells.size()!=9:return false
+  if generation!=Topology.LARGE and id!="frontier" and t.cells.size()!=9:return false
   if not t.get("garrison") is int or t.garrison<0:return false
   for r in t.militia:
    if not valid_soldier(r):return false
