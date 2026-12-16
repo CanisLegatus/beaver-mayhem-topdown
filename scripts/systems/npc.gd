@@ -92,7 +92,8 @@ func _civilian_step(dt):
   if (role=="merchant")!=(person.get("service","")!=""):configure_person(person)
   if person.has("civil_route"):person.erase("civil_route")
   if not talking:street_routine(person,dt)
-  person.position=position;person.cell=Vector2i(position/800);person.district=game.level.model.investigation.district(person.cell)
+  var investigation=game.level.model.investigation
+  investigation.move_person(person,position);person.cell=Vector2i(position/800);person.district=investigation.district(person.cell)
   var residence_id:String=schedule_plan.get("residence_destination","")
   if not talking and not afraid and residence_id!="" and is_instance_valid(game.strategy):
    if game.level.model.civilians.enter_residence(person,residence_id,position):

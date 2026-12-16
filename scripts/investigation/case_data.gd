@@ -8,6 +8,62 @@ signal clue_sites_changed
 
 var districts={}
 var people={}
+# Derived presentation index. The people dictionary remains the save/gameplay authority.
+# Index current positions, not home cells: commuters and displaced witnesses may be far away.
+const MARKER_CELL_SIZE:=800.0
+var _marker_cells:Dictionary={}
+var _marker_order:Dictionary={}
+var _markers_indexed:=false
+
+static func _marker_cell(at:Vector2)->Vector2i:
+ return Vector2i((at/MARKER_CELL_SIZE).floor())
+
+func _index_marker(id:String,at:Vector2)->void:
+ if not _marker_order.has(id):_marker_order[id]=_marker_order.size()
+ if not at.is_finite():return
+ var cell:=_marker_cell(at)
+ if not _marker_cells.has(cell):_marker_cells[cell]={}
+ _marker_cells[cell][id]=true
+
+func _reset_marker_index()->void:
+ _marker_cells.clear();_marker_order.clear();_markers_indexed=false
+
+func move_person(person:Dictionary,at:Vector2)->void:
+ # Record exact positions as before; the spatial index only changes at cell boundaries.
+ if _markers_indexed:
+  var previous:Vector2=person.position
+  if previous!=at:
+   var previous_cell:=_marker_cell(previous) if previous.is_finite() else Vector2i.MIN
+   var next_cell:=_marker_cell(at) if at.is_finite() else Vector2i.MIN
+   if previous_cell!=next_cell:
+    var id:String=person.id
+    if _marker_cells.has(previous_cell):
+     _marker_cells[previous_cell].erase(id)
+     if _marker_cells[previous_cell].is_empty():_marker_cells.erase(previous_cell)
+    _index_marker(id,at)
+ person.position=at
+
+func _marker_less(a:String,b:String)->bool:return _marker_order[a]<_marker_order[b]
+
+func nearby_living_people(center:Vector2,radius:float)->Array[String]:
+ var result:Array[String]=[]
+ if not center.is_finite():return result
+ if not _markers_indexed:
+  for id in people:_index_marker(id,people[id].position)
+  _markers_indexed=true
+ var first:=_marker_cell(center-Vector2.ONE*radius)
+ var last:=_marker_cell(center+Vector2.ONE*radius)
+ var radius_sq:=radius*radius
+ for y in range(first.y,last.y+1):
+  for x in range(first.x,last.x+1):
+   var cell:=Vector2i(x,y)
+   if not _marker_cells.has(cell):continue
+   for id in _marker_cells[cell]:
+    var person:Dictionary=people[id]
+    if person.alive and center.distance_squared_to(person.position)<radius_sq:result.append(id)
+ # Keep original insertion/draw order, including when overlapping markers cross cells.
+ result.sort_custom(_marker_less)
+ return result
 # Procedural interior-only locals/duty staff use the same persistent HP,
 # without making another campaign resident or duplicating a household ID.
 var room_vitals:Dictionary={}
@@ -20,6 +76,7 @@ var model:
  get:return model_ref.get_ref()
  set(value):model_ref=weakref(value)
 func generate(data):
+ _reset_marker_index()
  model=data;districts.clear();people.clear();room_vitals.clear();clues.clear();journal.clear();events.clear();found=false
  var rng=RandomNumberGenerator.new();rng.seed=model.world_seed
  var a=rng.randi_range(0,7);var b=rng.randi_range(0,7)
@@ -111,6 +168,7 @@ func civilian_lost(id:String,p:Dictionary,when:float)->void:
 
 func snapshot()->Dictionary:return {"people":people,"room_vitals":room_vitals,"clues":clues,"journal":journal,"events":events,"found":found}
 func restore(state:Dictionary):
+ _reset_marker_index()
  var vitals:Variant=state.get("room_vitals",{})
  room_vitals=vitals if vitals is Dictionary else {}
  for id in state.get("people",{}):
@@ -126,3 +184,4 @@ func register_resident(id:String,cell:Vector2i,pos:Vector2,occupation:String):
  if people.has(id):return
  var hash_value=absi(id.hash()+model.world_seed)
  people[id]={"id":id,"name":"%s %s"%[FIRST[hash_value%FIRST.size()],LAST[int(hash_value/FIRST.size())%LAST.size()]],"cell":cell,"position":pos,"district":district(cell),"occupation":occupation,"trust":0,"disposition":"Reserved","loyalty":"Local","knowledge":["neighbors"],"alive":true,"state":"CALM","outcome":"unknown","talked":[]}
+ if _markers_indexed:_index_marker(id,pos)

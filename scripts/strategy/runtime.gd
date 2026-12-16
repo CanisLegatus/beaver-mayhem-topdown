@@ -692,7 +692,7 @@ func update_civilians():
   if game.keeper.lod_virtual and p.alive:
    var point=resident_spawn(p,first_pass,occupied)
    if point.is_finite():
-    p.position=point;p.cell=Vector2i(point/800);p.district=data.district(p.cell)
+    data.move_person(p,point);p.cell=Vector2i(point/800);p.district=data.district(p.cell)
     game.keeper.position=point
   p.physical=p.alive and game.keeper.position.distance_squared_to(game.player.position)<W.MID_RADIUS*W.MID_RADIUS
   if p.physical:physical_civilians[p.id]=true;resident_seen_at[p.id]=state.time;occupied.append(game.keeper.position)
@@ -729,7 +729,7 @@ func update_civilians():
   var point=resident_spawn(p,first_pass,occupied)
   if not point.is_finite():continue
   spawned+=1;occupied.append(point)
-  p.position=point;p.cell=Vector2i(point/800);p.district=data.district(p.cell)
+  data.move_person(p,point);p.cell=Vector2i(point/800);p.district=data.district(p.cell)
   var node=preload("res://scripts/systems/npc.gd").new();node.setup(game,"keeper",point);node.role="witness";node.case_id=id;node.configure_person(p)
   var chunk=game.level.loaded[p.cell];chunk.add_child(node);chunk.npcs.append(node)
   civilian_routes.mark_outdoor(p,state.time)

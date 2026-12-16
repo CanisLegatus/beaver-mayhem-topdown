@@ -39,28 +39,30 @@ static func draw_ground(canvas,_model,cell):
  var hamlet_neighbor:bool=pilot.get("theme","")=="neutral" and cell!=pilot.cell and maxi(absi(cell.x-pilot.cell.x),absi(cell.y-pilot.cell.y))==1
  var chunk_rect=Rect2(base,Vector2.ONE*800)
  if _model.generation>=3:
-  var faction=style(canvas,chunk_rect.get_center())
-  for cy in range(4):
-   for cx in range(4):
-    var origin=base+Vector2(cx,cy)*200
-    var colors=[]
-    for corner in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]:
-     var color=_model.land_tint(origin+corner*200).lightened(.18)
-     if _model.generation>=4:
-      if faction=="spacex":color=color.lerp(Color("a8c2ce"),.67)
-      elif faction=="redneck":
-       var green=color.g
-       color=Color(.54+green*.11,1.08+green*.24,.74+green*.18)
-      elif faction=="beaver":color=color.lerp(Color("8ab1a1"),.32)
-      elif faction=="outcast":color=color.lerp(Color("393540"),.60)
-      if variant=="outcast":
-       var sample=(Vector2(cx,cy)+corner)*200
-       var edge=minf(minf(sample.x,sample.y),minf(800-sample.x,800-sample.y))
-       color=color.lerp(Color("495452"),lerpf(.46,.94,smoothstep(0.0,170.0,edge)))
-      elif variant=="neutral":color=color.lerp(Color("a2a57a"),.24)
-     if _model.generation>=7:color=blended_regional_tint(canvas,_model,origin+corner*200)
-     colors.append(color)
-    add_quad(ground,"district_continuous" if _model.generation>=7 else faction,Rect2(origin,Vector2.ONE*200),256.0,colors)
+  if _model.generation>=7:
+   continuous_ground(ground,canvas,_model,base)
+  else:
+   var faction=style(canvas,chunk_rect.get_center())
+   for cy in range(4):
+    for cx in range(4):
+     var origin=base+Vector2(cx,cy)*200
+     var colors=[]
+     for corner in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]:
+      var color=_model.land_tint(origin+corner*200).lightened(.18)
+      if _model.generation>=4:
+       if faction=="spacex":color=color.lerp(Color("a8c2ce"),.67)
+       elif faction=="redneck":
+        var green=color.g
+        color=Color(.54+green*.11,1.08+green*.24,.74+green*.18)
+       elif faction=="beaver":color=color.lerp(Color("8ab1a1"),.32)
+       elif faction=="outcast":color=color.lerp(Color("393540"),.60)
+       if variant=="outcast":
+        var sample=(Vector2(cx,cy)+corner)*200
+        var edge=minf(minf(sample.x,sample.y),minf(800-sample.x,800-sample.y))
+        color=color.lerp(Color("495452"),lerpf(.46,.94,smoothstep(0.0,170.0,edge)))
+       elif variant=="neutral":color=color.lerp(Color("a2a57a"),.24)
+      colors.append(color)
+     add_quad(ground,faction,Rect2(origin,Vector2.ONE*200),256.0,colors)
  else:add_quad(ground,style(canvas,chunk_rect.get_center()),chunk_rect)
  draw_groups(canvas,ground,"ground_")
  if _model.generation>=7:
@@ -144,6 +146,19 @@ static func draw_ground(canvas,_model,cell):
  for i in range(6):
   canvas.draw_rect(Rect2(center+Vector2(-85+i*30,-130),Vector2(15,32)),Color(1,.94,.77,.48))
   canvas.draw_rect(Rect2(center+Vector2(-130,-85+i*30),Vector2(32,15)),Color(1,.94,.77,.48))
+
+static func continuous_ground(ground:Dictionary,canvas,model,base:Vector2)->void:
+ # Adjacent quads share their corner coordinates. Compute once per draw
+ # rather than recalculate 64 neighbors; occupation is still read live.
+ var samples:=PackedColorArray()
+ for row in range(5):
+  for column in range(5):
+   samples.append(blended_regional_tint(canvas,model,base+Vector2(column,row)*200))
+ for cy in range(4):
+  for cx in range(4):
+   var i:int=cy*5+cx
+   var origin=base+Vector2(cx,cy)*200
+   add_quad(ground,"district_continuous",Rect2(origin,Vector2.ONE*200),256.0,[samples[i],samples[i+1],samples[i+6],samples[i+5]])
 
 static func add_road_segment(groups,f,a:Vector2,b:Vector2,width:float):
  if not groups.has(f):groups[f]={"vertices":PackedVector2Array(),"uv":PackedVector2Array(),"indices":PackedInt32Array()}

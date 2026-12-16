@@ -2,6 +2,11 @@ extends Control
 # Presentation only: every counter and marker reads existing game authorities.
 const Signals=preload("res://scripts/strategy/map_signals.gd")
 const Civilians=preload("res://scripts/strategy/civilian_life.gd")
+const MAP_ROAD_RADIUS:=2200.0
+const MAP_MARKER_RADIUS:=1700.0
+const MAP_HOME:=Color("79f6d4")
+const MAP_FRIEND:=Color("7ed9aa")
+const MAP_CIVILIAN:=Color("adc8d7")
 const GOLD=Color("ffc94e")
 const INK=Color("10191f")
 const WHITE=Color("f4f1e8")
@@ -81,6 +86,9 @@ var refresh_clock=0.0
 var map_points=[]
 var map_buildings=[]
 var map_roads=[]
+var _map_road_window:=Rect2i()
+var _map_topology:Dictionary={}
+var _map_road_rows:Array=[]
 var map_circle=PackedVector2Array()
 func setup(v):
  view=v;game=v.game;mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -447,47 +455,67 @@ func draw_sticks():
    for direction in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
     var tip=origin+direction*43;var side=direction.orthogonal()*4
     draw_colored_polygon(PackedVector2Array([tip,tip-direction*7+side,tip-direction*7-side]),Color(.9,.9,.85,.35))
+func _refresh_map_roads(center:Vector2,topology:Dictionary)->void:
+ var first:=Vector2i(((center-Vector2.ONE*MAP_ROAD_RADIUS)/800.0).floor())
+ var last:=Vector2i(((center+Vector2.ONE*MAP_ROAD_RADIUS)/800.0).floor())
+ var window:=Rect2i(first,last-first+Vector2i.ONE)
+ # Logistics replaces the immutable topology on generation/restore. The exact
+ # radius test still uses today's position, even when the candidate window stays put.
+ if window!=_map_road_window or not is_same(topology,_map_topology):
+  _map_road_window=window;_map_topology=topology;_map_road_rows.clear()
+  for y in range(first.y,last.y+1):
+   for x in range(first.x,last.x+1):
+    for id in topology.cells.get(Vector2i(x,y),[]):
+     var point:Vector2=topology.points[id]
+     var edges:Array=[]
+     for other in topology.links[id]:
+      if int(other)<=int(id):continue
+      var finish:Vector2=topology.points[other]
+      edges.append([point,finish,Rect2(point,Vector2.ZERO).expand(finish)])
+     if not edges.is_empty():_map_road_rows.append([point,edges])
+ for row:Array in _map_road_rows:
+  if center.distance_squared_to(row[0])<=MAP_ROAD_RADIUS*MAP_ROAD_RADIUS:map_roads.append_array(row[1])
+
 func refresh_map():
  map_points.clear();map_buildings.clear();map_roads.clear()
  var s=game.strategy.state
  var center:Vector2=game.player.position
- var cell=Vector2i(center/800)
- var count=game.level.model.chunk_count
+ var cell:=Vector2i(center/800)
+ var count:int=game.level.model.chunk_count
+ # Keep building rectangles live; only the read-only road graph is cached.
  for y in range(maxi(0,cell.y-2),mini(count,cell.y+3)):
   for x in range(maxi(0,cell.x-2),mini(count,cell.x+3)):
    for b in game.level.model.chunks[Vector2i(x,y)].buildings:map_buildings.append(b.rect)
- var first=Vector2i(((center-Vector2.ONE*2200)/800).floor())
- var last=Vector2i(((center+Vector2.ONE*2200)/800).floor())
- for y in range(first.y,last.y+1):
-  for x in range(first.x,last.x+1):
-   for id in s.logistics.point_cells.get(Vector2i(x,y),[]):
-    var start:Vector2=s.logistics.points[id]
-    if start.distance_squared_to(center)>2200.0*2200.0:continue
-    for other in s.logistics.links[id]:
-     if int(other)<=int(id):continue
-     var finish:Vector2=s.logistics.points[other]
-     map_roads.append([start,finish,Rect2(start,Vector2.ZERO).expand(finish)])
- if not game.level.home_site.is_empty():append_marker(center,game.level.home_site.door,Color("79f6d4"),"home")
+ _refresh_map_roads(center,s.logistics.roads)
+ if not game.level.home_site.is_empty():append_marker(center,game.level.home_site.door,MAP_HOME,"home")
  for t in s.territories.values():
   if t.id!="frontier":append_marker(center,t.base.terminal,GOLD,"hq")
-  for r in t.militia:append_marker(center,r.get("position",t.control),RED if s.hostile("player",t.owner) else Color("7ed9aa"),"npc")
+  var color:Color=RED if s.hostile("player",t.owner) else MAP_FRIEND
+  for r in t.militia:append_marker(center,r.get("position",t.control),color,"npc")
  for o in s.operations.values():
   if o.status in ["Traveling","Assaulting","Garrison"]:
+   var color:Color=RED if s.hostile("player",o.faction) else MAP_FRIEND
    for r in o.soldiers:
-    if not r.get("aboard",false):append_marker(center,r.get("position",o.position),RED if s.hostile("player",o.faction) else Color("7ed9aa"),"npc")
+    if not r.get("aboard",false):append_marker(center,r.get("position",o.position),color,"npc")
  for a in game.combatants:
-  if is_instance_valid(a) and not a.dead:
-   var hostile=s.hostile("player",a.faction) or s.security.hostile_faction(a.faction)
-   append_marker(center,a.position,RED if hostile else Color("7ed9aa"),"npc")
- for p in game.level.model.investigation.people.values():
-  if p.alive:append_marker(center,p.position,Color("adc8d7"),"civilian")
+  if is_instance_valid(a) and not a.dead and _map_marker_visible(center,a.position):
+   var hostile:bool=s.hostile("player",a.faction) or s.security.hostile_faction(a.faction)
+   map_points.append([a.position,RED if hostile else MAP_FRIEND,"npc"])
+ var investigation=game.level.model.investigation
+ for id in investigation.nearby_living_people(center,MAP_MARKER_RADIUS):
+  map_points.append([investigation.people[id].position,MAP_CIVILIAN,"civilian"])
+ var job:String=incoming.get("id","")
  for v in s.fleet.vehicles.values():
-  if v.status!="Destroyed":append_marker(center,v.position,GOLD if v.task==incoming.get("id","") and not incoming.is_empty() else s.COLORS[v.faction],"truck")
+  if v.status!="Destroyed" and _map_marker_visible(center,v.position):
+   map_points.append([v.position,GOLD if v.task==job and not incoming.is_empty() else s.COLORS[v.faction],"truck"])
  append_marker(center,s.custody_position(),GOLD,"target")
+
+static func _map_marker_visible(center:Vector2,position:Vector2)->bool:
+ return position.distance_squared_to(center)<MAP_MARKER_RADIUS*MAP_MARKER_RADIUS
 
 func append_marker(center:Vector2,position:Vector2,color:Color,kind:String):
  # Keep a margin for motion between 5 Hz minimap snapshots.
- if position.distance_squared_to(center)<1700.0*1700.0:map_points.append([position,color,kind])
+ if _map_marker_visible(center,position):map_points.append([position,color,kind])
 
 func map_pos(world_position)->Vector2:return map_center+(Vector2(world_position)-game.player.position)*.065
 func clipped_line(a,b,color,width):

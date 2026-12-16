@@ -43,7 +43,7 @@ func setup(owner)->void:
    var departure_yaw:=_berth_guide(curve,length,h,guide_span,true)
    var arrival_yaw:=_berth_guide(curve,length,next_h,guide_span,false)
    phases.append({"start":start,"end":start+DWELL+duration,"stop":a,"next":b,"curve":curve,"length":length,"seconds":duration,"heading":h,"next_heading":next_h,
-    "guide_span":guide_span,"departure_yaw":departure_yaw,"arrival_yaw":arrival_yaw})
+    "baked_bounds":_baked_bounds(curve),"guide_span":guide_span,"departure_yaw":departure_yaw,"arrival_yaw":arrival_yaw})
    start+=DWELL+duration
   if phases.is_empty():continue
   var count:=maxi(1,ceili(start/65.0))
@@ -54,6 +54,14 @@ func setup(owner)->void:
     if not by_stop.has(stop_id):by_stop[stop_id]=[]
     by_stop[stop_id].append(run)
  builder.free()
+
+static func _baked_bounds(curve:Curve2D)->Rect2:
+ # sample_baked uses linear interpolation by default. Its centreline
+ # stays inside the bounds of the baked vertices, with a small FP margin.
+ var points:=curve.get_baked_points()
+ var bounds:=Rect2(points[0],Vector2.ZERO)
+ for point in points:bounds=bounds.expand(point)
+ return bounds.grow(1.0)
 
 static func _tangent(curve:Curve2D,length:float,at:float,fallback:Vector2)->Vector2:
  var a:=curve.sample_baked(maxf(0.,at-50.))
@@ -106,11 +114,16 @@ func step(dt:float)->void:
   var here:=t-float(phase.start)
   run.phase_clock=here
   run.open=here>=.55 and here<DWELL-.55
+  var boarded:=is_same(run,rider)
+  # The existing exact cull also tests the unshifted centreline. Skip
+  # sampling only when every point on this entire phase is outside it.
+  if not boarded and not active.intersects(phase.baked_bounds,true):
+   if is_instance_valid(run.node):run.node.queue_free();run.node=null
+   continue
   var fraction:=clampf((here-DWELL)/phase.seconds,0.0,1.0)
   var curve:Curve2D=phase.curve
   var distance:float=phase.length*Route._distance_ratio(fraction)
   var point:=curve.sample_baked(distance)
-  var boarded:=is_same(run,rider)
   if not boarded and not active.has_point(point):
    if is_instance_valid(run.node):run.node.queue_free();run.node=null
    continue

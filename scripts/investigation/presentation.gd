@@ -19,7 +19,7 @@ func add_person(p):
  for resident in get_parent().npcs:
   if is_instance_valid(resident) and resident.case_id==p.id:existing=true;break
  if existing:return
- p.position=game.level.civilian_position(p.position)
+ game.level.model.investigation.move_person(p,game.level.civilian_position(p.position))
  p["physical"]=true
  var npc=preload("res://scripts/systems/npc.gd").new();npc.setup(game,"keeper",p.position);npc.role="witness";npc.case_id=p.id;npc.configure_person(p)
  add_child(npc);get_parent().npcs.append(npc)

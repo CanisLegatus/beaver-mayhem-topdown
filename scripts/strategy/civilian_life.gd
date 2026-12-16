@@ -131,7 +131,7 @@ func bootstrap():
  for p in m.investigation.people.values():
   assign(p)
   if p.get("fresh_home",false):
-   p.position=work_point(p) if p.get("service","")!="" else home_point(p);p.cell=Vector2i(p.position/800);p.erase("fresh_home")
+   m.investigation.move_person(p,work_point(p) if p.get("service","")!="" else home_point(p));p.cell=Vector2i(p.position/800);p.erase("fresh_home")
   p.district=m.investigation.district(p.cell)
  rebuild_resident_index()
 
@@ -265,7 +265,7 @@ func enter_residence(p:Dictionary,id:String,point:Vector2)->bool:
  p["physical"]=false
  p["fleeing"]=false
  p["task"]="Home" if id==p.get("home_building","") else "Visiting"
- p["position"]=door(buildings[id])
+ model.get_ref().investigation.move_person(p,door(buildings[id]))
  p["cell"]=Vector2i(p.position/800)
  p["civil_route"]=[]
  route_jobs.erase(p.id)
@@ -626,11 +626,13 @@ func advance(p,s,dt,plan_now=false):
 func walk(p,dt):
  var planned=p.get("civil_route",[])
  var budget=dt*50
+ var at:Vector2=p.position
  while budget>0 and p.get("civil_index",0)<planned.size():
-  var point=Vector2(planned[p.civil_index]);var distance=p.position.distance_to(point)
-  p.position=p.position.move_toward(point,budget);budget-=distance
-  if p.position.distance_to(point)<1:p.civil_index+=1
+  var point=Vector2(planned[p.civil_index]);var distance=at.distance_to(point)
+  at=at.move_toward(point,budget);budget-=distance
+  if at.distance_to(point)<1:p.civil_index+=1
  if p.get("civil_index",0)>=planned.size():p.civil_route=[]
+ model.get_ref().investigation.move_person(p,at)
  p.cell=Vector2i(p.position/800)
 
 func pump_routes(s,deadline:int):

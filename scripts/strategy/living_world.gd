@@ -106,7 +106,7 @@ func arrive(s,p):
     if other.id!=p.id and other.alive and other.position.distance_to(point)<36:clear=false
    if clear:chosen=point;found=true;break
   if found:break
- p.position=chosen;p.cell=Vector2i(chosen/800);p.district=m.investigation.district(p.cell);p.state=p.get("state_before_war","CALM");p.physical=false
+ m.investigation.move_person(p,chosen);p.cell=Vector2i(chosen/800);p.district=m.investigation.district(p.cell);p.state=p.get("state_before_war","CALM");p.physical=false
  s.event(p.name+" registered at the refugee quarters of "+s.place(t.id))
 func on_tick(s):
  # Autonomous special raids prefer custody/convoys over ordinary economic targets.

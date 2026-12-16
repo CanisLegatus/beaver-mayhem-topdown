@@ -94,7 +94,7 @@ static func settle(game):
  for i in slots.size():
   var p=model.investigation.people.get(prefix+str(i),{})
   if p.is_empty():continue
-  p.position=preview.origin+slots[i]
+  model.investigation.move_person(p,preview.origin+slots[i])
   p.cell=cell
   p.district=model.investigation.district(cell)
   p.name=names[preview.theme][i]

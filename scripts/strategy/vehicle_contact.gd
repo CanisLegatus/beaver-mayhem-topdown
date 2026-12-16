@@ -32,7 +32,9 @@ func sweep(game,car:Node2D,from:Vector2,to:Vector2,size:Vector2,heading:float,dt
    side=-side;next=node.position+side*step
   if not game.level.blocked(next,17) and game.level.planner.clear_body(game.level,node.position,next):
    node.position=next
-   if body.has_meta("civilian") and game.level.model.investigation.people.has(node.case_id):game.level.model.investigation.people[node.case_id].position=next
+   if body.has_meta("civilian"):
+    var investigation=game.level.model.investigation
+    if investigation.people.has(node.case_id):investigation.move_person(investigation.people[node.case_id],next)
   var id=node.get_instance_id()
   if node.has_method("receive_impulse") and not cooldowns.has(id):
    node.receive_impulse(side*B.VEHICLE_SHOVE_IMPULSE);cooldowns[id]=now+.6
