@@ -182,6 +182,8 @@ func _metro_mode(pilot:Dictionary)->bool:
   break
  if side<0:_check(false,"physical metro itinerary missing");return false
  _check(itinerary_ids.size()==2 if route_case=="pilot" or long_line.ends_with(":express") else itinerary_ids.size() in [4,5,6],"select only the requested local/express service")
+ if route_case=="long" and long_line==LONG_LINE and station.services_plan.enabled:
+  return await _faction_metro_mode(side)
  var saved_camera:int=station.camera.get_instance_id()
  var saved_consist:int=station.train.get_instance_id()
  var is_express:=long_line.ends_with(":express")
@@ -278,6 +280,89 @@ func _metro_mode(pilot:Dictionary)->bool:
  _check(g.money==start_cash-8,"ordinary ticket remains the only fare across the whole trip")
  if route_case=="long":return g.player.position.distance_to(finish)<19.
  return await _last_walk(pilot.hospital_walk)
+
+func _faction_metro_mode(side:int)->bool:
+ # No service/timer manipulation: ordinary taps/stick, both directions remain
+ # live, and every reboarding must use the actual outward service on that rail.
+ _check(station.services_plan.hall_id()==route_under_test,"enter the selected V4 hall at its terminus")
+ if station.services_plan.hall_id()!=route_under_test:return false
+ if not await _real_metro_walk(Vector2(0.,0.)) or not await _real_metro_walk(Vector2(-3.55,-1.23)):return false
+ _stage("interaction")
+ await FieldTap.tap(station.action)
+ _check(station.ticket and g.money==start_cash-8,"one native metro fare")
+ if not station.ticket:return false
+ if not await _real_metro_walk(Vector2(0.,.1)) or not await _real_metro_walk(Vector2(0.,21.1)):return false
+ if not await _real_platform(side):return false
+ var last_run:=""
+ var run_camera:int=station.camera.get_instance_id()
+ for id:String in itinerary_ids.slice(1):
+  var here:String=station.current_stop.id
+  var required_owner:String=station.services_plan.owners[here]
+  var zone_change:bool=station.services_plan.owners[id]!=required_owner
+  if not station.boarding:
+   _stage("wait")
+   var pose_at_wait:Vector2=station.pose
+   var suitable:=func():return station.train_open and station.door_slide>.91 and station.track_side==side and station.line.id==route_under_test and station.next_stop.id==id and station.dwell_left>=1.55 and station.operator_id==required_owner and not station.rail_clocks[side].current.get("alight_only",false)
+   if not await _for_time(suitable,HOLD_LIMIT):
+    _check(false,"timed metro service never arrived");return false
+   _check(station.pose.distance_to(pose_at_wait)<.003,"waiting did not move player")
+   _check(not station.run_id.is_empty() and station.run_id!=last_run,"operator change requires new outward train")
+   last_run=station.run_id;service_ids.append(last_run)
+   if not await _real_metro_walk(Deck.surface(Vector2(0.,28.72),side)) or not station.boarding:return false
+  else:
+   _check(station.run_id==last_run,"same run across a domestic stop")
+  _check(station.operator_id==required_owner and station.next_stop.id==id and station.line.id==route_under_test and station.direction==(1 if side==0 else -1),"operator, line, direction and next stop")
+  var saved_consist_now:int=station.train.get_instance_id()
+  var planned:Dictionary=station.service_card.duplicate()
+  var doors_since:=game_clock.seconds
+  _stage("dwell")
+  if not await _for_time(func():return station.moving,65.):_check(false,"no departure");return false
+  var pull_away:=game_clock.seconds
+  _stage("ride")
+  var travel_plan:float=station.leg_seconds
+  var distance_plan:float=station.leg_span
+  var last_train:Vector3=station.train.global_position
+  var last_camera:Vector3=station.camera.global_position
+  var first:Vector3=last_train
+  var max_train_step:=0.
+  var max_camera_step_on_leg:=0.
+  var lock:=true
+  while station.moving and game_clock.seconds-pull_away<travel_plan+3.:
+   await process_frame
+   max_train_step=maxf(max_train_step,last_train.distance_to(station.train.global_position))
+   max_camera_step_on_leg=maxf(max_camera_step_on_leg,last_camera.distance_to(station.camera.global_position))
+   last_train=station.train.global_position;last_camera=station.camera.global_position
+   lock=lock and (not station.moving or not station.train_open and station.door_slide<.001)
+  if station.current_stop.id!=id or station.moving:_check(false,"destination not reached aboard");return false
+  var progress:float=absf(station.train.global_position.x-first.x)
+  body_progress+=progress
+  _check(absf(progress-distance_plan)<.51 and absf(game_clock.seconds-pull_away-travel_plan)<.06,"travel expected duration and physical distance")
+  _check(station.boarding and station.track_side==side and lock and station.run_id==last_run and station.operator_id==required_owner and station.camera.get_instance_id()==run_camera and station.train.get_instance_id()==saved_consist_now,"same camera/train, closed doors, correct side")
+  _check((station.terminal_reason=="frontier")==zone_change,"turnback only at real ownership change")
+  _check(max_train_step<.65 and max_camera_step_on_leg<.65,"continuous train and camera even at arrival")
+  if zone_change:
+   _check(station.direction==(-1 if side==0 else 1),"the old train turns back at the foreign station")
+
+  actual_metro_legs.append({"from":here,"to":id,"name":station.current_stop.name,"world_length":snappedf(planned.get("world_units",0.),.1),"operator":required_owner,"boundary":zone_change,"run":last_run,"track":side,
+   "visual_longitudinal_m":snappedf(progress,.1),"plan_seconds":snappedf(travel_plan,.001),
+   "train_max_frame_m":snappedf(max_train_step,.001),"camera_max_frame_m":snappedf(max_camera_step_on_leg,.001),
+   "moving_seconds":snappedf(game_clock.seconds-pull_away,.001),"preceding_stop_seconds":snappedf(pull_away-doors_since,.001)})
+  if zone_change or id==to_metro.id:
+   _stage("dwell")
+   if not await _for_time(func():return station.train_open and station.door_slide>.91,12.):return false
+   if not await _real_metro_walk(Deck.surface(Vector2(0.,24.47),side)) or station.boarding:return false
+   _check(station.services_plan.hall_id()==route_under_test and Deck.side_at(station.pose)==side,
+    "leave onto the same platform before any change of operator")
+ if not await _real_platform(0):return false
+ for v in [Vector2(0.,16.95),Vector2(0.,2.7),Vector2(0.,-6.)]:
+  if not await _real_metro_walk(v):return false
+ _stage("interaction")
+ await FieldTap.tap(station.action)
+ var actual_street:Vector2=to_metro.get("street_entrance",to_metro.position)
+ _check(g.mode=="playing" and g.player.position.distance_to(actual_street)<20.,"same physical street approach after exiting metro")
+ if g.mode!="playing":return false
+ _check(g.money==start_cash-8,"ordinary ticket remains the only fare across the whole trip")
+ return g.player.position.distance_to(finish)<19.
 
 func _bus_legs(a:String,b:String,network)->Array[Dictionary]:
  var result:Array[Dictionary]=[]

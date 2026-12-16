@@ -54,6 +54,41 @@ func _walk_street(path:PackedVector2Array,label:String)->bool:
  _check(reached,label+" through the live stick and collision world")
  return reached
 
+func _walk_to_service_hall(line_id:String)->bool:
+ if not station.services_plan.enabled or station.services_plan.hall_id()==line_id:return true
+ const Hall=preload("res://scripts/transit/metro_interchange.gd")
+ var index:=-1
+ for i in station.services_plan.halls.size():
+  if station.services_plan.halls[i].id==line_id:index=i
+ var offset:=index-int(station.services_plan.hall)
+ if index<0 or absi(offset)!=1:return false
+ var direction_x:=float(offset)
+ var original_origin:float=station.hall_origin
+ if not _walk(Vector2(0,21.1)) or not _walk(Vector2(direction_x*Hall.X,21.1)) or not _walk(Vector2(direction_x*Hall.X,Hall.Z)):return false
+ var bounds:Rect2=station.get_global_rect()
+ var anchor:=bounds.position+bounds.size*Vector2(.16,.47)
+ var target:=Vector2(original_origin+direction_x*(Hall.STEP-Hall.X),Hall.Z)
+ var previous:Vector3=station.camera.global_position
+ var max_camera_step:=0.
+ var here:=Vector2(station.pose)+Vector2(station.hall_origin,0.)
+ _touch(anchor,true)
+ for i in range(720):
+  var delta:=target-here
+  if delta.length()<.13:break
+  var local:=delta.limit_length(minf(delta.length()*3.2,1.)).rotated(station.yaw)
+  var drag:=InputEventScreenDrag.new()
+  drag.index=3;drag.position=anchor+local*54.
+  root.push_input(drag,true)
+  station._advance(.035)
+  here=Vector2(station.pose)+Vector2(station.hall_origin,0.)
+  var camera_now:Vector3=station.camera.global_position
+  max_camera_step=maxf(max_camera_step,camera_now.distance_to(previous));previous=camera_now
+ _touch(anchor,false)
+ _check(here.distance_to(target)<.16 and station.services_plan.hall_id()==line_id,"native signed walk between branch halls")
+ _check(max_camera_step>.05 and max_camera_step<.17 and station.camera.get_instance_id()==camera_id,"same camera and no jumps at the transfer gallery seam")
+ if here.distance_to(target)>=.16 or station.services_plan.hall_id()!=line_id:return false
+ return _walk(Vector2(-direction_x*Hall.X,21.1)) and _walk(Vector2(0,21.1))
+
 func _run()->void:
  Input.emulate_mouse_from_touch=true
  var args:=OS.get_cmdline_user_args()
@@ -140,12 +175,22 @@ func _run()->void:
  _check(station.ticket and g.money==cash-8,"one real fare")
  if not station.ticket:quit(1);return
  _check(_walk(Vector2(0.,.1)) and _walk(Vector2(0.,18.3)),"walks through turnstile and down escalator")
+ if large:
+  _check(station.services_plan.halls.size()>1 and station.services_plan.hall_id()!=route_under_test,"the V5 departure uses its separate physical hall, not the entry hall")
+  if not _walk_to_service_hall(route_under_test):_check(false,"actual gallery opens onto the intended branch");quit(1);return
+  var depot=station.gallery.vehicle.depot
+  var deadline:=Time.get_ticks_msec()+2000
+  while depot!=null and not depot.requests.is_empty() and Time.get_ticks_msec()<deadline:await process_frame
+  _check(depot!=null and depot.requests.is_empty() and depot.loaded.size()==15,"all 15 faction vehicle resources ready without blocking the station")
+  if failures:quit(1);return
  if not await _go_platform(travel_side):_check(false,"correct physical platform");quit(1);return
  if not await _train_on(travel_side):quit(1);return
  _check(station.next_stop.id==destination,"correct direction before boarding")
+ if large:_check(station.operator_id=="redneck" and not station.run_id.is_empty(),"real outbound Lumberjack train from the suburb")
  await _screen("city-departure-platform")
  if station.next_stop.id!=destination or not await _ride_one(travel_side):quit(1);return
  _check(station.gallery.architecture_tag=="beaver","arrives on the actual themed beaver side")
+ if large:_check(station.terminal_reason=="frontier" and station.operator_id=="redneck" and station.gallery.vehicle.faction=="redneck","same actual Lumberjack vehicle through alighting at the first Beaver station")
  await _screen("beaver-arrival-platform")
  if not await _go_platform(0):_check(false,"way to surface after beaver arrival");quit(1);return
  _check(_walk(Vector2(0.,16.95)) and _walk(Vector2(0.,2.7)) and _walk(Vector2(0.,-6.)),"walks back up to actual exit")

@@ -1,4 +1,4 @@
-; v0.19.0: verify that real street dialogue resumes after panic.
+; Beaver Mayhem 0.21.0: Metro Ring release.
 config_version=5
 [application]
 config/name="Beaver Mayhem: Wheels of War"

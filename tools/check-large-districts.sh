@@ -48,7 +48,7 @@ vars=(--expect-generation=10 --route=long)
 run "bus-0" transport_route_benchmark 60 "${large[@]}" "${vars[@]}" --mode=bus --phase=0
 for phase in 0 24; do
   run "foot-$phase" transport_route_benchmark 60 "${large[@]}" "${vars[@]}" --mode=walk "--phase=$phase"
-  run "express-$phase" transport_route_benchmark 60 "${large[@]}" "${vars[@]}" --mode=metro --metro-line=metro:В4:express "--phase=$phase"
+  run "faction-rail-$phase" transport_route_benchmark 60 "${large[@]}" "${vars[@]}" --mode=metro --metro-line=metro:В4 "--phase=$phase"
 done
 if (("${#failures[@]}")); then
   printf 'Large district QA failed:\n' >&2
@@ -59,12 +59,14 @@ fi
 python3 - "$temp" <<'PY'
 from pathlib import Path
 import json
+import math
 import sys
 root = Path(sys.argv[1])
-walk, express = [], []
+walk, metro = [], []
+route = [f"metro:zone-3-{n}" for n in (0, 1, 3, 5, 6)]
 for phase in (0, 24):
     pair = []
-    for kind in ("foot", "express"):
+    for kind in ("foot", "faction-rail"):
         lines = (root / f"{kind}-{phase}" / "run.log").read_text().splitlines()
         data = [json.loads(s.removeprefix("TRANSPORT ")) for s in lines if s.startswith("TRANSPORT ")]
         assert len(data) == 1 and data[0]["status"] == "arrived", (kind, phase)
@@ -73,15 +75,30 @@ for phase in (0, 24):
     for key in ("origin_id", "origin", "destination_id", "destination"):
         assert pair[0][key] == pair[1][key], (phase, key)
     walk.append(pair[0]["simulation_seconds"])
-    express.append(pair[1]["simulation_seconds"])
-assert all(a > b for a, b in zip(walk, express)), (walk, express)
-saving = 1 - sum(express) / sum(walk)
-assert saving >= .15, (walk, express, saving)
+    rail = pair[1]
+    metro.append(rail["simulation_seconds"])
+    assert rail["phase"] == phase and pair[0]["phase"] == phase
+    assert rail["money_spent"] == 8 and rail["itinerary"] == route
+    legs = rail["rail_legs"]
+    assert [(leg["from"], leg["to"]) for leg in legs] == list(zip(route, route[1:]))
+    assert [leg["track"] for leg in legs] == [0, 0, 0, 0]
+    assert [leg["boundary"] for leg in legs] == [False, True, False, False]
+    assert [leg["operator"] for leg in legs] == ["beaver", "beaver", "redneck", "redneck"]
+    runs = rail["service"]
+    assert len(runs) == len(set(runs)) == 2 and all(run.startswith("metro:В4:") for run in runs)
+    assert [leg["run"] for leg in legs] == [runs[0], runs[0], runs[1], runs[1]]
+    parts = rail["parts"]
+    assert set(parts) == {"walk", "wait", "ride", "dwell", "interaction"}
+    assert all(math.isfinite(s) and s >= 0 for s in parts.values())
+    assert 0 < metro[-1] < 360 and abs(sum(parts.values()) - metro[-1]) < .01
+    assert abs(parts["ride"] - sum(leg["moving_seconds"] for leg in legs)) < .01
+    assert parts["walk"] > 0 and parts["dwell"] > 0 and parts["interaction"] > 0
+
 bus_log = (root / "bus-0" / "run.log").read_text().splitlines()
 bus = [json.loads(s.removeprefix("TRANSPORT ")) for s in bus_log if s.startswith("TRANSPORT ")]
 assert len(bus) == 1 and bus[0]["status"] == "arrived" and bus[0]["bus_spike_count"] == 0
 for key in ("origin_id", "origin", "destination_id", "destination"):
     assert bus[0][key] == pair[0][key], ("bus", key)
-print(f"Verified express time savings: {saving:.1%}; walking {walk}; express {express}; bus {bus[0]['simulation_seconds']}")
+print(f"Verified same-direction V4 transfer at Plotina in both phases; walking {walk}s; metro {metro}s (delta {[round(b-a, 3) for a, b in zip(walk, metro)]}s); bus {bus[0]['simulation_seconds']}s")
 
 PY
