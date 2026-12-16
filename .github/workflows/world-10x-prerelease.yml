@@ -1,4 +1,4 @@
-name: Publish World 10x test APK
+name: Attach World 10x APK to saved draft
 on:
   push:
     branches: [experiment/world-10x]
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  publish:
+  attach:
     if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/experiment/world-10x'
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -19,7 +19,7 @@ jobs:
       SOURCE: eb0e4bf2d6befef6328b49875ee3e8f9ed835d3c
       TAG: v0.21.0-world10x-preview.1
     steps:
-      - name: Verify the exact successful build and publish its APK without repackaging
+      - name: Verify the original build and attach only its signed files
         shell: bash
         run: |
           set -euo pipefail
@@ -29,20 +29,23 @@ jobs:
           apk=beaver-mayhem-world-10x-experiment-arm64.apk
           gh api "repos/$REPO/actions/runs/$run_id" | jq -e --arg sha "$SOURCE" '.head_sha == $sha and .head_branch == "experiment/world-10x" and .conclusion == "success"' >/dev/null
           gh api "repos/$REPO/actions/artifacts/$artifact_id" | jq -e --arg name "$artifact_name" --arg sha "$SOURCE" '.name == $name and .expired == false and .workflow_run.head_sha == $sha and .digest == "sha256:3d1d47c77254cd21a04544c87aef034b580647a6e3353da66b9f3e1fdce5923c"' >/dev/null
-          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            echo "The preview already exists; refusing to overwrite it."
-            exit 1
-          fi
           cd "$(mktemp -d)"
           gh run download "$run_id" --repo "$REPO" --name "$artifact_name"
           grep -Fxq "commit=$SOURCE" BUILD.txt
           grep -Fxq 'package=org.canislegatus.beavermayhem.world10x' BUILD.txt
           sha256sum -c SHA256SUMS
-          test -s "$apk"
-          printf '%s\n' 'Experimental Android ARM64 only. World area ×10, same 49 provinces, faster buses. Installs separately from the stable game. First generation is intentionally still an experiment and can take time. Built without changing main or the stable release.' > notes.txt
-          gh release create "$TAG" "$apk" SHA256SUMS BUILD.txt stockfish-19-source.tar.gz --repo "$REPO" --target "$SOURCE" --draft --prerelease --latest=false --title 'Beaver Mayhem World ×10 · Android Preview 1' --notes-file notes.txt
-          size="$(stat -c %s "$apk")"
-          gh release view "$TAG" --repo "$REPO" --json isDraft,isPrerelease,assets | jq -e --arg apk "$apk" --argjson size "$size" '.isDraft and .isPrerelease and (.assets | length == 4) and any(.assets[]; .name == $apk and .size == $size)' >/dev/null
-          gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease --latest=false
-          gh api "repos/$REPO/git/ref/tags/$TAG" | jq -e --arg sha "$SOURCE" '.object.type == "commit" and .object.sha == $sha' >/dev/null
-          gh release view "$TAG" --repo "$REPO" --json url,isDraft,isPrerelease,assets
+          draft=$(gh api "repos/$REPO/releases?per_page=40" | jq -ce --arg tag "$TAG" '[.[] | select(.draft and .prerelease and .tag_name == $tag and (.name | startswith("Beaver Mayhem World")) and .target_commitish == "experiment/world-10x")] | if length == 1 then .[0] else error("Expected one matching saved preview draft") end')
+          id=$(jq -er .id <<< "$draft")
+          endpoint="https://uploads.github.com/repos/$REPO/releases/$id/assets"
+          for file in "$apk" SHA256SUMS BUILD.txt stockfish-19-source.tar.gz; do
+            size=$(stat -c %s "$file")
+            digest="sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
+            existing=$(gh api "repos/$REPO/releases/$id/assets" | jq -c --arg name "$file" '[.[] | select(.name == $name)]')
+            if test "$existing" = '[]'; then
+              asset=$(curl --fail-with-body --silent --show-error --max-time 300 -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --data-binary "@$file" "$endpoint?name=$file")
+            else
+              asset=$(jq -ce 'if length == 1 then .[0] else error("Duplicate assets") end' <<< "$existing")
+            fi
+            jq -e --arg name "$file" --argjson size "$size" --arg digest "$digest" '.name == $name and .size == $size and .digest == $digest and .state == "uploaded"' <<< "$asset" >/dev/null
+          done
+          gh api "repos/$REPO/releases/$id" --jq '{id, draft, prerelease, tag_name, assets: [.assets[] | {name, size, digest}]}'
