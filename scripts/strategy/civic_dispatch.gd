@@ -74,7 +74,8 @@ static func step(s)->void:
  var left:int=plan.units
  for v in cars:
   if left<=0:break
-  var start:Vector2=site.road_entry if v.has("station") else t.base.road_entry
+  var apron:PackedVector2Array=s.fleet.city_apron(v,t)
+  var start:Vector2=(site.road_entry if v.has("station") else t.base.road_entry) if apron.is_empty() else apron[-1]
   var path:PackedVector2Array=s.logistics.route(start,goal,t.owner,zone,zone)
   if path.is_empty():continue
   # The nearest lane to a house can require a multi-province detour.

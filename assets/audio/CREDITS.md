@@ -116,3 +116,19 @@ versions above). No real SpaceX facility recordings, voices or equipment data.
 by stephan, released into the public domain by the original author.
 We trimmed a single strike, made it mono, high-passed, softened its tail and
 encoded it as non-looping Vorbis. It is not the layered Jigota sound.
+
+### Metropolis menu and street beds
+- **Anonymous**, [`/jp/ Themesong 2`](https://commons.wikimedia.org/wiki/File:Jp_themesong_2.ogg).
+  Author's original release is documented on the source page; the attribution is
+  intentionally **Anonymous**. [CC BY 3.0 Unported](https://creativecommons.org/licenses/by/3.0/).
+  The game uses an edited, level-matched and crossfaded stereo excerpt of the
+  original Japanese vocal track. The full recording and any linked video are
+  **not** bundled. This is the front menu's only non-diegetic music.
+- **felix.blume**, [City outskirts in Clayton, New Mexico](https://freesound.org/people/felix.blume/sounds/667048/)
+  and [Small city ambience at night in Santa Elena](https://freesound.org/people/felix.blume/sounds/668557/).
+  Both original field recordings are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+  `horizon_day.ogg` and `horizon_night.ogg` use EQ, level matching, matched
+  1.7-second crossfades and stereo resampling. They blend with game time below
+  the existing spatial foley, not as a substitute for it.
+
+See [Metropolis audio build and license details](../../docs/metropolis-audio.md).

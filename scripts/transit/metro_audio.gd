@@ -4,12 +4,30 @@ extends Node3D
 const TRACKS := {
  "platform": "platform_loop.ogg", "crowd": "crowd_loop.ogg",
  "escalator": "escalator_loop.ogg", "rolling": "rolling_loop.ogg",
+ "tunnel_air": "tunnel_air_loop.ogg", "cabin_air": "cabin_air_loop.ogg",
+ "electric_power": "electric_power_loop.ogg", "electric_brake": "electric_brake.ogg",
+ "body_rattle": "body_rattle_loop.ogg",
  "traction": "traction_loop.ogg", "curve": "curve_loop.ogg",
- "approach": "approach.ogg", "brake": "brake.ogg", "departure": "departure.ogg",
+ "approach": "approach.ogg", "brake": "brake_metal.ogg", "departure": "departure.ogg",
  "door_open": "door_open.ogg", "door_close": "door_close.ogg",
 }
 const ROOT := "res://assets/audio/metro/"
 var _loaded: Dictionary = {}
+
+# dB adjustments for wheel/motor/curve/body. Stored by consist operator;
+# a loud old car does not become silent when rolling into a SpaceX platform.
+static func operator_texture(operator:String)->Vector4:
+ match operator:
+  "spacex":return Vector4(-19.,-23.,-25.,-13.)
+  "neutral","outcast":return Vector4(6.,4.0,4.5,3.8)
+  "beaver":return Vector4(3.5,2.8,.8,.7)
+  _:return Vector4(4.1,3.7,2.4,1.8)
+
+static func service_recording(operator:String,cue:String)->String:
+ if operator=="spacex":
+  if cue=="brake":return "electric_brake"
+  if cue in ["approach","departure"]:return "electric_power"
+ return cue
 
 func _stream(cue: String, loop: bool) -> AudioStreamOggVorbis:
  var cache_key := "%s/%s" % [cue, loop]
@@ -30,7 +48,8 @@ func has_recording(cue: String) -> bool:
 
 func _at(cue: String, location: Vector3, db: float, radius: float, loop: bool, anchor: Node3D = null) -> AudioStreamPlayer3D:
  var player := AudioStreamPlayer3D.new()
- player.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
+ var bus := &"Ambience" if cue in ["tunnel_air","cabin_air"] else &"SFX"
+ player.bus = bus if AudioServer.get_bus_index(bus) >= 0 else &"Master"
  player.stream = _stream(cue, loop)
  player.unit_size = 3.0
  player.max_distance = maxf(4.0, radius)
@@ -38,7 +57,7 @@ func _at(cue: String, location: Vector3, db: float, radius: float, loop: bool, a
  player.attenuation_filter_cutoff_hz = 4200.0
  player.attenuation_filter_db = -12.0
  player.volume_db = db
- player.max_db = 0.0
+ player.max_db = -2.0
  player.set_meta(&"metro_base_db", db)
  (self if anchor==null else anchor).add_child(player)
  player.position = location

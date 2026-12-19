@@ -356,7 +356,11 @@ func _draw():
    var lines=t.district.split(" ")
    for i in range(mini(2,lines.size())):draw_string(ThemeDB.fallback_font,rect.position+Vector2(5,15+i*15),lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("fff2d5"))
   var base=t.base.terminal*scale_value
-  if zones:Symbols.draw_mark(self,"hq",base)
+  var admin:Dictionary=s.civic_sites.get(t.id,{}).get("civil_admin",{})
+  var consolidated:bool=admin.has("previous_site") and (zoom>=1.82 or scale_value>=.145) and atlas.layer in ["all","services"] and game.level.explored.get(t.cell,false) and visible_area.has_point(Vector2(admin.get("door",Vector2.INF))*scale_value)
+  # At the service zoom a unified address gets only the administration pin;
+  # at strategic zoom the province's HQ marker still anchors its territory.
+  if zones and not consolidated:Symbols.draw_mark(self,"hq",base)
   if zones and t.owner=="outcast":
    var crest=game.assets.get_texture("ui/outcast")
    if crest:draw_texture_rect(crest,Rect2(base+Vector2(5,-10),Vector2(21,21)),false)

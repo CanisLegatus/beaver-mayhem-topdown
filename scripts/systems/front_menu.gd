@@ -196,11 +196,7 @@ func detail_page():
  var headline:String={"menu_load":"СОХРАНЕНИЯ","menu_settings":"НАСТРОЙКИ","menu_audio":"ЗВУК","menu_help":"СПРАВОЧНИК","menu_exit":"ВЫЙТИ ИЗ ИГРЫ?","graphics":"ГРАФИКА"}.get(page,"МЕНЮ")
  label_line(headline,Rect2(327,104,520,45),29,heavy,LIGHT)
  if page=="menu_load":
-  # Keep old slot IDs and files; only new campaigns write the Gen10 slot.
-  var slots=[[Save.DISTRICT_STREETS_PATH,"МИР С НОВЫМИ УЛИЦАМИ"],[Save.DISTRICT_PATH,"ПРОЦЕДУРНЫЙ МИР"],[Save.PATH,"КЛАССИЧЕСКАЯ КАМПАНИЯ"],
-   [Save.DISTRICT_LARGE_TEST_PATH,"БОЛЬШОЙ МИР · РАЙОНЫ"]]
-  if world_30x_menu():slots=[[Save.WORLD_30X_PATH,"МИР ×30 · СОХРАНЕНИЕ"]]
-  elif world_10x_menu():slots=[[Save.WORLD_10X_PATH,"МИР ×10 · ТЕСТОВОЕ СОХРАНЕНИЕ"]]
+  var slots=save_slots()
   for i in slots.size():
    var slot:String=slots[i][0]
    var present=FileAccess.file_exists(slot)
@@ -209,6 +205,7 @@ func detail_page():
   button("Sfx","ЭФФЕКТЫ: "+("ВЫКЛ." if game.sound.muted else "ВКЛ."),"audio",Rect2(326,170,316,44),func():game.sound.muted=not game.sound.muted;game.show_screen("menu_audio"))
   button("Music","МУЗЫКА: "+("ВЫКЛ." if game.sound.music_muted else "ВКЛ."),"audio",Rect2(326,227,316,44),func():game.sound.toggle_music();game.show_screen("menu_audio"))
   button("CarRadio","АВТОРАДИО: %d%%"%game.sound.radio_level,"audio",Rect2(326,284,316,44),func():game.sound.cycle_radio();game.show_screen("menu_audio"))
+  label_line(game.sound.MENU_CREDIT,Rect2(326,332,524,27),15,reading,DIM)
  elif page=="graphics":
   var status=label_line("",Rect2(326,323,524,27),15,reading,Color("f7ad8a"))
   var selected=Graphics.RESOLUTIONS.find(game.graphics.resolution)
@@ -256,18 +253,30 @@ func graphic_option(id:String,caption:String,choices:Array,selected:int,y:int,ap
  )
  add_child(control)
 
-func world_30x_menu()->bool:
- return OS.has_feature("world_30x_experiment") or "--world-30x-experiment" in OS.get_cmdline_user_args()
+func save_slots()->Array:
+ if is_instance_valid(game.level) and game.level.model.generation==Save.FixedSave.GEN:
+  var slot:=Save.fixed_path_for(game.level.model)
+  if slot==Save.WORLD_30X_METROPOLIS_V2_PATH:return [[slot,"МЕГАПОЛИС ×30 V2 · СОХРАНЕНИЕ"]]
+  if slot==Save.WORLD_30X_METROPOLIS_PATH:return [[slot,"МЕГАПОЛИС ×30 V1 · СОХРАНЕНИЕ"]]
+  if slot==Save.WORLD_30X_PATH:return [[slot,"МИР ×30 · СОХРАНЕНИЕ"]]
+  return []
+ if "--world-30x-metropolis-v1" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_METROPOLIS_PATH,"МЕГАПОЛИС ×30 V1 · СОХРАНЕНИЕ"]]
+ if game.metropolis_requested():return [[Save.WORLD_30X_METROPOLIS_V2_PATH,"МЕГАПОЛИС ×30 V2 · СОХРАНЕНИЕ"]]
+ if game.fixed_world_requested():return [[Save.WORLD_30X_PATH,"МИР ×30 · СОХРАНЕНИЕ"]]
+ if world_10x_menu():return [[Save.WORLD_10X_PATH,"МИР ×10 · ТЕСТОВОЕ СОХРАНЕНИЕ"]]
+ return [[Save.DISTRICT_STREETS_PATH,"МИР С НОВЫМИ УЛИЦАМИ"],[Save.DISTRICT_PATH,"ПРОЦЕДУРНЫЙ МИР"],
+  [Save.PATH,"КЛАССИЧЕСКАЯ КАМПАНИЯ"],[Save.DISTRICT_LARGE_TEST_PATH,"БОЛЬШОЙ МИР · РАЙОНЫ"]]
 
 func world_10x_menu()->bool:
  return OS.has_feature("world_10x_experiment") or "--world-10x-experiment" in OS.get_cmdline_user_args()
 
 func latest_save()->String:
- if world_30x_menu():return Save.WORLD_30X_PATH if FileAccess.file_exists(Save.WORLD_30X_PATH) else ""
- if world_10x_menu():return Save.WORLD_10X_PATH if FileAccess.file_exists(Save.WORLD_10X_PATH) else ""
+ var slots:=save_slots()
  var newest=""
  var time=-1
- for slot in [Save.DISTRICT_LARGE_TEST_PATH,Save.DISTRICT_STREETS_PATH,Save.DISTRICT_PATH,Save.PATH]:
+ if slots.size()==4:slots=[slots[3],slots[0],slots[1],slots[2]]
+ for row in slots:
+  var slot:String=row[0]
   if not FileAccess.file_exists(slot):continue
   var stamp=FileAccess.get_modified_time(slot)
   if stamp>time:time=stamp;newest=slot

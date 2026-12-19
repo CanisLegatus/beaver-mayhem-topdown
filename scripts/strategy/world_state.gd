@@ -986,6 +986,16 @@ func restore(s,fixed:bool=false):
  if model!=null:
   for t in territories.values():
    if t.id!="frontier":t.base=model.bases[t.id].duplicate(true)
+ for v in fleet.vehicles.values():
+  # Old V2 saves keep vehicle identity, HP and tasks, but cannot restore a
+  # physically parked asset to a superseded bay after the geometry correction.
+  if v.status!="Parked" or not territories.has(v.home):continue
+  var t:Dictionary=territories[v.home]
+  if not t.base.has("metropolis_driveways"):continue
+  var parking:PackedVector2Array=fleet.city_apron(v,t)
+  if parking.is_empty():continue
+  v.position=parking[0]
+  v.heading=PI if v.get("station","")==v.home else 0.0
  fleet.migrate();fleet.migrate_custody()
  if civic_dispatch_ready:Dispatch.stage(self)
  leaders.setup(self);leaders.records=s.get("leaders",{});Outcasts.adopt_legacy_elite(self);leaders.bootstrap()

@@ -153,7 +153,17 @@ func _build(room:Control)->void:
  glass_mat=_mat("#87bbc0",.35)
  glass_mat.emission_enabled=true;glass_mat.emission=Color("#9ac6bd")
  var room_walls:Array[StandardMaterial3D]=[]
- for tint:String in WALL_PALETTES:room_walls.append(_mat("#"+tint,.83))
+ var skin:Dictionary=room.residence_theme
+ for tint:String in WALL_PALETTES:
+  var wall:=_mat("#"+tint,.83)
+  if not skin.is_empty():wall.albedo_color=wall.albedo_color.lerp(Color(str(skin.wall)),.71)
+  room_walls.append(wall)
+ if not skin.is_empty():
+  wood.albedo_color=Color(str(skin.wall))
+  oak.albedo_color=Color(str(skin.ink))
+  brass.albedo_color=Color(str(skin.accent))
+  glass_mat.emission=Color(str(skin.accent)).lightened(.25)
+
  # Build each wall from exactly the HomeRoom's cell-to-cell edge. Outside
  # and inside widths are exactly its collision walls, including corner caps.
  for y in 13:
@@ -217,8 +227,9 @@ func _build(room:Control)->void:
  furniture_shadow.multimesh=frames;stage.add_child(furniture_shadow);draw_groups+=1
 
 func _set_surfaces(room:Control)->void:
+ var palette:Array=room.residence_theme.get("floor",FLOOR_DEFAULTS)
  for zone in 8:
-  var id:String=str(room.state.floors.get(zone,FLOOR_DEFAULTS[zone])) if zone<6 else FLOOR_DEFAULTS[zone]
+  var id:String=str(room.state.floors.get(zone,palette[zone])) if zone<6 else str(palette[zone])
   if id==floor_ids[zone]:continue
   floor_ids[zone]=id
   var m:=floor_mats[zone]

@@ -131,7 +131,10 @@ func step(dt:float,hold:=false,pocket_busy:=false)->String:
    var old:=wait_left
    wait_left=maxf(0.,wait_left-dt)
    if old>12. and wait_left<=12.:cue="approach"
-   if old>5.4 and wait_left<=5.4:cue="brake"
+   # The derivative of offset() peaks at the midpoint of the incoming
+   # smoothstep. Do not ring while the train is still accelerating.
+   var brake_edge:=approach_window()*.5
+   if old>brake_edge and wait_left<=brake_edge:cue="brake"
    if wait_left<=0.:
     stage=1;dwell_left=DWELL;cue="door_open"
   1:
@@ -147,9 +150,12 @@ func step(dt:float,hold:=false,pocket_busy:=false)->String:
  slide=move_toward(slide,1. if stage==1 else 0.,dt*1.25)
  return cue
 
+func approach_window()->float:
+ return 8. if current.get("reversed_run",false) else maxf(.01,minf(8.,gap))
+
 func offset()->float:
  if stage==3:return -104.*pow((TAIL-tail)/TAIL,2.)
- if stage==0:return 104.*smoothstep(0.,8. if current.get("reversed_run",false) else minf(8.,gap),wait_left)
+ if stage==0:return 104.*smoothstep(0.,approach_window(),wait_left)
  return 0.
 
 func visible()->bool:return not current.is_empty() and (stage!=0 or wait_left<8.)

@@ -1,4 +1,5 @@
 extends RefCounted
+const Residences=preload("res://scripts/home/residence_atlas.gd")
 const VERSION=4
 const PATH="user://woodland-save.dat"
 const DISTRICT_PATH="user://woodland-districts-save.dat"
@@ -8,6 +9,25 @@ const DISTRICT_LARGE_TEST_PATH="user://woodland-large-district-test-save.dat"
 const WORLD_10X_PATH="user://woodland-world-10x-experiment.dat"
 const WORLD_30X_PATH="user://woodland-world-30x-fixed-v1.dat"
 const FixedSave=preload("res://scripts/investigation/fixed_world_save.gd")
+const WORLD_30X_METROPOLIS_PATH="user://woodland-world-30x-metropolis-v1.dat"
+const WORLD_30X_METROPOLIS_V2_PATH="user://woodland-world-30x-metropolis-v2.dat"
+const CivicBuildings=preload("res://scripts/world/civic_buildings.gd")
+
+static func fixed_path_for(model)->String:
+ if model==null or model.generation!=FixedSave.GEN or model.world_pack==null:return ""
+ match model.world_pack.layout_id:
+  FixedSave.LAYOUT:return WORLD_30X_PATH
+  FixedSave.METROPOLIS_LAYOUT:return WORLD_30X_METROPOLIS_PATH
+  FixedSave.METROPOLIS_V2_LAYOUT:return WORLD_30X_METROPOLIS_V2_PATH
+ return ""
+
+static func fixed_layout_for(slot:String)->String:
+ match slot:
+  WORLD_30X_PATH:return FixedSave.LAYOUT
+  WORLD_30X_METROPOLIS_PATH:return FixedSave.METROPOLIS_LAYOUT
+  WORLD_30X_METROPOLIS_V2_PATH:return FixedSave.METROPOLIS_V2_LAYOUT
+ return ""
+
 func clean(value):
  if typeof(value)==TYPE_OBJECT:return null
  if value is Dictionary:
@@ -19,12 +39,18 @@ func clean(value):
   for item in value:result.append(clean(item))
   return result
  return value
-func save_game(game,path=PATH)->Error:
+func save_game(game,path:String="")->Error:
  var model=game.level.model
  var fixed:bool=model.generation==FixedSave.GEN
- if fixed and path==PATH:path=WORLD_30X_PATH
- if (path==WORLD_30X_PATH)!=fixed:return ERR_INVALID_PARAMETER
- if fixed and (game.world_seed!=FixedSave.SEED or model.world_pack==null):return ERR_INVALID_DATA
+ var layout:=""
+ if fixed:
+  var slot:=fixed_path_for(model)
+  if slot.is_empty() or game.world_seed!=FixedSave.SEED or model.world_seed!=FixedSave.SEED:return ERR_INVALID_DATA
+  if path.is_empty():path=slot
+  elif path!=slot:return ERR_INVALID_PARAMETER
+  layout=fixed_layout_for(path)
+ elif path.is_empty():path=PATH
+ elif not fixed_layout_for(path).is_empty():return ERR_INVALID_PARAMETER
  if path==PATH and game.level.model.generation==11:path=WORLD_10X_PATH
  elif path==PATH and game.level.model.generation==10:path=DISTRICT_LARGE_TEST_PATH
  elif path==PATH and game.level.model.generation==9:path=DISTRICT_PLAN_PATH
@@ -54,14 +80,15 @@ func save_game(game,path=PATH)->Error:
   var baseline:Dictionary=model.world_pack.case_baseline()
   if not FixedSave.valid_case(baseline):return ERR_INVALID_DATA
   state.home.erase("site") # Fixed address is part of the installed map.
-  state["fixed_layout"]=FixedSave.LAYOUT
+  state["fixed_layout"]=layout
   state["building_state"]=FixedSave.building_state(model.civilians.buildings)
   state["case"]=FixedSave.changes(baseline,state.case)
  if FileAccess.file_exists(path):
   var prior=FileAccess.open(path,FileAccess.READ)
+  if fixed and prior==null:return FileAccess.get_open_error()
   if prior!=null:
    var previous=prior.get_var(false);prior.close()
-   if fixed and (not previous is Dictionary or previous.get("fixed_layout")!=FixedSave.LAYOUT or previous.get("seed")!=FixedSave.SEED or previous.get("generation")!=FixedSave.GEN):return ERR_FILE_UNRECOGNIZED
+   if fixed and (not previous is Dictionary or previous.get("fixed_layout")!=layout or previous.get("seed")!=FixedSave.SEED or previous.get("generation")!=FixedSave.GEN or previous.get("version")!=VERSION):return ERR_FILE_UNRECOGNIZED
    if previous is Dictionary and previous.get("version",VERSION)<VERSION:
     var backup=path+".v%d.backup"%previous.version
     if not FileAccess.file_exists(backup):
@@ -72,10 +99,17 @@ func save_game(game,path=PATH)->Error:
  file.store_var(state);file.flush();var write_error=file.get_error();file.close()
  if write_error!=OK:return write_error
  return DirAccess.rename_absolute(path+".tmp",path)
-func load_game(game,path=PATH)->Error:
- if is_instance_valid(game) and game.get("level")!=null and game.level.model.generation==FixedSave.GEN:
-  if path==PATH:path=WORLD_30X_PATH
-  elif path!=WORLD_30X_PATH:return ERR_INVALID_PARAMETER
+func load_game(game,path:String="")->Error:
+ var model=game.level.model if is_instance_valid(game) and game.get("level")!=null else null
+ var active_fixed:bool=model!=null and model.generation==FixedSave.GEN
+ if active_fixed:
+  var slot:=fixed_path_for(model)
+  if slot.is_empty():return ERR_UNAVAILABLE
+  if path.is_empty():path=slot
+  elif path!=slot:return ERR_INVALID_PARAMETER
+ elif path.is_empty():path=PATH
+ var layout:=fixed_layout_for(path)
+ if not layout.is_empty() and not active_fixed:return ERR_UNAVAILABLE
  if not FileAccess.file_exists(path):return ERR_FILE_NOT_FOUND
  var file=FileAccess.open(path,FileAccess.READ)
  if file==null:return FileAccess.get_open_error()
@@ -95,16 +129,17 @@ func load_game(game,path=PATH)->Error:
  var generation=state.get("generation",1)
  if not generation is int or generation not in [1,2,3,4,5,6,7,8,9,10,11,12]:return ERR_FILE_CORRUPT
  var fixed:bool=generation==FixedSave.GEN
- if (path==WORLD_30X_PATH)!=fixed:return ERR_FILE_CORRUPT
+ if (not layout.is_empty())!=fixed:return ERR_FILE_CORRUPT
  if fixed:
-  if state.get("fixed_layout")!=FixedSave.LAYOUT or state.seed!=FixedSave.SEED:return ERR_FILE_UNRECOGNIZED
+  if state.get("fixed_layout")!=layout or state.seed!=FixedSave.SEED:return ERR_FILE_UNRECOGNIZED
   if state.version!=VERSION or not state.get("strategy") is Dictionary or state.strategy.get("seed")!=FixedSave.SEED:return ERR_FILE_CORRUPT
-  var model=game.level.model
-  if model.generation!=FixedSave.GEN or model.world_pack==null or model.world_seed!=FixedSave.SEED:return ERR_UNAVAILABLE
+  if not active_fixed or model.world_seed!=FixedSave.SEED or model.world_pack.layout_id!=layout:return ERR_UNAVAILABLE
   var baseline:Dictionary=model.world_pack.case_baseline()
   if not FixedSave.valid_case(baseline) or not FixedSave.overlay(baseline,state.case) or not FixedSave.valid_case(baseline):return ERR_FILE_CORRUPT
   if not FixedSave.valid_buildings(state.get("building_state"),model.civilians.buildings):return ERR_FILE_CORRUPT
   if not FixedSave.hydrate_geo(state.strategy,game.strategy.state.territories):return ERR_FILE_CORRUPT
+  if layout==FixedSave.METROPOLIS_V2_LAYOUT:
+   CivicBuildings.relocate_saved_administration(model,baseline,state.get("civil_jobs",{}))
   state.case=baseline
  if (path==WORLD_10X_PATH)!=(generation==11):return ERR_FILE_CORRUPT
  if path==DISTRICT_LARGE_TEST_PATH and generation!=10:return ERR_FILE_CORRUPT
@@ -122,11 +157,13 @@ func load_game(game,path=PATH)->Error:
   if not preload("res://scripts/strategy/world_state.gd").valid_payload(state.strategy,generation):return ERR_FILE_CORRUPT
   if state.strategy.territories.size()!=(50 if generation in [2,3,4,6,7,8,9,10,11,12] else 26):return ERR_FILE_CORRUPT
  var saved_home:Variant=state.get("home",{})
+ if saved_home is Dictionary and not Residences.valid_saved(saved_home):return ERR_FILE_CORRUPT
  if fixed:
   # Reject a missing/corrupt replacement map before start_level closes an
   # interior or touches the live session. Pass this exact validated instance on.
-  var prepared:Dictionary=preload("res://scripts/world/experiment_loader.gd").new().prepare_fixed()
-  if not prepared.has("model"):return ERR_FILE_CORRUPT
+  var prepared:Dictionary=preload("res://scripts/world/experiment_loader.gd").new().prepare_fixed(layout!=FixedSave.LAYOUT,layout)
+  if not prepared.has("model") or prepared.model.world_pack==null or prepared.model.world_pack.layout_id!=layout:return ERR_FILE_CORRUPT
+  if saved_home is Dictionary and saved_home.has("residence_id") and not Residences.available(prepared.model):return ERR_FILE_CORRUPT
   game.start_level(state.seed,generation,false,saved_home if saved_home is Dictionary else {},prepared)
  else:game.start_level(state.seed,generation,false,saved_home if saved_home is Dictionary else {})
  game.set_player_look(state.get("look_id",game.CLASSIC_LOOK))
@@ -227,7 +264,9 @@ func load_game(game,path=PATH)->Error:
   field.inactive_for=info.get("inactive_for",0.0)
   if field.kind=="turret":field.lifetime=INF
   field.subject=resolve_actor(game,info.subject)
- game.resume();return OK
+ game.resume()
+ if saved_home is Dictionary:game.restore_home_location(saved_home)
+ return OK
 
 func actor_id(actor)->String:
  if not is_instance_valid(actor):return ""

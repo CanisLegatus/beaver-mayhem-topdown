@@ -49,6 +49,8 @@ var chatter:AudioStreamPlayer3D
 var traction:AudioStreamPlayer3D
 var curve_sound:AudioStreamPlayer3D
 var station_ambience:AudioStreamPlayer3D
+var tunnel_air:AudioStreamPlayer3D
+var cabin_air:AudioStreamPlayer3D
 var stage_voice:Dictionary={}
 var distance_along:=0.0
 var bend:=0.0
@@ -378,48 +380,58 @@ func _metro_step(dt:float)->void:
  elif remaining<ramp:details.text="Прибываем  ·  "+next
  else:details.text="Следующая: "+next
  progress.value=minf(1.,elapsed/total)
- _metro_audio_step(local_time,remaining,dwell_age,norm_speed,old_leg!=current_leg)
+ _metro_audio_step(local_time,remaining,dwell_age,norm_speed,old_leg!=current_leg,ramp)
 
-func _metro_audio_step(local_time:float,remaining:float,dwell_age:float,normalized_speed:float,changed:bool)->void:
+func _metro_audio_step(local_time:float,remaining:float,dwell_age:float,normalized_speed:float,changed:bool,ramp:float)->void:
  if not is_instance_valid(audio3d):return
+ if changed:stage_voice.clear()
  var muted:bool=game!=null and is_instance_valid(game) and game.get("sound")!=null and bool(game.sound.muted)
  if muted or not active:
   _stop_metro_audio()
   return
- if changed:stage_voice.clear()
- if not is_instance_valid(rolling) or not rolling.playing:
+ if not is_instance_valid(rolling):
   rolling=audio3d.loop_at("rolling",Vector3(.0,-.20,-.75),-27.,12.)
- if not is_instance_valid(chatter) or not chatter.playing:
+ if not is_instance_valid(chatter):
   chatter=audio3d.loop_at("crowd",Vector3(-.78,1.07,-1.2),-17.,12.)
- if not is_instance_valid(traction) or not traction.playing:
+ if not is_instance_valid(traction):
   traction=audio3d.loop_at("traction",Vector3(-.50,-.22,.1),-44.,10.)
- if not is_instance_valid(curve_sound) or not curve_sound.playing:
+ if not is_instance_valid(curve_sound):
   curve_sound=audio3d.loop_at("curve",Vector3(.50,-.20,-2.),-55.,10.)
+ if not is_instance_valid(tunnel_air):tunnel_air=audio3d.loop_at("tunnel_air",Vector3(.58,.14,-1.12),-13.,15.)
+ if not is_instance_valid(cabin_air):cabin_air=audio3d.loop_at("cabin_air",Vector3(-.2,1.95,1.05),-20.,11.)
+ var chamber:=smoothstep(5.,18.,minf(local_time*3.,remaining*3.))
+ audio3d.zone(tunnel_air,camera.global_position,chamber,true)
+ audio3d.zone(cabin_air,camera.global_position,lerpf(.88,.4,door_openness),true)
  if is_instance_valid(rolling):
   audio3d.motion(rolling,normalized_speed)
-  rolling.volume_db=lerpf(-59.,-14.,pow(normalized_speed,.44))
+  rolling.volume_db=lerpf(-65.,-3.0,pow(normalized_speed,.44))
+ if is_instance_valid(chatter):chatter.stream_paused=false
  if is_instance_valid(traction):
   var thrust:=smoothstep(.15,1.0,local_time)*(1.-smoothstep(4.8,11.,local_time))
-  traction.volume_db=lerpf(-60.,-15.,thrust)
- if is_instance_valid(curve_sound):curve_sound.volume_db=lerpf(-65.,-21.,smoothstep(.018,.19,absf(bend)))
- if door_openness>.02 and (not is_instance_valid(station_ambience) or not station_ambience.playing):
+  traction.volume_db=lerpf(-65.,-7.5,thrust)
+  traction.stream_paused=thrust<=.002
+ if is_instance_valid(curve_sound):
+  var curve_gain:=smoothstep(.018,.19,absf(bend))
+  curve_sound.volume_db=lerpf(-65.,-14.,curve_gain)
+  curve_sound.stream_paused=curve_gain<=.002
+ if door_openness>.02 and (not is_instance_valid(station_ambience)):
   station_ambience=audio3d.loop_at("platform",Vector3(3.40,1.10,0.),-28.,12.)
- if is_instance_valid(station_ambience):station_ambience.volume_db=lerpf(-63.,-17.,door_openness)
+ if is_instance_valid(station_ambience):audio3d.zone(station_ambience,camera.global_position,door_openness,true)
  if total<3.0:return # Extremely short automated fixtures only exercise ambience.
  if local_time<1.5 and not stage_voice.has("departure"):
   stage_voice.departure=audio3d.play_at("departure",Vector3(-.53,-.20,-.78),-17.,14.)
- if remaining<8.0 and remaining>.4 and not stage_voice.has("brake"):
-  stage_voice.brake=audio3d.play_at("brake",Vector3(.48,-.36,-1.9),-12.,18.)
+ if remaining<=minf(ramp,4.) and remaining>.02 and not stage_voice.has("brake"):
+  stage_voice.brake=audio3d.play_at("brake",Vector3(.48,-.36,1.9),-1.6,42.)
  if remaining<=.01 and dwell_age>.22 and not stage_voice.has("open"):
   stage_voice.open=audio3d.play_at("door_open",Vector3(1.44,.95,0),-12.,11.)
  if in_station and dwell_age>dwell_seconds-1.10 and not stage_voice.has("close"):
   stage_voice.close=audio3d.play_at("door_close",Vector3(1.44,.95,0),-12.,11.)
 
 func _stop_metro_audio()->void:
- for stream in [rolling,chatter,traction,curve_sound,station_ambience]:
+ for stream in [rolling,chatter,traction,curve_sound,station_ambience,tunnel_air,cabin_air]:
   if is_instance_valid(stream):
    stream.stop();stream.queue_free()
- rolling=null;chatter=null;traction=null;curve_sound=null;station_ambience=null
+ rolling=null;chatter=null;traction=null;curve_sound=null;station_ambience=null;tunnel_air=null;cabin_air=null
  for stream in stage_voice.values():
   if is_instance_valid(stream):
    stream.stop();stream.queue_free()

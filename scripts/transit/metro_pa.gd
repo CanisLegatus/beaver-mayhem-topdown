@@ -57,8 +57,8 @@ func tick(dt:float,train_visible:bool,listener:Vector3,enabled:bool,service:Stri
  if moving and travel>=NEXT_DELAY and not next_sent:
   next_sent=true
   if nearby:_play("next",next)
- var target:=9.5 if nearby and speaker.playing else 0.
- mix_db=move_toward(mix_db,target,dt*(72. if target>mix_db else 22.))
+ var target:=13.0 if nearby and speaker.playing else 0.
+ mix_db=move_toward(mix_db,target,dt*(125. if target>mix_db else 23.))
  was_open=open;was_moving=moving
  return mix_db
 

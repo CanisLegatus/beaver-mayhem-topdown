@@ -9,3 +9,9 @@ builds/
 # Offline-generated fixed world; generated in release staging only.
 /assets/world30/*.bmw
 /assets/world30/*.bmw.tmp
+
+/assets/world30/*.bmc
+/.restoration-logs/
+
+/assets/world30/*.bmt
+/assets/world30/*.bmt.tmp

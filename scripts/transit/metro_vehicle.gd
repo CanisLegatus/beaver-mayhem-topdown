@@ -3,11 +3,15 @@ extends RefCounted
 ## and the physical platform. The far host turns by PI, so its platform is
 ## also at local -Z. No duplicate physics, clocks or passenger simulation.
 const FINISH=preload("res://assets/metro_consists/finish.gdshader")
+const OSSUARY_SMOKE=preload("res://assets/metro_consists/ossuary_smoke.gdshader")
+const OSSUARY_FINISH=preload("res://assets/metro_consists/ossuary.gdshader")
 const CONSOLE=preload("res://assets/metro_consists/cab.gd")
 const FOLDER:="res://assets/metro_consists/"
-const TYPES={"beaver":["zap","ЗАПРУДА","ffba63"],"redneck":["kedr","КЕДР","ff8643"],"spacex":["r3","AURORA · GROK","63dafe"]}
+const TYPES={"outcast":["oss","ОССУАРИЙ","ffc170"],"beaver":["zap","ЗАПРУДА","ffba63"],"redneck":["kedr","КЕДР","ff8643"],"spacex":["r3","AURORA · GROK","63dafe"]}
 const STEP:=16.46
 const CENTER:=29.32
+const ORGAN_KEYS:=Vector2(2.50,CENTER+1.67)
+const ORGAN_RECORDINGS:="res://assets/metro_consists/ossuary_audio/chord_%d.ogg"
 const DOOR_X=[-21.46,-16.46,-11.46,-5.,0.,5.,11.46,16.46,21.46]
 const HALF_LENGTH:=27.23
 # Shared by the two hosts for this visit, never by the city or the map.
@@ -21,7 +25,9 @@ class Depot:
   for part in ["Pioneer","Service","Door","Gangway",""]:
    var path:String=prefix+part+".res"
    if loaded.has(path) or requests.has(path):continue
-   if ResourceLoader.load_threaded_request(path)==OK:requests[path]=prefix
+   if ResourceLoader.load_threaded_request(path)==OK:
+    requests[path]=prefix
+    set_process(true)
    else:push_error("Cannot request rolling stock: "+path)
  func _process(_dt:float)->void:
   for path in requests.keys():
@@ -57,9 +63,16 @@ var slide:=-1.
 var service:=""
 var badge:=""
 var accent:=Color.WHITE
+var pipe_organ:AudioStreamPlayer3D
+var organ_chord:=-1
+var organ_time_msec:=0
 
-func install(parent:Node3D,owner:String)->void:
+var fleet:=TYPES.duplicate()
+
+func install(parent:Node3D,owner:String,neutral_service:=false)->void:
  host=parent
+ if neutral_service and ResourceLoader.exists(FOLDER+"neutralPioneer.res"):
+  fleet["neutral"]=["neutral","ПУСТОШЬ","d3ad79"]
  var station:=host.get_parent()
  if station==null:station=host
  if station.has_meta(&"rolling_depot"):
@@ -70,22 +83,25 @@ func install(parent:Node3D,owner:String)->void:
   depot.name="RollingDepot"
   depot.process_mode=Node.PROCESS_MODE_ALWAYS
   station.add_child(depot)
-  if TYPES.has(owner):depot.schedule(FOLDER+TYPES[owner][0])
-  for candidate in TYPES.values():depot.schedule(FOLDER+candidate[0])
+  if fleet.has(owner):depot.schedule(FOLDER+fleet[owner][0])
+  for id in TYPES:
+   if id!="outcast":depot.schedule(FOLDER+TYPES[id][0])
  sync(owner,0.,"")
 
 func _build(owner:String)->void:
  if is_instance_valid(body):body.free()
  boards.clear();cabs.clear()
+ pipe_organ=null;organ_chord=-1;organ_time_msec=0
  side=-1;slide=-1.;service="";faction=owner
  body=Node3D.new();body.name="Consist";host.add_child(body)
- var identity:Array=TYPES.get(owner,["","ИЗГОИ" if owner=="outcast" else "ОКРУЖНАЯ","ca986d" if owner=="outcast" else "96b4ca"])
+ var identity:Array=fleet.get(owner,["","ИЗГОИ" if owner=="outcast" else "ОКРУЖНАЯ","ca986d" if owner=="outcast" else "96b4ca"])
  badge=identity[1];accent=Color(identity[2])
  var mesh:Mesh
  if identity[0]!="":
   var prefix:String=FOLDER+identity[0]
-  var paint:=ShaderMaterial.new();paint.shader=FINISH
+  var paint:=ShaderMaterial.new();paint.shader=OSSUARY_FINISH if owner=="outcast" else FINISH
   paint.set_shader_parameter("atlas",depot.loaded[prefix+".res"])
+  if owner=="neutral":paint.set_shader_parameter("cabin_reflection",.56)
   var rear:=paint.duplicate() as ShaderMaterial
   rear.set_shader_parameter("front",false)
   var glass:=StandardMaterial3D.new()
@@ -95,6 +111,9 @@ func _build(owner:String)->void:
   var pane:=StandardMaterial3D.new()
   pane.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
   pane.albedo_color=accent.darkened(.72)
+  var smoke:ShaderMaterial
+  if owner=="outcast":
+   smoke=ShaderMaterial.new();smoke.shader=OSSUARY_SMOKE
   # Never edit the shared imported data. Each host has its own marker
   # circuit and cab displays; only immutable meshes and atlases are shared.
   var lead:Mesh=depot.loaded[prefix+"Pioneer.res"]
@@ -110,7 +129,12 @@ func _build(owner:String)->void:
    car.set_surface_override_material(1,glass)
    if i!=0:
     car.set_surface_override_material(2,pane);cabs.append(car)
+    if smoke!=null and car.mesh.get_surface_count()>3:car.set_surface_override_material(3,smoke)
    body.add_child(car)
+   if owner=="neutral" and i==0:
+    var fault:=preload("res://scripts/transit/metro_neutral_fault.gd").new()
+    fault.name="FaultSparks"
+    car.add_child(fault)
   _batch(joint,[Transform3D(Basis.IDENTITY,Vector3(-STEP*.5,0,0)),Transform3D(Basis.IDENTITY,Vector3(STEP*.5,0,0))],paint,"Gangways")
   mesh=depot.loaded[prefix+"Door.res"].duplicate()
   mesh.surface_set_material(0,paint);mesh.surface_set_material(1,glass)
@@ -198,15 +222,16 @@ func _board(at:Vector3,angle:float)->void:
 func _door(i:int,amount:float)->Transform3D:
  var sign_x:float=-1. if i%2==0 else 1.
  var shift:=.881*amount*amount*(3.-2.*amount)
- if not TYPES.has(faction):shift+=.435
- return Transform3D(Basis(Vector3.UP,PI if sign_x<0. else 0.),Vector3(DOOR_X[i>>1]+sign_x*shift,0. if TYPES.has(faction) else 1.1,-2.343))
+ if not fleet.has(faction):shift+=.435
+ return Transform3D(Basis(Vector3.UP,PI if sign_x<0. else 0.),Vector3(DOOR_X[i>>1]+sign_x*shift,0. if fleet.has(faction) else 1.1,-2.343))
 
 func sync(owner:String,amount:float,route_text:String,observer_x:float=999.)->void:
  if not is_instance_valid(host):return
  if faction!=owner or not is_instance_valid(body):
   # Out-of-view before boarding: never stall the movement loop resolving
   # resources, and never offer the previous owner's shell as the new one.
-  if TYPES.has(owner) and not depot.available(FOLDER+TYPES[owner][0]):
+  if fleet.has(owner) and not depot.available(FOLDER+fleet[owner][0]):
+   depot.schedule(FOLDER+fleet[owner][0])
    if is_instance_valid(body):body.hide()
    return
   _build(owner)
@@ -223,6 +248,37 @@ func sync(owner:String,amount:float,route_text:String,observer_x:float=999.)->vo
  if not cabs.is_empty() and absf(observer_x)>15. and absf(observer_x)<26.:wanted=int(observer_x>0.)
  if wanted!=side:_select_panel(wanted)
  if side!=-1:console.show_status(badge,service,"ОТКРЫТЫ" if slide>.98 else "ДВИЖЕНИЕ" if slide>.01 else "ЗАКРЫТЫ",accent,side==0)
+
+func can_play_organ(p:Vector2)->bool:
+ # Middle car only, inside. This is the side bay beside the keyboard,
+ # never a platform, door threshold, or either inter-car junction.
+ return faction=="outcast" and is_instance_valid(body) and body.visible and absf(p.x-ORGAN_KEYS.x)<.94 and p.y>=CENTER+.22 and p.distance_to(ORGAN_KEYS)<1.50
+
+func play_organ(p:Vector2,muted:bool)->bool:
+ if not can_play_organ(p):return false
+ var now:=Time.get_ticks_msec()
+ if muted or now<organ_time_msec:return false
+ if not is_instance_valid(pipe_organ):
+  pipe_organ=AudioStreamPlayer3D.new()
+  pipe_organ.name="OssuaryOrgan"
+  pipe_organ.position=Vector3(ORGAN_KEYS.x,1.43,ORGAN_KEYS.y-CENTER)
+  pipe_organ.bus=&"SFX" if AudioServer.get_bus_index(&"SFX")>=0 else &"Master"
+  pipe_organ.unit_size=2.8
+  pipe_organ.max_distance=12.
+  pipe_organ.max_polyphony=1
+  pipe_organ.volume_db=-5.0
+  body.add_child(pipe_organ)
+ if pipe_organ.playing and pipe_organ.get_playback_position()<.9:return false
+ var next:=(organ_chord+1)%4
+ var cue:=load(ORGAN_RECORDINGS%next) as AudioStreamOggVorbis
+ if cue==null:return false
+ pipe_organ.stream=cue
+ pipe_organ.play()
+ organ_chord=next;organ_time_msec=now+940
+ return true
+
+func mute_organ(muted:bool)->void:
+ if muted and is_instance_valid(pipe_organ) and pipe_organ.playing:pipe_organ.stop()
 
 func _select_panel(wanted:int)->void:
  if side!=-1:

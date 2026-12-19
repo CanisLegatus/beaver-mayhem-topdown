@@ -78,7 +78,9 @@ func run():
  check(game.player.hp==ceili(game.player.max_hp*.5) and game.player.collision_layer==2 and game.inventory.reviving==0,"resurrection restores 50% HP and input/collision after five seconds")
  game.player.hit_grace=0;game.player.damage(9999)
  check(game.mode=="dead" and game.player.dead,"death without resurrection follows existing death flow")
- game.strategy.respawn();game.strategy.set_process(false)
+ while game.death_presentation_active():await process_frame
+ if game.mode=="building":game._close_separate()
+ game.strategy.set_process(false)
  # Spatial traffic fixtures cover crossing, batches, stable side and driver stop.
  var traffic=game.strategy.traffic;traffic.cars.clear();traffic.walkers.clear();traffic.choices.clear()
  var car={"id":"test-truck","position":Vector2(1000,1000),"direction":Vector2.RIGHT,"speed":100.0,"size":Vector2(68,176)}

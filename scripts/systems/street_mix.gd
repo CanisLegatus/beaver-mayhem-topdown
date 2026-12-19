@@ -8,7 +8,6 @@ const STATION_RADIUS := 390.0
 const MAX_CARS := 3
 const UPDATE_INTERVAL := 1.0/25.0
 const SILENCE := -70.0
-const SCORE_DB := -19.0
 const BUS_CUE_RADIUS:=210.0
 # Police voice only: nearer calls cut through engines without extending
 # hearing range or changing ambience, car, or Master gain.
@@ -51,7 +50,6 @@ var station_car:=""
 var alarm_timer:=0.0
 var horn_timer:=0.0
 var mix_timer:=0.0
-var score_duck:=0.0
 var emphasis:=0.0
 var active:=false
 var clips:Dictionary={}
@@ -96,8 +94,6 @@ func _source(cue:String)->AudioStreamPlayer2D:
 func stop_radio()->void:
  radio.stop()
  station_car=""
- score_duck=0.0
- game.sound.music_player.volume_db=SCORE_DB
 
 func stop_street()->void:
  if not active:return
@@ -189,7 +185,7 @@ func _process(dt:float)->void:
   for row:Dictionary in nearby:
    if row.station<0 or row.distance>=STATION_RADIUS:continue
    if target.is_empty() or row.id==station_car:target=row
- _music(target,step)
+ _mix_radio(target,step)
 
 func _add(out:Array,listener:Vector2,id:String,p:Vector2,speed:float,heavy:bool,station:=-1)->void:
  var d2:=p.distance_squared_to(listener)
@@ -354,11 +350,10 @@ func _drive(m:Motor,row:Dictionary,dt:float,fresh:bool)->void:
   if not m.tyres.playing:m.tyres.play()
  elif m.tyres.playing:m.tyres.stop()
 
-func _music(target:Dictionary,dt:float)->void:
+func _mix_radio(target:Dictionary,dt:float)->void:
  if game.sound.music_muted or game.sound.radio_level==0:
-  if not station_car.is_empty() or score_duck>0.:stop_radio()
+  if not station_car.is_empty():stop_radio()
   return
- var wanted:float=0.
  if not station_car.is_empty() and target.get("id","")!=station_car:
   radio.volume_db=move_toward(radio.volume_db,SILENCE,dt*240.)
   if radio.volume_db<=-56.:radio.stop();station_car=""
@@ -376,7 +371,4 @@ func _music(target:Dictionary,dt:float)->void:
    var level:float=nearness*game.sound.radio_level*.01
    var db:float=-5.0+linear_to_db(maxf(.0001,level))-(6.0 if emphasis>0. or horn.playing or alarm.playing or siren.playing else 0.)
    radio.volume_db=move_toward(radio.volume_db,db,dt*175.)
-   wanted=level*9.
    break
- score_duck=move_toward(score_duck,wanted,dt*(20. if wanted>score_duck else 6.))
- game.sound.music_player.volume_db=SCORE_DB-score_duck

@@ -534,6 +534,7 @@ func civic_hospital_for(origin:Vector2,excluded:Array[String]=[])->Dictionary:
   return t.status=="Contested" or not state.assault_at(t.id).is_empty())
 
 func respawn():
+ if game.death_presentation_active():return
  var destination:Vector2=game.level.model.spawn
  var hospital_portal:Dictionary={}
  var civic:=bool(state.get("civic_enabled"))

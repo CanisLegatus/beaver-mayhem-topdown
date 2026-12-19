@@ -2,6 +2,9 @@ extends RefCounted
 ## Indexed, read-only geography. Each independently compressed page fits one
 ## 800-unit scene chunk. The directory is in the index, not in a scanning loop.
 const Rows:=preload("res://scripts/world/fixed_world_rows.gd")
+const CityOverlay:=preload("res://scripts/world/metropolis_overlay.gd")
+const FrontierProps=preload("res://scripts/world/obstacles.gd")
+const FrontierClear=preload("res://scripts/world/campaign_districts.gd")
 const PATH:="res://assets/world30/world.bmw"
 const MAGIC:=0x33574d42
 const SCHEMA:=2
@@ -13,6 +16,10 @@ const CACHE_LIMIT:=36
 const HEADER:=28
 const MAX_INDEX:=268435456
 const MAX_PAGE:=8388608
+var layout_id:String=ID
+var root_stamp:=0
+var metropolis:CityOverlay
+var frontier_roads:Dictionary={} # Only affected cells from the optional frontier companion.
 var file:FileAccess
 var offsets:PackedInt64Array
 var cache:Dictionary={}
@@ -48,6 +55,10 @@ func open_into(m,path:=PATH)->bool:
   _fail("Несовместимый формат мира");return false
  var at:=file.get_64()
  var data:=read_block(at,file.get_length(),MAX_INDEX)
+ if data.is_empty():return false
+ # The index checksum written after its uncompressed length binds both
+ # companions to this exact fixed archive.
+ file.seek(at+4);root_stamp=file.get_32()
  for key in ["id","offsets","biomes","palette","model","country","case_base","buildings","districts","civ","lots","home","transit"]:
   if not data.has(key):_fail("Неполный индекс мира");return false
  offsets=data.offsets;biomes=data.biomes;baseline=data.case_base
@@ -110,12 +121,25 @@ func open_into(m,path:=PATH)->bool:
  m.world_pack=self
  return true
 
+func install_metropolis(m,layout:String=CityOverlay.FRONTAGE_ID)->bool:
+ var candidate:=CityOverlay.new()
+ if not candidate.open_into(m,ID,root_stamp,layout):
+  _fail("Несовместимый атлас мегаполиса")
+  return false
+ metropolis=candidate;layout_id=layout
+ cache.clear()
+ return true
+
 func case_baseline()->Dictionary:
  var payload:PackedByteArray=baseline.get("bytes",PackedByteArray())
  var size:int=baseline.get("size",0)
  if size<=0 or size>MAX_INDEX:return {}
  var result:Variant=bytes_to_var(payload.decompress(size,FileAccess.COMPRESSION_ZSTD))
- return Rows.expand_case(result) if result is Dictionary else {}
+ if not result is Dictionary:return {}
+ var expanded:=Rows.expand_case(result)
+ if metropolis!=null and expanded.has("people"):
+  for id:String in metropolis.people:expanded.people[id]=metropolis.people[id].duplicate(true)
+ return expanded
 
 func page(m,cell:Vector2i)->Dictionary:
  if cache.has(cell):
@@ -140,6 +164,18 @@ func page(m,cell:Vector2i)->Dictionary:
  var live:Dictionary=m.chunks[cell].duplicate()
  live.cell=cell;live.merge(data,true)
  live=m.streaming_chunk(live)
+ if metropolis!=null and metropolis.pages.has(cell):
+  var city:Dictionary=metropolis.pages[cell]
+  live.props=city.props
+  live.metropolis_role=city.role
+  live.metropolis_plazas=city.get("plazas",[])
+ if frontier_roads.has(cell):
+  var edges:Array=frontier_roads[cell]
+  live.props=live.props.filter(func(prop):
+   var box:=FrontierProps.prop_bounds(prop)
+   for e:Dictionary in edges:
+    if FrontierClear.collision_with_route(box,e,float(e.width)*.5+8.):return false
+   return true)
  for k in COLD_KEYS:
   if k.begins_with("ambient_"):live.erase(k)
  cache[cell]=live

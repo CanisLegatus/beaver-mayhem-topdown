@@ -28,6 +28,8 @@ const ORIGIN=Vector2(134,58)
 const TAN=Color("#f5d399")
 const TEAL=Color("#6dd5bd")
 const DARK=Color("#17171a")
+const Residences=preload("res://scripts/home/residence_atlas.gd")
+var residence_theme:Dictionary={}
 var game
 var state
 var avatar:=Vector2.ZERO
@@ -107,6 +109,7 @@ var footstep_distance:=0.0
 func setup(owner,house_state)->void:
  game=owner
  state=house_state
+ residence_theme=Residences.property(str(game.get("residence_id")))
  avatar=cell_center(Layout.ENTRY)
  last_clear=avatar
  camera_at=avatar
@@ -185,6 +188,15 @@ func _button(caption:String,p:Vector2,s:Vector2,call:Callable)->Button:
  var b:=Button.new()
  b.text=caption;b.position=p;b.size=s
  b.pressed.connect(call);add_child(b);return b
+
+func restore_standing(standing:Vector2,facing:Vector2)->void:
+ clear_controls()
+ if standing.is_finite() and _can_step(standing):avatar=standing
+ if facing.is_finite() and not facing.is_zero_approx():direction=facing.normalized()
+ last_clear=avatar;camera_at=avatar
+ _place_view(0.)
+ _buttons()
+ queue_redraw()
 
 func clear_controls()->void:
  walking_to=Vector2.INF;touch_id=-1;touch_motion=Vector2.ZERO
@@ -794,14 +806,14 @@ func handle_back()->bool:
 func _unhandled_key_input(event:InputEvent)->void:
  if suspended or not event is InputEventKey or not event.pressed or event.echo:return
  if event.keycode==KEY_E:
-  interact();get_viewport().set_input_as_handled()
+  get_viewport().set_input_as_handled();interact()
  elif event.keycode==KEY_R and editing:
   _rotate_item();get_viewport().set_input_as_handled()
  elif event.keycode==KEY_ESCAPE:
+  get_viewport().set_input_as_handled()
   if editing and (not selection.is_empty() or not floor_selection.is_empty()):_clear_selection();_buttons()
   elif editing:leave_editor()
   else:_request_exit()
-  get_viewport().set_input_as_handled()
 
 func _guide_to(screen:Vector2)->void:
  var target:=room_view.affine_inverse()*screen
@@ -969,8 +981,9 @@ func _draw_architecture(canvas:Node2D)->void:
  for zone in Layout.ROOMS.size():
   var id:String=state.floors.get(zone,FLOOR_DEFAULTS[zone])
   for patch in Layout.ROOMS[zone]:_material(canvas,patch,id,Color(.94,.88,.80))
- _material(canvas,Layout.ENTRANCE_HALL,"slate",Color(.84,.83,.76))
- _material(canvas,Layout.PORCH,"wood",Color(.74,.75,.70))
+ var floors:Array=residence_theme.get("floor",FLOOR_DEFAULTS)
+ _material(canvas,Layout.ENTRANCE_HALL,str(floors[6]) if floors.size()>6 else "slate",Color(.84,.83,.76))
+ _material(canvas,Layout.PORCH,str(floors[7]) if floors.size()>7 else "wood",Color(.74,.75,.70))
  # Exterior silhouettes are intentionally asymmetric. Window light and the
  # porch do the work of identifying the building, not a row of HUD boxes.
  for c in plan_cells:
@@ -982,8 +995,8 @@ func _draw_architecture(canvas:Node2D)->void:
    var outside:=not Layout.is_walkable(n)
    if c in [Vector2i(10,12),Vector2i(11,12)] and d==Vector2i.DOWN:continue
    canvas.draw_line(edge[0]+Vector2(2,3),edge[1]+Vector2(2,3),Color("#261811"),11 if outside else 8)
-   canvas.draw_line(edge[0],edge[1],Color("#523721"),9 if outside else 6)
-   canvas.draw_line(edge[0]-Vector2(0,2),edge[1]-Vector2(0,2),Color("#896543"),2.6 if outside else 1.8,true)
+   canvas.draw_line(edge[0],edge[1],Color(str(residence_theme.get("wall","523721"))),9 if outside else 6)
+   canvas.draw_line(edge[0]-Vector2(0,2),edge[1]-Vector2(0,2),Color(str(residence_theme.get("ink","896543"))),2.6 if outside else 1.8,true)
  for pair in Layout.WINDOWS:
   var c:Vector2i=pair[0]
   var n:Vector2i=pair[1]
@@ -1071,8 +1084,9 @@ func _draw()->void:
   if stride and classic_frames.is_empty():
    pivot+=direction.orthogonal()*sin(t*18.0)*1.5/WORLD_PER_UNIT
    angle+=sin(t*18.0)*.035
-  draw_set_transform_matrix(room_view*Transform2D(angle,Vector2(1.0+bob,1.0-bob),0.0,pivot))
-  draw_texture_rect(frame,painted,false)
+  var collapse:float=get_meta("death_pose",0.)
+  draw_set_transform_matrix(room_view*Transform2D(angle+collapse*1.23,Vector2(1.0+bob,1.0-bob),0.0,pivot))
+  draw_texture_rect(frame,painted,false,Color.WHITE.lerp(Color("#a78a81"),collapse))
   draw_set_transform_matrix(room_view)
  else:draw_circle(avatar,BODY_RADIUS,TAN)
  var g:=cell_center(Layout.JIGOTA_GATE)+Vector2(16,0)

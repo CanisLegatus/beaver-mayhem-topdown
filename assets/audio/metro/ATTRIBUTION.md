@@ -47,3 +47,27 @@ All new city-station clips and the territorial end-of-service announcement
 (frontier_terminal.ogg) use the same verified Denis voice and PA filter.
 Terminal clip SHA-256:
 fb9713eabddefeb32365cefcb491a6086c5b606cb90694a0134221edf18b6ed8.
+
+
+The 14 named frontier stations use the same pinned Denis weights, synthesizer
+and PA filter; the 28 additional game recordings can be reproduced without
+rewriting the established network by appending `--frontier-only` to the build
+command above. No model or runtime dependency is included in the game.
+
+## Metropolis remaster
+- `brake_metal.ogg` adds [Metal, rails, screeching, train rumbling, brakes, mix](https://freesound.org/people/YleArkisto/sounds/342892/)
+  by **YleArkisto**, Finland's public broadcaster's Soundfx archive
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), to the already
+  credited Brussels Metro recording by **Work With Sounds / La Fonderie**.
+  Both cuts are reshaped, band-filtered, mixed and given a short mechanical
+  transient. This mix is one position-bound cue and triggers once per stop.
+  The onboard `body_rattle_loop.ogg` uses independently shaped cuts from the
+  same Yle archive track for the loose shell and joints in neutral stock.
+- `tunnel_air_loop.ogg` was cut from the already credited **PascalHD** TTC
+  subway recording; `cabin_air_loop.ogg` was cut from the already credited
+  **Work With Sounds / La Fonderie** escalator recording. Both are further
+  equalized and overlapped into independent loops under CC BY 4.0.
+- `electric_power_loop.ogg` and `electric_brake.ogg` are original procedural
+  foley for the fictional SpaceX consist, released CC0. They are not real
+  company recordings and do not imply endorsement. The runtime still mixes
+  the real background, carriage and door recordings described above.

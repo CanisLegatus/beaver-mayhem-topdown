@@ -1,10 +1,14 @@
 extends Node2D
+const Residences=preload("res://scripts/home/residence_atlas.gd")
+var residence_id:=""
 const Actor=preload("res://scripts/actor.gd")
 const Balance=preload("res://scripts/balance.gd")
 const Contact=preload("res://scripts/combat/contact.gd")
 const CivilianVitals=preload("res://scripts/combat/civilian_vitals.gd")
 const Projectile=preload("res://scripts/projectile.gd")
 const Level=preload("res://scripts/world/world_runtime.gd")
+const MetropolisStreetReveal=preload("res://scripts/world/metropolis_street_reveal.gd")
+var metropolis_street_reveal:MetropolisStreetReveal
 const Audio=preload("res://scripts/audio.gd")
 const NPC=preload("res://scripts/systems/npc.gd")
 const Interface=preload("res://scripts/systems/interface.gd")
@@ -13,6 +17,8 @@ const Finale=preload("res://scripts/systems/finale.gd")
 const Trade=preload("res://scripts/systems/trade.gd")
 const GraphicsSettings=preload("res://scripts/systems/graphics_settings.gd")
 const WorldDisplay=preload("res://scripts/systems/world_display.gd")
+const DeathPresentation=preload("res://scripts/systems/death_presentation.gd")
+var death_presentation:DeathPresentation
 const Portals=preload("res://scripts/interiors/portals.gd")
 const DoorwayPursuit=preload("res://scripts/interiors/pursuit.gd")
 var work_board=preload("res://scripts/jobs/board.gd").new()
@@ -38,6 +44,8 @@ var transit_stop:Dictionary={}
 var transit_choices:Array[Dictionary]=[]
 var trip:Dictionary={}
 var surface_bus:RefCounted
+const PersonalCar=preload("res://scripts/transit/personal_car.gd")
+var personal_car:PersonalCar
 var street_traffic:Node2D
 var external_action_age:=0.0
 var external_action_position:=Vector2.INF
@@ -173,15 +181,22 @@ var experiment_seed:int
 var experiment_version:=11
 var experiment_frame_delay:=0
 
+static func metropolis_requested()->bool:
+ return OS.has_feature("world_30x_metropolis") or "--world-30x-metropolis" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v1" in OS.get_cmdline_user_args()
+
+static func metropolis_expected_layout()->String:
+ var overlay=preload("res://scripts/world/metropolis_overlay.gd")
+ return overlay.ID if "--world-30x-metropolis-v1" in OS.get_cmdline_user_args() else overlay.FRONTAGE_ID
+
 static func fixed_world_requested()->bool:
- return OS.has_feature("world_30x_experiment") or "--world-30x-experiment" in OS.get_cmdline_user_args() or "--world30-background-proof" in OS.get_cmdline_user_args()
+ return metropolis_requested() or OS.has_feature("world_30x_experiment") or "--world-30x-experiment" in OS.get_cmdline_user_args() or "--world30-background-proof" in OS.get_cmdline_user_args()
 
 func _boot_fixed_world()->void:
  mode="loading"
  experiment_version=12;experiment_seed=60
  experiment_gate=ExperimentLoader.new()
- experiment_screen=begin_loading("Мир ×30 · открываем атлас")
- experiment_jobs.submit("world",experiment_gate.prepare_fixed)
+ experiment_screen=begin_loading("Мегаполис · открываем атлас" if metropolis_requested() else "Мир ×30 · открываем атлас")
+ experiment_jobs.submit("world",experiment_gate.prepare_fixed.bind(metropolis_requested(),metropolis_expected_layout()))
 
 func _boot_large_experiment(seed_value:int)->void:
  mode="loading"
@@ -246,7 +261,7 @@ func open_frontier_preview(theme:String):
  start_level(42,6,theme)
  if mode=="playing":resume()
 static func campaign_generation(args:PackedStringArray,world_edition:bool)->int:
- if OS.has_feature("world_30x_experiment") or "--world-30x-experiment" in args or "--world30-background-proof" in args:return 12
+ if metropolis_requested() or "--world-30x-metropolis" in args or "--world-30x-metropolis-v1" in args or OS.has_feature("world_30x_experiment") or "--world-30x-experiment" in args or "--world30-background-proof" in args:return 12
  if "--world-10x-experiment" in args or OS.has_feature("world_10x_experiment"):return 11
  if "--legacy-world" in args:return 1
  if "--large-district-test" in args:return 10
@@ -264,7 +279,7 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  if generation==12:
   seed_value=60
   if prepared.is_empty():
-   prepared=ExperimentLoader.new().prepare_fixed()
+   prepared=ExperimentLoader.new().prepare_fixed(metropolis_requested(),metropolis_expected_layout())
    if not prepared.has("model"):
     mode="loading";begin_loading("Ошибка карты ×30 · "+str(prepared.get("error","нет атласа")));return
  if is_instance_valid(activity_veil):_cancel_activity_load(false)
@@ -285,10 +300,14 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
   kitchen_sim.restore_save(saved_kitchen)
  home_state=state_script.new()
  var room_snapshot:Variant=saved_home.get("interior",{})
+ residence_id=str(saved_home.get("residence_id",""))
+ if generation!=12 or not prepared.has("model") or not Residences.available(prepared.model) or not Residences.SITES.has(residence_id):residence_id=""
  if room_snapshot is Dictionary and not room_snapshot.is_empty():home_state.restore(room_snapshot)
+ elif not residence_id.is_empty():Residences.furnish(home_state,residence_id)
  var prior_plot:Variant=saved_home.get("site",{})
  inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
  if world:display.viewport.remove_child(world);world.queue_free()
+ personal_car=null
  pursuit=null;strategy=null
  combatants.clear()
  step_distance=0.0
@@ -302,6 +321,8 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  fields=preload("res://scripts/combat/fields.gd").new();fields.setup(self);world.add_child(fields)
  proximity_frame=-1;actor_view_frame=-1;combat_cells.clear();shot_cells.clear()
  level=Level.new();world.add_child(level);level.setup(self,world_seed,generation,pilot,prior_plot if prior_plot is Dictionary else {},prepared)
+ var pack=level.model.world_pack
+ metropolis_street_reveal=MetropolisStreetReveal.new() if pack!=null and pack.layout_id==preload("res://scripts/world/metropolis_overlay.gd").FRONTAGE_ID else null
  var case_errors=[] if generation==12 else level.model.investigation.validate() # Canonical case connectivity is checked by offline bake.
  if not case_errors.is_empty():
   view.notice("World validation failed: "+str(case_errors));return
@@ -355,6 +376,8 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  effects=Node2D.new();effects.z_index=3900;world.add_child(effects);effects.draw.connect(draw_effects)
  effects_drawn=false
  aim_indicator=Node2D.new();effects.add_child(aim_indicator);aim_indicator.draw.connect(draw_aim_indicator)
+ if is_metropolis_residence():
+  personal_car=PersonalCar.new();world.add_child(personal_car);personal_car.setup(self,saved_home.get("owned_car",{}))
  mode="playing";update_hud()
 func camera_zoom()->float:
  var viewport_size=get_viewport_rect().size
@@ -422,7 +445,14 @@ func _home_world_isolated()->bool:
  return is_instance_valid(home_room) and home_room.is_inside_tree() and is_instance_valid(world) and world.process_mode==Node.PROCESS_MODE_DISABLED
 
 func simulating()->bool:return not is_instance_valid(preserved_panel) and not administration_open and not _home_world_isolated() and mode in ["playing","map","strategy"]
+func is_metropolis_residence()->bool:
+ return is_instance_valid(level) and Residences.available(level.model)
+
+func driving_personal_car()->bool:
+ return is_instance_valid(personal_car) and personal_car.driving
+
 func move_input()->Vector2:
+ if driving_personal_car():return Vector2.ZERO
  if mode!="playing" and not uses_indoor_hud():return Vector2.ZERO
  var key=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
   float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
@@ -499,6 +529,8 @@ func _notification(what):
   if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and is_instance_valid(home_room):home_room.clear_controls()
   if what==NOTIFICATION_WM_GO_BACK_REQUEST:home_back()
   return
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="residence":
+  close_residence_picker.call_deferred();return
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(view):
   if mode=="family_roulette":close_family_roulette()
   elif mode=="graphics":view.close_graphics()
@@ -510,6 +542,8 @@ func _cancel_hud_gestures()->void:
  if is_instance_valid(view) and is_instance_valid(view.hud):view.hud.cancel_gestures()
 
 func _input(event):
+ if death_presentation_active():
+  get_viewport().set_input_as_handled();return
  if experiment_gate!=null:
   if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
    experiment_gate.cancel()
@@ -517,6 +551,8 @@ func _input(event):
   get_viewport().set_input_as_handled()
   return
  controls.release(event)
+ if is_instance_valid(personal_car) and personal_car.consume(event):
+  get_viewport().set_input_as_handled();return
  if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_G,KEY_E]:
   _cancel_hud_gestures()
  if event is InputEventScreenTouch:
@@ -602,6 +638,8 @@ func _input(event):
   return
  if mode=="home":
   if event is InputEventKey and event.pressed and not event.echo:
+   if event.keycode==KEY_F9 and not residence_id.is_empty():
+    get_viewport().set_input_as_handled();load_game();return
    if event.keycode==KEY_ESCAPE:
     home_back();get_viewport().set_input_as_handled()
    elif event.keycode==KEY_F5:
@@ -664,6 +702,10 @@ func _advance_home_macro()->void:
  separated_clock=0.0
 
 func _physics_process(dt):
+ if metropolis_street_reveal!=null:
+  if mode=="playing" and is_instance_valid(player) and not player.dead and player.status.blind<=0.0:
+   metropolis_street_reveal.step(physics_space(),player.position,level.nav_revision,dt)
+  else:metropolis_street_reveal.suspend()
  if uses_indoor_hud():_advance_doorway_pursuit(dt)
  if indoor_entrance.is_empty() or not uses_indoor_hud() or not is_instance_valid(strategy):return
  var s=strategy.state
@@ -675,6 +717,8 @@ func _physics_process(dt):
   if v.has("officers") and v.physical:node.drive(dt)
 
 func _process(dt):
+ if death_presentation_active():
+  _advance_impact_effects(dt);redraw_effects();return
  if is_instance_valid(experiment_screen):
   _advance_experiment_boot()
   return
@@ -712,21 +756,23 @@ func _process(dt):
   for i in range(coins.size()-1,-1,-1):
    if player.position.distance_to(coins[i])<31:coins.remove_at(i);money+=8;sound.play_sfx("coin")
    elif player.position.distance_to(coins[i])>2700:coins.remove_at(i)
- if active_simulation or mode=="cutscene":
-  for i in range(particles.size()-1,-1,-1):
-   particles[i].life-=dt;particles[i].p+=particles[i].v*dt
-   if particles[i].life<=0:particles.remove_at(i)
-  for i in range(explosions.size()-1,-1,-1):
-   explosions[i].age+=dt
-   if explosions[i].age>.4:explosions.remove_at(i)
+ if active_simulation or mode=="cutscene":_advance_impact_effects(dt)
  redraw_effects()
+
+func _advance_impact_effects(dt:float)->void:
+ for i in range(particles.size()-1,-1,-1):
+  particles[i].life-=dt;particles[i].p+=particles[i].v*dt
+  if particles[i].life<=0:particles.remove_at(i)
+ for i in range(explosions.size()-1,-1,-1):
+  explosions[i].age+=dt
+  if explosions[i].age>.4:explosions.remove_at(i)
 
 func redraw_effects():
  if not is_instance_valid(effects):return
  var active=not (particles.is_empty() and explosions.is_empty() and coins.is_empty())
  if active or effects_drawn:effects.queue_redraw()
  effects_drawn=active
- aim_indicator.visible=mode=="playing"
+ aim_indicator.visible=mode=="playing" and not driving_personal_car()
  if aim_indicator.visible:
   var point=player.position+player.aim*100
   if point!=aim_indicator.position:aim_indicator.position=point
@@ -781,13 +827,37 @@ func record_civic_offense(target:Node,zone:String,kind:String,faction:String="")
  strategy.state.record_player_crime(zone,kind,true,true,faction,key,player.position if is_instance_valid(player) else Vector2.INF)
  return true
 
+func death_presentation_active()->bool:
+ return is_instance_valid(death_presentation)
+
+func finish_death_presentation(beat:DeathPresentation)->void:
+ if beat!=death_presentation:return
+ var previous:=beat.source_mode
+ beat.restore_scene()
+ death_presentation=null
+ mode=previous
+ if previous=="home":_close_home()
+ elif previous in ["building","station","transit"]:_close_separate(false)
+ mode="dead"
+ if is_instance_valid(strategy):strategy.respawn()
+ else:show_screen("dead")
+ beat.queue_free()
+
 func actor_died(actor):
  if actor==player:
-  if mode=="home":_close_home()
-  elif mode=="building":_close_separate(false)
+  if death_presentation_active():return
+  # The vehicle system only releases its controls/position here; the actor's
+  # ordinary vitality and resurrection rules have already accepted death.
+  if is_instance_valid(personal_car):personal_car.exit_for_death()
   recovery_notice=""
   if is_instance_valid(strategy) and strategy.state.has_method("clear_player_warrants"):strategy.state.clear_player_warrants()
-  show_screen("dead")
+  _cancel_hud_gestures()
+  death_presentation=DeathPresentation.new()
+  add_child(death_presentation)
+  death_presentation.start(self,indoor_field_room())
+  # Keep the canonical dead state throughout, without mounting the retry menu
+  # over the body until the cinematic finishes (or there is no safe hospital).
+  mode="dead"
  elif actor.strategic_id!="":
   strategy.died(actor);kills+=1
   if coins.size()<160:coins.append(actor.position)
@@ -1706,8 +1776,22 @@ func _close_home()->void:
 
 func home_snapshot()->Dictionary:
  var data:Dictionary={"site":level.home_site.duplicate(true),"interior":home_state.snapshot()}
+ if not residence_id.is_empty():
+  data.residence_id=residence_id
+  if mode=="home" and is_instance_valid(home_room):
+   data.standing=home_room.avatar
+   data.facing=home_room.direction
  if kitchen_sim!=null:data.kitchen=kitchen_sim.save_snapshot()
+ if is_instance_valid(personal_car):
+  var ride:=personal_car.snapshot()
+  if not ride.is_empty():data.owned_car=ride
  return data
+
+func restore_home_location(data:Dictionary)->void:
+ if residence_id.is_empty() or not data.has("standing"):return
+ enter_home()
+ if is_instance_valid(home_room):
+  home_room.restore_standing(data.standing,data.get("facing",Vector2.DOWN))
 
 func save_home()->void:
  if mode!="home":return
@@ -1770,11 +1854,47 @@ func open_family_roulette()->void:
 
 func _confirm_family_look(look_id:int)->void:
  if mode!="family_roulette" or not is_instance_valid(roulette) or look_id!=roulette.winner_id:return
+ if Residences.available(level.model):
+  pending_look_id=look_id
+  _remove_family_roulette()
+  var picker=preload("res://scripts/home/residence_picker.gd").new()
+  picker.selected.connect(_confirm_residence)
+  picker.cancelled.connect(close_residence_picker)
+  show_screen("residence")
+  view.panel.add_child(picker)
+  return
  set_player_look(look_id)
  jigota_charge.refill()
  pending_look_id=0
  _remove_family_roulette()
  resume()
+
+func close_residence_picker()->void:
+ if mode=="residence":show_screen("menu")
+
+func _confirm_residence(id:String)->void:
+ if mode!="residence":return
+ var deed:=Residences.site(level.model,id)
+ if deed.is_empty():return
+ var look:=pending_look_id
+ pending_look_id=0
+ if elapsed>.01 or not residence_id.is_empty():
+  start_level(world_seed,12,false,{"residence_id":id})
+  if residence_id!=id or not is_instance_valid(player):return
+ else:
+  residence_id=id
+  level.replace_home_location(deed)
+  Residences.furnish(home_state,id)
+ set_player_look(look)
+ jigota_charge.refill()
+ player.position=deed.door
+ level.stream_at(deed.door,true)
+ camera.reset_smoothing()
+ camera.force_update_scroll()
+ resume()
+ enter_home()
+ if is_instance_valid(home_room):
+  home_room.restore_standing(home_room.cell_center(Residences.START),Vector2.DOWN)
 
 func _remove_family_roulette()->void:
  if is_instance_valid(roulette):
@@ -1791,6 +1911,7 @@ func show_screen(next_mode):
  _cancel_hud_gestures()
  mode=next_mode;controls.reset();view.screen(mode)
 func restart():
+ if death_presentation_active():return
  if mode=="dead" and is_instance_valid(strategy):strategy.respawn()
  elif mode=="victory":
   trump.visual.modulate.a=1;resume()
@@ -1813,6 +1934,7 @@ func field_menu(callback:Callable)->void:
  callback.call()
 
 func resume():
+ if death_presentation_active():return
  _cancel_hud_gestures()
  if is_instance_valid(preserved_panel):
   view.panel.queue_free()
@@ -1838,6 +1960,7 @@ func nearby_clue()->String:
   if not clue.found and player.position.distance_to(clue.position)<85 and line_clear(player.position,clue.position):return clue.id
  return ""
 func save_game():
+ if death_presentation_active():return
  if not level.model.district_preview.is_empty():
   view.notice("Test district: campaign saves are not changed.");return
  var result=preload("res://scripts/investigation/save_store.gd").new().save_game(self)
@@ -1845,10 +1968,11 @@ func save_game():
 func load_campaign_districts():
  load_game(true)
 func load_game(use_district_slot:bool=false):
+ if death_presentation_active():return
  var store=preload("res://scripts/investigation/save_store.gd").new()
  var generation:int=level.model.generation
  var slot:String=store.PATH
- if generation==12:slot=store.WORLD_30X_PATH
+ if generation==12:slot=store.fixed_path_for(level.model)
  elif generation==11:slot=store.WORLD_10X_PATH
  elif generation==10:slot=store.DISTRICT_LARGE_TEST_PATH
  elif generation==9:slot=store.DISTRICT_PLAN_PATH
@@ -1856,7 +1980,8 @@ func load_game(use_district_slot:bool=false):
  elif generation==7:slot=store.DISTRICT_PATH
  var result=store.load_game(self,slot)
  if use_district_slot and generation<9 and result==ERR_FILE_NOT_FOUND:result=store.load_game(self,store.DISTRICT_PATH)
- view.notice("Game restored." if result==OK else "Cannot load save: "+error_string(result))
+ if result==OK and mode=="home" and is_instance_valid(home_room):home_room.show_status("Игра загружена")
+ else:view.notice("Game restored." if result==OK else "Cannot load save: "+error_string(result))
 
 func nearby_service():
  for chunk in level.loaded.values():

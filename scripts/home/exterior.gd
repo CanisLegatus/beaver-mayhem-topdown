@@ -3,6 +3,7 @@ extends Node2D
 const FOOTPRINT:=Vector2(176,149)
 const WINDOW:=800
 const ART="building_beaver_house"
+const Residences=preload("res://scripts/home/residence_atlas.gd")
 var site:Dictionary
 var house:Texture2D
 var caption_font:Font=preload("res://assets/ui/front_menu/menu-bold.ttf")
@@ -106,7 +107,9 @@ static func clear_apron(model, chosen:Dictionary)->void:
 
 func setup(game, chosen:Dictionary)->void:
  site=chosen
- house=game.assets.get_texture(ART)
+ var faction:=str(site.get("faction","beaver"))
+ var key:="building_"+faction+"_house" if site.has("residence_id") else ART
+ house=game.assets.get_texture(key)
  z_index=int(site.rect.end.y/(64. if game.level.model.generation==12 else 32.))+20
  queue_redraw()
 
@@ -129,15 +132,16 @@ func _draw()->void:
   var y:=porch.position.y+7+i*10
   draw_line(Vector2(porch.position.x+5,y),Vector2(porch.end.x-5,y),Color("#79512e"),1)
  if house:
-  draw_texture_rect(house,Rect2(rect.get_center()-Vector2(108,105),Vector2(216,216)),false)
+  var frame:=Rect2(rect.get_center()-Vector2(108,105),Vector2(216,216))
+  draw_texture_rect(house,frame,false)
  var plaque:=Rect2(door+Vector2(47,-8),Vector2(110,34))
  draw_style_box(_plank(),plaque)
  draw_string(caption_font,plaque.position+Vector2(16,23),"МОЙ ДОМ",HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("#ffe9ba"))
 
 func _plank()->StyleBoxFlat:
  var s:=StyleBoxFlat.new()
- s.bg_color=Color("#533620")
- s.border_color=Color("#ca985d")
+ s.bg_color=Color(str(site.get("wall","533620")))
+ s.border_color=Color(str(site.get("accent","ca985d")))
  s.set_border_width_all(2)
  s.set_corner_radius_all(7)
  return s

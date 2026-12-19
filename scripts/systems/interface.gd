@@ -116,7 +116,7 @@ func sound_buttons(mode,y):
  button(panel,"MUSIC "+("OFF" if game.sound.music_muted else "ON"),Vector2(752,y),Vector2(172,48),func():game.sound.toggle_music();screen(mode))
 func screen(mode):
  map_open=false;clear_panel()
- if mode in ["family_roulette","home","building","station","transit"]:return
+ if mode in ["family_roulette","residence","home","building","station","transit"]:return
  if mode=="graphics" and not graphics_return.begins_with("menu"):
   graphics_screen()
   return
@@ -170,7 +170,7 @@ M: map · J: journal · ESC: pause / save · F5 / F9: save / load",Vector2(30,47
 func audio_credits():
  clear_panel()
  title("AUDIO CREDITS")
- paragraph(panel,"Music by The Cynic Project · cynicmusic.com / pixelsphere.org · CC0\nFoley by Kenney · kenney.nl · CC0\nLog-launch recordings by Vincent Sevedge (Tabasco), © 2009, CC BY 3.0 Unported · creativecommons.org/licenses/by/3.0/\nThe recordings were trimmed, filtered and mixed for this game. Source file details are in assets/audio/CREDITS.md.",Vector2(28,95),900,20)
+ paragraph(panel,"Menu song: /jp/ Themesong 2 · Anonymous · CC BY 3.0\nFoley by Kenney · kenney.nl · CC0\nLog-launch recordings by Vincent Sevedge (Tabasco), © 2009, CC BY 3.0 Unported · creativecommons.org/licenses/by/3.0/\nThe recordings were trimmed, filtered and mixed for this game. Source file details are in assets/audio/CREDITS.md.",Vector2(28,95),900,20)
  button(panel,"BACK",Vector2(672,470),Vector2(260,50),func():screen("paused"))
 func shop(message=""):
  if message!="":shop_message=message
@@ -239,7 +239,7 @@ func _process(dt):
  if hud.visible:hud.refresh(dt)
  if strategy_view!=null:strategy_view.refresh(dt)
 func refresh_values():
- hud.visible=game.mode=="playing" or game.uses_indoor_hud()
+ hud.visible=(game.mode=="playing" and not game.driving_personal_car()) or game.uses_indoor_hud()
  var viewport:Rect2=game.get_viewport_rect()
  var area=viewport
  if OS.has_feature("android"):

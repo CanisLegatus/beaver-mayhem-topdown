@@ -75,7 +75,12 @@ static func draw_ground(canvas,_model,cell):
   else:preload("res://scripts/world/district_landscape.gd").draw_front_yards(canvas,parcel,_model)
   for site in parcel.get("district_sites",[]):preload("res://scripts/world/district_landscape.gd").draw_ground(canvas,site)
   var road_style="hamlet" if faction_road_style(canvas,_model,cell)=="neutral" else faction_road_style(canvas,_model,cell)
-  preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell,road_style)
+  if parcel.has("metropolis_role"):
+   var metro_ground=preload("res://scripts/world/metropolis_ground.gd")
+   metro_ground.paving(canvas,_model,cell,parcel)
+   preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell,"metropolis")
+   metro_ground.furnishing(canvas,_model,cell,parcel)
+  else:preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell,road_style)
   art.draw_low(canvas,parcel)
   if parcel.has("campaign_district"):campaign.draw_details(canvas,parcel)
   return

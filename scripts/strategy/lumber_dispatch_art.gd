@@ -44,9 +44,15 @@ func draw_workyard():
  # Stop painted surface south of the street edge. The game still uses its
  # existing full clearance polygon and actual route to the street.
  var approach=Rect2(Vector2(drive.position.x,drive.position.y+48),Vector2(drive.size.x,drive.size.y-48))
- draw_rect(approach,Color("84735a"))
- if gravel:
-  draw_texture_rect_region(gravel,approach,Rect2(0,0,approach.size.x*.62,approach.size.y*.62),Color(.77,.74,.66),false,false)
+ var new_pads:Array=base_data.get("metropolis_driveways",[])
+ var approaches=[approach]
+ if not new_pads.is_empty():
+  approaches.clear()
+  for plot:Rect2 in new_pads:approaches.append(Rect2(plot.position-owner_origin,plot.size))
+  approach=approaches[1]
+ for strip:Rect2 in approaches:
+  draw_rect(strip,Color("84735a"))
+  if gravel:draw_texture_rect_region(gravel,strip,Rect2(0,0,strip.size.x*.62,strip.size.y*.62),Color(.77,.74,.66),false,false)
  draw_rect(parking.grow(3),Color("645b46"))
  draw_rect(parking,Color("99846a"))
  if gravel:

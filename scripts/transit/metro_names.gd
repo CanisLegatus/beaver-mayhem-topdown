@@ -26,6 +26,20 @@ const NAMES:Dictionary={
  "lukomorye":"Лукоморье",
  "kurgan":"Курган",
  "vyshka":"Вышка",
+ "wilddam":"Старая дамба",
+ "wildroad":"Волчий тракт",
+ "wildspit":"Южная коса",
+ "wildquarry":"Медный карьер",
+ "wildmarket":"Северный базар",
+ "wildpine":"Горелые сосны",
+ "wildmeadow":"Крайние луга",
+ "wildford":"Серый брод",
+ "wildfarm":"Дальний хутор",
+ "wildbed":"Сухое русло",
+ "wildbirch":"Берёзовый стан",
+ "wildmill":"Ветряки",
+ "wildport":"Порт пустоши",
+ "wildgully":"Белый овраг",
 }
 
 static func key(x:int,y:int,size:int)->String:

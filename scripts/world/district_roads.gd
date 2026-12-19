@@ -22,7 +22,7 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
   var a:Vector2=edge.a
   var b:Vector2=edge.b
   var width:float=edge.width
-  var paved=width>=156.0 if model.generation>=7 else width>=ASPHALT_MIN and not dirt_hamlet
+  var paved=width>=ASPHALT_MIN if theme_override=="metropolis" else width>=156.0 if model.generation>=7 else width>=ASPHALT_MIN and not dirt_hamlet
   if not Rect2(a,Vector2.ZERO).expand(b).grow(width*.5+12).intersects(clip):continue
   add_quad(shoulders,a,b,width+15.0,clip)
   add_cap(shoulder_caps,a,(width+15.0)*.5)
@@ -79,7 +79,7 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
     submit_overlay(canvas,model,cell,surface,skin,color,theme)
    var edge_ink=Color(.28,.92,.99,.77) if theme=="spacex" else Color(.27,.20,.14,.33)
    submit_overlay(canvas,model,cell,marks,null,edge_ink,theme)
-  if theme in ["redneck","spacex"]:submit(canvas,paint,null,Color("c9be9a") if theme=="redneck" else Color("d9edf0"))
+  if theme in ["metropolis","redneck","spacex"]:submit(canvas,paint,null,Color("d9edf0") if theme=="spacex" else Color("c9be9a"))
   return
  if model.generation>=7:
   submit(canvas,shoulders,grain,Color("777562"))

@@ -6,8 +6,13 @@ uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool front = true;
 varying vec2 origin;
 varying float light;
+varying float deck_bounce;
+uniform float cabin_reflection = 1.0;
 
 void vertex(){
+ // The service lights have baked indirect return on the upward-facing deck.
+ // Local carriage coordinates keep exterior skins, bogies & ceiling unlit.
+ deck_bounce = step(0.82, NORMAL.y) * (1.0 - smoothstep(0.16, 0.34, abs(VERTEX.y)));
  float packed_id = round(UV2.x);
  float tile = mod(packed_id,16.);
  float circuit = floor(packed_id / 16.);
@@ -24,5 +29,6 @@ void fragment(){
  ALBEDO = tint * textureGrad(atlas,p,axis_x,axis_y).rgb;
  ROUGHNESS = COLOR.a;
  METALLIC = UV2.y;
- EMISSION = tint * light;
+ vec3 surface_return = (vec3(0.055) + 0.21 * sqrt(max(ALBEDO, vec3(0.0)))) * vec3(1.0, 0.94, 0.82);
+ EMISSION = tint * light + surface_return * (deck_bounce * cabin_reflection);
 }

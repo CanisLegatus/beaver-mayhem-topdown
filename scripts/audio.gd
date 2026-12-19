@@ -8,7 +8,10 @@ const STEP_DB:={"step_grass":-6.0,"step_stone":-5.0,"step_wood":-5.5,"step_tile"
 const QUIET_PITCH=["step_grass","step_stone","step_wood","step_tile","step_soft","shot","log","dodge"]
 const SFX_ROOT="res://assets/audio/sfx/"
 const FALLBACK=["reflect","collision","charge","deploy","electric","shield","radio","engine","orbital","turret","heavy_shot","shot","hit","windup","explosion","coin","victory","step","axe","blueprint","rocket_ignite","rocket_flight","death","wood"]
-const MUSIC=["res://assets/audio/music/sirens.ogg","res://assets/audio/music/crystal.ogg","res://assets/audio/music/mysterious.ogg"]
+const MENU_MUSIC:="res://assets/audio/music/menu_jp.ogg"
+const MENU_DB:=-13.0
+const MENU_CREDIT:="/jp/ Themesong 2 · Anonymous · CC BY 3.0"
+const SILENT_DB:=-72.0
 const CLIPS={
  "step_grass":["grass_a","grass_b","grass_c","grass_d","grass_e","grass_f"],"step_stone":["stone_a","stone_b","stone_c","stone_d","stone_e","stone_f"],"step_wood":["woodstep_a","woodstep_b","woodstep_c","woodstep_d","woodstep_e","woodstep_f"],
  "shot":["shot_a","shot_b","shot_c"],"log":["shot_a","shot_b","shot_c"],
@@ -51,10 +54,10 @@ var street
 
 var bank={}
 var music_player:AudioStreamPlayer
-var tracks:Array[AudioStream]=[]
+var game
+var menu_gain:=0.0
 var voices=[]
 var stamp=0
-var track_index=-1
 var variants={}
 var variant_bags={}
 var audio_rng=RandomNumberGenerator.new()
@@ -95,23 +98,45 @@ func _ready():
   voices.append({"flat":flat,"spatial":spatial,"stamp":0,"priority":0})
  music_player=AudioStreamPlayer.new()
  music_player.bus="Music"
- music_player.volume_db=-19
+ music_player.volume_db=SILENT_DB
  add_child(music_player)
  mute_bus("Music",music_muted)
- if DisplayServer.get_name()=="headless":return
- for path in MUSIC:
-  if ResourceLoader.exists(path):tracks.append(load(path))
- if tracks.is_empty() and ResourceLoader.exists("res://assets/music.wav"):tracks.append(load("res://assets/music.wav"))
- if not tracks.is_empty():
-  tracks.shuffle()
-  music_player.finished.connect(next_track)
-  next_track()
 
-func attach_street(game)->void:
+func attach_street(owner)->void:
+ game=owner
  street=preload("res://scripts/systems/street_mix.gd").new()
  add_child(street)
  street.setup(game)
  preload("res://scripts/systems/district_soundscapes.gd").install(game,self)
+ var bed:=preload("res://scripts/systems/outdoor_bed.gd").new()
+ add_child(bed)
+ bed.setup(game,street)
+
+func _process(dt:float)->void:
+ if not is_instance_valid(game):return
+ var mode:String=game.mode
+ var front:=mode=="menu" or mode.begins_with("menu_")
+ if mode=="graphics" and is_instance_valid(game.view):front=game.view.graphics_return.begins_with("menu")
+ if mode=="test_options" and is_instance_valid(game.view):front=game.view.test_return.begins_with("menu")
+ update_menu_music(front,dt)
+
+func update_menu_music(front:bool,dt:float)->void:
+ # No score follows the player; only the start menu can start this stream.
+ # A short release avoids a discontinuity when entering the game.
+ if front and music_player.stream==null and not music_muted:
+  if not ResourceLoader.exists(MENU_MUSIC,"AudioStreamOggVorbis"):return
+  var track:=load(MENU_MUSIC).duplicate() as AudioStreamOggVorbis
+  track.loop=true
+  music_player.stream=track
+ if front and not music_muted and not music_player.playing:
+  music_player.volume_db=SILENT_DB
+  music_player.stream_paused=false
+  music_player.play()
+ menu_gain=move_toward(menu_gain,1.0 if front and not music_muted else 0.0,dt*(3.8 if front else 5.2))
+ music_player.volume_db=MENU_DB+linear_to_db(maxf(.0001,menu_gain))
+ if not front and (music_muted or menu_gain<=.0001):
+  music_player.stop()
+  music_player.stream_paused=false
 
 func cycle_radio()->void:
  radio_level=posmod(radio_level-25,125)
@@ -143,13 +168,6 @@ func _save_preferences()->void:
 func mute_bus(bus:String,value:bool):
  var index=AudioServer.get_bus_index(bus)
  if index>=0:AudioServer.set_bus_mute(index,value)
-
-func next_track():
- if tracks.is_empty():return
- track_index=(track_index+1)%tracks.size()
- music_player.stream=tracks[track_index]
- music_player.play()
- music_player.stream_paused=music_muted
 
 func indoor_step(material:String)->bool:
  match material:
@@ -212,5 +230,4 @@ func _exit_tree():
    child.stop()
    child.stream=null
  bank.clear()
- tracks.clear()
  voices.clear()

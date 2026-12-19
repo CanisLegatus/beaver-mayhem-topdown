@@ -30,7 +30,9 @@ def validate(path, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
-    model = parser.parse_args().model
+    parser.add_argument("--frontier-only", action="store_true")
+    args = parser.parse_args()
+    model = args.model
     config_path = model.with_suffix(".onnx.json")
     validate(model, MODEL_SHA)
     validate(config_path, CONFIG_SHA)
@@ -46,7 +48,11 @@ def main():
         ("close", "Осторожно, двери закрываются. Поезд отправляется."),
         ("frontier_terminal", "Здесь заканчивается территория. Конечная для этого поезда. Чтобы продолжить поездку, пересядьте на следующий состав."),
     ]
+    if args.frontier_only:
+        clips.clear()
     for key, name in leading:
+        if args.frontier_only and not key.startswith("wild"):
+            continue
         # eSpeak interprets «луга» as the genitive singular (лу́га).
         # Explicit IPA keeps the intended plural, луга́, along with natural pauses.
         if key == "lug":

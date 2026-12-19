@@ -123,7 +123,7 @@ func _run()->void:
  g.player.hit_grace=0.0;g.player.damage(g.player.max_hp+1)
  check(g.mode=="dead" and law.level(f)==0 and law.level(other)==0,"lethal damage clears both warrants")
  check(s.reputation[f]==-80 and g.money==paid_before,"being killed changes neither standing nor money before recovery")
- g.restart();await frames()
+ while g.death_presentation_active():await process_frame
  check(g.mode=="dead" and g.player.dead and g.recovery_notice!="" and g.money==paid_before,"no eligible hospital keeps the player dead and does not charge")
  for faction in former:s.reputation[faction]=former[faction]
  var first:Dictionary=g.strategy.civic_hospital_for(area.hospital.approach)

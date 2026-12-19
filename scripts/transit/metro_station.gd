@@ -43,6 +43,12 @@ var hud_context:=-1
 var hud_wait:=0.
 var clock_epoch:=0.
 var neighbouring_roll:AudioStreamPlayer3D
+var tunnel_audio:AudioStreamPlayer3D
+var cabin_vent:AudioStreamPlayer3D
+var tunnel_blend:=0.
+var electric_power:AudioStreamPlayer3D
+var body_rattle:AudioStreamPlayer3D
+const BRAKE_TAIL:=4.0
 var idle_scene:=false
 var has_direct_link:=false
 var in_direct_link:=false
@@ -333,13 +339,29 @@ func _cue(key:String,source:Node3D=null)->void:
   # Cues move with this very carriage; keep the recording through the door
   # crossing, never restart an "inside" copy of it.
   one_shots=one_shots.filter(func(voice):return is_instance_valid(voice))
-  var db:float=-10. if key in ["door_open","door_close","departure"] else -12.
+  var consist:=operator_id
+  if source!=null:consist=str(rail_clocks[1-track_side].current.get("operator_id",""))
+  var recording:String=audio.service_recording(consist,key)
+  var db:float={"brake":-1.6,"approach":-3.5,"departure":-4.8}.get(key,-10.)
+  if consist=="spacex" and key in ["approach","departure"]:return # real drive envelope, not a second start cue
+  if recording=="electric_brake":db=-9.2
+  elif key=="brake" and consist in ["","neutral","outcast"]:db=-.6
   var car:=train if source==null else source
-  if source!=null:db-=5.
-  var voice:AudioStreamPlayer3D=audio.play_at(key,Vector3(0,.95,-1.7),db,31.,car)
+  var rail:=key in ["brake","approach","departure"]
+  var lateral:=0.0
+  if services_plan.enabled and is_instance_valid(camera) and source==null and boarding:
+   lateral=clampf(car.to_local(camera.global_position).x,-20.,20.)
+  if source!=null:db-=4.6
+  var source_at:=Vector3(lateral,-.28 if rail else .95,-1.7)
+  var voice:AudioStreamPlayer3D=audio.play_at(recording,source_at,db,76. if rail else 31.,car)
   if is_instance_valid(voice):
-   if source!=null:voice.unit_size=6.5 # a bank of opposite doors, not a point emitter at the listener
+   if rail:
+    voice.unit_size=8.5 if source==null else 6.0
+    voice.attenuation_filter_cutoff_hz=5300. if key=="brake" else 3600.
+   elif source!=null:voice.unit_size=6.5 # a bank of doors, not a point emitter inside the listener
    voice.set_meta("metro_cue",key)
+   voice.set_meta("metro_recording",recording)
+   voice.set_meta("metro_operator",consist)
    one_shots.append(voice)
 
 func _arrive()->void:
@@ -410,7 +432,7 @@ func _service(dt:float)->void:
   travel=minf(leg_seconds,travel+dt)
   var t:=travel/leg_seconds
   ride_speed=sin(t*PI)
-  if leg_seconds-travel<5.4 and not brake_cue:
+  if t>.5 and leg_seconds-travel<=BRAKE_TAIL and not brake_cue:
    brake_cue=true;_cue("brake")
   if travel>=leg_seconds:_arrive();offset=0.
  elif leaving>0.:
@@ -423,7 +445,7 @@ func _service(dt:float)->void:
   offset=45.*smoothstep(0.,8.,wait_left)
   if wait_left<=12. and not offer_cue:
    offer_cue=true;_cue("approach")
-  if wait_left<=5.4 and not brake_cue:
+  if wait_left<=BRAKE_TAIL and not brake_cue:
    brake_cue=true;_cue("brake")
   if wait_left<=0.:_arrive()
  train.visible=boarding or closing or train_open or leaving>0. or wait_left<8.
@@ -456,16 +478,26 @@ func _ready()->void:
  if script!=null and script.can_instantiate():
   audio=script.new();root_3d.add_child(audio)
   if audio.has_method("loop_at"):
-   rolling=audio.loop_at("rolling",Vector3(1,.22,0),-10.,21.,train)
-   motor=audio.loop_at("traction",Vector3(1,.26,0),-14.,19.,train)
-   curves=audio.loop_at("curve",Vector3(0,.22,-.8),-17.,16.,train)
-   passengers=audio.loop_at("crowd",Vector3(1,1.3,1.6),-18.,11.,train)
+   rolling=audio.loop_at("rolling",Vector3(1,-.28,0),-2.5,50.,train)
+   motor=audio.loop_at("traction",Vector3(1,-.24,0),-6.5,38.,train)
+   curves=audio.loop_at("curve",Vector3(0,-.28,-.8),-12.5,31.,train)
+   passengers=audio.loop_at("crowd",Vector3(1,1.3,1.6),-16.,17.,train)
+   tunnel_audio=audio.loop_at("tunnel_air",Vector3(3.,.22,2.7),-13.,26.,train)
+   cabin_vent=audio.loop_at("cabin_air",Vector3(-1.,2.15,1.55),-18.,16.,train)
+   electric_power=audio.loop_at("electric_power",Vector3(.0,-.24,-.80),-9.0,52.,train)
+   body_rattle=audio.loop_at("body_rattle",Vector3(.3,1.28,-1.62),-5.0,23.,train)
+   body_rattle.unit_size=3.0
+   electric_power.unit_size=4.8
+   rolling.unit_size=5.0
+   motor.unit_size=4.2
+   curves.unit_size=3.8
    escalator_audio=audio.call("loop_at","escalator",Vector3(0,-2.0,10),-20.0,11.0)
    platform_audio=audio.call("loop_at","platform",Vector3(0,-4.8,23),-14.0,23.0)
    chatter_audio=audio.call("loop_at","crowd",Vector3(1,-5.1,21),-14.0,11.0)
  gallery.install(self,env)
  if is_instance_valid(audio) and audio.has_method("loop_at"):
-  neighbouring_roll=audio.loop_at("rolling",Vector3(0,.24,0),-21.,34.,gallery.other)
+  neighbouring_roll=audio.loop_at("rolling",Vector3(0,-.24,0),-14.,58.,gallery.other)
+  neighbouring_roll.unit_size=5.
  announcer.setup(train)
  _hud()
  if not line.is_empty():
@@ -698,6 +730,9 @@ func _can_buy()->bool:
 func _top_exit()->bool:
  return pose.y< -5.70 and absf(pose.x)<1.70
 
+func _organ_available()->bool:
+ return boarding and services_plan.enabled and operator_id=="outcast" and gallery.vehicle.can_play_organ(Track.canonical(pose,track_side))
+
 func _interact()->void:
  if is_instance_valid(metro_map) and metro_map.visible:return
  if _can_buy():
@@ -707,6 +742,7 @@ func _interact()->void:
   ticket=true
  elif _top_exit() and not boarding:
   metro_exited.emit(current_stop)
+ elif _organ_available():gallery.vehicle.play_organ(Track.canonical(pose,track_side),game.sound.muted)
 
 func cancel()->void:
  if is_instance_valid(metro_map) and metro_map.visible:
@@ -821,15 +857,28 @@ func _advance(dt:float)->void:
 func _mix_audio(dt:float)->void:
  if not is_instance_valid(audio):return
  var enabled:bool=active and not game.sound.muted
+ if services_plan.enabled and operator_id=="outcast":gallery.vehicle.mute_organ(not enabled)
  if not enabled and not one_shots.is_empty():_drop_cues()
  var shut:float=1.-door_slide
  # Same camera and same players. Open doors admit the station; distance from
  # the platform along the rails removes it on departure and brings it back.
  cabin_acoustics=move_toward(cabin_acoustics,shut if boarding else 0.,dt*3.2)
- var platform_leak:float=1.-.91*cabin_acoustics
- if moving and is_instance_valid(platform_audio):
-  platform_leak*=1.-smoothstep(5.,18.,absf(train.global_position.x-platform_audio.global_position.x))
+ var platform_leak:float=lerpf(1.,.07,cabin_acoustics)
+ var station_distance:=absf(train.global_position.x-platform_audio.global_position.x) if moving and is_instance_valid(platform_audio) else 0.0
+ var tunnel_target:=smoothstep(6.,23.,station_distance) if enabled and boarding and moving else 0.
+ tunnel_blend=move_toward(tunnel_blend,tunnel_target,dt*(3.25 if tunnel_target>tunnel_blend else 2.4))
+ if moving:platform_leak*=1.-smoothstep(5.,18.,station_distance)
  var here:Vector3=camera.global_position
+ if services_plan.enabled and boarding:
+  # Select the closest part of the continuous train, not a center-car
+  # speaker 25m away from the player in either end coach. Lateral panning
+  # and vertical position remain spatially meaningful.
+  var local_x:=clampf(train.to_local(here).x,-20.,20.)
+  for source in [rolling,motor,curves,passengers,tunnel_audio,cabin_vent,electric_power,body_rattle]:
+   if is_instance_valid(source):source.position.x=move_toward(source.position.x,local_x,dt*22.)
+ elif not boarding:
+  for source in [rolling,motor,curves,passengers,tunnel_audio,cabin_vent,electric_power,body_rattle]:
+   if is_instance_valid(source):source.position.x=move_toward(source.position.x,0.,dt*28.)
  var identity:=run_id if services_plan.enabled else "%s/%d"%[line.get("id",""),departure_number]
  if services_plan.enabled:
   # Simulate a distributed PA with one audible loudspeaker, including
@@ -838,28 +887,47 @@ func _mix_audio(dt:float)->void:
  var duck_db:float=announcer.tick(dt,train.visible,here,enabled,identity,train_open,moving,dwell_left,travel,current_stop,next_stop,terminal_reason=="frontier")
  var under_pa:=db_to_linear(-duck_db)
  for voice in one_shots:
-  if is_instance_valid(voice):voice.volume_db=float(voice.get_meta(&"metro_base_db",-12.))-duck_db*.82
+  if is_instance_valid(voice):voice.volume_db=float(voice.get_meta(&"metro_base_db",-12.))-duck_db
  platform_leak*=under_pa
- audio.zone(escalator_audio,here,0. if moving else (1.-cabin_acoustics)*under_pa,enabled)
- audio.zone(platform_audio,here,platform_leak,enabled)
- audio.zone(chatter_audio,here,platform_leak,enabled)
+ var underground:=lerpf(.14,1.,smoothstep(11.,17.,pose.y))
+ var stairs:=smoothstep(3.,7.,pose.y)*(1.-smoothstep(13.,20.,pose.y))
+ audio.zone(escalator_audio,here,0. if moving else stairs*(1.-cabin_acoustics)*under_pa,enabled)
+ audio.zone(platform_audio,here,platform_leak*underground,enabled)
+ audio.zone(chatter_audio,here,platform_leak*underground,enabled)
+ var texture:Vector4=audio.operator_texture(operator_id)
+ var insulated:=operator_id=="spacex"
+ var material_gain:=db_to_linear(texture.w)
+ audio.zone(tunnel_audio,here,tunnel_blend*under_pa*material_gain,enabled and train.visible)
+ var cabin_gain:=lerpf(.39,.91,cabin_acoustics)*smoothstep(25.3,28.2,Track.canonical(pose,track_side).y) if boarding else 0.
+ audio.zone(cabin_vent,here,cabin_gain*under_pa*material_gain,enabled and train.visible)
  var motion:=ride_speed
  if not boarding and leaving>0.:
   motion=(6.-leaving)/6.*.57
  elif not reached_train and not boarding and not closing and wait_left<8.:
-  motion=sin(clampf(wait_left/8.,0.,1.)*PI)*.57
- var hum:=smoothstep(.0,.8,motion)*under_pa
+  motion=sin(clampf(wait_left/rail_clocks[track_side].approach_window(),0.,1.)*PI)*.73
+ var hum:=pow(clampf(motion,0.,1.),.66)*under_pa
  var car_enabled:bool=enabled and train.visible
- audio.zone(rolling,here,hum,car_enabled)
- audio.zone(motor,here,hum*(.86+.14*cabin_acoustics)*(1.-.52*smoothstep(.35,.8,travel/maxf(1.,leg_seconds))),car_enabled)
+ var stage_progress:=travel/maxf(1.,leg_seconds)
+ audio.zone(rolling,here,hum*db_to_linear(texture.x),car_enabled)
+ audio.zone(motor,here,hum*(.86+.14*cabin_acoustics)*(1.-.52*smoothstep(.35,.8,stage_progress))*db_to_linear(texture.y),car_enabled)
+ var push:=.38+.57*(1.-smoothstep(.06,.32,stage_progress))
+ var electric_release:=smoothstep(BRAKE_TAIL-.55,BRAKE_TAIL+1.25,leg_seconds-travel) if moving else 1.0
+ var electric_drive:=under_pa*motion*push*electric_release if insulated else 0.
+ audio.zone(electric_power,here,electric_drive,car_enabled)
+ if is_instance_valid(electric_power):electric_power.pitch_scale=lerpf(.73,1.31,motion)
+ var stressed:=lerpf(.68,1.0,maxf(absf(gallery.bend),smoothstep(.76,1.,stage_progress)))
+ var loose_body:=operator_id in ["neutral","outcast"] and boarding
+ audio.zone(body_rattle,here,hum*stressed if loose_body else 0.,car_enabled)
+ if is_instance_valid(body_rattle):body_rattle.pitch_scale=lerpf(.87,1.09,motion)
  if is_instance_valid(neighbouring_roll):
   var rail=rail_clocks[1-track_side]
-  var adjacent_speed:float=(6.-rail.tail)/6. if rail.stage==3 else sin(clampf(rail.wait_left/8.,0.,1.)*PI)
-  audio.zone(neighbouring_roll,here,clampf(adjacent_speed,.0,1.)*(1.-cabin_acoustics)*under_pa,enabled and gallery.other.visible)
+  var adjacent_speed:float=(6.-rail.tail)/6. if rail.stage==3 else sin(clampf(rail.wait_left/rail.approach_window(),0.,1.)*PI)
+  var adjacent_texture:Vector4=audio.operator_texture(str(rail.current.get("operator_id","")))
+  audio.zone(neighbouring_roll,here,clampf(adjacent_speed,.0,1.)*(1.-cabin_acoustics)*under_pa*db_to_linear(adjacent_texture.x*.68),enabled and gallery.other.visible)
   neighbouring_roll.pitch_scale=lerpf(.75,1.08,adjacent_speed)
- var squeal:float=hum*maxf(0.,sin(travel*.57))*.76 if moving else 0.
- audio.zone(curves,here,squeal,car_enabled)
- audio.zone(passengers,here,lerpf(.36,1.,smoothstep(25.3,28.2,Track.canonical(pose,track_side).y))*under_pa,car_enabled)
+ var squeal:float=hum*smoothstep(.04,.64,absf(gallery.bend))*.78 if moving else 0.
+ audio.zone(curves,here,squeal*db_to_linear(texture.z),car_enabled)
+ audio.zone(passengers,here,lerpf(.36,1.,smoothstep(25.3,28.2,Track.canonical(pose,track_side).y))*under_pa*(.52 if insulated else 1.),car_enabled)
  if is_instance_valid(rolling):rolling.pitch_scale=lerpf(.72,1.1,motion)
  if is_instance_valid(motor):motor.pitch_scale=lerpf(.78,1.10,motion)
  if is_instance_valid(curves):curves.pitch_scale=lerpf(.80,1.06,motion)
@@ -972,7 +1040,7 @@ func _hud_clock(dt:float)->void:
  # Gates, warnings and state changes are immediate. Rounding a seconds
  # counter and redrawing route overlays don't need the render frequency.
  hud_wait-=dt
- var mode:=int(_can_buy())|int(_top_exit())<<1|int(boarding)<<2|int(moving)<<3|int(train_open)<<4|int(closing)<<5|int(_warning())<<6|int(ticket)<<7|track_side<<8
+ var mode:=int(_can_buy())|int(_top_exit())<<1|int(boarding)<<2|int(moving)<<3|int(train_open)<<4|int(closing)<<5|int(_warning())<<6|int(ticket)<<7|track_side<<8|int(_organ_available())<<9
  if dt>0. and mode==hud_context and hud_wait>0.:return
  hud_context=mode;hud_wait=.058
  _feedback()
@@ -982,9 +1050,11 @@ func _feedback()->void:
  var map_open:bool=is_instance_valid(metro_map) and metro_map.visible
  var can_open:=_map_access()
  var live:=_map_state() if is_instance_valid(metro_map) and (map_open or can_open or pose.y>=16.18) else {}
- action.visible=not map_open and (_can_buy() or _top_exit())
+ var organ_prompt:=_organ_available()
+ action.visible=not map_open and (_can_buy() or _top_exit() or organ_prompt)
  action.disabled=_can_buy() and (line.is_empty() or game.money<FARE)
- action.text=("Купить билет · %d"%FARE) if _can_buy() else "На улицу"
+ action.text="Играть на органе" if organ_prompt else ("Купить билет · %d"%FARE) if _can_buy() else "На улицу"
+ action.tooltip_text="Нажмите E или коснитесь кнопки" if organ_prompt else ""
  if boarding:
   status.text=("Следующая · "+next_stop.name) if moving or closing else ("Стоянка · %d с → %s"%[ceili(maxf(0.,dwell_left)),next_stop.name])
  elif in_direct_link:
@@ -1078,6 +1148,7 @@ func set_focused(value:bool)->void:
  if not active:
   _drop_cues()
   announcer.stop()
+  tunnel_blend=0.
  if is_instance_valid(camera):_mix_audio(0.0)
 
 func _exit_tree()->void:

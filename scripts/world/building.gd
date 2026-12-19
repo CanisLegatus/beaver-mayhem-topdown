@@ -1,4 +1,6 @@
 extends Node2D
+const MetropolisArt=preload("res://scripts/world/metropolis_art.gd")
+const MetropolisOverlay=preload("res://scripts/world/metropolis_overlay.gd")
 const ServiceRoofs=preload("res://scripts/world/service_roof_art.gd")
 const BuildingTheme=preload("res://scripts/world/building_theme_catalog.gd")
 const Orientation=preload("res://scripts/world/lot_orientation.gd")
@@ -17,6 +19,12 @@ var furniture=[]
 var dividers=[]
 var roof:Node2D
 var roof_alpha=1.0
+var tower_active:=false
+var tower_info:Dictionary={}
+var tower_occupied:=false
+var tower_wide:=false
+var tower_taller:=false
+var skyline_bounds:=Rect2()
 var reveal=false
 var textures={}
 var modular=false
@@ -89,6 +97,15 @@ func setup(g,info,geometry=null):
  roof=Node2D.new()
  roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
  roof.z_index=3500
+ if game!=null and game.level!=null:
+  tower_info=MetropolisArt.profile(game.level.model,data)
+ tower_active=not tower_info.is_empty()
+ if tower_active:
+  # Physical collision and draw depth derive from the real ground footprint.
+  roof.z_index=int((position.y+data.rect.size.y)/64.)+19
+  tower_wide=MetropolisArt.wants_terrace(tower_info)
+  tower_taller=game.level.model.world_pack!=null and game.level.model.world_pack.layout_id==MetropolisOverlay.FRONTAGE_ID
+  skyline_bounds=MetropolisArt.dimensions(tower_info,door_position,tower_wide,tower_taller)
  add_child(roof)
  roof.draw.connect(draw_roof)
  if data.has("civic_kind") and not textures.has("themed_civic") and service_style.is_empty():
@@ -144,6 +161,23 @@ func _process(dt):
  elif (contains_floor(game.player.position) if modular else rect.grow(40).has_point(game.player.position)) or distance<185:reveal=true
  elif not rect.grow(90).has_point(game.player.position) and distance>230:reveal=false
  roof_alpha=move_toward(roof_alpha,0.0 if reveal else 1.0,dt*3.2)
+ if tower_active:
+  var target:=1.0
+  var local:Vector2=game.player.position-position
+  if reveal:target=0.0
+  elif game.player.z_index<=roof.z_index and skyline_bounds.grow(17.).has_point(local) and not tower_taller:target=.32
+  if tower_taller:
+   var material:ShaderMaterial
+   var reveal_context=game.get("metropolis_street_reveal")
+   if not reveal and is_visible_in_tree() and game.mode=="playing" and reveal_context!=null and not game.player.dead and game.player.status.blind<=0.0:
+    var projection:=Rect2(position+skyline_bounds.position,skyline_bounds.size)
+    material=reveal_context.material_for(projection,game.player.position)
+   if roof.material!=material:roof.material=material
+  roof_alpha=move_toward(float(roof.modulate.a),target,dt*4.5)
+  var occupied:=is_occupied_site()
+  if tower_occupied!=occupied:
+   tower_occupied=occupied
+   roof.queue_redraw()
  roof.modulate.a=roof_alpha
  if (data.has("outcast_role") or data.has("regional_style")) and was_revealed!=reveal:refresh_district_art()
 func is_spacex_architecture()->bool:
@@ -157,7 +191,7 @@ func refresh_district_art():
  if is_instance_valid(porch_art):porch_art.queue_redraw()
 
 func draw_porch_sprite():
- var key:String={"beaver":"porch_dam","redneck":"porch_farm","spacex":"porch_sx","neutral":"porch_hamlet"}.get(data.regional_style,"porch_hamlet")
+ var key:String={"beaver":"porch_dam","redneck":"porch_farm","spacex":"porch_sx","neutral":"porch_hamlet"}.get(data.get("regional_style",""),"porch_hamlet")
  var tex=game.assets.get_texture("district_streets/"+key)
  var extent=Vector2(83,32) if data.type!="barn" else Vector2(94,35)
  var pad=Rect2(Vector2(-extent.x*.5,1),extent)
@@ -339,6 +373,10 @@ func _draw_civic_apron()->void:
  var finish:=verge-position
  draw_line(start,finish,Color("#5e6459"),29.0,true)
  draw_line(start,finish,Color("#878c79"),24.0,true)
+ var mouth:Rect2=site.get("metropolis_mouth",Rect2())
+ if mouth.has_area():
+  mouth.position-=position
+  draw_rect(mouth,Color("#646c64"))
  var park:Rect2=site.parking
  if park.has_area():
   park.position-=position
@@ -354,6 +392,7 @@ func draw_roof():
   return
  if is_instance_valid(oriented_art):
   draw_turned_roof();return
+ if tower_active and MetropolisArt.paint(roof,game.assets,tower_info,door_position,tower_occupied,tower_wide,tower_taller):return
  if data.has("regional_style") and is_occupied_site():
   Outcast.draw_roof(roof,data.rect.size,{"role":data.get("occupation_role","archive"),"door":door_position},game.assets,true);return
  if data.get("sx_support_v8",false):

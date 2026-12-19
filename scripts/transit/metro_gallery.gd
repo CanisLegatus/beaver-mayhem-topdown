@@ -68,6 +68,8 @@ var direct_returning:=false
 var passage_kit:Node3D
 var district_kits:Dictionary={}
 var architecture_tag:=""
+var exhibit_lights:Array[OmniLight3D]=[]
+var station_atelier=preload("res://scripts/transit/metro_station_atelier.gd").new()
 var lane_deck:Node3D
 var other:Node3D
 var other_doors:MultiMesh
@@ -110,16 +112,25 @@ func install(host,env:Environment)->void:
   m.metallic=[0.,.58,.16,0.][index]
   if index==3:m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
   styles.append(m)
+ # Re-aim two existing shadowless platform fixtures at the paired reliefs.
+ # No new lights: coverage now includes the previously dark opposite deck.
+ for f in platform.get_children():
+  if not f is OmniLight3D:continue
+  if absf(absf(f.position.x)-8.)>.01 or absf(f.position.z-22.)>.01 or absf(f.position.y-(Y+3.56))>.01:continue
+  var near:bool=f.position.x<0.
+  f.position=Vector3(-10. if near else 10.,Y+2.60,17.90 if near else Track.MIRROR-17.90)
+  f.light_energy=1.62;f.omni_range=5.;exhibit_lights.append(f)
  _building()
  _two_tracks()
  if s.game.level.model.generation==Express.GENERATION:_direct_shaft()
  if s.services_plan.enabled:
   _extended_hall()
   link.install(self)
-  vehicle.install(s.train,s.operator_id)
+  vehicle.install(s.train,s.operator_id,_has_municipal_consist())
  else:_car()
  _cast()
  _mount_platform_profiles()
+ station_atelier.install(platform,s.FONT,s.game.transit_network.stops)
  _theme(s.current_stop)
  _batch(platform)
  if not s.services_plan.enabled:_batch(s.train)
@@ -177,6 +188,7 @@ func _building()->void:
   wayfinding.append(_label(platform,Vector3(sign*9.,Y+2.88,17.49),0.,.004))
   for j in 17:
    var x:float=sign*(4.4+.55*j)
+   if absf(x)>7.55 and absf(x)<12.5:continue # leave a clear sightline to the exhibits
    _piece(platform,Vector3(x,Y+2.,16.71),Vector3(.048,3.68,.24),"354346",1)
   for x in [4.,8.,12.]:
    # The metallic shoe casts a real contact shadow; station enamel inlay.
@@ -280,6 +292,7 @@ func _two_tracks()->void:
  for k in ["redneck","beaver","spacex"]:
   var kit:=Node3D.new();kit.name=k+"Architecture";platform.add_child(kit)
   for px in range(-12,10,4):
+   if absi(px)>=8:continue # display bays keep their original structural columns only
    for zp in [19.68,Track.MIRROR-19.68]:
     if k=="redneck":
      # Braced timber truss and repeated angled supports. Warm open cells.
@@ -410,12 +423,16 @@ func _car()->void:
 func cabin_clear(p:Vector2)->bool:
  return vehicle.clear(p) if s.services_plan.enabled else cabin.clear(p)
 
+func _has_municipal_consist()->bool:
+ var pack=s.game.level.model.world_pack
+ return pack!=null and pack.metropolis!=null
+
 func _proxy_car()->void:
  # Same footprint, voids and timing as the service across the tracks.
  # This is an exterior mesh, not a second 3D viewport/cabin/PA/crowd.
  other=Node3D.new();other.name="NeighbourConsist";s.root_3d.add_child(other)
  if s.services_plan.enabled:
-  other_vehicle.install(other,s.operator_id)
+  other_vehicle.install(other,s.operator_id,_has_municipal_consist())
   other.hide()
   return
  for band in [[-.09,.18,"34494d"],[2.63,.17,"183544"]]:
@@ -607,12 +624,23 @@ func _theme(stop:Dictionary)->void:
  if style.is_empty():
   var point:Vector2=stop.get("position",Vector2.ZERO)
   style=s.game.level.model.owner_at(Vector2i((point/800.).floor()))
+ # Physical architecture is baked to its founding district, not to the visiting operator.
  architecture_tag=style
+ # The load-bearing district kit and platform remain the original build.
+ # Reversible fittings (frontage, exhibition, lamps) follow the territorial
+ # operator from this visit's snapshot, never the transient foreign train.
+ var steward:String=str(s.services_plan.owners.get(tag,style)) if s.services_plan.enabled else style
+ station_atelier.apply(stop,steward)
  for k in district_kits:district_kits[k].visible=k==style
  var key:=str(stop.get("pa_key",""))
  var palette:Array=STYLES[key] if STYLES.has(key) else STYLES.values()[absi(tag.hash())%STYLES.size()]
  fascia.albedo_color=Color(palette[0]);accent.albedo_color=Color(palette[1])
  warm=Color(palette[2])
+ # Keep station-specific enamel values but visibly related faction wayfinding.
+ fascia.albedo_color=station_atelier.swatches[1].lerp(fascia.albedo_color,.18)
+ accent.albedo_color=station_atelier.swatches[4].lerp(accent.albedo_color,.12)
+ warm=station_atelier.swatches[5].lerp(warm,.12)
+ for f in exhibit_lights:f.light_color=Color.WHITE.lerp(warm,.55)
  _layout_profile(tag)
  lamp.albedo_color=warm;lamp.emission=warm
  pool.light_color=warm
@@ -865,10 +893,20 @@ func step(dt:float)->void:
  var lamp_phase:=absf(fposmod(s.train.position.x,8.)-4.)
  var pulse:=1.-smoothstep(.2,2.9,lamp_phase)
  if not s.services_plan.enabled:cabin.step(s,dark,pulse)
- bounce.light_energy=.18+(1.-dark)*.37+dark*pulse*1.72
  var rider:=Track.canonical(s.pose,s.track_side)
- bounce.position.z=1.66 if rider.y>Z else -1.66
- bounce.position.x=clampf(rider.x,-22.,22.) if s.services_plan.enabled else clampf(rider.x,-6.,6.)
+ if s.boarding:
+  # Reuse the one existing shadowless bounce. Lighting follows the overhead
+  # supply circuit rather than popping from left to right with the passenger.
+  # Tunnel pulses are an accent above a useful minimum, never the only light.
+  var worn:bool=vehicle.faction=="neutral" and _has_municipal_consist()
+  bounce.position=Vector3(clampf(rider.x,-24.,24.),2.40,-.18)
+  bounce.omni_range=8.1 if worn else 10.1
+  bounce.light_color=Color("dfd0a6") if worn else (Color("ffdfaf") if vehicle.faction=="beaver" else Color("e1e9e9"))
+  bounce.light_energy=(1.68 if worn else 2.45)+dark*pulse*(.29 if worn else .52)
+ else:
+  bounce.position=Vector3(clampf(rider.x,-22.,22.) if s.services_plan.enabled else clampf(rider.x,-6.,6.),1.58,1.66 if rider.y>Z else -1.66)
+  bounce.omni_range=5.8;bounce.light_color=Color("ffbc72")
+  bounce.light_energy=.18+(1.-dark)*.37+dark*pulse*1.72
  if platform.visible:
   # The opposite platform's two batches aren't submitted in the upper
   # concourse; in a leg the whole station is behind an occluded bend.

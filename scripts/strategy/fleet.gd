@@ -45,6 +45,14 @@ func capacity(zone)->int:
  var total=0
  for v in available(zone,"infantry"):total+=model(v).capacity
  return total
+func city_apron(v,home)->PackedVector2Array:
+ var s=state.get_ref()
+ if v.get("station","")==v.home:
+  var post:Dictionary=s.civic_sites.get(v.home,{}).get("police",{})
+  if post.has("metropolis_mouth"):return post.vehicle_access
+ if home.base.has("metropolis_driveways"):return home.base.vehicle_access[v.slot]
+ return PackedVector2Array()
+
 func assign(v,task,route,passengers=[],cargo=0.0):
  var s=state.get_ref();var home=s.territories[v.home]
  v.task=task;v.passengers=passengers.duplicate();v.cargo=cargo;v.status="Loading";v.wait=2.0;v.index=0
@@ -53,6 +61,8 @@ func assign(v,task,route,passengers=[],cargo=0.0):
  var path=[v.position,Vector2(v.position.x,home.base.road_entry.y),home.base.road_entry]
  if v.get("station","")==v.home:
   path=[v.position,s.civic_sites[v.home].police.road_entry]
+ var apron:=city_apron(v,home)
+ if not apron.is_empty():path=Array(apron)
  path.append_array(Array(route));v.route=path
 # Only compare border/access state once for the whole fleet, not for each leg.
 func refresh_route_rules(s):
@@ -262,9 +272,14 @@ func apply_reroute(v,path:PackedVector2Array,start:String):
  v["route_origin"]=start
  v.route=[v.position];v.route.append_array(Array(path))
  if v.status=="Returning":
-  v.route.append(home.base.road_entry)
-  v.route.append(Vector2(home.base.slots[v.slot].x,home.base.road_entry.y))
-  v.route.append(home.base.slots[v.slot])
+  var apron:=city_apron(v,home)
+  if apron.is_empty():
+   v.route.append(home.base.road_entry)
+   v.route.append(Vector2(home.base.slots[v.slot].x,home.base.road_entry.y))
+   v.route.append(home.base.slots[v.slot])
+  else:
+   apron=apron.duplicate();apron.reverse()
+   v.route.append_array(Array(apron))
  v.index=1
 
 func sync_task(v):
@@ -286,6 +301,8 @@ func reached(v):
    if not post.is_empty():
     v.position=post.vehicle_access[0]
     v.heading=Vector2(post.normal).angle()+PI/2
+  elif t.base.has("metropolis_driveways"):
+   v.position=t.base.slots[v.slot];v.heading=0.0
   # Aborted trips return their original passengers/cargo exactly once.
   if s.operations.has(v.task):
    var o=s.operations[v.task]
@@ -423,8 +440,14 @@ func return_home(v):
   else:v.status="Disabled";v.physical=false;return
  var start=s.key(Vector2i(v.position/800))
  var station=s.civic_sites.get(v.home,{}).get("police",{}) if v.get("station","")==v.home else {}
- var path=s.logistics.route(v.position,station.get("road_entry",t.base.road_entry),v.faction,"",start)
+ var apron:=city_apron(v,t)
+ var target:Vector2=station.get("road_entry",t.base.road_entry) if apron.is_empty() else apron[-1]
+ var path=s.logistics.route(v.position,target,v.faction,"",start)
  if path.is_empty():v.status="Disabled";v.physical=false;return
+ if not apron.is_empty():
+  apron=apron.duplicate();apron.reverse()
+  v.route=[v.position];v.route.append_array(Array(path));v.route.append_array(Array(apron))
+  v.index=1;v.status="Returning";v["route_origin"]=start;return
  if not station.is_empty():
   v.route=[v.position];v.route.append_array(Array(path));v.route.append(station.road_entry);v.route.append(station.vehicle_access[0]);v.index=1;v.status="Returning";v["route_origin"]=start;return
  v.route=[v.position];v.route.append_array(Array(path));v.route.append(t.base.road_entry);v.route.append(Vector2(t.base.slots[v.slot].x,t.base.road_entry.y));v.route.append(t.base.slots[v.slot]);v.index=0;v.status="Returning";v["route_origin"]=start

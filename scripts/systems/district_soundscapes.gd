@@ -144,7 +144,7 @@ func _local_materials(cell:Vector2i)->Array:
    var b:Dictionary=buildings[i]
    if str(b.get("district_use","")) not in ["sx_lab","sx_hangar"] and str(b.get("campaign_role",b.get("district_role",""))) not in ["sx_lab","sx_hangar"]:continue
    if not b.get("rect") is Rect2 or not b.rect.has_area():continue
-   var id:="building-%d-%d-%d"%[cell.x,cell.y,i]
+   var id:="building-%d-%d-%d"%[cell.x,cell.y,b.get("portal_original_index",i)]
    var site:=source_identity("spacex","vent","day",b.rect.get_center())
    site.rect=b.rect;site.portal=id;site.source_id="spacex:vent:"+id
    result.append(site)

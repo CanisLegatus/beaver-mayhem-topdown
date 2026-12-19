@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -euo pipefail
+out="$(mkdir -p "${1:-dist}" && realpath "${1:-dist}")"
+repo="$(git rev-parse --show-toplevel)"
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+umask 077
+package='org.canislegatus.beavermayhem.world30.metropolis'
+apk='beaver-mayhem-metropolis-v2-arm64.apk'
+stockfish_source='stockfish-19-source.tar.gz'
+: "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GODOT_TEMPLATES_HOME:?}"
+tool="$ANDROID_HOME/build-tools/35.0.1"
+ndk="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
+if [[ -n "${BEAVER_MAYHEM_SIGNING_BUNDLE:-}" ]]; then
+  printf '%s' "$BEAVER_MAYHEM_SIGNING_BUNDLE" | env -u BEAVER_MAYHEM_SIGNING_BUNDLE python3 -c '
+import base64, json, pathlib, sys
+target = pathlib.Path(sys.argv[1])
+data = json.load(sys.stdin)
+target.joinpath("key.p12").write_bytes(base64.b64decode(data["keystore"], validate=True))
+for key, value in (("password", data["password"]), ("key_password", data.get("key_password", data["password"])), ("alias", data["alias"])):
+    if not value or "\n" in value or "\r" in value:
+        raise SystemExit("Invalid signing bundle field")
+    target.joinpath(key).write_text(value + "\n")
+' "$tmp"
+  printf '%s\n' registered > "$out/SIGNING.txt"
+else
+  # Same isolated-channel policy as the shipped ×30 build; not an update to another package.
+  openssl rand -hex 32 > "$tmp/password"
+  cp "$tmp/password" "$tmp/key_password"
+  printf '%s\n' beaver-metropolis-v2 > "$tmp/alias"
+  keytool -genkeypair -storetype PKCS12 -keystore "$tmp/key.p12" -storepass:file "$tmp/password" \
+    -keypass:file "$tmp/key_password" -alias beaver-metropolis-v2 -keyalg RSA -keysize 2048 -validity 3650 \
+    -dname 'CN=Beaver Mayhem Metropolis V2'
+  printf '%s\n' standalone > "$out/SIGNING.txt"
+fi
+unset BEAVER_MAYHEM_SIGNING_BUNDLE
+mkdir -p "$tmp/project" "$tmp/config/godot" "$tmp/cache" "$tmp/data/godot"
+ln -s "$(realpath "$GODOT_TEMPLATES_HOME")" "$tmp/data/godot/export_templates"
+export XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache"
+(cd "$repo" && git archive HEAD) | tar -xf - -C "$tmp/project"
+project="$tmp/project"
+grep -Fxq 'custom_features="district_world_preview,world_30x_metropolis"' "$project/export_presets.cfg"
+grep -Fxq "package/unique_name=\"$package\"" "$project/export_presets.cfg"
+sed -i 's|^package/signed=.*|package/signed=false|' "$project/export_presets.cfg"
+cat > "$tmp/config/godot/editor_settings-4.7.tres" <<SETTINGS
+[gd_resource type="EditorSettings" format=3]
+
+[resource]
+export/android/android_sdk_path = "$ANDROID_HOME"
+export/android/java_sdk_path = "$JAVA_HOME"
+SETTINGS
+export STOCKFISH_ARCHIVE_CACHE="$tmp/stockfish-cache"
+export KATAGO_DOWNLOADS="$tmp/katago-cache"
+export KATAGO_DIR="$tmp/katago"
+bash "$project/tools/go/prepare-katago.sh" "$KATAGO_DIR"
+bash "$project/tools/go/prepare-katago-models.sh" "$KATAGO_DIR"
+bash "$project/tools/chess/stockfish-source.sh" "$out/$stockfish_source"
+mkdir -p "$project/assets/go-katago"
+cp "$KATAGO_DIR"/{main.txt.gz,human.bin.gz,MODELS.txt,LICENSE-KataGo-Networks.html} "$project/assets/go-katago/"
+godot --headless --path "$project" -e --import >"$tmp/import.log" 2>&1 || { cat "$tmp/import.log"; exit 1; }
+if grep -Eq 'SCRIPT ERROR|Parse Error' "$tmp/import.log"; then cat "$tmp/import.log"; exit 1; fi
+check() {
+  local name="$1" log="$2"; shift 2
+  timeout 300 godot --headless --max-fps 30 --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$log"
+  if grep -Eq 'FAILED|^FAIL |SCRIPT ERROR' "$log"; then echo 'Game smoke did not pass.' >&2; return 1; fi
+}
+# Use the exact shipped base pack. Rebuild only the two overlays from this commit.
+mkdir -p "$project/assets/world30"
+if [[ -n "${METROPOLIS_WORLD_BASE:-}" ]]; then
+  cp "$METROPOLIS_WORLD_BASE" "$project/assets/world30/world.bmw"
+else
+  previous='https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.21.0-world30x-preview.1/beaver-mayhem-world-30x-experiment-arm64.apk'
+  curl -fLsS --retry 3 "$previous" -o "$tmp/released.apk"
+  printf '%s  %s\n' b15fb00786fbec7bed59a7b64904065af0c3feb29a8ab38952f4f4dfb018fe95 "$tmp/released.apk" | sha256sum -c
+  mapfile -t baked_entries < <(unzip -Z1 "$tmp/released.apk" | grep -E '^assets/(.*/)?world30/world\.bmw$')
+  [[ ${#baked_entries[@]} == 1 ]]
+  unzip -p "$tmp/released.apk" "${baked_entries[0]}" > "$project/assets/world30/world.bmw"
+fi
+printf '%s  %s\n' 5229ce146560aa945b6fc23d32c2fc5ec6d7672b47981715de2cd4ff87409773 "$project/assets/world30/world.bmw" | sha256sum -c
+export WORLD30_ISOLATED_QA=1
+for baker in bake_metropolis bake_frontier_transit; do
+  timeout 300 godot --headless --path "$project" --script "res://tools/$baker.gd" 2>&1 | tee "$tmp/$baker.log"
+  if grep -Eq 'SCRIPT ERROR|^ERROR:' "$tmp/$baker.log"; then exit 1; fi
+done
+check metropolis_frontier_roads "$tmp/roads.log"
+for test_name in metropolis_parking metropolis_frontier_transit metropolis_personal_car metropolis_residence recovered_metropolis_hq_death; do
+  check "$test_name" "$tmp/$test_name.log" -- --world-30x-metropolis --seed=60
+done
+godot --headless --path "$project" --export-pack 'Android Metropolis V2' "$tmp/content.zip"
+python3 "$project/tools/release/check-metropolis-contents.py" --root "$project" "$tmp/content.zip"
+godot --headless --path "$project" --export-release "Android Metropolis V2" "$tmp/unsigned.apk"
+bash "$project/tools/chess/build-stockfish-android.sh" "$out/$stockfish_source" "$tmp/stockfish-android" "$ndk"
+python3 "$project/tools/chess/package-android-engine.py" "$tmp/unsigned.apk" "$tmp/chess.apk" "$tmp/stockfish-android"
+bash "$project/tools/go/build-katago-android.sh" "$tmp/katago-android" "$ndk"
+python3 "$project/tools/go/package-katago-android.py" "$tmp/chess.apk" "$tmp/engines.apk" "$tmp/katago-android"
+python3 "$project/tools/release/world30-apk-asset.py" prepare "$tmp/engines.apk" "$project/assets/world30/world.bmw" "$tmp/stored.apk"
+"$tool/zipalign" -P 16 -f 4 "$tmp/stored.apk" "$tmp/aligned.apk"
+"$tool/apksigner" sign --ks "$tmp/key.p12" --ks-key-alias "$(cat "$tmp/alias")" \
+  --ks-pass "file:$tmp/password" --key-pass "file:$tmp/key_password" --v4-signing-enabled false --out "$out/$apk" "$tmp/aligned.apk"
+unzip -tq "$out/$apk"
+python3 "$project/tools/release/world30-apk-asset.py" verify "$out/$apk" "$project/assets/world30/world.bmw"
+"$tool/zipalign" -c -P 16 4 "$out/$apk"
+"$tool/apksigner" verify --print-certs "$out/$apk" > "$tmp/signature"
+badging="$("$tool/aapt2" dump badging "$out/$apk")"
+grep -Fq "package: name='$package'" <<< "$badging"
+grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
+if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
+unzip -Z1 "$out/$apk" > "$tmp/entries"
+for entry in lib/arm64-v8a/libgo_katago.so lib/arm64-v8a/libchess_stockfish.so   province_topology.gdc bus_service.gdc metro_orbit.gdc go-katago/main.txt.gz go-katago/human.bin.gz; do
+  grep -Fq "$entry" "$tmp/entries"
+done
+if grep -Eq 'flight_recorder|world_10x_(game|kernel|probe)|/tests/|/tools/bake_world30|/tools/world30_writer|/tools/world30_table_builder|/tools/release/' "$tmp/entries"; then echo "Diagnostic/test content unexpectedly included." >&2; exit 1; fi
+python3 "$project/tools/release/check-metropolis-contents.py" --apk-built --root "$project" "$out/$apk"
+(cd "$out" && sha256sum "$apk" "$stockfish_source" > SHA256SUMS && sha256sum -c SHA256SUMS)

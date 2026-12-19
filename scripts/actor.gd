@@ -184,6 +184,7 @@ func _actor_step(dt):
   else:collision_layer=0;collision_mask=0
   return
  _advance_combat_clocks(dt)
+ if kind=="player" and game.driving_personal_car():return
  if kind == "player":
   var speed:float=game.player_walk_speed()
   var exhausted:bool=game.jigota_charge.exhausted()

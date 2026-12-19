@@ -60,7 +60,7 @@ func setup(owner)->void:
     "baked_bounds":_baked_bounds(curve),"guide_span":guide_span,"departure_yaw":departure_yaw,"arrival_yaw":arrival_yaw})
    start+=DWELL+duration
   if phases.is_empty():continue
-  var count:=maxi(1,ceili(start/65.0))
+  var count:=maxi(1,ceili(start/float(line.get("bus_headway",65.0))))
   var group_runs:Array[Dictionary]=[]
   var group_bounds:Rect2=phases.front().baked_bounds
   for phase:Dictionary in phases:group_bounds=group_bounds.merge(phase.baked_bounds)

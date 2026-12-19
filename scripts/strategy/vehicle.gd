@@ -36,7 +36,7 @@ func drive(dt):
   var visible_status="%s · %d aboard · %s"%[v.status,v.passengers.size(),reason]
   if diagnostic!=visible_status:diagnostic=visible_status;queue_redraw()
  elif diagnostic!="":diagnostic="";queue_redraw()
- if v.status=="Parked" and v.has("station"):
+ if v.status=="Parked" and (v.has("station") or runtime.state.territories[v.home].base.has("metropolis_driveways")):
   position=v.position;rotation=v.heading
  if v.status not in ["Traveling","Returning"] or runtime.state.fleet.route_held(v):velocity=Vector2.ZERO;drive_speed=0;return
  if v.index>=v.route.size():runtime.state.fleet.reached(v);return
@@ -83,6 +83,10 @@ func drive(dt):
  if old!=position:runtime.battle.vehicle_targets.moved(self)
  navigation.observe_progress(old,position,dt)
  var arrival_radius=maxf(15,speed*dt*1.5)
+ if v.status=="Returning" and v.index+1==v.route.size() and runtime.state.territories[v.home].base.has("metropolis_driveways"):
+  # Settle the actual collider in the marked bay before restoring its parked
+  # heading, rather than snapping a truck 15 units on the last frame.
+  arrival_radius=1.25
  blocked_for=blocked_for+dt if old.distance_squared_to(position)<.08 and position.distance_to(goal)>=arrival_radius else 0.0
  if blocked_for>=4.0:
   blocked_for=0.0

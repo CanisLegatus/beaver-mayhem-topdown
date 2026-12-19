@@ -163,7 +163,9 @@ func _place(zone:String,kind:String,samples:Array[Dictionary])->Dictionary:
  return {}
 
 func _administration_in_hq(zone:String)->Dictionary:
- var base:Dictionary=_model.bases[zone]
+ return _hq_administration(zone,_model.bases[zone])
+
+static func _hq_administration(zone:String,base:Dictionary)->Dictionary:
  var rect:Rect2=base.rect
  var entrance:Vector2=base.entrance
  var road:Vector2=base.road_entry
@@ -171,6 +173,71 @@ func _administration_in_hq(zone:String)->Dictionary:
   "door":Vector2(rect.get_center().x,rect.end.y),"approach":entrance,"normal":Vector2.DOWN,
   "road_entry":road,"parking":Rect2(),"foot_access":base.get("foot_access",PackedVector2Array([entrance,road])),
   "vehicle_access":PackedVector2Array(),"shared_hq":true}
+
+## Called on the newly opened Metropolis V2 model, before any stream, portal
+## index, physics collider or renderer can see the retired trailer.
+static func consolidate_hq(model)->bool:
+ var replacements:Dictionary={}
+ for zone:String in model.bases:
+  var zone_sites:Dictionary=model.civic_sites.get(zone,{})
+  var old:Dictionary=zone_sites.get("civil_admin",{})
+  var next:=_hq_administration(zone,model.bases[zone])
+  if old.get("shared_hq",false):continue
+  if old.is_empty():
+   replacements[zone]={"site":next};continue
+  var cell:Vector2i=old.cell
+  var chunk:Dictionary=model.chunks.get(cell,{})
+  var lots:Array=chunk.get("buildings",[])
+  var found:=-1
+  for i in lots.size():
+   var lot:Dictionary=lots[i]
+   if lot.get("civic_kind")!="civil_admin" or lot.get("id")!=old.id:continue
+   if found>=0:return false
+   found=i
+  if found<0:return false
+  next["previous_site"]={"id":old.id,"door":old.door,"cell":cell,"rect":old.rect}
+  replacements[zone]={"site":next,"index":found}
+ for zone:String in replacements:
+  var row:Dictionary=replacements[zone]
+  var site:Dictionary=row.site
+  if row.has("index"):
+   var cell:Vector2i=site.previous_site.cell
+   var chunk:Dictionary=model.chunks[cell]
+   var lots:Array=chunk.buildings.duplicate()
+   for i in range(int(row.index)+1,lots.size()):
+    # Retain exact IDs for neighboring lots even though the removed trailer
+    # changes their index in the live drawing/collision array.
+    var lot:Dictionary=lots[i]
+    if not lot.has("civic_kind"):
+     lot["portal_original_index"]=lot.get("portal_original_index",i)
+   lots.remove_at(row.index)
+   chunk.buildings=lots
+  if not model.civic_sites.has(zone):model.civic_sites[zone]={}
+  model.civic_sites[zone]["civil_admin"]=site
+ return true
+
+static func relocate_saved_administration(model,case_data:Dictionary,jobs:Variant)->void:
+ var vitals:Variant=case_data.get("room_vitals")
+ for zone:Dictionary in model.civic_sites.values():
+  var site:Dictionary=zone.get("civil_admin",{})
+  var previous:Dictionary=site.get("previous_site",{})
+  if previous.is_empty():continue
+  if vitals is Dictionary:
+   var old_duty:="duty-"+String(previous.id)
+   var new_duty:="duty-"+String(site.id)
+   # Migrate the secretary's known vitals once, never overwrite a later
+   # injury recorded after the administration was already consolidated.
+   if vitals.has(old_duty) and not vitals.has(new_duty):
+    vitals[new_duty]=vitals[old_duty]
+    vitals.erase(old_duty)
+  if not jobs is Dictionary or jobs.get("schema")!=1:continue
+  if jobs.get("route")==previous.id:jobs.route=site.id
+  var active:Variant=jobs.get("active")
+  if not active is Dictionary or active.get("site")!=previous.id:continue
+  # Only translate a valid authored address, not anonymous/invalid data.
+  if active.get("address")!=["civil_admin","civil_admin",previous.door,previous.cell]:continue
+  active.site=site.id
+  active.address=["civil_admin","hq",site.door,site.cell]
 
 func _candidate(zone:String,kind:String,sample:Dictionary,which:float,source:Vector2,setback:float)->Dictionary:
  var point:Vector2=sample.at

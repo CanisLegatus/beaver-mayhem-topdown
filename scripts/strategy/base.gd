@@ -51,6 +51,9 @@ func _process(dt):
   cached_owner=t.owner
   had_prompt=nearby
   queue_redraw()
+func _relocated_administration()->bool:
+ return runtime.state.civic_sites.get(territory_id,{}).get("civil_admin",{}).has("previous_site")
+
 func terminal_position()->Vector2:return global_position+Vector2(90,54)
 func navigation_rects()->Array:
  var result=[]
@@ -64,6 +67,12 @@ func damage(amount):
  if t.base_hp<=0:t.sabotaged_until=maxf(t.sabotaged_until,runtime.state.time+300)
 func _draw():
  var t=runtime.state.territories[territory_id];var color=runtime.State.COLORS[t.owner]
+ var has_admin:=_relocated_administration()
+ if has_admin:
+  var font=ThemeDB.fallback_font
+  draw_rect(Rect2(1,-29,152,23),Color("202b2a"))
+  draw_rect(Rect2(1,-29,152,23),color.lightened(.18),false,1.5)
+  draw_string(font,Vector2(7,-13),"АДМИНИСТРАЦИЯ",HORIZONTAL_ALIGNMENT_CENTER,140,12,Color("f7e6be"))
  if district_world and (occupied_skin or district_theme=="beaver"):
   draw_campaign_hq(t,color)
   return
@@ -96,9 +105,9 @@ func _draw():
  draw_rect(Rect2(73,20,34,14),Color("273c40"));draw_rect(Rect2(78,10,24,17),Color("0c1820"));draw_rect(Rect2(81,13,18,10),Color("65dfc0") if t.base_hp>0 else Color("994334"))
  draw_line(Vector2(155,0),Vector2(155,-43),Color("edd9a1"),3)
  draw_colored_polygon(PackedVector2Array([Vector2(155,-43),Vector2(185,-35),Vector2(155,-23)]),color)
- draw_string(ThemeDB.fallback_font,Vector2(4,-9),"HQ  "+t.district,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("f5d8a4"))
+ if not has_admin:draw_string(ThemeDB.fallback_font,Vector2(4,-9),"HQ  "+t.district,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("f5d8a4"))
  draw_rect(Rect2(0,97,180,4),Color("482e28"));draw_rect(Rect2(0,97,180*t.base_hp/400.0,4),color)
- if runtime.game.player.position.distance_to(terminal_position())<110:draw_string(ThemeDB.fallback_font,Vector2(25,127),"E / COMPUTER",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("8df1d9"))
+ if not _relocated_administration() and runtime.game.player.position.distance_to(terminal_position())<110:draw_string(ThemeDB.fallback_font,Vector2(25,127),"E / COMPUTER",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("8df1d9"))
 
 func draw_dispatch_status(t:Dictionary,color:Color):
  var player=runtime.game.player
@@ -112,7 +121,7 @@ func draw_dispatch_status(t:Dictionary,color:Color):
  if t.base_hp<400:
   draw_rect(Rect2(41,-23,98,5),Color("482e28"))
   draw_rect(Rect2(41,-23,98*clampf(t.base_hp/400.0,0,1.0),5),color)
- if is_instance_valid(player) and player.global_position.distance_squared_to(terminal_position())<110.0*110.0:
+ if not _relocated_administration() and is_instance_valid(player) and player.global_position.distance_squared_to(terminal_position())<110.0*110.0:
   draw_rect(Rect2(30,119,120,23),Color("3c3024"))
   draw_rect(Rect2(31,120,118,21),Color("ae8354"),false,1)
   draw_string(ThemeDB.fallback_font,Vector2(33,135),"E / DISPATCH",HORIZONTAL_ALIGNMENT_CENTER,114,13,Color("f0dbaf"))
@@ -128,7 +137,7 @@ func draw_spacex_status(t:Dictionary,color:Color):
   draw_rect(Rect2(41,-17,98,5),Color("482e39"))
   draw_rect(Rect2(41,-17,98*clampf(t.base_hp/400.0,0,1.0),5),color)
  var player=runtime.game.player
- if is_instance_valid(player) and player.global_position.distance_squared_to(terminal_position())<110.0*110.0:
+ if not _relocated_administration() and is_instance_valid(player) and player.global_position.distance_squared_to(terminal_position())<110.0*110.0:
   draw_rect(Rect2(28,119,124,23),Color("162632"))
   draw_rect(Rect2(29,120,122,21),Color("75bfc9"),false,1)
   draw_string(ThemeDB.fallback_font,Vector2(32,135),"E / CONTROL",HORIZONTAL_ALIGNMENT_CENTER,116,13,Color("dcebec"))

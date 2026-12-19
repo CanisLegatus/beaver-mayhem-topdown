@@ -261,9 +261,17 @@ func _place_rows(area:Rect2)->void:
   rows.append(points)
  geometry={"points":rows,"cross":false,"hub":""}
 
+func _legend_columns()->int:
+ var w:=size.x-64. if poster_mode else panel_rect.size.x-48.
+ return clampi(floori(w/142.),2,6)
+
+func _legend_margin()->float:
+ if route_lines.size()<6:return 0.
+ return 24.+float(ceili(float(route_lines.size())/float(_legend_columns()))-1)*18.
+
 func diagram_bounds()->Rect2:
- if poster_mode:return Rect2(Vector2(104.,98.),Vector2(maxf(2.,size.x-208.),maxf(2.,size.y-166.)))
- return Rect2(panel_rect.position+Vector2(102.,132.),Vector2(maxf(2.,panel_rect.size.x-204.),maxf(92.,panel_rect.size.y-306.)))
+ if poster_mode:return Rect2(Vector2(104.,98.),Vector2(maxf(2.,size.x-208.),maxf(2.,size.y-166.-_legend_margin())))
+ return Rect2(panel_rect.position+Vector2(102.,132.),Vector2(maxf(2.,panel_rect.size.x-204.),maxf(92.,panel_rect.size.y-306.-_legend_margin())))
 
 func _place_city(area:Rect2)->bool:
  var unique:Dictionary={}
@@ -291,6 +299,7 @@ func _place_city(area:Rect2)->bool:
  var ids:Array=unique.keys()
  ids.sort_custom(func(a,b):return corridor_count(a)>corridor_count(b) or (corridor_count(a)==corridor_count(b) and str(a)<str(b)))
  var safe:=Rect2(Vector2(14.,58.),Vector2(maxf(0.,size.x-28.),maxf(0.,size.y-103.))) if poster_mode else Rect2(panel_rect.position+Vector2(18.,97.),Vector2(maxf(0.,panel_rect.size.x-36.),maxf(0.,panel_rect.size.y-255.)))
+ if route_lines.size()>=6:safe.size.y=maxf(0.,safe.size.y-_legend_margin())
  for id:String in ids:
   var p:Vector2=unique[id]
   var width:=minf(151.,FONT.get_string_size(name_of(id),HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+2.)
@@ -409,12 +418,23 @@ func _draw_graph()->void:
  if city:
   var legend_y:=size.y-46. if poster_mode else panel_rect.end.y-165.
   var x:=32. if poster_mode else panel_rect.position.x+24.
-  for route:Dictionary in route_lines:
-   var label:=str(route.label)
-   var w:=clampf(FONT.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+28.,65.,156.)
-   draw_line(Vector2(x,legend_y-5.),Vector2(x+15.,legend_y-5.),route.color,4.,true)
-   _txt(Vector2(x+20.,legend_y),label,13,w-20.,route.color)
-   x+=w+9.
+  if route_lines.size()>=6:
+   var cols:=_legend_columns()
+   var rows:=ceili(float(route_lines.size())/float(cols))
+   var space:=size.x-64. if poster_mode else panel_rect.size.x-48.
+   var unit:=space/float(cols)
+   for i in route_lines.size():
+    var route:Dictionary=route_lines[i]
+    var cell:=Vector2(x+unit*float(i%cols),legend_y-18.*float(rows-1-i/cols))
+    draw_line(cell+Vector2(0.,-5.),cell+Vector2(15.,-5.),route.color,4.,true)
+    _txt(cell+Vector2(20.,0.),str(route.label),13,unit-27.,route.color)
+  else:
+   for route:Dictionary in route_lines:
+    var label:=str(route.label)
+    var w:=clampf(FONT.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+28.,65.,156.)
+    draw_line(Vector2(x,legend_y-5.),Vector2(x+15.,legend_y-5.),route.color,4.,true)
+    _txt(Vector2(x+20.,legend_y),label,13,w-20.,route.color)
+    x+=w+9.
  _draw_express(active,station,hopped,progress)
 
 func _draw()->void:
@@ -442,7 +462,7 @@ func _draw()->void:
  _txt(Vector2(x,y+36.),"Схема метро",30,w-165.,INK)
  var badge:="%d линии  •  %d станций"%[route_lines.size(),stop_by_id.size()]
  if route_lines.size()==1:badge="1 линия  •  %d станций"%stop_by_id.size()
- _txt(Vector2(x+w-225.,y+40.),badge,14,225.,DIM,HORIZONTAL_ALIGNMENT_RIGHT)
+ _txt(Vector2(x+w-(385. if route_lines.size()>=6 else 225.),y+40.),badge,14,225.,DIM,HORIZONTAL_ALIGNMENT_RIGHT)
  draw_line(Vector2(x,y+53.),Vector2(x+w,y+53.),RULE,1.)
  _draw_graph()
  var foot:=panel_rect.end.y-146.

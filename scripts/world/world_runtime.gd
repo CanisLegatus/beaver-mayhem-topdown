@@ -7,6 +7,9 @@ const Chunk=preload("res://scripts/world/chunk.gd")
 var model=Data.new()
 var game
 var home_site:Dictionary={}
+var home_exterior:Node2D
+var home_collision:StaticBody2D
+const Residences=preload("res://scripts/home/residence_atlas.gd")
 var loaded={}
 var populations={}
 var explored={}
@@ -43,12 +46,11 @@ func setup(g,seed_value,generation=1,pilot=false,saved_site:Dictionary={},prepar
   var time=Time.get_ticks_msec();model.generate(seed_value,generation,pilot);generation_ms=Time.get_ticks_msec()-time
  else:
   model=prepared.model;generation_ms=prepared.generation_ms
- home_site=model.baked_home if model.world_pack!=null else Exterior.find_site(model,saved_site)
- if not home_site.is_empty():
-  if model.world_pack==null:Exterior.clear_apron(model,home_site)
-  var exterior=Exterior.new()
-  add_child(exterior);exterior.setup(game,home_site)
-  solid(home_site.rect)
+ var original:Dictionary=model.baked_home if model.world_pack!=null else Exterior.find_site(model,saved_site)
+ var chosen:=Residences.site(model,str(game.get("residence_id")))
+ if chosen.is_empty():chosen=original
+ if not chosen.is_empty() and model.world_pack==null:Exterior.clear_apron(model,chosen)
+ replace_home_location(chosen)
  if ResourceLoader.exists("res://assets/water.png"):water_texture=game.assets.get_texture("water")
  # Boundary and visible winding river are real geometry.
  var size=model.world_size()
@@ -69,9 +71,21 @@ func setup(g,seed_value,generation=1,pilot=false,saved_site:Dictionary={},prepar
     river_cells[column].append(rect)
  stream_at(model.district_preview.get("spawn",model.spawn),true)
  var river=Node2D.new();river.z_index=2;river.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED;add_child(river);river.draw.connect(func():draw_river(river))
-func solid(r):
+func replace_home_location(chosen:Dictionary)->void:
+ for node in [home_exterior,home_collision]:
+  if is_instance_valid(node):remove_child(node);node.queue_free()
+ home_exterior=null;home_collision=null
+ home_site=chosen
+ nav_revision+=1
+ if chosen.is_empty():return
+ home_exterior=Exterior.new()
+ add_child(home_exterior);home_exterior.setup(game,home_site)
+ home_collision=solid(home_site.rect)
+
+func solid(r)->StaticBody2D:
  var b=StaticBody2D.new();b.set_meta("nav_rect",r);nav_revision+=1;b.position=r.get_center();b.collision_layer=1;b.collision_mask=0
  var c=CollisionShape2D.new();var s=RectangleShape2D.new();s.size=r.size;c.shape=s;b.add_child(c);add_child(b)
+ return b
 func _process(dt):
  if not game.simulating() or not is_instance_valid(game.player):return
  pump_stream()
