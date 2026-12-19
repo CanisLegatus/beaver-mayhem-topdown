@@ -1,0 +1,33 @@
+name: Publish reviewed fixed world ×30 (explicit preview tag only)
+on:
+  push:
+    tags: ['v0.21.0-world30x-preview.1']
+permissions: {}
+concurrency:
+  group: beaver-world30-promotion
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/tags/v0.21.0-world30x-preview.1' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout the exact promotion candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Publish only the already verified artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/experiment/world-30x" --jq .object.sha)"
+          # Parent gate creates this tag only after the actual build is green. Never wait for, supersede or re-run a build here.
+          run=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+            -f "head_sha=$GITHUB_SHA" -f 'branch=experiment/world-30x' -f per_page=20 \
+            | jq -er --arg sha "$GITHUB_SHA" '.workflow_runs|map(select(.head_sha==$sha and .head_branch=="experiment/world-30x" and .path==".github/workflows/world-30x-experiment.yml"))|sort_by(.run_number,.run_attempt)|last|select(.status=="completed" and .conclusion=="success")|.id')
+          bash tools/release/publish-world-30x.sh "$run" "$GITHUB_SHA"

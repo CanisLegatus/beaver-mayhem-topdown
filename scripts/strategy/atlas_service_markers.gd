@@ -15,7 +15,7 @@ static func collect(game)->Array:
  var state=game.strategy.state if is_instance_valid(game.strategy) else null
  var known:Dictionary=level.explored
  if game.building_portals!=null:
-  for entry:Dictionary in game.building_portals.by_id.values():
+  for entry:Dictionary in game.building_portals.query(PORTAL_KINDS):
    var kind:String=entry.get("kind","")
    if kind not in PORTAL_KINDS:continue
    var building:Dictionary=entry.get("building",{})

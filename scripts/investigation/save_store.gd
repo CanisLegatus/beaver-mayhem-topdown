@@ -6,6 +6,8 @@ const DISTRICT_STREETS_PATH="user://woodland-streets-save.dat"
 const DISTRICT_PLAN_PATH="user://woodland-district-plan-save.dat"
 const DISTRICT_LARGE_TEST_PATH="user://woodland-large-district-test-save.dat"
 const WORLD_10X_PATH="user://woodland-world-10x-experiment.dat"
+const WORLD_30X_PATH="user://woodland-world-30x-fixed-v1.dat"
+const FixedSave=preload("res://scripts/investigation/fixed_world_save.gd")
 func clean(value):
  if typeof(value)==TYPE_OBJECT:return null
  if value is Dictionary:
@@ -18,6 +20,11 @@ func clean(value):
   return result
  return value
 func save_game(game,path=PATH)->Error:
+ var model=game.level.model
+ var fixed:bool=model.generation==FixedSave.GEN
+ if fixed and path==PATH:path=WORLD_30X_PATH
+ if (path==WORLD_30X_PATH)!=fixed:return ERR_INVALID_PARAMETER
+ if fixed and (game.world_seed!=FixedSave.SEED or model.world_pack==null):return ERR_INVALID_DATA
  if path==PATH and game.level.model.generation==11:path=WORLD_10X_PATH
  elif path==PATH and game.level.model.generation==10:path=DISTRICT_LARGE_TEST_PATH
  elif path==PATH and game.level.model.generation==9:path=DISTRICT_PLAN_PATH
@@ -41,12 +48,20 @@ func save_game(game,path=PATH)->Error:
   var item={"kind":field.kind,"position":field.position,"owner":actor_id(field.owner_actor),"subject":actor_id(field.subject),"inactive_for":field.inactive_for,"engineer_id":field.engineer_id}
   for key in ["age","lifetime","hp","radius","delay","tick","target","start","direction","stage","deployed","impacted","route","route_index","wave_slot"]:item[key]=field.get(key)
   fields.append(item)
- var state={"jigota_expires_at":game.jigota_charge.expires_at,"home":game.home_snapshot(),"look_id":game.player_look_id,"test_options":{"immortal":game.immortal,"money":game.test_money},"player_effects":{"motion":game.player.locomotion.snapshot(),"blind":game.player.status.blind,"slow":game.player.slow_time,"confused":game.player.confused_time,"body":game.player.body_direction,"aim":game.player.aim},"inventory":game.inventory.snapshot(),"version":VERSION,"strategy":game.strategy.state.snapshot(),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"generation":game.level.model.generation,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
+ var state={"jigota_expires_at":game.jigota_charge.expires_at,"home":game.home_snapshot(),"look_id":game.player_look_id,"test_options":{"immortal":game.immortal,"money":game.test_money},"player_effects":{"motion":game.player.locomotion.snapshot(),"blind":game.player.status.blind,"slow":game.player.slow_time,"confused":game.player.confused_time,"body":game.player.body_direction,"aim":game.player.aim},"inventory":game.inventory.snapshot(),"version":VERSION,"strategy":game.strategy.state.snapshot(fixed),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"generation":game.level.model.generation,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
  state["civil_jobs"]=game.work_board.snapshot()
+ if fixed:
+  var baseline:Dictionary=model.world_pack.case_baseline()
+  if not FixedSave.valid_case(baseline):return ERR_INVALID_DATA
+  state.home.erase("site") # Fixed address is part of the installed map.
+  state["fixed_layout"]=FixedSave.LAYOUT
+  state["building_state"]=FixedSave.building_state(model.civilians.buildings)
+  state["case"]=FixedSave.changes(baseline,state.case)
  if FileAccess.file_exists(path):
   var prior=FileAccess.open(path,FileAccess.READ)
   if prior!=null:
    var previous=prior.get_var(false);prior.close()
+   if fixed and (not previous is Dictionary or previous.get("fixed_layout")!=FixedSave.LAYOUT or previous.get("seed")!=FixedSave.SEED or previous.get("generation")!=FixedSave.GEN):return ERR_FILE_UNRECOGNIZED
    if previous is Dictionary and previous.get("version",VERSION)<VERSION:
     var backup=path+".v%d.backup"%previous.version
     if not FileAccess.file_exists(backup):
@@ -58,6 +73,9 @@ func save_game(game,path=PATH)->Error:
  if write_error!=OK:return write_error
  return DirAccess.rename_absolute(path+".tmp",path)
 func load_game(game,path=PATH)->Error:
+ if is_instance_valid(game) and game.get("level")!=null and game.level.model.generation==FixedSave.GEN:
+  if path==PATH:path=WORLD_30X_PATH
+  elif path!=WORLD_30X_PATH:return ERR_INVALID_PARAMETER
  if not FileAccess.file_exists(path):return ERR_FILE_NOT_FOUND
  var file=FileAccess.open(path,FileAccess.READ)
  if file==null:return FileAccess.get_open_error()
@@ -75,7 +93,19 @@ func load_game(game,path=PATH)->Error:
   for id in group.ids:
    if not state.members.has(id):return ERR_FILE_CORRUPT
  var generation=state.get("generation",1)
- if not generation is int or generation not in [1,2,3,4,5,6,7,8,9,10,11]:return ERR_FILE_CORRUPT
+ if not generation is int or generation not in [1,2,3,4,5,6,7,8,9,10,11,12]:return ERR_FILE_CORRUPT
+ var fixed:bool=generation==FixedSave.GEN
+ if (path==WORLD_30X_PATH)!=fixed:return ERR_FILE_CORRUPT
+ if fixed:
+  if state.get("fixed_layout")!=FixedSave.LAYOUT or state.seed!=FixedSave.SEED:return ERR_FILE_UNRECOGNIZED
+  if state.version!=VERSION or not state.get("strategy") is Dictionary or state.strategy.get("seed")!=FixedSave.SEED:return ERR_FILE_CORRUPT
+  var model=game.level.model
+  if model.generation!=FixedSave.GEN or model.world_pack==null or model.world_seed!=FixedSave.SEED:return ERR_UNAVAILABLE
+  var baseline:Dictionary=model.world_pack.case_baseline()
+  if not FixedSave.valid_case(baseline) or not FixedSave.overlay(baseline,state.case) or not FixedSave.valid_case(baseline):return ERR_FILE_CORRUPT
+  if not FixedSave.valid_buildings(state.get("building_state"),model.civilians.buildings):return ERR_FILE_CORRUPT
+  if not FixedSave.hydrate_geo(state.strategy,game.strategy.state.territories):return ERR_FILE_CORRUPT
+  state.case=baseline
  if (path==WORLD_10X_PATH)!=(generation==11):return ERR_FILE_CORRUPT
  if path==DISTRICT_LARGE_TEST_PATH and generation!=10:return ERR_FILE_CORRUPT
  if generation>=10 and state.version!=VERSION:return ERR_FILE_CORRUPT
@@ -90,9 +120,15 @@ func load_game(game,path=PATH)->Error:
    migrated.leaders.bootstrap()
    state.strategy=migrated.snapshot();state["strategy_runtime"]={}
   if not preload("res://scripts/strategy/world_state.gd").valid_payload(state.strategy,generation):return ERR_FILE_CORRUPT
-  if state.strategy.territories.size()!=(50 if generation in [2,3,4,6,7,8,9,10,11] else 26):return ERR_FILE_CORRUPT
+  if state.strategy.territories.size()!=(50 if generation in [2,3,4,6,7,8,9,10,11,12] else 26):return ERR_FILE_CORRUPT
  var saved_home:Variant=state.get("home",{})
- game.start_level(state.seed,generation,false,saved_home if saved_home is Dictionary else {})
+ if fixed:
+  # Reject a missing/corrupt replacement map before start_level closes an
+  # interior or touches the live session. Pass this exact validated instance on.
+  var prepared:Dictionary=preload("res://scripts/world/experiment_loader.gd").new().prepare_fixed()
+  if not prepared.has("model"):return ERR_FILE_CORRUPT
+  game.start_level(state.seed,generation,false,saved_home if saved_home is Dictionary else {},prepared)
+ else:game.start_level(state.seed,generation,false,saved_home if saved_home is Dictionary else {})
  game.set_player_look(state.get("look_id",game.CLASSIC_LOOK))
  game.jigota_charge.restore(state.get("jigota_expires_at"))
  if state.version==1:
@@ -101,13 +137,20 @@ func load_game(game,path=PATH)->Error:
   preload("res://scripts/strategy/outcasts.gd").introduce_legacy(world_state,game.level.model)
   world_state.leaders.bootstrap()
  if state.version>=2:
-  game.strategy.state.restore(state.strategy)
+  game.strategy.state.restore(state.strategy,fixed)
   game.trump.position=game.strategy.state.target.position
   var runtime_state=state.get("strategy_runtime",{})
   game.strategy.held=runtime_state.get("held","");game.strategy.selected_faction=runtime_state.get("faction","beaver");game.strategy.respawns=runtime_state.get("respawns",0)
  for actor in game.combatants:
   if is_instance_valid(actor):actor.queue_free()
  game.combatants=[];game.level.active_enemies=[]
+ if fixed:
+  # Unlike legacy merging, these are complete reconstructed tables: deletions
+  # must survive. Keep the newly installed model's generation-time geometry.
+  game.level.model.investigation.people={}
+  game.level.model.investigation.clues={}
+  for id in state.building_state:
+   game.level.model.civilians.buildings[id].merge(state.building_state[id],true)
  game.level.model.investigation.restore(state.case)
  game.level.model.civilians.rebuild_resident_index()
  game.bind_keeper()
@@ -135,7 +178,8 @@ func load_game(game,path=PATH)->Error:
  game.inventory.restore(state.get("inventory",{}))
  var player_effects=state.get("player_effects",{})
  game.player.slow_time=player_effects.get("slow",0.0);game.player.confused_time=player_effects.get("confused",0.0);game.player.body_direction=player_effects.get("body",Vector2.DOWN);game.player.aim=player_effects.get("aim",Vector2.DOWN)
- for p in game.level.model.investigation.people.values():game.level.model.civilians.assign(p)
+ if not fixed:
+  for p in game.level.model.investigation.people.values():game.level.model.civilians.assign(p)
  game.money=state.money;game.damage_level=state.damage;game.rate_level=state.rate;game.kills=state.kills;game.elapsed=state.elapsed;game.rumor_known=state.rumor;game.coins=state.get("coins",[])
  game.camera.reset_smoothing();game.level.stream_at(game.player.position,true)
  for id in game.pursuit.members:

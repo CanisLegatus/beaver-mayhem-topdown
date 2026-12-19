@@ -144,7 +144,7 @@ func vacancies()->Dictionary:
    if not relevant.has(kind):relevant[kind]=[]
    relevant[kind].append(id)
  var rows=[]
- for p in game.building_portals.by_id.values():
+ for p in game.building_portals.query(relevant.keys(),relevant.keys()):
   if p.building.get("destroyed",false):continue
   if not (relevant.has(p.kind) or relevant.has(p.role)):continue
   rows.append([game.player.position.distance_squared_to(p.approach),p])
@@ -165,7 +165,8 @@ func nearest(id:String,origin:Vector2,exclude:Array=[])->Dictionary:
  # Scan only on an explicit player request. Resolve in distance order:
  # testing clearance for every storefront would hit the physics budget.
  var shortlist=[]
- for p in game.building_portals.by_id.values():
+ var types:Array=["house","cabin","lodge","cottage","farmhouse","izba","mansion","bunkhouse","tavern","workshop","hospital"] if id=="client" else C.LIST[id][2]
+ for p in game.building_portals.query(types,[] if id=="client" else types):
   if p.id in exclude or p.building.get("destroyed",false):continue
   if id=="client":
    if not p.kind in ["house","cabin","lodge","cottage","farmhouse","izba","mansion","bunkhouse","tavern","workshop","hospital"]:continue

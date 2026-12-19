@@ -951,9 +951,13 @@ func capture(id,f,dt,allowed)->bool:
  t.capture+=dt
  if t.capture<capture_duration:return false
  change_owner(id,f);t.garrison=mini(2,floori(factions[f].cash/14));factions[f].cash-=t.garrison*14;ensure_rosters();t.status="Recovering";event(f+" secured "+id);reward(f,"capture-"+id,8);return true
-func snapshot():
- return {"seed":seed_value,"time":time,"tick_interval":tick_interval,"capture_duration":capture_duration,"accumulator":accumulator,"serial":serial,"territories":territories.duplicate(true),"adjacency":adjacency.duplicate(true),"factions":factions.duplicate(true),"operations":operations.duplicate(true),"treaties":treaties.duplicate(true),"reputation":reputation.duplicate(true),"trust":trust.duplicate(true),"rewards":rewards.duplicate(true),"news":news.duplicate(true),"intel":intel.duplicate(true),"achievements":achievements.duplicate(true),"target":target.duplicate(true),"rng":rng.state,"layout":3,"logistics":logistics.snapshot(),"fear":fear.duplicate(true),"negotiations":negotiations.duplicate(true),"living":living.snapshot(),"deliveries":deliveries.duplicate(true),"contracts":contracts.accepted.duplicate(true),"contributions":contracts.contributions.duplicate(true),"fleet":fleet.vehicles.duplicate(true),"battles":battles.battles.duplicate(true),"leaders":leaders.records.duplicate(true),"faction_memories":security.memories.duplicate(true),"security":security.records.duplicate(true),"security_player":security.player_position,"civic_law":civic_law.snapshot() if civic_enabled else {}}
-func restore(s):
+const FixedSave=preload("res://scripts/investigation/fixed_world_save.gd")
+func snapshot(fixed:bool=false):
+ var payload={"seed":seed_value,"time":time,"tick_interval":tick_interval,"capture_duration":capture_duration,"accumulator":accumulator,"serial":serial,"territories":FixedSave.territory_state(territories) if fixed else territories.duplicate(true),"factions":factions.duplicate(true),"operations":operations.duplicate(true),"treaties":treaties.duplicate(true),"reputation":reputation.duplicate(true),"trust":trust.duplicate(true),"rewards":rewards.duplicate(true),"news":news.duplicate(true),"intel":intel.duplicate(true),"achievements":achievements.duplicate(true),"target":target.duplicate(true),"rng":rng.state,"layout":3,"fear":fear.duplicate(true),"negotiations":negotiations.duplicate(true),"living":living.snapshot(),"deliveries":deliveries.duplicate(true),"contracts":contracts.accepted.duplicate(true),"contributions":contracts.contributions.duplicate(true),"fleet":fleet.vehicles.duplicate(true),"battles":battles.battles.duplicate(true),"leaders":leaders.records.duplicate(true),"faction_memories":security.memories.duplicate(true),"security":security.records.duplicate(true),"security_player":security.player_position,"civic_law":civic_law.snapshot() if civic_enabled else {}}
+ if not fixed:
+  payload["adjacency"]=adjacency.duplicate(true);payload["logistics"]=logistics.snapshot()
+ return payload
+func restore(s,fixed:bool=false):
  pending_patrols.clear()
  pending_reserves.clear()
  fleet.pending_reroutes.clear()
@@ -961,7 +965,8 @@ func restore(s):
  motion.setup(self)
  styles.setup(self)
  seed_value=s.seed;time=s.time;tick_interval=s.get("tick_interval",50.0);capture_duration=s.get("capture_duration",75.0);accumulator=s.accumulator;serial=s.serial
- adjacency=s.get("adjacency",{});territories=s.territories;factions=s.factions;operations=s.operations;treaties=s.treaties;reputation=s.reputation;trust=s.trust;rewards=s.rewards;news=s.news;intel=s.intel;achievements=s.achievements;target=s.target;rng.state=s.rng
+ if not fixed:adjacency=s.get("adjacency",{})
+ territories=s.territories;factions=s.factions;operations=s.operations;treaties=s.treaties;reputation=s.reputation;trust=s.trust;rewards=s.rewards;news=s.news;intel=s.intel;achievements=s.achievements;target=s.target;rng.state=s.rng
  _fill_population_defaults()
  var saved_civic:Variant=s.get("civic_law",{})
  _bind_civic_law(saved_civic if saved_civic is Dictionary else {})
@@ -969,7 +974,8 @@ func restore(s):
  fleet.setup(self);fleet.vehicles=s.get("fleet",{});battles.setup(self);battles.battles=s.get("battles",{});security.setup(self);security.records=s.get("security",{});security.memories=s.get("faction_memories",{});security.migrate();security.player_position=s.get("security_player",Vector2.ZERO)
  target.physical=false
  fear=s.get("fear",fear);negotiations=s.get("negotiations",{});deliveries=s.get("deliveries",{})
- logistics.restore(s.get("logistics",{}),self);streets.setup(self);streets.tours.clear();living.restore(s.get("living",{}))
+ if not fixed:logistics.restore(s.get("logistics",{}),self)
+ streets.setup(self);streets.tours.clear();living.restore(s.get("living",{}))
  contracts.accepted=s.get("contracts",{});contracts.contributions=s.get("contributions",{})
  # Derive current parking geometry from the deterministic model for legacy saves.
  var model=living.model()

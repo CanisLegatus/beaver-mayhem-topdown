@@ -1,5 +1,6 @@
 extends RefCounted
 ## Deterministic service built once per world. No globally simulated buses/trains.
+const Belt=preload("res://scripts/transit/metro_belt.gd")
 const Orbit=preload("res://scripts/transit/metro_orbit.gd")
 const Roads=preload("res://scripts/world/road_network.gd")
 const Express=preload("res://scripts/transit/metro_express_spec.gd")
@@ -28,12 +29,14 @@ var _legacy_road_cells:Dictionary={}
 var _near_pavement_cache:Dictionary={}
 var _line_index:Dictionary={}
 var _bus_lines:Dictionary={}
+var _headings:Dictionary={}
 var _model
 var _graph:AStar2D
 
 func setup(model, road_network=null)->void:
  stops.clear();lines.clear();_index.clear();_neighbors.clear();_paths.clear();_buckets.clear();_entry_buckets.clear()
  _bus_legs.clear();_line_index.clear();_bus_lines.clear();_legacy_road_cells.clear();_near_pavement_cache.clear()
+ _headings.clear()
  _model=model
  if road_network is AStar2D:_graph=road_network
  elif road_network!=null:_graph=road_network.bus_graph()
@@ -94,6 +97,7 @@ func setup(model, road_network=null)->void:
  _grid_lines(bus_grid,count,"bus")
  if modern:
   for row in Orbit.rows(metro_grid,middle,count,planned,self,bend):_link_line(row)
+  if model.generation==12:Belt.connect_metro(self,metro_grid,bus_grid,choices,count)
  else:_grid_lines(metro_grid,count,"metro")
  _build_bus_legs()
 
@@ -335,6 +339,10 @@ func _grid_lines(grid:Dictionary,count:int,mode:String)->void:
    var suffix:=("Г" if axis==0 else "В")+str(fixed+1)
    var label:=("Автобус " if mode=="bus" else "Метро ")+suffix
    var row:={"id":mode+":"+suffix,"mode":mode,"name":label,"stop_ids":ids}
+   if mode=="bus" and _model.generation==12:
+    var side:=Belt.bus_side(axis,fixed,count)
+    if side>=0:
+     row.id="bus:Д%d"%(side+1);row.name="Автобус "+Belt.CURBS[side];row.belt_side=side
    _link_line(row)
 
 func _link_line(row:Dictionary)->void:
@@ -354,12 +362,13 @@ func _build_bus_legs()->void:
  for line:Dictionary in lines:
   if line.mode!="bus":continue
   var ids:Array=line.stop_ids
+  var road_graph:=Belt.strip_graph(_graph,_model,line.belt_side) if line.has("belt_side") else _graph
   var run_ok:=true
   for i in range(ids.size()-1):
    var a:Dictionary=_index[ids[i]];var b:Dictionary=_index[ids[i+1]]
    var key:=str(a.id)+">"+str(b.id)
    if not _bus_legs.has(key):
-    var route:=_graph.get_point_path(a.road_id,b.road_id)
+    var route:PackedVector2Array=road_graph.get_point_path(a.road_id,b.road_id)
     if route.is_empty():
      run_ok=false
      break
@@ -396,6 +405,7 @@ func bus_line_count(from_id:String)->int:
  return _bus_lines.get(from_id,[]).size()
 
 func bus_parking_heading(s:Dictionary)->Vector2:
+ if _headings.has(s.get("id","")):return _headings[s.id]
  if _graph==null or s.is_empty() or not _graph.has_point(int(s.get("road_id",-1))):return Vector2.RIGHT
  var road:Vector2=s.road_position
  var curb:=road.direction_to(Vector2(s.position))
@@ -523,3 +533,37 @@ func itinerary(from_id:String,to_id:String,line_id:String="")->Dictionary:
  var trip:={"kind":a.mode,"mode":a.mode,"from":a,"to":b,"seconds":seconds,"leg_seconds":leg_seconds,"line":str(_line_index.get(line_id,{}).get("name","")).trim_prefix("Автобус "),"points":points,"stop_ids":ids,"stop_point_indexes":stop_point_indexes,"exit":b.get("street_entrance",b.position) if b.has("transfer_lines") else b.position,"distance":length}
  if not service_cards.is_empty():trip["service_cards"]=service_cards
  return trip
+
+# Only variant data, not AStar objects or scene nodes, enters the versioned pack.
+func dump_static()->Dictionary:
+ var headings:={}
+ for s in stops:
+  if s.mode=="bus":headings[s.id]=bus_parking_heading(s)
+ return {"stops":stops,"lines":lines,"legs":_bus_legs,"headings":headings,"valid":_line_index.keys()}
+
+func restore_static(model,data:Dictionary)->void:
+ _model=model;_graph=null
+ stops.assign(data.stops);lines.assign(data.lines)
+ _bus_legs=data.legs;_headings=data.headings
+ _index.clear();_neighbors.clear();_buckets.clear();_entry_buckets.clear();_line_index.clear();_bus_lines.clear()
+ _legacy_road_cells.clear();_near_pavement_cache.clear();_paths.clear()
+ for s in stops:
+  _index[s.id]=s;_neighbors[s.id]=[]
+  var cell:=Vector2i((Vector2(s.position)/CHUNK).floor())
+  if not _buckets.has(cell):_buckets[cell]=[]
+  _buckets[cell].append(s)
+  cell=Vector2i((Vector2(s.get("street_entrance",s.position))/CHUNK).floor())
+  if not _entry_buckets.has(cell):_entry_buckets[cell]=[]
+  _entry_buckets[cell].append(s)
+ for row in lines:
+  var ids:Array=row.stop_ids
+  if row.id not in data.valid:continue
+  _line_index[row.id]=row
+  if row.mode=="bus":
+   for id:String in ids:
+    if not _bus_lines.has(id):_bus_lines[id]=[]
+    _bus_lines[id].append(row.id)
+  for i in range(ids.size() if row.get("circular",false) else ids.size()-1):
+   var a:String=ids[i];var b:String=ids[(i+1)%ids.size()]
+   if b not in _neighbors[a]:_neighbors[a].append(b)
+   if a not in _neighbors[b]:_neighbors[b].append(a)

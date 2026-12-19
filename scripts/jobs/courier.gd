@@ -87,7 +87,7 @@ static func route(board,origin:Vector2,target:Vector2)->Dictionary:
 
 static func candidates(board,origin:Vector2,exclude:Array,radius:float)->Array:
  var result:Array=[]
- for p:Dictionary in board.game.building_portals.by_id.values():
+ for p:Dictionary in board.game.building_portals.query(KIND,[],origin,radius):
   if p.id in exclude or p.kind not in KIND or p.building.get("destroyed",false):continue
   var squared:float=origin.distance_squared_to(p.approach)
   if squared<230.0*230.0 or squared>radius*radius:continue

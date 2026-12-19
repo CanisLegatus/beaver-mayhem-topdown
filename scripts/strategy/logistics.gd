@@ -14,6 +14,8 @@ var point_cells={}
 var point_zones={}
 var zone_by_point={}
 func setup(model,s):
+ # Allocate a fresh immutable topology on replacement; in-flight workers keep the old one.
+ points={};links={}
  state=weakref(s)
  var network=preload("res://scripts/world/road_network.gd").new();network.setup(model)
  graph=network.graph
@@ -29,7 +31,7 @@ func restore(data,s):
  build_index()
 func snapshot():return {"points":points,"links":links}
 func build_index():
- point_cells.clear();point_zones.clear();zone_by_point.clear()
+ point_cells={};point_zones={};zone_by_point={}
  var s=state.get_ref()
  for id in points:
   if links.get(id,[]).is_empty():continue
@@ -43,8 +45,13 @@ func build_index():
 
  # Keep an immutable topology per generation/restore. Existing work can finish
  # against the old object even if the main thread installs another road graph.
- roads={"points":points.duplicate(),"links":links.duplicate(true),"cells":point_cells.duplicate(true),
-  "by_zone":point_zones.duplicate(true),"zones":zone_by_point.duplicate()}
+ if s.generation==12:
+  # No mutable copy of a fixed campaign's 47k-point rail/road skeleton.
+  # Capture and jobs mutate strategy/dynamic access, never these five maps.
+  roads={"points":points,"links":links,"cells":point_cells,"by_zone":point_zones,"zones":zone_by_point}
+ else:
+  roads={"points":points.duplicate(),"links":links.duplicate(true),"cells":point_cells.duplicate(true),
+   "by_zone":point_zones.duplicate(true),"zones":zone_by_point.duplicate()}
  for table in [roads.links,roads.cells,roads.by_zone]:
   for neighbors in table.values():neighbors.make_read_only()
  for table in roads.values():table.make_read_only()

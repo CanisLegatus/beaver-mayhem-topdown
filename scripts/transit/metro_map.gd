@@ -42,7 +42,7 @@ func setup(network,poster:=false)->void:
   if ids.size()<2:continue
   var row:Dictionary=candidate.duplicate()
   row.stop_ids=ids
-  row.color=TINTS[route_lines.size()%TINTS.size()]
+  row.color=row.get("tint", TINTS[route_lines.size()%TINTS.size()])
   row.label=_short(str(row.get("name","")))
   row.number=route_lines.size()+1
   if row.get("service_class","")=="express":

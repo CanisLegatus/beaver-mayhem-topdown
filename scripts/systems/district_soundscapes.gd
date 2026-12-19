@@ -126,7 +126,7 @@ func _plan_catalog(id:String, local_model)->Array:
 func _local_materials(cell:Vector2i)->Array:
  if material_cache.has(cell):return material_cache[cell]
  var result:=[]
- var terrain:Dictionary=model.chunks.get(cell,{})
+ var terrain:Dictionary=model.chunk_at(cell) if model.get("world_pack")!=null else model.chunks.get(cell,{})
  if model.owner_at(cell)=="beaver":
   for building in terrain.get("buildings",[]):
    if building.get("campaign_role","")!="sawmill" or not building.get("rect") is Rect2:continue

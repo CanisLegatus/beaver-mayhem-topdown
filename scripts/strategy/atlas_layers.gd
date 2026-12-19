@@ -66,6 +66,7 @@ func setup(g)->void:
   var express:bool=line.get("service_class","")=="express"
   if not metro and not net._line_index.has(line.id):continue
   var tint:Color=EXPRESS_INK if express else (TINTS[n%TINTS.size()] if metro else BUS)
+  if line.has("tint"):tint=line.tint
   if metro and not express:n+=1
   var path:=PackedVector2Array()
   for i in ids.size():
@@ -73,7 +74,7 @@ func setup(g)->void:
    var p:Vector2=stop.get("street_entrance",stop.position)
    if not index.has(stop.id):
     index[stop.id]={"id":stop.id,"kind":stop.mode,"pos":p,"district":stop.zone,"label":stop.name,"visible":true,"lines":[],"transfer":stop.get("transfer_lines",[]).size()>1,"tint":tint}
-   var label:String="Кольцо" if line.get("circular",false) else line.id.get_slice(":",1)+(" экспресс" if express else "")
+   var label:String="Большое кольцо" if line.id=="metro:БК" else "Кольцо" if line.get("circular",false) else line.id.get_slice(":",1)+(" экспресс" if express else "")
    if label not in index[stop.id].lines:index[stop.id].lines.append(label)
    if metro:path.append(p)
    elif i>0:path.append_array(net._bus_legs.get(str(ids[i-1])+">"+str(ids[i]),PackedVector2Array()))

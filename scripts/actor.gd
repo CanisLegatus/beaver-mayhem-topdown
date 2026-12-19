@@ -256,7 +256,7 @@ func _actor_step(dt):
    if mist.hidden():visual.modulate.a=0
    if mist.phase==Mist.Phase.REFORM:visual.modulate.a=1-clampf(mist.clock/Mist.REFORM,0,1)
   if state=="Burrow":visual.modulate.a=0.0
- z_index = int(position.y/32)+20
+ z_index = int(position.y/(64. if game.level.model.generation==12 else 32.))+20
  update_combat_draw()
 
 func update_combat_draw():

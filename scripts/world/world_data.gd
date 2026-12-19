@@ -103,6 +103,9 @@ var district_plans:Dictionary={}
 var district_pilot:Dictionary={}
 var district_diagnostics:Dictionary={}
 var district_centre:Dictionary={}
+var world_pack
+var baked_transit:Dictionary={}
+var baked_home:Dictionary={}
 var generation_cancel:Callable
 func generation_cancelled()->bool:
  return generation_cancel.is_valid() and generation_cancel.call()
@@ -162,6 +165,7 @@ func generate(value:int,version=1,pilot=false,cancel:Callable=Callable()):
    var cell=Vector2i(x,y)
    chunks[cell]=generate_chunk(cell,region_at(Vector2(cell)*CHUNK+Vector2(400,400)))
  if generation_cancelled():return
+ if generation==Topology.FIXED:print("WORLD30_BAKE terrain ready")
  var tavern_cell=Vector2i(int(spawn.x/CHUNK),int(spawn.y/CHUNK)-(0 if generation>=3 else 1))
  force_building(tavern_cell,"tavern")
  tavern={"cell":tavern_cell,"position":Vector2(tavern_cell)*CHUNK+Vector2(600,285),"outside":Vector2(tavern_cell)*CHUNK+Vector2(400,460)}
@@ -200,6 +204,7 @@ func generate(value:int,version=1,pilot=false,cancel:Callable=Callable()):
   district_blueprints=Atlas.assign(world_seed,owners,Atlas.wet_zones(self))
  if generation_cancelled():return
  if generation>=3:
+  if generation==Topology.FIXED:print("WORLD30_BAKE road survey")
   country.build(self)
   if generation_cancelled():return
   if generation>=7:
@@ -210,8 +215,10 @@ func generate(value:int,version=1,pilot=false,cancel:Callable=Callable()):
     district_plans=planner.install(self,district_candidates)
     var role_streets:Dictionary=country.add_profile_streets(self,district_blueprints,district_plans)
     district_plans=planner.extend_atlas(self,district_blueprints,district_plans,role_streets)
+   if generation==Topology.FIXED:print("WORLD30_BAKE district art")
    preload("res://scripts/world/province_art.gd").assign(self)
    if generation_cancelled():return
+   if generation==Topology.FIXED:print("WORLD30_BAKE residents and case")
    civilians.setup(self);civilians.bootstrap()
   if generation_cancelled():return
   for cell in chunks:
@@ -228,8 +235,11 @@ func generate(value:int,version=1,pilot=false,cancel:Callable=Callable()):
  civic_sites={}
  if generation>=6:
   var transit_seed_network:=preload("res://scripts/transit/network.gd").new()
+  if generation==Topology.FIXED:print("WORLD30_BAKE transit survey")
   transit_seed_network.setup(self)
   if generation_cancelled():return
+  if generation==Topology.FIXED and transit_seed_network.has_method("dump_static"):
+   baked_transit=transit_seed_network.call("dump_static")
   civic_sites=preload("res://scripts/world/civic_buildings.gd").new().populate(self,transit_seed_network)
   if generation_cancelled():return
   if generation>=9 and not pilot:district_centre=preload("res://scripts/world/district_centre.gd").apply(self,transit_seed_network)
@@ -295,13 +305,19 @@ func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
   elif faction=="beaver" and biome!="forest":types=["undergrowth","undergrowth","bush","tree_v3_0","tree_v3_5","roots","fallen_tree","rock"]
   var type=types[rng.randi_range(0,types.size()-1)]
   data.props.append({"position":p,"type":type,"scale":rng.randf_range(.75,1.3),"angle":rng.randf_range(-.2,.2)})
- if generation==Topology.EXPERIMENT:
+ if generation>=Topology.EXPERIMENT:
   data["ambient_points"]=PackedVector2Array()
   pack_props(data,data.props)
  for i in range(12):
   var p=base+Vector2(400+sin(i*2.4)*48,75+i*55)
   data.enemy_spawns.append(p)
  return data
+# Production fixed worlds resolve cold geometry from the indexed archive.
+func chunk_at(cell:Vector2i)->Dictionary:
+ if not topology.world.has_point(cell):return {}
+ if world_pack!=null:return world_pack.page(self,cell)
+ return streaming_chunk(chunks[cell])
+
 func region_at(pos:Vector2)->String:
  if generation>=3:
   var near=INF

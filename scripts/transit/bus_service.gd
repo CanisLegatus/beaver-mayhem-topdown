@@ -16,6 +16,11 @@ var clock:=0.0
 var game
 var rider:Dictionary={}
 var by_stop:Dictionary={}
+# Static timetable, not a city-wide entity tick: query corridor bounds first.
+# Distant services keep exact phase from absolute time when they next appear.
+var _line_groups:Array[Dictionary]=[]
+var _active_groups:={}
+var _active_runs:Array[Dictionary]=[]
 var doors:Array[Dictionary]=[]
 const BOARD_RADIUS:=96.0
 
@@ -41,7 +46,7 @@ func setup(owner)->void:
    var duration:=maxf(2.0,length/SPEED)
    var ramp:=0.0
    var cruise:=0.0
-   if game.level.model.generation==11:
+   if game.level.model.generation>=11:
     # Preserve physical acceleration; a short leg may never reach cruise.
     cruise=minf(SPEED/(1.0-Route.RAMP)*EXPERIMENT_SPEED_FACTOR,sqrt(length*EXPERIMENT_ACCEL))
     ramp=cruise/EXPERIMENT_ACCEL
@@ -56,12 +61,17 @@ func setup(owner)->void:
    start+=DWELL+duration
   if phases.is_empty():continue
   var count:=maxi(1,ceili(start/65.0))
+  var group_runs:Array[Dictionary]=[]
+  var group_bounds:Rect2=phases.front().baked_bounds
+  for phase:Dictionary in phases:group_bounds=group_bounds.merge(phase.baked_bounds)
   for i in count:
    var run:Dictionary={"id":"%s/%d"%[line.id,i],"label":line.name,"phases":phases,"total":start,"spread":fposmod(absi(str(line.id).hash())*.01+start*i/count,start),"node":null,"phase":{},"open":false,"phase_clock":0.0,"door":Vector2.INF}
-   routes.append(run)
+   routes.append(run);group_runs.append(run)
    for stop_id in line.stop_ids:
     if not by_stop.has(stop_id):by_stop[stop_id]=[]
     by_stop[stop_id].append(run)
+  if game.level.model.generation==12:
+   _line_groups.append({"line":line.id,"runs":group_runs,"bounds":group_bounds.grow(96.)})
  builder.free()
 
 static func _baked_bounds(curve:Curve2D)->Rect2:
@@ -105,6 +115,23 @@ static func _guide_yaw(samples:PackedFloat32Array,along:float,influence:float,be
  var b:=mini(samples.size()-1,a+1)
  return berth.angle()+lerpf(samples[a],samples[b],t-float(a))*influence
 
+func _runs_near(area:Rect2)->Array[Dictionary]:
+ if _line_groups.is_empty():return routes
+ var dirty:=false
+ for group in _line_groups:
+  if area.intersects(group.bounds,true) or (not rider.is_empty() and String(rider.id).begins_with(String(group.line)+"/")):
+   if not _active_groups.has(group.line):_active_groups[group.line]=group;dirty=true
+  elif _active_groups.erase(group.line):
+   # Also handles an instant world transition while a street vehicle exists.
+   for r in group.runs:
+    if is_instance_valid(r.node):r.node.queue_free();r.node=null
+   dirty=true
+ if dirty:
+  _active_runs.clear()
+  for group in _line_groups:
+   if _active_groups.has(group.line):_active_runs.append_array(group.runs)
+ return _active_runs
+
 func step(dt:float)->void:
  if not is_instance_valid(game.player) or not is_instance_valid(game.camera):return
  doors.clear()
@@ -113,7 +140,7 @@ func step(dt:float)->void:
  var half:Vector2=game.view_world_half()
  var screen:=Rect2(center-half,half*2).grow(GUARD)
  var active:=screen.grow(WARM)
- for run:Dictionary in routes:
+ for run:Dictionary in _runs_near(active):
   var t:=fposmod(clock+run.spread,run.total)
   var phase:Dictionary=run.phase
   if phase.is_empty() or t<phase.start or t>=phase.end:

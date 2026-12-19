@@ -34,13 +34,21 @@ func _run()->void:
  root.size=Vector2i(960,540)
  game=Game.new();root.add_child(game)
  await process_frame
- var wide:bool="--world-10x-experiment" in OS.get_cmdline_user_args()
+ var belt:bool="--world30-belt" in OS.get_cmdline_user_args()
+ var deadline:=Time.get_ticks_msec()+180000
+ while (game.level==null or game.mode=="loading") and Time.get_ticks_msec()<deadline:await process_frame
+ if game.level==null:_check(false,"boot timed out");quit(1);return
+ var wide:bool=belt or "--world-10x-experiment" in OS.get_cmdline_user_args()
  if not wide:game.start_level(42,8)
  game.resume();game.sound.muted=true
  var service=game.surface_bus
  _check(not service.routes.is_empty(),"campaign has autonomous bus service")
  if service.routes.is_empty():quit(1);return
  var run:Dictionary=service.routes[0]
+ if belt:
+  var arcs:Array=service.routes.filter(func(r):return String(r.id).begins_with("bus:Д1/"))
+  if arcs.is_empty():_check(false,"missing physical north belt service");quit(1);return
+  run=arcs.front()
  var origin:Dictionary=run.phases[0].stop
  await _at(origin.position)
  var action:Button=game.view.hud.transit_button

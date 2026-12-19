@@ -1,0 +1,72 @@
+name: Build Beaver Mayhem World 30x (experiment only)
+on:
+  push:
+    branches: [experiment/world-30x]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beaver-world30x-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/experiment/world-30x'
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Checkout exact source of the shipped ×10 APK for comparison
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: eb0e4bf2d6befef6328b49875ee3e8f9ed835d3c
+          path: comparison-x10
+          persist-credentials: false
+      - name: Install checked Godot engine and templates
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/beaver-godot"
+          templates="$work/export_templates/4.7.2.stable"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          mkdir -p "$templates"
+          cd "$work"
+          curl -fLsS --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o engine.zip
+          curl -fLsS --retry 3 "$base/Godot_v4.7.2-stable_export_templates.tpz" -o templates.tpz
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011 templates.tpz | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          unzip -jq templates.tpz templates/android_release.apk templates/version.txt -d "$templates"
+          echo "$work" >> "$GITHUB_PATH"
+          echo "GODOT_TEMPLATES_HOME=$work/export_templates" >> "$GITHUB_ENV"
+      - name: Prepare Android SDK and Java 17
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_X64:?}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if ! test -x "$manager"; then manager="$(command -v sdkmanager)"; fi
+          "$manager" --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.1' 'ndk;28.2.13676358'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+      - name: Verify experimental source and export isolated Android ARM64
+        env:
+          WORLD10_BASELINE: ${{ github.workspace }}/comparison-x10
+        run: bash tools/release/build-world-30x.sh dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: beaver-mayhem-world-30x-android-arm64
+          path: |
+            dist/*.apk
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            dist/BUILD.txt
+            dist/QA-*.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

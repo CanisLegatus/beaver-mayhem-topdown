@@ -18,32 +18,52 @@ const LABEL={
 }
 const OUTCAST_LABEL={"lodge":"Пристанище изгоев","archive":"Архив изгоев","chapel":"Часовня изгоев"}
 const FACTIONS={"beaver":"бобров","spacex":"SpaceX","redneck":"лесорубов","outcast":"изгоев","neutral":"нейтралов"}
-var by_id:Dictionary={}
+# Legacy worlds retain the directly shared Dictionary API. Fixed-world callers
+# should use at(), in_door_cell() and query(); exhaustive by_id is an on-demand
+# diagnostic snapshot, never a permanent map-wide allocation.
+var _eager:Dictionary={}
+var by_id:Dictionary:
+ get:
+  if not _fixed:return _eager
+  var snapshot:Dictionary={}
+  for entry:Dictionary in query():snapshot[entry.id]=entry
+  return snapshot
 var _cells:Dictionary={}
+var _fixed:=false
+var _model_ref:WeakRef
+var _door_refs:Dictionary={}
+var _door_cache:Dictionary={}
+const DOOR_CACHE_LIMIT:=36
+var _lot_refs:=PackedInt64Array()
+var _special_refs:Dictionary={}
+var _special_entries:Dictionary={}
+const LOT_STRIDE:=65536
 
 func setup(model)->void:
- by_id.clear();_cells.clear()
+ _eager.clear();_cells.clear();_door_refs.clear();_door_cache.clear();_lot_refs.clear();_special_refs.clear();_special_entries.clear()
+ _fixed=model.get("world_pack")!=null
+ _model_ref=weakref(model)
+ var pinned_ids:Dictionary={}
+ if _fixed:
+  # The guard-post installer decorates these few entries in place. Keep their
+  # object identity just like the eager registry; normal lots are reconstructed.
+  for row in model.world_pack.guard_plots:pinned_ids[row.id]=true
  for cell:Vector2i in model.chunks:
   var buildings:Array=model.chunks[cell].get("buildings",[])
   for index in buildings.size():
    var b:Dictionary=buildings[index]
-   var id:=str(b.get("id","")) if b.has("civic_kind") else "building-%d-%d-%d"%[cell.x,cell.y,index]
-   var role:=String(b.get("campaign_role",b.get("outcast_role",b.get("district_role",b.get("beaver_dam_role",b.get("hamlet_role",""))))))
-   var kind:=String(b.get("type","house"))
-   # The campaign's physical shop prop may use the generic barn footprint.
-   if role=="shop":kind="shop"
-   if b.has("civic_kind"):role=str(b.civic_kind);kind=role
-   var label:String=LABEL.get(role,LABEL.get(kind,"Здание"))
-   if b.has("outcast_role"):label=OUTCAST_LABEL.get(role,label)
-   var door:Vector2=b.rect.position+_local_door(b)
-   var direction:=Orientation.facing(b)
-   var civic_site:Dictionary=b.get("civic_site",{})
-   _register({
-    "id":id,"kind":kind,"role":role,"label":label,"cell":cell,
-    "province":model.province(cell),"faction":"outcast" if b.has("outcast_role") else model.owner_at(cell),
-    "door":door,"approach":civic_site.get("approach",door+direction*30.0),"normal":direction,"radius":RADIUS,
-    "seed":int(b.get("seed",model.cell_seed(cell,index))),"rect":b.rect,"building":b
-   })
+   if not _fixed:
+    _register(_entry(model,cell,index,b))
+    continue
+   var ref:int=(cell.y*model.chunk_count+cell.x)*LOT_STRIDE+index
+   _lot_refs.append(ref)
+   var bucket:=Vector2i(((b.rect.position+_local_door(b))/CELL).floor())
+   if not _door_refs.has(bucket):_door_refs[bucket]=PackedInt64Array()
+   _door_refs[bucket].append(ref)
+   if b.has("civic_kind"):_special_refs[str(b.id)]=ref
+   elif not pinned_ids.is_empty():
+    var id:=_lot_id(cell,index)
+    if pinned_ids.erase(id):_special_entries[ref]=_entry(model,cell,index,b)
  # Strategy HQs are real building nodes but are not part of chunks.buildings.
  for province:String in model.bases:
   var base:Dictionary=model.bases[province]
@@ -60,6 +80,92 @@ func setup(model)->void:
    "radius":RADIUS,"seed":model.cell_seed(cell,976),"rect":rect,"building":base
   })
 
+static func _lot_id(cell:Vector2i,index:int)->String:
+ return "building-%d-%d-%d"%[cell.x,cell.y,index]
+
+static func _role(b:Dictionary)->String:
+ if b.has("civic_kind"):return str(b.civic_kind)
+ return str(b.get("campaign_role",b.get("outcast_role",b.get("district_role",b.get("beaver_dam_role",b.get("hamlet_role",""))))))
+
+static func _kind(b:Dictionary,role:String)->String:
+ # The campaign's physical shop prop may use the generic barn footprint.
+ if role=="shop" or b.has("civic_kind"):return role
+ return str(b.get("type","house"))
+
+func _entry(model,cell:Vector2i,index:int,b:Dictionary)->Dictionary:
+ var id:=str(b.get("id","")) if b.has("civic_kind") else _lot_id(cell,index)
+ var role:=_role(b)
+ var kind:=_kind(b,role)
+ var label:String=LABEL.get(role,LABEL.get(kind,"Здание"))
+ if b.has("outcast_role"):label=OUTCAST_LABEL.get(role,label)
+ var door:Vector2=b.rect.position+_local_door(b)
+ var direction:=Orientation.facing(b)
+ var civic_site:Dictionary=b.get("civic_site",{})
+ return {"id":id,"kind":kind,"role":role,"label":label,"cell":cell,
+  "province":model.province(cell),"faction":"outcast" if b.has("outcast_role") else model.owner_at(cell),
+  "door":door,"approach":civic_site.get("approach",door+direction*30.0),"normal":direction,"radius":RADIUS,
+  "seed":int(b.get("seed",model.cell_seed(cell,index))),"rect":b.rect,"building":b}
+
+func _cell_of(ref:int,side:int)->Vector2i:
+ var slot:=ref/LOT_STRIDE
+ return Vector2i(slot%side,slot/side)
+
+func _from_ref(model,ref:int)->Dictionary:
+ if _special_entries.has(ref):return _special_entries[ref]
+ var cell:=_cell_of(ref,model.chunk_count)
+ var index:=ref%LOT_STRIDE
+ return _entry(model,cell,index,model.chunks[cell].buildings[index])
+
+## Door-cell coordinates can differ from the lot's home chunk. Use the actual
+## door bucket, so doorways at a chunk edge retain exactly the same activation.
+func in_door_cell(cell:Vector2i)->Array:
+ if not _fixed:return _cells.get(cell,[])
+ if _door_cache.has(cell):return _door_cache[cell]
+ if not _door_refs.has(cell) and not _cells.has(cell):return []
+ var model=_model_ref.get_ref()
+ if model==null:return []
+ var entries:Array=[]
+ for ref:int in _door_refs.get(cell,PackedInt64Array()):
+  entries.append(_from_ref(model,ref))
+ entries.append_array(_cells.get(cell,[])) # The eager companion holds HQs only.
+ if _door_cache.size()>=DOOR_CACHE_LIMIT:_door_cache.erase(_door_cache.keys()[0])
+ _door_cache[cell]=entries
+ return entries
+
+## Indexed metadata query used by market/map/job UI. Distances are measured to
+## the actual approach, not the lot's chunk centre or the nearest street.
+func query(kinds:Array=[],roles:Array=[],origin:=Vector2.INF,radius:=INF)->Array:
+ var result:Array=[]
+ var filtered:=not kinds.is_empty() or not roles.is_empty()
+ var finite_range:=origin.is_finite() and is_finite(radius)
+ if finite_range and radius<0.0:return result
+ var radius_sq:=radius*radius
+ if _fixed:
+  var model=_model_ref.get_ref()
+  if model==null:return result
+  for ref:int in _lot_refs:
+   var entry:Dictionary=_special_entries.get(ref,{})
+   if entry.is_empty():
+    var cell:=_cell_of(ref,model.chunk_count)
+    var index:=ref%LOT_STRIDE
+    var b:Dictionary=model.chunks[cell].buildings[index]
+    var role:=_role(b)
+    if filtered and _kind(b,role) not in kinds and role not in roles:continue
+    if finite_range:
+     var civic_site:Dictionary=b.get("civic_site",{})
+     var point:Vector2=civic_site.get("approach",b.rect.position+_local_door(b)+Orientation.facing(b)*30.0)
+     if point.distance_squared_to(origin)>radius_sq:continue
+    entry=_entry(model,cell,index,b)
+   if filtered and entry.kind not in kinds and entry.role not in roles:continue
+   if finite_range and Vector2(entry.approach).distance_squared_to(origin)>radius_sq:continue
+   result.append(entry)
+ # On non-fixed maps this holds all entries; on World30 only the ~49 HQs.
+ for entry:Dictionary in _eager.values():
+  if filtered and entry.kind not in kinds and entry.role not in roles:continue
+  if finite_range and Vector2(entry.approach).distance_squared_to(origin)>radius_sq:continue
+  result.append(entry)
+ return result
+
 func _local_door(b:Dictionary)->Vector2:
  # Current lot metadata is synchronized with rendered geometry. Preview/old
  # worlds can mirror without metadata, so let the same geometry derive it.
@@ -70,7 +176,7 @@ func _local_door(b:Dictionary)->Vector2:
  return Orientation.local_door(b)
 
 func _register(portal:Dictionary)->void:
- by_id[portal.id]=portal
+ _eager[portal.id]=portal
  var bucket:=Vector2i((Vector2(portal.door)/CELL).floor())
  if not _cells.has(bucket):_cells[bucket]=[]
  _cells[bucket].append(portal)
@@ -79,7 +185,20 @@ func _hq_label(faction:String)->String:
  return "Штаб "+String(FACTIONS.get(faction,"провинции"))
 
 func at(id:String)->Dictionary:
- var entry:Dictionary=by_id.get(id,{})
+ var entry:Dictionary=_eager.get(id,{})
+ if _fixed and entry.is_empty():
+  var model=_model_ref.get_ref()
+  if model==null:return {}
+  if _special_refs.has(id):entry=_from_ref(model,_special_refs[id])
+  elif id.begins_with("building-"):
+   var parts:=id.split("-",true,4)
+   if parts.size()!=4 or not parts[1].is_valid_int() or not parts[2].is_valid_int() or not parts[3].is_valid_int():return {}
+   var cell:=Vector2i(int(parts[1]),int(parts[2]))
+   var index:=int(parts[3])
+   var lots:Array=model.chunks.get(cell,{}).get("buildings",[])
+   if index<0 or index>=lots.size() or id!=_lot_id(cell,index) or lots[index].has("civic_kind"):return {}
+   entry=_special_entries.get((cell.y*model.chunk_count+cell.x)*LOT_STRIDE+index,{})
+   if entry.is_empty():entry=_entry(model,cell,index,lots[index])
  if entry.is_empty() or entry.building.get("destroyed",false):return {}
  return entry
 
@@ -110,7 +229,7 @@ func nearby(level,point:Vector2)->Dictionary:
  var cell:=Vector2i((point/CELL).floor())
  for y in range(cell.y-1,cell.y+2):
   for x in range(cell.x-1,cell.x+2):
-   for entry:Dictionary in _cells.get(Vector2i(x,y),[]):
+   for entry:Dictionary in in_door_cell(Vector2i(x,y)):
     var delta:Vector2=point-Vector2(entry.door)
     var d:=delta.length_squared()
     if d>float(entry.radius)*float(entry.radius) or delta.dot(entry.normal)<-9.0:continue

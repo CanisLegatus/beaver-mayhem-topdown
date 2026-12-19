@@ -5,3 +5,7 @@ builds/
 
 # Generated KataGo checkpoints for a packaged build
 /assets/go-katago/
+
+# Offline-generated fixed world; generated in release staging only.
+/assets/world30/*.bmw
+/assets/world30/*.bmw.tmp

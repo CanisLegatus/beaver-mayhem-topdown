@@ -14,6 +14,8 @@ var previous_cell=Vector2i(-99,-99)
 var active_enemies=[]
 var max_enemies=preload("res://scripts/balance.gd").ENEMY_CAP
 var refresh=0.0
+var sample_position:=Vector2.INF
+var ahead_cell:=Vector2i(-1,-1)
 var nav_revision=0
 var planner=preload("res://scripts/world/route_planner.gd").new()
 var river_rects=[]
@@ -35,13 +37,15 @@ var max_build_ms=0.0
 var max_population_ms=0.0
 func setup(g,seed_value,generation=1,pilot=false,saved_site:Dictionary={},prepared:Dictionary={}):
  game=g
+ if generation==12 and prepared.is_empty():
+  push_error("WORLD30 refuses generation without a checked pack");return
  if prepared.is_empty():
   var time=Time.get_ticks_msec();model.generate(seed_value,generation,pilot);generation_ms=Time.get_ticks_msec()-time
  else:
   model=prepared.model;generation_ms=prepared.generation_ms
- home_site=Exterior.find_site(model,saved_site)
+ home_site=model.baked_home if model.world_pack!=null else Exterior.find_site(model,saved_site)
  if not home_site.is_empty():
-  Exterior.clear_apron(model,home_site)
+  if model.world_pack==null:Exterior.clear_apron(model,home_site)
   var exterior=Exterior.new()
   add_child(exterior);exterior.setup(game,home_site)
   solid(home_site.rect)
@@ -78,7 +82,26 @@ func _process(dt):
   node.visible=screen.intersects(Rect2(Vector2(node.data.cell)*800,Vector2.ONE*800))
  refresh-=dt
  if refresh<=0:
-  refresh=.4;stream_at(game.player.position)
+  var here:Vector2=game.player.position
+  refresh=.18 if model.world_pack!=null else .4
+  stream_at(here)
+  if model.world_pack!=null and sample_position.is_finite() and here.distance_squared_to(sample_position)>9.:
+   prefetch_heading(here,sample_position.direction_to(here))
+  sample_position=here
+
+func prefetch_heading(at:Vector2,heading:Vector2)->void:
+ if model.world_pack==null:return
+ var lead:=Vector2i(((at+heading*1250.)/800.).floor())
+ if lead==ahead_cell or not model.topology.world.has_point(lead):return
+ ahead_cell=lead
+ if model.chunk_at(lead).is_empty():stop_corrupt_world()
+
+func stop_corrupt_world()->void:
+ if not is_processing():return
+ set_process(false);game.mode="loading";game.controls.reset()
+ game.begin_loading("Не удалось прочитать карту ×30. Переустановите релиз.")
+ push_error("WORLD30 stream stopped: bad page")
+
 func stream_at(pos:Vector2,force=false):
  var cell=Vector2i(clampi(int(pos.x/800),0,model.chunk_count-1),clampi(int(pos.y/800),0,model.chunk_count-1))
  explored[cell]=true
@@ -117,7 +140,8 @@ func pump_stream():
  for key in pending:
   if chunk_jobs.tasks.size()>=chunk_workers or Time.get_ticks_usec()>=deadline:break
   if staging.has(key) or chunk_jobs.tasks.has(key):continue
-  var info=model.streaming_chunk(model.chunks[key])
+  var info=model.chunk_at(key)
+  if info.is_empty():stop_corrupt_world();return
   # Copy only the generation data the worker reads.
   var snapshot={"cell":key,"buildings":info.buildings.duplicate(true),"props":info.props.duplicate(true)}
   chunk_jobs.submit(key,Geometry.prepare.bind(snapshot,model.cell_seed(key,14)),true)
@@ -130,7 +154,7 @@ func pump_stream():
    if not chunk_jobs.ready(key):break
    var geometry=chunk_jobs.take(key)
    var node=Chunk.new()
-   node.begin_setup(game,model.streaming_chunk(model.chunks[key]),geometry)
+   node.begin_setup(game,model.chunk_at(key),geometry)
    staging[key]=node
   var node=staging[key];stream_steps+=1
   var step_started=Time.get_ticks_usec();var stage=node.build_stage
@@ -152,7 +176,9 @@ func load_chunk(key:Vector2i,pos:Vector2):
  if loaded.has(key):return
  if staging.has(key):staging[key].free();staging.erase(key)
  pending.erase(key)
- var started=Time.get_ticks_usec();var node=Chunk.new();loaded[key]=node;node.setup(game,model.streaming_chunk(model.chunks[key]));add_child(node);node.publish();nav_revision+=1
+ var info=model.chunk_at(key)
+ if info.is_empty():stop_corrupt_world();return
+ var started=Time.get_ticks_usec();var node=Chunk.new();loaded[key]=node;node.setup(game,info);add_child(node);node.publish();nav_revision+=1
  var built=Time.get_ticks_usec();populate(key,pos)
  max_build_ms=maxf(max_build_ms,(built-started)/1000.0);max_population_ms=maxf(max_population_ms,(Time.get_ticks_usec()-built)/1000.0);max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-started)/1000.0)
 func _exit_tree():
@@ -166,7 +192,7 @@ func populate(cell:Vector2i,player_pos:Vector2):
  var population=populations.get(cell,{"epoch":0,"eligible":true,"actors":[],"unloaded_at":cell})
  if population.epoch>0:return
  population.eligible=false;population.epoch+=1;population.actors=[];populations[cell]=population
- var data=model.chunks[cell];var cfg=Data.BIOMES[data.biome]
+ var data=model.chunk_at(cell);var cfg=Data.BIOMES[data.biome]
  var rng=RandomNumberGenerator.new();rng.seed=model.cell_seed(cell,population.epoch)
  var count=rng.randi_range(2,3) if bandits else encounter_size(rng,data.biome)
  for i in range(count):

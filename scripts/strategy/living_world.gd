@@ -100,7 +100,7 @@ func arrive(s,p):
    var clear=true
    for building in m.chunks[cell].buildings:
     if building.rect.grow(24).has_point(point):clear=false
-   for prop in m.chunk_props(m.chunks[cell]):
+   for prop in (m.chunk_at(cell).get("props",[]) if m.world_pack!=null else m.chunk_props(m.chunks[cell])):
     if prop.type not in ["wheat","corn","flowers","roots","garden"] and prop.position.distance_to(point)<42:clear=false
    for other in m.investigation.people.values():
     if other.id!=p.id and other.alive and other.position.distance_to(point)<36:clear=false

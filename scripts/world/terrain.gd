@@ -66,7 +66,7 @@ static func draw_ground(canvas,_model,cell):
  else:add_quad(ground,style(canvas,chunk_rect.get_center()),chunk_rect)
  draw_groups(canvas,ground,"ground_")
  if _model.generation>=7:
-  var parcel:Dictionary=_model.chunks[cell]
+  var parcel:Dictionary=canvas.data
   var campaign=preload("res://scripts/world/campaign_districts.gd")
   var art=preload("res://scripts/world/province_art.gd")
   art.draw_ground(canvas,parcel)

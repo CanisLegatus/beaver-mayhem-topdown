@@ -31,6 +31,11 @@ func _configure(owner)->void:
  game=owner
  var model=game.level.model
  if model.generation<7 or not model.district_preview.is_empty():return
+ if model.get("world_pack")!=null:
+  for row in model.world_pack.guard_plots:
+   var entry:Dictionary=game.building_portals.at(row.id)
+   if not entry.is_empty():_register({"e":entry,"walk":row.walk,"salt":row.salt})
+  return
  var candidates:Array[Dictionary]=[]
  for e:Dictionary in game.building_portals.by_id.values():
   # Require both identities: not a civic branch using a barn-shaped footprint,

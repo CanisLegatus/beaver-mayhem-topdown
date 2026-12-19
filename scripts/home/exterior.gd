@@ -107,7 +107,7 @@ static func clear_apron(model, chosen:Dictionary)->void:
 func setup(game, chosen:Dictionary)->void:
  site=chosen
  house=game.assets.get_texture(ART)
- z_index=int(site.rect.end.y/32)+20
+ z_index=int(site.rect.end.y/(64. if game.level.model.generation==12 else 32.))+20
  queue_redraw()
 
 func _draw()->void:

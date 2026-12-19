@@ -147,7 +147,8 @@ func _ready():
  var seed_value=0
  for arg in OS.get_cmdline_user_args():
   if arg.begins_with("--seed="):seed_value=int(arg.trim_prefix("--seed="))
- if "--spacex-preview" in OS.get_cmdline_user_args():open_spacex_preview()
+ if fixed_world_requested():_boot_fixed_world()
+ elif "--spacex-preview" in OS.get_cmdline_user_args():open_spacex_preview()
  elif "--beaver-preview" in OS.get_cmdline_user_args():open_frontier_preview("beaver")
  elif "--hamlet-preview" in OS.get_cmdline_user_args():open_frontier_preview("neutral")
  elif "--outcast-preview" in OS.get_cmdline_user_args():open_frontier_preview("outcast")
@@ -169,7 +170,18 @@ func _ready():
   show_screen("menu")
 var experiment_ready:Dictionary={}
 var experiment_seed:int
+var experiment_version:=11
 var experiment_frame_delay:=0
+
+static func fixed_world_requested()->bool:
+ return OS.has_feature("world_30x_experiment") or "--world-30x-experiment" in OS.get_cmdline_user_args() or "--world30-background-proof" in OS.get_cmdline_user_args()
+
+func _boot_fixed_world()->void:
+ mode="loading"
+ experiment_version=12;experiment_seed=60
+ experiment_gate=ExperimentLoader.new()
+ experiment_screen=begin_loading("Мир ×30 · открываем атлас")
+ experiment_jobs.submit("world",experiment_gate.prepare_fixed)
 
 func _boot_large_experiment(seed_value:int)->void:
  mode="loading"
@@ -187,6 +199,14 @@ func _advance_experiment_boot()->void:
    end_loading(experiment_screen);experiment_screen=null
    get_tree().quit()
    return
+  if experiment_ready.has("error"):
+   experiment_screen.set_detail("Ошибка карты ×30 · "+str(experiment_ready.error))
+   push_error("WORLD30_LOAD_FAILED "+str(experiment_ready.error))
+   experiment_screen=null # Keep failure overlay alive, do not retry/generate.
+   set_process(false);set_process_input(false)
+   experiment_ready={}
+   if DisplayServer.get_name()=="headless":get_tree().quit(5)
+   return
   experiment_screen.set_detail("Карта готова · запускаем игру")
   experiment_frame_delay=2
   return
@@ -195,12 +215,12 @@ func _advance_experiment_boot()->void:
   return
  var prepared:=experiment_ready
  experiment_ready={}
- start_level(experiment_seed,11,false,{},prepared)
+ start_level(experiment_seed,experiment_version,false,{},prepared)
  end_loading(experiment_screen);experiment_screen=null
  if not is_instance_valid(strategy):
   push_error("Новый мир не прошёл проверку загрузки.")
   get_tree().quit(1)
- elif "--world10x-background-proof" in OS.get_cmdline_user_args():resume()
+ elif "--world10x-background-proof" in OS.get_cmdline_user_args() or "--world30-background-proof" in OS.get_cmdline_user_args():resume()
  else:show_screen("menu")
 
 func _exit_tree()->void:
@@ -226,6 +246,7 @@ func open_frontier_preview(theme:String):
  start_level(42,6,theme)
  if mode=="playing":resume()
 static func campaign_generation(args:PackedStringArray,world_edition:bool)->int:
+ if OS.has_feature("world_30x_experiment") or "--world-30x-experiment" in args or "--world30-background-proof" in args:return 12
  if "--world-10x-experiment" in args or OS.has_feature("world_10x_experiment"):return 11
  if "--legacy-world" in args:return 1
  if "--large-district-test" in args:return 10
@@ -240,6 +261,12 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  active_portal={};transit_stop={};trip={};external_action_age=0.0;external_action_position=Vector2.INF
  external_building={};external_stop={};street_traffic=null
  if generation==0: generation=campaign_generation(OS.get_cmdline_user_args(),OS.has_feature("district_world_preview"))
+ if generation==12:
+  seed_value=60
+  if prepared.is_empty():
+   prepared=ExperimentLoader.new().prepare_fixed()
+   if not prepared.has("model"):
+    mode="loading";begin_loading("Ошибка карты ×30 · "+str(prepared.get("error","нет атласа")));return
  if is_instance_valid(activity_veil):_cancel_activity_load(false)
  if is_instance_valid(book_library):_remove_book_library()
  if is_instance_valid(book_reader):_remove_book_reader()
@@ -275,7 +302,7 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  fields=preload("res://scripts/combat/fields.gd").new();fields.setup(self);world.add_child(fields)
  proximity_frame=-1;actor_view_frame=-1;combat_cells.clear();shot_cells.clear()
  level=Level.new();world.add_child(level);level.setup(self,world_seed,generation,pilot,prior_plot if prior_plot is Dictionary else {},prepared)
- var case_errors=level.model.investigation.validate()
+ var case_errors=[] if generation==12 else level.model.investigation.validate() # Canonical case connectivity is checked by offline bake.
  if not case_errors.is_empty():
   view.notice("World validation failed: "+str(case_errors));return
  pursuit=preload("res://scripts/combat/pursuit.gd").new();world.add_child(pursuit);pursuit.setup(self)
@@ -293,7 +320,8 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  if not work_board.is_inside_tree():add_child(work_board);work_board.setup(self)
  work_board.reset_state()
  transit_network=TransitNetwork.new()
- transit_network.setup(level.model)
+ if generation==12:transit_network.restore_static(level.model,level.model.baked_transit)
+ else:transit_network.setup(level.model)
  surface_bus=preload("res://scripts/transit/bus_service.gd").new()
  surface_bus.setup(self)
  var signs:=preload("res://scripts/transit/signs.gd").new();world.add_child(signs);signs.setup(self)
@@ -1820,7 +1848,8 @@ func load_game(use_district_slot:bool=false):
  var store=preload("res://scripts/investigation/save_store.gd").new()
  var generation:int=level.model.generation
  var slot:String=store.PATH
- if generation==11:slot=store.WORLD_10X_PATH
+ if generation==12:slot=store.WORLD_30X_PATH
+ elif generation==11:slot=store.WORLD_10X_PATH
  elif generation==10:slot=store.DISTRICT_LARGE_TEST_PATH
  elif generation==9:slot=store.DISTRICT_PLAN_PATH
  elif use_district_slot or generation==8:slot=store.DISTRICT_STREETS_PATH

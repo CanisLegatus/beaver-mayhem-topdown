@@ -186,6 +186,7 @@ func _step(dt:float)->void:
  var cell:=Vector2i((point/800.0).floor())
  var changed:=cell!=last_chunk
  if changed:
+  if game.level.model.generation==12:game.level.prefetch_heading(point,Vector2.from_angle(vehicle.rotation))
   game.level.stream_at(point)
   last_chunk=cell
  for signs in get_tree().get_nodes_in_group("surface_transit_signs"):

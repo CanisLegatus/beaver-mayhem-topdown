@@ -133,7 +133,7 @@ var lanes:Dictionary={}
 func _places(cell:Vector2i)->Array:
  if places.has(cell):return places[cell]
  var options:Array=[]
- for portal in game.building_portals._cells.get(cell,[]):
+ for portal in game.building_portals.in_door_cell(cell):
   var kind:="shop" if portal.kind in ["shop","tavern","workshop"] else "visit"
   options.append({"at":portal.approach,"kind":kind,"key":portal.id})
   options.append({"at":portal.approach+portal.normal*62.,"kind":"yard","key":portal.id})
