@@ -1,0 +1,90 @@
+name: One-shot reviewed World ×30 promotion
+on:
+  push:
+    branches: ['release/approve-world30x-50519158132']
+permissions: {}
+concurrency:
+  group: beaver-world30-promotion
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository_id == '1454863576' && github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/release/approve-world30x-50519158132' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions: {contents: write, actions: read}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE: d08736025a9ef29bb8a10f5dfda88232fe663474
+      SOURCE_TREE: dbba1b5c1246b9e21b0ff0088cbcc79377c71e53
+      RUN: '50519158132'
+      TAG: v0.21.0-world30x-preview.1
+      APK: beaver-mayhem-world-30x-experiment-arm64.apk
+      ARTIFACT: beaver-mayhem-world-30x-android-arm64
+      PACK: 5229ce146560aa945b6fc23d32c2fc5ec6d7672b47981715de2cd4ff87409773
+    steps:
+      - name: Checkout the exact release candidate, never approval-branch code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d08736025a9ef29bb8a10f5dfda88232fe663474
+          persist-credentials: false
+      - name: Verify source refs, build run, signed files and direct APK before creating any tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$GITHUB_REPOSITORY_ID" = 1454863576 && test "$repo" = CanisLegatus/beaver-mayhem-topdown
+          test "$(git rev-parse HEAD)" = "$SOURCE" && test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          check_refs() {
+            test "$(gh api "repos/$repo/git/ref/heads/experiment/world-30x" --jq .object.sha)" = "$SOURCE"
+            test "$(gh api "repos/$repo/git/ref/heads/release/approve-world30x-50519158132" --jq .object.sha)" = "$GITHUB_SHA"
+            gh api "repos/$repo/commits/$GITHUB_SHA" | jq -e --arg sha "$SOURCE" '.parents|length==1 and .[0].sha==$sha' >/dev/null
+            gh api "repos/$repo/commits/$GITHUB_SHA" | jq -e '.files|length==1 and .[0].status=="added" and .[0].filename==".github/workflows/world-30x-authorized-promotion.yml"' >/dev/null
+            gh api "repos/$repo/actions/runs/$RUN" | jq -e --arg sha "$SOURCE" '.status=="completed" and .conclusion=="success" and .head_branch=="experiment/world-30x" and .head_sha==$sha and .repository.id==1454863576 and .event=="push" and .path==".github/workflows/world-30x-experiment.yml"' >/dev/null
+            latest=$(gh api --method GET "repos/$repo/actions/runs" -f head_sha="$SOURCE" -f branch=experiment/world-30x -f per_page=100 --jq '.workflow_runs|map(select(.path==".github/workflows/world-30x-experiment.yml"))|sort_by(.run_number,.run_attempt)|last|.id')
+            test "$latest" = "$RUN"
+          }
+          check_refs
+          temp="$RUNNER_TEMP/accepted-world30";mkdir "$temp";cd "$temp"
+          artifact_id=$(gh api "repos/$repo/actions/runs/$RUN/artifacts" | jq -er --arg name "$ARTIFACT" '[.artifacts[]|select(.name==$name and (.expired|not))]|select(length==1)|.[0].id')
+          test "$artifact_id" = 17321959686
+          info=$(gh api "repos/$repo/actions/artifacts/$artifact_id")
+          archive_hash=$(jq -er --arg sha "$SOURCE" --argjson run "$RUN" 'select((.expired|not) and .workflow_run.id==$run and .workflow_run.head_sha==$sha and .workflow_run.repository_id==1454863576)|.digest|select(test("^sha256:[0-9a-f]{64}$"))|.[7:]' <<< "$info")
+          test "$archive_hash" = e1953d7a52bcd5919ee8f44caa644269d70414cce48cd3bcca75a8109ec6b1f5
+          gh api "repos/$repo/actions/artifacts/$artifact_id/zip" > artifact.zip
+          printf '%s  artifact.zip\n' "$archive_hash" | sha256sum -c
+          python3 - <<'PY'
+          from zipfile import ZipFile,ZIP_STORED
+          from pathlib import Path
+          import os,shutil,hashlib
+          names={os.environ['APK'],'stockfish-19-source.tar.gz','BUILD.txt','QA-10.json','QA-30.json','SHA256SUMS'}
+          with ZipFile('artifact.zip') as z:
+              assert len(z.namelist())==len(names) and set(z.namelist())==names, z.namelist()
+              for n in names:
+                  with z.open(n) as i,open(n,'wb') as o:shutil.copyfileobj(i,o)
+          with ZipFile(os.environ['APK']) as z:
+              packs=[n for n in z.namelist() if n.startswith('assets/') and n.endswith('/world30/world.bmw')]
+              assert len(packs)==1 and z.getinfo(packs[0]).compress_type==ZIP_STORED
+              with z.open(packs[0]) as p:assert hashlib.file_digest(p,'sha256').hexdigest()==os.environ['PACK']
+          PY
+          sha256sum "$APK" stockfish-19-source.tar.gz BUILD.txt QA-10.json QA-30.json > expected
+          cmp expected SHA256SUMS && sha256sum -c SHA256SUMS
+          grep -Fxq "commit=$SOURCE" BUILD.txt && grep -Fxq "tree=$SOURCE_TREE" BUILD.txt
+          grep -Fxq "baked_asset_sha256=$PACK" BUILD.txt && grep -Fxq 'package=org.canislegatus.beavermayhem.world30' BUILD.txt
+          grep -Fxq 'generation=12' BUILD.txt && grep -Fxq 'seed=60' BUILD.txt
+          jq -se '.[0] as $a|.[1] as $b|$a.generation=="10" and $b.generation=="30" and $a.exit==0 and $b.exit==0 and $a.errors==[] and $b.errors==[] and $a.engine==$b.engine and $a.seed==60 and $b.seed==60 and ($a.engine|startswith("4.7.2.stable.")) and ($b.playable_ms>0 and $b.playable_ms<$a.playable_ms) and ($b.playable_peak_rss_kib>0 and $b.playable_peak_rss_kib<=1.10*$a.playable_peak_rss_kib)' QA-10.json QA-30.json >/dev/null
+          android=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -Vr | head -1)
+          "$android/zipalign" -c -P 16 4 "$APK" && "$android/apksigner" verify --print-certs "$APK"
+          "$android/aapt2" dump badging "$APK" > badging
+          grep -Fq "package: name='org.canislegatus.beavermayhem.world30'" badging
+          grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" badging
+          if grep -Fq 'android.permission.INTERNET' badging; then exit 1;fi
+          check_refs
+          refs=$(gh api "repos/$repo/git/matching-refs/tags/$TAG")
+          matches=$(jq -c --arg ref "refs/tags/$TAG" '[.[]|select(.ref==$ref)]' <<< "$refs")
+          if test "$matches" = '[]'; then
+            gh api --method POST "repos/$repo/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE" --jq .ref
+          else
+            jq -e --arg sha "$SOURCE" 'length==1 and .[0].object.type=="commit" and .[0].object.sha==$sha' <<< "$matches" >/dev/null
+          fi
+          cd "$GITHUB_WORKSPACE"
+          bash tools/release/publish-world-30x.sh "$RUN" "$SOURCE"
