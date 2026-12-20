@@ -28,12 +28,11 @@ jobs:
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ART" --dir "$RUNNER_TEMP/recovery"
           cd "$RUNNER_TEMP/recovery"
           sha256sum --strict -c SHA256SUMS
-          apk="$ART.apk"
+          apk="beaver-mayhem-metropolis-v4-durak-recovery-arm64.apk"
           test -s "$apk"
           python3 -c 'from zipfile import ZipFile; import sys; z=ZipFile(sys.argv[1]); assert "lib/arm64-v8a/libgodot_android.so" in z.namelist(); assert not any(n.endswith(("libbeaver_foolfish.so", "/beaver_foolfish.gdextension", "/beaver_foolfish.gdextension.remap")) for n in z.namelist())' "$apk"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite." >&2
             exit 1
           fi
-          sha256sum "$apk" > SHA256SUMS-APK
-          gh release create "$TAG" "$apk" SHA256SUMS-APK --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Beaver Mayhem V4: Durak recovery test' --notes 'Standalone Android ARM64 diagnostic: native FoolFish is absent and Zhuchka plays with the existing rule-based opponent. Installs alongside V4, without automatic save transfer. Not a confirmed crash fix. Metropolis V4 remains unchanged.'
+          gh release create "$TAG" "$apk" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Beaver Mayhem V4: Durak recovery test' --notes 'Standalone Android ARM64 diagnostic: native FoolFish is absent and Zhuchka plays with the existing rule-based opponent. Installs alongside V4, without automatic save transfer. Not a confirmed crash fix. Metropolis V4 remains unchanged. Stockfish source is available as stockfish-19-source.tar.gz in the original Metropolis V4 release.'
