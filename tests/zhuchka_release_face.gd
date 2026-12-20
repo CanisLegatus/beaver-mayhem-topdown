@@ -92,6 +92,7 @@ func tier(low:bool)->void:
   var rules:=DurakRules.new();rules.begin(randi())
   if rules.turn()==DurakRules.DOG:
    seed(i+9);break
+ print("FoolFish registered: ", ClassDB.class_exists(&"BeaverFoolfish"))
  await tap(table.durak_button)
  check(table.durak_panel.visible and table.zhuchka_link.behavior.playing,"real Durak opens with new head in actor hierarchy")
  var action_contacts:Array[StringName]=[]

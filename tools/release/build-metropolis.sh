@@ -7,6 +7,15 @@ trap 'rm -rf -- "$tmp"' EXIT
 umask 077
 package='org.canislegatus.beavermayhem.world30.metropolis.v4'
 apk='beaver-mayhem-metropolis-v4-arm64.apk'
+version_code=47
+version_name='0.21.2-metropolis-v4'
+safe_durak="${BEAVER_DURAK_SAFE_ANDROID:-0}"
+if [[ "$safe_durak" == 1 ]]; then
+  package='org.canislegatus.beavermayhem.world30.metropolis.v4.durakrecovery'
+  apk='beaver-mayhem-metropolis-v4-durak-recovery-arm64.apk'
+  version_code=48
+  version_name='0.21.2-metropolis-v4-durak-recovery'
+fi
 stockfish_source='stockfish-19-source.tar.gz'
 : "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GODOT_TEMPLATES_HOME:?}"
 tool="$ANDROID_HOME/build-tools/35.0.1"
@@ -42,6 +51,14 @@ project="$tmp/project"
 : "${BEAVER_FOOLFISH_BIN_DIR:?provide both locked FoolFish native binaries}"
 if [[ "${BEAVER_REQUIRE_NEW_ZHUCHKA:-0}" == 1 ]]; then
   test -s "$project/tests/zhuchka_release_face.gd" || { echo 'Missing new Zhuchka gameplay acceptance test.' >&2; exit 1; }
+fi
+if [[ "$safe_durak" == 1 ]]; then
+  sed -i \
+    -e 's|^package/unique_name="org.canislegatus.beavermayhem.world30.metropolis.v4"$|package/unique_name="org.canislegatus.beavermayhem.world30.metropolis.v4.durakrecovery"|' \
+    -e 's|^package/name="Beaver Mayhem: Metropolis V4"$|package/name="Beaver Mayhem: V4 Durak Recovery"|' \
+    -e 's|^version/code=47$|version/code=48|' \
+    -e 's|^version/name="0.21.2-metropolis-v4"$|version/name="0.21.2-metropolis-v4-durak-recovery"|' \
+    "$project/export_presets.cfg"
 fi
 grep -Fxq 'custom_features="district_world_preview,world_30x_metropolis"' "$project/export_presets.cfg"
 grep -Fxq "package/unique_name=\"$package\"" "$project/export_presets.cfg"
@@ -109,6 +126,15 @@ if [[ -f "$project/tests/zhuchka_release_face.gd" ]]; then
 fi
 timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tests/jigota.gd 2>&1 | tee "$tmp/jigota.log"
 grep -Eq '^Jigota: [0-9]+ checks, 0 failures' "$tmp/jigota.log"
+if [[ "$safe_durak" == 1 ]]; then
+  # The Android candidate must not load or register the suspect library at all.
+  rm -f "$project/native/foolfish/beaver_foolfish.gdextension" \
+    "$project/native/foolfish/bin/arm64-v8a/libbeaver_foolfish.so"
+  sed -i '\|^res://native/foolfish/beaver_foolfish.gdextension$|d' "$project/.godot/extension_list.cfg"
+  check guard_durak_stage "$tmp/guard-durak-fallback.log"
+  check zhuchka_release_face "$tmp/zhuchka-durak-fallback.log"
+  grep -Fq 'FoolFish registered: false' "$tmp/zhuchka-durak-fallback.log"
+fi
 godot --headless --path "$project" --export-pack 'Android Metropolis V4' "$tmp/content.zip"
 python3 "$project/tools/release/check-metropolis-contents.py" --root "$project" "$tmp/content.zip"
 godot --headless --path "$project" --export-release "Android Metropolis V4" "$tmp/unsigned.apk"
@@ -126,15 +152,19 @@ python3 "$project/tools/release/world30-apk-asset.py" verify "$out/$apk" "$proje
 "$tool/apksigner" verify --print-certs "$out/$apk" > "$tmp/signature"
 badging="$("$tool/aapt2" dump badging "$out/$apk")"
 grep -Fq "package: name='$package'" <<< "$badging"
-grep -Fq "versionCode='47' versionName='0.21.2-metropolis-v4'" <<< "$badging"
+grep -Fq "versionCode='$version_code' versionName='$version_name'" <<< "$badging"
 grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
 if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
 unzip -Z1 "$out/$apk" > "$tmp/entries"
-for entry in lib/arm64-v8a/libbeaver_foolfish.so lib/arm64-v8a/libgo_katago.so lib/arm64-v8a/libchess_stockfish.so   province_topology.gdc bus_service.gdc metro_orbit.gdc go-katago/main.txt.gz go-katago/human.bin.gz; do
+for entry in lib/arm64-v8a/libgo_katago.so lib/arm64-v8a/libchess_stockfish.so   province_topology.gdc bus_service.gdc metro_orbit.gdc go-katago/main.txt.gz go-katago/human.bin.gz; do
   grep -Fq "$entry" "$tmp/entries"
 done
 if grep -Eq 'flight_recorder|world_10x_(game|kernel|probe)|/tests/|/tools/bake_world30|/tools/world30_writer|/tools/world30_table_builder|/tools/release/' "$tmp/entries"; then echo "Diagnostic/test content unexpectedly included." >&2; exit 1; fi
-unzip -p "$out/$apk" lib/arm64-v8a/libbeaver_foolfish.so > "$tmp/foolfish-from-apk.so"
-cmp "$tmp/foolfish-from-apk.so" "$BEAVER_FOOLFISH_BIN_DIR/arm64-v8a/libbeaver_foolfish.so"
-python3 "$project/tools/release/check-metropolis-contents.py" --apk-built --root "$project" "$out/$apk"
+if [[ "$safe_durak" == 1 ]]; then
+  python3 "$project/tools/release/check-metropolis-contents.py" --apk-built --without-foolfish --root "$project" "$out/$apk"
+else
+  unzip -p "$out/$apk" lib/arm64-v8a/libbeaver_foolfish.so > "$tmp/foolfish-from-apk.so"
+  cmp "$tmp/foolfish-from-apk.so" "$BEAVER_FOOLFISH_BIN_DIR/arm64-v8a/libbeaver_foolfish.so"
+  python3 "$project/tools/release/check-metropolis-contents.py" --apk-built --root "$project" "$out/$apk"
+fi
 (cd "$out" && sha256sum "$apk" "$stockfish_source" > SHA256SUMS && sha256sum -c SHA256SUMS)

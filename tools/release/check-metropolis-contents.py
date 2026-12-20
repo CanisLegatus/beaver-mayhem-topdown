@@ -30,6 +30,8 @@ def main():
     parser.add_argument('--root', type=Path, default=Path('.'))
     parser.add_argument('--apk-built', action='store_true',
                         help='also enforce stored world and native ARM64 engines in signed APK')
+    parser.add_argument('--without-foolfish', action='store_true',
+                        help='must not ship the native FoolFish binary or extension descriptor')
     opts = parser.parse_args()
     root = opts.root.resolve()
     with ZipFile(opts.archive) as z:
@@ -83,8 +85,15 @@ def main():
                 require_ogg(f'assets/audio/metro/pa_ru/{call}_{station}.ogg')
         for note in range(4):
             require_ogg(f'assets/metro_consists/ossuary_audio/chord_{note}.ogg')
-        if opts.apk_built and any(n not in entries for n in ENGINES):
-            raise SystemExit('Missing native ARM64 chess or Go engine')
+        required_engines = ENGINES[1:] if opts.without_foolfish else ENGINES
+        if opts.apk_built and any(n not in entries for n in required_engines):
+            raise SystemExit('Missing required native ARM64 board game engine')
+        if opts.without_foolfish:
+            stale = [p for p in entries if Path(p).name in
+                     ('libbeaver_foolfish.so', 'beaver_foolfish.gdextension',
+                      'beaver_foolfish.gdextension.remap')]
+            if stale:
+                raise SystemExit(f'Native FoolFish must not ship in this build: {stale}')
         print(f'METROPOLIS_CONTENTS_OK world_packs={len(TRIO)} metro_resources={len(consists)}'
               f' frontier_pa={2 * len(HAMLETS)} organ_audio=4 apk_native_engines={opts.apk_built}')
 
