@@ -4,6 +4,7 @@ const Glass=preload("res://scripts/jobs/guard_window_glass.gdshader")
 const ZHUCHKA_HIGH:="res://assets/jobs/guard/zhuchka-rigged.glb"
 const ZHUCHKA_LOW:="res://assets/jobs/guard/zhuchka-rigged-low.glb"
 const ZhuchkaMotion=preload("res://scripts/jobs/zhuchka_motion.gd")
+const ReleaseFace=preload("res://scripts/jobs/zhuchka_release_face.gd")
 const GuardDogLight=preload("res://scripts/jobs/guard_dog_light.gd")
 const Bedding=preload("res://assets/jobs/guard/zhuchka-bed-bowl.glb")
 const Dressing=preload("res://assets/jobs/guard/keeper-dressing.glb")
@@ -19,6 +20,7 @@ const FUR_NAMES:=["Шерсть: авто","Шерсть: низкая","Шер�
 var fill:OmniLight3D
 var dog_light:Node3D
 var dog:Node3D
+var release_face:Node3D
 
 func _plaque(text:String,at:Vector3,tint:Color,pixel:float)->Label3D:
  var l:=Label3D.new();l.position=at;l.rotation_degrees.y=90.0
@@ -76,7 +78,12 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  var model:=model_data.instantiate() as Node3D
  dog.add_child(model)
  var sk:Skeleton3D=model.find_children("*","Skeleton3D",true,false).front()
- if dog.configure(sk,low_quality):dog.set_pose(&"lying")
+ if dog.configure(sk,low_quality):
+  dog.set_pose(&"lying")
+  release_face=ReleaseFace.new();dog.add_child(release_face)
+  var sash:=find_child("OpenGlassSash",true,false) as MeshInstance3D
+  release_face.setup(sk,model,low_quality,sash,Vector3(-.635,1.118,-4.08))
+  dog.visual_face=release_face
  dog_light=GuardDogLight.new();add_child(dog_light);dog_light.setup(dog,low_quality)
  fur_reduced=low_quality
  var preferences:=ConfigFile.new()
@@ -96,6 +103,7 @@ func set_lamp(enabled:bool,darkness:float)->void:
  off_marker.rotation.z=-.42 if enabled else .42
  fill.visible=enabled;fill.light_energy=lerpf(.20,.33,darkness)
  dog_light.update_value(enabled,darkness)
+ if is_instance_valid(release_face):release_face.update_lighting(enabled,darkness)
  glass.set_shader_parameter("desk_lamp",1.0 if enabled else 0.0)
  glass.set_shader_parameter("daylight",1.0-darkness)
 

@@ -1,0 +1,114 @@
+extends SceneTree
+# Release smoke over the real shift scene; no inspection bust fixture or synthetic card rule path.
+const Table=preload("res://scripts/jobs/freecell_table.gd")
+const Free=preload("res://scripts/jobs/freecell.gd")
+const Watch=preload("res://scripts/jobs/guard_night.gd")
+const DurakRules=preload("res://scripts/minigames/guard_durak_rules.gd")
+var failures:=0
+var checks:=0
+var table:Control
+var capture:=""
+var cue_log:Array[StringName]=[]
+func _initialize()->void:_run.call_deferred()
+func check(ok:bool,msg:String)->void:
+ checks+=1
+ if not ok:failures+=1;printerr("FAIL release face: ",msg)
+func frames(n:=4)->void:
+ for _i in range(n):await process_frame
+func tap(b:Button)->void:
+ if not is_instance_valid(b) or not b.visible or b.disabled:
+  check(false,"expected live booth control")
+  return
+ for on in [true,false]:
+  var event:=InputEventScreenTouch.new()
+  event.position=b.get_global_rect().get_center();event.index=4;event.pressed=on
+  root.push_input(event,true);await process_frame
+ await frames()
+func photo(name:String)->void:
+ if capture.is_empty() or DisplayServer.get_name()=="headless":return
+ await RenderingServer.frame_post_draw
+ var f:=root.get_texture().get_image()
+ if f==null or f.is_empty():
+  check(false,"native booth capture "+name);return
+ var err:=f.save_png(capture.path_join(name+".png")) if name=="high-durak-native" else f.save_jpg(capture.path_join(name+".jpg"),.92)
+ check(err==OK,"native booth capture "+name)
+func _run()->void:
+ Input.emulate_mouse_from_touch=false
+ root.size=Vector2i(960,540)
+ for a in OS.get_cmdline_user_args():
+  if a.begins_with("capture="):capture=a.substr(8)
+ if not capture.is_empty():DirAccess.make_dir_recursive_absolute(capture)
+ for b in ([false] if "only-high" in OS.get_cmdline_user_args() else [false,true]):await tier(b)
+ print("Zhuchka real release face: ",checks-failures,"/",checks, " tests; ",failures," failures")
+ quit(0 if failures==0 else 1)
+func tier(low:bool)->void:
+ var shift:=Free.create(4482)
+ shift.night=Watch.create(4482)
+ table=Table.new();table.setup(shift,func(_cmd:String):pass,low)
+ root.add_child(table);await frames()
+ if not is_instance_valid(table.cozy) or not is_instance_valid(table.cozy.release_face):
+  check(false,"real booth created an accepted face rather than old eye placeholders")
+  table.queue_free();await frames();return
+ var dog:Node3D=table.cozy.dog
+ var face:Node3D=table.cozy.release_face
+ var tier_name:="mobile" if low else "high"
+ check(face.trimmed_triangle_count>50,tier_name+" visibly replaced the old face")
+ check(face.head.get_blend_shape_count()==3 and face.eyes.size()==2,tier_name+" anatomy plus three accepted lid targets")
+ check(face.low_mesh.visible==low and face.high_mesh.visible!=low,tier_name+" loaded exactly the intended mesh")
+ var hs:int=face.high_mesh.mesh.surface_get_array_index_len(0)
+ var ls:int=face.low_mesh.mesh.surface_get_array_index_len(0)
+ check(ls<hs and ls>0,"mobile has less coat geometry")
+ cue_log.clear()
+ table.zhuchka_link.performance_cue.connect(func(n:StringName,_s:float):cue_log.append(n))
+ await tap(table.dog_button)
+ if is_instance_valid(table.camera_tween):table.camera_tween.custom_step(.67)
+ await frames(6)
+ check(table.dog_view and table.camera.projection==Camera3D.PROJECTION_PERSPECTIVE,"Look left uses camera in same booth")
+ await photo(tier_name+"-look-left-real-button")
+ var last:Vector3=face.last_target
+ var target:=dog.to_global(Vector3(1.,.34,.46))
+ dog.look_at_target(target)
+ var frame_reaction:=0
+ for _i in range(13):
+  dog._process(.02)
+  if face.eye_error_deg<.004:frame_reaction+=1
+ check(last.distance_to(face.last_target)>.04 and frame_reaction==13,"real actor-target driver moves both optic axes together")
+ await photo(tier_name+"-side-gaze-real-rig")
+ dog.play_cue(&"blink")
+ var shut:=false;var was_open:=false
+ for _i in range(20):
+  dog._process(.011)
+  shut=shut or face.closure>.993
+  if _i==8:await photo(tier_name+"-blink-pose")
+  was_open=was_open or face.closure<.33
+ check(shut and was_open,"legacy blink cue animates real eyelid geometry and then opens")
+ await tap(table.lamp_button)
+ var optics:ShaderMaterial=face.cap_materials[0]
+ check(not table.lamp_on and is_zero_approx(float(optics.get_shader_parameter("practical_radiance"))),"in-booth lamp removes its actual reflected contribution")
+ await tap(table.lamp_button)
+ check(table.lamp_on and float(optics.get_shader_parameter("practical_radiance"))>0.,"lamp restores reflected contribution")
+ for i in range(128):
+  seed(i+9)
+  var rules:=DurakRules.new();rules.begin(randi())
+  if rules.turn()==DurakRules.DOG:
+   seed(i+9);break
+ await tap(table.durak_button)
+ check(table.durak_panel.visible and table.zhuchka_link.behavior.playing,"real Durak opens with new head in actor hierarchy")
+ var action_contacts:Array[StringName]=[]
+ dog.cue_contact.connect(func(n:StringName):action_contacts.append(n))
+ if table.durak_panel.rules.turn()==DurakRules.HUMAN:
+  for card in table.durak_panel._cards.get_children():
+   if card is Button and not card.disabled:
+    await tap(card);break
+ var t0:float=shift.night.seconds
+ for _i in range(120):
+  table._process(.042);dog._process(.042)
+  if not table.durak_panel.rules.table.is_empty() and dog.pose_name==&"sitting" and (action_contacts.has(&"card_paw") or cue_log.has(&"card_sigh")):
+   break
+  await process_frame
+ check((cue_log.has(&"card_paw") or cue_log.has(&"card_sigh")) and face.is_visible_in_tree(),"game emits actual paw/sigh reaction and keeps the accepted face")
+ check(shift.night.seconds>t0,"watch continues while playing")
+ check(not table.durak_panel.rules.table.is_empty(),"live Durak has a legal move on the table")
+ print(tier_name," real hand: ",table.durak_panel.rules.table.size()," table entries, paw contacts ",action_contacts," pose ",dog.pose_name,", camera ",table.camera.global_position)
+ await photo(tier_name+"-durak-native")
+ table.queue_free();await frames()

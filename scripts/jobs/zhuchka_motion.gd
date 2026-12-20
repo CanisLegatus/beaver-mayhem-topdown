@@ -8,7 +8,7 @@ signal mark_reached(name: StringName)
 const BoneCurves=preload("res://scripts/jobs/zhuchka_bone_curves.gd")
 
 const TIME = {
- &"blink":0.18, &"ear_left":0.44, &"ear_right":0.53, &"curious":1.85,
+ &"blink":0.254, &"ear_left":0.44, &"ear_right":0.53, &"curious":1.85,
  &"yawn":2.55, &"lick":0.66, &"scratch":1.68, &"dream":1.25, &"stretch":2.45,
  &"wag":2.45, &"card_study":1.70, &"card_paw":1.38, &"card_sigh":1.24,
  &"card_bark":0.67, &"card_away":2.10, &"card_rest":4.60, &"pet":2.90
@@ -33,6 +33,8 @@ const SIT_PAWS = [Vector3(.150,.033,-.083),Vector3(.136,.033,.083),
 const PAW_CONTACT_AT := .61
 
 var skeleton:Skeleton3D
+var visual_face:Node3D
+const FaceBlink=preload("res://scripts/jobs/zhuchka_blink.gd")
 var bones:Dictionary={}
 var rest:Array[Transform3D]=[]
 var pose_name:StringName=&"standing"
@@ -449,6 +451,12 @@ func _facial(dt:float,sleep:float)->void:
  _rotate(&"jaw",Vector3.BACK,-jaw)
  _rotate(&"tongue",Vector3.BACK,_pulse(lick,.36,.71)*.48)
  _rotate(&"head",Vector3.BACK,.13*yawn+.07*_pulse(bark))
+ if is_instance_valid(visual_face):
+  var e:=_cue(&"blink")
+  var s:=FaceBlink.envelope(e.x*float(TIME[&"blink"]))*e.y
+  var amount:=maxf(_lid_rest*.38,maxf(sleep,maxf(s,pet*.90)))
+  var aim:=_gaze if _has_gaze else skeleton.to_global(_w(&"head").origin+Vector3(1.,-.08,0.))
+  visual_face.drive(aim,amount,dt)
 
 func _tail(sleep:float)->void:
  var wag:=_cue(&"wag")
