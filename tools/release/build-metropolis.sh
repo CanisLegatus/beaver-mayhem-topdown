@@ -5,8 +5,8 @@ repo="$(git rev-parse --show-toplevel)"
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 umask 077
-package='org.canislegatus.beavermayhem.world30.metropolis.v3'
-apk='beaver-mayhem-metropolis-v3-arm64.apk'
+package='org.canislegatus.beavermayhem.world30.metropolis.v4'
+apk='beaver-mayhem-metropolis-v4-arm64.apk'
 stockfish_source='stockfish-19-source.tar.gz'
 : "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GODOT_TEMPLATES_HOME:?}"
 tool="$ANDROID_HOME/build-tools/35.0.1"
@@ -27,10 +27,10 @@ else
   # Same isolated-channel policy as the shipped ×30 build; not an update to another package.
   openssl rand -hex 32 > "$tmp/password"
   cp "$tmp/password" "$tmp/key_password"
-  printf '%s\n' beaver-metropolis-v3 > "$tmp/alias"
+  printf '%s\n' beaver-metropolis-v4 > "$tmp/alias"
   keytool -genkeypair -storetype PKCS12 -keystore "$tmp/key.p12" -storepass:file "$tmp/password" \
-    -keypass:file "$tmp/key_password" -alias beaver-metropolis-v3 -keyalg RSA -keysize 2048 -validity 3650 \
-    -dname 'CN=Beaver Mayhem Metropolis V3'
+    -keypass:file "$tmp/key_password" -alias beaver-metropolis-v4 -keyalg RSA -keysize 2048 -validity 3650 \
+    -dname 'CN=Beaver Mayhem Metropolis V4'
   printf '%s\n' standalone > "$out/SIGNING.txt"
 fi
 unset BEAVER_MAYHEM_SIGNING_BUNDLE
@@ -39,6 +39,10 @@ ln -s "$(realpath "$GODOT_TEMPLATES_HOME")" "$tmp/data/godot/export_templates"
 export XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache"
 (cd "$repo" && git archive HEAD) | tar -xf - -C "$tmp/project"
 project="$tmp/project"
+: "${BEAVER_FOOLFISH_BIN_DIR:?provide both locked FoolFish native binaries}"
+if [[ "${BEAVER_REQUIRE_NEW_ZHUCHKA:-0}" == 1 ]]; then
+  test -s "$project/tests/zhuchka_release_face.gd" || { echo 'Missing new Zhuchka gameplay acceptance test.' >&2; exit 1; }
+fi
 grep -Fxq 'custom_features="district_world_preview,world_30x_metropolis"' "$project/export_presets.cfg"
 grep -Fxq "package/unique_name=\"$package\"" "$project/export_presets.cfg"
 sed -i 's|^package/signed=.*|package/signed=false|' "$project/export_presets.cfg"
@@ -59,6 +63,12 @@ mkdir -p "$project/assets/go-katago"
 cp "$KATAGO_DIR"/{main.txt.gz,human.bin.gz,MODELS.txt,LICENSE-KataGo-Networks.html} "$project/assets/go-katago/"
 godot --headless --path "$project" -e --import >"$tmp/import.log" 2>&1 || { cat "$tmp/import.log"; exit 1; }
 if grep -Eq 'SCRIPT ERROR|Parse Error' "$tmp/import.log"; then cat "$tmp/import.log"; exit 1; fi
+install -D -m 755 "$BEAVER_FOOLFISH_BIN_DIR/linux-x86_64/libbeaver_foolfish.so" "$project/native/foolfish/bin/linux-x86_64/libbeaver_foolfish.so"
+install -D -m 755 "$BEAVER_FOOLFISH_BIN_DIR/arm64-v8a/libbeaver_foolfish.so" "$project/native/foolfish/bin/arm64-v8a/libbeaver_foolfish.so"
+cp "$project/native/foolfish/beaver_foolfish.gdextension.in" "$project/native/foolfish/beaver_foolfish.gdextension"
+mkdir -p "$project/.godot"
+{ if test -f "$project/.godot/extension_list.cfg"; then cat "$project/.godot/extension_list.cfg"; fi; printf '%s\n' res://native/foolfish/beaver_foolfish.gdextension; } | sort -u > "$tmp/runtime-extensions.cfg"
+cp "$tmp/runtime-extensions.cfg" "$project/.godot/extension_list.cfg"
 check() {
   local name="$1" log="$2"; shift 2
   timeout 300 godot --headless --max-fps 30 --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$log"
@@ -91,11 +101,17 @@ check guard_yard_3d_stage "$tmp/guard-yard.log"
 for test_name in home_cutaway_3d jobs_guard_interior guard_drink_sound guard_durak_stage; do
   check "$test_name" "$tmp/$test_name.log"
 done
+check foolfish_adapter "$tmp/foolfish-adapter.log"
+check foolfish_native "$tmp/foolfish-native.log"
+grep -Eq 'FoolFish native actual search: (28|29|30|31|32), fallbacks [0-4]' "$tmp/foolfish-native.log"
+if [[ -f "$project/tests/zhuchka_release_face.gd" ]]; then
+  check zhuchka_release_face "$tmp/zhuchka-release-face.log"
+fi
 timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tests/jigota.gd 2>&1 | tee "$tmp/jigota.log"
 grep -Eq '^Jigota: [0-9]+ checks, 0 failures' "$tmp/jigota.log"
-godot --headless --path "$project" --export-pack 'Android Metropolis V3' "$tmp/content.zip"
+godot --headless --path "$project" --export-pack 'Android Metropolis V4' "$tmp/content.zip"
 python3 "$project/tools/release/check-metropolis-contents.py" --root "$project" "$tmp/content.zip"
-godot --headless --path "$project" --export-release "Android Metropolis V3" "$tmp/unsigned.apk"
+godot --headless --path "$project" --export-release "Android Metropolis V4" "$tmp/unsigned.apk"
 bash "$project/tools/chess/build-stockfish-android.sh" "$out/$stockfish_source" "$tmp/stockfish-android" "$ndk"
 python3 "$project/tools/chess/package-android-engine.py" "$tmp/unsigned.apk" "$tmp/chess.apk" "$tmp/stockfish-android"
 bash "$project/tools/go/build-katago-android.sh" "$tmp/katago-android" "$ndk"
@@ -110,13 +126,15 @@ python3 "$project/tools/release/world30-apk-asset.py" verify "$out/$apk" "$proje
 "$tool/apksigner" verify --print-certs "$out/$apk" > "$tmp/signature"
 badging="$("$tool/aapt2" dump badging "$out/$apk")"
 grep -Fq "package: name='$package'" <<< "$badging"
-grep -Fq "versionCode='46' versionName='0.21.1-metropolis-v3'" <<< "$badging"
+grep -Fq "versionCode='47' versionName='0.21.2-metropolis-v4'" <<< "$badging"
 grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
 if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
 unzip -Z1 "$out/$apk" > "$tmp/entries"
-for entry in lib/arm64-v8a/libgo_katago.so lib/arm64-v8a/libchess_stockfish.so   province_topology.gdc bus_service.gdc metro_orbit.gdc go-katago/main.txt.gz go-katago/human.bin.gz; do
+for entry in lib/arm64-v8a/libbeaver_foolfish.so lib/arm64-v8a/libgo_katago.so lib/arm64-v8a/libchess_stockfish.so   province_topology.gdc bus_service.gdc metro_orbit.gdc go-katago/main.txt.gz go-katago/human.bin.gz; do
   grep -Fq "$entry" "$tmp/entries"
 done
 if grep -Eq 'flight_recorder|world_10x_(game|kernel|probe)|/tests/|/tools/bake_world30|/tools/world30_writer|/tools/world30_table_builder|/tools/release/' "$tmp/entries"; then echo "Diagnostic/test content unexpectedly included." >&2; exit 1; fi
+unzip -p "$out/$apk" lib/arm64-v8a/libbeaver_foolfish.so > "$tmp/foolfish-from-apk.so"
+cmp "$tmp/foolfish-from-apk.so" "$BEAVER_FOOLFISH_BIN_DIR/arm64-v8a/libbeaver_foolfish.so"
 python3 "$project/tools/release/check-metropolis-contents.py" --apk-built --root "$project" "$out/$apk"
 (cd "$out" && sha256sum "$apk" "$stockfish_source" > SHA256SUMS && sha256sum -c SHA256SUMS)

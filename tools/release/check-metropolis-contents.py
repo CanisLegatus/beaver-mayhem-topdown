@@ -9,7 +9,7 @@ TRIO = ('world.bmw', 'metropolis-frontage.bmc', 'frontier-transit.bmt')
 DENIED = ('assets/world30/metropolis.bmc', 'assets/music.wav',
           'assets/audio/music/crystal.ogg', 'assets/audio/music/mysterious.ogg',
           'assets/audio/music/sirens.ogg')
-ENGINES = ('lib/arm64-v8a/libgo_katago.so', 'lib/arm64-v8a/libchess_stockfish.so')
+ENGINES = ('lib/arm64-v8a/libbeaver_foolfish.so', 'lib/arm64-v8a/libgo_katago.so', 'lib/arm64-v8a/libchess_stockfish.so')
 CONSISTS = ('zap', 'kedr', 'r3', 'neutral', 'oss')
 PARTS = ('', 'Pioneer', 'Service', 'Door', 'Gangway')
 HAMLETS = ('wilddam', 'wildroad', 'wildspit', 'wildquarry', 'wildmarket', 'wildpine',
