@@ -107,7 +107,7 @@ impl BeaverFoolfish {
         };
         if let Ok(best) = request.response.try_recv() {
             self.request.take();
-            return best.into();
+            return GString::from(best.as_str());
         }
         if Instant::now() > request.deadline + Duration::from_millis(32) {
             self.abort();
