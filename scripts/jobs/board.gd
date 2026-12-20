@@ -535,7 +535,7 @@ func settle(result:String,bonus:=0)->void:
  elif id=="guard":
   var hand=contract.shift
   cash=Night.pay(hand)
-  result="09:00 · %d / 52 в домах (%d%%) · $%d\nУнесено мешков: %d × $%d. К выплате: $%d."%[Freecell.count_home(hand),Night.percent(hand),Night.gross(hand),hand.night.lost,Night.PENALTY,cash]
+  result="09:00 · %d / 52 в домах (%d%%) · $%d\nУнесено мешков: %d × $%d. К выплате: $%d."%[Night.earned_cards(hand),Night.percent(hand),Night.gross(hand),hand.night.lost,Night.PENALTY,cash]
  var counter=int(completed.get(id,0))+1
  completed[id]=counter
  contract={}
@@ -558,7 +558,17 @@ func guard_action(command:String)->void:
   "manual":screen.open_manual("guard")
   "back":back()
   "win":return # A deal completed before 09:00 does not end the watch.
-  "new","restart":screen.confirm_deal(command=="new")
+  "new":
+   if contract.shift.done:
+    # Continue on the current table and clock, with no second payout.
+    contract.variant=(contract.variant+1)%10000
+    var hand:Dictionary=contract.shift
+    var watch:Dictionary=hand.night
+    watch.solved_deal=true
+    hand.merge(Freecell.create(contract.variant),true)
+   else:screen.confirm_deal(true)
+  "restart":
+   if not contract.shift.done:screen.confirm_deal(false)
 
 func guard_deal(fresh:bool)->void:
  if game.mode!="jobs" or contract.get("id")!="guard" or screen.page!="guard_reset":return

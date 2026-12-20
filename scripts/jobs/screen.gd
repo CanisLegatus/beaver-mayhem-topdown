@@ -439,7 +439,8 @@ func receipt(id:String,result:String,cash:int,n:int)->void:
 
 func confirm_deal(fresh:bool)->void:
  frame("guard_reset","Новая раздача?" if fresh else "Повторить раздачу?")
- word(34,150,850,102,"Карты и заработанный процент раскладки сбросятся. Часы, украденные мешки и отдых собак сохранятся. Выплата только в 09:00.",23,MUTED)
+ var progress_copy:="Собранный пасьянс уже засчитан. Оплата за карты останется на 100%." if board.contract.shift.night.get("solved_deal",false) else "Карты и процент текущей раскладки сбросятся."
+ word(34,150,850,102,progress_copy+" Часы, украденные мешки и отдых собак сохранятся. Выплата только в 09:00.",23,MUTED)
  button(32,415,340,"Оставить карты",shift)
  button(550,415,370,"Раздать заново",board.guard_deal.bind(fresh))
 

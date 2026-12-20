@@ -194,6 +194,44 @@ func _run()->void:
   if not await _play_cards(52):quit(1);return
   _check(_state().done and Rules.count_home(_state())==52 and g.money==cash_before and b.contract.get("id","")=="guard",
    "all cards home does not finish or pay the shift before 09:00")
+  var table:Control=b.screen.content
+  var night_ref:Dictionary=_night()
+  var variant:int=b.contract.variant
+  var seconds:float=night_ref.seconds
+  if not await _tap(table.drink_button,"Select coffee"):quit(1);return
+  _check(table.tea.chosen=="coffee" and table.tea.amount==0.,"selecting coffee does not fill the cup")
+  if not await _tap(table.lamp_button,"Desk lamp switch"):quit(1);return
+  _check(not table.shed_light.visible,"lamp goes dark without changing the shift")
+  _advance(.20)
+  _check(not table.shed_light.visible,"periodic yard lighting does not turn the desk lamp back on")
+  if not await _tap(table.lamp_button,"Desk lamp switch on"):quit(1);return
+  _check(table.shed_light.visible,"desk lamp can be restored")
+  if not await _tap(table.tea_button,"Switch on kettle"):quit(1);return
+  _advance(13.1)
+  _check(table.tea.heat>=.9 and _night().seconds>=seconds+13.,"kettle heats while the watch continues")
+  if not await _tap(table.tea_button,"Pour coffee"):quit(1);return
+  _advance(.55)
+  _check(table.tea.stream.visible and table.tea.fill.visible and table.tea.served=="coffee" and table.tea.fill.material_override.albedo_color==Color("#503123"),
+   "water pours into a cup of visibly dark coffee")
+  _advance(1.)
+  _check(table.drink_button.disabled,"drink type cannot change while the cup is full")
+  if not await _tap(table.tea_button,"Sip coffee"):quit(1);return
+  _advance(.9)
+  _check(table.tea.amount>.55 and table.tea.amount<.75,"a sip removes only part of the serving")
+  if not await _tap(table.new_button,"New deal after completion"):quit(1);return
+  _check(is_same(table,b.screen.content) and is_same(night_ref,_night()) and _night().seconds>=seconds+15.,
+   "bonus deal starts on the same board without leaving or resetting the night")
+  _check(Rules.valid(_state()) and not _state().done and Rules.count_home(_state())==0 and b.contract.variant!=variant,
+   "bonus game is a genuinely new legal 52-card layout")
+  _check(Watch.percent(_state())==100 and Watch.pay(_state())==100 and g.money==cash_before,
+   "100% card wages are locked in without an advance or additional payment")
+  if not await _saved_resume(FIXTURE):quit(1);return
+  _check(Watch.percent(_state())==100 and Rules.count_home(_state())==0 and g.money==cash_before,
+   "normal save/load preserves earned 100% and the current layout")
+  _check(_until(func():return bool(_night().get("finished",false)),Watch.DURATION+2.),"bonus-game watch still ends on time")
+  var expected:=maxi(0,100-20*int(_night().lost))
+  _advance(1.5)
+  _check(g.money==cash_before+expected and b.contract.is_empty(),"bonus game does not pay twice and bag penalties still apply")
   print("Guard solved UI: ",checks," checks, ",failures," failures.")
   g.queue_free()
   await _frames()

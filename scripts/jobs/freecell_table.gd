@@ -63,11 +63,14 @@ var table_transform:Transform3D
 var window_transform:Transform3D
 var quiet_paint:=0.0
 var shed_light:OmniLight3D
+var lamp_button:Button
+var lamp_on:=true
 var board_space:Node3D
 var booth_roof:Node3D
 var tea
 var sky
 var tea_button:Button
+var drink_button:Button
 
 func board_world(at:Vector3)->Vector3:
  return at if night.is_empty() else BOARD_ORIGIN+BOARD_SCALE*at
@@ -88,6 +91,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    var layer:Variant=load(SOUND_PATH)
    if layer is Script and layer.can_instantiate():
     sound=layer.new();add_child(sound);sound.setup(self)
+    tea.enable_audio(func():return not night.finished and sound._available(),func():return night.outside,func():return sound.one_shot.playing)
   _set_view(night.get("outside",false),false)
   _refresh_watch()
   if night.finished:_begin_morning()
@@ -234,10 +238,13 @@ func _build_controls()->void:
  _label("СОЛИТЕР",Rect2(16,3,155,42),27,GOLD)
  if night.is_empty():_label("БУДКА ОХРАНЫ",Rect2(170,5,170,39),15,AQUA)
  else:shift_countdown=_label("",Rect2(167,5,161,39),15,AQUA)
- status=_label("",Rect2(350,4,375,42) if night.is_empty() else Rect2(329,4,258,42),17,PAPER)
+ status=_label("",Rect2(350,4,375,42) if night.is_empty() else Rect2(329,4,201,42),17,PAPER)
  book_button=_button("Правила",Rect2(728,2,101,48),func():_command("manual"))
  back_button=_button("К смене",Rect2(836,2,108,48),func():_command("back"))
- if not night.is_empty():view_button=_button("Во двор",Rect2(588,2,132,48),func():_set_view(not night.outside))
+ if not night.is_empty():
+  lamp_button=_button("Свет",Rect2(534,2,50,48),_toggle_lamp)
+  lamp_button.tooltip_text="Настольная лампа"
+  view_button=_button("Во двор",Rect2(588,2,132,48),func():_set_view(not night.outside))
  notice=_label("",Rect2(17,448,927,31),17,Color.WHITE)
  if night.is_empty():
   undo_button=_button("Отменить ход",Rect2(16,488,143,48),_undo)
@@ -250,9 +257,12 @@ func _build_controls()->void:
   hint_button=_button("Подсказка",Rect2(155,488,99,48),_hint)
   stack_button=_button("Ещё карту",Rect2(258,488,104,48),_extend)
   clock_button=_button("Часы",Rect2(366,488,91,48),_alarm)
-  tea_button=_button("Включить чайник",Rect2(461,488,174,48),_tea_action)
+  tea_button=_button("Чайник",Rect2(461,488,116,48),_tea_action)
+  drink_button=_button("Чай",Rect2(581,488,54,48),_pick_drink)
+  drink_button.add_theme_font_size_override("font_size",14)
+  drink_button.tooltip_text="Выбрать чай или кофе. Сначала допей чашку."
   reset_button=_button("Та же раздача",Rect2(639,488,147,48),func():_command("restart"))
-  new_button=_button("Новая раздача",Rect2(790,488,154,48),func():_command("new"))
+  new_button=_button("Новая раздача",Rect2(790,488,154,48),_new_deal)
   dogs_button=_button("Собаки",Rect2(16,488,229,48),func():_intercept("dogs"))
   noise_button=_button("Предупредить",Rect2(253,488,189,48),func():_intercept("bang"))
 
@@ -309,7 +319,7 @@ func _redraw_cards(animate:bool)->void:
    _add_card(top,i+12,0,anchors[i+12]+Vector3(0,.025,0),animate)
  for card in card_nodes:
   if not active.has(card):card_nodes[card].hide()
- status.text="В домах %d / 52   ·   Ходов %d"%[Rules.count_home(state),state.moves]
+ status.text="В домах %d/52 · Ходы %d"%[Rules.count_home(state),state.moves]
  undo_button.disabled=state.undo.is_empty()
  stack_button.disabled=selected.x<0 or selected.x>=8 or selected.y<=0 or Rules.selection(state,selected.x,selected.y-1).is_empty()
 
@@ -382,7 +392,7 @@ func _activate(pos:Vector2i)->void:
     if night.is_empty():
      busy=true;_set_notice("Все четыре масти на месте. Смена закрыта!",GOLD);_command("win")
     else:
-     _set_notice("Пасьянс собран · охраняй до 09:00.",GOLD)
+     _set_notice("Пасьянс собран. 100% сохранены — можно раздать ещё.",GOLD)
      _refresh_watch()
    return
   _set_notice(result.reason,Color("#ffcba1"))
@@ -450,9 +460,31 @@ func _tea_action()->void:
  if not is_instance_valid(tea) or night.finished or night.outside:return
  tea.act();_refresh_watch()
 
+func _pick_drink()->void:
+ if not is_instance_valid(tea) or night.finished or night.outside:return
+ if tea.toggle_drink():
+  _set_notice("Кофе выбран." if tea.chosen=="coffee" else "Чай выбран.",AQUA)
+  _refresh_watch()
+
+func _new_deal()->void:
+ var solved:bool=state.done
+ _command("new")
+ if solved and not state.done:
+  selected=Vector2i(-1,-1);hint_to=-1
+  _redraw_cards(false)
+  _set_notice("Новая раскладка. За смену уже засчитано 100%.",GOLD)
+  _refresh_watch()
+
+func _toggle_lamp()->void:
+ if night.is_empty() or night.finished or night.outside:return
+ lamp_on=not lamp_on
+ shed_light.visible=lamp_on
+ lamp_button.modulate=Color.WHITE if lamp_on else Color("#a5a198")
+ _set_notice("Настольная лампа включена." if lamp_on else "Настольная лампа выключена.",GOLD)
+
 func _alarm()->void:
  if night.is_empty():return
- _set_notice("Будильник %s · %d/52 карт: $%d · штраф $%d · итог $%d."%[GuardNight.clock(night),Rules.count_home(state),GuardNight.gross(state),night.lost*GuardNight.PENALTY,GuardNight.pay(state)],GOLD)
+ _set_notice("Будильник %s · %d/52 карт: $%d · штраф $%d · итог $%d."%[GuardNight.clock(night),GuardNight.earned_cards(state),GuardNight.gross(state),night.lost*GuardNight.PENALTY,GuardNight.pay(state)],GOLD)
 
 func _intercept(action:String)->void:
  if night.is_empty() or not GuardNight.intercept(night,action):return
@@ -474,13 +506,18 @@ func _refresh_watch()->void:
  noise_button.disabled=not available or cooldown<=0
  for b:Button in [undo_button,hint_button,stack_button,reset_button,new_button]:b.visible=not night.outside
  tea_button.visible=not night.outside
+ drink_button.visible=tea_button.visible
+ lamp_button.visible=tea_button.visible
+ lamp_button.disabled=night.finished
+ drink_button.disabled=night.finished or not tea.can_choose()
+ if drink_button.text!=tea.drink_caption():drink_button.text=tea.drink_caption()
  tea_button.disabled=night.finished or tea.busy()
  var tea_status:String=tea.caption()
  if tea_button.text!=tea_status:tea_button.text=tea_status
  undo_button.disabled=state.undo.is_empty() or state.done or night.finished
  hint_button.disabled=state.done or night.finished
  stack_button.disabled=selected.x<0 or selected.x>=8 or selected.y<=0 or state.done or night.finished or Rules.selection(state,selected.x,selected.y-1).is_empty()
- reset_button.disabled=state.done or night.finished;new_button.disabled=reset_button.disabled
+ reset_button.disabled=state.done or night.finished;new_button.disabled=night.finished
  view_button.disabled=night.finished;book_button.disabled=night.finished;back_button.disabled=night.finished
  var clock:=GuardNight.clock(night)
  if alarm_label!=clock:
@@ -495,7 +532,7 @@ func _refresh_watch()->void:
 func _begin_morning()->void:
  if morning_left>=0.0 or receipt_sent:return
  morning_left=1.10
- _set_notice("09:00 · Смена окончена. Собрано %d/52, за потерянный мешок −$%d."%[Rules.count_home(state),GuardNight.PENALTY],GOLD)
+ _set_notice("09:00 · Смена окончена. Собрано %d/52, за потерянный мешок −$%d."%[GuardNight.earned_cards(state),GuardNight.PENALTY],GOLD)
  _refresh_watch()
 
 func _process(dt:float)->void:

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Active-play clock, independent from card undo and the real-world clock.
-## A completed deal remains playable as a watch; only the morning pays.
+## One solved deal locks in the full card score; only the morning pays.
 const Rules=preload("res://scripts/jobs/freecell.gd")
 const Catalog=preload("res://scripts/jobs/catalog.gd")
 const DURATION=720.0
@@ -32,12 +32,15 @@ static func clock(n:Dictionary)->String:
  var minutes:=posmod(START+floori(n.seconds*SHIFT_MINUTES/DURATION),1440)
  return "%02d:%02d"%[minutes/60,minutes%60]
 
+static func earned_cards(state:Dictionary)->int:
+ return 52 if state.night.get("solved_deal",false) else Rules.count_home(state)
+
 static func gross(state:Dictionary)->int:
- return roundi(Catalog.wage("guard")*Rules.count_home(state)/52.0)
+ return roundi(Catalog.wage("guard")*earned_cards(state)/52.0)
 
 static func pay(state:Dictionary)->int:return maxi(0,gross(state)-state.night.lost*PENALTY)
 
-static func percent(state:Dictionary)->int:return roundi(Rules.count_home(state)*100.0/52.0)
+static func percent(state:Dictionary)->int:return roundi(earned_cards(state)*100.0/52.0)
 
 static func intercept(n:Dictionary,command:String)->bool:
  if not n.outside or not active(n):return false
@@ -78,6 +81,7 @@ static func valid(n:Variant,allow_end:=false)->bool:
  for key in ["seconds","started","dogs","progress"]:
   if not n.get(key) is float or not is_finite(n[key]) or n[key]<0:return false
  if n.seconds>DURATION or n.started>n.seconds or n.dogs>COOLDOWN or n.progress>1:return false
+ if n.has("solved_deal") and not n.solved_deal is bool:return false
  if not n.get("outside") is bool or not n.get("finished") is bool:return false
  if n.get("last") not in ["","dogs","bang","loss"] or not n.get("stage") is String:return false
  if n.lost>n.index+int(n.stage=="escaped"):return false
