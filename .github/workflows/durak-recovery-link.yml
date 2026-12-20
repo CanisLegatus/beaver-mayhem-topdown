@@ -1,0 +1,39 @@
+name: Publish verified Durak recovery APK
+on:
+  push:
+    branches: ['fix/metropolis-v4-durak-crash']
+    paths: ['.github/workflows/durak-recovery-link.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: '3c64c50648083558a02a1e0bd63833aa009be03a'
+      RUN_ID: '50657223588'
+      ART_ID: '17377794933'
+      ART: 'beaver-metropolis-v4-durak-recovery-arm64'
+      TAG: 'v0.21.2-metropolis-v4-durak-recovery'
+    steps:
+      - name: Verify the exact successful build and publish its APK without rebuilding
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ART_ID" | jq -e --arg art "$ART" --arg sha "$SOURCE_SHA" --argjson run "$RUN_ID" '.name == $art and .expired == false and .workflow_run.id == $run and .workflow_run.head_sha == $sha'
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ART" --dir "$RUNNER_TEMP/recovery"
+          cd "$RUNNER_TEMP/recovery"
+          sha256sum --strict -c SHA256SUMS
+          apk="$ART.apk"
+          test -s "$apk"
+          python3 -c 'from zipfile import ZipFile; import sys; z=ZipFile(sys.argv[1]); assert "lib/arm64-v8a/libgodot_android.so" in z.namelist(); assert not any(n.endswith(("libbeaver_foolfish.so", "/beaver_foolfish.gdextension", "/beaver_foolfish.gdextension.remap")) for n in z.namelist())' "$apk"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          sha256sum "$apk" > SHA256SUMS-APK
+          gh release create "$TAG" "$apk" SHA256SUMS-APK --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Beaver Mayhem V4: Durak recovery test' --notes 'Standalone Android ARM64 diagnostic: native FoolFish is absent and Zhuchka plays with the existing rule-based opponent. Installs alongside V4, without automatic save transfer. Not a confirmed crash fix. Metropolis V4 remains unchanged.'
