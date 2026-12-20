@@ -30,7 +30,7 @@ static func passage(p:Vector2)->bool:
 static func floor_at(p:Vector2)->float:
  var near:=absf(p.y-LANDING)<=HALF_WALK
  var far:=absf(p.y-(MIRROR-LANDING))<=HALF_WALK
- if near or far:return DECK_Y+BRIDGE_LIFT*clampf((p.x-RAMP_START)/(BRIDGE_X-HALF_WALK-RAMP_START),0.,1.)
+ if (near or far) and p.x<=BRIDGE_X+HALF_WALK:return DECK_Y+BRIDGE_LIFT*clampf((p.x-RAMP_START)/(BRIDGE_X-HALF_WALK-RAMP_START),0.,1.)
  if passage(p):return DECK_Y+BRIDGE_LIFT
  return lerpf(0.,DECK_Y,clampf((p.y-4.)/12.,0.,1.))
 
@@ -44,3 +44,11 @@ static func platform_area(p:Vector2,side:int)->bool:
  return absf(q.x)<14.25 and q.y>=16.18 and q.y<=PLATFORM_END and side_at(p)==side
 
 static func booth(p:Vector2)->bool:return p.y> -4.5 and p.y<2.19
+
+static func bridge_plan_blocked(centre:Vector3,extent:Vector3)->bool:
+ var box:=Rect2(Vector2(centre.x,centre.z)-Vector2(extent.x,extent.z)*.5,Vector2(extent.x,extent.z))
+ var r:=HALF_WALK+.22
+ var span:=BRIDGE_X+r-RAMP_START
+ for z:float in [LANDING,MIRROR-LANDING]:
+  if box.intersects(Rect2(RAMP_START,z-r,span,2.*r)):return true
+ return box.intersects(Rect2(BRIDGE_X-r,LANDING,2.*r,MIRROR-2.*LANDING))

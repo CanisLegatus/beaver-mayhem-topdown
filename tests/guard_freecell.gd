@@ -58,7 +58,7 @@ func move_rules()->void:
  check(data==valid and Rules.valid(data) and Rules.undo(data) and data.cols==Rules.create(12).cols,"persisted state resumes exact layout plus Undo history")
 
 func control_local(table:Control,at:Vector3)->Vector2:
- var pixel:Vector2=table.camera.unproject_position(at)*table.table_hit.size/Vector2(table.viewport.size)
+ var pixel:Vector2=table.camera.unproject_position(table.board_world(at))*table.table_hit.size/Vector2(table.viewport.size)
  return table.table_hit.get_global_transform()*pixel
 
 func tap(at:Vector2,touch:=true)->void:

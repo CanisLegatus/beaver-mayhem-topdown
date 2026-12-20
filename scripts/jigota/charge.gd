@@ -1,6 +1,6 @@
 extends RefCounted
 
-const DURATION:=1800.0
+const DURATION:=7200.0
 const SPENT_SPEED:=0.76
 const SPENT_FIRE_CYCLE:=1.40
 var expires_at:=0.0

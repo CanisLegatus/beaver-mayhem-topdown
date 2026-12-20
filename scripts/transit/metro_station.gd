@@ -88,6 +88,11 @@ var train:Node3D
 var headlights:Array[OmniLight3D]=[]
 var doors:Array[Node3D]=[]
 var steps:Array[MeshInstance3D]=[]
+var legacy_entrance: Node3D
+var legacy_platform_trim: Node3D
+var track_shell: Node3D
+var concourse_hardware: Node3D
+var entry_lights: Array[OmniLight3D] = []
 var gate_fin:MeshInstance3D
 var audio
 var offer_cue:=false
@@ -501,8 +506,8 @@ func _ready()->void:
  announcer.setup(train)
  _hud()
  if not line.is_empty():
-  metro_map.install_sign(game.transit_network,gallery.platform,Vector3(-6.0,PLATFORM_Y+2.01,17.92),0.,3.35)
-  metro_map.install_sign(game.transit_network,gallery.platform,Vector3(6.0,PLATFORM_Y+2.01,Track.MIRROR-17.92),PI,3.35)
+  metro_map.install_sign(game.transit_network,gallery.platform,Vector3(-4.42,PLATFORM_Y+2.01,17.92),0.,3.35)
+  metro_map.install_sign(game.transit_network,gallery.platform,Vector3(4.42,PLATFORM_Y+2.01,Track.MIRROR-17.92),PI,3.35)
   metro_map.install_sign(game.transit_network,train,Vector3(-2.5,1.925,1.775) if services_plan.enabled else Vector3(-2.5,1.98,2.067),PI,1.49)
  _advance(0.0)
 
@@ -523,12 +528,13 @@ func _box(p:Vector3,s:Vector3,c:String,emission:float=0.0,parent:Node3D=null)->M
  n.position=p
  return n
 
-func _sign(words:String,p:Vector3,size:float,heading:float=PI,parent:Node3D=null)->void:
+func _sign(words:String,p:Vector3,size:float,heading:float=PI,parent:Node3D=null)->Label3D:
  var l:=Label3D.new()
  l.text=words;l.font=FONT;l.font_size=56;l.pixel_size=size;l.modulate=PALE
  l.outline_size=5;l.outline_modulate=Color("#172022")
  (root_3d if parent==null else parent).add_child(l)
  l.position=p;l.rotation.y=heading
+ return l
 
 func _light(p:Vector3,tint:String,energy:float,radius:float,parent:Node3D=null)->OmniLight3D:
  var l:=OmniLight3D.new()
@@ -546,63 +552,81 @@ func _beaver(p:Vector3,index:int,parent:Node3D=null)->Sprite3D:
  return n
 
 func _build()->void:
+ legacy_entrance = Node3D.new()
+ legacy_entrance.name = "LegacyConcourseTrim"
+ root_3d.add_child(legacy_entrance)
+ legacy_platform_trim = Node3D.new()
+ legacy_platform_trim.name = "LegacyPlatformTrim"
+ root_3d.add_child(legacy_platform_trim)
+ track_shell = Node3D.new()
+ track_shell.name = "StationShellClearance"
+ root_3d.add_child(track_shell)
+ concourse_hardware=Node3D.new()
+ concourse_hardware.name="TicketAndFareCasings"
+ root_3d.add_child(concourse_hardware)
  # Street-level concourse with visible entrance, cashier and fare line.
- _box(Vector3(0,-.12,-2.0),Vector3(10.2,.24,12.0),"5b5650")
- _box(Vector3(0,3.8,-2.0),Vector3(10.2,.24,12.0),"242724")
+ _box(Vector3(0,-.12,-2.0),Vector3(10.2,.24,12.0),"5b5650",0.,track_shell)
+ _box(Vector3(0,3.8,-2.0),Vector3(10.2,.24,12.0),"242724",0.,legacy_entrance)
  for x in [-5.0,5.0]:
-  _box(Vector3(x,1.8,-2),Vector3(.32,3.7,12.0),"686559")
-  _box(Vector3(x*.97,.45,-2),Vector3(.12,.9,12.0),"373d3b")
- _box(Vector3(0,1.8,-7.65),Vector3(10.0,3.8,.22),"3b403d")
- _box(Vector3(0,1.1,-7.49),Vector3(2.4,2.38,.10),"293439")
+  _box(Vector3(x,1.8,-2),Vector3(.32,3.7,12.0),"686559",0.,legacy_entrance)
+  _box(Vector3(x*.97,.45,-2),Vector3(.12,.9,12.0),"373d3b",0.,legacy_entrance)
+ _box(Vector3(0,1.8,-7.65),Vector3(10.0,3.8,.22),"3b403d",0.,track_shell)
+ _box(Vector3(0,1.1,-7.49),Vector3(2.4,2.38,.10),"293439",0.,track_shell)
  _sign("↑  ВЫХОД В ГОРОД",Vector3(0,2.64,-7.44),.004,0)
  for z in range(-6,4,3):
-  _box(Vector3(0,3.60,z),Vector3(3.2,.13,.24),"b6c8c0",.78)
-  _light(Vector3(0,3.35,z),"d0ddd1",1.17,6.0)
+  _box(Vector3(0,3.60,z),Vector3(3.2,.13,.24),"b6c8c0",.78,legacy_entrance)
+  entry_lights.append(_light(Vector3(0,3.35,z),"d0ddd1",1.17,6.0))
  for z in range(-7,4):
-  _box(Vector3(0,.004,z),Vector3(9.75,.008,.024),"352f2d")
+  _box(Vector3(0,.004,z),Vector3(9.75,.008,.024),"352f2d",0.,legacy_entrance)
  for x in range(-4,5):
-  _box(Vector3(x,.004,-2),Vector3(.022,.008,11.0),"352f2d")
- _box(Vector3(-3.55,.53,-2.45),Vector3(2.35,1.05,1.27),"3d5a5a")
- _box(Vector3(-3.55,1.08,-1.92),Vector3(2.46,.12,.43),"eee0b0")
- _box(Vector3(-3.55,2.21,-2.44),Vector3(2.45,.31,1.37),"334a47")
- _box(Vector3(-4.65,1.56,-2.44),Vector3(.11,1.12,1.27),"334a47")
- _box(Vector3(-2.44,1.56,-2.44),Vector3(.11,1.12,1.27),"334a47")
- _sign("КАССА",Vector3(-3.55,2.22,-1.69),.0035,0)
+  _box(Vector3(x,.004,-2),Vector3(.022,.008,11.0),"352f2d",0.,legacy_entrance)
+ _box(Vector3(-3.55,.53,-2.45),Vector3(2.35,1.05,1.27),"3d5a5a",0.,concourse_hardware)
+ _box(Vector3(-3.55,1.08,-1.92),Vector3(2.46,.12,.43),"eee0b0",0.,concourse_hardware)
+ _box(Vector3(-3.55,2.21,-2.44),Vector3(2.45,.31,1.37),"334a47",0.,concourse_hardware)
+ _box(Vector3(-4.65,1.56,-2.44),Vector3(.11,1.12,1.27),"334a47",0.,concourse_hardware)
+ _box(Vector3(-2.44,1.56,-2.44),Vector3(.11,1.12,1.27),"334a47",0.,concourse_hardware)
+ var cash_sign:=_sign("КАССА",Vector3(-3.55,2.22,-1.69),.0035,0)
+ cash_sign.double_sided=false
  _beaver(Vector3(-3.55,1.48,-2.56),2)
  _light(Vector3(-3.55,1.93,-2.40),"ffd59a",.78,2.5)
  for x in [-4.16,4.16]:
-  _box(Vector3(x,.60,2.32),Vector3(1.47,1.20,.30),"535956")
+  _box(Vector3(x,.60,2.32),Vector3(1.47,1.20,.30),"535956",0.,concourse_hardware)
  for x in [-1.52,1.52]:
-  _box(Vector3(x,.68,2.32),Vector3(.63,1.35,1.03),"324249")
+  _box(Vector3(x,.68,2.32),Vector3(.63,1.35,1.03),"324249",0.,concourse_hardware)
   _box(Vector3(x,1.38,1.96),Vector3(.25,.035,.23),"748d82",.56)
  gate_fin=_box(Vector3(0,.91,2.38),Vector3(2.55,.55,.09),"77938c",.15)
- _sign("ПЛАТФОРМА  ↓",Vector3(0,2.66,3.26),.004)
- _sign("↑  ВЫХОД",Vector3(0,2.44,2.41),.003,0)
+ var down_sign:=_sign("ПЛАТФОРМА  ↓",Vector3(0,2.66,3.26),.004)
+ var up_sign:=_sign("↑  ВЫХОД",Vector3(0,2.44,2.41),.003,0)
+ down_sign.double_sided=false;up_sign.double_sided=false
  # Continuous inclined shaft: visible moving steps and fixed handrails.
  var shaft_len:=sqrt(pow(12.0,2)+pow(6.4,2))
+ var covering:=_box(Vector3(0,.52,10),Vector3(4.87,.17,shaft_len+.26),"344144",0.,legacy_entrance)
+ covering.rotation.x=atan2(6.4,12.0)
+ var backing:=_box(Vector3(0,-3.48,10),Vector3(4.48,.13,shaft_len+.23),"535043",0.,legacy_entrance)
+ backing.rotation.x=atan2(6.4,12.0)
  for x in [-2.32,2.32]:
-  var wall:=_box(Vector3(x,-1.55,10),Vector3(.30,3.7,shaft_len+.3),"71776c")
+  var wall:=_box(Vector3(x,-1.55,10),Vector3(.30,3.7,shaft_len+.3),"71776c",0.,legacy_entrance)
   wall.rotation.x=atan2(6.4,12.0)
-  var rail:=_box(Vector3(x*.67,-2.36,10),Vector3(.16,.16,shaft_len+.2),"1e2c31")
+  var rail:=_box(Vector3(x*.67,-2.36,10),Vector3(.16,.16,shaft_len+.2),"1e2c31",0.,legacy_entrance)
   rail.rotation.x=atan2(6.4,12.0)
  for i in range(31):
   steps.append(_box(Vector3.ZERO,Vector3(3.00,.17,.374),"474d4d" if i%2==0 else "555b59"))
  for z in [4.5,7.8,11.1,14.4]:
   var y:=_floor(Vector2(0,z))
-  _box(Vector3(0,y+3.46,z),Vector3(2.75,.09,.19),"c6d9cd",.9)
-  _light(Vector3(0,y+3.19,z),"d9ddd1",1.17,5.1)
+  _box(Vector3(0,y+3.46,z),Vector3(2.75,.09,.19),"c6d9cd",.9,legacy_entrance)
+  entry_lights.append(_light(Vector3(0,y+3.19,z),"d9ddd1",1.17,5.1))
  # Long underground station with tiled dado, platform strip and recessed track.
- _box(Vector3(0,PLATFORM_Y-.13,20.72),Vector3(29,.26,11.32),"67665e")
- _box(Vector3(0,PLATFORM_Y-1.11,29.5),Vector3(68,.27,5.6),"22292c")
- _box(Vector3(-5.2,PLATFORM_Y+4.1,23.5),Vector3(23,.32,19),"252a2a")
+ _box(Vector3(0,PLATFORM_Y-.13,20.72),Vector3(29,.26,11.32),"67665e",0.,track_shell)
+ _box(Vector3(0,PLATFORM_Y-1.11,29.5),Vector3(68,.27,5.6),"22292c",0.,track_shell).set_meta("ballast",true)
+ _box(Vector3(-5.2,PLATFORM_Y+4.1,23.5),Vector3(23,.32,19),"252a2a",0.,track_shell)
  if not services_plan.enabled:
   for x in [-15.0,15.0]:
-   _box(Vector3(x,PLATFORM_Y+1.85,19.65),Vector3(.37,4.0,9.3),"6f776b")
+   _box(Vector3(x,PLATFORM_Y+1.85,19.65),Vector3(.37,4.0,9.3),"6f776b",0.,track_shell)
  # Between the two running tracks: a segmented barrier and an open
  # visual field. Far-platform luminaires are in the shared gallery.
  for panel_x in range(-16,17,4):
-  _box(Vector3(panel_x,PLATFORM_Y+.49,34.5),Vector3(1.86,1.02,.28),"314653")
-  _box(Vector3(panel_x,PLATFORM_Y+2.42,34.27),Vector3(2.28,.42,.09),"263d3f")
+  _box(Vector3(panel_x,PLATFORM_Y+.49,34.5),Vector3(1.86,1.02,.28),"314653",0.,track_shell)
+  _box(Vector3(panel_x,PLATFORM_Y+2.42,34.27),Vector3(2.28,.42,.09),"263d3f",0.,track_shell)
   _sign(station_name,Vector3(panel_x,PLATFORM_Y+2.42,34.21),.0025)
  _box(Vector3(0,PLATFORM_Y+.02,26.23),Vector3(29,.04,.32),"d6ab52",.14)
  for x in range(-14,15):
@@ -612,18 +636,18 @@ func _build()->void:
  for x in range(-34,35):
   _box(Vector3(x,PLATFORM_Y-1.0,29.45),Vector3(.25,.13,2.32),"3c3934")
  for x in [-12.0,-8.0,-4.0,4.0,8.0,12.0]:
-  _box(Vector3(x,PLATFORM_Y+1.74,17.1),Vector3(.65,3.54,.65),"838270")
-  _box(Vector3(x,PLATFORM_Y+3.38,17.1),Vector3(.88,.31,.89),"514f45")
-  _box(Vector3(x,PLATFORM_Y+3.77,22),Vector3(2.96,.14,.18),"c3d7d2",.74)
+  _box(Vector3(x,PLATFORM_Y+1.74,17.1),Vector3(.65,3.54,.65),"838270",0.,legacy_platform_trim)
+  _box(Vector3(x,PLATFORM_Y+3.38,17.1),Vector3(.88,.31,.89),"514f45",0.,legacy_platform_trim)
+  _box(Vector3(x,PLATFORM_Y+3.77,22),Vector3(2.96,.14,.18),"c3d7d2",.74,legacy_platform_trim)
   _light(Vector3(x,PLATFORM_Y+3.56,22),"c5d5c7",1.2,6)
  for z in range(16,26):
-  _box(Vector3(0,PLATFORM_Y+.004,z),Vector3(28,.008,.016),"454541")
+  _box(Vector3(0,PLATFORM_Y+.004,z),Vector3(28,.008,.016),"454541",0.,legacy_platform_trim)
  for x in range(-14,15):
-  _box(Vector3(x,PLATFORM_Y+.004,20.65),Vector3(.016,.008,10.0),"454541")
+  _box(Vector3(x,PLATFORM_Y+.004,20.65),Vector3(.016,.008,10.0),"454541",0.,legacy_platform_trim)
  for x in [-10.0,9.0]:
-  _box(Vector3(x,PLATFORM_Y+.50,19.15),Vector3(2.8,.20,.53),"5b493d")
-  _box(Vector3(x,PLATFORM_Y+.81,18.86),Vector3(2.8,.51,.13),"6d5542")
- _box(Vector3(0,PLATFORM_Y+2.60,17.43),Vector3(5.15,.42,.18),"203b40")
+  _box(Vector3(x,PLATFORM_Y+.50,19.15),Vector3(2.8,.20,.53),"5b493d",0.,legacy_platform_trim)
+  _box(Vector3(x,PLATFORM_Y+.81,18.86),Vector3(2.8,.51,.13),"6d5542",0.,legacy_platform_trim)
+ _box(Vector3(0,PLATFORM_Y+2.60,17.43),Vector3(5.15,.42,.18),"203b40",0.,track_shell)
  _sign(station_name,Vector3(0,PLATFORM_Y+2.60,17.54),.005,0)
  _sign("↑  ВЫХОД В ГОРОД",Vector3(0,PLATFORM_Y+2.65,15.92),.0035,0)
  _build_train()
@@ -698,6 +722,7 @@ func _can_move(p:Vector2)->bool:
  var side:=Track.side_at(p)
  var q:=Track.canonical(p,side)
  if _on_platform(p,side):
+  if not gallery.station_art.platform_source.is_empty():return not gallery.station_art.blocks_rear_trim(q)
   for x in [-12.0,-8.0,-4.0,4.0,8.0,12.0]:
    if absf(q.x-x)<.48 and absf(q.y-17.1)<.48:return false
   for x in [-10.0,9.0]:
@@ -841,9 +866,10 @@ func _advance(dt:float)->void:
  if not idle_scene:door_slide=move_toward(door_slide,1.0 if train_open else 0.0,dt*1.25)
  for i in doors.size():
   doors[i].position.x=MARKS[floori(i/2.0)]+(-.79 if i%2==0 else .79)*door_slide
- for i in steps.size():
-  var z:=4.0+fposmod((phase*(-1.28 if arriving else 1.28))+float(i)*12.0/float(steps.size()),12.0)
-  steps[i].position=Vector3(0,_floor(Vector2(0,z))-.084,z)
+ if legacy_entrance.visible:
+  for i in steps.size():
+   var z:=4.0+fposmod((phase*(-1.28 if arriving else 1.28))+float(i)*12.0/float(steps.size()),12.0)
+   steps[i].position=Vector3(0,_floor(Vector2(0,z))-.084,z)
  var bob:=sin(phase*10.0)*.021*raw.length()
  # Gallery is the only owner of the moving-car / recycled platform
  # camera transform. This pose remains in the station's local frame.
@@ -1076,7 +1102,7 @@ func _feedback()->void:
  elif pose.y<4.0:
   status.text="Билет куплен · пройди через турникет"
   if has_direct_link and pose.y>2.72:status.text="Путь 1 прямо · Путь 2 налево, через траволатор"
- else:status.text="Эскалатор на платформу"
+ else:status.text="К платформе · вдоль ручья" if gallery.station_art.entrance_style=="beaver" else "Эскалатор на платформу"
  # Use the existing second line, not a floating control over the warning,
  # exit or diagram. Show the real interchange line and its diagram colour.
  var tint:=PALE

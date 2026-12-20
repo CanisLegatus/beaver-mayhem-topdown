@@ -1,4 +1,5 @@
 extends Node2D
+const CivicRoof=preload("res://scripts/world/service_roof_art.gd")
 var runtime
 var territory_id=""
 var cell=Vector2i.ZERO
@@ -11,17 +12,24 @@ var had_prompt=false
 var district_world=false
 var base_variant=0
 var occupied_skin=false
+var civic_hq:=false
+var civic_atlas:Texture2D
+var apron_highlight:=false
 func setup(r,id):
  runtime=r;territory_id=id;var t=r.state.territories[id];cell=t.cell;position=t.base.rect.position;z_index=25
+ civic_hq=bool(r.state.civic_sites.get(id,{}).get("civil_admin",{}).get("consolidated_hq",false))
+ if civic_hq:civic_atlas=r.game.assets.get_texture(CivicRoof.ATLAS)
  # Real three-sided interior, a wide south doorway and a solid computer desk.
- for rect in [Rect2(0,0,180,8),Rect2(0,0,8,90),Rect2(172,0,8,90),Rect2(0,82,55,8),Rect2(125,82,55,8),Rect2(73,20,34,14)]:
+ var geometry=[Rect2(0,0,180,8),Rect2(0,0,8,90),Rect2(172,0,8,90),Rect2(0,82,55,8),Rect2(125,82,55,8),Rect2(73,20,34,14)]
+ if civic_hq:geometry=[Rect2(0,0,180,71),Rect2(0,71,63,19),Rect2(117,71,63,19)]
+ for rect in geometry:
   var body=StaticBody2D.new();body.position=rect.get_center();body.collision_layer=1;body.collision_mask=0;body.set_meta("field_object",self)
   var shape=CollisionShape2D.new();var box=RectangleShape2D.new();box.size=rect.size;shape.shape=box;body.add_child(shape);add_child(body);walls.append(rect)
  district_world=r.game.level.model.generation>=7
  if district_world:
   base_variant=posmod(r.game.level.model.cell_seed(cell,976),5)
   district_theme=r.game.level.model.owner_at(cell)
- if t.base.get("district_preview",false) or (district_world and district_theme in ["redneck","spacex"]):
+ if not civic_hq and (t.base.get("district_preview",false) or (district_world and district_theme in ["redneck","spacex"])):
   district_theme=t.base.get("district_theme",district_theme)
   if district_theme=="spacex":
    dispatch_art=preload("res://scripts/strategy/spacex_dispatch_art.gd").new()
@@ -32,6 +40,12 @@ func setup(r,id):
   dispatch_art.setup(t.base,position,walls,runtime.game.assets)
   add_child(dispatch_art)
 func _process(dt):
+ if civic_hq:
+  var state:Dictionary=runtime.state.territories[territory_id]
+  var show_apron:bool=runtime.held==territory_id
+  if cached_hp!=state.base_hp or cached_owner!=state.owner or apron_highlight!=show_apron:
+   cached_hp=state.base_hp;cached_owner=state.owner;apron_highlight=show_apron;queue_redraw()
+  return
  if district_world:
   var occupied=runtime.state.has_outcast_occupation(territory_id)
   if occupied_skin!=occupied:
@@ -52,7 +66,7 @@ func _process(dt):
   had_prompt=nearby
   queue_redraw()
 func _relocated_administration()->bool:
- return runtime.state.civic_sites.get(territory_id,{}).get("civil_admin",{}).has("previous_site")
+ return civic_hq or runtime.state.civic_sites.get(territory_id,{}).get("civil_admin",{}).has("previous_site")
 
 func terminal_position()->Vector2:return global_position+Vector2(90,54)
 func navigation_rects()->Array:
@@ -67,6 +81,9 @@ func damage(amount):
  if t.base_hp<=0:t.sabotaged_until=maxf(t.sabotaged_until,runtime.state.time+300)
 func _draw():
  var t=runtime.state.territories[territory_id];var color=runtime.State.COLORS[t.owner]
+ if civic_hq:
+  draw_civic_hq(t,color)
+  return
  var has_admin:=_relocated_administration()
  if has_admin:
   var font=ThemeDB.fallback_font
@@ -165,3 +182,39 @@ func draw_campaign_hq(t:Dictionary,color:Color):
   var p=Vector2(20+i*24,99+float(i%2)*7)
   draw_line(p,p+Vector2(13,0),Color(color,.7),2)
  draw_dispatch_status(t,color)
+
+
+func draw_civic_hq(t:Dictionary,color:Color):
+ var yard:=Rect2(Vector2(t.base.parking.position)-position,t.base.parking.size)
+ if yard.has_area():
+  draw_rect(yard,Color("3a4242"))
+  for slot:Vector2 in t.base.slots:
+   draw_rect(Rect2(slot-position-Vector2(38,93),Vector2(76,186)),Color("75817e"),false,1.5)
+ if apron_highlight:
+  var zone:=Rect2(22,95,136,115)
+  draw_rect(zone,Color(.97,.72,.26,.12))
+  for corner:Vector2 in [zone.position,Vector2(zone.end.x,zone.position.y),Vector2(zone.position.x,zone.end.y),zone.end]:
+   var dx:=1. if corner.x==zone.position.x else -1.
+   var dy:=1. if corner.y==zone.position.y else -1.
+   draw_line(corner,corner+Vector2(dx*13.,0.),Color("f8c46b"),2.)
+   draw_line(corner,corner+Vector2(0.,dy*13.),Color("f8c46b"),2.)
+ var theme:String=t.owner if CivicRoof.FACTIONS.has(t.owner) else "redneck"
+ var front:=Color("d4c7af") if theme=="redneck" else Color("ad8054") if theme=="beaver" else Color("a4c4cb")
+ draw_rect(Rect2(3,5,181,92),Color(0,0,0,.26))
+ CivicRoof.draw(self,{"role":"civil_admin","faction":theme,"size":Vector2(180,90),
+  "door":Vector2(90,90),"ink":color.lightened(.32),"ornament":CivicRoof.region("civil_admin",theme)},civic_atlas)
+ draw_rect(Rect2(5,69,170,21),front.darkened(.44) if t.owner=="outcast" else front.darkened(.26))
+ draw_line(Vector2(5,70),Vector2(175,70),front,2)
+ for x:float in [14.,43.,121.,150.]:
+  draw_rect(Rect2(x,74,16,12),Color("202d38"))
+  draw_rect(Rect2(x+2,76,12,8),color.lightened(.34) if t.base_hp>0 else Color("30353d"))
+  draw_line(Vector2(x+8,75),Vector2(x+8,86),front.darkened(.22),1)
+ draw_rect(Rect2(77,72,26,18),Color("141c22"))
+ draw_rect(Rect2(67,89,46,7),front.darkened(.25))
+ draw_line(Vector2(65,97),Vector2(115,97),front,1.5)
+ draw_rect(Rect2(10,-22,160,20),Color("192127"))
+ draw_rect(Rect2(10,-22,160,20),color.lightened(.22),false,1.5)
+ draw_string(ThemeDB.fallback_font,Vector2(10,-8),"АДМИНИСТРАЦИЯ",HORIZONTAL_ALIGNMENT_CENTER,160,12,Color("f7ead2"))
+ if t.base_hp<400.:
+  draw_rect(Rect2(12,-29,156,3),Color("462825"))
+  draw_rect(Rect2(12,-29,156*clampf(t.base_hp/400.,0.,1.),3),color)

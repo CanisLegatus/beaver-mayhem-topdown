@@ -71,7 +71,7 @@ func setup(g):
   state.pump_reserve_routes,pump_supply,pump_patrols,pump_residents]
  update_simulation_locality()
 func _process(dt):
- if game.strategy!=self or game.mode not in ["playing","map","strategy"]:return
+ if game.strategy!=self or game.mode not in ["playing","map","strategy"] or game.administration_open:return
  grid_clock-=dt
  if grid_clock<=0:grid_clock=.15;rebuild_grid();traffic.rebuild()
  state.security.player_position=game.player.position
@@ -470,7 +470,7 @@ func capture_refusal(id,f)->String:
  if not state.hostile(f,t.owner):return "Между выбранной фракцией и владельцем нет вражды."
  if state.civic_enabled:
   if not game.administration_open or str(game.active_portal.get("province",""))!=str(id):
-   return "Начните захват в администрации этой провинции, затем отправляйтесь к её штабу."
+   return "Начните захват у терминала администрации этой провинции." if admin_capture_site(id) else "Начните захват в администрации этой провинции, затем отправляйтесь к её штабу."
  elif game.player.position.distance_to(t.control)>=220:return "Подойдите к штабу, чтобы начать захват."
  return ""
 
@@ -484,12 +484,31 @@ func begin_capture(id,f):
  state.treaties.erase(state.pair("player",t.owner));t.status="Contested"
  state.event("Player attacks the headquarters of "+state.place(id));return true
 
+func admin_capture_site(id:String)->bool:
+ return bool(state.civic_sites.get(id,{}).get("civil_admin",{}).get("consolidated_hq",false))
+
+func inside_capture_admin(id:String)->bool:
+ return admin_capture_site(id) and (game.mode=="building" or game.administration_open) and game.active_portal.get("kind")=="civil_admin" and game.active_portal.get("id")=="hq-"+id
+
+func capture_admin_apron(id:String,at:Vector2)->bool:
+ var site:Dictionary=state.civic_sites.get(id,{}).get("civil_admin",{})
+ if site.is_empty():return false
+ var delta:=at-Vector2(site.door)
+ var normal:=Vector2(site.normal)
+ var forward:=delta.dot(normal)
+ return forward>=5. and forward<=120. and absf(delta.dot(normal.orthogonal()))<=68.
+
 func capture_conditions(id)->Dictionary:
  var t=state.territories[id]
  var leaders=0
  for r in state.leaders.records.values():
   if r.alive and state.hostile(selected_faction,r.faction) and Vector2i(live_position(r)/800)==t.cell:leaders+=1
- return {"distance":game.player.position.distance_to(t.control),"defenders":t.militia.size(),"leaders":leaders,"assault":state.assault_at(id)}
+ var requires_admin:=admin_capture_site(id)
+ var inside:=inside_capture_admin(id)
+ var anchor:Vector2=state.civic_sites[id].civil_admin.approach if requires_admin else t.control
+ var distance:float=game.player.position.distance_to(anchor)
+ var in_position:bool=(not inside and game.mode in ["playing","map","strategy"] and not game.administration_open and capture_admin_apron(id,game.player.position)) if requires_admin else distance<100.
+ return {"distance":distance,"in_position":in_position,"requires_admin":requires_admin,"inside_admin":inside,"defenders":t.militia.size(),"leaders":leaders,"assault":state.assault_at(id)}
 
 func cancel_capture():
  var t=state.territories[held]
@@ -504,7 +523,7 @@ func update_capture(dt):
  if not state.hostile(selected_faction,t.owner) or conditions.distance>2700:cancel_capture();return
  t.claimant=selected_faction;t.status="Contested"
  var clear=conditions.defenders==0 and conditions.leaders==0 and conditions.assault.is_empty()
- if state.capture(held,selected_faction,dt,clear and conditions.distance<100):held=""
+ if state.capture(held,selected_faction,dt,clear and conditions.in_position):held=""
 
 func begin_sabotage(id)->bool:
  if not state.hostile("player",state.territories[id].owner) or game.player.position.distance_to(state.territories[id].control)>160:return false
@@ -537,6 +556,7 @@ func respawn():
  if game.death_presentation_active():return
  var destination:Vector2=game.level.model.spawn
  var hospital_portal:Dictionary={}
+ var emergency_home:=false
  var civic:=bool(state.get("civic_enabled"))
  if civic:
   # Recover after the simulated pause, not before a hospital's suitability
@@ -553,9 +573,10 @@ func respawn():
     hospital_portal=candidate;destination=candidate.approach;break
    excluded.append(str(site.id))
   if hospital_portal.is_empty():
-   game.level.stream_at(origin,true)
-   game.recovery_notice="Сейчас нет доступной больницы: приём закрыт или идёт бой. Повтори попытку позже."
-   game.show_screen("dead");return
+   var home:Dictionary=game.level.home_site
+   if not home.is_empty() and home.get("door") is Vector2 and home.door.is_finite():
+    destination=home.door
+    emergency_home=true
  else:
   var best:=INF
   for t in state.territories.values():
@@ -568,6 +589,7 @@ func respawn():
  if not civic:state.advance(60)
  game.recovery_notice="";game.resume()
  if not hospital_portal.is_empty():game._enter_resolved_building(hospital_portal)
+ elif emergency_home:game.enter_home(true)
 func update_structures():
  for collection in [structures,bases]:
   for id in collection.keys():

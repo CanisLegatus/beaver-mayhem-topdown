@@ -96,78 +96,45 @@ func _dog(body:Material,pale:Material)->Node3D:
  _box(n,Vector3(0,.33,.32),Vector3(.08,.08,.23),body)
  return n
 
+var traffic:Node3D
+var traffic_glow:StandardMaterial3D
+var beams:Array[SpotLight3D]=[]
+
+func update_traffic(seconds:float)->void:
+ var period:=floori(seconds/66.)
+ var within:=fposmod(seconds,66.)-(17.5+float(posmod(period*17,25)))
+ traffic.visible=within>=0.0 and within<=5.2
+ if not traffic.visible:return
+ var east:=period%2==0
+ traffic.position=Vector3(lerpf(-19.,19.,within/5.2)*(1. if east else -1.),.08,-20.56 if east else -22.84)
+ traffic.rotation.y=0.0 if east else PI
+ var light_up:=darkness(seconds)>.14
+ traffic_glow.emission_energy_multiplier=1.95 if light_up else .10
+ for beam in beams:beam.visible=light_up
+
 func setup(_high_quality:=true)->void:
- var yard_light:=textured("yard","#99ae8b",.62)
- ground=yard_light
- var road:=_mat("#2d352d")
- var post:=_mat("#252e26")
- var grey:=_mat("#677263")
+ add_child(preload("res://assets/jobs/guard/waste-yard.glb").instantiate())
  var burlap:=textured("burlap","#e5d7ae",1.65)
  var rope:=_mat("#b79c62")
- var leaf:=_mat("#273e34")
  var coat:=_mat("#58616c")
  var fur:=_mat("#79442e")
  var boot:=_mat("#342925")
  var pale:=_mat("#eddfba")
  var dog_mat:=_mat("#3a251f")
- _box(self,Vector3(0,-.16,-14.5),Vector3(32.0,.29,23.0),ground)
- var tin:=textured("tin","#a1b8a3",.55,.77)
- var wood:=textured("pine","#987b55",.50)
- var gutter:=_mat("#333630",.61)
- # A real background silhouette and a second fence line create depth instead
- # of a flat colored wall. Both gates and the six routed entrances stay open.
- _box(self,Vector3(-10.25,1.47,-22.4),Vector3(7.1,2.95,3.0),tin)
- var lean_to:=_box(self,Vector3(-10.25,3.11,-22.2),Vector3(7.4,.12,3.4),gutter)
- lean_to.rotation.x=-.145
- _box(self,Vector3(8.85,1.9,-23.8),Vector3(6.5,3.8,3.0),wood)
- var low_roof:=_box(self,Vector3(8.85,3.92,-23.53),Vector3(6.9,.14,4.0),gutter)
- low_roof.rotation.x=.115
- for x in [6.8,7.45]:
-  _box(self,Vector3(x,2.04,-22.26),Vector3(.47,.46,.035),_mat("#786a48"))
- var strips:Array[Transform3D]=[]
- for i in range(46):
-  var z:float=-18.93+float(i%23)*.565
-  var x:=8.06 if i<23 else -8.06
-  var height:=.38+float(posmod(i*17,7))*.032
-  strips.append(Transform3D(Basis.from_scale(Vector3(.08,height,.28)),Vector3(x,height*.46,z)))
- _batch(strips,wood)
- for x in [-12.0,11.3,14.25]:
-  for z in [-24.0,-19.0,-14.0]:
-   _ball(self,Vector3(x,2.76,z),Vector3(2.8,5.5,2.2),leaf)
-   _box(self,Vector3(x,.6,z),Vector3(.29,1.36,.30),post)
- for i in 3:
-  var cx:=3.35+float(i)*.71
-  _box(self,Vector3(cx,.24,-9.46),Vector3(.57,.49,.59),wood)
-  _box(self,Vector3(cx,.50,-9.46),Vector3(.60,.033,.62),gutter)
- # Low wheel stops along the service edge, away from every interception lane.
- var curbs:Array[Transform3D]=[]
- for i in 16:
-  curbs.append(Transform3D(Basis.from_scale(Vector3(.55,.07,.21)),Vector3(float(i-8)*.65,.035,-8.82)))
- _batch(curbs,gutter)
- _box(self,Vector3(0,.0,-10.15),Vector3(16.0,.022,2.1),road)
- _box(self,Vector3(-6.07,.02,-15.0),Vector3(2.4,.026,10.6),road)
- for x in [-8.0,8.0]:
-  for z in range(-19,-5,2):
-   _box(self,Vector3(x,1.14,z),Vector3(.132,2.28,.13),post)
-   _box(self,Vector3(x,.74,z+.92),Vector3(.102,.068,1.85),grey)
-   _box(self,Vector3(x,1.45,z+.92),Vector3(.102,.060,1.85),grey)
- for x in range(-8,9,2):
-  if x in [-6,-4,4,6]:continue # Two physical exits for the different thief lanes.
-  _box(self,Vector3(x,.91,-18.05),Vector3(.14,1.82,.145),post)
-  _box(self,Vector3(x+.89,.84,-18.05),Vector3(1.76,.11,FENCE_D),grey)
-  _box(self,Vector3(x+.89,1.48,-18.05),Vector3(1.76,.073,FENCE_D),grey)
- for x in [-9.45,8.85]:
-  for z in [-16.1,-13.1,-10.1]:
-   _ball(self,Vector3(x,2.0,z),Vector3(1.7,4.0,1.88),leaf)
-   _box(self,Vector3(x,.68,z),Vector3(.23,1.36,.27),post)
- # An amber work lamp marks the heap, making its count visible in the dark.
- _box(self,Vector3(2.65,1.72,-9.55),Vector3(.10,3.44,.105),post)
- _box(self,Vector3(2.37,3.36,-9.60),Vector3(.58,.13,.19),grey)
- lamp=OmniLight3D.new();lamp.position=Vector3(2.14,3.19,-9.60);lamp.light_color=Color("#ffc984")
- lamp.omni_range=10.5;lamp.omni_attenuation=1.24;lamp.light_energy=1.1;add_child(lamp)
+ lamp=OmniLight3D.new();lamp.position=Vector3(2.36,3.37,-9.60);lamp.light_color=Color("#ffc984")
+ lamp.omni_range=10.5;lamp.omni_attenuation=1.24;add_child(lamp)
  lamp_glass=_mat("#fed99a",.44)
  lamp_glass.emission_enabled=true;lamp_glass.emission=Color("#ffb062")
- _box(self,Vector3(2.17,3.26,-9.62),Vector3(.37,.036,.125),lamp_glass)
+ _box(self,Vector3(2.36,3.34,-9.60),Vector3(.32,.026,.13),lamp_glass)
+ traffic=preload("res://assets/jobs/guard/passing-car.glb").instantiate();add_child(traffic);traffic.hide()
+ traffic_glow=_mat("#ffe4a3")
+ traffic_glow.emission_enabled=true;traffic_glow.emission=Color("#ffe3a3")
+ for side in [-1,1]:
+  _box(traffic,Vector3(2.129,.76,.53*side),Vector3(.035,.12,.19),traffic_glow)
+  if side==1 and not _high_quality:continue
+  var beam:=SpotLight3D.new();beam.position=Vector3(2.16,.728,.53*side)
+  beam.rotation_degrees=Vector3(-8,-90,0);beam.light_color=Color("#ffe1a3")
+  beam.light_energy=2.66;beam.spot_range=9.7;beam.spot_angle=29;traffic.add_child(beam);beams.append(beam)
  for i in range(MAX_BAGS):
   var row:=i/3
   var x:float=float(i%3-1)*.70+.14*row
@@ -212,6 +179,7 @@ func arc(from:Vector3,to:Vector3,prog:float,bend:float)->Vector3:
 
 func observe(n:Dictionary,dt:float)->void:
  var seconds:float=n.get("seconds",0.0)
+ update_traffic(seconds)
  var stage:=str(n.get("stage","quiet"))
  var index:=int(n.get("index",0))
  var lost:=clampi(int(n.get("lost",0)),0,MAX_BAGS)
@@ -223,7 +191,6 @@ func observe(n:Dictionary,dt:float)->void:
  if absf(seconds-relight_at)>.12 or relight_at<0.0:
   relight_at=seconds
   var d:=darkness(seconds)
-  ground.albedo_color=Color("#a9ba99").lerp(Color("#667c8e"),d)
   lamp.light_energy=lerpf(.43,1.59,d)
   lamp_glass.emission_energy_multiplier=lerpf(.38,1.42,d)
  flash=move_toward(flash,0.0,dt*1.6)

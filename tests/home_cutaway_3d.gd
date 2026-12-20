@@ -156,6 +156,14 @@ func _home_check()->void:
  check(is_instance_valid(cut) and cut.camera.current and cut.paths.size()==2 and cut.vp.world_3d!=root.world_3d,"hall/study aperture and lighting are the actual HomeRoom 3D overlay")
  if not is_instance_valid(cut):g.queue_free();return
  check(cut.geometry_height>=.259 and cut.daylight is DirectionalLight3D,"real raised geometry and physical lighting, not an overlay image")
+ check(room.architecture.texture_filter==CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS,
+  "the same home flooring is filtered while editing")
+ for floor_id:String in Catalog.FLOORS:
+  var tex:Texture2D=room._floor_art(floor_id)
+  check(tex!=null and tex.get_image().has_mipmaps(),"imported floor supplies mip levels: "+floor_id)
+ for floor_mat:StandardMaterial3D in cut.floor_mats:
+  check(floor_mat.texture_filter==BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS,
+   "native cutaway consumes the imported mip levels")
  check(cut.floor_nodes.size()==8 and cut.window_poses.size()==Layout.WINDOWS.size() and cut.lamp_nodes.size()==7,
   "all six rooms plus hall and porch, with every original window and seven local light pools")
  check(cut.draw_groups<=35 and cut.draw_groups*5<cut.cost,"trim is batched into a handful of draw groups instead of one node per bit")

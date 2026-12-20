@@ -1,6 +1,7 @@
 extends Node2D
 ## Disposable street extras. No case ID, route jobs, world snapshots or offline ticks.
 const LIFE=preload("res://scripts/strategy/civilian_life.gd")
+const Profile=preload("res://scripts/strategy/civilian_crowd_profile.gd")
 const LIMIT:=22
 const RADIUS:=1430.0
 const OUTSIDE:=1770.0
@@ -24,6 +25,7 @@ var rng:=RandomNumberGenerator.new()
 var clock:=0.0
 var people:Array[Dictionary]=[]
 var spawns:=0
+var owner_samples:Dictionary={}
 var retires:=0
 
 func setup(owner,strategy)->void:
@@ -45,7 +47,7 @@ static func phase(time:float)->float:
 static func target_count(cell:Dictionary,time:float)->int:
  var slot:=phase(time)
  if slot<LIFE.OPEN or slot>=DUSK:return 0
- return mini(LIMIT,roundi(density(cell)*9.0))
+ return mini(LIMIT,roundi(density(cell)*(6.0+7.0*Profile.intensity(time))))
 
 static func patrol_window(id:String,time:float)->bool:
  var period:=floori(time/20.0)
@@ -340,6 +342,14 @@ func _spawn(center:Vector2,screen:Rect2,center_cell:Vector2i)->bool:
   var person:=Passer.new()
   person.setup(game,"keeper",candidate)
   person.configure_person({"id":"citizen-extra-"+str(spawns),"home_cell":cell,"cell":cell,"faction":str(model.owners.get(model.province(cell),"beaver"))})
+  var territory_key:String=state.key(cell)
+  var local_owner:String=str(state.territories.get(territory_key,{}).get("owner",model.owners.get(model.province(cell),"neutral")))
+  var sample:int=owner_samples.get(local_owner,0)
+  owner_samples[local_owner]=sample+1
+  var visitor:=Profile.origin(local_owner,sample,local_owner)
+  person.set_art(Profile.art(visitor,spawns))
+  person.visual.modulate=Color.WHITE
+  person.set_meta("civilian_origin",visitor)
   person.role="passerby"
   person.enable_passer_hits()
   add_child(person)

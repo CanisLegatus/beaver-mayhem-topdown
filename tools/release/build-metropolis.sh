@@ -83,9 +83,13 @@ for baker in bake_metropolis bake_frontier_transit; do
   if grep -Eq 'SCRIPT ERROR|^ERROR:' "$tmp/$baker.log"; then exit 1; fi
 done
 check metropolis_frontier_roads "$tmp/roads.log"
-for test_name in metropolis_parking metropolis_frontier_transit metropolis_personal_car metropolis_residence recovered_metropolis_hq_death; do
+for test_name in metropolis_parking metropolis_frontier_transit metropolis_personal_car metropolis_residence recovered_metropolis_hq_death metropolis_recovered_hotfix metropolis_metro_explorer; do
   check "$test_name" "$tmp/$test_name.log" -- --world-30x-metropolis --seed=60
 done
+check civilian_crowd_profiles "$tmp/civilian-crowds.log"
+check guard_yard_3d_stage "$tmp/guard-yard.log"
+timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tests/jigota.gd 2>&1 | tee "$tmp/jigota.log"
+grep -Eq '^Jigota: [0-9]+ checks, 0 failures' "$tmp/jigota.log"
 godot --headless --path "$project" --export-pack 'Android Metropolis V2' "$tmp/content.zip"
 python3 "$project/tools/release/check-metropolis-contents.py" --root "$project" "$tmp/content.zip"
 godot --headless --path "$project" --export-release "Android Metropolis V2" "$tmp/unsigned.apk"

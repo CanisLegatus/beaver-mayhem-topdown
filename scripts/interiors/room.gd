@@ -116,7 +116,7 @@ func _ready()->void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  mouse_filter=Control.MOUSE_FILTER_STOP
  clip_contents=true
- architecture=Node2D.new();architecture.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+ architecture=Node2D.new();architecture.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
  add_child(architecture);architecture.draw.connect(_draw_layout)
  layer=Node2D.new();layer.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
  add_child(layer);layer.draw.connect(_draw_actors)

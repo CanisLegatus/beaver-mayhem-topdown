@@ -182,7 +182,10 @@ static func consolidate_hq(model)->bool:
   var zone_sites:Dictionary=model.civic_sites.get(zone,{})
   var old:Dictionary=zone_sites.get("civil_admin",{})
   var next:=_hq_administration(zone,model.bases[zone])
-  if old.get("shared_hq",false):continue
+  next["consolidated_hq"]=true
+  if old.get("shared_hq",false):
+   old["consolidated_hq"]=true
+   continue
   if old.is_empty():
    replacements[zone]={"site":next};continue
   var cell:Vector2i=old.cell

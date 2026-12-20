@@ -340,6 +340,7 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  preload("res://scripts/jobs/guard_post.gd").install(self)
  if not work_board.is_inside_tree():add_child(work_board);work_board.setup(self)
  work_board.reset_state()
+ work_board.prepare_worksites()
  transit_network=TransitNetwork.new()
  if generation==12:transit_network.restore_static(level.model,level.model.baked_transit)
  else:transit_network.setup(level.model)
@@ -741,6 +742,7 @@ func _process(dt):
   if separated_clock>=.5:_advance_home_macro()
  elif mode=="playing":external_action_age-=dt
  elif (administration_open or mode in ["building","station","transit"]) and is_instance_valid(strategy):
+  if strategy.held!="" and strategy.admin_capture_site(strategy.held):strategy.update_capture(dt)
   elapsed+=dt
   separated_clock+=dt
   if separated_clock>=.5:
@@ -1449,9 +1451,9 @@ func can_enter_home()->bool:
  var door:Vector2=level.home_site.door
  return player.position.distance_squared_to(door)<=72.0*72.0 and line_clear(player.position,door)
 
-func enter_home()->void:
- if not can_enter_home() or is_instance_valid(home_room):return
- _begin_doorway_pursuit({"id":"player-home","approach":level.home_site.door})
+func enter_home(from_recovery:=false)->void:
+ if (not from_recovery and not can_enter_home()) or is_instance_valid(home_room):return
+ if not from_recovery:_begin_doorway_pursuit({"id":"player-home","approach":level.home_site.door})
  home_room=load("res://scripts/home/room.gd").new()
  home_room.setup(self,home_state)
  home_room.exited.connect(_close_home)

@@ -105,7 +105,7 @@ func _card_target(table:Control,col:int,row:int)->Vector2:
   if node.location==col and (node.row==row or row<0 and int(node.row)>=0):
    at=node.pos+Vector3(0,0,-.52)
    if row>=0:break
- var pixel:Vector2=table.camera.unproject_position(at)*table.table_hit.size/Vector2(table.viewport.size)
+ var pixel:Vector2=table.camera.unproject_position(table.board_world(at))*table.table_hit.size/Vector2(table.viewport.size)
  return table.table_hit.get_global_transform_with_canvas()*pixel
 
 func _move(table:Control,step:Array)->bool:
@@ -188,7 +188,7 @@ func _run()->void:
  await _frames(18)
  _check(float(_night().seconds)-live_seconds>.10 and float(_night().seconds)-live_seconds<1.,"real unscripted process advances the active clock")
 
- if not await _tap(_button(b.screen,"Будильник"),"Inspect the physical alarm"):quit(1);return
+ if not await _tap(_button(b.screen,"Часы"),"Inspect the physical alarm"):quit(1);return
  _check(_labels(b.screen).contains("Будильник") and (_labels(b.screen).contains("расчёт $0") or _labels(b.screen).contains("итог $0")),"alarm communicates shift status and current pay")
  if "solved" in OS.get_cmdline_user_args():
   if not await _play_cards(52):quit(1);return
@@ -227,7 +227,7 @@ func _run()->void:
  if not await _saved_resume(FIXTURE):quit(1);return
 
  var before_deal:Dictionary=_night().duplicate()
- if not await _tap(_button(b.screen,"Повторить раздачу"),"Restart only the cards"):quit(1);return
+ if not await _tap(_button(b.screen,"Та же раздача"),"Restart only the cards"):quit(1);return
  if not await _tap(_button(b.screen,"Раздать заново"),"Confirm restarting the same deal"):quit(1);return
  _check(Rules.count_home(_state())==0 and _state().moves==0 and float(_night().seconds)>=float(before_deal.seconds)
   and int(_night().lost)==int(before_deal.lost) and _night().index==before_deal.index and not _state().done,

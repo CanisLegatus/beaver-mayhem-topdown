@@ -4,6 +4,10 @@ extends Control
 const Rules=preload("res://scripts/jobs/freecell.gd")
 const GuardNight=preload("res://scripts/jobs/guard_night.gd")
 const GuardYard=preload("res://scripts/jobs/guard_yard.gd")
+const GuardTea=preload("res://scripts/jobs/guard_tea.gd")
+const GuardSky=preload("res://scripts/jobs/guard_sky.gd")
+const BOARD_SCALE:=.117
+const BOARD_ORIGIN:=Vector3(0,.705,-3.84)
 const SOUND_PATH="res://scripts/jobs/guard_sound.gd"
 const S=Vector2(960,540)
 const TABLE=Rect2(0,51,960,431)
@@ -59,7 +63,17 @@ var table_transform:Transform3D
 var window_transform:Transform3D
 var quiet_paint:=0.0
 var shed_light:OmniLight3D
-var glass:MeshInstance3D
+var board_space:Node3D
+var booth_roof:Node3D
+var tea
+var sky
+var tea_button:Button
+
+func board_world(at:Vector3)->Vector3:
+ return at if night.is_empty() else BOARD_ORIGIN+BOARD_SCALE*at
+
+func board_view_size()->float:
+ return 6.05 if night.is_empty() else 6.05*BOARD_SCALE
 
 func setup(s:Dictionary,callback:Callable,low:bool)->void:
  state=s;dispatch=callback;low_quality=low;night=s.get("night",{})
@@ -106,6 +120,9 @@ func _build_scene()->void:
  table_hit.texture=viewport.get_texture();table_hit.mouse_filter=MOUSE_FILTER_STOP
  add_child(table_hit);table_hit.gui_input.connect(_table_input)
  space=Node3D.new();viewport.add_child(space)
+ board_space=Node3D.new();space.add_child(board_space)
+ if not night.is_empty():
+  board_space.position=BOARD_ORIGIN;board_space.scale=Vector3.ONE*BOARD_SCALE
  var atmosphere:=WorldEnvironment.new()
  atmosphere.environment=Environment.new()
  atmosphere.environment.background_mode=Environment.BG_COLOR
@@ -115,12 +132,12 @@ func _build_scene()->void:
  atmosphere.environment.ambient_light_energy=.55
  space.add_child(atmosphere);ambient=atmosphere
  camera=Camera3D.new();space.add_child(camera)
- var eye:=Vector3(0,10.8,6.1)
- camera.transform=Transform3D(Basis.looking_at(Vector3(0,.70,.18)-eye,Vector3.UP),eye)
- camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=6.05;camera.current=true
+ var eye:=board_world(Vector3(0,10.8,6.1))
+ camera.transform=Transform3D(Basis.looking_at(board_world(Vector3(0,.70,.18))-eye,Vector3.UP),eye)
+ camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=board_view_size();camera.current=true
  table_transform=camera.transform
- var eye_window:=Vector3(0,2.19,-1.79)
- window_transform=Transform3D(Basis.looking_at(Vector3(0,.90,-11.2)-eye_window,Vector3.UP),eye_window)
+ var eye_window:=Vector3(0,1.495,-4.015)
+ window_transform=Transform3D(Basis.looking_at(Vector3(0,.78,-11.2)-eye_window,Vector3.UP),eye_window)
  var wood:=_mat("#4d3526")
  if ResourceLoader.exists("res://assets/jobs/guard/pine.png"):
   wood.albedo_color=Color("#b99c79")
@@ -134,70 +151,40 @@ func _build_scene()->void:
  var brass:=_mat("#8c6437",.38)
  var window:=_mat("#b2ccac")
  window.emission_enabled=true;window.emission=Color("#3a6a55");window.emission_energy_multiplier=.45
- _box(space,Vector3(0,-.08,0),Vector3(15,.16,10),tile_mat)
  if night.is_empty():
+  _box(space,Vector3(0,-.08,0),Vector3(15,.16,10),tile_mat)
   _box(space,Vector3(0,1.3,-4.4),Vector3(15,2.7,.26),plaster)
- else:
-  _box(space,Vector3(0,.46,-4.4),Vector3(15,1.00,.26),plaster)
-  _box(space,Vector3(0,3.54,-4.4),Vector3(15,.42,.26),plaster)
-  for side in [-1,1]:
-   _box(space,Vector3(6.11*side,2.04,-4.4),Vector3(2.78,2.55,.26),plaster)
-   _box(space,Vector3(4.65*side,2.04,-4.2),Vector3(.19,2.66,.25),wood)
-  _box(space,Vector3(0,3.23,-4.2),Vector3(9.46,.16,.25),wood)
-  _box(space,Vector3(0,.96,-4.20),Vector3(9.46,.18,.38),wood)
-  # Side mullions keep the centre sightline on the lamp and all six sacks.
-  for x in [-3.08,3.08]:
-   _box(space,Vector3(x,2.08,-4.19),Vector3(.088,2.12,.11),wood)
-  var pane:=_mat("#b8d6db",.18)
-  pane.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-  pane.albedo_color=Color(.57,.78,.83,.048)
-  pane.metallic=.03
-  glass=_box(space,Vector3(0,2.10,-4.28),Vector3(9.18,2.15,.012),pane)
-  glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  for side in [-1,1]:
-   for row in 3:
-    _box(space,Vector3(6.04*side,.18+float(row)*.23,-4.12),Vector3(2.43,.027,.11),wood)
-   var strut:=_box(space,Vector3(5.40*side,3.23,-4.115),Vector3(1.47,.12,.16),wood)
-   strut.rotation.z=side*.45
-  yard=GuardYard.new();space.add_child(yard);yard.setup(not low_quality)
- _box(space,Vector3(-6.9,1.2,0),Vector3(.32,2.5,8.5),plaster)
- _box(space,Vector3(6.9,1.2,0),Vector3(.32,2.5,8.5),plaster)
- if night.is_empty():
+  _box(space,Vector3(-6.9,1.2,0),Vector3(.32,2.5,8.5),plaster)
+  _box(space,Vector3(6.9,1.2,0),Vector3(.32,2.5,8.5),plaster)
   for side in [-1,1]:
    _box(space,Vector3(4.5*side,1.77,-4.23),Vector3(2.6,.96,.06),window)
    _box(space,Vector3(4.5*side,1.77,-4.18),Vector3(.10,.99,.10),rail)
    _box(space,Vector3(4.5*side,1.77,-4.16),Vector3(2.65,.08,.10),rail)
- for x in [-4.85,4.85]:
-  for z in [-2.64,2.64]:_box(space,Vector3(x,.28,z),Vector3(.25,.68,.25),rail)
- _box(space,Vector3(0,.68,.15),Vector3(11.25,.25,6.1),wood)
- _box(space,Vector3(0,.80,.15),Vector3(10.67,.045,5.78),felt)
- _box(space,Vector3(0,.841,-2.74),Vector3(10.88,.085,.10),brass)
- _box(space,Vector3(0,.841,3.03),Vector3(10.88,.085,.10),brass)
- _box(space,Vector3(-5.3,.842,.15),Vector3(.10,.09,5.82),brass)
- _box(space,Vector3(5.3,.842,.15),Vector3(.10,.09,5.82),brass)
- _box(space,Vector3(-6.05,.51,-1.7),Vector3(.82,1.02,1.12),rail)
- _box(space,Vector3(-6.05,1.08,-1.7),Vector3(.52,.13,.61),brass)
- _box(space,Vector3(6.05,.52,-1.21),Vector3(.90,1.04,1.03),wood)
- _box(space,Vector3(6.05,1.07,-1.21),Vector3(.63,.10,.65),brass)
- _box(space,Vector3(6.13,1.3,-1.22),Vector3(.08,.47,.08),brass)
- _box(space,Vector3(5.97,1.51,-1.24),Vector3(.55,.14,.48),rail)
+  for x in [-4.85,4.85]:
+   for z in [-2.64,2.64]:_box(space,Vector3(x,.28,z),Vector3(.25,.68,.25),rail)
+  _box(space,Vector3(0,.68,.15),Vector3(11.25,.25,6.1),wood)
+  _box(space,Vector3(-6.05,.51,-1.7),Vector3(.82,1.02,1.12),rail)
+  _box(space,Vector3(-6.05,1.08,-1.7),Vector3(.52,.13,.61),brass)
+  _box(space,Vector3(6.05,.52,-1.21),Vector3(.90,1.04,1.03),wood)
+  _box(space,Vector3(6.05,1.07,-1.21),Vector3(.63,.10,.65),brass)
+  _box(space,Vector3(6.13,1.3,-1.22),Vector3(.08,.47,.08),brass)
+  _box(space,Vector3(5.97,1.51,-1.24),Vector3(.55,.14,.48),rail)
+ else:
+  space.add_child(preload("res://assets/jobs/guard/keeper-window.glb").instantiate())
+  booth_roof=preload("res://assets/jobs/guard/keeper-roof.glb").instantiate()
+  space.add_child(booth_roof);booth_roof.hide()
+  yard=GuardYard.new();space.add_child(yard);yard.setup(not low_quality)
+  tea=GuardTea.new();space.add_child(tea);tea.setup()
+  sky=GuardSky.new();space.add_child(sky);sky.setup()
+ _box(board_space,Vector3(0,.80,.15),Vector3(10.67,.045,5.78),felt)
+ for z in [-2.74,3.03]:_box(board_space,Vector3(0,.841,z),Vector3(10.88,.085,.10),brass)
+ for x in [-5.3,5.3]:_box(board_space,Vector3(x,.842,.15),Vector3(.10,.09,5.82),brass)
  var key:=DirectionalLight3D.new();space.add_child(key)
  key.rotation_degrees=Vector3(-64,-22,0);key.light_color=Color("#ffdea2");key.light_energy=.78
  key.shadow_enabled=not low_quality;sunlight=key
- var lamp:=OmniLight3D.new();lamp.position=Vector3(5.97,1.42,-1.24)
- lamp.light_color=Color("#ffbc79");lamp.light_energy=.82;lamp.omni_range=7.9;space.add_child(lamp)
- shed_light=lamp
- if not night.is_empty():
-  var lamp_glass:=_mat("#f6cd75",.37);lamp_glass.emission_enabled=true;lamp_glass.emission=Color("#ffba67")
-  _box(space,Vector3(5.97,1.41,-1.23),Vector3(.33,.055,.26),lamp_glass)
-  var paper:=_mat("#d9c8a3")
-  var clip:=_box(space,Vector3(-5.76,1.163,-1.47),Vector3(.24,.028,.31),paper)
-  clip.rotation.y=-.12
-  _box(space,Vector3(-5.72,1.185,-1.57),Vector3(.15,.035,.065),brass)
-  for i in 3:
-   var line:=_box(space,Vector3(-5.745,1.181,-1.49+.054*float(i)),Vector3(.16,.007,.008),rail)
-   line.rotation.y=-.12
-  _box(space,Vector3(0,.96,-4.1),Vector3(9.31,.075,.14),brass)
+ var lamp:=OmniLight3D.new();lamp.position=Vector3(5.97,1.42,-1.24) if night.is_empty() else Vector3(-.635,1.118,-4.080)
+ lamp.light_color=Color("#ffbc79");lamp.light_energy=.82;lamp.omni_range=7.9 if night.is_empty() else 1.65
+ space.add_child(lamp);shed_light=lamp
  var off:=_mat("#143d31")
  card_mats={"card":_mat("#fff1cc"),"selected":_mat("#ffd37c"),"slot":off,"valid":_mat("#45916e")}
  for n in range(16):
@@ -206,13 +193,13 @@ func _build_scene()->void:
   var z:=-2.00 if n>=8 else -.43
   var pos:=Vector3(x,SURFACE,z)
   anchors.append(pos)
-  slots[n]=_box(space,pos,Vector3(CARD_W+.07,.018,CARD_D+.07),off)
+  slots[n]=_box(board_space,pos,Vector3(CARD_W+.07,.018,CARD_D+.07),off)
   var mark:String=str(n+1) if n<8 else "·" if n<12 else Rules.SHAPES[n-12]
-  _text(space,pos+Vector3(0,.014,0),mark,Color("#87a996"),.0050)
- cards=Node3D.new();space.add_child(cards)
+  _text(board_space,pos+Vector3(0,.014,0),mark,Color("#87a996"),.0050)
+ cards=Node3D.new();board_space.add_child(cards)
  if not night.is_empty():
   var plastic:=_mat("#273b2f")
-  var alarm:=Node3D.new();alarm.position=Vector3(-4.83,1.03,-3.22);space.add_child(alarm)
+  var alarm:=Node3D.new();alarm.position=Vector3(-4.83,1.03,-3.22);board_space.add_child(alarm)
   _box(alarm,Vector3.ZERO,Vector3(.92,.44,.49),plastic)
   _box(alarm,Vector3(0,.13,.259),Vector3(.74,.20,.045),rail)
   _box(alarm,Vector3(-.25,.25,0),Vector3(.17,.082,.14),brass)
@@ -252,13 +239,20 @@ func _build_controls()->void:
  back_button=_button("К смене",Rect2(836,2,108,48),func():_command("back"))
  if not night.is_empty():view_button=_button("Во двор",Rect2(588,2,132,48),func():_set_view(not night.outside))
  notice=_label("",Rect2(17,448,927,31),17,Color.WHITE)
- undo_button=_button("Отменить ход",Rect2(16,488,143,48),_undo)
- hint_button=_button("Подсказка",Rect2(165,488,117,48),_hint)
- stack_button=_button("Взять ещё карту",Rect2(288,488,157,48),_extend)
- reset_button=_button("Повторить раздачу",Rect2(603,488,168,48),func():_command("restart"))
- new_button=_button("Новая раздача",Rect2(777,488,167,48),func():_command("new"))
- if not night.is_empty():
-  clock_button=_button("Будильник",Rect2(458,488,132,48),_alarm)
+ if night.is_empty():
+  undo_button=_button("Отменить ход",Rect2(16,488,143,48),_undo)
+  hint_button=_button("Подсказка",Rect2(165,488,117,48),_hint)
+  stack_button=_button("Взять ещё карту",Rect2(288,488,157,48),_extend)
+  reset_button=_button("Повторить раздачу",Rect2(603,488,168,48),func():_command("restart"))
+  new_button=_button("Новая раздача",Rect2(777,488,167,48),func():_command("new"))
+ else:
+  undo_button=_button("Отменить ход",Rect2(16,488,135,48),_undo)
+  hint_button=_button("Подсказка",Rect2(155,488,99,48),_hint)
+  stack_button=_button("Ещё карту",Rect2(258,488,104,48),_extend)
+  clock_button=_button("Часы",Rect2(366,488,91,48),_alarm)
+  tea_button=_button("Включить чайник",Rect2(461,488,174,48),_tea_action)
+  reset_button=_button("Та же раздача",Rect2(639,488,147,48),func():_command("restart"))
+  new_button=_button("Новая раздача",Rect2(790,488,154,48),func():_command("new"))
   dogs_button=_button("Собаки",Rect2(16,488,229,48),func():_intercept("dogs"))
   noise_button=_button("Предупредить",Rect2(253,488,189,48),func():_intercept("bang"))
 
@@ -326,6 +320,7 @@ func _pick(screen_at:Vector2)->Vector2i:
  var uv:=screen_at/table_hit.size*Vector2(viewport.size)
  var origin:=camera.project_ray_origin(uv)
  var ray:=camera.project_ray_normal(uv)
+ if not night.is_empty():origin=(origin-BOARD_ORIGIN)/BOARD_SCALE
  var row:=Vector2i(-1,-1)
  var top:float=-INF
  # Use the lifted surface of each actual card. Flattening the hit ray to the
@@ -365,6 +360,9 @@ func _table_input(event:InputEvent)->void:
     table_hit.accept_event();return
    if delta.y< -70.0 and absf(delta.y)>absf(delta.x) and _pick(start).x<0:
     _set_view(true);table_hit.accept_event();return
+  if is_instance_valid(tea) and not night.finished and delta.length()<22.0 and _pick(at).x<0:
+   var uv:=at/table_hit.size*Vector2(viewport.size)
+   if tea.try_touch(camera,uv):_refresh_watch();table_hit.accept_event();return
   if delta.length()>21.0:
    var from:=_pick(start)
    if not Rules.selection(state,from.x,from.y).is_empty():selected=from
@@ -422,15 +420,18 @@ func _set_view(outside:bool,animate:=true)->void:
  down.clear()
  var goal:=window_transform if outside else table_transform
  if is_instance_valid(camera_tween):camera_tween.kill()
+ if is_instance_valid(booth_roof) and not outside:booth_roof.hide()
  if animate:
   camera_tween=create_tween()
   camera_tween.tween_property(table_hit,"modulate:a",.67,.075)
   camera_tween.tween_callback(_set_guard_lens.bind(outside))
   camera_tween.tween_property(camera,"transform",goal,.37).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
   camera_tween.parallel().tween_property(table_hit,"modulate:a",1.,.22)
+  if outside and is_instance_valid(booth_roof):camera_tween.tween_callback(booth_roof.show)
  else:
   _set_guard_lens(outside)
   camera.transform=goal
+  if is_instance_valid(booth_roof):booth_roof.visible=outside
   table_hit.modulate.a=1.0
  if is_instance_valid(sound):sound.outside(outside)
  _redraw_cards(false)
@@ -442,7 +443,12 @@ func _set_guard_lens(outside:bool)->void:
  # eye-height view through the real wall aperture. No second yard is loaded.
  camera.projection=Camera3D.PROJECTION_PERSPECTIVE if outside else Camera3D.PROJECTION_ORTHOGONAL
  camera.fov=56.0
- camera.size=6.05
+ camera.near=.025
+ camera.size=board_view_size()
+
+func _tea_action()->void:
+ if not is_instance_valid(tea) or night.finished or night.outside:return
+ tea.act();_refresh_watch()
 
 func _alarm()->void:
  if night.is_empty():return
@@ -467,6 +473,10 @@ func _refresh_watch()->void:
  noise_button.visible=night.outside
  noise_button.disabled=not available or cooldown<=0
  for b:Button in [undo_button,hint_button,stack_button,reset_button,new_button]:b.visible=not night.outside
+ tea_button.visible=not night.outside
+ tea_button.disabled=night.finished or tea.busy()
+ var tea_status:String=tea.caption()
+ if tea_button.text!=tea_status:tea_button.text=tea_status
  undo_button.disabled=state.undo.is_empty() or state.done or night.finished
  hint_button.disabled=state.done or night.finished
  stack_button.disabled=selected.x<0 or selected.x>=8 or selected.y<=0 or state.done or night.finished or Rules.selection(state,selected.x,selected.y-1).is_empty()
@@ -491,6 +501,7 @@ func _begin_morning()->void:
 func _process(dt:float)->void:
  if night.is_empty() or receipt_sent or not is_visible_in_tree():return
  var had_morning:bool=night.finished
+ if is_instance_valid(tea) and not had_morning:tea.advance(dt)
  var cues:=GuardNight.tick(night,dt)
  for event in cues:
   if is_instance_valid(sound):sound.cue(event)
@@ -506,7 +517,9 @@ func _process(dt:float)->void:
    quiet_paint=.09
    var tone:Color=yard.light_for(night.seconds)
    var transition:float=yard.darkness(night.seconds)
-   sunlight.light_color=tone;sunlight.light_energy=lerpf(.92,.40,transition)
+   var toward:Vector3=sky.update_sky(night.seconds)
+   sunlight.look_at_from_position(Vector3(toward.x,maxf(3.,toward.y),toward.z*.4),Vector3(0,0,-13))
+   sunlight.light_color=tone;sunlight.light_energy=lerpf(.92,.31,transition)
    ambient.environment.background_color=Color("#7e7670").lerp(Color("#1e334c"),transition)
    ambient.environment.ambient_light_color=Color("#b3c9b0").lerp(tone,.52)
    ambient.environment.ambient_light_energy=lerpf(.67,.46,transition)

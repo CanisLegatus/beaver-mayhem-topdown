@@ -18,6 +18,7 @@ const LANDMARKS := {
  "neutral":["ПОМПОВАЯ","ДЕПОВСКАЯ ПОДСТАНЦИЯ","ПАННО СТАРОЙ ЛИНИИ"]}
 var holder := Node3D.new()
 var batches:Array[MultiMesh] = []
+var batch_nodes:Array[MultiMeshInstance3D] = []
 var glyphs:Array[Label3D] = []
 var pools:Array = [[],[],[],[],[]]
 var tags:Dictionary = {}
@@ -52,7 +53,7 @@ func install(parent:Node3D,font:Font,stops:Array)->void:
   var mult:=MultiMesh.new();mult.transform_format=MultiMesh.TRANSFORM_3D;mult.use_colors=true;mult.mesh=mesh
   var node:=MultiMeshInstance3D.new();node.multimesh=mult;node.material_override=mat
   node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  holder.add_child(node);batches.append(mult)
+  holder.add_child(node);batches.append(mult);batch_nodes.append(node)
  for i in 6:
   var label:=Label3D.new();label.font=font;label.font_size=52;label.outline_size=3;label.outline_modulate=Color("172029");label.shaded=false
   label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;holder.add_child(label);glyphs.append(label)
@@ -69,8 +70,10 @@ static func recipe(stop:Dictionary,num:int)->Dictionary:
  return {"feature":feature,"bay":3+posmod(num,5),"roof":posmod(num/5+seed_value,4),"ledger":num,
   "weave":posmod(num/5,4),"phase":float(posmod(seed_value,11))/10.}
 
-func apply(stop:Dictionary,builder:String)->void:
- var key:="%s/%s/%s"%[stop.id,stop.name,builder]
+func apply(stop:Dictionary,builder:String,legacy_visuals:=true)->void:
+ for node in batch_nodes:node.visible=legacy_visuals
+ for i in glyphs.size():glyphs[i].visible=legacy_visuals or i%3==0
+ var key:="%s/%s/%s/%s"%[stop.id,stop.name,builder,legacy_visuals]
  if key==last_key:return
  last_key=key
  family=builder if THEMES.has(builder) else "neutral"
@@ -84,8 +87,9 @@ func apply(stop:Dictionary,builder:String)->void:
   _face=1. if side==0 else -1.
   _z=15.77 if side==0 else 52.77
   _floor=Y
-  _platform(side,stop)
- _entry(stop)
+  if legacy_visuals:_platform(side,stop)
+  else:_label(side*3,str(stop.get("name","")).to_upper(),7.7,1.68 if family=="beaver" else 1.91,.31 if family=="beaver" else 1.0,5.9)
+ if legacy_visuals:_entry(stop)
  for i in 5:
   var m:MultiMesh=batches[i];var data:Array=pools[i]
   m.instance_count=data.size()

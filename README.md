@@ -11,7 +11,7 @@ separate, seeded interior. **T** opens a nearby bus stop or metro entrance.
 The metro has its own platform and a moving first-person 3D carriage. See
 [buildings and public transit](docs/INTERIORS_TRANSIT.md).
 
-The locked workshop door opens the [Jigota room](docs/JIGOTA.md): a shifting 3D maze, a lake with a bell, and a 30-minute real-time charge if you hit it.
+The locked workshop door opens the [Jigota room](docs/JIGOTA.md): a shifting 3D maze, a lake with a bell, and a 120-minute real-time charge if you hit it.
 
 Five movable game tables start in separate rooms. Play first-person 3D
 [chess against Stockfish 19](docs/HOME_CHESS.md) in the office, Go against

@@ -72,8 +72,8 @@ func _run()->void:
  print("Jigota layouts: %d unique / 512; shortest observed route %d cells"%[unique.size(),worst])
  var reserve:=Charge.new()
  reserve.expires_at=10000.0
- check(reserve.remaining(8200)==1800 and reserve.remaining(9100)==900 and reserve.remaining(10000)==0,"exactly thirty elapsed minutes")
- check(reserve.remaining(6500)==1800 and reserve.remaining(10100)==0,"reserve clamps at both bounds")
+ check(reserve.remaining(2800)==7200 and reserve.remaining(6400)==3600 and reserve.remaining(10000)==0,"exactly 120 elapsed minutes")
+ check(reserve.remaining(1500)==7200 and reserve.remaining(10100)==0,"reserve clamps at both bounds")
  root.add_child(_new_game())
  await process_frame
  game.start_level(42,1)
@@ -192,7 +192,7 @@ func _run()->void:
  check(rolled>TAU*8.0 and Trial.rotor(1.0).y>6.5,"winning camera sustains full propeller-speed rotation")
  check(game.jigota_charge.exhausted(),"no refill before successful aura return")
  check(await until(func():return game.mode=="home",300),"impact fades back to 2D house")
- check(game.home_room.return_won and game.jigota_charge.remaining()>1795.0,"hit restores 30 minutes at return")
+ check(game.home_room.return_won and game.jigota_charge.remaining()>7195.0,"hit restores 120 minutes at return")
  var exp:float=game.jigota_charge.expires_at
  var store:=Save.new()
  check(store.save_game(game,FILE)==OK,"save contains reserve deadline")

@@ -132,6 +132,7 @@ func _ready()->void:
  ambient.fill=GradientTexture2D.FILL_RADIAL
  ambient.fill_from=Vector2(.5,.46);ambient.fill_to=Vector2(.5,0)
  architecture=Node2D.new()
+ architecture.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
  architecture.show_behind_parent=true
  add_child(architecture)
  architecture.draw.connect(_draw_architecture.bind(architecture))

@@ -5,6 +5,7 @@ extends RefCounted
 const Direct=preload("res://scripts/transit/metro_direct_link.gd")
 const Express=preload("res://scripts/transit/metro_express_spec.gd")
 const Track=preload("res://scripts/transit/metro_double_track.gd")
+const LinkSpec=preload("res://scripts/transit/metro_interchange.gd")
 const Y:=-6.4
 const Z:=29.32
 const SPAN:=480.
@@ -36,6 +37,16 @@ var platform:=Node3D.new()
 var riders=preload("res://scripts/transit/metro_commuters.gd").new()
 var arch:Array[Node3D]=[]
 var styles:Array[Material]=[]
+var shell_finish := ShaderMaterial.new()
+var fare_finish := ShaderMaterial.new()
+var ballast_finish := ShaderMaterial.new()
+const FINISH_ATLASES := {
+ "beaver":preload("res://assets/metro/station_surfaces/beaver.png"),
+ "redneck":preload("res://assets/metro/station_surfaces/redneck.png"),
+ "spacex":preload("res://assets/metro/station_surfaces/spacex.png"),
+ "neutral":preload("res://assets/metro/station_surfaces/neutral.png"),
+ "outcast":preload("res://assets/metro/station_surfaces/outcast.png"),
+}
 var fascia:=StandardMaterial3D.new()
 var accent:=StandardMaterial3D.new()
 var lamp:=StandardMaterial3D.new()
@@ -62,6 +73,7 @@ var s
 var warm:=Color.WHITE
 var direct_kit:Node3D
 var terminal_cover:MeshInstance3D
+var express_landing_infill:Node3D
 var direct_sign:Label3D
 var direct_belt:ShaderMaterial
 var direct_returning:=false
@@ -69,6 +81,9 @@ var passage_kit:Node3D
 var district_kits:Dictionary={}
 var architecture_tag:=""
 var exhibit_lights:Array[OmniLight3D]=[]
+var wing_lights:Array[OmniLight3D]=[]
+var wing_light_home:Array[Vector3]=[]
+var station_art = preload("res://scripts/transit/metro_station_art.gd").new()
 var station_atelier=preload("res://scripts/transit/metro_station_atelier.gd").new()
 var lane_deck:Node3D
 var other:Node3D
@@ -116,13 +131,19 @@ func install(host,env:Environment)->void:
  # No new lights: coverage now includes the previously dark opposite deck.
  for f in platform.get_children():
   if not f is OmniLight3D:continue
-  if absf(absf(f.position.x)-8.)>.01 or absf(f.position.z-22.)>.01 or absf(f.position.y-(Y+3.56))>.01:continue
+  if absf(f.position.z-22.)>.01 or absf(f.position.y-(Y+3.56))>.01:continue
+  if absf(absf(f.position.x)-8.)>.01:
+   wing_lights.append(f);wing_light_home.append(f.position)
+   continue
   var near:bool=f.position.x<0.
   f.position=Vector3(-10. if near else 10.,Y+2.60,17.90 if near else Track.MIRROR-17.90)
   f.light_energy=1.62;f.omni_range=5.;exhibit_lights.append(f)
+ _init_surface_materials()
  _building()
+ _landing_returns()
  _two_tracks()
  if s.game.level.model.generation==Express.GENERATION:_direct_shaft()
+ _track_backdrop()
  if s.services_plan.enabled:
   _extended_hall()
   link.install(self)
@@ -130,7 +151,13 @@ func install(host,env:Environment)->void:
  else:_car()
  _cast()
  _mount_platform_profiles()
+ station_art.install(platform)
  station_atelier.install(platform,s.FONT,s.game.transit_network.stops)
+ _batch(s.legacy_entrance,shell_finish)
+ _batch(s.legacy_platform_trim,shell_finish)
+ _batch(s.track_shell,shell_finish)
+ _batch(s.concourse_hardware,fare_finish)
+ for tread in s.steps:tread.material_override=fare_finish
  _theme(s.current_stop)
  _batch(platform)
  if not s.services_plan.enabled:_batch(s.train)
@@ -138,6 +165,14 @@ func install(host,env:Environment)->void:
  _tunnel()
  riders.install(s,platform)
  s.camera.far=69. if OS.has_feature("mobile") else 88.
+
+func _init_surface_materials()->void:
+ shell_finish.shader=preload("res://scripts/transit/metro_shell_finish.gdshader")
+ fare_finish.shader=shell_finish.shader
+ ballast_finish.shader=shell_finish.shader
+ fare_finish.set_shader_parameter("local_scale",.83)
+ ballast_finish.set_shader_parameter("surface_role",3)
+ ballast_finish.set_shader_parameter("local_scale",.56)
 
 func _piece(parent:Node3D,p:Vector3,d:Vector3,c:String,finish:=0)->MeshInstance3D:
  var mesh:MeshInstance3D=s._box(p,d,c,0.,parent)
@@ -161,50 +196,51 @@ func _label(parent:Node3D,p:Vector3,heading:float,pitch:float)->Label3D:
 func _building()->void:
  # Honey-brass directional lines lead from the kiosk to the platform.
  for side in [-1.,1.]:
-  _piece(platform,Vector3(side*1.08,.015,-.4),Vector3(.048,.011,8.5),"dbb878",1)
-  _piece(platform,Vector3(side*4.77,1.1,-1.7),Vector3(.07,.08,11.38),"d49d64",1)
-  _piece(platform,Vector3(side*4.74,3.21,-1.75),Vector3(.16,.055,11.35),"ffdda1",3)
+  _piece(s.legacy_entrance,Vector3(side*1.08,.015,-.4),Vector3(.048,.011,8.5),"dbb878",1)
+  _piece(s.legacy_entrance,Vector3(side*4.77,1.1,-1.7),Vector3(.07,.08,11.38),"d49d64",1)
+  _piece(s.legacy_entrance,Vector3(side*4.74,3.21,-1.75),Vector3(.16,.055,11.35),"ffdda1",3)
   for z in range(-7,4,2):
-   _piece(platform,Vector3(side*4.73,2.,z),Vector3(.13,2.4,.065),"313934",1)
+   _piece(s.legacy_entrance,Vector3(side*4.73,2.,z),Vector3(.13,2.4,.065),"313934",1)
   # Rail and the warm hairline along the escalator tunnel.
   var slope:=atan2(6.4,12.)
   for pair in [[.22,"99663e"],[.56,"ffd28b"],[1.6,"2c3b42"]]:
-   var edge:=_piece(platform,Vector3(side*2.15,float(pair[0])-3.2,10.),Vector3(.085,.072,13.55),pair[1],3 if pair[0]==.56 else 1)
+   var edge:=_piece(s.legacy_entrance,Vector3(side*2.15,float(pair[0])-3.2,10.),Vector3(.085,.072,13.55),pair[1],3 if pair[0]==.56 else 1)
    edge.rotation.x=slope
   for i in 12:
    var z:=4.42+i
-   _piece(platform,Vector3(side*1.89,s._floor(Vector2(0,z))+.3,z),Vector3(.21,.10,.46),"f5d992",3)
+   _piece(s.legacy_entrance,Vector3(side*1.89,s._floor(Vector2(0,z))+.3,z),Vector3(.21,.10,.46),"f5d992",3)
  # Perforated kiosk grille, lit fares and two distinct card reader lights.
- for i in 16:_piece(platform,Vector3(-4.58+.14*i,.56,-1.794),Vector3(.056,.9,.047),"336462",1)
- _piece(platform,Vector3(-3.55,2.23,-3.15),Vector3(2.56,.54,.09),"122e38",2)
- s._sign("КАССА    /    8",Vector3(-3.55,2.23,-3.21),.0035,PI,platform)
+ for i in 16:_piece(s.concourse_hardware,Vector3(-4.58+.14*i,.56,-1.794),Vector3(.056,.9,.047),"336462",1)
+ _piece(s.concourse_hardware,Vector3(-3.55,2.23,-3.15),Vector3(2.56,.54,.09),"122e38",2)
+ var kiosk_sign:Label3D=s._sign("КАССА    /    8",Vector3(-3.55,2.23,-3.21),.0035,PI,platform)
+ kiosk_sign.double_sided=false
  _custom(platform,Vector3(0,1.49,2.24),Vector3(.37,.04,.027),gate_light)
  # Brushed steel on the gates, edge nosings and jambs.
  for x in [-3.32,-1.52,1.52,3.32]:
-  _piece(platform,Vector3(x,.46,2.28),Vector3(.22,.91,.93),"536878",1)
-  _piece(platform,Vector3(x,1.02,2.28),Vector3(.23,.18,.96),"a8a395",1)
+  _piece(s.concourse_hardware,Vector3(x,.46,2.28),Vector3(.22,.91,.93),"536878",1)
+  _piece(s.concourse_hardware,Vector3(x,1.02,2.28),Vector3(.23,.18,.96),"a8a395",1)
  for sign in [-1.,1.]:
-  _custom(platform,Vector3(sign*9.,Y+2.86,17.41),Vector3(9.85,.56,.11),fascia)
-  wayfinding.append(_label(platform,Vector3(sign*9.,Y+2.88,17.49),0.,.004))
+  _custom(s.legacy_platform_trim,Vector3(sign*9.,Y+2.86,17.41),Vector3(9.85,.56,.11),fascia)
+  wayfinding.append(_label(s.legacy_platform_trim,Vector3(sign*9.,Y+2.88,17.49),0.,.004))
   for j in 17:
    var x:float=sign*(4.4+.55*j)
    if absf(x)>7.55 and absf(x)<12.5:continue # leave a clear sightline to the exhibits
-   _piece(platform,Vector3(x,Y+2.,16.71),Vector3(.048,3.68,.24),"354346",1)
+   _piece(s.legacy_platform_trim,Vector3(x,Y+2.,16.71),Vector3(.048,3.68,.24),"354346",1)
   for x in [4.,8.,12.]:
    # The metallic shoe casts a real contact shadow; station enamel inlay.
-   _piece(platform,Vector3(sign*x,Y+.15,17.1),Vector3(.88,.29,.88),"394443",1)
-   _custom(platform,Vector3(sign*x,Y+1.92,17.47),Vector3(.55,2.98,.115),fascia)
-   _custom(platform,Vector3(sign*x,Y+1.92,17.54),Vector3(.067,2.98,.035),accent)
-   _piece(platform,Vector3(sign*x,Y+3.44,17.1),Vector3(1.08,.16,.96),"b79268",1)
+   _piece(s.legacy_platform_trim,Vector3(sign*x,Y+.15,17.1),Vector3(.88,.29,.88),"394443",1)
+   _custom(s.legacy_platform_trim,Vector3(sign*x,Y+1.92,17.47),Vector3(.55,2.98,.115),fascia)
+   _custom(s.legacy_platform_trim,Vector3(sign*x,Y+1.92,17.54),Vector3(.067,2.98,.035),accent)
+   _piece(s.legacy_platform_trim,Vector3(sign*x,Y+3.44,17.1),Vector3(1.08,.16,.96),"b79268",1)
   # Vault ribs and indirect light follow the length of the platform.
   for i in 5:
    var a:=.13+float(i)*.28
    var z:float=22.3+sign*4.24*sin(a)
    var h:float=Y+2.92+1.02*cos(a)
-   var panel:=_piece(platform,Vector3(-4.2,h,z),Vector3(21.0,.18,1.22),"596369",1)
+   var panel:=_piece(s.legacy_platform_trim,Vector3(-4.2,h,z),Vector3(21.0,.18,1.22),"596369",1)
    panel.rotation.x=sign*.25*sin(a)
-   _piece(platform,Vector3(-4.2,h-.106,z),Vector3(21.0,.035,.038),"27373b",1)
-  _custom(platform,Vector3(0,Y+3.47,22.3+sign*2.54),Vector3(28.8,.046,.16),lamp)
+   _piece(s.legacy_platform_trim,Vector3(-4.2,h-.106,z),Vector3(21.0,.035,.038),"27373b",1)
+  _custom(s.legacy_platform_trim,Vector3(0,Y+3.47,22.3+sign*2.54),Vector3(28.8,.046,.16),lamp)
  _custom(platform,Vector3(0,Y+1.42,31.75),Vector3(33.8,.11,.08),accent)
  for i in range(-12,13,3):
   _piece(platform,Vector3(i,Y+.022,25.79),Vector3(1.61,.018,.081),"fce694",3)
@@ -212,7 +248,7 @@ func _building()->void:
   for j in 7:_piece(platform,Vector3(i-.6+.2*j,Y+.029,25.47),Vector3(.088,.02,.225),"d6b764",1)
   _custom(platform,Vector3(i,Y+2.,31.745),Vector3(2.92,.17,.08),fascia)
  for i in range(-14,15,2):
-  _piece(platform,Vector3(i,Y+.010,22.12),Vector3(.50,.005,6.11),"5c6262",2)
+  _piece(s.legacy_platform_trim,Vector3(i,Y+.010,22.12),Vector3(.50,.005,6.11),"5c6262",2)
  _custom(platform,Vector3(0,Y+2.58,15.78),Vector3(4.62,.49,.1),fascia)
  wayfinding.append(_label(platform,Vector3(0,Y+2.59,15.70),PI,.0038))
  # Track-side utility conduit and recognizable station motifs.
@@ -228,30 +264,31 @@ func _two_tracks()->void:
  # The station shares one structural shell. The second roadbed is visible
  # across the intermediate piers, not another instanced station or map scene.
  lane_deck=Node3D.new();lane_deck.name="TrackTwoPlatform";platform.add_child(lane_deck)
- _piece(lane_deck,Vector3(0,Y-.14,47.98),Vector3(29.,.27,11.25),"6e7971",2)
- _piece(lane_deck,Vector3(0,Y+1.90,52.92),Vector3(29.1,4.04,.24),"486365")
+ _piece(s.track_shell,Vector3(0,Y-.14,47.98),Vector3(29.,.27,11.25),"6e7971",2)
+ _piece(s.track_shell,Vector3(0,Y+1.90,52.92),Vector3(29.1,4.04,.24),"486365")
  _piece(lane_deck,Vector3(0,Y+.022,Track.MIRROR-26.23),Vector3(29.,.037,.31),"dbb364",3)
- _piece(lane_deck,Vector3(0,Y-1.11,Track.FAR_Z),Vector3(68.,.27,5.60),"202b30")
+ _piece(s.track_shell,Vector3(0,Y-1.11,Track.FAR_Z),Vector3(68.,.27,5.60),"202b30").set_meta("ballast",true)
  for offset in [-.69,.69]:
-  _piece(lane_deck,Vector3(0,Y-1.,Track.FAR_Z+offset),Vector3(69.,.13,.13),"87908c",1)
+  _piece(lane_deck,Vector3(0,Y-1.,Track.FAR_Z+offset),Vector3(69.,.13,.13),"87908c",1).set_meta("running_steel",true)
  for x in range(-34,35):_piece(lane_deck,Vector3(x,Y-1.01,Track.FAR_Z),Vector3(.23,.10,2.31),"413b36")
  for x in range(-15,16,3):
-  _piece(lane_deck,Vector3(x,Y+1.76,51.5),Vector3(.54,3.53,.52),"81958d")
+  _piece(s.legacy_platform_trim,Vector3(x,Y+1.76,51.5),Vector3(.54,3.53,.52),"81958d")
   _piece(lane_deck,Vector3(x,Y+1.37,34.5),Vector3(.66,4.82,.68),"4b6a67")
-  _piece(lane_deck,Vector3(x,Y+3.24,48.08),Vector3(1.98,.042,.15),"e6fcf1",3)
+  _piece(s.legacy_platform_trim,Vector3(x,Y+3.24,48.08),Vector3(1.98,.042,.15),"e6fcf1",3)
   _piece(lane_deck,Vector3(x,Y-.028,42.81),Vector3(1.12,.032,.29),"e9bd78",1)
-  _piece(lane_deck,Vector3(x,Y+3.23,51.79),Vector3(2.64,.035,.086),"aec9b8",3)
+  _piece(s.legacy_platform_trim,Vector3(x,Y+3.23,51.79),Vector3(2.64,.035,.086),"aec9b8",3)
  for x in [-10.,9.]:
-  _piece(lane_deck,Vector3(-x,Y+.46,Track.MIRROR-19.15),Vector3(2.65,.14,.51),"5b6358",2)
+  _piece(s.legacy_platform_trim,Vector3(-x,Y+.46,Track.MIRROR-19.15),Vector3(2.65,.14,.51),"5b6358",2)
  if s.game.level.model.generation==Express.GENERATION:
   # Open only the aperture for the physical escalator shaft. The same
   # reusable deck still has a closed roof at stops without that shaft.
-  _piece(lane_deck,Vector3(-5.,Y+4.1,39.475),Vector3(23.,.18,4.65),"203539")
-  _piece(lane_deck,Vector3(-6.851,Y+4.1,47.525),Vector3(19.298,.18,11.45),"203539")
-  _piece(lane_deck,Vector3(5.831,Y+4.1,47.525),Vector3(1.338,.18,11.45),"203539")
+  _piece(s.track_shell,Vector3(-5.,Y+4.1,39.475),Vector3(23.,.18,4.65),"203539")
+  _piece(s.track_shell,Vector3(-6.851,Y+4.1,47.525),Vector3(19.298,.18,11.45),"203539")
+  _piece(s.track_shell,Vector3(5.831,Y+4.1,47.525),Vector3(1.338,.18,11.45),"203539")
   terminal_cover=_piece(lane_deck,Vector3(4.,Y+4.1,47.525),Vector3(2.324,.18,11.45),"203539")
   terminal_cover.set_meta("independent",true)
- else:_piece(lane_deck,Vector3(-5.0,Y+4.1,45.2),Vector3(23.0,.18,16.1),"203539")
+  terminal_cover.material_override=shell_finish
+ else:_piece(s.track_shell,Vector3(-5.0,Y+4.1,45.2),Vector3(23.0,.18,16.1),"203539")
  passage_kit=Node3D.new();passage_kit.name="AcrossTracks";platform.add_child(passage_kit)
  var raised:=Y+Track.BRIDGE_LIFT
  var half_span:=(Track.MIRROR-2.*Track.LANDING)*.5
@@ -281,7 +318,7 @@ func _two_tracks()->void:
   if piece is MeshInstance3D:piece.reparent(lane_deck,false)
  for piece in lane_deck.get_children():
   if piece is MeshInstance3D and piece.get_meta("finish",0)!=3:piece.set_meta("finish",0)
- _batch(lane_deck)
+ _batch(lane_deck,shell_finish)
  s._sign("ПУТЬ 2 · ПЕРЕХОД",Vector3(7.10,Y+2.56,Track.LANDING-.58),.00296,-PI/2,platform)
  s._sign("ПУТЬ 1 · В ГОРОД",Vector3(7.10,Y+2.56,Track.MIRROR-Track.LANDING-.58),.00296,-PI/2,platform)
  for side in 2:
@@ -324,6 +361,69 @@ func _two_tracks()->void:
     if mesh.get_meta("finish",0)!=3:mesh.set_meta("finish",0)
   _batch(kit);district_kits[k]=kit
 
+func _landing_returns()->void:
+ # Finish the ragged opening where the entrance meets the descent.
+ # The stepped path starts at z=4.2 and is all between x -1.40 and 1.40.
+ # The alternate route at x=4 has its own small operable visual infill.
+ var total_range:=Vector2(-5.04,5.04)
+ var returns:Array[Vector2]=[Vector2(total_range.x,-1.50),Vector2(1.50,2.88)]
+ for panel:Vector2 in returns:
+  var x:=(panel.x+panel.y)*.5
+  _piece(s.track_shell,Vector3(x,1.56,4.27),Vector3(panel.y-panel.x,3.8,.14),"765c4d")
+  _piece(s.track_shell,Vector3(x,.10,4.16),Vector3(panel.y-panel.x,.19,.07),"594a41")
+  _piece(s.track_shell,Vector3(x,2.72,4.18),Vector3(panel.y-panel.x,.103,.08),"a38756")
+ _piece(s.track_shell,Vector3(0,3.42,4.28),Vector3(10.08,.40,.22),"77594a")
+ express_landing_infill=Node3D.new();express_landing_infill.name="InactiveExpressLandingFinish"
+ platform.add_child(express_landing_infill)
+ _piece(express_landing_infill,Vector3(3.96,1.47,4.28),Vector3(2.16,3.62,.14),"665445")
+ _batch(express_landing_infill,shell_finish)
+
+func _track_backdrop()->void:
+ # Both sides of the island between the tracks are visible from waiting
+ # zones and carriage windows. Keep the raised crossing aperture exactly
+ # as wide as before, and keep every addition away from both rail envelopes.
+ var backdrop:=Node3D.new()
+ backdrop.name="FinishedTracksideBackdrop"
+ platform.add_child(backdrop)
+ var edges:=Vector2(Track.BRIDGE_X-Track.HALF_WALK-.28,Track.BRIDGE_X+Track.HALF_WALK+.28)
+ for limit:Vector2 in [Vector2(-14.53,edges.x),Vector2(edges.y,14.53)]:
+  var length:=limit.y-limit.x
+  if length < .09:continue
+  var x:=(limit.x+limit.y)*.5
+  _piece(backdrop,Vector3(x,Y+1.58,34.50),Vector3(length,5.34,.23),"595049")
+  for side:float in [-1.,1.]:
+   _piece(backdrop,Vector3(x,Y-0.77,34.5+side*.155),Vector3(length,.47,.091),"48392f")
+   _piece(backdrop,Vector3(x,Y+3.75,34.5+side*.155),Vector3(length,.27,.12),"614b3b")
+   for yy:float in [Y-.28,Y+1.08,Y+2.86]:
+    _piece(backdrop,Vector3(x,yy,34.5+side*.145),Vector3(length,.095,.075),"614b3b",1)
+   for bay in range(ceili(length/3.2)):
+    var px:=limit.x+.49+bay*3.2
+    if px>limit.y-.36:continue
+    _piece(backdrop,Vector3(px,Y+1.2,34.50+side*.165),Vector3(.171,3.8,.107),"574839")
+    _piece(backdrop,Vector3(px+.91,Y+2.87,34.5+side*.187),Vector3(1.02,.04,.055),"b9a375",3)
+ # Cover the track trench fully, except the published pedestrian shaft
+ # and white space around the raised bridge. The visual ceiling is
+ # split into disjoint pieces; nothing overlays the bridge traversal.
+ var vault_runs:Array[Vector2]=[Vector2(-27.94,edges.x),Vector2(edges.y,27.94)]
+ if is_instance_valid(direct_kit):
+  vault_runs=[Vector2(-27.94,2.77),Vector2(5.23,edges.x),Vector2(edges.y,27.94)]
+ for limit:Vector2 in vault_runs:
+  var length:=limit.y-limit.x
+  _piece(backdrop,Vector3((limit.x+limit.y)*.5,Y+3.96,34.51),Vector3(length,.17,16.35),"485059")
+  for rib:float in [limit.x+.10,limit.y-.10]:
+   _piece(backdrop,Vector3(rib,Y+3.86,34.51),Vector3(.14,.11,16.33),"60523f")
+ # The portal opening itself is not a blank matte. Wrap walls/soffits
+ # along the straight 6 m immediately before the moving tunnel pool.
+ for lane:float in [Track.NEAR_Z, Track.FAR_Z]:
+  for side:float in [-1.,1.]:
+   for z_delta:float in [-2.84,2.84]:
+    _piece(backdrop,Vector3(side*30.94,Y+1.27,lane+z_delta),Vector3(5.5,4.30,.16),"26373f")
+   _piece(backdrop,Vector3(side*31.15,Y+3.46,lane),Vector3(5.9,.18,5.87),"41515c")
+   _piece(backdrop,Vector3(side*28.28,Y+3.55,lane),Vector3(.37,.45,6.14),"61737c",1)
+   for z_delta:float in [-2.88,2.88]:
+    _piece(backdrop,Vector3(side*28.28,Y+1.28,lane+z_delta),Vector3(.37,4.3,.33),"61737c",1)
+ _batch(backdrop,shell_finish)
+
 func _direct_shaft()->void:
  direct_kit=Node3D.new();direct_kit.name="DirectTrackTwo";platform.add_child(direct_kit)
  direct_belt=ShaderMaterial.new()
@@ -357,7 +457,7 @@ func _direct_shaft()->void:
  s._sign("←  ПУТЬ 2      ПУТЬ 1  ↑",Vector3(0,2.98,3.54),.0032,PI,direct_kit)
  s._sign("В ГОРОД  ↑",Vector3(Direct.X,Y+2.32,Direct.BOTTOM+1.50),.004,PI,direct_kit)
  s._sign("ПЛАТФОРМА  →",Vector3(Direct.X,Y+1.92,Direct.BOTTOM+1.27),.0032,PI,direct_kit)
- _batch(direct_kit)
+ _batch(direct_kit,shell_finish)
 
 func _extended_hall()->void:
  # Two 56 m decks for the long three-car sets. The uncovered centre
@@ -365,19 +465,21 @@ func _extended_hall()->void:
  for sign_x in [-1.,1.]:
   var x:float=21.25*sign_x
   for side in 2:
-   var z:=20.72 if side==0 else Track.MIRROR-20.72
+   var deck_length:=26.38-LinkSpec.MOUTH
+   var deck_centre:=LinkSpec.MOUTH+deck_length*.5
+   var z:=deck_centre if side==0 else Track.MIRROR-deck_centre
    var edge:=26.23 if side==0 else Track.MIRROR-26.23
-   _piece(platform,Vector3(x,Y-.13,z),Vector3(13.5,.26,11.32),"596e6d")
-   _piece(platform,Vector3(x,Y+4.1,z),Vector3(13.5,.2,11.32),"273341")
+   _piece(s.track_shell,Vector3(x,Y-.13,z),Vector3(13.5,.26,deck_length),"596e6d")
+   _piece(s.track_shell,Vector3(x,Y+4.1,z),Vector3(13.5,.2,deck_length),"273341")
    _piece(platform,Vector3(x,Y+.02,edge),Vector3(13.5,.04,.32),"f6c96e",3)
-   _piece(platform,Vector3(sign_x*27.77,Y+1.94,z),Vector3(.34,3.91,11.45),"365360")
+   _piece(s.track_shell,Vector3(sign_x*27.77,Y+1.94,z),Vector3(.34,3.91,11.45),"365360")
    for k in range(15,28,3):
     _piece(platform,Vector3(sign_x*k,Y+3.81,z),Vector3(1.95,.115,.16),"d3f7fe",3)
     _piece(platform,Vector3(sign_x*k,Y+.025,edge+(.44 if side else -.44)),Vector3(1.3,.02,.11),"f8c76f",3)
-  _piece(platform,Vector3(x,Y+1.9,52.92),Vector3(13.5,4.04,.24),"466172")
-  _piece(platform,Vector3(sign_x*16.55,Y+1.84,16.),Vector3(4.1,3.68,.22),"375468")
-  _piece(platform,Vector3(sign_x*24.7,Y+1.84,16.),Vector3(6.55,3.68,.22),"375468")
-  _piece(platform,Vector3(x,Y+1.27,34.5),Vector3(13.50,4.7,.25),"233544")
+  _piece(s.track_shell,Vector3(x,Y+1.9,52.92),Vector3(13.5,4.04,.24),"466172")
+  _piece(s.track_shell,Vector3(sign_x*16.55,Y+1.84,16.),Vector3(4.1,3.68,.22),"375468")
+  _piece(s.track_shell,Vector3(sign_x*24.7,Y+1.84,16.),Vector3(6.55,3.68,.22),"375468")
+  _piece(s.track_shell,Vector3(x,Y+1.58,34.5),Vector3(13.50,5.34,.25),"233544")
   _piece(platform,Vector3(x,Y+2.45,34.33),Vector3(9.3,.125,.08),"ffd08f",3)
   _piece(platform,Vector3(x,Y+2.45,34.67),Vector3(9.3,.125,.08),"ffd08f",3)
 
@@ -525,6 +627,8 @@ func static_active_design_batches()->int:
  var batches:=batch_count-other_cab_geometry
  for node in district_kits.values():
   if not node.visible:batches-=_count_batches(node,true)
+ for node in [s.legacy_platform_trim,s.legacy_entrance]:
+  if not node.visible:batches-=_count_batches(node,true)
  return batches
 
 func _count_batches(parent:Node3D,include_hidden:=false)->int:
@@ -554,9 +658,15 @@ func _mount_platform_profiles()->void:
   q.modulate=Color("#daedee")
   profile_badges.append(q)
 
+func profile_mount(at:Vector3,scale:Vector3,turn:float)->Vector3:
+ var basis:=Basis(Vector3(0,0,1),turn)
+ var rotated:=basis.x.abs()*scale.x+basis.y.abs()*scale.y+basis.z.abs()*scale.z
+ if Track.bridge_plan_blocked(at,rotated):at.z=19.95 if at.z<Track.MIRROR*.5 else Track.MIRROR-19.95
+ return at
+
 func _profile_slot(batch:int,i:int,at:Vector3,scale:Vector3,turn:float,tone:Color)->void:
  var mesh:MultiMesh=profile_meshes[batch]
- mesh.set_instance_transform(i,Transform3D(Basis(Vector3(0,0,1),turn).scaled_local(scale),at))
+ mesh.set_instance_transform(i,Transform3D(Basis(Vector3(0,0,1),turn).scaled_local(scale),profile_mount(at,scale,turn)))
  mesh.set_instance_color(i,tone)
 
 func _layout_profile(stop_id:String)->void:
@@ -619,6 +729,7 @@ func _theme(stop:Dictionary)->void:
   direct_kit.visible=not public_name.is_empty()
   terminal_cover.visible=not direct_kit.visible
   direct_sign.text="ПУТЬ 2 · ВЫСАДКА" if destination.is_empty() else ("ПУТЬ 2 · "+destination.to_upper())
+ express_landing_infill.visible=not is_instance_valid(direct_kit) or not direct_kit.visible
  var style=String(stop.get("faction",""))
  if style.is_empty() and stop.has("cell"):style=s.game.level.model.owner_at(stop.cell)
  if style.is_empty():
@@ -630,8 +741,22 @@ func _theme(stop:Dictionary)->void:
  # Reversible fittings (frontage, exhibition, lamps) follow the territorial
  # operator from this visit's snapshot, never the transient foreign train.
  var steward:String=str(s.services_plan.owners.get(tag,style)) if s.services_plan.enabled else style
- station_atelier.apply(stop,steward)
- for k in district_kits:district_kits[k].visible=k==style
+ station_art.apply(stop, steward)
+ var has_platform_art: bool = not station_art.platform_source.is_empty()
+ station_atelier.apply(stop, steward, not has_platform_art)
+ s.legacy_platform_trim.visible=not has_platform_art
+ roof.visible=not has_platform_art
+ var atlas:Texture2D=FINISH_ATLASES.get(steward,FINISH_ATLASES.neutral)
+ for finish in [shell_finish,fare_finish,ballast_finish]:
+  finish.set_shader_parameter("finish_atlas",atlas)
+ for k in district_kits:district_kits[k].visible=k==style and not has_platform_art
+ s.legacy_entrance.visible=station_art.entrance_style.is_empty()
+ for tread in s.steps:tread.visible=s.legacy_entrance.visible
+ var creek: bool = station_art.entrance_style=="beaver"
+ if is_instance_valid(s.audio):s.audio.style_descent(s.escalator_audio, creek)
+ for source in s.entry_lights:
+  source.light_color=Color("#ffe0ad") if creek else (Color("#d0ddd1") if source.position.z<4.2 else Color("#d9ddd1"))
+  source.light_energy=1.38 if creek else 1.17
  var key:=str(stop.get("pa_key",""))
  var palette:Array=STYLES[key] if STYLES.has(key) else STYLES.values()[absi(tag.hash())%STYLES.size()]
  fascia.albedo_color=Color(palette[0]);accent.albedo_color=Color(palette[1])
@@ -640,8 +765,13 @@ func _theme(stop:Dictionary)->void:
  fascia.albedo_color=station_atelier.swatches[1].lerp(fascia.albedo_color,.18)
  accent.albedo_color=station_atelier.swatches[4].lerp(accent.albedo_color,.12)
  warm=station_atelier.swatches[5].lerp(warm,.12)
- for f in exhibit_lights:f.light_color=Color.WHITE.lerp(warm,.55)
+ for f in exhibit_lights:
+  f.light_color=Color.WHITE.lerp(warm,.55)
+  f.light_energy=({"beaver":1.98,"redneck":1.90,"spacex":1.76,"neutral":1.68,"outcast":1.78}).get(steward,1.62) if has_platform_art else 1.62
+ _light_wings(steward, not station_art.wing_source.is_empty())
  _layout_profile(tag)
+ if has_platform_art:
+  for mesh in profile_meshes:mesh.visible_instance_count=0
  lamp.albedo_color=warm;lamp.emission=warm
  pool.light_color=warm
  for label in wayfinding:label.text=str(stop.name)
@@ -657,14 +787,34 @@ func _theme(stop:Dictionary)->void:
    var n:Node3D=roof.get_child(3*j+k)
    n.position.y=Y+[3.69,3.34,3.43][k]+h
 
-func _batch(parent:Node3D)->void:
+func _light_wings(steward: String, has_wings: bool) -> void:
+ # Four existing shadowless sources move to the four authored end bays.
+ # No new lights or moving sources per frame. Old layouts retain the
+ # original six platform luminaires when their art is missing.
+ var tints := {"beaver":"ffca8d","redneck":"ffd7af","spacex":"9ee3fc","neutral":"cbd5ac","outcast":"edaf86"}
+ var gains := {"beaver":1.72,"redneck":1.78,"spacex":1.72,"neutral":2.37,"outcast":2.18}
+ for i in wing_lights.size():
+  var light := wing_lights[i]
+  var home := wing_light_home[i]
+  var near := absf(home.x)>8.
+  light.position=Vector3(signf(home.x)*22.25,Y+2.94,19.5 if near else Track.MIRROR-19.5) if has_wings else home
+  light.light_color=Color(tints.get(steward,"d6dedb")) if has_wings else Color("#c5d5c7")
+  light.light_energy=gains.get(steward,1.80) if has_wings else 1.2
+  light.omni_range=9.4 if has_wings else 6.
+  light.omni_attenuation=1.27 if has_wings else 1.35
+
+func _batch(parent:Node3D,override_finish:Material=null)->void:
  # Collapse hundreds of static panels by finish. One shared native BoxMesh
  # and instance colours per finish, no per-frame mesh rebuilding.
  var batches:={}
  for child in parent.get_children():
   if not child is MeshInstance3D or not child.mesh is BoxMesh:continue
   if child==s.gate_fin or child in s.steps or child.get_meta("independent",false):continue
-  var finish:int=child.get_meta("finish",3 if child.material_override.emission_enabled else 0)
+  var finish:int=child.get_meta("finish",3 if child.material_override is StandardMaterial3D and child.material_override.emission_enabled else 0)
+  if override_finish!=null:
+   if child.get_meta("ballast",false):finish=-2
+   elif child.get_meta("running_steel",false):finish=1
+   elif finish not in [3,4]:finish=-1
   if not batches.has(finish):batches[finish]=[]
   batches[finish].append(child)
  for finish in batches:
@@ -678,11 +828,12 @@ func _batch(parent:Node3D)->void:
    var t:=item.transform
    t.basis=t.basis.scaled_local(item.mesh.size)
    models.set_instance_transform(i,t)
-   models.set_instance_color(i,item.material_override.albedo_color)
+   models.set_instance_color(i,item.material_override.albedo_color if item.material_override is StandardMaterial3D else Color.WHITE)
    parent.remove_child(item)
    item.free()
   var node:=MultiMeshInstance3D.new();node.multimesh=models
-  node.material_override=styles[finish]
+  node.material_override=ballast_finish if finish==-2 else (override_finish if finish==-1 else styles[finish])
+  if finish<0:node.set_meta("station_surface","ballast" if finish==-2 else "architecture")
   if OS.has_feature("mobile") or finish>=3:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   parent.add_child(node)
   static_pieces+=list.size();batch_count+=1
@@ -696,8 +847,8 @@ func _tunnel()->void:
    _piece(base,Vector3(0,1.39,side*13.60),Vector3(10.1,5.80,.27),"1b2634")
    _piece(base,Vector3(0,1.27,side*13.43),Vector3(9.8,.27,.13),"38505b")
    _piece(base,Vector3(0,1.70,side*12.96),Vector3(1.32,.11,.16),"fdd093",3)
-   _piece(base,Vector3(0,-1.19,side*.79),Vector3(8.32,.15,.12),"909699",1)
-  _piece(base,Vector3(0,-1.55,0),Vector3(10.1,.18,27.34),"142220")
+   _piece(base,Vector3(0,-1.19,side*.79),Vector3(8.32,.15,.12),"909699",1).set_meta("running_steel",true)
+  _piece(base,Vector3(0,-1.55,0),Vector3(10.1,.18,27.34),"142220").set_meta("ballast",true)
   _piece(base,Vector3(0,4.34,0),Vector3(10.1,.18,27.34),"21323c")
   _piece(base,Vector3(0,4.18,0),Vector3(.35,.19,27.1),"48677a")
   for side in [-1.,1.]:
@@ -714,14 +865,14 @@ func _tunnel()->void:
  for z in [-1.,1.]:
   for h in [.66,.77,1.91]:
    _piece(base,Vector3(0,h,z*2.93),Vector3(8.16,.058,.068),"95775f",1)
-  _piece(base,Vector3(0,-.8,z*.79),Vector3(8.12,.15,.12),"909699",1)
+  _piece(base,Vector3(0,-.8,z*.79),Vector3(8.12,.15,.12),"909699",1).set_meta("running_steel",true)
   _piece(base,Vector3(0,1.42,z*2.91),Vector3(1.48,.27,.12),"354652",1)
   _piece(base,Vector3(0,1.43,z*2.83),Vector3(1.24,.14,.08),"ffcf81",3)
   _piece(base,Vector3(0,1.09,z*2.94),Vector3(.14,.28,.09),"cd9559",1)
  _pool_vaults(base)
 
 func _pool_vaults(base:Node3D)->void:
- _batch(base);arch.append(base)
+ _batch(base,shell_finish);arch.append(base)
  for i in range(1,15):
   var row:Node3D=base.duplicate()
   arch.append(row);s.root_3d.add_child(row)
@@ -879,6 +1030,7 @@ func step(dt:float)->void:
  lane_deck.visible=station_levels
  passage_kit.visible=station_levels
  profile_fixtures.visible=station_levels
+ station_art.step(s.pose.y, s.boarding)
  riders.step(s,dt)
  if not s.boarding:
   s.camera.position.x+=platform.position.x

@@ -2,6 +2,8 @@ extends Control
 const Symbols=preload("res://scripts/strategy/atlas_symbols.gd")
 const Signals=preload("res://scripts/strategy/map_signals.gd")
 const MAP_SIZE=450.0
+const MINOR_ROAD_DETAIL_SCALE:=.065
+const ATLAS_ROAD_CELL:=800.0
 const Layers=preload("res://scripts/strategy/atlas_layers.gd")
 var atlas=Layers.new()
 var layer_buttons:={}
@@ -33,6 +35,9 @@ var mouse_down=false
 var background:Node2D
 var biome_texture:ImageTexture
 var road_lines=PackedVector2Array()
+var local_road_canvas:Node2D
+var local_road_area:=Rect2i()
+var local_road_lines:=PackedVector2Array()
 var river_line=PackedVector2Array()
 var game
 var selected=""
@@ -51,6 +56,8 @@ func setup(g,callback):
  atlas.setup(g)
  prepare_background()
  background.draw.connect(draw_background)
+ local_road_canvas=Node2D.new();background.add_child(local_road_canvas)
+ local_road_canvas.draw.connect(draw_local_roads)
  prepared_us=Time.get_ticks_usec()-began
 func _process(dt):
  animation_time+=dt;refresh_clock-=dt
@@ -80,6 +87,7 @@ func apply_view():
  var min_offset=Vector2.ONE*MAP_SIZE*(1.0-zoom)
  offset=offset.clamp(min_offset,Vector2.ZERO)
  background.position=offset;background.scale=Vector2.ONE*zoom
+ refresh_local_roads()
  queue_redraw()
 func zoom_at(anchor:Vector2,delta:float):
  var next=clampf(zoom*delta,1.0,max_zoom)
@@ -328,6 +336,28 @@ func draw_background():
  background.draw_texture(biome_texture,Vector2.ZERO)
  if river_line.size()>1:background.draw_polyline(river_line,Color("4a8397"),1.1)
  if not road_lines.is_empty():background.draw_multiline(road_lines,Color(.9,.8,.6,.40),.46)
+func refresh_local_roads():
+ if not is_instance_valid(local_road_canvas):return
+ var model=game.level.model
+ var detail:float=MAP_SCALE*zoom
+ local_road_canvas.visible=model.generation>=3 and detail>=MINOR_ROAD_DETAIL_SCALE
+ if not local_road_canvas.visible:return
+ var low:=Vector2i((-offset/detail/ATLAS_ROAD_CELL).floor())-Vector2i.ONE
+ var high:=Vector2i(((Vector2.ONE*MAP_SIZE-offset)/detail/ATLAS_ROAD_CELL).floor())+Vector2i.ONE*2
+ var area:=Rect2i(low,high-low).intersection(Rect2i(0,0,model.chunk_count,model.chunk_count))
+ if area!=local_road_area:
+  local_road_area=area
+  local_road_lines.clear()
+  for y in range(area.position.y,area.end.y):
+   for x in range(area.position.x,area.end.x):
+    for segment:Dictionary in model.country.cells.get(Vector2i(x,y),[]):
+     if segment.width<150.:
+      local_road_lines.append(segment.a*MAP_SCALE)
+      local_road_lines.append(segment.b*MAP_SCALE)
+ local_road_canvas.queue_redraw()
+func draw_local_roads():
+ if not local_road_lines.is_empty():local_road_canvas.draw_multiline(local_road_lines,Color(.84,.72,.54,.67),1.25/zoom)
+
 func _draw():
  var began=Time.get_ticks_usec()
  var s=game.strategy.state;var scale_value=MAP_SCALE*zoom

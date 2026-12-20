@@ -3,6 +3,7 @@ extends Node
 ## Only the current shift owns state; earning and clearing it are one operation.
 const UNITS_PER_METRE=18.0 # Same scale as transit/bus_surface.gd.
 const C=preload("res://scripts/jobs/catalog.gd")
+const Worksites=preload("res://scripts/jobs/worksites.gd")
 const ResumePolicy=preload("res://scripts/jobs/resume_policy.gd")
 const Night=preload("res://scripts/jobs/guard_night.gd")
 const Freecell=preload("res://scripts/jobs/freecell.gd")
@@ -30,6 +31,8 @@ var route=""
 var offer=""
 var last_receipt=""
 var courier_navigation:Dictionary={}
+var sparse_worksites:=false
+var worksites:Dictionary={}
 
 func setup(owner)->void:
  game=owner
@@ -37,6 +40,13 @@ func setup(owner)->void:
  badge.add_theme_font_size_override("font_size",15)
  badge.name="WorkContext";badge.hide()
  badge.focus_mode=Control.FOCUS_NONE
+
+func prepare_worksites()->void:
+ sparse_worksites=Worksites.enabled(game.level.model)
+ worksites=Worksites.build(game) if sparse_worksites else {}
+
+func hires_at(id:String,p:Dictionary)->bool:
+ return C.accepts(id,p) and (not sparse_worksites or worksites.get(p.id,"")==id)
 
 func reset_state()->void:
  guard_room=""
@@ -133,10 +143,16 @@ func jobs_here(site:Dictionary)->Array:
  var result=[]
  if site.is_empty():return result
  for id in hiring:
-  if C.accepts(id,site):result.append(id)
+  if hires_at(id,site):result.append(id)
  return result
 
 func vacancies()->Dictionary:
+ if sparse_worksites:
+  var result={}
+  for id:String in hiring:
+   var p:=nearest(id,game.player.position)
+   if not p.is_empty():result[id]=p
+  return result
  # One shared distance ordering on open, never in the HUD refresh.
  var relevant={}
  for id in hiring:
@@ -165,6 +181,17 @@ func nearest(id:String,origin:Vector2,exclude:Array=[])->Dictionary:
  # Scan only on an explicit player request. Resolve in distance order:
  # testing clearance for every storefront would hit the physics budget.
  var shortlist=[]
+ if sparse_worksites and id!="client":
+  for address:String in worksites:
+   if worksites[address]!=id or address in exclude:continue
+   var p:Dictionary=game.building_portals.at(address)
+   if p.is_empty() or p.building.get("destroyed",false):continue
+   shortlist.append([origin.distance_squared_to(p.approach),p.id])
+  shortlist.sort_custom(func(a,b):return a[1]<b[1] if a[0]==b[0] else a[0]<b[0])
+  for item in shortlist:
+   var live:=resolve(item[1])
+   if not live.is_empty():return live
+  return {}
  var types:Array=["house","cabin","lodge","cottage","farmhouse","izba","mansion","bunkhouse","tavern","workshop","hospital"] if id=="client" else C.LIST[id][2]
  for p in game.building_portals.query(types,[] if id=="client" else types):
   if p.id in exclude or p.building.get("destroyed",false):continue
@@ -292,7 +319,7 @@ func open_inside_guard(portal:Dictionary)->void:
  if game.mode!="building" or portal.get("kind")!="waste_post" or game.active_portal.get("id")!=portal.get("id"):return
  if not is_instance_valid(game.separated) or game.player.dead:return
  var post=resolve(portal.id)
- if post.is_empty():
+ if post.is_empty() or (contract.is_empty() and not hires_at("guard",post) and not (offer=="guard" and route==portal.id)):
   game.separated.show_note("На полигоне сейчас не нанимают.");return
  if not contract.is_empty() and not (contract.id=="guard" and contract.site==post.id):
   game.separated.show_note("Сначала заверши активную смену.");return
@@ -329,7 +356,7 @@ func back()->void:
  else:leave()
 
 func select(id:String,site:String)->void:
- if not contract.is_empty() or id not in hiring:return
+ if not contract.is_empty() or id not in hiring or not hires_at(id,game.building_portals.at(site)):return
  offer=id;route=site
  leave()
 
@@ -355,7 +382,8 @@ func last_level()->int:return mini(Depot.COUNT-1,records.size())
 func sign_up(id:String,site:String,level:int=-1)->void:
  if game.mode!="jobs" or not contract.is_empty() or id not in hiring:return
  var p=resolve(site)
- if not C.accepts(id,p) or not at_site(p):screen.detail(id,p);return
+ if not C.accepts(id,p) or not at_site(p) or (not hires_at(id,p) and not (offer==id and route==site)):
+  screen.detail(id,p);return
  var variant=posmod(hash([game.world_seed,site,id,serial+1]),10000)
  var state={}
  match id:

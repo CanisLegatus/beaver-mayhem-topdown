@@ -24,6 +24,17 @@ var poster_mode:=false
 var dismiss_button:Button
 var mounted_boards:Array[Dictionary]=[]
 var panel_rect:=Rect2()
+var schematic_only:=false
+var map_clip:Control
+var graph
+var directory:ScrollContainer
+var buttons:Array[Button]=[]
+var scale_factor:=1.
+var shift:=Vector2.ZERO
+var touch_points:Dictionary={}
+var mouse_drag:=false
+var selected_stop:=""
+
 
 func setup(network,poster:=false)->void:
  poster_mode=poster
@@ -65,6 +76,7 @@ func _ready()->void:
   dismiss_button.pressed.connect(func():dismissed.emit())
   add_child(dismiss_button)
   resized.connect(_layout_button)
+  if route_lines.size()>=6:_build_explorer()
   _layout_button.call_deferred()
 
 static func _short(label:String)->String:
@@ -88,6 +100,7 @@ static func decorate(b:Button)->void:
 func set_live(value:Dictionary)->void:
  if live==value:return
  live=value
+ if is_instance_valid(graph):graph.set_live(value)
  queue_redraw()
  # In-world maps don't animate at frame rate. Repaint on location or line
  # changes (or when the local train's doors change phase).
@@ -123,10 +136,135 @@ func _layout_button()->void:
  if dismiss_button==null:return
  dismiss_button.size=Vector2(148,52)
  dismiss_button.position=Vector2(panel_rect.end.x-172.,panel_rect.position.y+15)
+ if is_instance_valid(graph):
+  var top:=panel_rect.position.y+86.
+  var x:=panel_rect.position.x+24.
+  var widths:=Vector4(48.,48.,82.,154.)
+  for i in buttons.size():
+   buttons[i].position=Vector2(x,top)
+   buttons[i].size=Vector2(widths[i],48.)
+   x+=widths[i]+7.
+  map_clip.position=Vector2(panel_rect.position.x+21.,top+53.)
+  map_clip.size=Vector2(maxf(2.,panel_rect.size.x-42.),maxf(64.,panel_rect.end.y-211.-map_clip.position.y))
+  directory.position=map_clip.position
+  directory.size=Vector2(map_clip.size.x,map_clip.size.y+40.)
+  _sync_explorer()
  queue_redraw()
 
-func _gui_input(_event:InputEvent)->void:
- if not poster_mode:accept_event()
+func _build_explorer()->void:
+ map_clip=Control.new()
+ map_clip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ map_clip.clip_contents=true
+ add_child(map_clip)
+ graph=get_script().new()
+ graph.schematic_only=true
+ graph.poster_mode=true
+ graph.city_ring=city_ring
+ graph.route_lines=route_lines
+ graph.express_variants=express_variants
+ graph.stop_by_id=stop_by_id
+ graph.connections=connections
+ graph.live=live
+ map_clip.add_child(graph)
+ directory=ScrollContainer.new()
+ directory.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ add_child(directory)
+ directory.hide()
+ var entries:=VBoxContainer.new()
+ entries.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ entries.add_theme_constant_override("separation",4)
+ directory.add_child(entries)
+ var ids:=stop_by_id.keys()
+ ids.sort_custom(func(a,b):return name_of(a).naturalnocasecmp_to(name_of(b))<0)
+ for id:String in ids:
+  var lines:=PackedStringArray()
+  for row:Dictionary in route_lines:
+   if id in row.stop_ids:lines.append(str(row.number))
+  var button:=Button.new()
+  button.text=name_of(id)+"   ·   "+"/".join(lines)+("   ·   пересадка" if corridor_count(id)>1 else "")
+  button.alignment=HORIZONTAL_ALIGNMENT_LEFT
+  button.custom_minimum_size.y=48.
+  decorate(button)
+  entries.add_child(button)
+  button.pressed.connect(_focus_station.bind(id))
+ for label:String in ["−","+","Обзор","Все станции"]:
+  var button:=Button.new()
+  button.text=label
+  decorate(button)
+  add_child(button)
+  buttons.append(button)
+ buttons[0].pressed.connect(func():_zoom_at(map_clip.size*.5,1./1.45))
+ buttons[1].pressed.connect(func():_zoom_at(map_clip.size*.5,1.45))
+ buttons[2].pressed.connect(func():
+  scale_factor=1.
+  shift=Vector2.ZERO
+  graph.selected_stop=""
+  _show_directory(false))
+ buttons[3].pressed.connect(func():_show_directory(not directory.visible))
+
+func _show_directory(enabled:bool)->void:
+ touch_points.clear()
+ mouse_drag=false
+ map_clip.visible=not enabled
+ directory.visible=enabled
+ buttons[0].disabled=enabled
+ buttons[1].disabled=enabled
+ buttons[3].text="К схеме" if enabled else "Все станции"
+ _sync_explorer()
+
+func _focus_station(id:String)->void:
+ _show_directory(false)
+ graph.selected_stop=id
+ scale_factor=maxf(scale_factor,2.4)
+ _sync_explorer()
+ for row:Dictionary in graph.diagram_layout().points:
+  if row.has(id):
+   shift=map_clip.size*.5-row[id]
+   break
+ _sync_explorer()
+
+func _sync_explorer()->void:
+ if not is_instance_valid(graph):return
+ graph.size=map_clip.size*scale_factor
+ shift=shift.clamp(map_clip.size-graph.size,Vector2.ZERO)
+ graph.position=shift
+ graph.queue_redraw()
+ queue_redraw()
+
+func _zoom_at(at:Vector2,multiplier:float)->void:
+ var target:=clampf(scale_factor*multiplier,1.,4.)
+ shift=at-(at-shift)*(target/scale_factor)
+ scale_factor=target
+ _sync_explorer()
+
+func _gui_input(event:InputEvent)->void:
+ if poster_mode:return
+ if is_instance_valid(graph) and not directory.visible:
+  if event is InputEventMouseButton:
+   var inside:=map_clip.get_rect().has_point(event.position)
+   if inside and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+    _zoom_at(event.position-map_clip.position,1.18 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1./1.18)
+   elif event.button_index==MOUSE_BUTTON_LEFT:mouse_drag=inside and event.pressed
+  elif event is InputEventMouseMotion and mouse_drag and touch_points.is_empty():
+   shift+=event.relative
+   _sync_explorer()
+  elif event is InputEventScreenTouch:
+   if event.pressed and map_clip.get_rect().has_point(event.position):touch_points[event.index]=event.position
+   else:touch_points.erase(event.index)
+  elif event is InputEventScreenDrag and touch_points.has(event.index):
+   var before:Vector2=touch_points[event.index]
+   touch_points[event.index]=event.position
+   if touch_points.size()==2:
+    var keys:=touch_points.keys()
+    var other:Vector2=touch_points[keys[0] if keys[0]!=event.index else keys[1]]
+    var old_dist:=before.distance_to(other)
+    if old_dist>6.:
+     shift+=(event.position-before)*.5
+     _zoom_at((event.position+other)*.5-map_clip.position,event.position.distance_to(other)/old_dist)
+   elif touch_points.size()==1:
+    shift+=event.position-before
+    _sync_explorer()
+ accept_event()
 
 func install_sign(network,anchor:Node3D,where:Vector3,facing:float,width:float)->void:
  var vp:=SubViewport.new()
@@ -199,7 +337,10 @@ func _dot(p:Vector2,ink:Color,transfer:=false)->void:
  if transfer:
   draw_circle(p,11.,DARK,true,-1,true)
   draw_arc(p,10.,0.,TAU,32,INK,2.4,true)
-  draw_circle(p,3.,INK,true,-1,true)
+  if not schematic_only:draw_circle(p,3.,INK,true,-1,true)
+  else:
+   draw_polyline(PackedVector2Array([p+Vector2(-5.,-2.),p+Vector2(5.,-2.),p+Vector2(2.,-5.)]),INK,1.5,true)
+   draw_polyline(PackedVector2Array([p+Vector2(5.,2.),p+Vector2(-5.,2.),p+Vector2(-2.,5.)]),INK,1.5,true)
  else:
   draw_circle(p,6.,DARK,true,-1,true)
   draw_circle(p,4.1,ink,true,-1,true)
@@ -270,6 +411,7 @@ func _legend_margin()->float:
  return 24.+float(ceili(float(route_lines.size())/float(_legend_columns()))-1)*18.
 
 func diagram_bounds()->Rect2:
+ if schematic_only:return Rect2(Vector2(74.,26.),Vector2(maxf(2.,size.x-148.),maxf(2.,size.y-57.)))
  if poster_mode:return Rect2(Vector2(104.,98.),Vector2(maxf(2.,size.x-208.),maxf(2.,size.y-166.-_legend_margin())))
  return Rect2(panel_rect.position+Vector2(102.,132.),Vector2(maxf(2.,panel_rect.size.x-204.),maxf(92.,panel_rect.size.y-306.-_legend_margin())))
 
@@ -299,10 +441,12 @@ func _place_city(area:Rect2)->bool:
  var ids:Array=unique.keys()
  ids.sort_custom(func(a,b):return corridor_count(a)>corridor_count(b) or (corridor_count(a)==corridor_count(b) and str(a)<str(b)))
  var safe:=Rect2(Vector2(14.,58.),Vector2(maxf(0.,size.x-28.),maxf(0.,size.y-103.))) if poster_mode else Rect2(panel_rect.position+Vector2(18.,97.),Vector2(maxf(0.,panel_rect.size.x-36.),maxf(0.,panel_rect.size.y-255.)))
- if route_lines.size()>=6:safe.size.y=maxf(0.,safe.size.y-_legend_margin())
+ if schematic_only:safe=Rect2(Vector2(5.,2.),size-Vector2(10.,4.))
+ elif route_lines.size()>=6:safe.size.y=maxf(0.,safe.size.y-_legend_margin())
  for id:String in ids:
   var p:Vector2=unique[id]
-  var width:=minf(151.,FONT.get_string_size(name_of(id),HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+2.)
+  var width:=FONT.get_string_size(name_of(id),HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+2.
+  if not schematic_only:width=minf(151.,width)
   for offset:Vector2 in [Vector2(16.,-8.),Vector2(-width-16.,-8.),Vector2(-width*.5,16.),Vector2(-width*.5,-34.),Vector2(14.,15.),Vector2(-width-14.,15.)]:
    var bounds:=Rect2(p+offset,Vector2(width,17.))
    if not safe.encloses(bounds) or reserved.any(func(r):return r.intersects(bounds.grow(2.))):continue
@@ -393,6 +537,7 @@ func _draw_graph()->void:
    var is_here:=id==station and (not bool(live.get("moving",false)) or poster_mode)
    if is_here:draw_circle(p,16.,Color("487471"),true,-1,true)
    _dot(p,route.color,junction)
+   if schematic_only and id==selected_stop:draw_arc(p,16.,0.,TAU,32,ORANGE,2.,true)
    if is_here:draw_arc(p,14.,0.,TAU,32,WHITE,2.0,true)
    # A shared hub has only one visible dot. Approaching on the vertical
    # line must still illuminate the horizontal row's shared marker.
@@ -415,7 +560,7 @@ func _draw_graph()->void:
    draw_circle(at,10.5,DARK,true,-1,true)
    draw_colored_polygon(glyph,WHITE)
 
- if city:
+ if city and not schematic_only:
   var legend_y:=size.y-46. if poster_mode else panel_rect.end.y-165.
   var x:=32. if poster_mode else panel_rect.position.x+24.
   if route_lines.size()>=6:
@@ -439,6 +584,9 @@ func _draw_graph()->void:
 
 func _draw()->void:
  if route_lines.is_empty():return
+ if schematic_only:
+  _draw_graph()
+  return
  if poster_mode:
   draw_rect(Rect2(Vector2.ZERO,size),DARK)
   draw_rect(Rect2(10.,10.,size.x-20.,size.y-20.),RULE,false,2.)
@@ -464,7 +612,16 @@ func _draw()->void:
  if route_lines.size()==1:badge="1 линия  •  %d станций"%stop_by_id.size()
  _txt(Vector2(x+w-(385. if route_lines.size()>=6 else 225.),y+40.),badge,14,225.,DIM,HORIZONTAL_ALIGNMENT_RIGHT)
  draw_line(Vector2(x,y+53.),Vector2(x+w,y+53.),RULE,1.)
- _draw_graph()
+ if not is_instance_valid(graph):_draw_graph()
+ elif not directory.visible:
+  draw_rect(map_clip.get_rect(),Color("0c1920"),true)
+  var cols:=_legend_columns()
+  var unit:=w/cols
+  for i in route_lines.size():
+   var route:Dictionary=route_lines[i]
+   var cell:=Vector2(x+unit*float(i%cols),panel_rect.end.y-198.+16.*float(i/cols))
+   draw_line(cell-Vector2(0.,4.),cell+Vector2(14.,-4.),route.color,4.,true)
+   _txt(cell+Vector2(20.,0.),"%d  %s"%[route.number,route.label],12,unit-24.,route.color)
  var foot:=panel_rect.end.y-146.
  draw_line(Vector2(x,foot-12.),Vector2(x+w,foot-12.),RULE,1.)
  var half:=(w-14.)*.53
@@ -477,7 +634,7 @@ func _draw()->void:
  _txt(Vector2(sub_x,foot+23.),"ПЕРЕСАДКА И ОЖИДАНИЕ",14,w-half-42.,TINTS[1])
  _txt(Vector2(sub_x,foot+46.),str(live.get("transfer_label","")),15,w-half-42.,live.get("transfer_color",INK))
  _txt(Vector2(sub_x,foot+69.),str(live.get("follow","")),14,w-half-42.,DIM)
- var legend:="Двойной значок — пересадка   ·   Белый маркер — ты   ·   Билет действует при пересадке"
+ var legend:=("Стрелки в круге — переход" if is_instance_valid(graph) else "Двойной значок — пересадка")+"   ·   Белый маркер — ты   ·   Билет действует при пересадке"
  if not express_variants.is_empty():legend="Пунктир — экспресс без остановок · Билет тот же"
- elif city_ring and str(live.get("terminal_reason",""))=="frontier":legend="Граница территории: выйди и дождись поезда следующей фракции. Билет тот же."
+ elif not is_instance_valid(graph) and city_ring and str(live.get("terminal_reason",""))=="frontier":legend="Граница территории: выйди и дождись поезда следующей фракции. Билет тот же."
  _txt(Vector2(x,panel_rect.end.y-22.),legend,14,w,DIM)

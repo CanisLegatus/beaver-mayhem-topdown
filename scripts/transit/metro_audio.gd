@@ -33,15 +33,27 @@ func _stream(cue: String, loop: bool) -> AudioStreamOggVorbis:
  var cache_key := "%s/%s" % [cue, loop]
  if not _loaded.has(cache_key):
   var leaf := str(TRACKS.get(cue, ""))
+  var path := "res://assets/audio/district/water.ogg" if cue == "creek" else (ROOT + leaf if not leaf.is_empty() else "")
   var clip: AudioStreamOggVorbis
-  if not leaf.is_empty() and ResourceLoader.exists(ROOT + leaf, "AudioStreamOggVorbis"):
-   var source := load(ROOT + leaf) as AudioStreamOggVorbis
+  if not path.is_empty() and ResourceLoader.exists(path, "AudioStreamOggVorbis"):
+   var source := load(path) as AudioStreamOggVorbis
    if source != null:
     clip = source.duplicate() as AudioStreamOggVorbis
     clip.loop = loop
     clip.loop_offset = 0.0
   _loaded[cache_key] = clip
  return _loaded[cache_key] as AudioStreamOggVorbis
+
+func style_descent(player: AudioStreamPlayer3D, creek: bool) -> void:
+ if not is_instance_valid(player):return
+ var cue := "creek" if creek else "escalator"
+ if player.get_meta(&"metro_descent_cue", "escalator") == cue:return
+ var stream := _stream(cue, true)
+ if stream == null:return
+ player.stream = stream
+ player.set_meta(&"metro_descent_cue", cue)
+ player.position.x = 1.76 if creek else 0.
+ player.play()
 
 func has_recording(cue: String) -> bool:
  return _stream(cue, false) != null

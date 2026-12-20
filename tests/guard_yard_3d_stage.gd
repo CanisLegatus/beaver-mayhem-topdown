@@ -22,8 +22,8 @@ func _capture(name:String)->void:
 
 func _world_window(t,at:Vector3)->bool:
  var eye:Vector3=t.camera.global_position
- var cross:=eye.lerp(at,(-4.28-eye.z)/(at.z-eye.z))
- return absf(cross.x)<4.5 and cross.y>1.06 and cross.y<3.13 and absf(absf(cross.x)-3.08)>.06
+ var cross:=eye.lerp(at,(-4.40-eye.z)/(at.z-eye.z))
+ return absf(cross.x)<.36 and cross.y>1.202 and cross.y<1.789
 
 func _guard_check()->void:
  var s:=Rules.create(42);s.night=Night.create(42)
@@ -34,8 +34,23 @@ func _guard_check()->void:
  var world:World3D=t.viewport.world_3d
  var first_rect:Rect2=t.view_button.get_global_rect()
  check(first_rect.size.y>=48 and t.reset_button.get_global_rect().size.y>=48,"48 logical pixel guarded table controls")
- check(t.glass.visible and t.glass.material_override.albedo_color.a<=.08,"real low-opacity pane spans the window rather than an opaque image")
+ check(not t.booth_roof.visible and t.board_space.scale.is_equal_approx(Vector3.ONE*.117),"compact physical card table and roof removed from card camera")
  check(t.camera.projection==Camera3D.PROJECTION_ORTHOGONAL and t.cards.get_child_count()==52,"playable desk keeps the original card lens")
+ var row:Array[Button]=[t.undo_button,t.hint_button,t.stack_button,t.clock_button,t.tea_button,t.reset_button,t.new_button]
+ for i in range(row.size()):
+  check(row[i].size.y>=48. and row[i].get_rect().end.x<=960.,"48px action fits compact guard screen: "+row[i].text)
+  if i>0:check(not row[i-1].get_rect().intersects(row[i].get_rect()),"bottom strip has space between "+row[i-1].text+" and "+row[i].text)
+ var kettle_hit:Vector2=t.camera.unproject_position(t.tea.KETTLE+Vector3(0,.11,0))*t.table_hit.size/Vector2(t.viewport.size)
+ check(Rect2(Vector2.ZERO,t.table_hit.size).has_point(kettle_hit) and t._pick(kettle_hit).x<0,"kettle projects separately from solitaire targets")
+ var time:float=s.night.seconds
+ t._tea_action()
+ for _i in range(120):t._process(.1)
+ check(t.tea.heat>.91 and t.tea.steam_nodes.any(func(puff):return puff.visible),"switch heats electric kettle and creates visible steam")
+ check(s.night.seconds>time+11.,"tea does not pause the shift")
+ t._process(1.1);t._tea_action();t._process(.60)
+ check(t.tea.phase=="pour" and t.tea.stream.visible and t.tea.fill.visible,"hot kettle pours visible amber tea and fills a real cup")
+ t._process(.8);t._tea_action();t._process(.9)
+ check(t.tea.amount>.55 and t.tea.amount<.75,"drinking a sip drains only some of the cup")
  await _capture("guard-at-table")
  Input.emulate_mouse_from_touch=false
  for pressed:bool in [true,false]:
@@ -51,6 +66,26 @@ func _guard_check()->void:
  for index in 6:
   for at:Vector3 in [t.yard.visitor_entrance(index)+Vector3.UP*.65,t.yard.visitor_exit(index)+Vector3.UP*.65]:
    check(frame.has_point(camera.unproject_position(at)) and _world_window(t,at),"approach and exit remain visible through the real window")
+ check(t.booth_roof.visible and not t.tea_button.visible,"physical window retains ceiling and conceals desk controls")
+ t.sky.update_sky(0.)
+ check(t.sky.sun.visible and not t.sky.moon.visible,"evening initially shows sun")
+ t.sky.update_sky(350.)
+ check(t.sky.moon.visible and not t.sky.sun.visible,"moon takes over the dark sky")
+ t.sky.update_sky(700.)
+ check(t.sky.sun.visible and not t.sky.moon.visible,"sun returns in the morning")
+ t.yard.update_traffic(0.)
+ check(not t.yard.traffic.visible,"road clear outside an occasional pass")
+ t.yard.update_traffic(320.)
+ # Timer is deterministic but irregular; find a genuinely dark short pass.
+ var pass_seconds:=0.0
+ for second in range(230,460):
+  t.yard.update_traffic(float(second))
+  if t.yard.traffic.visible:pass_seconds=second;break
+ var first_car_at:Vector3=t.yard.traffic.position
+ t.yard.update_traffic(pass_seconds+.24)
+ check(pass_seconds>0. and t.yard.traffic.visible and t.yard.traffic.position.distance_to(first_car_at)>1. and t.yard.beams[0].visible,"moving car and real local headlights follow the road")
+ t.yard.update_traffic(pass_seconds+8.)
+ check(not t.yard.traffic.visible,"scenic vehicle is reused and dark after the pass")
  await _capture("guard-window-2000")
  t._process(.05)
  var counter:int=t.yard.visual_updates

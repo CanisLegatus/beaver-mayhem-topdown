@@ -63,11 +63,13 @@ static func capture_details(runtime,t,full=false)->String:
  if runtime.held==t.id:
   var c=runtime.capture_conditions(t.id)
   var blockers=PackedStringArray()
-  if c.distance>=100:blockers.append("подойдите ко входу штаба (%d м)"%ceili(c.distance))
+  if not c.in_position:
+   if c.requires_admin:blockers.append("выйдите из администрации" if c.inside_admin else "держитесь перед входом в администрацию")
+   else:blockers.append("подойдите ко входу штаба (%d м)"%ceili(c.distance))
   if c.defenders>0:blockers.append("защитники: %d"%c.defenders)
   if c.leaders>0:blockers.append("лидеры у штаба: %d"%c.leaders)
   if not c.assault.is_empty():blockers.append("дождитесь исхода осады")
-  if blockers.is_empty():lines.append("Удержание штаба · осталось %d с"%ceili(s.capture_duration-t.capture))
+  if blockers.is_empty():lines.append(("У входа в администрацию · осталось %d с" if c.requires_admin else "Удержание штаба · осталось %d с")%ceili(s.capture_duration-t.capture))
   else:lines.append("Захват остановлен · "+", ".join(blockers))
  if not assault.is_empty():
   var defenders=assault.defenders.size()+s.leaders.defending(assault).size()

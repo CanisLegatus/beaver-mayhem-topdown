@@ -52,7 +52,15 @@ func live_text()->String:
    if not site_titles.is_empty():services+=" · ".join(site_titles)+"\n"
   var structures=[]
   for kind in t.buildings:structures.append("%s %d"%[kind.capitalize(),t.buildings[kind].level])
-  var text="Владелец · %s    Состояние · %s\nГарнизон · %d бойцов\nШтаб · %d / 400 HP\nМестные ресурсы · %d    Запасы · %d%%\nСнабжение · %s\n\nРЕСУРСЫ ВЛАДЕЛЬЦА\nКазна $%d · дерево %d · промышленность %d\nТехнологии · %d    Исследования · %.1f\nДоход %.1f · содержание %.1f\n\nПОСТРОЙКИ\n%s"%[faction_name(t.owner),{"Secure":"спокойно","Contested":"бой","Occupied":"оккупирована"}.get(t.status,t.status),s.troop_count(t.id),t.base_hp,t.resources,t.stock,"есть маршрут" if t.supplied else "прервано",b.get("cash",0),b.get("wood",0),b.get("industry",0),b.get("tech",0),b.get("research",0),b.get("income",0),b.get("expenses",0),", ".join(structures) if not structures.is_empty() else "Пока нет"]
+  var text="Владелец · %s    Состояние · %s\nМестный гарнизон · %d бойцов\nШтаб · %d / 400 HP\nМестные ресурсы · %d    Запасы · %d%%\nСнабжение · %s\n\nРЕСУРСЫ ВЛАДЕЛЬЦА\nКазна $%d · дерево %d · промышленность %d\nТехнологии · %d    Исследования · %.1f\nДоход %.1f · содержание %.1f\n\nПОСТРОЙКИ\n%s"%[faction_name(t.owner),{"Secure":"спокойно","Contested":"бой","Occupied":"оккупирована"}.get(t.status,t.status),t.garrison,t.base_hp,t.resources,t.stock,"есть маршрут" if t.supplied else "прервано",b.get("cash",0),b.get("wood",0),b.get("industry",0),b.get("tech",0),b.get("research",0),b.get("income",0),b.get("expenses",0),", ".join(structures) if not structures.is_empty() else "Пока нет"]
+  var engaged:int=s.troop_count(t.id)-int(t.garrison)
+  if engaged>0:text+="\nНа обороне отдельно от гарнизона · %d"%engaged
+  var outbound:int=0
+  for order in s.operations.values():
+   if order.get("purpose","")=="reinforce" and order.source==t.id and order.status in ["Traveling","Stranded","Unloading"]:
+    outbound+=order.soldiers.size()
+  if outbound>0:text+="\nПодкрепление из сектора в пути · %d"%outbound
+  text+="\nГарнизон нанимает новых бойцов за счёт казны, если сектор спокоен и снабжается."
   if not t.queue.is_empty():text+="\nВ строительстве · "+t.queue[0].kind.capitalize()
   var battles=s.battles.summary(t.id)
   text+="\n\nБОИ И ПОДКРЕПЛЕНИЯ\n"+(battles if not battles.is_empty() else "Нет активных боёв и подкреплений.")
@@ -127,8 +135,11 @@ func open(tab="overview",message=""):
   if selected!="frontier":
    var t=s.territories[selected]
    for f in s.FACTIONS:row(list,"Represent "+f+ (" ✓" if faction==f else ""),func():faction=f;open("computer"))
-   row(list,"Attack headquarters / take province (%d chunks)"%t.cells.size(),func():
-    if game.strategy.begin_capture(selected,faction):game.resume()
+   row(list,"Захватить провинцию" if game.strategy.admin_capture_site(selected) else "Attack headquarters / take province (%d chunks)"%t.cells.size(),func():
+    if game.strategy.begin_capture(selected,faction):
+     game.resume()
+     if game.strategy.admin_capture_site(selected) and is_instance_valid(game.separated):
+      game.separated.show_note("Захват начат. Выйдите и удерживайте площадку перед входом.")
     else:open("computer",game.strategy.capture_refusal(selected,faction)))
    if not game.administration_open:
     row(list,"Sabotage power: work at HQ for 15 sec",func():
