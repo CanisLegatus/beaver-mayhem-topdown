@@ -48,7 +48,18 @@ func _run()->void:
  s.camera.rotation.y=PI
  crowd.install(s,plat)
  var amount:=func(a):return a.filter(func(row):return row.has("node") and row.node.visible).size()
- check(amount.call(crowd.ambiance)==32,"rush uses the full platform crowd cap")
+ check(amount.call(crowd.ambiance)==32,"base pool remains 16 per platform at peak")
+ check(crowd.rush_visible()==96 and amount.call(crowd.ambiance)+crowd.rush_visible()==128,"08:00 peak: 64 platform passengers per direction")
+ check(crowd.rush_batches.size()<=10,"96 new standees share <=10 appearance draw batches across both tracks")
+ check(Crowd.rush_target(510.)==0 and Crowd.rush_target(90.)==0 and Crowd.rush_target(255.)==48,"overnight and lunch unchanged, evening rush at capacity")
+ var slots:=Crowd.waiting_slots()
+ var clear:=slots.size()==48
+ for j in slots.size():
+  var p:Vector2=slots[j]
+  clear=clear and absf(p.x)>2.5 and absf(p.x)<14. and p.y>=19.8 and p.y<22.2
+  for k in j:clear=clear and p.distance_to(slots[k])>=.64
+  for k in 16:clear=clear and p.distance_to(Crowd.legacy_slot(k))>=.64
+ check(clear,"waiting bays clear of stairs, benches, transfer ramps, doors and other people")
  check(amount.call(crowd.cabin)==8,"rush includes up to four extras each carriage")
  check(crowd.people.size()==12 and crowd.high_water==12,"physical commuter cap remains 12")
  var entering:Array=crowd.people.filter(func(row):return row.state=="enter")

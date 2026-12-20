@@ -85,7 +85,7 @@ jobs:
             echo "Release already exists; refusing to overwrite." >&2
             exit 1
           fi
-          notes='Zhuchka has a new face and eye rig with natural blinking and coordinated gaze. Durak uses the native FoolFish search with a timed, rules-checked fallback. Includes the existing Metropolis world, metro and guard-shift features. Separate Android ARM64 installation alongside V3; previous saves are not moved automatically.'
+          notes='Zhuchka has a new face and eye rig with natural blinking and coordinated gaze. Durak uses the native FoolFish search with a timed, rules-checked fallback. Metro platforms now fill with up to 128 background passengers across the two directions at rush hour, without increasing the number of active boarding agents. Includes the existing Metropolis world and guard-shift features. Separate Android ARM64 installation alongside V3; previous saves are not moved automatically.'
           if [[ "$(cat SIGNING.txt)" == standalone ]]; then
             notes+=$'\n\nSigned as a standalone edition. A later Metropolis build signed with a different key cannot update this installation in place.'
           fi

@@ -31,6 +31,130 @@ var cabin:Array[Dictionary]=[]
 var ambient_clock:=0.
 var texture_cache:Dictionary={}
 
+# The original off-peak population and independent walkers stay untouched.
+# The two platforms get groups of standees only near the two daily peaks.
+# Shared meshes, no processing, navigation, collision, shadows or spawn loops.
+const RUSH_PER_SIDE:=48
+var rush_batches:Array[Dictionary]=[]
+var rush_key:=""
+var rush_level:=-1
+var rush_slots:=PackedVector2Array()
+
+static func rush_target(time:float)->int:
+ return roundi(RUSH_PER_SIDE*smoothstep(.43,1.,Profile.intensity(time)))
+
+static func legacy_slot(i:int)->Vector2:
+ var col:=i>>1
+ return Vector2((-1. if i%2==0 else 1.)*(2.95+float(col>>2)*7.75+float(col%4)*.85),20.+float(col%4)*.88)
+
+static func waiting_slots()->PackedVector2Array:
+ var slots:=PackedVector2Array()
+ var occupied:=PackedVector2Array()
+ for i in AMBIENT_PER_SIDE:occupied.append(legacy_slot(i))
+ # A permuted grid without random regeneration. No people in the middle
+ # stair mouth, ticket line, back-wall benches, transfer ramp, or doors.
+ for i in 96:
+  var cell:=posmod(i*43,96)
+  var row:=cell/24
+  var k:=cell%24
+  var x:float=(-1. if k%2==0 else 1.)*(2.64+(k>>1)*.92+.19*(row%2))
+  var z:float=19.92+row*.68+float(k%3)*.035
+  var point:=Vector2(x,z)
+  var clear:=true
+  for taken:Vector2 in occupied:
+   if point.distance_squared_to(taken)<.64*.64:clear=false;break
+  if clear:slots.append(point);occupied.append(point)
+  if slots.size()==RUSH_PER_SIDE:break
+ return slots
+
+func rush_visible()->int:
+ var n:=0
+ for batch in rush_batches:n+=batch.multi.visible_instance_count
+ return n
+
+func _rush_make(s,key:String,owner:String)->void:
+ for batch in rush_batches:
+  batch.node.hide()
+  batch.node.queue_free()
+ rush_batches.clear()
+ rush_key=key
+ rush_level=-1
+ if rush_slots.is_empty():rush_slots=waiting_slots()
+ # One small batch per skin, sharing the two decks. The nonuniform scale
+ # retains each illustration's native aspect ratio, including tall portraits.
+ var by_look:Dictionary={}
+ for side in 2:
+  if s.rail_clocks[side].current.is_empty():continue
+  for i in rush_slots.size():
+   var origin:=Profile.origin(owner,i+side*2,str(s.current_stop.id))
+   var look:=Profile.art(origin,(i/3)+side)
+   if not by_look.has(look):by_look[look]=[]
+   var p:=Track.surface(rush_slots[i],side)
+   by_look[look].append({"p":Vector3(p.x,s._floor(p),p.y),"i":i,"side":side})
+ for look:String in by_look:
+  if not texture_cache.has(look):texture_cache[look]=load("res://assets/"+look+".png")
+  var tex:Texture2D=texture_cache[look]
+  if tex==null:continue
+  var mat:=StandardMaterial3D.new()
+  mat.albedo_texture=tex
+  mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+  mat.alpha_scissor_threshold=.43
+  mat.billboard_mode=BaseMaterial3D.BILLBOARD_FIXED_Y
+  mat.billboard_keep_scale=true
+  mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+  mat.vertex_color_use_as_albedo=true
+  mat.roughness=1.
+  var quad:=QuadMesh.new()
+  quad.size=Vector2(float(tex.get_width())/tex.get_height(),1.)
+  quad.material=mat
+  var multi:=MultiMesh.new()
+  multi.transform_format=MultiMesh.TRANSFORM_3D
+  multi.use_colors=true
+  multi.mesh=quad
+  var rows:Array=by_look[look]
+  rows.sort_custom(func(a,b):return a.i < b.i)
+  multi.instance_count=rows.size()
+  var tiers:=PackedInt32Array()
+  var points:=PackedVector3Array()
+  for j in rows.size():
+   var item:Dictionary=rows[j]
+   var seed_index:int=item.i*17+item.side*13
+   var h:float=1.30+float(seed_index%7)*.035
+   var p:Vector3=item.p+Vector3.UP*h*.5
+   multi.set_instance_transform(j,Transform3D(Basis.IDENTITY.scaled(Vector3(h,h,h)),p))
+   multi.set_instance_color(j,[Color.WHITE,Color(.94,.98,1.),Color(.98,.94,.87),Color(.89,.94,.92)][seed_index%4])
+   tiers.append(item.i);points.append(p)
+  multi.visible_instance_count=0
+  var node:=MultiMeshInstance3D.new()
+  node.name="Rush_"+look.replace("/","_")
+  node.multimesh=multi
+  node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  platform.add_child(node)
+  rush_batches.append({"node":node,"multi":multi,"tiers":tiers,"points":points})
+
+func _rush_refresh(s,initial:bool,target:int,owner:String)->void:
+ # No scans or resource work at constant density (normal case).
+ var mask:=int(not s.rail_clocks[0].current.is_empty())+2*int(not s.rail_clocks[1].current.is_empty())
+ var key:="%s:%s:%d"%[s.current_stop.id,owner,mask]
+ if initial or key!=rush_key:
+  if target==0 and rush_batches.is_empty():return
+  if key!=rush_key:_rush_make(s,key,owner)
+ elif target==rush_level:return
+ var complete:=true
+ for batch in rush_batches:
+  var multi:MultiMesh=batch.multi
+  var tiers:PackedInt32Array=batch.tiers
+  var wanted:=tiers.bsearch(target)
+  var now:=multi.visible_instance_count
+  if initial:multi.visible_instance_count=wanted;continue
+  # Only adjust unseen people; never dissolve standees in the player's face.
+  while now!=wanted:
+   var idx:=now if now<wanted else now-1
+   if _visible(s,platform.to_global(batch.points[idx])):complete=false;break
+   now+=1 if now<wanted else -1
+  multi.visible_instance_count=now
+ rush_level=target if complete else -1
+
 static func platform_count(time:float)->int:
  return 1+roundi(Profile.intensity(time)*float(AMBIENT_PER_SIDE-1))
 
@@ -55,12 +179,11 @@ func _visible(s,p:Vector3)->bool:
 func _platform_refresh(s,initial:bool=false)->void:
  var target:=platform_count(s.clock_epoch+s.phase)
  var owner:=_owner(s)
+ _rush_refresh(s,initial,rush_target(s.clock_epoch+s.phase),owner)
  # Only change offscreen occupancy during play; distribute allocations.
  for side in 2:
   for i in AMBIENT_PER_SIDE:
-   var column:=i>>1
-   var local:=Vector2((-1. if i%2==0 else 1.)*(2.95+float(column>>2)*7.75+float(column%4)*.85),
-    20.0+float(column%4)*.88)
+   var local:=legacy_slot(i)
    var point:=Track.surface(local,side)
    var position:=Vector3(point.x,s._floor(point)+.70,point.y)
    var wanted:bool=i<target and not s.rail_clocks[side].current.is_empty()
