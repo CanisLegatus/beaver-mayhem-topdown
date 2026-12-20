@@ -13,6 +13,8 @@ const BED_DB:=[-14.5,-21.5,-15.0]
 const BED_NAMES:=["evening","night","dawn"]
 var table:Control
 var one_shot:AudioStreamPlayer
+var dog_voice:AudioStreamPlayer
+var dog_voice_recordings:Dictionary={}
 var beds:Array[AudioStreamPlayer]=[]
 var resume_at:PackedFloat32Array=[-1.0,-1.0,-1.0]
 var recordings:Dictionary={}
@@ -35,6 +37,13 @@ func setup(owner:Control)->void:
  one_shot.bus=&"SFX";one_shot.volume_db=FLOOR_DB
  add_child(one_shot)
  one_shot.finished.connect(_clear_cue)
+ if is_instance_valid(table.get("zhuchka_link")):
+  dog_voice=AudioStreamPlayer.new();dog_voice.bus=&"SFX";add_child(dog_voice)
+  for key in [&"card_bark",&"card_sigh"]:
+   var suffix:="bark" if key==&"card_bark" else "sigh"
+   var file:String=ROOT+"zhuchka_"+suffix+".ogg"
+   if ResourceLoader.exists(file):dog_voice_recordings[key]=load(file)
+  table.zhuchka_link.performance_cue.connect(_dog_performance)
  var index:=AudioServer.get_bus_count()
  AudioServer.add_bus()
  bed_bus=StringName("GuardYard_%d"%get_instance_id())
@@ -74,6 +83,16 @@ func cue(event:String)->void:
  one_shot.stream=clip
  one_shot.volume_db=_cue_db(event)
  one_shot.play()
+
+func _dog_performance(name:StringName,_strength:float)->void:
+ if not is_instance_valid(dog_voice) or not _available():return
+ var clip:=dog_voice_recordings.get(name) as AudioStreamOggVorbis
+ if not clip or dog_voice.playing:return
+ dog_voice.stream=clip
+ dog_voice.volume_db=-17.0 if name==&"card_bark" else -5.0
+ # The actual lookout warning always has audible priority.
+ if one_shot.playing:dog_voice.volume_db-=7.0
+ dog_voice.play()
 
 func _cue_db(event:String)->float:
  var atten:=0. if event=="morning" else lerpf(-7.,0.,aperture)
@@ -139,6 +158,7 @@ func _stop_bed(i:int)->void:
 func _stop()->void:
  for i in beds.size():_stop_bed(i)
  if is_instance_valid(one_shot) and one_shot.playing:one_shot.stop()
+ if is_instance_valid(dog_voice) and dog_voice.playing:dog_voice.stop()
  _clear_cue()
 
 func _notification(what:int)->void:

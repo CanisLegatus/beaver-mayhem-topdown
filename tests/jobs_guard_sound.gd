@@ -169,7 +169,7 @@ func _run()->void:
  var sound=table.sound
  sound.set_focused(true)
  var scene_bus:StringName=sound.bed_bus
- _check(sound.beds.size()==3 and sound.get_child_count()==4 and table.night.outside==false,"three authored phases, one cue player, no globally mounted sound")
+ _check(sound.beds.size()==3 and is_instance_valid(sound.one_shot) and is_instance_valid(sound.dog_voice) and sound.get_child_count()==5 and table.night.outside==false,"three authored phases, yard and Zhuchka local cue players")
  _check(AudioServer.get_bus_send(AudioServer.get_bus_index(scene_bus))==&"Ambience","private wall filter is routed through player's Ambience mix")
  _check(Night.DURATION==720.0 and Night.clock(table.night)=="20:00","actual playable 720-second watch starts at 20:00")
  var mixes_ok:=true

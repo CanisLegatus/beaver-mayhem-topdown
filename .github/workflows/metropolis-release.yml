@@ -1,4 +1,4 @@
-name: Release Beaver Mayhem | Metropolis V2
+name: Release Beaver Mayhem | Metropolis V3
 on:
   push:
     branches: [main]
@@ -52,7 +52,7 @@ jobs:
         run: bash tools/release/build-metropolis.sh dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: beaver-metropolis-v2-arm64
+          name: beaver-metropolis-v3-arm64
           path: dist/
           if-no-files-found: error
           compression-level: 0
@@ -66,7 +66,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: beaver-metropolis-v2-arm64
+          name: beaver-metropolis-v3-arm64
           path: dist
       - name: Publish direct APK from the verified main commit
         env:
@@ -75,15 +75,15 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c SHA256SUMS
-          tag=v0.21.0-metropolis-v2
+          tag=v0.21.1-metropolis-v3
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite." >&2
             exit 1
           fi
-          notes='Fixed 30× world with a dense faction metropolis, starter homes, personal car, neutral surface transit and five distinct metro trains. Includes the Outcasts’ Ossuary, playable organ and faction-styled stations. Separate ARM64 installation; older editions and their saves are left untouched.'
+          notes='Adds the revised faction metro stations and map, physical transfers, rush-hour passengers, the guard booth with hot drinks and Durak, medical recovery and capture fixes, and anti-moiré filtering for home floors. The new Zhuchka model is not included. Metropolis V3 installs alongside V2 on Android ARM64, so it leaves the existing app and its saves intact; saves are not transferred automatically.'
           if [[ "$(cat SIGNING.txt)" == standalone ]]; then
             notes+=$'\n\nSigned as a standalone edition. A later Metropolis build signed with a different key cannot update this installation in place.'
           fi
-          gh release create "$tag" beaver-mayhem-metropolis-v2-arm64.apk stockfish-19-source.tar.gz SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title 'Beaver Mayhem: Metropolis V2' \
+          gh release create "$tag" beaver-mayhem-metropolis-v3-arm64.apk stockfish-19-source.tar.gz SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title 'Beaver Mayhem: Metropolis V3' \
             --notes "$notes"

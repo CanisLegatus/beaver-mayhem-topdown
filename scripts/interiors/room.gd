@@ -51,6 +51,7 @@ var avatar:=Vector2.ZERO
 var facing:=Vector2.DOWN
 var solids:= {}
 var door_leaves:Array[Dictionary]=[]
+var guard_door_opened_at:=-10000
 var door_occupants:Array[Vector2]=[] # External follower positions in room coordinates.
 var cached_textures:= {}
 var architecture:Node2D
@@ -241,6 +242,12 @@ func _open_door(door:Dictionary,p:Vector2)->void:
  door.goal=signf(Vector2(door.closed).cross(away))*PI*.5
  door.held=.65
  game.sound.play_sfx("door")
+ if portal.get("kind")==GuardRoom.KIND:guard_door_opened_at=Time.get_ticks_msec()
+
+func consume_recent_guard_door()->bool:
+ if Time.get_ticks_msec()-guard_door_opened_at>6000:return false
+ guard_door_opened_at=-10000
+ return true
 
 func _advance_doors(dt:float,axis:Vector2)->void:
  for door:Dictionary in door_leaves:

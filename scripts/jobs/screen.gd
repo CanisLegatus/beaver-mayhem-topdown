@@ -275,6 +275,9 @@ func shift(message="")->void:
   if is_instance_valid(content):remove_child(content);content.queue_free()
   content=GuardTable.new();add_child(content)
   content.setup(a.shift,board.guard_action,board.game.low_quality)
+  var room:Variant=board.game.separated
+  if is_instance_valid(room) and room.has_method("consume_recent_guard_door") and room.consume_recent_guard_door():
+   content.guard_door_opened()
   return
  frame("shift","Магазин «Щепка»" if a.id=="clerk" else C.title(a.id)+"  /  "+C.employer(a.id))
  button(568,12,172,"Заново · −$3",board.reset_task)

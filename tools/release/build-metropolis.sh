@@ -5,8 +5,8 @@ repo="$(git rev-parse --show-toplevel)"
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 umask 077
-package='org.canislegatus.beavermayhem.world30.metropolis'
-apk='beaver-mayhem-metropolis-v2-arm64.apk'
+package='org.canislegatus.beavermayhem.world30.metropolis.v3'
+apk='beaver-mayhem-metropolis-v3-arm64.apk'
 stockfish_source='stockfish-19-source.tar.gz'
 : "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GODOT_TEMPLATES_HOME:?}"
 tool="$ANDROID_HOME/build-tools/35.0.1"
@@ -27,10 +27,10 @@ else
   # Same isolated-channel policy as the shipped ×30 build; not an update to another package.
   openssl rand -hex 32 > "$tmp/password"
   cp "$tmp/password" "$tmp/key_password"
-  printf '%s\n' beaver-metropolis-v2 > "$tmp/alias"
+  printf '%s\n' beaver-metropolis-v3 > "$tmp/alias"
   keytool -genkeypair -storetype PKCS12 -keystore "$tmp/key.p12" -storepass:file "$tmp/password" \
-    -keypass:file "$tmp/key_password" -alias beaver-metropolis-v2 -keyalg RSA -keysize 2048 -validity 3650 \
-    -dname 'CN=Beaver Mayhem Metropolis V2'
+    -keypass:file "$tmp/key_password" -alias beaver-metropolis-v3 -keyalg RSA -keysize 2048 -validity 3650 \
+    -dname 'CN=Beaver Mayhem Metropolis V3'
   printf '%s\n' standalone > "$out/SIGNING.txt"
 fi
 unset BEAVER_MAYHEM_SIGNING_BUNDLE
@@ -88,11 +88,14 @@ for test_name in metropolis_parking metropolis_frontier_transit metropolis_perso
 done
 check civilian_crowd_profiles "$tmp/civilian-crowds.log"
 check guard_yard_3d_stage "$tmp/guard-yard.log"
+for test_name in home_cutaway_3d jobs_guard_interior guard_drink_sound guard_durak_stage; do
+  check "$test_name" "$tmp/$test_name.log"
+done
 timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tests/jigota.gd 2>&1 | tee "$tmp/jigota.log"
 grep -Eq '^Jigota: [0-9]+ checks, 0 failures' "$tmp/jigota.log"
-godot --headless --path "$project" --export-pack 'Android Metropolis V2' "$tmp/content.zip"
+godot --headless --path "$project" --export-pack 'Android Metropolis V3' "$tmp/content.zip"
 python3 "$project/tools/release/check-metropolis-contents.py" --root "$project" "$tmp/content.zip"
-godot --headless --path "$project" --export-release "Android Metropolis V2" "$tmp/unsigned.apk"
+godot --headless --path "$project" --export-release "Android Metropolis V3" "$tmp/unsigned.apk"
 bash "$project/tools/chess/build-stockfish-android.sh" "$out/$stockfish_source" "$tmp/stockfish-android" "$ndk"
 python3 "$project/tools/chess/package-android-engine.py" "$tmp/unsigned.apk" "$tmp/chess.apk" "$tmp/stockfish-android"
 bash "$project/tools/go/build-katago-android.sh" "$tmp/katago-android" "$ndk"
@@ -107,6 +110,7 @@ python3 "$project/tools/release/world30-apk-asset.py" verify "$out/$apk" "$proje
 "$tool/apksigner" verify --print-certs "$out/$apk" > "$tmp/signature"
 badging="$("$tool/aapt2" dump badging "$out/$apk")"
 grep -Fq "package: name='$package'" <<< "$badging"
+grep -Fq "versionCode='46' versionName='0.21.1-metropolis-v3'" <<< "$badging"
 grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
 if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
 unzip -Z1 "$out/$apk" > "$tmp/entries"

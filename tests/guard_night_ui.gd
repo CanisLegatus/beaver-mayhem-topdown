@@ -200,12 +200,6 @@ func _run()->void:
   var seconds:float=night_ref.seconds
   if not await _tap(table.drink_button,"Select coffee"):quit(1);return
   _check(table.tea.chosen=="coffee" and table.tea.amount==0.,"selecting coffee does not fill the cup")
-  if not await _tap(table.lamp_button,"Desk lamp switch"):quit(1);return
-  _check(not table.shed_light.visible,"lamp goes dark without changing the shift")
-  _advance(.20)
-  _check(not table.shed_light.visible,"periodic yard lighting does not turn the desk lamp back on")
-  if not await _tap(table.lamp_button,"Desk lamp switch on"):quit(1);return
-  _check(table.shed_light.visible,"desk lamp can be restored")
   if not await _tap(table.tea_button,"Switch on kettle"):quit(1);return
   _advance(13.1)
   _check(table.tea.heat>=.9 and _night().seconds>=seconds+13.,"kettle heats while the watch continues")

@@ -1,0 +1,3 @@
+# The board unit is 0.117 m in the guard's booth. Bevel the blank before
+# flattening it, so the four die-cut corners read from a top-down lens.
+playing_card = box(1.0,1.42,0.16) | bevel(all,0.071,segs=3) | scale(1.0,1.0,0.15) | mat("linen card stock",color=(0.91,0.84,0.68),roughness=0.76)

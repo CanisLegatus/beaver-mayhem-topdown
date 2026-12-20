@@ -28,18 +28,30 @@ func _world_window(t,at:Vector3)->bool:
 func _guard_check()->void:
  var s:=Rules.create(42);s.night=Night.create(42)
  var t:=Guard.new()
- t.setup(s,func(_a):pass,false)
+ t.setup(s,func(_a):pass,"low" in OS.get_cmdline_user_args())
  root.add_child(t);await _frames()
  var camera:Camera3D=t.camera
  var world:World3D=t.viewport.world_3d
+ var stock:Mesh=t.keeper_card_stock
+ check(stock!=null and stock.get_aabb().size.is_equal_approx(Vector3(1.,.024,1.42)),"Sculta card stock keeps legacy picking footprint")
+ check(stock!=null and t.cards.get_child(0).mesh==stock and t.cards.get_child(51).mesh==stock,"all 52 cards share one Sculta stock mesh")
  var first_rect:Rect2=t.view_button.get_global_rect()
  check(first_rect.size.y>=48 and t.reset_button.get_global_rect().size.y>=48,"48 logical pixel guarded table controls")
  check(not t.booth_roof.visible and t.board_space.scale.is_equal_approx(Vector3.ONE*.117),"compact physical card table and roof removed from card camera")
  check(t.camera.projection==Camera3D.PROJECTION_ORTHOGONAL and t.cards.get_child_count()==52,"playable desk keeps the original card lens")
- var row:Array[Button]=[t.undo_button,t.hint_button,t.stack_button,t.clock_button,t.tea_button,t.reset_button,t.new_button]
+ var row:Array[Button]=[t.undo_button,t.hint_button,t.stack_button,t.clock_button,t.tea_button,t.drink_button,t.reset_button,t.new_button]
  for i in range(row.size()):
   check(row[i].size.y>=48. and row[i].get_rect().end.x<=960.,"48px action fits compact guard screen: "+row[i].text)
   if i>0:check(not row[i-1].get_rect().intersects(row[i].get_rect()),"bottom strip has space between "+row[i-1].text+" and "+row[i].text)
+ check(t.drink_button.size.x>=48 and t.drink_button.size.y>=48,"drink picker remains a full touch target")
+ Input.emulate_mouse_from_touch=false
+ for choice:String in ["coffee","tea"]:
+  for pressed:bool in [true,false]:
+   var touch:=InputEventScreenTouch.new()
+   touch.position=t.drink_button.get_global_rect().get_center()
+   touch.index=4;touch.pressed=pressed
+   root.push_input(touch,true);await process_frame
+  check(t.tea.chosen==choice,"native touch selects "+choice+" at current geometry quality")
  var kettle_hit:Vector2=t.camera.unproject_position(t.tea.KETTLE+Vector3(0,.11,0))*t.table_hit.size/Vector2(t.viewport.size)
  check(Rect2(Vector2.ZERO,t.table_hit.size).has_point(kettle_hit) and t._pick(kettle_hit).x<0,"kettle projects separately from solitaire targets")
  var time:float=s.night.seconds
@@ -66,7 +78,7 @@ func _guard_check()->void:
  for index in 6:
   for at:Vector3 in [t.yard.visitor_entrance(index)+Vector3.UP*.65,t.yard.visitor_exit(index)+Vector3.UP*.65]:
    check(frame.has_point(camera.unproject_position(at)) and _world_window(t,at),"approach and exit remain visible through the real window")
- check(t.booth_roof.visible and not t.tea_button.visible,"physical window retains ceiling and conceals desk controls")
+ check(t.booth_roof.visible and not t.tea_button.visible and not t.drink_button.visible,"physical window retains ceiling and conceals desk controls")
  t.sky.update_sky(0.)
  check(t.sky.sun.visible and not t.sky.moon.visible,"evening initially shows sun")
  t.sky.update_sky(350.)

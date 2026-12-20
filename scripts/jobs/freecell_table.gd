@@ -1,11 +1,17 @@
 extends Control
+signal durak_requested
 ## FreeCell on the guard's actual felt table. Input is projected into the
 ## same viewport as the 3D cards; there is no second flat card layout.
 const Rules=preload("res://scripts/jobs/freecell.gd")
 const GuardNight=preload("res://scripts/jobs/guard_night.gd")
 const GuardYard=preload("res://scripts/jobs/guard_yard.gd")
 const GuardTea=preload("res://scripts/jobs/guard_tea.gd")
+const GuardCozy=preload("res://scripts/jobs/guard_cozy_set.gd")
 const GuardSky=preload("res://scripts/jobs/guard_sky.gd")
+const GuardDurak=preload("res://scripts/minigames/guard_durak_panel.gd")
+const GuardCard=preload("res://assets/jobs/guard/keeper-card.glb")
+const GuardDurakTray=preload("res://scripts/jobs/guard_durak_tray.gd")
+const ZhuchkaLink=preload("res://scripts/jobs/zhuchka_guard_link.gd")
 const BOARD_SCALE:=.117
 const BOARD_ORIGIN:=Vector3(0,.705,-3.84)
 const SOUND_PATH="res://scripts/jobs/guard_sound.gd"
@@ -29,6 +35,7 @@ var positions:Array=[]
 var card_nodes:Dictionary={}
 var slots:Dictionary={}
 var card_mats:Dictionary={}
+var keeper_card_stock:Mesh
 var selected:=Vector2i(-1,-1)
 var hint_to:=-1
 var notice:Label
@@ -63,14 +70,28 @@ var table_transform:Transform3D
 var window_transform:Transform3D
 var quiet_paint:=0.0
 var shed_light:OmniLight3D
-var lamp_button:Button
-var lamp_on:=true
 var board_space:Node3D
 var booth_roof:Node3D
 var tea
 var sky
 var tea_button:Button
+var durak_panel:Control
+var durak_tray:Node3D
+var durak_transform:Transform3D
+var durak_move_ticket:=0
 var drink_button:Button
+var cozy
+var dog_view:=false
+var dog_transform:Transform3D
+var dog_button:Button
+var durak_button:Button
+var lamp_button:Button
+var zhuchka_pet_button:Button
+var zhuchka_fur_button:Button
+var zhuchka_link:Node
+var title_label:Label
+var lamp_on:=true
+var local_darkness:=0.35
 
 func board_world(at:Vector3)->Vector3:
  return at if night.is_empty() else BOARD_ORIGIN+BOARD_SCALE*at
@@ -83,6 +104,21 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
  size=S
  _build_scene()
  _build_controls()
+ if not night.is_empty():
+  durak_requested.connect(_open_durak)
+  zhuchka_link=ZhuchkaLink.new()
+  add_child(zhuchka_link)
+  var marks:Dictionary[StringName,Vector3]={
+   &"player":Vector3(.51,.68,-3.06),&"cards":GuardDurakTray.LOCATION+Vector3(-.015,.02,0.),
+   &"paw":GuardDurakTray.LOCATION+Vector3(-.113,.019,0.),
+   &"lamp":Vector3(-.635,1.118,-4.080),&"kettle":GuardTea.KETTLE,
+   &"window":Vector3(0,1.5,-4.4),&"door":Vector3(.48,1.28,-2.88)}
+  var bed:Vector3=cozy.dog.global_position if cozy.dog.is_inside_tree() else cozy.dog.position
+  # The narrow walking strip is behind the desk, clear of its front legs.
+  var routes:Dictionary[StringName,Vector3]={&"bed":bed,&"table":bed,&"player":bed+Vector3(.19,0.,0.)}
+  zhuchka_link.setup(night,cozy.dog,marks,routes)
+  if cozy.dog.has_signal(&"cue_contact"):
+   cozy.dog.connect(&"cue_contact",_durak_paw_contact)
  _redraw_cards(false)
  if night.is_empty():
   _set_notice("Тап по карте, затем по месту назначения. Один палец — два касания.",AQUA)
@@ -142,6 +178,10 @@ func _build_scene()->void:
  table_transform=camera.transform
  var eye_window:=Vector3(0,1.495,-4.015)
  window_transform=Transform3D(Basis.looking_at(Vector3(0,.78,-11.2)-eye_window,Vector3.UP),eye_window)
+ var eye_dog:=Vector3(.58,.800,-3.246)
+ dog_transform=Transform3D(Basis.looking_at(Vector3(-.395,.480,-3.382)-eye_dog,Vector3.UP),eye_dog)
+ var table_eye:=Vector3(.51,.68,-3.06)
+ durak_transform=Transform3D(Basis.looking_at(Vector3(-.18,.475,-3.26)-table_eye,Vector3.UP),table_eye)
  var wood:=_mat("#4d3526")
  if ResourceLoader.exists("res://assets/jobs/guard/pine.png"):
   wood.albedo_color=Color("#b99c79")
@@ -174,21 +214,26 @@ func _build_scene()->void:
   _box(space,Vector3(6.13,1.3,-1.22),Vector3(.08,.47,.08),brass)
   _box(space,Vector3(5.97,1.51,-1.24),Vector3(.55,.14,.48),rail)
  else:
-  space.add_child(preload("res://assets/jobs/guard/keeper-window.glb").instantiate())
+  var booth:=preload("res://assets/jobs/guard/keeper-window.glb").instantiate() as Node3D
+  space.add_child(booth)
+  cozy=GuardCozy.new();space.add_child(cozy);cozy.setup(booth,low_quality)
   booth_roof=preload("res://assets/jobs/guard/keeper-roof.glb").instantiate()
   space.add_child(booth_roof);booth_roof.hide()
   yard=GuardYard.new();space.add_child(yard);yard.setup(not low_quality)
   tea=GuardTea.new();space.add_child(tea);tea.setup()
   sky=GuardSky.new();space.add_child(sky);sky.setup()
- _box(board_space,Vector3(0,.80,.15),Vector3(10.67,.045,5.78),felt)
- for z in [-2.74,3.03]:_box(board_space,Vector3(0,.841,z),Vector3(10.88,.085,.10),brass)
- for x in [-5.3,5.3]:_box(board_space,Vector3(x,.842,.15),Vector3(.10,.09,5.82),brass)
+ if night.is_empty():
+  _box(board_space,Vector3(0,.80,.15),Vector3(10.67,.045,5.78),felt)
+  for z in [-2.74,3.03]:_box(board_space,Vector3(0,.841,z),Vector3(10.88,.085,.10),brass)
+  for x in [-5.3,5.3]:_box(board_space,Vector3(x,.842,.15),Vector3(.10,.09,5.82),brass)
  var key:=DirectionalLight3D.new();space.add_child(key)
  key.rotation_degrees=Vector3(-64,-22,0);key.light_color=Color("#ffdea2");key.light_energy=.78
  key.shadow_enabled=not low_quality;sunlight=key
  var lamp:=OmniLight3D.new();lamp.position=Vector3(5.97,1.42,-1.24) if night.is_empty() else Vector3(-.635,1.118,-4.080)
  lamp.light_color=Color("#ffbc79");lamp.light_energy=.82;lamp.omni_range=7.9 if night.is_empty() else 1.65
  space.add_child(lamp);shed_light=lamp
+ if not night.is_empty():
+  lamp.omni_range=1.35;lamp.light_color=Color("#ffb76d")
  var off:=_mat("#143d31")
  card_mats={"card":_mat("#fff1cc"),"selected":_mat("#ffd37c"),"slot":off,"valid":_mat("#45916e")}
  for n in range(16):
@@ -202,12 +247,17 @@ func _build_scene()->void:
   _text(board_space,pos+Vector3(0,.014,0),mark,Color("#87a996"),.0050)
  cards=Node3D.new();board_space.add_child(cards)
  if not night.is_empty():
+  var blank:Node3D=GuardCard.instantiate()
+  var stock:=blank.find_child("playing_card",true,false) as MeshInstance3D
+  if stock:keeper_card_stock=stock.mesh
+  blank.free()
+  durak_tray=GuardDurakTray.new()
+  space.add_child(durak_tray)
+  durak_tray.setup(keeper_card_stock)
+ if not night.is_empty():
   var plastic:=_mat("#273b2f")
   var alarm:=Node3D.new();alarm.position=Vector3(-4.83,1.03,-3.22);board_space.add_child(alarm)
-  _box(alarm,Vector3.ZERO,Vector3(.92,.44,.49),plastic)
-  _box(alarm,Vector3(0,.13,.259),Vector3(.74,.20,.045),rail)
-  _box(alarm,Vector3(-.25,.25,0),Vector3(.17,.082,.14),brass)
-  _box(alarm,Vector3(.25,.25,0),Vector3(.17,.082,.14),brass)
+  alarm.add_child(preload("res://assets/jobs/guard/keeper-clock.glb").instantiate())
   alarm_face=_text(alarm,Vector3(0,.135,.289),"20:00",Color("#bbed89"),.00215)
   alarm_face.rotation_degrees.x=-22.0
 
@@ -235,16 +285,17 @@ func _command(action:String)->void:
  if dispatch.is_valid():dispatch.call(action)
 
 func _build_controls()->void:
- _label("СОЛИТЕР",Rect2(16,3,155,42),27,GOLD)
+ title_label=_label("СОЛИТЕР",Rect2(16,3,155,42),27,GOLD)
  if night.is_empty():_label("БУДКА ОХРАНЫ",Rect2(170,5,170,39),15,AQUA)
  else:shift_countdown=_label("",Rect2(167,5,161,39),15,AQUA)
- status=_label("",Rect2(350,4,375,42) if night.is_empty() else Rect2(329,4,201,42),17,PAPER)
+ status=_label("",Rect2(350,4,375,42) if night.is_empty() else Rect2(320,4,214,42),16,PAPER)
  book_button=_button("Правила",Rect2(728,2,101,48),func():_command("manual"))
  back_button=_button("К смене",Rect2(836,2,108,48),func():_command("back"))
  if not night.is_empty():
-  lamp_button=_button("Свет",Rect2(534,2,50,48),_toggle_lamp)
-  lamp_button.tooltip_text="Настольная лампа"
-  view_button=_button("Во двор",Rect2(588,2,132,48),func():_set_view(not night.outside))
+  view_button=_button("Во двор",Rect2(536,2,94,48),func():_set_view(not night.outside))
+  dog_button=_button("К Жучке",Rect2(633,2,90,48),func():set_dog_view(not dog_view))
+  view_button.tooltip_text="Посмотреть в окно и проверить двор"
+  dog_button.tooltip_text="Повернуться налево к Жучке"
  notice=_label("",Rect2(17,448,927,31),17,Color.WHITE)
  if night.is_empty():
   undo_button=_button("Отменить ход",Rect2(16,488,143,48),_undo)
@@ -265,11 +316,20 @@ func _build_controls()->void:
   new_button=_button("Новая раздача",Rect2(790,488,154,48),_new_deal)
   dogs_button=_button("Собаки",Rect2(16,488,229,48),func():_intercept("dogs"))
   noise_button=_button("Предупредить",Rect2(253,488,189,48),func():_intercept("bang"))
+  durak_button=_button("Играть в дурака",Rect2(16,488,234,48),_ask_durak)
+  lamp_button=_button("Выключить лампу",Rect2(253,488,205,48),_lamp_action)
+  zhuchka_pet_button=_button("Погладить",Rect2(464,488,158,48),_pet_zhuchka)
+  zhuchka_fur_button=_button(cozy.fur_caption(),Rect2(628,488,170,48),_toggle_zhuchka_fur)
 
 func _ensure_card(card:int)->MeshInstance3D:
  var n:MeshInstance3D=card_nodes.get(card)
  if is_instance_valid(n):return n
- n=_box(cards,Vector3.ZERO,Vector3(CARD_W,.024,CARD_D),card_mats.card)
+ if keeper_card_stock:
+  n=MeshInstance3D.new();n.mesh=keeper_card_stock
+  n.material_override=card_mats.card
+  cards.add_child(n)
+ else:
+  n=_box(cards,Vector3.ZERO,Vector3(CARD_W,.024,CARD_D),card_mats.card)
  var tint:=Color("#951f26") if Rules.red(card) else Color("#171f1c")
  var rank_label:=_text(n,Vector3(-.20,.016,-.53),Rules.face(card),tint,.00335)
  rank_label.name="RankPlate";n.set_meta("rank_plate",rank_label)
@@ -319,7 +379,7 @@ func _redraw_cards(animate:bool)->void:
    _add_card(top,i+12,0,anchors[i+12]+Vector3(0,.025,0),animate)
  for card in card_nodes:
   if not active.has(card):card_nodes[card].hide()
- status.text="В домах %d/52 · Ходы %d"%[Rules.count_home(state),state.moves]
+ status.text="В домах %d / 52   ·   Ходов %d"%[Rules.count_home(state),state.moves]
  undo_button.disabled=state.undo.is_empty()
  stack_button.disabled=selected.x<0 or selected.x>=8 or selected.y<=0 or Rules.selection(state,selected.x,selected.y-1).is_empty()
 
@@ -365,9 +425,21 @@ func _table_input(event:InputEvent)->void:
   down.erase(id)
   var delta:=at-start
   if not night.is_empty() and not night.finished:
+   if dog_view:
+    if delta.x>64.0 and absf(delta.x)>absf(delta.y):
+     set_dog_view(false)
+    elif delta.y< -70.0 and absf(delta.y)>absf(delta.x):
+     _set_view(true)
+    elif delta.length()<22.0:
+     var spot:=at/table_hit.size*Vector2(viewport.size)
+     if cozy.hit_switch(camera,spot):_lamp_action()
+     elif cozy.hit_dog(camera,spot):_pet_zhuchka()
+    table_hit.accept_event();return
    if night.outside:
     if delta.y>70.0 and absf(delta.y)>absf(delta.x):_set_view(false)
     table_hit.accept_event();return
+   if delta.x< -64.0 and absf(delta.x)>absf(delta.y) and _pick(start).x<0:
+    set_dog_view(true);table_hit.accept_event();return
    if delta.y< -70.0 and absf(delta.y)>absf(delta.x) and _pick(start).x<0:
     _set_view(true);table_hit.accept_event();return
   if is_instance_valid(tea) and not night.finished and delta.length()<22.0 and _pick(at).x<0:
@@ -380,7 +452,7 @@ func _table_input(event:InputEvent)->void:
  table_hit.accept_event()
 
 func _activate(pos:Vector2i)->void:
- if busy or state.done or (not night.is_empty() and (night.outside or night.finished)):return
+ if busy or state.done or (not night.is_empty() and (not is_at_table() or night.finished)):return
  if pos.x<0:
   selected=Vector2i(-1,-1);hint_to=-1;_redraw_cards(false);return
  if selected.x>=0 and selected.x!=pos.x:
@@ -424,44 +496,81 @@ func _hint()->void:
  _set_notice("Подсвечен допустимый ход. Чтобы открыть карты, освобождай целые столбцы.",AQUA)
 
 
+func is_at_table()->bool:
+ return night.is_empty() or (not night.outside and not dog_view)
+
 func _set_view(outside:bool,animate:=true)->void:
+ _switch_guard_view("yard" if outside else "desk",animate)
+
+func set_dog_view(enabled:bool,animate:=true)->void:
+ _switch_guard_view("dog" if enabled else "desk",animate)
+
+func _switch_guard_view(view:String,animate:bool)->void:
+ _close_durak()
  if night.is_empty() or (night.finished and animate):return
- night.outside=outside;selected=Vector2i(-1,-1);hint_to=-1
- down.clear()
- var goal:=window_transform if outside else table_transform
+ var outside:=view=="yard"
+ night.outside=outside;dog_view=view=="dog"
+ if dog_view and is_instance_valid(zhuchka_link):zhuchka_link.player_near()
+ selected=Vector2i(-1,-1);hint_to=-1;down.clear()
+ var goal:=window_transform if outside else dog_transform if dog_view else table_transform
  if is_instance_valid(camera_tween):camera_tween.kill()
- if is_instance_valid(booth_roof) and not outside:booth_roof.hide()
+ var perspective:=outside or dog_view
+ if not perspective:booth_roof.hide()
  if animate:
   camera_tween=create_tween()
   camera_tween.tween_property(table_hit,"modulate:a",.67,.075)
-  camera_tween.tween_callback(_set_guard_lens.bind(outside))
+  camera_tween.tween_callback(_set_guard_lens.bind(view))
   camera_tween.tween_property(camera,"transform",goal,.37).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
   camera_tween.parallel().tween_property(table_hit,"modulate:a",1.,.22)
-  if outside and is_instance_valid(booth_roof):camera_tween.tween_callback(booth_roof.show)
+  if perspective:camera_tween.tween_callback(booth_roof.show)
  else:
-  _set_guard_lens(outside)
+  _set_guard_lens(view)
   camera.transform=goal
-  if is_instance_valid(booth_roof):booth_roof.visible=outside
+  booth_roof.visible=perspective
   table_hit.modulate.a=1.0
  if is_instance_valid(sound):sound.outside(outside)
  _redraw_cards(false)
- _set_notice("Двор полигона. Свайп вниз вернёт к столу." if outside else "Свайп вверх с пустого участка стола: посмотреть во двор.",AQUA)
+ _set_notice("У окна · свайп вниз вернёт к столу." if outside else "Коснись Жучки, чтобы погладить. Или предложи сыграть." if dog_view else "Слева Жучка. Прямо окно во двор.",AQUA)
  _refresh_watch()
 
-func _set_guard_lens(outside:bool)->void:
- # The same camera and World3D shift from board-projection to a natural
- # eye-height view through the real wall aperture. No second yard is loaded.
- camera.projection=Camera3D.PROJECTION_PERSPECTIVE if outside else Camera3D.PROJECTION_ORTHOGONAL
- camera.fov=56.0
+func _set_guard_lens(view:String)->void:
+ # All three views are the same live camera and miniature physical booth.
+ camera.projection=Camera3D.PROJECTION_ORTHOGONAL if view=="desk" else Camera3D.PROJECTION_PERSPECTIVE
+ camera.fov=71.0 if view=="dog" else 56.0
  camera.near=.025
  camera.size=board_view_size()
 
+func _ask_durak()->void:
+ if dog_view and not night.finished:durak_requested.emit()
+
+func _toggle_zhuchka_fur()->void:
+ if not dog_view or night.finished:return
+ cozy.cycle_fur()
+ zhuchka_fur_button.text=cozy.fur_caption()
+
+func _pet_zhuchka()->void:
+ if not dog_view or night.finished or not is_instance_valid(zhuchka_link):return
+ if zhuchka_link.pet():_set_notice("Ты погладил Жучку.",AQUA)
+
+func guard_door_opened()->void:
+ if is_instance_valid(zhuchka_link):zhuchka_link.door_opened()
+
+func _lamp_action()->void:
+ if night.is_empty() or night.finished:return
+ lamp_on=not lamp_on
+ _apply_booth_light()
+ _refresh_watch()
+
+func _apply_booth_light()->void:
+ shed_light.light_energy=lerpf(.65,1.15,local_darkness) if lamp_on else 0.0
+ cozy.set_lamp(lamp_on,local_darkness)
+
 func _tea_action()->void:
- if not is_instance_valid(tea) or night.finished or night.outside:return
+ if not is_instance_valid(tea) or night.finished or not is_at_table():return
  tea.act();_refresh_watch()
 
 func _pick_drink()->void:
- if not is_instance_valid(tea) or night.finished or night.outside:return
+ if not is_instance_valid(tea) or night.finished or not is_at_table():return
  if tea.toggle_drink():
   _set_notice("Кофе выбран." if tea.chosen=="coffee" else "Чай выбран.",AQUA)
   _refresh_watch()
@@ -474,13 +583,6 @@ func _new_deal()->void:
   _redraw_cards(false)
   _set_notice("Новая раскладка. За смену уже засчитано 100%.",GOLD)
   _refresh_watch()
-
-func _toggle_lamp()->void:
- if night.is_empty() or night.finished or night.outside:return
- lamp_on=not lamp_on
- shed_light.visible=lamp_on
- lamp_button.modulate=Color.WHITE if lamp_on else Color("#a5a198")
- _set_notice("Настольная лампа включена." if lamp_on else "Настольная лампа выключена.",GOLD)
 
 func _alarm()->void:
  if night.is_empty():return
@@ -504,11 +606,24 @@ func _refresh_watch()->void:
  if dogs_button.text!=caption_dogs:dogs_button.text=caption_dogs
  noise_button.visible=night.outside
  noise_button.disabled=not available or cooldown<=0
- for b:Button in [undo_button,hint_button,stack_button,reset_button,new_button]:b.visible=not night.outside
- tea_button.visible=not night.outside
- drink_button.visible=tea_button.visible
- lamp_button.visible=tea_button.visible
+ var caption_dog:="К столу" if dog_view else "К Жучке"
+ if dog_button.text!=caption_dog:dog_button.text=caption_dog
+ if title_label.text!=("ЖУЧКА" if dog_view else "ДВОР" if night.outside else "СОЛИТЕР"):
+  title_label.text="ЖУЧКА" if dog_view else "ДВОР" if night.outside else "СОЛИТЕР"
+ lamp_button.visible=dog_view
+ durak_button.visible=dog_view and (not is_instance_valid(durak_panel) or not durak_panel.visible)
  lamp_button.disabled=night.finished
+ zhuchka_pet_button.visible=dog_view and (not is_instance_valid(durak_panel) or not durak_panel.visible)
+ zhuchka_pet_button.disabled=night.finished or (is_instance_valid(zhuchka_link) and zhuchka_link.behavior.alert)
+ zhuchka_fur_button.visible=zhuchka_pet_button.visible
+ zhuchka_fur_button.disabled=night.finished
+ durak_button.disabled=night.finished
+ dog_button.disabled=night.finished
+ var lamp_caption:="Выключить лампу" if lamp_on else "Включить лампу"
+ if lamp_button.text!=lamp_caption:lamp_button.text=lamp_caption
+ for b:Button in [undo_button,hint_button,stack_button,reset_button,new_button]:b.visible=is_at_table()
+ tea_button.visible=is_at_table()
+ drink_button.visible=tea_button.visible
  drink_button.disabled=night.finished or not tea.can_choose()
  if drink_button.text!=tea.drink_caption():drink_button.text=tea.drink_caption()
  tea_button.disabled=night.finished or tea.busy()
@@ -519,7 +634,10 @@ func _refresh_watch()->void:
  stack_button.disabled=selected.x<0 or selected.x>=8 or selected.y<=0 or state.done or night.finished or Rules.selection(state,selected.x,selected.y-1).is_empty()
  reset_button.disabled=state.done or night.finished;new_button.disabled=night.finished
  view_button.disabled=night.finished;book_button.disabled=night.finished;back_button.disabled=night.finished
+ clock_button.visible=is_at_table()
  var clock:=GuardNight.clock(night)
+ if is_instance_valid(durak_panel) and durak_panel.visible:
+  durak_panel.set_shift_context(clock,GuardNight.active(night))
  if alarm_label!=clock:
   alarm_label=clock;alarm_face.text=clock
  var left:=maxi(0,ceili(GuardNight.DURATION-night.seconds))
@@ -529,8 +647,77 @@ func _refresh_watch()->void:
  if status.text!=caption:status.text=caption
  if clock_button.tooltip_text!=clock:clock_button.tooltip_text=clock
 
+func _open_durak()->void:
+ if night.is_empty() or night.finished or night.outside or not dog_view:return
+ if not is_instance_valid(durak_panel):
+  # Keep the watch controls, its event message and outside access visible.
+  var host:=Control.new()
+  # Leave Zhuchka and her corner of the booth in frame while we play.
+  host.position=Vector2(511,51);host.size=Vector2(433,396)
+  host.mouse_filter=MOUSE_FILTER_IGNORE
+  add_child(host)
+  durak_panel=GuardDurak.new()
+  host.add_child(durak_panel)
+  zhuchka_link.bind_durak(durak_panel)
+  durak_panel.closed.connect(_refresh_watch)
+  durak_panel.closed.connect(_durak_view_closed)
+  durak_panel.round_started.connect(_durak_sync_round)
+  durak_panel.action_committed.connect(_durak_sync_action)
+ durak_tray.show()
+ _shift_durak_camera(durak_transform)
+ zhuchka_link.enter_durak()
+ durak_panel.open_game()
+ _refresh_watch()
+ _durak_sync_round()
+ durak_panel.set_shift_context(GuardNight.clock(night),GuardNight.active(night))
+
+func _shift_durak_camera(goal:Transform3D)->void:
+ if is_instance_valid(camera_tween):camera_tween.kill()
+ _set_guard_lens("dog")
+ if goal==durak_transform:camera.fov=63.0
+ booth_roof.show()
+ table_hit.modulate.a=1.0
+ camera_tween=create_tween()
+ camera_tween.tween_property(camera,"transform",goal,.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func _durak_view_closed()->void:
+ durak_move_ticket+=1
+ durak_tray.release_paw(true)
+ durak_tray.hide()
+ if dog_view and not night.finished:_shift_durak_camera(dog_transform)
+
+func _durak_sync_round()->void:
+ durak_tray.sync_table(durak_panel.rules.table)
+
+func _durak_sync_action(by_dog:bool,action:StringName,slot:int,_advantage:bool,_result:StringName,_waiting:bool)->void:
+ var pairs:Array=durak_panel.rules.table
+ var index:=1 if action==&"defend" else 0
+ var card:int=pairs[slot][index] if action in [&"attack",&"defend"] and slot>=0 and slot<pairs.size() else -1
+ var wait_for_paw:bool=by_dog and card>=0 and cozy.dog.has_signal(&"cue_contact")
+ if wait_for_paw:durak_panel.hold_presented_move()
+ durak_tray.sync_table(pairs,1 if by_dog else 0,action,card,wait_for_paw)
+ if wait_for_paw:
+  durak_move_ticket+=1
+  var ticket:=durak_move_ticket
+  await get_tree().create_timer(3.2,false).timeout
+  # A real approach plus sit can take longer than the ordinary paw gesture.
+  # Wait for the authored route before recovering a genuinely lost contact signal.
+  if ticket==durak_move_ticket and is_instance_valid(cozy.dog) and cozy.dog.travel_active():
+   await get_tree().create_timer(2.5,false).timeout
+  if ticket==durak_move_ticket:_durak_paw_contact(&"card_paw")
+
+func _durak_paw_contact(cue:StringName)->void:
+ if cue!=&"card_paw" or durak_tray.pending_paw_card<0:return
+ durak_move_ticket+=1
+ durak_tray.release_paw()
+ durak_panel.release_presented_move()
+
+func _close_durak()->void:
+ if is_instance_valid(durak_panel):durak_panel.close_game()
+
 func _begin_morning()->void:
  if morning_left>=0.0 or receipt_sent:return
+ _close_durak()
  morning_left=1.10
  _set_notice("09:00 · Смена окончена. Собрано %d/52, за потерянный мешок −$%d."%[GuardNight.earned_cards(state),GuardNight.PENALTY],GOLD)
  _refresh_watch()
@@ -540,6 +727,7 @@ func _process(dt:float)->void:
  var had_morning:bool=night.finished
  if is_instance_valid(tea) and not had_morning:tea.advance(dt)
  var cues:=GuardNight.tick(night,dt)
+ if is_instance_valid(zhuchka_link):zhuchka_link.observe(night,tea.heating,lamp_on,dt)
  for event in cues:
   if is_instance_valid(sound):sound.cue(event)
   match event:
@@ -560,7 +748,7 @@ func _process(dt:float)->void:
    ambient.environment.background_color=Color("#7e7670").lerp(Color("#1e334c"),transition)
    ambient.environment.ambient_light_color=Color("#b3c9b0").lerp(tone,.52)
    ambient.environment.ambient_light_energy=lerpf(.67,.46,transition)
-   shed_light.light_energy=lerpf(.62,1.32,transition)
+   local_darkness=transition;_apply_booth_light()
    _refresh_watch()
  if not cues.is_empty():_refresh_watch()
  if night.finished:

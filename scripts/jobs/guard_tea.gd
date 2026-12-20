@@ -64,7 +64,7 @@ func caption()->String:
  if phase=="pour":return "Наливаем…"
  if phase=="sip":return "Глоток…"
  if amount>.05:return "Пить кофе" if served=="coffee" else "Пить чай"
- if heating:return "Кипит %d%%"%floori(heat*100.)
+ if heating:return "Нагрев %d%%"%floori(heat*100.)
  if heat>=.9:return "Налить кофе" if chosen=="coffee" else "Налить чай"
  return "Чайник"
 
