@@ -47,8 +47,12 @@ jobs:
           cp "$root/native/foolfish/beaver_foolfish.gdextension.in" native/foolfish/beaver_foolfish.gdextension
           cp "$root/native/foolfish/target/release/libbeaver_foolfish.so" native/foolfish/bin/linux-x86_64/
           cp "$root/native/foolfish/target/aarch64-linux-android/release/libbeaver_foolfish.so" native/foolfish/bin/arm64-v8a/
-          "$godot" --headless --path "$work" --editor --import
+          # This script-only fixture contains no importable assets. Register
+          # the extension directly for the runtime, without launching the editor UI.
+          mkdir -p .godot
+          printf '%s\n' res://native/foolfish/beaver_foolfish.gdextension > .godot/extension_list.cfg
           "$godot" --headless --path "$work" --script tests/foolfish_native.gd
+          "$godot" --headless --path "$work" --script tests/guard_durak_stage.gd
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: foolfish-integration-proof
