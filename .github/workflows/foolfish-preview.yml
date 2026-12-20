@@ -58,6 +58,8 @@ jobs:
           work="$RUNNER_TEMP/foolfish-fixture"
           cd "$work"
           export JAVA_HOME="${JAVA_HOME_17_X64:?}"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$manager" --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.1'
           export XDG_CONFIG_HOME="$work/xdg-config"
           export XDG_DATA_HOME="$work/xdg-data"
           mkdir -p "$XDG_CONFIG_HOME/godot" "$XDG_DATA_HOME/godot/export_templates/4.7.2.stable"
@@ -91,6 +93,7 @@ jobs:
           [rendering]
           renderer/rendering_method="gl_compatibility"
           renderer/rendering_method.mobile="gl_compatibility"
+          textures/vram_compression/import_etc2_astc=true
           GODOT
           cat > export_presets.cfg <<'GODOT'
           [preset.0]
@@ -98,6 +101,7 @@ jobs:
           platform="Android"
           runnable=false
           export_filter="all_resources"
+          include_filter=""
           exclude_filter="tests/*,engine.zip,templates.tpz"
           export_path=""
 
