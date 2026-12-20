@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = "4.4"
+reloadable = false
+
+[libraries]
+android.arm64 = "res://native/foolfish/bin/arm64-v8a/libbeaver_foolfish.so"
+linux.x86_64 = "res://native/foolfish/bin/linux-x86_64/libbeaver_foolfish.so"

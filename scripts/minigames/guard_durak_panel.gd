@@ -6,6 +6,7 @@ signal round_started
 signal action_committed(by_dog:bool,action:StringName,slot:int,advantage:bool,result:StringName,waiting_on_player:bool)
 
 const Rules := preload("res://scripts/minigames/guard_durak_rules.gd")
+const Foolfish := preload("res://scripts/minigames/guard_foolfish.gd")
 const INK := Color("#281912")
 const IVORY := Color("#f9e8c2")
 const MUTED := Color("#dcc098")
@@ -14,6 +15,7 @@ const GREEN := Color("#496650")
 const DARK := Color("#14241e")
 
 var rules := Rules.new()
+var _foolfish := Foolfish.new()
 var _started := false
 var _scheduled := false
 var _presenting_move := false
@@ -36,9 +38,13 @@ func _ready() -> void:
 	hide()
 	visibility_changed.connect(_watch_visibility)
 
+func _exit_tree() -> void:
+	_foolfish.cancel()
+
 func _watch_visibility() -> void:
 	# Books and the surrounding shift screen can hide us without the close button.
 	if not is_visible_in_tree():
+		_foolfish.cancel()
 		_ticket += 1
 		_scheduled = false
 	elif _started and rules.turn() == Rules.DOG:
@@ -87,6 +93,7 @@ func _start(seed_value: int) -> void:
 	_ticket += 1
 	_scheduled = false
 	_selected = -1
+	_foolfish.cancel()
 	_started = true
 	rules.begin(seed_value)
 	round_started.emit()
@@ -334,13 +341,17 @@ func _schedule_dog() -> void:
 		return
 	_scheduled = true
 	var ticket := _ticket
+	var searching := _foolfish.start(rules)
 	await get_tree().create_timer(0.50, false).timeout
 	if not is_inside_tree() or ticket != _ticket:
 		return
 	_scheduled = false
 	if not is_visible_in_tree() or _presenting_move or rules.turn() != Rules.DOG:
+		_foolfish.cancel()
 		return
-	var move := rules.dog_move()
+	var move := _foolfish.finish(rules) if searching else {}
+	if move.is_empty():
+		move = rules.dog_move()
 	if not move.is_empty() and rules.play(Rules.DOG, move.kind, move.card, move.slot):
 		_emit_committed(true,move)
 		_refresh()

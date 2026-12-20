@@ -1,0 +1,59 @@
+name: FoolFish integration proof
+on:
+  push:
+    branches: [experiment/foolfish-ai]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build native Godot bridge for Linux and Android ARM64
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.94.0 --profile minimal
+          rustup target add --toolchain 1.94.0 aarch64-linux-android
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          ndk="$ANDROID_HOME/ndk/28.2.13676358"
+          if ! test -d "$ndk"; then "$manager" --sdk_root="$ANDROID_HOME" 'ndk;28.2.13676358'; fi
+          export CLANG_PATH="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          cargo +1.94.0 generate-lockfile --manifest-path native/foolfish/Cargo.toml
+          cargo +1.94.0 build --locked --release --manifest-path native/foolfish/Cargo.toml
+          cargo +1.94.0 build --locked --release --manifest-path native/foolfish/Cargo.toml --target aarch64-linux-android
+          so=native/foolfish/target/aarch64-linux-android/release/libbeaver_foolfish.so
+          readelf -h "$so" | grep -q AArch64
+          readelf -Ws "$so" | grep 'gdext_rust_init'
+      - name: Exercise rules, fallback, and native opponent in Godot 4.7.2
+        run: |
+          set -euo pipefail
+          root="$PWD"
+          work="$RUNNER_TEMP/foolfish-fixture"
+          mkdir -p "$work"/{scripts/minigames,tests,native/foolfish/bin/linux-x86_64,native/foolfish/bin/arm64-v8a}
+          printf '[application]\nconfig/name="Foolfish integration proof"\n' > "$work/project.godot"
+          cp scripts/minigames/guard_{durak_rules,durak_panel,foolfish}.gd "$work/scripts/minigames/"
+          cp tests/{guard_durak_stage,foolfish_adapter,foolfish_native}.gd "$work/tests/"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$work/engine.zip"
+          cd "$work"
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          godot="$work/Godot_v4.7.2-stable_linux.x86_64"
+          "$godot" --headless --path "$work" --script tests/guard_durak_stage.gd
+          "$godot" --headless --path "$work" --script tests/foolfish_adapter.gd
+          cp "$root/native/foolfish/beaver_foolfish.gdextension.in" native/foolfish/beaver_foolfish.gdextension
+          cp "$root/native/foolfish/target/release/libbeaver_foolfish.so" native/foolfish/bin/linux-x86_64/
+          cp "$root/native/foolfish/target/aarch64-linux-android/release/libbeaver_foolfish.so" native/foolfish/bin/arm64-v8a/
+          "$godot" --headless --path "$work" --editor --import
+          "$godot" --headless --path "$work" --script tests/foolfish_native.gd
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: foolfish-integration-proof
+          path: |
+            native/foolfish/Cargo.lock
+            native/foolfish/target/release/libbeaver_foolfish.so
+            native/foolfish/target/aarch64-linux-android/release/libbeaver_foolfish.so
+          if-no-files-found: error
