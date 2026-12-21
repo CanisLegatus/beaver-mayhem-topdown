@@ -388,7 +388,32 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  aim_indicator=Node2D.new();effects.add_child(aim_indicator);aim_indicator.draw.connect(draw_aim_indicator)
  if is_metropolis_residence():
   personal_car=PersonalCar.new();world.add_child(personal_car);personal_car.setup(self,saved_home.get("owned_car",{}))
+ sync_street_headlights()
  mode="playing";update_hud()
+
+func sync_street_headlights()->void:
+ if not is_instance_valid(world) or world.is_queued_for_deletion():return
+ var existing:=world.get_node_or_null("StreetHeadlights")
+ if low_quality and not graphics.street_headlights_low:
+  if existing!=null:
+   world.remove_child(existing)
+   existing.queue_free()
+  return
+ if existing==null:
+  var source:=load("res://scripts/transit/street_headlights.gd") as GDScript
+  if source==null:return
+  var renderer=source.new()
+  world.add_child(renderer);renderer.setup(self)
+
+func set_street_headlights_low(index:int)->Error:
+ if index<0 or index>1:return ERR_INVALID_PARAMETER
+ var previous:bool=graphics.street_headlights_low
+ graphics.street_headlights_low=index==1
+ var result=graphics.save_settings()
+ if result!=OK:graphics.street_headlights_low=previous
+ else:sync_street_headlights()
+ return result
+
 func camera_zoom()->float:
  var viewport_size=get_viewport_rect().size
  # Leave a margin inside the 800-unit neighboring chunks for streaming and camera smoothing.

@@ -35,6 +35,14 @@ func run():
  var restored=clue.duplicate(true);restored.found=true
  c.restore({"clues":{clue.id:restored}})
  check(c.clues[clue.id].found and not site.is_processing(),"legacy save state restores but does not reactivate presentation")
+ c.journal.clear()
+ c.record(String(clue.id),"OBSOLETE_PAPER_FIXTURE","Confirmed")
+ game.resume()
+ game.view.journal()
+ var visible_text:=""
+ for label:Label in game.view.panel.find_children("*","Label",true,false):visible_text+=label.text
+ check(c.journal.has(clue.id) and not visible_text.contains("OBSOLETE_PAPER_FIXTURE") and visible_text.contains("Ask residents about Trump"),"old papers stay save-compatible but are not shown as leads")
+ check(not c.address("witness-0").contains("lot ") and not c.target_description().contains("lot "),"witness and target directions refer to districts rather than retired lot signage")
  game.queue_free();await frames(4)
  print("INVESTIGATION REDRAW RESULT ",checks-failures,"/",checks)
  quit(failures)

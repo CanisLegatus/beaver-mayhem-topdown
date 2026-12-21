@@ -42,6 +42,7 @@ jobs:
           python3 tools/release/test-guard-body-art.py
           python3 tools/release/test-guard-recordings.py
           timeout 150 godot --headless --path . -s tests/foolfish_process.gd
+          timeout 180 godot --headless --path . -s tests/street_headlights.gd
           bash tools/release/check-guard-shift-lab.sh "$GITHUB_WORKSPACE"
           for test in investigation investigation_redraw investigation_edges; do
             timeout 240 godot --headless --path . -s "tests/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"

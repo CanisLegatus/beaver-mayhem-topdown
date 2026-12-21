@@ -213,12 +213,14 @@ func detail_page():
   button("CarRadio","АВТОРАДИО: %d%%"%game.sound.radio_level,"audio",Rect2(326,284,316,44),func():game.sound.cycle_radio();game.show_screen("menu_audio"))
   label_line(game.sound.MENU_CREDIT,Rect2(326,332,524,27),15,reading,DIM)
  elif page=="graphics":
-  var status=label_line("",Rect2(326,323,524,27),15,reading,Color("f7ad8a"))
+  var status=label_line("",Rect2(326,377,320,26),14,reading,Color("f7ad8a"))
   var selected=Graphics.RESOLUTIONS.find(game.graphics.resolution)
   graphic_option("Resolution","Разрешение",["Исходное","720p","540p"],selected,170,func(index):return game.set_render_resolution(Graphics.RESOLUTIONS[index]),status)
   graphic_option("Camera","Камера",["Обычная","Ближе","Максимум"],game.graphics.camera_index,224,game.set_camera_preset,status)
   label_line("Эффекты",Rect2(326,277,224,38),18,reading)
   button("Quality","НИЗКИЕ" if game.low_quality else "ВЫСОКИЕ","display",Rect2(562,277,295,38),func():shell.toggle_quality("graphics"))
+  if game.low_quality:
+   graphic_option("RoadHeadlights","Свет фар на дороге",["ВЫКЛ.","ВКЛ."],int(game.graphics.street_headlights_low),323,game.set_street_headlights_low,status)
  elif page=="menu_settings":
   button("Visual","ГРАФИКА","display",Rect2(326,170,316,44),func():shell.open_graphics("menu_settings"))
   button("Sound","ЗВУК","audio",Rect2(326,226,316,44),func():shell.open_front_audio("menu_settings"))

@@ -108,6 +108,8 @@ func graphics_screen():
   game.set_camera_preset,status)
  button(panel,"ЭФФЕКТЫ: "+("НИЗКИЕ" if game.low_quality else "ВЫСОКИЕ"),Vector2(480,282),Vector2(400,56),
   func():toggle_quality("graphics"))
+ if game.low_quality:
+  graphics_choice("Свет фар на дороге",["ВЫКЛ.","ВКЛ."],int(game.graphics.street_headlights_low),350,game.set_street_headlights_low,status)
  button(panel,"НАЗАД",Vector2(672,470),Vector2(260,50),close_graphics)
 
 func _open_guard_lab()->void:
@@ -185,7 +187,7 @@ $%d collected · %d areas explored."%[game.money,game.level.explored.size()]
  button(panel,"RESUME" if mode=="paused" else "RESPAWN" if mode=="dead" else "CONTINUE",Vector2(566,240),Vector2(358,60),game.resume if mode=="paused" else game.restart)
  sound_buttons(mode,314)
  button(panel,"GRAPHICS",Vector2(566,375),Vector2(358,48),func():open_graphics(mode))
- paragraph(panel,"WASD + mouse / two thumbs · E: inspect / talk
+ paragraph(panel,"WASD + mouse / two thumbs · E: interact / talk
 M: map · J: journal · ESC: pause / save · F5 / F9: save / load",Vector2(30,475),535,14)
 func audio_credits():
  clear_panel()
@@ -280,7 +282,10 @@ func blocks_gameplay(pos:Vector2)->bool:
  return hud.visible and hud.blocks(pos)
 
 func toggle_quality(mode):
- game.low_quality=not game.low_quality;game.atmosphere.refresh=0
+ game.low_quality=not game.low_quality
+ game.sync_street_headlights()
+ if not is_instance_valid(game.atmosphere) or not is_instance_valid(game.level):screen(mode);return
+ game.atmosphere.refresh=0
  for chunk in game.level.loaded.values():chunk.queue_redraw()
  screen(mode)
 
@@ -296,11 +301,17 @@ func journal():
  title("INVESTIGATION JOURNAL")
  var entries=scroll_column(Rect2(28,82,904,366),16)
  var data=game.level.model.investigation
- if data.journal.is_empty():
-  scroll_text(entries,"No leads yet. Ask residents about Trump. Inspect roadside document satchels.")
- for entry in data.journal.values():
+ var has_leads:=false
+ for id:String in data.journal:
+  # Older saves retain their journal records, but retired ground papers
+  # must not bring back their obsolete hints or inspect interaction.
+  if id.begins_with("paper-"):continue
+  var entry:Dictionary=data.journal[id]
+  has_leads=true
   scroll_text(entries,"%s · %s
 %s"%[entry.get("category","Leads"),entry.status,entry.text],19)
+ if not has_leads:
+  scroll_text(entries,"No leads yet. Ask residents about Trump and use the map to find them.")
  return_button()
 func conversation(npc,message=""):
  clear_panel()
