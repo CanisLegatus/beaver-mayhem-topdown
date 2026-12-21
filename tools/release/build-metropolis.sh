@@ -43,7 +43,20 @@ project="$tmp/project"
 if [[ "${BEAVER_REQUIRE_NEW_ZHUCHKA:-0}" == 1 ]]; then
   test -s "$project/tests/zhuchka_release_face.gd" || { echo 'Missing new Zhuchka gameplay acceptance test.' >&2; exit 1; }
 fi
-grep -Fxq 'custom_features="district_world_preview,world_30x_metropolis"' "$project/export_presets.cfg"
+features='district_world_preview,world_30x_metropolis'
+zhuchka_proof_args=()
+if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" == 1 ]]; then
+  package="$package.lab"
+  features="$features,guard_shift_lab"
+  apk='beaver-guard-shift-lab-arm64.apk'
+  zhuchka_proof_args=(-- --require-g3-direct)
+  # Only mutate the disposable git-archive copy of this exact preset.
+  sed -i -e 's/^custom_features="district_world_preview,world_30x_metropolis"$/custom_features="district_world_preview,world_30x_metropolis,guard_shift_lab"/' \
+    -e 's|^package/unique_name="org\.canislegatus\.beavermayhem\.world30\.metropolis\.v4"$|package/unique_name="org.canislegatus.beavermayhem.world30.metropolis.v4.lab"|' \
+    -e 's|^package/name="Beaver Mayhem: Metropolis V4"$|package/name="Guard Shift Lab"|' "$project/export_presets.cfg"
+  grep -Fxq 'package/name="Guard Shift Lab"' "$project/export_presets.cfg"
+fi
+grep -Fxq "custom_features=\"$features\"" "$project/export_presets.cfg"
 grep -Fxq "package/unique_name=\"$package\"" "$project/export_presets.cfg"
 sed -i 's|^package/signed=.*|package/signed=false|' "$project/export_presets.cfg"
 cat > "$tmp/config/godot/editor_settings-4.7.tres" <<SETTINGS
@@ -64,7 +77,6 @@ cp "$KATAGO_DIR"/{main.txt.gz,human.bin.gz,MODELS.txt,LICENSE-KataGo-Networks.ht
 godot --headless --path "$project" -e --import >"$tmp/import.log" 2>&1 || { cat "$tmp/import.log"; exit 1; }
 if grep -Eq 'SCRIPT ERROR|Parse Error' "$tmp/import.log"; then cat "$tmp/import.log"; exit 1; fi
 install -D -m 755 "$BEAVER_FOOLFISH_BIN_DIR/linux-x86_64/libbeaver_foolfish.so" "$project/native/foolfish/bin/linux-x86_64/libbeaver_foolfish.so"
-install -D -m 755 "$BEAVER_FOOLFISH_BIN_DIR/arm64-v8a/libbeaver_foolfish.so" "$project/native/foolfish/bin/arm64-v8a/libbeaver_foolfish.so"
 cp "$project/native/foolfish/beaver_foolfish.gdextension.in" "$project/native/foolfish/beaver_foolfish.gdextension"
 mkdir -p "$project/.godot"
 { if test -f "$project/.godot/extension_list.cfg"; then cat "$project/.godot/extension_list.cfg"; fi; printf '%s\n' res://native/foolfish/beaver_foolfish.gdextension; } | sort -u > "$tmp/runtime-extensions.cfg"
@@ -105,18 +117,38 @@ check foolfish_adapter "$tmp/foolfish-adapter.log"
 check foolfish_native "$tmp/foolfish-native.log"
 grep -Eq 'FoolFish native actual search: (28|29|30|31|32), fallbacks [0-4]' "$tmp/foolfish-native.log"
 if [[ -f "$project/tests/zhuchka_release_face.gd" ]]; then
-  check zhuchka_release_face "$tmp/zhuchka-release-face.log"
+  check zhuchka_release_face "$tmp/zhuchka-release-face.log" "${zhuchka_proof_args[@]}"
 fi
 timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tests/jigota.gd 2>&1 | tee "$tmp/jigota.log"
 grep -Eq '^Jigota: [0-9]+ checks, 0 failures' "$tmp/jigota.log"
+# End Linux-only GDExtension proof. Never register or export it on Android.
+rm -f -- "$project/native/foolfish/beaver_foolfish.gdextension" "$project/native/foolfish/bin/linux-x86_64/libbeaver_foolfish.so"
+sed -i '\|^res://native/foolfish/beaver_foolfish.gdextension$|d' "$project/.godot/extension_list.cfg"
+python3 "$project/tools/release/test-foolfish-package.py"
+# CI artifact downloads need not preserve executable modes.
+install -m 755 "$BEAVER_FOOLFISH_BIN_DIR/linux-x86_64/durak-worker" "$tmp/host-durak-worker"
+chmod 755 "$project/tests/fixtures/foolfish-process-probe.sh"
+BEAVER_TEST_FOOLFISH_WORKER="$tmp/host-durak-worker" check foolfish_process "$tmp/foolfish-process.log"
+if [[ -f "$project/tests/zhuchka_release_face.gd" ]]; then
+  check zhuchka_release_face "$tmp/zhuchka-no-extension.log" "${zhuchka_proof_args[@]}"
+fi
+if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" == 1 ]]; then
+  BEAVER_TEST_FOOLFISH_WORKER="$tmp/host-durak-worker" bash "$project/tools/release/check-guard-shift-lab.sh" "$project"
+fi
 godot --headless --path "$project" --export-pack 'Android Metropolis V4' "$tmp/content.zip"
 python3 "$project/tools/release/check-metropolis-contents.py" --root "$project" "$tmp/content.zip"
+if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" == 1 ]]; then
+  python3 "$project/tools/release/check-guard-recordings.py" "$project" "$tmp/content.zip"
+  python3 "$project/tools/release/test-guard-body-art.py"
+  python3 "$project/tools/release/check-guard-body-art.py" "$project" "$tmp/content.zip" "$project/tools/release/guard-body-art-accepted.json"
+fi
 godot --headless --path "$project" --export-release "Android Metropolis V4" "$tmp/unsigned.apk"
 bash "$project/tools/chess/build-stockfish-android.sh" "$out/$stockfish_source" "$tmp/stockfish-android" "$ndk"
 python3 "$project/tools/chess/package-android-engine.py" "$tmp/unsigned.apk" "$tmp/chess.apk" "$tmp/stockfish-android"
 bash "$project/tools/go/build-katago-android.sh" "$tmp/katago-android" "$ndk"
 python3 "$project/tools/go/package-katago-android.py" "$tmp/chess.apk" "$tmp/engines.apk" "$tmp/katago-android"
-python3 "$project/tools/release/world30-apk-asset.py" prepare "$tmp/engines.apk" "$project/assets/world30/world.bmw" "$tmp/stored.apk"
+python3 "$project/tools/release/package-foolfish.py" "$tmp/engines.apk" "$tmp/durak.apk" "$BEAVER_FOOLFISH_BIN_DIR/arm64-v8a/libdurak_foolfish.so" "$project/native/foolfish/LICENSE-Foolfish"
+python3 "$project/tools/release/world30-apk-asset.py" prepare "$tmp/durak.apk" "$project/assets/world30/world.bmw" "$tmp/stored.apk"
 "$tool/zipalign" -P 16 -f 4 "$tmp/stored.apk" "$tmp/aligned.apk"
 "$tool/apksigner" sign --ks "$tmp/key.p12" --ks-key-alias "$(cat "$tmp/alias")" \
   --ks-pass "file:$tmp/password" --key-pass "file:$tmp/key_password" --v4-signing-enabled false --out "$out/$apk" "$tmp/aligned.apk"
@@ -126,15 +158,29 @@ python3 "$project/tools/release/world30-apk-asset.py" verify "$out/$apk" "$proje
 "$tool/apksigner" verify --print-certs "$out/$apk" > "$tmp/signature"
 badging="$("$tool/aapt2" dump badging "$out/$apk")"
 grep -Fq "package: name='$package'" <<< "$badging"
+if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" == 1 ]]; then
+  grep -Fq "application-label:'Guard Shift Lab'" <<< "$badging"
+  python3 - "$out/$apk" <<'PYTHON'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    names = [n for n in z.namelist() if n.rsplit('/',1)[-1] == 'project.binary']
+    if len(names) != 1 or b'guard_shift_lab' not in z.read(names[0]):
+        raise SystemExit('Missing guard_shift_lab in packed project settings')
+PYTHON
+fi
 grep -Fq "versionCode='47' versionName='0.21.2-metropolis-v4'" <<< "$badging"
 grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
 if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
 unzip -Z1 "$out/$apk" > "$tmp/entries"
-for entry in lib/arm64-v8a/libbeaver_foolfish.so lib/arm64-v8a/libgo_katago.so lib/arm64-v8a/libchess_stockfish.so   province_topology.gdc bus_service.gdc metro_orbit.gdc go-katago/main.txt.gz go-katago/human.bin.gz; do
+for entry in lib/arm64-v8a/libdurak_foolfish.so lib/arm64-v8a/libgo_katago.so lib/arm64-v8a/libchess_stockfish.so   province_topology.gdc bus_service.gdc metro_orbit.gdc go-katago/main.txt.gz go-katago/human.bin.gz; do
   grep -Fq "$entry" "$tmp/entries"
 done
 if grep -Eq 'flight_recorder|world_10x_(game|kernel|probe)|/tests/|/tools/bake_world30|/tools/world30_writer|/tools/world30_table_builder|/tools/release/' "$tmp/entries"; then echo "Diagnostic/test content unexpectedly included." >&2; exit 1; fi
-unzip -p "$out/$apk" lib/arm64-v8a/libbeaver_foolfish.so > "$tmp/foolfish-from-apk.so"
-cmp "$tmp/foolfish-from-apk.so" "$BEAVER_FOOLFISH_BIN_DIR/arm64-v8a/libbeaver_foolfish.so"
+unzip -p "$out/$apk" lib/arm64-v8a/libdurak_foolfish.so > "$tmp/foolfish-from-apk.so"
+cmp "$tmp/foolfish-from-apk.so" "$BEAVER_FOOLFISH_BIN_DIR/arm64-v8a/libdurak_foolfish.so"
 python3 "$project/tools/release/check-metropolis-contents.py" --apk-built --root "$project" "$out/$apk"
+if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" == 1 ]]; then
+  python3 "$project/tools/release/check-guard-recordings.py" "$project" "$out/$apk"
+  python3 "$project/tools/release/check-guard-body-art.py" "$project" "$out/$apk" "$project/tools/release/guard-body-art-accepted.json"
+fi
 (cd "$out" && sha256sum "$apk" "$stockfish_source" > SHA256SUMS && sha256sum -c SHA256SUMS)

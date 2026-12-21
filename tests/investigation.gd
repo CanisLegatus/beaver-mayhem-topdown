@@ -46,19 +46,30 @@ func run():
  var event_node
  for child in game.world.get_children():
   if child.get_script()==preload("res://scripts/investigation/events.gd"):event_node=child
+ var s=game.strategy.state
+ var fleet_before=s.fleet.vehicles.keys()
+ var militia_before={}
+ for territory in s.territories.values():
+  for soldier in territory.get("militia",[]):militia_before[soldier.id]=true
  event_node._process(5.1)
- var request=c.events["witness-1"];var s=game.strategy.state
+ var request=c.events["witness-1"]
  check(request.phase=="active" and s.operations.has(request.get("operation","")) and s.operations[request.operation].vehicle_ids.size()>0,"delayed betrayal reserves real fleet transport and existing garrison identities")
  var event=c.events["witness-1"]
  var support=s.operations[event.operation]
- check(support.soldiers.size()==3 and support.soldiers.all(func(r):return r.id in event.soldier_ids) and s.fleet.vehicles.size()==75,"betrayal does not mint soldiers or vehicles")
+ var fleet_after=s.fleet.vehicles.keys()
+ fleet_before.sort();fleet_after.sort()
+ var support_ids=support.soldiers.map(func(r):return r.id)
+ print("INVESTIGATION FLEET ID SNAPSHOT before=",fleet_before.size()," after=",fleet_after.size()," dispatched=",support_ids)
+ check(support_ids.size()==3 and support_ids==event.soldier_ids and support_ids.all(func(id):return militia_before.has(id)) and fleet_before==fleet_after and support.vehicle_ids.all(func(id):return id in fleet_before),"betrayal does not mint soldiers or vehicles")
  # Controlled defeat of the three actual transported soldiers.
  support.soldiers.clear()
  for vid in support.vehicle_ids:s.fleet.vehicles[vid].passengers=[]
  event_node._process(.1)
  check(c.people["witness-1"].state=="BETRAYAL_FAILED","defeating support changes witness state")
  check(c.talk("witness-1","What do you know about Trump?").contains("Ask"),"failed betrayal unlocks a further lead")
- c.people["witness-0"].alive=false;c.inspect("paper-4")
+ c.people["witness-0"].alive=false
+ # Simulate previously discovered evidence in an older save.
+ c.clues["paper-4"].found=true;c.record("paper-4","Legacy journal entry","Confirmed")
  var store=Store.new();var path="user://investigation-test.dat"
  game.damage_level=2;game.rate_level=1;game.money=123
  check(store.save_game(game,path)==OK,"atomic save writes complete state")

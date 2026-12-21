@@ -1,3 +1,4 @@
+#![cfg(feature = "desktop-extension")]
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     sync::{

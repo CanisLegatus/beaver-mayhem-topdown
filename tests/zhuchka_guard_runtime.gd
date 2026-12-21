@@ -38,7 +38,8 @@ func _run()->void:
  Input.emulate_mouse_from_touch=false
  root.size=Vector2i(960,540)
  var shift:=FreeCell.create(4482)
- shift.night=Night.create(4482)
+ shift.night=preload("res://tests/guard_raid_fixture.gd").with_visit_after_opening(4482)
+ if shift.night.is_empty():quit(1);return
  t=Table.new();t.setup(shift,func(command:String):actions.append(command),false)
  root.add_child(t);await _frames()
  var b:Node=t.zhuchka_link.behavior
@@ -67,12 +68,10 @@ func _run()->void:
  _step(3.)
  _check(cues.has(&"card_paw") or cues.has(&"card_sigh"),"successful real rules action emits paw or pickup, not just clicking")
  var time:float=shift.night.seconds
- var cap:=0
- while not Night.active(shift.night) and cap<1300:
-  t._process(.05);cap+=1
- _check(Night.active(shift.night) and b.alert and b.playing and shift.night.seconds>time,"real outside warning interrupts gaze without changing rules or watch")
+ var alarm:bool=preload("res://tests/guard_raid_fixture.gd").advance_to_first_alarm(t,shift.night)
+ _check(alarm and b.alert and b.playing and t.durak_panel.visible and shift.night.seconds>time,"real outside warning interrupts gaze without changing rules or watch")
  await _button(t.view_button)
- _check(not b.playing and not t.durak_panel.visible and shift.night.outside,"one tap out to guard the yard closes presentation only")
+ _check(b.playing and b.pose==&"sitting" and t.durak_tray.visible and not t.durak_panel.visible and shift.night.outside,"dog stays seated at her real cards when checking yard")
  await _button(t.dogs_button)
  _step(.2)
  _check(not b.alert and shift.night.stage=="flee","the legacy dogs interception remains independently valid")

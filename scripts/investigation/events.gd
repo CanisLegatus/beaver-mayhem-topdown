@@ -35,7 +35,7 @@ func _process(dt):
     data.record("aftermath-"+id,"The reinforcement was defeated. "+data.people[id].name+" may talk now.","Confirmed")
    elif game.player.position.distance_to(data.people[id].position)>1900:
     event.phase="escaped";data.people[id].state="PLAYER_ESCAPED"
-    data.record("aftermath-"+id,"You escaped the ambush. The roadside papers and other witnesses remain available.","Confirmed")
+    data.record("aftermath-"+id,"You escaped the ambush. You can still speak to another witness.","Confirmed")
 func dispatch(id,event):
  # Betrayal is an armed logistics request, not a source of free cars or troops.
  event.remaining=2.0

@@ -341,7 +341,7 @@ func _hud_step(dt):
  var door:Dictionary=game.nearby_building() if not at_home else {}
  var stop:Dictionary=game.nearby_transit()
  var npc=game.nearby_npc()
- var context:bool=npc!=null or game.nearby_clue()!="" or game.nearby_terminal()!=""
+ var context:bool=npc!=null or game.nearby_terminal()!=""
  var service:bool=not game.nearby_service().is_empty()
  interact.text="E · ГОВОРИТЬ" if npc!=null and not at_home else "E · ВОЙТИ ДОМОЙ" if at_home else "E · ВОЙТИ" if not door.is_empty() and not context else "E · ВЗАИМОДЕЙСТВИЕ"
  interact.tooltip_text=str(door.get("label",""))

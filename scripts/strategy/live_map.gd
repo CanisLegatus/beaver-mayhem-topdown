@@ -445,8 +445,6 @@ func _draw():
     Symbols.draw_mark(self,"resident",center);continue
    var open=civilians.available(person,s)
    Symbols.draw_mark(self,"open" if open else "closed",center)
-  for paper in game.level.model.investigation.clues.values():
-   if not paper.found and game.level.explored.has(Vector2i(paper.position/800.)):draw_rect(Rect2(paper.position*scale_value-Vector2(1,1),Vector2(2,2)),Color("f4eacd"))
   for leader in s.leaders.records.values():
    if leader.alive and leader.get("physical",false):
     var marker=game.strategy.live_position(leader)*scale_value

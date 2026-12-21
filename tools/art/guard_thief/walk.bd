@@ -1,0 +1,6 @@
+rig = biped_rig("Raincoat",res=12)
+walk = rig | animate(name="sneak_walk", duration=1.0, fps=24, loop=true) | walk_cycle(speed=1.04,stride=0.59,step_height=0.073,bounce=0.019)
+flee = rig | animate(name="scramble",duration=0.68,fps=24,loop=true) | run_cycle(speed=2.15,stride=0.94,step_height=0.145,bounce=0.046)
+all = pack_clips([walk,flee])
+pickup = rig | animate(name="pickup", duration=1.20, fps=50, loop=false) | idle_breathe(amp=0.18) | event("sack_contact", at=0.48, value="grasp")
+with_pickup = pack_clips([walk,flee,pickup])

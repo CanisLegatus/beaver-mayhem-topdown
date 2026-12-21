@@ -36,12 +36,7 @@ func step():
    print("HUNT talked ",id," pos=",game.player.position)
    hunt_stage+=1
    if hunt_stage==1:set_goal(hunt_case.people["witness-1"].position)
-   else:set_goal(hunt_case.clues["paper-4"].position)
-  elif hunt_stage==2:
-   game.interact();game.resume()
-   if not hunt_case.clues["paper-4"].found:print("HUNT evidence not collected");end(1);return
-   print("HUNT evidence collected after ambush escape")
-   hunt_stage=3;set_goal(game.trump.position)
+   else:set_goal(game.trump.position)
   else:
    game.interact()
    if hunt_case.found:print("HUNT TARGET FOUND");end(0);return

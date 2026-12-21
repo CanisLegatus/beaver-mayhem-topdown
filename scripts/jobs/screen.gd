@@ -29,6 +29,7 @@ var bookmarks={}
 var paused_players=[]
 var ticker
 var suspension_pending:=false
+var guard_lab_diagnostics:=false
 
 func _ready()->void:
  size=Vector2(960,540)
@@ -273,7 +274,7 @@ func shift(message="")->void:
  if a.id=="guard":
   page="shift";ticker=null
   if is_instance_valid(content):remove_child(content);content.queue_free()
-  content=GuardTable.new();add_child(content)
+  content=GuardTable.new();content.lab_durak_diagnostics=guard_lab_diagnostics;add_child(content)
   content.setup(a.shift,board.guard_action,board.game.low_quality)
   var room:Variant=board.game.separated
   if is_instance_valid(room) and room.has_method("consume_recent_guard_door") and room.consume_recent_guard_door():
@@ -443,7 +444,7 @@ func receipt(id:String,result:String,cash:int,n:int)->void:
 func confirm_deal(fresh:bool)->void:
  frame("guard_reset","Новая раздача?" if fresh else "Повторить раздачу?")
  var progress_copy:="Собранный пасьянс уже засчитан. Оплата за карты останется на 100%." if board.contract.shift.night.get("solved_deal",false) else "Карты и процент текущей раскладки сбросятся."
- word(34,150,850,102,progress_copy+" Часы, украденные мешки и отдых собак сохранятся. Выплата только в 09:00.",23,MUTED)
+ word(34,150,850,102,progress_copy+" Часы, украденные мешки и время отдыха Жучки не сбросятся. Выплата только в 09:00.",23,MUTED)
  button(32,415,340,"Оставить карты",shift)
  button(550,415,370,"Раздать заново",board.guard_deal.bind(fresh))
 

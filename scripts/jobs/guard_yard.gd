@@ -4,15 +4,14 @@ extends Node3D
 var bags:Array[Node3D]=[]
 var sack_spots:Array[Vector3]=[]
 var thief:Node3D
-var thief_legs:Array[Node3D]=[]
-var thief_arms:Array[Node3D]=[]
-var dogs:Array[Node3D]=[]
+var cast=preload("res://scripts/jobs/guard_chase_cast.gd").new()
 var lamp:OmniLight3D
 var ground:StandardMaterial3D
 var prev_stage:=""
-var flee_from:=Vector3.ZERO
-var escape_from:=Vector3.ZERO
-var flee_index:=-1
+var last_held_at:=-1.0
+var last_held_id:=-1
+var last_held_yaw:=0.0
+var flee_sample:Dictionary={}
 var flash:=0.0
 var recovery:Dictionary={}
 var lamp_glass:StandardMaterial3D
@@ -21,10 +20,14 @@ var relight_at:=-1.0
 var visual_updates:=0
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const SACK_Z:=-10.3
-const SACK_CENTER:=Vector3(0,0,SACK_Z)
 const MAX_BAGS:=6
 const OPEN_LINE:=-16.1
 const FENCE_D:=.195
+const PICKUP_ALIGNMENT:=.36
+# Actual top surfaces measured on waste-yard.glb, not the scene's Y=0 datum.
+const HEAP_FLOOR:=.061
+const PAVING_FLOOR:=.0395
+const FRONT_HEAP_SETBACK:=.15
 
 func _mat(c:String,roughness:=.88)->StandardMaterial3D:
  var m:=StandardMaterial3D.new();m.albedo_color=Color(c);m.roughness=roughness
@@ -52,101 +55,113 @@ func _box(p:Node3D,at:Vector3,size:Vector3,m:Material)->MeshInstance3D:
  var shape:=BoxMesh.new();shape.size=size;n.mesh=shape
  n.position=at;n.material_override=m;p.add_child(n);return n
 
-func _ball(p:Node3D,at:Vector3,size:Vector3,m:Material)->MeshInstance3D:
- var n:=MeshInstance3D.new()
- var shape:=SphereMesh.new();shape.radius=.5;shape.height=1.0;shape.radial_segments=12;shape.rings=7
- n.mesh=shape;n.scale=size;n.position=at;n.material_override=m;p.add_child(n);return n
+func _sack_yaw(id:int)->float:return 0.0 if id<3 else PI
 
-func _sack(i:int,dark:Material,seam:Material)->Node3D:
- var n:=Node3D.new();add_child(n)
- var shade:float=1.0+float(i%3)*.10
- _ball(n,Vector3(0,.24,0),Vector3(.67,.47,.62)*shade,dark)
- _ball(n,Vector3(-.095,.36,.016),Vector3(.44,.32,.46)*shade,dark)
- _ball(n,Vector3(-.027,.52,.006),Vector3(.23,.22,.24),dark)
- var tie:=_box(n,Vector3(-.036,.52,.019),Vector3(.24,.033,.25),seam)
- tie.rotation.z=-.12
- var folded:=_box(n,Vector3(-.15,.51,.055),Vector3(.09,.022,.042),seam)
- folded.rotation.z=.43
- return n
-
-func _thief(coat:Material,boots:Material,fuzz:Material,pale:Material)->Node3D:
- var n:=Node3D.new();add_child(n)
- _ball(n,Vector3(0,.66,0),Vector3(.47,.67,.40),coat)
- _ball(n,Vector3(0,1.08,-.035),Vector3(.42,.40,.39),fuzz)
- for side in [-1,1]:
-  _ball(n,Vector3(.155*side,1.255,-.01),Vector3(.13,.14,.12),fuzz)
-  _box(n,Vector3(.079*side,1.13,-.218),Vector3(.085,.074,.032),boots)
-  _box(n,Vector3(.047*side,.988,-.217),Vector3(.05,.074,.041),pale)
-  var leg:=Node3D.new();leg.position=Vector3(.12*side,.46,0);n.add_child(leg)
-  _box(leg,Vector3(0,-.19,0),Vector3(.128,.38,.147),boots)
-  _box(leg,Vector3(0,-.39,-.06),Vector3(.145,.105,.22),boots);thief_legs.append(leg)
-  var arm:=Node3D.new();arm.position=Vector3(.215*side,.81,0);n.add_child(arm)
-  _ball(arm,Vector3(0,-.19,.01),Vector3(.14,.37,.15),coat);thief_arms.append(arm)
- _ball(n,Vector3(0,.28,.26),Vector3(.34,.11,.44),boots)
- return n
-
-func _dog(body:Material,pale:Material)->Node3D:
- var n:=Node3D.new();add_child(n)
- _ball(n,Vector3(0,.27,0),Vector3(.29,.34,.61),body)
- _ball(n,Vector3(0,.40,-.28),Vector3(.22,.25,.24),body)
- _ball(n,Vector3(0,.36,-.395),Vector3(.14,.13,.16),pale)
- for x in [-.102,.102]:
-  for z in [-.17,.17]:_box(n,Vector3(x,.124,z),Vector3(.08,.248,.082),body)
-  _box(n,Vector3(x,.52,-.27),Vector3(.072,.11,.072),body)
- _box(n,Vector3(0,.33,.32),Vector3(.08,.08,.23),body)
- return n
+func _reset_sack(id:int)->void:
+ var sack:=bags[id]
+ sack.position=sack_spots[id]
+ sack.rotation=Vector3(0.,_sack_yaw(id),0.)
 
 var traffic:Node3D
 var traffic_glow:StandardMaterial3D
 var beams:Array[SpotLight3D]=[]
+var road_spill:MeshInstance3D
+var headlamp_air:Node3D
 
 func update_traffic(seconds:float)->void:
  var period:=floori(seconds/66.)
  var within:=fposmod(seconds,66.)-(17.5+float(posmod(period*17,25)))
  traffic.visible=within>=0.0 and within<=5.2
- if not traffic.visible:return
+ if not traffic.visible:
+  headlamp_air.visible=false
+  road_spill.visible=false
+  for beam in beams:beam.visible=false
+  return
  var east:=period%2==0
  traffic.position=Vector3(lerpf(-19.,19.,within/5.2)*(1. if east else -1.),.08,-20.56 if east else -22.84)
  traffic.rotation.y=0.0 if east else PI
- var light_up:=darkness(seconds)>.14
- traffic_glow.emission_energy_multiplier=1.95 if light_up else .10
+ var light_up:=darkness(seconds)>.27
+ traffic_glow.emission_enabled=light_up
+ traffic_glow.emission_energy_multiplier=2.4 if light_up else 0.
+ headlamp_air.visible=light_up
+ road_spill.visible=light_up
  for beam in beams:beam.visible=light_up
 
 func setup(_high_quality:=true)->void:
  add_child(preload("res://assets/jobs/guard/waste-yard.glb").instantiate())
- var burlap:=textured("burlap","#e5d7ae",1.65)
- var rope:=_mat("#b79c62")
- var coat:=_mat("#58616c")
- var fur:=_mat("#79442e")
- var boot:=_mat("#342925")
- var pale:=_mat("#eddfba")
- var dog_mat:=_mat("#3a251f")
  lamp=OmniLight3D.new();lamp.position=Vector3(2.36,3.37,-9.60);lamp.light_color=Color("#ffc984")
  lamp.omni_range=10.5;lamp.omni_attenuation=1.24;add_child(lamp)
  lamp_glass=_mat("#fed99a",.44)
  lamp_glass.emission_enabled=true;lamp_glass.emission=Color("#ffb062")
  _box(self,Vector3(2.36,3.34,-9.60),Vector3(.32,.026,.13),lamp_glass)
  traffic=preload("res://assets/jobs/guard/passing-car.glb").instantiate();add_child(traffic);traffic.hide()
+ # A single road-aligned two-triangle feathered spill makes the moving light
+ # pools readable from the guard's side view even with the cheap mobile preset.
+ road_spill=MeshInstance3D.new();var strip:=PlaneMesh.new();strip.size=Vector2(7.5,3.8)
+ road_spill.mesh=strip;road_spill.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ var sh:=Shader.new()
+ sh.code="""shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+varying float along;
+void vertex(){along=VERTEX.x/7.5+.5;}
+void fragment() {
+ float t=along;
+ float z=(UV.y-.5)*3.8; float width=mix(.18,1.14,t);
+ float spread=max(exp(-pow((z-.53)/width,2.0)),exp(-pow((z+.53)/width,2.0)));
+ float alpha=spread*smoothstep(0.0,.07,t)*(1.0-smoothstep(.18,1.0,t));
+ ALBEDO=vec3(1.0,.74,.38); ALPHA=.44*alpha;
+}"""
+ var strip_mat:=ShaderMaterial.new();strip_mat.shader=sh;road_spill.material_override=strip_mat
+ traffic.add_child(road_spill);road_spill.position=Vector3(5.96,.018,0);road_spill.hide()
+ # Sub-pixel lenses vanish edge-on through the booth window. Two soft
+ # feathered low-beam ribbons show lit dust above the asphalt from the side;
+ # no volumetric pass, transparency layers or shadow maps across the yard.
+ headlamp_air=Node3D.new();traffic.add_child(headlamp_air);headlamp_air.hide()
+ var air_shader:=Shader.new()
+ air_shader.code="""shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+varying float t; varying float h;
+void vertex(){
+ t=clamp(VERTEX.x/7.0+.5,0.,1.); h=VERTEX.y;
+ VERTEX.y=h*mix(.16,1.45,t)-.40*t;
+}
+void fragment(){
+ float feather=exp(-10.0*h*h)*(1.0-smoothstep(.35,.5,abs(h)));
+ float fade=pow(max(1.0-t,0.0),1.35)*smoothstep(0.,.028,t);
+ ALBEDO=mix(vec3(.96,.80,.52),vec3(.68,.53,.34),t);
+ ALPHA=.28*feather*fade;
+}"""
+ var veil_mat:=ShaderMaterial.new();veil_mat.shader=air_shader
+ var veil_shape:=QuadMesh.new();veil_shape.size=Vector2(7.,1.)
+ for side in [-1,1]:
+  var veil:=MeshInstance3D.new();veil.mesh=veil_shape;veil.material_override=veil_mat
+  veil.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  veil.position=Vector3(5.62,.76,.53*side);headlamp_air.add_child(veil)
  traffic_glow=_mat("#ffe4a3")
  traffic_glow.emission_enabled=true;traffic_glow.emission=Color("#ffe3a3")
  for side in [-1,1]:
-  _box(traffic,Vector3(2.129,.76,.53*side),Vector3(.035,.12,.19),traffic_glow)
+  _box(traffic,Vector3(2.13,.77,.53*side),Vector3(.09,.17,.34),traffic_glow)
+  _box(traffic,Vector3(1.989,.76,.737*side),Vector3(.31,.11,.06),traffic_glow)
   if side==1 and not _high_quality:continue
-  var beam:=SpotLight3D.new();beam.position=Vector3(2.16,.728,.53*side)
+  var beam:=SpotLight3D.new();beam.position=Vector3(2.16,.728,.53*side if _high_quality else 0.)
+  beam.shadow_enabled=false;beam.visible=false
   beam.rotation_degrees=Vector3(-8,-90,0);beam.light_color=Color("#ffe1a3")
-  beam.light_energy=2.66;beam.spot_range=9.7;beam.spot_angle=29;traffic.add_child(beam);beams.append(beam)
+  beam.light_energy=3.0 if _high_quality else 4.;beam.spot_range=12.;beam.spot_angle=24. if _high_quality else 30.;traffic.add_child(beam);beams.append(beam)
  for i in range(MAX_BAGS):
   var row:=i/3
-  var x:float=float(i%3-1)*.70+.14*row
-  var at:=Vector3(x,0,SACK_Z-float(row)*.57)
+  # Stagger the real meshes half a slot; the two rows do not interpenetrate.
+  var x:float=float(i%3-1)*.70+(.15 if row==0 else -.20)
+  # Put both rows on the raised cloth/earth bed; the first stance needs
+  # an extra 15 cm so the front shoe is clear of its sloped leading edge.
+  var at:=Vector3(x,HEAP_FLOOR,SACK_Z-(FRONT_HEAP_SETBACK if i<3 else .57))
   sack_spots.append(at)
-  var obj:=_sack(i,burlap,rope);bags.append(obj);obj.position=at
- thief=_thief(coat,boot,fur,pale);thief.hide()
- for i in range(2):
-  var hound:=_dog(dog_mat,pale);hounds_reset(hound);dogs.append(hound)
-
-func hounds_reset(dog:Node3D)->void:
- dog.hide()
+  var obj:Node3D=cast.make_ground_sack()
+  add_child(obj)
+  # Grip is a real world-space feature of the same mesh used in the hand.
+  var grip:=Marker3D.new();grip.name="PickupGrip";obj.add_child(grip)
+  grip.position=cast.ground_sack_grip_local()
+  bags.append(obj);_reset_sack(i)
+ thief=cast.make_thief(self);thief.hide()
 
 func darkness(real_seconds:float)->float:
  # Express lighting in simulated minutes after 20:00. Squaring the
@@ -171,11 +186,62 @@ func visitor_exit(index:int)->Vector3:
  var side:float=-1.0 if index%2==0 else 1.0
  return Vector3(side*(5.2+float((index+1)%3)*.53),0,-18.0)
 
-func arc(from:Vector3,to:Vector3,prog:float,bend:float)->Vector3:
- var p:=clampf(prog,0.0,1.0)
- var at:=from.lerp(to,p)
- at.x+=sin(p*PI)*bend
- return at
+# A safe aisle threads *between* the two steel hoppers, then skirts the sacks.
+# Distances, not equal waypoint durations, determine progression/speed. The
+# final straight aligns the planted feet to the captured grip at the same spot.
+func _approach_points(gate:Vector3,sack:Vector3,bend:float,alignment:float)->PackedVector3Array:
+ var flank:=signf(gate.x)
+ var a:=Vector3(flank*(1.55+bend*.23),PAVING_FLOOR,-15.58)
+ var b:=Vector3(flank*(1.44+bend*.22),PAVING_FLOOR,-11.65)
+ var c:=Vector3(flank*1.54,PAVING_FLOOR,sack.z+alignment)
+ var lead:=Vector3(sack.x,PAVING_FLOOR,sack.z+alignment)
+ return PackedVector3Array([gate,a,b,c,lead,sack])
+
+func _route_length(points:PackedVector3Array)->float:
+ var total:=0.
+ for i in range(1,points.size()):total+=points[i-1].distance_to(points[i])
+ return total
+
+func visitor_route(gate:Vector3,sack:Vector3,p:float,bend:float,alignment:=0.0)->Vector3:
+ var points:=_approach_points(gate,sack,bend,alignment)
+ var left:=clampf(p,0.,1.)*_route_length(points)
+ for i in range(1,points.size()):
+  var segment:=points[i-1].distance_to(points[i])
+  if segment<.0001:continue
+  if left<segment:return points[i-1].lerp(points[i],left/segment)
+  left-=segment
+ return sack
+
+func _begin_sack_recovery(id:int,at:Vector3,yaw:float)->void:
+ var on_heap:=absf(at.x)<=1.20 and at.z>=-11.42 and at.z<=-9.91
+ var settle:=Vector3(at.x,HEAP_FLOOR if on_heap else PAVING_FLOOR,at.z)
+ recovery={"id":id,"from":at,"ground":settle,"tail":clampf(settle.distance_to(sack_spots[id])/3.5,.32,2.2),"yaw":yaw}
+
+func _start_flee(n:Dictionary,id:int,toward:Vector3,exit:Vector3,exit_bend:float,alignment:float)->void:
+ flee_sample=Watch.interrupted_phase(n)
+ if flee_sample.get("leg")!="carry" or not flee_sample.has_contact or n.lost>=MAX_BAGS:return
+ if last_held_id==id and absf(last_held_at-float(n.started))<.00001:
+  _begin_sack_recovery(id,bags[id].position,last_held_yaw)
+  return
+ # A saved flee or a hitch can reach us without a frame that drew contact.
+ # Reconstruct the last pickup pose instead of dropping a prop from its pile.
+ var previous:=thief.transform
+ if flee_sample.is_lifting:
+  thief.position=toward
+  thief.rotation.y=_sack_yaw(id)
+  _begin_sack_recovery(id,to_local(cast.sample_pickup_drop_world(thief,flee_sample.pickup_elapsed)),thief.rotation.y)
+ else:
+  var p:float=flee_sample.carry_progress
+  thief.position=visitor_route(exit,toward,1.-p,exit_bend,alignment)
+  var a:=visitor_route(exit,toward,1.-maxf(0.,p-.005),exit_bend,alignment)
+  var b:=visitor_route(exit,toward,1.-minf(1.,p+.005),exit_bend,alignment)
+  var direction:=b-a
+  var turn:=atan2(-direction.x,-direction.z)
+  var w:=smoothstep(0.,.04,p)
+  thief.rotation.y=lerp_angle(_sack_yaw(id),turn,w)
+  var traveled:=p*_route_length(_approach_points(exit,toward,exit_bend,alignment))
+  _begin_sack_recovery(id,to_local(cast.sample_carry_drop_world(thief,traveled)),thief.rotation.y)
+ thief.transform=previous
 
 func observe(n:Dictionary,dt:float)->void:
  var seconds:float=n.get("seconds",0.0)
@@ -185,9 +251,23 @@ func observe(n:Dictionary,dt:float)->void:
  var lost:=clampi(int(n.get("lost",0)),0,MAX_BAGS)
  var progress:=clampf(float(n.get("progress",0.0)),0.0,1.0)
  var bag_id:=mini(lost,MAX_BAGS-1)
- var from:=visitor_entrance(index)
- var toward:=sack_spots[bag_id]+Vector3(0,0,.33)
- var exit:=visitor_exit(index)
+ var profile:Array=[]
+ if n.get("schema",1)==2 and index<n.raids.size():profile=n.raids[index]
+ var from:=visitor_entrance(index if profile.is_empty() else int(profile[3]))
+ var facing:=_sack_yaw(bag_id)
+ var sack_grip:Vector3=sack_spots[bag_id]+Basis(Vector3.UP,facing)*cast.ground_sack_grip_local()
+ var toward:=sack_grip-Basis(Vector3.UP,facing)*cast.pickup_grasp_local()
+ toward.y=HEAP_FLOOR
+ var alignment:=PICKUP_ALIGNMENT if bag_id<3 else -PICKUP_ALIGNMENT
+ var approach_bend:=.15 if profile.is_empty() else float(profile[5])*.01
+ var exit_bend:=-.35 if profile.is_empty() else float(profile[6])*.01
+ var exit:=visitor_exit(index if profile.is_empty() else int(profile[4]))
+ var phase:=Watch.pickup_phase(n) if stage=="carry" else {}
+ var cast_stage:="pickup" if phase.get("is_lifting",false) else stage
+ var holds:=bool(phase.get("has_contact",false))
+ var carry_p:=float(phase.get("carry_progress",0.))
+ var cast_p:=progress
+ if stage=="carry":cast_p=float(phase.pickup_progress) if cast_stage=="pickup" else carry_p
  if absf(seconds-relight_at)>.12 or relight_at<0.0:
   relight_at=seconds
   var d:=darkness(seconds)
@@ -195,74 +275,61 @@ func observe(n:Dictionary,dt:float)->void:
   lamp_glass.emission_energy_multiplier=lerpf(.38,1.42,d)
  flash=move_toward(flash,0.0,dt*1.6)
  if flash>0.01:lamp.light_energy=maxf(lamp.light_energy,1.0+flash*.58)
- if stage=="flee" and prev_stage=="carry" and lost<MAX_BAGS:
-  var picked:Node3D=bags[bag_id]
-  var at:Vector3=picked.position
-  var settle:=Vector3(at.x,0,at.z)
-  recovery={"id":bag_id,"from":at,"ground":settle,"tail":clampf(settle.distance_to(sack_spots[bag_id])/3.5,.32,2.2),"elapsed":0.0}
- var key:=[stage,index,lost]
+ var key:=[stage,index,lost,holds]
  if key!=render_key:
+  if stage=="flee":_start_flee(n,bag_id,toward,exit,exit_bend,alignment)
+  else:flee_sample={}
   render_key=key;visual_updates+=1
   for i in range(MAX_BAGS):
-   bags[i].visible=i>=lost
-   if i!=int(recovery.get("id",-1)):
-    bags[i].position=sack_spots[i]
-    bags[i].rotation=Vector3.ZERO
+   bags[i].visible=i>=lost and not (holds and i==bag_id)
+   if i!=int(recovery.get("id",-1)):_reset_sack(i)
  var moving:=stage in ["approach","carry","flee","escaped"]
  thief.visible=moving
- var speed:=1.0 if stage=="approach" or stage=="carry" else 1.65
  var before:=thief.position
  var position_next:=from
  match stage:
-  "approach":position_next=arc(from,toward,progress,.15)
-  "carry":position_next=arc(toward,exit,progress,-.35)
+  "approach":position_next=visitor_route(from,toward,progress,approach_bend,alignment)
+  "carry":position_next=visitor_route(exit,toward,1.-carry_p,exit_bend,alignment)
   "flee":
-   if prev_stage!="flee" or flee_index!=index:
-    flee_from=before;flee_index=index
-    if not before.is_finite() or is_zero_approx(before.length_squared()):flee_from=toward
-   position_next=arc(flee_from,exit,progress,.45)
+   if flee_sample.get("leg")=="approach":
+    position_next=visitor_route(from,toward,float(flee_sample.approach_progress)*(1.-progress),approach_bend,alignment)
+   else:
+    position_next=visitor_route(exit,toward,(1.-float(flee_sample.get("carry_progress",0.)))*(1.-progress),exit_bend,alignment)
   "escaped":
-   if prev_stage!="escaped":escape_from=exit
-   position_next=escape_from+Vector3(signf(exit.x)*progress*.7,0,-progress*2.15)
+   position_next=exit+Vector3(signf(exit.x)*progress*.7,0,-progress*2.15)
  if moving:
-  var gait:=sin(seconds*16.0*speed)
-  thief.position=position_next+Vector3(0,absf(gait)*.04,0)
+  thief.position=position_next
   var direction:=Vector3(position_next.x-before.x,0,position_next.z-before.z)
-  if direction.length_squared()>.0001:thief.rotation.y=lerp_angle(thief.rotation.y,atan2(-direction.x,-direction.z),clampf(dt*14.0,0.0,1.0))
-  for i in range(2):
-   thief_legs[i].rotation.x=gait*.48*(1.0 if i==0 else -1.0)
-   thief_arms[i].rotation.x=-.48 if stage=="carry" else -thief_legs[i].rotation.x*.48
- if stage=="carry" and lost<MAX_BAGS:
-  bags[bag_id].position=thief.position+thief.basis*Vector3(.28,.28,-.20)
-  bags[bag_id].rotation.z=sin(seconds*13.0)*.10
- var dogs_running:bool=stage=="flee" and n.get("last")=="dogs"
- for i in range(dogs.size()):
-  var hound:=dogs[i]
-  hound.visible=dogs_running
-  if dogs_running:
-   var lead:=arc(Vector3(1.18+float(i)*.56,0,-5.7),thief.position+Vector3(.38*float(i),0,1.15),minf(1.0,progress*1.8),.24)
-   hound.position=lead+Vector3(0,absf(sin(seconds*23.0+float(i)))*.09,0)
-   var direction:=hound.position.direction_to(thief.position)
-   if direction.length_squared()>.01:hound.rotation.y=atan2(-direction.x,-direction.z)
+  if cast_stage=="pickup":thief.rotation.y=facing
+  elif direction.length_squared()>.0001:
+   var target_yaw:=atan2(-direction.x,-direction.z)
+   if stage=="approach":target_yaw=lerp_angle(facing,target_yaw,smoothstep(.15,.55,position_next.distance_to(toward)))
+   thief.rotation.y=lerp_angle(thief.rotation.y,target_yaw,clampf(dt*14.0,0.0,1.0))
+ var final_m:=position_next.distance_to(toward)
+ var remaining:=final_m if stage=="approach" and final_m<=absf(alignment)+.0001 and absf(position_next.x-toward.x)<.001 else -1.
+ cast.tick(cast_stage,str(n.get("last","")),cast_p,dt,thief,self,float(phase.get("pickup_elapsed",-1.)),holds,remaining)
+ if holds and lost<MAX_BAGS:
+  # No double draw at contact. Keep the hidden ground prop's origin at the
+  # actual hand pose so a live interruption drops it from the correct place.
+  bags[bag_id].position=to_local(cast.held_sack_world_anchor())
+  last_held_at=seconds;last_held_id=bag_id;last_held_yaw=thief.rotation.y
  if not recovery.is_empty():
   var id:int=recovery.id
-  recovery.elapsed+=dt
-  var elapsed:float=recovery.elapsed
+  var elapsed:=seconds-float(n.started)
   var dropping:=.32
-  if id<lost or elapsed>=dropping+float(recovery.tail) or stage=="carry":
+  if id<lost or stage!="flee" or elapsed>=dropping+float(recovery.tail):
    recovery.clear()
-   bags[id].position=sack_spots[id]
-   bags[id].rotation=Vector3.ZERO
+   _reset_sack(id)
   else:
-   var sack:Node3D=bags[id]
+   var sack:=bags[id]
    if elapsed<dropping:
     var ratio:=clampf(elapsed/dropping,0.0,1.0)
     sack.position=Vector3(recovery.from).lerp(recovery.ground,ratio*ratio)+Vector3(0,sin(ratio*PI)*.10,0)
-    sack.rotation.z=ratio*-.30
+    sack.rotation=Vector3(0.,float(recovery.yaw),ratio*-.30)
    else:
     var ratio:=clampf((elapsed-dropping)/float(recovery.tail),0.0,1.0)
     sack.position=Vector3(recovery.ground).lerp(sack_spots[id],smoothstep(0.0,1.0,ratio))
-    sack.position.y=absf(sin(ratio*PI*3.0))*.06*(1.0-ratio)
-    sack.rotation.z=-.30*(1.0-ratio)
+    sack.position.y+=absf(sin(ratio*PI*3.0))*.06*(1.0-ratio)
+    sack.rotation=Vector3(0.,lerp_angle(float(recovery.yaw),_sack_yaw(id),ratio),-.30*(1.0-ratio))
  if stage=="flee" and prev_stage!="flee" and n.get("last")=="bang":flash=1.0
  prev_stage=stage

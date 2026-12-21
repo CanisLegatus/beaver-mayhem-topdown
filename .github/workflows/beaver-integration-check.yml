@@ -1,0 +1,49 @@
+name: Beaver Mayhem integration checks (no release)
+on:
+  push:
+    branches: ['checks/beaver-v4-integrate']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: beaver-integration-check-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/checks/beaver-v4-integrate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch and verify pinned Godot
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o godot.zip
+          printf '%s  godot.zip\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Build and verify Linux FoolFish worker
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.94.0 --profile minimal
+          cargo +1.94.0 build --locked --release --no-default-features --bin durak-worker --manifest-path native/foolfish/Cargo.toml
+          echo "BEAVER_TEST_FOOLFISH_WORKER=$GITHUB_WORKSPACE/native/foolfish/target/release/durak-worker" >> "$GITHUB_ENV"
+      - name: Verify Guard Shift, cold starts, and investigation compatibility
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          chmod 755 tests/fixtures/foolfish-process-probe.sh
+          python3 tools/release/test-foolfish-package.py
+          python3 tools/release/test-guard-body-art.py
+          python3 tools/release/test-guard-recordings.py
+          timeout 150 godot --headless --path . -s tests/foolfish_process.gd
+          bash tools/release/check-guard-shift-lab.sh "$GITHUB_WORKSPACE"
+          for test in investigation investigation_redraw investigation_edges; do
+            timeout 240 godot --headless --path . -s "tests/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"
+            if grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:|^FAIL( |:)' "$RUNNER_TEMP/$test.log"; then exit 1; fi
+          done

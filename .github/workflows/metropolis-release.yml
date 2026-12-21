@@ -1,7 +1,7 @@
 name: Release Beaver Mayhem | Metropolis V4
 on:
   push:
-    branches: [main, 'release/metropolis-v4']
+    branches: ['release/metropolis-v4']
     paths: ['.github/workflows/metropolis-release.yml', 'tests/zhuchka_release_face.gd']
   workflow_dispatch:
 permissions:

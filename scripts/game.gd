@@ -133,17 +133,17 @@ var aim_indicator:Node2D
 var effects_drawn=false
 var log_style:StyleBoxFlat
 var puddle_style:StyleBoxFlat
-var road_style:StyleBoxFlat
 var step_distance=0.0
 var purchase_time=-10000
 var restart_counter=0
+var lab_front:=false # Test-only lobby before loading a world.
 func _ready():
  if DisplayServer.get_name()!="headless":DisplayServer.window_set_title("Beaver Mayhem — Living World Intelligence")
  randomize()
  appearance_random.randomize()
  jigota_seed_rng.randomize()
- assets.warm()
- log_style=style(Color("9a633c"),4);puddle_style=style(Color(.14,.3,.32,.5),12);road_style=style(Color(.31,.3,.23,.48),32)
+ if not preload("res://scripts/jobs/guard_lab_gate.gd").enabled():assets.warm()
+ log_style=style(Color("9a633c"),4);puddle_style=style(Color(.14,.3,.32,.5),12)
  graphics.load_settings()
  display=WorldDisplay.new()
  add_child(display)
@@ -152,6 +152,15 @@ func _ready():
  sound.attach_street(self)
  view=Interface.new();add_child(view);view.setup(self)
  get_viewport().size_changed.connect(update_camera_zoom)
+ if preload("res://scripts/jobs/guard_lab_gate.gd").enabled():
+  lab_front=true
+  show_screen("menu")
+  return
+ _boot_campaign_routes()
+
+func _boot_campaign_routes()->void:
+ if lab_front:assets.warm()
+ lab_front=false
  var seed_value=0
  for arg in OS.get_cmdline_user_args():
   if arg.begins_with("--seed="):seed_value=int(arg.trim_prefix("--seed="))
@@ -481,7 +490,10 @@ func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_WM_GO_BACK_REQUEST]:
   _cancel_hud_gestures()
   controls.reset()
- if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="jobs":work_board.back.call_deferred();return
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="jobs":
+  if is_instance_valid(view.guard_lab):view.guard_lab.back.call_deferred()
+  else:work_board.back.call_deferred()
+  return
  if administration_open and what==NOTIFICATION_WM_GO_BACK_REQUEST:
   resume();return
  if mode in ["building","station","transit"]:
@@ -564,7 +576,9 @@ func _input(event):
   get_viewport().set_input_as_handled();return
  if mode=="jobs":
   if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
-   work_board.back();get_viewport().set_input_as_handled()
+   if is_instance_valid(view.guard_lab):view.guard_lab.back()
+   else:work_board.back()
+   get_viewport().set_input_as_handled()
   return
  if view and view.hud and view.hud.visible and event is InputEventScreenTouch and view.hud.handle_touch(event):
   get_viewport().set_input_as_handled();return
@@ -974,8 +988,6 @@ func interact():
   view.strategy_menu();view.strategy_view.computer(terminal);return
  var npc=nearby_npc()
  if npc==null:
-  var clue=nearby_clue()
-  if clue!="":view.notice(level.model.investigation.inspect(clue));return
   var door:=nearby_building()
   if not door.is_empty():enter_building();return
   var service=nearby_service()
@@ -1956,11 +1968,6 @@ func resume():
 func update_hud():
  if is_instance_valid(view) and is_instance_valid(player):view.refresh_values()
 
-func nearby_clue()->String:
- if not is_instance_valid(player):return ""
- for clue in level.model.investigation.clues.values():
-  if not clue.found and player.position.distance_to(clue.position)<85 and line_clear(player.position,clue.position):return clue.id
- return ""
 func save_game():
  if death_presentation_active():return
  if not level.model.district_preview.is_empty():

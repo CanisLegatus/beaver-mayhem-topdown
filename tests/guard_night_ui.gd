@@ -180,10 +180,14 @@ func _run()->void:
  var cash_before:int=g.money
  if not await _tap(_button(b.screen,"Начать смену"),"Hire in reach of the actual doorway"):quit(1);return
  if not _check(b.contract.get("id","")=="guard" and b.screen.page=="shift" and not _night().is_empty(),"guard starts a live night shift at the post"):quit(1);return
+ # This control/settlement test exercises both on-duty and on-break reactions,
+ # so choose a real busy plan rather than expecting every new shift to be busy.
+ var busy_fixture:Dictionary=Watch.create(429)
+ _night()["seed"]=busy_fixture.seed
+ _night()["raids"]=busy_fixture.raids
  _check(_clock(_night())=="20:00" and int(_night().lost)==0 and Rules.count_home(_state())==0,"opening shift stamp and contents")
  _check(_labels(b.screen).contains("20:00"),"actual HUD reports the opening clock")
- _check(Watch.DURATION==720. and Watch.APPROACH==12. and Watch.RETURN==10.,
-  "12 real active minutes and normal 12 + 10 second thief windows")
+ _check(Watch.DURATION==720. and Watch.valid(_night()),"12 real active minutes and a valid plan")
  var live_seconds:float=_night().seconds
  await _frames(18)
  _check(float(_night().seconds)-live_seconds>.10 and float(_night().seconds)-live_seconds<1.,"real unscripted process advances the active clock")
@@ -254,7 +258,7 @@ func _run()->void:
  if not _check(await _move(table,cert.solution[1]),"the FIRST two card taps after returning from the book move the selected card"):
   quit(1);return
  _check(_until(func():return _alert(),100.),"one real thief approaches independently of input")
- _check(_until(func():return int(_night().lost)==1,30.),"uninterrupted active thief carries away a sack")
+ _check(_until(func():return int(_night().lost)==1,35.),"uninterrupted active thief carries away a sack")
  _check(int(_night().lost)==1 and _clock(_night())!="20:00","thief changes inventory, not cards or cash")
  if not await _saved_resume(FIXTURE):quit(1);return
 
@@ -275,9 +279,11 @@ func _run()->void:
   # Use a charge late in the visible carry interval, making at least one
   # following event fall inside its actual cooldown for this fixture.
   if float(_night().dogs)<=0.:
-   _check(_until(func():return _night().stage=="carry" and float(_night().progress)>.65,24.),"thief reaches the sack and can still be stopped")
-   if not await _tap(_button(b.screen,"Собаки"),"Release available dogs"):quit(1);return
-   dogs_pass=_check(_night().last=="dogs" and _night().stage=="flee" and float(_night().dogs)>63.,"dogs interrupt a visible theft and enter cooldown") or dogs_pass
+   _check(_until(func():return _night().stage=="carry" and float(_night().progress)>.65,32.),"thief reaches the sack and can still be stopped")
+   if not await _tap(_button(b.screen,"Позвать Жучку"),"Call Zhuchka by her in-game label"):quit(1);return
+   dogs_pass=_check(_night().last=="dogs" and _night().stage=="flee" and float(_night().dogs)>63.,"Zhuchka interrupts a visible theft and enters cooldown") or dogs_pass
+   _check(b.screen.content.dogs_button.text.begins_with("Жучка · ") and
+    b.screen.content.notice.text=="Жучка спугнула вора.","single-dog cooldown and feedback after a real tap")
   else:
    if not await _tap(_button(b.screen,"Предупредить"),"Audible deterrent during dog cooldown"):quit(1);return
    signal_pass=_check(_night().last=="bang" and _night().stage=="flee","fallback deterrent really interrupts the theft") or signal_pass

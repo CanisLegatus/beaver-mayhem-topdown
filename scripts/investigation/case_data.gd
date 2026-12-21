@@ -4,7 +4,6 @@ const FIRST=["Gerry","Martha","Elliot","Hazel","Walter","Nora","Arthur","Clara",
 const LAST=["Whitmore","Bennett","Hawthorne","Miller","Brooks","Fletcher","Reed","Sullivan","Hayes","Turner","Walsh","Cooper"]
 const PREFIX=["Pine","Cedar","Willow","Oak","Maple","Birch","Ash","Elm"]
 const SUFFIX=["Hollow","Ridge","Crossing","Valley","Heights","Grove","Meadow","Creek"]
-signal clue_sites_changed
 
 var districts={}
 var people={}
@@ -94,7 +93,7 @@ func generate(data):
   people[id]={"id":id,"name":"%s %s"%[FIRST[(i+a)%FIRST.size()],LAST[(i+b)%LAST.size()]],"cell":cell,"position":base+Vector2(600,285),"district":district(cell),"occupation":["Resident","Mechanic","Innkeeper"][i%3],"trust":0,"disposition":"Cautious","loyalty":"Corporation" if i==1 else "Local","knowledge":["deliveries","neighbors"],"alive":true,"state":"CALM","outcome":"help" if i==0 else "betray" if i==1 else ["help","evade","unknown"][rng.randi_range(0,2)],"next":"witness-%d"%(1 if i==0 else rng.randi_range(2,6)),"alternate":"witness-%d"%rng.randi_range(0,6),"talked":[]}
   if people[id].get("next","")==id:people[id].next="witness-%d"%((i+1)%7)
   if people[id].get("alternate","")==id:people[id].alternate="witness-%d"%((i+2)%7)
-  # Independent physical sources for every essential fact, available before dialogue.
+  # Preserve legacy snapshot layout and generation RNG; these records have no field interaction.
   clues["paper-%d"%i]={"id":"paper-%d"%i,"cell":cell,"position":base+Vector2(450,440),"found":false,"to":"witness-%d"%rng.randi_range(0,6),"target":i>=4}
 func district(cell:Vector2i)->String:return districts.get(Vector2i(floori(cell.x/2.0),floori(cell.y/2.0)),"Beyond the woodland")
 func address(id:String)->String:
@@ -108,12 +107,12 @@ func record(id:String,text:String,status="Unverified"):
  journal[id]={"text":text,"status":status,"category":category}
 func talk(id:String,topic:String)->String:
  var p=people[id]
- if not p.alive:return "The witness is dead. Search roadside documents or speak to another resident."
+ if not p.alive:return "The witness is dead. Ask another resident."
  if topic not in p.talked:p.talked.append(topic)
  p.trust+=1
  if topic=="Who are you?":return address(id)
- if topic=="What is this place?":return "This is %s. Road signs name the surrounding districts. Lot numbers count from the northwest, east first, then south."%p.district
- if topic=="Anything unusual?":return "There is a document satchel by the road south of this building. Inspect it. Engines are a reason to leave the road." if id.begins_with("witness-") else "Look for roadside document satchels near the homes of the witnesses. Engines are a reason to leave the road."
+ if topic=="What is this place?":return "This is %s. The map shows the surrounding districts and their locations."%p.district
+ if topic=="Anything unusual?":return "Try speaking to another witness. The map can help you find residents."
  var index=int(id.trim_prefix("witness-"))
  if topic=="Where is another witness?":
   var next=p.get("next","witness-0");var text="Ask "+address(next)+"."
@@ -125,22 +124,10 @@ func talk(id:String,topic:String)->String:
  if p.state=="BETRAYAL_FAILED" or p.outcome=="help":
   if index>=4:
    var text=target_description();record("target",text);return text
-  var text="Ask "+address(p.get("next","witness-0"))+". Their papers may also help."
+  var text="Ask "+address(p.get("next","witness-0"))+"."
   record("lead-"+id,text);return text
- var text="I cannot tell you more. Search roadside documents, or ask "+address(p.get("alternate","witness-2"))+"."
+ var text="I cannot tell you more. Try asking "+address(p.get("alternate","witness-2"))+"."
  record("lead-"+id,text);return text
-func inspect(id:String)->String:
- var clue=clues[id]
- if not clue.found:
-  clue.found=true
-  clue_sites_changed.emit()
- if clue.has("forward"):
-  var base=model.bases.get(clue.forward,{})
-  var text="The archive was evacuated. Other copies remain available."
-  if not base.is_empty():text="Original evidence: HQ at %s, central chunk %d/%d."%[district(base.cell),base.cell.x+1,base.cell.y+1]
-  record(id,text,"Confirmed");return text
- var text=target_description() if clue.target else "Delivery ledger: contact "+address(clue.to)+"."
- record(id,text,"Confirmed");return text
 const VALIDATION_CELL:=800.
 # For Gen11, nearest road nodes and reachability are exact; a source-rooted
 # traversal replaces a fresh A* route for every witness and ordinary resident.
@@ -198,7 +185,6 @@ func validate()->Array:
  var target:int=_validation_nearest(index,model.trump.position) if model.generation>=11 else roads.nearest(model.trump.position)
  var target_accessible:bool=reachable.has(target) if model.generation>=11 else not roads.graph.get_id_path(origin,target).is_empty()
  if not target_accessible:errors.append("unreachable target")
- var target_sources=0
  for p in people.values():
   var home_cell=p.get("home_cell",p.cell)
   if not model.chunks.has(home_cell) or model.chunks[home_cell].buildings.is_empty():errors.append("missing home")
@@ -207,16 +193,10 @@ func validate()->Array:
   for key in ["next","alternate"]:
    if p.has(key) and not people.has(p[key]):errors.append("broken witness link")
   if p.district!=district(p.cell):errors.append("wrong address")
- for c in clues.values():
-  var connected:bool=reachable.has(_validation_nearest(index,c.position)) if model.generation>=11 else not roads.graph.get_id_path(origin,roads.nearest(c.position)).is_empty()
-  if not connected:errors.append("unreachable evidence")
-  if not people.has(c.to):errors.append("broken link")
-  if c.target:target_sources+=1
- if target_sources<2:errors.append("no redundant physical source")
  return errors
 func civilian_lost(id:String,p:Dictionary,when:float)->void:
  p["died_at"]=when;p["physical"]=false
- record("lost-"+id,str(p.get("name","Житель"))+" is dead. Other witnesses and roadside documents remain available.","Source lost")
+ record("lost-"+id,str(p.get("name","Житель"))+" is dead. Other witnesses remain available.","Source lost")
 
 func snapshot()->Dictionary:return {"people":people,"room_vitals":room_vitals,"clues":clues,"journal":journal,"events":events,"found":found}
 func restore(state:Dictionary):
@@ -230,7 +210,6 @@ func restore(state:Dictionary):
   if clues.has(id):clues[id].merge(state.clues[id],true)
   else:clues[id]=state.clues[id]
  journal=state.get("journal",{});events=state.get("events",{});found=state.get("found",false)
- clue_sites_changed.emit()
 
 func register_resident(id:String,cell:Vector2i,pos:Vector2,occupation:String):
  if people.has(id):return

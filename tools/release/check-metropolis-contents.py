@@ -9,7 +9,7 @@ TRIO = ('world.bmw', 'metropolis-frontage.bmc', 'frontier-transit.bmt')
 DENIED = ('assets/world30/metropolis.bmc', 'assets/music.wav',
           'assets/audio/music/crystal.ogg', 'assets/audio/music/mysterious.ogg',
           'assets/audio/music/sirens.ogg')
-ENGINES = ('lib/arm64-v8a/libbeaver_foolfish.so', 'lib/arm64-v8a/libgo_katago.so', 'lib/arm64-v8a/libchess_stockfish.so')
+ENGINES = ('lib/arm64-v8a/libdurak_foolfish.so', 'lib/arm64-v8a/libgo_katago.so', 'lib/arm64-v8a/libchess_stockfish.so')
 CONSISTS = ('zap', 'kedr', 'r3', 'neutral', 'oss')
 PARTS = ('', 'Pioneer', 'Service', 'Door', 'Gangway')
 HAMLETS = ('wilddam', 'wildroad', 'wildspit', 'wildquarry', 'wildmarket', 'wildpine',
@@ -60,6 +60,10 @@ def main():
         denied += [n for n in entries if any(f'/{part}/' in '/' + n for part in ('tests', 'tools'))
                    or 'flight_recorder' in n or n.endswith(('.bmw.tmp', '.bmc.tmp', '.bmt.tmp'))
                    or any(Path(n).name.startswith(p) for p in excluded_names)]
+        denied += [n for n in entries if Path(n).name in {
+            'libbeaver_foolfish.so', 'beaver_foolfish.gdextension', 'beaver_foolfish.gdextension.remap'}]
+        if opts.apk_built and 'assets/foolfish-notices/LICENSE-Foolfish' not in entries:
+            raise SystemExit('Missing MIT notice for FoolFish')
         if denied:
             raise SystemExit(f'Unwanted exports: {denied}')
         consists = sorted((root / 'assets/metro_consists').glob('*.res'))
@@ -84,7 +88,7 @@ def main():
         for note in range(4):
             require_ogg(f'assets/metro_consists/ossuary_audio/chord_{note}.ogg')
         if opts.apk_built and any(n not in entries for n in ENGINES):
-            raise SystemExit('Missing native ARM64 chess or Go engine')
+            raise SystemExit('Missing package-owned ARM64 FoolFish/Stockfish/KataGo executable')
         print(f'METROPOLIS_CONTENTS_OK world_packs={len(TRIO)} metro_resources={len(consists)}'
               f' frontier_pa={2 * len(HAMLETS)} organ_audio=4 apk_native_engines={opts.apk_built}')
 

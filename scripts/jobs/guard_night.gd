@@ -10,18 +10,98 @@ const PENALTY=20
 const COOLDOWN=65.0
 const APPROACH=12.0
 const RETURN=10.0
-const ARRIVALS=[55,106,269,418,470,648]
+# Keep the persisted "carry" interval and its original deadline. The first
+# part is a stationary lift; only the rest is travel. Times are active seconds.
+const PICKUP_S:=1.20
+const CONTACT_S:=.48
+const LEGACY_ARRIVALS=[55,106,269,418,470,648]
 const LENGTH={"approach":APPROACH,"carry":RETURN,"escaped":2.0,"flee":3.0}
 const LOT=6
 
+# New shifts roll once. The plan is plain integers in the save, never a per-frame
+# random chance; suspending a shift or starting another card deal cannot reroll it.
+const OPEN_GRACE:=32
+const MIN_SPACING:=38 # max approach (16) + carry (13) + flee (3), then at least 6s quiet
+const LAST_START:=682
+static func build_plan(seed_value:int)->Array:
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=hash("guard/raids/v2:%d"%seed_value)
+ var mood:=rng.randi_range(0,99)
+ var count:=0
+ if mood>=16 and mood<37:count=1
+ elif mood>=37 and mood<73:count=rng.randi_range(2,3)
+ elif mood>=73:count=rng.randi_range(4,LOT)
+ var rolls:Array[int]=[]
+ var raids:Array=[]
+ var slack:=LAST_START-OPEN_GRACE-MIN_SPACING*(count-1)
+ for i in count:rolls.append(rng.randi_range(0,slack))
+ rolls.sort()
+ for i in count:
+  raids.append([OPEN_GRACE+rolls[i]+MIN_SPACING*i,rng.randi_range(8,16),rng.randi_range(7,13),
+   rng.randi_range(0,5),rng.randi_range(0,5),rng.randi_range(-100,100),rng.randi_range(-80,80)])
+ return raids
+
 static func create(seed_value:int)->Dictionary:
- return {"schema":1,"seed":seed_value,"seconds":0.0,"lost":0,"dogs":0.0,"index":0,
+ return {"schema":2,"raids":build_plan(seed_value),"seed":seed_value,"seconds":0.0,"lost":0,"dogs":0.0,"index":0,
   "outside":false,"stage":"quiet","progress":0.0,"last":"","finished":false,"started":0.0}
 
 static func _arrival(n:Dictionary)->float:
- if n.index>=LOT:return DURATION
- # Tight early pairs guarantee at least one decision during cooldown.
- return float(ARRIVALS[n.index]+posmod(hash([n.seed,n.index,"watch"]),11)-5)
+ if n.index>=visit_count(n):return DURATION
+ if n.schema==2:return float(n.raids[n.index][0])
+ # A suspended pre-update shift keeps its original appointments.
+ return float(LEGACY_ARRIVALS[n.index]+posmod(hash([n.seed,n.index,"watch"]),11)-5)
+
+static func visit_count(n:Dictionary)->int:return n.raids.size() if n.schema==2 else LOT
+
+static func phase_seconds(n:Dictionary,stage:String)->float:
+ if n.schema==2 and stage in ["approach","carry"]:
+  return float(n.raids[n.index][1 if stage=="approach" else 2])
+ return float(LENGTH[stage])
+
+static func _carry_sample(started:float,at:float,duration:float)->Dictionary:
+ var has_contact:=at>=started+CONTACT_S
+ var is_lifting:=at<started+PICKUP_S
+ var elapsed:=clampf(at-started,0.,duration)
+ # Clamp at the same absolute boundary used for cueing to avoid cancellation
+ # artifacts from subtracting the large shift clock at exactly .48 or 1.20.
+ if has_contact:elapsed=maxf(elapsed,CONTACT_S)
+ if not is_lifting:elapsed=maxf(elapsed,PICKUP_S)
+ var pickup_elapsed:=minf(elapsed,PICKUP_S)
+ return {"pickup_elapsed":pickup_elapsed,"pickup_progress":pickup_elapsed/PICKUP_S,
+  "has_contact":has_contact,"is_lifting":is_lifting,
+  "carry_progress":maxf(0.,elapsed-PICKUP_S)/(duration-PICKUP_S)}
+
+static func pickup_phase(n:Dictionary)->Dictionary:
+ if n.stage!="carry":return {}
+ return _carry_sample(n.started,n.seconds,phase_seconds(n,"carry"))
+
+static func interrupted_phase(n:Dictionary)->Dictionary:
+ if n.stage!="flee":return {}
+ # "started" is already persisted in both watch schemas: the instant of
+ # interception. This recovers the exact phase even in old saves that have
+ # neither flee_leg nor flee_at, with no second clock or save migration.
+ var arrival:=_arrival(n)
+ var approach:=phase_seconds(n,"approach")
+ var origin:float=n.started
+ if origin<arrival+approach:
+  return {"leg":"approach","approach_progress":clampf((origin-arrival)/approach,0.,1.)}
+ var phase:=_carry_sample(arrival+approach,origin,phase_seconds(n,"carry"))
+ phase["leg"]="carry"
+ return phase
+
+static func _valid_plan(plan:Variant)->bool:
+ if not plan is Array or plan.size()>LOT:return false
+ var prev:=OPEN_GRACE-MIN_SPACING
+ for row in plan:
+  if not row is Array or row.size()!=7:return false
+  for x in row:
+   if not x is int:return false
+  if row[0]<prev+MIN_SPACING or row[0]>LAST_START:return false
+  if row[1]<8 or row[1]>16 or row[2]<7 or row[2]>13:return false
+  if row[3]<0 or row[3]>5 or row[4]<0 or row[4]>5:return false
+  if absi(row[5])>100 or absi(row[6])>80:return false
+  prev=row[0]
+ return true
 
 static func active(n:Dictionary)->bool:return n.stage in ["approach","carry"]
 
@@ -46,6 +126,8 @@ static func intercept(n:Dictionary,command:String)->bool:
  if not n.outside or not active(n):return false
  if command=="dogs" and n.dogs<=0.0:n.dogs=COOLDOWN
  elif command!="bang" or n.dogs<=0.0:return false
+ if n.schema==2:
+  n["flee_leg"]=n.stage;n["flee_at"]=n.progress
  n.last=command
  _enter(n,"flee")
  return true
@@ -57,27 +139,32 @@ static func tick(n:Dictionary,dt:float)->Array:
  # Step on each boundary, not a random chance per frame. A dropped frame
  # cannot charge for the same bag twice or hide a phase from save/replay.
  while n.seconds<until:
-  var boundary:float=_arrival(n) if n.stage=="quiet" else n.started+LENGTH[n.stage]
+  var boundary:float=_arrival(n) if n.stage=="quiet" else n.started+phase_seconds(n,n.stage)
+  var on_contact:bool=n.stage=="carry" and n.seconds<n.started+CONTACT_S
+  if on_contact:boundary=n.started+CONTACT_S
   var sample:=minf(until,boundary)
   n.dogs=maxf(0.0,n.dogs-(sample-n.seconds))
   n.seconds=sample
-  if sample<boundary:
-   if n.stage!="quiet":n.progress=(sample-n.started)/LENGTH[n.stage]
-   break
+  if n.stage!="quiet":n.progress=(sample-n.started)/phase_seconds(n,n.stage)
+  if sample<boundary:break
   if sample>=DURATION:
    n.finished=true;_enter(n,"end");cues.append("morning");break
+  if on_contact:
+   cues.append("grab")
+   continue
   match n.stage:
    "quiet":_enter(n,"approach");n.last="";cues.append("warning")
-   "approach":_enter(n,"carry");cues.append("grab")
+   "approach":_enter(n,"carry")
    "carry":n.lost+=1;n.last="loss";_enter(n,"escaped");cues.append("loss")
    "flee","escaped":n.index+=1;_enter(n,"quiet")
  return cues
 
 static func valid(n:Variant,allow_end:=false)->bool:
- if not n is Dictionary or n.get("schema")!=1:return false
+ if not n is Dictionary or n.get("schema") not in [1,2]:return false
+ if n.schema==2 and not _valid_plan(n.get("raids")):return false
  for key in ["index","lost","seed"]:
   if not n.get(key) is int:return false
- if n.index<0 or n.index>LOT or n.lost<0 or n.lost>LOT:return false
+ if n.index<0 or n.index>visit_count(n) or n.lost<0 or n.lost>LOT:return false
  for key in ["seconds","started","dogs","progress"]:
   if not n.get(key) is float or not is_finite(n[key]) or n[key]<0:return false
  if n.seconds>DURATION or n.started>n.seconds or n.dogs>COOLDOWN or n.progress>1:return false
@@ -85,13 +172,15 @@ static func valid(n:Variant,allow_end:=false)->bool:
  if not n.get("outside") is bool or not n.get("finished") is bool:return false
  if n.get("last") not in ["","dogs","bang","loss"] or not n.get("stage") is String:return false
  if n.lost>n.index+int(n.stage=="escaped"):return false
- if n.finished:return allow_end and n.seconds==DURATION and n.index==LOT and n.stage=="end"
+ if n.finished:return allow_end and n.seconds==DURATION and n.index==visit_count(n) and n.stage=="end"
  if n.seconds>=DURATION:return false
  if n.stage=="quiet":return n.seconds<_arrival(n)
- if not LENGTH.has(n.stage) or n.index>=LOT or n.seconds>=n.started+LENGTH[n.stage]:return false
- if n.started<_arrival(n) or n.started>_arrival(n)+APPROACH+RETURN:return false
+ if not LENGTH.has(n.stage) or n.index>=visit_count(n) or n.seconds>=n.started+phase_seconds(n,n.stage):return false
+ if n.started<_arrival(n) or n.started>_arrival(n)+phase_seconds(n,"approach")+phase_seconds(n,"carry"):return false
  if n.stage=="approach" and n.started!=_arrival(n):return false
- if n.stage=="carry" and n.started!=_arrival(n)+APPROACH:return false
+ if n.stage=="carry" and n.started!=_arrival(n)+phase_seconds(n,"approach"):return false
  if n.stage=="escaped" and n.last!="loss":return false
- if n.stage=="flee" and n.last not in ["dogs","bang"]:return false
+ if n.stage=="flee":
+  if n.last not in ["dogs","bang"]:return false
+  if n.schema==2 and (n.get("flee_leg") not in ["approach","carry"] or not n.get("flee_at") is float or not is_finite(n.flee_at) or n.flee_at<0.0 or n.flee_at>1.0):return false
  return true

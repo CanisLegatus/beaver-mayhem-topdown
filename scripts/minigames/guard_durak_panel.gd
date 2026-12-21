@@ -27,6 +27,8 @@ var _center: HBoxContainer
 var _cards: HFlowContainer
 var _actions: HBoxContainer
 var _note: Label
+var lab_diagnostics := false
+var _move_source: Label
 var _scroll: ScrollContainer
 var _clock := ""
 var _alert := false
@@ -96,6 +98,8 @@ func _start(seed_value: int) -> void:
 	_foolfish.cancel()
 	_started = true
 	rules.begin(seed_value)
+	if _move_source != null:
+		_move_source.text = "Ожидание хода"
 	round_started.emit()
 
 func _style(bg: Color, edge: Color, radius: int, margin := 5) -> StyleBoxFlat:
@@ -181,6 +185,10 @@ func _build() -> void:
 	_status = _label("", IVORY, 16)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_status)
+	if lab_diagnostics:
+		_move_source = _label("Ожидание хода", MUTED, 14)
+		_move_source.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(_move_source)
 
 	var felt := PanelContainer.new()
 	felt.custom_minimum_size.y = 116
@@ -350,9 +358,15 @@ func _schedule_dog() -> void:
 		_foolfish.cancel()
 		return
 	var move := _foolfish.finish(rules) if searching else {}
+	var source := "FoolFish: ход принят" if _move_source != null and not move.is_empty() else ""
 	if move.is_empty():
+		if _move_source != null:
+			source = "Вынужденный ход" if rules.legal(Rules.DOG).size() == 1 else "Локальные правила: резерв"
 		move = rules.dog_move()
 	if not move.is_empty() and rules.play(Rules.DOG, move.kind, move.card, move.slot):
+		# A running worker or even a response isn't proof: only a committed move is.
+		if _move_source != null:
+			_move_source.text = source
 		_emit_committed(true,move)
 		_refresh()
 

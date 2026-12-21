@@ -1,17 +1,23 @@
 extends RefCounted
 ## Rules remain authoritative; an optional engine only recommends a move.
 const Rules := preload("res://scripts/minigames/guard_durak_rules.gd")
+const MobileProcess := preload("res://scripts/minigames/guard_foolfish_process.gd")
 const SUITS := "cdhs"
 const RANKS := "6789TJQKA"
 const THINK_MS := 30
 var _bridge: Object
 
 func _init() -> void:
+	if OS.has_feature("android"): return
 	if ClassDB.class_exists(&"BeaverFoolfish") and ClassDB.can_instantiate(&"BeaverFoolfish"):
 		_bridge = ClassDB.instantiate(&"BeaverFoolfish")
 
 func start(rules: RefCounted) -> bool:
-	if not is_instance_valid(_bridge) or rules.turn() != Rules.DOG or rules.legal(Rules.DOG).size() < 2:
+	if rules.turn() != Rules.DOG or rules.legal(Rules.DOG).size() < 2:
+		return false
+	if OS.has_feature("android") and _bridge == null:
+		_bridge = MobileProcess.new()
+	if not is_instance_valid(_bridge):
 		return false
 	return bool(_bridge.call(&"begin", position(rules), THINK_MS))
 

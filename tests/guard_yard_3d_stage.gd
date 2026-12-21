@@ -96,6 +96,9 @@ func _guard_check()->void:
  var first_car_at:Vector3=t.yard.traffic.position
  t.yard.update_traffic(pass_seconds+.24)
  check(pass_seconds>0. and t.yard.traffic.visible and t.yard.traffic.position.distance_to(first_car_at)>1. and t.yard.beams[0].visible,"moving car and real local headlights follow the road")
+ check(t.yard.road_spill.visible and t.yard.beams.all(func(beam):return not beam.shadow_enabled),"road spill is live without shadow maps")
+ t.yard.update_traffic(20.0)
+ check(t.yard.traffic.visible and not t.yard.road_spill.visible and not t.yard.beams[0].visible,"daylight pass has no headlight pools")
  t.yard.update_traffic(pass_seconds+8.)
  check(not t.yard.traffic.visible,"scenic vehicle is reused and dark after the pass")
  await _capture("guard-window-2000")

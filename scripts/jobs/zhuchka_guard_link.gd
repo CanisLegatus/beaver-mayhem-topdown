@@ -71,7 +71,9 @@ func _durak_action(by_dog:bool,action:StringName,slot:int,advantage:bool,result:
   "by_dog":by_dog,"action":action,"slot":slot,"advantage":advantage,"result":result,"waiting_on_player":waiting_on_player})
 
 func _new_round()->void:behavior.event(&"durak_round")
-func _end_game()->void:behavior.event(&"durak_exit")
+# Hiding a live hand only pauses input; it never sends the dog to bed.
+func _end_game()->void:
+ if behavior.ended_round:behavior.event(&"durak_exit")
 
 func _point_paw(slot:int)->void:
  if is_instance_valid(driver) and driver.has_method("set_paw_target") and gaze_marks.has(&"paw"):

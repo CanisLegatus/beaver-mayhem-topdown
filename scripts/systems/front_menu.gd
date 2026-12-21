@@ -151,6 +151,12 @@ func button(id:String,caption:String,glyph:String,area:Rect2,action:Callable,pri
  return b
 
 func landing():
+ if preload("res://scripts/jobs/guard_lab_gate.gd").enabled() and game.lab_front:
+  label_line("ИСПЫТАТЕЛЬНЫЙ ПОЛИГОН",Rect2(52,208,360,35),22,heavy,LIGHT)
+  button("Districts","ТЕСТОВЫЕ ЛОКАЦИИ","compass",Rect2(52,254,286,49),func():shell.open_test_options("menu"),true)
+  button("Campaign","ЗАГРУЗИТЬ МИР","play",Rect2(52,317,286,49),game._boot_campaign_routes)
+  button("Exit","ВЫХОД","exit",Rect2(52,380,286,49),func():game.show_screen("menu_exit"))
+  return
  var save=latest_save()
  var rows=[
   ["NewGame","НОВАЯ ИГРА","play",game.open_family_roulette,true],

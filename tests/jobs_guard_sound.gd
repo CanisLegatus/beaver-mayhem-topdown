@@ -92,13 +92,22 @@ func _process_night()->void:
  await _wait(.58)
  _check(night.outside and _playing_beds()>0 and table.camera.transform.origin.distance_to(table.window_transform.origin)<.04,"actual existing 3D camera rises to the lit yard, ambient follows")
  await _arrive()
- _to_time(night.started+Night.APPROACH-.07)
- await _wait(.54)
- _check(night.stage=="carry" and sound.current=="grab","actual scene enters carry and plays bag sound")
+ _to_time(night.started+Night.phase_seconds(night,"approach")-.07)
+ await _wait(.22)
+ _check(night.stage=="carry" and not Night.pickup_phase(night).get("has_contact",false) and sound.current!="grab","no bag sound before the thief touches the bag")
+ _to_time(night.started+Night.CONTACT_S+.06)
+ await _wait(.08)
+ _check(night.stage=="carry" and sound.current=="grab","actual scene plays the bag recording exactly at contact")
  await _tap(table.dogs_button)
- await _wait(.90)
- _check(night.stage=="flee" and night.last=="dogs" and sound.current=="dogs" and sound.duck_db< -6.0,"real dog control repels the actor and ducks real field beds")
- await _wait(.58)
+ # The field bark is ~0.48s, not the longer synthetic placeholder.
+ # Sample after the ~58 ms duck attack but before the recorded bark ends.
+ await _wait(.16)
+ _check(night.stage=="flee" and night.last=="dogs" and sound.current=="dogs"
+  and sound.one_shot.playing and sound.one_shot.stream==sound.recordings.get("dogs")
+  and sound.duck_db < -6.0 and not sound.dog_voice.playing,
+  "real dog control repels the actor, plays the field bark without a second voice and ducks the beds")
+ await _wait(1.32)
+ _check(not sound.one_shot.playing and sound.duck_db > -.20,"bark ends and the ambient mix recovers")
  _to_time(night.started+3.01)
  await _arrive()
  await _tap(table.noise_button)
@@ -107,9 +116,9 @@ func _process_night()->void:
  await _wait(.18)
  _to_time(night.started+3.01)
  await _arrive()
- _to_time(night.started+Night.APPROACH-.09)
+ _to_time(night.started+Night.phase_seconds(night,"approach")-.09)
  await _wait(.42)
- _to_time(night.started+Night.RETURN-.09)
+ _to_time(night.started+Night.phase_seconds(night,"carry")-.09)
  await _wait(.77)
  _check(night.stage=="escaped" and night.lost==1 and sound.current=="loss","unintercepted NPC escapes and triggers distinct loss")
  await _wait(.44)
@@ -136,7 +145,7 @@ func _ambience_proof()->void:
  await _wait(4.50)
  _to_time(Night._arrival(n)-.10)
  await _wait(1.48)
- _to_time(n.started+Night.APPROACH-.04)
+ _to_time(n.started+Night.phase_seconds(n,"approach")-.04)
  await _wait(.60)
  await _tap(table.dogs_button)
  await _wait(1.50)
@@ -162,14 +171,20 @@ func _run()->void:
  host=QAScreen.new();host.board=board;host.size=Vector2(960,540);g.add_child(host)
  table=Table.new();host.add_child(table)
  var state:=Rules.create(42)
- state.night=Night.create(42)
+ state.night=Night.create(429) # Busy seed with a second raid before cooldown ends.
  table.setup(state,func(action):final_command=action,true)
  _check(is_instance_valid(table.sound) and is_instance_valid(table.viewport) and is_instance_valid(table.yard),"actual FreeCell table contains the yard and sound module")
  if not is_instance_valid(table.sound):quit(1);return
  var sound=table.sound
  sound.set_focused(true)
  var scene_bus:StringName=sound.bed_bus
- _check(sound.beds.size()==3 and is_instance_valid(sound.one_shot) and is_instance_valid(sound.dog_voice) and sound.get_child_count()==5 and table.night.outside==false,"three authored phases, yard and Zhuchka local cue players")
+ var traffic_bus:StringName=sound.traffic_bus
+ _check(sound.beds.size()==3 and is_instance_valid(sound.one_shot) and is_instance_valid(sound.dog_voice) and sound.get_child_count()==7 and table.night.outside==false,"three authored phases plus warning, voice, localized cards and moving-car players")
+ _check(is_instance_valid(sound.cards) and sound.cards.bus==&"SFX" and sound.cards.max_polyphony==2
+  and is_instance_valid(sound.traffic_voice) and sound.traffic_voice.bus==traffic_bus
+  and AudioServer.get_bus_send(AudioServer.get_bus_index(traffic_bus))==scene_bus
+  and AudioServer.get_bus_effect(AudioServer.get_bus_index(traffic_bus),0) is AudioEffectPanner,
+  "card polyphony is bounded and drive-by panning is routed into the same wall filter")
  _check(AudioServer.get_bus_send(AudioServer.get_bus_index(scene_bus))==&"Ambience","private wall filter is routed through player's Ambience mix")
  _check(Night.DURATION==720.0 and Night.clock(table.night)=="20:00","actual playable 720-second watch starts at 20:00")
  var mixes_ok:=true
@@ -180,7 +195,7 @@ func _run()->void:
  _check(sound.phase_mix(27.0)==Vector3(1.,0.,0.) and sound.phase_mix(360.)==Vector3(0.,1.,0.) and sound.phase_mix(700.)==Vector3(0.,0.,1.),"phase selection tracks watch clock, not the current perspective")
  var lengths_ok:=true
  for bed in sound.beds:
-  lengths_ok=lengths_ok and bed.stream!=null and bed.stream.get_length()>80.0
+  lengths_ok=lengths_ok and bed.stream is AudioStreamOggVorbis and bed.stream.loop and bed.stream.get_length()>80.0 and bed.stream.get_length()<=104.0
  _check(lengths_ok,"all atmosphere tracks are 80–104s and loop without the old seven-second recurrence")
  mic.buffer_length=24.
  AudioServer.add_bus_effect(0,mic)
@@ -230,7 +245,11 @@ func _run()->void:
   await _wait(.26)
   _check(await _sample("shift summary/close",.41)<.00001 and not sound.one_shot.playing and _playing_beds()==0,"closed stage has no sound")
  AudioServer.remove_bus_effect(0,AudioServer.get_bus_effect_count(0)-1)
- g.queue_free();await process_frame;await process_frame
- _check(AudioServer.get_bus_index(scene_bus)==-1,"unmount removes private filter instead of affecting other scenes")
+ g.queue_free()
+ for _cleanup in 6:
+  OS.delay_msec(30)
+  await process_frame
+ _check(AudioServer.get_bus_index(scene_bus)==-1 and AudioServer.get_bus_index(traffic_bus)==-1,
+  "unmount removes wall and road buses instead of affecting other scenes")
  print("GUARD SOUND ",checks-failures,"/",checks)
  quit(1 if failures>0 else 0)

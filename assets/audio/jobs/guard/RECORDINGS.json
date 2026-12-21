@@ -1,0 +1,505 @@
+{
+  "sources": {
+    "212179": {
+      "author": "OwlStorm",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/OwlStorm/sounds/212179/",
+      "preview": "https://cdn.freesound.org/previews/212/212179_140737-hq.mp3",
+      "sha256": "6ede1db6404afcab27034ac555c17d5b7d20b11641f2c8ae2f582dfa2c00ba5e"
+    },
+    "213737": {
+      "author": "Moonlight Dancer",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/Moonlight%20Dancer/sounds/213737/",
+      "preview": "https://cdn.freesound.org/previews/213/213737_53430-hq.mp3",
+      "sha256": "34df0fa45a8c4d65bb4548f950bef54db58ddb5bb5b0659a4db5fb1cd842fc03"
+    },
+    "244407": {
+      "author": "961_Studios",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/961_Studios/sounds/244407/",
+      "preview": "https://cdn.freesound.org/previews/244/244407_4474028-hq.mp3",
+      "sha256": "e111d505efe247bf2510a52585ddc9cdf1294141a9de2841ce37131fde7b1e41"
+    },
+    "266897": {
+      "author": "strongbot",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/strongbot/sounds/266897/",
+      "preview": "https://cdn.freesound.org/previews/266/266897_313970-hq.mp3",
+      "sha256": "b8dd9ce42827b181d84127c54f50932856fe5570f48cce2323fdb5ce87c06255"
+    },
+    "320139": {
+      "author": "OwlStorm",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/OwlStorm/sounds/320139/",
+      "preview": "https://cdn.freesound.org/previews/320/320139_140737-hq.mp3",
+      "sha256": "be02337539efacf301e00a898bf78a820a51eb40e96a558c08e137e54ec722fb"
+    },
+    "440917": {
+      "author": "karinalarasart",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/karinalarasart/sounds/440917/",
+      "preview": "https://cdn.freesound.org/previews/440/440917_6383813-hq.mp3",
+      "sha256": "efbf991f4bed5b40f3b3f89aceb04920ba84f46b66e25ac90027c5ff7e4705b1"
+    },
+    "444423": {
+      "author": "MTJohnson",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/MTJohnson/sounds/444423/",
+      "preview": "https://cdn.freesound.org/previews/444/444423_8522109-hq.mp3",
+      "sha256": "26350603c5be90a064cb3b7d97a6a970e39ff148e482a83389f7e0496490ff1d"
+    },
+    "466796": {
+      "author": "HogantheLogan",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/HogantheLogan/sounds/466796/",
+      "preview": "https://cdn.freesound.org/previews/466/466796_8451485-hq.mp3",
+      "sha256": "011acd4a3aeb12cb10f4b1a75668781676824b36ace62a537c4aa3c45ec74d2d"
+    },
+    "520074": {
+      "author": "wolfdoctor",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/wolfdoctor/sounds/520074/",
+      "preview": "https://cdn.freesound.org/previews/520/520074_3210738-hq.mp3",
+      "sha256": "e075d46fea659b6107e024d720cfc78e7f803ac24fe04b5cd60ef7dcab25935f"
+    },
+    "535267": {
+      "author": "jaythurber",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/jaythurber/sounds/535267/",
+      "preview": "https://cdn.freesound.org/previews/535/535267_1259525-hq.mp3",
+      "sha256": "9c921832286a3cdda8f0f73bf5c7d8b0a3e8f044d2c911b0379624c51df75958"
+    },
+    "576445": {
+      "author": "TRP",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/TRP/sounds/576445/",
+      "preview": "https://cdn.freesound.org/previews/576/576445_97550-hq.mp3",
+      "sha256": "b55c98004a2d22f9d022fececfb6a8482a0f60307d584eb7c5a028255f52c188"
+    },
+    "640635": {
+      "author": "soundofsong",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/soundofsong/sounds/640635/",
+      "preview": "https://cdn.freesound.org/previews/640/640635_9782868-hq.mp3",
+      "sha256": "19d1f88066dccfb474d257ae238ecaf8f1f529e94085d8f0d8d1a59f9d0709d1"
+    },
+    "642326": {
+      "author": "iainmccurdy",
+      "license": "CC-BY-4.0",
+      "recording": "https://freesound.org/people/iainmccurdy/sounds/642326/",
+      "preview": "https://cdn.freesound.org/previews/642/642326_3655844-hq.mp3",
+      "sha256": "ee79d22cbdf953ff207b54e840baa777906d5c2894755451324c20ef65a7071e"
+    },
+    "773809": {
+      "author": "ArttuSal",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/ArttuSal/sounds/773809/",
+      "preview": "https://cdn.freesound.org/previews/773/773809_16672615-hq.mp3",
+      "sha256": "01078319ad09ee4f9ad347e960662d2712f21ec94e3c048dbb6770ae9d0428c2"
+    },
+    "798842": {
+      "author": "WhisperingEarth",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/WhisperingEarth/sounds/798842/",
+      "preview": "https://cdn.freesound.org/previews/798/798842_17200815-hq.mp3",
+      "sha256": "1839c3ffb2da81d02ae5bb354999f55b61515508c319e720a9b5c57d2e24bca9"
+    },
+    "810306": {
+      "author": "kvgarlic",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/kvgarlic/sounds/810306/",
+      "preview": "https://cdn.freesound.org/previews/810/810306_1050391-hq.mp3",
+      "sha256": "9b88773ba08a3e421522ad94c14c39c26496a9becb2a468e3927ef83a41bc001"
+    },
+    "825629": {
+      "author": "qubodup",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/qubodup/sounds/825629/",
+      "preview": "https://cdn.freesound.org/previews/825/825629_71257-hq.mp3",
+      "sha256": "e87402fe795225bcd021ad5a719df704e028522c54aa9974a5459fce82a77874"
+    },
+    "850822": {
+      "author": "Sadiquecat",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/Sadiquecat/sounds/850822/",
+      "preview": "https://cdn.freesound.org/previews/850/850822_5287430-hq.mp3",
+      "sha256": "3991aa54ec8fec409fa17b167093d832542a536d8b3acf57e5a8e6a4d02d56f4"
+    },
+    "850823": {
+      "author": "Sadiquecat",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/Sadiquecat/sounds/850823/",
+      "preview": "https://cdn.freesound.org/previews/850/850823_5287430-hq.mp3",
+      "sha256": "db55d143b9dfd2eb47d78f41620d504b23eccb67ab16a9b3eba2e18de0f35a34"
+    },
+    "532969": {
+      "author": "nataliabm09",
+      "license": "CC0-1.0",
+      "recording": "https://freesound.org/people/nataliabm09/sounds/532969/",
+      "preview": "https://cdn.freesound.org/previews/532/532969_11802318-hq.mp3",
+      "sha256": "18ba302ab9f91b4f8b9ffa046b8c5aec47f570c49dc0bd38967b10f7da37360f"
+    }
+  },
+  "edits": [
+    [
+      "card_slap_1",
+      466796,
+      4.3,
+      4.57,
+      100,
+      8500,
+      0.85
+    ],
+    [
+      "card_slap_2",
+      466796,
+      15.75,
+      16.0,
+      95,
+      8500,
+      0.85
+    ],
+    [
+      "card_slap_3",
+      466796,
+      8.73,
+      8.98,
+      95,
+      8500,
+      0.86
+    ],
+    [
+      "kettle_boiling",
+      212179,
+      23,
+      28,
+      130,
+      6500,
+      0.74,
+      "loop"
+    ],
+    [
+      "kettle_boiling_2",
+      212179,
+      72,
+      77,
+      130,
+      6500,
+      0.74,
+      "loop"
+    ],
+    [
+      "kettle_pour",
+      213737,
+      3.46,
+      4.22,
+      170,
+      8500,
+      0.81
+    ],
+    [
+      "kettle_pour_2",
+      213737,
+      6.87,
+      7.63,
+      170,
+      8500,
+      0.81
+    ],
+    [
+      "cup_sip",
+      320139,
+      1.55,
+      1.91,
+      125,
+      9200,
+      0.77
+    ],
+    [
+      "cup_sip_2",
+      440917,
+      4.22,
+      4.58,
+      135,
+      8000,
+      0.76
+    ],
+    [
+      "dog_bark_1",
+      850822,
+      0.008,
+      0.42,
+      110,
+      9000,
+      0.85
+    ],
+    [
+      "dog_bark_2",
+      850823,
+      0.02,
+      0.47,
+      110,
+      9000,
+      0.85
+    ],
+    [
+      "dogs",
+      850822,
+      0.008,
+      0.49,
+      105,
+      9000,
+      0.87
+    ],
+    [
+      "zhuchka_bark",
+      850822,
+      0.008,
+      0.42,
+      110,
+      9000,
+      0.85
+    ],
+    [
+      "dog_content_1",
+      825629,
+      1.11,
+      1.82,
+      145,
+      6800,
+      0.65
+    ],
+    [
+      "dog_content_2",
+      532969,
+      1.0,
+      1.86,
+      145,
+      6800,
+      0.65
+    ],
+    [
+      "dog_guard_1",
+      266897,
+      0.51,
+      1.46,
+      78,
+      4200,
+      0.75
+    ],
+    [
+      "dog_guard_2",
+      266897,
+      14.74,
+      15.77,
+      78,
+      4200,
+      0.75
+    ],
+    [
+      "zhuchka_sigh",
+      642326,
+      9.34,
+      10.58,
+      65,
+      6200,
+      0.74
+    ],
+    [
+      "road_car_1",
+      773809,
+      0,
+      5.2,
+      70,
+      6300,
+      0.86,
+      "road"
+    ],
+    [
+      "road_car_2",
+      244407,
+      0,
+      4.2,
+      55,
+      7000,
+      0.87,
+      "road_pad"
+    ],
+    [
+      "warning",
+      576445,
+      5.25,
+      6.42,
+      100,
+      7600,
+      0.79
+    ],
+    [
+      "grab",
+      444423,
+      2.6,
+      3.98,
+      100,
+      8500,
+      0.77
+    ],
+    [
+      "loss",
+      444423,
+      4.27,
+      5.98,
+      100,
+      7900,
+      0.68
+    ],
+    [
+      "bang",
+      520074,
+      2.46,
+      3.04,
+      130,
+      7900,
+      0.72
+    ],
+    [
+      "morning",
+      535267,
+      0.48,
+      1.98,
+      160,
+      7700,
+      0.8
+    ]
+  ],
+  "ambiences": {
+    "evening": {
+      "length": 96,
+      "seam": 2,
+      "layers": [
+        [
+          810306,
+          25,
+          123,
+          0,
+          490,
+          7400,
+          -19.2,
+          0
+        ],
+        [
+          640635,
+          3,
+          32,
+          1,
+          77,
+          1450,
+          -27,
+          4
+        ],
+        [
+          640635,
+          32,
+          57,
+          51,
+          77,
+          1450,
+          -27.5,
+          4
+        ]
+      ]
+    },
+    "night": {
+      "length": 99,
+      "seam": 2,
+      "layers": [
+        [
+          810306,
+          142,
+          243,
+          0,
+          90,
+          1200,
+          -28.5,
+          0
+        ],
+        [
+          640635,
+          0.5,
+          31,
+          3,
+          70,
+          2000,
+          -22.5,
+          3
+        ],
+        [
+          640635,
+          31,
+          59,
+          59,
+          70,
+          1700,
+          -23,
+          4
+        ]
+      ]
+    },
+    "dawn": {
+      "length": 96,
+      "seam": 2,
+      "layers": [
+        [
+          810306,
+          247,
+          345,
+          0,
+          110,
+          1150,
+          -30.5,
+          0
+        ],
+        [
+          640635,
+          0.5,
+          58.5,
+          16,
+          85,
+          1550,
+          -26,
+          5
+        ],
+        [
+          798842,
+          0.5,
+          14,
+          2,
+          185,
+          7600,
+          -19,
+          1
+        ],
+        [
+          798842,
+          14,
+          27,
+          34,
+          185,
+          7600,
+          -18,
+          1
+        ],
+        [
+          798842,
+          27,
+          40,
+          73,
+          185,
+          7600,
+          -18.5,
+          1
+        ]
+      ]
+    }
+  }
+}

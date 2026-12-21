@@ -313,4 +313,4 @@ static func _guard(s:Dictionary)->bool:
  # Keep the optional card-complete daytime board; only the morning pays.
  if not s.get("night") is Dictionary:return false
  var n:Dictionary=s.night
- return _int(n.get("schema"),1,1) and _int(n.get("seed"),0,9999) and _text(n.get("stage"),12) and _text(n.get("last"),12)
+ return _int(n.get("schema"),1,2) and (n.schema==1 or _array(n.get("raids"),0,6)) and _int(n.get("seed"),0,9999) and _text(n.get("stage"),12) and _text(n.get("last"),12)

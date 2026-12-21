@@ -16,9 +16,9 @@ const TIME = {
 const BASE = {
  # Hip and chest height changes, chest pitch, forehead inclination.
  &"standing":Vector4(0.,0.,0.,0.),
- &"sitting":Vector4(-0.233,-0.057,0.12,-0.04),
- &"lying":Vector4(-0.287,-0.282,0.06,-0.14),
- &"sleeping":Vector4(-0.300,-0.318,-0.13,-0.36),
+ &"sitting":Vector4(-0.201,-0.036,0.095,-0.02),
+ &"lying":Vector4(-0.235,-0.205,0.065,-0.10),
+ &"sleeping":Vector4(-0.246,-0.219,-0.08,-0.28),
 }
 const CHAINS = [
  [&"upper_fore_L",&"lower_fore_L",&"wrist_fore_L",&"paw_fore_L"],
@@ -26,10 +26,10 @@ const CHAINS = [
  [&"upper_hind_L",&"lower_hind_L",&"hock_hind_L",&"paw_hind_L"],
  [&"upper_hind_R",&"lower_hind_R",&"hock_hind_R",&"paw_hind_R"],
 ]
-const SETTLED = [Vector3(.326,.033,-.094),Vector3(.307,.033,.104),
- Vector3(-.242,.033,-.122),Vector3(-.259,.033,.121)]
-const SIT_PAWS = [Vector3(.150,.033,-.083),Vector3(.136,.033,.083),
- Vector3(-.151,.033,-.119),Vector3(-.175,.033,.122)]
+const SETTLED = [Vector3(.281,.028,-.081),Vector3(.270,.028,.073),
+ Vector3(-.275,.027,-.123),Vector3(-.289,.027,.129)]
+const SIT_PAWS = [Vector3(.137,.028,-.081),Vector3(.119,.028,.073),
+ Vector3(-.266,.027,-.119),Vector3(-.286,.027,.126)]
 const PAW_CONTACT_AT := .61
 
 var skeleton:Skeleton3D
@@ -279,13 +279,14 @@ func _evaluate(dt:float)->void:
  var breathe:=slow_breath*(.004+curl*.002)
  skeleton.reset_bone_poses()
  var hips:=_r(&"pelvis").origin+Vector3(-.018*eased*maxf(0.,-_current_base.x)*3.,_current_base.x,0)
- var chest:=_r(&"thorax").origin+Vector3(.008,_current_base.y+breathe,0)
+ var chest:=_r(&"thorax").origin+Vector3(.008*curl,_current_base.y+breathe,0)
  var stretch:=_pulse(_cue(&"stretch"),.24,.73)
  hips.y+=stretch*.025
  chest.y-=stretch*.022
  var home:=_r(&"pelvis")
  _put_bone(&"pelvis",hips,Basis(Vector3.BACK,-.08*curl)*home.basis)
- _point(&"lumbar",&"thorax",hips.lerp(chest,.43),chest)
+ var spine_anchor:=_r(&"lumbar").origin.lerp(hips.lerp(chest,.43),curl)
+ _point(&"lumbar",&"thorax",spine_anchor,chest)
  _put_bone(&"thorax",chest,Basis(Vector3.BACK,_current_base.z)*_r(&"thorax").basis)
  _rotate(&"neck",Vector3.BACK,_current_base.w+.5*breathe)
  _facial(dt,_eyes_asleep)
@@ -362,7 +363,12 @@ func _leg(index:int,paw:Vector3,folded:float)->void:
  var arm:=cuff-shoulder
  var d:=clampf(arm.length(),absf(l1-l2)+.0001,l1+l2-.0001)
  var direction:=arm.normalized() if arm.length_squared()>1e-8 else Vector3.DOWN
- var pole:=Vector3(-1.,0.,-.18 if index%2==0 else .18) if fore else Vector3(1.,0.,-.2 if index%2==0 else .2)
+ var rest_aim:=_r(wrist).origin-_r(upper).origin
+ var rest_dir:=rest_aim.normalized()
+ var rest_elbow:=_r(lower).origin-_r(upper).origin
+ var rest_pole:=(rest_elbow-rest_dir*rest_elbow.dot(rest_dir)).normalized()
+ var old_pole:=Vector3(-1.,0.,-.18 if index%2==0 else .18) if fore else Vector3(1.,0.,-.2 if index%2==0 else .2)
+ var pole:=rest_pole.lerp(old_pole,folded)
  if reach>0.:
   pole=pole.lerp(Vector3(-.25,-1.,-.12),reach)
  pole=(pole-direction*pole.dot(direction)).normalized()
@@ -405,7 +411,7 @@ func _facial(dt:float,sleep:float)->void:
   # Neck arcs forward first; the last cm of support aligns the muzzle
   # with the actual low tray instead of freezing it in mid-air.
   var face:=_w(&"head")
-  var snout_local:=_r(&"head").affine_inverse()*Vector3(.381,.588,0.)
+  var snout_local:=_r(&"head").affine_inverse()*Vector3(.413,.548,-.026)
   var snout:=face*snout_local
   var table_at:=skeleton.to_local(_paw_target) if _has_paw else _paw_target
   var error:=clampf(snout.y-table_at.y-.031,-.055,.052)

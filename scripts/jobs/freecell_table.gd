@@ -89,6 +89,7 @@ var lamp_button:Button
 var zhuchka_pet_button:Button
 var zhuchka_fur_button:Button
 var zhuchka_link:Node
+var lab_durak_diagnostics:=false
 var title_label:Label
 var lamp_on:=true
 var local_darkness:=0.35
@@ -314,7 +315,7 @@ func _build_controls()->void:
   drink_button.tooltip_text="Выбрать чай или кофе. Сначала допей чашку."
   reset_button=_button("Та же раздача",Rect2(639,488,147,48),func():_command("restart"))
   new_button=_button("Новая раздача",Rect2(790,488,154,48),_new_deal)
-  dogs_button=_button("Собаки",Rect2(16,488,229,48),func():_intercept("dogs"))
+  dogs_button=_button("Позвать Жучку",Rect2(16,488,229,48),func():_intercept("dogs"))
   noise_button=_button("Предупредить",Rect2(253,488,189,48),func():_intercept("bang"))
   durak_button=_button("Играть в дурака",Rect2(16,488,234,48),_ask_durak)
   lamp_button=_button("Выключить лампу",Rect2(253,488,205,48),_lamp_action)
@@ -458,6 +459,7 @@ func _activate(pos:Vector2i)->void:
  if selected.x>=0 and selected.x!=pos.x:
   var result:=Rules.move(state,selected.x,selected.y,pos.x)
   if result.ok:
+   if is_instance_valid(sound):sound.card_contact()
    selected=Vector2i(-1,-1);hint_to=-1;_redraw_cards(true)
    _set_notice("Ход принят.",AQUA)
    if state.done:
@@ -510,7 +512,14 @@ func _switch_guard_view(view:String,animate:bool)->void:
  if night.is_empty() or (night.finished and animate):return
  var outside:=view=="yard"
  night.outside=outside;dog_view=view=="dog"
- if dog_view and is_instance_valid(zhuchka_link):zhuchka_link.player_near()
+ if dog_view and is_instance_valid(zhuchka_link):
+  if _has_live_deal():
+   selected=Vector2i(-1,-1);hint_to=-1;down.clear()
+   if is_instance_valid(sound):sound.outside(false)
+   _redraw_cards(false)
+   _open_durak()
+   return
+  zhuchka_link.player_near()
  selected=Vector2i(-1,-1);hint_to=-1;down.clear()
  var goal:=window_transform if outside else dog_transform if dog_view else table_transform
  if is_instance_valid(camera_tween):camera_tween.kill()
@@ -539,6 +548,9 @@ func _set_guard_lens(view:String)->void:
  camera.fov=71.0 if view=="dog" else 56.0
  camera.near=.025
  camera.size=board_view_size()
+
+func _has_live_deal()->bool:
+ return is_instance_valid(durak_panel) and durak_panel.rules.result=="live" and zhuchka_link.behavior.playing and not night.finished
 
 func _ask_durak()->void:
  if dog_view and not night.finished:durak_requested.emit()
@@ -588,10 +600,14 @@ func _alarm()->void:
  if night.is_empty():return
  _set_notice("Будильник %s · %d/52 карт: $%d · штраф $%d · итог $%d."%[GuardNight.clock(night),GuardNight.earned_cards(state),GuardNight.gross(state),night.lost*GuardNight.PENALTY,GuardNight.pay(state)],GOLD)
 
+func _zhuchka_available()->bool:
+ return is_instance_valid(cozy) and is_instance_valid(cozy.dog) and cozy.dog.has_method("_leg") and cozy.dog.get("skeleton")!=null
+
 func _intercept(action:String)->void:
+ if action=="dogs" and not _zhuchka_available():return
  if night.is_empty() or not GuardNight.intercept(night,action):return
  if is_instance_valid(sound):sound.cue(action)
- _set_notice("Собаки спугнули вора." if action=="dogs" else "Предупредительный сигнал: вор отступает.",AQUA)
+ _set_notice("Жучка спугнула вора." if action=="dogs" else "Предупредительный сигнал: вор отступает.",AQUA)
  _refresh_watch()
 
 func _refresh_watch()->void:
@@ -601,8 +617,9 @@ func _refresh_watch()->void:
  var caption_view:="К столу" if night.outside else "Во двор"
  if view_button.text!=caption_view:view_button.text=caption_view
  dogs_button.visible=night.outside
- dogs_button.disabled=not available or cooldown>0
- var caption_dogs:="Собаки · %d с"%cooldown if cooldown>0 else "Собаки"
+ var zhuchka_present:=_zhuchka_available()
+ dogs_button.disabled=not available or cooldown>0 or not zhuchka_present
+ var caption_dogs:="Жучка недоступна" if not zhuchka_present else ("Жучка · %d с"%cooldown if cooldown>0 else "Позвать Жучку")
  if dogs_button.text!=caption_dogs:dogs_button.text=caption_dogs
  noise_button.visible=night.outside
  noise_button.disabled=not available or cooldown<=0
@@ -617,6 +634,8 @@ func _refresh_watch()->void:
  zhuchka_pet_button.disabled=night.finished or (is_instance_valid(zhuchka_link) and zhuchka_link.behavior.alert)
  zhuchka_fur_button.visible=zhuchka_pet_button.visible
  zhuchka_fur_button.disabled=night.finished
+ var play_caption:="Продолжить партию" if _has_live_deal() else "Играть в дурака"
+ if durak_button.text!=play_caption:durak_button.text=play_caption
  durak_button.disabled=night.finished
  dog_button.disabled=night.finished
  var lamp_caption:="Выключить лампу" if lamp_on else "Включить лампу"
@@ -657,6 +676,7 @@ func _open_durak()->void:
   host.mouse_filter=MOUSE_FILTER_IGNORE
   add_child(host)
   durak_panel=GuardDurak.new()
+  durak_panel.lab_diagnostics=lab_durak_diagnostics
   host.add_child(durak_panel)
   zhuchka_link.bind_durak(durak_panel)
   durak_panel.closed.connect(_refresh_watch)
@@ -683,7 +703,8 @@ func _shift_durak_camera(goal:Transform3D)->void:
 func _durak_view_closed()->void:
  durak_move_ticket+=1
  durak_tray.release_paw(true)
- durak_tray.hide()
+ # Cards stay on their physical tray while the guard checks the yard.
+ durak_tray.visible=_has_live_deal()
  if dog_view and not night.finished:_shift_durak_camera(dog_transform)
 
 func _durak_sync_round()->void:
@@ -694,6 +715,7 @@ func _durak_sync_action(by_dog:bool,action:StringName,slot:int,_advantage:bool,_
  var index:=1 if action==&"defend" else 0
  var card:int=pairs[slot][index] if action in [&"attack",&"defend"] and slot>=0 and slot<pairs.size() else -1
  var wait_for_paw:bool=by_dog and card>=0 and cozy.dog.has_signal(&"cue_contact")
+ if card>=0 and not wait_for_paw and is_instance_valid(sound):sound.card_contact()
  if wait_for_paw:durak_panel.hold_presented_move()
  durak_tray.sync_table(pairs,1 if by_dog else 0,action,card,wait_for_paw)
  if wait_for_paw:
@@ -709,6 +731,7 @@ func _durak_sync_action(by_dog:bool,action:StringName,slot:int,_advantage:bool,_
 func _durak_paw_contact(cue:StringName)->void:
  if cue!=&"card_paw" or durak_tray.pending_paw_card<0:return
  durak_move_ticket+=1
+ if is_instance_valid(sound):sound.card_contact()
  durak_tray.release_paw()
  durak_panel.release_presented_move()
 

@@ -8,7 +8,7 @@ const Cornea=preload("res://scripts/jobs/zhuchka_cornea.gdshader")
 const Sclera=preload("res://scripts/jobs/zhuchka_sclera.gdshader")
 const Iris=preload("res://scripts/jobs/zhuchka_iris.gdshader")
 const SkinShader=preload("res://scripts/jobs/zhuchka_face_skin.gdshader")
-const HEAD_OFFSET:=Vector3(.2118,.561,.00215)
+const HEAD_OFFSET:=Vector3(.250,.522349,-.026)
 const LIMBUS_COLOR:=Color(.267,.156,.093)
 const SHADE=Color("#100b09")
 var head:MeshInstance3D
@@ -79,8 +79,17 @@ func setup(sk:Skeleton3D, old_model:Node3D, low:bool, sash:MeshInstance3D, lamp_
 
 func _trim_legacy_head(obj:MeshInstance3D)->void:
  if not obj.mesh is ArrayMesh:return
- var replacement:=ArrayMesh.new()
  var original:=obj.mesh as ArrayMesh
+ # This single-surface asset was already cut at the neck in the direct
+ # Blender G3 authoring step. Rebuilding an identical ArrayMesh here
+ # discards the importer's LODs. Legacy coats/corrective fur still trim.
+ if obj.name==&"hounds_coat" and original.get_surface_count()==1:
+  var authored:=original.surface_get_material(0)
+  if authored!=null and authored.resource_name=="zhuchka_blender_g3_direct_coat":
+   # Keep the authored mobile close-up at the desk without forfeiting yard LOD.
+   if not high_quality:obj.lod_bias=2.
+   return
+ var replacement:=ArrayMesh.new()
  for surface in range(original.get_surface_count()):
   var material:=original.surface_get_material(surface)
   var material_name:=material.resource_name.to_lower()

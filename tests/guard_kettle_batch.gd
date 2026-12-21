@@ -1,0 +1,45 @@
+extends SceneTree
+# Drive the actual shift desk through non-emulated Android touch events.
+const Table=preload("res://scripts/jobs/freecell_table.gd")
+const Cards=preload("res://scripts/jobs/freecell.gd")
+const Watch=preload("res://scripts/jobs/guard_night.gd")
+var checks:=0
+var failures:=0
+var table:Control
+func _initialize()->void:_test.call_deferred()
+func _check(v:bool,msg:String)->void:
+ checks+=1
+ if not v:failures+=1;printerr("FAIL kettle batch: "+msg)
+func _tap(button:Button)->void:
+ for pressed in [true,false]:
+  var event:=InputEventScreenTouch.new()
+  event.position=button.get_global_rect().get_center();event.pressed=pressed;event.index=3
+  root.push_input(event,true);await process_frame
+func _test()->void:
+ Input.emulate_mouse_from_touch=false
+ root.size=Vector2i(960,540)
+ var shift:=Cards.create(11)
+ shift.night=Watch.create(11)
+ table=Table.new();table.setup(shift,func(_action):pass,false);root.add_child(table)
+ table.set_process(false);await process_frame
+ var tea:Node=table.tea
+ await _tap(table.drink_button);await _tap(table.tea_button)
+ tea.advance(13.1);table._refresh_watch()
+ for remaining:int in [2,1,0]:
+  await _tap(table.tea_button)
+  _check(tea.phase=="pour" and tea.cups_left==remaining,"one pour consumes one serving")
+  tea.advance(1.4);table._refresh_watch()
+  for _sip in 3:
+   await _tap(table.tea_button);tea.advance(.9);table._refresh_watch()
+  _check(tea.amount<.05 and tea.cups_left==remaining and tea.served=="coffee","three real sips empty the cup, not kettle")
+ _check(tea.caption()=="Долить и греть" and not tea.heating,"explicit empty-kettle prompt")
+ await _tap(table.tea_button)
+ _check(tea.heating and tea.heat==0. and tea.cups_left==3 and tea.phase=="" and tea.amount<.05,"fourth cup starts fresh cold batch")
+ tea.advance(6.5);table._refresh_watch()
+ _check(tea.heating and tea.heat>.4 and tea.heat<.6 and tea.amount<.05,"new water takes a full heating cycle")
+ tea.advance(6.6);tea.advance(90.);table._refresh_watch()
+ _check(not tea.heating and tea.caption()=="Подогреть" and tea.cups_left==3,"water also cools if nobody pours")
+ await _tap(table.tea_button);tea.advance(13.1);table._refresh_watch();await _tap(table.tea_button);tea.advance(1.4)
+ _check(tea.served=="coffee" and tea.amount==1. and tea.cups_left==2,"reheated water pours normally")
+ print("Guard kettle batches: ",checks-failures,"/",checks)
+ table.queue_free();await process_frame;quit(1 if failures>0 else 0)

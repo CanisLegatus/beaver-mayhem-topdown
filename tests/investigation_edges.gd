@@ -21,9 +21,8 @@ func run():
  controller._process(.1)
  check(event.phase=="escaped" and data.people["witness-1"].state=="PLAYER_ESCAPED","escape resolves event without requiring combat victory")
  for person in data.people.values():person.alive=false
- check(data.validate().is_empty(),"critical mutation: all witnesses dead retains reachable evidence")
- var clue=data.inspect("paper-6")
- check(clue.contains(data.district(game.level.model.trump.cell)) and target==game.trump.position,"physical target exists before clues and is never spawned by progress")
+ check(data.validate().is_empty(),"critical mutation: all witnesses dead keeps the target independently reachable")
+ check(target==game.trump.position and not data.clues["paper-6"].found,"physical target exists without collecting evidence")
  var rng=RandomNumberGenerator.new();rng.seed=42;var sizes={};var quiet=0
  for i in range(3000):
   var size=game.level.encounter_size(rng,"suburb");sizes[size]=true

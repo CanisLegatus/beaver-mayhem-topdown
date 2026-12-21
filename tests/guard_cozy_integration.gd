@@ -47,7 +47,8 @@ func _run()->void:
  root.size=Vector2i(960,540)
  Input.emulate_mouse_from_touch=false
  var hand:=FreeCell.create(42)
- hand.night=Watch.create(42)
+ hand.night=preload("res://tests/guard_raid_fixture.gd").with_visit_after_opening(42)
+ if not _check(not hand.night.is_empty(),"real night with a planned raid"):quit(1);return
  t=Table.new()
  t.setup(hand,func(a:String):actions.append(a),false)
  root.add_child(t);await _frames()
@@ -87,21 +88,32 @@ func _run()->void:
       await _tap(card,"Play a legal card");break
    _check(not panel.rules.table.is_empty(),"a real card is on the table")
    await _capture("guard-cozy-durak")
-   for _i in range(1200):
-    if Watch.active(hand.night):break
-    t._process(.05)
-   _check(Watch.active(hand.night),"an actual yard alarm fires while the Durak panel is open")
+   var alarm:bool=preload("res://tests/guard_raid_fixture.gd").advance_to_first_alarm(t,hand.night)
+   _check(alarm and panel.visible and t.zhuchka_link.behavior.alert,"first scheduled alarm actually fired with Durak visible and Zhuchka alert")
    await _capture("guard-cozy-durak-alarm")
    if await _tap(t.view_button,"Check the yard while Durak is open"):
     await create_timer(.62).timeout
     _check(hand.night.outside and not panel.visible and t.viewport.world_3d==original_world,"one touch leaves cards to check real yard")
     await _capture("guard-cozy-window")
-    if await _tap(t.dogs_button,"Use shift action after the alert"):
-     _check(hand.night.stage=="flee","the yard remains playable while Durak is suspended")
-    await _tap(t.view_button,"Return to the table")
-    if not t.durak_button.visible:await _tap(t.dog_button,"Turn back to Жучка")
-    if await _tap(t.durak_button,"Resume Durak"):
-     _check(t.durak_panel==panel and panel.visible,"return keeps the same Durak game instance")
+    var dog:Node3D=t.cozy.dog
+    t.cozy.dog=null
+    t._refresh_watch()
+    _check(t.dogs_button.disabled and t.dogs_button.text=="Жучка недоступна","no callable dog without the actual actor")
+    var was_stage:String=hand.night.stage
+    t._intercept("dogs")
+    _check(hand.night.stage==was_stage and hand.night.dogs<=0.,"missing actor cannot intercept or spend the cooldown")
+    t.cozy.dog=dog
+    t._refresh_watch()
+    _check(t.dogs_button.text=="Позвать Жучку","yard names the booth dog")
+    if await _tap(t.dogs_button,"Позвать Жучку"):
+     _check(hand.night.stage=="flee" and hand.night.last=="dogs","real tap sends Zhuchka while Durak is suspended")
+     _check(t.dogs_button.text.begins_with("Жучка · ") and t.notice.text=="Жучка спугнула вора.",
+      "the single Zhuchka caption and report follow successful intervention")
+    var before:Array=[panel.rules.hands.duplicate(true),panel.rules.stock.duplicate(),panel.rules.table.duplicate(true),panel.rules.turn()]
+    await _tap(t.view_button,"Return to the desk")
+    if await _tap(t.dog_button,"Turn back to Жучка"):
+     var after:Array=[panel.rules.hands,panel.rules.stock,panel.rules.table,panel.rules.turn()]
+     _check(t.durak_panel==panel and panel.visible and before==after,"looking back immediately resumes the same hands, stock, table and turn")
      _advance(Watch.DURATION-float(hand.night.seconds)+1.2)
      _check(not panel.visible and "morning" in actions,"09:00 ends the shift even with cards open")
  print("Guard cozy integration: ",checks-failures,"/",checks," checks, ",failures," failures. Display ",DisplayServer.get_name())

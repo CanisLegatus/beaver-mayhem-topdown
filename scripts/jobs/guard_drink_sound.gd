@@ -4,6 +4,11 @@ extends Node
 const BOIL:=preload("res://assets/audio/jobs/guard/kettle_boiling.ogg")
 const POUR:=preload("res://assets/audio/jobs/guard/kettle_pour.ogg")
 const SIP:=preload("res://assets/audio/jobs/guard/cup_sip.ogg")
+const ALT:={
+ &"boil":preload("res://assets/audio/jobs/guard/kettle_boiling_2.ogg"),
+ &"pour":preload("res://assets/audio/jobs/guard/kettle_pour_2.ogg"),
+ &"sip":preload("res://assets/audio/jobs/guard/cup_sip_2.ogg"),
+}
 const DEAD_GAIN:=.001
 const POUR_START:=.29
 const POUR_END:=1.05
@@ -13,19 +18,26 @@ signal started(cue:StringName)
 var boil:AudioStreamPlayer
 var action:AudioStreamPlayer
 var gain:=0.0
+var voice_rng:=RandomNumberGenerator.new()
+var last_voice:Dictionary={}
+var last_take:Dictionary={}
+var boil_loops:Array[AudioStreamOggVorbis]=[]
 var cue:=&""
 var enabled:Callable
 var outside:Callable
 var warning:Callable
 
 func setup(accept_sound:Callable,near_window:Callable,priority_cue:Callable)->void:
+ voice_rng.randomize()
  enabled=accept_sound;outside=near_window;warning=priority_cue
  # Still stop local sound when the rules manual suspends table processing.
  process_mode=Node.PROCESS_MODE_ALWAYS
  boil=_player()
- var source:=BOIL.duplicate() as AudioStreamOggVorbis
- source.loop=true
- boil.stream=source
+ for take:AudioStreamOggVorbis in [BOIL,ALT[&"boil"]]:
+  var source:=take.duplicate() as AudioStreamOggVorbis
+  source.loop=true
+  boil_loops.append(source)
+ boil.stream=boil_loops[0]
  action=_player()
  action.finished.connect(func():cue=&"")
 
@@ -58,7 +70,10 @@ func advance(dt:float,heat:float,powered:bool,phase:String,from:float,to:float)-
  gain=move_toward(gain,target,dt*(3.25 if powered else 5.))
  if gain>DEAD_GAIN:
   boil.volume_db=-11. + linear_to_db(gain)+atten
-  if not boil.playing:boil.play();started.emit(&"boil")
+  if not boil.playing:
+   boil.stream=boil_loops[_alternate(&"boil")]
+   boil.pitch_scale=_variation(&"boil")
+   boil.play(voice_rng.randf_range(0.,boil.stream.get_length()*.9));started.emit(&"boil")
  elif boil.playing:boil.stop()
 
  if phase=="pour" and from<POUR_START and to>=POUR_START and to<POUR_END:
@@ -71,6 +86,21 @@ func advance(dt:float,heat:float,powered:bool,phase:String,from:float,to:float)-
   else:action.volume_db=-10.+atten
 
 func _start(id:StringName,clip:AudioStreamOggVorbis,level:float,offset:float,atten:float)->void:
- action.stream=clip;action.volume_db=level+atten
+ action.pitch_scale=_variation(id)
+ action.stream=clip if _alternate(id)==0 else ALT[id]
+ action.volume_db=level+atten
  cue=id
  action.play(offset);started.emit(id)
+
+func _variation(id:StringName)->float:
+ # Adjacent actions never pick the same delivery. Keep physical contact timing.
+ var previous:=int(last_voice.get(id,-1))
+ var index:=voice_rng.randi_range(0,2 if previous<0 else 1)
+ if previous>=0 and index>=previous:index+=1
+ last_voice[id]=index
+ return [.975,1.0,1.035][index]
+
+func _alternate(id:StringName)->int:
+ var index:=voice_rng.randi_range(0,1) if not last_take.has(id) else 1-int(last_take[id])
+ last_take[id]=index
+ return index

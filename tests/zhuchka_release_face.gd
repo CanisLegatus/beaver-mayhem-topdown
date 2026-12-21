@@ -41,6 +41,39 @@ func _run()->void:
  for b in ([false] if "only-high" in OS.get_cmdline_user_args() else [false,true]):await tier(b)
  print("Zhuchka real release face: ",checks-failures,"/",checks, " tests; ",failures," failures")
  quit(0 if failures==0 else 1)
+# New G3 body assets deliberately ship no legacy facial triangles to trim.
+# Keep the old guard on old assets; demand actual rendered G3 skin and exactly
+# one approved overlay when the new body is expected.
+func body_face_replaced(dog: Node3D, face: Node3D, force_g3: bool) -> bool:
+ var body := dog.find_child("hounds_coat", true, false) as MeshInstance3D
+ if body == null or body.skin == null or not body.is_visible_in_tree() or not (body.mesh is ArrayMesh):
+  return false
+ var found_g3 := false
+ var old_features := false
+ var bodies := 0
+ for n in dog.find_children("*","MeshInstance3D",true,false):
+  var mesh := n as MeshInstance3D
+  if face.is_ancestor_of(mesh) or not mesh.is_visible_in_tree() or mesh.mesh == null:
+   continue
+  if mesh.name == &"hounds_coat": bodies += 1
+  for i in mesh.mesh.get_surface_count():
+   var mat := mesh.get_active_material(i)
+   if mat == null: continue
+   var name := mat.resource_name.to_lower()
+   if mesh == body and name.begins_with("zhuchka_blender_g3_direct_coat"):
+    found_g3 = (body.mesh as ArrayMesh).surface_get_array_index_len(i) > 0
+   if ["nostril","eyeglass","old_eye","old_head","old skull","iris","cornea","nose","tongue","tooth"].any(func(x: String): return name.contains(x)):
+    old_features=true
+ if not force_g3 and not found_g3:
+  return face.trimmed_triangle_count > 50
+ if not found_g3 or old_features or bodies != 1: return false
+ if FileAccess.get_sha256("res://assets/jobs/guard/zhuchka-release-face.glb") != "75879ae1a9831dc08ba00670bd5bf6e8beddd72ca03b507699948fca130f647b": return false
+ if not face.head.is_visible_in_tree() or dog.find_children("AnatomicalFace","Node3D",true,false).size()!=1: return false
+ var visible_heads := 0
+ for n in face.find_children("*","MeshInstance3D",true,false):
+  if n.name in [&"QHead",&"QHeadLow"] and n.is_visible_in_tree(): visible_heads+=1
+ return visible_heads==1 and face.eyes.size()==2 and face.eyes.all(func(e): return e.is_visible_in_tree())
+
 func tier(low:bool)->void:
  var shift:=Free.create(4482)
  shift.night=Watch.create(4482)
@@ -52,7 +85,7 @@ func tier(low:bool)->void:
  var dog:Node3D=table.cozy.dog
  var face:Node3D=table.cozy.release_face
  var tier_name:="mobile" if low else "high"
- check(face.trimmed_triangle_count>50,tier_name+" visibly replaced the old face")
+ check(body_face_replaced(dog, face, "--require-g3-direct" in OS.get_cmdline_user_args()), tier_name+" live skeletal body and exactly one approved visible face")
  check(face.head.get_blend_shape_count()==3 and face.eyes.size()==2,tier_name+" anatomy plus three accepted lid targets")
  check(face.low_mesh.visible==low and face.high_mesh.visible!=low,tier_name+" loaded exactly the intended mesh")
  var hs:int=face.high_mesh.mesh.surface_get_array_index_len(0)

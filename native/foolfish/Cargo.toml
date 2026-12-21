@@ -7,8 +7,12 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+default = ["desktop-extension"]
+desktop-extension = ["dep:godot"]
+
 [dependencies]
-godot = { version = "=0.4.5", default-features = false, features = ["api-4-4"] }
+godot = { optional = true, version = "=0.4.5", default-features = false, features = ["api-4-4"] }
 foolfish-cli = { git = "https://github.com/IvanTopGaming/ITG_CardTable.git", rev = "97a48aaa4dafa1b9c785e9d6bb1fdebacfc165e4" }
 foolfish-search = { git = "https://github.com/IvanTopGaming/ITG_CardTable.git", rev = "97a48aaa4dafa1b9c785e9d6bb1fdebacfc165e4" }
 

@@ -69,6 +69,7 @@ func return_button(text="RETURN"):
  button(panel,text,Vector2(672,470),Vector2(260,50),game.resume)
 var graphics_return="menu"
 var test_return="menu"
+var guard_lab:Node
 var front_audio_return="menu"
 
 func open_front_audio(origin:String):
@@ -109,6 +110,19 @@ func graphics_screen():
   func():toggle_quality("graphics"))
  button(panel,"НАЗАД",Vector2(672,470),Vector2(260,50),close_graphics)
 
+func _open_guard_lab()->void:
+ if not preload("res://scripts/jobs/guard_lab_gate.gd").enabled() or is_instance_valid(guard_lab) or game.mode!="test_options":return
+ game.mode="jobs";game.controls.reset();clear_panel()
+ # No mesh or character is loaded when entering the regular main menu.
+ var lab_script=load("res://scripts/jobs/guard_shift_lab.gd")
+ guard_lab=lab_script.new();panel.add_child(guard_lab)
+ guard_lab.closed.connect(_close_guard_lab,CONNECT_ONE_SHOT)
+ guard_lab.begin(game,panel)
+
+func _close_guard_lab()->void:
+ guard_lab=null
+ game.show_screen("test_options")
+
 func open_test_options(origin):
  test_return=origin;game.show_screen("test_options")
 func sound_buttons(mode,y):
@@ -122,6 +136,12 @@ func screen(mode):
   return
  if mode=="test_options":
   title("TEST OPTIONS")
+  if preload("res://scripts/jobs/guard_lab_gate.gd").enabled() and test_return.begins_with("menu"):
+   button(panel,"КАМОРКА · НОЧНАЯ СМЕНА",Vector2(28,470),Vector2(432,50),_open_guard_lab).name="GuardShiftLab"
+   if game.lab_front:
+    paragraph(panel,"Каморка сторожа: Жучка, карты, чайник и ночной двор. Тест не меняет сохранения.",Vector2(28,126),740,22)
+    button(panel,"НАЗАД",Vector2(672,470),Vector2(260,50),func():game.show_screen(test_return))
+    return
   paragraph(panel,"Balance: $%d
 Immortality and cash are saved with the game."%game.money,Vector2(28,126),442,22)
   button(panel,"IMMORTALITY: "+("ON" if game.immortal else "OFF"),Vector2(500,122),Vector2(432,60),func():game.set_immortal(not game.immortal);screen("test_options"))

@@ -1,6 +1,9 @@
 extends Node3D
 ## Cosmetic. Does not advance or pause the shift or affect wages or cards.
 const DrinkSound:=preload("res://scripts/jobs/guard_drink_sound.gd")
+const CUPS_PER_KETTLE:=3
+const POUR_HEAT:=.9
+const KETTLE_COOL_SECONDS:=600. # After a minute away a closed kettle needs reheating.
 const KETTLE:=Vector3(.656,.790,-4.082)
 const CUP:=Vector3(.653,.790,-3.826)
 var kettle:Node3D
@@ -15,6 +18,8 @@ var chosen:="tea"
 var served:="tea"
 var heat:=0.
 var amount:=0.
+var cups_left:=CUPS_PER_KETTLE
+var heated_once:=false
 var heating:=false
 var phase:=""
 var elapsed:=0.
@@ -65,19 +70,25 @@ func caption()->String:
  if phase=="sip":return "Глоток…"
  if amount>.05:return "Пить кофе" if served=="coffee" else "Пить чай"
  if heating:return "Нагрев %d%%"%floori(heat*100.)
- if heat>=.9:return "Налить кофе" if chosen=="coffee" else "Налить чай"
- return "Чайник"
+ if cups_left==0:return "Долить и греть"
+ if heat>=POUR_HEAT:return "Налить кофе" if chosen=="coffee" else "Налить чай"
+ return "Подогреть" if heated_once else "Чайник"
 
 func act()->void:
  if busy():return
  if amount>.05:phase="sip";elapsed=0.
  elif heating:heating=false
- elif heat>=.9:
+ elif cups_left>0 and heat>=POUR_HEAT:
+  cups_left-=1 # One serving per pour, not per sip.
   served=chosen
   liquid.albedo_color=Color("#503123" if served=="coffee" else "#b96c2d")
   stream.material_override=water if served=="coffee" else liquid
   phase="pour";elapsed=0.
- else:heating=true
+ else:
+  if cups_left==0:
+   cups_left=CUPS_PER_KETTLE
+   heat=0.
+  heating=true
 
 func try_touch(camera:Camera3D,at:Vector2)->bool:
  if busy():return false
@@ -93,8 +104,8 @@ func advance(dt:float)->void:
  timer+=dt
  if heating:
   heat=minf(1.,heat+dt/13.)
-  if heat>=1.:heating=false
- else:heat=maxf(0.,heat-dt/190.)
+  if heat>=1.:heating=false;heated_once=true
+ else:heat=maxf(0.,heat-dt/KETTLE_COOL_SECONDS)
  var before:=elapsed
  elapsed+=dt
  kettle.position=KETTLE;kettle.rotation=Vector3.ZERO
@@ -110,7 +121,9 @@ func advance(dt:float)->void:
    stream.position=(start+end)*.5
    var delta:=start-end
    stream.quaternion=Quaternion(Vector3.UP,delta.normalized());stream.scale.y=delta.length();stream.show()
-  if elapsed>=1.35:phase="";amount=1.
+  if elapsed>=1.35:
+   phase="";amount=1.
+   if cups_left==0:heat=0.
  elif phase=="sip":
   var motion:=smoothstep(0.,DrinkSound.SIP_CONTACT,elapsed)*(1.-smoothstep(DrinkSound.SIP_RELEASE,.85,elapsed))
   cup.position=CUP+Vector3(-.09,.22,.07)*motion;cup.rotation.z=.67*motion
