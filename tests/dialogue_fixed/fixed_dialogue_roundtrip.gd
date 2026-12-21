@@ -16,12 +16,15 @@ func read_slot(path:String)->Variant:
  if f==null:return null
  return f.get_var(false)
 func rss(label:String)->void:
- var file:=FileAccess.open("/proc/self/status",FileAccess.READ)
- if file==null:return
+ # Procfs status is a pseudo-file with nominal length zero. Read the
+ # Godot process by its PID, never /proc/self of the printing child.
+ var output:Array=[]
+ var status:=OS.execute("cat",["/proc/%d/status"%OS.get_process_id()],output)
  var values:=PackedStringArray()
- for row:String in file.get_as_text().split("\n"):
-  if row.begins_with("VmRSS:") or row.begins_with("VmHWM:"):values.append(row.strip_edges())
- print("MEM ",label," "," ".join(values))
+ if status==0 and not output.is_empty():
+  for row:String in str(output[0]).split("\n"):
+   if row.begins_with("VmRSS:") or row.begins_with("VmHWM:"):values.append(row.strip_edges())
+ print("MEM ",label," "," ".join(values) if values.size()==2 else "unavailable")
 func f9(game,marker_money:int,label:String)->bool:
  game.resume()
  var old_id:int=game.level.get_instance_id()
