@@ -26,7 +26,7 @@ func prepare(seed_value:int)->Dictionary:
 
 
 # Index reconstruction, decompression, and I/O happen outside the scene thread.
-func prepare_fixed(metropolis:bool=false,layout:String="")->Dictionary:
+func prepare_fixed(metropolis:bool=false,layout:String="",local_access:bool=true)->Dictionary:
  if cancelled():return {}
  var started:=Time.get_ticks_msec()
  var candidate=Data.new()
@@ -44,6 +44,9 @@ func prepare_fixed(metropolis:bool=false,layout:String="")->Dictionary:
   # its exact hook. At final integration consolidate once on V2.
   if civic!=null and civic.has_method("consolidate_hq") and not civic.consolidate_hq(candidate):
    return {"error":"Нет проверенных штабов мегаполиса"}
+  if local_access:
+   # This optional companion is exact-atlas only; unsupported layouts remain untouched.
+   preload("res://scripts/world/ash_street_pack.gd").install(candidate)
  var start:=Vector2i(candidate.spawn/800.)
  for y in range(start.y-1,start.y+2):
   for x in range(start.x-1,start.x+2):

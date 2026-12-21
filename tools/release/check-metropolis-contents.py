@@ -5,7 +5,7 @@ import hashlib
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
-TRIO = ('world.bmw', 'metropolis-frontage.bmc', 'frontier-transit.bmt')
+TRIO = ('world.bmw', 'metropolis-frontage.bmc', 'frontier-transit.bmt', 'ash-street-preview.bmr')
 DENIED = ('assets/world30/metropolis.bmc', 'assets/music.wav',
           'assets/audio/music/crystal.ogg', 'assets/audio/music/mysterious.ogg',
           'assets/audio/music/sirens.ogg')
@@ -39,9 +39,9 @@ def main():
             return [n for n in entries if n == path or n.endswith('/' + path)]
 
         packed = [Path(n).name for n in entries if '/world30/' in n
-                  and n.endswith(('.bmw', '.bmc', '.bmt'))]
+                  and n.endswith(('.bmw', '.bmc', '.bmt', '.bmr'))]
         if sorted(packed) != sorted(TRIO):
-            raise SystemExit(f'Expected exactly the three world packs; got {packed}')
+            raise SystemExit(f'Expected exactly the four world packs; got {packed}')
         for p in TRIO:
             path = f'assets/world30/{p}'
             names = find(path)
@@ -58,7 +58,7 @@ def main():
         # Imported audio may live under .godot/imported/<original-name>-<hash>.oggvorbisstr.
         excluded_names = ('music.wav-', 'crystal.ogg-', 'mysterious.ogg-', 'sirens.ogg-')
         denied += [n for n in entries if any(f'/{part}/' in '/' + n for part in ('tests', 'tools'))
-                   or 'flight_recorder' in n or n.endswith(('.bmw.tmp', '.bmc.tmp', '.bmt.tmp'))
+                   or 'flight_recorder' in n or n.endswith(('.bmw.tmp', '.bmc.tmp', '.bmt.tmp', '.bmr.tmp'))
                    or any(Path(n).name.startswith(p) for p in excluded_names)]
         denied += [n for n in entries if Path(n).name in {
             'libbeaver_foolfish.so', 'beaver_foolfish.gdextension', 'beaver_foolfish.gdextension.remap'}]

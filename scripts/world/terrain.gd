@@ -81,6 +81,7 @@ static func draw_ground(canvas,_model,cell):
    preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell,"metropolis")
    metro_ground.furnishing(canvas,_model,cell,parcel)
   else:preload("res://scripts/world/district_roads.gd").draw(canvas,_model,cell,road_style)
+  if parcel.has("street_access_pilot"):preload("res://scripts/world/east_street_pilot_draw.gd").draw(canvas,cell,parcel.street_access_pilot)
   art.draw_low(canvas,parcel)
   if parcel.has("campaign_district"):campaign.draw_details(canvas,parcel)
   return

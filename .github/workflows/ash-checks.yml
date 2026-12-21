@@ -1,0 +1,68 @@
+name: Ash Creek fixed-atlas checks (no APK)
+on:
+  push:
+    branches: ['checks/beaver-v4-ash']
+permissions:
+  contents: read
+concurrency:
+  group: beaver-v4-ash-validation
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/checks/beaver-v4-ash'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [geometry, native-low]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o godot.zip
+          echo 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  godot.zip' | sha256sum -c
+          unzip -q godot.zip
+          printf 'GODOT=%s/Godot_v4.7.2-stable_linux.x86_64\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          curl -fL --retry 3 https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.21.2-metropolis-v4/beaver-mayhem-metropolis-v4-arm64.apk -o existing-v4.apk
+          echo '7fc5f38600155cd2512933585122962cc430f3243fe93488ea07f1795e56dd2d  existing-v4.apk' | sha256sum -c
+      - name: Materialize published world inputs, verify each against pilot
+        run: |
+          python3 - "$RUNNER_TEMP/existing-v4.apk" <<'PY'
+          import hashlib, shutil, sys, zipfile
+          from pathlib import Path
+          expected = {
+              'world.bmw': '5229ce146560aa945b6fc23d32c2fc5ec6d7672b47981715de2cd4ff87409773',
+              'metropolis-frontage.bmc': '2d4010b1f8da431f9b3ac0624f943d70dd2c2bd4ce3229326605641d1e55ca70',
+              'frontier-transit.bmt': '477a7bbd34f9eb0cc642d12ad991199bcff262af6671b413ab0a195a56a55adc',
+          }
+          root = Path('assets/world30')
+          root.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              for name, digest in expected.items():
+                  matching = [e for e in apk.infolist() if e.filename.startswith('assets/') and e.filename.endswith('/world30/'+name)]
+                  if len(matching) != 1:
+                      raise SystemExit(f'Missing or ambiguous published input {name}: {matching}')
+                  with apk.open(matching[0]) as src, (root / name).open('wb') as out:
+                      shutil.copyfileobj(src, out)
+                  with (root/name).open('rb') as f:
+                      actual = hashlib.file_digest(f, 'sha256').hexdigest()
+                  if actual != digest:
+                      raise SystemExit(f'Published {name} sha mismatch: {actual} expected {digest}')
+          PY
+      - name: Headless compatibility and physical checks
+        if: matrix.mode == 'geometry'
+        run: bash tools/release/check-ash-creek-ci.sh
+      - name: Matched low replay, Ubuntu software renderer only
+        if: matrix.mode == 'native-low'
+        env:
+          ASH_NATIVE_AB: '1'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          LP_NUM_THREADS: '2'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          xvfb-run -a -s '-screen 0 1280x720x24' bash tools/release/check-ash-creek-ci.sh
