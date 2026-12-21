@@ -112,7 +112,7 @@ func projectile_ray(shot:Node2D,a:Vector2,b:Vector2)->Dictionary:
     t=cross;hit={"collider":actor,"position":a.lerp(b,t),"actor_id":actor.get_instance_id()}
   if not _household:
    for id:String in room.person_slots:
-    if not room.game.indoor_civilian_alive(id):continue
+    if not room.game.indoor_civilian_targetable(id):continue
     var at:Vector2=room._centre(room.plan.anchors[room.person_slots[id]])
     var cross:=_circle_fraction(a,b,at,float(Contact.RADII.player)/_scale)
     if cross<t:

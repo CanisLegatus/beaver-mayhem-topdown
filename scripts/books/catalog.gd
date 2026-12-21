@@ -1,8 +1,14 @@
 extends RefCounted
 
 const FIRST:="zamshel"
-const ORDER:=[FIRST,"censer","thimble"]
+const ORDER:=[FIRST,"censer","thimble","b.ledger","b.bell","b.map","b.rest","b.binding","b.ovenbook"]
 const ITEMS:={
+ "b.ledger":{"title": "Вторая колонка", "file": "res://assets/books/b_ledger.txt", "short": "Вторая колонка", "accent": "#e6bb79", "leather": "#304e48", "mark": "1"},
+ "b.bell":{"title": "Звонок на верёвочке", "file": "res://assets/books/b_bell.txt", "short": "Звонок на верёвочке", "accent": "#b6d5aa", "leather": "#553739", "mark": "2"},
+ "b.map":{"title": "План с грушей", "file": "res://assets/books/b_map.txt", "short": "План с грушей", "accent": "#e3bdb9", "leather": "#394963", "mark": "3"},
+ "b.rest":{"title": "Пауза для двух голосов", "file": "res://assets/books/b_rest.txt", "short": "Пауза для двух голосов", "accent": "#e6bb79", "leather": "#304e48", "mark": "4"},
+ "b.binding":{"title": "Книга, которой оставили поля", "file": "res://assets/books/b_binding.txt", "short": "Книга, которой оставили поля", "accent": "#b6d5aa", "leather": "#553739", "mark": "5"},
+ "b.ovenbook":{"title": "Четвёртая корка", "file": "res://assets/books/b_ovenbook.txt", "short": "Четвёртая корка", "accent": "#e3bdb9", "leather": "#394963", "mark": "6"},
  FIRST:{"title":"Сказ о Замшеле","file":"res://assets/books/zamshel.txt","short":"Замшел","accent":"#dbba72","leather":"#33594a","mark":"♠"},
  "censer":{"title":"Сказ о великой кадильнице","file":"res://assets/books/censer.txt","short":"Кадильница","accent":"#e6ab60","leather":"#59313e","mark":"♦"},
  "thimble":{"title":"Фукорийский разоблачитель змей и пропавший напалечник","file":"res://assets/books/thimble.txt","short":"Напалечник","accent":"#e2af77","leather":"#365473","mark":"⬡"},

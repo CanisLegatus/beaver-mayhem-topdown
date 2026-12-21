@@ -332,7 +332,7 @@ func _hud_step(dt):
   for n in centered_nodes:n.hide()
   var nearby:Dictionary=room.person_nearby() if room.has_method("person_nearby") else {}
   building_button.visible=not nearby.is_empty() and caption!=nearby.title
-  if building_button.visible:building_button.text=str(nearby.title)
+  if building_button.visible:building_button.text="G · "+str(nearby.title)
   transit_button.hide()
   queue_redraw()
   return

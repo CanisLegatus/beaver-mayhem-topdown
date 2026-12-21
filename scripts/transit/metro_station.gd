@@ -29,6 +29,7 @@ const MARKS:=[-5.0,0.0,5.0]
 const PALE:=Color("#e4d8bd")
 const ICONS:=[preload("res://assets/civilian_beaver.png"),preload("res://assets/district_frontier/beaver_resident.png"),preload("res://assets/civilian_cook.png")]
 var game
+var station_resident=preload("res://scripts/social_dialogue/metro_courier.gd").new()
 var station_name:=""
 var current_stop:Dictionary={}
 var next_stop:Dictionary={}
@@ -505,6 +506,7 @@ func _ready()->void:
   neighbouring_roll.unit_size=5.
  announcer.setup(train)
  _hud()
+ station_resident.mount(self)
  if not line.is_empty():
   metro_map.install_sign(game.transit_network,gallery.platform,Vector3(-4.42,PLATFORM_Y+2.01,17.92),0.,3.35)
   metro_map.install_sign(game.transit_network,gallery.platform,Vector3(4.42,PLATFORM_Y+2.01,Track.MIRROR-17.92),PI,3.35)
@@ -759,17 +761,21 @@ func _organ_available()->bool:
  return boarding and services_plan.enabled and operator_id=="outcast" and gallery.vehicle.can_play_organ(Track.canonical(pose,track_side))
 
 func _interact()->void:
+ if station_resident.opened():return
  if is_instance_valid(metro_map) and metro_map.visible:return
  if _can_buy():
   if line.is_empty():return
   if game.money<FARE:return
   game.money-=FARE;game.update_hud()
   ticket=true
+  if game.has_method("social_metro_fare_paid"):game.social_metro_fare_paid()
  elif _top_exit() and not boarding:
   metro_exited.emit(current_stop)
  elif _organ_available():gallery.vehicle.play_organ(Track.canonical(pose,track_side),game.sound.muted)
+ elif station_resident.near(self):station_resident.open(self)
 
 func cancel()->void:
+ if station_resident.opened():station_resident.close();return
  if is_instance_valid(metro_map) and metro_map.visible:
   _toggle_map()
   return
@@ -825,6 +831,7 @@ func _map_access()->bool:
  return not line.is_empty() and (Track.booth(pose) or in_direct_link or boarding or Track.passage(pose) or _on_platform(pose,Track.side_at(pose)) or services_plan.enabled and Link.accepts(pose))
 
 func _toggle_map()->void:
+ if station_resident.opened():return
  if not is_instance_valid(metro_map):return
  if metro_map.visible:
   metro_map.hide()
@@ -838,11 +845,12 @@ func _process(dt:float)->void:
  if active:_advance(minf(dt,.1))
 
 func _advance(dt:float)->void:
+ station_resident.tick(self)
  phase+=dt
  var raw:=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S)))
  raw=(raw+Vector2(stick.x,-stick.y)).limit_length(1.0)
  var look:=Vector2(float(Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_UP)))
- if is_instance_valid(metro_map) and metro_map.visible:
+ if station_resident.opened() or is_instance_valid(metro_map) and metro_map.visible:
   raw=Vector2.ZERO;look=Vector2.ZERO
  _look(look*dt*130.0)
  var movement:=Vector2(raw.x,-raw.y).rotated(-yaw)*dt*3.1
@@ -1080,6 +1088,8 @@ func _feedback()->void:
  action.visible=not map_open and (_can_buy() or _top_exit() or organ_prompt)
  action.disabled=_can_buy() and (line.is_empty() or game.money<FARE)
  action.text="Играть на органе" if organ_prompt else ("Купить билет · %d"%FARE) if _can_buy() else "На улицу"
+ if station_resident.near(self) and not map_open and not station_resident.opened():
+  action.visible=true;action.disabled=false;action.text="Поговорить · "+str(station_resident.record.name)
  action.tooltip_text="Нажмите E или коснитесь кнопки" if organ_prompt else ""
  if boarding:
   status.text=("Следующая · "+next_stop.name) if moving or closing else ("Стоянка · %d с → %s"%[ceili(maxf(0.,dwell_left)),next_stop.name])
@@ -1140,6 +1150,7 @@ func _look(delta:Vector2)->void:
  pitch=clampf(pitch-delta.y*.0038,-.81,.81)
 
 func _gui_input(event:InputEvent)->void:
+ if station_resident.opened():return
  if not active:return
  if is_instance_valid(metro_map) and metro_map.visible:
   accept_event()
@@ -1160,6 +1171,9 @@ func _gui_input(event:InputEvent)->void:
   if event.button_mask & (MOUSE_BUTTON_MASK_LEFT|MOUSE_BUTTON_MASK_RIGHT):_look(event.relative);accept_event()
 
 func _unhandled_key_input(event:InputEvent)->void:
+ if station_resident.opened():
+  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:station_resident.close();get_viewport().set_input_as_handled()
+  return
  if not event is InputEventKey or not event.pressed or event.echo:return
  if event.keycode==KEY_M:
   _toggle_map();get_viewport().set_input_as_handled()

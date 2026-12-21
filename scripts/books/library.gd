@@ -39,7 +39,10 @@ func _ready()->void:
  row=HBoxContainer.new()
  row.add_theme_constant_override("separation",18)
  row.size_flags_vertical=Control.SIZE_EXPAND_FILL
- stack.add_child(row)
+ if Books.ORDER.size()>3:
+  var rail:=ScrollContainer.new();rail.name="AccessibleBookRow";rail.size_flags_vertical=Control.SIZE_EXPAND_FILL;rail.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO;rail.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+  rail.follow_focus=true;stack.add_child(rail);rail.add_child(row)
+ else:stack.add_child(row)
  for id:String in Books.ORDER:
   if at_shelf or inventory.owns_book(id):_add_volume(id)
  if row.get_child_count()==0:_label(row,"В рюкзаке ещё нет книг.",22)
@@ -57,7 +60,7 @@ func _label(parent:Node,value:String,font_size:int)->Label:
 func _button(parent:Node,value:String)->Button:
  var b:=Button.new()
  b.text=value
- b.focus_mode=Control.FOCUS_NONE
+ b.focus_mode=Control.FOCUS_ALL
  b.custom_minimum_size=Vector2(105,44)
  b.add_theme_font_override("font",TextFont)
  b.add_theme_font_size_override("font_size",18)
@@ -76,6 +79,7 @@ func _add_volume(id:String)->void:
  binding.content_margin_top=20;binding.content_margin_bottom=16
  binding.content_margin_left=15;binding.content_margin_right=15
  frame.add_theme_stylebox_override("panel",binding)
+ if Books.ORDER.size()>3:frame.custom_minimum_size.x=204.
  row.add_child(frame)
  var box:=VBoxContainer.new()
  box.add_theme_constant_override("separation",9)

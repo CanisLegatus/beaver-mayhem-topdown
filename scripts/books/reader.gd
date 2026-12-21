@@ -2,6 +2,7 @@ extends Control
 ## Stable reader lifecycle; the entire interaction takes place on one physical book.
 signal closed(last_page:int)
 signal changed(page:int)
+signal revealed
 
 const Binding=preload("res://scripts/books/job_bindings.gd")
 const Cover=preload("res://scripts/books/cover.gd")
@@ -381,6 +382,7 @@ func _process(delta:float)->void:
   if _cover.advance(delta,_pointer!=-2):
    _reading=true
    _opening=false
+   revealed.emit()
   return
  if _direction==0:return
  var target:=_drag_goal if _pointer!=-2 else _goal

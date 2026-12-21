@@ -1,4 +1,5 @@
 extends Node2D
+signal local_pages_changed
 const Data=preload("res://scripts/world/world_data.gd")
 const W=preload("res://scripts/strategy/war_balance.gd")
 const Geometry=preload("res://scripts/world/chunk_geometry.gd")
@@ -146,6 +147,7 @@ func stream_at(pos:Vector2,force=false):
     elif not key in pending:pending.append(key)
  active_enemies=active_enemies.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
  if force:planner.rebuild(self,true)
+ local_pages_changed.emit()
 func pump_stream():
  var began=Time.get_ticks_usec()
  var deadline=began+W.STREAM_BUDGET_US
@@ -180,6 +182,7 @@ func pump_stream():
    pending.pop_front();staging.erase(key);loaded[key]=node;add_child(node);node.publish(true);nav_revision+=1;populate(key,game.player.position)
    max_publish_us=maxi(max_publish_us,Time.get_ticks_usec()-publish_started)
    max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-began)/1000.0)
+   local_pages_changed.emit()
    break
  if pending.is_empty() and Time.get_ticks_usec()<deadline:
   var nav_started=Time.get_ticks_usec()

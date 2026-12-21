@@ -220,6 +220,7 @@ func shop(message=""):
   game.level.model.investigation.record("witness-0",text);shop(text))
  label(panel,"YOUR CASH  $%d"%game.money,Vector2(28,420),23,Color("efca88"))
  return_button()
+ if is_instance_valid(game.merchant):game.social_field.offer(game,game.merchant.case_id,"street")
 func inventory_panel():
  game.mode="inventory";game.controls.reset();clear_panel()
  title("INVENTORY")
@@ -242,6 +243,7 @@ func greet(npc):
  picture.position=Vector2(48,90);picture.size=Vector2(326,338);picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;panel.add_child(picture)
  scroll_text(scroll_column(Rect2(426,90,506,350)),npc.dialogue(),22)
  return_button("BACK TO THE FOREST")
+ if is_instance_valid(game.merchant):game.social_field.offer(game,game.merchant.case_id,"street")
 func comic(speaker:String,text:String,page:int,count:int,next):
  clear_panel()
  title("THE GREAT WOOD DEAL");label(panel,"COMIC  %d / %d"%[page+1,count],Vector2(520,32),16,Color("91c9c2"))
@@ -261,7 +263,7 @@ func _process(dt):
  if hud.visible:hud.refresh(dt)
  if strategy_view!=null:strategy_view.refresh(dt)
 func refresh_values():
- hud.visible=(game.mode=="playing" and not game.driving_personal_car()) or game.uses_indoor_hud()
+ hud.visible=not game.social_field.opened() and ((game.mode=="playing" and not game.driving_personal_car()) or game.uses_indoor_hud())
  var viewport:Rect2=game.get_viewport_rect()
  var area=viewport
  if OS.has_feature("android"):
@@ -327,6 +329,7 @@ func conversation(npc,message=""):
   var topic=topics[i]
   button(panel,topic,Vector2(482,79+i*61),Vector2(450,50),func():conversation(npc,game.level.model.investigation.talk(npc.case_id,topic)))
  return_button()
+ if is_instance_valid(game.merchant):game.social_field.offer(game,game.merchant.case_id,"street")
 func notice(text):
  game.mode="notice";game.controls.reset();clear_panel()
  title("EVIDENCE")

@@ -1,0 +1,93 @@
+name: Beaver offline dialogue · validation only
+on:
+  push:
+    branches: ['feature/dialogue-integration']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: beaver-dialogue-integration-check
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/feature/dialogue-integration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: eb47e0e67c3f199c80f2f2589e712f0f0e74b270
+          path: baseline
+      - name: Fetch pinned runtime and extract exact released atlas (data only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "baseline $(git -C baseline rev-parse HEAD), candidate $(git -C candidate rev-parse HEAD)"
+          test "$(git -C candidate rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C baseline rev-parse HEAD)" = eb47e0e67c3f199c80f2f2589e712f0f0e74b270
+          awk '/MemAvailable:/{ok = $2 >= 4194304; print; exit !ok}' /proc/meminfo
+          df -h "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o godot.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 godot.zip | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          echo "GODOT_TEST_BIN=$RUNNER_TEMP/godot" >> "$GITHUB_ENV"
+          curl -fLsS --retry 3 https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.21.0-metropolis-v2/beaver-mayhem-metropolis-v2-arm64.apk -o existing-metropolis-v2.apk
+          printf '%s  %s\n' 374b42d733507496dd7376396ef388405dcb39984758e9e5d124489c1410f184 existing-metropolis-v2.apk | sha256sum -c
+          mkdir verified-atlas
+          for name in world.bmw metropolis-frontage.bmc frontier-transit.bmt; do
+            unzip -p existing-metropolis-v2.apk "assets/assets/world30/$name" >"verified-atlas/$name"
+          done
+          (
+            cd verified-atlas
+            printf '%s  %s\n' \
+              5229ce146560aa945b6fc23d32c2fc5ec6d7672b47981715de2cd4ff87409773 world.bmw \
+              2d4010b1f8da431f9b3ac0624f943d70dd2c2bd4ce3229326605641d1e55ca70 metropolis-frontage.bmc \
+              477a7bbd34f9eb0cc642d12ad991199bcff262af6671b413ab0a195a56a55adc frontier-transit.bmt | sha256sum -c
+          )
+          rm -- existing-metropolis-v2.apk godot.zip
+          for project in baseline candidate; do
+            out="$GITHUB_WORKSPACE/$project/assets/world30"
+            mkdir -p "$out"
+            for name in world.bmw metropolis-frontage.bmc frontier-transit.bmt; do
+              if [[ -e "$out/$name" ]]; then cmp "verified-atlas/$name" "$out/$name"; else ln "verified-atlas/$name" "$out/$name" || cp "verified-atlas/$name" "$out/$name"; fi
+            done
+          done
+          path=assets/world30/ash-street-preview.bmr
+          test -s "$GITHUB_WORKSPACE/baseline/$path"
+          cmp "$GITHUB_WORKSPACE/baseline/$path" "$GITHUB_WORKSPACE/candidate/$path"
+      - name: Import baseline and candidate locally, one process at a time
+        id: import_exact
+        shell: bash
+        run: |
+          set -euo pipefail
+          for source in baseline candidate; do
+            export XDG_DATA_HOME="$RUNNER_TEMP/import-$source/data" XDG_CONFIG_HOME="$RUNNER_TEMP/import-$source/config" XDG_CACHE_HOME="$RUNNER_TEMP/import-$source/cache"
+            mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+            timeout 360 "$GODOT_TEST_BIN" --headless --editor --path "$GITHUB_WORKSPACE/$source" --import 2>&1 | tee "$RUNNER_TEMP/import-$source.log"
+            if grep -Eq 'SCRIPT ERROR|Parse Error|^ERROR:' "$RUNNER_TEMP/import-$source.log"; then exit 1; fi
+          done
+      - name: Canonical placements, actual reader and fare, stock story
+        if: ${{ !cancelled() && steps.import_exact.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cd candidate
+          export XDG_DATA_HOME="$(mktemp -d /tmp/beaver-dialogue-ci-XXXXXX)"
+          "$GODOT_TEST_BIN" --headless --path . -s res://tests/dialogue_authored_cast.gd -- --world-30x-metropolis
+          "$GODOT_TEST_BIN" --headless --path . -s res://tests/dialogue_manifest_sources.gd
+          "$GODOT_TEST_BIN" --headless --path . -s res://tests/finale_regression.gd
+      - name: Verify content-only export (never build or upload an APK)
+        if: ${{ !cancelled() && steps.import_exact.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          bash candidate/tools/release/check-dialogue-content.sh "$GITHUB_WORKSPACE/candidate" "$RUNNER_TEMP" "$GODOT_TEST_BIN"
+
+      - name: Stock F9 A/B with real paid knowledge and same-instance reload
+        if: ${{ !cancelled() && steps.import_exact.outcome == 'success' }}
+        run: bash candidate/tests/dialogue_fixed/run_same_process_ci.sh "$GITHUB_WORKSPACE/baseline" "$GITHUB_WORKSPACE/candidate"

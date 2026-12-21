@@ -1,0 +1,92 @@
+extends RefCounted
+# Optional secondary conversation, not a replacement for trade, door, quest or Trump.
+const Person=preload("res://scripts/social_dialogue/profile.gd")
+const Places=preload("res://scripts/social_dialogue/placements.gd")
+const Sheet=preload("res://scripts/social_dialogue/dialogue_panel.gd")
+var trigger:Button
+var mask:PanelContainer
+var sheet
+var room_ref:WeakRef
+var field_panel:WeakRef
+func get_actor(g,id:String,mode:String)->Dictionary:
+ if not is_instance_valid(g.level) or g.social_dialogue.topics.is_empty() or g.player.dead:return {}
+ var cases=g.level.model.investigation
+ if mode=="interior":
+  if g.mode!="building" or not is_instance_valid(g.separated) or not g.separated.can_talk_to(id) or g.separated.speaking_to!=id:return {}
+ elif mode=="street":
+  var n=g.merchant
+  if g.mode not in ["trade","dialogue","greet"] or not is_instance_valid(n) or n.case_id!=id or not n.is_visible_in_tree() or n.is_queued_for_deletion() or n.afraid or g.player.position.distance_squared_to(n.position)>=93.*93. or not g.line_clear(g.player.position,n.position):return {}
+ else:return {}
+ var here:String=cases.district(g.active_portal.cell if mode=="interior" else Vector2i((g.player.position/800.).floor()))
+ if cases.people.has(id):return Person.registry(g.world_seed,cases.people[id],cases,mode,here,{},g.level.model.generation)
+ if mode!="interior":return {}
+ var placed:=Places.at_site("interior",str(g.active_portal.id))
+ if placed.get("id","")==id:return Places.profile(g,placed)
+ for row:Dictionary in g.separated.people:
+  if row.id!=id:continue
+  if id.begins_with("duty-"):
+   var duty:=row.duplicate()
+   duty.occupation={"civil_admin":"clerk","police":"guard","hospital":"resident","hq":"clerk"}.get(g.active_portal.kind,"resident")
+   return Person.resolve(g.world_seed,duty,"room_duty",mode,here)
+  if id.begins_with("local-"):return Person.resolve(g.world_seed,row,"room_local",mode,here)
+ return {}
+func offer(g,id:String,location:String)->void:
+ var actor=get_actor(g,id,location)
+ if actor.is_empty():return
+ if is_instance_valid(trigger) and not trigger.is_queued_for_deletion():
+  if trigger.get_parent()!=null:trigger.get_parent().remove_child(trigger)
+  trigger.queue_free()
+ var parent:Control=g.separated if location=="interior" else g.view.panel
+ if location=="interior" and is_instance_valid(g.separated.speech):parent=g.separated.speech
+ trigger=Button.new();trigger.name="OtherTopics";trigger.text="Поговорить о другом"
+ parent.add_child(trigger)
+ trigger.position=Vector2(12,102) if location=="interior" else Vector2(347,470)
+ trigger.size=Vector2(250,44);trigger.set_meta("person_id",id)
+ trigger.pressed.connect(open.bind(g,id,location))
+func meeting_actor(g,actor_ref:WeakRef)->Dictionary:
+ var n:Node2D=actor_ref.get_ref()
+ if g.mode!="playing" or g.player.dead or not is_instance_valid(n) or not is_instance_valid(g.social_cast) or not g.social_cast.owns(n):return {}
+ if n.position.distance_squared_to(g.player.position)>=93.*93. or not g.line_clear(g.player.position,n.position):return {}
+ var placement:=Places.by_id(n.case_id)
+ return Places.profile(g,placement) if not placement.is_empty() else {}
+func open_meeting(g,n:Node2D)->bool:
+ if opened():return false
+ var p:Control=g.view.panel
+ var hide_after:=not p.visible
+ if hide_after:
+  # Resume hides the previous ordinary menu without destroying it. Direct
+  # encounters start on the real road, never over the previous menu artwork.
+  for old:Node in p.get_children():p.remove_child(old);old.queue_free()
+  p.show()
+ var ok:=_mount(g,meeting_actor.bind(g,weakref(n)))
+ if hide_after:
+  if ok:field_panel=weakref(p)
+  else:p.hide()
+ if ok and p.size.x>=710. and p.size.x>1.3*p.size.y:
+  mask.anchor_left=.54;mask.offset_left=0.
+  mask.offset_right=-12.;mask.offset_top=17.;mask.offset_bottom=-17.
+ return ok
+func opened()->bool:return is_instance_valid(mask) and mask.is_inside_tree()
+func open(g,id:String,location:String)->void:
+ if opened() or get_actor(g,id,location).is_empty():return
+ if _mount(g,get_actor.bind(g,id,location)) and location=="interior":
+  room_ref=weakref(g.separated);g.separated.set_physics_process(false)
+func _mount(g,resolver:Callable)->bool:
+ var p:Control=g.view.panel
+ g.controls.reset()
+ mask=PanelContainer.new();mask.name="OtherQuestions";p.add_child(mask)
+ mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mask.mouse_filter=Control.MOUSE_FILTER_STOP
+ sheet=Sheet.new();mask.add_child(sheet)
+ if not sheet.setup(g.social_dialogue,resolver):
+  close();return false
+ sheet.closed.connect(close)
+ return true
+func close()->void:
+ if is_instance_valid(mask):
+  if mask.get_parent()!=null:mask.get_parent().remove_child(mask)
+  mask.queue_free()
+ if room_ref!=null and is_instance_valid(room_ref.get_ref()):room_ref.get_ref().set_physics_process(true)
+ if field_panel!=null and is_instance_valid(field_panel.get_ref()):field_panel.get_ref().hide()
+ field_panel=null;room_ref=null;mask=null;sheet=null
+func block_game_pos(pos:Vector2)->bool:
+ return is_instance_valid(trigger) and trigger.is_visible_in_tree() and trigger.get_global_rect().has_point(pos)

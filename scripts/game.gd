@@ -138,6 +138,8 @@ var purchase_time=-10000
 var restart_counter=0
 var lab_front:=false # Test-only lobby before loading a world.
 func _ready():
+ load_builtin_dialogue()
+ social_sources.setup(social_dialogue,{"metro.ticket.purchased":"event/e.metro_fare"})
  if DisplayServer.get_name()!="headless":DisplayServer.window_set_title("Beaver Mayhem — Living World Intelligence")
  randomize()
  appearance_random.randomize()
@@ -279,7 +281,28 @@ static func campaign_generation(args:PackedStringArray,world_edition:bool)->int:
  # The existing exported World Edition enters the new campaign. Explicit
  # old saves and development-preview routes still choose their own version.
  return 10 if world_edition else 6
+var social_dialogue=preload("res://scripts/social_dialogue/core.gd").new()
+var social_field=preload("res://scripts/social_dialogue/field_topics.gd").new()
+var optional_social_quiz=preload("res://scripts/social_dialogue/optional_quiz.gd").new()
+const SocialPlaces=preload("res://scripts/social_dialogue/placements.gd")
+var social_cast
+var social_personas:Dictionary={}
+func load_builtin_dialogue()->void:
+ var doc:Variant=JSON.parse_string(FileAccess.get_file_as_string("res://assets/dialogue/corpus.json"))
+ if not doc is Dictionary or not install_social_corpus(doc):
+  push_error("Could not mount the offline dialogue catalog")
+func install_social_corpus(data:Dictionary)->bool:
+ if not optional_social_quiz.install(data.get("books",[])) or not social_dialogue.install(data):
+  social_personas.clear();return false
+ social_personas.clear()
+ for speaker in data.get("speakers",[]):social_personas[speaker.id]=speaker
+ return true
+var social_sources=preload("res://scripts/social_dialogue/source_bridge.gd").new()
+func social_metro_fare_paid()->void:
+ social_sources.confirmed_game_event("metro.ticket.purchased")
+
 func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},prepared:Dictionary={}):
+ social_field.close();social_dialogue.restore({});social_sources.leave_reader();social_cast=null
  if administration_open or mode in ["building","station","transit"]:_close_separate(false)
  administration_open=false;administration_return_point=Vector2.INF;recovery_notice=""
  active_portal={};transit_stop={};trip={};external_action_age=0.0;external_action_position=Vector2.INF
@@ -389,6 +412,9 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  if is_metropolis_residence():
   personal_car=PersonalCar.new();world.add_child(personal_car);personal_car.setup(self,saved_home.get("owned_car",{}))
  sync_street_headlights()
+ if SocialPlaces.supported(self):
+  social_cast=preload("res://scripts/social_dialogue/street_cast.gd").new()
+  world.add_child(social_cast);social_cast.setup(self)
  mode="playing";update_hud()
 
 func sync_street_headlights()->void:
@@ -508,6 +534,7 @@ func request_dodge():
 
 func firing(consume:=false)->bool:return (mode=="playing" or uses_indoor_hud()) and controls.firing(consume)
 func _notification(what):
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and social_field!=null and social_field.opened():social_field.close();return
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and experiment_gate!=null:
   experiment_gate.cancel()
   if is_instance_valid(experiment_screen):experiment_screen.set_detail("Отменяем построение мира")
@@ -580,6 +607,10 @@ func _cancel_hud_gestures()->void:
  if is_instance_valid(view) and is_instance_valid(view.hud):view.hud.cancel_gestures()
 
 func _input(event):
+ if social_field.opened():
+  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:social_field.close();get_viewport().set_input_as_handled()
+  return
+ if (event is InputEventScreenTouch or event is InputEventMouseButton) and social_field.block_game_pos(event.position):return
  if death_presentation_active():
   get_viewport().set_input_as_handled();return
  if experiment_gate!=null:
@@ -636,6 +667,12 @@ func _input(event):
     _cancel_separate_by_input();get_viewport().set_input_as_handled()
    elif event.keycode==KEY_E and mode=="building" and is_instance_valid(separated) and separated.has_method("interact"):
     separated.interact();get_viewport().set_input_as_handled()
+   elif event.keycode==KEY_G and mode=="building" and is_instance_valid(separated) and separated.has_method("person_nearby"):
+    # The secondary pinned target remains available when E operates the
+    # counter, door or public service. Never replace those stock priorities.
+    var target:Dictionary=separated.person_nearby()
+    if not target.is_empty() and separated.can_talk_to(target.resident):
+     _building_conversation(target.resident);get_viewport().set_input_as_handled()
   return
  if mode=="activity_loading":
   if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
@@ -981,7 +1018,7 @@ func nearby_npc():
   var d=player.position.distance_to(npc.position)
   if d<93.0 and _is_fair_vendor(npc) and line_clear(player.position,npc.position):return npc
   if d<distance and line_clear(player.position,npc.position):closest=npc;distance=d
- return closest
+ return social_cast.closest(closest,distance) if is_instance_valid(social_cast) else closest
 func _is_fair_vendor(npc:Node2D)->bool:
  var city=level.model.civilians
  if city.market_post.is_empty() or player.position.distance_squared_to(city.market_post.point)>74.0*74.0:return false
@@ -1027,6 +1064,7 @@ func talk_to(npc:Node2D)->bool:
  if player.position.distance_squared_to(npc.position)>=93.0*93.0 or not line_clear(player.position,npc.position):return false
  _cancel_hud_gestures()
  controls.reset()
+ if is_instance_valid(social_cast) and social_cast.owns(npc):return social_field.open_meeting(self,npc)
  if npc==trump:
   level.model.investigation.found=true;level.model.investigation.record("discovered","Trump was found at the residence.","Confirmed");finale.begin(self)
  else:
@@ -1347,6 +1385,10 @@ func building_occupants(portal:Dictionary)->Array[Dictionary]:
    for i in range(people.size(),count):
     var nick:String=["Иван","Татьяна","Виктор","Настя","Семён","Даша"][posmod(str(portal.id).hash()+i,6)]
     people.append({"id":"local-%s-%d"%[portal.id,i],"name":nick,"faction":portal.faction})
+ var added:=SocialPlaces.at_site("interior",str(portal.id))
+ if not added.is_empty():
+  var extra:=SocialPlaces.row(self,added)
+  if not extra.is_empty() and not known.has(extra.id):people.append(extra)
  return people.filter(func(row):return row.id=="trump-unique" or indoor_civilian_alive(str(row.id)))
 
 func indoor_civilian_alive(id:String)->bool:
@@ -1354,8 +1396,13 @@ func indoor_civilian_alive(id:String)->bool:
  var data=level.model.investigation
  return CivilianVitals.alive(data.people.get(id,data.room_vitals.get(id,{})))
 
+func indoor_civilian_targetable(id:String)->bool:
+ return SocialPlaces.by_id(id).is_empty() and indoor_civilian_alive(id)
+
 func hit_indoor_civilian(id:String,amount:int,faction:String)->Dictionary:
  var rejected:={"accepted":false,"killed":false,"hp":0}
+ # Plot-independent authored meetings are neither damage targets nor blockers.
+ if not SocialPlaces.by_id(id).is_empty():return rejected
  if mode!="building" or not is_instance_valid(separated) or active_portal.is_empty() or not indoor_civilian_alive(id) or amount<=0:return rejected
  var found:Dictionary={}
  for row:Dictionary in separated.get("people"):
@@ -1382,7 +1429,7 @@ func _building_conversation(id:String)->void:
  var person:Dictionary=level.model.investigation.people.get(id,{})
  for row:Dictionary in separated.people:
   if str(row.id)==id and (person.is_empty() or row.get("service","")!=""):
-   separated.speak(row)
+   separated.speak(row);social_field.offer(self,id,"interior")
    return
  if person.is_empty():return
  var chunk:Variant=level.loaded.get(active_portal.cell,null)
@@ -1392,7 +1439,7 @@ func _building_conversation(id:String)->void:
    merchant=npc;merchant.talking=true
    field_menu(func():mode="dialogue";view.conversation(npc))
    return
- separated.speak(person)
+ separated.speak(person);social_field.offer(self,id,"interior")
 
 func _building_service()->void:
  if mode!="building" or not is_instance_valid(separated):return
@@ -1726,11 +1773,25 @@ func _mount_book(script:GDScript,id:String,pages:Array[String])->void:
  book_reader.process_mode=Node.PROCESS_MODE_ALWAYS
  book_reader.setup(ReadingCatalog.ITEMS[id].title,pages,inventory.book_page(id),id)
  book_reader.effects_muted=sound.muted
- book_reader.changed.connect(func(page:int):inventory.mark_book(id,page))
+ var source_book=id if id.begins_with("b.") else "b."+id
+ social_sources.reader_shown(source_book,pages.size(),book_reader.page_index)
+ book_reader.changed.connect(func(page:int):
+  inventory.mark_book(id,page)
+  if is_instance_valid(book_reader) and book_reader._reading:social_sources.spread_committed(source_book,page))
  book_reader.closed.connect(_close_book.bind(id),CONNECT_DEFERRED)
  view.panel.add_child(book_reader)
+ if optional_social_quiz.by_book.has(source_book):
+  var quiz_ui=preload("res://scripts/social_dialogue/quiz_control.gd").new()
+  quiz_ui.name="OptionalQuestions";book_reader.add_child(quiz_ui)
+  var revealed_last:=func()->bool:return is_instance_valid(book_reader) and book_reader._reading and social_sources.can_confirm_finished(source_book)
+  var confirm_read:=func()->void:
+   if revealed_last.call():social_sources.confirm_finished(source_book)
+  quiz_ui.setup(social_dialogue,optional_social_quiz,source_book,revealed_last,confirm_read)
+  book_reader.revealed.connect(quiz_ui.refresh)
+  book_reader.changed.connect(func(_page):quiz_ui.refresh())
 
 func _remove_book_reader()->void:
+ social_sources.leave_reader()
  if is_instance_valid(book_reader):
   book_reader.get_parent().remove_child(book_reader)
   book_reader.queue_free()
