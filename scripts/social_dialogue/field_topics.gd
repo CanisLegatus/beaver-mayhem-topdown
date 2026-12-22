@@ -18,7 +18,13 @@ func get_actor(g,id:String,mode:String)->Dictionary:
   if g.mode not in ["trade","dialogue","greet"] or not is_instance_valid(n) or n.case_id!=id or not n.is_visible_in_tree() or n.is_queued_for_deletion() or n.afraid or g.player.position.distance_squared_to(n.position)>=93.*93. or not g.line_clear(g.player.position,n.position):return {}
  else:return {}
  var here:String=cases.district(g.active_portal.cell if mode=="interior" else Vector2i((g.player.position/800.).floor()))
- if cases.people.has(id):return Person.registry(g.world_seed,cases.people[id],cases,mode,here,{},g.level.model.generation)
+ if cases.people.has(id):
+  var profile:=Person.registry(g.world_seed,cases.people[id],cases,mode,here,{},g.level.model.generation)
+  var pack=g.level.model.get("world_pack")
+  if pack!=null and g.social_dialogue.has_method("bind_local"):
+   var cell:Vector2i=g.active_portal.cell if mode=="interior" else Vector2i((g.player.position/800.).floor())
+   return g.social_dialogue.bind_local(profile,cases.people[id],cell,pack.layout_id)
+  return profile
  if mode!="interior":return {}
  var placed:=Places.at_site("interior",str(g.active_portal.id))
  if placed.get("id","")==id:return Places.profile(g,placed)

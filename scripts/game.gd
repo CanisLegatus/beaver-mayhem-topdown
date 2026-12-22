@@ -281,7 +281,7 @@ static func campaign_generation(args:PackedStringArray,world_edition:bool)->int:
  # The existing exported World Edition enters the new campaign. Explicit
  # old saves and development-preview routes still choose their own version.
  return 10 if world_edition else 6
-var social_dialogue=preload("res://scripts/social_dialogue/core.gd").new()
+var social_dialogue=preload("res://scripts/social_dialogue/district_memory.gd").new()
 var social_field=preload("res://scripts/social_dialogue/field_topics.gd").new()
 var optional_social_quiz=preload("res://scripts/social_dialogue/optional_quiz.gd").new()
 const SocialPlaces=preload("res://scripts/social_dialogue/placements.gd")
@@ -291,6 +291,9 @@ func load_builtin_dialogue()->void:
  var doc:Variant=JSON.parse_string(FileAccess.get_file_as_string("res://assets/dialogue/corpus.json"))
  if not doc is Dictionary or not install_social_corpus(doc):
   push_error("Could not mount the offline dialogue catalog")
+  return
+ if not social_dialogue.install_stories(JSON.parse_string(FileAccess.get_file_as_string("res://assets/dialogue/district_stories.json"))):
+  push_error("Invalid district stories; ordinary conversations remain available")
 func install_social_corpus(data:Dictionary)->bool:
  if not optional_social_quiz.install(data.get("books",[])) or not social_dialogue.install(data):
   social_personas.clear();return false

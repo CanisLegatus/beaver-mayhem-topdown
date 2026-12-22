@@ -14,6 +14,7 @@ var active_topic:String=""
 var prompt_buttons:Dictionary={}
 var buttons:VBoxContainer
 var title:Label
+var reader:ScrollContainer
 var answer:Label
 var progress:Label
 var back:Button
@@ -38,9 +39,11 @@ func setup(core:RefCounted,resolve_current:Callable)->bool:
  title.add_theme_color_override("font_color",Color("#f5e9cf"));add_child(title)
  var scroller:=ScrollContainer.new();scroller.custom_minimum_size=Vector2(220,120);scroller.size_flags_vertical=Control.SIZE_EXPAND_FILL;add_child(scroller)
  buttons=VBoxContainer.new();buttons.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroller.add_child(buttons)
+ reader=ScrollContainer.new();reader.name="StoryReader";reader.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ reader.size_flags_vertical=Control.SIZE_EXPAND_FILL; reader.size_flags_stretch_ratio=2.6;add_child(reader);reader.hide()
  answer=Label.new();answer.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  answer.add_theme_font_size_override("font_size",19)
- answer.add_theme_color_override("font_color",Color("#f5e9cf"));add_child(answer)
+ answer.add_theme_color_override("font_color",Color("#f5e9cf"));answer.size_flags_horizontal=Control.SIZE_EXPAND_FILL;reader.add_child(answer)
  progress=Label.new();progress.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  progress.add_theme_font_size_override("font_size",15)
  progress.add_theme_color_override("font_color",Color("#d5be86"));add_child(progress)
@@ -79,7 +82,7 @@ func _render(rows:Array,topic:String,page:int)->void:
   nav_next=Button.new();nav_next.text="Ещё → · %d/%d"%[page+1,last+1];buttons.add_child(nav_next);nav_next.pressed.connect(_page.bind(topic,page+1))
  if not topic.is_empty():
   var previous:=Button.new();previous.text="Все темы";buttons.add_child(previous);previous.pressed.connect(_refresh)
- if rows.is_empty():answer.text="Пока не о чем спросить."
+ if rows.is_empty():answer.text="Пока не о чем спросить.";reader.show()
 
 func _page(topic:String,page:int)->void:
  var p:=_speaker()
@@ -107,7 +110,7 @@ func _speak(id:String,prompt:String)->void:
  # Only after the UI actually presents the line to the player. Never grant merely for listing candidates.
  var before:Dictionary={}
  for row:Dictionary in service.questions(p):before[row.id]=true
- answer.text=shown.text_ru
+ answer.text=shown.text_ru;reader.show();reader.scroll_vertical=0
  if not service.accept(p,shown):answer.text="";_refresh();return
  var unlocked:=PackedStringArray()
  for row:Dictionary in service.questions(p):
