@@ -24,21 +24,10 @@ var walking_in:=0
 var high_water:=0
 var shade:QuadMesh
 var footprints:StandardMaterial3D
-# Pooled sprite-only actors, no per-frame processing or collision. Physical
-# door crossings continue to use the original 12 actors and their paths.
-var ambiance:Array[Dictionary]=[]
-var cabin:Array[Dictionary]=[]
-var ambient_clock:=0.
+const Flow=preload("res://scripts/transit/metro_platform_flow.gd")
+var flow:=Flow.new()
 var texture_cache:Dictionary={}
-
-# The original off-peak population and independent walkers stay untouched.
-# The two platforms get groups of standees only near the two daily peaks.
-# Shared meshes, no processing, navigation, collision, shadows or spawn loops.
 const RUSH_PER_SIDE:=48
-var rush_batches:Array[Dictionary]=[]
-var rush_key:=""
-var rush_level:=-1
-var rush_slots:=PackedVector2Array()
 
 static func rush_target(time:float)->int:
  return roundi(RUSH_PER_SIDE*smoothstep(.43,1.,Profile.intensity(time)))
@@ -67,94 +56,6 @@ static func waiting_slots()->PackedVector2Array:
   if slots.size()==RUSH_PER_SIDE:break
  return slots
 
-func rush_visible()->int:
- var n:=0
- for batch in rush_batches:n+=batch.multi.visible_instance_count
- return n
-
-func _rush_make(s,key:String,owner:String)->void:
- for batch in rush_batches:
-  batch.node.hide()
-  batch.node.queue_free()
- rush_batches.clear()
- rush_key=key
- rush_level=-1
- if rush_slots.is_empty():rush_slots=waiting_slots()
- # One small batch per skin, sharing the two decks. The nonuniform scale
- # retains each illustration's native aspect ratio, including tall portraits.
- var by_look:Dictionary={}
- for side in 2:
-  if s.rail_clocks[side].current.is_empty():continue
-  for i in rush_slots.size():
-   var origin:=Profile.origin(owner,i+side*2,str(s.current_stop.id))
-   var look:=Profile.art(origin,(i/3)+side)
-   if not by_look.has(look):by_look[look]=[]
-   var p:=Track.surface(rush_slots[i],side)
-   by_look[look].append({"p":Vector3(p.x,s._floor(p),p.y),"i":i,"side":side})
- for look:String in by_look:
-  if not texture_cache.has(look):texture_cache[look]=load("res://assets/"+look+".png")
-  var tex:Texture2D=texture_cache[look]
-  if tex==null:continue
-  var mat:=StandardMaterial3D.new()
-  mat.albedo_texture=tex
-  mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-  mat.alpha_scissor_threshold=.43
-  mat.billboard_mode=BaseMaterial3D.BILLBOARD_FIXED_Y
-  mat.billboard_keep_scale=true
-  mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-  mat.vertex_color_use_as_albedo=true
-  mat.roughness=1.
-  var quad:=QuadMesh.new()
-  quad.size=Vector2(float(tex.get_width())/tex.get_height(),1.)
-  quad.material=mat
-  var multi:=MultiMesh.new()
-  multi.transform_format=MultiMesh.TRANSFORM_3D
-  multi.use_colors=true
-  multi.mesh=quad
-  var rows:Array=by_look[look]
-  rows.sort_custom(func(a,b):return a.i < b.i)
-  multi.instance_count=rows.size()
-  var tiers:=PackedInt32Array()
-  var points:=PackedVector3Array()
-  for j in rows.size():
-   var item:Dictionary=rows[j]
-   var seed_index:int=item.i*17+item.side*13
-   var h:float=1.30+float(seed_index%7)*.035
-   var p:Vector3=item.p+Vector3.UP*h*.5
-   multi.set_instance_transform(j,Transform3D(Basis.IDENTITY.scaled(Vector3(h,h,h)),p))
-   multi.set_instance_color(j,[Color.WHITE,Color(.94,.98,1.),Color(.98,.94,.87),Color(.89,.94,.92)][seed_index%4])
-   tiers.append(item.i);points.append(p)
-  multi.visible_instance_count=0
-  var node:=MultiMeshInstance3D.new()
-  node.name="Rush_"+look.replace("/","_")
-  node.multimesh=multi
-  node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  platform.add_child(node)
-  rush_batches.append({"node":node,"multi":multi,"tiers":tiers,"points":points})
-
-func _rush_refresh(s,initial:bool,target:int,owner:String)->void:
- # No scans or resource work at constant density (normal case).
- var mask:=int(not s.rail_clocks[0].current.is_empty())+2*int(not s.rail_clocks[1].current.is_empty())
- var key:="%s:%s:%d"%[s.current_stop.id,owner,mask]
- if initial or key!=rush_key:
-  if target==0 and rush_batches.is_empty():return
-  if key!=rush_key:_rush_make(s,key,owner)
- elif target==rush_level:return
- var complete:=true
- for batch in rush_batches:
-  var multi:MultiMesh=batch.multi
-  var tiers:PackedInt32Array=batch.tiers
-  var wanted:=tiers.bsearch(target)
-  var now:=multi.visible_instance_count
-  if initial:multi.visible_instance_count=wanted;continue
-  # Only adjust unseen people; never dissolve standees in the player's face.
-  while now!=wanted:
-   var idx:=now if now<wanted else now-1
-   if _visible(s,platform.to_global(batch.points[idx])):complete=false;break
-   now+=1 if now<wanted else -1
-  multi.visible_instance_count=now
- rush_level=target if complete else -1
-
 static func platform_count(time:float)->int:
  return 1+roundi(Profile.intensity(time)*float(AMBIENT_PER_SIDE-1))
 
@@ -172,57 +73,12 @@ func _skin(sprite:Sprite3D,origin:String,index:int)->void:
  sprite.pixel_size=1.40/maxf(1.,sprite.texture.get_height())
  sprite.modulate=Color.WHITE
 
-func _visible(s,p:Vector3)->bool:
- if not is_instance_valid(s.camera):return true
- return not s.camera.is_position_behind(p) and s.camera.get_viewport().get_visible_rect().grow(80.).has_point(s.camera.unproject_position(p))
-
-func _platform_refresh(s,initial:bool=false)->void:
- var target:=platform_count(s.clock_epoch+s.phase)
- var owner:=_owner(s)
- _rush_refresh(s,initial,rush_target(s.clock_epoch+s.phase),owner)
- # Only change offscreen occupancy during play; distribute allocations.
- for side in 2:
-  for i in AMBIENT_PER_SIDE:
-   var local:=legacy_slot(i)
-   var point:=Track.surface(local,side)
-   var position:=Vector3(point.x,s._floor(point)+.70,point.y)
-   var wanted:bool=i<target and not s.rail_clocks[side].current.is_empty()
-   var row:Dictionary=ambiance[side*AMBIENT_PER_SIDE+i]
-   if wanted==row.active and not initial:continue
-   if not initial and _visible(s,platform.to_global(position)):continue
-   if not row.has("node"):
-    if not wanted:continue
-    var art:Sprite3D=s._beaver(position,i,platform)
-    art.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    row.node=art
-   if wanted:
-    _skin(row.node,Profile.origin(owner,i+side*2,str(s.current_stop.id)),i)
-    row.node.position=position
-   row.node.visible=wanted
-   row.active=wanted
-   if not initial:return
-
-func _cabin_refresh(s,car:Node3D,side:int)->void:
- var wanted:=cabin_count(s.clock_epoch+s.phase)
- var operator_id:String=str(s.rail_clocks[side].current.get("operator_id",_owner(s)))
- for i in CABIN_PER_SIDE:
-  var row:Dictionary=cabin[side*CABIN_PER_SIDE+i]
-  if not row.has("node"):
-   if i>=wanted:continue
-   var art:Sprite3D=s._beaver(Vector3.ZERO,i,car)
-   art.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-   row.node=art
-  elif row.node.get_parent()!=car:row.node.reparent(car,false)
-  row.node.position=Vector3([-8.1,-2.36,2.38,8.05][i],.91,1.43)
-  _skin(row.node,Profile.origin(operator_id,i+2,str(s.current_stop.id)),i)
-  row.node.visible=i<wanted
-
-
 func install(s,station:Node3D)->void:
  platform=station
- for i in AMBIENT_PER_SIDE*2:ambiance.append({"active":false})
- for i in CABIN_PER_SIDE*2:cabin.append({})
- _platform_refresh(s,true)
+ var base:=PackedVector2Array()
+ for i in AMBIENT_PER_SIDE:base.append(legacy_slot(i))
+ flow.setup(s,platform,waiting_slots(),base)
+ flow.seed_station(s,_owner(s),true)
  shade=QuadMesh.new();shade.size=Vector2(1.05,.65)
  var spread:=GradientTexture2D.new()
  spread.fill=GradientTexture2D.FILL_RADIAL
@@ -237,11 +93,13 @@ func install(s,station:Node3D)->void:
  _load_car(s,s.train,s.track_side)
  if not s.rail_clocks[1-s.track_side].current.is_empty():
   _load_car(s,s.gallery.other,1-s.track_side)
- for side in 2:renewed[side]=s.rail_clocks[side].ordinal
+ for side in 2:
+  renewed[side]=s.rail_clocks[side].ordinal
+  last_run[side]=str(s.rail_clocks[side].current.get("run_id",""))
  reset_platform(s,true)
 
 func _load_car(s,car:Node3D,side:int)->void:
- _cabin_refresh(s,car,side)
+ flow.seed_car(s,side,str(s.rail_clocks[side].current.get("operator_id",_owner(s))))
  # An incoming train has one through-passenger. Rotate the occupied gate;
  # seeding the same seat on every train starves the centre queue forever.
  for i in MARKS.size():
@@ -281,8 +139,7 @@ func _enter(s,i:int,first:bool,side:int)->void:
  # Both platforms share the same street entrance; use distinct lanes
  # through its open turnstile and stairs, not identical spawn points.
  var stair_x:=.74 if side==0 else -.24
- var lobby_x:=2.45 if side==0 else 3.40
- var lobby:=Vector2(lobby_x,-4.88-.93*i)
+ var lobby:=Flow.CITY+Vector2(.16*i,.12*side)
  var start:=Vector2(stair_x,16.3) if first and i==0 else lobby
  if people.size()>=MAX_PEOPLE:return
  var id_before:=serial
@@ -290,7 +147,7 @@ func _enter(s,i:int,first:bool,side:int)->void:
  if serial==id_before:return
  var list:=PackedVector2Array()
  if start==lobby:
-  list.append_array(PackedVector2Array([Vector2(lobby_x,1.28),Vector2(stair_x,1.65),Vector2(stair_x,4.),Vector2(stair_x,16.35)]))
+  list.append_array(PackedVector2Array([Vector2(stair_x,-9.6),Vector2(stair_x,-6.8),Vector2(stair_x,1.65),Vector2(stair_x,4.),Vector2(stair_x,16.35)]))
  var x:float=MARKS[i]
  var gate:=Vector2(x+.94,24.93)
  if side==1:
@@ -309,24 +166,24 @@ func reset_platform(s,first:=false)->void:
    person.node.queue_free()
    people.erase(person)
  opened=[false,false]
- _platform_refresh(s,true)
+ if not first:flow.seed_station(s,str(s.services_plan.owners.get(s.next_stop.id,s.next_stop.get("faction",_owner(s)))),false)
  for side in 2:
   for i in MARKS.size():
    if not first or not s.rail_clocks[side].current.is_empty():_enter(s,i,first,side)
 
-func change_hall(s)->void:
+func change_hall(s,sign_x:int)->void:
  for person in people:person.node.queue_free()
  people.clear()
  opened=[false,false];door_activity=[0,0]
- for row in cabin:
-  if row.has("node"):row.node.hide()
+ flow.handoff(s,sign_x,_owner(s))
  for side in 2:
   var clock=s.rail_clocks[side]
-  renewed[side]=clock.ordinal
+  renewed[side]=clock.ordinal;last_run[side]=str(clock.current.get("run_id",""))
   if not clock.current.is_empty():_load_car(s,s.train if side==s.track_side else s.gallery.other,side)
  reset_platform(s,true)
 
 func _arrivals(s,side:int,car:Node3D,only_exit:bool)->void:
+ flow.open_train(s,side,only_exit)
  opened[side]=true;stops+=1
  var free:=[true,true,true]
  for person in people:
@@ -363,20 +220,22 @@ func _arrived(s,person:Dictionary)->void:
    if person.side==1:
     person.p=Track.surface(person.p,1);person.walks_world=true
     var bridge:=_bridge_route();bridge.reverse();path.append_array(bridge)
-   path.append_array(PackedVector2Array([Vector2(-.83,20.1),Vector2(-.83,16.2),Vector2(-.83,4.0),Vector2(-2.39,2.2),Vector2(-2.39,-.85),Vector2(1.15,-3.96),Vector2(1.15,-7.33)]))
+   path.append_array(PackedVector2Array([Vector2(-.83,20.1),Vector2(-.83,16.2),Vector2(-.83,4.0),Vector2(-.83,1.4),Vector2(-.42,-6.8),Vector2(-.42,-9.6),Flow.CITY]))
    _path(person,"exit",path)
   "exit":
    person.state="done"
 
+func passenger_at_gate()->bool:
+ if flow.gate_occupied:return true
+ for r in people:
+  if r.state in ["enter","exit"] and absf(r.p.x)<1.1 and absf(r.p.y-2.33)<1.:return true
+ return false
+
 func doorway_busy(side:=-1)->bool:
- return door_activity[0]+door_activity[1]>0 if side<0 else door_activity[side]>0
+ return door_activity[0]+door_activity[1]+flow.doorway[0]+flow.doorway[1]>0 if side<0 else door_activity[side]+flow.doorway[side]>0
 
 func switch_service(s,old_side:int)->void:
- for side in 2:
-  var target:Node3D=s.gallery.other if side==old_side else s.train
-  for i in CABIN_PER_SIDE:
-   var row:Dictionary=cabin[side*CABIN_PER_SIDE+i]
-   if row.has("node") and row.node.get_parent()!=target:row.node.reparent(target,false)
+ flow.switch_focus(s)
  # The bridge perspective swaps which shell gets near-detail. The people,
  # actual gate, door state, and cadence must not change with that LOD.
  for person in people:
@@ -430,11 +289,8 @@ func _live_side(s,side:int)->void:
   if not waiting:_enter(s,i,false,side)
 
 func step(s,dt:float)->void:
+ flow.step(s,dt,_owner(s))
  if not s.moving:
-  ambient_clock-=dt
-  if ambient_clock<=0.:
-   ambient_clock=.25
-   _platform_refresh(s)
   for side in 2:_live_side(s,side)
  else:
   opened[s.track_side]=false

@@ -47,10 +47,10 @@ func _run()->void:
  s.camera.position=Vector3(0.,-5.,17.)
  s.camera.rotation.y=PI
  crowd.install(s,plat)
- var amount:=func(a):return a.filter(func(row):return row.has("node") and row.node.visible).size()
- check(amount.call(crowd.ambiance)==32,"base pool remains 16 per platform at peak")
- check(crowd.rush_visible()==96 and amount.call(crowd.ambiance)+crowd.rush_visible()==128,"08:00 peak: 64 platform passengers per direction")
- check(crowd.rush_batches.size()<=10,"96 new standees share <=10 appearance draw batches across both tracks")
+ var rows:Array=crowd.flow.residents
+ var platforms:Array=rows.filter(func(r):return r.state=="wait")
+ check(platforms.size()==128 and platforms.filter(func(r):return r.side==0).size()==64,"08:00 peak: physical waiting population, 64 per direction")
+ check(crowd.flow.batches.values().filter(func(b):return b.layer==0).size()==1,"all ten appearances share one atlas draw batch across both platforms")
  check(Crowd.rush_target(510.)==0 and Crowd.rush_target(90.)==0 and Crowd.rush_target(255.)==48,"overnight and lunch unchanged, evening rush at capacity")
  var slots:=Crowd.waiting_slots()
  var clear:=slots.size()==48
@@ -60,7 +60,7 @@ func _run()->void:
   for k in j:clear=clear and p.distance_to(slots[k])>=.64
   for k in 16:clear=clear and p.distance_to(Crowd.legacy_slot(k))>=.64
  check(clear,"waiting bays clear of stairs, benches, transfer ramps, doors and other people")
- check(amount.call(crowd.cabin)==8,"rush includes up to four extras each carriage")
+ check(rows.filter(func(r):return r.aboard).size()==8,"rush includes up to four extras each carriage")
  check(crowd.people.size()==12 and crowd.high_water==12,"physical commuter cap remains 12")
  var entering:Array=crowd.people.filter(func(row):return row.state=="enter")
  var unique_positions:Dictionary={}
@@ -70,12 +70,8 @@ func _run()->void:
  check(origins.count("beaver")>6 and origins.has("spacex"),"real walkers are owner weighted including SpaceX")
  check(crowd.people.all(func(person):return person.sprite.texture!=null),"each real walker uses an imported civilian sprite")
  check(Crowd.platform_count(510.)==1 and Crowd.cabin_count(510.)==0,"quiet at midnight")
- var row:Dictionary=crowd.ambiance[0]
- var identity:int=row.node.get_instance_id()
- # The camera faces positive Z, where the nearest platform is. Decreasing
- # density outside its view can recycle nodes but cannot remove a visible one.
+ var ids:=rows.map(func(r):return r.id)
  s.clock_epoch=510.
- for tick in 32:crowd._platform_refresh(s)
- check(amount.call(crowd.ambiance)>=2 and amount.call(crowd.ambiance)<32,"live budget changes only for hidden extras")
- check(is_instance_valid(row.node) and row.node.get_instance_id()==identity,"reuse sprite identity")
+ for tick in 32:crowd.flow.demand(s,"beaver")
+ check(rows.map(func(r):return r.id)==ids,"at lower demand NO waiting passenger is culled even while offscreen; drains via real boardings")
  quit(failures)

@@ -244,7 +244,7 @@ func _change_hall(sign_x:int)->void:
  service_revision=-1
  gallery.lane_offer_revision.fill(-1)
  gallery.link.update(services_plan)
- gallery.riders.change_hall(self)
+ gallery.riders.change_hall(self,sign_x)
  handover_count+=1
  hud_context=-1
 
@@ -572,8 +572,17 @@ func _build()->void:
  for x in [-5.0,5.0]:
   _box(Vector3(x,1.8,-2),Vector3(.32,3.7,12.0),"686559",0.,legacy_entrance)
   _box(Vector3(x*.97,.45,-2),Vector3(.12,.9,12.0),"373d3b",0.,legacy_entrance)
- _box(Vector3(0,1.8,-7.65),Vector3(10.0,3.8,.22),"3b403d",0.,track_shell)
- _box(Vector3(0,1.1,-7.49),Vector3(2.4,2.38,.10),"293439",0.,track_shell)
+ # Retain the native finish. Recess the existing street exit into a blind
+ # return: a resident walks out of sight before the outside-world boundary.
+ for x in [-3.11,3.11]:_box(Vector3(x,1.8,-7.65),Vector3(3.78,3.8,.22),"3b403d",0.,track_shell)
+ _box(Vector3(0,3.17,-7.65),Vector3(2.44,1.06,.22),"3b403d",0.,track_shell)
+ _box(Vector3(1.70,-.12,-9.13),Vector3(5.84,.24,3.14),"5b5650",0.,track_shell)
+ _box(Vector3(1.70,2.74,-9.13),Vector3(5.84,.22,3.14),"242724",0.,track_shell)
+ _box(Vector3(-1.28,1.32,-9.1),Vector3(.14,2.64,3.10),"686559",0.,track_shell)
+ _box(Vector3(1.28,1.32,-8.36),Vector3(.14,2.64,1.56),"686559",0.,track_shell)
+ _box(Vector3(2.99,1.32,-9.08),Vector3(3.4,2.64,.13),"686559",0.,track_shell)
+ _box(Vector3(1.70,1.32,-10.65),Vector3(5.84,2.64,.14),"686559",0.,track_shell)
+ _box(Vector3(4.60,1.32,-9.85),Vector3(.14,2.64,1.63),"373d3b",0.,track_shell)
  _sign("↑  ВЫХОД В ГОРОД",Vector3(0,2.64,-7.44),.004,0)
  for z in range(-6,4,3):
   _box(Vector3(0,3.60,z),Vector3(3.2,.13,.24),"b6c8c0",.78,legacy_entrance)
@@ -863,7 +872,7 @@ func _advance(dt:float)->void:
  _walk_step(pose+Vector2(movement.x,0))
  _walk_step(pose+Vector2(0,movement.y))
  if ticket and pose.y>2.75:gate_used=true
- gate_fin.visible=not ticket
+ gate_fin.visible=not ticket and not gallery.riders.passenger_at_gate()
  var q:=Track.canonical(pose,track_side)
  if not in_direct_link and (boarding or not Track.passage(pose)) and train_open and Track.side_at(pose)==track_side and absf(q.x)<(25.26 if services_plan.enabled else 7.67) and q.y>=27.5 and q.y<=31.28:
   boarding=true;arriving=false
