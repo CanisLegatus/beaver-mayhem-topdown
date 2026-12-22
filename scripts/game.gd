@@ -67,6 +67,9 @@ var combatants=[]
 var fields
 var pursuit
 var strategy
+var equipment=preload("res://scripts/equipment/kit.gd").new()
+var arc_shot:=false
+var arc_aim:=Vector2.ZERO
 var controls=preload("res://scripts/input_router.gd").new()
 var assets=preload("res://scripts/systems/asset_bank.gd").new()
 var mode="menu"
@@ -322,7 +325,7 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  if is_instance_valid(chess_room):_return_from_chess()
  if is_instance_valid(twenty_one_room):_return_from_twenty_one()
  if is_instance_valid(home_room):_close_home()
- mode="loading";controls.reset()
+ mode="loading";controls.reset();equipment.restore({});arc_shot=false;arc_aim=Vector2.ZERO
  jigota_charge.refill()
  var state_script=load("res://scripts/home/state.gd")
  kitchen_sim=null
@@ -519,6 +522,7 @@ func move_input()->Vector2:
   float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
  return controls.movement if controls.left_id>=0 else key.limit_length()
 func aim_input()->Vector2:
+ if arc_aim.length_squared()>.01:return arc_aim
  if uses_indoor_hud():
   if controls.right_id>=0:return controls.aiming
   if controls.mouse_active:return _indoor_aim_at(controls.mouse_position)
@@ -532,7 +536,22 @@ func request_dodge():
  if (mode!="playing" and not uses_indoor_hud()) or player.dead or inventory.reviving>0 or jigota_charge.exhausted():return
  if player.locomotion.dodge(move_input()):sound.play_sfx("dodge")
 
-func firing(consume:=false)->bool:return (mode=="playing" or uses_indoor_hud()) and controls.firing(consume)
+func firing(consume:=false)->bool:
+ if not equipment.combat or not (mode=="playing" or uses_indoor_hud()):return false
+ var active:=bool(arc_shot or controls.mouse_down or controls.mouse_press_pending)
+ if consume:
+  arc_shot=false
+  controls.mouse_press_pending=false
+ return active
+
+func change_kit(slot:String)->void:
+ _cancel_hud_gestures()
+ controls.right_id=-1;controls.aiming=Vector2.ZERO;controls.mouse_down=false;controls.mouse_press_pending=false
+ if slot=="mode":equipment.combat=not equipment.combat;equipment.revision+=1
+ else:equipment.cycle(slot)
+ if is_instance_valid(player):player._sync_kit();player.queue_redraw()
+ if is_instance_valid(view) and is_instance_valid(view.hud) and is_instance_valid(view.hud.arc):view.hud.arc.update_layout()
+
 func _notification(what):
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and social_field!=null and social_field.opened():social_field.close();return
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and experiment_gate!=null:
@@ -604,6 +623,8 @@ func _notification(what):
   elif mode=="test_options" and view.test_return.begins_with("menu"):show_screen(view.test_return)
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
 func _cancel_hud_gestures()->void:
+ arc_shot=false;arc_aim=Vector2.ZERO
+ if is_instance_valid(view) and is_instance_valid(view.hud) and is_instance_valid(view.hud.arc):view.hud.arc.cancel()
  if is_instance_valid(view) and is_instance_valid(view.hud):view.hud.cancel_gestures()
 
 func _input(event):
@@ -620,6 +641,8 @@ func _input(event):
   get_viewport().set_input_as_handled()
   return
  controls.release(event)
+ if not driving_personal_car() and is_instance_valid(view) and is_instance_valid(view.hud) and view.hud.is_visible_in_tree() and is_instance_valid(view.hud.arc) and (mode=="playing" or uses_indoor_hud()):
+  if view.hud.arc.route(event):get_viewport().set_input_as_handled();return
  if is_instance_valid(personal_car) and personal_car.consume(event):
   get_viewport().set_input_as_handled();return
  if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_G,KEY_E]:
@@ -850,7 +873,7 @@ func redraw_effects():
  var active=not (particles.is_empty() and explosions.is_empty() and coins.is_empty())
  if active or effects_drawn:effects.queue_redraw()
  effects_drawn=active
- aim_indicator.visible=mode=="playing" and not driving_personal_car()
+ aim_indicator.visible=equipment.combat and mode=="playing" and not driving_personal_car()
  if aim_indicator.visible:
   var point=player.position+player.aim*100
   if point!=aim_indicator.position:aim_indicator.position=point

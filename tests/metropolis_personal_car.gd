@@ -41,7 +41,7 @@ func _run()->void:
   g.player.position=arrival
   check(c.can_board(),"usable walk-in from actual residence: "+id)
   key(KEY_E);key(KEY_E)
-  check(not c.driving and g.player.visual.visible and g.player.position==arrival and not g.level.blocked(g.player.position,17.),"stationary E exits to exactly the valid boarding shoulder: "+id)
+  check(not c.driving and g.player.kit_avatar.visible and not g.player.visual.visible and g.player.position==arrival and not g.level.blocked(g.player.position,17.),"stationary E exits to exactly the valid boarding shoulder: "+id)
   preferred=site
  var car:Car=g.personal_car
  var approach:=car.position+Vector2(-74.,0.)
@@ -49,7 +49,7 @@ func _run()->void:
  g.player.position=approach
  check(car.can_board(),"actual local enter eligibility")
  key(KEY_E)
- check(g.driving_personal_car() and not g.player.visual.visible and g.player.position==car.position,"same player boarded via gameplay E")
+ check(g.driving_personal_car() and not g.player.visual.visible and not g.player.kit_avatar.visible and g.player.position==car.position,"same player boarded via gameplay E")
  car.set_physics_process(false)
  car.hud._process(0.)
  touch_car(car.hud,1,"gas",true);touch_car(car.hud,4,"right",true)

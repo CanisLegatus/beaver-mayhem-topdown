@@ -626,7 +626,7 @@ func _draw_actors()->void:
    angle+=sin(clock*18)*.035
   var collapse:float=get_meta("death_pose",0.)
   canvas.draw_set_transform(at,angle+collapse*1.23,Vector2(1.0+bob,1.0-bob))
-  canvas.draw_texture_rect(current,paint,false,Color.WHITE.lerp(Color("#a78a81"),collapse))
+  game.equipment.paint(canvas,paint,current,game.player.aim.angle()-angle-PI*.5,clock*(15. if moving else 3.),Color.WHITE.lerp(Color("#a78a81"),collapse),1+int(clock*9)%2 if moving else 0)
  canvas.draw_set_transform(Vector2.ZERO)
 
 func _shadow(canvas:Node2D,at:Vector2,radius:float)->void:
