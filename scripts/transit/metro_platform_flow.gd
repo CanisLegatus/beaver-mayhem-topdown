@@ -10,6 +10,7 @@ const Link=preload("res://scripts/transit/metro_interchange.gd")
 const BASE:=16
 const PEAK:=48
 const CAP:=160 # 128 waiting, plus up to 32 travelling/turning over.
+const LINK_CAP:=6 # at most six physical walkers in one interline passage in either direction
 const CAB_CAP:=18
 const TICK:=1./30.
 const THRESHOLD:=27.12
@@ -90,7 +91,7 @@ func _batch(layer:int)->Dictionary:
  var m:=MultiMesh.new();m.transform_format=MultiMesh.TRANSFORM_3D
  m.use_custom_data=true;m.mesh=quad;m.instance_count=CAP;m.visible_instance_count=0
  # Manual bound prevents a 160-transform AABB scan per moving passenger.
- m.custom_aabb=AABB(Vector3(-48.,-9.,-13.),Vector3(96.,16.,78.))
+ m.custom_aabb=AABB(Vector3(-96.,-9.,-13.),Vector3(192.,16.,78.))
  var n:=MultiMeshInstance3D.new();n.name="Passengers_"+str(layer);n.multimesh=m
  n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;homes[layer].add_child(n)
  var b:={"mesh":m,"node":n,"rows":[],"key":key,"layer":layer};batches[key]=b
@@ -105,6 +106,8 @@ func _undraw(r:Dictionary)->void:
  a.pop_back();b.mesh.visible_instance_count=a.size();r.ix=-1;r.layer=-1
 
 func _draw(s,r:Dictionary,bob:=0.)->void:
+ if r.state=="transfer" and _hall_key(s) not in [r.from_hall,r.other_hall]:
+  _undraw(r);return
  var layer:int=1+int(r.ride_side) if r.aboard else 0
  if r.layer!=layer:
   _undraw(r)
@@ -148,9 +151,9 @@ func _entry_way(side:int)->PackedVector2Array:
 func _entry(s,r:Dictionary,from_transfer:=false)->void:
  var p:=PackedVector2Array()
  if from_transfer:
-  var way:=int(r.portal_sign)
-  r.p=Vector2(way*28.,Link.Z)
-  p.append_array(PackedVector2Array([Vector2(way*Link.X,Link.Z),Vector2(way*Link.X,20.05),Vector2(0.,20.05)]))
+  # Resume AFTER the full U, at the exact landing coordinate previously
+  # recorded in the unstreamed destination, never back inside the tunnel.
+  p.append(Vector2(0.,20.05))
   if r.side==1:p.append_array(_entry_way(1).slice(6))
  else:r.p=CITY;p=_entry_way(r.side)
  p.append(Track.surface(slots[r.slot],r.side));_path(r,"enter",p);_draw(s,r)
@@ -158,7 +161,7 @@ func _entry(s,r:Dictionary,from_transfer:=false)->void:
 func _wanted(time:float)->int:
  return 1+roundi(Profile.intensity(time)*(BASE-1))+roundi(PEAK*smoothstep(.43,1.,Profile.intensity(time)))
 
-func seed_station(s,owner:String,first:bool)->void:
+func seed_station(s,owner:String,first:bool,reserve_incoming:=0)->void:
  # Called before the first frame or while the old hall is not visible.
  for r in residents.duplicate():
   if not r.aboard or homes[1+int(r.ride_side)]!=s.train or first:_remove(r)
@@ -167,40 +170,57 @@ func seed_station(s,owner:String,first:bool)->void:
  if floor_stop!=before:hall_trips.clear()
  cache_lines(s)
  var time:float=s.clock_epoch+s.phase
+ var reserve:=0
+ if s.services_plan.enabled:reserve=mini(slots.size(),hall_trips.get(_hall_key(s),[]).size()+reserve_incoming)
  for side in 2:
   if not can_depart(side):continue
-  for i in _wanted(time):
+  for i in mini(_wanted(time),slots.size()-reserve):
    var r:=_new(s,side,i,owner)
    if r.is_empty():break
    r.p=Track.surface(slots[i],side);_draw(s,r)
+
+func _hall_key(s)->String:return floor_stop+":"+s.services_plan.hall_id()
 
 func handoff(s,sign_x:int,owner:String)->void:
  var shift:=Vector2(sign_x*Link.STEP,0.)
  var carried:Array[Dictionary]=[]
  for r in residents.duplicate():
-  if r.aboard or int(signf(r.p.x))!=sign_x or absf(r.p.x)<Link.X-1.6 or r.p.y>Link.MOUTH:continue
-  if r.state not in ["enter","transfer"]:continue
-  # The *same* resident and draw slot cross the streaming seam with the
-  # observer. Physical world coordinates are unchanged when origin shifts.
-  carried.append(r);residents.erase(r)
- seed_station(s,owner,true)
- for r in carried:
-  residents.append(r);r.p-=shift;r.portal_sign=-sign_x
   if r.state=="transfer":
-   if not can_depart(r.side) and can_depart(1-int(r.side)):r.side=1-int(r.side)
-   var slot:=_free_slot(r.side,slots.size())
-   if slot<0:slot=0
-   r.slot=slot;set_goal(s,r);transferred+=1
-   var route:=PackedVector2Array()
-   if (sign_x>0 and r.p.x<-Link.X) or (sign_x<0 and r.p.x>Link.X):route.append(Vector2(-sign_x*Link.X,Link.Z))
-   route.append(Vector2(-sign_x*Link.X,20.05));route.append(Vector2(0.,20.05))
-   if r.side==1:route.append_array(_entry_way(1).slice(6))
-   route.append(Track.surface(slots[slot],r.side))
-   _path(r,"enter",route)
-  else:
-   r.other_hall=floor_stop+":"+str(s.services_plan.halls[s.services_plan.hall-sign_x].id)
-   _path(r,"transfer",PackedVector2Array([Vector2(-sign_x*28.,Link.Z)]))
+   # An observer can run through two links of a three-hall hub while an
+   # earlier walker is still in the first U. Keep even that bounded record.
+   carried.append(r);residents.erase(r)
+ seed_station(s,owner,true,carried.size())
+ for r in carried:
+  residents.append(r);r.p-=shift
+  for i in range(int(r.at),r.path.size()):r.path[i]-=shift
+  # Do not reset cursor, animation or material when the active hall changes.
   _draw(s,r)
+ _restore_landings(s,owner)
+
+func _cache_transfer(r:Dictionary,land:Vector2)->bool:
+ if not hall_trips.has(r.other_hall):hall_trips[r.other_hall]=[]
+ var a:Array=hall_trips[r.other_hall]
+ if a.size()>=32:return false
+ a.append({"id":r.id,"origin":r.origin,"look":r.look,"sign":r.portal_sign,"p":land,"side":r.side})
+ return true
+
+func _vacancy(s,preferred:int)->Vector2i:
+ for side:int in [preferred,1-preferred]:
+  if not can_depart(side):continue
+  var slot:=_free_slot(side,slots.size())
+  if slot>=0:return Vector2i(side,slot)
+ return Vector2i(-1,-1)
+
+func _restore_landings(s,owner:String)->void:
+ if not s.services_plan.enabled:return
+ var a:Array=hall_trips.get(_hall_key(s),[])
+ while not a.is_empty() and residents.size()<CAP:
+  var trip:Dictionary=a.front()
+  var place:=_vacancy(s,int(trip.side))
+  if place.x<0:break
+  a.pop_front()
+  var r:=_new(s,place.x,place.y,owner,trip.origin,trip.id)
+  r.look=trip.look;r.p=trip.p;_entry(s,r,true)
 
 func _free_slot(side:int,target:int)->int:
  var taken:=PackedByteArray();taken.resize(target)
@@ -213,6 +233,7 @@ func _free_slot(side:int,target:int)->int:
 func demand(s,owner:String)->void:
  # Density affects entries, never the visibility of an already waiting person.
  if s.moving:return
+ _restore_landings(s,owner)
  var target:=_wanted(s.clock_epoch+s.phase)
  for side in 2:
   if not can_depart(side):continue
@@ -228,15 +249,7 @@ func demand(s,owner:String)->void:
   for r in walkers:
    if r.p.distance_squared_to(CITY)<.84:jam=true;break
   if jam:continue
-  var station_hall:=""
-  if s.services_plan.enabled:station_hall=floor_stop+":"+s.services_plan.hall_id()
-  var trips:Array=hall_trips.get(station_hall,[])
-  var incoming:Dictionary=trips.front() if not trips.is_empty() else {}
-  # If the user is in the hall connector itself, defer until behind an elbow.
-  if not incoming.is_empty() and not (absf(s.pose.x)>17. and s.pose.y<Link.MOUTH):
-   var a:=_new(s,side,slot,owner,incoming.origin,incoming.id);trips.pop_front()
-   a.look=incoming.look;a.portal_sign=-int(incoming.sign);_entry(s,a,true);spawned+=1
-  elif _occluded_city(s):
+  if _occluded_city(s):
    var a:=_new(s,side,slot,owner);_entry(s,a);spawned+=1
 
 func _doors(s)->Array:return Vehicle.DOOR_X if s.services_plan.enabled else SMALL_DOORS
@@ -349,9 +362,20 @@ func _after_alight(s,r:Dictionary)->void:
   if not s.services_plan.adjacent(sign_x).is_empty():
    var next_index:int=s.services_plan.hall+sign_x
    var other:String=str(s.services_plan.halls[next_index].id)
-   r.other_hall=floor_stop+":"+other;r.portal_sign=sign_x
-   path.append_array(PackedVector2Array([Vector2(sign_x*Link.X,20.05),Vector2(sign_x*Link.X,Link.Z),Vector2(sign_x*28.,Link.Z)]))
-   _path(r,"transfer",path);return
+   var to:=floor_stop+":"+other
+   var occupancy:=0
+   for w in walkers:
+    if w.state=="transfer" and (w.other_hall==to or w.from_hall==to):occupancy+=1
+   if occupancy<LINK_CAP:
+    r.from_hall=_hall_key(s);r.other_hall=to;r.to_index=next_index;r.portal_sign=sign_x
+    # Offset opposite streams in a 2.26 m corridor. Turns use short
+    # axis-aligned chords through the real open bends, not across a wall.
+    var lane:float=.36*sign_x
+    var u:=float(sign_x)*Link.X+lane
+    var v:=float(sign_x)*(Link.STEP-Link.X)+lane
+    var z:=Link.Z+lane
+    path.append_array(PackedVector2Array([Vector2(u,20.05),Vector2(u,z),Vector2(v,z),Vector2(v,20.05)]))
+    _path(r,"transfer",path);return
  path.append_array(PackedVector2Array([Vector2(-.64,16.2),Vector2(-.64,4.),Vector2(-.64,1.35),Vector2(-.42,-6.8),Vector2(-.42,-9.6),CITY]))
  _path(r,"exit",path)
 
@@ -364,17 +388,15 @@ func _finish(s,r:Dictionary)->void:
   "exit":
    if _occluded_city(s):exited+=1;_remove(r)
   "transfer":
-   # The two elbows are opaque from the main hall. If followed into the
-   # shaft, keep walking to the receiving hall instead of blinking away.
-   if absf(s.pose.x)>17. and s.pose.y<16.3:
-    if absf(r.p.x)<Link.STEP-Link.X-.1:
-     _path(r,"transfer",PackedVector2Array([Vector2(float(r.portal_sign)*(Link.STEP-Link.X),Link.Z)]))
-    return
-   if not hall_trips.has(r.other_hall):hall_trips[r.other_hall]=[]
-   var a:Array=hall_trips[r.other_hall]
-   if a.size()>=32:return
-   a.append({"id":r.id,"origin":r.origin,"look":r.look,"sign":r.portal_sign})
-   transferred+=1;_remove(r)
+   # This point is past BOTH elbows, already out onto the recipient deck.
+   # The whole 60m hall-to-hall journey was walked even without an observer.
+   if _hall_key(s)==r.other_hall:
+    var place:=_vacancy(s,int(r.side))
+    if place.x<0:return
+    r.side=place.x;r.slot=place.y;set_goal(s,r);transferred+=1;_entry(s,r,true)
+   else:
+    var land:Vector2=Vector2(r.p)-Vector2(float(int(r.to_index)-int(s.services_plan.hall))*Link.STEP,0.)
+    if _cache_transfer(r,land):transferred+=1;_remove(r)
 
 func _tick(s,dt:float)->void:
  doorway[0]=0;doorway[1]=0;gate_occupied=false

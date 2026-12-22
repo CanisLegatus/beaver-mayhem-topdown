@@ -43,3 +43,14 @@ if [[ "$QA_MODE" == metro ]]; then
   test "$(cat "$out/metro/exit-code.txt")" = 0
   test -s "$out/metro/metro-passengers.mp4"
 fi
+
+if [[ "$QA_MODE" == follow ]]; then
+  mkdir -p "$out/follow" "$frames" assets/metro/crowd
+  sudo apt-get -o Acquire::Retries=2 -qq install --no-install-recommends -y python3-pil
+  /usr/bin/python3 tools/metro/pack_crowd_atlas.py
+  "$GODOT" --headless --path . --editor --import 2>&1 | tee "$out/import.log"
+  timeout 480 "$GODOT" --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --fixed-fps 30 --disable-vsync -s res://review/qa/follow_connection.gd -- --world-30x-metropolis "frames=$frames" "json=$out/follow/route-samples.json" 2>&1 | tee "$out/follow/flow.log"
+  n="$(find "$frames" -maxdepth 1 -name '*.jpg' | wc -l)"; test "$n" -gt 220
+  ffmpeg -hide_banner -loglevel error -y -framerate 15 -i "$frames/%04d.jpg" -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart "$out/follow/sosnovaya-unbroken-transfer.mp4"
+  for i in 0015 0090 0160 0220 0300; do [ ! -s "$frames/$i.jpg" ] || cp "$frames/$i.jpg" "$out/follow/walk-$i.jpg"; done
+fi

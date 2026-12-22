@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: beaver-districts-metro-preview-2212
+  group: beaver-continuous-transfer-2212
   cancel-in-progress: false
 jobs:
   preview:
@@ -30,16 +30,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get -qq update
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -qq update
           sudo apt-get -qq install --no-install-recommends -y xvfb xauth libgl1-mesa-dri ffmpeg
           cd "$RUNNER_TEMP"
           mkdir -p "$HOME/.cache/beaver-qa/atlas"
-          if [ -f "$HOME/.cache/beaver-qa/engine.zip" ]; then ln "$HOME/.cache/beaver-qa/engine.zip" godot.zip || cp "$HOME/.cache/beaver-qa/engine.zip" godot.zip; else curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o godot.zip; cp godot.zip "$HOME/.cache/beaver-qa/engine.zip"; fi
+          if [ -f "$HOME/.cache/beaver-qa/engine.zip" ]; then ln "$HOME/.cache/beaver-qa/engine.zip" godot.zip || cp "$HOME/.cache/beaver-qa/engine.zip" godot.zip; else curl -fsSL --connect-timeout 12 --max-time 180 --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o godot.zip; cp godot.zip "$HOME/.cache/beaver-qa/engine.zip"; fi
           echo 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  godot.zip' | sha256sum -c
           unzip -q godot.zip && mv Godot_v4.7.2-stable_linux.x86_64 godot && chmod +x godot
           echo "GODOT=$RUNNER_TEMP/godot" >> "$GITHUB_ENV"
           if [ ! -s "$HOME/.cache/beaver-qa/atlas/world.bmw" ]; then
-            curl -fsSL --retry 3 https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.21.0-metropolis-v2/beaver-mayhem-metropolis-v2-arm64.apk -o existing-metropolis-v2.apk
+            curl -fsSL --connect-timeout 12 --max-time 240 --retry 2 https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.21.0-metropolis-v2/beaver-mayhem-metropolis-v2-arm64.apk -o existing-metropolis-v2.apk
           echo '374b42d733507496dd7376396ef388405dcb39984758e9e5d124489c1410f184  existing-metropolis-v2.apk' | sha256sum -c
           for n in world.bmw metropolis-frontage.bmc frontier-transit.bmt; do unzip -p existing-metropolis-v2.apk "assets/assets/world30/$n" >"$HOME/.cache/beaver-qa/atlas/$n"; done
           fi
