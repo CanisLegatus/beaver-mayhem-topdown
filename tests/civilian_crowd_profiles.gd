@@ -9,7 +9,7 @@ class Sample:
  var services_plan:={"owners":{"demo":"beaver"},"enabled":false}
  var moving:=false
  var track_side:=0
- var rail_clocks:=[{"current":{"operator_id":"beaver"},"ordinal":0},{"current":{"operator_id":"spacex"},"ordinal":0}]
+ var rail_clocks:=[{"current":{"operator_id":"beaver"},"ordinal":0,"entries":[{"line":"A"}]},{"current":{"operator_id":"spacex"},"ordinal":0,"entries":[{"line":"B"}]}]
  var pose:=Vector2.ZERO
  var train:=Node3D.new()
  var gallery:={"other":Node3D.new()}
@@ -74,4 +74,9 @@ func _run()->void:
  s.clock_epoch=510.
  for tick in 32:crowd.flow.demand(s,"beaver")
  check(rows.map(func(r):return r.id)==ids,"at lower demand NO waiting passenger is culled even while offscreen; drains via real boardings")
+ # A purely unloading berth looks occupied to the old current!=empty test.
+ s.rail_clocks[0].entries=[{"line":"A","alight_only":true}]
+ crowd.flow.seed_station(s,"beaver",true)
+ for tick in 32:crowd.flow.demand(s,"beaver")
+ check(crowd.flow.residents.all(func(r):return r.side==1 and r.line=="B"),"alight-only side has no artificial queue, arrivals await an actual departure")
  quit(failures)

@@ -51,9 +51,15 @@ func _run()->void:
  if g.level==null or g.mode=="loading":_check(false,"missing fixed world");quit(1);return
  var hs:Array=g.transit_network.stops.filter(func(a):return a.mode=="metro")
  var pick:Dictionary={}
+ var hub_index:=-1;var hubs:Array=[]
+ for arg in OS.get_cmdline_user_args():
+  if arg.begins_with("hub-index="):hub_index=int(arg.trim_prefix("hub-index="))
  for row in hs:
   var lines:Array=g.transit_network.lines.filter(func(l):return l.mode=="metro" and l.get("service_class","")!="express" and row.id in l.stop_ids)
-  if lines.size()>1 and (pick.is_empty() or row.get("faction","")=="beaver"):pick=row
+  if lines.size()>1:
+   hubs.append(row)
+   if pick.is_empty() or row.get("faction","")=="beaver":pick=row
+ if hub_index>=0:pick=hubs[hub_index] if hub_index<hubs.size() else {}
  if pick.is_empty():_check(false,"fixed interchange required");quit(1);return
  g.resume();g.money=400;g.sound.muted=true
  var street:Vector2=pick.get("street_entrance",pick.position)
@@ -138,19 +144,27 @@ func _run()->void:
   # Ride in the SAME physically moving carriage as a previously waiting ID
   # all the way to the next signed station and see it step down onto the deck.
   var ready:=false;var tracked:Dictionary={};var tracked_id:=-1
-  _walk(Vector2(0.,24.6))
+  var test_side:=0
+  if not station.rail_clocks[0].entries.any(func(row):return not row.get("alight_only",false)):test_side=1
+  var bad_queue:int=flow.residents.filter(func(row):return row.state in ["wait","enter"] and str(row.line).is_empty()).size()
+  _check(bad_queue==0,"no residents assigned to a berth with no departures")
+  _check(await _go_platform(test_side),"player walks to a signed departure platform")
+  var walked:=_walk(Deck.surface(Vector2(0.,24.6),test_side))
+  if not walked:print("Approach to queue failed ",station.pose," side ",test_side)
+
   for j in 4500:
    station._advance(1./30.)
-   if not station.train_open or station.door_slide<.91 or station.rail_clocks[0].current.get("alight_only",false):continue
+   if station.track_side!=test_side or not station.train_open or station.door_slide<.91 or station.dwell_left<2.8 or station.rail_clocks[test_side].current.get("alight_only",false):continue
+   if not station._can_move(Deck.surface(Vector2(0.,27.04),test_side)):continue
    for r in flow.residents:
-    if r.state=="board" and r.side==0 and int(r.id)%3!=2:
+    if r.aboard and r.state in ["board","ride"] and r.run!="" and r.run==str(station.rail_clocks[test_side].current.get("run_id","")) and r.side==test_side and int(r.id)%3!=2:
      tracked=r;tracked_id=r.id;ready=true;break
    if ready:break
-  _check(ready,"wait for a near-track, non-terminal service accepting a one-stop rider")
+  _check(ready,"wait on an eligible track for a non-terminal service accepting a one-stop rider")
   if ready:
    var dest:String=station.next_stop.id
-   var entered_train:bool=_walk(Vector2(0.,28.72)) and station.boarding
-   var left:=_in_motion();var rode:bool=tracked.aboard and tracked.state=="ride"
+   var entered_train:bool=_walk(Deck.surface(Vector2(0.,28.72),test_side)) and station.boarding
+   var left:=_in_motion();var rode:bool=tracked.aboard and tracked.state in ["board","ride"]
    var same_id_on_train:bool=rode;var disembarked:=false
    for j in 8000:
     station._advance(1./30.)

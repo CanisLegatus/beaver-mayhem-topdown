@@ -137,6 +137,7 @@ func _bridge_route()->PackedVector2Array:
   Vector2(Track.BRIDGE_X,Track.MIRROR-Track.LANDING),Vector2(6.7,Track.MIRROR-Track.LANDING)])
 
 func _enter(s,i:int,first:bool,side:int)->void:
+ if not flow.can_depart(side):return
  # Both platforms share the same street entrance; use distinct lanes
  # through its open turnstile and stairs, not identical spawn points.
  var stair_x:=.74 if side==0 else -.24

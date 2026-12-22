@@ -59,14 +59,25 @@ func _new(s,side:int,slot:int,owner:String,origin_override:="",id_override:=-1)-
  set_goal(s,r)
  return r
 
-func set_goal(s,r:Dictionary)->void:
- var clock=s.rail_clocks[r.side]
- var rows:Array=clock.get("entries") if clock.get("entries")!=null else []
- var lines:Array[String]=[]
- for row:Dictionary in rows:
-  if row.get("alight_only",false):continue
-  var name:=str(row.get("line",""))
-  if not name.is_empty() and not name in lines:lines.append(name)
+# A berth can operate trains and yet have NO passenger departures (foreign
+# terminal unloads). Do not build an endless queue on that side. Compute
+# the service table for the *incoming* stop when it is staged in the tunnel.
+var lines_by_side:Array=[[],[]]
+func cache_lines(s,stage_ahead:=true)->void:
+ var next:String=str(s.next_stop.get("id","")) if stage_ahead and s.moving else ""
+ for side in 2:
+  var rows:Array=s.rail_clocks[side].entries
+  if s.services_plan.enabled and not next.is_empty() and not s.line.is_empty():
+   rows=s.services_plan.options(s.line,next,1 if side==0 else -1)
+  var lines:Array[String]=[]
+  for row in rows:
+   if not row.get("alight_only",false) and not str(row.get("line","")).is_empty() and not str(row.line) in lines:lines.append(str(row.line))
+  lines_by_side[side]=lines
+
+func can_depart(side:int)->bool:return not lines_by_side[side].is_empty()
+
+func set_goal(_s,r:Dictionary)->void:
+ var lines:Array=lines_by_side[r.side]
  r.line="" if lines.is_empty() else lines[posmod(int(r.id),lines.size())]
 
 func _batch(layer:int)->Dictionary:
@@ -154,9 +165,10 @@ func seed_station(s,owner:String,first:bool)->void:
  var before:=floor_stop
  floor_stop=str(s.next_stop.get("id",s.current_stop.id)) if s.moving else str(s.current_stop.id)
  if floor_stop!=before:hall_trips.clear()
+ cache_lines(s)
  var time:float=s.clock_epoch+s.phase
  for side in 2:
-  if s.rail_clocks[side].current.is_empty():continue
+  if not can_depart(side):continue
   for i in _wanted(time):
    var r:=_new(s,side,i,owner)
    if r.is_empty():break
@@ -175,6 +187,7 @@ func handoff(s,sign_x:int,owner:String)->void:
  for r in carried:
   residents.append(r);r.p-=shift;r.portal_sign=-sign_x
   if r.state=="transfer":
+   if not can_depart(r.side) and can_depart(1-int(r.side)):r.side=1-int(r.side)
    var slot:=_free_slot(r.side,slots.size())
    if slot<0:slot=0
    r.slot=slot;set_goal(s,r);transferred+=1
@@ -202,7 +215,7 @@ func demand(s,owner:String)->void:
  if s.moving:return
  var target:=_wanted(s.clock_epoch+s.phase)
  for side in 2:
-  if s.rail_clocks[side].current.is_empty():continue
+  if not can_depart(side):continue
   var slot:=_free_slot(side,target)
   if slot<0 or residents.size()>=CAP:continue
   var count:=0
@@ -266,6 +279,7 @@ func arriving_track(s,old_side:int,new_side:int)->void:
  switch_focus(s)
 
 func refresh_destinations(s)->void:
+ cache_lines(s,false)
  for r in residents:
   if r.state in ["wait","enter"]:set_goal(s,r)
 
