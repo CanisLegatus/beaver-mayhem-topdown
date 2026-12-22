@@ -1,0 +1,49 @@
+name: Beaver · private QA of district dialogue & metro
+on:
+  push:
+    branches: ['review/districts-metro-proof-2212']
+    paths: ['review/qa/request.txt']
+permissions:
+  contents: read
+concurrency:
+  group: beaver-districts-metro-preview-2212
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/review/districts-metro-proof-2212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      MESA_GL_VERSION_OVERRIDE: '3.3'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install native preview runtime (no Android export)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends -y xvfb xauth libgl1-mesa-dri ffmpeg
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o godot.zip
+          echo 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  godot.zip' | sha256sum -c
+          unzip -q godot.zip && mv Godot_v4.7.2-stable_linux.x86_64 godot && chmod +x godot
+          echo "GODOT=$RUNNER_TEMP/godot" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.21.0-metropolis-v2/beaver-mayhem-metropolis-v2-arm64.apk -o existing-metropolis-v2.apk
+          echo '374b42d733507496dd7376396ef388405dcb39984758e9e5d124489c1410f184  existing-metropolis-v2.apk' | sha256sum -c
+          for n in world.bmw metropolis-frontage.bmc frontier-transit.bmt; do unzip -p existing-metropolis-v2.apk "assets/assets/world30/$n" >"$GITHUB_WORKSPACE/assets/world30/$n"; done
+          cd "$GITHUB_WORKSPACE/assets/world30"
+          printf '%s  %s\n' 5229ce146560aa945b6fc23d32c2fc5ec6d7672b47981715de2cd4ff87409773 world.bmw 2d4010b1f8da431f9b3ac0624f943d70dd2c2bd4ce3229326605641d1e55ca70 metropolis-frontage.bmc 477a7bbd34f9eb0cc642d12ad991199bcff262af6671b413ab0a195a56a55adc frontier-transit.bmt | sha256sum -c
+      - name: Record actual Godot viewports in isolated preview
+        run: |
+          mkdir -p "$RUNNER_TEMP/evidence"
+          xvfb-run -a -s '-screen 0 1650x1050x24' bash review/qa/capture.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: beaver-native-review-evidence
+          path: ${{ runner.temp }}/evidence
+          retention-days: 7
+          if-no-files-found: warn
