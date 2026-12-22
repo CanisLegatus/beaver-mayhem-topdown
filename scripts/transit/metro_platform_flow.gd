@@ -44,6 +44,12 @@ var gate_occupied:=false
 # values are journeys already out of sight, not extra station populations.
 var hall_trips:Dictionary={}
 var floor_stop:=""
+# Only seed an unobserved far platform while the player is still in the
+# straight, blind middle section of the paid U, never onto observable floor.
+var pending_floor:=PackedInt32Array()
+var pending_cursor:=0
+var pending_owner:=""
+const SEED_SLICE:=10
 
 func setup(s,platform:Node3D,waiting:PackedVector2Array,base_points:PackedVector2Array)->void:
  homes=[platform,s.train if s.track_side==0 else s.gallery.other,s.train if s.track_side==1 else s.gallery.other]
@@ -161,7 +167,8 @@ func _entry(s,r:Dictionary,from_transfer:=false)->void:
 func _wanted(time:float)->int:
  return 1+roundi(Profile.intensity(time)*(BASE-1))+roundi(PEAK*smoothstep(.43,1.,Profile.intensity(time)))
 
-func seed_station(s,owner:String,first:bool,reserve_incoming:=0)->void:
+func seed_station(s,owner:String,first:bool,reserve_incoming:=0,lazy:=false)->void:
+ pending_floor.clear();pending_cursor=0;pending_owner=owner
  # Called before the first frame or while the old hall is not visible.
  for r in residents.duplicate():
   if not r.aboard or homes[1+int(r.ride_side)]!=s.train or first:_remove(r)
@@ -175,21 +182,41 @@ func seed_station(s,owner:String,first:bool,reserve_incoming:=0)->void:
  for side in 2:
   if not can_depart(side):continue
   for i in mini(_wanted(time),slots.size()-reserve):
-   var r:=_new(s,side,i,owner)
-   if r.is_empty():break
-   r.p=Track.surface(slots[i],side);_draw(s,r)
+   if lazy:pending_floor.append(side*slots.size()+i);continue
+   _show_wait(s,owner,side,i)
+
+func _show_wait(s,owner:String,side:int,slot:int)->void:
+ var r:=_new(s,side,slot,owner)
+ if not r.is_empty():r.p=Track.surface(slots[slot],side);_draw(s,r)
+
+func _seed_slice(s)->void:
+ if pending_cursor>=pending_floor.size():return
+ # Both ends of the U are hidden behind a solid right-angle return. This
+ # zone is reached through actual player walking, not a frustum heuristic.
+ if absf(absf(s.pose.x)-Link.MID)>4.4 or absf(s.pose.y-Link.Z)>Link.R:
+  pending_floor.clear();pending_cursor=0;return
+ for i in SEED_SLICE:
+  if pending_cursor>=pending_floor.size():break
+  var q:=pending_floor[pending_cursor];pending_cursor+=1
+  _show_wait(s,pending_owner,q/slots.size(),q%slots.size())
+ if pending_cursor>=pending_floor.size():pending_floor.clear();pending_cursor=0
+
 
 func _hall_key(s)->String:return floor_stop+":"+s.services_plan.hall_id()
 
 func handoff(s,sign_x:int,owner:String)->void:
  var shift:=Vector2(sign_x*Link.STEP,0.)
  var carried:Array[Dictionary]=[]
- for r in residents.duplicate():
-  if r.state=="transfer":
-   # An observer can run through two links of a three-hall hub while an
-   # earlier walker is still in the first U. Keep even that bounded record.
-   carried.append(r);residents.erase(r)
- seed_station(s,owner,true,carried.size())
+ for r in walkers:
+  if r.state=="transfer":carried.append(r)
+ # The old hall is replaced behind two bends. Drop its batch ONCE, not one
+ # erase/swap/upload per old standing person. The same real active corridor
+ # walkers are reattached within this same frame before rendering.
+ for batch in batches.values():
+  batch.mesh.visible_instance_count=0;batch.rows.clear()
+ residents.clear();walkers.clear()
+ for r in carried:r.ix=-1;r.layer=-1;r.draw_key="";walkers.append(r)
+ seed_station(s,owner,true,carried.size(),true)
  for r in carried:
   residents.append(r);r.p-=shift
   for i in range(int(r.at),r.path.size()):r.path[i]-=shift
@@ -224,6 +251,10 @@ func _restore_landings(s,owner:String)->void:
 
 func _free_slot(side:int,target:int)->int:
  var taken:=PackedByteArray();taken.resize(target)
+ for i in range(pending_cursor,pending_floor.size()):
+  var queued:=pending_floor[i]
+  var slot:=queued%slots.size()
+  if queued/slots.size()==side and slot<target:taken[slot]=1
  for r in residents:
   if r.side==side and r.slot>=0 and r.slot<target and r.state in ["wait","enter"]:taken[r.slot]=1
  for i in target:
@@ -429,6 +460,7 @@ func _tick(s,dt:float)->void:
    if r.at>=r.path.size():_finish(s,r)
 
 func step(s,dt:float,owner:String)->void:
+ _seed_slice(s)
  accumulate+=dt
  if accumulate>=TICK:
   var delta:=minf(.10,accumulate);accumulate=0.;_tick(s,delta)

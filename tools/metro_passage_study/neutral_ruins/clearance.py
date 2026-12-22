@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 P=Path(__file__).parent;sys.path.insert(0,str(P.parent));from verify_shape import locator,distance
 import vtk
-M=Path(sys.argv[1]);V=json.loads((P/'views.json').read_text());trees=[(x.stem,locator(x)) for x in M.glob('*.glb')];size=(60,36)
+M=Path(sys.argv[1]);V=json.loads(Path(os.environ.get('RUIN_VIEWS',P/'views.json')).read_text());trees=[(x.stem,locator(x)) for x in M.glob('*.glb') if not x.stem.startswith('leaf')];size=(60,36)
 def unit(v):return v/np.linalg.norm(v)
 def raycast(src,d):
  end=src+d*150;t=vtk.reference(0.);pos=[0.,0.,0.];pcoords=[0.,0.,0.];sub=vtk.reference(0);cell=vtk.reference(0)

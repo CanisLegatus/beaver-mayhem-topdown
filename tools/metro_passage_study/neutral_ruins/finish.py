@@ -66,7 +66,7 @@ def tex(k):
 texcache={k:tex(k) for k in C}
 def glbin(j,bb,i):
  a=j['accessors'][i];v=j['bufferViews'][a['bufferView']];return np.frombuffer(bb,dtype={5126:'<f4',5123:'<u2',5125:'<u4'}[a['componentType']],count=a['count']*{'VEC3':3,'VEC2':2,'SCALAR':1}[a['type']],offset=v.get('byteOffset',0)+a.get('byteOffset',0)).reshape(a['count'],-1)
-def model(key,src,base=False):
+def model(key,src,base=False,remap=None):
  old={};nparts=0
  for file in src:
   inp=[(*hull.unpack(Path(file).read_bytes()),None)] if base else hull.inputs(Path(file))
@@ -74,6 +74,7 @@ def model(key,src,base=False):
    for nd in j['nodes']:
     for p in j['meshes'][nd['mesh']]['primitives']:
      name=j['materials'][p['material']]['name']
+     if remap:name=remap.get(name,name)
      if base:name={'neutral_body':'concrete','neutral_face':'tile','neutral_dark':'iron','neutral_accent':'paint','neutral_brass':'metal','neutral_glow':'light','neutral_iron':'iron'}[name]
      v=glbin(j,bb,p['attributes']['POSITION']);nv=glbin(j,bb,p['attributes']['NORMAL']);ix=glbin(j,bb,p['indices']).ravel()
      # Sculta reuses identical geometry instances, e.g. the two opposite shell panels.
@@ -106,8 +107,13 @@ def model(key,src,base=False):
   v,n,uv=np.split(verts,[3,6],axis=1);img=len(d['images']);d['images'].append({'bufferView':view(texcache[name]),'mimeType':'image/jpeg'});d['textures'].append({'source':img,'sampler':0})
   mat={'name':name,'pbrMetallicRoughness':{'baseColorFactor':[1,1,1,1],'baseColorTexture':{'index':img},'metallicFactor':.40 if name in ('iron','metal') else .09,'roughnessFactor':.23 if name in ('wet','glass') else (.58 if name in ('sick','tile','metal') else .9)}}
   if name=='light':mat['emissiveFactor']=[.56,.60,.44]
+  if remap is not None:
+   if name=='glow':mat['emissiveTexture']={'index':img};mat['emissiveFactor']=[.72,.72,.72]
+   if name in ('iron','brass'):mat['pbrMetallicRoughness'].update(metallicFactor=.58,roughnessFactor=.48)
+   if name=='glass':mat['pbrMetallicRoughness'].update(metallicFactor=.21,roughnessFactor=.21)
   d['materials'].append(mat);att={'POSITION':acc(v.astype('<f4'),'VEC3',5126,34962,True),'NORMAL':acc(n.astype('<f4'),'VEC3',5126,34962),'TEXCOORD_0':acc(uv.astype('<f4'),'VEC2',5126,34962)};d['meshes'][0]['primitives'].append({'mode':4,'material':img,'attributes':att,'indices':acc(ix,'SCALAR',5123 if ix.itemsize==2 else 5125,34963)});tris+=len(ix)//3
  d['buffers'][0]['byteLength']=len(data);path=OUT/(key+'.glb');path.write_bytes(hull.encode(d,bytes(data)));print(key,nparts,tris,len(old),path.stat().st_size,flush=True)
-for path in sorted(S.glob('*_batches.txt')):model(path.stem.removesuffix('_batches'),path.read_text().splitlines())
-base=Path(os.environ['V3_MODELS'])
-for route in ('bridge','interchange','city'):model(route,[base/f'neutral_{route}.glb'],True)
+if __name__=='__main__':
+ for path in sorted(S.glob('*_batches.txt')):model(path.stem.removesuffix('_batches'),path.read_text().splitlines())
+ base=Path(os.environ['V3_MODELS'])
+ for route in ('bridge','interchange','city'):model(route,[base/f'neutral_{route}.glb'],True)

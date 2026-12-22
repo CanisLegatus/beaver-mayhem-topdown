@@ -97,6 +97,17 @@ def boundshell(xmin,xmax,zmin,zmax,y,h,door=0):
  along('pavement_bed',xmin,xmax,[(y-.075,zmin),(y-.018,zmin+.08),(y-.018,zmax-.08),(y-.075,zmax)],'floor',.13)
  along('soffit',xmin,xmax,[(y+h,zmin),(y+h+.055,zmin+.18),(y+h+.055,zmax-.18),(y+h,zmax)],'concrete',.12)
  for x,sign in [(xmin,1),(xmax,-1)]:
+  if x==xmax and os.getenv('RUIN_ANNEX')=='1':
+   holes=[(-4.94,-3.76),(.36,1.54)];c=zmin
+   for a,b in holes+[(zmax,zmax)]:
+    if a-c>.005:
+     across('side_dado',c,a,[(x,y),(x-.018,y+.15),(x-.018,y+1.53),(x,y+1.58)],'tile',.08)
+     across('side_plaster',c,a,[(x,y+1.53),(x,y+h-.36),(x-.17,y+h)],'concrete',.09)
+    if b>a:
+     across('door_lintel',a,b,[(x,y+2.20),(x-.038,y+2.33),(x,y+h-.36),(x-.17,y+h)],'concrete',.08)
+     for edge in (a-.012,b+.012):along('welded_door_frame',x-.065,x+.097,[(.008,edge),(1.62,edge+.003),(2.212,edge+.006)],'metal',.019)
+    c=b
+   continue
   across('side_dado',zmin,zmax,[(x,y),(x+.018*sign,y+.15),(x+.018*sign,y+1.53),(x,y+1.58)],'tile',.08)
   across('side_plaster',zmin,zmax,[(x,y+1.53),(x,y+h-.36),(x+.17*sign,y+h)],'concrete',.09)
 def shutter(x,y,z,w,h,sign=1,broken=False):
@@ -142,83 +153,88 @@ def satchel(x,y,z):
   patch('soaked_suitcase',(x,y+.16+j*.05,z),(1,0,0),(0,0,-1),'metal' if j==0 else 'debris',.45,.238,47,.16 if j==0 else .03)
  for dx in [-.18,.18]:rod('case_retaining_strap',[(x+dx,y+.14,z-.19),(x+dx,y+.212,z-.17),(x+dx,y+.215,z+.17),(x+dx,y+.135,z+.19)],'iron',.018)
  rod('case_handle',[(x-.065,y+.15,z+.21),(x-.065,y+.18,z+.26),(x+.07,y+.18,z+.26),(x+.07,y+.15,z+.21)],'iron',.017)
-exec((P/'landmarks.py').read_text());exec((P/'envelope.py').read_text())
-begin('concourse')
-boundshell(-5.05,5.05,-7.65,4,0,3.8)
-for lo,hi in [(-5.05,-1.03),(1.03,5.05)]:wallpanel(lo,hi,0,-7.65,3.8)
-along('door_lintel',-1.04,1.04,[(2.4,-7.65),(2.47,-7.56),(3.8,-7.65)],'concrete',.075)
-for lo,hi in [(-5.05,-2.16),(2.16,5.05)]:wallpanel(lo,hi,0,4,3.8,-1)
-shutter(-3.55,0,-2.20,1.18,2.28);satchel(-4.42,0,-1.04)
-for zz in (-5.6,-1.2,2.1):fluo(1.0,3.54,zz,zz<0)
-for x,z,items in [(-4.37,-5.70,13),(4.14,.36,20),(3.75,-6.8,11)]:
- junk(x,.006,z,items,items+30,(.51,.45));bag(x-.21,0,z+.19,.70,items)
-stains(-2.90,0,-1.47,72);breach(2.83,1.54,-7.65,1.12,.75,1,39)
-for xsg in (-1,1):
- for j in range(2):
-  x=xsg*(1.72+j*1.63)
-  across('turnstile_pedestal',1.98,2.61,[(x-.27,.06),(x-.28,.18),(x-.228,1.02),(x-.134,1.16),(x+.09,1.19),(x+.24,1.07),(x+.27,.14),(x+.21,.06)],'paint',.055)
-  rod('chipped_gate_arm',[(x, .85,2.10),(x+xsg*.43,.78,2.07),(x+xsg*.49,.70,2.03)],'metal',.029)
-hallmarks()
-begin('shaft')
-for idx in range(34):
- z=4+idx*12/34;ze=4+(idx+1)*12/34;y=-(idx+.8)*6.4/34
- across('ribbed_step',z,ze,[(-1.68,y-.06),(-1.65,y),(1.65,y),(1.68,y-.06)],'floor',.13)
- along('step_hem',-1.65,1.65,[(y+.006,ze-.062),(y+.01,ze-.016),(y+.004,ze)],'metal',.012)
-for sg in (-1,1):
- for h in (0,1.25,2.8):
-  sheet('escalator_sides', [[(sg*(2.14-.03*k),-6.4*t+h+.02*k,4+t*12) for k in (0,1)] +[(sg*2.14,-6.4*t+h+(1.3 if h==0 else 1.60),4+t*12)] for t in (0,1)],'tile' if h==0 else 'concrete',.075)
- rod('escalator_handrail',[(sg*1.80,.84,3.81),(sg*1.80,.90,4.0),(sg*1.80,-5.46,15.95),(sg*1.80,-5.54,16.16)],'iron',.066)
- for i in range(7):
-  z=4.5+i*1.72;yy=-(z-4)*6.4/12;rod('rail_elbow',[(sg*1.80,yy+.88,z),(sg*1.89,yy+.78,z),(sg*2.12,yy+.74,z)],'metal',.021)
-sheet('shaft_roof',[[(-2.16,3.78,4),(2.16,3.78,4)],[(-2.16,-2.62,16),(2.16,-2.62,16)]],'concrete',.12)
-for i in range(5):z=4.86+2.35*i;yy=-(z-4)*6.4/12;fluo(0,yy+3.51,z,i in (0,3),.65)
-shaft_sills()
-begin('platform')
-Y=-6.4
-# Far side of original double track mirrors the near platform, at 69-z. Wall behind empty tracks is centre divider.
-for near in (True,False):
- front=15 if near else 54;edge=26.23 if near else 42.77;sg=1 if near else -1
- lo,hi=sorted([front,edge]);along('pavement_bed',-14.4,14.4,[(Y-.10,lo),(Y-.01,lo+.09),(Y-.01,hi-.09),(Y-.10,hi)],'floor',.22)
- for a,b in ([(-14.4,-2.14),(2.14,14.4)] if near else [(-14.4,14.4)]):
-  wallpanel(a,b,Y,front,4.05,sg);cove(a,b,front,Y,4.07,sg)
- for a,b in [(-14.4,6.6),(14.6,16)]:
-  along('coffered_ceiling',a,b,[(Y+3.92,lo),(Y+4.18,lo+.72),(Y+4.18,hi-.73),(Y+3.92,hi)],'concrete',.14)
- along('warning_nose',-14.4,14.4,[(Y+.022,edge-.28*sg),(Y+.040,edge-.19*sg),(Y+.022,edge),(Y-.20,edge)],'metal',.025)
- for i in range(6):
-  xx=-12+i*4.4;z=front+sg*3.2;fluo(xx,Y+3.80,z,i in (0,2,5))
- for j in range(4):
-  xx=-11+5.25*j; junk(xx,Y+.005,front+.37*sg,14,430+j+int(near),(.76,.19))
- for xx in (-10.9,-6.2):
-  bag(xx,Y,front+.46*sg,.91,int(abs(xx)));bag(xx+.42,Y,front+.38*sg,.65,int(abs(xx))-1)
- if near:
-  shutter(-8.33,Y,front+.91,1.68,2.63,1,True);satchel(-8.45,Y,front+1.45);breach(4.66,Y+2.18,front,1.43,.93,1,808)
- else:collector(3.21,Y,front,-1);breach(-5.9,Y+1.48,front,1.0,.62,-1,341)
-# Track bed below platform; recessed central dividing service wall cut out at bridge crossing.
-along('ballast',-29,29,[(Y-1.06,26.35),(Y-1.00,27),(Y-1.00,42),(Y-1.06,42.68)],'concrete',.16)
-for centre in (29.32,39.68):
- for i in range(40):
-  x=-19+i;along('sleeper',x-.09,x+.12,[(Y-.94,centre-1.14),(Y-.82,centre-1.05),(Y-.82,centre+1.05),(Y-.94,centre+1.14)],'iron',.09)
- for dz in (-.77,.77):
-  along('rolled_rail',-26,26,[(Y-.82,centre+dz-.07),(Y-.80,centre+dz-.024),(Y-.70,centre+dz-.022),(Y-.665,centre+dz-.04),(Y-.655,centre+dz+.04),(Y-.70,centre+dz+.022),(Y-.79,centre+dz+.023),(Y-.82,centre+dz+.07)],'metal',.02)
-for a,b in [(-24,11.67),(14.56,24)]:
- for sg in (-1,1):z=34.5+.18*sg;wallpanel(a,b,Y-.98,z,4.18,sg)
-collector(-3,Y-0.98,34.3,-1);breach(3.7,Y+1.12,34.3,1.63,.93,-1,78)
-for s in (-1,1):
- for j in range(4):
-  x=-12+j*4.54;z=34.5+s*.3
-  rod('abandoned_trunking',[(x,Y+2.30,z),(x+1.32,Y+2.14,z+s*.18),(x+2.53,Y+1.94,z+s*.21),(x+3.84,Y+2.21,z)],'iron',.031)
-# Props on approved v3 geometry entirely outside the internal free volume; simple planar/wet debris on its floor only.
-platformshell();stoplandmarks()
-begin('passagedress')
-for x,z,y,seed,ax in [(27,10,Y,42,1),(35.5,10,Y,43,1),(20,13.3,Y,55,0),(40,12.4,Y,54,0),(13.12,30,Y+4.18,130,0),(13.12,39,Y+4.18,131,0),(1.7,-9.6,0,45,1)]:
- side=(-1 if seed%2 else 1);off=.84 if z<0 else 1.20
- xx=x+(off*side if not ax else 0);zz=z+(off*side if ax else 0)
- junk(xx,y+.026,zz,9,seed,(.30,.07) if ax else (.07,.32))
- stains(xx,y+.025,zz,seed,.48)
-# Locked supply aperture on the long interchange; without protruding into the aisle.
-for j,(x,z) in enumerate([(30.9,8.67),(34.6,11.33)]):
- s=1 if j==0 else -1
- breach(x,Y+1.26,z,.89,.53,s,95+j)
- for k in range(3):rod('failed_feeder',[(x-.72,Y+2.23+k*.042,z+.13*s),(x-.43,Y+2.12+k*.042,z+.153*s),(x+.14,Y+1.94+k*.041,z+.16*s),(x+.74,Y+2.12+k*.042,z+.13*s)],'iron',.015)
-passmarks()
-finish()
+if __name__=='__main__':
+ exec((P/'landmarks.py').read_text());exec((P/'envelope.py').read_text())
+ begin('concourse')
+ boundshell(-5.05,5.05,-7.65,4,0,3.8)
+ if os.getenv('RUIN_ANNEX')=='1':
+  sys.path.insert(0,str(P.parent/'faction_stations'));import facilities
+  facilities.collar(sys.modules[__name__],'metal')
+ for lo,hi in [(-5.05,-1.03),(1.03,5.05)]:wallpanel(lo,hi,0,-7.65,3.8)
+ along('door_lintel',-1.04,1.04,[(2.4,-7.65),(2.47,-7.56),(3.8,-7.65)],'concrete',.075)
+ for lo,hi in [(-5.05,-2.16),(2.16,5.05)]:wallpanel(lo,hi,0,4,3.8,-1)
+ shutter(-3.55,0,-2.20,1.18,2.28);satchel(-4.42,0,-1.04)
+ for zz in (-5.6,-1.2,2.1):fluo(1.0,3.54,zz,zz<0)
+ for x,z,items in [(-4.37,-5.70,13),(4.14,.36,20),(3.75,-6.8,11)]:
+  junk(x,.006,z,items,items+30,(.51,.45));bag(x-.21,0,z+.19,.70,items)
+ stains(-2.90,0,-1.47,72);breach(2.83,1.54,-7.65,1.12,.75,1,39)
+ for xsg in (-1,1):
+  for j in range(2):
+   x=xsg*(1.72+j*1.63)
+   across('turnstile_pedestal',1.98,2.61,[(x-.27,.06),(x-.28,.18),(x-.228,1.02),(x-.134,1.16),(x+.09,1.19),(x+.24,1.07),(x+.27,.14),(x+.21,.06)],'paint',.055)
+   rod('chipped_gate_arm',[(x, .85,2.10),(x+xsg*.43,.78,2.07),(x+xsg*.49,.70,2.03)],'metal',.029)
+ hallmarks()
+ if os.getenv('RUIN_ONLY_ENTRY')=='1':finish();sys.exit(0)
+ begin('shaft')
+ for idx in range(34):
+  z=4+idx*12/34;ze=4+(idx+1)*12/34;y=-(idx+.8)*6.4/34
+  across('ribbed_step',z,ze,[(-1.68,y-.06),(-1.65,y),(1.65,y),(1.68,y-.06)],'floor',.13)
+  along('step_hem',-1.65,1.65,[(y+.006,ze-.062),(y+.01,ze-.016),(y+.004,ze)],'metal',.012)
+ for sg in (-1,1):
+  for h in (0,1.25,2.8):
+   sheet('escalator_sides', [[(sg*(2.14-.03*k),-6.4*t+h+.02*k,4+t*12) for k in (0,1)] +[(sg*2.14,-6.4*t+h+(1.3 if h==0 else 1.60),4+t*12)] for t in (0,1)],'tile' if h==0 else 'concrete',.075)
+  rod('escalator_handrail',[(sg*1.80,.84,3.81),(sg*1.80,.90,4.0),(sg*1.80,-5.46,15.95),(sg*1.80,-5.54,16.16)],'iron',.066)
+  for i in range(7):
+   z=4.5+i*1.72;yy=-(z-4)*6.4/12;rod('rail_elbow',[(sg*1.80,yy+.88,z),(sg*1.89,yy+.78,z),(sg*2.12,yy+.74,z)],'metal',.021)
+ sheet('shaft_roof',[[(-2.16,3.78,4),(2.16,3.78,4)],[(-2.16,-2.62,16),(2.16,-2.62,16)]],'concrete',.12)
+ for i in range(5):z=4.86+2.35*i;yy=-(z-4)*6.4/12;fluo(0,yy+3.51,z,i in (0,3),.65)
+ shaft_sills()
+ begin('platform')
+ Y=-6.4
+ # Far side of original double track mirrors the near platform, at 69-z. Wall behind empty tracks is centre divider.
+ for near in (True,False):
+  front=15 if near else 54;edge=26.23 if near else 42.77;sg=1 if near else -1
+  lo,hi=sorted([front,edge]);along('pavement_bed',-14.4,14.4,[(Y-.10,lo),(Y-.01,lo+.09),(Y-.01,hi-.09),(Y-.10,hi)],'floor',.22)
+  for a,b in ([(-14.4,-2.14),(2.14,14.4)] if near else [(-14.4,14.4)]):
+   wallpanel(a,b,Y,front,4.05,sg);cove(a,b,front,Y,4.07,sg)
+  for a,b in [(-14.4,6.6),(14.6,16)]:
+   along('coffered_ceiling',a,b,[(Y+3.92,lo),(Y+4.18,lo+.72),(Y+4.18,hi-.73),(Y+3.92,hi)],'concrete',.14)
+  along('warning_nose',-14.4,14.4,[(Y+.022,edge-.28*sg),(Y+.040,edge-.19*sg),(Y+.022,edge),(Y-.20,edge)],'metal',.025)
+  for i in range(6):
+   xx=-12+i*4.4;z=front+sg*3.2;fluo(xx,Y+3.80,z,i in (0,2,5))
+  for j in range(4):
+   xx=-11+5.25*j; junk(xx,Y+.005,front+.37*sg,14,430+j+int(near),(.76,.19))
+  for xx in (-10.9,-6.2):
+   bag(xx,Y,front+.46*sg,.91,int(abs(xx)));bag(xx+.42,Y,front+.38*sg,.65,int(abs(xx))-1)
+  if near:
+   shutter(-8.33,Y,front+.91,1.68,2.63,1,True);satchel(-8.45,Y,front+1.45);breach(4.66,Y+2.18,front,1.43,.93,1,808)
+  else:collector(3.21,Y,front,-1);breach(-5.9,Y+1.48,front,1.0,.62,-1,341)
+ # Track bed below platform; recessed central dividing service wall cut out at bridge crossing.
+ along('ballast',-29,29,[(Y-1.06,26.35),(Y-1.00,27),(Y-1.00,42),(Y-1.06,42.68)],'concrete',.16)
+ for centre in (29.32,39.68):
+  for i in range(40):
+   x=-19+i;along('sleeper',x-.09,x+.12,[(Y-.94,centre-1.14),(Y-.82,centre-1.05),(Y-.82,centre+1.05),(Y-.94,centre+1.14)],'iron',.09)
+  for dz in (-.77,.77):
+   along('rolled_rail',-26,26,[(Y-.82,centre+dz-.07),(Y-.80,centre+dz-.024),(Y-.70,centre+dz-.022),(Y-.665,centre+dz-.04),(Y-.655,centre+dz+.04),(Y-.70,centre+dz+.022),(Y-.79,centre+dz+.023),(Y-.82,centre+dz+.07)],'metal',.02)
+ for a,b in [(-24,11.67),(14.56,24)]:
+  for sg in (-1,1):z=34.5+.18*sg;wallpanel(a,b,Y-.98,z,4.18,sg)
+ collector(-3,Y-0.98,34.3,-1);breach(3.7,Y+1.12,34.3,1.63,.93,-1,78)
+ for s in (-1,1):
+  for j in range(4):
+   x=-12+j*4.54;z=34.5+s*.3
+   rod('abandoned_trunking',[(x,Y+2.30,z),(x+1.32,Y+2.14,z+s*.18),(x+2.53,Y+1.94,z+s*.21),(x+3.84,Y+2.21,z)],'iron',.031)
+ # Props on approved v3 geometry entirely outside the internal free volume; simple planar/wet debris on its floor only.
+ platformshell();stoplandmarks()
+ begin('passagedress')
+ for x,z,y,seed,ax in [(27,10,Y,42,1),(35.5,10,Y,43,1),(20,13.3,Y,55,0),(40,12.4,Y,54,0),(13.12,30,Y+4.18,130,0),(13.12,39,Y+4.18,131,0),(1.7,-9.6,0,45,1)]:
+  side=(-1 if seed%2 else 1);off=.84 if z<0 else 1.20
+  xx=x+(off*side if not ax else 0);zz=z+(off*side if ax else 0)
+  junk(xx,y+.026,zz,9,seed,(.30,.07) if ax else (.07,.32))
+  stains(xx,y+.025,zz,seed,.48)
+ # Locked supply aperture on the long interchange; without protruding into the aisle.
+ for j,(x,z) in enumerate([(30.9,8.67),(34.6,11.33)]):
+  s=1 if j==0 else -1
+  breach(x,Y+1.26,z,.89,.53,s,95+j)
+  for k in range(3):rod('failed_feeder',[(x-.72,Y+2.23+k*.042,z+.13*s),(x-.43,Y+2.12+k*.042,z+.153*s),(x+.14,Y+1.94+k*.041,z+.16*s),(x+.74,Y+2.12+k*.042,z+.13*s)],'iron',.015)
+ passmarks()
+ finish()

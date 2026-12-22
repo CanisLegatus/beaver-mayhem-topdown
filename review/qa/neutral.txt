@@ -1,1 +1,1 @@
-42ecd64 · continuous opaque neutral design · 7 authored assemblies · all 11 camera positions
+Sole native review for all five. Art a76c465 / 349262c and live game 68cb8e4. Review only; no release/in-game integration.

@@ -1,4 +1,4 @@
-name: Beaver · ruined neutral station model proof
+name: Beaver · five metro families and live rush-hour A-B-C
 on:
   push:
     branches: ['review/districts-metro-proof-2212']
@@ -6,44 +6,92 @@ on:
 permissions:
   contents: read
 jobs:
-  render-models:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        faction: [beaver, redneck, spacex, outcast, neutral]
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 45
     env:
+      FACTION: ${{ matrix.faction }}
       LIBGL_ALWAYS_SOFTWARE: '1'
       MESA_GL_VERSION_OVERRIDE: '3.3'
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
           sparse-checkout: |
             tools/metro_passage_study
-            assets/metro/station_surfaces
+            tools/metro
+            assets
+            native
+            scripts
+            scenes
+            tests
             review/qa
-      - name: Pinned Godot model inspection (no release, game or editing)
-        shell: bash
+      - name: Pinned Godot and author dependencies
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/proof/art"
-          export CAPTURE_DIR="$RUNNER_TEMP/proof/art"
-          command -v xvfb-run; command -v xauth
-          python3 -m venv "$RUNNER_TEMP/author-venv"
-          source "$RUNNER_TEMP/author-venv/bin/activate"
-          pip -q install --disable-pip-version-check --timeout 20 --retries 1 'pillow==12.1.1' 'numpy==2.3.5'
-          curl -fsSL --connect-timeout 12 --max-time 120 --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          mkdir -p "$RUNNER_TEMP/proof"
+          echo "GODOT=$RUNNER_TEMP/godot" >> "$GITHUB_ENV"
+          echo "T=$GITHUB_WORKSPACE/tools/metro_passage_study/faction_stations" >> "$GITHUB_ENV"
+          echo "RUIN_STAGE=$RUNNER_TEMP/export" >> "$GITHUB_ENV"
+          echo "PACK=$RUNNER_TEMP/station" >> "$GITHUB_ENV"
+          echo "PROOF=$RUNNER_TEMP/proof" >> "$GITHUB_ENV"
+          python3 -m venv "$RUNNER_TEMP/venv"; source "$RUNNER_TEMP/venv/bin/activate"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          pip -q install --disable-pip-version-check --timeout 20 --retries 2 pillow==12.1.1 numpy==2.3.5
+          curl -fsSL --retry 2 --connect-timeout 12 --max-time 120 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
           (cd "$RUNNER_TEMP"; echo 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  godot.zip' | sha256sum -c; unzip -q godot.zip; mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot)
-          T=tools/metro_passage_study/neutral_ruins
-          export RUIN_STAGE="$RUNNER_TEMP/neutral-author" RUIN_OUT="$RUNNER_TEMP/neutral-models" RUIN_MODELS="$RUNNER_TEMP/neutral-models"
-          mkdir -p "$RUIN_STAGE" "$RUIN_OUT"
-          bash "$T/build.sh" | tee "$CAPTURE_DIR/build.log"
-          export RUIN_VIEWS="$PWD/$T/views.json"
-          xvfb-run -a -s '-screen 0 1280x800x24' "$RUNNER_TEMP/godot" --path tools/metro_passage_study/preview --rendering-method gl_compatibility --audio-driver Dummy --resolution 1160x700 --disable-vsync -s "$PWD/$T/capture.gd" | tee "$CAPTURE_DIR/neutral-native.log"
-          test "$(find "$CAPTURE_DIR" -name '*.png' | wc -l)" = 11
-          git rev-parse HEAD > "$CAPTURE_DIR/review-commit.txt"
+          command -v xvfb-run; command -v xauth
+          cd tools/metro_passage_study; npm ci --ignore-scripts --no-audit --no-fund
+      - id: build
+        name: Build original Sculta sources, near/far and shared PBR
+        run: |
+          set -euo pipefail
+          export SCULTA="$T/../node_modules/.bin/sculta" HULLYEAH="$T/../node_modules/.bin/hullyeah"
+          if [[ "$FACTION" == neutral ]]; then
+            bash "$T/build_neutral_annex.sh" >"$PROOF/build-near.log" 2>&1 || { tail -60 "$PROOF/build-near.log"; exit 1; }
+            METRO_LOD=far bash "$T/build_neutral_annex.sh" >"$PROOF/build-far.log" 2>&1 || { tail -60 "$PROOF/build-far.log"; exit 1; }
+          else
+            bash "$T/build.sh" "$FACTION" >"$PROOF/build-near.log" 2>&1 || { tail -60 "$PROOF/build-near.log"; exit 1; }
+            PACK_ONLY=1 METRO_LOD=far bash "$T/build.sh" "$FACTION" >"$PROOF/build-far.log" 2>&1 || { tail -60 "$PROOF/build-far.log"; exit 1; }
+          fi
+          python "$T/shared_pbr.py" --source "$RUIN_STAGE" --out "$PACK"
+          cp "$RUIN_STAGE/views.json" "$PACK/views.json"
+          echo "RUIN_MODELS=$PACK/near" >> "$GITHUB_ENV"; echo "RUIN_VIEWS=$PACK/views.json" >> "$GITHUB_ENV"
+          git rev-parse HEAD > "$PROOF/review-commit.txt"
+      - name: Native gameplay fixture doors, routes, room light and portals
+        run: |
+          set -euo pipefail
+          for script in test_doors test_walk test_furniture test_lighting test_portals test_material_bank; do
+            "$GODOT" --headless --fixed-fps 240 --audio-driver Dummy --path "$T/preview" --script "res://$script.gd" | tee -a "$PROOF/physics.log"
+          done
+      - name: Native eye-level optics, paired RGBA with and without room culling
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          export CAPTURE_DIR="$PROOF/station" NATIVE_CULL_AB=1
+          export SHOTS=entry,descent,wideplatform,first_landmark,otherplatform,trackwall,gallery,bridge,staffwide,staffwork,wcoverview,cubicle,utility,wc_closed,wc_ajar,wc_open
+          xvfb-run -a -s '-screen 0 1280x800x24' "$GODOT" --path "$T/preview" --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x582 --disable-vsync -s res://capture_factions.gd | tee "$PROOF/optics.log"
+          test "$(find "$CAPTURE_DIR" -name '*.png' | wc -l)" -ge 13
+      - name: Actual game, open train and original passenger simulation, A/B/C/A2 same instant
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          mkdir -p assets/metro/crowd; python tools/metro/pack_crowd_atlas.py
+          timeout 600 "$GODOT" --headless --editor --path "$PWD" --import >"$PROOF/import.log" 2>&1 || { tail -50 "$PROOF/import.log"; exit 1; }
+          test -f .godot/global_script_class_cache.cfg; test -d .godot/imported
+          export NATIVE_MIXED=1 GPU_SAMPLES=45 MIXED_OUT="$PROOF/rush"
+          timeout 500 xvfb-run -a -s '-screen 0 1280x800x24' bash "$T/mixed_benchmark.sh" "$PWD" | tee "$PROOF/rush.log"
+          test -s "$MIXED_OUT/C-room-culled.png"; test -s "$MIXED_OUT/mixed.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: neutral-ruins-v6-player-views
-          path: ${{ runner.temp }}/proof/art
+          name: metro-final-${{ matrix.faction }}
+          path: ${{ runner.temp }}/proof
           retention-days: 7
           if-no-files-found: warn

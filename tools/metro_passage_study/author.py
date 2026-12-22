@@ -21,7 +21,20 @@ total=starts[-1]; half=1.27 if ROUTE=="bridge" else 1.36
 if ROUTE=="city":half=1.0
 def floor(s):
  return max(0,min(s,5.09,total-s))*4.18/5.09 if ROUTE=="bridge" else 0
+crafts=os.environ.get('CRAFT_BAYS')=='1' and STYLE in ('redneck','beaver')
+# Route-normalized one-off locations; no medallion / icon copied into every bay.
+landmark_types=('fishmarket','sluice','keeper') if STYLE=='beaver' else ('cloak','clock','lunch')
+sites=[(.27*total,-1,landmark_types[0]),(.52*total,1,landmark_types[1]),(.76*total,-1,landmark_types[2])] if ROUTE!='city' else [(.70*total,1,landmark_types[2])]
+if crafts:
+ import importlib.util
+ spec=importlib.util.spec_from_file_location('craft',P/'craft_bays'/'landmarks.py');craft=importlib.util.module_from_spec(spec);spec.loader.exec_module(craft)
 def coord(s,u,h):
+ if crafts:
+  # Push the actual whole shell OUTWARD and keep the original through lane. Furniture occupies this widened return.
+  for centre,side,_ in sites:
+   if side*u>.68:
+    q=max(0.,min(1.,(1.82-abs(s-centre))/.68))*max(0.,min(1.,(abs(u)-.68)/.34))
+    u+=side*.55*q
  i=next((k for k in range(len(lens)) if s<starts[k+1]-1e-8),len(lens)-1)
  t=(s-starts[i])/lens[i]
  def normal(j):
@@ -100,7 +113,12 @@ def tube(name,pts,mat,r=.025):
 breaks=set(starts)
 for i,L in enumerate(lens):
  if L>=5.8 and not (ROUTE=='bridge' and i!=2):breaks.update((starts[i]+1.8,starts[i+1]-1.8))
-def ss(a,b):return [a,*sorted(s for s in breaks if a+.0001<s<b-.0001),b]
+if crafts:
+ for c,_,_ in sites:
+  breaks.update(x for x in (c-1.82,c-1.14,c+1.14,c+1.82) if 0<x<total)
+def ss(a,b):
+ eps=.037 if crafts and b-a<1.6 else .0001
+ return [a,*sorted(s for s in breaks if a+eps<s<b-eps),b]
 def run(name,a,b,profile,mat,th=.03):
  sheet(name,[[(s,u,h) for u,h in profile] for s in ss(a,b)],mat,th)
 def line(name,a,b,u,h,mat,r=.017):tube(name,[(s,u,h) for s in ss(a,b)],mat,r)
@@ -183,7 +201,11 @@ for k,(a,b) in enumerate(zip(starts,starts[1:])):
     motif('tapered_willow',[(-W+.09,1.27),(-W+.34,1.50),(-W+.40,1.84),(-W+.63,2.02)],'brass',.023)
     for yy in (.55,.60,1.00,1.055):motif('flax_lash',[(-W-.065,yy+.046),(-W+.12,yy-.026)],'accent',.022)
     y=1.44
-    if bay==0:
+    if crafts:
+     hit=next(((c,m) for c,side,m in sites if side==sign and a0<=c<b0),None)
+     if hit:
+      state=dict(globals());state['mid']=hit[0];craft.dress(state,hit[1])
+    elif bay==0:
      plaque('river_fish',[(-.62,y-.01,y+.01),(-.39,y-.12,y+.14),(-.27,y-.18,y+.19),(.03,y-.23,y+.23),(.29,y-.16,y+.14),(.48,y-.04,y+.012)],'accent',.054)
      motif('tail_fan',[(-.40,y+.04),(-.72,y+.19),(-.64,y),(-.73,y-.18),(-.42,y-.055)],'brass')
      ring('fish_eye',.27,y+.056,.041,.046,'dark',.008,9)
@@ -219,7 +241,16 @@ for k,(a,b) in enumerate(zip(starts,starts[1:])):
       r0=ss0+tile*step
       shift=.105 if row%2 and tile>0 else 0
       r1=ss0+(tile+1)*step+(.105 if row%2 and tile<count-1 else 0)
-      run('clinker_course',r0+shift+.01,r1-.01,[(sign*(half-.021),.36+row*.16),(sign*(half-.039),.38+row*.16),(sign*(half-.038),.493+row*.16),(sign*(half-.020),.512+row*.16)],'accent' if row==1 and tile%4==0 else 'body',.023)
+      run('clinker_course',r0+shift+.01,r1-.01,[(sign*(half-.021),.36+row*.16),(sign*(half-.039),.38+row*.16),(sign*(half-.038),.493+row*.16),(sign*(half-.020),.512+row*.16)],'accent' if row==1 and tile%4==0 else 'body',.006 if crafts else .023)
+    if crafts:
+     # Wainscot with profiled frieze, deeper reveals + intermittent warm functional lamps.
+     run('millwork_chair_rail',a0+.025,b0-.025,[(sign*(half-.02),.88),(sign*(half-.055),.90),(sign*(half-.064),.94),(sign*(half-.02),.972)],'face',.024)
+     if (j+k+(1 if sign<0 else 0))%2==0:
+      at=W*.61;ring('enameled_light_cage',at,2.00,.091,.156,'iron',.020);motif('edison_filament',[(at-.027,1.94),(at,2.05),(at+.022,1.96)],'glow',.014)
+     hit=next(((c,m) for c,side,m in sites if side==sign and a0<=c<b0),None)
+     if hit:
+      state=dict(globals());state['mid']=hit[0];craft.dress(state,hit[1])
+     continue
     plaque('enamel_cartouche',[(-W,1.17,1.84),(-W+.085,1.095,1.92),(W-.085,1.095,1.92),(W,1.17,1.84)],'dark')
     motif('brass_rule',[(-W+.12,1.17),(W-.12,1.17)],'brass');motif('brass_rule',[(-W+.12,1.85),(W-.12,1.85)],'brass')
     # Stamped saw medallion and crossed felling axes.
