@@ -1,0 +1,47 @@
+name: Beaver · model proof without Android or world downloads
+on:
+  push:
+    branches: ['review/districts-metro-proof-2212']
+    paths: ['review/qa/architecture.txt']
+permissions:
+  contents: read
+jobs:
+  render-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      MESA_GL_VERSION_OVERRIDE: '3.3'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/metro_passage_study
+            review/qa
+      - name: Pinned Godot model inspection (no release, game or editing)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/proof/art"
+          export CAPTURE_DIR="$RUNNER_TEMP/proof/art"
+          command -v xvfb-run; command -v xauth
+          python3 -m venv "$RUNNER_TEMP/author-venv"
+          source "$RUNNER_TEMP/author-venv/bin/activate"
+          pip -q install --disable-pip-version-check --timeout 20 --retries 1 'pillow==12.1.1' 'numpy==2.3.5'
+          curl -fsSL --connect-timeout 12 --max-time 120 --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          (cd "$RUNNER_TEMP"; echo 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  godot.zip' | sha256sum -c; unzip -q godot.zip; mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot)
+          MOBILE_LODS=1 bash tools/metro_passage_study/build.sh | tee "$CAPTURE_DIR/build.log"
+          MODEL_DIR=models-near "$RUNNER_TEMP/godot" --headless --path tools/metro_passage_study/preview -s res://verify_godot.gd | tee "$CAPTURE_DIR/model-import.log"
+          MODEL_DIR=models-near xvfb-run -a -s '-screen 0 1280x800x24' "$RUNNER_TEMP/godot" --path tools/metro_passage_study/preview --rendering-method gl_compatibility --audio-driver Dummy --resolution 1160x700 --disable-vsync -s res://capture.gd | tee "$CAPTURE_DIR/capture.log"
+          mkdir "$RUNNER_TEMP/proof/superseded-neutral"
+          mv "$CAPTURE_DIR"/neutral*.png "$RUNNER_TEMP/proof/superseded-neutral"
+          test "$(find "$CAPTURE_DIR" -name '*.png' | wc -l)" = 16
+          git rev-parse HEAD > "$CAPTURE_DIR/review-commit.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: four-families-mobile-geometry-views
+          path: ${{ runner.temp }}/proof/art
+          retention-days: 7
+          if-no-files-found: warn
