@@ -18,6 +18,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             tools/metro_passage_study
+            assets/metro/station_surfaces
             review/qa
       - name: Pinned Godot model inspection (no release, game or editing)
         shell: bash
