@@ -1,4 +1,4 @@
-name: Beaver · five metro families and live rush-hour A-B-C
+name: Beaver · live rush-hour recovery on the pinned released map
 on:
   push:
     branches: ['review/districts-metro-proof-2212']
@@ -64,29 +64,20 @@ jobs:
           cp "$RUIN_STAGE/views.json" "$PACK/views.json"
           echo "RUIN_MODELS=$PACK/near" >> "$GITHUB_ENV"; echo "RUIN_VIEWS=$PACK/views.json" >> "$GITHUB_ENV"
           git rev-parse HEAD > "$PROOF/review-commit.txt"
-      - name: Native gameplay fixture doors, routes, room light and portals
-        run: |
-          set -euo pipefail
-          for script in test_doors test_walk test_furniture test_lighting test_portals test_material_bank; do
-            "$GODOT" --headless --fixed-fps 240 --audio-driver Dummy --path "$T/preview" --script "res://$script.gd" | tee -a "$PROOF/physics.log"
-          done
-      - name: Native eye-level optics, paired RGBA with and without room culling
-        if: always() && steps.build.outcome == 'success'
-        run: |
-          set -euo pipefail
-          export CAPTURE_DIR="$PROOF/station" NATIVE_CULL_AB=1
-          export SHOTS=entry,descent,wideplatform,first_landmark,otherplatform,trackwall,gallery,bridge,staffwide,staffwork,wcoverview,cubicle,utility,wc_closed,wc_ajar,wc_open
-          xvfb-run -a -s '-screen 0 1280x800x24' "$GODOT" --path "$T/preview" --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x582 --disable-vsync -s res://capture_factions.gd | tee "$PROOF/optics.log"
-          test "$(find "$CAPTURE_DIR" -name '*.png' | wc -l)" -ge 13
       - name: Actual game, open train and original passenger simulation, A/B/C/A2 same instant
         if: always() && steps.build.outcome == 'success'
         run: |
           set -euo pipefail
+          curl -fLsS --retry 3 --connect-timeout 15 --max-time 250 https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.21.0-metropolis-v2/beaver-mayhem-metropolis-v2-arm64.apk -o "$RUNNER_TEMP/existing.apk"
+          printf '%s  %s\n' 374b42d733507496dd7376396ef388405dcb39984758e9e5d124489c1410f184 "$RUNNER_TEMP/existing.apk" | sha256sum -c
+          mkdir -p assets/world30
+          for name in world.bmw metropolis-frontage.bmc frontier-transit.bmt; do unzip -p "$RUNNER_TEMP/existing.apk" "assets/assets/world30/$name" >"assets/world30/$name"; done
+          (cd assets/world30; printf '%s  %s\n' 5229ce146560aa945b6fc23d32c2fc5ec6d7672b47981715de2cd4ff87409773 world.bmw 2d4010b1f8da431f9b3ac0624f943d70dd2c2bd4ce3229326605641d1e55ca70 metropolis-frontage.bmc 477a7bbd34f9eb0cc642d12ad991199bcff262af6671b413ab0a195a56a55adc frontier-transit.bmt | sha256sum -c)
           mkdir -p assets/metro/crowd; python tools/metro/pack_crowd_atlas.py
           timeout 600 "$GODOT" --headless --editor --path "$PWD" --import >"$PROOF/import.log" 2>&1 || { tail -50 "$PROOF/import.log"; exit 1; }
           test -f .godot/global_script_class_cache.cfg; test -d .godot/imported
           export NATIVE_MIXED=1 GPU_SAMPLES=45 MIXED_OUT="$PROOF/rush"
-          timeout 500 xvfb-run -a -s '-screen 0 1280x800x24' bash "$T/mixed_benchmark.sh" "$PWD" | tee "$PROOF/rush.log"
+          timeout 500 xvfb-run -a -s '-screen 0 1280x800x24' bash "$T/mixed_benchmark.sh" "$PWD" 2>&1 | tee "$PROOF/rush.log"
           test -s "$MIXED_OUT/C-room-culled.png"; test -s "$MIXED_OUT/mixed.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
