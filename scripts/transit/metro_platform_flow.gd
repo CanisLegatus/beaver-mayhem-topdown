@@ -56,10 +56,10 @@ func _new(s,side:int,slot:int,owner:String,origin_override:="",id_override:=-1)-
  var origin:String=origin_override if not origin_override.is_empty() else Profile.origin(owner,id+3*side,str(s.current_stop.id))
  var r:={"id":id,"origin":origin,"look":Profile.art(origin,id/3+side),"h":1.29+.031*(id%7),"slot":slot,"side":side,"state":"wait","p":Vector2.ZERO,"path":PackedVector2Array(),"at":0,"delay":0.,"speed":1.65+.08*(id%5),"layer":-1,"ix":-1,"draw_key":"","hops":1,"aboard":false,"line":"","seat":-1,"run":"","walk":false,"age":0.,"other_hall":"","portal_sign":0,"ride_side":side}
  residents.append(r);peak=maxi(peak,residents.size())
- _set_goal(s,r)
+ set_goal(s,r)
  return r
 
-func _set_goal(s,r:Dictionary)->void:
+func set_goal(s,r:Dictionary)->void:
  var clock=s.rail_clocks[r.side]
  var rows:Array=clock.get("entries") if clock.get("entries")!=null else []
  var lines:Array[String]=[]
@@ -177,7 +177,7 @@ func handoff(s,sign_x:int,owner:String)->void:
   if r.state=="transfer":
    var slot:=_free_slot(r.side,slots.size())
    if slot<0:slot=0
-   r.slot=slot;_set_goal(s,r);transferred+=1
+   r.slot=slot;set_goal(s,r);transferred+=1
    var route:=PackedVector2Array()
    if (sign_x>0 and r.p.x<-Link.X) or (sign_x<0 and r.p.x>Link.X):route.append(Vector2(-sign_x*Link.X,Link.Z))
    route.append(Vector2(-sign_x*Link.X,20.05));route.append(Vector2(0.,20.05))
@@ -256,6 +256,18 @@ func switch_focus(s)->void:
   homes[side+1]=n
   for b in batches.values():
    if b.layer==side+1:b.node.reparent(n,false)
+
+func arriving_track(s,old_side:int,new_side:int)->void:
+ for r in residents:
+  if not r.aboard or int(r.ride_side)!=old_side:continue
+  r.p=Track.surface(Track.canonical(r.p,old_side),new_side)
+  r.ride_side=new_side;r.side=new_side
+  _draw(s,r)
+ switch_focus(s)
+
+func refresh_destinations(s)->void:
+ for r in residents:
+  if r.state in ["wait","enter"]:set_goal(s,r)
 
 func _towards_door(s,r:Dictionary,gate:int)->PackedVector2Array:
  var x:float=_doors(s)[gate];var side:=int(r.side);var q:=Track.canonical(r.p,side)

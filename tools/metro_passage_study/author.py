@@ -45,7 +45,15 @@ def coord(s,u,h):
  x=(1-t)*path[i][0]+t*path[i+1][0]+u*((1-t)*a[0]+t*b[0])
  z=(1-t)*path[i][1]+t*path[i+1][1]+u*((1-t)*a[1]+t*b[1])
  # A bevelled miter between collinear sections does not change direction.
- return (x,-z,floor(s)+h*(.80 if ROUTE=='city' else 1.))
+ base=floor(s)
+ if ROUTE=='bridge':
+  # Match metro_double_track.gd: the player's height depends on physical X, NOT warped distance.
+  terrain=4.18*max(0.,min(1.,(x-7.)/5.09))
+  if i in (0,len(lens)-1):base=terrain
+  elif i==1:base=terrain*(1-t)+4.18*t
+  elif i==len(lens)-2:base=terrain*t+4.18*(1-t)
+  else:base=4.18
+ return (x,-z,base+h*(.86 if ROUTE=='city' else 1.))
 def fmt(x):
  if isinstance(x,(tuple,list)):return ('[' if isinstance(x,list) else '(')+','.join(fmt(i) for i in x)+(']' if isinstance(x,list) else ')')
  return f'{x:.5f}'.rstrip('0').rstrip('.') if abs(x)>.000005 else '0'
@@ -106,7 +114,7 @@ def section():
  return [(-H,0),(-H,.36),(-H,1.91)]+[(half*sin(a),1.91+1.01*cos(a)) for a in [-1.40,-1.16,-.90,-.62,-.30,0,.30,.62,.90,1.16,1.40]]+[(H,1.91),(H,.36),(H,0)]
 pr=section()
 run('continuous_inner_vault',0,total,pr,'body',.11)
-run('stone_bed',0,total,[(-half,-.055),(-half+.08,-.013),(half-.08,-.013),(half,-.055)],'dark',.09)
+run('stone_bed',0,total,[(-half,-.125),(-half+.08,-.083),(half-.08,-.083),(half,-.125)],'dark',.09)
 for side in [-1,1]:
  run('moulded_skirting',0,total,[(side*(half-.065),.02),(side*(half-.064),.17),(side*(half-.034),.22),(side*(half-.034),.28),(side*(half-.012),.31)],'iron',.05)
  run('drain_welt',0,total,[(side*(half-.13),.008),(side*(half-.18),.006)],'brass',.009)

@@ -3,7 +3,7 @@ import json,struct,subprocess,re,os
 from pathlib import Path
 MOBILE=os.environ.get('METRO_LOD','master')
 HULL=os.environ.get('HULLYEAH','hullyeah')
-PROTECT=('continuous_inner_vault','stone_bed','moulded_skirting','drain_welt','continuous_handrail','hewn_tread','bent_step_nose','inlaid_paver','inlaid_route_thread','service_terminal_wall')
+PROTECT=('cast_transverse_rib','rib_binding','continuous_inner_vault','stone_bed','moulded_skirting','drain_welt','continuous_handrail','hewn_tread','bent_step_nose','inlaid_paver','inlaid_route_thread','service_terminal_wall')
 def unpack(b):
  n=struct.unpack_from('<I',b,12)[0];return json.loads(b[20:20+n]),b[28+n:]
 def parts(j):

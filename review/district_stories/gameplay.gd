@@ -23,6 +23,17 @@ func capture(name:String):
  var img=root.get_texture().get_image()
  if img==null or img.is_empty():ck(false,"empty image "+name);return
  ck(img.save_png(screenshots+"/"+name+".png")==OK,"real frame "+name)
+func relocate_player(pos:Vector2):
+ # Match the game's long-distance travel camera reset. Streaming alone does NOT snap the camera:
+ # world_runtime._process culls entire chunk parents outside the camera, including live NPCs.
+ g.player.position=pos;g.player.force_update_transform();g.camera.force_update_transform()
+ g.camera.reset_smoothing();g.camera.force_update_scroll()
+ g.level.stream_at(pos,true);g.external_action_age=0.
+ for i in 12:
+  await process_frame
+  var cell=Vector2i((pos/800.).floor())
+  var chunk=g.level.loaded.get(cell)
+  if i>=2 and is_instance_valid(chunk) and chunk.build_complete and chunk.is_visible_in_tree() and g.camera.get_screen_center_position().distance_to(pos)<100.:break
 func at_zone(d:Dictionary):
  var id:String=d.district
  var memory=g.social_dialogue
@@ -32,15 +43,30 @@ func at_zone(d:Dictionary):
  for row in d.residents:
   var p:Dictionary=g.level.model.investigation.people.get(row.id,{})
   if p.has("position"):candidates.append(p.position)
+ # The 10 excerpt residents are not an attendance register; use the actual full live registry
+ # to find currently materialized residents, independent of work shift or initial faction.
+ var homes:Array=[]
+ var seen:Dictionary={}
+ for row in g.level.model.investigation.people.values():
+  if not row.get("alive",false) or not row.get("home_cell") is Vector2i or not row.get("position") is Vector2:continue
+  if memory.topology.province(row.home_cell)!=id or memory.topology.province(Vector2i((row.position/800.).floor()))!=id:continue
+  var cell=Vector2i((row.position/800.).floor())
+  if not seen.has(cell):homes.append(row.position);seen[cell]=true
+ homes.sort_custom(func(a,b):return a.distance_squared_to(center)<b.distance_squared_to(center))
+ candidates.append_array(homes.slice(0,100))
+ var visited:=0;var seen_actors:=0;var visible_actors:=0;var stable_locals:=0
  var found:Node2D=null
  for pos in candidates:
-  g.player.position=pos;g.level.stream_at(pos,true);g.external_action_age=0.;await process_frame
+  visited+=1;await relocate_player(pos)
   for c in g.level.loaded.values():
    for npc in c.npcs:
+    seen_actors+=1
     if not is_instance_valid(npc) or not npc.is_visible_in_tree() or npc.is_queued_for_deletion() or npc.afraid or npc.role=="merchant":continue
+    visible_actors+=1
     var person:Dictionary=g.level.model.investigation.people.get(npc.case_id,{})
     if not person.get("alive",false) or not person.get("home_cell") is Vector2i or not str(person.get("id","")).begins_with("citizen-") or str(person.id).begins_with("citizen-extra-"):continue
     if memory.topology.province(person.home_cell)!=id or memory.topology.province(Vector2i((npc.position/800.).floor()))!=id:continue
+    stable_locals+=1
     for angle in range(12):
      var foot:Vector2=npc.position+Vector2.from_angle(float(angle)*TAU/12.)*28.
      if g.level.blocked(foot,15.) or not g.line_clear(foot,npc.position):continue
@@ -49,8 +75,10 @@ func at_zone(d:Dictionary):
     if is_instance_valid(found):break
    if is_instance_valid(found):break
   if is_instance_valid(found):break
+ print("SEARCH ",id," anchors=",visited," actors=",seen_actors," visible_nonmerchant=",visible_actors," local=",stable_locals," world=",g.world.visible," mode=",g.mode)
  if not ck(is_instance_valid(found),"actual physical resident + navigable standing point "+id):return
  var npc_id=found.case_id
+ g.player.force_update_transform();g.camera.reset_smoothing();g.camera.force_update_scroll()
  await capture(id+"-street")
  key(KEY_E);await process_frame
  if not ck(g.mode in ["dialogue","greet","trade"] and is_instance_valid(g.social_field.trigger),"real E opens greet/trade/witness "+id):return

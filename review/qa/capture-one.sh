@@ -27,16 +27,17 @@ if [[ "$QA_MODE" == metro ]]; then
 fi
 if [[ "$QA_MODE" == art ]]; then
   sudo apt-get -qq install --no-install-recommends -y python3-numpy python3-pil
-  mkdir -p "$out/art"; PATH="/usr/bin:$PATH" bash tools/metro_passage_study/build.sh 2>&1 | tee "$out/art/sculta-build.log"
+  mkdir -p "$out/art"; MOBILE_LODS=1 PATH="/usr/bin:$PATH" bash tools/metro_passage_study/build.sh 2>&1 | tee "$out/art/sculta-build.log"
   (cd tools/metro_passage_study/preview && sha256sum -c ../geometry.sha256) > "$out/art/glb-comparison.txt" || true
-  CAPTURE_DIR="$out/art" timeout 180 "$GODOT" --path tools/metro_passage_study/preview --rendering-method gl_compatibility --audio-driver Dummy --resolution 1160x700 --disable-vsync -s res://capture.gd 2>&1 | tee "$out/art/art.log"
+  for mdl in models models-near models-far; do MODEL_DIR="$mdl" "$GODOT" --headless --path tools/metro_passage_study/preview -s res://verify_godot.gd | tee "$out/art/verified-$mdl.log"; done
+  MODEL_DIR=models-near CAPTURE_DIR="$out/art" timeout 180 "$GODOT" --path tools/metro_passage_study/preview --rendering-method gl_compatibility --audio-driver Dummy --resolution 1160x700 --disable-vsync -s res://capture.gd 2>&1 | tee "$out/art/art.log"
   test "$(find "$out/art" -name '*.png' | wc -l)" = 20
 fi
 if [[ "$QA_MODE" == lore ]]; then
   mkdir -p "$out/lore"
   if [ ! -f "$out/import.log" ]; then "$GODOT" --headless --path . --editor --import 2>&1 | tee "$out/import.log"; fi
   timeout 480 "$GODOT" --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --disable-vsync -s res://review/district_stories/gameplay.gd -- --world-30x-metropolis "--capture=$out/lore" 2>&1 | tee "$out/lore/gameplay.log"
-  test "$(find "$out/lore" -name '*.png' | wc -l)" -ge 3
+  test "$(find "$out/lore" -name '*.png' | wc -l)" -ge 9
 fi
 if [[ "$QA_MODE" == metro ]]; then
   test "$(cat "$out/metro/exit-code.txt")" = 0

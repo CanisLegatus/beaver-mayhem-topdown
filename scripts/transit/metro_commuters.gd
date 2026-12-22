@@ -124,6 +124,7 @@ func _spawn(s,i:int,state:String,p:Vector2,parent:Node3D,side:=0)->void:
  var person:={"origin":origin,"id":serial,"gate":i,"node":node,"sprite":art,"state":state,"p":p,"route":PackedVector2Array(),
   "side":side,"carrier":parent if state=="ride" else null,"walks_world":state=="enter" and side==1,"cursor":0,"delay":0.,"speed":1.46+float(serial%5)*.084,"stride":float(serial),
   "hops":2 if i==(stops+1)%MARKS.size() else 1,"on_train":state=="ride","crossings":0,"start":s.current_stop.id}
+ flow.set_goal(s,person)
  people.append(person)
  high_water=maxi(high_water,people.size())
  _pose(s,person,0.)
@@ -198,6 +199,7 @@ func _arrivals(s,side:int,car:Node3D,only_exit:bool)->void:
  for person in people:
   var i:int=person.gate
   if not free[i] or person.state!="wait" or person.side!=side:continue
+  if person.line!="" and person.line!=str(s.rail_clocks[side].current.get("line","")):continue
   var x:float=MARKS[i]+.33
   _path(person,"in",PackedVector2Array([Vector2(x,25.65),Vector2(x,28.32),_seat(i)]),2.85+.24*i)
   person.carrier=car
@@ -243,6 +245,13 @@ func switch_service(s,old_side:int)->void:
   var car:Node3D=s.gallery.other if person.side==old_side else s.train
   if person.on_train:person.node.reparent(car,false)
   person.carrier=car
+
+func arriving_track(s,old_side:int,new_side:int)->void:
+ # One physical consist rounds the return curve. Store the travellers'
+ # local seat coordinates with that consist, not the former platform index.
+ for p in people:
+  if p.on_train and p.carrier==s.train:p.side=new_side
+ flow.arriving_track(s,old_side,new_side)
 
 func _pose(s,person:Dictionary,dt:float)->void:
  var p:Vector2=person.p

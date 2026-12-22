@@ -134,5 +134,29 @@ func _run()->void:
      var frame:=root.get_texture().get_image()
      if frame!=null and not frame.is_empty():frame.save_jpg(movie_dir.path_join("%04d.jpg"%(filmed+j)),.89)
  else:_check(false,"buffered transfer to follow")
+ if not film:
+  # Ride in the SAME physically moving carriage as a previously waiting ID
+  # all the way to the next signed station and see it step down onto the deck.
+  var ready:=false;var tracked:Dictionary={};var tracked_id:=-1
+  _walk(Vector2(0.,24.6))
+  for j in 4500:
+   station._advance(1./30.)
+   if not station.train_open or station.door_slide<.91 or station.rail_clocks[0].current.get("alight_only",false):continue
+   for r in flow.residents:
+    if r.state=="board" and r.side==0 and int(r.id)%3!=2:
+     tracked=r;tracked_id=r.id;ready=true;break
+   if ready:break
+  _check(ready,"wait for a near-track, non-terminal service accepting a one-stop rider")
+  if ready:
+   var dest:String=station.next_stop.id
+   var entered_train:bool=_walk(Vector2(0.,28.72)) and station.boarding
+   var left:=_in_motion();var rode:bool=tracked.aboard and tracked.state=="ride"
+   var same_id_on_train:bool=rode;var disembarked:=false
+   for j in 8000:
+    station._advance(1./30.)
+    if station.moving:same_id_on_train=same_id_on_train and tracked.aboard and tracked.id==tracked_id and tracked.layer==1+tracked.ride_side and flow.homes[tracked.layer]==station.train
+    if not station.moving and station.current_stop.id==dest and tracked.state in ["exit","transfer"] and not tracked.aboard:disembarked=true;break
+   print("THROUGH TRIP resident=",tracked_id," paid_board=",entered_train," moved=",left," rode=",rode," same=",same_id_on_train," arrived=",disembarked," station=",station.current_stop.id," wanted=",dest)
+   _check(entered_train and left and same_id_on_train and disembarked,"rider and player share one moving consist; the same ID alights at the next signed station")
  print("RESULT ",checks," checks, ",failures," failures")
  quit(failures)

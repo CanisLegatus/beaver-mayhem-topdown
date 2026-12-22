@@ -376,7 +376,9 @@ func _arrive()->void:
    if boarding:
     pose=Track.surface(Track.canonical(pose,track_side),leg_side)
     yaw=wrapf(yaw+Track.heading(leg_side)-Track.heading(track_side),-PI,PI)
+   var previous_track:=track_side
    track_side=leg_side
+   gallery.riders.arriving_track(self,previous_track,track_side)
   current_stop=next_stop
   station_name=str(current_stop.name)
   for label in station_signs:label.text=station_name
@@ -396,6 +398,7 @@ func _arrive()->void:
    offer.run_id=run_id;offer.arrival_reason=terminal_reason
    rail_clocks[track_side].adopt_open(offer,RailClock.DWELL,0.)
    gallery.lane_offer_revision.fill(-1)
+  gallery.riders.flow.refresh_destinations(self)
  moving=false;travel=0.;ride_speed=0.
  reached_train=true;train_open=true;dwell_left=14.0
  wait_left=0.;train.position.x=0.

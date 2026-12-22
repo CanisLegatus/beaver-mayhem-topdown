@@ -48,7 +48,9 @@ func capture():
 			root3.add_child(world)
 			cam=Camera3D.new();cam.fov=65;cam.near=.04;root3.add_child(cam);cam.current=true
 			var doc:=GLTFDocument.new();var st:=GLTFState.new()
-			if doc.append_from_file("res://models/%s_%s.glb"%[style,route],st)!=OK:
+			var folder:=OS.get_environment("MODEL_DIR")
+			if folder.is_empty():folder="models"
+			if doc.append_from_file("res://%s/%s_%s.glb"%[folder,style,route],st)!=OK:
 				push_error("bad model %s %s"%[style,route]);quit(1);return
 			root3.add_child(doc.generate_scene(st))
 			if route=="interchange":
