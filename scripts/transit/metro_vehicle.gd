@@ -101,6 +101,7 @@ func _build(owner:String)->void:
   var prefix:String=FOLDER+identity[0]
   var paint:=ShaderMaterial.new();paint.shader=OSSUARY_FINISH if owner=="outcast" else FINISH
   paint.set_shader_parameter("atlas",depot.loaded[prefix+".res"])
+  if owner in ["beaver","redneck"]:paint.set_shader_parameter("interior_lamplight",.88 if owner=="beaver" else .70)
   if owner=="neutral":paint.set_shader_parameter("cabin_reflection",.56)
   var rear:=paint.duplicate() as ShaderMaterial
   rear.set_shader_parameter("front",false)
@@ -131,6 +132,17 @@ func _build(owner:String)->void:
     car.set_surface_override_material(2,pane);cabs.append(car)
     if smoke!=null and car.mesh.get_surface_count()>3:car.set_surface_override_material(3,smoke)
    body.add_child(car)
+   if i==0:
+    var rack:=preload("res://scripts/visual/interior_craft.gd").mount(car,"rack_"+owner,Vector3(-2.5,1.73,-2.16))
+    var luggage:Dictionary={"beaver":"reed_satchel","redneck":"wares_redneck","spacex":"wares_spacex","outcast":"wares_outcast","neutral":"wares_neutral"}
+    preload("res://scripts/visual/interior_craft.gd").mount(rack,luggage[owner],Vector3(-.25,.285,.15),Vector3.ONE*(1.0 if owner=="beaver" else .62))
+    var opposite:=preload("res://scripts/visual/interior_craft.gd").mount(car,"rack_"+owner,Vector3(2.5,1.73,2.16),Vector3.ONE,PI)
+    preload("res://scripts/visual/interior_craft.gd").mount(opposite,luggage[owner],Vector3(.32,.285,.15),Vector3.ONE*(.93 if owner=="beaver" else .70))
+    for mo:Node in opposite.find_children("*","MeshInstance3D",true,false):
+     mo.visibility_range_end=15.;mo.visibility_range_end_margin=3.;mo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    # Solid pier between two doors, only drawn at boarding/cabin distance.
+    for mo:Node in rack.find_children("*","MeshInstance3D",true,false):
+     mo.visibility_range_end=15.;mo.visibility_range_end_margin=3.;mo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
    if owner=="neutral" and i==0:
     var fault:=preload("res://scripts/transit/metro_neutral_fault.gd").new()
     fault.name="FaultSparks"

@@ -235,8 +235,9 @@ def facilities(k):
     for s in (-1,1):
         table.sub(s*.62,.01,.37).stone('folded_table_trestle',[(0,0,0,.11,.19),(.07,0,0,.12,.18),(.22,0,-.013,.066,.094),(.67,0,-.026,.061,.10),(.78,0,0,.10,.15)],'wood')
     book(table.sub(-.12,.87,.38),.71)
-    table.jar('inkwell',.50,.86,.28,[(0,.063),(.055,.078),(.092,.066),(.11,.044),(.14,.055)],'glass')
-    table.tube('black_quill',[(.49,.96,.28),(.53,1.05,.28),(.55,1.15,.28),(.63,1.25,.28)],'sign',.006)
+    from annex_hero_props import build
+    build(k,"quill",6.34,.86,3.38,1,-1)
+    scriptorium_archive(k)
     candle(table,-.56,.86,.39,1.13,3)
     # Handwax and disinfectant jars free standing on a shaped ledge within the janitor closet.
     rack=Frame(k,10.76,0,2.59,-1,0);rack.cornice('soapmakers_rack',1.60,[(.824,.04),(.826,.22),(.839,.29),(.863,.32)],'wood',.03)
@@ -366,3 +367,22 @@ def decorate(k,room):
         ferry_window(Frame(k,-4.72,-6.4,15.23))
         processional_band(Frame(k,0,-6.4,21.48))
         processional_band(Frame(k,0,-6.4,47.54,0,-1))
+
+def scriptorium_archive(k):
+    """Raised writing alcove: all articles are wall-mounted above the desk, outside the accessible floor."""
+    f=Frame(k,6.84,0,3.83,0,-1)
+    f.panel('scriptorium_oak_back',0,1.64,2.31,1.48,.055,'wood',.15)
+    for u in (-1.02,0,1.02):
+        f.sub(u,0,.07).stone('scriptorium_fretted_post',[(.96,0,0,.047,.059),(1.04,0,0,.058,.071),(1.12,0,0,.039,.043),(2.08,0,0,.036,.044),(2.13,0,0,.057,.062),(2.26,0,0,.019,.023)],'iron')
+    for u in (-.545,.545):
+        g=f.sub(u,1.55,.105);lancet(g,.455,.79,.018,'glass');arch(g,.433,0,.79,0,.044,'brass',.044)
+        for t in (-1,1):
+            g.tube('tracery',[(t*.255,.07,.07),(t*.250,.39,.07),(t*.145,.57,.07),(0,.70,.07)],'iron',.016)
+        g.jar('roundel',0,.19,.09,[(0,.045),(.032,.068),(.083,.067),(.10,.033)],'brass',1.,9)
+    for h in (1.055,1.478):
+        f.cornice('chamfered_codex_shelf',2.22,[(h,.05),(h,.25),(h+.013,.275),(h+.048,.27),(h+.062,.058)],'wood',.016)
+    for j,u in enumerate([-.935,-.792,-.64,-.39,-.253,-.105,.115,.248,.42,.555,.79,.925]):
+        tall=(.285,.321,.254,.293,.337)[j%5]; w=(.052,.063,.050,.065)[j%4]
+        g=f.sub(u,1.116,.155);g.stone('codex_bound_spine',[(0,0,0,w,.091),(.013,0,0,w+.006,.097),(tall-.023,0,0,w,.094),(tall-.012,0,0,w+.005,.095),(tall,0,0,w,.087)],('cloth','wood','iron')[j%3])
+        for h in (.057,tall-.059):g.panel('spine_gilt_tooling',0,h,w*1.52,.022,.097,'brass',.005)
+    for j,(u,sc) in enumerate([(-.92,1.03),(-.74,.71),(.68,.81),(.89,1.15)]):candle(f,u,1.54,.18,sc,j+11)

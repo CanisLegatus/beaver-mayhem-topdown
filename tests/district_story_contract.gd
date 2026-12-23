@@ -25,7 +25,7 @@ func run():
    var other_id=grp.values()[0].speaker_id if grp.values()[0].speaker_id!=r.speaker_id else grp.values()[1].speaker_id
    var other:=mem.bind_local({"id":other_id},{"id":other_id,"home_cell":cell},cell,Memory.LAYOUT)
    var quote:=mem.preview(other,Memory.TOPIC,r.id)
-   ck(quote.text_ru=="Из районной тетради. Рассказывает "+r.speaker_name+":\n«"+r.text+"»" and not mem.accept(other,own),"name in secondhand quote "+r.id)
+   ck(quote.text_ru==Memory.attributed(r,other_id) and quote.text_ru.contains(r.speaker_name) and quote.text_ru.ends_with("«"+r.text+"»") and not mem.accept(other,own),"name in secondhand quote "+r.id)
    var visitor:=mem.bind_local(p,person,Vector2i.ZERO,Memory.LAYOUT)
    ck(mem.prompts(visitor,Memory.TOPIC).is_empty() and not mem.accept(visitor,own),"no spill "+r.id)
  var read_save=mem.snapshot();mem.restore(originals);ck(mem.read.is_empty() and mem.snapshot()==originals,"old saves unchanged")

@@ -1,4 +1,5 @@
 extends Control
+const Craft=preload("res://scripts/visual/interior_craft.gd")
 ## ShopWindow. All hit targets are projected out of the same SubViewport
 ## camera as the goods, no duplicated 2-D inventory overlay.
 const M=preload("res://scripts/jobs/market.gd")
@@ -76,20 +77,12 @@ func setup(cmd:Callable,low:bool)->void:
  tiles.material_override=mat;tiles.position=Vector3(-5,.05,1)
  stage.add_child(tiles)
  _loading_bay()
- box(stage,Vector3(-1.85,1.57,-1.23),Vector3(6,3,.28),"182b32")
- for y in [1.1,2.55]:
-  box(stage,Vector3(-1.85,y,-.92),Vector3(6,.16,.99),"b86832")
- for i in range(4):
-  box(stage,Vector3(-4.82+2*i,1.65,-.89),Vector3(.1,2.99,.99),"70463a")
- box(stage,Vector3(-1.85,3.16,-.71),Vector3(6,.97,.45),"cf5139")
+ Craft.mount(stage,"shop_shelf")
  sign_at(stage,Vector3(-1.85,3.17,-.41),"Щ Е П К А    /    07",.009)
  box(stage,Vector3(2.94,2.86,-2.7),Vector3(3.2,2.9,.13),"c4e8eb")
  for x in [1.36,2.94,4.52]:box(stage,Vector3(x,2.86,-2.57),Vector3(.13,2.97,.2),"f8d4a0")
- box(stage,Vector3(0,.52,2.21),Vector3(9,1,1.5),"8a4224")
- box(stage,Vector3(0,1.02,2.21),Vector3(9,.1,1.51),"d0914b")
- box(stage,Vector3(-.25,1.1,2.37),Vector3(5.2,.1,.99),"26373d")
- box(stage,Vector3(2.77,1.32,2.35),Vector3(1,.51,1.0),"203941")
- box(stage,Vector3(2.77,1.72,2.25),Vector3(1.16,.52,.2),"508782")
+ Craft.mount(stage,"shop_counter")
+ Craft.mount(stage,"shop_register",Vector3(2.77,1.073,2.33))
  client=Sprite3D.new();stage.add_child(client)
  client.billboard=BaseMaterial3D.BILLBOARD_ENABLED
  client.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
@@ -113,8 +106,7 @@ func _loading_bay()->void:
   for i in 7:box(stage,Vector3(x+4.71*j,.27+.58*i,-2.075),Vector3(.34,.28,.05),"282634")
  for i in 3:
   var cx=x+(i-1)*2.77
-  box(stage,Vector3(cx,.28,2.19),Vector3(2.6,.47,1.74),"825134")
-  for k in 5:box(stage,Vector3(cx,.55,1.48+k*.35),Vector3(2.59,.07,.29),"ce9152")
+  Craft.mount(stage,"dock_pallet",Vector3(cx,0,2.19))
 
 func _receiving(s:Dictionary)->void:
  var x=LOADING
@@ -130,7 +122,7 @@ func _receiving(s:Dictionary)->void:
   for off in [-2.75,2.9]:
    var wheel=MeshInstance3D.new();var tire=CylinderMesh.new()
    tire.top_radius=.51;tire.bottom_radius=.51;tire.height=.36;tire.radial_segments=18
-   wheel.mesh=tire;wheel.rotation.x=PI*.5;wheel.material_override=materials["26373d"]
+   wheel.mesh=tire;wheel.rotation.x=PI*.5;wheel.material_override=materials["282634"]
    content.add_child(wheel);wheel.position=Vector3(x+off,.57,-.2)
  else:
   sign_at(content,Vector3(x,2.31,-1.94),"Фургон в пути" if not d.orders.is_empty() else "Выбери товар на поддоне",.008)
@@ -141,7 +133,7 @@ func _receiving(s:Dictionary)->void:
   var selected=s.sku==i
   if selected:box(content,p,Vector3(2.62,.08,1.71),"ffcd59")
   if ready:
-   box(content,p+Vector3.UP*.47,Vector3(2.14,.91,1.17),"c58c4e")
+   Craft.mount(content,"slat_crate",p,Vector3(1.48,1.97,1.40))
    box(content,p+Vector3.UP*.95,Vector3(.23,.05,1.18),"f6d990")
    box(content,p+Vector3(0,.47,.59),Vector3(.23,.91,.05),"f6d990")
    sign_at(content,p+Vector3(0,.57,.67),"Принять №"+str(o.id),.0053)
@@ -154,14 +146,9 @@ func _receiving(s:Dictionary)->void:
   sign_at(content,p+Vector3(0,-.27,1.0),"Зал %d • склад %d"%[s.stock[i],s.reserve[i]],.0048)
 
 func product(p:Vector3,kind:int,shelf:bool=false)->void:
- var dims=[Vector3(.52,.96,.46),Vector3(.55,.45,.58),Vector3(.47,.79,.5)][kind]
- if shelf:dims.y*=.58
- var center=p+Vector3.UP*dims.y*.5
- box(content,center,dims,COLORS[kind])
- box(content,center+Vector3(0,.02,dims.z/2),Vector3(dims.x*.97,.18,.035),"fff3cf")
- if kind!=1:box(content,p+Vector3.UP*(dims.y+.05),Vector3(.2,.1,.21),"f3ce89")
- else:
-  for i in 3:box(content,p+Vector3(0,dims.y,(i-1)*.16),Vector3(.43,.055,.075),"f9c574")
+ var ids=["dairy_bottle","bakers_loaf","orchard_juice"]
+ var height=[1.11,1.67,1.08][kind]*(.58 if shelf else 1.)
+ Craft.mount(content,ids[kind],p,Vector3(1.,height,1.))
 
 func hotspot(pos:Vector3,action:String,i:int)->void:
  var p=cam.unproject_position(pos)*SCREEN/Vector2(world.size)
@@ -198,7 +185,10 @@ func update_shop(s:Dictionary,n:int)->void:
   client.position.x=5.8
  if moved!=(s.phase!="stock"):moved=not moved
  var till="Касса" if s.phase=="stock" else "$%d"%s.total
- sign_at(content,Vector3(2.77,1.75,2.38),till,.006)
+ var display:=Label3D.new();display.text=till.to_upper();display.font_size=42;display.pixel_size=.00245
+ display.modulate=Color("#b9e5a5");display.outline_size=0;display.position=Vector3(2.77,1.85,2.188)
+ display.alpha_cut=Label3D.ALPHA_CUT_DISCARD
+ content.add_child(display)
  if d.scanner:
   for x in [-2.82,1.56]:box(content,Vector3(x,1.64,2.47),Vector3(.093,1.09,.12),"3baba6")
   box(content,Vector3(-.63,2.19,2.47),Vector3(4.44,.14,.12),"91e5cd")
@@ -215,11 +205,10 @@ func update_shop(s:Dictionary,n:int)->void:
    hotspot(p+Vector3.UP*.30,"shelf",i)
    if need:sign_at(content,p+Vector3(0,.84,.56),"↓",.01)
    var pack=Vector3(-2.39+1.69*i,1.15,2.41)
-   box(content,pack+Vector3.UP*.24,Vector3(1.42,.48,.8),"ffa849" if s.hand==i else "976343")
-   # A tall demo product here obscures its own price behind the box.
-   # The lid identifies the goods and the label stays on the front panel.
-   box(content,pack+Vector3.UP*.49,Vector3(1.43,.04,.81),COLORS[i])
-   box(content,pack+Vector3.UP*.52,Vector3(.19,.035,.815),"f2d394")
+   Craft.mount(content,"slat_crate",pack)
+   if s.hand==i:box(content,pack+Vector3.UP*.484,Vector3(1.40,.028,.79),"ffa849")
+   else:box(content,pack+Vector3.UP*.484,Vector3(1.40,.028,.79),COLORS[i])
+   box(content,pack+Vector3.UP*.505,Vector3(.19,.012,.792),"f2d394")
    var o=M.shipment(d,i)
    var status="Заказ" if o.is_empty() else ("В пути" if o.eta>0 else "Принять")
    var label=C.GOODS[i]+" ×"+str(s.reserve[i]) if s.reserve[i]>0 else status+" · "+C.GOODS[i]

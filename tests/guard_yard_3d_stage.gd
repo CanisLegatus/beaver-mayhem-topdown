@@ -37,8 +37,8 @@ func _guard_check()->void:
  check(stock!=null and t.cards.get_child(0).mesh==stock and t.cards.get_child(51).mesh==stock,"all 52 cards share one Sculta stock mesh")
  var first_rect:Rect2=t.view_button.get_global_rect()
  check(first_rect.size.y>=48 and t.reset_button.get_global_rect().size.y>=48,"48 logical pixel guarded table controls")
- check(not t.booth_roof.visible and t.board_space.scale.is_equal_approx(Vector3.ONE*.117),"compact physical card table and roof removed from card camera")
- check(t.camera.projection==Camera3D.PROJECTION_ORTHOGONAL and t.cards.get_child_count()==52,"playable desk keeps the original card lens")
+ check(t.booth_roof.visible and t.board_space.scale.is_equal_approx(Vector3.ONE*.117),"the roof stays put over the compact physical card table")
+ check(t.camera.projection==Camera3D.PROJECTION_PERSPECTIVE and t.cards.get_child_count()==52,"physical desk has all cards and same perspective as the yard")
  var row:Array[Button]=[t.undo_button,t.hint_button,t.stack_button,t.clock_button,t.tea_button,t.drink_button,t.reset_button,t.new_button]
  for i in range(row.size()):
   check(row[i].size.y>=48. and row[i].get_rect().end.x<=960.,"48px action fits compact guard screen: "+row[i].text)
@@ -69,16 +69,21 @@ func _guard_check()->void:
   var e:=InputEventScreenTouch.new();e.position=t.view_button.get_global_rect().get_center();e.index=5;e.pressed=pressed
   root.push_input(e,true);await process_frame
  check(s.night.outside,"real touch enters window view")
- await create_timer(.55).timeout
+ await create_timer(.67).timeout
  check(t.viewport.world_3d==world and t.camera==camera and t.camera.projection==Camera3D.PROJECTION_PERSPECTIVE,"one live perspective camera and real yard during transition")
  var frame:=Rect2(Vector2.ZERO,Vector2(t.viewport.size)).grow(-10.)
  for bag:Node3D in t.yard.bags:
   var focus:=bag.global_position+Vector3.UP*.29
   check(frame.has_point(camera.unproject_position(focus)) and _world_window(t,focus),"physical sack safe inside the lens and not occluded by sill or mullion")
  for index in 6:
-  for at:Vector3 in [t.yard.visitor_entrance(index)+Vector3.UP*.65,t.yard.visitor_exit(index)+Vector3.UP*.65]:
-   check(frame.has_point(camera.unproject_position(at)) and _world_window(t,at),"approach and exit remain visible through the real window")
+  var from:Vector3=t.yard.visitor_entrance(index)
+  var exit:Vector3=t.yard.visitor_exit(index)
+  check(not _world_window(t,from+Vector3.UP*.65) and not _world_window(t,exit+Vector3.UP*.65),"cast appears and disappears behind side jambs, not in the window")
+  var toward:Vector3=t.yard.sack_spots[index]
+  var at:Vector3=t.yard.visitor_route(from,toward,.78,0.)+Vector3.UP*.65
+  check(frame.has_point(camera.unproject_position(at)) and _world_window(t,at),"thief becomes visible before contact near the sacks")
  check(t.booth_roof.visible and not t.tea_button.visible and not t.drink_button.visible,"physical window retains ceiling and conceals desk controls")
+ t.sky.apply_cloud_cover(0.)
  t.sky.update_sky(0.)
  check(t.sky.sun.visible and not t.sky.moon.visible,"evening initially shows sun")
  t.sky.update_sky(350.)

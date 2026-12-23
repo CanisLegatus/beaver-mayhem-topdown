@@ -12,6 +12,8 @@ for s in beaver redneck spacex outcast neutral;do
  (if [[ $s == neutral ]];then export RUIN_STAGE="$ROOT/source_stage/neutral3"; bash "$T/build_neutral_annex.sh"; METRO_LOD=far bash "$T/build_neutral_annex.sh";else export RUIN_STAGE="$ROOT/source_stage/$s";bash "$T/build.sh" "$s";PACK_ONLY=1 METRO_LOD=far bash "$T/build.sh" "$s";fi;
  export RUIN_STAGE="$ROOT/extra_stage/$s" METRO_STAGING="$ROOT/extra_stage/$s" METRO_MODELS="$ROOT/extra_stage/$s/near" CRAFT_BAYS=1; mkdir -p "$RUIN_STAGE";python3 "$T/production_variants.py" "$s" interchange_west;python3 "$T/production_extra.py" "$s";orig="$ROOT/source_stage/$s";[[ $s != neutral ]]||orig="$ROOT/source_stage/neutral3";python3 "$T/production_shell.py" "$s" "$orig";bash "$T/pack_production.sh" "$s") >"$ROOT/buildlogs/$s.log" 2>&1 || { tail -60 "$ROOT/buildlogs/$s.log";exit 1; }
 done
+mkdir -p "$ROOT/assets/metro/production/spacex"
+cp "$SOURCE/assets/metro/production/spacex/transfer_wayfinding.tres" "$ROOT/assets/metro/production/spacex/"
 cat > "$ROOT/project.godot" <<'EOF'
 config_version=5
 [application]

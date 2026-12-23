@@ -117,10 +117,10 @@ func _bind(yard:Node3D)->bool:
  return false
 
 func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Node3D,pickup_elapsed:float=-1.0,has_contact:bool=false,approach_remaining_m:float=-1.0)->void:
- var moving:=stage in ["approach","pickup","carry","flee","escaped"]
+ var moving:=stage in ["approach","jog","pickup","carry","flee","escaped"]
  var tr:=thief.position
  if moving and player:
-  var clip:=&"scramble" if stage=="flee" or stage=="escaped" else (&"carry_walk" if stage=="carry" else &"sneak_walk")
+  var clip:=&"scramble" if stage in ["jog","flee","escaped"] else (&"carry_walk" if stage=="carry" else &"sneak_walk")
   if stage=="pickup":clip=&"pickup"
   var distance:=Vector2(tr.x-previous.x,tr.z-previous.z).length() if visible_last else 0.
   if stage=="escaped" and player.has_animation(&"escape_carry"):clip=&"escape_carry"
@@ -253,3 +253,20 @@ func _gallop(p:float,amp:float,reach:float,elapsed:float,stride_m:float)->void:
  if face and face.has_method("drive"):
   var head:Transform3D=dog._w(&"head")
   face.call("drive",s.to_global(head.origin+Vector3(1.,-.08,0.)),0.,elapsed)
+
+# Four key accents: flinch / arms out / one palm plants / push off with bent knees.
+# Sample one pose first so repeated observe() calls do not accumulate rotations.
+func pose_salt_recovery(sec:float)->void:
+ if not is_instance_valid(player) or not is_instance_valid(thief_skin):return
+ var k:=smoothstep(0.,.09,sec)*(1.-smoothstep(.84,1.17,sec))
+ if k<=0.:return
+ player.seek(.10,true,true)
+ var brace:=smoothstep(.34,.66,sec)
+ var getup:=smoothstep(.53,.81,sec)*(1.-smoothstep(.86,1.14,sec))
+ var names:=["chest","head","upper_arm_L","forearm_L","upper_arm_R","forearm_R","thigh_L","thigh_R","shin_L","shin_R"]
+ var bends:=[Vector3(0.,.16,-.21+.53*getup),Vector3(-.10,-.27,.20),Vector3(-.87+.28*brace,0.,-.48),Vector3(-.15,0.,-.46-.40*getup),Vector3(1.07-.7*brace,0.,.31),Vector3(.32,0.,.71),Vector3(-.22,0.,.54+.34*getup),Vector3(.31,0.,-.32+.65*getup),Vector3(0.,0.,-.83),Vector3(.14,0.,-.45-.55*getup)]
+ for i in names.size():
+  var bone:int=thief_skin.find_bone(names[i])
+  if bone>=0:
+   var base_q:=thief_skin.get_bone_pose_rotation(bone)
+   thief_skin.set_bone_pose_rotation(bone,base_q*Quaternion.IDENTITY.slerp(Quaternion.from_euler(bends[i]),k))

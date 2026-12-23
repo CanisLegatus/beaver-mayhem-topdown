@@ -12,9 +12,10 @@ static func _roll(identity:String,salt:String,n:int)->int:
  return h%n
 
 static func resolve(world_seed:int,record:Dictionary,source:String,place:String,here:String,authored:Dictionary={},generation:int=-1)->Dictionary:
- if source not in ["registry","room_duty","room_local","metro_named"]:return {}
+ if source not in ["registry","room_duty","room_local","metro_named","ambient"]:return {}
  var id=str(record.get("id",""))
  if id.is_empty() or id=="trump-unique" or id.begins_with("citizen-extra-") or not record.get("alive",true):return {}
+ if source=="ambient" and (not id.begins_with("ambient-") or place not in ["street","metro","interior"]):return {}
  if source=="registry" and (id.begins_with("duty-") or id.begins_with("local-") or id.begins_with("metro.")):return {}
  if source=="room_duty" and (place!="interior" or not id.begins_with("duty-")):return {}
  if source=="room_local" and (place!="interior" or not id.begins_with("local-")):return {}

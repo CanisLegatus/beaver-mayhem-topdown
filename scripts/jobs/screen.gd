@@ -29,6 +29,7 @@ var bookmarks={}
 var paused_players=[]
 var ticker
 var suspension_pending:=false
+var disposable_shift:=false
 var guard_lab_diagnostics:=false
 
 func _ready()->void:
@@ -114,7 +115,9 @@ func frame(key:String,title:String)->void:
  var title_label=word(24,12,402 if with_book else 644,50,title,22 if with_book else 28)
  title_label.clip_text=true
  if key in ["shift","summary","manifest"]:button(440,12,116,"Книга",open_manual.bind(board.contract.id))
- button(758,12,178,"К смене" if key in ["shift","manifest"] else ("В будку" if board.guard_room!="" else "На улицу"),board.back)
+ var back_caption:="К смене" if key in ["shift","manifest"] else ("В будку" if board.guard_room!="" else "На улицу")
+ if disposable_shift:back_caption="К тестам"
+ button(758,12,178,back_caption,board.back)
  tile(24,73,912,2,"25504c")
 
 func list_jobs(p:Dictionary)->void:
@@ -276,6 +279,7 @@ func shift(message="")->void:
   if is_instance_valid(content):remove_child(content);content.queue_free()
   content=GuardTable.new();content.lab_durak_diagnostics=guard_lab_diagnostics;add_child(content)
   content.setup(a.shift,board.guard_action,board.game.low_quality)
+  if disposable_shift:content.back_button.text="К тестам"
   var room:Variant=board.game.separated
   if is_instance_valid(room) and room.has_method("consume_recent_guard_door") and room.consume_recent_guard_door():
    content.guard_door_opened()

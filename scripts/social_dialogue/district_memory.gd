@@ -3,7 +3,8 @@ extends "res://scripts/social_dialogue/core.gd"
 const Topology=preload("res://scripts/world/province_topology.gd")
 static func attributed(row:Dictionary,listener:String)->String:
  if listener==row.speaker_id:return row.text
- return "Из районной тетради. Рассказывает "+row.speaker_name+":\n«"+row.text+"»"
+ var leads:=["Слышал такую историю. Её пересказывают со слов %s:","У нас об этом рассказывают по-разному. Запомнил версию %s:","Вспомнил! Вот история, которую здесь рассказывают со слов %s:","Как-то довелось услышать этот рассказ. Его приписывают %s:"]
+ return leads[posmod((listener+str(row.id)).hash(),leads.size())]%row.speaker_name+"\n«"+row.text+"»"
 const TOPIC="t.district_memory"
 const LAYOUT="world30-s60-g12-metropolis-v2"
 var topology:=Topology.new(12)
@@ -32,17 +33,39 @@ func install_stories(stories:Variant)->bool:
 # Actor is resolved again by the stock panel immediately before speaking / accepting.
 func bind_local(p:Dictionary,person:Dictionary,meeting:Vector2i,layout:String)->Dictionary:
  if p.is_empty():return {}
- var out:=p.duplicate();out.erase("memory_zone")
+ var out:=p.duplicate();out.erase("memory_zone");out.erase("memory_limit")
  var id:=str(p.get("id",""))
- if layout!=LAYOUT or not id.begins_with("citizen-") or id.begins_with("citizen-extra-") or id!=person.get("id") or not person.get("alive",true):return out
- if not person.get("home_cell") is Vector2i or not topology.world.has_point(meeting):return out
- var home:=topology.province(person.home_cell)
- if district_rows.has(home) and topology.province(meeting)==home:out.memory_zone=home
+ if layout!=LAYOUT or id.is_empty() or id.begins_with("citizen-extra-") or id!=person.get("id") or not person.get("alive",true):return out
+ if not topology.world.has_point(meeting):return out
+ var home:=topology.province(person.home_cell) if person.get("home_cell") is Vector2i else ""
+ var here:=topology.province(meeting)
+ if district_rows.has(here):
+  out.memory_zone=here
+  if home!=here:out.memory_limit=1
+  elif not id.begins_with("citizen-"):out.memory_limit=2
+ return out
+
+# Disposable speakers do not enter the world registry or save. Knowledge is local,
+# and each extra knows a small deterministic selection, never an author's own voice.
+func bind_ambient(p:Dictionary,meeting:Vector2i,layout:String)->Dictionary:
+ if p.is_empty():return {}
+ var out:=p.duplicate()
+ if layout==LAYOUT and topology.world.has_point(meeting):
+  var zone:=topology.province(meeting)
+  if district_rows.has(zone):out.memory_zone=zone;out.memory_limit=2
  return out
 
 func _available(p:Dictionary)->Dictionary:
  if opaque!=null:return {}
- return district_rows.get(p.get("memory_zone",""),{})
+ var rows:Dictionary=district_rows.get(p.get("memory_zone",""),{})
+ var limit:int=int(p.get("memory_limit",0))
+ if limit<=0 or rows.size()<=limit:return rows
+ var keys:=rows.keys();keys.sort()
+ var start:=posmod(str(p.id).hash(),keys.size())
+ var available:Dictionary={}
+ for i in limit:
+  var key=keys[(start+i)%keys.size()];available[key]=rows[key]
+ return available
 func questions(p:Dictionary)->Array:
  var out:Array=super.questions(p)
  if not _available(p).is_empty():out.push_front({"id":TOPIC,"label_ru":"Что здесь помнят?"})

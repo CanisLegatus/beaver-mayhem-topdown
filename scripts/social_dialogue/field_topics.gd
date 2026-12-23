@@ -8,6 +8,10 @@ var mask:PanelContainer
 var sheet
 var room_ref:WeakRef
 var field_panel:WeakRef
+var direct_game:WeakRef
+func _local_context(g,p:Dictionary,cell:Vector2i)->Dictionary:
+ var pack=g.level.model.get("world_pack")
+ return g.social_dialogue.bind_ambient(p,cell,pack.layout_id) if pack!=null else p
 func get_actor(g,id:String,mode:String)->Dictionary:
  if not is_instance_valid(g.level) or g.social_dialogue.topics.is_empty() or g.player.dead:return {}
  var cases=g.level.model.investigation
@@ -25,16 +29,26 @@ func get_actor(g,id:String,mode:String)->Dictionary:
    var cell:Vector2i=g.active_portal.cell if mode=="interior" else Vector2i((g.player.position/800.).floor())
    return g.social_dialogue.bind_local(profile,cases.people[id],cell,pack.layout_id)
   return profile
- if mode!="interior":return {}
+ if mode=="street":
+  # The crowd intentionally has no case registry entry. Its active physical
+  # instance owns an ephemeral profile; never bind an old or nearby substitute.
+  var n=g.merchant
+  var profile_id:String=str(n.get_meta("ambient_dialogue_id","ambient-street-%s-%s"%[g.world_seed,n.get_instance_id()]))
+  var cell:=Vector2i((n.position/800.).floor())
+  var faction:String=str(n.get_meta("civilian_origin",g.level.model.owner_at(cell)))
+  var record:Dictionary={"id":profile_id,"name":"Прохожий" if n.role=="passerby" else "Местный житель","faction":faction,"occupation":"resident"}
+  var profile:=Person.resolve(g.world_seed,record,"ambient","street",cases.district(cell))
+  var pack=g.level.model.get("world_pack")
+  return g.social_dialogue.bind_ambient(profile,cell,pack.layout_id) if pack!=null else profile
  var placed:=Places.at_site("interior",str(g.active_portal.id))
- if placed.get("id","")==id:return Places.profile(g,placed)
+ if placed.get("id","")==id:return _local_context(g,Places.profile(g,placed),g.active_portal.cell)
  for row:Dictionary in g.separated.people:
   if row.id!=id:continue
   if id.begins_with("duty-"):
    var duty:=row.duplicate()
    duty.occupation={"civil_admin":"clerk","police":"guard","hospital":"resident","hq":"clerk"}.get(g.active_portal.kind,"resident")
-   return Person.resolve(g.world_seed,duty,"room_duty",mode,here)
-  if id.begins_with("local-"):return Person.resolve(g.world_seed,row,"room_local",mode,here)
+   return _local_context(g,Person.resolve(g.world_seed,duty,"room_duty",mode,here),g.active_portal.cell)
+  if id.begins_with("local-"):return _local_context(g,Person.resolve(g.world_seed,row,"room_local",mode,here),g.active_portal.cell)
  return {}
 func offer(g,id:String,location:String)->void:
  var actor=get_actor(g,id,location)
@@ -54,7 +68,7 @@ func meeting_actor(g,actor_ref:WeakRef)->Dictionary:
  if g.mode!="playing" or g.player.dead or not is_instance_valid(n) or not is_instance_valid(g.social_cast) or not g.social_cast.owns(n):return {}
  if n.position.distance_squared_to(g.player.position)>=93.*93. or not g.line_clear(g.player.position,n.position):return {}
  var placement:=Places.by_id(n.case_id)
- return Places.profile(g,placement) if not placement.is_empty() else {}
+ return _local_context(g,Places.profile(g,placement),Vector2i((n.position/800.).floor())) if not placement.is_empty() else {}
 func open_meeting(g,n:Node2D)->bool:
  if opened():return false
  var p:Control=g.view.panel
@@ -72,6 +86,9 @@ func open_meeting(g,n:Node2D)->bool:
   mask.anchor_left=.54;mask.offset_left=0.
   mask.offset_right=-12.;mask.offset_top=17.;mask.offset_bottom=-17.
  return ok
+func open_direct(g,id:String)->void:
+ open(g,id,"street")
+ if opened():direct_game=weakref(g)
 func opened()->bool:return is_instance_valid(mask) and mask.is_inside_tree()
 func open(g,id:String,location:String)->void:
  if opened() or get_actor(g,id,location).is_empty():return
@@ -93,6 +110,8 @@ func close()->void:
   mask.queue_free()
  if room_ref!=null and is_instance_valid(room_ref.get_ref()):room_ref.get_ref().set_physics_process(true)
  if field_panel!=null and is_instance_valid(field_panel.get_ref()):field_panel.get_ref().hide()
- field_panel=null;room_ref=null;mask=null;sheet=null
+ var return_game=direct_game.get_ref() if direct_game!=null else null
+ field_panel=null;room_ref=null;mask=null;sheet=null;direct_game=null
+ if is_instance_valid(return_game) and return_game.mode=="greet":return_game.resume()
 func block_game_pos(pos:Vector2)->bool:
  return is_instance_valid(trigger) and trigger.is_visible_in_tree() and trigger.get_global_rect().has_point(pos)

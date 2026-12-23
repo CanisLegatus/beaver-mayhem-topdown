@@ -7,6 +7,7 @@ const GuardNight=preload("res://scripts/jobs/guard_night.gd")
 const GuardYard=preload("res://scripts/jobs/guard_yard.gd")
 const GuardTea=preload("res://scripts/jobs/guard_tea.gd")
 const GuardCozy=preload("res://scripts/jobs/guard_cozy_set.gd")
+const GuardWeather=preload("res://scripts/jobs/guard_weather.gd")
 const GuardSky=preload("res://scripts/jobs/guard_sky.gd")
 const GuardDurak=preload("res://scripts/minigames/guard_durak_panel.gd")
 const GuardCard=preload("res://assets/jobs/guard/keeper-card.glb")
@@ -48,6 +49,8 @@ var busy:=false
 var low_quality:=false
 var night:Dictionary={}
 var yard
+var weather:Node3D
+var view_in_motion:=false
 var sound
 var ambient:WorldEnvironment
 var sunlight:DirectionalLight3D
@@ -93,6 +96,8 @@ var lab_durak_diagnostics:=false
 var title_label:Label
 var lamp_on:=true
 var local_darkness:=0.35
+var salt
+const SaltPlay=preload("res://scripts/jobs/guard_salt.gd")
 
 func board_world(at:Vector3)->Vector3:
  return at if night.is_empty() else BOARD_ORIGIN+BOARD_SCALE*at
@@ -129,6 +134,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    if layer is Script and layer.can_instantiate():
     sound=layer.new();add_child(sound);sound.setup(self)
     tea.enable_audio(func():return not night.finished and sound._available(),func():return night.outside,func():return sound.one_shot.playing)
+  salt=SaltPlay.new();add_child(salt);salt.setup(self)
   _set_view(night.get("outside",false),false)
   _refresh_watch()
   if night.finished:_begin_morning()
@@ -177,7 +183,14 @@ func _build_scene()->void:
  camera.transform=Transform3D(Basis.looking_at(board_world(Vector3(0,.70,.18))-eye,Vector3.UP),eye)
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=board_view_size();camera.current=true
  table_transform=camera.transform
- var eye_window:=Vector3(0,1.495,-4.015)
+ # A seated eye, not an overhead inspection rig. One perspective lens for
+ # the entire guard booth, even while the gaze is down on the deal.
+ if not night.is_empty():
+  var seated:=Vector3(0,1.347,-3.285)
+  var felt_focus:=Vector3(0,.808,-3.793)
+  table_transform=Transform3D(Basis.looking_at(felt_focus-seated,Vector3.UP),seated)
+  camera.transform=table_transform
+ var eye_window:=Vector3(0,1.438,-3.573)
  window_transform=Transform3D(Basis.looking_at(Vector3(0,.78,-11.2)-eye_window,Vector3.UP),eye_window)
  var eye_dog:=Vector3(.58,.800,-3.246)
  dog_transform=Transform3D(Basis.looking_at(Vector3(-.395,.480,-3.382)-eye_dog,Vector3.UP),eye_dog)
@@ -205,22 +218,26 @@ func _build_scene()->void:
    _box(space,Vector3(4.5*side,1.77,-4.23),Vector3(2.6,.96,.06),window)
    _box(space,Vector3(4.5*side,1.77,-4.18),Vector3(.10,.99,.10),rail)
    _box(space,Vector3(4.5*side,1.77,-4.16),Vector3(2.65,.08,.10),rail)
-  for x in [-4.85,4.85]:
-   for z in [-2.64,2.64]:_box(space,Vector3(x,.28,z),Vector3(.25,.68,.25),rail)
-  _box(space,Vector3(0,.68,.15),Vector3(11.25,.25,6.1),wood)
-  _box(space,Vector3(-6.05,.51,-1.7),Vector3(.82,1.02,1.12),rail)
-  _box(space,Vector3(-6.05,1.08,-1.7),Vector3(.52,.13,.61),brass)
-  _box(space,Vector3(6.05,.52,-1.21),Vector3(.90,1.04,1.03),wood)
-  _box(space,Vector3(6.05,1.07,-1.21),Vector3(.63,.10,.65),brass)
-  _box(space,Vector3(6.13,1.3,-1.22),Vector3(.08,.47,.08),brass)
-  _box(space,Vector3(5.97,1.51,-1.24),Vector3(.55,.14,.48),rail)
+  var craft=preload("res://scripts/visual/interior_craft.gd")
+  # This is the older, larger day shift room, not Zhuchka's compact night cabin.
+  # Keep the entire footprint of the interactive solitaire layout open.
+  craft.mount(space,"archive",Vector3(0,1.10,-4.05),Vector3(1.7,1.45,1.3))
+  craft.mount(space,"keepers_cabinet",Vector3(0,0,-3.96),Vector3(2.84,1.23,1.23))
+  for wing in [-1,1]:
+   craft.mount(space,"club_bench",Vector3(wing*4.44,0,-3.92),Vector3(1.34,.88,.94))
+  craft.mount(space,"watch_radio",Vector3(-5.96,1.024,-1.59),Vector3.ONE*1.63)
+  craft.mount(space,"dining_table",Vector3(0,-.006,.15),Vector3(6.94,.96,6.49))
+  craft.mount(space,"keepers_cabinet",Vector3(-6.05,0,-1.7),Vector3(.88,1.16,2.39))
+  craft.mount(space,"keepers_cabinet",Vector3(6.05,0,-1.21),Vector3(.96,1.17,2.28))
+  craft.mount(space,"reading_lamp",Vector3(6.05,1.04,-1.21),Vector3(1.63,.65,1.56))
  else:
   var booth:=preload("res://assets/jobs/guard/keeper-window.glb").instantiate() as Node3D
   space.add_child(booth)
   cozy=GuardCozy.new();space.add_child(cozy);cozy.setup(booth,low_quality)
   booth_roof=preload("res://assets/jobs/guard/keeper-roof.glb").instantiate()
-  space.add_child(booth_roof);booth_roof.hide()
+  space.add_child(booth_roof);booth_roof.show()
   yard=GuardYard.new();space.add_child(yard);yard.setup(not low_quality)
+  weather=GuardWeather.new();yard.add_child(weather);weather.setup(night,not low_quality)
   tea=GuardTea.new();space.add_child(tea);tea.setup()
   sky=GuardSky.new();space.add_child(sky);sky.setup()
  if night.is_empty():
@@ -256,11 +273,18 @@ func _build_scene()->void:
   space.add_child(durak_tray)
   durak_tray.setup(keeper_card_stock)
  if not night.is_empty():
-  var plastic:=_mat("#273b2f")
-  var alarm:=Node3D.new();alarm.position=Vector3(-4.83,1.03,-3.22);board_space.add_child(alarm)
-  alarm.add_child(preload("res://assets/jobs/guard/keeper-clock.glb").instantiate())
-  alarm_face=_text(alarm,Vector3(0,.135,.289),"20:00",Color("#bbed89"),.00215)
+  var alarm:=Node3D.new()
+  alarm.name="DeskClock";alarm.position=Vector3(-2.01,.92,-3.28)
+  alarm.scale=Vector3.ONE*1.58
+  alarm.rotation_degrees.y=5.0
+  board_space.add_child(alarm)
+  var clock_mesh:=preload("res://assets/jobs/guard/keeper-clock.glb").instantiate() as Node3D
+  alarm.add_child(clock_mesh)
+  alarm_face=_text(alarm,Vector3(0,.142,.294),"20:00",Color("#cdfb99"),.00310)
   alarm_face.rotation_degrees.x=-22.0
+  alarm_face.shaded=false
+  alarm_face.outline_size=3
+  alarm_face.outline_modulate=Color("#101813")
 
 func _label(words:String,rect:Rect2,size_px:int,tint:Color)->Label:
  var l:=Label.new();l.text=words;l.position=rect.position;l.size=rect.size
@@ -411,6 +435,7 @@ func _pick(screen_at:Vector2)->Vector2i:
  return row
 
 func _table_input(event:InputEvent)->void:
+ if salt!=null and salt.take_input(event):return
  var id:int=-2
  var pressed:bool=false
  var at:Vector2
@@ -420,6 +445,7 @@ func _table_input(event:InputEvent)->void:
  elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION:
   id=-1;pressed=event.pressed;at=event.position
  else:return
+ if view_in_motion:table_hit.accept_event();return
  if pressed:down[id]=at
  elif down.has(id):
   var start:Vector2=down[id]
@@ -510,6 +536,7 @@ func set_dog_view(enabled:bool,animate:=true)->void:
 func _switch_guard_view(view:String,animate:bool)->void:
  _close_durak()
  if night.is_empty() or (night.finished and animate):return
+ if salt!=null:salt.leave()
  var outside:=view=="yard"
  night.outside=outside;dog_view=view=="dog"
  if dog_view and is_instance_valid(zhuchka_link):
@@ -523,20 +550,20 @@ func _switch_guard_view(view:String,animate:bool)->void:
  selected=Vector2i(-1,-1);hint_to=-1;down.clear()
  var goal:=window_transform if outside else dog_transform if dog_view else table_transform
  if is_instance_valid(camera_tween):camera_tween.kill()
- var perspective:=outside or dog_view
- if not perspective:booth_roof.hide()
+ booth_roof.show()
+ table_hit.modulate.a=1.0
+ _set_guard_lens(view)
+ var goal_fov:=71.0 if dog_view else 56.0
+ view_in_motion=animate
  if animate:
-  camera_tween=create_tween()
-  camera_tween.tween_property(table_hit,"modulate:a",.67,.075)
-  camera_tween.tween_callback(_set_guard_lens.bind(view))
-  camera_tween.tween_property(camera,"transform",goal,.37).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-  camera_tween.parallel().tween_property(table_hit,"modulate:a",1.,.22)
-  if perspective:camera_tween.tween_callback(booth_roof.show)
+  # No cut, screen fade, roof toggle or change of projection. Maintain a
+  # tiny lean and rotate the head about an eye that remains inside the booth.
+  camera_tween=create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+  camera_tween.tween_property(camera,"transform",goal,.58)
+  if not is_equal_approx(camera.fov,goal_fov):camera_tween.parallel().tween_property(camera,"fov",goal_fov,.58)
+  camera_tween.tween_callback(func():view_in_motion=false)
  else:
-  _set_guard_lens(view)
-  camera.transform=goal
-  booth_roof.visible=perspective
-  table_hit.modulate.a=1.0
+  camera.transform=goal;camera.fov=goal_fov
  if is_instance_valid(sound):sound.outside(outside)
  _redraw_cards(false)
  _set_notice("У окна · свайп вниз вернёт к столу." if outside else "Коснись Жучки, чтобы погладить. Или предложи сыграть." if dog_view else "Слева Жучка. Прямо окно во двор.",AQUA)
@@ -544,8 +571,8 @@ func _switch_guard_view(view:String,animate:bool)->void:
 
 func _set_guard_lens(view:String)->void:
  # All three views are the same live camera and miniature physical booth.
- camera.projection=Camera3D.PROJECTION_ORTHOGONAL if view=="desk" else Camera3D.PROJECTION_PERSPECTIVE
- camera.fov=71.0 if view=="dog" else 56.0
+ camera.projection=Camera3D.PROJECTION_PERSPECTIVE
+ # Desk-to-window never changes field of view. Other lenses are eased.
  camera.near=.025
  camera.size=board_view_size()
 
@@ -610,9 +637,15 @@ func _intercept(action:String)->void:
  _set_notice("Жучка спугнула вора." if action=="dogs" else "Предупредительный сигнал: вор отступает.",AQUA)
  _refresh_watch()
 
+func _audible_watch_warning()->bool:
+ # No omniscient "thief" indicator while a real quiet visitor slips by or
+ # thunder ate the approach cue. Zhuchka can still visibly prick her ears.
+ return GuardNight.active(night) and GuardWeather.step_heard(night,weather.rain,weather.rumble,night.outside)
+
 func _refresh_watch()->void:
  if night.is_empty() or not is_instance_valid(view_button):return
  var available:bool=GuardNight.active(night) and night.outside and not night.finished
+ if salt!=null:salt.refresh()
  var cooldown:=ceili(night.dogs)
  var caption_view:="К столу" if night.outside else "Во двор"
  if view_button.text!=caption_view:view_button.text=caption_view
@@ -656,7 +689,7 @@ func _refresh_watch()->void:
  clock_button.visible=is_at_table()
  var clock:=GuardNight.clock(night)
  if is_instance_valid(durak_panel) and durak_panel.visible:
-  durak_panel.set_shift_context(clock,GuardNight.active(night))
+  durak_panel.set_shift_context(clock,_audible_watch_warning())
  if alarm_label!=clock:
   alarm_label=clock;alarm_face.text=clock
  var left:=maxi(0,ceili(GuardNight.DURATION-night.seconds))
@@ -664,6 +697,7 @@ func _refresh_watch()->void:
  if shift_countdown.text!=count:shift_countdown.text=count
  var caption:="%s  ·  %d%%  ·  %d/%d  ·  $%d"%[clock,GuardNight.percent(state),GuardNight.LOT-night.lost,GuardNight.LOT,GuardNight.pay(state)]
  if status.text!=caption:status.text=caption
+ if clock_button.text!=clock:clock_button.text=clock
  if clock_button.tooltip_text!=clock:clock_button.tooltip_text=clock
 
 func _open_durak()->void:
@@ -689,16 +723,19 @@ func _open_durak()->void:
  durak_panel.open_game()
  _refresh_watch()
  _durak_sync_round()
- durak_panel.set_shift_context(GuardNight.clock(night),GuardNight.active(night))
+ durak_panel.set_shift_context(GuardNight.clock(night),_audible_watch_warning())
 
 func _shift_durak_camera(goal:Transform3D)->void:
  if is_instance_valid(camera_tween):camera_tween.kill()
  _set_guard_lens("dog")
- if goal==durak_transform:camera.fov=63.0
+ var goal_fov:=63.0 if goal==durak_transform else 71.0
  booth_roof.show()
  table_hit.modulate.a=1.0
+ view_in_motion=true
  camera_tween=create_tween()
  camera_tween.tween_property(camera,"transform",goal,.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ camera_tween.parallel().tween_property(camera,"fov",goal_fov,.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ camera_tween.tween_callback(func():view_in_motion=false)
 
 func _durak_view_closed()->void:
  durak_move_ticket+=1
@@ -750,12 +787,17 @@ func _process(dt:float)->void:
  var had_morning:bool=night.finished
  if is_instance_valid(tea) and not had_morning:tea.advance(dt)
  var cues:=GuardNight.tick(night,dt)
+ if is_instance_valid(weather):weather.observe(night.seconds)
  if is_instance_valid(zhuchka_link):zhuchka_link.observe(night,tea.heating,lamp_on,dt)
  for event in cues:
   if is_instance_valid(sound):sound.cue(event)
   match event:
-   "warning":_set_notice("Шорох у ограды. Кто-то идёт к мешкам.",GOLD)
-   "grab":_set_notice("Вор поднял мешок. Перехвати его во дворе!",GOLD)
+   "warning":
+    if GuardWeather.step_heard(night,weather.rain,weather.rumble,night.outside):
+     _set_notice("Топот у ограды." if GuardNight.visitor_style(night)=="rush" else "Шаги у ограды.",GOLD)
+   "grab":
+    if night.outside or GuardWeather.step_heard(night,weather.rain,weather.rumble,night.outside):
+     _set_notice("Вор поднял мешок. Перехвати его во дворе!",GOLD)
    "loss":_set_notice("Мешок унесли · −$%d."%GuardNight.PENALTY,Color("#ffcba1"))
    "morning":_begin_morning()
  if is_instance_valid(yard):
@@ -767,11 +809,14 @@ func _process(dt:float)->void:
    var transition:float=yard.darkness(night.seconds)
    var toward:Vector3=sky.update_sky(night.seconds)
    sunlight.look_at_from_position(Vector3(toward.x,maxf(3.,toward.y),toward.z*.4),Vector3(0,0,-13))
-   sunlight.light_color=tone;sunlight.light_energy=lerpf(.92,.31,transition)
+   var rain:float=weather.rain
+   sunlight.light_color=tone.lerp(Color("#829bb5"),rain*.48)
+   sunlight.light_energy=lerpf(.92,.31,transition)*(1.-rain*.36)
+   sky.apply_cloud_cover(rain)
    ambient.environment.background_color=Color("#7e7670").lerp(Color("#1e334c"),transition)
    ambient.environment.ambient_light_color=Color("#b3c9b0").lerp(tone,.52)
    ambient.environment.ambient_light_energy=lerpf(.67,.46,transition)
-   local_darkness=transition;_apply_booth_light()
+   local_darkness=maxf(transition,rain*.38);_apply_booth_light()
    _refresh_watch()
  if not cues.is_empty():_refresh_watch()
  if night.finished:

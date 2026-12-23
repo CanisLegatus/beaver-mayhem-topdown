@@ -17,6 +17,9 @@ def decorate(k,room):
   k.vessel('birch_bark_cup',x,y,z,[(0,.043),(.022,.056),(.089,.075),(.098,.077)],'face',.05,12)
   loop('cup_binding',x+.001,y+.030,z,.062,.062,'wood',.006)
  def oil(x,y,z,s=1.):
+  if room=="facilities":
+   from annex_hero_props import build
+   build(k,"hurricane",x,y,z,s*(1.20/1.04 if y>.2 else .90/.76),1);return
   for n,m,pr in [('oil_reservoir','brass',[(0,.060),(.019,.1),(.055,.107),(.082,.069)]),('oil_wick_glass','glow',[(.082,.041),(.099,.064),(.17,.089),(.215,.082),(.281,.044)]),('lantern_chimney','dark',[(.28,.051),(.293,.102),(.314,.090),(.35,.030)])]:
    k.vessel(n,x,y,z,[(h*s,r*s) for h,r in pr],m,0.,12)
   for sg in (-1,1):

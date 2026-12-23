@@ -2,6 +2,8 @@ extends Node
 ## A small acoustic layer owned by the live FreeCell table. No event is
 ## synthesized from looking out; the real watch sends warning/grab/etc.
 const ROOT := "res://assets/audio/jobs/guard/"
+const CHASE_CRIES=[preload("res://assets/jobs/guard/chase_cry_a.res"),preload("res://assets/jobs/guard/chase_cry_b.res"),preload("res://assets/jobs/guard/chase_cry_c.res")]
+const Weather=preload("res://scripts/jobs/guard_weather.gd")
 const GuardNight:=preload("res://scripts/jobs/guard_night.gd")
 const EFFECTS:={
  "warning":[1,-14.5],"grab":[2,-12.0],"loss":[2,-14.0],
@@ -14,6 +16,9 @@ const BED_NAMES:=["evening","night","dawn"]
 var table:Control
 var one_shot:AudioStreamPlayer
 var dog_voice:AudioStreamPlayer
+var chase_voice:AudioStreamPlayer
+var chase_at:=-1.0
+var chase_index:=-1
 var dog_voice_recordings:Dictionary={}
 # A private acoustic RNG must not alter the deterministic watch/deal RNG.
 var timbre:=RandomNumberGenerator.new()
@@ -24,6 +29,11 @@ var traffic_voice:AudioStreamPlayer
 var traffic_pan:AudioEffectPanner
 var traffic_bus:StringName
 var traffic_was_visible:=false
+var rain_voice:AudioStreamPlayer
+var thunder_voice:AudioStreamPlayer
+var thunder_played:=-1
+var foot_repeat_at:=-1.0
+var foot_repeat_index:=-1
 var beds:Array[AudioStreamPlayer]=[]
 var resume_at:PackedFloat32Array=[-1.0,-1.0,-1.0]
 var recordings:Dictionary={}
@@ -47,6 +57,7 @@ func setup(owner:Control)->void:
  one_shot.bus=&"SFX";one_shot.volume_db=FLOOR_DB
  add_child(one_shot)
  one_shot.finished.connect(_clear_cue)
+ chase_voice=AudioStreamPlayer.new();chase_voice.bus=&"SFX";add_child(chase_voice)
  if is_instance_valid(table.get("zhuchka_link")):
   dog_voice=AudioStreamPlayer.new();dog_voice.bus=&"SFX";add_child(dog_voice)
   dog_voice_recordings[&"card_sigh"]=load(ROOT+"zhuchka_sigh.ogg")
@@ -59,6 +70,9 @@ func setup(owner:Control)->void:
  wall_filter=AudioEffectLowPassFilter.new()
  wall_filter.resonance=.55;wall_filter.cutoff_hz=1030.
  AudioServer.add_bus_effect(index,wall_filter)
+ if is_instance_valid(table.get("weather")):
+  rain_voice=_weather_voice("watch_rain",true)
+  thunder_voice=_weather_voice("watch_thunder",false)
  for key in BED_NAMES:
   var bed:=AudioStreamPlayer.new()
   bed.bus=bed_bus;bed.volume_db=FLOOR_DB
@@ -89,6 +103,15 @@ func setup(owner:Control)->void:
  for key in EFFECTS:
   recordings[key]=load(ROOT+str(key)+".ogg") as AudioStreamOggVorbis
 
+func _weather_voice(source:String,is_loop:bool)->AudioStreamPlayer:
+ var voice:=AudioStreamPlayer.new();voice.bus=bed_bus;voice.volume_db=FLOOR_DB
+ var recording:=load(ROOT+source+".ogg") as AudioStreamOggVorbis
+ if recording and is_loop:
+  recording=recording.duplicate() as AudioStreamOggVorbis
+  recording.loop=true
+ voice.stream=recording;add_child(voice)
+ return voice
+
 func outside(value:bool)->void:
  open_window=value
 
@@ -98,6 +121,16 @@ func set_focused(value:bool)->void:
 
 func cue(event:String)->void:
  if not is_instance_valid(one_shot) or not EFFECTS.has(event) or not _available():return
+ var weather:Variant=table.get("weather")
+ var watch:Dictionary=table.get("night")
+ # Only the successful dog-intercept action queues a separate actor voice.
+ if event=="dogs" and watch.get("stage")=="flee" and watch.get("last")=="dogs":
+  chase_index=int(watch.get("index",-1));chase_at=float(watch.seconds)+.24
+ var visitor:="steady"
+ if event in ["warning","grab"]:
+  visitor=GuardNight.visitor_style(watch)
+  if event=="warning" and visitor=="stealth":return
+  if event=="warning" and is_instance_valid(weather) and not Weather.step_heard(watch,weather.rain,weather.rumble,open_window):return
  var rank:int=EFFECTS[event][0]
  if one_shot.playing and (rank<priority or current==event):return
  var clip:=recordings.get(event) as AudioStreamOggVorbis
@@ -109,14 +142,30 @@ func cue(event:String)->void:
  current=event;events+=1
  one_shot.stream=clip
  one_shot.volume_db=_cue_db(event)
+ one_shot.pitch_scale=1.09 if event=="warning" and visitor=="rush" else .93 if event=="warning" and visitor=="sneak" else 1.
  one_shot.play()
- if event=="warning":_dog_performance(&"stranger",1.)
+ if event=="warning":
+  if visitor=="rush" and int(watch.get("index",-1))!=foot_repeat_index:
+   foot_repeat_index=int(watch.get("index",-1));foot_repeat_at=float(watch.seconds)+1.55
+  if visitor!="sneak":_dog_performance(&"stranger",1.)
+
+func _update_chase_voice(watch:Dictionary)->void:
+ if chase_at<0. or float(watch.get("seconds",0.))<chase_at:return
+ chase_at=-1.
+ if not is_instance_valid(chase_voice) or watch.get("stage")!="flee" or watch.get("last")!="dogs" or int(watch.get("index",-1))!=chase_index:return
+ chase_voice.stream=CHASE_CRIES[_next_variant("chase_cry",CHASE_CRIES.size())]
+ chase_voice.pitch_scale=1.
+ chase_voice.volume_db=lerpf(-14.,-6.,aperture)
+ chase_voice.play()
 
 func _dog_performance(name:StringName,_strength:float)->void:
  if not is_instance_valid(dog_voice) or not _available():return
  if current=="dogs" and one_shot.playing:return
  var clip:=dog_voice_recordings.get(name) as AudioStreamOggVorbis
- if name==&"stranger":clip=_pick_clip("dog_guard")
+ if name==&"stranger":
+  var weather:Variant=table.get("weather")
+  if is_instance_valid(weather) and not Weather.step_heard(table.get("night"),weather.rain*.65,weather.rumble*.72,false):return
+  clip=_pick_clip("dog_guard")
  elif name==&"card_bark":clip=_pick_clip("dog_bark")
  elif name==&"pet" or (name==&"wag" and is_instance_valid(table.get("durak_panel")) and table.durak_panel.visible):
   clip=_pick_clip("dog_content")
@@ -180,6 +229,12 @@ func _update_traffic(dt:float)->void:
 
 func _cue_db(event:String)->float:
  var atten:=0. if event=="morning" else lerpf(-7.,0.,aperture)
+ if event in ["warning","grab"]:
+  var weather:Variant=table.get("weather")
+  if is_instance_valid(weather):
+   atten-=Weather.step_mask_db(weather.rain,weather.rumble)
+  var watch:Dictionary=table.get("night")
+  if event=="warning":atten+=GuardNight.step_gain_db(watch)
  return float(EFFECTS[event][1])+atten
 
 func _available()->bool:
@@ -212,6 +267,12 @@ func _process(dt:float)->void:
  var event_duck:=(-11.0 if current=="morning" else -7.5) if one_shot.playing else 0.0
  duck_db=move_toward(duck_db,event_duck,dt*(130. if event_duck<duck_db else 15.))
  _update_traffic(dt)
+ _weather_audio(night,dt)
+ _update_chase_voice(night)
+ if chase_voice.playing:chase_voice.volume_db=move_toward(chase_voice.volume_db,lerpf(-14.,-6.,aperture),dt*50.)
+ if foot_repeat_at>=0. and float(night.seconds)>=foot_repeat_at:
+  foot_repeat_at=-1.
+  if night.get("stage")=="approach" and int(night.get("index",-1))==foot_repeat_index:cue("warning")
  var mix:=phase_mix(float(night.get("seconds",0.)))
  # Preserve audible morning outdoors until the actual alarm/summary.
  for i in beds.size():
@@ -223,11 +284,30 @@ func _process(dt:float)->void:
    var offset:=resume_at[i] if resume_at[i]>=0. else fposmod(float(night.get("seconds",0.))+float(posmod(hash([night.get("seed",0),i]),709))/29.0,maxf(1.0,bed.stream.get_length()))
    bed.play(offset)
   var target:=FLOOR_DB
-  if gain>.0001:target=float(BED_DB[i])+linear_to_db(gain)+duck_db+lerpf(WALL_DB,0.,aperture)
+  var weather:Variant=table.get("weather")
+  var rain:float=weather.rain if is_instance_valid(weather) else 0.
+  if gain>.0001:target=float(BED_DB[i])+linear_to_db(gain)+duck_db+lerpf(WALL_DB,0.,aperture)-rain*7.
   bed.volume_db=move_toward(bed.volume_db,target,dt*(190. if gain>.0001 else 140.))
   if gain<=.0001 and bed.playing and bed.volume_db<=-67.0:_stop_bed(i)
  if one_shot.playing and current in EFFECTS:
   one_shot.volume_db=move_toward(one_shot.volume_db,_cue_db(current),dt*55.)
+
+func _weather_audio(n:Dictionary,dt:float)->void:
+ if not is_instance_valid(rain_voice):return
+ var weather:Variant=table.get("weather")
+ var rain:float=weather.rain
+ var active:=rain>.01 and not bool(n.get("finished",false))
+ if active and not rain_voice.playing and rain_voice.stream:
+  rain_voice.play(fposmod(float(n.seconds)+posmod(int(n.seed),29)*.3,rain_voice.stream.get_length()))
+ var target:=-8.0+linear_to_db(maxf(.01,rain))+lerpf(-9.,0.,aperture) if active else FLOOR_DB
+ rain_voice.volume_db=move_toward(rain_voice.volume_db,target,dt*38.)
+ if not active and rain_voice.playing and rain_voice.volume_db< -62.:rain_voice.stop()
+ if weather.strike<0 or weather.rumble<=.0 or weather.strike==thunder_played or not thunder_voice.stream:return
+ thunder_played=weather.strike
+ var offset:=maxf(0.,float(n.seconds)-float(weather.plan.strikes[weather.strike])-.62)
+ if offset<thunder_voice.stream.get_length():
+  thunder_voice.volume_db=lerpf(-10.5,-4.5,aperture)
+  thunder_voice.play(offset)
 
 func _clear_cue()->void:
  current="";priority=0
@@ -241,9 +321,13 @@ func _stop_bed(i:int)->void:
  bed.volume_db=FLOOR_DB
 
 func _stop()->void:
+ chase_at=-1.
+ if is_instance_valid(chase_voice) and chase_voice.playing:chase_voice.stop()
  if is_instance_valid(cards) and cards.playing:cards.stop()
  if is_instance_valid(traffic_voice) and traffic_voice.playing:traffic_voice.stop()
  traffic_was_visible=false
+ if is_instance_valid(rain_voice) and rain_voice.playing:rain_voice.stop()
+ if is_instance_valid(thunder_voice) and thunder_voice.playing:thunder_voice.stop()
  for i in beds.size():_stop_bed(i)
  if is_instance_valid(one_shot) and one_shot.playing:one_shot.stop()
  if is_instance_valid(dog_voice) and dog_voice.playing:dog_voice.stop()

@@ -15,6 +15,7 @@ var glazing:=ShaderMaterial.new()
 var signal_mat:=StandardMaterial3D.new()
 var signal_mode:=-1
 var sections:=0
+var seat_transforms:Array[Transform3D]=[]
 var fittings:=0
 var glass_count:=0
 var passage_count:=0
@@ -96,9 +97,8 @@ func _terminal(sign_x:float)->void:
 func _bench(x:float,side:float,count:int)->void:
  var width:=count*.67
  var z:=side*1.725
- _part(Vector3(x,.185,z),Vector3(width-.16,.344,.47),RUBBER)
- _part(Vector3(x,.315,z),Vector3(width+.016,.13,.667),"436872",2)
- _part(Vector3(x,.227,z-.24*side),Vector3(width-.26,.021,.043),CHROME,1)
+ for j in count:
+  seat_transforms.append(Transform3D(Basis(Vector3.UP,PI if side>0. else 0.),Vector3(x+(float(j)-.5*(count-1))*.67,0.,z)))
  for edge in [-1.,1.]:
   var end:float=x+edge*(width*.5+.062)
   _tube(Vector3(end,.116,z),Vector3(end,1.923,z),.03,CHROME)
@@ -106,16 +106,6 @@ func _bench(x:float,side:float,count:int)->void:
   _tube(Vector3(end,2.13,side*1.39),Vector3(end,2.41,side*1.39),.03,CHROME)
   _tube(Vector3(end,.638,z),Vector3(end,1.463,z),.035,BRASS)
   _part(Vector3(end,.524,z),Vector3(.068,.27,.54),"698486",2)
- for j in count:
-  var cx:=x+(float(j)-.5*(count-1))*.67
-  var c:="26616b" if j%2==0 else "367784"
-  _part(Vector3(cx,.434,z),Vector3(.641,.128,.542),c)
-  _part(Vector3(cx,.409,side*1.424),Vector3(.639,.114,.11),c,0,Vector3(.57*side,0,0))
-  _part(Vector3(cx,.762,side*1.992),Vector3(.642,.608,.117),c,0,Vector3(.138*side,0,0))
-  _part(Vector3(cx,1.085,side*2.016),Vector3(.639,.091,.144),"3c8186",0,Vector3(.38*side,0,0))
-  _part(Vector3(cx,.939,side*1.948),Vector3(.528,.027,.014),"86b4ac",2)
-  _part(Vector3(cx,.68,side*1.894),Vector3(.525,.009,.014),"204952")
-  _part(Vector3(cx,.355,side*1.357),Vector3(.632,.018,.019),"abb4ac",1)
 
 func _ceiling(side:float)->void:
  # Rolled coves and acoustical panel joints run continuously down the car.
@@ -212,6 +202,12 @@ func install(a)->void:
  for x in range(-6,7,2):_side_window(x,1.922,2.222,1.015,1.804)
  for x in [-7.47,7.47]:_side_window(x,.919,2.222,1.015,1.804)
  for i in a.s.doors.size():_leaf(a,a.s.doors[i],-1. if i%2==0 else 1.)
+ # All seven benches share one ArrayMesh and one set of surface draws, not seven distinct submissions.
+ var template:=load("res://assets/interior_craft/city_seat.scn").instantiate() as Node3D
+ var mi:=template.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
+ var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mi.mesh;mm.instance_count=seat_transforms.size()
+ for i in seat_transforms.size():mm.set_instance_transform(i,seat_transforms[i])
+ var seats:=MultiMeshInstance3D.new();seats.name="UpholsteredCabinSeats";seats.multimesh=mm;seats.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;train.add_child(seats);template.free()
  var tubing:=CylinderMesh.new()
  tubing.top_radius=1.;tubing.bottom_radius=1.;tubing.height=1.;tubing.radial_segments=8;tubing.rings=0
  signal_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED

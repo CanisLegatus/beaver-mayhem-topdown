@@ -53,7 +53,18 @@ func _run()->void:
  t.setup(hand,func(a:String):actions.append(a),false)
  root.add_child(t);await _frames()
  _check(t.camera.current and t.cards.get_child_count()==52,"shift starts at the real 52-card table")
- _check(t.camera.projection==Camera3D.PROJECTION_ORTHOGONAL,"default table remains readable")
+ _check(t.camera.projection==Camera3D.PROJECTION_PERSPECTIVE,"desk and yard share the continuous perspective camera")
+ var inside:=0
+ for tile:Dictionary in t.positions:
+  var point:Vector2=t.camera.unproject_position(t.board_world(tile.pos))
+  if Rect2(Vector2.ZERO,Vector2(t.viewport.size)).has_point(point):
+   inside+=1
+ var clock_px:Vector2=t.camera.unproject_position(t.alarm_face.global_position)
+ _check(inside==52 and Rect2(Vector2.ZERO,Vector2(t.viewport.size)).has_point(clock_px) and t.clock_button.text==Watch.clock(t.night),
+  "every actual card and the physical clock stay framed, and the 48px button prints the current time")
+ var rank:Node3D=t.card_nodes[hand.cols[0][-1]].get_meta("rank_plate")
+ var tap:Vector2=t.camera.unproject_position(rank.global_position)*t.table_hit.size/Vector2(t.viewport.size)
+ _check(t._pick(tap)==Vector2i(0,hand.cols[0].size()-1),"native perspective ray still selects the correct physical card")
  var original_world:World3D=t.viewport.world_3d
  if await _tap(t.drink_button,"Choose coffee") and await _tap(t.tea_button,"Switch on the kettle"):
   _advance(13.2)

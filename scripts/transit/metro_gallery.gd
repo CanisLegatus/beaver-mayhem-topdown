@@ -9,6 +9,11 @@ const LinkSpec=preload("res://scripts/transit/metro_interchange.gd")
 const Y:=-6.4
 const Z:=29.32
 const SPAN:=480.
+# Presentation scale only: fare, world distance, run duration and arrival clocks are unchanged.
+const VISUAL_SPAN_SCALE:=1.85
+const VAULT_LENGTH:=12.
+const TUNNEL_ART_DIR:="res://assets/metro/tunnel_native/"
+var tunnel_batches:Dictionary={}
 const Car=preload("res://scripts/transit/metro_vehicle.gd")
 var vehicle:=Car.new()
 var other_vehicle:=Car.new()
@@ -875,19 +880,24 @@ func _batch(parent:Node3D,override_finish:Material=null)->void:
 func _tunnel()->void:
  var base:=Node3D.new();s.root_3d.add_child(base)
  if s.services_plan.enabled:
-  # A broad, column-free return gallery provides swept clearance for the
-  # fixed cab noses over the curved reverse track. Rails remain standard.
-  for side in [-1.,1.]:
-   _piece(base,Vector3(0,1.39,side*13.60),Vector3(10.1,5.80,.27),"1b2634")
-   _piece(base,Vector3(0,1.27,side*13.43),Vector3(9.8,.27,.13),"38505b")
-   _piece(base,Vector3(0,1.70,side*12.96),Vector3(1.32,.11,.16),"fdd093",3)
-   _piece(base,Vector3(0,-1.19,side*.79),Vector3(8.32,.15,.12),"909699",1).set_meta("running_steel",true)
-  _piece(base,Vector3(0,-1.55,0),Vector3(10.1,.18,27.34),"142220").set_meta("ballast",true)
-  _piece(base,Vector3(0,4.34,0),Vector3(10.1,.18,27.34),"21323c")
-  _piece(base,Vector3(0,4.18,0),Vector3(.35,.19,27.1),"48677a")
-  for side in [-1.,1.]:
-   _piece(base,Vector3(0,4.02,side*4.9),Vector3(2.88,.12,.19),"eed796",3)
-  _pool_vaults(base)
+  # Each original Sculta tunnel module has no end face. All repetitions of
+  # one style share a single draw batch per material surface, not 15 scene copies.
+  for style in ["beaver","redneck","spacex","outcast","neutral","track"]:
+   var art:=load(TUNNEL_ART_DIR+style+".scn") as PackedScene
+   if art==null:push_error("Missing tunnel art "+style);continue
+   var imported:=art.instantiate()
+   var mesh_node:MeshInstance3D=imported if imported is MeshInstance3D else imported.find_children("*","MeshInstance3D",true,false)[0]
+   var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh_node.mesh;mm.instance_count=15;mm.visible_instance_count=0
+   var batch:=MultiMeshInstance3D.new();batch.name="TunnelArt_"+style;batch.multimesh=mm;batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   batch.layers=2
+   s.root_3d.add_child(batch);tunnel_batches[style]=batch;imported.free()
+  # The cabin light must not shine through its walls onto the distant bore.
+  bounce.light_cull_mask &= ~2
+  for source in s.train.find_children("*","Light3D",true,false):
+   if source not in s.headlights:source.light_cull_mask &= ~2
+  arch.append(base)
+  for i in range(1,15):
+   var row:=Node3D.new();arch.append(row);s.root_3d.add_child(row)
   return
  # Elliptical masonry, steel conduits, sleepers and warm maintenance lamps.
  for i in 12:
@@ -911,9 +921,28 @@ func _pool_vaults(base:Node3D)->void:
   var row:Node3D=base.duplicate()
   arch.append(row);s.root_3d.add_child(row)
 
+func _tunnel_owner(stop:Dictionary)->String:
+ var owner:=str(s.services_plan.owners.get(stop.get("id",""),stop.get("faction","neutral")))
+ return owner if owner in ["beaver","redneck","spacex","outcast","neutral"] else "neutral"
+
+func _vault_style(distance:float,span:float)->String:
+ return _tunnel_owner(s.next_stop if s.moving and distance>=span*.5 else s.current_stop)
+
+func _publish_tunnels()->void:
+ if tunnel_batches.is_empty():return
+ var counts:Dictionary={}
+ for style in tunnel_batches:counts[style]=0
+ for row in arch:
+  if not row.visible:continue
+  var style:String=row.get_meta("style","neutral")
+  var k:int=counts[style];tunnel_batches[style].multimesh.set_instance_transform(k,row.transform);counts[style]=k+1
+  var track_basis:=Basis(Vector3.UP,row.rotation.y).scaled_local(Vector3(row.scale.x,1.,1.))
+  k=counts.track;tunnel_batches.track.multimesh.set_instance_transform(k,Transform3D(track_basis,row.position));counts.track=k+1
+ for style in tunnel_batches:tunnel_batches[style].multimesh.visible_instance_count=counts[style]
+
 # Smooth S-curve, level and tangent to both straight platform approaches.
 func _curve(d:float)->float:
- var span:float=s.leg_span
+ var span:float=completed_span if s.moving else s.leg_span
  var t:=clampf((d-48.)/maxf(1.,span-96.),0.,1.)
  var wave:=sin(PI*t)
  var amplitude:=28.
@@ -924,23 +953,30 @@ func _curve(d:float)->float:
 
 func _rail_z(d:float)->float:
  var side:float=Track.z(s.track_side)
- if s.moving and s.leg_side!=s.track_side:side=lerpf(side,Track.z(s.leg_side),smoothstep(s.leg_span*.28,s.leg_span*.71,d))
+ if s.moving and s.leg_side!=s.track_side:side=lerpf(side,Track.z(s.leg_side),smoothstep(completed_span*.28,completed_span*.71,d))
  return side+_curve(d)
 
 func _vaults(world_x:float)->void:
- var centre:=floori(world_x/8.)
+ var size:=VAULT_LENGTH if s.services_plan.enabled else 8.
+ var centre:=floori(world_x/size)
  if vault_index==centre:return
  vault_index=centre
  for i in arch.size():
   var row:=arch[i]
-  var x:=8.*(centre+i-7)+4.
+  var x:=size*(centre+i-7)+size*.5
   var d:float=(origin-x)*leg_sign
-  row.visible=absf(x-platform.position.x)>=(32. if s.services_plan.enabled else 18.)
+  var from_platform:float=absf(x-platform.position.x)
+  # Start the open continuation behind the station's modeled x=46.91 m
+  # aperture. 42m row centres give a 36-48m overlap without an end wall.
+  row.visible=from_platform>=(42. if s.services_plan.enabled else 18.)
   if not row.visible:continue
-  var a:=_rail_z(d-4.*leg_sign);var b:=_rail_z(d+4.*leg_sign)
+  var a:=_rail_z(d-size*.5*leg_sign);var b:=_rail_z(d+size*.5*leg_sign)
   row.position=Vector3(x,Y,(a+b)*.5)
-  row.rotation.y=atan2(b-a,8.)
-  row.scale.x=Vector2(8.,b-a).length()/8.
+  row.rotation.y=atan2(b-a,size)
+  var width:=1.045+.25*smoothstep(60.,110.,from_platform) if s.services_plan.enabled else 1.
+  row.scale=Vector3(Vector2(size,b-a).length()/size+.002,1.,width)
+  if s.services_plan.enabled:row.set_meta("style",_vault_style(d,completed_span))
+ _publish_tunnels()
 
 func _turn_point(at:float,old_side:int)->Vector2:
  var start_z:=Track.z(old_side)
@@ -952,7 +988,7 @@ func _turn_point(at:float,old_side:int)->Vector2:
    return Vector2(origin-swoop*(TURN_RUN+TURN_RADIUS*sin(angle)),start_z+swoop*TURN_RADIUS*(1.-cos(angle)))
   var distance:=at-TURN_RUN-PI*TURN_RADIUS
   # Converge smoothly before reaching the opposite station's approach.
-  var range_end:=maxf(1.,TURN_RUN+s.leg_span-40.)
+  var range_end:=maxf(1.,TURN_RUN+completed_span-40.)
   var curve:=lerpf(start_z+swoop*2.*TURN_RADIUS,Track.z(1-old_side),smoothstep(0.,range_end,distance))
   return Vector2(origin+swoop*(distance-TURN_RUN),curve)
  var circle_len:=PI*LOOP_RADIUS
@@ -965,21 +1001,29 @@ func _turn_point(at:float,old_side:int)->Vector2:
  return Vector2(origin+swoop*(run-LOOP_RUN),z+_curve(run-LOOP_RUN))
 
 func _turn_vaults(d:float,side:int)->void:
- var centre:=floori(d/8.)
+ var size:=VAULT_LENGTH if s.services_plan.enabled else 8.
+ var centre:=floori(d/size)
  var key:=20000+centre
  if vault_index==key:return
  vault_index=key
  for i in arch.size():
   var row:=arch[i]
-  var at:=8.*(centre+i-7)+4.
-  var a:=_turn_point(at-4.,side)
-  var b:=_turn_point(at+4.,side)
+  var at:=size*(centre+i-7)+size*.5
+  var a:=_turn_point(at-size*.5,side)
+  var b:=_turn_point(at+size*.5,side)
   var mid:=_turn_point(at,side)
-  row.visible=absf(mid.x-platform.position.x)>=(32. if s.services_plan.enabled else 18.) or absf(mid.y-Track.z(s.leg_side))>13.
+  var dist:=absf(mid.x-platform.position.x)
+  var lateral:=absf(mid.y-Track.z(s.leg_side))
+  row.visible=dist>=(42. if s.services_plan.enabled else 18.) or lateral>13.
   if not row.visible:continue
   row.position=Vector3(mid.x,Y,mid.y)
   row.rotation.y=atan2(a.y-b.y,b.x-a.x)
-  row.scale.x=maxf(1.,a.distance_to(b)/8.)+.034
+  # A rigid 54m train sweeps sideways on the return balloon: use ample
+  # clearance there, then taper back to the same station aperture.
+  var width:=1.045+2.8*maxf(smoothstep(60.,130.,dist),smoothstep(13.,35.,lateral)) if s.services_plan.enabled else 1.
+  row.scale=Vector3(maxf(1.,a.distance_to(b)/size)+.034,1.,width)
+  if s.services_plan.enabled:row.set_meta("style",_vault_style(at,completed_span+TURN_EXTRA))
+ _publish_tunnels()
 
 func position_train()->void:
  var d:=0.
@@ -989,7 +1033,7 @@ func position_train()->void:
  if s.moving:
   leg_sign=Track.sign_of(s.leg_side)
   var progress:float=s.travel/maxf(.1,s.leg_seconds)
-  completed_span=s.leg_span
+  completed_span=s.leg_span*(VISUAL_SPAN_SCALE if s.services_plan.enabled else 1.)
   var length:=completed_span+(TURN_EXTRA if s.services_plan.enabled else LOOP_EXTRA) if turning else completed_span
   d=length*.5*(1.-cos(PI*progress))
   speed=length*.5*PI*sin(PI*progress)/s.leg_seconds
@@ -1074,6 +1118,13 @@ func step(dt:float)->void:
   s.camera.position=s.train.transform*local
   s.camera.rotation.y+=s.train.rotation.y-Track.heading(s.track_side)
   s.camera.rotation.z+=bend*.032
+  if s.moving:
+   var cruise:=smoothstep(2.,40.,speed)
+   var softness:=.35 if vehicle.faction=="spacex" else 1.
+   # Low-amplitude damped ride motion; no jumps or camera warp.
+   var jitter:=Vector3(.007*sin(s.phase*19.0),.010*sin(s.phase*12.3),.015*sin(s.phase*7.8))*cruise*softness
+   s.camera.position+=s.train.basis*jitter
+   s.camera.rotation.z+=.009*sin(s.phase*6.2)*cruise*softness
  if authored_enabled:
   authored.update_camera(s.camera)
   if authored.annex:

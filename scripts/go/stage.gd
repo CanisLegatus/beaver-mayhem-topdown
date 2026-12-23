@@ -30,20 +30,12 @@ func _room()->void:
   _box(self,Vector3(x,2.09,-2.88),Vector3(.07,1.72,.10),darkwood)
  for y in [1.24,2.10,2.94]:
   _box(self,Vector3(-1.9,y,-2.88),Vector3(1.65,.07,.10),darkwood)
- for i in range(10):
-  var x:float=1.44+float(i)*.135
-  var h:float=.32+float(i%3)*.06
-  var shade:=_material(["#72513c","#775044","#4d5a48","#777148"][i%4])
-  _box(self,Vector3(x,1.42+h*.5,-2.72),Vector3(.103,h,.18),shade)
-  _box(self,Vector3(x,1.45,-2.618),Vector3(.085,.021,.006),brass)
- _box(self,Vector3(2.1,1.42,-2.74),Vector3(1.62,.08,.42),darkwood)
+ Craft.mount(self,"archive",Vector3(2.07,1.235,-2.77))
  _box(self,Vector3(0,.02,.1),Vector3(3.98,.024,3.40),_material("#552e31"))
  var amber:=_material("#ffc776")
  amber.emission_enabled=true;amber.emission=Color("#ffb650")
- _box(self,Vector3(2.40,.89,-2.61),Vector3(.72,.07,.63),darkwood)
- _lathe(self,Vector3(2.40,.98,-2.64),.12,.17,.10,brass)
- _lathe(self,Vector3(2.40,1.28,-2.64),.48,.028,.028,brass)
- _lathe(self,Vector3(2.40,1.57,-2.64),.34,.27,.15,amber)
+ Craft.mount(self,"keepers_cabinet",Vector3(2.40,0,-2.58),Vector3(.92,1.,1.4))
+ Craft.mount(self,"reading_lamp",Vector3(2.40,.893,-2.57))
  var lamp:=OmniLight3D.new()
  add_child(lamp);lamp.position=Vector3(2.40,1.46,-2.49)
  lamp.light_color=Color("#ffd19a");lamp.light_energy=.78;lamp.omni_range=2.2
@@ -51,15 +43,9 @@ func _room()->void:
   _box(self,Vector3(x,.038,.1),Vector3(.035,.008,3.29),brass)
  for z in [-1.50,1.70]:
   _box(self,Vector3(0,.038,z),Vector3(3.73,.008,.035),brass)
- for x in [-1.02,1.02]:
-  for z in [-1.03,1.03]:
-   _lathe(self,Vector3(x,.53,z),1.01,.087,.12,darkwood)
-   _lathe(self,Vector3(x,.16,z),.065,.105,.105,brass)
- _box(self,Vector3(0,1.015,0),Vector3(2.77,.16,2.77),darkwood)
- _box(self,Vector3(0,1.100,0),Vector3(2.81,.041,2.81),lightwood)
+ Craft.mount(self,"go_joinery")
  _box(self,Vector3(0,TOP+.012,0),Vector3(2.12,.053,2.12),_material("#c99b61",.78))
- for side in [-1,1]:
-  _lathe(self,Vector3(1.206*side,1.182,.45*side),.102,.105,.125,darkwood)
+ Craft.mount(self,"go_stones",Vector3(0,1.121,0))
  board_root=Node3D.new();add_child(board_root)
  last_cue=_material("#ff9054")
  rebuild(9,true)

@@ -89,6 +89,11 @@ func update_traffic(seconds:float)->void:
 
 func setup(_high_quality:=true)->void:
  add_child(preload("res://assets/jobs/guard/waste-yard.glb").instantiate())
+ var craft=preload("res://scripts/visual/interior_craft.gd")
+ craft.mount(self,"street_tenement",Vector3(-6.3,0,-23.9),Vector3.ONE*.84,.09)
+ craft.mount(self,"street_tenement",Vector3(10.3,0,-29.4),Vector3(.68,1.08,.72),-.12)
+ craft.mount(self,"yard_roadster",Vector3(-2.40,.01,-8.38),Vector3.ONE*1.16,.22)
+ craft.mount(self,"yard_salvage",Vector3(3.43,0,-10.78),Vector3.ONE*.75,-.26)
  lamp=OmniLight3D.new();lamp.position=Vector3(2.36,3.37,-9.60);lamp.light_color=Color("#ffc984")
  lamp.omni_range=10.5;lamp.omni_attenuation=1.24;add_child(lamp)
  lamp_glass=_mat("#fed99a",.44)
@@ -178,13 +183,15 @@ func light_for(real_seconds:float)->Color:
 
 func visitor_entrance(index:int)->Vector3:
  var side:float=-1.0 if index%2==0 else 1.0
- return Vector3(side*(4.35+float(index%3)*.70),0,OPEN_LINE-double_alt(index)*1.8)
+ # Begin behind the real jamb, not inside the player's view. The actor
+ # traverses this lead-in in the same displacement-driven walk.
+ return Vector3(side*(7.10+float(index%3)*.27),0,OPEN_LINE-double_alt(index)*1.8)
 
 func double_alt(index:int)->float:return float(index%2)
 
 func visitor_exit(index:int)->Vector3:
  var side:float=-1.0 if index%2==0 else 1.0
- return Vector3(side*(5.2+float((index+1)%3)*.53),0,-18.0)
+ return Vector3(side*(7.23+float((index+1)%3)*.30),0,-18.0)
 
 # A safe aisle threads *between* the two steel hoppers, then skirts the sacks.
 # Distances, not equal waypoint durations, determine progression/speed. The
@@ -277,12 +284,23 @@ func observe(n:Dictionary,dt:float)->void:
  if flash>0.01:lamp.light_energy=maxf(lamp.light_energy,1.0+flash*.58)
  var key:=[stage,index,lost,holds]
  if key!=render_key:
-  if stage=="flee":_start_flee(n,bag_id,toward,exit,exit_bend,alignment)
+  if stage=="flee":
+   _start_flee(n,bag_id,toward,exit,exit_bend,alignment)
+   if n.last=="salt_miss":recovery.clear()
   else:flee_sample={}
   render_key=key;visual_updates+=1
   for i in range(MAX_BAGS):
    bags[i].visible=i>=lost and not (holds and i==bag_id)
    if i!=int(recovery.get("id",-1)):_reset_sack(i)
+ var salt_hit:bool=stage=="flee" and n.last=="salt_hit"
+ var film_t:=maxf(0.,seconds-float(n.started)) if salt_hit else 0.
+ # Free feet during recovery; accelerate along the EXISTING authored route only once upright.
+ var route_p:=progress
+ if salt_hit:
+  var duration:=float(Watch.LENGTH.flee)
+  route_p=.052*smoothstep(0.,.37,film_t)+.948*smoothstep(1.05,duration,film_t)
+ var salt_miss:bool=stage=="flee" and n.last=="salt_miss"
+ if salt_miss:bags[bag_id].hide()
  var moving:=stage in ["approach","carry","flee","escaped"]
  thief.visible=moving
  var before:=thief.position
@@ -294,11 +312,14 @@ func observe(n:Dictionary,dt:float)->void:
    if flee_sample.get("leg")=="approach":
     position_next=visitor_route(from,toward,float(flee_sample.approach_progress)*(1.-progress),approach_bend,alignment)
    else:
-    position_next=visitor_route(exit,toward,(1.-float(flee_sample.get("carry_progress",0.)))*(1.-progress),exit_bend,alignment)
+    position_next=visitor_route(exit,toward,(1.-float(flee_sample.get("carry_progress",0.)))*(1.-route_p),exit_bend,alignment)
   "escaped":
    position_next=exit+Vector3(signf(exit.x)*progress*.7,0,-progress*2.15)
  if moving:
   thief.position=position_next
+  if salt_hit:
+   thief.position.y+=.36*sin(PI*clampf(film_t/.43,0.,1.))+.047*sin(PI*clampf((film_t-.43)/.16,0.,1.))
+  if salt_miss:thief.position.y+=.21*sin(clampf(progress*7.,0.,1.)*PI)
   var direction:=Vector3(position_next.x-before.x,0,position_next.z-before.z)
   if cast_stage=="pickup":thief.rotation.y=facing
   elif direction.length_squared()>.0001:
@@ -307,7 +328,15 @@ func observe(n:Dictionary,dt:float)->void:
    thief.rotation.y=lerp_angle(thief.rotation.y,target_yaw,clampf(dt*14.0,0.0,1.0))
  var final_m:=position_next.distance_to(toward)
  var remaining:=final_m if stage=="approach" and final_m<=absf(alignment)+.0001 and absf(position_next.x-toward.x)<.001 else -1.
- cast.tick(cast_stage,str(n.get("last","")),cast_p,dt,thief,self,float(phase.get("pickup_elapsed",-1.)),holds,remaining)
+ # A loud runner jogs in the open, then settles into the authored ankle
+ # placement before grabbing the sack. Slow visitors keep the quiet sneak.
+ if stage=="approach" and Watch.visitor_style(n)=="rush" and final_m>1.55:cast_stage="jog"
+ cast.tick("escaped" if salt_miss else cast_stage,str(n.get("last","")),cast_p,dt,thief,self,float(phase.get("pickup_elapsed",-1.)),holds,remaining)
+ # Rotate the existing skinned actor, not an impostor. No second actor or ragdoll spawn.
+ var skin:Node3D=thief.get_child(0)
+ var weight:float=smoothstep(.03,.41,film_t)*(1.-smoothstep(.59,1.11,film_t)) if salt_hit else 0.
+ skin.basis=Basis(Vector3.FORWARD,-1.34*weight)*Basis(Vector3.RIGHT,-.21*weight)*Basis(Vector3.UP,PI*.5)
+ if salt_hit and film_t<1.17:cast.pose_salt_recovery(film_t)
  if holds and lost<MAX_BAGS:
   # No double draw at contact. Keep the hidden ground prop's origin at the
   # actual hand pose so a live interruption drops it from the correct place.

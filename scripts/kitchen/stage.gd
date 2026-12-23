@@ -1,4 +1,5 @@
 extends Node3D
+const Craft=preload("res://scripts/visual/interior_craft.gd")
 ## Single-room physical set. A tag on each collider is the rendering/gameplay seam.
 signal prop_impact(id:String,speed:float,spot:Vector3)
 
@@ -231,19 +232,7 @@ func _room()->void:
  _box(self,Vector3(.45,1.48,-2.75),Vector3(2.20,.10,.26),"664032")
  # Quilted curtains and potted herbs add scale and break the wall silhouette.
  _box(self,Vector3(.45,2.67,-2.73),Vector3(2.30,.04,.05),"4e4137",.36)
- for side in [-1,1]:
-  for i in 7:
-   var x:=.45+float(side)*(.75+i*.051)
-   _box(self,Vector3(x,2.28,-2.70+sin(i*1.9)*.026),Vector3(.054,.71+i*.017,.055),"b6a387" if i%2 else "c3ad8b")
-  _box(self,Vector3(.45+float(side)*.90,2.13,-2.66),Vector3(.37,.021,.075),"754238")
- for i in 2:
-  var at:=Vector3(.92+i*.26,1.57,-2.7)
-  _cyl(self,at,.061,.14,"81533d",.083)
-  _cyl(self,at+Vector3.UP*.071,.075,.009,"4e382d")
-  for leaf in 7:
-   var ang:=TAU*leaf/7.0
-   var stalk:=_cyl(self,at+Vector3(cos(ang)*.035,.13,sin(ang)*.035),.023,.095,"537853",.009)
-   stalk.rotation=Vector3(sin(ang)*.38,0,cos(ang)*-.38)
+ Craft.mount(self,"kitchen_textiles")
  # Wall hook rail and fabric towel.
  _box(self,Vector3(3.42,1.53,-1.45),Vector3(.055,.107,.82),"624535")
  for i in 4:_box(self,Vector3(3.38,1.54,-1.72+i*.18),Vector3(.09,.036,.027),"ac9e85",.58)
@@ -266,16 +255,17 @@ func _hinge(id:String,p:Vector3,size:Vector3,c:String,slide:=false)->void:
  add_child(axis);axis.position=p
  doors[id]=axis
  axis.set_meta("slide",slide);axis.set_meta("closed_z",p.z)
- var panel:=_base(id,Vector3(size.x*.5,0,0),size,c,axis)
- _box(panel,Vector3(0,0,size.z*.5+.019),Vector3(size.x*.87,size.y*.82,.040),"7a6e53" if id=="fridge" else "54715e")
- var pull_x:=size.x*.30 if not slide else 0.0
- _box(panel,Vector3(pull_x,0,size.z*.5+.052),Vector3(.027,.16,.03),"d6a86e",.62)
+ var panel:=_base(id,Vector3(size.x*.5,0,0),size,"",axis)
+ Craft.mount(panel,"coldbox_leaf" if id=="fridge" else "kitchen_leaf",Vector3.ZERO,Vector3(size.x,size.y,size.z/.07))
 
 func _stations()->void:
  var wood:="9b6946"
  var green:="3d5e51"
- _base("",Vector3(.10,.51,-2.52),Vector3(4.10,.88,.71),green)
- _base("counter",Vector3(.10,.935,-2.52),Vector3(4.22,.07,.87),"b89162")
+ _base("",Vector3(.10,.51,-2.52),Vector3(4.10,.88,.71),"")
+ _box(self,Vector3(.10,.44,-2.52),Vector3(4.10,.74,.71),green)
+ _box(self,Vector3(.10,.831,-2.178),Vector3(4.10,.232,.021),green)
+ _base("counter",Vector3(.10,.935,-2.52),Vector3(4.22,.07,.87),"")
+ Craft.mount(self,"kitchen_counter")
  var landing:=Marker3D.new();add_child(landing);landing.position=Vector3(-.14,.97,-2.25);anchors["counter"]=landing
  for i in 5:
   var id:="cabinet" if i==1 else "drawer" if i==2 else "cabinet_"+str(i)
@@ -287,17 +277,12 @@ func _stations()->void:
  for y in [.08,2.03]:
   _base("",Vector3(-2.77,y,-2.38),Vector3(1.12,.08,1.0),"b5aa92")
  _hinge("fridge",Vector3(-3.31,1.02,-1.865),Vector3(1.08,1.98,.09),"c5b79b")
- for i in 3:
-  _box(self,Vector3(-2.77,.41+i*.48,-2.34),Vector3(.96,.025,.79),"d4ccad")
-  _box(self,Vector3(-2.77,.38+i*.48,-1.948),Vector3(.96,.042,.022),"c0aa8a")
+ Craft.mount(self,"fridge_inside",Vector3(-2.77,0,-2.34))
  # Sink rim, basin, tap with a ray target separate from the worktop.
- var basin:=_base("sink",Vector3(.38,TOP+.02,-2.51),Vector3(.85,.052,.57),"708487")
- _box(basin,Vector3(0,.036,0),Vector3(.72,.027,.46),"37474d",.52)
- _cyl(basin,Vector3(.15,.054,0),.043,.008,"252d2b")
+ var basin:=_base("sink",Vector3(.38,TOP+.02,-2.51),Vector3(.85,.052,.57),"")
+ Craft.mount(basin,"kitchen_basin",Vector3(0,-.021,0))
  var tap:=_base("faucet",Vector3(.39,1.26,-2.82),Vector3(.18,.58,.21),"")
- _cyl(tap,Vector3(0,-.045,0),.029,.434,"a9b5b3",.029,.72)
- _box(tap,Vector3(0,.15,.082),Vector3(.058,.058,.222),"b3c1bf",.7)
- _cyl(tap,Vector3(0,.117,.181),.028,.051,"b3c1bf",.024,.68)
+ Craft.mount(tap,"kitchen_tap")
  var nozzle:=Marker3D.new();tap.add_child(nozzle);nozzle.position=Vector3(0,.091,.181);anchors["faucet_lip"]=nozzle
  var drain:=Marker3D.new();tap.add_child(drain);drain.position=Vector3(0,-.205,.205);anchors["faucet_drain"]=drain
  flow=Node3D.new();add_child(flow)
@@ -314,17 +299,11 @@ func _stations()->void:
   var part:=_mesh(flow,drop,Vector3.ZERO,water);part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   faucet_droplets.append(part)
  flow.hide()
- var rack:=_base("rack",Vector3(1.06,1.03,-2.58),Vector3(.46,.13,.37),"735539")
- for i in 6:_box(rack,Vector3(-.2+i*.08,.05,0),Vector3(.024,.068,.37),"be9868")
+ var rack:=_base("rack",Vector3(1.06,1.03,-2.58),Vector3(.46,.13,.37),"")
+ Craft.mount(rack,"dish_cradle")
  # Enamel hob, burners and independently visible flame group.
- var gas:=_base("burner",Vector3(1.67,1.015,-2.50),Vector3(.73,.11,.73),"343a39")
- for x in [-.16,.16]:
-  for z in [-.15,.15]:
-   _cyl(gas,Vector3(x,.059,z),.107,.018,"161b1c")
-   for k in 4:
-    var angle:=float(k)*PI*.5
-    var g:=_box(gas,Vector3(x+cos(angle)*.096,.074,z+sin(angle)*.096),Vector3(.062,.025,.028),"807867")
-    g.rotation.y=-angle
+ var gas:=_base("burner",Vector3(1.67,1.015,-2.50),Vector3(.73,.11,.73),"")
+ Craft.mount(gas,"enamel_hob")
  for key:String in ["burner_pan","burner_pot"]:
   var offset:=Vector3(-.16,.08,.15) if key=="burner_pan" else Vector3(.16,.08,-.15)
   var jets:=Node3D.new();gas.add_child(jets)
@@ -342,34 +321,28 @@ func _stations()->void:
  _cyl(near_pan,Vector3(0,0,.033),.044,.027,"d7ad69",.042).rotation.x=PI*.5
  _cyl(near_pot,Vector3(0,0,.033),.044,.027,"8cd1c5",.042).rotation.x=PI*.5
  # Open shelving and a dining area.
- _box(self,Vector3(-.81,1.86,-2.75),Vector3(1.85,.055,.35),wood)
- for i in 4:_cyl(self,Vector3(-1.57+i*.41,1.97,-2.72),.079,.16,["934332","a58b4f","716848","8e744d"][i])
- var table:=_base("table",Vector3(1.75,.79,.64),Vector3(1.62,.105,.94),"9e6d49")
+ Craft.mount(self,"pantry_dresser")
+ var table:=_base("table",Vector3(1.75,.79,.64),Vector3(1.62,.105,.94),"")
+ Craft.mount(table,"dining_table",Vector3(0,-.79,0))
  for x in [-.66,.66]:
   for z in [-.35,.35]:
-   _base("",Vector3(x,-.40,z),Vector3(.11,.76,.103),"624432",table)
- _box(table,Vector3(0,.054,0),Vector3(.52,.01,.89),"86604a")
- for i in 3:
-  _box(table,Vector3(-.15+i*.15,.062,0),Vector3(.027,.006,.88),"b39072")
- _base("recipe",Vector3(1.82,.88,.51),Vector3(.30,.051,.23),"712e29")
- _box(self,Vector3(1.82,.907,.51),Vector3(.26,.006,.19),"d7bb88")
- for i in 6:_box(self,Vector3(1.82,.912,.44+i*.026),Vector3(.21,.006,.003),"7e6150")
+   _base("",Vector3(x,-.40,z),Vector3(.11,.76,.103),"",table)
+ var folio:=_base("recipe",Vector3(1.82,.88,.51),Vector3(.30,.051,.23),"")
+ Craft.mount(folio,"recipe_folio")
  var chairs:=[Vector3(1.74,.44,1.39),Vector3(2.73,.44,.60)]
  for i in chairs.size():
-  var seat:=_base("",chairs[i],Vector3(.39,.073,.40),"805b44")
+  var seat:=_base("",chairs[i],Vector3(.39,.073,.40),"")
   if i==1:seat.rotate_y(PI*.5)
-  for x in [-.16,.16]:
-   for z in [-.16,.16]:_box(seat,Vector3(x,-.18,z),Vector3(.046,.37,.045),"392b22")
-  for x in [-.16,.16]:_box(seat,Vector3(x,.23,.17),Vector3(.042,.46,.046),"49352a")
-  _box(seat,Vector3(0,.42,.17),Vector3(.38,.09,.06),"956849")
- var scales:=_base("scales",Vector3(-1.59,1.004,-2.40),Vector3(.47,.071,.38),"484940")
- _box(scales,Vector3(0,.044,-.026),Vector3(.40,.019,.24),"a6a8a2",.55)
- _box(scales,Vector3(0,.048,.134),Vector3(.145,.012,.064),"6da47c")
- _base("board",Vector3(-.20,1.0,-2.42),Vector3(.46,.043,.33),"995b3d")
+  Craft.mount(seat,"dining_chair",Vector3(0,-.44,0))
+ var scales:=_base("scales",Vector3(-1.59,1.004,-2.40),Vector3(.47,.071,.38),"")
+ Craft.mount(scales,"weighing_scale")
+ var chopping:=_base("board",Vector3(-.20,1.0,-2.42),Vector3(.46,.043,.33),"")
+ Craft.mount(chopping,"cutting_board")
 
 func _supplies()->void:
- _base("",Vector3(2.94,.52,-.96),Vector3(.88,.9,1.05),"466453")
- _base("",Vector3(2.94,.99,-.96),Vector3(.92,.08,1.10),"b89162")
+ _base("",Vector3(2.94,.52,-.96),Vector3(.88,.9,1.05),"")
+ Craft.mount(self,"kitchen_server",Vector3(2.94,.015,-.96))
+ _base("",Vector3(2.94,.99,-.96),Vector3(.92,.08,1.10),"")
  for role:String in ["pan_station","pot_station"]:
   var marker:=Marker3D.new()
   add_child(marker)
@@ -421,45 +394,16 @@ func spawn_prop(id:String,at:Vector3,variant:="")->RigidBody3D:
     "small_bowl":r=.087;h=.10;c="b59882"
     "large_bowl":r=.157;h=.14;c="7f9a80"
     "soup_bowl":r=.116;h=.095;c="c7b294"
-   _vessel(n,r,h,c)
+   if kind in ["pan","pot","cup"]:Craft.mount(n,"kitchen_"+kind)
+   else:_vessel(n,r,h,c)
    dims=Vector3(2*r,h,2*r)
    n.set_meta("vessel_size",Vector2(r,h))
-   if kind in ["pan","pot","cup"]:
-    if kind=="pan":_box(n,Vector3(r+.074,0,0),Vector3(.15,.027,.042),"43372e")
-    elif kind=="pot":
-     for side in [-1,1]:
-      for z in [-.037,.037]:_box(n,Vector3(side*(r+.026),.025,z),Vector3(.065,.024,.021),"695139",.47)
-      _box(n,Vector3(side*(r+.056),.022,0),Vector3(.016,.024,.079),"695139",.47)
-    else:
-     var grip:=TorusMesh.new();grip.inner_radius=.025;grip.outer_radius=.038;grip.rings=18;grip.ring_segments=8
-     _mesh(n,grip,Vector3(r+.022,0,0),_mat("aabfc3",.18,.34)).rotation.x=PI*.5
    if kind=="lid":_cyl(n,Vector3(0,.034,0),.026,.041,"4b3932")
   "knife","whisk","ladle","spatula","fork","spoon","teaspoon":
    dims=Vector3(.32,.048,.077)
-   _box(n,Vector3(-.07,0,0),Vector3(.14,.02,.034),"53352b")
-   if kind=="knife":
-    var blade:=_box(n,Vector3(.076,0,0),Vector3(.153,.008,.040),"aab6b2",.63)
-    blade.rotation.y=-.065
-    _box(n,Vector3(.076,-.001,.023),Vector3(.14,.004,.008),"d4dddc",.69)
-   elif kind=="whisk":
-    _cyl(n,Vector3(.012,0,0),.010,.041,"a5a9a0",.010,.64).rotation.z=PI*.5
-    for angle in [0.0,PI/3.0,2.0*PI/3.0]:
-     var loop:=TorusMesh.new();loop.inner_radius=.028;loop.outer_radius=.031;loop.rings=20;loop.ring_segments=6
-     var wire:=_mesh(n,loop,Vector3(.077,0,0),_mat("d8dfdf",.70,.31))
-     wire.rotation.x=angle;wire.scale=Vector3(2.4,1.0,1.05)
-   elif kind=="spatula":_box(n,Vector3(.08,0,0),Vector3(.15,.012,.078),"996343")
-   elif kind=="fork":
-    _box(n,Vector3(.045,0,0),Vector3(.12,.009,.017),"a5a9a0",.64)
-    _box(n,Vector3(.109,0,0),Vector3(.034,.009,.049),"a5a9a0",.64)
-    for i in 4:_box(n,Vector3(.146,0,-.018+i*.012),Vector3(.054,.008,.006),"a5a9a0",.64)
-   else:
-    _box(n,Vector3(.05,0,0),Vector3(.13,.01,.015),"a5a9a0",.64)
-    var head:=_cyl(n,Vector3(.15,0,0),.037,.012,"b3b0a2",.033,.57)
-    head.scale.x=1.5
-    if kind=="teaspoon":
-     for m:Node3D in n.get_children():
-      m.scale*=.64;m.position*=.64
-     dims*=.64
+   if kind=="teaspoon":
+    Craft.mount(n,"utensil_spoon",Vector3.ZERO,Vector3.ONE*.64);dims*=.64
+   else:Craft.mount(n,"utensil_"+kind)
   "egg","potato","onion","chicken":
    dims=Vector3(.09,.077,.077)
    if kind=="chicken":dims=Vector3(.23,.095,.16)
@@ -567,7 +511,7 @@ func focus(id:String)->void:
  outline_meshes.clear()
  hovered=anchors.get(id) as Node3D
  if not is_instance_valid(hovered):return
- for child in hovered.get_children():
+ for child in hovered.find_children("*","MeshInstance3D",true,false):
   if child is MeshInstance3D:
    child.material_overlay=outline
    outline_meshes.append(child)

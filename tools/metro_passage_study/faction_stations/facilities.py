@@ -75,15 +75,9 @@ def build(k):
  opening(k,8.75,1.58,3.87,2.53,doors[4:],plinth)
  def line(n,pts,ma='iron',r=.016):k.rod(n,pts,ma,r)
  def hoop(n,x,y,z,rx,rz,m,r=.012):line(n,[(x+rx*cos(i*pi/10),y,z+rz*sin(i*pi/10)) for i in range(21)],m,r)
+ from washroom_props import build as fixture
  def basin(x,y,z,rx,rz,m,kind):
-  shapes=[(-.36,.40),(-.22,.58),(-.095,.92),(0,1.0),(.025,.96)] if kind=='sink' else [(-.41,.51),(-.33,.48),(-.19,.47),(-.095,.76),(-.035,.95),(0,1.)]
-  sec=[]
-  for dh,r in shapes:sec.append((y+dh,[(x+rx*r*cos(q*pi/10),-(z+rz*r*sin(q*pi/10))) for q in range(20)]))
-  k.emit('carved_basin' if kind=='sink' else 'sanitary_bowl','loft('+k.fmt(sec)+')',m)
-  # Cavity reads as its depressed inner surface and three rings, not a featureless cylinder.
-  for q,(rr,mm) in enumerate(((.86,m),(.68,'dark'),(.43,'glass'))):
-   k.vessel('basin_shadow_floor',x,y+.01+q*.004,z,[(0,rx*rr),(.004,rx*rr*.96)],mm,0,18)
-  hoop('rolled_basin_lip',x,y+.032,z,rx*.93,rz*.93,m,.016)
+  fixture(k,'sink' if kind=='sink' else 'wc',s,(x,0,z))
  for j,z in enumerate((-6.19,-4.22)):
   x=10.12;material='wood' if s=='beaver' else 'face'
   basin(x,.446,z,.288,.238,material,'toilet')
@@ -109,8 +103,7 @@ def build(k):
   z=3.10+.18*j;line('mop_shaft',[(10.60,.14,z-.13),(10.69,.67,z),(10.70,1.45,z+.023)],'wood',.022)
   for q in range(4):line('mop_tassel',[(10.60,.16,z-.13),(10.54+q*.031,.075,z-.12),(10.49+q*.063,.025,z-.08)],'cloth',.011)
  for z in (1.95,2.47):
-  k.vessel('utility_pail',10.47,.012,z,[(0,.098),(.031,.105),(.205,.143),(.231,.147),(.243,.15)],metal,0,13)
-  line('pail_handle',[(10.33,.237,z),(10.39,.34,z),(10.46,.38,z),(10.54,.35,z),(10.61,.24,z)],metal,.009)
+  fixture(k,'pail',s,(10.47,.012,z))
  for yy in (.46,.94,1.42):
   k.along('utility_shelf',9.4,10.79,[(yy,3.50),(yy+.025,3.42),(yy+.069,3.41),(yy+.08,3.82)],'wood' if s in ('beaver','redneck') else 'iron',.025)
   for j in range(4):

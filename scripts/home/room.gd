@@ -36,6 +36,26 @@ var avatar:=Vector2.ZERO
 var direction:=Vector2.DOWN
 var editing:=false
 var suspended:=false
+const CELLAR_HATCH=Vector2i(12,11)
+var cellar:Control
+var previous_hud_visible:=false
+func _near_cellar()->bool:
+ return not suspended and not editing and avatar.distance_to(cell_center(CELLAR_HATCH))<36.
+func _open_cellar()->void:
+ if not _near_cellar() or is_instance_valid(cellar):return
+ var prototype:GDScript=load("res://scripts/basement/sump.gd")
+ if prototype==null:return
+ previous_hud_visible=game.view.hud.visible
+ set_suspended(true)
+ game.view.hud.hide()
+ cellar=prototype.new();cellar.setup(game.sound.muted)
+ add_child(cellar);cellar.closed.connect(_close_cellar)
+func _close_cellar()->void:
+ if not is_instance_valid(cellar):return
+ var old:=cellar;cellar=null;old.hide();old.queue_free()
+ game.view.hud.visible=previous_hud_visible
+ set_suspended(false);_note("Снова дома.")
+
 var hover:=Vector2i(-1,-1)
 var selection:=""
 var floor_selection:=""
@@ -619,6 +639,7 @@ func _jigota_land(heading:Vector2,solid_hit:bool)->void:
 
 func field_action_text()->String:
  if suspended or editing or jigota_eject_left>0.0 or jigota_stagger>0.0:return ""
+ if _near_cellar():return "Спуститься в подвал"
  if _jigota_near():return "Войти в Джиготную"
  if _chess_near():return "Сесть за шахматы"
  if _go_near():return "Сесть за го"
@@ -634,7 +655,9 @@ func field_action_text()->String:
 
 func interact()->void:
  if suspended or jigota_eject_left>0.0 or jigota_stagger>0.0:return
- if _jigota_near():
+ if _near_cellar():
+  _open_cellar()
+ elif _jigota_near():
   _request_jigota()
  elif _chess_near():_request_chess()
  elif _go_near():_request_go()
@@ -797,6 +820,7 @@ func _gui_input(event:InputEvent)->void:
   accept_event()
 
 func handle_back()->bool:
+ if is_instance_valid(cellar):_close_cellar();return true
  if suspended:return false
  if editing and (not selection.is_empty() or not floor_selection.is_empty()):
   _clear_selection();_buttons();queue_redraw()

@@ -71,3 +71,12 @@ command above. No model or runtime dependency is included in the game.
   foley for the fictional SpaceX consist, released CC0. They are not real
   company recordings and do not imply endorsement. The runtime still mixes
   the real background, carriage and door recordings described above.
+
+### Hinged station annex doors
+
+`annex_handle_open.ogg` and `annex_latch_close.ogg` are separate excerpts
+from [Door (Opening and Closing)](https://freesound.org/people/Breviceps/sounds/457042/)
+by **Breviceps**, dedicated to the public domain under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The original field recording was excerpted, high-passed, gain-matched, given
+a short tail fade and re-encoded in mono Ogg Vorbis at 32 kHz. No generated audio.

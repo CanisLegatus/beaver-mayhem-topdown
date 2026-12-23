@@ -10,6 +10,7 @@ const TRACKS := {
  "traction": "traction_loop.ogg", "curve": "curve_loop.ogg",
  "approach": "approach.ogg", "brake": "brake_metal.ogg", "departure": "departure.ogg",
  "door_open": "door_open.ogg", "door_close": "door_close.ogg",
+ "annex_open": "annex_handle_open.ogg", "annex_close": "annex_latch_close.ogg",
 }
 const ROOT := "res://assets/audio/metro/"
 var _loaded: Dictionary = {}

@@ -108,6 +108,11 @@ var mats:Dictionary={}
 var hud_title:Label
 var status:Label
 var action:Button
+# A Godot Button normally sees an emulated mouse for the first touch only.
+# Capture annex controls natively so a walking finger never swallows a tap.
+var door_action_index:=-1
+var door_touch_id:=-1
+var door_touch_target:=-1
 var map_button:Button
 var metro_map:Control
 var door_notice:Label
@@ -726,8 +731,10 @@ func _walk_step(next:Vector2)->void:
   if crossing!=0:_change_hall(crossing)
 
 func _can_move(p:Vector2)->bool:
- if gallery.authored_enabled and not boarding and not in_direct_link and p.y<4.04 and p.x>4.70:
-  return gallery.authored.annex.permits(p)
+ if gallery.authored_enabled and not boarding and not in_direct_link and p.y<4.04 and p.x>3.64:
+  var annex=gallery.authored.annex
+  if p.x>4.70:return annex.permits(p)
+  if annex.blocks_leaf(p):return false # Outward swings extend into the outer hall.
  if p.y< -7.10 or p.y>Track.MIRROR-16.18:return false
  if services_plan.enabled and not boarding and Link.accepts(p):
   return not services_plan.adjacent(signi(int(p.x))).is_empty()
@@ -781,6 +788,33 @@ func _near_door()->int:
  if not gallery.authored_enabled or boarding or in_direct_link or pose.x<3.4 or pose.y>4.04:return -1
  return gallery.authored.annex.eligible(pose)
 
+func _sound_annex(cue:String,at:Vector3)->void:
+ if not active or not is_instance_valid(audio) or game.sound.muted:return
+ # Same bounded one-shot pool and menu/focus cleanup as the train. Play from
+ # the actual moving handle on opening and the latch at the end of closing.
+ one_shots=one_shots.filter(func(voice):return is_instance_valid(voice) and not voice.is_queued_for_deletion())
+ if one_shots.size()>=12:one_shots.pop_front().queue_free()
+ var voice:AudioStreamPlayer3D=audio.play_at(cue,audio.to_local(at),-5.0,12.)
+ if is_instance_valid(voice):
+  voice.unit_size=2.2
+  voice.set_meta(&"metro_cue",cue)
+  one_shots.append(voice)
+
+func _operate_annex(index:int)->void:
+ if not active or not gallery.authored_enabled or boarding or in_direct_link or station_resident.opened() or metro_map.visible:return
+ var annex=gallery.authored.annex
+ # Keep the button's named door while the other finger is still walking.
+ # A small grace band covers movement during the tap without reaching
+ # through walls, operating a different door or opening it remotely.
+ if annex.reachable(pose,index,.23):
+  if not annex.door_sound.is_connected(_sound_annex):annex.door_sound.connect(_sound_annex)
+  annex.toggle(index,pose)
+ _feedback()
+
+func _action_pressed()->void:
+ if door_action_index>=0:_operate_annex(door_action_index)
+ else:_interact()
+
 func _interact()->void:
  if station_resident.opened():return
  if is_instance_valid(metro_map) and metro_map.visible:return
@@ -790,7 +824,7 @@ func _interact()->void:
   game.money-=FARE;game.update_hud()
   ticket=true
   if game.has_method("social_metro_fare_paid"):game.social_metro_fare_paid()
- elif _near_door()>=0:gallery.authored.annex.toggle(_near_door())
+ elif _near_door()>=0:_operate_annex(_near_door())
  elif _top_exit() and not boarding:
   metro_exited.emit(current_stop)
  elif _organ_available():gallery.vehicle.play_organ(Track.canonical(pose,track_side),game.sound.muted)
@@ -821,7 +855,8 @@ func _hud()->void:
  dock.offset_left=-290;dock.offset_right=-12;dock.offset_top=-128;dock.offset_bottom=-12
  dock.alignment=BoxContainer.ALIGNMENT_END;dock.mouse_filter=Control.MOUSE_FILTER_IGNORE
  action=Button.new();action.custom_minimum_size=Vector2(0,51)
- action.pressed.connect(_interact);dock.add_child(action)
+ action.focus_mode=Control.FOCUS_NONE
+ action.pressed.connect(_action_pressed);dock.add_child(action)
  var center:=Label.new();add_child(center);center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
  center.offset_left=-8;center.offset_top=-14;center.text="·";center.mouse_filter=Control.MOUSE_FILTER_IGNORE
  door_notice=Label.new()
@@ -1110,11 +1145,14 @@ func _feedback()->void:
  action.visible=not map_open and (_can_buy() or _top_exit() or organ_prompt)
  action.disabled=_can_buy() and (line.is_empty() or game.money<FARE)
  action.text="Играть на органе" if organ_prompt else ("Купить билет · %d"%FARE) if _can_buy() else "На улицу"
- var door_index:=_near_door()
- if door_index>=0 and not map_open:
-  var leaf:Dictionary=gallery.authored.annex.leaves[door_index]
-  action.visible=true;action.disabled=false;action.text=("Закрыть" if leaf.goal>0. else "Открыть")+" · "+str(leaf.label)
- if station_resident.near(self) and not map_open and not station_resident.opened():
+ door_action_index=_near_door() if not map_open and not station_resident.opened() else -1
+ if door_action_index>=0:
+  var leaf:Dictionary=gallery.authored.annex.leaves[door_action_index]
+  action.visible=true;action.disabled=false
+  var verb:="Закрыть" if not is_zero_approx(leaf.goal) else "Открыть"
+  if leaf.blocked and is_zero_approx(leaf.goal):verb="Освободи проём"
+  action.text=verb+" · "+str(leaf.label)
+ elif station_resident.near(self) and not map_open and not station_resident.opened():
   action.visible=true;action.disabled=false;action.text="Поговорить · "+str(station_resident.record.name)
  action.tooltip_text="Нажмите E или коснитесь кнопки" if organ_prompt else ""
  if boarding:
@@ -1151,7 +1189,10 @@ func _feedback()->void:
     status.text="Здесь пересадка на %s · стоянка %d с"%[change.name,ceili(maxf(0.,dwell_left))]
    else:status.text+=" · Пересадка на "+str(change.name)
  if services_plan.enabled:
-  if not run_id.is_empty():hud_title.text+="  ·  "+Plan.operator_name(operator_id)
+  # Platform title describes territory, not whichever foreign service
+  # currently happens to be at the berth. Inside a car it describes the train.
+  var title_owner:=operator_id if boarding else str(services_plan.owners.get(current_stop.id,operator_id))
+  if not title_owner.is_empty():hud_title.text+="  ·  "+Plan.operator_name(title_owner)
   if not boarding and Link.accepts(pose):
    status.text="Переход · зал "+str(line.name)+" · тот же билет"
   elif terminal_reason=="frontier" and (boarding or pose.y>=16.18):
@@ -1174,6 +1215,29 @@ func _feedback()->void:
 func _look(delta:Vector2)->void:
  yaw=wrapf(yaw-delta.x*.004,-PI,PI)
  pitch=clampf(pitch-delta.y*.0038,-.81,.81)
+
+func _annex_action_at(point:Vector2,grow:=0.)->bool:
+ if not is_instance_valid(action) or not action.is_visible_in_tree() or action.disabled:return false
+ var local:=action.get_global_transform_with_canvas().affine_inverse()*point
+ return Rect2(Vector2.ZERO,action.size).grow(grow).has_point(local)
+
+func _input(event:InputEvent)->void:
+ if not active or station_resident.opened() or not is_instance_valid(metro_map) or metro_map.visible:return
+ if event is InputEventScreenTouch:
+  if event.index==door_touch_id and not event.pressed:
+   var target:=door_touch_target
+   door_touch_id=-1;door_touch_target=-1
+   get_viewport().set_input_as_handled()
+   if not event.canceled and _annex_action_at(event.position,10.):_operate_annex(target)
+  elif event.pressed and door_touch_id<0 and door_action_index>=0 and _annex_action_at(event.position):
+   door_touch_id=event.index;door_touch_target=door_action_index
+   get_viewport().set_input_as_handled()
+ elif event is InputEventScreenDrag and event.index==door_touch_id:
+  get_viewport().set_input_as_handled()
+ elif event is InputEventMouseButton and event.device==InputEvent.DEVICE_ID_EMULATION and event.button_index==MOUSE_BUTTON_LEFT:
+  # Prevent the duplicate mouse-button event for the native touch above.
+  if door_touch_id>=0 or door_action_index>=0 and _annex_action_at(event.position):
+   get_viewport().set_input_as_handled()
 
 func _gui_input(event:InputEvent)->void:
  if station_resident.opened():return
@@ -1208,6 +1272,7 @@ func _unhandled_key_input(event:InputEvent)->void:
 
 func clear_controls()->void:
  stick_id=-1;look_id=-1;stick=Vector2.ZERO
+ door_touch_id=-1;door_touch_target=-1
 
 func set_focused(value:bool)->void:
  active=value;clear_controls()

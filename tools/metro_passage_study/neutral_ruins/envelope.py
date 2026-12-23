@@ -29,24 +29,28 @@ def platformshell():
  for x,sg in [(-14.2,-1),(14.2,1)]:
   for cz in (29.32,39.68):
    # Joining bulkhead around a continuous opening. A second arch at a deeper sightline forms concentric silhouettes.
-   for lo,hi in [(cz-3.20,cz-2.40),(cz+2.40,cz+3.20)]:
-    across('tunnel_spandrel',lo,hi,[(x,Y-1.3),(x,Y+4.4)],'concrete',.24)
-   for i in range(10):
-    t0=i/10;t1=(i+1)/10;low0=Y+1.52+1.36*math.sin(math.pi*t0);low1=Y+1.52+1.36*math.sin(math.pi*t1)
-    sheet('spandrel_fan', [[(x,lo,cz-2.52+t*5.04),(x,Y+4.55,cz-2.52+t*5.04)] for t,lo in [(t0,low0),(t1,low1)]],'concrete',.25)
+   # Rolling-stock swept volume (all five 4.7.2 production consists including door steps).
+   # Gauge relative to rail center: z +/-3.35, y [-1.45,+3.84]. Geometrically OPEN on all approaches.
+   # Shoebox lower haunches keep overhanging lamps and the tallest rooftop gear inside the arch.
+   half=3.56; spring=4.04; rise=.65
+   for lo,hi in [(cz-4.17,cz-half),(cz+half,cz+4.17)]:
+    across('tunnel_spandrel',lo,hi,[(x,Y-1.6),(x,Y+4.82)],'concrete',.14)
+   for i in range(12):
+    a0=i*pi/12;a1=(i+1)*pi/12
+    sheet('spandrel_fan',[[(x,Y+spring+rise*sin(a),cz-half*cos(a)),(x,Y+4.95,cz-half*cos(a))] for a in (a0,a1)],'concrete',.12)
    for k in range(7):
     a=x+sg*k*2.7;b=a+sg*2.7
-    profile=[(Y-1.19,cz-2.55),(Y+.04,cz-2.54),(Y+1.48,cz-2.53)]+[(Y+1.5+1.37*sin(q*pi/12),cz-2.53*cos(q*pi/12)) for q in range(1,12)]+[(Y+1.48,cz+2.53),(Y-.05,cz+2.54),(Y-1.19,cz+2.55)]
-    along('bore_segment',min(a,b)-.008,max(a,b)+.008,profile,'iron' if k%3==2 else 'concrete',.14)
-    along('cast_bore_rib',min(a,a+.12*sg),max(a,a+.12*sg),[(y-.035 if y>Y+.11 else y,cz+(z-cz)*.971) for y,z in profile],'iron',.05)
-   end=x+sg*18.87
-   across('tunnel_shadow_turn',cz-2.60,cz+2.60,[(end,Y-1.3),(end+.28*sg,Y+1.3),(end+.78*sg,Y+3.58)],'iron',.18)
-   along('ballast_return',min(x,end)-.14,max(x,end)+.14,[(Y-1.12,cz-2.65),(Y-1.01,cz),(Y-1.12,cz+2.65)],'concrete',.13)
+    profile=[(Y-1.60,cz-half),(Y+.04,cz-half)]+[(Y+spring+rise*sin(q*pi/12),cz-half*cos(q*pi/12)) for q in range(13)]+[(Y+.04,cz+half),(Y-1.60,cz+half)]
+    along('bore_segment',min(a,b)-.008,max(a,b)+.008,profile,'iron' if k%3==2 else 'concrete',.085)
+    along('cast_bore_rib',min(a,a+.12*sg),max(a,a+.12*sg),[(y-.025 if y>Y+.11 else y,cz+(z-cz)*.992) for y,z in profile],'iron',.045)
+   end=x+sg*18.9
+   along('ballast_return',min(x,end)-.14,max(x,end)+.14,[(Y-1.69,cz-half),(Y-1.64,cz),(Y-1.69,cz+half)],'concrete',.08)
+   # No cap, side dress and T-junction ends outside train bores remain unchanged.
   # Dark enclosure above the portals and crumbling central spine. Main pair of rail bores remains entirely open.
   for z0,z1 in [(14.42,26.25),(26.25,43.),(43.,54.58)]:
-   across('vault_end',z0,z1,[(x,Y+4.12),(x+.024*sg,Y+6.23),(x+.22*sg,Y+8.77)],'concrete',.16)
+   across('vault_end',z0,z1,[(x,Y+4.97),(x+.024*sg,Y+6.23),(x+.22*sg,Y+8.77)],'concrete',.16)
   across('central_spine',32.45,36.55,[(x,Y-1.21),(x,Y+4.42)],'concrete',.18)
  for a,b in [(-14.36,6.83),(14.51,16.2)]:
-  along('track_soffit',a,b,[(Y+3.91,25.9),(Y+4.05,27.3),(Y+4.18,30.2),(Y+4.12,34.5),(Y+4.18,38.8),(Y+4.05,41.7),(Y+3.91,43.10)],'concrete',.14)
+  along('track_soffit',a,b,[(Y+4.24,25.9),(Y+4.32,27.3),(Y+4.42,30.2),(Y+4.36,34.5),(Y+4.42,38.8),(Y+4.32,41.7),(Y+4.24,43.10)],'concrete',.14)
  for zz in (24.70,44.30):
   along('bridge_return_arch',6.82,14.7,[(Y+6.86,zz-.19),(Y+7.63,zz-.09),(Y+8.12,zz+.05),(Y+8.27,zz+.19)],'concrete',.12)

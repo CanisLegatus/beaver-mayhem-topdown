@@ -54,6 +54,8 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
   pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   add_child(pane)
  add_child(Dressing.instantiate())
+ preload("res://scripts/visual/interior_craft.gd").mount(self,"keepers_keypress",Vector3(-.696,.9,-3.88),Vector3.ONE,PI*.5)
+ preload("res://scripts/visual/interior_craft.gd").mount(self,"watch_radio",Vector3(-.665,1.05,-4.253),Vector3.ONE,PI*.5)
  _plaque("ГАЛЕТЫ",Vector3(-.590,.786,-3.120),Color("#613d23"),.00029)
  _plaque("ГРАФИК\nДЕЖУРСТВ",Vector3(-.703,1.073,-3.530),Color("#643529"),.00054)
  var hall_note:=_plaque("ПОЛИГОН № 4",Vector3(-.504,.956,-2.922),Color("#643529"),.00061)

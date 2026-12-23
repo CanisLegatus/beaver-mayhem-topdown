@@ -185,11 +185,7 @@ func _subway()->void:
    _box(cabin,Vector3(x-.034*side,1.951,z),Vector3(.16,.047,1.72),"a4aba0")
    for width in [-.84,.84]:_box(cabin,Vector3(x-.034*side,1.37,z+width),Vector3(.16,1.12,.048),"9caba8")
   for z in [-3.51,3.51]:
-   _box(cabin,Vector3(x-.14*side,.325,z),Vector3(.49,.55,2.73),"34494e")
-   _box(cabin,Vector3(x-.26*side,.595,z),Vector3(.66,.121,2.76),"844c53")
-   _box(cabin,Vector3(x-.095*side,.865,z),Vector3(.18,.48,2.74),"9a5960")
-   for j in 4:
-    _box(cabin,Vector3(x-.25*side,.66,z+float(j-1.5)*.64),Vector3(.61,.025,.02),"60343d")
+   preload("res://scripts/visual/interior_craft.gd").mount(cabin,"carriage_seats",Vector3(x-.24*side,0,z),Vector3(1.,1.,.94),-side*PI*.5)
    for end in [-1,1]:
     _bar(cabin,Vector3(x-.48*side,1.17,z+1.41*end),.020,2.34,"c7d7cd")
   # The right-hand doors really open onto the platform; the other side stays closed.

@@ -16,6 +16,10 @@ ROUTE=sys.argv[2] if len(sys.argv)>2 else "bridge"
 # x, Godot z; local floor y is evaluated along route
 path=[(7,23.38),(12.09,23.38),(13.12,23.38),(13.12,45.62),(12.09,45.62),(7,45.62)] if ROUTE=="bridge" else [(20,16.18),(20,10),(40,10),(40,16.18)]
 if ROUTE=="city":path=[(0,-7.65),(0,-9.6),(4.5,-9.6)]
+# For SPX use straight-flight coordinate sections; a widened landing absorbs the 90-degree
+# mitre beyond the last riser, rather than dragging each tread corner toward the bridge.
+if ROUTE=="bridge" and STYLE=="spacex":
+ path=[(7,23.38),(12.09,23.38),(13.50,23.38),(13.50,45.62),(12.09,45.62),(7,45.62)]
 lens=[math.dist(a,b) for a,b in zip(path,path[1:])];starts=[0,*accumulate(lens)]
 total=starts[-1]; half=1.27 if ROUTE=="bridge" else 1.36
 if ROUTE=="city":half=1.0
@@ -44,6 +48,7 @@ def coord(s,u,h):
   if j==0:return normal(0)
   if j==len(path)-1:return normal(j-1)
   if ROUTE=="bridge" and j in (1,len(path)-2):
+   if STYLE=="spacex":return normal(0 if j==1 else len(lens)-1)
    end=0 if j==1 else len(path)-1; elbow=2 if j==1 else len(path)-3
    a,b=mitre(end),mitre(elbow)
    return tuple(a[k]+(b[k]-a[k])*5.09/6.12 for k in (0,1))
@@ -150,7 +155,19 @@ for k,(a,b) in enumerate(zip(starts,starts[1:])):
  N=round(length/(.255 if ramp else (.42 if STYLE=='beaver' else 1.05)))
  for j in range(max(1,N)):
   s0=a+(j+.016)*length/N;s1=a+(j+.984)*length/N;h=.001
-  if ramp:
+  if ramp and STYLE=='spacex':
+   rise=length/N*4.18/5.09
+   low=a+j*length/N;high=a+(j+1)*length/N;mid=(low+high)*.5
+   level=floor(mid)+.045
+   lo,hi=(low,high) if floor(low)<floor(high) else (high,low)
+   # One closed bent-metal cassette. Opposing risers are vertical and all treads level.
+   profile=[(lo,level-rise+.004),(lo,level-.013),(lo+(hi-lo)*.034,level),
+            (hi,level),(hi,level-.025)]
+   sheet('spx_flight_tread',[[(q,u,yy-floor(q)) for q,yy in profile] for u in (-half+.060,half-.060)],'face',.020)
+   for u,v in [(-half+.08,-half+.39),(half-.39,half-.08)]:
+    w0=lo+(hi-lo)*.085;w1=lo+(hi-lo)*.22
+    sheet('spx_flight_nosing', [[(q,x,level+.009-floor(q)) for x in (u,v)] for q in (w0,w1)],'glow',.007)
+  elif ramp:
    # Cross-sections are level in WORLD y between risers.
    f0=floor(s0);f1=floor(s1);level=min(f0,f1)
    hh0=level-f0+.065;hh1=level-f1+.065

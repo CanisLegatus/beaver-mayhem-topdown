@@ -1,0 +1,109 @@
+extends SceneTree
+const Game=preload("res://scripts/game.gd")
+const Watch=preload("res://scripts/jobs/guard_night.gd")
+const Weather=preload("res://scripts/jobs/guard_weather.gd")
+var checks:=0
+var failures:=0
+var capture_dir:=""
+var frame_capture:=false
+func _initialize()->void:_test.call_deferred()
+func check(ok:bool,msg:String)->void:
+ checks+=1
+ if not ok:failures+=1;printerr("FAIL: ",msg)
+func wait_draw(n:=1)->void:
+ for i in n:
+  await process_frame
+  if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
+func still(name:String)->void:
+ if capture_dir=="" or DisplayServer.get_name()=="headless":return
+ await wait_draw()
+ check(root.get_texture().get_image().save_png(capture_dir.path_join(name+".png"))==OK,"frame "+name)
+func click(b:Button)->void:
+ if not is_instance_valid(b):check(false,"missing button");return
+ for press in [true,false]:
+  var e:=InputEventMouseButton.new()
+  e.button_index=MOUSE_BUTTON_LEFT;e.position=b.get_global_rect().get_center();e.pressed=press
+  root.push_input(e,true);await process_frame
+ await process_frame
+
+func _test()->void:
+ for a in OS.get_cmdline_user_args():
+  if a.begins_with("capture="):capture_dir=a.trim_prefix("capture=")
+ root.size=Vector2i(960,540)
+ var g:=Game.new();root.add_child(g);await process_frame
+ g.sound.muted=false
+ await click(g.view.panel.get_node("FrontMenu").actions.Districts)
+ await click(g.view.panel.get_node("OpenTestJobs"))
+ await click(g.view.panel.get_node("GuardShiftLab"))
+ var board=g.view.guard_lab
+ var seed_value:=1
+ while Watch.build_plan(seed_value).size()<2 or Weather.forecast(seed_value).kind!="storm":seed_value+=1
+ board.contract.shift.night=Watch.create(seed_value);board.screen.shift()
+ var t=board.screen.content
+ await click(t.view_button);await create_timer(.8).timeout
+ await still("00a-window-rest")
+ await click(t.salt.toggle)
+ for k in 22:
+  if capture_dir!="" and DisplayServer.get_name()!="headless":
+   root.get_texture().get_image().save_jpg(capture_dir.path_join("raise-%03d.jpg"%k),.91)
+  await wait_draw()
+ await still("00b-ads-centered")
+ check(t.salt.aimed and t.salt.blend>.9,"live mobile controls enter salt sight")
+ var arm:Skeleton3D=t.salt.model.get_node("Armature")
+ check(arm.get_bone_count()==7 and t.salt.animator.has_animation("lower") and t.salt.animator.get_animation("raise").get_track_count()==6,"authored six limb tracks and rigid prop bone")
+ var rota:=arm.get_bone_pose_rotation(2)
+ await wait_draw(4)
+ check(not rota.is_equal_approx(arm.get_bone_pose_rotation(2)),"wrist actually animates in the live skin")
+ check(absf(t.camera.fov-44.)<.1 and t.salt.bead.distance_to(t.salt.size*.5)<4.,"ADS in optical center, narrow game lens")
+ var deal=t.state.cols.duplicate(true)
+ for i in 2:
+  var row:Array=t.night.raids[i]
+  var at:float=float(row[0])+float(row[1])+1.6
+  while t.night.seconds<at:t._process(minf(.25,at-float(t.night.seconds)))
+  await wait_draw(2)
+  # Screen-space drag in the live renderer; no synthetic hit injection.
+  for k in 27:
+   var desired:Vector2=t.salt.target()+Vector2(4.,0.) if i==0 else t.salt.target()+Vector2(50.,-5.)
+   if k>8:
+    var center:Vector2=t.salt.size*.5
+    var correction:Vector2=(desired-center)*1.34
+    var base:Vector2=t.table_hit.global_position+center
+    var down:=InputEventScreenTouch.new();down.index=2;down.position=base;down.pressed=true;root.push_input(down,true)
+    var drag:=InputEventScreenDrag.new();drag.index=2;drag.position=base+correction;drag.relative=correction;root.push_input(drag,true)
+    var up:=InputEventScreenTouch.new();up.index=2;up.position=base+correction;root.push_input(up,true)
+   if capture_dir!="" and DisplayServer.get_name()!="headless":
+    root.get_texture().get_image().save_jpg(capture_dir.path_join("aim-%d-%03d.jpg"%[i,k]),.9)
+   await wait_draw()
+  var p:Vector2=t.salt.target()
+  print("AIM ",i," ",p," ",t.salt.mark," ",t.salt.bead," ",t.salt.target()," raid ",t.night.index)
+  await still("00-sight" if i==0 else "02-miss-aim")
+  print("FRAME PRE ",i," ",Engine.get_frames_drawn())
+  await click(t.salt.fire)
+  check(t.night.last==("salt_hit" if i==0 else "salt_miss"),"actual UI resolves raid "+str(i))
+  check(not Watch.salt(t.night,true) and Watch.valid(t.night),"single attempt and save valid")
+  var restored:Dictionary=bytes_to_var(var_to_bytes(t.night))
+  check(not Watch.salt(restored,true) and restored.salt_used==i and Watch.valid(restored),"one attempt survives a roundtrip")
+  check(t.salt.report.playing and (i==1 or t.salt.voice.playing),"scene actually plays the recorded sources")
+  await still("01-dropped" if i==0 else "03-escape")
+  var max_roll:=0.;var min_up:=1.;var shoulder_air:=0.;var max_step:=0.;var prev:Vector3=t.yard.thief.position
+  for j in 90:
+   max_roll=maxf(max_roll,absf(t.yard.thief.get_child(0).basis.y.x))
+   shoulder_air=maxf(shoulder_air,t.yard.thief.position.y)
+   min_up=minf(min_up,t.yard.thief.get_child(0).basis.y.y)
+   max_step=maxf(max_step,t.yard.thief.position.distance_to(prev));prev=t.yard.thief.position
+   if capture_dir!="" and DisplayServer.get_name()!="headless":
+    root.get_texture().get_image().save_jpg(capture_dir.path_join("run-%d-%03d.jpg"%[i,j]),.89)
+   await wait_draw()
+  print("MOTION ",i," roll ",max_roll," min up ",min_up," max root height ",shoulder_air," max step ",max_step," frame ",Engine.get_frames_drawn()," voice ",t.salt.last_take)
+  if i==0:check(max_roll>.85 and min_up<.45 and shoulder_air>.26,"impact throws actor sideways, lands on side");check(t.yard.thief.get_child(0).basis.y.y>.95,"visitor stands again before leaving")
+  while int(t.night.index)==i:t._process(.05)
+  check(t.night.lost==i,"lost only on miss")
+ check(t.salt.report.stream.get_length()>1. and t.salt.voice.stream.get_length()>2.,"field and performer clips loaded")
+ await click(t.salt.toggle)
+ for k in 23:
+  if capture_dir!="" and DisplayServer.get_name()!="headless":
+   root.get_texture().get_image().save_jpg(capture_dir.path_join("lower-%03d.jpg"%k),.91)
+  await wait_draw()
+ check(absf(t.camera.fov-56.)<.1 and t.salt.animator.current_animation=="rest","lower returns to shoulder and restores lens")
+ check(t.state.cols==deal and t.night.dogs<=0.,"card table and dog cooldown untouched")
+ g.queue_free();await wait_draw(2);print("SALT: ",checks-failures,"/",checks);quit(1 if failures>0 else 0)

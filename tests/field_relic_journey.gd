@@ -22,6 +22,7 @@ func slot(name_:String)->void:
 func frames(n:int):
  for i in n:await physics_frame
 func deploy_cycle(label:String):
+ slot("s0")
  var seen:Dictionary={}
  for i in 10:
   var id:String=game.equipment.held_id()

@@ -12,6 +12,9 @@ func _initialize():
  ck(kit.held_id()=="","empty hands by default")
  var seen:Dictionary={}
  kit.combat=true
+ ck(kit.held_id()==kit.CLASSIC_ID,"armed default is the classic launcher, not a relic")
+ ck(Rect2(Vector2.ZERO,kit.CLASSIC_TEXTURE.get_size()).encloses(kit.CLASSIC_REGION),"classic held art uses original launcher crop")
+ kit.select_quick(0)
  for n in 10:
   seen[kit.held_id()]=true
   var rid:Rect2=Rect2(kit._item_region(kit.item)[0])
@@ -23,12 +26,18 @@ func _initialize():
  for n in 4:
   kit.select_quick(n);ck(kit.active_slot==n and kit.quick[n]==kit.item,"select slot")
  kit.restore({"item":2,"combat":true})
- ck(kit.held_id()=="horn" and kit.active_slot==2,"legacy save third item preserved")
+ ck(kit.uses_classic() and kit.item==2 and kit.active_slot==2,"legacy armed save gets classic without losing its selected relic")
+ kit.select_quick(2)
+ ck(kit.held_id()=="horn","legacy third relic remains available")
  kit.restore({"item":1,"combat":true})
- ck(kit.held_id()=="perigee","legacy save second item preserved")
+ ck(kit.uses_classic() and kit.item==1,"legacy second relic remains configured")
+ kit.select_quick(1)
+ ck(kit.held_id()=="perigee","legacy second relic remains available")
  kit.select_quick(3);kit.cycle("item");kit.cycle("item");kit.cycle("item")
  var s:Dictionary=kit.snapshot();kit.restore(s)
- ck(kit.snapshot()==s,"loadout roundtrip")
+ ck(kit.snapshot()==s and not kit.classic_selected,"loadout and deliberate relic roundtrip")
+ kit.select_classic();s=kit.snapshot();kit.restore(s)
+ ck(kit.uses_classic() and kit.snapshot()==s,"classic selection roundtrips without replacing any arc relic")
  kit.restore({"quick":[0,0,"oops",60],"item":9,"active_slot":3,"combat":true})
  ck(kit.quick==[0,1,2,9],"invalid save recovers")
  kit.combat=false;ck(kit.held_id()=="","stowing restores peaceful state")

@@ -58,6 +58,45 @@ func configure(style:String,west_open:bool,east_open:bool,express:bool)->void:
    if key in ["bridge","interchange","interchange_west"]:h.position.y=-6.4
    var near_node:=required(style,key,"near")
    var far_node:=required(style,key,"far") if ResourceLoader.exists(prefix+"far/"+key+".scn","PackedScene") else null
+   if key=="facilities":preload("res://scripts/visual/interior_craft.gd").mount(near_node,"annex_"+style)
+   if key in ["entry","platform"]:
+    var stow:Dictionary={
+     "beaver":[Vector3(-3.55,.76,-1.69),Vector3(-8.14,-5.91,16.04)],
+     "redneck":[Vector3(1.87,.016,-6.91),Vector3(-6.87,-6.39,15.77)],
+     "spacex":[Vector3(-3.89,1.09,-1.776),Vector3(-2.70,-5.32,53.42)],
+     "outcast":[Vector3(3.54,.685,-7.12),Vector3(4.44,-5.72,15.52)],
+     "neutral":[Vector3(-4.51,.005,-1.45),Vector3(-8.02,-6.395,16.22)]}
+    var off:Vector3=stow[style][0 if key=="entry" else 1]
+    preload("res://scripts/visual/interior_craft.gd").mount(near_node,"wares_"+style,off,Vector3.ONE*.76 if key=="entry" else Vector3.ONE,PI if style=="spacex" and key=="platform" else 0.)
+   if key=="platform":
+    # Elevated double-faced station cabinets above existing circulation (no added floor obstacles).
+    var craft=preload("res://scripts/visual/interior_craft.gd")
+    # Platform islands on the concourse side of the safe strip, oriented toward the spectator.
+    for pose_:Vector3 in [Vector3(-9.45,-6.385,24.60),Vector3(-14.8,-6.385,46.32)]:
+     var yaw_:float=PI if pose_.z<30.0 else 0.
+     var stand:Node3D=craft.mount(near_node,"island_"+style,pose_,Vector3.ONE,yaw_+.08)
+     for m in stand.find_children("*","MeshInstance3D",true,false):m.visibility_range_end=35.
+    var carrier:Node3D=craft.mount(near_node,"way_"+style)
+    var face=carrier.find_children("*","MeshInstance3D",true,false)[0]
+    var signs:=MultiMesh.new();signs.transform_format=MultiMesh.TRANSFORM_3D;signs.mesh=face.mesh;signs.instance_count=6
+    var index:=0
+    for x:float in [-13.0,-2.30,13.3]:
+     for z:float in [22.9,46.1]:
+      signs.set_instance_transform(index,Transform3D(Basis(Vector3.UP,PI if z<30.0 else 0.),Vector3(x,-4.28,z))*face.transform);index+=1
+    near_node.remove_child(carrier);carrier.free()
+    var gang:=MultiMeshInstance3D.new();gang.name="SuspendedRouteCases";gang.multimesh=signs
+    gang.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;gang.visibility_range_end=56.;near_node.add_child(gang)
+    # Recessed edge-wing alcoves remain outside travel, ticket, transfer and train volumes.
+    var alcove:Node3D=craft.mount(near_node,"bay_"+style)
+    var panel=alcove.find_children("*","MeshInstance3D",true,false)[0]
+    var bays:=MultiMesh.new();bays.transform_format=MultiMesh.TRANSFORM_3D;bays.mesh=panel.mesh;bays.instance_count=4
+    var locations:=[Vector3(-15.45,-6.385,53.79),Vector3(-8.98,-6.385,53.88),Vector3(-15.35,-6.385,14.95),Vector3(14.8,-6.385,15.03)]
+    for j in locations.size():
+     bays.set_instance_transform(j,Transform3D(Basis(Vector3.UP,PI if j<2 else 0.),locations[j])*panel.transform)
+    near_node.remove_child(alcove);alcove.free()
+    var wing:=MultiMeshInstance3D.new();wing.name="WallArtWorkshops";wing.multimesh=bays
+    wing.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;wing.visibility_range_end=63.;near_node.add_child(wing)
+   if key=="facilities" and style=="outcast":preload("res://scripts/visual/interior_craft.gd").mount(near_node,"church_trestle")
    h.add_child(near_node)
    if far_node:h.add_child(far_node);far_node.hide()
    parts[key]={"holder":h,"near":near_node,"far":far_node,"at_far":false}
@@ -73,6 +112,8 @@ func configure(style:String,west_open:bool,east_open:bool,express:bool)->void:
  name="AuthoredStation_"+family
 
 func blocked(p:Vector2)->bool:
+ for center_:Vector2 in [Vector2(-9.45,24.60),Vector2(-14.8,46.32)]:
+  if Rect2(center_-Vector2(.75,.31),Vector2(1.5,.62)).grow(RADIUS).has_point(p):return true
  for d in Occupancy.BOUNDS.get(family,[]):
   if Rect2(Vector2(d[0],d[2]),Vector2(d[1]-d[0],d[3]-d[2])).grow(RADIUS).has_point(p):return true
  return false

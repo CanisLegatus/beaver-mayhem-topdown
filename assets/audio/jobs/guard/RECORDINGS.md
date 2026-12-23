@@ -29,4 +29,6 @@ The three long, stereo ambience masters are distinct recorded excerpts arranged 
 
 CC BY attribution: “Dog Sleeping, Breathing” (Luna performing) by iainmccurdy, [original recording](https://freesound.org/people/iainmccurdy/sounds/642326/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: excerpted, band-limited, downmixed/resampled, gain-adjusted, faded and encoded as `zhuchka_sigh.ogg`. No endorsement implied.
 
+Weather: [Rain and thunder](https://commons.wikimedia.org/wiki/File:Rain_and_thunder.ogg), field recording by Caesar in Sundbyberg, 27 August 2006, released into the public domain by its author. [Original Vorbis](https://upload.wikimedia.org/wikipedia/commons/4/42/Rain_and_thunder.ogg), SHA-256 `cbfd7b7504bc4e53d6e56ac8d933ba56f97cc28f15a46800c74c2d8eccb3fa89`. The two game cues use only recording excerpts: rain is 8.5–18.4 s, high pass 140 Hz, low pass 7500 Hz, +11 dB, with a 0.95 s equal-power loop seam; thunder is 2.85–8.15 s, high pass 42 Hz, faded 0.17/1.05 s. Both are mono, 24 kHz Vorbis. No synthesized rain or thunder.
+
 Exact EQ, trim and level parameters: `RECORDINGS.json`. To reproduce, download the listed previews as their numeric IDs plus `.mp3`, then run `python3 tools/edit_guard_field_recordings.py /path/to/preview-mp3-directory` from the repository. No network at runtime.

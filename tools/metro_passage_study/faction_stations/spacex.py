@@ -194,19 +194,8 @@ def observation(f):
     visor(f,2.81,.59,3.15)
 
 def machine(f):
-    # Self-service tea unit: take-away mouth has real sides, ceiling, cup/bottle silhouettes and drip grate.
-    f.sub(0,1.12).pad('supplier_outer_fairing',1.33,2.16,.19,.04,'body',.13)
-    f.sub(0,1.28,.20).pad('tea_recess',.92,1.48,.19,.013,'iron',.025)
-    g=f.sub(0,1.73,.27);optic(g,.77,.33)
-    text(g,'TEA',.15,.122,'glow')
-    f.sub(0,1.05,.26).pad('dispensing_niche',.74,.61,.09,.024,'dark',.017)
-    for s in (-1,1):
-        f.strip('recess_cheek',[[(s*.37,.74,.28),(s*.43,.71,.42)],[(s*.37,1.42,.28),(s*.42,1.42,.41)]],'iron',.031)
-    f.strip('drip_platform',[[(-.40,y,d),(.40,y,d)] for y,d in [(.74,.26),(.69,.45),(.71,.64),(.75,.64)]],'accent',.029)
-    for j in range(5):f.line('cup_grate',[(-.25,.737+j*.001),(.25,.737+j*.001)],.42+j*.035,'dark',.012)
-    u,v,z=f.p(0,.745,.44);f.k.vessel('reusable_mug',u,v,z,[(0,.076),(.018,.087),(.17,.104),(.18,.110)],'face',sides=10)
-    f.line3('cup_spout',[(0,1.35,.30),(0,1.34,.40),(0,1.28,.45)],'brass',.029)
-    f.sub(-.22,.42,.18).pad('cup_return_lip',.43,.16,.05,.024,'iron',.022)
+    from coffee_appliance import build
+    build(f)
 
 def airway(f,w):
     # Atmospheric conditioning plant: a recessed, deeply profiled manifold, real trailing feed and modulated grilles.

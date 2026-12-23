@@ -350,6 +350,7 @@ func _spawn(center:Vector2,screen:Rect2,center_cell:Vector2i)->bool:
   person.set_art(Profile.art(visitor,spawns))
   person.visual.modulate=Color.WHITE
   person.set_meta("civilian_origin",visitor)
+  person.set_meta("ambient_dialogue_id","ambient-street-%s-%s-%s-%s"%[game.world_seed,cell.x,cell.y,spawns])
   person.role="passerby"
   person.enable_passer_hits()
   add_child(person)

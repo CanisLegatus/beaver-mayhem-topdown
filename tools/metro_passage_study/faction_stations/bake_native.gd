@@ -43,7 +43,12 @@ func bake(folder:String,faction:String,rel:String,manifest:Dictionary)->void:
 		for i in mesh.get_surface_count():
 			var old:Material=mesh.surface_get_material(i)
 			if not old or not repl.has(old.get_instance_id()):fail("Unmapped material "+input);continue
-			(mesh as ArrayMesh).surface_set_material(i,repl[old.get_instance_id()]);surfaces+=1
+			var picked:Material=repl[old.get_instance_id()]
+			if faction=="spacex" and rel.get_file()=="bridge.glb" and old.resource_name=="glow":
+				var ribbon:=DEST.path_join("spacex/transfer_wayfinding.tres")
+				if not ResourceLoader.exists(ribbon):fail("Missing supplied guide shader "+ribbon);continue
+				picked=load(ribbon)
+			(mesh as ArrayMesh).surface_set_material(i,picked);surfaces+=1
 			triangles+=(mesh as ArrayMesh).surface_get_array_index_len(i)/3
 	var p:=PackedScene.new();if p.pack(root)!=OK:fail("pack "+input);root.free();return
 	var target:=DEST.path_join(faction).path_join(rel.get_basename()+".scn")

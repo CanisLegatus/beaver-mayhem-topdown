@@ -1,4 +1,5 @@
 extends Node3D
+const Craft=preload("res://scripts/visual/interior_craft.gd")
 ## Presentation of true table positions only. This stage never advances or corrects the solver.
 const W := .875
 const L := 1.750
@@ -166,19 +167,17 @@ func _building() -> void:
    _box(Vector3(x-sign_*.133,.52,-3.50+i*.87),Vector3(.047,.69,.059),"956445","wood")
   for i in 7:
    _box(Vector3(-2.67+i*.889,.52,z-sign_*.133),Vector3(.059,.69,.047),"956445","wood")
+ Craft.mount(self,"scorecase",Vector3(1.59,1.24,3.575),Vector3.ONE,PI)
+ Craft.mount(self,"scorecase",Vector3(-2.78,1.21,-.54),Vector3.ONE*.82,PI*.5)
+ Craft.mount(self,"trophy_case",Vector3(-1.57,1.20,3.55),Vector3.ONE*1.10,PI)
+ for w:float in [-1.,1.]:Craft.mount(self,"club_curtain",Vector3(w*2.694,1.28,1.35),Vector3.ONE,-w*PI*.5)
  # Bench, brass-legged drinks ledge, numbered racks and three framed pool diagrams.
  for side:int in [-1,1]:
   var x:=side*2.48
-  _box(Vector3(x,.27,-2.36),Vector3(.64,.52,1.59),"433125","wood")
-  _box(Vector3(x,.557,-2.36),Vector3(.62,.19,1.58),"244a40")
-  _box(Vector3(x+side*.27,.92,-2.36),Vector3(.17,.61,1.59),"244a40")
+  Craft.mount(self,"club_bench",Vector3(x,0,-2.36),Vector3(1.,1.,1.),-side*PI*.5)
   _block(Vector3(x,.4,-2.36),Vector3(.66,.83,1.62))
-  for z:float in [-2.79,-2.35,-1.91]:
-   _box(Vector3(x,.661,z),Vector3(.56,.008,.018),"826442")
-  _box(Vector3(x,.992,2.50),Vector3(.62,.08,.56),"683f25","wood")
-  for offset:float in [-.22,.22]:
-   _cyl(Vector3(x+offset,.49,2.51),.019,.97,"94754d",null,-1.,.65)
-  _cyl(Vector3(x,1.075,2.51),.038,.105,"c09157")
+  Craft.mount(self,"keepers_cabinet",Vector3(x,0,2.50),Vector3(.59,1.13,1.17),-side*PI*.5)
+  Craft.mount(self,"salon_cup",Vector3(x,1.006,2.50))
  _box(Vector3(0,1.69,-3.59),Vector3(2.51,.7,.13),"2a292b","wood")
  for i in 3:
   var x:=-.79+float(i)*.79
@@ -190,10 +189,7 @@ func _building() -> void:
  var cue_rack:=Node3D.new()
  cue_rack.position=Vector3(2.76,.10,1.18);cue_rack.rotation.y=-PI*.5
  add_child(cue_rack)
- _box(Vector3(0,.32,0),Vector3(.82,.11,.14),"724523","wood",cue_rack)
- _box(Vector3(0,1.46,0),Vector3(.82,.09,.13),"724523","wood",cue_rack)
- for j in 6:
-  _cyl(Vector3(-.33+j*.133,.91,.053),.012,1.2,"bc8e54",cue_rack,.006)
+ Craft.mount(cue_rack,"cue_rack")
  # Framed frosted-glass window.
  for x_sign:int in [-1,1]:
   var pane_x:=x_sign*2.824
@@ -207,12 +203,8 @@ func _table() -> void:
  # The cloth plugs fit the open throats between the actual rails. Ball vertical display is solver-independent.
  _cloth()
  _block(Vector3(0,.51,0),Vector3(W*2+.24,.84,L*2+.24))
+ Craft.mount(self,"pool_base")
  for x_sign:int in [-1,1]:
-  for z_sign:int in [-1,1]:
-   var p:=Vector3(x_sign*.64,.42,z_sign*1.26)
-   _cyl(p,.124,.65,"513322",null,.16,.05)
-   _cyl(Vector3(p.x,.115,p.z),.14,.11,"33251b")
-   _cyl(Vector3(p.x,.246,p.z),.128,.021,"ac7a4c",null,-1.,.65)
   # Long rails end before the pockets instead of hiding a continuous collider underneath.
   for z_sign:int in [-1,1]:
    var center:=z_sign*(L/2+.011)

@@ -70,6 +70,12 @@ func return_button(text="RETURN"):
 var graphics_return="menu"
 var test_return="menu"
 var guard_lab:Node
+var test_courier:=false
+var courier_exit:Button
+var courier_sandbox:SubViewportContainer
+var courier_guest:Node
+var courier_previous_processing:=Node.PROCESS_MODE_INHERIT
+const TestJobCatalog=preload("res://scripts/jobs/catalog.gd")
 var front_audio_return="menu"
 
 func open_front_audio(origin:String):
@@ -112,18 +118,111 @@ func graphics_screen():
   graphics_choice("Свет фар на дороге",["ВЫКЛ.","ВКЛ."],int(game.graphics.street_headlights_low),350,game.set_street_headlights_low,status)
  button(panel,"НАЗАД",Vector2(672,470),Vector2(260,50),close_graphics)
 
-func _open_guard_lab()->void:
- if not preload("res://scripts/jobs/guard_lab_gate.gd").enabled() or is_instance_valid(guard_lab) or game.mode!="test_options":return
+func _in_test_job_picker()->bool:
+ return game.mode=="job_test_options" or (game.mode=="test_options" and game.lab_front)
+
+func _test_jobs_return()->void:
+ game.show_screen("test_options" if game.lab_front else "job_test_options")
+
+func _open_guard_lab(job:="guard")->void:
+ if is_instance_valid(guard_lab) or not _in_test_job_picker() or job not in TestJobCatalog.HIRING:return
+ if job=="courier":_open_courier_lab();return
  game.mode="jobs";game.controls.reset();clear_panel()
  # No mesh or character is loaded when entering the regular main menu.
  var lab_script=load("res://scripts/jobs/guard_shift_lab.gd")
  guard_lab=lab_script.new();panel.add_child(guard_lab)
  guard_lab.closed.connect(_close_guard_lab,CONNECT_ONE_SHOT)
- guard_lab.begin(game,panel)
+ guard_lab.begin(game,panel,job)
 
 func _close_guard_lab()->void:
  guard_lab=null
- game.show_screen("test_options")
+ _test_jobs_return()
+
+func _open_courier_lab()->void:
+ if test_courier or game.disposable_job_world:return
+ test_courier=true
+ if game.lab_front:
+  if not _start_courier_assignment():
+   test_courier=false;_test_jobs_return();notice("Не загрузилась тестовая смена курьера.");return
+  _courier_close_button()
+  return
+ # A real second game world, not a teleport or a change to the live campaign.
+ # The original Game and audio processing are suspended until the guest closes.
+ courier_previous_processing=game.process_mode
+ game.process_mode=Node.PROCESS_MODE_DISABLED
+ game.sound.music_player.stream_paused=true
+ courier_sandbox=SubViewportContainer.new()
+ courier_sandbox.name="DisposableCourierSandbox";courier_sandbox.stretch=true
+ courier_sandbox.process_mode=Node.PROCESS_MODE_ALWAYS;courier_sandbox.z_index=35
+ courier_sandbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(courier_sandbox)
+ var sandbox:=SubViewport.new()
+ sandbox.size=Vector2i(game.get_viewport_rect().size)
+ sandbox.world_2d=World2D.new();sandbox.own_world_3d=true
+ courier_sandbox.add_child(sandbox)
+ courier_guest=game.get_script().new()
+ courier_guest.disposable_job_world=true
+ sandbox.add_child(courier_guest)
+ courier_guest.sound.muted=game.sound.muted
+ courier_guest.sound.music_muted=game.sound.music_muted
+ if not courier_guest.view._start_courier_assignment():
+  _close_courier_lab();notice("Не загрузилась тестовая смена курьера.");return
+ _courier_close_button()
+
+func _courier_close_button()->void:
+ # Added to the host focus plane, also active while that Game is suspended.
+ var at:Vector2=game.get_viewport_rect().end-Vector2(142.,62.)
+ courier_exit=button(self,"К ТЕСТАМ",at,Vector2(124,42),_close_courier_lab)
+ courier_exit.name="ExitTestCourier";courier_exit.z_index=40
+ courier_exit.process_mode=Node.PROCESS_MODE_ALWAYS
+
+func _start_courier_assignment()->bool:
+ game.start_level(42,8)
+ if game.mode!="playing":return false
+ var board:Node=game.work_board
+ var origin:Vector2=game.player.position
+ var tried:Array=[]
+ for attempt in 8:
+  var post:Dictionary=board.nearest("courier",origin,tried)
+  if post.is_empty():break
+  tried.append(post.id)
+  game.player.position=post.approach
+  game.level.stream_at(post.approach,true)
+  game.camera.reset_smoothing();game.camera.force_update_scroll()
+  if not board.at_site(post):continue
+  if game.mode!="jobs":board.open()
+  board.sign_up("courier",post.id)
+  if board.contract.get("id","")=="courier":return true
+ board.clear_view()
+ return false
+
+func _close_courier_lab()->void:
+ if not test_courier:return
+ test_courier=false
+ if is_instance_valid(courier_exit):courier_exit.queue_free()
+ courier_exit=null
+ if is_instance_valid(courier_sandbox):
+  remove_child(courier_sandbox);courier_sandbox.queue_free()
+  courier_sandbox=null;courier_guest=null
+  game.process_mode=courier_previous_processing
+  game.sound.music_player.stream_paused=game.sound.music_muted
+ else:
+  game.work_board.reset_state()
+  game.money=0
+ _test_jobs_return()
+
+func _test_job_buttons()->void:
+ title("ТЕСТОВЫЕ СМЕНЫ")
+ paragraph(panel,"Сразу к работе. Закрытие теста не выдаёт награду в кампании и не меняет сохранения.",Vector2(28,82),884,18)
+ var descriptions={"guard":"Ночная смена, карты и двор","clerk":"Касса и приёмка","courier":"Два адреса на тестовой карте","loader":"Первая задача склада","baker":"Полная смена пекарни"}
+ for i in TestJobCatalog.HIRING.size():
+  var job:String=TestJobCatalog.HIRING[i]
+  var x:=28.0+463.0*float(i%2)
+  var y:=145.0+104.0*float(floori(float(i)*.5))
+  var shortcut:=button(panel,TestJobCatalog.title(job),Vector2(x,y),Vector2(433,65),_open_guard_lab.bind(job))
+  shortcut.name="GuardShiftLab" if job=="guard" else "JobTest_"+job
+  label(panel,descriptions[job],Vector2(x+10.,y+65.),15,Color("#91c9c2"))
+ var back:Callable=func():game.show_screen(test_return if game.lab_front else "test_options")
+ button(panel,"НАЗАД",Vector2(672,470),Vector2(260,50),back)
 
 func open_test_options(origin):
  test_return=origin;game.show_screen("test_options")
@@ -136,14 +235,14 @@ func screen(mode):
  if mode=="graphics" and not graphics_return.begins_with("menu"):
   graphics_screen()
   return
+ if game.disposable_job_world and mode=="paused":
+  title("ТЕСТОВАЯ СМЕНА · КУРЬЕР");return_button("ПРОДОЛЖИТЬ");return
+ if mode=="job_test_options" or (mode=="test_options" and game.lab_front):
+  _test_job_buttons()
+  return
  if mode=="test_options":
   title("TEST OPTIONS")
-  if preload("res://scripts/jobs/guard_lab_gate.gd").enabled() and test_return.begins_with("menu"):
-   button(panel,"КАМОРКА · НОЧНАЯ СМЕНА",Vector2(28,470),Vector2(432,50),_open_guard_lab).name="GuardShiftLab"
-   if game.lab_front:
-    paragraph(panel,"Каморка сторожа: Жучка, карты, чайник и ночной двор. Тест не меняет сохранения.",Vector2(28,126),740,22)
-    button(panel,"НАЗАД",Vector2(672,470),Vector2(260,50),func():game.show_screen(test_return))
-    return
+  button(panel,"ТЕСТОВЫЕ СМЕНЫ",Vector2(28,470),Vector2(432,50),func():game.show_screen("job_test_options")).name="OpenTestJobs"
   paragraph(panel,"Balance: $%d
 Immortality and cash are saved with the game."%game.money,Vector2(28,126),442,22)
   button(panel,"IMMORTALITY: "+("ON" if game.immortal else "OFF"),Vector2(500,122),Vector2(432,60),func():game.set_immortal(not game.immortal);screen("test_options"))
@@ -271,6 +370,9 @@ func refresh_values():
   var usable=viewport.intersection(game.get_viewport().get_screen_transform().affine_inverse()*safe)
   if usable.has_area():area=usable
  hud.layout(area)
+ if is_instance_valid(courier_exit):
+  courier_exit.position=area.end-Vector2(142.,62.)
+  courier_exit.visible=test_courier and game.mode in ["playing","jobs","paused"]
  var panel_scale=minf(area.size.x/PANEL_SIZE.x,area.size.y/PANEL_SIZE.y)
  panel.scale=Vector2.ONE*panel_scale
  panel.position=area.get_center()-PANEL_SIZE*panel_scale/2

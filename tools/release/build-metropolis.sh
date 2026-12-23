@@ -125,6 +125,12 @@ for style in beaver redneck spacex outcast neutral; do
 done
 check civilian_crowd_profiles "$tmp/civilian-crowds.log"
 check guard_yard_3d_stage "$tmp/guard-yard.log"
+for test_name in guard_chase_voice guard_salt_public public_test_shift_entry guard_cozy_integration guard_weather_revision; do
+  check "$test_name" "$tmp/$test_name.log"
+done
+check ambient_dialogue_preview "$tmp/ambient-dialogue.log" -- --world-30x-metropolis --seed=60
+check classic_log_playthrough "$tmp/classic-log.log" -- --world-30x-metropolis --seed=60
+check metro_tunnel_preview "$tmp/metro-tunnel.log" -- --world-30x-metropolis --seed=60 style=spacex
 for test_name in home_cutaway_3d jobs_guard_interior guard_drink_sound guard_durak_stage; do
   check "$test_name" "$tmp/$test_name.log"
 done
@@ -183,7 +189,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         raise SystemExit('Missing guard_shift_lab in packed project settings')
 PYTHON
 fi
-grep -Fq "versionCode='48' versionName='0.22.0-metropolis-v4'" <<< "$badging"
+grep -Fq "versionCode='49' versionName='0.22.1-metropolis-v4'" <<< "$badging"
 grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
 if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
 unzip -Z1 "$out/$apk" > "$tmp/entries"

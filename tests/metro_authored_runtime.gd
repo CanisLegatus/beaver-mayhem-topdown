@@ -14,9 +14,18 @@ func run_door(name_:String,point:Vector2,through:Vector2)->bool:
  _check(closed_solid,name_+" closed leaf solid")
  _check(station._near_door()==idx and station.action.visible,name_+" live action target and button")
  if station._near_door()!=idx:return false
- await _tap(station.action,name_+" via touch")
+ await process_frame # finger release from walking must reach the native input pipeline
+ station._advance(.005)
+ var rect:Rect2=station.action.get_global_rect()
+ _check(station.action.is_visible_in_tree() and not station.action.disabled and root.get_visible_rect().grow(.5).encloses(rect),name_+" native touch target fits")
+ var at:Vector2=rect.get_center()
+ _touch(at,true,3);await process_frame
+ print("DOOR_LATCH press id=",station.door_touch_id," target=",station.door_touch_target," expected=",idx," shown=",station.door_action_index," pose=",station.pose)
+ _touch(at,false,3);await process_frame
+ print("DOOR_LATCH release goal=",leaf.goal," id=",station.door_touch_id," pose=",station.pose)
  for i in 36:station._advance(.035)
- var opened:bool=leaf.a>deg_to_rad(85.)
+ print("DOOR_LATCH angle=",leaf.a," blocked=",leaf.blocked)
+ var opened:bool=absf(leaf.a)>deg_to_rad(85.)
  _check(opened,name_+" opens continuously on fitted hinge")
  var moved:=_walk(through)
  _check(moved,name_+" real character fits through the open door")

@@ -1,4 +1,5 @@
 extends Node3D
+const Craft=preload("res://scripts/visual/interior_craft.gd")
 const Rules=preload("res://scripts/twenty_one/rules.gd")
 const FELT_Y:=1.11
 var camera:Camera3D
@@ -81,30 +82,18 @@ func _salon()->void:
  for x in [-3.8,3.8]:
   _box(self,Vector3(x,1.65,-.1),Vector3(.16,3.3,6),art.wood)
  _box(self,Vector3(0,.58,-2.90),Vector3(8.0,1.1,.08),art.wood)
- for x in [-3.05,-2.20,2.20,3.05]:
-  _box(self,Vector3(x,1.82,-2.88),Vector3(.8,2.4,.12),art.velvet)
-  _box(self,Vector3(x-.41,1.82,-2.80),Vector3(.022,2.4,.035),art.gold)
-  _box(self,Vector3(x+.41,1.82,-2.80),Vector3(.022,2.4,.035),art.gold)
-  for k in range(-2,3):
-   _cyl(self,Vector3(x+.16*k,1.88,-2.80),2.1,.045,art.velvet)
+ Craft.mount(self,"club_honours")
  _box(self,Vector3(0,1.07,-2.84),Vector3(7.9,.055,.085),art.gold)
  _box(self,Vector3(0,2.78,-2.87),Vector3(2.13,.63,.075),art.wood)
  _box(self,Vector3(0,2.80,-2.815),Vector3(1.98,.52,.055),art.felt)
  _label(self,"САЛОН  ·  XXI",Vector3(0,2.80,-2.78),.0027,Color("#ffdd99"),false)
  for x in [-2.55,2.55]:
-  _box(self,Vector3(x,.73,-2.62),Vector3(.11,.95,.11),art.gold)
-  _cyl(self,Vector3(x,1.24,-2.62),.13,.20,art.gold,.13)
-  _cyl(self,Vector3(x,1.43,-2.62),.31,.24,art.lamp,.14)
- _cyl(self,Vector3(0,3.25,-.3),.17,.43,art.gold,.34)
- for i in range(8):
-  var a:=i*TAU/8.0
-  _cyl(self,Vector3(cos(a)*.33,3.10,-.3+sin(a)*.33),.19,.062,art.lamp,.035)
+  Craft.mount(self,"keepers_cabinet",Vector3(x,0,-2.62),Vector3(.65,1.02,1.2))
+  Craft.mount(self,"reading_lamp",Vector3(x,.91,-2.62))
+ Craft.mount(self,"salon_chandelier",Vector3(0,2.95,-.3))
 
 func _table()->void:
- var pedestal:=_cyl(self,Vector3(0,.55,.17),1.04,.56,art.burl,.45)
- pedestal.scale.x=1.3
- var edge:=_cyl(self,Vector3(0,1.045,0),.13,1.0,art.gold)
- edge.scale=Vector3(1.95,1,1.25)
+ Craft.mount(self,"card_salon")
  for p in [[1.076,1.90,1.20,art.wood],[1.103,1.80,1.10,art.felt]]:
   var t:=_cyl(self,Vector3(0,p[0],0),.025,1.0,p[3]);t.scale=Vector3(p[1],1,p[2])
  _label(self,"О Ч К О",Vector3(0,FELT_Y+.012,.04),.00155,Color("#a87868"))
@@ -117,9 +106,7 @@ func _table()->void:
  _box(self,Vector3(-1.06,FELT_Y+.078,-.71),Vector3(.26,.014,.37),art.back)
 
 func _seat()->void:
- _box(self,Vector3(0,.88,-1.76),Vector3(1.18,.15,.85),art.wood)
- _box(self,Vector3(0,1.62,-2.20),Vector3(1.27,1.52,.15),art.gold)
- _box(self,Vector3(0,1.64,-2.09),Vector3(1.17,1.46,.12),art.velvet)
+ Craft.mount(self,"club_bench",Vector3(0,.01,-1.80),Vector3(.82,1.63,1.47))
  dealer_art=Sprite3D.new()
  dealer_art.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
  dealer_art.alpha_scissor_threshold=.4

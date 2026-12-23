@@ -292,6 +292,9 @@ func setup(room:Control,low:bool)->void:
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  camera.near=.05;camera.far=26.;camera.current=true
  _build(room)
+ var hatch:Node3D=preload("res://assets/basement/sump_hatch.scn").instantiate()
+ hatch.position=_p(room.CELLAR_HATCH,.006)
+ stage.add_child(hatch)
 
 func sync(room:Control,origin:Vector2,unit:float)->void:
  var hidden:bool=room.editing or room.suspended

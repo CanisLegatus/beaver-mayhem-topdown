@@ -34,8 +34,12 @@ def decorate(k,room):
   k.along('diner_counter',x-1.11,x+1.09,[(y+.02,z),(y+.02,z+.49*sg),(y+.15,z+.54*sg),(y+.67,z+.51*sg),(y+.78,z+.61*sg),(y+.83,z+.57*sg),(y+.83,z)],'wood',.051)
   k.along('enamel_counter_top',x-1.18,x+1.18,[(y+.80,z-.06*sg),(y+.86,z+.60*sg),(y+.89,z+.63*sg),(y+.903,z+.54*sg),(y+.90,z-.03*sg)],'face',.025)
   xx=x-.68;zz=z+.26*sg
-  k.vessel('coffee_boiler',xx,y+.92,zz,[(0,.11),(.035,.14),(.09,.119),(.137,.151),(.33,.151),(.359,.136),(.384,.132),(.40,.062)],'brass',0,17)
-  k.rod('coffee_spigot',[(xx,y+1.12,zz+.14*sg),(xx,y+1.10,zz+.19*sg),(xx,y+1.074,zz+.194*sg)],'iron',.012)
+  if room=="facilities":
+   from annex_hero_props import build
+   build(k,"diner_urn",xx,y+.92,zz,1,sg)
+  else:
+   k.vessel('coffee_boiler',xx,y+.92,zz,[(0,.11),(.035,.14),(.09,.119),(.137,.151),(.33,.151),(.359,.136),(.384,.132),(.40,.062)],'brass',0,17)
+   k.rod('coffee_spigot',[(xx,y+1.12,zz+.14*sg),(xx,y+1.10,zz+.19*sg),(xx,y+1.074,zz+.194*sg)],'iron',.012)
   for j in range(3):
    cx=x-.27+.15*j;k.vessel('stacked_diner_mug',cx,y+.915,zz,[(0,.038),(.018,.049),(.082,.053),(.088,.057)],'face',0,12)
    k.rod('ceramic_cup_handle',[(cx+.044,y+.98,zz),(cx+.081,y+.99,zz),(cx+.083,y+.948,zz),(cx+.045,y+.944,zz)],'face',.009)

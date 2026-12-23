@@ -139,24 +139,28 @@ var puddle_style:StyleBoxFlat
 var step_distance=0.0
 var purchase_time=-10000
 var restart_counter=0
+var disposable_job_world:=false # Only isolated courier preview creates one.
 var lab_front:=false # Test-only lobby before loading a world.
 func _ready():
  load_builtin_dialogue()
  social_sources.setup(social_dialogue,{"metro.ticket.purchased":"event/e.metro_fare"})
- if DisplayServer.get_name()!="headless":DisplayServer.window_set_title("Beaver Mayhem — Living World Intelligence")
+ if not disposable_job_world and DisplayServer.get_name()!="headless":DisplayServer.window_set_title("Beaver Mayhem — Living World Intelligence")
  randomize()
  appearance_random.randomize()
  jigota_seed_rng.randomize()
- if not preload("res://scripts/jobs/guard_lab_gate.gd").enabled():assets.warm()
+ if not disposable_job_world and not preload("res://scripts/jobs/guard_lab_gate.gd").enabled():assets.warm()
  log_style=style(Color("9a633c"),4);puddle_style=style(Color(.14,.3,.32,.5),12)
  graphics.load_settings()
  display=WorldDisplay.new()
  add_child(display)
  display.setup(get_window(),graphics)
- sound=Audio.new();display.viewport.add_child(sound)
+ sound=Audio.new()
+ if disposable_job_world:sound.preferences_path=""
+ display.viewport.add_child(sound)
  sound.attach_street(self)
  view=Interface.new();add_child(view);view.setup(self)
  get_viewport().size_changed.connect(update_camera_zoom)
+ if disposable_job_world:show_screen("menu");return
  if preload("res://scripts/jobs/guard_lab_gate.gd").enabled():
   lab_front=true
   show_screen("menu")
@@ -541,7 +545,8 @@ func request_dodge():
 
 func firing(consume:=false)->bool:
  if not equipment.combat or not (mode=="playing" or uses_indoor_hud()):return false
- var active:=bool(arc_shot or controls.mouse_down or controls.mouse_press_pending)
+ var arc_held:bool=is_instance_valid(view) and is_instance_valid(view.hud) and is_instance_valid(view.hud.arc) and view.hud.arc.classic_trigger(consume)
+ var active:=bool(arc_shot or arc_held or controls.mouse_down or controls.mouse_press_pending)
  if consume:
   arc_shot=false
   controls.mouse_press_pending=false
@@ -551,11 +556,15 @@ func change_kit(slot:String)->void:
  _cancel_hud_gestures()
  controls.right_id=-1;controls.aiming=Vector2.ZERO;controls.mouse_down=false;controls.mouse_press_pending=false
  if slot=="mode":equipment.combat=not equipment.combat;equipment.revision+=1
+ elif slot=="classic":equipment.select_classic()
  else:equipment.cycle(slot)
  if is_instance_valid(player):player._sync_kit();player.queue_redraw()
  if is_instance_valid(view) and is_instance_valid(view.hud) and is_instance_valid(view.hud.arc):view.hud.arc.update_layout()
 
 func _notification(what):
+ if is_instance_valid(view) and is_instance_valid(view.courier_sandbox):
+  if what==NOTIFICATION_WM_GO_BACK_REQUEST:view._close_courier_lab.call_deferred()
+  return
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and social_field!=null and social_field.opened():social_field.close();return
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and experiment_gate!=null:
   experiment_gate.cancel()
@@ -623,6 +632,7 @@ func _notification(what):
   elif mode=="graphics":view.close_graphics()
   elif mode=="menu_audio":show_screen(view.front_audio_return)
   elif mode.begins_with("menu_"):show_screen("menu")
+  elif mode=="job_test_options":show_screen("test_options")
   elif mode=="test_options" and view.test_return.begins_with("menu"):show_screen(view.test_return)
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST] and mode=="playing" and is_instance_valid(view):show_screen("paused")
 func _cancel_hud_gestures()->void:
@@ -757,6 +767,7 @@ func _input(event):
    elif mode=="graphics":view.close_graphics()
    elif mode=="menu_audio":show_screen(view.front_audio_return)
    elif mode.begins_with("menu_"):show_screen("menu")
+   elif mode=="job_test_options":show_screen("test_options")
    elif mode=="test_options" and view.test_return.begins_with("menu"):show_screen(view.test_return)
    elif mode=="playing":show_screen("paused")
    elif mode in ["paused","map","trade","greet","journal","dialogue","notice","strategy","inventory","test_options"]:resume()
@@ -1099,9 +1110,9 @@ func talk_to(npc:Node2D)->bool:
    var person=level.model.investigation.people[npc.case_id]
    if person.get("missing",false):person.missing=false;strategy.state.contracts.contribute("find-"+person.id)
   if npc.role=="witness":
-   mode="dialogue";view.conversation(npc);return true
-  if npc.role!="merchant":
-   mode="greet";view.greet(npc);return true
+   mode="dialogue";view.conversation(npc);social_field.open(self,npc.case_id,"street");return true
+  if npc.role!="merchant" or not level.model.investigation.people.has(npc.case_id):
+   mode="greet";view.greet(npc);social_field.open_direct(self,npc.case_id);return true
   var person=level.model.investigation.people.get(npc.case_id,{})
   if not level.model.civilians.available_here(person,strategy.state,npc.position):
    npc.talking=false;merchant=null
@@ -1455,7 +1466,7 @@ func _building_conversation(id:String)->void:
  var person:Dictionary=level.model.investigation.people.get(id,{})
  for row:Dictionary in separated.people:
   if str(row.id)==id and (person.is_empty() or row.get("service","")!=""):
-   separated.speak(row);social_field.offer(self,id,"interior")
+   separated.speak(row);social_field.offer(self,id,"interior");social_field.open(self,id,"interior")
    return
  if person.is_empty():return
  var chunk:Variant=level.loaded.get(active_portal.cell,null)
@@ -1463,9 +1474,9 @@ func _building_conversation(id:String)->void:
   for npc in chunk.npcs:
    if not is_instance_valid(npc) or npc.case_id!=id or npc.role!="witness":continue
    merchant=npc;merchant.talking=true
-   field_menu(func():mode="dialogue";view.conversation(npc))
+   field_menu(func():mode="dialogue";view.conversation(npc);social_field.open(self,npc.case_id,"street"))
    return
- separated.speak(person);social_field.offer(self,id,"interior")
+ separated.speak(person);social_field.offer(self,id,"interior");social_field.open(self,id,"interior")
 
 func _building_service()->void:
  if mode!="building" or not is_instance_valid(separated):return
@@ -1920,7 +1931,7 @@ func restore_home_location(data:Dictionary)->void:
   home_room.restore_standing(data.standing,data.get("facing",Vector2.DOWN))
 
 func save_home()->void:
- if mode!="home":return
+ if disposable_job_world or mode!="home":return
  var result=preload("res://scripts/investigation/save_store.gd").new().save_game(self)
  if is_instance_valid(home_room) and home_room.has_method("show_status"):
   home_room.show_status("Дом и игра сохранены" if result==OK else "Не удалось сохранить: "+error_string(result))
@@ -2081,7 +2092,7 @@ func update_hud():
  if is_instance_valid(view) and is_instance_valid(player):view.refresh_values()
 
 func save_game():
- if death_presentation_active():return
+ if disposable_job_world or view.test_courier or death_presentation_active():return
  if not level.model.district_preview.is_empty():
   view.notice("Test district: campaign saves are not changed.");return
  var result=preload("res://scripts/investigation/save_store.gd").new().save_game(self)
@@ -2089,7 +2100,7 @@ func save_game():
 func load_campaign_districts():
  load_game(true)
 func load_game(use_district_slot:bool=false):
- if death_presentation_active():return
+ if disposable_job_world or view.test_courier or death_presentation_active():return
  var store=preload("res://scripts/investigation/save_store.gd").new()
  var generation:int=level.model.generation
  var slot:String=store.PATH

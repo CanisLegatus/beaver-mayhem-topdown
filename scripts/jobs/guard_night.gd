@@ -34,7 +34,14 @@ static func build_plan(seed_value:int)->Array:
  var rolls:Array[int]=[]
  var raids:Array=[]
  var slack:=LAST_START-OPEN_GRACE-MIN_SPACING*(count-1)
- for i in count:rolls.append(rng.randi_range(0,slack))
+ # A minority of busy shifts compress a group into one push, but still
+ # leave the canonical clearance for a second visitor and interrupted chase.
+ var burst:=count>=4 and posmod(hash(["guard/raid-wave/v1",seed_value]),4)==0
+ if burst:
+  var start:=rng.randi_range(0,maxi(0,slack-51))
+  for i in count:rolls.append(start+rng.randi_range(0,mini(51,slack-start)))
+ else:
+  for i in count:rolls.append(rng.randi_range(0,slack))
  rolls.sort()
  for i in count:
   raids.append([OPEN_GRACE+rolls[i]+MIN_SPACING*i,rng.randi_range(8,16),rng.randi_range(7,13),
@@ -52,6 +59,24 @@ static func _arrival(n:Dictionary)->float:
  return float(LEGACY_ARRIVALS[n.index]+posmod(hash([n.seed,n.index,"watch"]),11)-5)
 
 static func visit_count(n:Dictionary)->int:return n.raids.size() if n.schema==2 else LOT
+
+static func visitor_style(n:Dictionary)->String:
+ # Existing saved seven-integer rows are authoritative. Derive mannerisms
+ # from their duration and path variation rather than rolling a second cast.
+ var raids:Variant=n.get("raids",[])
+ var index:=int(n.get("index",0))
+ if n.get("schema",1)!=2 or index<0 or index>=raids.size():return "steady"
+ var row:Array=raids[index]
+ if int(row[1])<=10:return "rush"
+ if int(row[1])>=14:return "stealth" if posmod(int(row[5]),3)==0 else "sneak"
+ return "steady"
+
+static func step_gain_db(n:Dictionary)->float:
+ match visitor_style(n):
+  "rush":return 5.
+  "sneak":return -14.
+  "stealth":return -80.
+ return 0.
 
 static func phase_seconds(n:Dictionary,stage:String)->float:
  if n.schema==2 and stage in ["approach","carry"]:
@@ -132,6 +157,14 @@ static func intercept(n:Dictionary,command:String)->bool:
  _enter(n,"flee")
  return true
 
+# Single encounter token is part of the persisted night, not the current UI.
+static func salt(n:Dictionary,match_mark:bool)->bool:
+ if not n.outside or n.stage!="carry" or not pickup_phase(n).get("has_contact",false) or int(n.get("salt_used",-1))==int(n.index):return false
+ n["salt_used"]=n.index;n["flee_leg"]=n.stage;n["flee_at"]=n.progress
+ n.last="salt_hit" if match_mark else "salt_miss"
+ _enter(n,"flee")
+ return true
+
 static func tick(n:Dictionary,dt:float)->Array:
  var cues=[]
  if not is_finite(dt) or dt<=0 or n.finished:return cues
@@ -156,7 +189,9 @@ static func tick(n:Dictionary,dt:float)->Array:
    "quiet":_enter(n,"approach");n.last="";cues.append("warning")
    "approach":_enter(n,"carry")
    "carry":n.lost+=1;n.last="loss";_enter(n,"escaped");cues.append("loss")
-   "flee","escaped":n.index+=1;_enter(n,"quiet")
+   "flee","escaped":
+    if n.last=="salt_miss":n.lost+=1;cues.append("loss")
+    n.index+=1;_enter(n,"quiet")
  return cues
 
 static func valid(n:Variant,allow_end:=false)->bool:
@@ -170,7 +205,7 @@ static func valid(n:Variant,allow_end:=false)->bool:
  if n.seconds>DURATION or n.started>n.seconds or n.dogs>COOLDOWN or n.progress>1:return false
  if n.has("solved_deal") and not n.solved_deal is bool:return false
  if not n.get("outside") is bool or not n.get("finished") is bool:return false
- if n.get("last") not in ["","dogs","bang","loss"] or not n.get("stage") is String:return false
+ if n.get("last") not in ["","dogs","bang","loss","salt_hit","salt_miss"] or not n.get("stage") is String:return false
  if n.lost>n.index+int(n.stage=="escaped"):return false
  if n.finished:return allow_end and n.seconds==DURATION and n.index==visit_count(n) and n.stage=="end"
  if n.seconds>=DURATION:return false
@@ -181,6 +216,6 @@ static func valid(n:Variant,allow_end:=false)->bool:
  if n.stage=="carry" and n.started!=_arrival(n)+phase_seconds(n,"approach"):return false
  if n.stage=="escaped" and n.last!="loss":return false
  if n.stage=="flee":
-  if n.last not in ["dogs","bang"]:return false
+  if n.last not in ["dogs","bang","salt_hit","salt_miss"]:return false
   if n.schema==2 and (n.get("flee_leg") not in ["approach","carry"] or not n.get("flee_at") is float or not is_finite(n.flee_at) or n.flee_at<0.0 or n.flee_at>1.0):return false
  return true

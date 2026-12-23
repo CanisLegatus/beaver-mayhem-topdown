@@ -108,6 +108,18 @@ def main():
                 require_ogg(f'assets/audio/metro/pa_ru/{call}_{station}.ogg')
         for note in range(4):
             require_ogg(f'assets/metro_consists/ossuary_audio/chord_{note}.ogg')
+        for clip in ('annex_handle_open', 'annex_latch_close'):
+            require_ogg(f'assets/audio/metro/{clip}.ogg')
+        native_extras = (
+            *sorted((root / 'assets/metro/tunnel_native').glob('*.scn')),
+            *sorted((root / 'assets/interior_craft').rglob('*.scn')),
+            *sorted((root / 'assets/interior_craft').rglob('*.res')),
+            *sorted((root / 'assets/basement').glob('*.scn')),
+            *(root / 'assets/jobs/guard' / a for a in ('salt_keeper.scn','salt_report.res','salt_yelp.res','salt_cry_b.res','salt_cry_c.res','chase_cry_a.res','chase_cry_b.res','chase_cry_c.res','SALT-CREDITS.md')),
+        )
+        for path in native_extras:
+            if len(find(path.relative_to(root).as_posix())) != 1:
+                raise SystemExit(f'Missing new runtime asset {path.relative_to(root)}')
         if opts.apk_built and any(n not in entries for n in ENGINES):
             raise SystemExit('Missing package-owned ARM64 FoolFish/Stockfish/KataGo executable')
         print(f'METROPOLIS_CONTENTS_OK world_packs={len(TRIO)} metro_resources={len(consists)}'
