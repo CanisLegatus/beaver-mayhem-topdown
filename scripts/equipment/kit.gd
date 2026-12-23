@@ -1,0 +1,78 @@
+extends RefCounted
+## Appearance is a stable family identity; this independent record stores only equipped items.
+const COATS=["Трактовый жилет","Рубаха лесоруба","Орбитальная куртка"]
+const HATS=["Без шапки","Кепка обходчика","Шапка с лампой","Шлем пилота"]
+const ITEMS=["Дуплобой","Перигей","Гудок второй смены"]
+const ATLAS=preload("res://assets/equipment/modular.png")
+const PARTS=preload("res://scripts/equipment/regions.gd").PARTS
+const SHELL=["coat0","coat1","coat2"]
+const COVER=["","cap","hardhat","pilot"]
+const HELD=["stump","perigee","horn"]
+const STRIDE=["","_walkL","_walkR"]
+static var HEAD:=PackedVector2Array([Vector2(0,0),Vector2(256,0),Vector2(256,117),Vector2(180,137),Vector2(161,143),Vector2(146,153),Vector2(127,157),Vector2(111,153),Vector2(96,146),Vector2(77,139),Vector2(54,128),Vector2(0,118)])
+static var QUAD:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
+var combat:=false
+var coat:=0
+var hat:=0
+var item:=0
+var revision:=0
+
+func held_id()->String:return str(HELD[item]) if combat else ""
+
+func snapshot()->Dictionary:return {"coat":coat,"hat":hat,"item":item,"combat":combat}
+func restore(data:Variant)->void:
+ var d:Dictionary=data if data is Dictionary else {}
+ coat=_index(d.get("coat",0));hat=_index(d.get("hat",0),HATS.size());item=_index(d.get("item",0))
+ combat=d.get("combat",false)==true
+ revision+=1
+func _index(v:Variant,n:=3)->int:return clampi(v,0,n-1) if v is int else 0
+func cycle(slot:String)->void:
+ match slot:
+  "coat":coat=(coat+1)%COATS.size()
+  "hat":hat=(hat+1)%HATS.size()
+  "item":item=(item+1)%ITEMS.size()
+ revision+=1
+
+# Shared renderer for the physical actor and indoor immediate-mode canvases.
+# Coordinates use a 256px source frame. No composed-sprite textures are created.
+func paint(canvas:CanvasItem,rect:Rect2,identity:Texture2D,relative_aim:float,phase:float,tint:=Color.WHITE,step:=0,classic:=false)->void:
+ if not identity:return
+ var s:=rect.size/256.0
+ var dy:=sin(phase)*1.25
+ var head_rect:=Rect2(rect.position+Vector2(0,dy)*s,rect.size)
+ var suffix:String=STRIDE[clampi(step,0,2)]
+ _part(canvas,SHELL[coat]+("_combat" if combat else "")+suffix,rect,tint)
+ var rear:=absf(wrapf(relative_aim,-PI,PI))>PI*.53
+ if combat and rear:_held(canvas,rect,relative_aim,dy,tint)
+ if classic:
+  _part(canvas,"classic_head",head_rect,tint)
+ else:
+  var points:=PackedVector2Array()
+  var uvs:=PackedVector2Array()
+  for pt in HEAD:
+   points.append(head_rect.position+pt*s)
+   uvs.append(pt/256.)
+  canvas.draw_polygon(points,PackedColorArray([tint]),uvs,identity)
+ _part(canvas,"collar%d"%coat,rect,tint)
+ if hat:_part(canvas,COVER[hat],head_rect,tint)
+ if combat and not rear:_held(canvas,rect,relative_aim,dy,tint)
+ _part(canvas,("grip" if combat else "paws")+suffix,rect,tint)
+func _part(canvas:CanvasItem,key:String,rect:Rect2,tint:Color)->void:
+ var part:Array=PARTS[key]
+ var region:=Rect2(part[0]);var scale:=rect.size/256.
+ canvas.draw_texture_rect_region(ATLAS,Rect2(rect.position+Vector2(part[1])*scale,region.size*scale),region,tint)
+func icon(canvas:CanvasItem,rect:Rect2,index:int)->void:
+ var region:=Rect2(PARTS[HELD[index]][0])
+ var k:=minf(rect.size.x/region.size.x,rect.size.y/region.size.y)
+ var size:=region.size*k
+ canvas.draw_texture_rect_region(ATLAS,Rect2(rect.get_center()-size*.5,size),region)
+func _held(canvas:CanvasItem,rect:Rect2,angle:float,dy:float,tint:Color)->void:
+ var corners:=PackedVector2Array()
+ var uvs:=PackedVector2Array()
+ var grip:=Vector2(128,164)+Vector2(0,dy*.4)
+ var part:Array=PARTS[HELD[item]]
+ var region:=Rect2(part[0]);var offset:Vector2=part[1]
+ for uv in QUAD:
+  corners.append(rect.position+(grip+(offset+uv*region.size-Vector2(128,164)).rotated(angle))*(rect.size/256.))
+  uvs.append((region.position+uv*region.size)/ATLAS.get_size())
+ canvas.draw_polygon(corners,PackedColorArray([tint]),uvs,ATLAS)

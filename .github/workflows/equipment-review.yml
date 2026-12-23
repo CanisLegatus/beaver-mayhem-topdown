@@ -1,0 +1,52 @@
+name: Modular field kit • native review only
+on:
+  push:
+    branches: ['review/equipment-modes-2212', 'feat/equipment-imagegen-2312']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: beaver-equipment-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-proof:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && (github.ref == 'refs/heads/review/equipment-modes-2212' || github.ref == 'refs/heads/feat/equipment-imagegen-2312')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Pinned Godot and released atlas data
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o godot.zip
+          printf '%s  godot.zip\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 | sha256sum -c
+          unzip -q godot.zip; mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          curl -fLsS --retry 3 https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.21.0-metropolis-v2/beaver-mayhem-metropolis-v2-arm64.apk -o world.apk
+          printf '%s  world.apk\n' 374b42d733507496dd7376396ef388405dcb39984758e9e5d124489c1410f184 | sha256sum -c
+          for p in world.bmw metropolis-frontage.bmc frontier-transit.bmt; do unzip -p world.apk "assets/assets/world30/$p" > "$GITHUB_WORKSPACE/assets/world30/$p"; done
+          if ! command -v xvfb-run || ! command -v ffmpeg; then sudo apt-get -qq update && sudo apt-get install -y xvfb xauth ffmpeg; fi
+      - name: Import, play and capture real game
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/review-data"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p "$RUNNER_TEMP/captures"
+          godot --headless --editor --path . --import > "$RUNNER_TEMP/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --max-fps 30 -s res://tests/equipment_field.gd -- --isolated-save-probe --world-30x-metropolis --capture-dir="$RUNNER_TEMP/captures" 2>&1 | tee "$RUNNER_TEMP/captures/checks.log"
+          ! grep -Eq '^SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/captures/checks.log"
+          cd "$RUNNER_TEMP/captures"
+          ffmpeg -y -loglevel error -framerate 12 -i 'f%03d.jpg' -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -movflags +faststart equipment.mp4
+          test -s equipment.mp4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: beaver-equipment-native
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/captures/*.png
+            ${{ runner.temp }}/captures/equipment.mp4
+            ${{ runner.temp }}/captures/checks.log

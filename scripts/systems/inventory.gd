@@ -41,7 +41,7 @@ func advance(dt):
  var g=game.get_ref()
  boost=maxf(0,boost-dt)
  if reviving<=0:return
- reviving=maxf(0,reviving-dt);g.player.visual.rotation=PI/2
+ reviving=maxf(0,reviving-dt);g.player.visual.rotation=PI/2;g.player._sync_kit()
  if reviving<=0:
   g.player.dead=false;g.player.hp=maxi(1,ceili(g.player.max_hp*.5));g.player.hit_grace=2;g.player.collision_layer=2;g.player.collision_mask=7;g.player.state="Idle";g.player.impacts.velocity=Vector2.ZERO;g.burst(g.player.position,Color("ffe6a1"),30);g.controls.reset()
 func take_book(id:String)->bool:
