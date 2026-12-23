@@ -1,0 +1,59 @@
+name: Metro · five authored stations on the released map
+on:
+  push:
+    branches: ['integration/metro-restored-2312']
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        faction: [beaver, redneck, spacex, outcast, neutral]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      FACTION: ${{ matrix.faction }}
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      MESA_GL_VERSION_OVERRIDE: '3.3'
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/metro
+            assets
+            native
+            scripts
+            scenes
+            tests
+      - name: Verify pinned Godot and released world
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/proof"
+          echo "GODOT=$RUNNER_TEMP/godot" >> "$GITHUB_ENV"
+          echo "PROOF=$RUNNER_TEMP/proof" >> "$GITHUB_ENV"
+          curl -fsSL --retry 2 --connect-timeout 12 --max-time 120 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          (cd "$RUNNER_TEMP"; echo 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  godot.zip' | sha256sum -c; unzip -q godot.zip; mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot)
+          curl -fLsS --retry 3 --connect-timeout 15 --max-time 250 https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.21.0-metropolis-v2/beaver-mayhem-metropolis-v2-arm64.apk -o "$RUNNER_TEMP/existing.apk"
+          printf '%s  %s\n' 374b42d733507496dd7376396ef388405dcb39984758e9e5d124489c1410f184 "$RUNNER_TEMP/existing.apk" | sha256sum -c
+          mkdir -p assets/world30
+          for name in world.bmw metropolis-frontage.bmc frontier-transit.bmt; do unzip -p "$RUNNER_TEMP/existing.apk" "assets/assets/world30/$name" >"assets/world30/$name"; done
+          (cd assets/world30; printf '%s  %s\n' 5229ce146560aa945b6fc23d32c2fc5ec6d7672b47981715de2cd4ff87409773 world.bmw 2d4010b1f8da431f9b3ac0624f943d70dd2c2bd4ce3229326605641d1e55ca70 metropolis-frontage.bmc 477a7bbd34f9eb0cc642d12ad991199bcff262af6671b413ab0a195a56a55adc frontier-transit.bmt | sha256sum -c)
+      - name: Actual game entry, five physical doors, fare and train
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > "$PROOF/commit.txt"
+          timeout 600 "$GODOT" --headless --editor --path "$PWD" --import > "$PROOF/import.log" 2>&1 || { tail -60 "$PROOF/import.log"; exit 1; }
+          timeout 360 xvfb-run -a -s '-screen 0 1280x800x24' "$GODOT" --rendering-method gl_compatibility --resolution 960x540 --fixed-fps 60 --path "$PWD" -s tests/metro_authored_runtime.gd -- --world-30x-metropolis --seed=60 style="$FACTION" capture="$PROOF" 2>&1 | tee "$PROOF/gameplay.log"
+          for name in entry cubicle platform train; do test -s "$PROOF/$FACTION-$name.png"; done
+          grep -q '49 checks, 0 failures' "$PROOF/gameplay.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: metro-gameplay-${{ matrix.faction }}
+          path: ${{ runner.temp }}/proof
+          retention-days: 7
+          if-no-files-found: warn

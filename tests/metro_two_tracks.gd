@@ -108,7 +108,7 @@ func _concurrent_trains(side:int)->bool:
  if two_train_audio:_check(audio_done,"second mechanical door cue belonged to the other physical consist")
  _check(keep_open and station.pose.distance_to(old)<.001,"blocked door stays open without moving the player")
  _check(far.departures>departures and both_frames>45,"other rail boards, closes and departs while this door is held")
- _check(paired_peak<=single+3 and station.gallery._count_batches(station.gallery.other)<=3,"other train is at most 2 shell batches plus a single batch for all moving leaves")
+ _check(paired_peak<=single+4 and station.gallery._count_batches(station.gallery.other)<=4,"opposite train: at most 2 shell batches, 1 for doors and 1 for the entire passenger atlas")
  _check(physical,"other service belongs to its own physical rails")
  print("Other line passenger doors IDs: ",onboard_other)
  _check(not onboard_other.is_empty(),"background passengers really take other consist through its visible doors")

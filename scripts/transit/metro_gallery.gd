@@ -80,6 +80,26 @@ var direct_returning:=false
 var passage_kit:Node3D
 var district_kits:Dictionary={}
 var architecture_tag:=""
+const AuthoredHall=preload("res://scripts/transit/metro_authored_hall.gd")
+var authored
+var authored_enabled:=false
+var stock_masked:=false
+
+func refresh_portals()->void:
+ if not authored_enabled or not authored:return
+ var west:bool=s.services_plan.enabled and not s.services_plan.adjacent(-1).is_empty()
+ var east:bool=s.services_plan.enabled and not s.services_plan.adjacent(1).is_empty()
+ authored.configure(authored.family,west,east,is_instance_valid(direct_kit) and direct_kit.visible)
+
+func _isolate_station_decor(root:Node)->void:
+ # Keep real occupants, trains, moving gates, functional signage and tunnel vaults.
+ # Change the visibility layers of old decor instead of retoggling entire dynamic hall nodes each frame.
+ if root==authored or root==s.gate_fin or root==other or root==s.train:return
+ if root.name.begins_with("Passenger") or root.name=="NamedDunya":return
+ if root is MeshInstance3D or root is MultiMeshInstance3D:root.layers=0
+ if root is Light3D:root.light_cull_mask=0;root.shadow_enabled=false
+ for n in root.get_children():_isolate_station_decor(n)
+
 var exhibit_lights:Array[OmniLight3D]=[]
 var wing_lights:Array[OmniLight3D]=[]
 var wing_light_home:Array[Vector3]=[]
@@ -163,6 +183,9 @@ func install(host,env:Environment)->void:
  if not s.services_plan.enabled:_batch(s.train)
  _proxy_car()
  _tunnel()
+ if authored_enabled:
+  _isolate_station_decor(platform)
+  env.ambient_light_color=Color("#c5cac8");env.ambient_light_energy=.46
  riders.install(s,platform)
  s.camera.far=69. if OS.has_feature("mobile") else 88.
 
@@ -741,8 +764,19 @@ func _theme(stop:Dictionary)->void:
  # Reversible fittings (frontage, exhibition, lamps) follow the territorial
  # operator from this visit's snapshot, never the transient foreign train.
  var steward:String=str(s.services_plan.owners.get(tag,style)) if s.services_plan.enabled else style
- station_art.apply(stop, steward)
- var has_platform_art: bool = not station_art.platform_source.is_empty()
+ authored_enabled=AuthoredHall.exists_for(steward)
+ if authored_enabled:
+  if authored==null:
+   authored=AuthoredHall.new();platform.add_child(authored)
+  var west:bool=s.services_plan.enabled and not s.services_plan.adjacent(-1).is_empty()
+  var east:bool=s.services_plan.enabled and not s.services_plan.adjacent(1).is_empty()
+  authored.configure(steward,west,east,is_instance_valid(direct_kit) and direct_kit.visible)
+  station_art.entrance_style=steward
+  if not stock_masked:
+   _isolate_station_decor(platform);stock_masked=true
+ else:
+  station_art.apply(stop, steward)
+ var has_platform_art: bool = authored_enabled or not station_art.platform_source.is_empty()
  station_atelier.apply(stop, steward, not has_platform_art)
  s.legacy_platform_trim.visible=not has_platform_art
  roof.visible=not has_platform_art
@@ -1030,7 +1064,7 @@ func step(dt:float)->void:
  lane_deck.visible=station_levels
  passage_kit.visible=station_levels
  profile_fixtures.visible=station_levels
- station_art.step(s.pose.y, s.boarding)
+ if not authored_enabled:station_art.step(s.pose.y, s.boarding)
  riders.step(s,dt)
  if not s.boarding:
   s.camera.position.x+=platform.position.x
@@ -1040,6 +1074,10 @@ func step(dt:float)->void:
   s.camera.position=s.train.transform*local
   s.camera.rotation.y+=s.train.rotation.y-Track.heading(s.track_side)
   s.camera.rotation.z+=bend*.032
+ if authored_enabled:
+  authored.update_camera(s.camera)
+  if authored.annex:
+   authored.annex.advance(dt,s.pose if not s.boarding and s.pose.y<4.2 else Vector2.INF)
  var platform_dist:float=absf(platform.position.x-s.train.position.x)
  var dark:=smoothstep(15.,32.,platform_dist) if s.moving else 0.
  var lamp_phase:=absf(fposmod(s.train.position.x,8.)-4.)

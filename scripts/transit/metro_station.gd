@@ -244,7 +244,8 @@ func _change_hall(sign_x:int)->void:
  service_revision=-1
  gallery.lane_offer_revision.fill(-1)
  gallery.link.update(services_plan)
- gallery.riders.change_hall(self)
+ gallery.refresh_portals()
+ gallery.riders.change_hall(self,sign_x)
  handover_count+=1
  hud_context=-1
 
@@ -376,7 +377,9 @@ func _arrive()->void:
    if boarding:
     pose=Track.surface(Track.canonical(pose,track_side),leg_side)
     yaw=wrapf(yaw+Track.heading(leg_side)-Track.heading(track_side),-PI,PI)
+   var previous_track:=track_side
    track_side=leg_side
+   gallery.riders.arriving_track(self,previous_track,track_side)
   current_stop=next_stop
   station_name=str(current_stop.name)
   for label in station_signs:label.text=station_name
@@ -396,6 +399,8 @@ func _arrive()->void:
    offer.run_id=run_id;offer.arrival_reason=terminal_reason
    rail_clocks[track_side].adopt_open(offer,RailClock.DWELL,0.)
    gallery.lane_offer_revision.fill(-1)
+  gallery.refresh_portals()
+  gallery.riders.flow.refresh_destinations(self)
  moving=false;travel=0.;ride_speed=0.
  reached_train=true;train_open=true;dwell_left=14.0
  wait_left=0.;train.position.x=0.
@@ -572,8 +577,17 @@ func _build()->void:
  for x in [-5.0,5.0]:
   _box(Vector3(x,1.8,-2),Vector3(.32,3.7,12.0),"686559",0.,legacy_entrance)
   _box(Vector3(x*.97,.45,-2),Vector3(.12,.9,12.0),"373d3b",0.,legacy_entrance)
- _box(Vector3(0,1.8,-7.65),Vector3(10.0,3.8,.22),"3b403d",0.,track_shell)
- _box(Vector3(0,1.1,-7.49),Vector3(2.4,2.38,.10),"293439",0.,track_shell)
+ # Retain the native finish. Recess the existing street exit into a blind
+ # return: a resident walks out of sight before the outside-world boundary.
+ for x in [-3.11,3.11]:_box(Vector3(x,1.8,-7.65),Vector3(3.78,3.8,.22),"3b403d",0.,track_shell)
+ _box(Vector3(0,3.17,-7.65),Vector3(2.44,1.06,.22),"3b403d",0.,track_shell)
+ _box(Vector3(1.70,-.12,-9.13),Vector3(5.84,.24,3.14),"5b5650",0.,track_shell)
+ _box(Vector3(1.70,2.74,-9.13),Vector3(5.84,.22,3.14),"242724",0.,track_shell)
+ _box(Vector3(-1.28,1.32,-9.1),Vector3(.14,2.64,3.10),"686559",0.,track_shell)
+ _box(Vector3(1.28,1.32,-8.36),Vector3(.14,2.64,1.56),"686559",0.,track_shell)
+ _box(Vector3(2.99,1.32,-9.08),Vector3(3.4,2.64,.13),"686559",0.,track_shell)
+ _box(Vector3(1.70,1.32,-10.65),Vector3(5.84,2.64,.14),"686559",0.,track_shell)
+ _box(Vector3(4.60,1.32,-9.85),Vector3(.14,2.64,1.63),"373d3b",0.,track_shell)
  _sign("↑  ВЫХОД В ГОРОД",Vector3(0,2.64,-7.44),.004,0)
  for z in range(-6,4,3):
   _box(Vector3(0,3.60,z),Vector3(3.2,.13,.24),"b6c8c0",.78,legacy_entrance)
@@ -712,6 +726,8 @@ func _walk_step(next:Vector2)->void:
   if crossing!=0:_change_hall(crossing)
 
 func _can_move(p:Vector2)->bool:
+ if gallery.authored_enabled and not boarding and not in_direct_link and p.y<4.04 and p.x>4.70:
+  return gallery.authored.annex.permits(p)
  if p.y< -7.10 or p.y>Track.MIRROR-16.18:return false
  if services_plan.enabled and not boarding and Link.accepts(p):
   return not services_plan.adjacent(signi(int(p.x))).is_empty()
@@ -724,6 +740,7 @@ func _can_move(p:Vector2)->bool:
  var side:=Track.side_at(p)
  var q:=Track.canonical(p,side)
  if _on_platform(p,side):
+  if gallery.authored_enabled:return not gallery.authored.blocked(p)
   if not gallery.station_art.platform_source.is_empty():return not gallery.station_art.blocks_rear_trim(q)
   for x in [-12.0,-8.0,-4.0,4.0,8.0,12.0]:
    if absf(q.x-x)<.48 and absf(q.y-17.1)<.48:return false
@@ -760,6 +777,10 @@ func _top_exit()->bool:
 func _organ_available()->bool:
  return boarding and services_plan.enabled and operator_id=="outcast" and gallery.vehicle.can_play_organ(Track.canonical(pose,track_side))
 
+func _near_door()->int:
+ if not gallery.authored_enabled or boarding or in_direct_link or pose.x<3.4 or pose.y>4.04:return -1
+ return gallery.authored.annex.eligible(pose)
+
 func _interact()->void:
  if station_resident.opened():return
  if is_instance_valid(metro_map) and metro_map.visible:return
@@ -769,6 +790,7 @@ func _interact()->void:
   game.money-=FARE;game.update_hud()
   ticket=true
   if game.has_method("social_metro_fare_paid"):game.social_metro_fare_paid()
+ elif _near_door()>=0:gallery.authored.annex.toggle(_near_door())
  elif _top_exit() and not boarding:
   metro_exited.emit(current_stop)
  elif _organ_available():gallery.vehicle.play_organ(Track.canonical(pose,track_side),game.sound.muted)
@@ -863,7 +885,7 @@ func _advance(dt:float)->void:
  _walk_step(pose+Vector2(movement.x,0))
  _walk_step(pose+Vector2(0,movement.y))
  if ticket and pose.y>2.75:gate_used=true
- gate_fin.visible=not ticket
+ gate_fin.visible=not ticket and not gallery.riders.passenger_at_gate()
  var q:=Track.canonical(pose,track_side)
  if not in_direct_link and (boarding or not Track.passage(pose)) and train_open and Track.side_at(pose)==track_side and absf(q.x)<(25.26 if services_plan.enabled else 7.67) and q.y>=27.5 and q.y<=31.28:
   boarding=true;arriving=false
@@ -1088,6 +1110,10 @@ func _feedback()->void:
  action.visible=not map_open and (_can_buy() or _top_exit() or organ_prompt)
  action.disabled=_can_buy() and (line.is_empty() or game.money<FARE)
  action.text="Играть на органе" if organ_prompt else ("Купить билет · %d"%FARE) if _can_buy() else "На улицу"
+ var door_index:=_near_door()
+ if door_index>=0 and not map_open:
+  var leaf:Dictionary=gallery.authored.annex.leaves[door_index]
+  action.visible=true;action.disabled=false;action.text=("Закрыть" if leaf.goal>0. else "Открыть")+" · "+str(leaf.label)
  if station_resident.near(self) and not map_open and not station_resident.opened():
   action.visible=true;action.disabled=false;action.text="Поговорить · "+str(station_resident.record.name)
  action.tooltip_text="Нажмите E или коснитесь кнопки" if organ_prompt else ""
