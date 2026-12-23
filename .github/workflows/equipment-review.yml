@@ -36,8 +36,13 @@ jobs:
           export LIBGL_ALWAYS_SOFTWARE=1
           mkdir -p "$RUNNER_TEMP/captures"
           godot --headless --editor --path . --import > "$RUNNER_TEMP/import.log" 2>&1
+          godot --headless --path . -s res://tests/equipment_loadout.gd
+          godot --headless --path . -s res://tests/field_relics.gd
+          godot --headless --path . -s res://tests/field_relic_physics.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/journey-data" godot --headless --path . --fixed-fps 60 -s res://tests/field_relic_journey.gd -- --world-30x-metropolis 2>&1 | tee "$RUNNER_TEMP/captures/journey.log"
+          if grep -Eq '^SCRIPT ERROR|^ERROR:|^FAIL ' "$RUNNER_TEMP/captures/journey.log"; then exit 1; fi
           xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --max-fps 30 -s res://tests/equipment_field.gd -- --isolated-save-probe --world-30x-metropolis --capture-dir="$RUNNER_TEMP/captures" 2>&1 | tee "$RUNNER_TEMP/captures/checks.log"
-          ! grep -Eq '^SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/captures/checks.log"
+          if grep -Eq '^SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/captures/checks.log"; then exit 1; fi
           cd "$RUNNER_TEMP/captures"
           ffmpeg -y -loglevel error -framerate 12 -i 'f%03d.jpg' -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -movflags +faststart equipment.mp4
           test -s equipment.mp4

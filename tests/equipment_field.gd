@@ -58,8 +58,25 @@ func run()->void:
   tap(center);await settle()
   ck(game.mode=="home","context touch enters the actual home")
   if game.mode=="home":
-   refresh();await snap("02-home");game.home_room.exited.emit();await settle()
+   refresh();await snap("02-home")
+   tap(pt("mode"));await settle();refresh();tap(pt("primary"))
+   for i in 5:await physics_frame
+   var indoor_fx=game.player.get_node_or_null("FieldRelics")
+   ck(indoor_fx!=null and indoor_fx.room==game.home_room and indoor_fx.core.ready_at.has("stump"),"physical HUD release starts the same relic in actual home")
+   ck(indoor_fx!=null and indoor_fx.core.clock>0.0,"home relic advances even when street process mode is disabled")
+   # Let the normal indoor clock finish the prior action before freezing the
+   # simulated street for touchscreen pointer inspection.
+   for i in 140:
+    if game.player.cooldown<=0.0:break
+    await physics_frame
+   ck(game.player.cooldown<=0.0,"home shared recovery clock advances")
+   tap(pt("mode"));game.home_room.exited.emit();await settle()
  game.resume();refresh();await settle()
+ # Leave the doorstep for the matched appearance captures: porch roof and house
+ # tag otherwise cover the actual kit at world camera scale.
+ var street_home:Vector2=game.player.global_position
+ game.player.global_position=street_home+Vector2(145,112)
+ game.camera.reset_smoothing();game.camera.force_update_scroll();refresh();await settle()
  tap(pt("kit"));ck(a.wardrobe,"touch wardrobe open")
  for i in 2:tap(a.get_global_transform()*a._row(i).get_center())
  ck(game.equipment.hat==1 and game.equipment.coat==1 and not game.equipment.combat,"independent hat and outfit; hands empty")
@@ -71,7 +88,8 @@ func run()->void:
   var p:Vector2=a.centers["s%d"%i]
   ck(abs(p.distance_to(a.centers.primary)-a.shoulder)<.01,"equal radius %d"%i)
   if i>0:ck(abs(p.distance_to(a.centers["s%d"%(i-1)])-d)<.01,"equal slot spacing %d"%i)
- ck(a.hit(a.centers.s3)=="","fourth slot is free")
+ ck(a.hit(a.centers.s3)=="s3","fourth slot is usable")
+ tap(pt("s3"));ck(game.equipment.held_id()=="willow","fourth touch selects physical willow, not an empty button");tap(pt("s0"))
  await snap("04-combat")
  var inv:Dictionary=game.inventory.snapshot().duplicate(true)
  finger(pt("primary"),true,9);tap(pt("mode"),8);finger(pt("primary"),false,9)
@@ -89,7 +107,12 @@ func run()->void:
  game.world.process_mode=Node.PROCESS_MODE_INHERIT
  for i in 3:await physics_frame
  game.world.process_mode=Node.PROCESS_MODE_DISABLED
- ck(game.player.cooldown>0 and not game.firing(),"actual player simulation consumes exactly one release through the existing projectile owner")
+ var driver=game.player.get_node_or_null("FieldRelics")
+ ck(driver!=null and driver.core.ready_at.has("perigee") and not game.firing(),"actual player simulation accepts released Perigee gesture once through the relic driver")
+ var seen:Dictionary={}
+ for i in 10:
+  seen[game.equipment.held_id()]=true;game.change_kit("item")
+ ck(seen.size()==10,"ten different physical held identities accessible without repainting the family")
  var saved:Dictionary=game.equipment.snapshot().duplicate()
  game.equipment.restore({});ck(not game.equipment.combat and game.equipment.hat==0,"legacy save without equipment is peaceful")
  game.equipment.restore(saved);ck(game.equipment.snapshot()==saved,"equipment roundtrips without changing identity")
@@ -153,7 +176,7 @@ func film()->void:
   img.save_jpg(capture+"/f%03d.jpg"%n,.91)
   calls=maxi(calls,int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
  game.world.process_mode=Node.PROCESS_MODE_DISABLED
- print("RENDER sample=72 real frames, max total scene draw calls ",calls,", atlas=512x512 RGBA8 no mips")
+ print("RENDER sample=72 real frames, max total scene draw calls ",calls,", approved wardrobe atlas=512x992 RGBA8 no mips")
 
 
 func key(code:Key)->void:

@@ -2,12 +2,14 @@ extends RefCounted
 ## Appearance is a stable family identity; this independent record stores only equipped items.
 const COATS=["Трактовый жилет","Рубаха лесоруба","Орбитальная куртка"]
 const HATS=["Без шапки","Кепка обходчика","Шапка с лампой","Шлем пилота"]
-const ITEMS=["Дуплобой","Перигей","Гудок второй смены"]
+const ITEMS=["Дуплобой","Перигей","Гудок второй смены","Плотинохлёст","Сменщик","Белая дуга","Поминальный хор","Чёрная вдова","Банка №13","Последняя кочегарка"]
 const ATLAS=preload("res://assets/equipment/modular.png")
 const PARTS=preload("res://scripts/equipment/regions.gd").PARTS
 const SHELL=["coat0","coat1","coat2"]
 const COVER=["","cap","hardhat","pilot"]
-const HELD=["stump","perigee","horn"]
+const HELD=["stump","perigee","horn","willow","shift","arc","choir","widow","can13","furnace"]
+const EXTRA=preload("res://assets/equipment/relics.png")
+const EXTRA_PARTS=preload("res://scripts/equipment/relic_regions.gd").PARTS
 const STRIDE=["","_walkL","_walkR"]
 static var HEAD:=PackedVector2Array([Vector2(0,0),Vector2(256,0),Vector2(256,117),Vector2(180,137),Vector2(161,143),Vector2(146,153),Vector2(127,157),Vector2(111,153),Vector2(96,146),Vector2(77,139),Vector2(54,128),Vector2(0,118)])
 static var QUAD:=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
@@ -15,14 +17,27 @@ var combat:=false
 var coat:=0
 var hat:=0
 var item:=0
+var quick:Array[int]=[0,1,2,3]
+var active_slot:=0
 var revision:=0
 
 func held_id()->String:return str(HELD[item]) if combat else ""
 
-func snapshot()->Dictionary:return {"coat":coat,"hat":hat,"item":item,"combat":combat}
+func snapshot()->Dictionary:return {"coat":coat,"hat":hat,"item":item,"combat":combat,"quick":quick.duplicate(),"active_slot":active_slot}
 func restore(data:Variant)->void:
  var d:Dictionary=data if data is Dictionary else {}
- coat=_index(d.get("coat",0));hat=_index(d.get("hat",0),HATS.size());item=_index(d.get("item",0))
+ coat=_index(d.get("coat",0));hat=_index(d.get("hat",0),HATS.size());item=_index(d.get("item",0),ITEMS.size())
+ quick.assign([0,1,2,3])
+ var saved:Variant=d.get("quick",[])
+ if saved is Array and saved.size()==4:
+  var valid:Array[int]=[]
+  for v:Variant in saved:
+   if v is not int or v<0 or v>=ITEMS.size() or v in valid:break
+   valid.append(v)
+  if valid.size()==4:quick.assign(valid)
+ active_slot=quick.find(item)
+ if active_slot<0:
+  active_slot=_index(d.get("active_slot",0),4);quick[active_slot]=item
  combat=d.get("combat",false)==true
  revision+=1
 func _index(v:Variant,n:=3)->int:return clampi(v,0,n-1) if v is int else 0
@@ -30,8 +45,21 @@ func cycle(slot:String)->void:
  match slot:
   "coat":coat=(coat+1)%COATS.size()
   "hat":hat=(hat+1)%HATS.size()
-  "item":item=(item+1)%ITEMS.size()
+  "item":
+   var next_item:=(item+1)%ITEMS.size()
+   var occupied:=quick.find(next_item)
+   if occupied>=0:quick[occupied]=item
+   quick[active_slot]=next_item;item=next_item
  revision+=1
+
+func select_quick(i:int)->void:
+ if i<0 or i>=quick.size():return
+ active_slot=i;item=quick[i];revision+=1
+
+func _item_region(index:int)->Array:
+ var id:String=HELD[index]
+ return PARTS[id] if PARTS.has(id) else EXTRA_PARTS[id]
+func _item_texture(index:int)->Texture2D:return ATLAS if PARTS.has(HELD[index]) else EXTRA
 
 # Shared renderer for the physical actor and indoor immediate-mode canvases.
 # Coordinates use a 256px source frame. No composed-sprite textures are created.
@@ -62,17 +90,18 @@ func _part(canvas:CanvasItem,key:String,rect:Rect2,tint:Color)->void:
  var region:=Rect2(part[0]);var scale:=rect.size/256.
  canvas.draw_texture_rect_region(ATLAS,Rect2(rect.position+Vector2(part[1])*scale,region.size*scale),region,tint)
 func icon(canvas:CanvasItem,rect:Rect2,index:int)->void:
- var region:=Rect2(PARTS[HELD[index]][0])
+ var region:=Rect2(_item_region(index)[0])
  var k:=minf(rect.size.x/region.size.x,rect.size.y/region.size.y)
  var size:=region.size*k
- canvas.draw_texture_rect_region(ATLAS,Rect2(rect.get_center()-size*.5,size),region)
+ canvas.draw_texture_rect_region(_item_texture(index),Rect2(rect.get_center()-size*.5,size),region)
 func _held(canvas:CanvasItem,rect:Rect2,angle:float,dy:float,tint:Color)->void:
  var corners:=PackedVector2Array()
  var uvs:=PackedVector2Array()
  var grip:=Vector2(128,164)+Vector2(0,dy*.4)
- var part:Array=PARTS[HELD[item]]
+ var part:Array=_item_region(item)
+ var item_texture:=_item_texture(item)
  var region:=Rect2(part[0]);var offset:Vector2=part[1]
  for uv in QUAD:
   corners.append(rect.position+(grip+(offset+uv*region.size-Vector2(128,164)).rotated(angle))*(rect.size/256.))
-  uvs.append((region.position+uv*region.size)/ATLAS.get_size())
- canvas.draw_polygon(corners,PackedColorArray([tint]),uvs,ATLAS)
+  uvs.append((region.position+uv*region.size)/item_texture.get_size())
+ canvas.draw_polygon(corners,PackedColorArray([tint]),uvs,item_texture)

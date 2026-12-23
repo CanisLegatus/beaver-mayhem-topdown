@@ -57,7 +57,7 @@ func hit(p:Vector2)->String:
  if p.distance_to(centers.primary)<=r:return "primary"
  if game.equipment.combat:
   for i in 4:
-   if p.distance_to(centers["s%d"%i])<=small:return "s%d"%i if i<3 else ""
+   if p.distance_to(centers["s%d"%i])<=small:return "s%d"%i
  return ""
 func route(e:InputEvent)->bool:
  if e is InputEventKey and e.pressed and not e.echo:
@@ -81,7 +81,6 @@ func route(e:InputEvent)->bool:
   swallowed.erase(id)
   var key:=hit(local)
   if key.is_empty():
-   if mouse and game.equipment.combat and local.distance_to(centers.s3)<=small:swallowed[id]=true;return true
    return false
   decisions[id]={"key":key,"rev":game.equipment.revision,"plane":game.mode,"target":hud._capture_context(hud.interact) if key=="primary" and not game.equipment.combat else {},"caption":hud.interact.text,"usable":hud.interact.visible}
   if key=="primary" and game.equipment.combat:
@@ -109,9 +108,9 @@ func route(e:InputEvent)->bool:
   wardrobe=false;game.change_kit("mode")
  elif action=="kit":cancel();wardrobe=not wardrobe
  elif action in ["coat","hat","item"]:game.change_kit(action)
- elif action in ["s0","s1","s2"]:
+ elif action in ["s0","s1","s2","s3"]:
   var index:=int(action.substr(1))
-  game.change_kit("select");game.equipment.item=index
+  game.change_kit("select");game.equipment.select_quick(index)
   if is_instance_valid(game.player):game.player._sync_kit()
  queue_redraw();return true
 func _font(s:String,at:Vector2,w:float,pt:int,color:Color)->void:
@@ -129,13 +128,11 @@ func _draw()->void:
   draw_arc(mid,shoulder,deg_to_rad(ARC_DEGREES[0]),deg_to_rad(ARC_DEGREES[-1]),40,Color("74888b92"),2.,true)
   for i in 4:
    var p:Vector2=centers["s%d"%i]
-   var edge:=gold if i==game.equipment.item else dim if i<3 else Color("506267")
+   var edge:=gold if i==game.equipment.active_slot else dim
    draw_circle(p,small,Color("162226ef"),true,-1,true);draw_arc(p,small-1,0,TAU,48,edge,2.,true)
-   if i<3:
-    var rect:=Rect2(p-Vector2.ONE*small*.65,Vector2.ONE*small*1.3)
-    game.equipment.icon(self,rect,i)
-    _font(str(i+1),p+Vector2(-small,small-3),2.*small,10,gold)
-   else:_font("—",p+Vector2(-small,5),small*2.,16,dim)
+   var rect:=Rect2(p-Vector2.ONE*small*.65,Vector2.ONE*small*1.3)
+   game.equipment.icon(self,rect,game.equipment.quick[i])
+   _font(str(i+1),p+Vector2(-small,small-3),2.*small,10,gold)
  draw_circle(mid,r,Color("25353cec"),true,-1,true)
  var edge:=gold if mode else ice if hud.interact.visible else dim
  draw_arc(mid,r-1,0,TAU,64,edge,3.,true);draw_arc(mid,r-6,PI*.95,PI*1.85,30,Color(edge,.5),1.,true)
