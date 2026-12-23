@@ -47,6 +47,8 @@ func _test()->void:
  var front=g.view.panel.get_node("FrontMenu")
  await click(front.actions.Districts)
  check(g.mode=="test_options","actual front button opens test menu")
+ await click(g.view.panel.get_node_or_null("OpenTestJobs"))
+ check(g.mode=="job_test_options","actual public job test menu opens")
  await still("00-technical-shifts")
  for job in ["loader","clerk","baker"]:
   await click(g.view.panel.get_node_or_null("JobTest_"+job))
@@ -54,7 +56,7 @@ func _test()->void:
   await still("01-work-"+job)
   g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
   await wait_draw(4)
-  check(g.mode=="test_options" and not is_instance_valid(g.view.guard_lab),"native back closes "+job)
+  check(g.mode=="job_test_options" and not is_instance_valid(g.view.guard_lab),"native back closes "+job)
  await click(g.view.panel.get_node_or_null("GuardShiftLab"))
  if not is_instance_valid(g.view.guard_lab):check(false,"guard entry");quit(1);return
  var t:Control=g.view.guard_lab.screen.content
@@ -123,13 +125,16 @@ func _test()->void:
  check(t.is_at_table() and t.state.cols==hand,"looking out retained the actual deal")
  g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
  await wait_draw(5)
- check(g.mode=="test_options" and g.work_board.contract.is_empty(),"no persistent contract")
+ check(g.mode=="job_test_options" and g.work_board.contract.is_empty(),"no persistent contract")
  await click(g.view.panel.get_node_or_null("JobTest_courier"))
- check(g.mode=="jobs" and g.work_board.contract.get("id","")=="courier" and g.work_board.screen.page=="manifest","courier begins canonical route without a walk-to-work")
- if g.mode=="jobs" and g.view.test_courier:
-  check(g.work_board.contract.shift.orders.size()==2,"real addressed parcels")
+ var guest:Node=g.view.courier_guest
+ check(is_instance_valid(guest) and guest.disposable_job_world and guest!=g,"courier begins in independent test game")
+ if is_instance_valid(guest):
+  check(guest.mode=="jobs" and guest.work_board.contract.get("id","")=="courier" and guest.work_board.screen.page=="manifest","courier begins canonical route without a walk-to-work")
+  check(guest.work_board.contract.shift.orders.size()==2,"real addressed parcels")
   await still("05-courier-shift")
   await click(g.view.courier_exit)
-  check(g.mode=="test_options" and g.work_board.contract.is_empty(),"courier test discards the temporary contract")
+  await wait_draw(4)
+  check(not is_instance_valid(guest) and g.mode=="job_test_options" and g.work_board.contract.is_empty(),"courier test discards the temporary contract")
  print("Guard weather revision: ",checks-failures,"/",checks)
  g.queue_free();await wait_draw(5);quit(1 if failures>0 else 0)
