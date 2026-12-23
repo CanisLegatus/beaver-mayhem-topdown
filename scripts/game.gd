@@ -541,7 +541,8 @@ func request_dodge():
 
 func firing(consume:=false)->bool:
  if not equipment.combat or not (mode=="playing" or uses_indoor_hud()):return false
- var active:=bool(arc_shot or controls.mouse_down or controls.mouse_press_pending)
+ var arc_held:bool=is_instance_valid(view) and is_instance_valid(view.hud) and is_instance_valid(view.hud.arc) and view.hud.arc.classic_trigger(consume)
+ var active:=bool(arc_shot or arc_held or controls.mouse_down or controls.mouse_press_pending)
  if consume:
   arc_shot=false
   controls.mouse_press_pending=false
@@ -551,6 +552,7 @@ func change_kit(slot:String)->void:
  _cancel_hud_gestures()
  controls.right_id=-1;controls.aiming=Vector2.ZERO;controls.mouse_down=false;controls.mouse_press_pending=false
  if slot=="mode":equipment.combat=not equipment.combat;equipment.revision+=1
+ elif slot=="classic":equipment.select_classic()
  else:equipment.cycle(slot)
  if is_instance_valid(player):player._sync_kit();player.queue_redraw()
  if is_instance_valid(view) and is_instance_valid(view.hud) and is_instance_valid(view.hud.arc):view.hud.arc.update_layout()

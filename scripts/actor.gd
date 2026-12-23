@@ -433,7 +433,7 @@ func _advance_combat_clocks(dt:float)->void:
 func commit_player_fire(spawn:Callable)->bool:
  if not game.equipment.combat or cooldown>0.0 or dead or game.inventory.reviving>0.0:return false
  var id:String=game.equipment.held_id()
- if not id.is_empty():
+ if not game.equipment.uses_classic():
   var fx=preload("res://scripts/equipment/relic_driver.gd").for_player(self)
   if not fx.cast(id,aim):return false
   cooldown=fx.adjust_recovery(id,Balance.RATE_STEP,game.rate_level,game.jigota_charge.SPENT_FIRE_CYCLE if game.jigota_charge.exhausted() else 1.0)
