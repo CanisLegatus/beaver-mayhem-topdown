@@ -2,7 +2,7 @@ name: Release Beaver Mayhem | Living Metropolis 0.22.0
 on:
   push:
     branches: ['main']
-    paths: ['.github/workflows/metropolis-022-release.yml']
+    paths: ['.github/workflows/metropolis-022-release.yml', 'tools/release/build-metropolis.sh', 'tools/release/check-metropolis-contents.py']
   workflow_dispatch:
 permissions:
   contents: read

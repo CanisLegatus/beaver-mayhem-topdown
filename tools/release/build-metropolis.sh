@@ -116,7 +116,9 @@ for test_name in equipment_loadout field_relics field_relic_physics; do
 done
 timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tests/field_relic_journey.gd -- --world-30x-metropolis 2>&1 | tee "$tmp/field-relic-journey.log"
 if grep -Eq '^SCRIPT ERROR|^ERROR:|^FAIL ' "$tmp/field-relic-journey.log"; then exit 1; fi
-check equipment_field "$tmp/equipment-field.log" -- --isolated-save-probe --world-30x-metropolis
+mkdir -p "$tmp/equipment-test-data" "$tmp/equipment-test-config" "$tmp/equipment-test-cache"
+XDG_DATA_HOME="$tmp/equipment-test-data" XDG_CONFIG_HOME="$tmp/equipment-test-config" XDG_CACHE_HOME="$tmp/equipment-test-cache" \
+  check equipment_field "$tmp/equipment-field.log" -- --isolated-save-probe --world-30x-metropolis
 for style in beaver redneck spacex outcast neutral; do
   check metro_authored_runtime "$tmp/metro-authored-$style.log" -- --world-30x-metropolis --seed=60 "style=$style"
   grep -q '49 checks, 0 failures' "$tmp/metro-authored-$style.log"
