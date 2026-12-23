@@ -94,14 +94,21 @@ func _run()->void:
  game.player._actor_step(.10)
  check(slow>0.0 and slow<motion.velocity.length(),"expired charge actually reduces player movement")
  game.controls.reset()
+ # Players now start unarmed; use the actual draw action and wait for both recovery clocks.
+ check(not game.equipment.combat,"new player starts with weapon stowed")
+ game.change_kit("mode")
  game.controls.mouse_down=true
  game.player.cooldown=0.0
  game.player._actor_step(1.0/60)
  var fast_cycle:float=game.player.cooldown
+ game.controls.reset()
+ var driver=game.player.get_node_or_null("FieldRelics")
+ check(driver!=null and await until(func():return game.player.cooldown<=0.0 and driver.core.clock>=float(driver.core.ready_at.get(game.equipment.held_id(),0.0)),180),"equipped item completes its real recovery")
  game.jigota_charge.expires_at=game.jigota_charge.now()-5.0
- game.player.cooldown=0.0
+ game.controls.mouse_down=true
  game.player._actor_step(1.0/60)
  check(fast_cycle>0 and game.player.cooldown>fast_cycle,"expired charge actually increases primary shot cycle")
+ game.change_kit("mode")
  game.controls.reset()
  game.player.position=game.level.home_site.door
  game.level.stream_at(game.player.position,true)
