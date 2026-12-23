@@ -1,0 +1,94 @@
+name: Release Beaver Mayhem | Living Metropolis 0.22.0
+on:
+  push:
+    branches: ['main']
+    paths: ['.github/workflows/metropolis-022-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: beaver-metropolis-022-release
+  cancel-in-progress: false
+jobs:
+  android:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot engine and templates
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/beaver-godot"
+          templates="$work/export_templates/4.7.2.stable"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          mkdir -p "$templates"
+          cd "$work"
+          curl -fLsS --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o engine.zip
+          curl -fLsS --retry 3 "$base/Godot_v4.7.2-stable_export_templates.tpz" -o templates.tpz
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011 templates.tpz | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          unzip -jq templates.tpz templates/android_release.apk templates/version.txt -d "$templates"
+          echo "$work" >> "$GITHUB_PATH"
+          echo "GODOT_TEMPLATES_HOME=$work/export_templates" >> "$GITHUB_ENV"
+      - name: Prepare Android SDK and Java 17
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_X64:?}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if ! test -x "$manager"; then manager="$(command -v sdkmanager)"; fi
+          "$manager" --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.1' 'ndk;28.2.13676358'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+      - name: Build pinned FoolFish for Linux verification and Android ARM64
+        run: bash tools/release/build-foolfish.sh "$RUNNER_TEMP/beaver-foolfish"
+      - name: Build and verify signed Metropolis ARM64 APK
+        env:
+          BEAVER_FOOLFISH_BIN_DIR: ${{ runner.temp }}/beaver-foolfish
+          BEAVER_REQUIRE_NEW_ZHUCHKA: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
+          BEAVER_MAYHEM_SIGNING_BUNDLE: ${{ secrets.BEAVER_MAYHEM_SIGNING_BUNDLE }}
+        run: bash tools/release/build-metropolis.sh dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: beaver-metropolis-v4-arm64
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: beaver-metropolis-v4-arm64
+          path: dist
+      - name: Publish direct APK from the verified main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          tag=v0.22.0-metropolis-v4
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          notes='Living Metropolis: 490 district stories, 5 fully modeled metro styles with interactive service rooms and doors, continuous passenger transfers, modular ImageGen wardrobe, peaceful/combat HUD and 10 distinct fictional field relics. Existing world layout and previous save format are preserved.'
+          if [[ "$(cat SIGNING.txt)" == standalone ]]; then
+            notes+=$'\n\nSigned as a standalone edition. A later Metropolis build signed with a different key cannot update this installation in place.'
+          fi
+          gh release create "$tag" beaver-mayhem-metropolis-v4-arm64.apk stockfish-19-source.tar.gz SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title 'Beaver Mayhem 0.22.0: Living Metropolis' \
+            --notes "$notes"

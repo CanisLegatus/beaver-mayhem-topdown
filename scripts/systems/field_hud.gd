@@ -29,6 +29,7 @@ var note_left:=0.0
 var talking_context_battle:=false
 var mouse_context:Dictionary={}
 var swallow_mouse:=false
+var arc:Control
 var interact:Button
 var building_button:Button
 var transit_button:Button
@@ -153,9 +154,10 @@ func setup(v):
  view.art(tonic,"res://assets/ui/tonic.png",Vector2(3,2),Vector2(44,42))
  heal_count=word("",Vector2(0,0),13);remove_child(heal_count);heal.add_child(heal_count);heal_count.position=Vector2(39,33)
  speed_count=word("",Vector2(0,0),13);remove_child(speed_count);tonic.add_child(speed_count);speed_count.position=Vector2(39,33)
- var weapon=action("",Rect2(0,0,170,53),func():game.field_menu(view.inventory_panel),true);weapon.tooltip_text="Оружие и улучшения / I"
- var weapon_art=TextureRect.new();weapon_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;weapon_art.texture=icons.launcher;weapon_art.position=Vector2(3,-7);weapon_art.size=Vector2(93,66);weapon_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;weapon_art.mouse_filter=Control.MOUSE_FILTER_IGNORE;weapon.add_child(weapon_art)
- weapon_stats=word("",Vector2.ZERO,11,GOLD);remove_child(weapon_stats);weapon.add_child(weapon_stats);weapon_stats.position=Vector2(93,27)
+ # Retain this rail's slot geometry for the compact equipment control; the old
+ # decorative launcher and weapon-stat plate are deliberately not constructed.
+ var weapon=action("",Rect2(0,0,170,53),func():pass)
+ weapon.mouse_filter=Control.MOUSE_FILTER_IGNORE;weapon.hide()
  var tools=action("",Rect2(0,0,47,53),func():game.field_menu(view.strategy_menu));tools.tooltip_text="Командование / F"
  var bag=action("",Rect2(0,0,47,53),func():game.field_menu(view.inventory_panel));bag.tooltip_text="Инвентарь / I"
  view.art(tools,"res://assets/ui/tools.png",Vector2(4,4),Vector2(39,42))
@@ -165,6 +167,10 @@ func setup(v):
  quick_slots=[heal,tonic,weapon,tools,bag]
  for node in [left_name,left_score,right_score,battle_title,capture_label,world_clock,capture_caption,portraits.left,portraits.right]+reinforcement_nodes:
   centered_nodes[node]=node.position
+ arc=preload("res://scripts/equipment/field_arc.gd").new();add_child(arc);arc.setup(self)
+ # The semantic context button stays alive as the source of captured NPC/door offers.
+ # Only the round primary depicts it; its old rail cannot intercept an invisible hit.
+ interact.self_modulate.a=0.;interact.mouse_filter=Control.MOUSE_FILTER_IGNORE
 func set_player_portrait(look_id:int)->void:
  var texture:Texture2D=game.assets.get_texture("family/sprites/%02d"%look_id) if look_id!=game.CLASSIC_LOOK else null
  player_portrait.texture=icons.portrait
@@ -228,7 +234,10 @@ func layout(area:Rect2):
  building_button.position=interact.position-Vector2(0,53)
  talk_note.position=Vector2((width-284)*.5,160.)
  transit_button.position=interact.position-Vector2(240,0)
- dodge.position=stick_home(true)+Vector2(-99,-97)
+ dodge.position=stick_home(false)+Vector2(60,-55)
+ if is_instance_valid(arc):
+  arc.update_layout()
+  interact.size=Vector2.ONE*(arc.r*2.);interact.position=arc.centers.primary-interact.size*.5
  game.controls.touch_area=area
  game.controls.stick_radius=55.0*factor
  if game.controls.left_id<0:game.controls.left_origin=position+stick_home(false)*factor
@@ -243,6 +252,7 @@ func refresh(dt):
  var timings=game.perf_timings
  var started=Time.get_ticks_usec() if timings else 0
  _hud_step(dt)
+ if is_instance_valid(arc):arc.refresh_context()
  if timings:timings.record("hud",started)
 
 func _hud_step(dt):
@@ -254,6 +264,7 @@ func _hud_step(dt):
  indoor_run=game.uses_indoor_hud()
  for n in [pause_button,map_button,command_button,journal_button,dodge,battle_title,capture_caption,progress,objective]:n.show()
  for b in quick_slots:b.show()
+ quick_slots[2].hide()
  location.text=game.level.model.investigation.district(cell);province.text="Пров.: "+territory.district
  battle=Signals.local_battle(s,territory.id);incoming={};incoming_eta=INF
  faction_left="beaver";faction_right=territory.owner if territory.owner!="beaver" else "spacex"
@@ -311,7 +322,7 @@ func _hud_step(dt):
   reinforcement_time.text="~%d:%02d"%[int(incoming_eta)/60,int(incoming_eta)%60] if is_finite(incoming_eta) else "—"
  heal_count.text=str(game.inventory.quantity("heal"));speed_count.text=str(game.inventory.quantity("speed"))
  heal.disabled=game.inventory.quantity("heal")==0 or game.player.hp>=game.player.max_hp;tonic.disabled=game.inventory.quantity("speed")==0
- weapon_stats.text="УРОН +%d%%\nТЕМП +%d%%"%[game.damage_level*25,game.rate_level*10]
+
  progress.text="ИССЛЕДОВАНО %d / %d                         ПОБЕД %d"%[game.level.explored.size(),game.level.model.chunks.size(),game.kills]
  objective.text="БЕССМЕРТИЕ\n" if game.immortal else ""
  if game.strategy.state.civic_enabled and territory.has("owner"):
@@ -373,9 +384,11 @@ func route_distance(origin,route,index)->float:
 func dodge_at(pos:Vector2)->bool:
  return visible and dodge.visible and dodge._has_point(get_global_transform().affine_inverse()*pos-dodge.position)
 func blocks(pos)->bool:
+ if is_instance_valid(arc) and not arc.hit(get_global_transform().affine_inverse()*pos).is_empty():return true
  if dodge_at(pos):return true
  var p=get_global_transform().affine_inverse()*pos
  for b in buttons:
+  if b==interact:continue
   if b.visible and Rect2(b.position,b.size).has_point(p):return true
  if PLAYER_CARD.has_point(p) or quick_bar.has_point(p) or (not indoor_run and battle_card.has_point(p)):return true
  return not incoming.is_empty() and reinforcement_card.has_point(p)
@@ -443,7 +456,7 @@ func draw_swords(center):
   draw_line(hilt-side,hilt+side,GOLD,2,true)
 func draw_sticks():
  var c=game.controls
- for right in [false,true]:
+ for right in [false]:
   var origin=get_global_transform().affine_inverse()*(c.right_origin if right else c.left_origin)
   var value=c.aiming if right else c.movement
   draw_circle(origin,55,Color(.025,.04,.05,.22));draw_arc(origin,55,0,TAU,64,Color(.85,.88,.83,.33),1.5,true)
@@ -638,7 +651,7 @@ func handle_context_mouse(e:InputEventMouseButton)->bool:
  if e.pressed:
   swallow_mouse=false
   if not visible:return false
-  for button:Button in [interact,building_button,game.work_board.badge]:
+  for button:Button in [building_button,game.work_board.badge]:
    if is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(e.position):
     cancel_gestures()
     mouse_context=_capture_press(button)
@@ -681,6 +694,7 @@ func handle_touch(event:InputEventScreenTouch)->bool:
  if dodge_at(event.position):
   game.request_dodge();return true
  for button:Button in buttons:
+  if button==interact:continue
   if button.is_visible_in_tree() and not button.disabled and button.get_global_rect().has_point(event.position):
    fingers[idx]=_capture_press(button)
    button.set_pressed_no_signal(true)

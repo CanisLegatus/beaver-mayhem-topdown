@@ -108,6 +108,19 @@ check metropolis_frontier_roads "$tmp/roads.log"
 for test_name in metropolis_parking metropolis_frontier_transit metropolis_personal_car metropolis_residence recovered_metropolis_hq_death metropolis_recovered_hotfix metropolis_metro_explorer; do
   check "$test_name" "$tmp/$test_name.log" -- --world-30x-metropolis --seed=60
 done
+# New story, equipment and full living-metro runtime acceptance on the exact packaged tree.
+check district_story_contract "$tmp/district-story-contract.log"
+check district_story_gameplay "$tmp/district-story-gameplay.log" -- --world-30x-metropolis --seed=60
+for test_name in equipment_loadout field_relics field_relic_physics; do
+  check "$test_name" "$tmp/$test_name.log"
+done
+timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tests/field_relic_journey.gd -- --world-30x-metropolis 2>&1 | tee "$tmp/field-relic-journey.log"
+if grep -Eq '^SCRIPT ERROR|^ERROR:|^FAIL ' "$tmp/field-relic-journey.log"; then exit 1; fi
+check equipment_field "$tmp/equipment-field.log" -- --isolated-save-probe --world-30x-metropolis
+for style in beaver redneck spacex outcast neutral; do
+  check metro_authored_runtime "$tmp/metro-authored-$style.log" -- --world-30x-metropolis --seed=60 "style=$style"
+  grep -q '49 checks, 0 failures' "$tmp/metro-authored-$style.log"
+done
 check civilian_crowd_profiles "$tmp/civilian-crowds.log"
 check guard_yard_3d_stage "$tmp/guard-yard.log"
 for test_name in home_cutaway_3d jobs_guard_interior guard_drink_sound guard_durak_stage; do
@@ -168,7 +181,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         raise SystemExit('Missing guard_shift_lab in packed project settings')
 PYTHON
 fi
-grep -Fq "versionCode='47' versionName='0.21.2-metropolis-v4'" <<< "$badging"
+grep -Fq "versionCode='48' versionName='0.22.0-metropolis-v4'" <<< "$badging"
 grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
 if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
 unzip -Z1 "$out/$apk" > "$tmp/entries"

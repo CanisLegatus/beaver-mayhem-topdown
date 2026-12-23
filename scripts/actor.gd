@@ -130,8 +130,12 @@ func setup(owner_game, type: String, pos: Vector2):
   _update_visual_size()
  add_child(visual)
  _update_visual_size()
- if kind=="player":apply_player_look(game.player_look_id)
+ if kind=="player":
+  apply_player_look(game.player_look_id)
+  kit_avatar=preload("res://scripts/equipment/avatar.gd").new();kit_avatar.actor=self;add_child(kit_avatar)
+  visual.hide();_sync_kit()
 
+var kit_avatar:Node2D
 var outfit_texture:Texture2D
 func apply_player_look(look_id:int)->void:
  if kind!="player" or not is_instance_valid(visual):return
@@ -145,6 +149,19 @@ func apply_player_look(look_id:int)->void:
  else:
   visual.texture=game.assets.get_texture("player")
  _update_visual_size()
+
+func set_pedestrian_art_visible(on:bool)->void:
+ if kind=="player" and is_instance_valid(kit_avatar):
+  visual.hide()
+  kit_avatar.visible=on
+ else:visual.visible=on
+ queue_redraw()
+
+func _sync_kit()->void:
+ if not is_instance_valid(kit_avatar):return
+ kit_avatar.transform=visual.transform
+ kit_avatar.modulate=visual.modulate
+ kit_avatar.queue_redraw()
 
 func _update_visual_size()->void:
  if visual.texture==null or visual.texture==_visual_anchor_texture:return
@@ -258,6 +275,7 @@ func _actor_step(dt):
    if mist.phase==Mist.Phase.REFORM:visual.modulate.a=1-clampf(mist.clock/Mist.REFORM,0,1)
   if state=="Burrow":visual.modulate.a=0.0
  z_index = int(position.y/(64. if game.level.model.generation==12 else 32.))+20
+ if kind=="player":_sync_kit()
  update_combat_draw()
 
 func update_combat_draw():
@@ -413,7 +431,13 @@ func _advance_combat_clocks(dt:float)->void:
 # Same weapon owner, cooldown, exhaustion and recoil in both physical spaces.
 # The scene supplies only the muzzle/collision domain.
 func commit_player_fire(spawn:Callable)->bool:
- if cooldown>0.0 or dead or game.inventory.reviving>0.0:return false
+ if not game.equipment.combat or cooldown>0.0 or dead or game.inventory.reviving>0.0:return false
+ var id:String=game.equipment.held_id()
+ if not id.is_empty():
+  var fx=preload("res://scripts/equipment/relic_driver.gd").for_player(self)
+  if not fx.cast(id,aim):return false
+  cooldown=fx.adjust_recovery(id,Balance.RATE_STEP,game.rate_level,game.jigota_charge.SPENT_FIRE_CYCLE if game.jigota_charge.exhausted() else 1.0)
+  recoil=.65;fire_anim=.14;return true
  var shot=spawn.call(aim)
  if shot!=null:game.sound.play_sfx("shot")
  var exhausted:bool=game.jigota_charge.exhausted()
@@ -476,10 +500,11 @@ func damage(amount):
   state="Dead"
   if kind=="player":collision_layer=0;collision_mask=0
   game.actor_died(self)
-  if outfit_texture:
+  if outfit_texture or kind=="player":
    visual.rotation+=PI*.38
    visual.modulate=Color(.75,.65,.60)
   elif frames.size()==6 and not mist: visual.texture=frames[5]
+  if kind=="player":_sync_kit()
   if kind!="player":
    var tween=create_tween()
    tween.tween_property(visual,"rotation",visual.rotation+0.1,0.2)
@@ -529,7 +554,7 @@ func _draw():
  if state=="Radio":
   draw_line(Vector2(19,-26),Vector2(19,-45),Color("c2e3de"),3)
   draw_arc(Vector2(19,-45),16,PI,TAU,12,Color("7de8f2"),2)
- if kind=="player" and fire_anim>0:
+ if kind=="player" and game.equipment.combat and fire_anim>0:
   var tex=game.assets.get_texture("fx_muzzle")
   draw_set_transform(aim*35,aim.angle())
   if tex:draw_texture_rect(tex,Rect2(-5,-22,44,44),false,Color(1,1,1,minf(1,fire_anim*10)))
@@ -541,7 +566,7 @@ func _draw():
     draw_set_transform(-locomotion.last_direction*28,locomotion.last_direction.angle())
     draw_texture_rect(effect,Rect2(-43,-34,86,68),false,Color(1,1,1,.72))
     draw_set_transform(Vector2.ZERO)
-  draw_line(aim*22,aim*38,Color("f8d67a"),3)
+  if game.equipment.combat:draw_line(aim*22,aim*38,Color("f8d67a"),3)
  elif windup>0:
   draw_arc(Vector2.ZERO,29,0,TAU,28,Color("ff735b"),3)
   draw_line(Vector2.ZERO,attack_direction*48,Color(1,0.3,0.2,0.5),3)

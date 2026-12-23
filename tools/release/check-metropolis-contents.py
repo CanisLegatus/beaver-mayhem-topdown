@@ -66,6 +66,27 @@ def main():
             raise SystemExit('Missing MIT notice for FoolFish')
         if denied:
             raise SystemExit(f'Unwanted exports: {denied}')
+        # The 0.22 release must contain the actual authored station and equipment
+        # resources, not just a successful editor import.
+        production = root / 'assets/metro/production'
+        scenes = sorted(production.rglob('*.scn'))
+        if len(scenes) != 204:
+            raise SystemExit(f'Expected 204 authored station scenes; got {len(scenes)}')
+        native_resources = scenes + sorted(production.rglob('*.res')) + sorted(production.rglob('lights.json'))
+        missing_native = [str(p.relative_to(root)) for p in native_resources
+                          if len(find(p.relative_to(root).as_posix())) != 1]
+        if missing_native:
+            raise SystemExit(f'Missing authored metro resources: {missing_native[:20]}')
+        for path in ('assets/dialogue/district_stories.json',):
+            if len(find(path)) != 1:
+                raise SystemExit(f'Missing narrative asset {path}')
+        for name in ('modular', 'relics'):
+            path = f'assets/equipment/{name}.png.import'
+            imported = [n for n in entries if Path(n).name.startswith(name + '.png-')
+                        and n.endswith('.ctex')]
+            if len(find(path)) != 1 or len(imported) < 1:
+                raise SystemExit(f'Missing imported equipment atlas {name}')
+        print(f'AUTHORED_STATION_CONTENTS_OK scenes={len(scenes)} resources={len(native_resources)} equipment=2')
         consists = sorted((root / 'assets/metro_consists').glob('*.res'))
         minimum = {train + part + '.res' for train in CONSISTS for part in PARTS}
         incomplete = sorted(minimum - {p.name for p in consists})

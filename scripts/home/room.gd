@@ -1087,7 +1087,7 @@ func _draw()->void:
    angle+=sin(t*18.0)*.035
   var collapse:float=get_meta("death_pose",0.)
   draw_set_transform_matrix(room_view*Transform2D(angle+collapse*1.23,Vector2(1.0+bob,1.0-bob),0.0,pivot))
-  draw_texture_rect(frame,painted,false,Color.WHITE.lerp(Color("#a78a81"),collapse))
+  game.equipment.paint(self,painted,frame,game.player.aim.angle()-angle-PI*.5,t*(15. if stride else 3.),Color.WHITE.lerp(Color("#a78a81"),collapse),1+int(t*9)%2 if stride else 0,game.player_look_id==game.CLASSIC_LOOK and not game.player.outfit_texture)
   draw_set_transform_matrix(room_view)
  else:draw_circle(avatar,BODY_RADIUS,TAN)
  var g:=cell_center(Layout.JIGOTA_GATE)+Vector2(16,0)

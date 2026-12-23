@@ -100,7 +100,7 @@ func _mount()->void:
  # the standard actor hurtbox and combat reactions remain in place.
  _foot_layer=game.player.collision_layer
  game.player.collision_layer=_foot_layer & ~2
- game.player.visual.hide();game.player.queue_redraw()
+ game._cancel_hud_gestures();game.player.set_pedestrian_art_visible(false)
  game.sound.play_sfx("door")
  if is_instance_valid(engine) and not game.sound.muted:engine.play()
  game.update_hud()
@@ -134,7 +134,7 @@ func _unmount(at:Vector2)->void:
  game.player.position=at;game.player.velocity=Vector2.ZERO;game.player.motion_velocity=Vector2.ZERO
  game.player.z_index=int(at.y/64.)+20
  if not game.player.dead:game.player.collision_layer=_foot_layer
- game.player.visual.show();game.player.queue_redraw()
+ game._cancel_hud_gestures();game.player.set_pedestrian_art_visible(true)
  game.controls.reset();game.camera.offset=Vector2.ZERO
  if is_instance_valid(engine):engine.stop()
  if is_instance_valid(hud):hud.clear_holds()

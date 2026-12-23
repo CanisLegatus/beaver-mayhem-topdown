@@ -111,7 +111,7 @@ func _process(dt:float)->void:
   game.camera.force_update_scroll()
   if is_instance_valid(game.player.visual):
    game.player.visual.rotation=visual_rotation+1.23*pose
-   game.player.visual.modulate=Color.WHITE.lerp(Color("#a78a81"),pose)
+   game.player.visual.modulate=Color.WHITE.lerp(Color("#a78a81"),pose);game.player._sync_kit()
  if elapsed>=DURATION:
   complete=true
   game.finish_death_presentation(self)
@@ -131,4 +131,4 @@ func restore_scene()->void:
  game.camera.reset_smoothing();game.camera.force_update_scroll()
  if is_instance_valid(game.player.visual):
   game.player.visual.rotation=visual_rotation
-  game.player.visual.modulate=visual_modulate
+  game.player.visual.modulate=visual_modulate;game.player._sync_kit()
