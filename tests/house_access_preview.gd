@@ -143,7 +143,9 @@ func _test()->void:
  await delay(.15)
  var modal:Control=g.house_access.panel
  # QTE deliberately guards against the opening tap using real monotonic time.
- while Time.get_ticks_usec()<modal.ready_at_usec:await process_frame
+ while is_instance_valid(modal) and Time.get_ticks_usec()<modal.ready_at_usec:await process_frame
+ if not is_instance_valid(modal):
+  check(false,"QTE expired before the test click");quit(1);return
  modal.marker=modal.target
  var choose:Button=modal.choose
  var down:=InputEventScreenTouch.new();down.index=4;down.position=choose.get_global_rect().get_center();down.pressed=true
@@ -183,7 +185,9 @@ func _test()->void:
  if not await open_qte(second):quit(1);return
  await delay(.15)
  modal=g.house_access.panel
- while Time.get_ticks_usec()<modal.ready_at_usec:await process_frame
+ while is_instance_valid(modal) and Time.get_ticks_usec()<modal.ready_at_usec:await process_frame
+ if not is_instance_valid(modal):
+  check(false,"QTE expired before the test click");quit(1);return
  modal.marker=modal.target+.20
  await key(KEY_SPACE)
  check(modal.result.get("band","")=="gray" and modal.result.get("alarm",false),"gray tap always raises alarm")

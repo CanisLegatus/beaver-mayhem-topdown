@@ -139,8 +139,12 @@ preview_check() {
   local name="$1" suffix="$2"; shift 2
   local stage="$tmp/preview-$suffix"
   mkdir -p "$stage/data" "$stage/config" "$stage/cache"
+  # House QTE uses a real monotonic opening-tap guard and a simulation-time
+  # expiry. Run it at normal speed to keep both clocks faithful to gameplay.
+  local -a clock=(--fixed-fps 60)
+  if [[ "$name" == house_access_preview ]]; then clock=(--max-fps 60); fi
   XDG_DATA_HOME="$stage/data" XDG_CONFIG_HOME="$stage/config" XDG_CACHE_HOME="$stage/cache" \
-    timeout 300 godot --headless --fixed-fps 60 --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$stage/check.log"
+    timeout 300 godot --headless "${clock[@]}" --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$stage/check.log"
   if grep -Eq 'FAILED|^FAIL[: ]|SCRIPT ERROR|Parse Error' "$stage/check.log"; then return 1; fi
 }
 preview_check driving_axle_preview axle
