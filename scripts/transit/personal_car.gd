@@ -45,6 +45,19 @@ var smoke_clock:=0.0
 var reverse_delay:=0.0
 var saved:Dictionary={}
 var collision_count:=0
+# One bounded arcade controller; no extra dynamic wheels or per-traffic tick.
+var steering_angle:=0.
+var lateral_speed:=0.
+var wheelbase:=79.
+var last_speed:=0.
+var camera_lead:=Vector2.ZERO
+var last_heading:=0.
+var ride_dimensions:=Vector2(BODY_WIDTH,BODY_LENGTH)
+const STEER_LOW:=.58
+const STEER_HIGH:=.075
+const STEER_RATE:=2.8
+const SIDE_GRIP:=7.5
+const MAX_CAMERA_LEAD:=90.
 var _foot_layer:=2
 var _boarding_ground:=UNSET
 
@@ -56,9 +69,7 @@ func setup(owner,snapshot:Variant={})->void:
  collision_mask=1
  safe_margin=.3
  shape=CollisionShape2D.new()
- var hull:=CapsuleShape2D.new()
- hull.radius=BODY_WIDTH*.5-1.0;hull.height=BODY_LENGTH-8.
- shape.shape=hull;shape.rotation=PI*.5;add_child(shape)
+ shape.rotation=PI*.5;_configure_hull(Vector2(BODY_WIDTH,BODY_LENGTH));add_child(shape)
  chassis=Node2D.new();chassis.rotation=PI*.5;chassis.draw.connect(_paint);add_child(chassis)
  picture=game.assets.get_texture("cybertruck")
  if snapshot is Dictionary:saved=snapshot
@@ -68,6 +79,20 @@ func setup(owner,snapshot:Variant={})->void:
   var loop=load("res://assets/audio/street/engine.ogg").duplicate()
   loop.loop=true
   engine=AudioStreamPlayer.new();engine.stream=loop;engine.bus="SFX";engine.volume_db=-20.;add_child(engine)
+
+func _configure_hull(dim:Vector2)->void:
+ # Eight-point hull from the visible top-view silhouette, with bumper corners
+ # cut back. Shape local axis stays upright (chassis orientation is +PI/2).
+ ride_dimensions=dim
+ wheelbase=dim.y*.637
+ var w:=dim.x*.5-2.
+ var h:=dim.y*.5-2.
+ var hull:=ConvexPolygonShape2D.new()
+ hull.points=PackedVector2Array([Vector2(-w*.54,-h),Vector2(w*.54,-h),Vector2(w,-h*.64),Vector2(w,h*.72),Vector2(w*.64,h),Vector2(-w*.64,h),Vector2(-w,h*.72),Vector2(-w,-h*.64)])
+ shape.shape=hull
+
+func _reset_dynamics()->void:
+ steering_angle=0.;lateral_speed=0.;last_speed=speed;last_heading=rotation;camera_lead=Vector2.ZERO
 
 func _exit_tree()->void:
  if is_instance_valid(hud):hud.queue_free()
@@ -94,7 +119,7 @@ func is_driving()->bool:return driving
 
 func _mount()->void:
  if game.player.position.distance_squared_to(position)>25.*25.:_boarding_ground=game.player.position
- driving=true;speed=0.;game.controls.reset();game.player.locomotion.stop_dodge()
+ driving=true;speed=0.;_reset_dynamics();game.controls.reset();game.player.locomotion.stop_dodge()
  game.player.impacts.velocity=Vector2.ZERO;game.player.velocity=Vector2.ZERO;game.player.position=position
  # The driver is not a pedestrian for other vehicles' contact sweeps;
  # the standard actor hurtbox and combat reactions remain in place.
@@ -130,7 +155,7 @@ func exit_for_death()->void:
  if driving:_unmount(position)
 
 func _unmount(at:Vector2)->void:
- driving=false;speed=0.;velocity=Vector2.ZERO
+ driving=false;speed=0.;velocity=Vector2.ZERO;_reset_dynamics()
  game.player.position=at;game.player.velocity=Vector2.ZERO;game.player.motion_velocity=Vector2.ZERO
  game.player.z_index=int(at.y/64.)+20
  if not game.player.dead:game.player.collision_layer=_foot_layer
@@ -230,7 +255,7 @@ static func find_home_parking(level,site:Dictionary)->Dictionary:
 
 func _replace()->void:
  position=park_position;rotation=park_yaw;speed=0.;velocity=Vector2.ZERO;hp=HP;wrecked=false
- impact_lock=0.;impact_power=0.;brake_lamps=false;reverse_delay=0.;_boarding_ground=UNSET
+ impact_lock=0.;impact_power=0.;brake_lamps=false;reverse_delay=0.;_boarding_ground=UNSET;_reset_dynamics()
  show();chassis.queue_redraw()
 
 func _away_from_wreck()->bool:
@@ -243,13 +268,15 @@ func _drive(dt:float)->void:
  advance(control.x,control.y,control.z,dt)
 
 func advance(gas:float,brake:float,steer:float,dt:float)->void:
- # Bicycle-inspired top-down grip; steer angle is smaller at high speed,
- # continuous while holding, and naturally reverses when backing up.
+ # Continuous axle steering and bounded lateral velocity. External speed
+ # assignments (theft, patrol contacts, tests) explicitly rebase scalar speed.
  if not driving or wrecked:return
+ if absf(speed-last_speed)>0.05 or absf(wrapf(rotation-last_heading,-PI,PI))>.02:
+  lateral_speed=0.
  var ratio:=clampf(absf(speed)/MAX_SPEED,0.,1.)
  var dt_safe:=minf(dt,.04)
  var direction:=Vector2.RIGHT.rotated(rotation)
- var previous_velocity:=direction*speed
+ var previous_velocity:=direction*speed+direction.orthogonal()*lateral_speed
  var was_braking:=brake_lamps
  brake_lamps=brake>0.
  if gas>0. and brake<=0.:
@@ -268,18 +295,31 @@ func advance(gas:float,brake:float,steer:float,dt:float)->void:
  else:
   reverse_delay=0.
   speed=move_toward(speed,0.,dt_safe*COAST)
- var turning:=signf(speed)*float(steer)*lerpf(1.95,.58,ratio)*clampf(absf(speed)/97.,0.,1.)
- if absf(turning)>.01:
-  var turned:=transform.rotated_local(turning*dt_safe)
-  # No rotational overlap with a wall while steering at rest/alongside it.
-  if not test_move(turned,Vector2.ZERO,null,safe_margin,true):rotation=turned.get_rotation()
- direction=Vector2.RIGHT.rotated(rotation)
- velocity=direction*speed
- if absf(speed)>.12:
+ var new_ratio:=clampf(absf(speed)/MAX_SPEED,0.,1.)
+ var desired_steer:=steer*lerpf(STEER_LOW,STEER_HIGH,pow(new_ratio,.55))
+ steering_angle=move_toward(steering_angle,desired_steer,STEER_RATE*dt_safe)
+ var yaw_rate:=speed*tan(steering_angle)/maxf(1.,wheelbase)
+ # The midpoint of a bicycle does not follow its longitudinal axis exactly.
+ # A damped side component captures that arc and lets inertia persist.
+ var next_angle:=rotation+yaw_rate*dt_safe
+ var turn_delta:=wrapf(next_angle-rotation,-PI,PI)
+ var mid_heading:=Vector2.RIGHT.rotated(rotation+turn_delta*.5)
+ var target_side:=speed*tan(steering_angle)*.5
+ lateral_speed=lerpf(lateral_speed,target_side,1.-exp(-SIDE_GRIP*dt_safe))
+ if absf(speed)<.12:lateral_speed=move_toward(lateral_speed,0.,dt_safe*COAST*2.)
+ var next_velocity:=mid_heading*speed+mid_heading.orthogonal()*lateral_speed
+ if absf(turn_delta)>.0001:
+  var turned:=Transform2D(next_angle,position)
+  if not test_move(turned,Vector2.ZERO,null,safe_margin,true):rotation=next_angle
+  else:
+   lateral_speed=0.;next_velocity=Vector2.RIGHT.rotated(rotation)*speed
+ velocity=next_velocity
+ if velocity.length_squared()>.0144:
   var collision:=move_and_collide(velocity*dt_safe)
   if collision!=null:
    _impact(collision,velocity if velocity.length_squared()>=previous_velocity.length_squared() else previous_velocity)
   if not driving:return
+ last_speed=speed;last_heading=rotation
  game.player.position=position;game.player.velocity=velocity;game.player.motion_velocity=velocity
  game.player.z_index=int(position.y/64.)+20
  var movement:=clampf(absf(speed)/MAX_SPEED,0.,1.)
@@ -287,17 +327,26 @@ func advance(gas:float,brake:float,steer:float,dt:float)->void:
   if not engine.playing and not game.sound.muted:engine.play()
   engine.pitch_scale=lerpf(.72,1.58,movement)+gas*.08
   engine.volume_db=lerpf(-24.,-12.,movement)
+ var wanted:=velocity.limit_length(MAX_SPEED)*(.108)
+ camera_lead=camera_lead.lerp(wanted.limit_length(MAX_CAMERA_LEAD),1.-exp(-3.2*dt_safe))
+ var shake:=Vector2.ZERO
  if impact_power>.05:
   impact_power=move_toward(impact_power,0.,43.0*dt_safe)
-  game.camera.offset=impact_normal*impact_power*cos(impact_lock*42.)
- else:game.camera.offset=Vector2.ZERO
+  shake=impact_normal*impact_power*cos(impact_lock*42.)
+ game.camera.offset=camera_lead+shake
  if was_braking!=brake_lamps:chassis.queue_redraw()
 
 func _impact(hit:KinematicCollision2D,before:Vector2)->void:
  var normal:=hit.get_normal()
  var strength:=maxf(0.,-before.dot(normal))
  if strength<3.:return
- speed*=.10
+ # Preserve the longitudinal part of a glancing contact, while an impact
+ # directly against the bumper still removes almost all forward momentum.
+ var along:=before.slide(normal)
+ var heading:=Vector2.RIGHT.rotated(rotation)
+ var retained:=clampf(absf(along.dot(heading))/maxf(1.,absf(speed)),.10,.88)
+ speed*=retained
+ lateral_speed=clampf(along.dot(heading.orthogonal())*.42,-85.,85.)
  velocity=Vector2.ZERO
  if impact_lock>0. or strength<=HIT_DEADZONE:return
  collision_count+=1

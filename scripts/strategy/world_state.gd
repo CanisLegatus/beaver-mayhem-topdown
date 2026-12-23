@@ -281,6 +281,7 @@ func advance(dt,defer_background=false):
  fleet.advance(dt,defer_background,true)
  began=measure_phase("fleet",began)
  advance_defense(dt,defer_background)
+ Outcasts.advance_patrols(self,dt)
  began=measure_phase("defense",began)
  advance_deliveries(dt)
  measure_phase("deliveries",began)
@@ -300,6 +301,10 @@ func advance(dt,defer_background=false):
  var operations_started=Time.get_ticks_usec() if perf_timings else 0
  for o in operations.values():
   if o.status in ["Completed","Failed","Cancelled","Garrison"]:continue
+  if o.get("camp_phase","")=="assemble":
+   Outcasts.advance_assembly(self,o,dt);continue
+  if o.get("camp_phase","")=="return":
+   Outcasts.advance_return(self,o,dt);continue
   o.remaining-=dt
   if o.get("purpose","")=="reinforce" and o.status=="Traveling" and time>=o.get("expires_at",INF):
    cancel_reserve(o);continue
@@ -316,6 +321,8 @@ func advance(dt,defer_background=false):
     if o.get("purpose","")=="intercept":o.status="Intercepting";o.remaining=150.0;continue
     if o.get("purpose","")=="reinforce":continue
     if territories[o.target].owner==o.faction:
+     if o.has("camp_origin"):
+      Outcasts.start_return(self,o,"Friendly province");continue
      territories[o.target].garrison+=o.soldiers.size();territories[o.target].militia.append_array(o.soldiers);o.soldiers=[];o.status="Completed";o.outcome="Reinforced friendly territory";continue
     o.status="Assaulting";o.remaining=intervention_window(o)
     # A projected trip arrived, not the bodies at its obsolete camp coordinates.
@@ -350,6 +357,7 @@ func advance(dt,defer_background=false):
    elif o.remaining<=0:
     territories[o.source].militia.append_array(o.soldiers);territories[o.source].garrison=territories[o.source].militia.size();o.soldiers=[];o.status="Failed";o.outcome="Convoy escaped"
   elif o.status=="Assaulting" and o.physical:
+   if Outcasts.maybe_retreat(self,o):continue
    # A streamed member forbids aggregate resolution, not walking to the stream.
    if siege_step.is_valid():siege_step.call(o,dt)
   elif o.status=="Assaulting" and not o.physical:
@@ -407,6 +415,7 @@ func _fill_civic_wave(o,t)->int:
 func finish(o):
  if o.status!="Assaulting":return
  var t=territories[o.target]
+ var return_after_capture:=false
  # Also on the physical-runtime completion path: a lost wave requests the
  # next local contingent rather than prematurely changing province ownership.
  if o.has("civic_wave_size") and not o.soldiers.is_empty() and o.defenders.is_empty():
@@ -425,10 +434,21 @@ func finish(o):
  else:
   o.status="Completed";o.outcome="Territory captured"
   var outer_raid=o.faction==Outcasts.ID and o.source=="frontier" and o.get("purpose","")=="assault"
-  change_owner(t.id,o.faction,outer_raid);t.garrison=o.soldiers.size();t.militia=o.soldiers.duplicate()
+  change_owner(t.id,o.faction,outer_raid)
+  if outer_raid and o.has("camp_origin") and o.soldiers.size()>1:
+   return_after_capture=true
+   var reserve:int=ceili(o.soldiers.size()*.5)
+   t.militia=o.soldiers.slice(0,reserve)
+   o.soldiers=o.soldiers.slice(reserve)
+   for r in t.militia:
+    for k in ["camp","camp_slot","pack_home","frontier_pack"]:r.erase(k)
+  else:t.militia=o.soldiers.duplicate()
+  t.garrison=t.militia.size()
   if o.paid:reward(o.faction,o.id,12)
  clear_defense(t)
  t.status="Recovering";t.history.append({"time":time,"operation":o.id,"outcome":o.outcome})
+ if return_after_capture:
+  o.defenders.clear();Outcasts.start_return(self,o,"Territory captured");return
  o.soldiers.clear();o.defenders.clear()
  if o.outcome!="Territory captured":event(o.faction+": "+o.outcome+" at "+place(o.target))
 func change_owner(id,f,outer_raid:bool=false):
@@ -983,6 +1003,7 @@ func restore(s,fixed:bool=false):
  Outcasts.register(self)
  if model!=null and generation>=2:Outcasts.seed_frontier(self,model)
  elif legacy_outcasts:Outcasts.introduce_legacy(self,model)
+ Outcasts.migrate_camps(self)
  if model!=null:
   for t in territories.values():
    if t.id!="frontier":t.base=model.bases[t.id].duplicate(true)
@@ -1027,7 +1048,7 @@ func restore_outcast_occupation():
    var entry=history[i]
    if not entry is Dictionary or entry.get("outcome","")!="Territory captured":continue
    var o=operations.get(entry.get("operation",""),{})
-   if o.get("target","")==t.id and o.get("faction","")==Outcasts.ID and o.get("source","")=="frontier" and o.get("purpose","")=="assault" and o.get("status","")=="Completed":
+   if o.get("target","")==t.id and o.get("faction","")==Outcasts.ID and o.get("source","")=="frontier" and o.get("purpose","")=="assault" and (o.get("status","")=="Completed" or o.get("camp_result","")=="Territory captured"):
     t.outcast_occupation=true
    break
 func validate()->Array:
@@ -1244,8 +1265,16 @@ func resolve_offscreen(o):
   for r in defenders:leaders.kill(r)
   apply_losses(o.id,o.soldiers,winning_losses(o.soldiers.size(),attack,defense),o.faction)
  else:
-  apply_losses(o.id,o.soldiers,o.soldiers.size(),o.faction)
-  apply_losses(o.id,o.defenders,winning_losses(o.defenders.size(),defense,attack),t.owner)
+  if o.has("camp_origin") and o.soldiers.size()>1:
+   apply_losses(o.id,o.soldiers,ceili(o.soldiers.size()*.7),o.faction)
+   apply_losses(o.id,o.defenders,winning_losses(o.defenders.size(),defense,attack),t.owner)
+   if not o.soldiers.is_empty():
+    battles.end(o.id);t.militia.append_array(o.defenders);t.garrison=t.militia.size();o.defenders.clear();clear_defense(t)
+    t.status="Recovering";t.history.append({"time":time,"operation":o.id,"outcome":"Defenders held"})
+    Outcasts.start_return(self,o,"Defenders held");return
+  else:
+   apply_losses(o.id,o.soldiers,o.soldiers.size(),o.faction)
+   apply_losses(o.id,o.defenders,winning_losses(o.defenders.size(),defense,attack),t.owner)
  # One infrastructure update per siege; winners retain their preexisting wounds.
  var pressure=clampf(attack*.9+defense*.4,1.0,75.0)
  if t.buildings.has("fort"):t.buildings.fort.hp=maxf(0,t.buildings.fort.hp-pressure)

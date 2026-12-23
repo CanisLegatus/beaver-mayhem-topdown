@@ -1,0 +1,2 @@
+# House alarm
+- **Axeline T.**, [Evacuation Alarm #3 – BigSoundBank](https://bigsoundbank.com/evacuation-alarm-3-s3413.html), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Real evacuation-siren recording from a concert hall; the uploader looped a short passage and removed spoken messages. Downloaded through the official OGG button. We use mono, 32 kHz, filtered and peak-limited. No synthesized alarm.

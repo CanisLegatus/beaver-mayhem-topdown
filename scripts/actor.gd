@@ -466,7 +466,7 @@ func receive_log(shot)->bool:
  return true
 
 func targetable()->bool:
- return not dead and (not mist or not (mist.hidden() or mist.phasing())) and boss.burrow_time<=0 and not (kind=="player" and game.inventory.reviving>0)
+ return not dead and not has_meta("inside_station_return") and (not mist or not (mist.hidden() or mist.phasing())) and boss.burrow_time<=0 and not (kind=="player" and game.inventory.reviving>0)
 
 func can_take_hit(amount:int)->bool:
  if not targetable() or (rage and rage.protected()):return false

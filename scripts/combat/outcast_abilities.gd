@@ -67,6 +67,7 @@ func can_target(a,target)->bool:
  if not is_instance_valid(target) or target.dead or target==a:return false
  var strategy=a.game.strategy
  var hostile=strategy.state.hostile(a.faction,target.faction) or (target==a.game.player and strategy.state.security.hostile_faction(a.faction))
+ if target==a.game.player and strategy.state.Outcasts.camp_hostile(strategy.state,strategy.soldier_records.get(a.strategic_id,{}),target.position):hostile=true
  return hostile and strategy.state.security.permits_hit(a.faction,a.position,a.operation_id,target,strategy.battle.home_zone(a))
 
 func attack_tick(a,dt:float)->bool:

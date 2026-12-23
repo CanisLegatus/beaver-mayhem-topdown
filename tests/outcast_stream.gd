@@ -139,10 +139,10 @@ func run():
     reserve_max=maxf(reserve_max,d)
     clock_max=maxf(clock_max,dt)
  if mode!="start":
-  for j in 360:
+  for j in 450:
    s.advance(.5)
    s.motion.pump(Time.get_ticks_usec()+4000)
-   if o.status!="Traveling":break
+   if o.status not in ["Preparing","Traveling"]:break
   if mode!="return":s.advance(1.)
   if edge:check(samples.is_empty() and not o.has("precinct_march"),"no local roads or handoff for a remote assault")
  visit(where)
@@ -161,7 +161,8 @@ func run():
    print("trace ",i," ",o.status," route=",o.route_index,"/",o.route.size()," actors=",active_ids.keys())
    for r in o.soldiers+o.defenders:
     if not r.get("physical",false):print("virtual ",r.id," at ",r.position," distance=",where.distance_to(r.position)," remaining path=",r.get("walk_path",[]).size())
-  if o.status=="Traveling":
+  if o.get("camp_phase","")=="return":break
+  if o.status in ["Preparing","Traveling"]:
    sample(o,{"enrolled":{}})
    if o.has("far_march"):wake=true
    elif wake and not head_woke:
@@ -213,7 +214,7 @@ func run():
  check(not duplicate and peak>0 and batch<=W.PRESENTATION_SPAWN_CAP,"one body per ID; presentation cap")
  check(contact and damage,"real contact and health change")
  check(departed or mode!="return","left during battle")
- check(o.status in ["Completed","Failed"] and not t.history.is_empty() and t.history.back().operation==o.id,"natural result")
+ check((o.status in ["Completed","Failed"] or o.get("camp_phase","")=="return") and not t.history.is_empty() and t.history.back().operation==o.id,"natural result")
  check(s.battles.battles.get(o.id,{}).get("status")=="Ended","tickets closed")
  if mode=="capture":
   check(in_view and t.owner=="outcast" and s.has_outcast_occupation(t.id),"camera and ownership")

@@ -5,6 +5,7 @@ signal metro_exited(stop:Dictionary)
 signal closed
 const FARE:=8
 const Plan=preload("res://scripts/transit/metro_services.gd")
+const Observed=preload("res://scripts/transit/metro_observation.gd")
 const Link=preload("res://scripts/transit/metro_interchange.gd")
 var services_plan:=Plan.new()
 var hall_clocks:Dictionary={}
@@ -136,6 +137,11 @@ func setup(owner,stop:Dictionary)->void:
  wait_left=fposmod(28.-clock,48.)
  _select_service()
  _reset_local_rails(departure_number,wait_left)
+ if services_plan.enabled and game.has_meta(Observed.KEY):
+  var projection=game.get_meta(Observed.KEY)
+  var same:Dictionary=projection.take_station(game,current_stop.id)
+  if not same.is_empty():
+   hall_clocks=same;rail_clocks=hall_clocks[services_plan.hall_id()]
 
 func _collect_lines()->void:
  services.clear()
@@ -208,19 +214,7 @@ func _track_offer(side:int)->String:
 
 func _reset_local_rails(number:int,wait:float)->void:
  if services_plan.enabled:
-  var active_hall:=services_plan.hall
-  for i in services_plan.halls.size():
-   services_plan.hall=i
-   var clocks:=[RailClock.new(),RailClock.new()]
-   for side in 2:
-    var incoming:=_rail_options(side)
-    var slot:=clock_epoch+phase+float(i*7+side*13)
-    if incoming.size()==2:
-     clocks[side].setup_mix(incoming,slot)
-    else:
-     clocks[side].setup(incoming,number,fposmod(wait+float(i*7+side*13),38.)+.4)
-   hall_clocks[services_plan.hall_id()]=clocks
-  services_plan.hall=active_hall
+  hall_clocks=Observed.clocks_for(services_plan,current_stop.id,clock_epoch,number,wait,phase)
   rail_clocks=hall_clocks[services_plan.hall_id()]
   service_revision=-1
   return
@@ -277,12 +271,8 @@ func _adopt_alighting()->void:
  service_revision=rail_clocks[track_side].revision
 
 func _step_rail(pair:Array,side:int,dt:float,hold:bool)->String:
- var clock=pair[side]
- var opposite=pair[1-side]
- var cue:String=clock.step(dt,hold,not opposite.pocket.is_empty())
- if services_plan.enabled and cue=="departure" and clock.current.get("alight_only",false):
-  opposite.reserve_return(clock.current)
- return cue
+ if services_plan.enabled:return Observed.step_pair(pair,side,dt,hold)
+ return pair[side].step(dt,hold,not pair[1-side].pocket.is_empty())
 
 func _idle_service(dt:float)->void:
  var side:=track_side if not in_direct_link and Track.gap(pose,track_side) else Track.side_at(pose)
@@ -731,19 +721,26 @@ func _walk_step(next:Vector2)->void:
   if crossing!=0:_change_hall(crossing)
 
 func _can_move(p:Vector2)->bool:
- if gallery.authored_enabled and not boarding and not in_direct_link and p.y<4.04 and p.x>3.64:
+ return _walkable_space(p,boarding,in_direct_link,ticket or arriving,services_plan.hall if services_plan.enabled else 0)
+
+func pursuit_walkable(p:Vector2,onboard:bool,hall:int,feet:float)->bool:
+ if has_direct_link and p.y>=Direct.TOP and p.y<=Direct.BOTTOM and Direct.in_x(p.x) and absf(Direct.elevation(p.y)-feet)<.40:return true
+ return _walkable_space(p,onboard,false,true,hall)
+
+func _walkable_space(p:Vector2,onboard:bool,direct:bool,access:bool,hall:int)->bool:
+ if gallery.authored_enabled and not onboard and not direct and p.y<4.04 and p.x>3.64:
   var annex=gallery.authored.annex
   if p.x>4.70:return annex.permits(p)
   if annex.blocks_leaf(p):return false # Outward swings extend into the outer hall.
  if p.y< -7.10 or p.y>Track.MIRROR-16.18:return false
- if services_plan.enabled and not boarding and Link.accepts(p):
-  return not services_plan.adjacent(signi(int(p.x))).is_empty()
+ if services_plan.enabled and not onboard and Link.accepts(p):
+  return hall+signi(int(p.x))>=0 and hall+signi(int(p.x))<services_plan.halls.size()
  if p.y<4.2:
   if absf(p.x)>4.8:return false
   if Rect2(-4.86,-3.22,2.56,1.55).grow(.19).has_point(p):return false
-  return not (absf(p.y-2.33)<.38 and (not (ticket or arriving) or absf(p.x)>1.05))
+  return not (absf(p.y-2.33)<.38 and (not access or absf(p.x)>1.05))
  if p.y<16.18:return absf(p.x)<=1.40
- if not boarding and Track.passage(p):return true
+ if not onboard and Track.passage(p):return true
  var side:=Track.side_at(p)
  var q:=Track.canonical(p,side)
  if _on_platform(p,side):
@@ -754,13 +751,13 @@ func _can_move(p:Vector2)->bool:
   for x in [-10.0,9.0]:
    if absf(q.x-x)<1.55 and absf(q.y-19.15)<.42:return false
   return true
- if services_plan.enabled and not boarding:
+ if services_plan.enabled and not onboard:
   if not is_instance_valid(gallery.vehicle.body) or not gallery.vehicle.body.visible:return false
   if gallery.vehicle.faction!=operator_id:return false
- if idle_scene and not boarding and rail_clocks[track_side].current.get("alight_only",false):return false
+ if idle_scene and not onboard and rail_clocks[track_side].current.get("alight_only",false):return false
  if side!=track_side or absf(q.x)>(25.26 if services_plan.enabled else 7.67) or q.y<=Track.PLATFORM_END or q.y>31.28:return false
  if q.y>=27.49 and not gallery.cabin_clear(q):return false
- if (not train_open or door_slide<.78) and (not boarding or q.y<27.5):return false
+ if (not train_open or door_slide<.78) and (not onboard or q.y<27.5):return false
  if q.y<27.49 and not _at_door(q.x):return false
  return true
 

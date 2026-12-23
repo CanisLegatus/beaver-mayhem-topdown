@@ -204,7 +204,7 @@ func all_rosters(local_only=false)->Array:
    var patrol="frontier-pack" if t.id=="frontier" else "patrol:"+t.id
    result.append({"records":militia,"faction":t.owner,"operation":patrol,"zone":t.id,"center":t.control})
  for o in state.operations.values():
-  if o.status not in ["Traveling","Assaulting","Intercepting"]:continue
+  if o.status not in ["Traveling","Assaulting","Intercepting"] and o.get("camp_phase","")!="assemble":continue
   if local_only and (o.has("far_march") or o.get("far_battle",false)):continue
   if o.status=="Traveling" and o.has("vehicle_ids"):
    var walkers=o.soldiers.filter(func(r):return not r.get("aboard",false))
@@ -257,7 +257,9 @@ func sync(full=true):
 
 func sync_damage(a):
  var r=soldier_records.get(a.strategic_id)
- if r!=null:r.hp=a.hp
+ if r!=null:
+  r.hp=a.hp
+  if a.last_attacker=="player":state.Outcasts.mark_attack(state,r)
 
 func sync_contact(a):
  var r=soldier_records.get(a.strategic_id)
@@ -342,6 +344,7 @@ func call_to_door(g,door:Vector2)->void:
  var t=state.territories.get(key,{})
  if t.is_empty() or state.civic_law.encounter(t.owner).kind!="combat":return
  for r in t.militia:
+  if g.mode=="station" and (g.station_pursuit==null or g.station_pursuit.visited_other or g.station_pursuit.rows.size()+g.doorway_pursuit.pending_count()>=6):break
   if not r.get("policing",false) or r.hp<=0:continue
   var a=soldiers.get(r.id)
   if not is_instance_valid(a):
@@ -364,6 +367,8 @@ func update_presence(refresh_records=true):
   if t.id!="frontier" and t.bounds.grow(300).has_point(game.player.position):zones.append(t.id)
  if zones.is_empty():zones=["frontier"]
  var outcast_patrols=0
+ for a in soldiers.values():
+  if is_instance_valid(a) and not a.dead and a.kind in ["outcast","outcast_leader"] and state.operations.get(a.operation_id,{}).get("status","")!="Assaulting" and game.level.loaded.has(Vector2i(a.position/800)):outcast_patrols+=1
  var idle_patrols:=0
  if is_instance_valid(local_crowd):
   for current in soldiers.values():
@@ -397,9 +402,11 @@ func update_presence(refresh_records=true):
     p=concealed_patrol_point(r,roster.zone,p)
     if not p.is_finite():continue
     r.position=p
+   if (r.get("frontier_pack",false) or o.has("camp_origin")) and not first_pass and not is_instance_valid(soldiers.get(r.id)) and game.level.spawn_in_view(p,game.player.position):continue
    if r.kind in ["outcast","outcast_leader"] and not in_battle:
-    if outcast_patrols>=W.OUTCAST_NON_BATTLE_CAP:continue
-    outcast_patrols+=1
+    if not is_instance_valid(soldiers.get(r.id)):
+     if outcast_patrols>=W.OUTCAST_NON_BATTLE_CAP:continue
+     outcast_patrols+=1
    wanted[r.id]=true
    var a=soldiers.get(r.id)
    if not is_instance_valid(a):
@@ -413,7 +420,7 @@ func update_presence(refresh_records=true):
    soldier_records[r.id]=r;r.physical=true
    a.set_meta("policing",r.get("policing",false))
    a.set_meta("leader",r.get("leader",false))
-   a.operation_id=roster.operation;a.faction=roster.faction;a.home_cell=state.territories[roster.zone].cell
+   a.operation_id=roster.operation;a.faction=r.get("faction",roster.faction);a.home_cell=state.territories[roster.zone].cell
    var region=state.territories[roster.zone]
    a.patrol_origin=Vector2(region.cells[i%9])*800+Vector2(400,440) if not region.cells.is_empty() else roster.center
    if roster.operation=="custody-guards":a.patrol_origin=roster.center

@@ -134,6 +134,32 @@ check metro_tunnel_preview "$tmp/metro-tunnel.log" -- --world-30x-metropolis --s
 for test_name in home_cutaway_3d jobs_guard_interior guard_drink_sound guard_durak_stage; do
   check "$test_name" "$tmp/$test_name.log"
 done
+# New 0.23 gameplay gates, each with a fresh save sandbox.
+preview_check() {
+  local name="$1" suffix="$2"; shift 2
+  local stage="$tmp/preview-$suffix"
+  mkdir -p "$stage/data" "$stage/config" "$stage/cache"
+  XDG_DATA_HOME="$stage/data" XDG_CONFIG_HOME="$stage/config" XDG_CACHE_HOME="$stage/cache" \
+    timeout 300 godot --headless --fixed-fps 60 --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$stage/check.log"
+  if grep -Eq 'FAILED|^FAIL[: ]|SCRIPT ERROR|Parse Error' "$stage/check.log"; then return 1; fi
+}
+preview_check driving_axle_preview axle
+preview_check civilian_ride_service service -- --world-30x-metropolis --seed=60
+preview_check civilian_ride_preview civilian -- --world-30x-metropolis --seed=60
+preview_check station_pursuit_preview station -- --world-30x-metropolis --seed=60 --check-save
+preview_check station_pursuit_ride_preview train -- --world-30x-metropolis --seed=60
+preview_check house_access_preview house -- --world-30x-metropolis --seed=60 officer-probe
+preview_check police_siren_indoor siren -- --world-30x-metropolis --seed=60
+preview_check outcast_camp_lifecycle camps
+preview_check outcast_camp_runtime camp-runtime -- --world-30x-metropolis
+preview_check observation_repeated_visits repeat-station -- --world-30x-metropolis --seed=60
+timeout 300 godot --headless --path "$project" -s tools/basement_study/maze_seed_test.gd 2>&1 | tee "$tmp/maze.log"
+if grep -Eq 'SCRIPT ERROR|Parse Error|^FAIL' "$tmp/maze.log"; then exit 1; fi
+mkdir -p "$tmp/observation-data" "$tmp/observation-config" "$tmp/observation-cache"
+XDG_DATA_HOME="$tmp/observation-data" XDG_CONFIG_HOME="$tmp/observation-config" XDG_CACHE_HOME="$tmp/observation-cache" \
+  timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tools/basement_study/metro_observation_proof.gd -- "$tmp" 10 2>&1 | tee "$tmp/observation.log"
+grep -Fq 'OBSERVATION PASS' "$tmp/observation.log"
+if grep -Eq 'SCRIPT ERROR|Parse Error|ObjectDB instances were leaked' "$tmp/observation.log"; then exit 1; fi
 check foolfish_adapter "$tmp/foolfish-adapter.log"
 check foolfish_native "$tmp/foolfish-native.log"
 grep -Eq 'FoolFish native actual search: (28|29|30|31|32), fallbacks [0-4]' "$tmp/foolfish-native.log"
@@ -189,7 +215,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         raise SystemExit('Missing guard_shift_lab in packed project settings')
 PYTHON
 fi
-grep -Fq "versionCode='49' versionName='0.22.1-metropolis-v4'" <<< "$badging"
+grep -Fq "versionCode='50' versionName='0.23.0-metropolis-v4'" <<< "$badging"
 grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
 if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
 unzip -Z1 "$out/$apk" > "$tmp/entries"

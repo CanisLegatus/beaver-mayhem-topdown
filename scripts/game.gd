@@ -23,6 +23,8 @@ const Portals=preload("res://scripts/interiors/portals.gd")
 const DoorwayPursuit=preload("res://scripts/interiors/pursuit.gd")
 var work_board=preload("res://scripts/jobs/board.gd").new()
 var doorway_pursuit:=DoorwayPursuit.new()
+var station_pursuit
+var station_returns:Array=[]
 var indoor_encounter:RefCounted
 var indoor_encounter_art:Node2D
 var indoor_room_shots:Node2D
@@ -44,7 +46,7 @@ var transit_stop:Dictionary={}
 var transit_choices:Array[Dictionary]=[]
 var trip:Dictionary={}
 var surface_bus:RefCounted
-const PersonalCar=preload("res://scripts/transit/personal_car.gd")
+const PersonalCar=preload("res://scripts/transit/street_ride.gd")
 var personal_car:PersonalCar
 var street_traffic:Node2D
 var external_action_age:=0.0
@@ -79,6 +81,7 @@ const FAMILY_LOOK_COUNT:=FamilyLooks.COUNT
 var player_look_id:int=CLASSIC_LOOK
 var appearance_random:=RandomNumberGenerator.new()
 var roulette:Control
+var house_access=preload("res://scripts/interiors/house_access.gd").new()
 var home_room:Control
 var jigota_trial:Control
 var go_room:Control
@@ -312,6 +315,8 @@ func social_metro_fare_paid()->void:
  social_sources.confirmed_game_event("metro.ticket.purchased")
 
 func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},prepared:Dictionary={}):
+ house_access.reset(self)
+ if has_meta(&"metro_observed_service"):remove_meta(&"metro_observed_service")
  social_field.close();social_dialogue.restore({});social_sources.leave_reader();social_cast=null
  if administration_open or mode in ["building","station","transit"]:_close_separate(false)
  administration_open=false;administration_return_point=Vector2.INF;recovery_notice=""
@@ -562,6 +567,8 @@ func change_kit(slot:String)->void:
  if is_instance_valid(view) and is_instance_valid(view.hud) and is_instance_valid(view.hud.arc):view.hud.arc.update_layout()
 
 func _notification(what):
+ if mode=="house_access" and what in [NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
+  house_access.cancel(self);return
  if is_instance_valid(view) and is_instance_valid(view.courier_sandbox):
   if what==NOTIFICATION_WM_GO_BACK_REQUEST:view._close_courier_lab.call_deferred()
   return
@@ -641,6 +648,12 @@ func _cancel_hud_gestures()->void:
  if is_instance_valid(view) and is_instance_valid(view.hud):view.hud.cancel_gestures()
 
 func _input(event):
+ if mode=="house_access":
+  if event is InputEventKey and event.pressed and not event.echo:
+   if event.keycode==KEY_ESCAPE:house_access.cancel(self)
+   elif event.keycode in [KEY_SPACE,KEY_ENTER] and is_instance_valid(house_access.panel):house_access.panel.commit()
+   get_viewport().set_input_as_handled()
+  return
  if social_field.opened():
   if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:social_field.close();get_viewport().set_input_as_handled()
   return
@@ -816,12 +829,20 @@ func _advance_home_macro()->void:
  separated_clock=0.0
 
 func _physics_process(dt):
+ if not station_returns.is_empty():
+  preload("res://scripts/interiors/station_pursuit.gd").step_returns(station_returns,dt)
  if metropolis_street_reveal!=null:
   if mode=="playing" and is_instance_valid(player) and not player.dead and player.status.blind<=0.0:
    metropolis_street_reveal.step(physics_space(),player.position,level.nav_revision,dt)
   else:metropolis_street_reveal.suspend()
  if uses_indoor_hud():_advance_doorway_pursuit(dt)
- if indoor_entrance.is_empty() or not uses_indoor_hud() or not is_instance_valid(strategy):return
+ elif mode=="station" and station_pursuit!=null:
+  if station_pursuit.departed():
+   _end_doorway_pursuit()
+  elif not indoor_entrance.is_empty():
+   doorway_pursuit.advance(str(indoor_entrance.id),dt,_pursuit_candidate,_move_doorway_pursuer,Callable(station_pursuit,"admit"))
+   station_pursuit.step(dt)
+ if indoor_entrance.is_empty() or (not uses_indoor_hud() and station_pursuit==null) or not is_instance_valid(strategy):return
  var s=strategy.state
  if not s.response_door.is_finite():return
  # Only run the dispatched vehicles near the door, not the dormant world.
@@ -831,12 +852,13 @@ func _physics_process(dt):
   if v.has("officers") and v.physical:node.drive(dt)
 
 func _process(dt):
+ house_access.advance(self,dt)
  if death_presentation_active():
   _advance_impact_effects(dt);redraw_effects();return
  if is_instance_valid(experiment_screen):
   _advance_experiment_boot()
   return
- if not indoor_entrance.is_empty() and is_instance_valid(strategy):
+ if not indoor_entrance.is_empty() and is_instance_valid(strategy) and (station_pursuit==null or not station_pursuit.visited_other):
   var s=strategy.state
   var door:Vector2=indoor_entrance.approach
   var t=s.territories.get(s.key(Vector2i(door/800)),{})
@@ -933,7 +955,7 @@ func impact(pos):
 # Group burst damage against the same target into a single short incident.
 func record_civic_offense(target:Node,zone:String,kind:String,faction:String="")->bool:
  if not is_instance_valid(strategy) or not bool(strategy.state.get("civic_enabled")) or not strategy.state.has_method("record_player_crime"):return false
- if mode in ["building","home"] and not indoor_entrance.is_empty() and target.get_meta("policing",false):
+ if mode in ["building","home","station"] and not indoor_entrance.is_empty() and target.get_meta("policing",false):
   var id:Variant=target.get("strategic_id")
   if id!=null and not str(id).is_empty():
    report_indoor_crime("attack_police",str(id))
@@ -1153,10 +1175,18 @@ func _pursuit_candidate(actor)->bool:
  if not Balance.ENEMIES.has(actor.kind):return false
  var state=strategy.state
  var faction:String=actor.faction
- if actor.get_meta("policing",false) and state.civic_law.encounter(faction).kind=="combat":return true
+ if actor.get_meta("policing",false):return _door_jurisdiction(actor)
+ if indoor_entrance.get("kind","")=="metro":return false
  var hostile:bool=state.hostile("player",faction) or state.security.hostile_faction(faction) or state.operations.get(actor.operation_id,{}).get("ambush",false)
  if not hostile:return false
  return state.security.permits_hit(faction,actor.position,actor.operation_id,player,strategy.battle.home_zone(actor))
+
+func _door_jurisdiction(actor)->bool:
+ if actor.has_meta("inside_station_return") or not actor.get_meta("policing",false) or str(actor.strategic_id).is_empty():return false
+ var state=strategy.state
+ var point:Vector2=indoor_entrance.get("approach",player.position)
+ var territory:Dictionary=state.territories.get(state.key(Vector2i(point/800)),{})
+ return str(territory.get("owner",""))==str(actor.faction) and state.civic_law.encounter(actor.faction).kind=="combat"
 
 func _visible_before_entry(from:Vector2,to:Vector2)->bool:
  var point:Vector2=world.get_canvas_transform()*to
@@ -1186,12 +1216,12 @@ func _begin_doorway_pursuit(entrance:Dictionary)->void:
  var path:="res://scripts/interiors/pursuit_room.gd"
  if not ResourceLoader.exists(path):return
  _end_doorway_pursuit()
+ indoor_entrance=entrance.duplicate()
  var origin:Vector2=player.position
- var candidates:Array=nearby_combatants(origin,620.0)
+ var candidates:Array=nearby_combatants(origin,620.0).filter(_pursuit_candidate)
  candidates.sort_custom(func(a,b):return origin.distance_squared_to(a.position)<origin.distance_squared_to(b.position))
  # Limit only the new entrance-owned simulation; no new NPCs are spawned.
- doorway_pursuit.begin(entrance,origin,candidates.slice(0,22),_pursuit_candidate,_visible_before_entry,_door_pursuit_route,620.0)
- indoor_entrance=entrance.duplicate()
+ doorway_pursuit.begin(entrance,origin,candidates.slice(0,6 if entrance.get("kind","")=="metro" else 22),_pursuit_candidate,_visible_before_entry,_door_pursuit_route,620.0,_door_jurisdiction)
 
 func _move_doorway_pursuer(actor,target:Vector2,dt:float)->void:
  var speed:float=Balance.ENEMIES[actor.kind].speed*1.32
@@ -1270,6 +1300,10 @@ func _try_indoor_shot(screen_position:Vector2)->bool:
  return player.commit_player_fire(Callable(indoor_encounter,"player_fire"))
 
 func _end_doorway_pursuit()->void:
+ if station_pursuit!=null:
+  station_returns.append_array(station_pursuit.take_return_paths())
+  station_pursuit.clear()
+  station_pursuit=null
  if is_instance_valid(strategy):strategy.state.response_door=Vector2.INF
  if not indoor_entrance.is_empty():
   doorway_pursuit.cancel(str(indoor_entrance.id))
@@ -1331,6 +1365,8 @@ func enter_building()->void:
  _cancel_hud_gestures()
  if mode!="playing" or can_enter_home():return
  _update_external_actions(true)
+ if house_access.locked(self,external_building,true):
+  house_access.start(self,external_building);return
  _enter_resolved_building(external_building,true)
 
 func _enter_resolved_building(portal:Dictionary,can_be_followed:=false)->bool:
@@ -1532,12 +1568,19 @@ func open_transit(expected:String="")->void:
   separated.disembarked.connect(_public_exit)
  else:
   if expected!="metro:"+str(transit_stop.id):return
+  var door:Vector2=transit_stop.get("street_entrance",transit_stop.position)
+  var territory:Dictionary=strategy.state.territories.get(strategy.state.key(Vector2i(door/800)),{})
+  if not territory.is_empty() and strategy.state.civic_law.encounter(territory.owner).kind=="combat":
+   _begin_doorway_pursuit({"id":"metro:"+str(transit_stop.id),"kind":"metro","approach":door})
   _open_separate("station")
   separated=load("res://scripts/transit/metro_station.gd").new()
   separated.setup(self,transit_stop)
   separated.closed.connect(_close_separate.bind(true),CONNECT_DEFERRED)
   separated.metro_exited.connect(_public_exit)
  view.panel.add_child(separated)
+ if mode=="station" and indoor_entrance.get("kind","")=="metro":
+  station_pursuit=preload("res://scripts/interiors/station_pursuit.gd").new()
+  station_pursuit.mount(self,separated)
 
 func _public_exit(stop:Dictionary)->void:
  if mode not in ["station","transit"] or stop.is_empty():return

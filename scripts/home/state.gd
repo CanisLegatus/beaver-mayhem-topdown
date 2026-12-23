@@ -48,6 +48,8 @@ const SIDES=[Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]
 var placed:Array=[]
 var stock:Dictionary={}
 var floors:Dictionary={}
+var basement_claimed:=false
+var basement_run:=0
 
 func _init()->void:
  reset()
@@ -60,6 +62,8 @@ func reset()->void:
   {"id":"computer","cell":TERMINAL,"rot":0}]
  stock={}
  floors={}
+ basement_claimed=false
+ basement_run=0
  _give_game_tables()
  if fits(placed,"counter",Vector2i(3,5),0):
   placed.append({"id":"counter","cell":Vector2i(3,5),"rot":0})
@@ -181,10 +185,12 @@ func _give_bookcase()->void:
  add_stock("bookshelf")
 
 func snapshot()->Dictionary:
- return {"layout":PLAN_VERSION,"placed":placed.duplicate(true),"stock":stock.duplicate(true),"floors":floors.duplicate(true)}
+ return {"layout":PLAN_VERSION,"basement_claimed":basement_claimed,"basement_run":basement_run,"placed":placed.duplicate(true),"stock":stock.duplicate(true),"floors":floors.duplicate(true)}
 
 func restore(data:Dictionary)->void:
  reset()
+ basement_claimed=bool(data.get("basement_claimed",false))
+ basement_run=clampi(int(data.get("basement_run",0)),0,1000000000)
  var counts=data.get("stock")
  if counts is Dictionary:
   for id in counts:

@@ -110,11 +110,13 @@ def main():
             require_ogg(f'assets/metro_consists/ossuary_audio/chord_{note}.ogg')
         for clip in ('annex_handle_open', 'annex_latch_close'):
             require_ogg(f'assets/audio/metro/{clip}.ogg')
+        require_ogg('assets/audio/street/siren.ogg')
         native_extras = (
             *sorted((root / 'assets/metro/tunnel_native').glob('*.scn')),
             *sorted((root / 'assets/interior_craft').rglob('*.scn')),
             *sorted((root / 'assets/interior_craft').rglob('*.res')),
             *sorted((root / 'assets/basement').glob('*.scn')),
+            *(root / 'assets' / a for a in ('audio/house_alarm.res', 'audio/HOUSE-ALARM-CREDITS.md', 'audio/CREDITS.md', 'basement/PRESSURE-CREDITS.md', 'basement/pressure_mars.res')),
             *(root / 'assets/jobs/guard' / a for a in ('salt_keeper.scn','salt_report.res','salt_yelp.res','salt_cry_b.res','salt_cry_c.res','chase_cry_a.res','chase_cry_b.res','chase_cry_c.res','SALT-CREDITS.md')),
         )
         for path in native_extras:

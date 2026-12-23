@@ -15,7 +15,7 @@ var elapsed:=0.0
 var _pending:Dictionary={}
 var _inside:Dictionary={}
 
-func begin(portal:Dictionary,observer:Vector2,actors:Array,eligible:Callable,sight:Callable,route:Callable,view_range:=DEFAULT_VIEW_RANGE)->int:
+func begin(portal:Dictionary,observer:Vector2,actors:Array,eligible:Callable,sight:Callable,route:Callable,view_range:=DEFAULT_VIEW_RANGE,tracked:Callable=Callable())->int:
  # A remount (e.g. service panel) must not reset which actors already entered.
  if not entrance_id.is_empty():return _pending.size() if portal.get("id","")==entrance_id else 0
  var entry_id:=str(portal.get("id",""))
@@ -29,7 +29,7 @@ func begin(portal:Dictionary,observer:Vector2,actors:Array,eligible:Callable,sig
   if _pending.has(id) or not _live(actor) or not actor.is_visible_in_tree() or not eligible.call(actor):continue
   var origin:Vector2=actor.global_position
   if not origin.is_finite() or origin.distance_squared_to(observer)>view_range*view_range:continue
-  if not sight.call(observer,origin):continue
+  if not sight.call(observer,origin) and not (tracked.is_valid() and tracked.call(actor)):continue
   var waypoints:=_checked_path(route.call(actor,approach),approach)
   if waypoints.is_empty():continue
   _pending[id]={"actor":weakref(actor),"points":waypoints,"index":0,"start":START_DELAY+STEP_STAGGER*_pending.size()}

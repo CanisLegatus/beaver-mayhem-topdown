@@ -15,6 +15,7 @@ const PICKUP_REGION := Rect2(103,14,177,354)
 const PICKUP_PATH := "res://assets/cybertruck.png"
 
 class Car extends RefCounted:
+ var parked:=false
  var token:=0
  var from_id:=-1
  var to_id:=-1
@@ -77,6 +78,7 @@ func _process(dt:float)->void:
   for car:Car in cars:car.limit=_speed_limit(car,p)
  var redraw:=false
  for car:Car in cars:
+  if car.parked:continue
   var rate:=310.0 if car.limit<car.speed else 97.0
   var previous:=car.pos
   var prior_speed:=car.speed
@@ -141,13 +143,17 @@ func _try_spawn(player_pos:Vector2,screen:Rect2)->bool:
     rejected_visible+=1;continue
    var skin:=rng.randi_range(0,4)
    var dimensions:=traffic_dimensions(skin)
-   if not _safe_spawn(point,incoming,dimensions):continue
+   var curb:=next_token%5==4
+   if curb:point=center+_right(incoming)*(width*.5+dimensions.x*.53+5.)
+   if screen.grow(dimensions.y*.5).has_point(point) or not _safe_spawn(point,incoming,dimensions):continue
    var car:=Car.new()
    car.token=next_token;next_token+=1
    car.from_id=from_id;car.to_id=to_id
    car.pos=point;car.direction=incoming;car.angle=incoming.angle()
    car.cruise=rng.randf_range(168.0,218.0)
    car.speed=car.cruise*.94;car.limit=car.cruise
+   car.parked=curb
+   if curb:car.speed=0.;car.limit=0.
    car.skin=skin
    car.width=dimensions.x
    car.length=dimensions.y

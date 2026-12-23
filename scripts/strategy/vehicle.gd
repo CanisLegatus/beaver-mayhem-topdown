@@ -36,6 +36,7 @@ func drive(dt):
   var visible_status="%s · %d aboard · %s"%[v.status,v.passengers.size(),reason]
   if diagnostic!=visible_status:diagnostic=visible_status;queue_redraw()
  elif diagnostic!="":diagnostic="";queue_redraw()
+ if v.has("officers") and v.status=="Traveling" and is_instance_valid(runtime.game.personal_car) and runtime.game.personal_car.respond_vehicle(self,v,dt):return
  if v.status=="Parked" and (v.has("station") or runtime.state.territories[v.home].base.has("metropolis_driveways")):
   position=v.position;rotation=v.heading
  if v.status not in ["Traveling","Returning"] or runtime.state.fleet.route_held(v):velocity=Vector2.ZERO;drive_speed=0;return

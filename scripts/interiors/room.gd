@@ -44,6 +44,8 @@ const CIVIC_OBJECTS={
  "registry_desk":"Приёмная администрации", "form_stack":"Бланки", "file_cabinet":"Картотека"
 }
 var game
+var cash_chest:=Vector2.INF
+var cash_taken:=false
 var service_action:=""
 var portal:Dictionary
 var plan:Dictionary
@@ -108,6 +110,23 @@ func setup(owner,site:Dictionary)->void:
   door_leaves.append({"mid":midpoint,"pivot":pivot,"closed":-side*(TILE-3.2),
    "normal":normal,"angle":0.0,"goal":0.0,"held":0.0})
  avatar=_centre(plan.entry+Vector2i.UP)
+ if game.house_access.residential(portal) and game.house_access.cash_value(game.world_seed,str(portal.id))>0:
+  cash_taken=game.house_access.claimed.has(str(portal.id))
+  var best:=-1.0
+  for room:Dictionary in plan.rooms:
+   if room.kind not in ["storage","bedroom","living"]:continue
+   var bounds:Rect2i=room.rect
+   for y in range(bounds.position.y,bounds.end.y):
+    for x in range(bounds.position.x,bounds.end.x):
+     var cell:=Vector2i(x,y)
+     if not _free(cell) or cell in plan.anchors or cell in plan.doors:continue
+     var neighbors:=0
+     for d:Vector2i in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+      if _free(cell+d):neighbors+=1
+     if neighbors<2:continue
+     var at:=_centre(cell)
+     var score:=avatar.distance_squared_to(at)+(40000.0 if room.kind=="storage" else 0.0)
+     if score>best:cash_chest=at;best=score
  camera_at=avatar
  if is_instance_valid(game.player):motion.restore(game.player.locomotion.snapshot())
  accent={"beaver":Color("#e8bf7d"),"redneck":Color("#e29565"),"spacex":Color("#6fced8"),
@@ -442,6 +461,11 @@ func _interact()->void:
   _open_door(nearby.door,avatar)
  elif nearby.has("guard_desk"):
   _open_guard_desk()
+ elif nearby.has("cash_chest"):
+  var amount:int=game.house_access.take(game,portal)
+  cash_taken=true
+  architecture.queue_redraw()
+  show_note("Наличные · +$%d"%amount if amount>0 else "Пустой сундук")
  elif nearby.has("resident"):
   occupant_requested.emit(str(nearby.resident))
  else:show_note(str(nearby.title))
@@ -527,6 +551,8 @@ func _nearest()->Dictionary:
  var door:=_near_door(avatar)
  if not door.is_empty():return {"door":door,"title":"Открыть дверь"}
  if _near_guard_desk():return {"guard_desk":true,"title":GuardRoom.TITLE}
+ if cash_chest.is_finite() and avatar.distance_squared_to(cash_chest)<=38.0*38.0 and _clear(avatar.lerp(cash_chest,.5)):
+  return {"cash_chest":true,"title":"Пустой сундук" if cash_taken else "Открыть сундук"}
  var result:=person_nearby()
  if not result.is_empty():return result
  var d:=58.0
@@ -583,6 +609,12 @@ func _draw_layout()->void:
  for item:Dictionary in plan.props:
   if plan.archetype==GuardRoom.KIND and GuardRoom.furniture(canvas,item,TILE):continue
   _draw_item(canvas,item)
+ if cash_chest.is_finite():
+  var chest:=_asset("assets/home/tool_chest.svg")
+  if chest!=null:
+   _shadow(canvas,cash_chest,13.0)
+   var tint:=Color("#887e72") if cash_taken else Color("#ffde97")
+   canvas.draw_texture_rect(chest,Rect2(cash_chest-Vector2(18,15),Vector2(36,30)),false,tint)
  canvas.draw_set_transform(Vector2.ZERO)
 
 func _draw_actors()->void:

@@ -77,6 +77,7 @@ func save_game(game,path:String="")->Error:
  var state={"jigota_expires_at":game.jigota_charge.expires_at,"home":game.home_snapshot(),"look_id":game.player_look_id,"equipment":game.equipment.snapshot(),"test_options":{"immortal":game.immortal,"money":game.test_money},"player_effects":{"motion":game.player.locomotion.snapshot(),"blind":game.player.status.blind,"slow":game.player.slow_time,"confused":game.player.confused_time,"body":game.player.body_direction,"aim":game.player.aim},"inventory":game.inventory.snapshot(),"version":VERSION,"strategy":game.strategy.state.snapshot(fixed),"strategy_runtime":{"held":game.strategy.held,"faction":game.strategy.selected_faction,"respawns":game.strategy.respawns},"shots":shots,"fields":fields,"generation":game.level.model.generation,"seed":game.world_seed,"player":game.player.position,"hp":game.player.hp,"money":game.money,"damage":game.damage_level,"rate":game.rate_level,"kills":game.kills,"elapsed":game.elapsed,"rumor":game.rumor_known,"case":game.level.model.investigation.snapshot(),"groups":clean(game.pursuit.groups),"members":clean(game.pursuit.members),"serial":game.pursuit.serial,"cars":cars,"populations":clean(game.level.populations),"explored":game.level.explored,"coins":game.coins,"trail":game.pursuit.trail,"trail_base":game.pursuit.trail_base}
  state["civil_jobs"]=game.work_board.snapshot()
  state["social_dialogue"]=game.social_dialogue.snapshot()
+ state["house_access"]=game.house_access.snapshot()
  if fixed:
   var baseline:Dictionary=model.world_pack.case_baseline()
   if not FixedSave.valid_case(baseline):return ERR_INVALID_DATA
@@ -216,6 +217,7 @@ func load_game(game,path:String="")->Error:
  game.player.status.blind=clampf(state.get("player_effects",{}).get("blind",0.0),0,1.5)
  game.inventory.restore(state.get("inventory",{}))
  game.social_dialogue.restore(state.get("social_dialogue",{}))
+ game.house_access.restore(state.get("house_access",{}))
  var player_effects=state.get("player_effects",{})
  game.player.slow_time=player_effects.get("slow",0.0);game.player.confused_time=player_effects.get("confused",0.0);game.player.body_direction=player_effects.get("body",Vector2.DOWN);game.player.aim=player_effects.get("aim",Vector2.DOWN)
  if not fixed:

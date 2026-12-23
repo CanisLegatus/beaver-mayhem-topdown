@@ -122,10 +122,10 @@ func campaign():
  check(not operation.is_empty(),"timed frontier raid launches from an actual camp")
  if operation.is_empty():return {}
  check(operation.soldiers.size()>=4 and operation.soldiers.size()<=12 and not operation.has("vehicle_ids") and operation.soldiers.all(func(r):return ids.has(r.id) and r not in frontier.militia),"raid moves originating soldier IDs into a variable infantry roster")
- for i in range(360):
+ for i in range(450):
   s.advance(.5)
   s.motion.pump(Time.get_ticks_usec()+4000)
-  if operation.status!="Traveling":break
+  if operation.status not in ["Preparing","Traveling"]:break
  check(operation.status=="Assaulting" and s.battles.battles.has(operation.id),"frontier raiders physically march into the normal territorial battle")
  var home=s.territories[operation.target]
  if operation.status=="Assaulting":
@@ -137,7 +137,7 @@ func campaign():
    var defender=defending_leaders[0]
    defender.position=home.control+Vector2(0,900)
   s.finish(operation)
-  check(home.owner=="outcast" and home.cells.size()==9 and frontier.owner=="neutral" and home.militia.map(func(r):return r.id)==winning_ids,"victorious raiders become the province's real garrison and frontier remains neutral")
+  check(home.owner=="outcast" and home.cells.size()==9 and frontier.owner=="neutral" and (home.militia+operation.soldiers).map(func(r):return r.id)==winning_ids,"victorious raiders split into province garrison and returning original IDs; frontier remains neutral")
   check(s.has_outcast_occupation(home.id) and not s.has_outcast_occupation("frontier"),"a successful frontier assault unlocks occupation terrain in the captured province only")
   var historical=s.snapshot()
   var trial=State.new()

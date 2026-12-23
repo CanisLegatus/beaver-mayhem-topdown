@@ -29,11 +29,14 @@ static func release(s,v,crash:=false)->void:
   exits.append(r.position)
   r["physical"]=false
   if t.owner!=v.faction:continue
-  if s.civic_law.level(v.faction)>0:r["policing"]=true
+  if s.civic_law.level(v.faction)>0:
+   r["policing"]=true
+   if v.get("motor_pursuit",false):r["motor_enforcement"]=true
   t.militia.append(r)
  t.garrison=t.militia.size()
  if not v.passengers.is_empty():v.wait=.4;return
- v.erase("officers")
+ if s.has_meta("road_motor_units"):s.get_meta("road_motor_units").erase(v.id)
+ v.erase("officers");v.erase("motor_pursuit");v.erase("motor_route_at")
  if not crash:
   if s.troops_disembarked.has_connections():s.troops_disembarked.emit(v.position)
   v.task=""
@@ -42,6 +45,7 @@ static func release(s,v,crash:=false)->void:
 static func step(s)->void:
  var goal:Vector2=s.response_door if s.response_door.is_finite() else s.security.player_position
  var zone:String=s.key(Vector2i(goal/800))
+ _update_motor_routes(s,goal,zone)
  if zone=="frontier":return
  var t:Dictionary=s.territories[zone]
  var level:int=s.civic_law.level(t.owner)
@@ -51,7 +55,7 @@ static func step(s)->void:
  var reserve:Array=[]
  for r in t.militia:
   if r.get("policing",false):
-   if level==0:r.erase("policing")
+   if level==0:r.erase("policing");r.erase("motor_enforcement")
    else:active+=1
    continue
   if r.get("leader",false) or r.get("returning",false) or r.get("aboard",false) or r.has("boarding_vehicle") or r.hp<=0:continue
@@ -64,6 +68,10 @@ static func step(s)->void:
  if not site.has("vehicle_access"):return
  for v in s.fleet.vehicles.values():
   if v.home==zone and v.has("officers"):active+=v.officers.size()
+ if s.get_meta("road_motor_owner","")==t.owner:
+  for v in s.fleet.vehicles.values():
+   if v.has("officers") and v.faction==t.owner:return
+  patrol={};active=0
  var plan:Dictionary=s.civic_law.response(t.owner,not patrol.is_empty(),reserve.size(),active)
  if plan.units<=0:return
  if plan.origin=="nearby_patrol":
@@ -96,6 +104,8 @@ static func step(s)->void:
   left-=ids.size()
   s.fleet.assign(v,"police:"+zone,path,ids)
   v["officers"]=crew
+  if s.get_meta("road_motor_owner","")==t.owner:
+   v["motor_pursuit"]=true;s.get_meta("road_motor_units")[v.id]=true
   v.wait=1.0
   s.event("Полиция: экипаж из %d сотрудников выехал на вызов."%ids.size())
  t.garrison=t.militia.size()
@@ -106,9 +116,37 @@ static func step(s)->void:
   r.position=site.approach+Vector2(site.normal).orthogonal()*(i%3-1)*32.0
   r["policing"]=true
 
+# Retarget distant crews in the fleet's existing asynchronous route budget.
+# The district can change; case and patrol identity stay with the owner faction.
+static func _update_motor_routes(s,goal:Vector2,zone:String)->void:
+ var home_owner:String=s.territories.get(zone,{}).get("owner","")
+ if not s.has_meta("road_motor_units"):
+  # Rebuild once after load (the save owns fleet rows, never a parallel case database).
+  var restored:Dictionary={}
+  for row:Dictionary in s.fleet.vehicles.values():
+   if row.get("motor_pursuit",false) and row.has("officers"):restored[row.id]=true
+  s.set_meta("road_motor_units",restored)
+ var active:Dictionary=s.get_meta("road_motor_units")
+ if active.is_empty():return
+ for id:String in active.keys():
+  var v:Dictionary=s.fleet.vehicles.get(id,{})
+  if not v.get("motor_pursuit",false) or not v.has("officers"):active.erase(id);continue
+  if v.status not in ["Loading","Traveling"]:continue
+  if home_owner!=v.faction or s.civic_law.level(v.faction)==0:
+   if v.has("far_trip"):s.fleet.apply_trip_pose(v,s.fleet.peek_travel(v));v.erase("far_trip")
+   s.fleet.stop_to_unload(v);continue
+  if v.status!="Traveling" or s.get_meta("road_motor_owner","")!=v.faction or v.route.is_empty() or s.fleet.route_held(v):continue
+  if Vector2(v.position).distance_squared_to(goal)<900.*900. or Vector2(v.route[-1]).distance_squared_to(goal)<450.*450.:continue
+  if s.time-float(v.get("motor_route_at",-10.))<1.6:continue
+  if v.has("far_trip"):s.fleet.apply_trip_pose(v,s.fleet.peek_travel(v));v.erase("far_trip")
+  v.route[-1]=goal;v["motor_route_at"]=s.time;s.fleet.queue_reroute(v,Vector2.INF,"motor")
+
 static func approach(runtime,a,dt:float,speed:float)->bool:
  var g=runtime.game
  var s=runtime.state
+ if g.driving_personal_car() or runtime.soldier_records.get(a.strategic_id,{}).get("motor_enforcement",false):
+  if a.faction!=g.personal_car.jurisdiction(g.player.position):a.velocity=Vector2.ZERO;return true
+  if g.driving_personal_car() and g.personal_car.eject(a):return true
  var contact:Dictionary=s.civic_law.encounter(a.faction)
  if contact.kind=="none":return false
  var p:Vector2=g.player.position

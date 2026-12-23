@@ -11,8 +11,9 @@ const SILENCE := -70.0
 const BUS_CUE_RADIUS:=210.0
 # Police voice only: nearer calls cut through engines without extending
 # hearing range or changing ambience, car, or Master gain.
-const SIREN_NEAR_BOOST_DB:=9.0
-const SIREN_FAR_BOOST_DB:=4.0
+const SIREN_NEAR_GAIN_DB:=3.0
+const SIREN_FAR_GAIN_DB:=-14.0
+const SIREN_RADIUS:=840.0
 const SIREN_ATTACK:=.31
 const SIREN_RELEASE:=.27
 # Timed before the doors close, leaving a short, usable exit window.
@@ -45,6 +46,7 @@ var transit_run:Dictionary={}
 var siren_id:=""
 var siren_distance:=0.0
 var siren_level:=0.0
+var inside_only:=false
 var siren_target_db:=SILENCE
 var station_car:=""
 var alarm_timer:=0.0
@@ -68,6 +70,7 @@ func setup(owner)->void:
  horn=_source("horn")
  alarm=_source("alarm")
  siren=_source("siren")
+ siren.max_distance=SIREN_RADIUS*1.35
  bus_cue=_source("")
  for cue in BUS_CUE_NAMES:_stream(cue)
 
@@ -97,7 +100,7 @@ func stop_radio()->void:
 
 func stop_street()->void:
  if not active:return
- active=false
+ active=false;inside_only=false
  for m in motors:
   m.token="";m.engine.stop();m.tyres.stop()
  horn.stop();alarm.stop();_stop_siren();stop_radio()
@@ -128,10 +131,30 @@ func _horn_at(point:Vector2)->void:
  horn.volume_db=-8.-14.*cabin_blend
  horn.play()
 
+func _interior_listener()->Vector2:
+ if game.sound.muted or not is_instance_valid(game.strategy) or not game.mode in ["building","home","station"]:return Vector2.INF
+ var entrance:Dictionary=game.get("indoor_entrance")
+ if entrance.is_empty():return Vector2.INF
+ var ride=game.get("station_pursuit") if "station_pursuit" in game else null
+ if game.mode=="station" and ride!=null and ride.visited_other:return Vector2.INF
+ var door:Vector2=game.strategy.state.response_door
+ return entrance.get("approach",Vector2.INF) if door.is_finite() else Vector2.INF
+
 func _process(dt:float)->void:
+ var inside:=_interior_listener()
  if not _audible():
-  stop_street()
+  if not inside.is_finite():stop_street();return
+  # The street world stays dormant; only the real dispatched patrol voice
+  # survives behind the active doorway, without radios or traffic loops.
+  if not inside_only:stop_street();inside_only=true
+  active=true
+  mix_timer+=dt
+  if mix_timer<UPDATE_INTERVAL:return
+  var step:=minf(mix_timer,.14);mix_timer=0.
+  var source:=_nearest_police(inside)
+  _dispatch(source.point,source.id,source.distance,step,10.)
   return
+ inside_only=false
  var current:int=game.world.get_instance_id()
  if current!=session_id:
   stop_street();bus_cue_marks.clear();session_id=current
@@ -197,11 +220,11 @@ func _add(out:Array,listener:Vector2,id:String,p:Vector2,speed:float,heavy:bool,
  out.append({"id":id,"pos":p,"distance":distance,"rank":rank,"speed":speed,"heavy":heavy,"station":station})
 
 static func siren_level_db(distance:float,cabin:float)->float:
- var d:=clampf(distance,0.,RADIUS)
- var boost:=lerpf(SIREN_NEAR_BOOST_DB,SIREN_FAR_BOOST_DB,smoothstep(180.,RADIUS,d))
- # Source sample peak is -11.4 dBFS. Never boost its zero-distance
- # channel above +0.5 dB, leaving headroom before the Master limiter.
- return minf(.5,-8.-30.*d/RADIUS+boost)-15.*clampf(cabin,0.,1.)
+ var d:=clampf(distance,0.,SIREN_RADIUS)
+ # The source peaks at -8.7 dBFS. The +3 dB maximum leaves >5 dB
+ # standalone channel headroom; limiter is unchanged.
+ var gain:=lerpf(SIREN_NEAR_GAIN_DB,SIREN_FAR_GAIN_DB,smoothstep(0.,SIREN_RADIUS,d))
+ return gain+linear_to_db(maxf(.001,1.-smoothstep(SIREN_RADIUS-75.,SIREN_RADIUS,d)))-12.*clampf(cabin,0.,1.)
 
 func _stop_siren()->void:
  siren.stop()
@@ -212,7 +235,7 @@ func _apply_siren_envelope()->void:
  var amplitude:=smoothstep(0.,1.,siren_level)
  siren.volume_db=maxf(SILENCE,siren_target_db+linear_to_db(maxf(.0001,amplitude)))
 
-func _dispatch(point:Vector2,id:String,distance:float,step:float)->void:
+func _dispatch(point:Vector2,id:String,distance:float,step:float,occlusion:=0.)->void:
  # Exactly one siren, attached to a real response vehicle. Fade the old
  # voice before repositioning if the nearest car changes; no overlap/pop.
  if id!=siren_id and not siren_id.is_empty():
@@ -224,7 +247,8 @@ func _dispatch(point:Vector2,id:String,distance:float,step:float)->void:
   if siren_level>0.:return
   _stop_siren()
  if id.is_empty():return
- var nominal:=siren_level_db(distance,cabin_blend)
+ if occlusion>0.:point=game.camera.get_screen_center_position()
+ var nominal:=siren_level_db(distance+0.,cabin_blend)-occlusion
  if siren_id!=id or not siren.playing:
   siren_id=id;siren_distance=distance;siren.pitch_scale=1.
   siren_level=0.;siren_target_db=nominal;siren.volume_db=SILENCE
@@ -236,6 +260,17 @@ func _dispatch(point:Vector2,id:String,distance:float,step:float)->void:
  siren_target_db=move_toward(siren_target_db,nominal,step*110.)
  siren_level=move_toward(siren_level,1.,step/SIREN_ATTACK)
  _apply_siren_envelope()
+
+func _nearest_police(listener:Vector2)->Dictionary:
+ var nearest:=SIREN_RADIUS;var point:=Vector2.ZERO;var id:=""
+ if is_instance_valid(game.strategy):
+  for vehicle in game.strategy.vehicle_nodes.values():
+   if not is_instance_valid(vehicle) or vehicle.dead:continue
+   var record:Dictionary=game.strategy.state.fleet.vehicles.get(vehicle.vehicle_id,{})
+   if record.get("status","")!="Traveling" or not str(record.get("task","")).begins_with("police:") or record.get("passengers",[]).is_empty():continue
+   var d:=listener.distance_to(vehicle.position)
+   if d<nearest:nearest=d;point=vehicle.position;id=vehicle.vehicle_id
+ return {"point":point,"id":id,"distance":nearest}
 
 func _local(listener:Vector2,step:float)->Array:
  var out:Array=[]
@@ -250,19 +285,14 @@ func _local(listener:Vector2,step:float)->Array:
     var along:=offset.dot(car.direction)
     if along>0. and along<155. and absf(offset.cross(car.direction))<car.width*.5+22.:
      _horn_at(car.pos)
- var nearest:=RADIUS
- var position:=Vector2.ZERO
- var police:=""
  if is_instance_valid(game.strategy):
   for vehicle in game.strategy.vehicle_nodes.values():
    if not is_instance_valid(vehicle) or vehicle.dead:continue
    var record:Dictionary=game.strategy.state.fleet.vehicles.get(vehicle.vehicle_id,{})
    if record.get("status","") in ["Traveling","Returning"]:
     _add(out,listener,"fleet:"+vehicle.vehicle_id,vehicle.position,vehicle.drive_speed,true)
-    if record.status=="Traveling" and str(record.get("task","")).begins_with("police:") and not record.get("passengers",[]).is_empty():
-     var d:=listener.distance_to(vehicle.position)
-     if d<nearest:nearest=d;position=vehicle.position;police=vehicle.vehicle_id
- _dispatch(position,police,nearest,step)
+ var police:=_nearest_police(listener)
+ _dispatch(police.point,police.id,police.distance,step)
  if is_instance_valid(game.pursuit):
   for car in game.pursuit.vehicles:
    if not is_instance_valid(car) or car.dead or car.is_queued_for_deletion():continue

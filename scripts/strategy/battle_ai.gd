@@ -27,6 +27,13 @@ func _battle_ai_step(a,dt):
   a.velocity=a.navigation.direction(g,a.position,point,dt)*profile.sprint
   a.state="MarchWithRaid"
   return
+ var camp_order:Dictionary=s.operations.get(a.operation_id,{})
+ if camp_order.get("camp_phase","")=="return":
+  a.combat_target=null;a.alerted=false;a.visible_target=false
+  var retreat_goal:Vector2=s.Outcasts.return_goal(camp_order,record)
+  a.velocity=a.navigation.direction(g,a.position,retreat_goal,dt)*profile.sprint
+  if a.velocity.length()>2:a.aim=a.velocity.normalized()
+  a.state="Returning";return
  var nearest_squared=nearest*nearest
  var home=home_zone(a)
  var picked=find_enemy(a,g,s,home,[g.player]+g.nearby_combatants(a.position,665),victim,nearest_squared)
@@ -66,7 +73,9 @@ func _battle_ai_step(a,dt):
     if member.id==a.strategic_id:goal=s.streets.goal(member,id,a.position);break
    if t.get("attack_last",-100.0)+20>s.time or rally:
     goal=t.get("attack_position",t.control);urgent=true
-  if o.get("status","") in ["Traveling","Intercepting"]:goal=o.position
+  if record.get("frontier_pack",false):goal=s.Outcasts.patrol_goal(s,record)
+  if o.get("camp_phase","")=="assemble":goal=o.position
+  elif o.get("status","") in ["Traveling","Intercepting"]:goal=o.position
   elif o.get("status","")=="Assaulting":goal=s.territories[o.target].get("attack_position",s.territories[o.target].control)
   if a.operation_id.begins_with("patrol:") and not s.territories[home_zone(a)].bounds.has_point(a.position):
    goal=a.patrol_origin
@@ -127,7 +136,7 @@ func find_enemy(a,g,s,home,candidates:Array,victim,nearest_squared:float)->Array
   if not is_instance_valid(other) or other==a or other.dead or other.is_queued_for_deletion():continue
   var distance=a.position.distance_squared_to(other.position)
   if distance>=nearest_squared and not (victim==null and other==g.player and g.allows_visible_ranged_attack(a,other)):continue
-  var enemy=(a.get_meta("policing",false) and s.civic_law.level(a.faction)>0 or (a.faction=="outcast" and s.hostile(a.faction,"player")) or s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
+  var enemy=(a.get_meta("policing",false) and s.civic_law.level(a.faction)>0 or (a.faction=="outcast" and (s.hostile(a.faction,"player") or s.Outcasts.camp_hostile(s,runtime.soldier_records.get(a.strategic_id,{}),g.player.position))) or s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
   if a.confused_time>0:enemy=other!=a
   if not enemy or not s.security.permits_hit(a.faction,a.position,a.operation_id,other,home):continue
   if a.kind=="outcast" or g.line_clear(a.position,other.position):victim=other;nearest_squared=distance

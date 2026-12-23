@@ -350,11 +350,13 @@ func _hud_step(dt):
  building_button.text="G · ВОЙТИ"
  var at_home:bool=game.can_enter_home()
  var door:Dictionary=game.nearby_building() if not at_home else {}
+ var door_action:="ВЗЛОМ" if game.house_access.locked(game,door) else "ВОЙТИ"
+ building_button.text="G · "+door_action
  var stop:Dictionary=game.nearby_transit()
  var npc=game.nearby_npc()
  var context:bool=npc!=null or game.nearby_terminal()!=""
  var service:bool=not game.nearby_service().is_empty()
- interact.text="E · ГОВОРИТЬ" if npc!=null and not at_home else "E · ВОЙТИ ДОМОЙ" if at_home else "E · ВОЙТИ" if not door.is_empty() and not context else "E · ВЗАИМОДЕЙСТВИЕ"
+ interact.text="E · ГОВОРИТЬ" if npc!=null and not at_home else "E · ВОЙТИ ДОМОЙ" if at_home else "E · "+door_action if not door.is_empty() and not context else "E · ВЗАИМОДЕЙСТВИЕ"
  interact.tooltip_text=str(door.get("label",""))
  interact.visible=game.mode=="playing" and (at_home or context or service or not door.is_empty())
  building_button.visible=game.mode=="playing" and not door.is_empty() and context

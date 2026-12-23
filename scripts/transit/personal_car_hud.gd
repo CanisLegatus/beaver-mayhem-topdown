@@ -134,14 +134,14 @@ func _draw()->void:
   if prompt:
    var box:Rect2=regions.board
    draw_style_box(key_live if held.has("board") else shell,box)
-   _text("СЕСТЬ В CYBERTRUCK  ·  E",box.get_center()+Vector2(0.,6.),17,MAIN,true)
+   _text(car.board_caption() if car.has_method("board_caption") else "СЕСТЬ В CYBERTRUCK  ·  E",box.get_center()+Vector2(0.,6.),17,MAIN,true)
   return
  var centre:=design_size.x*.5
  var deck:=Rect2(centre-PANEL_WIDTH*.5,design_size.y-128.,PANEL_WIDTH,101.)
  draw_style_box(shell,deck)
  var title:=deck.position+Vector2(17.,22.)
- _text("CYBERTRUCK",title,13,MAIN)
- _text("ЛИЧНЫЙ ТРАНСПОРТ",title+Vector2(0.,14.),8,SUB)
+ _text(car.ride_name() if car.has_method("ride_name") else "CYBERTRUCK",title,13,MAIN)
+ _text("ТРАНСПОРТ",title+Vector2(0.,14.),8,SUB)
  var point:=deck.position+Vector2(155.,74.)
  _text("%03d"%maxi(0,frame_speed),point,46,MAIN)
  _text("км/ч",point+Vector2(98.,-2.),11,SUB)

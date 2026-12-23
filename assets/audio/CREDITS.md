@@ -33,8 +33,7 @@ remote files are required.
 
 The engine was re-looped with small speed variations and upper-harmonic
 reinforcement for phone speakers. Rolling adds synthesized tyre noise and
-road seams. The double horn, car alarm and emergency siren are original
-offline synthesized cues, with no external samples.
+road seams. The double horn and parked-car alarm are original offline synthesized cues, with no external samples. The emergency siren is a real field recording: [German Police Car](https://freesound.org/people/Breviceps/sounds/581381/) by Breviceps, CC0 1.0, recorded on a mobile phone. Trimmed the close section of the public high-quality MP3 preview (581381_9159316-hq.mp3), mixed to mono, overlapped 70 ms at the loop seam, soft gain-limited and converted to 32 kHz Ogg Vorbis. No synthesized tone added.
 
 ### Surface bus doors and departure
 `street/bus_door_open.ogg`, `street/bus_door_close.ogg`, `street/bus_depart.ogg`
