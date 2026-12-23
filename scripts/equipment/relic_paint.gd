@@ -10,10 +10,13 @@ func _sprite(id:String,at:Vector2,rot:float,h:float):
  draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
 func _fan(o:Vector2,v:Vector2,r:float,half:float,inner:float,col:Color):
  var points:=PackedVector2Array()
- var a:=v.angle()
- for i in 17:points.append(o+Vector2.from_angle(a-half+2.*half*i/16.)*r)
- for i in range(16,-1,-1):points.append(o+Vector2.from_angle(a-half+2.*half*i/16.)*inner)
+ # Triangulate in effect-local space: the x30 world's six-digit coordinates
+ # otherwise collapse small arcs at float precision and produce bad polygons.
+ draw_set_transform(o,v.angle(),Vector2.ONE)
+ for i in 17:points.append(Vector2.from_angle(-half+2.*half*i/16.)*r)
+ for i in range(16,-1,-1):points.append(Vector2.from_angle(-half+2.*half*i/16.)*inner)
  draw_colored_polygon(points,col)
+ draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
 func _draw():
  if not is_instance_valid(driver):return
  var c=driver.core
