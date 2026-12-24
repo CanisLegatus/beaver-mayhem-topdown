@@ -52,13 +52,14 @@ func _civilian_route(stop:Dictionary,territory:Dictionary)->void:
  # Bounce is a presentation-only pooled object, no game damage callbacks.
  var hp:int=g.player.hp
  var at_floor:Vector3=bridge.world_sample(station.pose)+Vector3(1.,0.,-.5)
- station.feedback.rattle_log(at_floor,Vector3.FORWARD)
+ station.feedback.clear_debris()
+ station.feedback.scatter_log(at_floor+Vector3.UP*.15,Vector3(0.,1.5,-.4),0,bridge._metro_surface)
  _check(station.feedback.debris.size()==1,"spent toy prop borrows bounded visual slot")
  var piece:Dictionary=station.feedback.debris[0]
  var max_contacts:=0
  for frame in 90:
   station.feedback.update(1./60.,0.,false)
-  max_contacts=maxi(max_contacts,int(piece.contacts))
+  max_contacts=maxi(max_contacts,int(piece.motion.bounces))
  _check(max_contacts==3 and station.feedback.debris.is_empty() and not piece.fx.visible,"prop bounces three times and returns to pool")
  _check(g.player.hp==hp,"isolated visual bounce cannot cause another hit")
  print("METRO CIVILIAN ",stop.id," ",checks," checks, ",failures," failures");quit(failures)

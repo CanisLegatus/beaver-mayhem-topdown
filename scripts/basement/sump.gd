@@ -11,6 +11,7 @@ const GOLD=Color("#efc17d")
 const GREEN=Color("#92cdba")
 const Kit=preload("res://scripts/equipment/kit.gd")
 const CLASSIC_MODEL=preload("res://assets/interior_combat/classic_view.res")
+const LogFlight=preload("res://scripts/combat/fps_log.gd")
 const DecorativeBounce=preload("res://scripts/visual/decorative_bounce.gd")
 const LOG_MODEL=preload("res://assets/interior_combat/log.res")
 const SPARK_MODEL=preload("res://assets/interior_combat/spark.res")
@@ -582,14 +583,16 @@ func _collapse(b:Dictionary,dt:float):
 func fire()->bool:
  if dead or lift_mode or cooldown>0 or not ready_play or not field_combat_available():return false
  cooldown=.34;muzzle=1.;_sound("res://assets/audio/metro/annex_latch_close.ogg",-12)
- var target:=-1;var nearest:=INF;var v:Vector3=-cam.global_basis.z
+ var target:=-1;var nearest:=INF;var v:=LogFlight.sight(cam)
+ var wall:=LogFlight.trace(stage.get_world_3d().direct_space_state,cam.global_position,v,14.)
+ var reach:=cam.global_position.distance_to(wall.end)
  for i in bots.size():
   var b:Dictionary=bots[i]
   if b.hp<=0:continue
   var node:Node3D=b.node;var aim:Vector3=node.to_global(Vector3(0,.35,0))-cam.position;var along:=aim.dot(v)
-  if along>0 and along<nearest and along<14. and (aim-v*along).length()<.28 and _los(at,b.p):
+  if along>0 and along<nearest and along<reach and (aim-v*along).length()<.28 and _los(at,b.p):
    nearest=along;target=i
- var tip:=muzzle_fx.global_position;var end:=cam.position+v*minf(12.,nearest);var knock:=Vector3(v.x,0,v.z).normalized()
+ var tip:=muzzle_fx.global_position;var end:=cam.position+v*minf(12.,minf(nearest,reach));var knock:=Vector3(v.x,0,v.z).normalized()
  if target>=0:
   var b:Dictionary=bots[target];b.hp-=1;b.hit=.32;b.awake=true;end=b.node.to_global(Vector3(0,.35,0))
   b.kick=knock*(4.8 if b.hp==0 else 13.5)
@@ -598,17 +601,17 @@ func fire()->bool:
    defeated+=1;_say("Зачистка завершена. Найдите тайник." if defeated==bots.size() else "Первая искра погасла",3.3)
   else:_say("Полено попало",.7)
  else:
-  for i in range(1,80):
+  for i in range(1,mini(80,ceili(reach/.15))):
    var q:=cam.position+v*(float(i)*.15)
    if q.y<.03 or q.y>3.04 or not _clear(Vector2(q.x,q.z),0.):end=q-v*.16;break
  log_eye=cam.position;_launch_log(tip,end,target>=0,knock);return target>=0
 func _launch_log(a:Vector3,b:Vector3,hit:bool,dir:Vector3):
  # Visual projectile only. Existing fictional combat ray, hit timing, cooldown,
  # damage, and ragdoll remain authoritative and unchanged.
- log_start=a;log_end=b;log_age=0.;log_duration=clampf(a.distance_to(b)/38.,.07,.23);log_hit=hit;log_dir=dir
+ log_start=a;log_end=b;log_age=0.;log_duration=LogFlight.duration(a,b);log_hit=hit;log_dir=dir
  log_fx.show();_position_log(0.)
 func _position_log(t:float):
- log_fx.global_position=log_start.lerp(log_end,t)
+ log_fx.global_position=LogFlight.position_at(log_start,log_end,t)
  var axis:=log_end-log_start
  if axis.length_squared()>.0001:
   var dir:=axis.normalized()
@@ -621,7 +624,7 @@ func _advance_log(dt:float):
   log_fx.hide()
   if log_hit:
    _impact(log_end,log_dir);_sound("res://assets/audio/jobs/guard/bang.ogg",-12.)
-   _start_debris(log_end,log_dir*1.8+Vector3.UP*2.7)
+   _start_debris(log_end,LogFlight.rebound(log_dir,Vector3.ZERO,true))
   else:
    var dir:=log_eye.direction_to(log_end)
    var space:=stage.get_world_3d().direct_space_state
@@ -629,8 +632,8 @@ func _advance_log(dt:float):
    if not contact.is_empty():
     var normal:Vector3=contact.normal;var pos:Vector3=contact.position+normal*.085
     _impact(pos,normal);_sound("res://assets/audio/sfx/stone_b.ogg",-14.)
-    _start_debris(pos,dir.bounce(normal)*5.2+Vector3.UP*(2.9 if normal.y>.55 else 1.35),1)
-   else:_start_debris(log_end,dir*2.6+Vector3.UP*.85)
+    _start_debris(pos,LogFlight.rebound(dir,normal),1)
+   else:_start_debris(log_end,LogFlight.rebound(dir,Vector3.ZERO))
 func _start_debris(pos:Vector3,velocity:Vector3,count:=0)->void:
  var row:Dictionary=debris[debris_next];debris_next=(debris_next+1)%debris.size()
  row.motion.kick(pos,velocity);row.motion.bounces=count
