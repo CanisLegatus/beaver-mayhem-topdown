@@ -118,6 +118,8 @@ var level
 var world:Node2D
 var shots:Node2D
 var camera:Camera2D
+var drive_camera_scale:=1.0
+const DRIVE_CAMERA_MIN_SCALE:=.76
 var sound
 var view
 var atmosphere
@@ -356,7 +358,7 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  var prior_plot:Variant=saved_home.get("site",{})
  inventory=preload("res://scripts/systems/inventory.gd").new();inventory.setup(self)
  if world:display.viewport.remove_child(world);world.queue_free()
- personal_car=null
+ personal_car=null;drive_camera_scale=1.0
  pursuit=null;strategy=null
  combatants.clear()
  step_distance=0.0
@@ -478,9 +480,46 @@ func player_walk_speed()->float:
 
 func update_camera_zoom():
  if is_instance_valid(camera):
-  camera.zoom=Vector2.ONE*camera_zoom()
+  camera.zoom=Vector2.ONE*camera_zoom()*drive_camera_scale
   camera.force_update_scroll()
  actor_view_frame=-1
+
+# The zoom budget is independent of driving physics and of the indoor HUD.
+func drive_camera_target()->float:
+ if mode!="playing" or not driving_personal_car():return 1.0
+ var speed_ratio:=clampf(absf(personal_car.speed)/personal_car.MAX_SPEED,0.,1.)
+ return lerpf(1.0,DRIVE_CAMERA_MIN_SCALE,smoothstep(.08,.85,speed_ratio))
+
+func _step_drive_camera(dt:float)->void:
+ if not is_instance_valid(camera) or mode!="playing":return
+ var desired:=drive_camera_target()
+ var rate:=3.4 if desired<drive_camera_scale else 4.5
+ var next:=lerpf(drive_camera_scale,desired,1.-exp(-rate*dt))
+ if absf(next-desired)<.001:next=desired
+ # Let the asynchronous streamer publish the new view before widening it.
+ # Keep the existing zoom during short streaming delays rather than exposing
+ # unbuilt roadside geometry; a wider view is not required for normal walking.
+ if next<drive_camera_scale and is_instance_valid(level):
+  var half:=get_viewport_rect().size/(2.*camera_zoom()*next)
+  var rect:=Rect2(camera.get_screen_center_position()-half,half*2.)
+  if not level.camera_rect_ready(rect):return
+ if absf(next-drive_camera_scale)<.00001:return
+ drive_camera_scale=next
+ update_camera_zoom()
+
+# Preload only chunks that the moving camera can actually reveal, rather
+# than making the entire world use a larger streaming radius.
+func drive_camera_stream_rect()->Rect2:
+ if mode!="playing":return Rect2()
+ if not driving_personal_car() and drive_camera_scale>=.999:return Rect2()
+ if not is_instance_valid(camera) or not is_instance_valid(player):return Rect2()
+ var scale:=minf(drive_camera_scale,drive_camera_target())
+ var half:=get_viewport_rect().size/(2.*camera_zoom()*scale)
+ var center:=camera.get_screen_center_position()
+ # A teleport/respawn must never stream a rectangle between distant cities.
+ if center.distance_squared_to(player.position)>320.*320.:center=player.position
+ var future:Vector2=player.position+player.velocity.limit_length(PersonalCar.MAX_SPEED)*.40
+ return Rect2(center-half,half*2.).merge(Rect2(future-half,half*2.)).grow(90.)
 
 func set_render_resolution(resolution:String)->Error:
  if resolution not in GraphicsSettings.RESOLUTIONS:return ERR_INVALID_PARAMETER
@@ -497,7 +536,7 @@ func set_camera_preset(index:int)->Error:
 func physics_space()->PhysicsDirectSpaceState2D:
  return display.viewport.world_2d.direct_space_state
 func view_world_half()->Vector2:
- return get_viewport_rect().size/(camera_zoom()*2)
+ return get_viewport_rect().size/(camera_zoom()*drive_camera_scale*2)
 func allows_visible_ranged_attack(actor,target)->bool:
  if mode!="playing" or target!=player or player.dead or player.status.blind>0 or actor.status.blind>0:return false
  if actor.kind not in ["beaver","lumberjack","engineer","outcast_leader","elder","raskolnikov"]:return false
@@ -870,6 +909,7 @@ func _process(dt):
  house_access.advance(self,dt)
  if death_presentation_active():
   _advance_impact_effects(dt);redraw_effects();return
+ _step_drive_camera(dt)
  if is_instance_valid(experiment_screen):
   _advance_experiment_boot()
   return

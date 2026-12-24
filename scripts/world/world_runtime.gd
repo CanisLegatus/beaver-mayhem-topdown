@@ -15,6 +15,7 @@ var loaded={}
 var populations={}
 var explored={}
 var previous_cell=Vector2i(-99,-99)
+var previous_stream_keys:Dictionary={}
 var active_enemies=[]
 var max_enemies=preload("res://scripts/balance.gd").ENEMY_CAP
 var refresh=0.0
@@ -120,14 +121,26 @@ func stop_corrupt_world()->void:
 func stream_at(pos:Vector2,force=false):
  var cell=Vector2i(clampi(int(pos.x/800),0,model.chunk_count-1),clampi(int(pos.y/800),0,model.chunk_count-1))
  explored[cell]=true
- if cell==previous_cell and not force:return
- previous_cell=cell
+ var wanted:Dictionary={}
+ for y in range(maxi(0,cell.y-1),mini(model.chunk_count,cell.y+2)):
+  for x in range(maxi(0,cell.x-1),mini(model.chunk_count,cell.x+2)):
+   wanted[Vector2i(x,y)]=true
+ if game.has_method("drive_camera_stream_rect"):
+  var envelope:Rect2=game.drive_camera_stream_rect()
+  if envelope.has_area() and envelope.get_center().distance_squared_to(pos)<1200.*1200.:
+   var first:=Vector2i((envelope.position/800.).floor())
+   var last:=Vector2i((envelope.end/800.).floor())
+   for y in range(maxi(0,first.y),mini(model.chunk_count,last.y+1)):
+    for x in range(maxi(0,first.x),mini(model.chunk_count,last.x+1)):
+     wanted[Vector2i(x,y)]=true
+ if cell==previous_cell and wanted==previous_stream_keys and not force:return
+ previous_cell=cell;previous_stream_keys=wanted
  for key in staging.keys():
-  if force or maxi(absi(key.x-cell.x),absi(key.y-cell.y))>1:
+  if force or not wanted.has(key):
    staging[key].free();staging.erase(key)
- pending=pending.filter(func(key):return maxi(absi(key.x-cell.x),absi(key.y-cell.y))<=1)
+ pending=pending.filter(func(key):return wanted.has(key))
  for key in loaded.keys():
-  if maxi(absi(key.x-cell.x),absi(key.y-cell.y))>1:
+  if not wanted.has(key):
    loaded[key].queue_free();loaded.erase(key)
    nav_revision+=1
  for actor in active_enemies:
@@ -139,15 +152,21 @@ func stream_at(pos:Vector2,force=false):
  for key in populations:
   populations[key].actors=populations[key].actors.filter(func(a):return is_instance_valid(a) and not a.is_queued_for_deletion())
  game.combatants=game.combatants.filter(func(a):return is_instance_valid(a) and not a.is_queued_for_deletion())
- for y in range(maxi(0,cell.y-1),mini(model.chunk_count,cell.y+2)):
-  for x in range(maxi(0,cell.x-1),mini(model.chunk_count,cell.x+2)):
-   var key=Vector2i(x,y)
-   if not loaded.has(key):
-    if force:load_chunk(key,pos)
-    elif not key in pending:pending.append(key)
+ for key in wanted:
+  if not loaded.has(key):
+   if force:load_chunk(key,pos)
+   elif not key in pending:pending.append(key)
  active_enemies=active_enemies.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
  if force:planner.rebuild(self,true)
  local_pages_changed.emit()
+func camera_rect_ready(rect:Rect2)->bool:
+ var first:=Vector2i((rect.position/800.).floor())
+ var last:=Vector2i((rect.end/800.).floor())
+ for y in range(maxi(0,first.y),mini(model.chunk_count,last.y+1)):
+  for x in range(maxi(0,first.x),mini(model.chunk_count,last.x+1)):
+   if not loaded.has(Vector2i(x,y)):return false
+ return true
+
 func pump_stream():
  var began=Time.get_ticks_usec()
  var deadline=began+W.STREAM_BUDGET_US
