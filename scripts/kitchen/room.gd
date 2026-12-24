@@ -111,6 +111,8 @@ var hover_enabled := true
 var desktop_cursor_active := false
 var last_aim_cursor:=Vector2.ZERO
 var panel_rect: PanelContainer
+var object_card: PanelContainer
+var toast_seconds:=0.0
 var more_panel: PanelContainer
 var more_list: VBoxContainer
 var recover_button:Button
@@ -155,7 +157,7 @@ func _ready() -> void:
  add_child(splash)
  splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  create_tween().tween_property(splash,"modulate:a",0.0,0.65)
- _say("Коснись предмета, чтобы взять. Коснись стола, чтобы поставить. Проведи пальцем, чтобы осмотреться." if touch_controls else "WASD: идти · ПКМ: оглянуться · Клик / E: действие · Q: вернуть предмет")
+ if not touch_controls:_say("WASD: идти · ПКМ: оглянуться · Клик / E: действие · Q: вернуть предмет")
  _actions()
 
 func _make_hud() -> void:
@@ -186,15 +188,42 @@ func _make_hud() -> void:
  panel.offset_left=145 if touch_controls else 18;panel.offset_right=-18;panel.offset_bottom=-15
  panel.grow_vertical=Control.GROW_DIRECTION_BEGIN
  panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
- panel.add_theme_stylebox_override("panel",_paper(true))
+ panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new() if touch_controls else _paper(true))
  var layout:=VBoxContainer.new()
  layout.add_theme_constant_override("separation",4)
  panel.add_child(layout)
- readout=_label(layout,"",17);hint=_label(layout,"",14)
+ if touch_controls:
+  layout.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  # Context card follows the reticle, independent of the action buttons.
+  object_card=PanelContainer.new()
+  add_child(object_card)
+  object_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+  object_card.offset_left=-171;object_card.offset_right=171
+  object_card.offset_top=34;object_card.offset_bottom=34
+  object_card.grow_vertical=Control.GROW_DIRECTION_END
+  object_card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  var card_style:=_paper(true)
+  card_style.bg_color=Color("#241b17d9")
+  card_style.content_margin_left=8;card_style.content_margin_right=8
+  card_style.content_margin_top=4;card_style.content_margin_bottom=4
+  object_card.add_theme_stylebox_override("panel",card_style)
+  readout=_label(object_card,"",14)
+  readout.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  readout.max_lines_visible=3
+  object_card.hide()
+  hint=_label(layout,"",13)
+  hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+  hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+  hint.add_theme_color_override("font_outline_color",Color("#211b17"))
+  hint.add_theme_constant_override("outline_size",5)
+  hint.hide()
+ else:
+  readout=_label(layout,"",17);hint=_label(layout,"",14)
+  hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  hint.add_theme_color_override("font_color",Color("#dec2ab"))
  tools_row=HFlowContainer.new()
+ if touch_controls:tools_row.mouse_filter=Control.MOUSE_FILTER_IGNORE
  tools_row.alignment=FlowContainer.ALIGNMENT_END if touch_controls else FlowContainer.ALIGNMENT_BEGIN
  tools_row.add_theme_constant_override("h_separation",8 if touch_controls else 5)
  tools_row.add_theme_constant_override("v_separation",7 if touch_controls else 4)
@@ -345,6 +374,7 @@ func _page(index:int) -> void:
 func _toggle_book() -> void:
  book.visible=not book.visible
  panel_rect.visible=not book.visible
+ if is_instance_valid(object_card):object_card.visible=not book.visible and _has_inspected_object()
  if move_pad!=null:move_pad.visible=not book.visible
  cross.visible=not book.visible
  _play_cue("porcelain",-17.0)
@@ -357,7 +387,11 @@ func _data_id(id:String) -> String:
  return "vermicelli" if id=="noodles" else ("cup" if id=="measuring_cup" else id)
 
 func _say(message:String) -> void:
- if hint!=null:hint.text=message
+ if hint==null:return
+ hint.text=message
+ if touch_controls:
+  toast_seconds=2.8
+  hint.visible=not message.is_empty()
 
 func _vessel(id:String) -> bool:
  return sim.vessels.has(_data_id(id)) and id not in ["knife","whisk","spatula","spoon","fork","teaspoon"]
@@ -590,8 +624,8 @@ func _actions() -> void:
 
 func _pack_touch_actions()->void:
  var buttons:=tools_row.get_children()
- var primary_count:=4 if size.x>=780 else 3
- if touch_controls and buttons.size()>primary_count:
+ var primary_count:=3 if touch_controls else 4
+ if touch_controls and buttons.size()+int(more_list.get_child_count()>0)>primary_count:
   for i in range(primary_count-1,buttons.size()):
    var button:=buttons[i] as Button
    if button.text.ends_with("кран"):continue
@@ -837,6 +871,10 @@ func _taste(id:String) -> void:
  _say(str(result.get("text","")))
  _actions()
 
+func _has_inspected_object()->bool:
+ # Blank gaze and ordinary empty work surfaces are not inspectable objects.
+ return not focus_id.is_empty() and focus_id not in ["counter","table","floor"]
+
 func _refresh() -> void:
  var info:=""
  if _vessel(focus_id):
@@ -869,7 +907,10 @@ func _refresh() -> void:
   var unit:="мл" if holding in FLUIDS else "г"
   var status:="Пауза: снова наведи на " if _data_id(focus_id)!=flow_target else ("Льётся → " if pouring else "Наклони → ")
   held+="   ·   "+status+_name(flow_target)+" %.1f / %.1f %s"%[flow_total-flow_budget,flow_total,unit]
- readout.text=(_name(focus_id) if not focus_id.is_empty() else "Осмотр кухни")+info+held
+ if touch_controls:
+  object_card.visible=not book.visible and _has_inspected_object()
+  readout.text=(_name(focus_id) if not focus_id.is_empty() else "")+info+held
+ else:readout.text=(_name(focus_id) if not focus_id.is_empty() else "Осмотр кухни")+info+held
 
 func _gesture(target:String, action:String)->void:
  gesture_target=target;gesture_type=action
@@ -877,6 +918,9 @@ func _gesture(target:String, action:String)->void:
  gesture_time=gesture_span
 
 func _process(delta:float) -> void:
+ if touch_controls and toast_seconds>0.0:
+  toast_seconds=maxf(0.0,toast_seconds-delta)
+  if toast_seconds==0.0 and is_instance_valid(hint):hint.hide()
  _fit_viewport()
  if inactive or closed_already:return
  age+=delta
