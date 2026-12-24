@@ -12,14 +12,23 @@ func run():
  g.start_level(42,int(OS.get_cmdline_user_args()[1]) if OS.get_cmdline_user_args().size()>1 else 10);g.resume();g.sound.muted=false;g.set_immortal(true);g.player.position=g.level.home_site.door;g.level.stream_at(g.player.position,true)
  for i in 7:await physics_frame
  await Tap.tap(g.view.hud.interact);var room=g.home_room
- room.restore_standing(room.cell_center(room.CELLAR_HATCH),Vector2.DOWN)
+ room.restore_standing(room.cell_center(room.cellar_hatch_cell()),Vector2.DOWN)
  for i in 5:await process_frame
+ g.view.hud.refresh(0.)
  await Tap.tap(g.view.hud.interact);var c=room.cellar
- c.set_physics_process(false);c.paused_input=false
- await Tap.tap(c.action)
- for i in 181:
-  c._physics_process(1./60.)
-  if i%20==0:await process_frame
+ if not is_instance_valid(c) or g.shared_3d_field_room()!=c:print("missing actual cellar lift");quit(1);return
+ c.paused_input=false
+ for i in 5:await process_frame
+ g.view.hud.refresh(0.)
+ if c.field_action_text()!="Спуск ↓":print("missing lift context");quit(1);return
+ await Tap.tap(g.view.hud.interact)
+ # The physical lift has closing/descent/wait and opening states. Let the
+ # real simulation and resource pumping complete before sampling the maze.
+ for i in 720:
+  if not c.lift_mode:break
+  await physics_frame
+ if c.lift_mode or not c.maze_ready:print("lift did not open maze");quit(1);return
+ c.set_physics_process(false)
  for i in 120:
   c._poll_observed_resources()
   if c.observed_requests.is_empty():break
