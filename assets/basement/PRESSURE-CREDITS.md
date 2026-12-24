@@ -6,5 +6,8 @@ Lift: escalator_loop.ogg is a real mechanical field recording, Work With Sounds 
 
 # Basement railway field recordings
 
-* `rail_horn.res`: excerpt from **Leslie A200-156.ogg** by **HarveyHenkelmann**, [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Leslie_A200-156.ogg), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Uploaded September 1, 2009. Real Leslie Tyfon A200-156 diesel locomotive air horn. Edited from 2.10–4.75 seconds, mono EQ, level compression, fades, delayed copies for tunnel echo, and Ogg Vorbis encoding. No synthetic source and no affiliation or endorsement implied.
+* `rail_horn.res` (A): **Train horn 2.mp3**, hannahbelle144, [Freesound 625618](https://freesound.org/people/hannahbelle144/sounds/625618/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Actual passing CSX freight train; excerpt 0–9.3 s.
+* `rail_horn_b.res` (B): **Train passing by with microphone 1 meter away, rail wagon, train horn**, Felix Blume, [Freesound 667708](https://freesound.org/people/felix.blume/sounds/667708/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Actual pass-by field recording; excerpt 37.5–46.5 s.
+* `rail_horn_c.res` (C): **FreightFast Horn - Mixdown.wav**, davethetech, [Freesound 357900](https://freesound.org/people/davethetech/sounds/357900/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Actual fast freight train at Garrett Park; excerpt 5–14.5 s.
+* All three approved excerpts are from the publicly available previews, converted to mono, EQ, level/peak adjustment, delayed copies for tunnel echo, and Ogg Vorbis encoding. No synthetic source or endorsement implied.
 * `assets/audio/metro/rolling_loop.ogg`: existing edited real Toronto TTC subway recording by PascalHD, CC BY 4.0; see `assets/audio/metro/ATTRIBUTION.md`.

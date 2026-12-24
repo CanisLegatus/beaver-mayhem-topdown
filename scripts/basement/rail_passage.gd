@@ -5,6 +5,11 @@ const RANGE:=172.
 const HALF_LENGTH:=25.7
 const HALF_WIDTH:=2.38
 const Art="res://assets/metro/tunnel_native/"
+const HORN_VARIANTS=[
+ preload("res://assets/basement/rail_horn.res"),
+ preload("res://assets/basement/rail_horn_b.res"),
+ preload("res://assets/basement/rail_horn_c.res"),
+]
 var room
 var host:Node3D
 var prev_z:=0.
@@ -14,6 +19,9 @@ var rolling:AudioStreamPlayer3D
 var horn:AudioStreamPlayer3D
 var warning_run:=""
 var horn_count:=0
+var horn_index:=-1
+var horn_bag:Array[int]=[]
+var horn_rng:=RandomNumberGenerator.new()
 var fallback_clock
 var body:RigidBody3D
 var head:RigidBody3D
@@ -23,6 +31,7 @@ var recovered:=false
 var fallback_owner:="neutral"
 func install(r):
  room=weakref(r)
+ horn_rng.randomize()
  host=Node3D.new();host.name="ContinuousRailBore";r.stage.add_child(host)
  var arch_meshes:={};var rail_xforms:Array=[]
  for i in range(-16,17):
@@ -107,7 +116,7 @@ func step(dt:float):
    rolling=AudioStreamPlayer3D.new();rolling.name="TrainRumble"
    var bed:AudioStreamOggVorbis=load("res://assets/audio/metro/rolling_loop.ogg").duplicate()
    bed.loop=true;rolling.stream=bed;rolling.max_distance=210.;rolling.unit_size=36.;rolling.max_db=-3.;rolling.volume_db=-1.;rolling.bus="Ambience";train.add_child(rolling)
-   horn=AudioStreamPlayer3D.new();horn.name="TrackWarningHorn";horn.stream=preload("res://assets/basement/rail_horn.res");horn.position=Vector3(-HALF_LENGTH,1.35,0.);horn.max_distance=180.;horn.unit_size=65.;horn.volume_db=2.;horn.max_db=-1.;horn.bus="SFX";train.add_child(horn)
+   horn=AudioStreamPlayer3D.new();horn.name="TrackWarningHorn";horn.position=Vector3(-HALF_LENGTH,1.35,0.);horn.max_distance=180.;horn.unit_size=65.;horn.volume_db=2.;horn.max_db=-1.;horn.bus="SFX";train.add_child(horn)
   for side in [-1,1]:
    var lamp:=SpotLight3D.new();lamp.position=Vector3(-26.,1.35,side*1.35);lamp.rotation.y=PI/2;lamp.spot_range=36.;lamp.spot_angle=25.;lamp.light_energy=3.;lamp.light_color=Color("#ffe3a2");lamp.shadow_enabled=false;train.add_child(lamp)
  var z:float=MID.z+lerpf(-RANGE,RANGE,1.-clock.tail/clock.TAIL)
@@ -116,6 +125,8 @@ func step(dt:float):
  if previous_run!=id:
   prev_z=z
   if is_instance_valid(rolling):rolling.play()
+  if is_instance_valid(horn):
+   horn.stream=HORN_VARIANTS[_choose_horn()]
  if is_instance_valid(rolling):
   # The nearest car, not the center of the whole consist, drives the rolling sound.
   rolling.position.x=clampf(z-r.at.y,-HALF_LENGTH,HALF_LENGTH)
@@ -124,6 +135,18 @@ func step(dt:float):
    horn.play();warning_run=id;horn_count+=1
  if not r.dead and touched(r.at,prev_z,z):_strike(r)
  previous_run=id;prev_z=z
+func _choose_horn()->int:
+ # A shuffled bag plays every recording once in each group of three, with no
+ # repeat across bag boundaries. The selection is made only for a new run.
+ if horn_bag.is_empty():
+  horn_bag.assign([0,1,2])
+  for i in range(horn_bag.size()-1,0,-1):
+   var j:=horn_rng.randi_range(0,i)
+   var item:=horn_bag[i];horn_bag[i]=horn_bag[j];horn_bag[j]=item
+  if horn_bag.back()==horn_index:
+   var item:=horn_bag[0];horn_bag[0]=horn_bag[-1];horn_bag[-1]=item
+ horn_index=horn_bag.pop_back()
+ return horn_index
 static func warning_due(at:Vector2,center_z:float)->bool:
  # The front of the consist is approaching at +Z; never signal a player on
  # the safe shoulder or a train already past them. Limit to a meaningful range.
