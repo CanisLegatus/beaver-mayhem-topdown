@@ -721,12 +721,13 @@ func _gas_material()->ShaderMaterial:
  flame_material=ShaderMaterial.new();flame_material.shader=sh
  return flame_material
 
-func set_appliance(id:String,on:float)->void:
+func set_appliance(id:String,on:float,covered:=false)->void:
  if burner_fx.has(id):
   var jets:Node3D=burner_fx[id]
   jets.visible=on>.01
-  jets.scale.y=.35+clampf(on,0.,1.)*.95
-  burner_light[id].light_energy=on*1.4
+  jets.scale.y=(.35+clampf(on,0.,1.)*.95)*(.12 if covered else 1.0)
+  burner_light[id].position.y=.015
+  burner_light[id].light_energy=on*(.05 if covered else .24)
  elif id in ["sink","faucet","water"] and is_instance_valid(flow):
   set_faucet(on>.01)
  elif id=="steam":

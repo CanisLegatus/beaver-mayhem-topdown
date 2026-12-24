@@ -649,6 +649,7 @@ func _lift_chicken() -> void:
 func _toggle_flow(id:String) -> void:
  if flow_target==id:
   flow_target=""
+  if not precise:tilt.value=0.0
   _say("Подача остановлена.")
  else:
   flow_target=id
@@ -663,7 +664,7 @@ func _heat(slot:String,change:float) -> void:
  if not burners.has(slot):return
  var power:=clampf(float(burners[slot])+change,0.0,1.0)
  burners[slot]=power
- stage.set_appliance(slot,power)
+ stage.set_appliance(slot,power,on_hob.values().has(slot))
  for id:String in on_hob:
   if on_hob[id]==slot:sim.flame(id,power)
  _say("Конфорка %s: %d%%"%["1" if slot=="burner_pan" else "2",roundi(power*100.0)])
@@ -931,6 +932,8 @@ func _process(delta:float) -> void:
    if station.is_finite() and (body==null or body.global_position.distance_squared_to(station)>0.42*0.42):
     on_hob.erase(id)
     sim.flame(id,0.0)
+  for slot:String in burners:
+   stage.set_appliance(slot,float(burners[slot]),on_hob.values().has(slot))
   stage.set_appliance("steam",float(sim.vessels.pot.steam))
   stage.set_appliance("smoke",maxf(float(sim.vessels.pan.smoke),float(sim.vessels.pot.smoke)))
   _update_foley()
@@ -1144,7 +1147,7 @@ func _restore_room()->void:
  on_hob=data.get("on_hob",on_hob).duplicate()
  on_pot=bool(data.get("lid",false))
  stream_on=bool(data.get("tap",false))
- for id:String in burners:stage.set_appliance(id,float(burners[id]))
+ for id:String in burners:stage.set_appliance(id,float(burners[id]),on_hob.values().has(id))
  for id:String in on_hob:sim.flame(id,float(burners.get(on_hob[id],0.0)))
  for id:String in data.get("doors",{}):
   if data.doors[id]:stage.toggle_storage(id)
