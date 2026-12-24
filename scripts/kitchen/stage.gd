@@ -309,9 +309,9 @@ func _stations()->void:
   var jets:=Node3D.new();gas.add_child(jets)
   jets.position=offset
   burner_fx[key]=jets
-  for i in 12:
-   var ang:=TAU*float(i)/12.0
-   _cyl(jets,Vector3(cos(ang)*.073,.026,sin(ang)*.073),.012,.052,"45b8ed",.001)
+  # One surface for the whole ring: fine blue tongues, pale inner cone and fading tips.
+  var flame:=_mesh(jets,_gas_crown(),Vector3.ZERO,_gas_material())
+  flame.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   var light:=OmniLight3D.new();jets.add_child(light)
   light.position.y=.12;light.light_color=Color("58bcff");light.omni_range=.9
   burner_light[key]=light
@@ -691,6 +691,35 @@ func set_faucet(on:bool, receiver:=Vector3.INF)->void:
   var drop:=faucet_droplets[i]
   drop.global_position=end+Vector3(cos(theta)*radius,sin(phase*PI)*.024,sin(theta)*radius)
   drop.scale=Vector3.ONE*(1.0-phase*.73)
+
+var crown_mesh:ArrayMesh
+var flame_material:ShaderMaterial
+func _gas_crown()->ArrayMesh:
+ if crown_mesh!=null:return crown_mesh
+ var st:=SurfaceTool.new()
+ st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for j in 28:
+  var angle:=TAU*float(j)/28.0
+  var radial:=Vector3(cos(angle),0,sin(angle))
+  var tangent:=Vector3(-radial.z,0,radial.x)
+  var base:=radial*.073+Vector3.UP*.004
+  for k in 6:
+   var a:=TAU*float(k)/6.;var b:=a+TAU/6.
+   for h in [Vector3(cos(a),sin(a),0),Vector3(cos(b),sin(b),0),Vector3(0,0,1)]:
+    st.set_uv(Vector2(float(j)/28.,h.z))
+    st.add_vertex(base+tangent*h.x*.006+radial*h.y*.005+(radial*.014+Vector3.UP*(.039+.004*sin(angle*7.)))*h.z)
+ crown_mesh=st.commit()
+ return crown_mesh
+
+func _gas_material()->ShaderMaterial:
+ if flame_material!=null:return flame_material
+ var sh:=Shader.new()
+ sh.code="""shader_type spatial;
+ render_mode unshaded,cull_disabled,depth_draw_never,blend_add;
+ void vertex(){float flick=sin(TIME*9.0+UV.x*39.0)*0.07+sin(TIME*15.3+UV.x*53.0)*0.035;VERTEX.y*=1.0+UV.y*flick;}
+ void fragment(){float h=UV.y;vec3 col=mix(vec3(0.10,0.72,1.0),vec3(0.065,0.20,0.95),smoothstep(0.15,0.95,h));ALBEDO=col;ALPHA=(0.91-0.64*h)*(1.0-smoothstep(0.60,1.0,h));}"""
+ flame_material=ShaderMaterial.new();flame_material.shader=sh
+ return flame_material
 
 func set_appliance(id:String,on:float)->void:
  if burner_fx.has(id):

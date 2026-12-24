@@ -90,6 +90,10 @@ var look_delta := Vector2.ZERO
 var last_touch := Vector2.ZERO
 var look_index := -1
 var moved_touch := false
+var tap_focus := Vector2.INF
+var precise := false
+var primary_action := Callable()
+var primary_rank := -100
 var view_entry := Vector2.ZERO
 var splash: ColorRect
 var closed_already := false
@@ -151,7 +155,7 @@ func _ready() -> void:
  add_child(splash)
  splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  create_tween().tween_property(splash,"modulate:a",0.0,0.65)
- _say("Слева ходьба. Свайпом наведи прицел, затем нажми «Взять». Начни с «Рецептов»." if touch_controls else "WASD: идти · ПКМ: оглянуться · Клик / E: действие · Q: вернуть предмет")
+ _say("Коснись предмета, чтобы взять. Коснись стола, чтобы поставить. Проведи пальцем, чтобы осмотреться." if touch_controls else "WASD: идти · ПКМ: оглянуться · Клик / E: действие · Q: вернуть предмет")
  _actions()
 
 func _make_hud() -> void:
@@ -470,8 +474,19 @@ func _choose(id:String) -> void:
  if not _at_sink(id):_stop_fill()
  _actions()
 
-func _action(label:String, action:Callable) -> void:
+func _action(label:String, action:Callable, priority:=10) -> void:
  _button(tools_row,label,action)
+ if priority>primary_rank:
+  primary_rank=priority
+  primary_action=action
+
+func _world_tap(point:Vector2, assisted:bool)->void:
+ var id:=_aim(point,assisted)
+ if id.is_empty():return
+ current_aim=point*Vector2(sub.size)/size
+ if assisted:tap_focus=point
+ _choose(id)
+ _activate_primary()
 
 func _begin_work(id:String)->void:
  work_id="" if work_id==id else id
@@ -499,14 +514,18 @@ func _actions() -> void:
  for group:Container in [tools_row,more_list]:
   for old:Node in group.get_children():
    group.remove_child(old);old.queue_free()
+ primary_rank=-100
+ primary_action=Callable()
  var id:=focus_id
  var dest:=_data_id(id)
  var src:=_data_id(holding)
- exact_row.visible=not holding.is_empty()
+ exact_row.visible=not holding.is_empty() and precise
+ if not holding.is_empty():
+  _button(more_list,"Скрыть точную настройку" if precise else "Точная настройка: порция и наклон",func():precise=not precise;_actions())
  _dose_context()
  if not holding.is_empty():
   var can_place:bool=(id in VESSEL_POSITIONS and not _landing(id).is_empty()) or (holding=="lid" and id=="pot")
-  if can_place:_action("Поставить",func():_drop(id))
+  if can_place:_action("Поставить",func():_drop(id),30 if not _at_sink(id) else 5)
   if holding in PACKAGED and not opened.has(holding):
    _action("Открыть",func():opened[holding]=true;_play_cue("porcelain",-21.0);_say("Упаковка открыта.");_actions())
   elif _vessel(id) and id!=holding:
@@ -539,7 +558,7 @@ func _actions() -> void:
    _action("Промыть",func():_wash_under_tap(src))
   elif _at_sink(id) and (holding in INGREDIENTS or sim.vessels.has(src)):
    _action("Промыть под краном",func():_wash_under_tap(src))
-  if not can_place:_action("Вернуть на место",func():_drop(""))
+  if not can_place:_button(more_list,"Вернуть на место",func():_drop(""))
   else:_button(more_list,"Вернуть на место",func():_drop(""))
  else:
   if _body(id)!=null:_action("Взять",func():_grab(id))
@@ -547,6 +566,9 @@ func _actions() -> void:
   if id in ["scales",scale_id] and not scale_id.is_empty():_action("Тара",func():sim.tare(scale_id))
   var slot:=str(on_hob.get(id,_slot(id) if not _vessel(id) else ""))
   if not slot.is_empty():
+   if id.begins_with("knob") or id.begins_with("burner"):
+    var burning:=float(burners.get(slot,0.0))>0.0
+    _action("Выключить конфорку" if burning else "Зажечь конфорку",func():_heat(slot,-1.0 if burning else .5);_actions(),40)
    _action("Пламя −",func():_heat(slot,-0.25));_action("Пламя +",func():_heat(slot,0.25))
   if id=="recipe":_action("Читать",_toggle_book)
   if _vessel(id):
@@ -630,10 +652,11 @@ func _toggle_flow(id:String) -> void:
   _say("Подача остановлена.")
  else:
   flow_target=id
+  if not precise:tilt.value=.72
   flow_budget=amount.value
   flow_total=flow_budget
   flow_dose=sim.new_dose()
-  _say("Постепенно наклони тару над "+_name(id)+".")
+  _say("Постепенно наклони тару над "+_name(id)+"." if precise else "Наливаю отмеренную порцию.")
  _actions()
 
 func _heat(slot:String,change:float) -> void:
@@ -780,6 +803,7 @@ func _pour_tick(delta:float) -> void:
   if accepted+.0001<requested:message="Нет места." if no_space else "Слишком много отдельных кусочков в посуде."
   _say(message+suffix)
   flow_target=""
+  if not precise:tilt.value=0.0
   _actions()
   pouring=false
   if accepted<=.0001:stage.set_pour()
@@ -928,7 +952,8 @@ func _physics_process(delta:float) -> void:
  if not hover_enabled or more_panel.visible or not work_id.is_empty():return
  var cursor_mode:=desktop_cursor_active and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not touch_controls
  cross.visible=not cursor_mode
- var point:=last_aim_cursor if cursor_mode else size*0.5
+ var point:=last_aim_cursor if cursor_mode else (tap_focus if tap_focus.is_finite() else size*0.5)
+ if direction.length_squared()>.01:tap_focus=Vector2.INF
  if cursor_mode and panel_rect.get_rect().has_point(point):return
  # A small centre reticle allowance helps finger aiming; never select through the first physical obstacle.
  current_aim=point*Vector2(sub.size)/size
@@ -959,12 +984,8 @@ func _gui_input(event:InputEvent) -> void:
   elif Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):look_delta+=event.relative
  elif event is InputEventMouseButton and event.device!=InputEvent.DEVICE_ID_EMULATION and event.button_index==MOUSE_BUTTON_LEFT and event.pressed and not touch_controls:
   if not work_id.is_empty():return
-  var id:=_aim(event.position)
-  if not id.is_empty():
-   if size.x>0 and size.y>0:current_aim=event.position*Vector2(sub.size)/size
-   _choose(id)
-   _activate_primary()
-   accept_event()
+  _world_tap(event.position,false)
+  accept_event()
  elif event is InputEventScreenTouch:
   desktop_cursor_active=false
   if not work_id.is_empty():
@@ -973,11 +994,15 @@ func _gui_input(event:InputEvent) -> void:
    return
   if event.pressed and look_index<0 and event.index!=move_index:
    look_index=event.index;last_touch=event.position;moved_touch=false
-  elif not event.pressed and event.index==look_index:look_index=-1
+  elif not event.pressed and event.index==look_index:
+   look_index=-1
+   if not moved_touch and not event.canceled:_world_tap(event.position,true)
+   accept_event()
  elif event is InputEventScreenDrag and event.index==work_index:
   _tool_swipe(event.relative)
  elif event is InputEventScreenDrag and event.index==look_index:
-  if event.position.distance_squared_to(last_touch)>15.0:moved_touch=true
+  if event.position.distance_to(last_touch)>9.0:
+   moved_touch=true;tap_focus=Vector2.INF
   if moved_touch:look_delta+=event.relative
 
 func _input(event:InputEvent) -> void:
@@ -986,18 +1011,18 @@ func _input(event:InputEvent) -> void:
   if event.index==move_index:
    move_index=-1
    _set_stick(Vector2.ZERO)
-  if event.index==look_index:look_index=-1
+  if event.index==look_index:_finish_world_touch.call_deferred(event.index,last_touch)
   if event.index==work_index:work_index=-1
  # Keep cursor coordinates fresh over the HUD without treating a widget as world input.
  if event is InputEventMouseMotion and event.device!=-1 and not inactive and not closed_already:
   last_aim_cursor=get_global_transform_with_canvas().affine_inverse()*event.position
 
+func _finish_world_touch(finger:int,origin:Vector2)->void:
+ # A release over another HUD widget must cancel rather than interact behind it.
+ if finger==look_index and origin==last_touch:look_index=-1
+
 func _activate_primary()->void:
- var choices:=tools_row.get_children()
- if not choices.is_empty():
-  var choice:Button=choices[0]
-  if choices.size()>1 and choice.text in ["Вернуть на место","Поставить"]:choice=choices[1]
-  choice.pressed.emit()
+ if primary_action.is_valid():primary_action.call()
 
 func _unhandled_key_input(event:InputEvent) -> void:
  if inactive or book.visible or more_panel.visible or closed_already:return
