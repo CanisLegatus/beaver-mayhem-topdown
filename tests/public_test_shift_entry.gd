@@ -44,6 +44,47 @@ func _test()->void:
   var lab:Node=g.view.guard_lab
   check(g.mode=="jobs" and is_instance_valid(lab) and lab.contract.get("id","")==job and lab.screen.page=="shift","ordinary direct entry "+job)
   check(not lab.screen.guard_lab_diagnostics and g.work_board.contract.is_empty(),"no test diagnostics or campaign contract "+job)
+  if job=="guard":
+   var table=lab.screen.content
+   var started:=Time.get_ticks_msec()
+   while table.has_meta("guard_warming") and Time.get_ticks_msec()-started<120000:await process_frame
+   check(not table.has_meta("guard_warming"),"public shift warm completed")
+   await press(table.dog_button)
+   await press(table.durak_button)
+   var panel=table.durak_panel
+   check(panel.visible and not panel.has_live_deal() and panel._actions.get_child_count()==3,"public test shows only three paid options")
+   if panel._actions.get_child_count()==3:
+    await press(panel._actions.get_child(1))
+    check(panel.has_live_deal() and lab.screen.test_guard_wallet==40 and g.money==173,"public test stake consumes isolated $10 only")
+    panel.close_game()
+   check(g.money==173 and g.work_board.contract.is_empty(),"campaign untouched after playing in sandbox")
+   # Use the same real kettle signal as a player, but skip time between
+   # repeated heat cycles to make the seeded stress scenario deterministic.
+   if table.dog_view:await press(table.dog_button)
+   table.attention.state.seed=8
+   table.set_process(false)
+   for i in 40:
+    if not table.power_available:break
+    table.tea.advance(600.)
+    table._refresh_watch()
+    await press(table.tea_button)
+    table.tea.advance(18.1)
+    table._refresh_watch()
+   check(not table.power_available and not table.tea.power_available and not table.yard.power_available and table.diagnostic_button.visible,"public test kettle can cut booth and yard power")
+   table.set_process(true)
+   if not table.power_available:
+    await press(table.diagnostic_button);await create_timer(.70).timeout
+    check(table.diagnostic_view and table.diagnostic_button.text=="Начать ремонт","public test reaches repair panel")
+    await press(table.diagnostic_button)
+    check(table.diagnostic.open and table.attention.sequence.size()==5,"public test starts five-step puzzle")
+    table.attention.update(8.0);table._refresh_diagnostic()
+    var sequence:PackedInt32Array=table.attention.sequence.duplicate()
+    for mask in sequence:
+     for lamp in range(3):
+      if mask & (1<<lamp):await press(table.diagnostic_picks[lamp])
+     await press(table.diagnostic_confirm)
+    check(table.power_available and table.tea.power_available and table.yard.power_available,"public test repair restores booth and yard")
+   check(g.money==173 and g.work_board.contract.is_empty(),"repair and stake never touch campaign")
   g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
   for i in 5:await process_frame
   check(g.mode=="job_test_options" and not is_instance_valid(g.view.guard_lab),"native back closes "+job)
