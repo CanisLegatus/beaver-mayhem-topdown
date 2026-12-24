@@ -64,7 +64,11 @@ func _test()->void:
  await click(t.dog_button)
  check(t.dog_view and not t.night.outside,"first dog view works")
  await click(t.durak_button)
- check(t.durak_panel==panel and panel.visible and panel._started,"first proper card deal reuses warmed panel")
+ check(t.durak_panel==panel and panel.visible and not panel._started and panel._actions.get_child_count()==3,"first request reuses warmed panel and presents paid stake picker")
+ if panel._actions.get_child_count()==3:
+  await click(panel._actions.get_child(1))
+  check(t.durak_panel==panel and panel.visible and panel.has_live_deal(),"first paid deal reuses warmed panel")
+  check(board.screen.test_guard_wallet==40,"only isolated test wallet pays $10")
  var old_id:int=t.get_instance_id()
  board.screen.shift()
  t=board.screen.content
