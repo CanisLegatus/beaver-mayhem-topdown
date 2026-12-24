@@ -40,31 +40,35 @@ func run():
   if DisplayServer.get_name()=="headless":OS.delay_msec(2)
   await process_frame
  if not c.observed_requests.is_empty():print("observation resources did not load");quit(1);return
- if c.observation==null or c.window_views.is_empty():print("missing nearest real leg");quit(1);return
+ if c.observation==null or not is_instance_valid(c.rails.host):print("missing nearest real leg / physical rail bore");quit(1);return
  var o=c.observation;var leg:Dictionary=o.leg
  var pair:Array=o.hall_clocks[leg.line]
  print("real leg ",leg.anchor.id," -> ",leg.neighbor.id," / ",leg.line," distance ",leg.distance," doors ",g.level.home_site.door)
- var win:Vector2i=c.window_views[0].cell;c.at=Vector2(win)*4.;c.yaw=-PI/2.;c.pitch=0.;c._camera()
+ var layout:Dictionary=c.LayoutJob.generate(c.run_seed)
+ c.at=Vector2(18.,float(layout.cross_y)*4.);c.yaw=-PI/2.;c.pitch=0.;c._camera()
+ if not c._clear(c.at,.24) or not c._clear(Vector2(c.rails.MID.x,c.at.y),.24):print("missing real track crossing");quit(1);return
+ var clock=pair[leg.side]
  var base:float=g.strategy.state.time;var observed:Dictionary={}
  for i in 5400:
   g.strategy.state.time=base+float(i)/60.;g.separated_clock=0.
-  c._observe_train()
-  if not c.observation_sample.is_empty() and is_instance_valid(c.observation_train) and absf(c.observation_sample.projected_z)<8.:
+  c.rails.step(1./60.)
+  if clock.stage==3 and not c.observation_sample.is_empty() and is_instance_valid(c.rails.train) and c.rails.train.visible and absf(c.rails.train.position.z-c.at.y)<8.:
    observed=c.observation_sample.duplicate()
    break
  if observed.is_empty():print("no actual clock passage");quit(2);return
- var clock=pair[observed.side];print("sample ",observed," actual clock ",clock.current.run_id," ",clock.current.operator_id," ",clock.offset())
- if clock.current.run_id!=observed.run_id or clock.current.operator_id!=observed.operator or not is_equal_approx(clock.offset(),observed.offset):quit(3);return
+ print("sample ",observed," actual clock ",clock.current.run_id," ",clock.current.operator_id," ",clock.offset())
+ if clock.current.run_id!=observed.run_id or clock.current.operator_id!=observed.operator or not is_equal_approx(c.rails.train.position.z,float(observed.projected_z)):quit(3);return
+ if c.dead or c.rails.deaths!=0:print("safe shoulder incorrectly hit");quit(3);return
  await snap("01-live-train")
- var before=c.observation_train.position.z
+ var before=c.rails.train.position.z
  for j in 16:
-  g.strategy.state.time+=1./60.;g.separated_clock=0.;c._observe_train()
- if not is_instance_valid(c.observation_train) or is_equal_approx(before,c.observation_train.position.z):print("not moving");quit(4);return
+  g.strategy.state.time+=1./60.;g.separated_clock=0.;c.rails.step(1./60.)
+ if not is_instance_valid(c.rails.train) or is_equal_approx(before,c.rails.train.position.z):print("not moving");quit(4);return
  await snap("02-train-passed")
  var station_script=load("res://scripts/transit/metro_station.gd")
  var metro=station_script.new()
  metro.setup(g,leg.anchor)
- var adopted=metro.hall_clocks[leg.line][observed.side]
+ var adopted=metro.hall_clocks[leg.line][leg.side]
  if adopted!=clock or adopted.current.run_id!=clock.current.run_id:print("not same object");quit(5);return
  print("same rail clock object through real station setup; id=",adopted.current.run_id," time=",o.timestamp)
  print("OBSERVATION PASS nearest real route / clock identity / operator / motion / station handoff / active visual train nodes=",c.train_hosts.size())
