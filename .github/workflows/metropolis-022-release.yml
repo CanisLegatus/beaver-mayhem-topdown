@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: beaver-metropolis-022-release
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   android:
     if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/main'
