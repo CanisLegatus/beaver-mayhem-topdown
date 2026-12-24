@@ -75,11 +75,19 @@ func occupied_building()->void:
  doors.sort_custom(func(a,b):return Vector2(a.approach).distance_squared_to(game.player.position)<Vector2(b.approach).distance_squared_to(game.player.position))
  for site:Dictionary in doors:
   if site.kind not in ["civil_admin","hq","shop","house","hospital","police"] or game.building_occupants(site).is_empty():continue
+  if game.house_access.locked(game,site):continue
   game.player.global_position=site.approach
   game.level.stream_at(game.player.position,true)
   game.camera.reset_smoothing();game.external_action_age=0.;refresh();await frames(3)
-  if game.nearby_npc()!=null or game.nearby_building().get("id","")!=site.id:continue
-  tap("primary");await frames(6)
+  if game.nearby_building().get("id","")!=site.id:continue
+  # The dialogue-enabled HUD exposes an explicit door action whenever
+  # a resident is also in range. Use that actual control, not conversation.
+  var door_button:Button=game.view.hud.building_button
+  if door_button.is_visible_in_tree():
+   var at:=door_button.get_global_rect().get_center()
+   finger(at,true);finger(at,false)
+  else:tap("primary")
+  await frames(6)
   if game.mode=="building":break
  ck(game.mode=="building","actual occupied building opens from the street HUD")
  if game.mode!="building":return
@@ -98,11 +106,16 @@ func occupied_building()->void:
  var data=game.level.model.investigation
  var vitals=preload("res://scripts/combat/civilian_vitals.gd")
  var before:int=vitals.hp(data.people.get(id,data.room_vitals.get(id,{})))
+ # The fixture relocates the avatar instantly; align the real room camera
+ # before firing so the visible-projectile bounds match this test position.
+ room._place()
+ await frames(3)
  game.damage_level=1
  tap("mode");game.player.aim=aim
  await until_cool()
  tap("primary");await frames(12)
  var after:int=vitals.hp(data.people.get(id,data.room_vitals.get(id,{})))
+ print("CLASSIC_INDOOR_TRACE ",id," before=",before," after=",after," aim=",game.player.aim," armed=",game.equipment.uses_classic()," cooldown=",game.player.cooldown," mode=",game.mode)
  ck(after==maxi(0,before-int(Balance.LOG_DAMAGE*1.25)),"real indoor classic hit keeps original 44 HP and +25% upgrade")
  tap("mode");await frames(2)
 func run()->void:
@@ -126,8 +139,8 @@ func run()->void:
  await screenshot("01-peaceful")
  tap("mode");await frames(4)
  ck(game.equipment.uses_classic() and trace.is_empty(),"draw button equips original only; does not fire")
- ck(arc.hit(arc.centers.classic)=="classic","classic is a separate control, not an arc slot")
- ck(game.equipment.quick==[0,1,2,3],"default four bonus slots unchanged")
+ ck(arc.hit(arc.centers.s0)=="s0","classic is the first of four physical arc slots")
+ ck(game.equipment.quick==[-1,0,1,2],"classic and three alternative items occupy all four slots")
  var dir:=Vector2.RIGHT
  for d:Vector2 in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
   if game.line_clear(game.player.position,game.player.position+d*100.0):dir=d;break
@@ -141,10 +154,10 @@ func run()->void:
   game.camera.zoom=old_zoom
   game.camera.reset_smoothing();refresh()
  await test_hold("street",false,dir)
- tap("s1")
+ tap("s2")
  ck(game.equipment.held_id()=="perigee","bonus slot still switches weapon immediately")
  await screenshot("03-bonus")
- tap("classic");ck(game.equipment.uses_classic() and not game.firing(),"back to primary, no shot")
+ tap("s0");ck(game.equipment.uses_classic() and not game.firing(),"back to primary, no shot")
  await until_cool()
  var before_tap:=trace.size()
  tap("primary");await frames(3)
