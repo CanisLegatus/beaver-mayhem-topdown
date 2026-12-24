@@ -65,8 +65,11 @@ var descent:=0.
 var maze_generated:=false
 var end_at:=Vector2.ZERO
 var lookouts:Array=[]
+var floor_set:Dictionary={}
+var rail_gates:Dictionary={}
+var crash_tint:ColorRect
+var rails=preload("res://scripts/basement/rail_passage.gd").new()
 var train_hosts:Array=[]
-var window_views:Array=[]
 var observe_game
 var observation
 var observation_owner:=""
@@ -74,7 +77,6 @@ var observation_train:Node3D
 var observation_sample:Dictionary={}
 var observed_resources:Dictionary={}
 var observed_requests:Dictionary={}
-var observed_audible_run:=""
 const OBSERVED_PREFIXES={"spacex":"r3","beaver":"zap","redneck":"kedr","outcast":"oss","neutral":"neutral"}
 var bolt:Button
 var reward_btn:Button
@@ -103,8 +105,8 @@ func _ready():
  vp=SubViewport.new();vp.own_world_3d=true;vp.size=Vector2i(960,540);vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS;add_child(vp);tex.texture=vp.get_texture()
  stage=Node3D.new();vp.add_child(stage)
  var world:=WorldEnvironment.new();world.environment=Environment.new();var env:=world.environment
- env.background_mode=Environment.BG_COLOR;env.background_color=Color("#252c30");env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=Color("#91a3b4");env.ambient_light_energy=.215;stage.add_child(world)
- cam=Camera3D.new();cam.fov=65;cam.near=.04;cam.far=35;stage.add_child(cam);cam.current=true
+ env.background_mode=Environment.BG_COLOR;env.background_color=Color("#252c30");env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=Color("#91a3b4");env.ambient_light_energy=.215;env.fog_enabled=true;env.fog_density=.008;env.fog_light_color=Color("#151e21");env.fog_sky_affect=0.;stage.add_child(world)
+ cam=Camera3D.new();cam.fov=65;cam.near=.04;cam.far=100;stage.add_child(cam);cam.current=true
  var lift=Node3D.new();lift.name="LiftCab";stage.add_child(lift);lift_cab=lift;lift.position.y=CAB_HEIGHT
  _model("shell",Vector3(0,0,4),0,lift)
  for a in range(4):
@@ -123,6 +125,7 @@ func _ready():
  lift_mark=Label3D.new();lift_mark.text="АРХИВ   •   ШЛЮЗ 07";lift_mark.font_size=42;lift_mark.pixel_size=.0022;lift_mark.modulate=GOLD;lift_mark.position=Vector3(0,2.79,2.23);lift.add_child(lift_mark)
  lift_lamp=OmniLight3D.new();lift_lamp.position=Vector3(0,2.,4);lift_lamp.light_color=Color("#73c9d4");lift_lamp.light_energy=2.4;lift_lamp.omni_range=6.;lift.add_child(lift_lamp)
  cam.position=Vector3(at.x,CAB_HEIGHT+1.48,at.y);cam.rotation=Vector3(pitch,yaw,0)
+ crash_tint=ColorRect.new();crash_tint.color=Color(.62,.018,.012,0.);crash_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);crash_tint.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(crash_tint)
  _hud();resized.connect(_resize);_resize();ready_play=true
  _say("Шлюз 07. Лифт готов к спуску.",99.)
  _sound("res://assets/audio/metro/annex_handle_open.ogg",-11)
@@ -150,7 +153,7 @@ var dodge_direction:=Vector2.ZERO
 const CAB_HEIGHT:=8.
 const CAB_WALK:=Rect2(-1.39,2.38,2.98,3.20)
 func _use_layout(data:Dictionary):
- CELLS=data.cells;SPAWNS=data.spawns;lookouts=data.lookouts;end_at=data.end;maze_generated=true
+ rail_gates=data.gates;floor_set=data.dist;CELLS=data.cells;SPAWNS=data.spawns;lookouts=data.lookouts;end_at=data.end;maze_generated=true
 func generate_maze():
  _use_layout(LayoutJob.generate(run_seed))
 func _prepare_floor():
@@ -186,12 +189,14 @@ func _pump_maze():
  if build_phase==1 and _floor_loaded():
   collecting=true;build_phase=2;build_index=0
  elif build_phase==2:
-  var cell:Vector2i=CELLS[build_index]
-  if cell!=Vector2i(0,1):_build_cell(cell,build_index)
-  _physics_cell(cell)
-  build_index+=1
+  for part in 4:
+   if build_index>=CELLS.size() or (part>0 and Time.get_ticks_usec()-start>1600):break
+   var cell:Vector2i=CELLS[build_index]
+   if cell!=Vector2i(0,1):_build_cell(cell,build_index)
+   _physics_cell(cell)
+   build_index+=1
   if build_index==CELLS.size():
-   _build_end();collecting=false;build_paths=instances.keys();build_phase=3;build_index=0
+   rails.install(self);_build_end();collecting=false;build_paths=instances.keys();build_phase=3;build_index=0
  elif build_phase==3:
   if build_index<build_paths.size():
    if _batch_path_step(build_paths[build_index]):build_index+=1
@@ -258,28 +263,47 @@ func _batch_path_step(path:String)->bool:
  while parent!=null and parent!=batch_source:
   if parent is Node3D:adjust=parent.transform*adjust
   parent=parent.get_parent()
- var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=n.mesh;mm.instance_count=instances[path].size()
- for i in mm.instance_count:mm.set_instance_transform(i,instances[path][i]*adjust)
- var batch:=MultiMeshInstance3D.new();batch.multimesh=mm;batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;stage.add_child(batch)
+ # Each 24m cluster has its own bounds. The renderer can now reject rooms outside
+ # the corridor/frustum, rather than submitting the entire maze for every arch bolt.
+ var clusters:Dictionary={}
+ for t:Transform3D in instances[path]:
+  var key:=Vector2i(floori(t.origin.x/24.),floori(t.origin.z/24.))
+  if not clusters.has(key):clusters[key]=[]
+  clusters[key].append(t*adjust)
+ for group:Array in clusters.values():
+  var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=n.mesh;mm.instance_count=group.size()
+  for i in group.size():mm.set_instance_transform(i,group[i])
+  var batch:=MultiMeshInstance3D.new();batch.multimesh=mm;batch.visibility_range_end=47.;batch.visibility_range_end_margin=3.;batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;stage.add_child(batch)
  return false
 func _light(p:Vector3,c:String,energy:float,r:float):
- var l:=OmniLight3D.new();l.position=p;l.light_color=Color(c);l.light_energy=energy;l.omni_range=r;l.omni_attenuation=1.15;l.shadow_enabled=false;stage.add_child(l)
+ var l:=OmniLight3D.new();l.position=p;l.light_color=Color(c);l.light_energy=energy;l.omni_range=r;l.omni_attenuation=1.15;l.shadow_enabled=false;l.distance_fade_enabled=true;l.distance_fade_begin=12.;l.distance_fade_length=6.;stage.add_child(l)
 func _placard(pos:Vector3,rot:float,txt:String,col:String,px:float,font_sz:int):
  var t:=Label3D.new();t.text=txt;t.font_size=font_sz;t.pixel_size=px;t.modulate=Color(col);t.outline_size=1;t.position=pos;t.rotation.y=rot;stage.add_child(t)
 func _build_cell(cell:Vector2i,i:int):
- var p:=Vector3(cell.x*4.,0,cell.y*4.);_model("shell",p)
+ var p:=Vector3(cell.x*4.,0,cell.y*4.)
+ if cell.x in [5,6]:return
+ _model("shell",p)
  var sideways:bool=cell+Vector2i.LEFT in CELLS and cell+Vector2i.RIGHT in CELLS
  _model("cabletrays",p+Vector3(.80,2.63,0),PI*.5 if sideways else 0.)
  _model("arch",p+Vector3(0,0,-.8),PI*.5 if sideways else 0.)
  for side:Vector2i in SIDES:
-  if cell+side in CELLS:continue
-  if cell in lookouts and side==Vector2i.RIGHT:
-   _model("window",p+Vector3(2.,0,0),-PI*.5);_metro_view(cell);continue
+  if floor_set.has(cell+side) and LayoutJob.linked(cell,cell+side,rail_gates):continue
   var d:=Vector3(side.x,0,side.y);var angle:=atan2(-d.x,-d.z);var here:=p+d*2.
   _model("wall",here,angle)
- if i%2==0 or cell==Vector2i(0,0):_light(p+Vector3(0,2.36,0),"74bac8" if i%4==0 else "ff6438",2.,5.)
+ var section:=posmod(floori(float(cell.x+3)/4.)+floori(float(-cell.y)/4.)+run_seed,3)
+ if cell==Vector2i.ZERO or (section!=0 and posmod(cell.x+cell.y,4)==0):
+  _light(p+Vector3(0,2.36,0),"74bac8" if section==1 else "ffa45b",1.9,5.5)
+ if (cell.x==4 and rail_gates.has(cell.y)) or (cell.x==7 and floor_set.has(cell)):
+  var face:=1. if cell.x==4 else -1.
+  var portal:=p+Vector3(face*1.98,0,0)
+  var wall_path:=_asset_path("wall")
+  for panel in [[-.65,.205],[2.65,.85]]:
+   var lining:=Transform3D(Basis(Vector3.UP,-face*PI*.5).scaled_local(Vector3(1.,panel[1],1.)),portal+Vector3.UP*panel[0])
+   var pile:Array=instances.get(wall_path,[]);pile.append(lining);instances[wall_path]=pile
+  _placard(p+Vector3(face*.4,2.42,0),-face*PI*.5,"ПУТЬ 07   /   ПРОПУСТИ СОСТАВ","ffd488",.0017,32)
+  _light(p+Vector3(face,2.47,0),"ffb66d",2.5,5.)
  for side:Vector2i in SIDES:
-  if cell+side in CELLS:continue
+  if floor_set.has(cell+side) and LayoutJob.linked(cell,cell+side,rail_gates):continue
   var rot:=atan2(-float(side.x),-float(side.y))
   if i%3==1:
    _model("archive",p+Vector3(side.x*1.72,.60,side.y*1.72),rot);break
@@ -292,8 +316,9 @@ func _build_end():
 func _prop(id:String,p:Vector2,r:float,box:Vector2):
  _model(id,Vector3(p.x,0,p.y),r);blocks.append(Rect2(p-box*.5,box))
 func _in_floor(p:Vector2)->bool:
- return Vector2i(floori((p.x+2.)/4.),floori((p.y+2.)/4.)) in CELLS
+ return floor_set.has(_tile(p))
 func _clear(p:Vector2,rad:float)->bool:
+ if absf(p.x-18.)<rad+.12 and not rail_gates.has(_tile(p).y):return false
  if absf(p.y-2.04)<rad+.11 and (lift_state!="open" or absf(p.x)>1.03-rad):return false
  for off:Vector2 in [Vector2(-rad,-rad),Vector2(rad,rad),Vector2(-rad,rad),Vector2(rad,-rad)]:
   if not _in_floor(p+off):return false
@@ -329,6 +354,7 @@ func _footsteps(dist:float)->void:
  if last_step>=1.12:
   last_step=0.;foot_sample=(foot_sample+1)%3;_sound("res://assets/audio/sfx/stone_"+["a","b","c"][foot_sample]+".ogg",-14.)
 func _camera():
+ if is_instance_valid(rails.body):return
  var options=observe_game.get("graphics") if is_instance_valid(observe_game) else null
  var pain:=maxf(0.,hurt-1.12) if options==null or options.interior_motion else 0.
  cam.position=Vector3(at.x,1.48+sin(gait)*.015,at.y)
@@ -376,7 +402,8 @@ func _physics_process(dt:float):
    cam.position=Vector3(at.x,1.48+lift_cab.position.y+sin(gait)*.015,at.y)
    cam.rotation=Vector3(pitch,yaw,0.)
   _refresh();return
- _observe_train()
+ _poll_observed_resources();rails.step(dt)
+ if is_instance_valid(rails.body):crash_tint.color.a=lerpf(.52,.11,smoothstep(0.,2.1,rails.age))
  cooldown=maxf(0.,cooldown-dt);hurt=maxf(0.,hurt-dt);muzzle=maxf(0.,muzzle-dt*7.)
  _advance_log(dt);_advance_debris(dt)
  flash_time=maxf(0.,flash_time-dt);flash.light_energy=flash_time*20.
@@ -406,7 +433,7 @@ func _refresh_navigation():
   var cell:=queue[head];head+=1
   for d:Vector2i in SIDES:
    var n:Vector2i=cell+d
-   if n in CELLS and not nav_prev.has(n):nav_prev[n]=cell;queue.append(n)
+   if floor_set.has(n) and LayoutJob.linked(cell,n,rail_gates) and not nav_prev.has(n):nav_prev[n]=cell;queue.append(n)
 func _chase_vector(pos:Vector2,seen:bool)->Vector2:
  if seen:return pos.direction_to(at)
  var here:=_tile(pos)
@@ -495,7 +522,7 @@ func _physics_cell(cell:Vector2i):
  _physics_box(stage,p+Vector3(0,-.10,0),Vector3(4.,.20,4.))
  _physics_box(stage,p+Vector3(0,3.2,0),Vector3(4.,.20,4.))
  for side:Vector2i in SIDES:
-  if not cell+side in CELLS:
+  if not floor_set.has(cell+side) or not LayoutJob.linked(cell,cell+side,rail_gates):
    var d:=Vector3(side.x,0,side.y)
    _physics_box(stage,p+Vector3(0,1.55,0)+d*2.,Vector3(.17,3.1,4.) if side.x!=0 else Vector3(4.,3.1,.17))
 func _part_body(visual:Node3D,mass_:float)->RigidBody3D:
@@ -699,13 +726,13 @@ func _refresh():
  bolt.visible=field_combat_available() and not _shared_hud();reward_btn.visible=not _shared_hud() and not lift_mode and not dead and not claimed and at.distance_to(end_at)<1.6
  if lift_mode:
   action.visible=lift_state=="idle" and not _shared_hud();action.text="Спуск ↓";ward.text="АРХИВ  •  ШЛЮЗ 07";return
- action.visible=not _shared_hud() and (dead or at.distance_to(GATE)<1.3);action.text="Домой" if dead else "Лифт ↑"
+ action.visible=not _shared_hud() and ((dead and (not is_instance_valid(rails.body) or rails.age>=2.1)) or at.distance_to(GATE)<1.3);action.text="Домой" if dead else "Лифт ↑"
  if time>text_timer and not dead:announce.text=""
  if is_instance_valid(pointers):pointers.queue_redraw()
 func _shared_hud()->bool:
  return is_instance_valid(observe_game) and observe_game.has_method("shared_3d_field_room") and observe_game.shared_3d_field_room()==self
 func field_action_text()->String:
- if dead:return "Домой"
+ if dead:return "" if is_instance_valid(rails.body) and rails.age<2.1 else "Домой"
  if lift_mode:return "Спуск ↓" if lift_state=="idle" else ""
  if not claimed and at.distance_to(end_at)<1.6:return "Забрать $250"
  if at.distance_to(GATE)<1.3:return "Лифт ↑"
@@ -717,7 +744,8 @@ func field_heal()->bool:
  if dead or health>=3:return false
  health=3;return true
 func interact():
- if dead:closed.emit()
+ if dead:
+  if not is_instance_valid(rails.body) or rails.age>=2.1:closed.emit()
  elif lift_mode:
   if lift_state=="idle":_descend()
  elif not claimed and at.distance_to(end_at)<1.6:_claim()
@@ -744,22 +772,15 @@ func field_dodge()->bool:
 func _claim():
  if lift_mode or dead or claimed or at.distance_to(end_at)>=1.6:return
  claimed=true;rewarded.emit();_say("Архив вскрыт. $250. Возвращайтесь к лифту.",5.)
-func _metro_view(cell:Vector2i):
- var tunnel=Node3D.new();stage.add_child(tunnel);tunnel.position=Vector3(cell.x*4.+5.7,-.35,cell.y*4.)
- var idx:=window_views.size()
- window_views.append({"cell":cell,"node":tunnel,"offset":52.+float(idx)*30.})
- var label:=Label3D.new();label.font_size=40;label.pixel_size=.0017;label.modulate=Color("#92e1de")
- label.position=Vector3(cell.x*4.+1.81,2.7,cell.y*4.);label.rotation.y=-PI/2
- label.text="СЕРВИСНОЕ ОКНО" if observation==null else "%s • %s"%[observation.leg.row.name,observation.anchor.name]
- stage.add_child(label)
- for q in range(-2,3):
-  _model("wall",tunnel.position+Vector3(3.1,0,q*4.),-PI*.5)
-  _model("shell",tunnel.position+Vector3(0,-.55,q*4.))
- _light(tunnel.position+Vector3(0,3.8,0),"67a6bf",3.1,10.)
 func _observed_prefix(owner:String)->String:
  return "res://assets/metro_consists/"+OBSERVED_PREFIXES.get(owner,"neutral")
 func _prepare_observed_owners():
- if observation==null:return
+ if observation==null:
+  var prefix:=_observed_prefix("neutral")
+  for suffix in [".res","Pioneer.res","Service.res","Door.res"]:
+   var path:String=prefix+suffix
+   if ResourceLoader.load_threaded_request(path)==OK:observed_requests[path]=true
+  return
  for rail in observation.hall_clocks.get(observation.leg.line,[]):
   for entry:Dictionary in rail.entries:
    var prefix:=_observed_prefix(entry.operator_id)
@@ -781,36 +802,6 @@ func _exit_tree():
  floor_request.clear()
  for path in observed_requests.keys():ResourceLoader.load_threaded_get(path)
  observed_requests.clear();observed_resources.clear()
-func _observe_train():
- if observation==null or window_views.is_empty():return
- _poll_observed_resources()
- observation.sync(observe_game.strategy.state.time+observe_game.separated_clock)
- var chosen:Dictionary={}
- var distance:=INF
- for item:Dictionary in window_views:
-  var d:=at.distance_to(Vector2(item.cell)*4.)
-  if d<distance:chosen=item;distance=d
- if distance>12.:
-  if is_instance_valid(observation_train):observation_train.hide()
-  return
- observation_sample=observation.sample(observation.leg.line,observation.leg.side,chosen.offset)
- if observation_sample.is_empty():
-  if is_instance_valid(observation_train):observation_train.hide()
-  return
- var owner:String=observation_sample.operator
- var prefix:=_observed_prefix(owner)
- for suffix in [".res","Pioneer.res","Service.res","Door.res"]:
-  if not observed_resources.has(prefix+suffix):return
- if not is_instance_valid(observation_train) or observation_owner!=owner:
-  if is_instance_valid(observation_train):observation_train.free()
-  observation_train=_build_observed_train(owner,chosen.node)
-  observation_owner=owner
-  train_hosts=[observation_train]
- elif observation_train.get_parent()!=chosen.node:observation_train.reparent(chosen.node,false)
- observation_train.show()
- observation_train.position=Vector3(0,0,observation_sample.projected_z)
- if observed_audible_run!=observation_sample.run_id:
-  observed_audible_run=observation_sample.run_id;_sound("res://assets/audio/metro/rolling_loop.ogg",-22.)
 func _build_observed_train(owner:String,host:Node3D)->Node3D:
  var train=Node3D.new();host.add_child(train);train.rotation.y=PI/2
  var prefix:=_observed_prefix(owner)
