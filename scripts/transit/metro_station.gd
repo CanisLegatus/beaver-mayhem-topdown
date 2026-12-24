@@ -85,6 +85,7 @@ var yaw:=PI
 var pitch:=-.045
 var phase:=0.0
 var camera:Camera3D
+var feedback
 var root_3d:Node3D
 var train:Node3D
 var headlights:Array[OmniLight3D]=[]
@@ -107,6 +108,7 @@ var platform_audio:AudioStreamPlayer3D
 var chatter_audio:AudioStreamPlayer3D
 var mats:Dictionary={}
 var hud_title:Label
+var route_hint:Label
 var status:Label
 var action:Button
 # A Godot Button normally sees an emulated mouse for the first touch only.
@@ -506,6 +508,7 @@ func _ready()->void:
   neighbouring_roll.unit_size=5.
  announcer.setup(train)
  _hud()
+ feedback=preload("res://scripts/interiors/metro_feedback.gd").new();feedback.mount(self)
  station_resident.mount(self)
  if not line.is_empty():
   metro_map.install_sign(game.transit_network,gallery.platform,Vector3(-4.42,PLATFORM_Y+2.01,17.92),0.,3.35)
@@ -808,6 +811,30 @@ func _operate_annex(index:int)->void:
   annex.toggle(index,pose)
  _feedback()
 
+func field_hud_available()->bool:
+ return active and not station_resident.opened() and (not is_instance_valid(metro_map) or not metro_map.visible)
+
+func field_action_text()->String:
+ if not field_hud_available() or not is_instance_valid(action) or action.disabled:return ""
+ if _can_buy() or _top_exit() or _organ_available() or _near_door()>=0 or station_resident.near(self):return action.text
+ return ""
+
+func field_action_token()->String:
+ if field_action_text().is_empty():return ""
+ if _near_door()>=0:return "metro-door:%d"%_near_door()
+ return "metro:"+field_action_text()
+
+func interact()->void:
+ if field_hud_available():_action_pressed()
+
+func field_combat_available()->bool:
+ return field_hud_available() and game.equipment.uses_classic() and not game.player.dead
+
+func field_combat_press()->bool:
+ if not field_combat_available() or not game.equipment.combat:return false
+ var pursuit=game.ensure_station_pursuit()
+ return pursuit!=null and game.player.commit_player_fire(pursuit._fire)
+
 func _action_pressed()->void:
  if door_action_index>=0:_operate_annex(door_action_index)
  else:_interact()
@@ -848,6 +875,13 @@ func _hud()->void:
  for l in [hud_title,status]:
   l.add_theme_color_override("font_color",PALE);l.add_theme_color_override("font_shadow_color",Color("#111517"))
   l.add_theme_constant_override("shadow_offset_x",2);l.add_theme_constant_override("shadow_offset_y",2)
+ route_hint=Label.new();route_hint.name="SharedMetroRouteHint";route_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ route_hint.add_theme_font_override("font",FONT);route_hint.add_theme_font_size_override("font_size",14)
+ route_hint.add_theme_color_override("font_color",PALE);route_hint.add_theme_color_override("font_shadow_color",Color("#111517"))
+ route_hint.add_theme_constant_override("shadow_offset_x",2);route_hint.add_theme_constant_override("shadow_offset_y",2)
+ add_child(route_hint);route_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+ route_hint.offset_left=-290;route_hint.offset_right=290;route_hint.offset_top=74;route_hint.offset_bottom=100
+ route_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;route_hint.clip_text=true;route_hint.hide()
  var dock:=VBoxContainer.new();add_child(dock);dock.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
  dock.offset_left=-290;dock.offset_right=-12;dock.offset_top=-128;dock.offset_bottom=-12
  dock.alignment=BoxContainer.ALIGNMENT_END;dock.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -903,6 +937,7 @@ func _advance(dt:float)->void:
  phase+=dt
  var raw:=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S)))
  raw=(raw+Vector2(stick.x,-stick.y)).limit_length(1.0)
+ if game.has_method("uses_shared_hud") and game.uses_shared_hud():raw=(raw+Vector2(game.move_input().x,-game.move_input().y)).limit_length(1.0)
  var look:=Vector2(float(Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_UP)))
  if station_resident.opened() or is_instance_valid(metro_map) and metro_map.visible:
   raw=Vector2.ZERO;look=Vector2.ZERO
@@ -914,6 +949,7 @@ func _advance(dt:float)->void:
   movement.y+=dt*Direct.assistance(pose.y)*(-1. if arriving else 1.)
  elif pose.y>4.32 and pose.y<15.68 and absf(pose.x)<2.:
   movement.y+=dt*(1.28 if not arriving else -1.28)
+ var step_origin:=pose
  _walk_step(pose+Vector2(movement.x,0))
  _walk_step(pose+Vector2(0,movement.y))
  if ticket and pose.y>2.75:gate_used=true
@@ -932,12 +968,17 @@ func _advance(dt:float)->void:
   for i in steps.size():
    var z:=4.0+fposmod((phase*(-1.28 if arriving else 1.28))+float(i)*12.0/float(steps.size()),12.0)
    steps[i].position=Vector3(0,_floor(Vector2(0,z))-.084,z)
- var bob:=sin(phase*10.0)*.021*raw.length()
+ var travelled:=minf(step_origin.distance_to(pose),movement.length())
+ if feedback!=null:feedback.update(dt,travelled,raw.length()>.12)
+ var offset:Vector3=feedback.offset if feedback!=null else Vector3.ZERO
+ var roll:float=feedback.roll if feedback!=null else 0.
+ var kick:float=feedback.pitch_kick if feedback!=null else 0.
+ var strength:float=feedback.motion_scale if feedback!=null else 1.
  # Gallery is the only owner of the moving-car / recycled platform
  # camera transform. This pose remains in the station's local frame.
  var feet:=Direct.elevation(pose.y) if in_direct_link else _rider_floor(pose)
- camera.position=Vector3(pose.x,feet+1.58+bob+.013*ride_speed*sin(phase*11.),pose.y)
- camera.rotation=Vector3(pitch,yaw,.005*ride_speed*sin(travel*.57))
+ camera.position=Vector3(pose.x,feet+1.58+.013*ride_speed*sin(phase*11.)*strength,pose.y)+offset.rotated(Vector3.UP,yaw)
+ camera.rotation=Vector3(pitch+kick,yaw,roll+.005*ride_speed*sin(travel*.57)*strength)
  gallery.step(dt)
  _mix_audio(dt)
  _hud_clock(dt)
@@ -1152,6 +1193,7 @@ func _feedback()->void:
  elif station_resident.near(self) and not map_open and not station_resident.opened():
   action.visible=true;action.disabled=false;action.text="Поговорить · "+str(station_resident.record.name)
  action.tooltip_text="Нажмите E или коснитесь кнопки" if organ_prompt else ""
+ if game.has_method("uses_shared_hud") and game.uses_shared_hud():action.hide()
  if boarding:
   status.text=("Следующая · "+next_stop.name) if moving or closing else ("Стоянка · %d с → %s"%[ceili(maxf(0.,dwell_left)),next_stop.name])
  elif in_direct_link:
@@ -1205,6 +1247,18 @@ func _feedback()->void:
  door_notice.visible=not map_open and _warning()
  if door_notice.visible:
   door_notice.text="Осторожно, двери закрываются" if closing else "Двери закроются через %d с"%ceili(maxf(0.,dwell_left))
+ var shared:bool=game.has_method("uses_shared_hud") and game.uses_shared_hud()
+ hud_title.visible=not shared;status.visible=not shared
+ route_hint.visible=shared and not map_open
+ if route_hint.visible:
+  route_hint.text=status.text;route_hint.add_theme_color_override("font_color",tint)
+ if shared:
+  map_button.offset_left=-380;map_button.offset_right=-249;map_button.offset_top=10;map_button.offset_bottom=48
+  map_button.text="Схема метро"
+  if door_notice.visible:door_notice.position=Vector2(maxf(16.,size.x*.5-155.),104.)
+ else:
+  map_button.offset_left=-174;map_button.offset_right=-14;map_button.offset_top=10;map_button.offset_bottom=64
+  door_notice.position=Vector2(16,65)
  map_button.visible=can_open and not map_open
  if is_instance_valid(metro_map) and (map_open or can_open):
   metro_map.set_live(live)

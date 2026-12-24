@@ -130,3 +130,11 @@ static func draw_roof(roof,size:Vector2,style:Dictionary,bank,occupied:bool):
   roof.draw_texture_rect(texture,outer,false)
   return
  Timber.draw_roof(roof,size,{"farm":false,"door":style.door},bank.get_texture("roof_v3_2"))
+
+# Unoccupied shell: occupied opaque roofs previously did not draw a floor at all.
+static func draw_exterior(building,style:Dictionary):
+ var shell=Rect2(Vector2.ZERO,building.data.rect.size)
+ building.draw_rect(shell.grow(5),Color(.06,.08,.08,.34))
+ building.draw_rect(shell,Color("282b30"))
+ var door:Vector2=style.door
+ building.draw_line(door-Vector2(34,3),door+Vector2(34,-3),Color("baa789"),3)

@@ -8,7 +8,7 @@ const WORK_KINDS:=["shop","tavern","barn","workshop","sx_hangar","farmhouse"]
 
 static func enabled(model)->bool:
  var pack=model.get("world_pack")
- return pack!=null and pack.layout_id==Layout.FRONTAGE_ID
+ return pack!=null and Layout.has_frontage(pack.layout_id)
 
 static func build(game)->Dictionary:
  var model=game.level.model

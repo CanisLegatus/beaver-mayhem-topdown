@@ -59,7 +59,6 @@ var alarm_label=""
 var shift_countdown:Label
 var view_button:Button
 var dogs_button:Button
-var noise_button:Button
 var clock_button:Button
 var book_button:Button
 var back_button:Button
@@ -340,7 +339,6 @@ func _build_controls()->void:
   reset_button=_button("Та же раздача",Rect2(639,488,147,48),func():_command("restart"))
   new_button=_button("Новая раздача",Rect2(790,488,154,48),_new_deal)
   dogs_button=_button("Позвать Жучку",Rect2(16,488,229,48),func():_intercept("dogs"))
-  noise_button=_button("Предупредить",Rect2(253,488,189,48),func():_intercept("bang"))
   durak_button=_button("Играть в дурака",Rect2(16,488,234,48),_ask_durak)
   lamp_button=_button("Выключить лампу",Rect2(253,488,205,48),_lamp_action)
   zhuchka_pet_button=_button("Погладить",Rect2(464,488,158,48),_pet_zhuchka)
@@ -654,8 +652,6 @@ func _refresh_watch()->void:
  dogs_button.disabled=not available or cooldown>0 or not zhuchka_present
  var caption_dogs:="Жучка недоступна" if not zhuchka_present else ("Жучка · %d с"%cooldown if cooldown>0 else "Позвать Жучку")
  if dogs_button.text!=caption_dogs:dogs_button.text=caption_dogs
- noise_button.visible=night.outside
- noise_button.disabled=not available or cooldown<=0
  var caption_dog:="К столу" if dog_view else "К Жучке"
  if dog_button.text!=caption_dog:dog_button.text=caption_dog
  if title_label.text!=("ЖУЧКА" if dog_view else "ДВОР" if night.outside else "СОЛИТЕР"):

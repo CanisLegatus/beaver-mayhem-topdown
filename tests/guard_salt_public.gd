@@ -41,6 +41,7 @@ func _test()->void:
  board.contract.shift.night=Watch.create(seed_value);board.screen.shift()
  var t=board.screen.content
  await click(t.view_button);await create_timer(.8).timeout
+ check(t.salt.toggle.visible and t.salt.toggle.text=="Ружьё" and not t.salt.aimed and not t.salt.model.visible and not t.salt.fire.visible,"window alone keeps weapon and fire action hidden")
  await still("00a-window-rest")
  await click(t.salt.toggle)
  for k in 22:
@@ -100,10 +101,14 @@ func _test()->void:
   check(t.night.lost==i,"lost only on miss")
  check(t.salt.report.stream.get_length()>1. and t.salt.voice.stream.get_length()>2.,"field and performer clips loaded")
  await click(t.salt.toggle)
- for k in 23:
+ for k in 45:
   if capture_dir!="" and DisplayServer.get_name()!="headless":
    root.get_texture().get_image().save_jpg(capture_dir.path_join("lower-%03d.jpg"%k),.91)
   await wait_draw()
  check(absf(t.camera.fov-56.)<.1 and t.salt.animator.current_animation=="rest","lower returns to shoulder and restores lens")
  check(t.state.cols==deal and t.night.dogs<=0.,"card table and dog cooldown untouched")
+ check(not t.salt.model.visible and t.salt.toggle.text=="Ружьё","lowering returns to a clear window")
+ await click(t.view_button);await create_timer(.8).timeout
+ await click(t.view_button);await create_timer(.8).timeout
+ check(not t.salt.aimed and not t.salt.model.visible and not t.salt.fire.visible,"window re-entry never redraws the prop")
  g.queue_free();await wait_draw(2);print("SALT: ",checks-failures,"/",checks);quit(1 if failures>0 else 0)

@@ -154,12 +154,25 @@ func list_jobs(p:Dictionary)->void:
   if not compact:pin.scale=Vector2(1.25,1.25)
   card.add_child(pin)
   var where="У входа" if local else "Закрыто" if place.is_empty() else "Маршрут   ·   %d м"%ceili(board.distance(place)/board.UNITS_PER_METRE)
+  var metro:String=board.metro_caption(place)
   if compact:
-   word(x+62,y+31,163,24,where,14,JADE if local else MUTED)
+   if not metro.is_empty():
+    var subtitle:=word(x+62,y+27,width-74,17,metro,13,JADE)
+    subtitle.clip_text=true;subtitle.autowrap_mode=TextServer.AUTOWRAP_OFF
+    subtitle.tooltip_text=metro;subtitle.set_meta("metro_for",id);subtitle.set_meta("metro_id",board.nearest_metro(place).id)
+    var dist:=word(x+62,y+43,width-74,15,where,11,MUTED)
+    dist.clip_text=true;dist.autowrap_mode=TextServer.AUTOWRAP_OFF
+   else:word(x+62,y+31,163,24,where,14,JADE if local else MUTED)
    word(x+212,y+12,80,31,"до $%d"%C.wage(id),15,GOLD)
   else:
    word(x+86,y+40,width-102,23,C.PITCH.get(id,C.employer(id)),16,PAPER)
-   word(x+86,y+67,width-108,24,where,16,JADE if local else MUTED)
+   if not metro.is_empty():
+    var route_line:=word(x+86,y+62,width-106,18,where,14,JADE if local else MUTED)
+    route_line.clip_text=true
+    var metro_line:=word(x+86,y+80,width-106,18,metro,14,JADE)
+    metro_line.clip_text=true;metro_line.autowrap_mode=TextServer.AUTOWRAP_OFF
+    metro_line.tooltip_text=metro;metro_line.set_meta("metro_for",id);metro_line.set_meta("metro_id",board.nearest_metro(place).id)
+   else:word(x+86,y+67,width-108,24,where,16,JADE if local else MUTED)
    word(x+width-111,y+11,102,29,"до $%d"%C.wage(id),19,GOLD)
    if feature:word(x+560,y+34,230,30,C.employer(id),17,JADE)
  if not p.is_empty():button(24,472,232,"Все вакансии",list_jobs.bind({}))
@@ -172,7 +185,7 @@ func preview(id:String,local:Dictionary)->void:
 
 func address(p:Dictionary)->String:
  if p.is_empty():return "Недоступно • проверь часы работы"
- return "%s  ·  сектор %d:%d  ·  %d м"%[p.label,p.cell.x,p.cell.y,ceili(board.distance(p)/board.UNITS_PER_METRE)]
+ return "%s  ·  сектор %d:%d  ·  %d м\n%s"%[p.label,p.cell.x,p.cell.y,ceili(board.distance(p)/board.UNITS_PER_METRE),board.metro_caption(p)]
 
 func best_score(level:int)->String:
  var record=board.records.get(level,[])

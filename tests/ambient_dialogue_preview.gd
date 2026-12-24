@@ -57,12 +57,13 @@ func run():
  if not g.social_field.opened():quit(1);return
  var panel=g.social_field.sheet
  ck(panel.current_topics.size()>=2 and panel.current_topics.has(Memory.TOPIC),"ordinary local knows more than one topic")
+ ck(panel.answer.get_parsed_text().length()>12,"greeting starts conversation without selecting a topic")
  await capture("street-ambient-topics")
  panel.current_topics[Memory.TOPIC].pressed.emit();await process_frame
- ck(panel.prompt_buttons.size()==2,"extra knows two local stories, not all ten")
+ ck(panel.prompt_buttons.size()==1,"extra knows two local stories, not all ten")
  var chosen:String=panel.prompt_buttons.keys()[0]
  panel.prompt_buttons[chosen].pressed.emit();await process_frame
- ck(panel.answer.text==Memory.attributed(g.social_dialogue.district_rows["zone-1-1"][chosen],panel.expected_id),"correct local story attributed to actual author")
+ ck(panel.answer.get_parsed_text()==Memory.attributed(g.social_dialogue.district_rows["zone-1-1"][chosen],panel.expected_id),"correct local story attributed to actual author")
  await capture("street-ambient-story")
  ck(g.level.model.investigation.people.size()==initial_registry,"ambient talking does not add persistent actor")
  panel.back.pressed.emit();await process_frame

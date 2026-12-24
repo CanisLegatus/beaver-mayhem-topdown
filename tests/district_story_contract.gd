@@ -36,12 +36,11 @@ func run():
  var surface:=PanelContainer.new();root.add_child(surface);surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var panel:=ReadingPanel.new();surface.add_child(panel);ck(panel.setup(mem,func():return p),"real reading panel")
  panel.current_topics[Memory.TOPIC].pressed.emit()
- if not panel.prompt_buttons.has(longest.id):panel.nav_next.pressed.emit()
- panel.prompt_buttons[longest.id].pressed.emit()
+ if panel.last_reply_id!=longest.id:panel.prompt_buttons[longest.id].pressed.emit()
  for i in 6:await process_frame
  panel.reader.scroll_vertical=100000
  for i in 3:await process_frame
- ck(panel.answer.text==longest.text and panel.reader.scroll_vertical>0 and panel.reader.scroll_vertical+panel.reader.size.y>=panel.answer.size.y-3,"last line reachable at 640x360")
+ ck(panel.answer.get_parsed_text()==longest.text and panel.reader.scroll_vertical>0 and panel.reader.scroll_vertical+panel.reader.size.y>=panel.answer.position.y+panel.answer.get_content_height()-3,"last line reachable at 640x360")
  ck(panel.back.get_global_rect().end.y<=surface.get_global_rect().end.y+1,"close visible at end")
  print("DISTRICT_STORY_CONTRACT checked=",rows.size()," failures=",errors)
  quit(int(not errors.is_empty()))

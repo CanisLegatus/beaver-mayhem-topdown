@@ -297,6 +297,42 @@ func destination()->String:
  var s=contract.shift
  return s.orders[s.target].site
 
+# Query the actual registered destination, even if its door currently closed.
+# Static world address lookup is cheap; no pathfinder in the map/cockpit draw loop.
+func navigation_target()->Dictionary:
+ var id:=destination()
+ if id.is_empty() or not is_instance_valid(game.level):return {}
+ var p:Dictionary=game.building_portals.at(id)
+ if p.is_empty():return {}
+ var label:=C.title(offer if contract.is_empty() else contract.id)
+ if not contract.is_empty() and contract.id=="courier":
+  label="Курьер · "+str(C.NAMES[contract.shift.orders[contract.shift.target].person])
+ return {"id":id,"position":Vector2(p.approach),"label":label,"active":not contract.is_empty()}
+
+func navigation_caption(origin:Vector2)->String:
+ var target:=navigation_target()
+ if target.is_empty():return ""
+ var d:Vector2=target.position-origin
+ var arrow:String=["→","↘","↓","↙","←","↖","↑","↗"][posmod(roundi(d.angle()*4/PI),8)]
+ return ("На месте · "+str(target.label)) if d.length()<58. else "%s  %s  ·  %d м"%[arrow,target.label,ceili(d.length()/UNITS_PER_METRE)]
+
+# Physical nearest metro entrance, not the geographically nearest stop name
+# to the player. Ties use stable stop IDs. Bus stops aren't candidates.
+func nearest_metro(p:Dictionary)->Dictionary:
+ if p.is_empty() or game.transit_network==null:return {}
+ var best:Dictionary={};var d:=INF;var origin:Vector2=p.approach
+ for stop:Dictionary in game.transit_network.stops:
+  if stop.mode!="metro":continue
+  var xy:Vector2=stop.get("street_entrance",stop.position)
+  var dist:=xy.distance_squared_to(origin)
+  if dist<d or (dist==d and str(stop.id)<str(best.get("id",""))):
+   best=stop;d=dist
+ return best
+
+func metro_caption(p:Dictionary)->String:
+ var stop:=nearest_metro(p)
+ return "" if stop.is_empty() else "м. "+str(stop.name)
+
 func gesture_token()->Array:
  # Rendered captions tick each second. Use the actual shift / target / job
  # entrance as the interaction identity so natural countdowns do not cancel.

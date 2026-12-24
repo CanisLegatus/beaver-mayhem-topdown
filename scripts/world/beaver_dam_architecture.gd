@@ -94,3 +94,10 @@ static func draw_roof(roof,size:Vector2,style:Dictionary,bank):
   roof.draw_texture_rect(texture,bounds,false)
   return
  Timber.draw_roof(roof,size,{"farm":style.role=="sawmill","door":style.door},bank.get_texture("roof_v3_2"))
+
+static func draw_exterior(building,style:Dictionary):
+ var shell=Rect2(Vector2.ZERO,building.data.rect.size)
+ building.draw_rect(shell.grow(5),Color(.12,.08,.04,.32))
+ building.draw_rect(shell,Color("3a281d"))
+ var d:Vector2=style.door
+ building.draw_line(d-Vector2(37,3),d+Vector2(37,-3),Color("d4a970"),4)

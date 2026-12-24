@@ -159,7 +159,12 @@ func set_pedestrian_art_visible(on:bool)->void:
 
 func _sync_kit()->void:
  if not is_instance_valid(kit_avatar):return
- kit_avatar.transform=visual.transform
+ if game.player_look_id==game.CLASSIC_LOOK and not outfit_texture:
+  # The atlas is pre-rendered at eight yaw bearings. The body stays upright in screen space.
+  kit_avatar.position=visual.position
+  kit_avatar.rotation=visual.rotation if dead else 0.0
+  kit_avatar.scale=Vector2.ONE*Proportions.target_extent("player")/126.0
+ else:kit_avatar.transform=visual.transform
  kit_avatar.modulate=visual.modulate
  kit_avatar.queue_redraw()
 
@@ -237,6 +242,7 @@ func _actor_step(dt):
  move_and_slide()
  var actual=position-previous_position
  if actual.length()>1.0:body_direction=actual.normalized()
+ if kind=="player" and is_instance_valid(kit_avatar):kit_avatar.track_motion(actual,dt)
  if kind=="player" and locomotion.dodge_left<=0 and game.move_input().length_squared()>.04:game.footstep(actual.length())
  if kind=="player" and get_slide_collision_count()>0:
   if locomotion.dodge_left>0:locomotion.stop_dodge()
@@ -257,6 +263,7 @@ func _actor_step(dt):
     if mist.phasing() or mist.phase in [Mist.Phase.DISSOLVE,Mist.Phase.REFORM]:frame_index=5
    visual.texture=outfit_texture if outfit_texture else frames[frame_index]
   visual.rotation = body_direction.angle() if mist else body_direction.angle()-PI/2
+  if kind=="player" and game.player_look_id==game.CLASSIC_LOOK and not outfit_texture:visual.rotation=0.0
   if mist and (fire_anim>0 or mist.phase in [Mist.Phase.BOLT,Mist.Phase.CLAW]):visual.rotation=attack_direction.angle()
   var bob = sin(age*15)*0.05 if velocity.length()>10 else sin(age*3)*0.018
   _update_visual_size()

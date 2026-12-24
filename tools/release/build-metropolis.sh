@@ -109,6 +109,10 @@ for test_name in metropolis_parking metropolis_frontier_transit metropolis_perso
   check "$test_name" "$tmp/$test_name.log" -- --world-30x-metropolis --seed=60
 done
 # New story, equipment and full living-metro runtime acceptance on the exact packaged tree.
+mkdir -p "$tmp/neighborhood-save-data" "$tmp/neighborhood-save-conf"
+XDG_DATA_HOME="$tmp/neighborhood-save-data" XDG_CONFIG_HOME="$tmp/neighborhood-save-conf" \
+ check neighborhood_save_campaign "$tmp/neighborhood-save.log" -- --world-30x-metropolis
+check compact_dash "$tmp/compact-dash.log" -- --world-30x-metropolis
 check district_story_contract "$tmp/district-story-contract.log"
 check district_story_gameplay "$tmp/district-story-gameplay.log" -- --world-30x-metropolis --seed=60
 for test_name in equipment_loadout field_relics field_relic_physics; do
@@ -139,14 +143,23 @@ preview_check() {
   local name="$1" suffix="$2"; shift 2
   local stage="$tmp/preview-$suffix"
   mkdir -p "$stage/data" "$stage/config" "$stage/cache"
-  # House QTE uses a real monotonic opening-tap guard and a simulation-time
-  # expiry. Run it at normal speed to keep both clocks faithful to gameplay.
+  # The QTE uses a real monotonic opening-tap guard and simulation expiry.
   local -a clock=(--fixed-fps 60)
   if [[ "$name" == house_access_preview ]]; then clock=(--max-fps 60); fi
   XDG_DATA_HOME="$stage/data" XDG_CONFIG_HOME="$stage/config" XDG_CACHE_HOME="$stage/cache" \
     timeout 300 godot --headless "${clock[@]}" --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$stage/check.log"
   if grep -Eq 'FAILED|^FAIL[: ]|SCRIPT ERROR|Parse Error' "$stage/check.log"; then return 1; fi
 }
+preview_check dialogue_conversation_contract dialogue-contract
+preview_check dialogue_authored_cast dialogue-cast -- --world-30x-metropolis --seed=60
+preview_check job_navigation job-navigation -- --world-30x-metropolis --seed=60
+preview_check station_actor_directional metro-art-direction
+preview_check guard_manual_draw guard-manual
+preview_check road_dynamics_metrics road-dynamics
+preview_check road_contact_metrics road-contact
+preview_check hero_directional hero-directions -- --world-30x-metropolis --seed=60
+preview_check metro_wanted_response metro-wanted -- --world-30x-metropolis --seed=60
+preview_check unified_3d unified-3d -- --world-30x-metropolis --seed=60
 preview_check driving_axle_preview axle
 preview_check civilian_ride_service service -- --world-30x-metropolis --seed=60
 preview_check civilian_ride_preview civilian -- --world-30x-metropolis --seed=60
@@ -199,12 +212,12 @@ python3 "$project/tools/chess/package-android-engine.py" "$tmp/unsigned.apk" "$t
 bash "$project/tools/go/build-katago-android.sh" "$tmp/katago-android" "$ndk"
 python3 "$project/tools/go/package-katago-android.py" "$tmp/chess.apk" "$tmp/engines.apk" "$tmp/katago-android"
 python3 "$project/tools/release/package-foolfish.py" "$tmp/engines.apk" "$tmp/durak.apk" "$BEAVER_FOOLFISH_BIN_DIR/arm64-v8a/libdurak_foolfish.so" "$project/native/foolfish/LICENSE-Foolfish"
-python3 "$project/tools/release/world30-apk-asset.py" prepare "$tmp/durak.apk" "$project/assets/world30/world.bmw" "$tmp/stored.apk"
+python3 "$project/tools/release/world30-apk-asset.py" prepare "$tmp/durak.apk" "$project/assets/world30/world.bmw" "$tmp/stored.apk" --companion "$project/assets/world30/neighborhood-streets.bms" --companion "$project/assets/world30/neighborhood-curbs.bmj"
 "$tool/zipalign" -P 16 -f 4 "$tmp/stored.apk" "$tmp/aligned.apk"
 "$tool/apksigner" sign --ks "$tmp/key.p12" --ks-key-alias "$(cat "$tmp/alias")" \
   --ks-pass "file:$tmp/password" --key-pass "file:$tmp/key_password" --v4-signing-enabled false --out "$out/$apk" "$tmp/aligned.apk"
 unzip -tq "$out/$apk"
-python3 "$project/tools/release/world30-apk-asset.py" verify "$out/$apk" "$project/assets/world30/world.bmw"
+python3 "$project/tools/release/world30-apk-asset.py" verify "$out/$apk" "$project/assets/world30/world.bmw" --companion "$project/assets/world30/neighborhood-streets.bms" --companion "$project/assets/world30/neighborhood-curbs.bmj"
 "$tool/zipalign" -c -P 16 4 "$out/$apk"
 "$tool/apksigner" verify --print-certs "$out/$apk" > "$tmp/signature"
 badging="$("$tool/aapt2" dump badging "$out/$apk")"
@@ -219,7 +232,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         raise SystemExit('Missing guard_shift_lab in packed project settings')
 PYTHON
 fi
-grep -Fq "versionCode='50' versionName='0.23.0-metropolis-v4'" <<< "$badging"
+grep -Fq "versionCode='51' versionName='0.24.0'" <<< "$badging"
 grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
 if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
 unzip -Z1 "$out/$apk" > "$tmp/entries"

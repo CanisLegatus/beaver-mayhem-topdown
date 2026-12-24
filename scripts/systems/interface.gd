@@ -116,6 +116,8 @@ func graphics_screen():
   func():toggle_quality("graphics"))
  if game.low_quality:
   graphics_choice("Свет фар на дороге",["ВЫКЛ.","ВКЛ."],int(game.graphics.street_headlights_low),350,game.set_street_headlights_low,status)
+ button(panel,"ДВИЖЕНИЕ КАМЕРЫ 3D: "+("ВКЛ." if game.graphics.interior_motion else "ВЫКЛ."),Vector2(28,282),Vector2(435,56),func():
+  game.graphics.interior_motion=not game.graphics.interior_motion;game.graphics.save_settings();clear_panel();graphics_screen())
  button(panel,"НАЗАД",Vector2(672,470),Vector2(260,50),close_graphics)
 
 func _in_test_job_picker()->bool:
@@ -335,7 +337,35 @@ func inventory_panel():
 Running tonic remaining: %.1fs"%[game.player.max_hp,game.inventory.armor,game.inventory.boost],Vector2(28,425),520,18)
  if not game.inventory.book_marks.is_empty():
   button(panel,"Книги · %d"%game.inventory.book_marks.size(),Vector2(552,410),Vector2(380,49),func():game._open_book_library())
+ button(panel,"ОРУЖИЕ · БЫСТРЫЕ СЛОТЫ",Vector2(28,470),Vector2(350,50),weapon_inventory)
  return_button()
+func weapon_inventory():
+ game.mode="inventory";game.controls.reset();clear_panel()
+ title("ОРУЖИЕ · ИНВЕНТАРЬ")
+ var k=game.equipment
+ var slot_names:Array[String]=[]
+ for slot in 4:
+  var id:int=k.quick[slot]
+  slot_names.append("%d · %s"%[slot+1,k.CLASSIC_NAME if id<0 else k.ITEMS[id]])
+ paragraph(panel,"Выберите предмет и слот. Оружие остаётся в сумке.",Vector2(28,78),900,19)
+ for index in range(-1,k.ITEMS.size()):
+  var col:int=(index+1)%2;var row:int=int((index+1)/2)
+  var x:=28.+col*455.;var y:=120.+row*51.
+  var name0:String=k.CLASSIC_NAME if index<0 else k.ITEMS[index]
+  var item_icon:=TextureRect.new();var atlas:=AtlasTexture.new()
+  atlas.atlas=k.CLASSIC_TEXTURE if index<0 else k._item_texture(index)
+  atlas.region=k.CLASSIC_REGION if index<0 else Rect2(k._item_region(index)[0])
+  item_icon.texture=atlas;item_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+  item_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+  item_icon.position=Vector2(x,y+2);item_icon.size=Vector2(42,40);item_icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;panel.add_child(item_icon)
+  label(panel,name0,Vector2(x+48,y+12),14)
+  for slot in 4:
+   var b=button(panel,str(slot+1),Vector2(x+250+slot*46,y),Vector2(42,44),func():
+    if game.inventory.equip_weapon(index,slot):weapon_inventory())
+   b.disabled=not game.inventory.owns_weapon(index)
+   if k.quick[slot]==index:b.modulate=Color("82ddc6")
+ button(panel,"НАЗАД В СУМКУ",Vector2(28,455),Vector2(280,48),inventory_panel)
+ return_button("ВЕРНУТЬСЯ В ИГРУ")
 func greet(npc):
  clear_panel();title("A MOMENT IN THE VILLAGE")
  var picture=TextureRect.new();picture.texture=npc.frames[0] if not npc.frames.is_empty() else null
@@ -362,7 +392,7 @@ func _process(dt):
  if hud.visible:hud.refresh(dt)
  if strategy_view!=null:strategy_view.refresh(dt)
 func refresh_values():
- hud.visible=not game.social_field.opened() and ((game.mode=="playing" and not game.driving_personal_car()) or game.uses_indoor_hud())
+ hud.visible=not game.social_field.opened() and ((game.mode=="playing" and not game.driving_personal_car()) or game.uses_shared_hud())
  var viewport:Rect2=game.get_viewport_rect()
  var area=viewport
  if OS.has_feature("android"):

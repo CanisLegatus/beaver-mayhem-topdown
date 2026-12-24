@@ -22,7 +22,7 @@ func touch_car(hud,index:int,key_name:String,down:bool)->void:
 func wait_for_physics(count:int)->void:
  for i in count:await physics_frame
 func _run()->void:
- if OS.get_environment("XDG_DATA_HOME").is_empty() or FileAccess.file_exists(Save.WORLD_30X_METROPOLIS_V2_PATH):quit(2);return
+ if OS.get_environment("XDG_DATA_HOME").is_empty() or (FileAccess.file_exists(Save.WORLD_30X_METROPOLIS_V2_PATH) or FileAccess.file_exists(Save.WORLD_30X_NEIGHBORHOODS_PATH)):quit(2);return
  g=Game.new();root.add_child(g)
  var start:=Time.get_ticks_msec()
  while (g.level==null or g.mode=="loading") and Time.get_ticks_msec()-start<80000:await process_frame
@@ -64,7 +64,7 @@ func _run()->void:
  enemy_car.position=road+Vector2(0.,111.);g.world.add_child(enemy_car)
  await wait_for_physics(3)
  var start_road:=car.position
- for i in 50:
+ for i in 100:
   car.advance(1.,0.,0.,1./60.)
   if i%5==0:await process_frame
  check(car.position.y>enemy_car.position.y and car.hp==Car.HP and car.speed>200.,"crossed a real layer-4 vehicle collider without hesitation")
@@ -74,13 +74,13 @@ func _run()->void:
  for i in 18:car.advance(1.,0.,0.,1./60.)
  check(is_equal_approx(car.speed,Car.MAX_SPEED) and g.player.position==car.position,"bus-matched cap reached without camera/world separation")
  car.position=road;car.speed=180.
- for i in 13:car.advance(0.,1.,0.,1./60.)
+ for i in 55:car.advance(0.,1.,0.,1./60.)
  check(absf(car.speed)<.5,"service brake stops before selecting reverse")
- for i in 31:car.advance(0.,1.,0.,1./60.)
+ for i in 43:car.advance(0.,1.,0.,1./60.)
  check(car.speed<-25. and car.speed>=-Car.MAX_REVERSE,"reverse only after a deliberate hold")
  car.position=road;car.rotation=PI*.5;car.speed=260.
  var previous_turn:=car.rotation
- for i in 9:car.advance(1.,0.,1.,1./60.)
+ for i in 16:car.advance(1.,0.,1.,1./60.)
  check(car.rotation>previous_turn+.06,"steering tilts the real hull while in motion")
  var front:Vector2=preferred.rect.end-Vector2(preferred.rect.size.x*.5,0.)
  var contact_origin:=front+Vector2(0.,92.)

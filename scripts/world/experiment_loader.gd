@@ -30,10 +30,11 @@ func prepare_fixed(metropolis:bool=false,layout:String="",local_access:bool=true
  if cancelled():return {}
  var started:=Time.get_ticks_msec()
  var candidate=Data.new()
+ var want_neighborhoods=metropolis and layout=="world30-s60-g12-neighborhoods-v3"
  var pack=preload("res://scripts/world/fixed_world_pack.gd").new()
  if not pack.open_into(candidate):return {"error":pack.failed}
  if metropolis:
-  var target:String=pack.CityOverlay.FRONTAGE_ID if layout.is_empty() else layout
+  var target:String=pack.CityOverlay.FRONTAGE_ID if (layout.is_empty() or want_neighborhoods) else layout
   if not pack.install_metropolis(candidate,target):return {"error":pack.failed}
  if pack.layout_id==pack.CityOverlay.FRONTAGE_ID:
   var transit=preload("res://scripts/world/frontier_transit_pack.gd")
@@ -47,6 +48,10 @@ func prepare_fixed(metropolis:bool=false,layout:String="",local_access:bool=true
   if local_access:
    # This optional companion is exact-atlas only; unsupported layouts remain untouched.
    preload("res://scripts/world/ash_street_pack.gd").install(candidate)
+ if want_neighborhoods:
+  var neighborhoods=load("res://scripts/world/neighborhood_pack.gd")
+  if neighborhoods==null or neighborhoods.install(candidate).is_empty():return {"error":"Несовместимый атлас жилых кварталов"}
+  pack=candidate.world_pack
  var start:=Vector2i(candidate.spawn/800.)
  for y in range(start.y-1,start.y+2):
   for x in range(start.x-1,start.x+2):

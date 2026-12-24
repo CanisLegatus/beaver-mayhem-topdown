@@ -29,6 +29,17 @@ func _touch(at:Vector2,pressed:bool,index:=3)->void:
  root.push_input(event,true)
 
 func _tap(control:Button,label:String)->void:
+ var shared=game!=null and game.has_method("uses_shared_hud") and game.uses_shared_hud() and is_instance_valid(station) and control==station.action
+ if shared:
+  var arcade=game.view.hud.arc
+  await process_frame
+  var key:="context" if game.equipment.combat else "primary"
+  var centre:Vector2=arcade.centers[key]
+  var at:Vector2=arcade.get_global_transform_with_canvas()*centre
+  _check(arcade.is_visible_in_tree() and root.get_visible_rect().has_point(at) and arcade.hit(centre)==key and not station.field_action_text().is_empty(),label+" shared touch target fits")
+  _touch(at,true);await process_frame
+  _touch(at,false);await process_frame
+  return
  var r:=control.get_global_rect()
  var point:=r.get_center()
  _check(control.is_visible_in_tree() and not control.disabled and root.get_visible_rect().grow(.5).encloses(r),label+" touch target fits")

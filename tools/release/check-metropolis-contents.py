@@ -5,7 +5,7 @@ import hashlib
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
-TRIO = ('world.bmw', 'metropolis-frontage.bmc', 'frontier-transit.bmt', 'ash-street-preview.bmr')
+TRIO = ('world.bmw', 'metropolis-frontage.bmc', 'frontier-transit.bmt', 'ash-street-preview.bmr', 'neighborhood-streets.bms', 'neighborhood-curbs.bmj')
 DENIED = ('assets/world30/metropolis.bmc', 'assets/music.wav',
           'assets/audio/music/crystal.ogg', 'assets/audio/music/mysterious.ogg',
           'assets/audio/music/sirens.ogg')
@@ -39,9 +39,9 @@ def main():
             return [n for n in entries if n == path or n.endswith('/' + path)]
 
         packed = [Path(n).name for n in entries if '/world30/' in n
-                  and n.endswith(('.bmw', '.bmc', '.bmt', '.bmr'))]
+                  and n.endswith(('.bmw', '.bmc', '.bmt', '.bmr', '.bms', '.bmj'))]
         if sorted(packed) != sorted(TRIO):
-            raise SystemExit(f'Expected exactly the four world packs; got {packed}')
+            raise SystemExit(f'Expected exactly the six world packs; got {packed}')
         for p in TRIO:
             path = f'assets/world30/{p}'
             names = find(path)
@@ -51,8 +51,8 @@ def main():
                 h = digest(actual)
                 if h != digest(baked):
                     raise SystemExit(f'{p} bytes differ from this stage')
-            if opts.apk_built and p == 'world.bmw' and z.getinfo(names[0]).compress_type != ZIP_STORED:
-                raise SystemExit('world.bmw must use stored ZIP mode in Android APK')
+            if opts.apk_built and p in ('world.bmw','neighborhood-streets.bms','neighborhood-curbs.bmj') and z.getinfo(names[0]).compress_type != ZIP_STORED:
+                raise SystemExit(f'indexed geography must use stored ZIP mode in Android APK: {p}')
             print(f'{h}  {p}')
         denied = [n for p in DENIED for n in find(p) + find(p + '.import')]
         # Imported audio may live under .godot/imported/<original-name>-<hash>.oggvorbisstr.
@@ -86,7 +86,17 @@ def main():
                         and n.endswith('.ctex')]
             if len(find(path)) != 1 or len(imported) < 1:
                 raise SystemExit(f'Missing imported equipment atlas {name}')
-        print(f'AUTHORED_STATION_CONTENTS_OK scenes={len(scenes)} resources={len(native_resources)} equipment=2')
+        for path in ('assets/hero_directional/classic.webp', 'assets/metro/crowd/station_actors.webp'):
+            filename = Path(path).name
+            texture_files = [n for n in entries if Path(n).name.startswith(filename + '-')
+                             and n.endswith('.ctex')]
+            if len(find(path + '.import')) != 1 or not texture_files:
+                raise SystemExit(f'Missing directional imported atlas {path}')
+        for name in ('classic_view', 'log', 'axe', 'blueprint', 'spark'):
+            path = f'assets/interior_combat/{name}.res'
+            if len(find(path)) != 1:
+                raise SystemExit(f'Missing actual authored interior combat mesh {path}')
+        print(f'AUTHORED_STATION_CONTENTS_OK scenes={len(scenes)} resources={len(native_resources)} equipment=2 directional=2 combat_meshes=5')
         consists = sorted((root / 'assets/metro_consists').glob('*.res'))
         minimum = {train + part + '.res' for train in CONSISTS for part in PARTS}
         incomplete = sorted(minimum - {p.name for p in consists})

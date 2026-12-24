@@ -1,0 +1,44 @@
+extends RefCounted
+## Dimensionless single-track geometry (rear axle convention).
+## See docs/vehicle-handling.md. No rigid bodies, random drift or virtual wheels.
+const PARK_STEER:=.60
+const LAT_ACCEL:=215. # Approx. 1.0 g on this pickup's visual scale. Arcade tune.
+const WHEEL_IN:=2.05
+const WHEEL_OUT:=2.85
+const RESTITUTION:=.11
+
+static func steer_limit(v:float,length:float)->float:
+ var k0:=tan(PARK_STEER)/maxf(1.,length)
+ var demand:=v*v*k0/LAT_ACCEL
+ # Smooth minimum of parking curvature and a_lat/v². Full parking lock is
+ # retained at walking speed, long sweep instead of a snap at motorway speed.
+ return atan(length*k0/pow(1.+demand*demand*demand*demand,.25))
+
+static func center_step(yaw:float,yaw_step:float,distance:float,rear_offset:float)->Vector2:
+ var half_step:=yaw_step*.5
+ var sinc:=1.-half_step*half_step/6. if absf(half_step)<.001 else sin(half_step)/half_step
+ return Vector2.from_angle(yaw+half_step)*(distance*sinc)+(Vector2.from_angle(yaw+yaw_step)-Vector2.from_angle(yaw))*rear_offset
+
+static func relative_mass(dims:Vector2)->float:
+ # Arcade relative classes only: larger hulls resist pushes; no real kg claim.
+ return clampf(dims.x*dims.y/(56.*124.),.55,1.9)
+
+static func contact_delta(relative_normal:float,ours:float,theirs:float)->Vector2:
+ # Positive closing speed = overlap approaching, not merely touching.
+ var j:=maxf(0.,relative_normal)*(1.+RESTITUTION)/(1./ours+1./theirs)
+ return Vector2(j/ours,j/theirs)
+
+# Minimum translation to separate oriented 2D silhouettes. Rotation parameters
+# point along each vehicle's length; dimensions are (width, length).
+static func hull_contact(a:Vector2,ah:float,asize:Vector2,b:Vector2,bh:float,bsize:Vector2)->Vector2:
+ var af:=Vector2.from_angle(ah); var ar:=af.orthogonal()
+ var bf:=Vector2.from_angle(bh); var br:=bf.orthogonal()
+ var depth:=INF;var normal:=Vector2.ZERO;var offset:=a-b
+ for axis:Vector2 in [af,ar,bf,br]:
+  var ra:=.5*(asize.y*absf(af.dot(axis))+asize.x*absf(ar.dot(axis)))
+  var rb:=.5*(bsize.y*absf(bf.dot(axis))+bsize.x*absf(br.dot(axis)))
+  var d:=offset.dot(axis);var overlap:=ra+rb-absf(d)
+  if overlap<=0.:return Vector2.ZERO
+  if overlap<depth:
+   depth=overlap;normal=axis if d>=0. else -axis
+ return normal*depth

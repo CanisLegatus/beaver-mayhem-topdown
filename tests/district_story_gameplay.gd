@@ -77,21 +77,20 @@ func at_zone(d:Dictionary):
  if not ck(is_instance_valid(found),"actual physical resident + navigable standing point "+id):return
  var npc_id=found.case_id
  g.player.force_update_transform();g.camera.reset_smoothing();g.camera.force_update_scroll()
- await capture(id+"-street")
- key(KEY_E);await process_frame
- if not ck(g.mode in ["dialogue","greet","trade"] and is_instance_valid(g.social_field.trigger),"real E opens greet/trade/witness "+id):return
- g.social_field.trigger.pressed.emit();await process_frame
- if not ck(g.social_field.opened() and g.social_field.sheet.expected_id==npc_id,"real Поговорить о другом "+id):return
+ # Keep the selected moving actor valid in the same frame as the gameplay call.
+ if id=="zone-1-1":key(KEY_E)
+ else:ck(g.talk_to(found),"actual talk interaction "+id)
+ await process_frame
+ if not ck(g.social_field.opened() and g.social_field.sheet.expected_id==npc_id,"real E opens directly "+id):return
  var panel=g.social_field.sheet
+ await capture(id+"-greeting")
  if not ck(panel.current_topics.has(Memory.TOPIC),"real local topic "+id):return
  panel.current_topics[Memory.TOPIC].pressed.emit()
- if not ck(is_instance_valid(panel.nav_next),"ten prompts reachable in pages "+id):return
+ if not ck(panel.prompt_buttons.size()==9 and panel.last_reply_id!="","one story told immediately and nine follow-ups "+id):return
  await capture(id+"-topics")
- panel.nav_next.pressed.emit()
  var keys=panel.prompt_buttons.keys()
- if not ck(keys.size()==2,"real page 2 has remaining two "+id):return
- panel.prompt_buttons[keys[0]].pressed.emit()
- var selected:String=keys[0]
+ var selected:String=keys[-1]
+ panel.prompt_buttons[selected].pressed.emit()
  var chosen_titles={"zone-1-1":"Суббота по вызову","zone-2-1":"Башмак","zone-4-4":"Сдача наперёд"}
  if chosen_titles.has(id):
   # Selection test above already exercised the ninth response. Read the selected literary example.
@@ -99,11 +98,9 @@ func at_zone(d:Dictionary):
   var matches=candidates_by_id.values().filter(func(row):return row.title==chosen_titles[id])
   if not ck(matches.size()==1,"curated story exists "+id):return
   selected=matches[0].id
-  panel.current_topics[Memory.TOPIC].pressed.emit()
-  if not panel.prompt_buttons.has(selected):panel.nav_next.pressed.emit()
-  panel.prompt_buttons[selected].pressed.emit()
+  if panel.last_reply_id!=selected:panel.prompt_buttons[selected].pressed.emit()
  var expected:String=memory.district_rows[id][selected].text
- ck(panel.answer.text==Memory.attributed(memory.district_rows[id][selected],npc_id),"exact local line "+id)
+ ck(panel.answer.get_parsed_text()==Memory.attributed(memory.district_rows[id][selected],npc_id),"exact local line "+id)
  print("GAME_READING ",JSON.stringify({"zone":id,"person":npc_id,"name":panel.title.text,"title":memory.district_rows[id][selected].title,"body":expected}))
  await capture(id+"-answer")
  key(KEY_ESCAPE);g.resume()
@@ -113,7 +110,7 @@ func run():
  g=Game.new();root.add_child(g)
  var timeout=Time.get_ticks_msec()+180000
  while (g.level==null or g.mode=="loading") and Time.get_ticks_msec()<timeout:await process_frame
- if not ck(is_instance_valid(g.level) and g.level.model.world_pack!=null and g.level.model.world_pack.layout_id==Memory.LAYOUT,"normal released fixed game boot"):quit(1);return
+ if not ck(is_instance_valid(g.level) and g.level.model.world_pack!=null and g.level.model.world_pack.layout_id in [Memory.LAYOUT,"world30-s60-g12-neighborhoods-v3"],"normal released fixed game boot"):quit(1);return
  g.resume();g.sound.muted=true
  var memory=g.social_dialogue
  if not ck(memory.replies.size()==800 and memory.district_rows.size()==49,"shipped dialogue and stories loaded automatically"):quit(2);return

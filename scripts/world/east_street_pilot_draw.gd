@@ -3,6 +3,10 @@ extends RefCounted
 ## no separate nodes, every contribution clipped to its chunk.
 const Road=preload("res://scripts/world/district_roads.gd")
 static func draw(canvas,cell:Vector2i,layout:Dictionary)->void:
+ if layout.has("joined_surfaces"):
+  # Authored, already clipped and triangulated per chunk; never join perpendicular cap strips at runtime.
+  Road.submit(canvas,layout.joined_surfaces[0],null,Color("524940"))
+  Road.submit(canvas,layout.joined_surfaces[1],Road.texture(),Color("b1a08a"))
  var clip:=Rect2(Vector2(cell)*800.,Vector2.ONE*800.)
  var edge:=Road.batch()
  var surf:=Road.batch()

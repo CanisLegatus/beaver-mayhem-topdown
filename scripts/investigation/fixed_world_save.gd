@@ -3,6 +3,7 @@ extends RefCounted
 const LAYOUT := "world30-s60-g12-v1"
 const METROPOLIS_LAYOUT := "world30-s60-g12-metropolis-v1"
 const METROPOLIS_V2_LAYOUT := "world30-s60-g12-metropolis-v2"
+const NEIGHBORHOOD_LAYOUT := "world30-s60-g12-neighborhoods-v3"
 const SEED := 60
 const GEN := 12
 const TERRAIN_KEYS := ["cells","cell","zone","bounds","base","site","control","district","buildable"]

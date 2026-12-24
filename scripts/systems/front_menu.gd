@@ -225,6 +225,10 @@ func detail_page():
   button("Visual","ГРАФИКА","display",Rect2(326,170,316,44),func():shell.open_graphics("menu_settings"))
   button("Sound","ЗВУК","audio",Rect2(326,226,316,44),func():shell.open_front_audio("menu_settings"))
   button("Tests","ТЕСТОВЫЕ ЛОКАЦИИ","compass",Rect2(326,282,316,44),func():shell.open_test_options("menu_settings"))
+  button("Motion3D","ДВИЖЕНИЕ 3D: "+("ВКЛ." if game.graphics.interior_motion else "СНИЖЕНО"),"display",Rect2(326,338,316,44),func():
+   game.graphics.set_interior_motion(int(not game.graphics.interior_motion))
+   game.show_screen("menu_settings"))
+
  elif page=="menu_help":
   label_line("Двигайся и целься двумя стиками.",Rect2(326,169,520,30),17,reading)
   label_line("На ПК: WASD, мышь, E для взаимодействия.",Rect2(326,207,520,30),17,reading)
@@ -264,12 +268,14 @@ func graphic_option(id:String,caption:String,choices:Array,selected:int,y:int,ap
 func save_slots()->Array:
  if is_instance_valid(game.level) and game.level.model.generation==Save.FixedSave.GEN:
   var slot:=Save.fixed_path_for(game.level.model)
+  if slot==Save.WORLD_30X_NEIGHBORHOODS_PATH:return [[slot,"МЕГАПОЛИС ×30 · НОВЫЕ КВАРТАЛЫ"]]
   if slot==Save.WORLD_30X_METROPOLIS_V2_PATH:return [[slot,"МЕГАПОЛИС ×30 V2 · СОХРАНЕНИЕ"]]
   if slot==Save.WORLD_30X_METROPOLIS_PATH:return [[slot,"МЕГАПОЛИС ×30 V1 · СОХРАНЕНИЕ"]]
   if slot==Save.WORLD_30X_PATH:return [[slot,"МИР ×30 · СОХРАНЕНИЕ"]]
   return []
  if "--world-30x-metropolis-v1" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_METROPOLIS_PATH,"МЕГАПОЛИС ×30 V1 · СОХРАНЕНИЕ"]]
- if game.metropolis_requested():return [[Save.WORLD_30X_METROPOLIS_V2_PATH,"МЕГАПОЛИС ×30 V2 · СОХРАНЕНИЕ"]]
+ if "--world-30x-metropolis-v2" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_METROPOLIS_V2_PATH,"МЕГАПОЛИС ×30 V2 · СОХРАНЕНИЕ"]]
+ if game.metropolis_requested():return [[Save.WORLD_30X_NEIGHBORHOODS_PATH,"МЕГАПОЛИС ×30 · НОВЫЕ КВАРТАЛЫ"]]
  if game.fixed_world_requested():return [[Save.WORLD_30X_PATH,"МИР ×30 · СОХРАНЕНИЕ"]]
  if world_10x_menu():return [[Save.WORLD_10X_PATH,"МИР ×10 · ТЕСТОВОЕ СОХРАНЕНИЕ"]]
  return [[Save.DISTRICT_STREETS_PATH,"МИР С НОВЫМИ УЛИЦАМИ"],[Save.DISTRICT_PATH,"ПРОЦЕДУРНЫЙ МИР"],

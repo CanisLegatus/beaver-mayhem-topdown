@@ -19,6 +19,7 @@ const PORCH=Rect2i(9,12,4,1)
 const ENTRY=Vector2i(10,12)
 const TERMINAL=Vector2i(17,3)
 const JIGOTA_GATE=Vector2i(19,8)
+const BASEMENT_HATCH=Vector2i(6,11)
 const CONNECTIONS = [
  [Vector2i(7,6),Vector2i(8,6)],[Vector2i(7,7),Vector2i(8,7)],[Vector2i(7,8),Vector2i(8,8)],
  [Vector2i(8,3),Vector2i(9,3)],
@@ -144,6 +145,8 @@ static func seating_cells(item:Dictionary, reachable:Dictionary)->Array[Vector2i
 static func unobstructed(plan:Array, avatar:=ENTRY)->bool:
  var seen:=accessible(plan)
  if not seen.has(avatar) or not seen.has(JIGOTA_GATE):return false
+ # Keep a reachable hatch in the pantry without moving decorated legacy homes.
+ if not seen.keys().any(func(c):return room_index(c)==4):return false
  for door in DOORS:
   if not seen.has(door):return false
  for item in plan:

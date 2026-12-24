@@ -62,11 +62,12 @@ func setup(model)->void:
    _door_refs[bucket].append(ref)
    if b.has("civic_kind"):_special_refs[str(b.id)]=ref
    else:
-    var canonical_index:int=b.get("portal_original_index",index)
-    if canonical_index!=index or not pinned_ids.is_empty():
-     var id:=_lot_id(cell,canonical_index)
-     if canonical_index!=index:_special_refs[id]=ref
-     if pinned_ids.erase(id):_special_entries[ref]=_entry(model,cell,index,b)
+    # Relocated V3 homes keep their canonical original ID for occupants, locks,
+    # jobs and saves. The door buckets still refer to the current physical cell.
+    var indexed_id:=_lot_id(cell,index)
+    var id:=str(b.get("id",_lot_id(cell,b.get("portal_original_index",index))))
+    if id!=indexed_id:_special_refs[id]=ref
+    if pinned_ids.erase(id):_special_entries[ref]=_entry(model,cell,index,b)
  # Strategy HQs are real building nodes but are not part of chunks.buildings.
  for province:String in model.bases:
   var base:Dictionary=model.bases[province]
@@ -96,7 +97,7 @@ static func _kind(b:Dictionary,role:String)->String:
  return str(b.get("type","house"))
 
 func _entry(model,cell:Vector2i,index:int,b:Dictionary)->Dictionary:
- var id:=str(b.get("id","")) if b.has("civic_kind") else _lot_id(cell,b.get("portal_original_index",index))
+ var id:=str(b.get("id",_lot_id(cell,b.get("portal_original_index",index))))
  var role:=_role(b)
  var kind:=_kind(b,role)
  var label:String=LABEL.get(role,LABEL.get(kind,"Здание"))
@@ -199,7 +200,7 @@ func at(id:String)->Dictionary:
    var cell:=Vector2i(int(parts[1]),int(parts[2]))
    var index:=int(parts[3])
    var lots:Array=model.chunks.get(cell,{}).get("buildings",[])
-   if index<0 or index>=lots.size() or lots[index].has("civic_kind") or id!=_lot_id(cell,lots[index].get("portal_original_index",index)):return {}
+   if index<0 or index>=lots.size() or lots[index].has("civic_kind") or id!=str(lots[index].get("id",_lot_id(cell,lots[index].get("portal_original_index",index)))):return {}
    entry=_special_entries.get((cell.y*model.chunk_count+cell.x)*LOT_STRIDE+index,{})
    if entry.is_empty():entry=_entry(model,cell,index,lots[index])
  if entry.is_empty() or entry.building.get("destroyed",false):return {}

@@ -19,7 +19,9 @@ func check(ok:bool, description:String)->void:
 func _run()->void:
  game=Game.new()
  root.add_child(game)
- await process_frame
+ var deadline:=Time.get_ticks_msec()+150000
+ while (not is_instance_valid(game.player) or game.mode=="loading") and Time.get_ticks_msec()<deadline:await process_frame
+ if not is_instance_valid(game.player):printerr("FAIL family: world boot");quit(2);return
  game.sound.muted=true
  var old_hp:int=game.player.hp
  var body:float=game.player.body_radius
@@ -61,7 +63,7 @@ func _run()->void:
  for i in range(400*Looks.COUNT):
   var value:int=game.draw_player_look()
   counts[value]=counts.get(value,0)+1
- check(counts.size()==Looks.COUNT and counts.values().min()>300 and counts.values().max()<510,"every look hits in the deterministic draw test")
+ check(counts.size()==1 and int(counts.get(Looks.CLASSIC,0))==400*Looks.COUNT,"directional pilot: every new roll chooses classic")
  for id in range(1,Looks.COUNT+1):
   game.show_screen("menu")
   game.pending_look_id=id
@@ -72,10 +74,10 @@ func _run()->void:
   var dt:float=[1.0/60.0,1.0/30.0,0.079][id%3]
   for step in range(ceili(4.5/dt)):
    wheel._process(dt)
-  check(wheel.stage==2 and posmod(roundi(wheel.track),Looks.COUNT)+1==id,"assigned look %d stops under marker across frame rates"%id)
+  check(wheel.stage==2 and posmod(roundi(wheel.track),Looks.COUNT)+1==Looks.CLASSIC,"stale pending look %d resolves to classic under marker"%id)
   wheel._process(0.5)
   wheel.action.pressed.emit()
-  check(game.player_look_id==id and game.mode=="playing","assigned look %d becomes the saved player candidate"%id)
+  check(game.player_look_id==Looks.CLASSIC and game.mode=="playing","pre-pilot pending look %d still starts as classic"%id)
 
  check(Looks.COUNT==27 and Looks.NAMES.size()==Looks.COUNT and Looks.NAMES[3]=="Классический","roster count and original classic ID stability")
  for invalid in [0,-5,28,"17",null]:

@@ -1,5 +1,6 @@
 extends RefCounted
 # Small explicit *meeting*, never turn a moving serial/crowd sprite into a persistent named resident.
+const Life=preload("res://scripts/strategy/civilian_life.gd")
 const Person=preload("res://scripts/social_dialogue/profile.gd")
 const Sheet=preload("res://scripts/social_dialogue/dialogue_panel.gd")
 const Places=preload("res://scripts/social_dialogue/placements.gd")
@@ -81,18 +82,16 @@ func profile(s)->Dictionary:
  var cell:Vector2i=s.current_stop.get("cell",Vector2i((Vector2(s.current_stop.get("position",Vector2.ZERO))/800.).floor()))
  var here_name:String=s.game.level.model.investigation.district(cell)
  var p:=Person.resolve(s.game.world_seed,record,"metro_named","metro",STOP,actor) if target_kind=="named" else Person.resolve(s.game.world_seed,record,"ambient","metro",here_name)
+ if not p.is_empty():
+  p.hour=int(Life.clock_text(s.game.strategy.state.time).get_slice(":",0))
+  p.station_name=str(s.current_stop.get("name",""))
  var pack=s.game.level.model.get("world_pack")
  return s.game.social_dialogue.bind_ambient(p,cell,pack.layout_id) if pack!=null else p
 func opened()->bool:return is_instance_valid(mask)
 func open(s)->bool:
  if opened() or not near(s) or s.game.social_dialogue.topics.is_empty():return false
  mask=PanelContainer.new();mask.name="MetroConversation";s.add_child(mask)
- mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mask.mouse_filter=Control.MOUSE_FILTER_STOP
- # Keep the actual speaker/scene in view in landscape; the station itself
- # suspends movement and input while this panel owns the conversation.
- if s.size.x>=710. and s.size.x>1.3*s.size.y:
-  mask.anchor_left=.54;mask.offset_left=0.
-  mask.offset_right=-12.;mask.offset_top=17.;mask.offset_bottom=-17.
+ Sheet.mount_frame(mask)
  sheet=Sheet.new();mask.add_child(sheet)
  if not sheet.setup(s.game.social_dialogue,profile.bind(s)):
   close();return false

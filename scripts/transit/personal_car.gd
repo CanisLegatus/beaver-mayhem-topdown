@@ -1,6 +1,7 @@
 extends CharacterBody2D
 ## One owned vehicle in the metropolis prototype. It is not a fleet asset,
 ## never registers with traffic and the collision mask is only static world.
+const Lamps=preload("res://scripts/transit/street_lamps.gd")
 const Bus=preload("res://scripts/transit/bus_service.gd")
 const Route=preload("res://scripts/transit/bus_surface.gd")
 const Controls=preload("res://scripts/transit/personal_car_hud.gd")
@@ -11,10 +12,11 @@ const CAR_FRAME:=Rect2(103,14,177,354)
 const MAX_SPEED:=Bus.SPEED*Bus.EXPERIMENT_SPEED_FACTOR/(1.0-Route.RAMP)
 const DASH_KMH:=3.6*5.7/BODY_LENGTH # Relative visual scale of the 5.7 m pickup.
 const HP:=100.0
-const ACCEL:=385.0
-const SERVICE_BRAKE:=970.0
-const COAST:=161.0
-const MAX_REVERSE:=190.0
+const Motion=preload("res://scripts/transit/road_dynamics.gd")
+const ACCEL:=145.0
+const SERVICE_BRAKE:=208.0
+const COAST:=21.0
+const MAX_REVERSE:=110.0
 const SWITCH_DELAY:=.34
 const HIT_DEADZONE:=126.0
 const HARD_HIT:=580.0
@@ -38,6 +40,7 @@ var wrecked:=false
 var hp:=HP
 var speed:=0.0
 var brake_lamps:=false
+var _lamp_level:=-1
 var impact_lock:=0.0
 var impact_power:=0.0
 var impact_normal:=Vector2.ZERO
@@ -53,10 +56,8 @@ var last_speed:=0.
 var camera_lead:=Vector2.ZERO
 var last_heading:=0.
 var ride_dimensions:=Vector2(BODY_WIDTH,BODY_LENGTH)
-const STEER_LOW:=.58
-const STEER_HIGH:=.075
-const STEER_RATE:=2.8
-const SIDE_GRIP:=7.5
+var drive_effort:=0.
+var contact_drift:=Vector2.ZERO
 const MAX_CAMERA_LEAD:=90.
 var _foot_layer:=2
 var _boarding_ground:=UNSET
@@ -92,7 +93,7 @@ func _configure_hull(dim:Vector2)->void:
  shape.shape=hull
 
 func _reset_dynamics()->void:
- steering_angle=0.;lateral_speed=0.;last_speed=speed;last_heading=rotation;camera_lead=Vector2.ZERO
+ steering_angle=0.;lateral_speed=0.;drive_effort=0.;contact_drift=Vector2.ZERO;last_speed=speed;last_heading=rotation;camera_lead=Vector2.ZERO
 
 func _exit_tree()->void:
  if is_instance_valid(hud):hud.queue_free()
@@ -125,6 +126,7 @@ func _mount()->void:
  # the standard actor hurtbox and combat reactions remain in place.
  _foot_layer=game.player.collision_layer
  game.player.collision_layer=_foot_layer & ~2
+ chassis.queue_redraw()
  game._cancel_hud_gestures();game.player.set_pedestrian_art_visible(false)
  game.sound.play_sfx("door")
  if is_instance_valid(engine) and not game.sound.muted:engine.play()
@@ -159,6 +161,7 @@ func _unmount(at:Vector2)->void:
  game.player.position=at;game.player.velocity=Vector2.ZERO;game.player.motion_velocity=Vector2.ZERO
  game.player.z_index=int(at.y/64.)+20
  if not game.player.dead:game.player.collision_layer=_foot_layer
+ chassis.queue_redraw()
  game._cancel_hud_gestures();game.player.set_pedestrian_art_visible(true)
  game.controls.reset();game.camera.offset=Vector2.ZERO
  if is_instance_valid(engine):engine.stop()
@@ -168,6 +171,8 @@ func _unmount(at:Vector2)->void:
 func consume(event:InputEvent)->bool:
  if not is_instance_valid(hud) or game.mode!="playing":return false
  if event is InputEventKey:
+  if driving and event.pressed and not event.echo and event.keycode==KEY_M:
+   hud.clear_holds();game.view.toggle_map();return true
   if event.pressed and not event.echo and event.keycode==KEY_E and (driving or can_board()):
    toggle();return true
   return driving and event.keycode not in [KEY_ESCAPE,KEY_F5,KEY_F9]
@@ -192,6 +197,9 @@ func _physics_process(dt:float)->void:
     smoke_clock=.18
     game.smoke(position+Vector2.RIGHT.rotated(rotation)*33.)
  if visible:z_index=int((position.y+12.)/64.)+20
+ var lamp_now:=Lamps.level(Lamps.night_strength(game)) if driving and not wrecked else 0
+ if lamp_now!=_lamp_level:
+  _lamp_level=lamp_now;chassis.queue_redraw()
 
 func _locate()->bool:
  var site:Dictionary=game.level.home_site
@@ -268,57 +276,65 @@ func _drive(dt:float)->void:
  advance(control.x,control.y,control.z,dt)
 
 func advance(gas:float,brake:float,steer:float,dt:float)->void:
- # Continuous axle steering and bounded lateral velocity. External speed
- # assignments (theft, patrol contacts, tests) explicitly rebase scalar speed.
- if not driving or wrecked:return
- if absf(speed-last_speed)>0.05 or absf(wrapf(rotation-last_heading,-PI,PI))>.02:
-  lateral_speed=0.
- var ratio:=clampf(absf(speed)/MAX_SPEED,0.,1.)
- var dt_safe:=minf(dt,.04)
- var direction:=Vector2.RIGHT.rotated(rotation)
- var previous_velocity:=direction*speed+direction.orthogonal()*lateral_speed
+ if not driving or wrecked or not is_finite(dt) or dt<=0.:return
+ gas=clampf(gas,0.,1.);brake=clampf(brake,0.,1.);steer=clampf(steer,-1.,1.)
+ var dt_safe:=minf(dt,.10)
+ if absf(speed-last_speed)>.05 or absf(wrapf(rotation-last_heading,-PI,PI))>.02:
+  lateral_speed=0.;contact_drift=Vector2.ZERO;drive_effort=0.
+ var was_rear_signal:=rear_brake_signal()
  var was_braking:=brake_lamps
  brake_lamps=brake>0.
- if gas>0. and brake<=0.:
-  reverse_delay=0.
-  var rate:=SERVICE_BRAKE if speed<0 else ACCEL*lerpf(1.,.52,ratio)
-  speed=move_toward(speed,MAX_SPEED,dt_safe*rate*gas)
- elif brake>0.:
-  if speed>1.0:
-   speed=move_toward(speed,0.,dt_safe*SERVICE_BRAKE*brake)
-   if speed<=1.:
-    speed=0.;reverse_delay=SWITCH_DELAY
+ # Integrate control/trajectory at <=1/120 s; collision is swept once per
+ # physics frame. Unlike the prior .04 cap, a 20 Hz frame does not lose time.
+ var n:=clampi(ceili(dt_safe*120.-.0000001),1,12)
+ var h:=dt_safe/n
+ var heading:=rotation
+ var step:=Vector2.ZERO
+ var before:=Vector2.from_angle(rotation)*speed+contact_drift
+ for i in n:
+  var v0:=speed
+  var ratio:=clampf(absf(v0)/MAX_SPEED,0.,1.)
+  drive_effort=move_toward(drive_effort,gas if brake<=0. else 0.,h*(6. if gas>=drive_effort else 10.))
+  if brake>0.:
+   if v0>0.:
+    speed=move_toward(v0,0.,SERVICE_BRAKE*brake*h)
+    if speed==0.:reverse_delay=SWITCH_DELAY
+   else:
+    if i==0 and not was_braking and v0==0.:reverse_delay=SWITCH_DELAY
+    if reverse_delay>0.:reverse_delay=maxf(0.,reverse_delay-h)
+    elif gas<=0.:speed=move_toward(v0,-MAX_REVERSE,h*ACCEL*.65*brake)
+  elif gas>0.:
+   reverse_delay=0.
+   if v0<0.:speed=move_toward(v0,0.,h*SERVICE_BRAKE*gas)
+   else:speed=move_toward(v0,MAX_SPEED,h*ACCEL*lerpf(1.,.48,ratio)*drive_effort)
   else:
-   if not was_braking:reverse_delay=SWITCH_DELAY
-   reverse_delay=maxf(0.,reverse_delay-dt_safe)
-   if reverse_delay<=0. and gas<=0.:speed=move_toward(speed,-MAX_REVERSE,dt_safe*ACCEL*.65*brake)
- else:
-  reverse_delay=0.
-  speed=move_toward(speed,0.,dt_safe*COAST)
- var new_ratio:=clampf(absf(speed)/MAX_SPEED,0.,1.)
- var desired_steer:=steer*lerpf(STEER_LOW,STEER_HIGH,pow(new_ratio,.55))
- steering_angle=move_toward(steering_angle,desired_steer,STEER_RATE*dt_safe)
- var yaw_rate:=speed*tan(steering_angle)/maxf(1.,wheelbase)
- # The midpoint of a bicycle does not follow its longitudinal axis exactly.
- # A damped side component captures that arc and lets inertia persist.
- var next_angle:=rotation+yaw_rate*dt_safe
- var turn_delta:=wrapf(next_angle-rotation,-PI,PI)
- var mid_heading:=Vector2.RIGHT.rotated(rotation+turn_delta*.5)
- var target_side:=speed*tan(steering_angle)*.5
- lateral_speed=lerpf(lateral_speed,target_side,1.-exp(-SIDE_GRIP*dt_safe))
- if absf(speed)<.12:lateral_speed=move_toward(lateral_speed,0.,dt_safe*COAST*2.)
- var next_velocity:=mid_heading*speed+mid_heading.orthogonal()*lateral_speed
- if absf(turn_delta)>.0001:
-  var turned:=Transform2D(next_angle,position)
-  if not test_move(turned,Vector2.ZERO,null,safe_margin,true):rotation=next_angle
-  else:
-   lateral_speed=0.;next_velocity=Vector2.RIGHT.rotated(rotation)*speed
- velocity=next_velocity
- if velocity.length_squared()>.0144:
-  var collision:=move_and_collide(velocity*dt_safe)
+   reverse_delay=0.
+   speed=move_toward(v0,0.,h*(COAST+18.*ratio*ratio))
+  var v:=(v0+speed)*.5
+  var desired:=steer*Motion.steer_limit(v,wheelbase)
+  var w0:=steering_angle
+  var rate:=Motion.WHEEL_OUT if absf(desired)<absf(w0) else Motion.WHEEL_IN
+  steering_angle=move_toward(w0,desired,rate*h)
+  var curvature:=tan((w0+steering_angle)*.5)/maxf(1.,wheelbase)
+  var dy:=v*curvature*h
+  # Only the small high-speed tire compliance is lagged. Geometric motion
+  # of the midpoint is exact even when reversing or turning at parking speed.
+  var tire_side:=v*clampf(curvature*v*v/Motion.LAT_ACCEL,-1.,1.)*.035*smoothstep(.15,.80,ratio)
+  lateral_speed=lerpf(lateral_speed,tire_side,1.-exp(-8.*h))
+  step+=Motion.center_step(heading,dy,v*h,wheelbase*.5)+Vector2.from_angle(heading+dy*.5).orthogonal()*lateral_speed*h
+  step+=contact_drift*((1.-exp(-5.*h))/5.)
+  contact_drift*=exp(-5.*h)
+  heading+=dy
+ velocity=step/dt_safe
+ if step.length_squared()>.0000001:
+  var collision:=move_and_collide(step)
   if collision!=null:
-   _impact(collision,velocity if velocity.length_squared()>=previous_velocity.length_squared() else previous_velocity)
-  if not driving:return
+   _impact(collision,velocity if velocity.length_squared()>=before.length_squared() else before)
+   if not driving:return
+  # Check the swept hull at the destination, not a spin around its old
+  # centre. The actual slide/impact remains handled by CharacterBody2D.
+  if absf(heading-rotation)>.000001 and not test_move(Transform2D(heading,position),Vector2.ZERO,null,safe_margin,true):
+   rotation=heading
  last_speed=speed;last_heading=rotation
  game.player.position=position;game.player.velocity=velocity;game.player.motion_velocity=velocity
  game.player.z_index=int(position.y/64.)+20
@@ -334,7 +350,7 @@ func advance(gas:float,brake:float,steer:float,dt:float)->void:
   impact_power=move_toward(impact_power,0.,43.0*dt_safe)
   shake=impact_normal*impact_power*cos(impact_lock*42.)
  game.camera.offset=camera_lead+shake
- if was_braking!=brake_lamps:chassis.queue_redraw()
+ if was_rear_signal!=rear_brake_signal():chassis.queue_redraw()
 
 func _impact(hit:KinematicCollision2D,before:Vector2)->void:
  var normal:=hit.get_normal()
@@ -387,9 +403,15 @@ func _paint()->void:
   chassis.draw_polyline(PackedVector2Array([Vector2(-13,-49),Vector2(-4,-29),Vector2(11,-35),Vector2(8,-16),Vector2(16,-9)]),Color("352a24"),4.,true)
   chassis.draw_circle(Vector2(8,-25),13.,Color(.78,.28,.066,.22),true,-1.,true)
   return
- var lamp:=Color("ff7460") if brake_lamps else Color("af3433")
- chassis.draw_line(Vector2(-18.,58.),Vector2(18.,58.),lamp,2.1,true)
- chassis.draw_line(Vector2(-19.,-56.),Vector2(19.,-56.),Color("dee9e3"),2.4,true)
+ if driving:_paint_active_lamps()
+
+func rear_brake_signal()->bool:
+ # The shared brake/reverse button is not a brake signal while reversing.
+ return brake_lamps and speed>=-1.
+
+func _paint_active_lamps()->void:
+ if driving and not wrecked:
+  Lamps.draw_lenses(chassis,ride_dimensions.x,ride_dimensions.y,Lamps.night_strength(game),rear_brake_signal())
 
 func _shadow()->StyleBoxFlat:
  var s:=StyleBoxFlat.new();s.bg_color=Color(.012,.017,.024,.50);s.set_corner_radius_all(13);return s

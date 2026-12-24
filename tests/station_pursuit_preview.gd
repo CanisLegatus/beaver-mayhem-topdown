@@ -1,4 +1,18 @@
 extends "res://tests/district_pilot_walk.gd"
+
+func _station_button(control:Button,label:String,key:String)->void:
+ if g.has_method("uses_shared_hud") and g.uses_shared_hud():
+  var arc=g.view.hud.arc
+  await _frames()
+  var local:Vector2=arc.centers[key]
+  var at:Vector2=arc.get_global_transform_with_canvas()*local
+  _check(arc.is_visible_in_tree() and root.get_visible_rect().has_point(at) and arc.hit(local)==key,label+" shared touch target fits")
+  print("Touch shared ",label," · ",at)
+  _touch(at,true);await process_frame
+  _touch(at,false);await process_frame
+ else:
+  await _tap(control,label)
+
 func _run()->void:
  Input.emulate_mouse_from_touch=true;root.size=Vector2i(960,540)
  for arg in OS.get_cmdline_user_args():
@@ -62,15 +76,18 @@ func _run()->void:
  await _screen("station-pursuit-walk")
  for frame in 240:
   await physics_frame
-  if bridge.shots>0:break
+  if bridge.hits>0:break
  _check(bridge.shots>0 and bridge.hits>0 and g.player.hp<hp,"station contact after windup damages real player")
  var initial_hp:int=a.hp
- if not g.equipment.combat or not g.equipment.uses_classic():await _tap(bridge.button,"draw")
+ if not g.equipment.combat or not g.equipment.uses_classic():await _station_button(bridge.button,"draw","mode")
  var target:Vector3=bridge.rows[id].view.global_position+Vector3.UP*.16
  station.camera.look_at(target,Vector3.UP)
  # Set scene camera angles, so its ordinary next update keeps the target centered.
  station.yaw=station.camera.rotation.y;station.pitch=station.camera.rotation.x
- await _tap(bridge.button,"ordinary resistance fire")
+ await _station_button(bridge.button,"ordinary resistance fire","primary")
+ for frame in 120:
+  await physics_frame
+  if a.hp<initial_hp:break
  _check(a.hp<initial_hp,"native touch returns a hit on original officer")
  if "--check-backup" in OS.get_cmdline_user_args():
   # Further exercise: tick the same bounded game loops and ordinary dispatch.
@@ -114,7 +131,7 @@ func _run()->void:
  _check(bridge.rows.size()+g.doorway_pursuit.pending_count()<=6,"cap on entry-owned police")
  # Normal exit area at head of entry hall, same stop, via station action.
  if _walk(Vector2(0,-6.8)):
-  station._advance(.01);await _tap(station.action,"exit through same station")
+  station._advance(.01);await _station_button(station.action,"exit through same station","context" if g.equipment.combat else "primary")
  await _frames()
  _check(g.mode=="playing" and g.station_pursuit==null and g.strategy.soldiers.get(id)==a,"street return releases view without producing another officer")
  _check(s.civic_law.encounter(t.owner).kind=="combat","warrant survives destination")

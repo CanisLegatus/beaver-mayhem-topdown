@@ -1,6 +1,7 @@
 extends Node2D
 ## Cosmetic local traffic; uses generated roads but owns no strategic state.
 ## Join one route hop at a time; no path search, fleet record, physics body or save data.
+const Lamps=preload("res://scripts/transit/street_lamps.gd")
 const LIMIT := 8
 const CELL := 800.0
 const MIN_WIDTH := 128.0
@@ -32,6 +33,10 @@ class Car extends RefCounted:
  var skin:=0
  var stuck:=0.0
 
+ func brake_on()->bool:
+  # A real slow/queued active vehicle; parked ambient props stay off.
+  return not parked and (limit+22.<cruise or speed+30.<cruise)
+
 var game
 var country
 var graph:AStar2D
@@ -48,6 +53,7 @@ var retires:=0
 var rejected_visible:=0
 var nearest_scan:=INF
 var current_screen:=Rect2()
+var _lamp_level:=-1
 var last_scan_cell:=Vector2i(-200,-200)
 
 func setup(owner)->void:
@@ -76,7 +82,9 @@ func _process(dt:float)->void:
  if sense_time<=0.0:
   sense_time=SENSE_INTERVAL
   for car:Car in cars:car.limit=_speed_limit(car,p)
- var redraw:=false
+ var day_level:=Lamps.level(Lamps.night_strength(game))
+ var redraw:=day_level!=_lamp_level
+ _lamp_level=day_level
  for car:Car in cars:
   if car.parked:continue
   var rate:=310.0 if car.limit<car.speed else 97.0
@@ -329,6 +337,7 @@ func _ahead_on_curve(car:Car,distance:float)->Vector2:
  return last
 
 func _draw()->void:
+ var night:=Lamps.night_strength(game)
  for car:Car in cars:
   var yaw:=car.angle+PI*.5
   draw_set_transform(car.pos,yaw)
@@ -339,15 +348,7 @@ func _draw()->void:
    draw_texture_rect_region(pickup,bounds,PICKUP_REGION,Color(.90,.92,.89))
   elif not textures.is_empty():
    draw_texture_rect(textures[posmod(car.skin,textures.size())],bounds,false)
-  var front_y:=-length*.43
-  var rear_y:=length*.43
-  var braking:=car.limit+22.0<car.cruise or car.speed+30.0<car.cruise
-  for sign_:int in [-1,1]:
-   var side:=sign_*width*.30
-   var tail:=Vector2(side,rear_y)
-   if braking:draw_circle(tail,4.0,Color(.98,.15,.055,.18),true,-1.,true)
-   draw_rect(Rect2(tail-Vector2(1.7,1.0),Vector2(3.4,2.0)),Color("#ffd0b5") if braking else Color("#bc3e32"))
-   draw_rect(Rect2(Vector2(side-1.6,front_y),Vector2(3.2,1.8)),Color("#dfdfb5"))
+  if not car.parked:Lamps.draw_lenses(self,width,length,night,car.brake_on())
  draw_set_transform(Vector2.ZERO)
 
 func _paint_compact(color:Color,wagon:bool)->Texture2D:

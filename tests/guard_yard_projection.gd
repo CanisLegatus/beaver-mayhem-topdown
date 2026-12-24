@@ -54,7 +54,7 @@ func _run()->void:
  check(n.stage=="carry" and moved>4.0 and max_frame_step<.2,"thief approaches along a physical continuous path")
  var carry_pos:Vector3=t.yard.bags[0].position
  check(carry_pos.distance_to(t.yard.sack_spots[0])>.15 and carry_pos.distance_to(t.yard.thief.position)<1.0,"thief visibly carries that same sack")
- check(not t.dogs_button.disabled and t.noise_button.disabled,"dogs first, warning only during cooldown")
+ check(not t.dogs_button.disabled and t.salt.toggle.visible and not t.salt.model.visible,"dog and manual draw available without automatic pickup")
  await click(t.dogs_button)
  check(n.stage=="flee" and n.last=="dogs" and n.dogs>64,"native touch intercepts first theft and starts 65-second cooldown")
  t._process(.05)
@@ -70,8 +70,8 @@ func _run()->void:
  for i in range(2000):
   if n.stage=="approach":break
   t._process(.05)
- check(t.dogs_button.disabled and not t.noise_button.disabled,"second visitor during cooldown enables warning signal")
- await click(t.noise_button)
+ check(t.dogs_button.disabled and t.salt.toggle.visible and not t.salt.model.visible,"second visitor does not auto-draw during dog cooldown")
+ t._intercept("bang")
  t._process(.05)
  check(n.stage=="flee" and n.last=="bang" and t.yard.flash>.5,"warning diverts visitor and triggers stylized light response")
  for i in range(7200):

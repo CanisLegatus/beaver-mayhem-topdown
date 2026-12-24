@@ -12,17 +12,11 @@ func run_door(name_:String,point:Vector2,through:Vector2)->bool:
  station._advance(.085)
  var closed_solid:bool=not station._can_move(Vector2(leaf.p.x,leaf.p.y+leaf.width*.50))
  _check(closed_solid,name_+" closed leaf solid")
- _check(station._near_door()==idx and station.action.visible,name_+" live action target and button")
+ _check(station._near_door()==idx and not station.field_action_text().is_empty(),name_+" live action target and button")
  if station._near_door()!=idx:return false
  await process_frame # finger release from walking must reach the native input pipeline
  station._advance(.005)
- var rect:Rect2=station.action.get_global_rect()
- _check(station.action.is_visible_in_tree() and not station.action.disabled and root.get_visible_rect().grow(.5).encloses(rect),name_+" native touch target fits")
- var at:Vector2=rect.get_center()
- _touch(at,true,3);await process_frame
- print("DOOR_LATCH press id=",station.door_touch_id," target=",station.door_touch_target," expected=",idx," shown=",station.door_action_index," pose=",station.pose)
- _touch(at,false,3);await process_frame
- print("DOOR_LATCH release goal=",leaf.goal," id=",station.door_touch_id," pose=",station.pose)
+ await _tap(station.action,name_+" door handle")
  for i in 36:station._advance(.035)
  print("DOOR_LATCH angle=",leaf.a," blocked=",leaf.blocked)
  var opened:bool=absf(leaf.a)>deg_to_rad(85.)

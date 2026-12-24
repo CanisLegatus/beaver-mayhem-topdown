@@ -3,9 +3,15 @@ extends SceneTree
 # with the existing traffic/car presenters. Only the headlight batch changes.
 const Game=preload("res://scripts/game.gd")
 const Traffic=preload("res://scripts/transit/street_traffic.gd")
-const Car=preload("res://scripts/transit/personal_car.gd")
+const Car=preload("res://scripts/transit/street_ride.gd")
+const Lamp=preload("res://scripts/transit/street_lamps.gd")
 const Civ=preload("res://scripts/strategy/civilian_life.gd")
 const SEED=42
+class BootGame extends Game:
+ func _boot_campaign_routes()->void:
+  if fixed_world_requested():super._boot_campaign_routes()
+  else:start_level(SEED,6,true)
+
 const COUNT=8
 const WARM=42
 const FRAMES=156
@@ -20,6 +26,7 @@ var incoming:=Vector2.RIGHT
 var outgoing:=Vector2.DOWN
 var output:=""
 var capture_video:=false
+var new_world:=false
 var render_time:=false
 func _initialize()->void:_run.call_deferred()
 
@@ -29,7 +36,7 @@ func _check(v:bool,what:String)->void:
 
 func _route(around:Vector2)->bool:
  var score:=INF
- var edges:Array=traffic.country.nearby_segments(Vector2i((around/800.).floor()))
+ var edges:Array=traffic.country.segments.values() if new_world else traffic.country.nearby_segments(Vector2i((around/800.).floor()))
  for road:Dictionary in edges:
   if float(road.width)<Traffic.MIN_WIDTH:continue
   for ends in [[road.a,road.b],[road.b,road.a]]:
@@ -175,16 +182,24 @@ func _run()->void:
  for arg:String in OS.get_cmdline_user_args():
   if arg.begins_with("--capture-dir="):output=arg.trim_prefix("--capture-dir=")
   if arg=="--video":capture_video=true
+  if arg=="--world-30x-metropolis":new_world=true
   if arg=="--render-times":render_time=true
  if not output.is_empty() and DirAccess.make_dir_recursive_absolute(output)!=OK:
   printerr("FAIL headlights: could not create frame output");quit(2);return
  root.size=Vector2i(960,540)
  Engine.max_fps=0
  if DisplayServer.get_name()!="headless":DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
- g=Game.new();g.low_quality=true;root.add_child(g);await process_frame
+ g=BootGame.new();g.low_quality=true;root.add_child(g);await process_frame
  g.sound.muted=true
  g.low_quality=true
- if not is_instance_valid(g.level) or g.level.model.generation!=6 or g.world_seed!=SEED:
+ if new_world:
+  var deadline:=Time.get_ticks_msec()+150000
+  while (not is_instance_valid(g.level) or g.mode=="loading") and Time.get_ticks_msec()<deadline:await process_frame
+  _check(is_instance_valid(g.level) and g.level.model.world_pack.layout_id=="world30-s60-g12-neighborhoods-v3","production V3 world boots")
+  if failures>0:quit(2);return
+  g.player.position=Vector2(40950.,102050.)
+  g.level.stream_at(g.player.position,true)
+ elif not is_instance_valid(g.level) or g.level.model.generation!=6 or g.world_seed!=SEED:
   g.start_level(SEED,6,true)
  g.resume()
  traffic=g.street_traffic
@@ -222,11 +237,16 @@ func _run()->void:
  g.resume()
  DirAccess.remove_absolute(temp)
  beam=g.world.get_node("StreetHeadlights")
- truck=Car.new();g.world.add_child(truck);truck.setup(g);g.personal_car=truck;truck.show()
+ truck=g.personal_car
+ if not is_instance_valid(truck):
+  truck=Car.new();g.world.add_child(truck);truck.setup(g);g.personal_car=truck
+ truck.set_physics_process(false);truck.show()
  g.player.position=hub+Vector2(-32.,62.);g.camera.position_smoothing_enabled=false
  g.camera.force_update_scroll()
  g.level.stream_at(hub,true)
  g.set_process(false);g.world.process_mode=Node.PROCESS_MODE_DISABLED
+ truck.process_mode=Node.PROCESS_MODE_ALWAYS;truck.set_physics_process(false)
+ await physics_frame
  traffic.cars.clear()
  for i in COUNT:
   var vehicle:=Traffic.Car.new()
@@ -247,15 +267,37 @@ func _run()->void:
  truck.driving=true
  beam._process(0.)
  _check(beam.considered==1 and beam.count==beam.beam_cap() and beam.beam_cap()==1,"active player has priority and bypasses NPC collection")
+ _check(beam.lobe_count==2 and beam.multimesh.visible_instance_count==2,"front and rear share bounded two-lobe batch")
+ var night_strength:float=g.atmosphere.road_lamp_strength
+ _set_hour(6.)
+ _check(g.atmosphere.road_lamp_strength>0. and g.atmosphere.road_lamp_strength<night_strength,"dawn fades before full daylight")
+ _set_hour(0.)
+ truck.brake_lamps=false;truck.speed=100.
+ beam._process(0.)
+ var cruise_rear:Color=beam._last_tint[1]
+ _check(cruise_rear.r>cruise_rear.g*5.,"rear spill is distinctly red")
+ # The game brake controller, not an FX test toggle, activates the rear lights.
+ var parked_camera:Vector2=g.player.position
+ truck.advance(0.,1.,0.,1./60.)
+ g.player.position=parked_camera;g.camera.force_update_scroll()
+ beam._process(0.)
+ _check(truck.rear_brake_signal() and beam._last_tint[1].a>cruise_rear.a+.30,"actual player brake strengthens rear spill")
+ var orientation:=Vector2.from_angle(truck.rotation)
+ _check((beam._last_pose[1] as Transform2D).x.normalized().dot(orientation)<-.999,"rear spill faces away from the driving nose")
+ truck.speed=-30.
+ beam._process(0.)
+ _check(not truck.rear_brake_signal() and is_equal_approx(beam._last_tint[1].a,cruise_rear.a),"reversing keeps red tail lamps without brake flare")
+ truck.brake_lamps=false;truck.speed=0.
+ _scene(71);beam._process(0.)
  if DisplayServer.get_name()!="headless":
-  var tr:Transform2D=beam.multimesh.get_instance_transform_2d(0)
-  var expected:Vector2=truck.global_position+Vector2.from_angle(truck.rotation)*(Car.BODY_LENGTH*.44)
+  var tr:Transform2D=beam._last_pose[0]
+  var expected:Vector2=truck.global_position+Vector2.from_angle(truck.rotation)*(truck.ride_dimensions.y*Lamp.FRONT_OFFSET)
   _check((beam.to_global(tr.origin-tr.x*.5)).distance_to(expected)<.11,"first beam starts at the active pilot's nose")
   _check(tr.x.normalized().dot(Vector2.from_angle(truck.rotation))>.999,"owned car heading used")
   truck.driving=false
   beam._process(0.)
-  var lead:Transform2D=beam.multimesh.get_instance_transform_2d(0)
-  var lead_expected:Vector2=traffic.to_global(traffic.cars[0].pos+traffic.cars[0].direction*traffic.cars[0].length*.44)
+  var lead:Transform2D=beam._last_pose[0]
+  var lead_expected:Vector2=traffic.to_global(traffic.cars[0].pos+traffic.cars[0].direction*traffic.cars[0].length*Lamp.FRONT_OFFSET)
   _check((beam.to_global(lead.origin-lead.x*.5)).distance_to(lead_expected)<.11,"nearest NPC occupies the single low slot")
   _check(lead.x.normalized().dot(traffic.cars[0].direction)>.999,"recorded first yaw is the NPC's forward axis")
   # Observe both verified route headings without the quota switching car IDs
@@ -263,11 +305,11 @@ func _run()->void:
   var pivot_near:Vector2=traffic.to_local(g.camera.get_screen_center_position()+Vector2(7.,0.))
   _position(traffic.cars[0],pivot_near,incoming,178.)
   beam._process(0.)
-  var before:Transform2D=beam.multimesh.get_instance_transform_2d(0)
+  var before:Transform2D=beam._last_pose[0]
   _position(traffic.cars[0],pivot_near,outgoing,178.)
   beam._process(0.)
-  var after:Transform2D=beam.multimesh.get_instance_transform_2d(0)
-  var reach_distance:float=traffic.cars[0].length*.44
+  var after:Transform2D=beam._last_pose[0]
+  var reach_distance:float=traffic.cars[0].length*Lamp.FRONT_OFFSET
   _check(before.x.normalized().dot(incoming)>.999 and after.x.normalized().dot(outgoing)>.999
    and absf(before.x.normalized().dot(after.x.normalized()))<.26
    and beam.to_global(before.origin-before.x*.5).distance_to(traffic.to_global(pivot_near+incoming*reach_distance))<.11
@@ -281,14 +323,42 @@ func _run()->void:
  beam._process(0.)
  _check(queued.speed==0. and beam.count==1,"queued traffic can remain lit at zero speed")
  if DisplayServer.get_name()!="headless":
-  var queue_ray:Transform2D=beam.multimesh.get_instance_transform_2d(0)
-  var queue_nose:Vector2=traffic.to_global(queued.pos+queued.direction*queued.length*.44)
+  var queue_ray:Transform2D=beam._last_pose[0]
+  var queue_nose:Vector2=traffic.to_global(queued.pos+queued.direction*queued.length*Lamp.FRONT_OFFSET)
   _check((beam.to_global(queue_ray.origin-queue_ray.x*.5)).distance_to(queue_nose)<.11,"the stationary nearest car actually wins the low slot")
  _scene(106)
+ _check(queued.brake_on(),"real queued NPC receives brake optics")
+ var actual:Traffic.Car=traffic.cars[0]
+ var previously:Vector2=actual.pos
+ actual.trail=PackedVector2Array([previously+actual.direction*28.,previously+actual.direction*200.])
+ actual.knot=0;actual.speed=151.;actual.limit=0.;actual.cruise=178.
+ traffic.clock=100.;traffic.sense_time=100.
+ traffic._process(.05)
+ _check(actual.speed<151. and actual.pos.distance_to(previously)>1. and actual.brake_on(),"NPC real traffic update moves and brakes")
+ queued.parked=true
+ _check(not queued.brake_on(),"parked traffic has no active lamps")
+ beam._process(0.)
+ _check(beam.considered==COUNT-1,"parked NPC excluded from pavement optics")
+ queued.parked=false
  truck.driving=true
- g.player.visual.hide()
+ g.player.set_pedestrian_art_visible(false)
  _scene(66);beam._process(0.)
+ traffic.queue_redraw();truck.chassis.queue_redraw()
  await _capture("street-headlights-night-turn")
+ g.low_quality=false;beam._process(0.)
+ _check(beam.count>1 and beam.lobe_count<=beam.beam_cap()*2,"normal mode illuminates multiple vehicles with one batch")
+ await _capture("street-headlights-night-multiple")
+ _scene(28);beam._process(0.)
+ await _capture("street-headlights-night-other-heading")
+ _scene(66);g.low_quality=true;beam._process(0.)
+ truck.speed=120.;truck.advance(0.,1.,0.,1./60.)
+ g.player.position=parked_camera;_scene(66)
+ beam._process(0.);truck.chassis.queue_redraw()
+ await _capture("street-headlights-night-brake")
+ truck.brake_lamps=false;_scene(66);beam._process(0.);truck.chassis.queue_redraw()
+ _set_hour(6.);beam._process(0.);traffic.queue_redraw()
+ await _capture("street-headlights-dawn")
+ _set_hour(0.);beam._process(0.);traffic.queue_redraw()
  beam.multimesh.visible_instance_count=0
  await _capture("street-headlights-night-reference")
  truck.wrecked=true;beam._process(0.)

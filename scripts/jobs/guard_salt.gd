@@ -9,6 +9,7 @@ var trimlight:OmniLight3D
 var toggle:Button
 var fire:Button
 var aimed:=false
+var lower_left:=0.
 var blend:=0.
 var age:=0.
 var pulse:=0.
@@ -43,7 +44,7 @@ func setup(owner_table):
  trimlight=OmniLight3D.new();trimlight.light_color=Color("#ffe6c3");trimlight.light_energy=1.15
  trimlight.omni_range=1.5;trimlight.light_cull_mask=16;t.camera.add_child(trimlight)
  trimlight.position=Vector3(-.26,.19,-.30)
- toggle=t._button("Солевик",Rect2(451,488,155,48),switch_aim)
+ toggle=t._button("Ружьё",Rect2(253,488,189,48),switch_aim)
  fire=t._button("Выстрел",Rect2(756,488,186,48),shoot)
  report=AudioStreamPlayer.new();voice=AudioStreamPlayer.new()
  for a in [report,voice]:a.bus=&"SFX";add_child(a)
@@ -57,20 +58,21 @@ func ready_round()->bool:
 func switch_aim():
  if aimed:leave();return
  if not t.night.outside or t.night.finished or t.view_in_motion:return
- aimed=true;age=0.;look=Vector2.ZERO;restored_lens=false
+ aimed=true;lower_left=0.;age=0.;look=Vector2.ZERO;restored_lens=false
  animator.clear_queue();animator.play("raise",.07);animator.queue("settle")
  seed_phase=fposmod(float(t.night.seed)*.37+float(t.night.index)*.78,TAU)
  t._set_notice("Свайп поворачивает взгляд. Один выстрел, когда мешок в руках.",t.PAPER)
  refresh()
 func leave():
  if aimed:
+  lower_left=maxf(.02,animator.get_animation("lower").length)
   animator.clear_queue();animator.play("lower",.08);animator.queue("rest")
  aimed=false;latch=-2
 func refresh():
  var out:bool=t.night.outside and not t.night.finished
  toggle.visible=out
  toggle.disabled=t.view_in_motion
- toggle.text="Опустить" if aimed else "К прицелу"
+ toggle.text="Опустить" if aimed else "Ружьё"
  fire.visible=aimed and out
  fire.disabled=not ready_round() or blend<.86
  fire.text="Выстрел · 1" if ready_round() else ("Пусто · 0" if int(t.night.get("salt_used",-1))==int(t.night.index) else "Ждём мешок")
@@ -118,11 +120,13 @@ func _process(dt):
  if not is_visible_in_tree() or not t.is_visible_in_tree():
   report.stop();voice.stop();return
  if not t.night.outside or t.view_in_motion:
-  model.hide();trimlight.hide();animator.active=false;blend=0.;return
+  model.hide();trimlight.hide();animator.active=false;blend=0.;lower_left=0.;restored_lens=true;return
  blend=move_toward(blend,1. if aimed else 0.,dt*2.35)
  age+=dt;pulse=maxf(0.,pulse-dt*3.)
+ lower_left=maxf(0.,lower_left-dt)
  animator.active=true
- model.show();trimlight.show()
+ var holding:=aimed or blend>0. or lower_left>0.
+ model.visible=holding;trimlight.visible=holding
  var b:=smoothstep(0.,1.,blend)
  var w:=age*1.52+seed_phase
  var wobble:=Vector2(.012*sin(w)+.004*sin(w*2.35),.009*sin(w*1.34+.4))

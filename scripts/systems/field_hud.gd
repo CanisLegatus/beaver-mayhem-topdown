@@ -14,8 +14,8 @@ const MUTED=Color("a8b2b8")
 const BLUE=Color("26b9ed")
 const RED=Color("f45850")
 const NAMES={"beaver":"БОБРЫ","spacex":"SpaceX","redneck":"ЛЕСОРУБЫ","outcast":"ИЗГОИ","neutral":"ФРОНТИР","player":"ИГРОК"}
-const PLAYER_CARD=Rect2(12,12,244,128)
-const BATTLE_SIZE=Vector2(310,82)
+const PLAYER_CARD=Rect2(12,12,171,56)
+const BATTLE_SIZE=Vector2(229,52)
 const STICK_BOTTOM=78.0
 const DODGE_SIZE=50.0
 var game
@@ -72,7 +72,6 @@ var height=540.0
 var battle_card:Rect2
 var reinforcement_card:Rect2
 var quick_bar:Rect2
-var map_center:Vector2
 var centered_nodes:Dictionary
 var quick_slots:Array[Button]
 var indoor_run:=false
@@ -85,12 +84,16 @@ var faction_left="beaver"
 var faction_right="spacex"
 var refresh_clock=0.0
 var map_points=[]
-var map_buildings=[]
-var map_roads=[]
-var _map_road_window:=Rect2i()
-var _map_topology:Dictionary={}
-var _map_road_rows:Array=[]
-var map_circle=PackedVector2Array()
+var expanded:=false
+var detail_button:Button
+const SEA:=Color("8eeed4")
+const PAPER:=Color("e9f4f3")
+const QUIET:=Color("a7c3c0")
+const GLASS:=Color("102022e8")
+const FACTION_INK={"spacex":Color("88d9ff"), "redneck":Color("f6ae71"), "beaver":Color("97dfa6"), "neutral":Color("c4b897"), "outcast":Color("c4a0ed"), "player":Color("9ceacc")}
+var detail_rect:=Rect2()
+var sheet_style:StyleBoxFlat
+var small_style:StyleBoxFlat
 func setup(v):
  view=v;game=v.game;mouse_filter=Control.MOUSE_FILTER_IGNORE
  for name in ["beaver","spacex","redneck","outcast","portrait","launcher","reinforcement"]:icons[name]=load("res://assets/ui/"+name+".png")
@@ -171,6 +174,25 @@ func setup(v):
  # The semantic context button stays alive as the source of captured NPC/door offers.
  # Only the round primary depicts it; its old rail cannot intercept an invisible hit.
  interact.self_modulate.a=0.;interact.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ sheet_style=chrome(GLASS,Color("78949980"),9)
+ small_style=chrome(Color("102022cf"),Color("7894996b"),11)
+ detail_button=action("",Rect2(Vector2.ZERO,BATTLE_SIZE),func():expanded=not expanded;queue_redraw())
+ detail_button.tooltip_text="Район, гарнизон и подкрепления"
+ for kind in ["normal","hover","focus","pressed"]:
+  detail_button.add_theme_stylebox_override(kind,StyleBoxEmpty.new())
+ for n in centered_nodes.keys()+[player_portrait,hp,cash,status,location,province,combat_detail,objective,progress]:
+  n.self_modulate.a=0.
+ for b in [heal,tonic,quick_slots[4],pause_button,command_button,journal_button]:
+  b.add_theme_stylebox_override("normal",small_style)
+ for b in [heal,tonic,quick_slots[4]]:
+  for child in b.get_children():
+   if child is TextureRect:child.size=Vector2(29,29);child.position=Vector2(7,7)
+ for n in [heal_count,speed_count]:
+  n.position=Vector2(31,26);n.add_theme_font_size_override("font_size",11)
+ for n in [pause_button,command_button,journal_button]:
+  n.text="";n.self_modulate.a=0.
+ for n in [building_button,transit_button]:n.add_theme_font_size_override("font_size",13)
+
 func set_player_portrait(look_id:int)->void:
  var texture:Texture2D=game.assets.get_texture("family/sprites/%02d"%look_id) if look_id!=game.CLASSIC_LOOK else null
  player_portrait.texture=icons.portrait
@@ -213,28 +235,21 @@ func layout(area:Rect2):
  scale=Vector2.ONE*factor
  position=area.position;size=area.size/factor
  width=size.x;height=size.y
- battle_card=Rect2(Vector2((width-BATTLE_SIZE.x)/2,12),BATTLE_SIZE)
- reinforcement_card=Rect2(Vector2(width-278,214),Vector2(262,49))
- for node in centered_nodes:
-  node.position=centered_nodes[node]+(reinforcement_card.position if node in reinforcement_nodes else battle_card.position)
- pause_button.position=Vector2(width-56,12)
- journal_button.position=pause_button.position-Vector2(51,0)
- command_button.position=journal_button.position-Vector2(51,0)
- map_center=Vector2(width-86,138)
- map_circle.clear()
- for i in range(48):map_circle.append(map_center+Vector2.from_angle(i*TAU/48)*65)
- map_button.position=map_center-Vector2(70,70)
- quick_bar=Rect2(Vector2((width-430)/2,height-101),Vector2(430,89))
- var x=quick_bar.position.x+10
- for button in quick_slots:
-  button.position=Vector2(x,quick_bar.position.y+8)
-  x+=button.size.x+9
- progress.position=quick_bar.position+Vector2(10,68)
- interact.position=Vector2(width-236,height-224)
- building_button.position=interact.position-Vector2(0,53)
+ battle_card=Rect2(Vector2(193,12),BATTLE_SIZE)
+ reinforcement_card=Rect2(battle_card.position+Vector2(0,55),Vector2(229,25))
+ detail_rect=Rect2(12,100,410,154)
+ if detail_button:detail_button.position=battle_card.position;detail_button.size=BATTLE_SIZE
+ pause_button.position=Vector2(width-53,10)
+ journal_button.position=pause_button.position-Vector2(44,0)
+ command_button.position=journal_button.position-Vector2(44,0)
+ map_button.size=Vector2(44,44);map_button.position=command_button.position-Vector2(44,0)
+ quick_bar=Rect2(Vector2(165,height-60),Vector2(179,44))
+ for pair in [[heal,0],[tonic,1],[quick_slots[4],2],[quick_slots[2],3]]:
+  pair[0].custom_minimum_size=Vector2.ZERO;pair[0].size=Vector2(44,44);pair[0].position=quick_bar.position+Vector2(48*pair[1],0)
+ building_button.position=Vector2(width-345,height-254);building_button.size=Vector2(159,44)
+ transit_button.position=Vector2(width-345,height-206);transit_button.size=Vector2(159,44)
  talk_note.position=Vector2((width-284)*.5,160.)
- transit_button.position=interact.position-Vector2(240,0)
- dodge.position=stick_home(false)+Vector2(60,-55)
+ dodge.position=stick_home(false)+Vector2(55,-73)
  if is_instance_valid(arc):
   arc.update_layout()
   interact.size=Vector2.ONE*(arc.r*2.);interact.position=arc.centers.primary-interact.size*.5
@@ -257,14 +272,22 @@ func refresh(dt):
 
 func _hud_step(dt):
  if not is_instance_valid(game.player) or not is_instance_valid(game.strategy):return
- var s=game.strategy.state;var cell=Vector2i(game.player.position/800);territory=s.territories[s.key(cell)]
- hp.text="HP %d/%d"%[game.player.hp,game.player.max_hp];cash.text="$ %03d"%game.money;status.text=str(game.inventory.armor)
+ var s=game.strategy.state
+ var field_point:Vector2=game.player.position
+ if game.mode=="station" and game.transit_stop.get("mode")=="metro" and is_instance_valid(game.separated):
+  var stop:Dictionary=game.separated.current_stop
+  if not stop.is_empty():field_point=stop.get("street_entrance",stop.position)
+ var cell:=Vector2i(field_point/800);territory=s.territories[s.key(cell)]
+ var field_hp:=_field_health()
+ hp.text="HP %d/%d"%[int(field_hp.x),int(field_hp.y)];cash.text="$ %03d"%game.money;status.text=str(game.inventory.armor)
  # Fit large test/save balances without hiding their exact value or armor.
  cash.add_theme_font_size_override("font_size",10 if game.money>=100000 else 12)
- indoor_run=game.uses_indoor_hud()
+ indoor_run=game.uses_shared_hud()
  for n in [pause_button,map_button,command_button,journal_button,dodge,battle_title,capture_caption,progress,objective]:n.show()
+ var shared=game.shared_3d_field_room()
+ if is_instance_valid(shared) and not shared.has_method("field_dodge"):dodge.hide()
  for b in quick_slots:b.show()
- quick_slots[2].hide()
+ quick_slots[2].hide();quick_slots[3].hide()
  location.text=game.level.model.investigation.district(cell);province.text="Пров.: "+territory.district
  battle=Signals.local_battle(s,territory.id);incoming={};incoming_eta=INF
  faction_left="beaver";faction_right=territory.owner if territory.owner!="beaver" else "spacex"
@@ -321,7 +344,7 @@ func _hud_step(dt):
   reinforcement_source.text=Signals.operation_phase(s,incoming).capitalize()
   reinforcement_time.text="~%d:%02d"%[int(incoming_eta)/60,int(incoming_eta)%60] if is_finite(incoming_eta) else "—"
  heal_count.text=str(game.inventory.quantity("heal"));speed_count.text=str(game.inventory.quantity("speed"))
- heal.disabled=game.inventory.quantity("heal")==0 or game.player.hp>=game.player.max_hp;tonic.disabled=game.inventory.quantity("speed")==0
+ heal.disabled=game.inventory.quantity("heal")==0 or field_hp.x>=field_hp.y or (is_instance_valid(shared) and shared.has_method("field_health") and not shared.has_method("field_heal"));tonic.disabled=game.inventory.quantity("speed")==0 or is_instance_valid(shared)
 
  progress.text="ИССЛЕДОВАНО %d / %d                         ПОБЕД %d"%[game.level.explored.size(),game.level.model.chunks.size(),game.kills]
  objective.text="БЕССМЕРТИЕ\n" if game.immortal else ""
@@ -333,8 +356,9 @@ func _hud_step(dt):
  if game.player.confused_time>0:objective.text+="ПОКАЯНИЕ %.1fс\n"%game.player.confused_time
  if is_instance_valid(game.pursuit) and not game.pursuit.vehicles.is_empty():objective.text+="ПРЕСЛЕДОВАНИЕ · ОСВОБОДИ ДОРОГУ"
  if indoor_run:
-  var room:Control=game.indoor_field_room()
-  location.text="Дом" if game.mode=="home" else str(game.active_portal.get("label","Интерьер"))
+  var room:Control=game.shared_3d_field_room()
+  if not is_instance_valid(room):room=game.indoor_field_room()
+  location.text=location.text+" · "+("Метро" if game.mode=="station" else "Подвал" if game.shared_3d_field_room()!=null else "Дом" if game.mode=="home" else str(game.active_portal.get("label","Интерьер")))
   province.text="Пров.: "+territory.district
   var caption:String=room.field_action_text()
   interact.text="E · "+caption
@@ -376,8 +400,6 @@ func _hud_step(dt):
   transit_button.tooltip_text=str(stop.name)
 
  update_status_position()
- refresh_clock-=dt
- if refresh_clock<=0:refresh_clock=.2;refresh_map()
  queue_redraw()
 func route_distance(origin,route,index)->float:
  var distance=0.0;var previous=Vector2(origin)
@@ -392,7 +414,7 @@ func blocks(pos)->bool:
  for b in buttons:
   if b==interact:continue
   if b.visible and Rect2(b.position,b.size).has_point(p):return true
- if PLAYER_CARD.has_point(p) or quick_bar.has_point(p) or (not indoor_run and battle_card.has_point(p)):return true
+ if (expanded and detail_rect.has_point(p)) or PLAYER_CARD.has_point(p) or quick_bar.has_point(p) or (not indoor_run and battle_card.has_point(p)):return true
  return not incoming.is_empty() and reinforcement_card.has_point(p)
 func plate(rect,border=Color("59636a")):
  draw_style_box(chrome(Color(.025,.04,.05,.94),border,12),rect)
@@ -409,33 +431,10 @@ func _draw():
   draw_rect(Rect2(Vector2.ZERO,size),Color("1a2c32"))
   var fog=game.assets.get_texture("fx_blind")
   if fog:draw_texture_rect(fog,Rect2(Vector2.ZERO,size),false,Color(1,1,1,.42))
- draw_command_rail(PLAYER_CARD)
- if not indoor_run:draw_command_rail(battle_card)
- if left_score.visible:
-  draw_set_transform(battle_card.position)
-  draw_colored_polygon(PackedVector2Array([Vector2(31,29),Vector2(87,29),Vector2(94,48),Vector2(87,69),Vector2(31,69)]),Color("126a8c"))
-  draw_colored_polygon(PackedVector2Array([Vector2(130,29),Vector2(186,29),Vector2(186,69),Vector2(130,69),Vector2(123,48)]),Color("882831"))
-  draw_swords(Vector2(109,48))
-  if capture_label.visible:bar(Rect2(233,45,65,8),territory.capture/game.strategy.state.capture_duration,GOLD)
-  draw_set_transform(Vector2.ZERO)
- bar(Rect2(82,44,158,8),float(game.player.hp)/maxf(1,game.player.max_hp),Color("83bf39") if game.player.hp>game.player.max_hp*.3 else RED)
- var motion=game.player.locomotion
- draw_rect(Rect2(82,53,88,4),Color("303638"))
- draw_rect(Rect2(82,53,88*motion.stamina/motion.MAX_STAMINA,4),Color("66d6e1") if motion.ready_to_dodge() else Color("b3a17d"))
- var shield=PackedVector2Array([Vector2(184,58),Vector2(189,56),Vector2(194,58),Vector2(193,64),Vector2(189,68),Vector2(185,64),Vector2(184,58)])
- draw_colored_polygon(shield,Color("636e72"));draw_polyline(shield,WHITE,1,true)
- draw_circle(Vector2(25,91),6,GOLD);draw_circle(Vector2(25,91),2.5,INK);draw_colored_polygon(PackedVector2Array([Vector2(20,94),Vector2(30,94),Vector2(25,104)]),GOLD)
- if not indoor_run and not incoming.is_empty():
-  plate(reinforcement_card,GOLD.darkened(.4))
-  bar(Rect2(reinforcement_card.position+Vector2(47,42),Vector2(202,2)),incoming_progress,GOLD)
- draw_minimap()
- plate(quick_bar,Color("4a4f4b"))
- bar(Rect2(quick_bar.position+Vector2(10,65),Vector2(410,3)),float(game.level.explored.size())/maxi(1,game.level.model.chunks.size()),GOLD)
+ _draw_dashboard()
  draw_sticks()
  var reserve:float=game.jigota_charge.fraction()
- var ink:=Color("#d6a5ff") if reserve>0.0 else Color("#f27d72")
- draw_string(ThemeDB.fallback_font,Vector2(26,124),"ДЖИГОТНОСТЬ  %d%%"%ceili(reserve*100.0),HORIZONTAL_ALIGNMENT_LEFT,-1,9,ink)
- bar(Rect2(26,129,213,5),reserve,ink)
+ if not dodge.visible:return
  var center=dodge.position+dodge.size*.5
  var radius=DODGE_SIZE*.5
  draw_circle(center,radius,Color(.035,.055,.065,.96),true,-1,true)
@@ -443,6 +442,80 @@ func _draw():
  var charge=game.player.locomotion.stamina/game.player.locomotion.MAX_STAMINA
  if charge>0.0 and reserve>0.0:draw_arc(center,radius-2,-PI/2,-PI/2+TAU*charge,32,Color("e1c16e"),2.5,true)
  if reserve<=0.0:draw_line(center-Vector2(13,13),center+Vector2(13,13),Color("#de8075"),2.5,true)
+func txt(t:String,x:float,y:float,pt:int,color:Color=PAPER,limit:float=-1)->void:
+ draw_string(ThemeDB.fallback_font,Vector2(x,y),t,HORIZONTAL_ALIGNMENT_LEFT,limit,pt,color)
+func _field_health()->Vector2:
+ var room=game.shared_3d_field_room()
+ if is_instance_valid(room) and room.has_method("field_health"):return room.field_health()
+ return Vector2(game.player.hp,game.player.max_hp)
+func _draw_dashboard()->void:
+ var owner:=str(territory.get("owner","neutral"))
+ var fc:Color=FACTION_INK.get(owner,QUIET)
+ draw_style_box(sheet_style,PLAYER_CARD)
+ if player_portrait.texture:draw_texture_rect(player_portrait.texture,Rect2(17,19,39,39),false)
+ var field_hp:=_field_health()
+ var pct:=clampf(field_hp.x/maxf(1.,field_hp.y),0.,1.)
+ txt(hp.text.trim_prefix("HP "),60,32,14);txt(cash.text,60,55,12,Color("f7ce82"),78)
+ txt("БР "+status.text,140,55,10,QUIET)
+ draw_rect(Rect2(61,38,110,3),Color("354c50"));draw_rect(Rect2(61,38,110*pct,3),SEA if pct>.28 else RED)
+ var clock_x:=map_button.position.x-51.
+ draw_style_box(small_style,Rect2(clock_x,24.,44,19))
+ txt(world_clock.text,clock_x+6,38.,10,PAPER,36)
+ var base:=battle_card.position
+ draw_style_box(sheet_style,battle_card)
+ draw_line(base+Vector2(1,10),base+Vector2(1,42),fc,2.,true)
+ if icons.has(owner):draw_texture_rect(icons[owner],Rect2(base+Vector2(8,10),Vector2(29,30)),false)
+ else:draw_arc(base+Vector2(22,25),10,0,TAU,24,fc,1.8,true)
+ txt(location.text,base.x+43,base.y+21,15,PAPER,163)
+ var garrison:int=game.strategy.state.troop_count(territory.id)
+ txt(str(NAMES.get(owner,owner))+"  ·  Гарнизон "+str(garrison),base.x+43,base.y+40,11,fc,163)
+ var chevron:=base+Vector2(215,26)
+ var sign_y:float=-1. if expanded else 1.
+ draw_polyline(PackedVector2Array([chevron+Vector2(-3,-2*sign_y),chevron+Vector2(0,2*sign_y),chevron+Vector2(3,-2*sign_y)]),QUIET,1.5,true)
+ var alert_y:=76.
+ if not incoming.is_empty():
+  draw_style_box(small_style,reinforcement_card)
+  var x:=reinforcement_card.position.x;var y:=reinforcement_card.position.y
+  txt("↑  Резерв +%d"%incoming.soldiers.size(),x+9,y+17,12,Color("f7ce82"))
+  txt(reinforcement_time.text if is_finite(incoming_eta) else reinforcement_source.text,x+119,y+17,11,PAPER,103)
+ if left_score.visible:
+  var row_y:=100. if not incoming.is_empty() else 70.
+  draw_style_box(small_style,Rect2(193,row_y,229,24));txt(str(NAMES.get(faction_left,faction_left))+" "+left_score.text+" : "+right_score.text+" "+str(NAMES.get(faction_right,faction_right))+(("   "+capture_label.text) if capture_label.visible else ""),203,row_y+16,11,GOLD,215)
+ if objective.text.strip_edges()!="":
+  for line0 in objective.text.strip_edges().split("\n"):
+   var line:=str(line0)
+   if line=="":continue
+   draw_style_box(small_style,Rect2(12,alert_y,170,21))
+   txt(line,19,alert_y+15,11,Color("ffd19c"),157);alert_y+=23.
+ if expanded:
+  detail_rect.position.y=maxf(131.,alert_y)
+  draw_style_box(sheet_style,detail_rect)
+  var p:=detail_rect.position
+  txt("СВОДКА РАЙОНА",p.x+12,p.y+22,11,SEA)
+  txt(province.text+"   ·   "+world_clock.text,p.x+12,p.y+43,14)
+  var reserve:=ceili(game.jigota_charge.fraction()*100.)
+  txt("Джиготность %d%%  ·  Броня %s"%[reserve,status.text],p.x+12,p.y+64,12,QUIET)
+  txt("Исследовано %d / %d  ·  Побед %d"%[game.level.explored.size(),game.level.model.chunks.size(),game.kills],p.x+12,p.y+85,12,QUIET)
+  var msg="Подкреплений в пути нет" if incoming.is_empty() else "Резерв: %s  ·  %s  %s"%[str(incoming.soldiers.size()),reinforcement_source.text,reinforcement_time.text]
+  txt(msg,p.x+12,p.y+106,12,GOLD)
+  var cy:=p.y+127.
+  for line in combat_detail.text.split("\n"):
+   if line!="":txt(line,p.x+12,cy,11,PAPER,389);cy+=14
+ for entry in [[map_button,"map"],[command_button,"flag"],[journal_button,"book"],[pause_button,"pause"]]:
+  var c:Vector2=entry[0].position+Vector2(22,22)
+  draw_circle(c,16,Color("102022cb"),true,-1,true)
+  match entry[1]:
+   "map":
+    var a:=c+Vector2(-9,-5);var b:=c+Vector2(-3,-8);var d:=c+Vector2(3,-5);var e:=c+Vector2(9,-8)
+    draw_polyline(PackedVector2Array([a,b,d,e,e+Vector2(0,14),d+Vector2(0,14),b+Vector2(0,14),a+Vector2(0,14),a]),PAPER,1.5,true)
+    draw_line(b,b+Vector2(0,14),SEA,1.3,true);draw_line(d,d+Vector2(0,14),SEA,1.3,true)
+   "flag":
+    draw_line(c+Vector2(-5,7),c+Vector2(-5,-7),PAPER,1.5,true)
+    draw_polyline(PackedVector2Array([c+Vector2(-5,-7),c+Vector2(6,-6),c+Vector2(3,0),c+Vector2(-5,-1)]),SEA,1.7,true)
+   "book":
+    draw_rect(Rect2(c-Vector2(6,7),Vector2(12,14)),PAPER,false,1.6,true);draw_line(c+Vector2(-2,-6),c+Vector2(-2,6),SEA,1.5,true)
+   "pause":
+    for dx in [-3,3]:draw_line(c+Vector2(dx,-6),c+Vector2(dx,6),PAPER,2.1,true)
 func rail_polygon(rect,cut)->PackedVector2Array:
  var p=rect.position;var e=rect.end
  return PackedVector2Array([p+Vector2(cut,0),Vector2(e.x-cut,p.y),Vector2(e.x,p.y+cut),e-Vector2(0,cut),e-Vector2(cut,0),Vector2(p.x+cut,e.y),Vector2(p.x,e.y-cut),p+Vector2(0,cut)])
@@ -470,117 +543,6 @@ func draw_sticks():
    for direction in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
     var tip=origin+direction*43;var side=direction.orthogonal()*4
     draw_colored_polygon(PackedVector2Array([tip,tip-direction*7+side,tip-direction*7-side]),Color(.9,.9,.85,.35))
-func _refresh_map_roads(center:Vector2,topology:Dictionary)->void:
- var first:=Vector2i(((center-Vector2.ONE*MAP_ROAD_RADIUS)/800.0).floor())
- var last:=Vector2i(((center+Vector2.ONE*MAP_ROAD_RADIUS)/800.0).floor())
- var window:=Rect2i(first,last-first+Vector2i.ONE)
- # Logistics replaces the immutable topology on generation/restore. The exact
- # radius test still uses today's position, even when the candidate window stays put.
- if window!=_map_road_window or not is_same(topology,_map_topology):
-  _map_road_window=window;_map_topology=topology;_map_road_rows.clear()
-  for y in range(first.y,last.y+1):
-   for x in range(first.x,last.x+1):
-    for id in topology.cells.get(Vector2i(x,y),[]):
-     var point:Vector2=topology.points[id]
-     var edges:Array=[]
-     for other in topology.links[id]:
-      if int(other)<=int(id):continue
-      var finish:Vector2=topology.points[other]
-      edges.append([point,finish,Rect2(point,Vector2.ZERO).expand(finish)])
-     if not edges.is_empty():_map_road_rows.append([point,edges])
- for row:Array in _map_road_rows:
-  if center.distance_squared_to(row[0])<=MAP_ROAD_RADIUS*MAP_ROAD_RADIUS:map_roads.append_array(row[1])
-
-func refresh_map():
- map_points.clear();map_buildings.clear();map_roads.clear()
- var s=game.strategy.state
- var center:Vector2=game.player.position
- var cell:=Vector2i(center/800)
- var count:int=game.level.model.chunk_count
- # Keep building rectangles live; only the read-only road graph is cached.
- for y in range(maxi(0,cell.y-2),mini(count,cell.y+3)):
-  for x in range(maxi(0,cell.x-2),mini(count,cell.x+3)):
-   for b in game.level.model.chunks[Vector2i(x,y)].buildings:map_buildings.append(b.rect)
- _refresh_map_roads(center,s.logistics.roads)
- if not game.level.home_site.is_empty():append_marker(center,game.level.home_site.door,MAP_HOME,"home")
- for t in s.territories.values():
-  if t.id!="frontier":append_marker(center,t.base.terminal,GOLD,"hq")
-  var color:Color=RED if s.hostile("player",t.owner) else MAP_FRIEND
-  for r in t.militia:append_marker(center,r.get("position",t.control),color,"npc")
- for o in s.operations.values():
-  if o.status in ["Traveling","Assaulting","Garrison"]:
-   var color:Color=RED if s.hostile("player",o.faction) else MAP_FRIEND
-   for r in o.soldiers:
-    if not r.get("aboard",false):append_marker(center,r.get("position",o.position),color,"npc")
- for a in game.combatants:
-  if is_instance_valid(a) and not a.dead and _map_marker_visible(center,a.position):
-   var hostile:bool=s.hostile("player",a.faction) or s.security.hostile_faction(a.faction)
-   map_points.append([a.position,RED if hostile else MAP_FRIEND,"npc"])
- var investigation=game.level.model.investigation
- for id in investigation.nearby_living_people(center,MAP_MARKER_RADIUS):
-  map_points.append([investigation.people[id].position,MAP_CIVILIAN,"civilian"])
- var job:String=incoming.get("id","")
- for v in s.fleet.vehicles.values():
-  if v.status!="Destroyed" and _map_marker_visible(center,v.position):
-   map_points.append([v.position,GOLD if v.task==job and not incoming.is_empty() else s.COLORS[v.faction],"truck"])
- append_marker(center,s.custody_position(),GOLD,"target")
-
-static func _map_marker_visible(center:Vector2,position:Vector2)->bool:
- return position.distance_squared_to(center)<MAP_MARKER_RADIUS*MAP_MARKER_RADIUS
-
-func append_marker(center:Vector2,position:Vector2,color:Color,kind:String):
- # Keep a margin for motion between 5 Hz minimap snapshots.
- if _map_marker_visible(center,position):map_points.append([position,color,kind])
-
-func map_pos(world_position)->Vector2:return map_center+(Vector2(world_position)-game.player.position)*.065
-func clipped_line(a,b,color,width):
- # Clip both ends to the minimap circle analytically (no viewport or extra camera).
- var center=map_center;var delta=b-a;var offset=a-center;var aa=delta.length_squared()
- if aa<.0001:return
- var bb=2*offset.dot(delta);var cc=offset.length_squared()-65*65;var disc=bb*bb-4*aa*cc
- if disc<0:return
- var lo=maxf(0,(-bb-sqrt(disc))/(2*aa));var hi=minf(1,(-bb+sqrt(disc))/(2*aa))
- if lo<=hi:draw_line(a+delta*lo,a+delta*hi,color,width,true)
-func draw_minimap():
- var timings=game.perf_timings
- var started=Time.get_ticks_usec() if timings else 0
- _minimap_step()
- if timings:timings.record("minimap",started)
-
-func _minimap_step():
- var center=map_center
- draw_circle(center+Vector2(0,3),72,Color(0,0,0,.4));draw_circle(center,69,Color("101a20"))
- var world_center:Vector2=game.player.position
- var area=Rect2(world_center-Vector2.ONE*1000.0,Vector2.ONE*2000.0)
- for road in map_roads:
-  if area.intersects(road[2],true):clipped_line(map_pos(road[0]),map_pos(road[1]),Color("4d5146"),4)
- for rect in map_buildings:
-  var r=Rect2(map_pos(rect.position),rect.size*.065)
-  if r.get_center().distance_to(center)>65+r.size.length()/2:continue
-  var farthest=(r.get_center()-center).abs()+r.size*.5
-  if farthest.length_squared()<=64.0*64.0:
-   draw_rect(r,Color("3b4649"))
-   continue
-  var poly=PackedVector2Array([r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)])
-  var clipped=Geometry2D.intersect_polygons(poly,map_circle)
-  for shape in clipped:
-   if Geometry2D.triangulate_polygon(shape).size()>0:draw_colored_polygon(shape,Color("3b4649"))
- for marker in map_points:
-  if world_center.distance_squared_to(marker[0])>(61.0/.065)*(61.0/.065):continue
-  var p=map_pos(marker[0]);var kind=marker[2];var color=marker[1]
-  if kind=="home":
-   preload("res://scripts/strategy/atlas_symbols.gd").draw_mark(self,"home",p)
-  elif kind=="hq":
-   draw_rect(Rect2(p-Vector2(3,2),Vector2(6,6)),color,false,1.5);draw_line(p+Vector2(-5,-2),p+Vector2(0,-6),color,1.5,true);draw_line(p+Vector2(0,-6),p+Vector2(5,-2),color,1.5,true)
-  elif kind=="truck":draw_rect(Rect2(p-Vector2(4,2),Vector2(8,4)),color)
-  elif kind=="target":draw_arc(p,4,0,TAU,12,color,1.5,true)
-  else:draw_circle(p,2.5 if kind=="npc" else 1.5,color)
- var direction=game.player.aim.normalized();var side=direction.orthogonal()
- var arrow=PackedVector2Array([center+direction*10,center-direction*7+side*6,center-direction*3,center-direction*7-side*6])
- draw_colored_polygon(arrow,BLUE);draw_polyline(PackedVector2Array([arrow[0],arrow[1],arrow[2],arrow[3],arrow[0]]),Color("08131c"),1.5,true)
- draw_arc(center,69,0,TAU,96,GOLD,1.6,true);draw_arc(center,66,0,TAU,96,Color("62604d"),1,true)
- draw_string(ThemeDB.fallback_font,center+Vector2(-5,-62),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,12,WHITE)
-
 var fingers:Dictionary={}
 var swallowed:Dictionary={}
 func cancel_gestures()->void:
@@ -606,6 +568,8 @@ func guard_touch(event:InputEventScreenTouch)->bool:
 
 func _capture_context(button:Button)->Dictionary:
  if button!=interact and button!=building_button:return {}
+ var shared=game.shared_3d_field_room()
+ if is_instance_valid(shared) and shared.has_method("field_action_token"):return {"shared":weakref(shared),"token":shared.field_action_token()}
  var room=game.indoor_field_room()
  if is_instance_valid(room) and room.has_method("person_nearby"):
   var row:Dictionary=room.person_nearby()
@@ -622,7 +586,10 @@ func _run_context(button:Button,target:Dictionary)->void:
   button.get_meta("hud_action").call()
   return
  var success:=false
- if target.has("npc"):
+ if target.has("shared"):
+  var shared=target.shared.get_ref()
+  if is_instance_valid(shared) and shared==game.shared_3d_field_room() and shared.field_action_token()==target.token:shared.interact();success=true
+ elif target.has("npc"):
   var npc:Node2D=target.npc.get_ref()
   success=game.talk_to(npc) if is_instance_valid(npc) else false
  elif target.has("room"):

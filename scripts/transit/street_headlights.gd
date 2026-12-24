@@ -2,23 +2,24 @@ extends MultiMeshInstance2D
 ## Street-only decals: one unshaded additive batch, no lights/shadows or per-car nodes.
 ## +X points forward; transforms are in world units.
 const MAX_BEAMS:=9
+const LOBES_PER_CAR:=2
 const LOW_BEAM_CAP:=1
-const LOW_REACH:=63.0
-const HIGH_REACH:=164.0
+const LOW_REACH:=138.0
+const HIGH_REACH:=222.0
 const LOW_RADIUS_SQ:=435.0*435.0
 const EDGE_MARGIN:=24.0
 const QUAD:=Rect2(-.5,-.5,1.0,1.0)
-const NPC_TINT:=Color(1.,.90,.74,.92)
-const OWNED_TINT:=Color(.93,.97,1.,.98)
+const NPC_TINT:=Color(1.,.90,.75,.93)
+const OWNED_TINT:=Color(.93,.97,1.,1.)
 const Traffic=preload("res://scripts/transit/street_traffic.gd")
-const Atmosphere=preload("res://scripts/systems/atmosphere.gd")
-const Civil=preload("res://scripts/strategy/civilian_life.gd")
+const Lamps=preload("res://scripts/transit/street_lamps.gd")
 static var _atlas:Texture2D
 var game
 var considered:=0
 var culled:=0
 var dropped:=0
 var count:=0
+var lobe_count:=0
 var _last_pose:Array[Transform2D]=[]
 var _last_tint:=PackedColorArray()
 
@@ -34,31 +35,26 @@ func setup(owner:Node)->void:
  material=m
  if _atlas==null:_atlas=_beam_atlas()
  texture=_atlas
- _last_pose.resize(MAX_BEAMS)
- _last_tint.resize(MAX_BEAMS)
+ _last_pose.resize(MAX_BEAMS*LOBES_PER_CAR)
+ _last_tint.resize(MAX_BEAMS*LOBES_PER_CAR)
  multimesh=MultiMesh.new()
  multimesh.transform_format=MultiMesh.TRANSFORM_2D
  multimesh.use_colors=true
  multimesh.mesh=_beam_mesh()
- multimesh.instance_count=MAX_BEAMS
+ multimesh.instance_count=MAX_BEAMS*LOBES_PER_CAR
  multimesh.visible_instance_count=0
 
 func beam_cap()->int:return LOW_BEAM_CAP if game.low_quality else MAX_BEAMS
 
 func _process(_dt:float)->void:
- count=0;considered=0;culled=0;dropped=0
+ count=0;lobe_count=0;considered=0;culled=0;dropped=0
  if not is_visible_in_tree() or not is_instance_valid(game.camera) or not is_instance_valid(game.atmosphere):
   _sync_count()
   return
  if not is_instance_valid(game.strategy):
   _sync_count()
   return
- var hour:=fposmod(game.strategy.state.time+Civil.OPEN,Civil.DAY)*24.0/Civil.DAY
- var tint:=Color.WHITE
- for i in range(Atmosphere.HOURS.size()-1):
-  if hour<=Atmosphere.HOURS[i+1]:
-   tint=Atmosphere.TINTS[i].lerp(Atmosphere.TINTS[i+1],smoothstep(Atmosphere.HOURS[i],Atmosphere.HOURS[i+1],hour));break
- var strength:=smoothstep(.15,.43,1.0-maxf(tint.r,maxf(tint.g,tint.b)))
+ var strength:=Lamps.night_strength(game)
  if strength<.005:
   _sync_count()
   return
@@ -73,7 +69,7 @@ func _process(_dt:float)->void:
  if is_instance_valid(own) and own.is_visible_in_tree() and own.driving and not own.wrecked:
   # Occupied stationary and reversing vehicles still shine from the front.
   considered+=1
-  _place(inverse*own.global_transform,Vector2.ZERO,0.,own.BODY_WIDTH,own.BODY_LENGTH,reach,low,OWNED_TINT,inverse*visible)
+  _place(inverse*own.global_transform,Vector2.ZERO,0.,own.ride_dimensions.x,own.ride_dimensions.y,reach,low,OWNED_TINT,own.rear_brake_signal(),inverse*visible)
  # Only one low source; skip even walking the NPC pool if the player beam won.
  if low and count==LOW_BEAM_CAP:
   _sync_count()
@@ -93,13 +89,14 @@ func _process(_dt:float)->void:
  var nearest:Traffic.Car=null
  var nearest_dist:=INF
  for car:Traffic.Car in traffic.cars:
+  if car.parked:continue
   considered+=1
   if not coarse_visible.has_point(car.pos):
    culled+=1
    continue
   if not low:
    if count==MAX_BEAMS:dropped+=1
-   else:_place(to_batch,car.pos,car.angle,car.width,car.length,reach,low,NPC_TINT,batch_visible)
+   else:_place(to_batch,car.pos,car.angle,car.width,car.length,reach,low,NPC_TINT,car.brake_on(),batch_visible)
    continue
   var dist:=car.pos.distance_squared_to(center_local)
   if dist>LOW_RADIUS_SQ:
@@ -111,34 +108,45 @@ func _process(_dt:float)->void:
   var selected:=int(nearest!=null)
   dropped=considered-culled-count-selected
   # The traffic array's running cars keep their light while queued at zero speed.
-  if nearest!=null:_place(to_batch,nearest.pos,nearest.angle,nearest.width,nearest.length,reach,true,NPC_TINT,batch_visible)
+  if nearest!=null:_place(to_batch,nearest.pos,nearest.angle,nearest.width,nearest.length,reach,true,NPC_TINT,nearest.brake_on(),batch_visible)
  _sync_count()
 
 func _sync_count()->void:
- if multimesh.visible_instance_count!=count:multimesh.visible_instance_count=count
+ if multimesh.visible_instance_count!=lobe_count:multimesh.visible_instance_count=lobe_count
 
-func _place(space:Transform2D,source:Vector2,yaw:float,width:float,length:float,reach:float,low:bool,tint:Color,visible:Rect2)->void:
+func _place(space:Transform2D,source:Vector2,yaw:float,width:float,length:float,reach:float,low:bool,tint:Color,braking:bool,visible:Rect2)->void:
  var forward:=Vector2.from_angle(yaw)
  var side:=Vector2(-forward.y,forward.x)
- var nose:=source+forward*length*.44
- var spread:=width*.62+10.0 if low else width+34.0
- var optical:=space*Transform2D(forward*reach,side*spread,nose+forward*(reach*.5))
- if not (optical*QUAD).intersects(visible):
+ var nose:=source+forward*length*Lamps.FRONT_OFFSET
+ var spread:=width+57.0 if low else width+83.0
+ var front:=space*Transform2D(forward*reach,side*spread,nose+forward*(reach*.5))
+ var tail:=source-forward*length*Lamps.REAR_OFFSET
+ var rear_reach:=19. if low else 26.
+ if braking:rear_reach*=1.12
+ var back:=space*Transform2D(-forward*rear_reach,-side*(width*.91+6.),tail-forward*rear_reach*.5)
+ var front_visible:=(front*QUAD).intersects(visible)
+ var back_visible:=(back*QUAD).intersects(visible)
+ if not (front_visible or back_visible):
   culled+=1
   return
- # No buffer rebuild or setter when a car is stationary in the same slot.
- if _last_pose[count]!=optical:
-  _last_pose[count]=optical
-  multimesh.set_instance_transform_2d(count,optical)
- if _last_tint[count]!=tint:
-  _last_tint[count]=tint
-  multimesh.set_instance_color(count,tint)
+ if front_visible:_lobe(front,tint)
+ if back_visible:_lobe(back,Color(1.,.14,.08,.54 if braking else .18))
  count+=1
+
+func _lobe(optical:Transform2D,tint:Color)->void:
+ # Both ends share one additive batch and the existing tapered texture.
+ if _last_pose[lobe_count]!=optical:
+  _last_pose[lobe_count]=optical
+  multimesh.set_instance_transform_2d(lobe_count,optical)
+ if _last_tint[lobe_count]!=tint:
+  _last_tint[lobe_count]=tint
+  multimesh.set_instance_color(lobe_count,tint)
+ lobe_count+=1
 
 static func _beam_mesh()->ArrayMesh:
  # Taper the nose and tail, so the transparent corners are not even rasterized.
- var v:=PackedVector3Array([Vector3(-.5,-.19,0.),Vector3(.09,-.5,0.),
-  Vector3(.5,-.38,0.),Vector3(.5,.38,0.),Vector3(.09,.5,0.),Vector3(-.5,.19,0.)])
+ var v:=PackedVector3Array([Vector3(-.5,-.40,0.),Vector3(.09,-.5,0.),
+  Vector3(.5,-.48,0.),Vector3(.5,.48,0.),Vector3(.09,.5,0.),Vector3(-.5,.40,0.)])
  var uv:=PackedVector2Array()
  for point:Vector3 in v:uv.append(Vector2(point.x+.5,point.y+.5))
  var out:=[];out.resize(Mesh.ARRAY_MAX)
@@ -150,15 +158,23 @@ static func _beam_mesh()->ArrayMesh:
  return mesh
 
 static func _beam_atlas()->Texture2D:
- var size:=Vector2i(64,32)
+ # An authoring-time iso-illuminance approximation, not calibrated lux.
+ # HELLA low-beam road distribution and IIHS actual track photos: near
+ # sources overlap into a wide central pool; far cutoff fades on the road
+ # (unlike a hard aiming-screen cutoff). No opaque cone or airborne rays.
+ var size:=Vector2i(128,64)
  var image:=Image.create(size.x,size.y,false,Image.FORMAT_RGBA8)
  for x in size.x:
-  var reach:=float(x)/float(size.x-1)
-  var spread:=lerpf(.18,.48,minf(1.,reach/.59))
-  if reach>.59:spread=lerpf(.48,.37,(reach-.59)/.41)
-  var envelope:=smoothstep(0.,.065,reach)*(1.-smoothstep(.17,1.,reach))
+  var t:=float(x)/float(size.x-1)
+  var center:=lerpf(.142,.075,smoothstep(.03,.62,t))
+  var sigma:=lerpf(.055,.218,smoothstep(.015,.75,t))
+  var onset:=smoothstep(0.,.065,t)
+  var falloff:=exp(-2.2*t)*(1.-smoothstep(.48,1.,t))
   for y in size.y:
-   var lateral:=absf(float(y)/float(size.y-1)-.5)
-   var alpha:=envelope*(1.-smoothstep(spread*.23,spread,lateral))
-   image.set_pixel(x,y,Color(1.,.98,.93,alpha))
+   var lateral:=float(y)/float(size.y-1)-.5
+   var left:=exp(-.5*pow((lateral-center)/sigma,2.))
+   var right:=exp(-.5*pow((lateral+center)/sigma,2.))
+   var edge:=1.-smoothstep(.32,.49,absf(lateral))
+   var alpha:=.34*onset*falloff*minf(1.0,(left+right)*.70)*edge
+   image.set_pixel(x,y,Color(1.,1.,1.,alpha))
  return ImageTexture.create_from_image(image)

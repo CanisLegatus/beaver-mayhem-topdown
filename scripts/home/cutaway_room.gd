@@ -16,6 +16,7 @@ const LIGHTS:= [
  [Vector3(5.27,1.52,10.44),"f1d0a7",3.5], [Vector3(17.76,2.10,8.63),"d2ebe5",4.6],
  [Vector3(10.92,1.60,10.72),"ffcc92",2.48]
 ]
+var cellar_hatch:Node3D
 var vp:SubViewport
 var stage:Node3D
 var camera:Camera3D
@@ -292,9 +293,9 @@ func setup(room:Control,low:bool)->void:
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  camera.near=.05;camera.far=26.;camera.current=true
  _build(room)
- var hatch:Node3D=preload("res://assets/basement/sump_hatch.scn").instantiate()
- hatch.position=_p(room.CELLAR_HATCH,.006)
- stage.add_child(hatch)
+ cellar_hatch=preload("res://assets/basement/sump_hatch.scn").instantiate()
+ cellar_hatch.position=_p(room.cellar_hatch_cell(),.006)
+ stage.add_child(cellar_hatch)
 
 func sync(room:Control,origin:Vector2,unit:float)->void:
  var hidden:bool=room.editing or room.suspended
@@ -302,6 +303,7 @@ func sync(room:Control,origin:Vector2,unit:float)->void:
   visible=not hidden
   last_hidden=hidden
  if hidden or room.size.y<2.:return
+ if is_instance_valid(cellar_hatch):cellar_hatch.position=_p(room.cellar_hatch_cell(),.006)
  var centre:Vector2=(room.room_view.affine_inverse()*(room.size*.5)-origin)/unit
  var zoom:float=room.room_view.get_scale().x
  var sun_slot:=floori(fposmod(room.game.strategy.state.time,Life.DAY)/8.)

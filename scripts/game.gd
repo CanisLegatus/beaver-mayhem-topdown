@@ -203,11 +203,13 @@ var experiment_version:=11
 var experiment_frame_delay:=0
 
 static func metropolis_requested()->bool:
- return OS.has_feature("world_30x_metropolis") or "--world-30x-metropolis" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v1" in OS.get_cmdline_user_args()
+ return OS.has_feature("world_30x_metropolis") or "--world-30x-metropolis" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v1" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v2" in OS.get_cmdline_user_args()
 
 static func metropolis_expected_layout()->String:
  var overlay=preload("res://scripts/world/metropolis_overlay.gd")
- return overlay.ID if "--world-30x-metropolis-v1" in OS.get_cmdline_user_args() else overlay.FRONTAGE_ID
+ if "--world-30x-metropolis-v1" in OS.get_cmdline_user_args():return overlay.ID
+ if "--world-30x-metropolis-v2" in OS.get_cmdline_user_args():return overlay.FRONTAGE_ID
+ return overlay.NEIGHBORHOOD_ID
 
 static func fixed_world_requested()->bool:
  return metropolis_requested() or OS.has_feature("world_30x_experiment") or "--world-30x-experiment" in OS.get_cmdline_user_args() or "--world30-background-proof" in OS.get_cmdline_user_args()
@@ -369,7 +371,7 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  proximity_frame=-1;actor_view_frame=-1;combat_cells.clear();shot_cells.clear()
  level=Level.new();world.add_child(level);level.setup(self,world_seed,generation,pilot,prior_plot if prior_plot is Dictionary else {},prepared)
  var pack=level.model.world_pack
- metropolis_street_reveal=MetropolisStreetReveal.new() if pack!=null and pack.layout_id==preload("res://scripts/world/metropolis_overlay.gd").FRONTAGE_ID else null
+ metropolis_street_reveal=MetropolisStreetReveal.new() if pack!=null and preload("res://scripts/world/metropolis_overlay.gd").has_frontage(pack.layout_id) else null
  var case_errors=[] if generation==12 else level.model.investigation.validate() # Canonical case connectivity is checked by offline bake.
  if not case_errors.is_empty():
   view.notice("World validation failed: "+str(case_errors));return
@@ -529,7 +531,7 @@ func driving_personal_car()->bool:
 
 func move_input()->Vector2:
  if driving_personal_car():return Vector2.ZERO
- if mode!="playing" and not uses_indoor_hud():return Vector2.ZERO
+ if mode!="playing" and not uses_shared_hud():return Vector2.ZERO
  var key=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
   float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
  return controls.movement if controls.left_id>=0 else key.limit_length()
@@ -545,6 +547,10 @@ func aim_input()->Vector2:
  return player.aim
 var debug_hitboxes=false
 func request_dodge():
+ var shared:=shared_3d_field_room()
+ if is_instance_valid(shared):
+  if shared.has_method("field_dodge"):shared.field_dodge()
+  return
  if (mode!="playing" and not uses_indoor_hud()) or player.dead or inventory.reviving>0 or jigota_charge.exhausted():return
  if player.locomotion.dodge(move_input()):sound.play_sfx("dodge")
 
@@ -667,7 +673,7 @@ func _input(event):
   get_viewport().set_input_as_handled()
   return
  controls.release(event)
- if not driving_personal_car() and is_instance_valid(view) and is_instance_valid(view.hud) and view.hud.is_visible_in_tree() and is_instance_valid(view.hud.arc) and (mode=="playing" or uses_indoor_hud()):
+ if not driving_personal_car() and is_instance_valid(view) and is_instance_valid(view.hud) and view.hud.is_visible_in_tree() and is_instance_valid(view.hud.arc) and (mode=="playing" or uses_shared_hud()):
   if view.hud.arc.route(event):get_viewport().set_input_as_handled();return
  if is_instance_valid(personal_car) and personal_car.consume(event):
   get_viewport().set_input_as_handled();return
@@ -687,6 +693,10 @@ func _input(event):
   return
  if view and view.hud and view.hud.visible and event is InputEventScreenTouch and view.hud.handle_touch(event):
   get_viewport().set_input_as_handled();return
+ if is_instance_valid(shared_3d_field_room()) and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+  if (event is InputEventScreenTouch and event.pressed and event.position.x<get_viewport_rect().size.x*.45 and not view.blocks_gameplay(event.position)) or (event is InputEventScreenDrag and event.index==controls.left_id):
+   controls.feed(event)
+   if event.index==controls.left_id:get_viewport().set_input_as_handled();return
  if uses_indoor_hud() and event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_SPACE:request_dodge()
   elif event.keycode==KEY_1:inventory.use("heal")
@@ -841,7 +851,7 @@ func _physics_process(dt):
    _end_doorway_pursuit()
   elif not indoor_entrance.is_empty():
    doorway_pursuit.advance(str(indoor_entrance.id),dt,_pursuit_candidate,_move_doorway_pursuer,Callable(station_pursuit,"admit"))
-   station_pursuit.step(dt)
+  if station_pursuit!=null:station_pursuit.step(dt)
  if indoor_entrance.is_empty() or (not uses_indoor_hud() and station_pursuit==null) or not is_instance_valid(strategy):return
  var s=strategy.state
  if not s.response_door.is_finite():return
@@ -955,7 +965,10 @@ func impact(pos):
 # Group burst damage against the same target into a single short incident.
 func record_civic_offense(target:Node,zone:String,kind:String,faction:String="")->bool:
  if not is_instance_valid(strategy) or not bool(strategy.state.get("civic_enabled")) or not strategy.state.has_method("record_player_crime"):return false
- if mode in ["building","home","station"] and not indoor_entrance.is_empty() and target.get_meta("policing",false):
+ if mode=="station" and station_pursuit!=null and target.get_meta("policing",false):
+  station_pursuit.report_hit(target)
+  return true
+ if mode in ["building","home"] and not indoor_entrance.is_empty() and target.get_meta("policing",false):
   var id:Variant=target.get("strategic_id")
   if id!=null and not str(id).is_empty():
    report_indoor_crime("attack_police",str(id))
@@ -1097,8 +1110,18 @@ func indoor_field_room()->Control:
  return null
 
 func uses_indoor_hud()->bool:return is_instance_valid(indoor_field_room())
+func shared_3d_field_room()->Control:
+ var room:Control=null
+ if mode=="station" and is_instance_valid(separated):room=separated
+ if mode=="home" and is_instance_valid(home_room) and is_instance_valid(home_room.cellar):room=home_room.cellar
+ if not is_instance_valid(room) or not room.visible or not room.has_method("field_action_text"):return null
+ if room.has_method("field_hud_available") and not room.field_hud_available():return null
+ return room
+func uses_shared_hud()->bool:return uses_indoor_hud() or is_instance_valid(shared_3d_field_room())
 
 func interact():
+ var shared:=shared_3d_field_room()
+ if is_instance_valid(shared):shared.interact();return
  var active_room:=indoor_field_room()
  if is_instance_valid(active_room):
   active_room.interact();return
@@ -1578,9 +1601,14 @@ func open_transit(expected:String="")->void:
   separated.closed.connect(_close_separate.bind(true),CONNECT_DEFERRED)
   separated.metro_exited.connect(_public_exit)
  view.panel.add_child(separated)
- if mode=="station" and indoor_entrance.get("kind","")=="metro":
+ if mode=="station" and indoor_entrance.get("kind","")=="metro":ensure_station_pursuit()
+
+func ensure_station_pursuit():
+ if mode!="station" or transit_stop.get("mode")!="metro" or not is_instance_valid(separated):return null
+ if station_pursuit==null:
   station_pursuit=preload("res://scripts/interiors/station_pursuit.gd").new()
   station_pursuit.mount(self,separated)
+ return station_pursuit
 
 func _public_exit(stop:Dictionary)->void:
  if mode not in ["station","transit"] or stop.is_empty():return
@@ -2017,14 +2045,16 @@ func set_player_look(value:Variant)->void:
  if is_instance_valid(view):view.hud.set_player_portrait(player_look_id)
 
 func draw_player_look()->int:
- return appearance_random.randi_range(1,FAMILY_LOOK_COUNT)
+ # Directional-art pilot: lock only NEW rolls. Existing saves/wheel library remain valid.
+ return CLASSIC_LOOK
 
 func open_family_roulette()->void:
  if mode!="menu" or is_instance_valid(roulette):return
  var screen_script=load("res://scripts/systems/family_roulette.gd")
  if not screen_script:return
  roulette=screen_script.new()
- if pending_look_id==0:pending_look_id=draw_player_look()
+ # Ignore a stale pending outcome from a cancelled pre-pilot roll.
+ pending_look_id=draw_player_look()
  roulette.winner_id=pending_look_id
  roulette.mute_sfx=sound.muted
  roulette.confirmed.connect(_confirm_family_look)
@@ -2100,7 +2130,7 @@ var preserved_panel:Control
 var previous_room:=""
 func field_menu(callback:Callable)->void:
  _cancel_hud_gestures()
- if not uses_indoor_hud():
+ if not uses_shared_hud():
   callback.call();return
  previous_room=mode
  preserved_panel=view.panel

@@ -117,6 +117,7 @@ func open(tab="overview",message=""):
   view.button(view.panel,"ЛЕГЕНДА",Vector2(503,470),Vector2(130,50),show_legend)
   view.button(view.panel,"К ИГРОКУ",Vector2(30,12),Vector2(150,48),canvas.recenter)
   view.button(view.panel,"ВЕСЬ МИР",Vector2(190,12),Vector2(150,48),func():canvas.zoom_at(Vector2.ONE*225,1.0/canvas.zoom))
+  if not canvas.job_pin().is_empty():view.button(view.panel,"К РАБОТЕ",Vector2(350,12),Vector2(124,48),canvas.recenter_job)
   map_commands=view.button(view.panel,"КОМАНДЫ",Vector2(646,470),Vector2(130,50),func():open("computer"))
   view.button(view.panel,"В ЗДАНИЕ" if game.administration_open else "В ИГРУ",Vector2(789,470),Vector2(141,50),game.resume)
   canvas.bind_controls(view.panel)

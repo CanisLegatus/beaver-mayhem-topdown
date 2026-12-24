@@ -2,6 +2,7 @@ extends Node2D
 var game
 var clock=0.0
 var intensity=0.0
+var road_lamp_strength:=0.0
 var mod:CanvasModulate
 const CIVILIANS=preload("res://scripts/strategy/civilian_life.gd")
 const HOURS=[0.0,5.0,8.0,12.0,17.0,20.0,24.0]
@@ -66,6 +67,8 @@ func _atmosphere_step(dt):
    if not ambient.playing:ambient.play()
    ambient.volume_db=lerpf(-55,-28,intensity)
  var darkness=1.0-maxf(shade.r,maxf(shade.g,shade.b))
+ # Share the already-computed time of day with all road lighting.
+ road_lamp_strength=smoothstep(.15,.43,darkness)
  refresh-=dt
  if refresh<=0:
   refresh=.4

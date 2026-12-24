@@ -220,3 +220,13 @@ static func fan(c,p:Vector2):
   var direction=Vector2.from_angle(i*TAU/4.0)
   c.draw_line(p+direction*2,p+direction*8+direction.orthogonal()*2,Color("94a6aa"),3,true)
  c.draw_circle(p,2,Color("bfcecb"))
+
+static func draw_exterior(building,style:Dictionary):
+ var s:Vector2=building.data.rect.size
+ building.draw_rect(Rect2(Vector2(3,5),s).grow(3),Color(0.06,0.12,0.17,0.45))
+ building.draw_rect(Rect2(Vector2.ZERO,s),INK)
+ var x:float=style.door.x
+ stripe(building,Rect2(x-37,s.y-6,74,5),SAFETY if style.hangar else ILLUM)
+ for side in [-1,1]:
+  var mark=Vector2(x+side*(59 if style.hangar else 48),s.y-4)
+  building.draw_circle(mark,3,SAFETY if style.hangar else ILLUM)

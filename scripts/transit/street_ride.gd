@@ -234,6 +234,7 @@ func eject(officer)->bool:
 func _paint()->void:
  if skin<0:super._paint();return
  _draw_vehicle(chassis,skin,hp)
+ _paint_active_lamps()
 func _draw_vehicle(node:Node2D,n:int,health:float)->void:
  var d:=_dimensions(n);var rect:=Rect2(-d*.5,d);var tint:=Color.WHITE.lerp(Color("58443a"),(1.-health/HP)*.76)
  if n<0:
@@ -321,13 +322,39 @@ func respond_vehicle(node,v:Dictionary,dt:float)->bool:
  v.position=node.position;v.heading=node.rotation
  if old!=node.position:node.runtime.battle.vehicle_targets.moved(node)
  var dims:=_dimensions(skin);var spec:Dictionary=s.fleet.model(v)
- var local:Vector2=(position-node.position).rotated(-node.rotation)
- var body_axis:=Vector2.RIGHT.rotated(rotation-node.rotation)
- var ext:Vector2=body_axis.abs()*dims.y*.5+body_axis.orthogonal().abs()*dims.x*.5
- if absf(local.x)<spec.size.x*.5+ext.x and absf(local.y)<spec.size.y*.5+ext.y and ram_lock<=0.:
-  var closing:=maxf(0.,(Vector2(node.velocity)-velocity).dot(node.position.direction_to(position)))
-  if closing>35.:
-   ram_lock=1.5;hp=maxf(0.,hp-clampf(closing*.045,4.,27.));speed*=.66;game.sound.play_sfx("collision",position);game.impact(position);chassis.queue_redraw()
-   if hp<=0.:_destroy()
+ var push:=Motion.hull_contact(position,rotation,dims,node.position,node.rotation-PI*.5,spec.size)
+ if not push.is_zero_approx():
+  var normal:=push.normalized()
+  var m1:=Motion.relative_mass(dims);var m2:=Motion.relative_mass(spec.size)
+  var closing:float=(Vector2(node.velocity)-velocity).dot(normal)
+  if closing>35. and ram_lock<=0.:
+   _apply_car_contact(node,normal,Motion.contact_delta(closing,m1,m2),closing)
+  # Resolve persistent geometric overlap even while effects are debounced.
+  # Real static colliders constrain each translation, so a car cannot be
+  # teleported through a building when pressed between the two hulls.
+  var correction:=push.limit_length(28.)
+  var node_before:Vector2=node.position
+  move_and_collide(correction*(m2/(m1+m2)))
+  node.move_and_collide(-correction*(m1/(m1+m2)))
+  if node.position!=node_before:node.runtime.battle.vehicle_targets.moved(node);v.position=node.position
   if absf(speed)<150.:s.fleet.stop_to_unload(v)
  return true
+
+
+func _apply_car_contact(other,normal:Vector2,dv:Vector2,closing:float)->void:
+ # Symmetric fictional bumpy contact, not a fixed haircut to driver speed.
+ # Preserve tangential motion. The signed impulse works from ahead, behind or side.
+ ram_lock=1.5
+ var heading:=Vector2.from_angle(rotation)
+ var shove:=normal*dv.x
+ speed=clampf(speed+shove.dot(heading),-MAX_REVERSE,MAX_SPEED)
+ contact_drift=(contact_drift+shove.slide(heading)).limit_length(230.)
+ velocity+=shove
+ last_speed=speed;last_heading=rotation
+ other.velocity-=normal*dv.y
+ other.drive_speed=clampf(other.velocity.dot(Vector2.from_angle(other.rotation-PI*.5)),0.,MAX_SPEED)
+ var heft:=clampf(dv.x/240.,0.,1.)
+ impact_normal=normal;impact_power=lerpf(3.,16.,heft);impact_lock=maxf(impact_lock,.26)
+ hp=maxf(0.,hp-clampf(closing*.045,4.,27.))
+ game.sound.play_sfx("collision",position);game.impact(position-normal*ride_dimensions.x*.35);chassis.queue_redraw()
+ if hp<=0.:_destroy()

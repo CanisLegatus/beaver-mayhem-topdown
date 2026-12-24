@@ -94,3 +94,10 @@ static func draw_roof(roof,size:Vector2,style:Dictionary,bank):
    roof.draw_string(ThemeDB.fallback_font,Vector2(82,size.y-5),"МАГАЗИН",HORIZONTAL_ALIGNMENT_LEFT,89,10,Color("c4c0a3"))
   return
  Timber.draw_roof(roof,size,{"farm":false,"door":style.door},bank.get_texture("roof_v3_2"))
+
+static func draw_exterior(building,style:Dictionary):
+ var shell=Rect2(Vector2.ZERO,building.data.rect.size)
+ building.draw_rect(shell.grow(5),Color(.14,.11,.08,.28))
+ building.draw_rect(shell,Color("3d362e"))
+ var d:Vector2=style.door
+ building.draw_line(d-Vector2(35,3),d+Vector2(35,-3),Color("b0a58c"),3.5)

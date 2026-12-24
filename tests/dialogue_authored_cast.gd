@@ -42,18 +42,10 @@ func feet(a:Vector2,b:Vector2)->PackedVector2Array:
  return best
 
 func ask(panel,topic:String,prompt:String)->bool:
- if not panel.current_topics.has(topic):
-  for i in 12:
-   if not is_instance_valid(panel.nav_next):return false
-   panel.nav_next.pressed.emit()
-   if panel.current_topics.has(topic):break
  if not panel.current_topics.has(topic):return false
  panel.current_topics[topic].pressed.emit()
- for i in 24:
-  if panel.prompt_buttons.has(prompt):panel.prompt_buttons[prompt].pressed.emit();return true
-  if not is_instance_valid(panel.nav_next):return false
-  panel.nav_next.pressed.emit()
- return false
+ if panel.prompt_buttons.has(prompt):panel.prompt_buttons[prompt].pressed.emit();return true
+ return panel.last_prompt_id==prompt
 func standing(x:Vector2)->void:
  g.player.position=x;g.level.stream_at(x,true);g.external_action_age=0.0;await process_frame
 func native_street(p:Dictionary)->void:
@@ -85,13 +77,20 @@ func native_street(p:Dictionary)->void:
  var panel=g.social_field.sheet
  g.view.refresh_values();ck(not g.view.hud.visible,"HUD does not obscure the dialogue "+id)
  if id=="dialogue.courier.savva":
-  ck(ask(panel,"t.basket","p.basket.2") and panel.answer.text.contains("тесём"),"Savva is materially reachable, says his own version")
+  ck(ask(panel,"t.basket","p.basket.2") and panel.answer.get_parsed_text().contains("тесём"),"Savva is materially reachable, says his own version")
   ck(g.social_dialogue.known.has("k.blue_tie") and g.social_dialogue.known.has("k.wet_note"),"two physically sourced independent facts")
-  ck(ask(panel,"t.basket","p.basket.5") and panel.answer.text.contains("Дуни"),"both independent facts now permit Savva corroboration")
+  ck(ask(panel,"t.basket","p.basket.5") and panel.answer.get_parsed_text().contains("Дуни"),"both independent facts now permit Savva corroboration")
  ck(panel.current_topics.size()>0,"has ordinary topics "+id)
  key(g,KEY_ESCAPE)
  ck(not g.social_field.opened() and g.mode=="playing","Back retains field "+id)
  g.view.refresh_values();ck(g.view.hud.visible,"HUD returns with the previous field controls "+id)
+func snap(name:String):
+ var flags=Array(OS.get_cmdline_user_args()).filter(func(x):return x.begins_with("--capture="))
+ if flags.is_empty() or DisplayServer.get_name()=="headless":return
+ for i in 3:await process_frame
+ await RenderingServer.frame_post_draw
+ var image=root.get_texture().get_image()
+ ck(image!=null and not image.is_empty() and image.save_png(flags[0].trim_prefix("--capture=")+"/"+name+".png")==OK,"real frame "+name)
 func run()->void:
  g=Game.new();root.add_child(g)
  var timeout=Time.get_ticks_msec()+150000
@@ -110,12 +109,18 @@ func run()->void:
  var st=g.separated
  ck(not st.station_resident.near(st),"no remote conversation from spawn")
  st.pose=Vector2(2.85,-3.38);st.yaw=PI;st._advance(0.0);st._feedback()
- if not ck(st.action.visible and st.action.text.contains("Дуня"),"real metro HUD touch"):quit(1);return
- st.action.pressed.emit()
+ if not ck(st.field_action_text().contains("Дуня"),"real metro HUD touch"):quit(1);return
+ st.interact()
  if not ck(st.station_resident.opened() and st.station_resident.sheet.expected_id==Places.DUNYA,"Dunya is distinct and physically reachable"):quit(1);return
  var sh=st.station_resident.sheet
- ck(ask(sh,"t.start.base","p.basket.1") and sh.answer.text.contains("к югу"),"true intro gives navigation clue")
- ck(ask(sh,"t.basket","p.basket.2") and sh.answer.text.contains("записка"),"native Dunya sees note")
+ await snap("metro-greeting")
+ ck(sh.answer.get_parsed_text().length()>12 and not sh.current_topics.has("t.basket"),"immediate greeting, secret topic hidden")
+ ck(ask(sh,"t.start.base","p.basket.1") and sh.answer.get_parsed_text().contains("к югу"),"true intro gives navigation clue")
+ ck(sh.current_topics.has("t.basket") and sh.transcript.get_child_count()>=2,"specific topic disclosed and greeting kept")
+ await snap("metro-learned-topic")
+ sh.answer.meta_clicked.emit("t.basket")
+ ck(sh.active_topic=="t.basket","inline keyword asks directly")
+ ck(ask(sh,"t.basket","p.basket.2") and sh.answer.get_parsed_text().contains("записка"),"native Dunya sees note")
  ck(g.social_dialogue.known.has("k.wet_note") and not g.social_dialogue.known.has("k.blue_tie"),"Dunya does not invent Savva knowledge")
  st.cancel();ck(not st.station_resident.opened(),"metro Back closes dialogue only")
  g._close_separate();await process_frame
@@ -161,6 +166,7 @@ func run()->void:
  if not ck(grabbed and released and room.speaking_to==id and is_instance_valid(g.social_field.trigger),"native indoor context press+release preserves store service"):quit(1);return
  g.social_field.trigger.pressed.emit()
  ck(g.social_field.opened() and g.social_field.sheet.expected_id==id,"ordinary room HUD offers Nina topics")
+ await snap("shop-conversation")
  ck(not g.social_dialogue.known.has("k.clue_document"),"obsolete street clue never involved")
  key(g,KEY_ESCAPE);ck(g.mode=="building" and not g.social_field.opened(),"Back returns to shop only")
  g._close_separate();await process_frame

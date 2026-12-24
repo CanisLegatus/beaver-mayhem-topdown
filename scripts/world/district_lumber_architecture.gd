@@ -47,12 +47,15 @@ static func plan(info:Dictionary)->Dictionary:
 static func piece(type:String,rect:Rect2)->Dictionary:
  return {"rect":rect,"type":type}
 
-static func draw_interior(building,style:Dictionary):
+static func draw_interior(building,style:Dictionary,shell_only:=false):
  var s:Vector2=building.data.rect.size
  var t=building.textures
  var shell=Rect2(Vector2.ZERO,s)
  building.draw_rect(shell.grow(6),Color(0.08,.06,.035,.16))
  building.draw_rect(shell,Color("584435"))
+ if shell_only:
+  draw_porch(building,style,t.get("floor_workshop"))
+  return
  for room in style.rooms:
   var r:Rect2=room.rect
   match room.surface:
@@ -185,3 +188,9 @@ static func draw_vent(roof,p:Vector2,trim:Color):
  roof.draw_rect(Rect2(p,Vector2(14,10)),trim)
  roof.draw_rect(Rect2(p+Vector2(2,2),Vector2(10,6)),Color("494442"))
  for y in [4,6]:roof.draw_line(p+Vector2(2,y),p+Vector2(12,y),trim.darkened(.22),1)
+
+static func draw_exterior(building,style:Dictionary):
+ var shell=Rect2(Vector2.ZERO,building.data.rect.size)
+ building.draw_rect(shell.grow(6),Color(0.08,.06,.035,.16))
+ building.draw_rect(shell,Color("584435"))
+ draw_porch(building,style,building.textures.get("floor_workshop"))

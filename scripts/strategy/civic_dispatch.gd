@@ -53,7 +53,9 @@ static func step(s)->void:
  var patrol:Dictionary={}
  var nearest:=270.0
  var reserve:Array=[]
+ var rail_detail:Dictionary=s.get_meta("metro_detail_ids",{})
  for r in t.militia:
+  if rail_detail.has(r.id):continue
   if r.get("policing",false):
    if level==0:r.erase("policing");r.erase("motor_enforcement")
    else:active+=1

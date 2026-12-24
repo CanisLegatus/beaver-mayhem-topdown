@@ -7,7 +7,7 @@ const SUB=Color("789a9c")
 const DARK=Color(.038,.071,.089,.95)
 const PANEL_WIDTH:=400.
 const FONT:Font=preload("res://assets/ui/front_menu/menu-bold.ttf")
-const FACE={"left":"‹","right":"›","gas":"ГАЗ","brake":"ТОРМОЗ","toggle":"Выйти","pause":"Ⅱ"}
+const FACE={"left":"‹","right":"›","gas":"ГАЗ","brake":"ТОРМОЗ","toggle":"Выйти","pause":"Ⅱ","map":"Карта"}
 var car
 var regions:Dictionary={}
 var touches:Dictionary={}
@@ -22,6 +22,8 @@ var frame_health:=-99
 var frame_keys:={}
 var held:={}
 var frame_gear:=""
+var job_caption:=""
+var job_clock:=0.
 var shell=StyleBoxFlat.new()
 var key_idle=StyleBoxFlat.new()
 var key_live=StyleBoxFlat.new()
@@ -54,6 +56,12 @@ func _process(dt:float)->void:
  if not visible:
   if was_on:clear_holds()
   return
+ job_clock-=dt
+ if cockpit and (job_clock<=0. or not was_cockpit):
+  job_clock=.15
+  var next_job:String=car.game.work_board.navigation_caption(car.position)
+  if next_job!=job_caption:job_caption=next_job;queue_redraw()
+ elif not cockpit:job_caption=""
  note_clock=maxf(0.,note_clock-dt)
  if note_clock<=0. and not note.is_empty():note="";queue_redraw()
  var kmh:=roundi(absf(car.speed*car.DASH_KMH))
@@ -68,7 +76,7 @@ func _layout()->void:
   "left":Rect2(24.,h-129.,74.,66.),"right":Rect2(109.,h-129.,74.,66.),
   "brake":Rect2(w-222.,h-129.,102.,66.),"gas":Rect2(w-108.,h-129.,84.,66.),
   "toggle":Rect2(w*.5-77.,h-174.,154.,36.),"board":Rect2(w*.5-127.,h-175.,254.,43.),
-  "pause":Rect2(w-69.,14.,52.,43.)
+  "pause":Rect2(w-69.,14.,52.,43.),"map":Rect2(w-133.,14.,57.,43.)
  }
 
 func clear_holds()->void:
@@ -103,7 +111,7 @@ func consume(event:InputEvent)->bool:
 
 func _at(p:Vector2)->String:
  var q:Vector2=get_global_transform_with_canvas().affine_inverse()*p
- var keys:=["left","right","brake","gas","toggle","pause"] if cockpit else ["board"] if prompt else []
+ var keys:=["left","right","brake","gas","toggle","pause","map"] if cockpit else ["board"] if prompt else []
  for key:String in keys:
   if regions[key].has_point(q):return key
  return ""
@@ -113,6 +121,8 @@ func _click(key:String)->void:
   "toggle","board":car.toggle()
   "pause":
    clear_holds();car.game.show_screen("paused")
+  "map":
+   clear_holds();car.game.view.toggle_map()
 func _sync_holds()->void:
  held.clear()
  for key in touches.values():held[key]=true
@@ -137,6 +147,11 @@ func _draw()->void:
    _text(car.board_caption() if car.has_method("board_caption") else "СЕСТЬ В CYBERTRUCK  ·  E",box.get_center()+Vector2(0.,6.),17,MAIN,true)
   return
  var centre:=design_size.x*.5
+ if not job_caption.is_empty():
+  var caption_size:=clampf(FONT.get_string_size(job_caption,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+32.,250.,design_size.x-270.)
+  var plaque:=Rect2(centre-caption_size*.5,12.,caption_size,42.)
+  draw_style_box(shell,plaque)
+  draw_string(FONT,plaque.position+Vector2(12.,27.),job_caption,HORIZONTAL_ALIGNMENT_LEFT,plaque.size.x-24.,18,WARM)
  var deck:=Rect2(centre-PANEL_WIDTH*.5,design_size.y-128.,PANEL_WIDTH,101.)
  draw_style_box(shell,deck)
  var title:=deck.position+Vector2(17.,22.)

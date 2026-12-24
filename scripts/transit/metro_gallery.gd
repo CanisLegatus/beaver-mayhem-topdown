@@ -1117,10 +1117,10 @@ func step(dt:float)->void:
   var local:=Vector3(p.x,s.camera.position.y-Y,p.y-Z)
   s.camera.position=s.train.transform*local
   s.camera.rotation.y+=s.train.rotation.y-Track.heading(s.track_side)
-  s.camera.rotation.z+=bend*.032
+  s.camera.rotation.z+=bend*.032*(s.feedback.motion_scale if s.feedback!=null else 1.)
   if s.moving:
    var cruise:=smoothstep(2.,40.,speed)
-   var softness:=.35 if vehicle.faction=="spacex" else 1.
+   var softness:float=(.35 if vehicle.faction=="spacex" else 1.)*(s.feedback.motion_scale if s.feedback!=null else 1.)
    # Low-amplitude damped ride motion; no jumps or camera warp.
    var jitter:=Vector3(.007*sin(s.phase*19.0),.010*sin(s.phase*12.3),.015*sin(s.phase*7.8))*cruise*softness
    s.camera.position+=s.train.basis*jitter

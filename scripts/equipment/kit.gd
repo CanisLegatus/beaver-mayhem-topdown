@@ -25,7 +25,7 @@ var classic_selected:=true
 var coat:=0
 var hat:=0
 var item:=0
-var quick:Array[int]=[0,1,2,3]
+var quick:Array[int]=[-1,0,1,2]
 var active_slot:=0
 var revision:=0
 
@@ -34,26 +34,27 @@ func held_id()->String:return (CLASSIC_ID if classic_selected else str(HELD[item
 func held_name()->String:return CLASSIC_NAME if classic_selected else ITEMS[item]
 func select_classic()->void:
  classic_selected=true
+ if quick.has(-1):active_slot=quick.find(-1)
+ else:quick[active_slot]=-1
  revision+=1
 
 func snapshot()->Dictionary:return {"coat":coat,"hat":hat,"item":item,"combat":combat,"classic_selected":classic_selected,"quick":quick.duplicate(),"active_slot":active_slot}
 func restore(data:Variant)->void:
  var d:Dictionary=data if data is Dictionary else {}
  coat=_index(d.get("coat",0));hat=_index(d.get("hat",0),HATS.size());item=_index(d.get("item",0),ITEMS.size())
- quick.assign([0,1,2,3])
+ quick.assign([-1,0,1,2])
  var saved:Variant=d.get("quick",[])
  if saved is Array and saved.size()==4:
   var valid:Array[int]=[]
   for v:Variant in saved:
-   if v is not int or v<0 or v>=ITEMS.size() or v in valid:break
+   if v is not int or v<-1 or v>=ITEMS.size() or v in valid:break
    valid.append(v)
   if valid.size()==4:quick.assign(valid)
- active_slot=quick.find(item)
- if active_slot<0:
-  active_slot=_index(d.get("active_slot",0),4);quick[active_slot]=item
  combat=d.get("combat",false)==true
- # Pre-0.22.1 saves kept a relic index, but did not choose to replace the primary.
  classic_selected=d.get("classic_selected",true)!=false
+ active_slot=quick.find(-1 if classic_selected else item)
+ if active_slot<0:
+  active_slot=_index(d.get("active_slot",0),4);quick[active_slot]=-1 if classic_selected else item
  revision+=1
 func _index(v:Variant,n:=3)->int:return clampi(v,0,n-1) if v is int else 0
 func cycle(slot:String)->void:
@@ -63,13 +64,15 @@ func cycle(slot:String)->void:
   "item":
    var next_item:=(item+1)%ITEMS.size()
    var occupied:=quick.find(next_item)
-   if occupied>=0:quick[occupied]=item
+   if occupied>=0:quick[occupied]=quick[active_slot]
    quick[active_slot]=next_item;item=next_item;classic_selected=false
  revision+=1
 
 func select_quick(i:int)->void:
  if i<0 or i>=quick.size():return
- active_slot=i;item=quick[i];classic_selected=false;revision+=1
+ active_slot=i;classic_selected=quick[i]==-1
+ if not classic_selected:item=quick[i]
+ revision+=1
 
 func _item_region(index:int)->Array:
  var id:String=HELD[index]
@@ -123,3 +126,11 @@ func _held(canvas:CanvasItem,rect:Rect2,angle:float,dy:float,tint:Color)->void:
   corners.append(rect.position+(grip+(from_grip+uv*region.size*local_scale).rotated(art_angle))*(rect.size/256.))
   uvs.append((region.position+uv*region.size)/item_texture.get_size())
  canvas.draw_polygon(corners,PackedColorArray([tint]),uvs,item_texture)
+
+func assign_quick(slot:int,index:int)->bool:
+ if slot<0 or slot>=quick.size() or index< -1 or index>=ITEMS.size():return false
+ var occupied:=quick.find(index)
+ if occupied>=0:quick[occupied]=quick[slot]
+ quick[slot]=index
+ select_quick(active_slot)
+ return true

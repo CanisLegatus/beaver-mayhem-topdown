@@ -83,6 +83,17 @@ func recenter():
  cancel_gesture()
  offset=Vector2.ONE*MAP_SIZE*.5-game.player.position*MAP_SCALE*zoom
  apply_view()
+func recenter_job():
+ var target:Dictionary=game.work_board.navigation_target()
+ if target.is_empty():return
+ zoom=maxf(2.,zoom)
+ cancel_gesture()
+ offset=Vector2.ONE*MAP_SIZE*.5-Vector2(target.position)*MAP_SCALE*zoom
+ apply_view()
+
+func job_pin()->Dictionary:
+ return game.work_board.navigation_target()
+
 func apply_view():
  var min_offset=Vector2.ONE*MAP_SIZE*(1.0-zoom)
  offset=offset.clamp(min_offset,Vector2.ZERO)
@@ -454,6 +465,23 @@ func _draw():
  if atlas.layer in ["all","services"] and not game.level.home_site.is_empty() and game.level.explored.has(game.level.home_site.cell) and atlas.lod==0:Symbols.draw_mark(self,"home",game.level.home_site.door*scale_value)
  var p=game.player.position*scale_value
  Symbols.draw_mark(self,"player",p);draw_line(p,p+game.player.aim*11,Color.WHITE,2)
+ # Personal work navigation is independent of faction/transit layer toggles.
+ var job:=job_pin()
+ if not job.is_empty():
+  var point:Vector2=job.position*scale_value
+  if visible_area.has_point(point):
+   var amber:=Color("fdd078")
+   draw_circle(point,9,Color("19302f"))
+   draw_arc(point,9,0,TAU,24,amber,2.,true)
+   draw_rect(Rect2(point-Vector2(5,2),Vector2(10,6)),amber,false,1.5)
+   draw_rect(Rect2(point-Vector2(2,5),Vector2(4,3)),amber,false,1.5)
+   var label:="РАБОТА" if job.active else "НАЙМ"
+   var width:=ThemeDB.fallback_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x+8.
+   var label_pos:=Vector2(point.x+12.,point.y-10.)
+   if label_pos.x+width>visible_area.end.x:label_pos.x=point.x-width-12.
+   if label_pos.y<visible_area.position.y:label_pos.y=point.y+11.
+   draw_rect(Rect2(label_pos,Vector2(width,17.)),Color("19302f"))
+   draw_string(ThemeDB.fallback_font,label_pos+Vector2(4.,12.),label,HORIZONTAL_ALIGNMENT_LEFT,-1,11,amber)
  draw_set_transform(Vector2.ZERO)
  atlas.legend(self)
  draw_rect(Rect2(398,4,48,19),Color("17282a"))

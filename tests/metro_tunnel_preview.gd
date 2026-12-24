@@ -50,7 +50,7 @@ func _run()->void:
   for offset in [Vector2(0.,-.8),Vector2(.8,0.),Vector2(-.8,0.)]:
    if not _walk(p+offset):continue
    station.yaw=atan2(offset.x,offset.y);station._advance(.01)
-   if station.station_resident.near(station) and station.action.visible and str(station.action.text).begins_with("Поговорить"):
+   if station.station_resident.near(station) and station.field_action_text().begins_with("Поговорить"):
     found=true;break
   if found:break
  _check(found,"ordinary physical passenger offers conversation")

@@ -1,5 +1,6 @@
 extends RefCounted
-# Optional secondary conversation, not a replacement for trade, door, quest or Trump.
+# A single conversation on first interaction; existing services remain separate.
+const Life=preload("res://scripts/strategy/civilian_life.gd")
 const Person=preload("res://scripts/social_dialogue/profile.gd")
 const Places=preload("res://scripts/social_dialogue/placements.gd")
 const Sheet=preload("res://scripts/social_dialogue/dialogue_panel.gd")
@@ -9,6 +10,7 @@ var sheet
 var room_ref:WeakRef
 var field_panel:WeakRef
 var direct_game:WeakRef
+var underlying:Array[WeakRef]=[]
 func _local_context(g,p:Dictionary,cell:Vector2i)->Dictionary:
  var pack=g.level.model.get("world_pack")
  return g.social_dialogue.bind_ambient(p,cell,pack.layout_id) if pack!=null else p
@@ -58,7 +60,7 @@ func offer(g,id:String,location:String)->void:
   trigger.queue_free()
  var parent:Control=g.separated if location=="interior" else g.view.panel
  if location=="interior" and is_instance_valid(g.separated.speech):parent=g.separated.speech
- trigger=Button.new();trigger.name="OtherTopics";trigger.text="Поговорить о другом"
+ trigger=Button.new();trigger.name="OtherTopics";trigger.text="Поговорить"
  parent.add_child(trigger)
  trigger.position=Vector2(12,102) if location=="interior" else Vector2(347,470)
  trigger.size=Vector2(250,44);trigger.set_meta("person_id",id)
@@ -82,9 +84,6 @@ func open_meeting(g,n:Node2D)->bool:
  if hide_after:
   if ok:field_panel=weakref(p)
   else:p.hide()
- if ok and p.size.x>=710. and p.size.x>1.3*p.size.y:
-  mask.anchor_left=.54;mask.offset_left=0.
-  mask.offset_right=-12.;mask.offset_top=17.;mask.offset_bottom=-17.
  return ok
 func open_direct(g,id:String)->void:
  open(g,id,"street")
@@ -98,16 +97,36 @@ func _mount(g,resolver:Callable)->bool:
  var p:Control=g.view.panel
  g.controls.reset()
  mask=PanelContainer.new();mask.name="OtherQuestions";p.add_child(mask)
- mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mask.mouse_filter=Control.MOUSE_FILTER_STOP
+ Sheet.mount_frame(mask)
  sheet=Sheet.new();mask.add_child(sheet)
- if not sheet.setup(g.social_dialogue,resolver):
+ var contextual:=func()->Dictionary:
+  var actor:Dictionary=resolver.call()
+  if not actor.is_empty():actor.hour=int(Life.clock_text(g.strategy.state.time).get_slice(":",0))
+  return actor
+ var service_label:="К делу" if g.mode=="dialogue" else ""
+ if not sheet.setup(g.social_dialogue,contextual,service_label):
   close();return false
- sheet.closed.connect(close)
+ var room:Control=g.separated if g.mode=="building" and g.separated is Control else null
+ if is_instance_valid(room) and is_instance_valid(room.speech) and room.speech.visible:
+  underlying.append(weakref(room.speech));room.speech.hide()
+ for child in p.get_children():
+  if child!=mask and child!=room and child is Control and child.visible:
+   underlying.append(weakref(child));child.hide()
+ sheet.service_requested.connect(close)
+ sheet.closed.connect(func():
+  var exit_conversation:bool=g.mode=="dialogue"
+  close()
+  if exit_conversation:g.resume()
+ )
  return true
 func close()->void:
  if is_instance_valid(mask):
   if mask.get_parent()!=null:mask.get_parent().remove_child(mask)
   mask.queue_free()
+ for ref in underlying:
+  var node:Control=ref.get_ref()
+  if is_instance_valid(node):node.show()
+ underlying.clear()
  if room_ref!=null and is_instance_valid(room_ref.get_ref()):room_ref.get_ref().set_physics_process(true)
  if field_panel!=null and is_instance_valid(field_panel.get_ref()):field_panel.get_ref().hide()
  var return_game=direct_game.get_ref() if direct_game!=null else null

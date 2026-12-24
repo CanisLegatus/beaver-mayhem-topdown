@@ -36,11 +36,25 @@ var avatar:=Vector2.ZERO
 var direction:=Vector2.DOWN
 var editing:=false
 var suspended:=false
-const CELLAR_HATCH=Vector2i(12,11)
+const CELLAR_HATCH=Vector2i(6,11)
+var _cellar_hatch_key:=0
+var _cellar_hatch_cell:=CELLAR_HATCH
+func cellar_hatch_cell()->Vector2i:
+ var key:=hash(state.placed)
+ if key!=_cellar_hatch_key:
+  _cellar_hatch_key=key
+  var accessible:=Layout.accessible(state.placed)
+  _cellar_hatch_cell=CELLAR_HATCH
+  if not accessible.has(_cellar_hatch_cell):
+   var best:=INF
+   for pos:Vector2i in accessible:
+    if Layout.room_index(pos)!=4:continue
+    if pos.distance_squared_to(CELLAR_HATCH)<best:best=pos.distance_squared_to(CELLAR_HATCH);_cellar_hatch_cell=pos
+ return _cellar_hatch_cell
 var cellar:Control
 var previous_hud_visible:=false
 func _near_cellar()->bool:
- return not suspended and not editing and avatar.distance_to(cell_center(CELLAR_HATCH))<36.
+ return not suspended and not editing and avatar.distance_to(cell_center(cellar_hatch_cell()))<36.
 func _open_cellar()->void:
  if not _near_cellar() or is_instance_valid(cellar):return
  var prototype:GDScript=load("res://scripts/basement/sump.gd")
@@ -645,7 +659,7 @@ func _jigota_land(heading:Vector2,solid_hit:bool)->void:
 
 func field_action_text()->String:
  if suspended or editing or jigota_eject_left>0.0 or jigota_stagger>0.0:return ""
- if _near_cellar():return "Спуститься в подвал"
+ if _near_cellar():return "Лифт в архив"
  if _jigota_near():return "Войти в Джиготную"
  if _chess_near():return "Сесть за шахматы"
  if _go_near():return "Сесть за го"
@@ -908,7 +922,10 @@ func _process(dt:float)->void:
    # Inventory reading stays available anywhere. Shelf interaction itself
    # lives on the same approach button as the other stations.
    book_button.visible=carrying_book and not at_shelf
+   save_button.position=Vector2(808,62)
+   book_button.position=Vector2(782,108)
   elif not suspended:
+   save_button.position=Vector2(808,16);book_button.position=Vector2(151,473)
    catalog_button.visible=editing
    interaction_button.visible=not editing
  if status_time>0:
@@ -1144,23 +1161,24 @@ func _draw()->void:
    draw_line(at,at-velocity*.022,Color(.92,.66,.42,opacity*.74),1.0+float(i%3)*.65,true)
    if i%4==0:draw_circle(at,3.8+clock*5.0,Color(.62,.47,.42,opacity*.29))
  draw_set_transform_matrix(Transform2D.IDENTITY)
- draw_rect(Rect2(8,9,303,51),Color("#151c1adc"))
- draw_string(font,Vector2(18,30),"ДОМ БОБРА  /  "+("РЕДАКТОР" if editing else "FAMILY LIFE"),HORIZONTAL_ALIGNMENT_LEFT,-1,22,TAN)
- draw_string(font,Vector2(18,53),"Мир на паузе",HORIZONTAL_ALIGNMENT_LEFT,-1,14,TEAL)
- if not editing:
-  draw_rect(Rect2(581,25,165,38),Color("#151c1adc"))
-  var f:float=game.jigota_charge.fraction()
-  draw_string(font,Vector2(590,45),"Джиготность %d%%"%ceili(f*100),HORIZONTAL_ALIGNMENT_LEFT,-1,12,TAN)
-  draw_rect(Rect2(591,53,145,5),Color("#332839"))
-  draw_rect(Rect2(591,53,145*f,5),Color("#d5a5ed"))
- if not editing:
-  var help:="WASD / веди пальцем · E для действия"
-  draw_string(font,Vector2(160,501),help,HORIZONTAL_ALIGNMENT_LEFT,-1,14,TAN)
-  if touch_id>=0 and touch_motion.length_squared()>.01:
-   draw_circle(touch_start,29,Color(0,0,0,.32))
-   draw_arc(touch_start,29,0,TAU,32,Color(TAN,.65),2,true)
-   draw_circle(touch_start+touch_motion*24,9,Color(TAN,.8))
- elif selection.is_empty() and floor_selection.is_empty():
+ if not game.uses_indoor_hud():
+  draw_rect(Rect2(8,9,303,51),Color("#151c1adc"))
+  draw_string(font,Vector2(18,30),"ДОМ БОБРА  /  "+("РЕДАКТОР" if editing else "FAMILY LIFE"),HORIZONTAL_ALIGNMENT_LEFT,-1,22,TAN)
+  draw_string(font,Vector2(18,53),"Мир на паузе",HORIZONTAL_ALIGNMENT_LEFT,-1,14,TEAL)
+  if not editing:
+   draw_rect(Rect2(581,25,165,38),Color("#151c1adc"))
+   var f:float=game.jigota_charge.fraction()
+   draw_string(font,Vector2(590,45),"Джиготность %d%%"%ceili(f*100),HORIZONTAL_ALIGNMENT_LEFT,-1,12,TAN)
+   draw_rect(Rect2(591,53,145,5),Color("#332839"))
+   draw_rect(Rect2(591,53,145*f,5),Color("#d5a5ed"))
+  if not editing:
+   var help:="WASD / веди пальцем · E для действия"
+   draw_string(font,Vector2(160,501),help,HORIZONTAL_ALIGNMENT_LEFT,-1,14,TAN)
+   if touch_id>=0 and touch_motion.length_squared()>.01:
+    draw_circle(touch_start,29,Color(0,0,0,.32))
+    draw_arc(touch_start,29,0,TAU,32,Color(TAN,.65),2,true)
+    draw_circle(touch_start+touch_motion*24,9,Color(TAN,.8))
+ if editing and selection.is_empty() and floor_selection.is_empty():
   draw_string(font,Vector2(467,500),"Предмет → клетка",HORIZONTAL_ALIGNMENT_LEFT,-1,14,TAN)
- else:
+ elif editing:
   draw_string(font,Vector2(467,500),"Выбери место",HORIZONTAL_ALIGNMENT_LEFT,-1,14,TEAL)

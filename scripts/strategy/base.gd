@@ -15,6 +15,8 @@ var occupied_skin=false
 var civic_hq:=false
 var civic_atlas:Texture2D
 var apron_highlight:=false
+var apron_canvas:Node2D
+const APRON_Z:=10 # Road overlays < apron < street light spill (13) < traffic (14).
 func setup(r,id):
  runtime=r;territory_id=id;var t=r.state.territories[id];cell=t.cell;position=t.base.rect.position;z_index=25
  civic_hq=bool(r.state.civic_sites.get(id,{}).get("civil_admin",{}).get("consolidated_hq",false))
@@ -39,21 +41,29 @@ func setup(r,id):
    dispatch_art.name="LumberDispatchArt"
   dispatch_art.setup(t.base,position,walls,runtime.game.assets)
   add_child(dispatch_art)
+ # Theme dispatch art already has its own correctly grounded yard. The HQ
+ # fallback and consolidated civic HQ used to paint asphalt at structure Z.
+ apron_canvas=Node2D.new();apron_canvas.name="ParkingPavement"
+ apron_canvas.z_as_relative=false;apron_canvas.z_index=APRON_Z
+ apron_canvas.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
+ add_child(apron_canvas);apron_canvas.draw.connect(_draw_parking)
 func _process(dt):
  if civic_hq:
   var state:Dictionary=runtime.state.territories[territory_id]
   var show_apron:bool=runtime.held==territory_id
   if cached_hp!=state.base_hp or cached_owner!=state.owner or apron_highlight!=show_apron:
-   cached_hp=state.base_hp;cached_owner=state.owner;apron_highlight=show_apron;queue_redraw()
+   cached_hp=state.base_hp;cached_owner=state.owner;apron_highlight=show_apron;queue_redraw();apron_canvas.queue_redraw()
   return
  if district_world:
   var occupied=runtime.state.has_outcast_occupation(territory_id)
   if occupied_skin!=occupied:
    occupied_skin=occupied
-   queue_redraw()
+   queue_redraw();apron_canvas.queue_redraw()
   if is_instance_valid(dispatch_art):dispatch_art.visible=not occupied
  if not is_instance_valid(dispatch_art):
   queue_redraw()
+  if cached_owner!=runtime.state.territories[territory_id].owner:
+   cached_owner=runtime.state.territories[territory_id].owner;apron_canvas.queue_redraw()
   return
  var player=runtime.game.player
  if not is_instance_valid(player):return
@@ -61,6 +71,7 @@ func _process(dt):
  dispatch_art.tick(dt,to_local(player.global_position))
  var nearby=player.global_position.distance_squared_to(terminal_position())<110.0*110.0
  if cached_hp!=t.base_hp or cached_owner!=t.owner or had_prompt!=nearby:
+  if cached_owner!=t.owner:apron_canvas.queue_redraw()
   cached_hp=t.base_hp
   cached_owner=t.owner
   had_prompt=nearby
@@ -102,16 +113,6 @@ func _draw():
   else:draw_dispatch_status(t,color)
   return
  var appearance=runtime.state.styles.at(position+Vector2(90,45));var ground=runtime.game.assets.get_texture("ground_"+appearance)
- var parking=Rect2(t.base.parking.position-position,t.base.parking.size)
- if ground:draw_texture_rect(ground,parking,true)
- else:draw_rect(parking,Color("4a4c40"))
- draw_rect(parking,Color("abac85"),false,3)
- var drive=Rect2(t.base.driveway.position-position,t.base.driveway.size)
- draw_rect(drive,Color("68614a"))
- for slot in t.base.slots:
-  var p=slot-position
-  draw_rect(Rect2(p-Vector2(39,95),Vector2(78,190)),Color("c5bc8a"),false,2)
- draw_string(ThemeDB.fallback_font,parking.position+Vector2(8,18),"FLEET",HORIZONTAL_ALIGNMENT_LEFT,-1,14,color)
  if ground:draw_texture_rect(ground,Rect2(0,0,180,90),true)
  draw_rect(Rect2(8,8,164,74),Color("716247").darkened(.3 if t.base_hp>0 else .65))
  var logs=runtime.game.assets.get_texture("ground_spacex" if appearance=="spacex" else "logs")
@@ -161,14 +162,6 @@ func draw_spacex_status(t:Dictionary,color:Color):
 
 func draw_campaign_hq(t:Dictionary,color:Color):
  var bank=runtime.game.assets
- var yard=Rect2(t.base.parking.position-position,t.base.parking.size)
- var drive=Rect2(t.base.driveway.position-position,t.base.driveway.size)
- var surface=Color("2e4137") if occupied_skin else Color("8a7453").darkened(base_variant*.037)
- draw_rect(yard,surface)
- draw_rect(drive,surface)
- for slot in t.base.slots:
-  var mark=Rect2(slot-position-Vector2(38,93),Vector2(76,186))
-  draw_rect(mark,Color(color,.48),false,2)
  var center=Rect2(0,0,180,90)
  var nearby=is_instance_valid(runtime.game.player) and runtime.game.player.position.distance_squared_to(terminal_position())<110.0*110.0
  if nearby:
@@ -185,19 +178,6 @@ func draw_campaign_hq(t:Dictionary,color:Color):
 
 
 func draw_civic_hq(t:Dictionary,color:Color):
- var yard:=Rect2(Vector2(t.base.parking.position)-position,t.base.parking.size)
- if yard.has_area():
-  draw_rect(yard,Color("3a4242"))
-  for slot:Vector2 in t.base.slots:
-   draw_rect(Rect2(slot-position-Vector2(38,93),Vector2(76,186)),Color("75817e"),false,1.5)
- if apron_highlight:
-  var zone:=Rect2(22,95,136,115)
-  draw_rect(zone,Color(.97,.72,.26,.12))
-  for corner:Vector2 in [zone.position,Vector2(zone.end.x,zone.position.y),Vector2(zone.position.x,zone.end.y),zone.end]:
-   var dx:=1. if corner.x==zone.position.x else -1.
-   var dy:=1. if corner.y==zone.position.y else -1.
-   draw_line(corner,corner+Vector2(dx*13.,0.),Color("f8c46b"),2.)
-   draw_line(corner,corner+Vector2(0.,dy*13.),Color("f8c46b"),2.)
  var theme:String=t.owner if CivicRoof.FACTIONS.has(t.owner) else "redneck"
  var front:=Color("d4c7af") if theme=="redneck" else Color("ad8054") if theme=="beaver" else Color("a4c4cb")
  draw_rect(Rect2(3,5,181,92),Color(0,0,0,.26))
@@ -218,3 +198,46 @@ func draw_civic_hq(t:Dictionary,color:Color):
  if t.base_hp<400.:
   draw_rect(Rect2(12,-29,156,3),Color("462825"))
   draw_rect(Rect2(12,-29,156*clampf(t.base_hp/400.,0.,1.),3),color)
+
+
+func _draw_parking()->void:
+ var t:Dictionary=runtime.state.territories[territory_id]
+ var color:Color=runtime.State.COLORS[t.owner]
+ if civic_hq:
+  var yard:=Rect2(Vector2(t.base.parking.position)-position,t.base.parking.size)
+  if yard.has_area():
+   apron_canvas.draw_rect(yard,Color("3a4242"))
+   for slot:Vector2 in t.base.slots:
+    apron_canvas.draw_rect(Rect2(slot-position-Vector2(38,93),Vector2(76,186)),Color("75817e"),false,1.5)
+  if apron_highlight:
+   var zone:=Rect2(22,95,136,115)
+   apron_canvas.draw_rect(zone,Color(.97,.72,.26,.12))
+   for corner:Vector2 in [zone.position,Vector2(zone.end.x,zone.position.y),Vector2(zone.position.x,zone.end.y),zone.end]:
+    var dx:=1. if corner.x==zone.position.x else -1.
+    var dy:=1. if corner.y==zone.position.y else -1.
+    apron_canvas.draw_line(corner,corner+Vector2(dx*13.,0.),Color("f8c46b"),2.)
+    apron_canvas.draw_line(corner,corner+Vector2(0.,dy*13.),Color("f8c46b"),2.)
+  return
+ if district_world and (occupied_skin or district_theme=="beaver"):
+  var yard=Rect2(t.base.parking.position-position,t.base.parking.size)
+  var drive=Rect2(t.base.driveway.position-position,t.base.driveway.size)
+  var surface=Color("2e4137") if occupied_skin else Color("8a7453").darkened(base_variant*.037)
+  apron_canvas.draw_rect(yard,surface)
+  apron_canvas.draw_rect(drive,surface)
+  for slot in t.base.slots:
+   var mark=Rect2(slot-position-Vector2(38,93),Vector2(76,186))
+   apron_canvas.draw_rect(mark,Color(color,.48),false,2)
+  return
+ if is_instance_valid(dispatch_art):return
+ var appearance=runtime.state.styles.at(position+Vector2(90,45))
+ var ground=runtime.game.assets.get_texture("ground_"+appearance)
+ var parking=Rect2(t.base.parking.position-position,t.base.parking.size)
+ if ground:apron_canvas.draw_texture_rect(ground,parking,true)
+ else:apron_canvas.draw_rect(parking,Color("4a4c40"))
+ apron_canvas.draw_rect(parking,Color("abac85"),false,3)
+ var drive=Rect2(t.base.driveway.position-position,t.base.driveway.size)
+ apron_canvas.draw_rect(drive,Color("68614a"))
+ for slot in t.base.slots:
+  var p=slot-position
+  apron_canvas.draw_rect(Rect2(p-Vector2(39,95),Vector2(78,190)),Color("c5bc8a"),false,2)
+ apron_canvas.draw_string(ThemeDB.fallback_font,parking.position+Vector2(8,18),"FLEET",HORIZONTAL_ALIGNMENT_LEFT,-1,14,color)

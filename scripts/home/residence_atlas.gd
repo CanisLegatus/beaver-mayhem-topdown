@@ -13,7 +13,7 @@ const ZONES:=[1,0,1,5]
 const START:=Vector2i(11,8)
 
 static func available(model)->bool:
- return model!=null and model.world_pack!=null and str(model.world_pack.get("layout_id"))==ID
+ return model!=null and model.world_pack!=null and str(model.world_pack.get("layout_id")) in [ID,"world30-s60-g12-neighborhoods-v3"]
 
 static func property(id:String)->Dictionary:
  if not SITES.has(id):return {}

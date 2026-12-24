@@ -45,7 +45,7 @@ func check_atlas(model):
  Civic.relocate_saved_administration(model,old_case,old_jobs)
  check(old_case.room_vitals.get(moved,{}).get("hp")==21 and not old_case.room_vitals.has(duty),"existing secretary progress moved to the HQ")
  check(old_jobs.active.site==site.id and old_jobs.route==site.id and old_jobs.active.shift==shift,"exact old dispatcher address translated without modifying shift")
- var v2:=Store.WORLD_30X_METROPOLIS_V2_PATH
+ var v2:=Store.WORLD_30X_NEIGHBORHOODS_PATH if model.world_pack.layout_id==Store.FixedSave.NEIGHBORHOOD_LAYOUT else Store.WORLD_30X_METROPOLIS_V2_PATH
  check(Store.fixed_path_for(model)==v2 and Store.fixed_layout_for(v2)!=Store.fixed_layout_for(Store.WORLD_30X_METROPOLIS_PATH),"metropolis v2 remains an isolated save slot")
 func death():
  g.player.hit_grace=0.0;g.player.locomotion.invulnerable=0.
@@ -68,7 +68,7 @@ func run():
   g=Main.instantiate();root.add_child(g)
   var until:=Time.get_ticks_msec()+90000
   while (g.level==null or g.mode=="loading") and Time.get_ticks_msec()<until:await process_frame
-  if not check(g.level!=null and g.level.model.world_pack.layout_id==Store.FixedSave.METROPOLIS_V2_LAYOUT,"normal game boots modern metro layout"):quit(1);return
+  if not check(g.level!=null and g.level.model.world_pack.layout_id in [Store.FixedSave.METROPOLIS_V2_LAYOUT,Store.FixedSave.NEIGHBORHOOD_LAYOUT],"normal game boots modern metro layout"):quit(1);return
   g.resume()
   check_atlas(g.level.model)
   var site:Dictionary=g.level.model.civic_sites["zone-3-3"].civil_admin

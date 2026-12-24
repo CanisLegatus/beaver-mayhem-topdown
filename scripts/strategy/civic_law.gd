@@ -14,6 +14,7 @@ const OFFENSES := {
  "assault": {"points": 1, "standing": 16},
  "murder": {"points": 2, "standing": 25},
  "attack_police": {"points": 1, "standing": 20},
+ "metro_discharge": {"points": 1, "standing": 8},
 }
 
 var standing: Dictionary = {}
@@ -51,9 +52,19 @@ func record_crime(faction: String, kind: String, confirmed: bool, aggressive: bo
  var current := mini(3, previous + int(offense.points))
  standing[faction] = maxi(-100, int(standing[faction]) - int(offense.standing))
  var hostile := aggressive or bool(_cases.get(faction, {}).get("aggressive", false))
+ var alert:bool=metro_alert(faction)
  _cases[faction] = {"level": current, "aggressive": hostile, "offense": kind}
+ if alert:_cases[faction]["metro_alert"]=true
  return {"faction": faction, "previous_level": previous, "level": current,
   "standing": standing[faction], "aggressive": hostile, "offense": kind}
+
+func metro_alert(faction:String)->bool:
+ return bool(_cases.get(faction,{}).get("metro_alert",false))
+
+func flag_metro_alert(faction:String)->bool:
+ if level(faction)==0 or metro_alert(faction):return false
+ _cases[faction]["metro_alert"]=true
+ return true
 
 ## already_deployed counts actual dispatched units for this case. A nearby
 ## patrol is used before the station sends a level-one squad of up to three.
@@ -138,3 +149,4 @@ func restore(data: Dictionary) -> void:
   if grade == 0:continue
   _cases[faction] = {"level": grade, "aggressive": row.get("aggressive", false) == true,
    "offense": str(row.get("offense", ""))}
+  if row.get("metro_alert",false)==true:_cases[faction]["metro_alert"]=true

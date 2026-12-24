@@ -19,6 +19,9 @@ var furniture=[]
 var dividers=[]
 var roof:Node2D
 var roof_alpha=1.0
+var exterior_only:=false
+var lumber_shell_only:=false
+var lumber_can_cull:=false
 var tower_active:=false
 var tower_info:Dictionary={}
 var tower_occupied:=false
@@ -49,7 +52,10 @@ func setup(g,info,geometry=null):
  data=info
  position=data.rect.position
  texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
- for type in ["shed","bed","table","bar","wardrobe","chair","stove"]:
+ # Registered ordinary lots have a separate playable room and one-way exterior threshold.
+ # Keep true open arcade estates, non-portal preview and unregistered scenery unchanged.
+ exterior_only=game!=null and data.has("id") and not data.has("civic_kind") and data.get("type","")!="mansion" and game.level.model.district_preview.is_empty() and not "--show-legacy-planar-interiors" in OS.get_cmdline_user_args()
+ for type in (["shed"] if exterior_only else ["shed","bed","table","bar","wardrobe","chair","stove"]):
   if game!=null and ResourceLoader.exists("res://assets/"+type+".png"):textures[type]=game.assets.get_texture(type)
  if geometry==null:
   geometry=preload("res://scripts/world/building_geometry.gd").new()
@@ -94,6 +100,9 @@ func setup(g,info,geometry=null):
     service_style["door"]=geometry.visual_transform.affine_inverse()*door_position
     if service_style.ornament.has_area():textures["service_roof_kit"]=game.assets.get_texture(ServiceRoofs.ATLAS)
 
+ # New atlas only: keep the exact visible porch and silhouette, skip fully occluded interior.
+ lumber_can_cull=not exterior_only and game!=null and game.level.model.world_pack!=null and game.level.model.world_pack.layout_id==MetropolisOverlay.NEIGHBORHOOD_ID and district_plan.has("farm") and district_plan.has("rooms") and not data.has("civic_kind") and service_style.is_empty() and textures.has("roof_v3_0" if district_plan.farm else "roof_v3_2") and not "--neighborhood-full-interiors" in OS.get_cmdline_user_args()
+ lumber_shell_only=lumber_can_cull
  roof=Node2D.new()
  roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
  roof.z_index=3500
@@ -104,7 +113,7 @@ func setup(g,info,geometry=null):
   # Physical collision and draw depth derive from the real ground footprint.
   roof.z_index=int((position.y+data.rect.size.y)/64.)+19
   tower_wide=MetropolisArt.wants_terrace(tower_info)
-  tower_taller=game.level.model.world_pack!=null and game.level.model.world_pack.layout_id==MetropolisOverlay.FRONTAGE_ID
+  tower_taller=game.level.model.world_pack!=null and MetropolisOverlay.has_frontage(game.level.model.world_pack.layout_id)
   skyline_bounds=MetropolisArt.dimensions(tower_info,door_position,tower_wide,tower_taller)
  add_child(roof)
  roof.draw.connect(draw_roof)
@@ -120,9 +129,11 @@ func setup(g,info,geometry=null):
   oriented_art.game=game;oriented_art.data=geometry.canonical_info;oriented_art.textures=textures
   oriented_art.transform=geometry.visual_transform;oriented_art.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
   var inverse:Transform2D=geometry.visual_transform.affine_inverse()
-  oriented_art.walls=Orientation.rects(walls,inverse)
-  oriented_art.dividers=Orientation.rects(dividers,inverse)
-  oriented_art.furniture=Orientation.pieces(furniture,inverse)
+  # Exterior art uses only perimeter walls; canonical navigation retains all shapes.
+  oriented_art.walls=Orientation.rects(_perimeter_walls(walls,dividers,data.rect.size,modular) if exterior_only else walls,inverse)
+  if not exterior_only:
+   oriented_art.dividers=Orientation.rects(dividers,inverse)
+   oriented_art.furniture=Orientation.pieces(furniture,inverse)
   oriented_art.blueprint=geometry.canonical_plan
   add_child(oriented_art);oriented_art.draw.connect(draw_turned_interior)
   roof.transform=geometry.visual_transform
@@ -179,7 +190,13 @@ func _process(dt):
    tower_occupied=occupied
    roof.queue_redraw()
  roof.modulate.a=roof_alpha
- if (data.has("outcast_role") or data.has("regional_style")) and was_revealed!=reveal:refresh_district_art()
+ if lumber_can_cull:
+  var shell=not is_occupied_site() and roof_alpha>=1.0 and not reveal
+  if shell!=lumber_shell_only:
+   lumber_shell_only=shell
+   queue_redraw()
+   if is_instance_valid(oriented_art):oriented_art.queue_redraw()
+ if not exterior_only and (data.has("outcast_role") or data.has("regional_style")) and was_revealed!=reveal:refresh_district_art()
 func is_spacex_architecture()->bool:
  return district_plan.get("architecture","")=="spacex"
 func is_occupied_site()->bool:
@@ -205,6 +222,9 @@ func draw_turned_interior():
  if data.has("civic_kind"):return
  var art=oriented_art
  var plan:Dictionary=art.blueprint
+ if exterior_only:
+  _draw_portal_exterior(art,art.data,plan,art.walls)
+  return
  if is_occupied_site():
   if not reveal:return
   var echo=occupied_plan()
@@ -215,7 +235,7 @@ func draw_turned_interior():
  elif art.data.has("hamlet_role"):Hamlet.draw_interior(art,plan)
  elif art.data.has("beaver_dam_role"):Dam.draw_interior(art,plan)
  elif plan.get("architecture","")=="spacex":SpaceX.draw_interior(art,plan)
- elif plan.has("farm") and plan.has("rooms"):Lumber.draw_interior(art,plan)
+ elif plan.has("farm") and plan.has("rooms"):Lumber.draw_interior(art,plan,lumber_shell_only)
  else:_draw_turned_generic(art)
 
 func _draw_turned_generic(art)->void:
@@ -253,6 +273,9 @@ func draw_turned_roof():
 func _draw():
  if data.has("civic_kind"):_draw_civic_apron();return
  if is_instance_valid(oriented_art):return
+ if exterior_only:
+  _draw_portal_exterior(self,data,district_plan,_perimeter_walls(walls,dividers,data.rect.size,modular))
+  return
  if data.has("regional_style") and is_occupied_site():
   if reveal:Outcast.draw_interior(self,occupied_plan(),true)
   return
@@ -271,7 +294,7 @@ func _draw():
  if is_spacex_architecture():
   SpaceX.draw_interior(self,district_plan);return
  if not district_plan.is_empty():
-  Lumber.draw_interior(self,district_plan);return
+  Lumber.draw_interior(self,district_plan,lumber_shell_only);return
  if modular:
   draw_modular();return
  draw_floor(Rect2(Vector2.ZERO,data.rect.size))
@@ -520,3 +543,49 @@ func draw_window(p:Vector2,angle:float):
  draw_set_transform(p,angle)
  draw_texture_rect(tex,Rect2(-17,-17,34,34),false)
  draw_set_transform(Vector2.ZERO)
+
+
+# Only visible shell/apron art is emitted for accessible portal buildings. The
+# colliders, resident slots and separate interior scene are intentionally not changed.
+func _draw_portal_exterior(canvas,info:Dictionary,plan:Dictionary,perimeter:Array)->void:
+ var rotated:bool=canvas!=self
+ if (rotated or info.has("regional_style") or info.has("outcast_role")) and is_occupied_site():return
+ if info.has("hamlet_role"):Hamlet.draw_exterior(canvas,plan);return
+ if info.has("outcast_role"):Outcast.draw_exterior(canvas,plan);return
+ if info.has("beaver_dam_role"):Dam.draw_exterior(canvas,plan);return
+ if plan.get("architecture","")=="spacex":SpaceX.draw_exterior(canvas,plan);return
+ if plan.has("farm") and plan.has("rooms"):Lumber.draw_exterior(canvas,plan);return
+ # No interior painting for campus support buildings or frontier themed shells.
+ # Their roof already covers the actual footprint; keep the original doorway mark.
+ if info.get("sx_support_v8",false):return
+ if info.has("frontier_art_role"):
+  var palette={"beaver":Color("c89c6b"),"neutral":Color("b1ac9a"),"outcast":Color("766b87")}
+  var theme=preload("res://scripts/world/district_frontier_preview.gd").active_theme(game,game.level.model.chunks[Vector2i(position/800)])
+  draw_line(door_position+Vector2(-45,0),door_position+Vector2(45,0),palette[theme],3.)
+  return
+ # Generic visible edge walls/windows, never partitions or furnishings.
+ if rotated:
+  for wall:Rect2 in perimeter:
+   canvas.draw_rect(wall.grow(1.),Color("354239"))
+   canvas.draw_rect(wall,Color("ae8968"),false,1.0)
+  return
+ for wall:Rect2 in perimeter:draw_wall(wall)
+ if modular:
+  for wall:Rect2 in perimeter:
+   if wall.size.x>=70:
+    for x in range(int(wall.position.x)+24,int(wall.end.x)-12,80):draw_window(Vector2(x+12,wall.position.y+4),0)
+   elif wall.size.y>=70:
+    for y in range(int(wall.position.y)+25,int(wall.end.y)-12,80):draw_window(Vector2(wall.position.x+4,y+12),PI/2)
+  for step in range(3):draw_line(door_position+Vector2(-43,step*5),door_position+Vector2(43,step*5),Color("c2a371"),3)
+  draw_line(door_position+Vector2(-35,-6),door_position+Vector2(35,-6),Color("f4d291"),3)
+ else:
+  draw_rect(Rect2(230,90,10,37),Color("edc780"))
+  draw_line(Vector2(80,282),Vector2(160,282),Color("e5c58b"),3)
+
+static func _perimeter_walls(source:Array,inner:Array,extent:Vector2,is_modular:bool)->Array:
+ var result=[]
+ for wall:Rect2 in source:
+  if wall in inner:continue
+  if is_modular or wall.position.x<1. or wall.position.y<1. or wall.end.x>extent.x-1. or wall.end.y>extent.y-1.:
+   result.append(wall)
+ return result
