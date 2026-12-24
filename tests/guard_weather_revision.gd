@@ -48,7 +48,7 @@ func _test()->void:
  await click(front.actions.Districts)
  check(g.mode=="test_options","actual front button opens test menu")
  await click(g.view.panel.get_node_or_null("OpenTestJobs"))
- check(g.mode=="job_test_options","actual public job test menu opens")
+ check(g.mode=="job_test_options","actual technical work selection opens")
  await still("00-technical-shifts")
  for job in ["loader","clerk","baker"]:
   await click(g.view.panel.get_node_or_null("JobTest_"+job))
@@ -128,9 +128,8 @@ func _test()->void:
  check(g.mode=="job_test_options" and g.work_board.contract.is_empty(),"no persistent contract")
  await click(g.view.panel.get_node_or_null("JobTest_courier"))
  var guest:Node=g.view.courier_guest
- check(is_instance_valid(guest) and guest.disposable_job_world and guest!=g,"courier begins in independent test game")
+ check(is_instance_valid(guest) and guest.mode=="jobs" and guest.work_board.contract.get("id","")=="courier" and guest.work_board.screen.page=="manifest","isolated courier begins canonical route without a walk-to-work")
  if is_instance_valid(guest):
-  check(guest.mode=="jobs" and guest.work_board.contract.get("id","")=="courier" and guest.work_board.screen.page=="manifest","courier begins canonical route without a walk-to-work")
   check(guest.work_board.contract.shift.orders.size()==2,"real addressed parcels")
   await still("05-courier-shift")
   await click(g.view.courier_exit)

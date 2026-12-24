@@ -80,6 +80,11 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c SHA256SUMS
+          live_head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$live_head" != "$GITHUB_SHA" ]]; then
+            echo "Superseded by main $live_head; refusing to publish a stale APK." >&2
+            exit 1
+          fi
           tag=v0.24.0
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite." >&2
