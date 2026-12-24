@@ -24,6 +24,7 @@ var faucet_droplets:Array[MeshInstance3D]=[]
 var faucet_endpoint:=Vector3.INF
 var steam:GPUParticles3D
 var smoke:GPUParticles3D
+var tray_top_y:=0.0
 var burner_fx:Dictionary={}
 var burner_light:Dictionary={}
 var yaw:=0.0
@@ -336,6 +337,8 @@ func _stations()->void:
   Craft.mount(seat,"dining_chair",Vector3(0,-.44,0))
  var scales:=_base("scales",Vector3(-1.59,1.004,-2.40),Vector3(.47,.071,.38),"")
  Craft.mount(scales,"weighing_scale")
+ tray_top_y=_rendered_y_range(scales).y
+ _collider(scales,Vector3(.394,.006,.245),Vector3(0,tray_top_y-.003,-.039))
  var chopping:=_base("board",Vector3(-.20,1.0,-2.42),Vector3(.46,.043,.33),"")
  Craft.mount(chopping,"cutting_board")
 
@@ -564,10 +567,32 @@ func set_pour(prop:RigidBody3D=null, target:=Vector3.INF, kind:="", rate:=0.0, s
 func half_height(obj:RigidBody3D)->float:
  return float(obj.get_meta("half_height",.055))
 
+# Upright local bounds from the imported visible triangles, not the grab collider.
+# Used once for the authored tray and cached per prop when it first reaches a scale.
+func _rendered_y_range(root_node:Node3D)->Vector2:
+ var lo:=INF;var hi:=-INF
+ for node in root_node.find_children("*","MeshInstance3D",true,false):
+  var m:=node as MeshInstance3D
+  if m.mesh==null or not m.visible:continue
+  var xform:=root_node.global_transform.affine_inverse()*m.global_transform
+  for s in m.mesh.get_surface_count():
+   var points=m.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+   if points==null:continue
+   for v:Vector3 in points:
+    var y:float=(xform*v).y
+    lo=minf(lo,y);hi=maxf(hi,y)
+ return Vector2(lo,hi)
+
 func placement_point(id:String, aim:Vector2, obj:RigidBody3D, yaw_angle:float)->Vector3:
  var center:=position_of(id)
  if not center.is_finite():return Vector3.INF
  var headroom:=support_height(id)+half_height(obj)+.014
+ if id=="scales":
+  if not obj.has_meta("visual_foot_y"):
+   var bottom:=_rendered_y_range(obj).x
+   obj.set_meta("visual_foot_y",bottom if is_finite(bottom) else -half_height(obj))
+  headroom=support_height(id)-float(obj.get_meta("visual_foot_y"))
+  center.z-=.039
  if id=="sink":
   var lip:=position_of("faucet_lip")
   center.x=lip.x;center.z=lip.z
@@ -591,6 +616,7 @@ func placement_point(id:String, aim:Vector2, obj:RigidBody3D, yaw_angle:float)->
  var q:=PhysicsShapeQueryParameters3D.new()
  q.shape=shape
  var excluded:Array[RID]=[obj.get_rid()]
+ if id=="scales":excluded.append((anchors[id] as CollisionObject3D).get_rid())
  if id=="sink":
   # The faucet has a broad input target, not a solid block across its nozzle.
   var tap:=anchors.get("faucet") as StaticBody3D
@@ -609,7 +635,7 @@ func placement_point(id:String, aim:Vector2, obj:RigidBody3D, yaw_angle:float)->
 
 func support_height(id:String)->float:
  match id:
-  "scales":return 1.058
+  "scales":return position_of("scales").y+tray_top_y
   "burner","burner_pan","burner_pot":return 1.102
   "table":return .846
   "sink":return 1.017

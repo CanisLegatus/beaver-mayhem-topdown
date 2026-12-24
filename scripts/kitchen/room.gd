@@ -484,7 +484,7 @@ func _world_tap(point:Vector2, assisted:bool)->void:
  var id:=_aim(point,assisted)
  if id.is_empty():return
  current_aim=point*Vector2(sub.size)/size
- if assisted:tap_focus=point
+ if assisted and touch_controls:tap_focus=point
  _choose(id)
  _activate_primary()
 
@@ -987,7 +987,7 @@ func _gui_input(event:InputEvent) -> void:
   elif Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):look_delta+=event.relative
  elif event is InputEventMouseButton and event.device!=InputEvent.DEVICE_ID_EMULATION and event.button_index==MOUSE_BUTTON_LEFT and event.pressed and not touch_controls:
   if not work_id.is_empty():return
-  _world_tap(event.position,false)
+  _world_tap(event.position,true)
   accept_event()
  elif event is InputEventScreenTouch:
   desktop_cursor_active=false

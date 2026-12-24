@@ -10,6 +10,17 @@ func test(_args):
  await point_at("scales")
  await direct()
  check(room.scale_id=="bowl" and room.holding=="","direct placement onto kitchen scale")
+ var bowl=stage.get_prop("bowl")
+ var tray=stage.anchors["scales"]
+ var foot:float=bowl.global_position.y+stage._rendered_y_range(bowl).x
+ var tray_top:float=tray.global_position.y+stage._rendered_y_range(tray).y
+ print("CONTACT world y foot/tray ",foot," / ",tray_top," gap mm ",(foot-tray_top)*1000.0)
+ check(absf(foot-tray_top)<.00025,"actual rendered bowl and scale tray touch")
+ stage.camera.position.y=.34
+ var target:=Vector3(bowl.global_position.x,tray_top+.012,bowl.global_position.z)
+ await view_at(target,Vector3(.25,-.2,.72))
+ await capture("contact")
+ stage.camera.position.y=.76
  await point_at("egg")
  await direct()
  check(room.holding=="egg","picked egg with no button")
@@ -39,7 +50,7 @@ func test(_args):
 
 func view_at(t:Vector3,offset:Vector3):
  stage.player.global_position=t+offset
- var vec=t-(stage.player.global_position+Vector3.UP*.76)
+ var vec=t-(stage.player.global_position+Vector3.UP*stage.camera.position.y)
  stage.yaw=atan2(-vec.x,-vec.z);stage.pitch=atan2(vec.y,Vector2(vec.x,vec.z).length())
  await waitf(6)
 
@@ -58,3 +69,4 @@ func direct():
  else:
   touch(q,true);await waitf(1);touch(q,false)
  await waitf(5)
+ print("Applied: ",room.focus_id," in hand ",room.holding," hob ",room.burners)
