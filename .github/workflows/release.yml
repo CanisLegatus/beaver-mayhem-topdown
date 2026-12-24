@@ -1,8 +1,6 @@
 name: Release Beaver Mayhem | Metro Ring
 on:
-  push:
-    branches: [main]
-    paths: ['project.godot']
+  # Historical Metro Ring edition: automatic Metropolis releases use a separate workflow.
   workflow_dispatch:
 
 permissions:
