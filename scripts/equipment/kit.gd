@@ -52,6 +52,12 @@ func restore(data:Variant)->void:
   if valid.size()==4:quick.assign(valid)
  combat=d.get("combat",false)==true
  classic_selected=d.get("classic_selected",true)!=false
+ # Legacy loadouts did not store the standard launcher as a quick item.
+ # Recover their configured relic without displacing the classic default.
+ if not d.has("classic_selected") and not quick.has(item):
+  var legacy_slot:=_index(d.get("active_slot",3),4)
+  if quick[legacy_slot]==-1:legacy_slot=3
+  quick[legacy_slot]=item
  active_slot=quick.find(-1 if classic_selected else item)
  if active_slot<0:
   active_slot=_index(d.get("active_slot",0),4);quick[active_slot]=-1 if classic_selected else item

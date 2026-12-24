@@ -22,7 +22,13 @@ func slot(name_:String)->void:
 func frames(n:int):
  for i in n:await physics_frame
 func deploy_cycle(label:String):
- slot("s0")
+ # The standard launcher now occupies an ordinary quick slot. Select
+ # a real configured relic before exercising all ten relic-specific casts.
+ var relic_slot:=0
+ for i in game.equipment.quick.size():
+  if game.equipment.quick[i]>=0:
+   relic_slot=i;break
+ slot("s%d"%relic_slot)
  var seen:Dictionary={}
  for i in 10:
   var id:String=game.equipment.held_id()

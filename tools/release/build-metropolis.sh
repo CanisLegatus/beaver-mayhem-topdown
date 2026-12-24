@@ -115,6 +115,7 @@ XDG_DATA_HOME="$tmp/neighborhood-save-data" XDG_CONFIG_HOME="$tmp/neighborhood-s
 check compact_dash "$tmp/compact-dash.log" -- --world-30x-metropolis
 check district_story_contract "$tmp/district-story-contract.log"
 check district_story_gameplay "$tmp/district-story-gameplay.log" -- --world-30x-metropolis --seed=60
+# Validate the standard launcher as one of four real inventory slots, including legacy recovery.
 for test_name in equipment_loadout field_relics field_relic_physics; do
   check "$test_name" "$tmp/$test_name.log"
 done
