@@ -58,7 +58,10 @@ func configure(style:String,west_open:bool,east_open:bool,express:bool)->void:
    if key in ["bridge","interchange","interchange_west"]:h.position.y=-6.4
    var near_node:=required(style,key,"near")
    var far_node:=required(style,key,"far") if ResourceLoader.exists(prefix+"far/"+key+".scn","PackedScene") else null
-   if key=="facilities":preload("res://scripts/visual/interior_craft.gd").mount(near_node,"annex_"+style)
+   if key=="facilities":
+    var craft=preload("res://scripts/visual/interior_craft.gd")
+    craft.mount(near_node,"annex_"+style)
+    if style=="beaver":craft.mount(near_node,"beaver_washroom")
    if key in ["entry","platform"]:
     var stow:Dictionary={
      "beaver":[Vector3(-3.55,.76,-1.69),Vector3(-8.14,-5.91,16.04)],

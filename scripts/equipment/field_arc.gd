@@ -18,16 +18,19 @@ var aimed:=Vector2.ZERO
 var press_usec:=0
 var continued:=false
 var aim_inside:=true
+var fps_touch_room:WeakRef
 const CLASSIC_HOLD_USEC:=180000
 const ARC_DEGREES=[-177.,-140.,-103.,-66.]
 const SUPPRESS=-99999
 func setup(owner_hud)->void:
  hud=owner_hud;game=hud.game;mouse_filter=Control.MOUSE_FILTER_IGNORE
+ set_physics_process(false);set_process_input(false)
  visibility_changed.connect(func():
   if not is_visible_in_tree():cancel();wardrobe=false)
 func cancel()->void:
  for key in decisions:swallowed[key]=true
  decisions.clear();aiming_id=-99;aimed=Vector2.ZERO;continued=false;aim_inside=true
+ fps_touch_room=null;set_physics_process(false);set_process_input(false)
  if game:game.arc_aim=Vector2.ZERO;game.arc_shot=false
  queue_redraw()
 func update_layout()->void:
@@ -71,7 +74,38 @@ func _combat_supported()->bool:
  if not is_instance_valid(room):return true
  if room.has_method("field_combat_available"):return room.field_combat_available()
  return game.equipment.uses_classic()
+# For FPS touch, the original finger owns the gesture until release/cancel,
+# including over other controls. It turns the camera and retries the ordinary
+# scene fire call; that call owns the weapon cooldown and its effects.
+func _fps_touch_valid()->bool:
+ if fps_touch_room==null or not decisions.has(aiming_id) or not is_visible_in_tree() or not game.equipment.combat:return false
+ var state:Dictionary=decisions[aiming_id]
+ var room=fps_touch_room.get_ref()
+ return is_instance_valid(room) and room==game.shared_3d_field_room() and state.plane==game.mode and state.rev==game.equipment.revision and _combat_supported()
+
+func _stop_fps_touch(suppress_release:bool)->void:
+ if suppress_release:
+  swallowed[aiming_id]=true
+  decisions.erase(aiming_id)
+ aiming_id=-99;fps_touch_room=null
+ set_physics_process(false);set_process_input(false)
+ queue_redraw()
+
+func _physics_process(_dt:float)->void:
+ if not _fps_touch_valid():
+  _stop_fps_touch(true)
+  return
+ fps_touch_room.get_ref().field_combat_press()
+
+func _input(e:InputEvent)->void:
+ # Own the release before a modal or sibling HUD control can consume it.
+ if fps_touch_room==null or not (e is InputEventScreenDrag or e is InputEventScreenTouch):return
+ if e.index==aiming_id and (e is InputEventScreenDrag or not e.pressed or e.canceled):
+  route(e)
+  get_viewport().set_input_as_handled()
+
 func classic_trigger(consume:=false)->bool:
+ if fps_touch_room!=null:return false
  if not game.equipment.uses_classic() or not is_visible_in_tree() or not aim_inside or not decisions.has(aiming_id):return false
  var state:Dictionary=decisions[aiming_id]
  if state.plane!=game.mode or state.rev!=game.equipment.revision:return false
@@ -92,6 +126,10 @@ func route(e:InputEvent)->bool:
  if e is InputEventScreenDrag or e is InputEventMouseMotion:
   if swallowed.has(id):return true
   if id!=aiming_id:return decisions.has(id)
+  if fps_touch_room!=null:
+   if not _fps_touch_valid():_stop_fps_touch(true)
+   else:fps_touch_room.get_ref().field_look(e.relative)
+   return true
   var offset:=local-press_origin
   aim_inside=offset.length()<=shoulder*1.65
   if offset.length()>7. and aim_inside:
@@ -99,7 +137,7 @@ func route(e:InputEvent)->bool:
   else:
    aimed=Vector2.ZERO;game.arc_aim=Vector2.ZERO
   queue_redraw();return true
- if e.pressed:
+ if e.pressed and not e.canceled:
   swallowed.erase(id)
   var key:=hit(local)
   if key.is_empty():
@@ -111,12 +149,25 @@ func route(e:InputEvent)->bool:
     aiming_id=id;press_origin=local;aimed=Vector2.ZERO
     press_usec=Time.get_ticks_usec();continued=false;aim_inside=true
     game.controls.mouse_active=false
+    var room=game.shared_3d_field_room() if not mouse else null
+    if is_instance_valid(room) and room.has_method("field_look") and room.has_method("field_combat_press"):
+     if _combat_supported():
+      fps_touch_room=weakref(room)
+      set_process_input(true);set_physics_process(true)
+      queue_redraw()
+      room.field_combat_press()
+     else:
+      decisions[id].key="noop";aiming_id=-99
   return true
  if swallowed.erase(id):return true
  if not decisions.has(id):return false
  var entry:Dictionary=decisions[id];decisions.erase(id)
  var action:String=entry.key
  var attacking:=aiming_id==id
+ if attacking and fps_touch_room!=null:
+  # Unlike the 2D thumbstick, an FPS drag has no release-shot or drag radius.
+  _stop_fps_touch(false)
+  return true
  if attacking:aiming_id=-99
  if e.canceled or entry.rev!=game.equipment.revision or entry.plane!=game.mode or (not attacking and hit(local)!=action) or (attacking and local.distance_to(press_origin)>shoulder*1.65):
   if attacking:game.arc_aim=Vector2.ZERO;aimed=Vector2.ZERO;continued=false
@@ -165,7 +216,7 @@ func _draw()->void:
    var rect:=Rect2(p-Vector2.ONE*small*.65,Vector2.ONE*small*1.3)
    game.equipment.icon(self,rect,game.equipment.quick[i])
    _font(str(i+1),p+Vector2(-small,small-3),2.*small,10,gold)
- draw_circle(mid,r,Color("142b2ddd"),true,-1,true)
+ draw_circle(mid,r,Color("384037ed") if fps_touch_room!=null else Color("142b2ddd"),true,-1,true)
  var edge:=gold if mode else ice if hud.interact.visible else dim
  draw_arc(mid,r-1,0,TAU,64,edge,3.,true);draw_arc(mid,r-6,PI*.95,PI*1.85,30,Color(edge,.5),1.,true)
  if mode:

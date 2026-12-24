@@ -1,0 +1,124 @@
+extends SceneTree
+const Game=preload("res://scripts/game.gd")
+const ActivityAwait=preload("res://tests/activity_await.gd")
+var checks:=0
+var failures:=0
+var g:Node
+var capture_dir:=""
+func _initialize():run.call_deferred()
+func check(ok:bool,label:String):
+ checks+=1
+ if not ok:failures+=1;printerr("FAIL full-frame: ",label)
+func frames(n:=3):
+ for i in n:await process_frame
+func shot(name:String):
+ if capture_dir.is_empty() or DisplayServer.get_name()=="headless":return
+ RenderingServer.render_loop_enabled=true
+ await process_frame;await RenderingServer.frame_post_draw
+ var img:=root.get_texture().get_image()
+ check(img.get_size()==Vector2i(2048,921) and img.save_jpg(capture_dir.path_join(name+".jpg"),.90)==OK,"native image "+name)
+ RenderingServer.render_loop_enabled=false
+func tap(b:Control):
+ if not is_instance_valid(b):check(false,"missing real UI control");return
+ for down in [true,false]:
+  var e:=InputEventScreenTouch.new();e.index=7;e.position=b.get_global_rect().get_center();e.pressed=down
+  root.push_input(e,true);await process_frame
+ await frames(2)
+func whole(c:Control,label:String):
+ var want:=root.get_visible_rect();var got:=c.get_global_rect()
+ check(got.position.distance_to(want.position)<1. and got.size.distance_to(want.size)<1.,label+" covers physical view")
+func aspect(v:SubViewport,screen:Control,label:String):
+ check(is_instance_valid(v) and absf(float(v.size.x)/v.size.y-screen.size.x/screen.size.y)<.012,label+" camera aspect matches drawn view")
+ var cam:=v.get_camera_3d()
+ check(is_instance_valid(cam) and cam.project_ray_normal(Vector2(v.size)*.5).dot(-cam.global_basis.z)>.99999,label+" centre ray")
+func run():
+ Input.emulate_mouse_from_touch=true
+ if DisplayServer.get_name()!="headless":RenderingServer.render_loop_enabled=true
+ for a in OS.get_cmdline_user_args():
+  if a.begins_with("capture="):capture_dir=a.trim_prefix("capture=")
+ root.content_scale_size=Vector2i(960,540);root.size=Vector2i(2048,921)
+ g=Game.new();root.add_child(g);await frames()
+ # Use the real ordinary public technical shift menu.
+ var deadline:=Time.get_ticks_msec()+120000
+ while g.mode=="loading" and Time.get_ticks_msec()<deadline:await process_frame
+ check(g.mode=="menu","ordinary menu")
+ await tap(g.view.panel.get_node("FrontMenu").actions.Districts)
+ await tap(g.view.panel.get_node("OpenTestJobs"))
+ await tap(g.view.panel.get_node("GuardShiftLab"))
+ if not is_instance_valid(g.view.guard_lab):quit(1);return
+ var table:Control=g.view.guard_lab.screen.content
+ deadline=Time.get_ticks_msec()+120000
+ while table.has_meta("guard_warming") and Time.get_ticks_msec()<deadline:await process_frame
+ await frames()
+ check(not table.has_meta("guard_warming"),"guard scene genuinely warmed")
+ var world_rect:=root.get_visible_rect();var picture:Rect2=table.table_hit.get_global_rect()
+ check(absf(picture.position.x-world_rect.position.x)<1. and absf(picture.size.x-world_rect.size.x)<1.,"guard camera fills horizontal screen below intentional top toolbar")
+ aspect(table.viewport,table.table_hit,"guard")
+ check(table.eyelids.get_global_rect().size.distance_to(world_rect.size)<1.,"guard sleep covers entire frame")
+ check(table.salt.get_global_rect().is_equal_approx(picture),"guard aim overlay matches wide camera")
+ await shot("01-guard-wide")
+ await tap(table.dog_button);await create_timer(.8).timeout
+ check(table.dog_view,"actual wide HUD turns to Zhuchka")
+ await shot("02-zhuchka-wide")
+ g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST);await frames(6)
+ check(g.mode=="job_test_options" and g.view.panel.size.is_equal_approx(Vector2(960,540)),"2D job menu unchanged")
+ g.start_level(42,1);g.resume();g.sound.muted=true
+ g.player.position=g.level.home_site.door;g.level.stream_at(g.player.position,true)
+ await physics_frame;await physics_frame;g.interact();await frames()
+ if g.home_room==null:check(false,"actual house entered");quit(1);return
+ whole(g.home_room,"home cutaway")
+ await shot("03-home-wide")
+ var house=g.home_room
+ # Real interaction point and activity opening. No engine opponent started.
+ var entries:=[
+  ["chess","chess_room",house.chess_interaction_point(),"sub","surface"],
+  ["go","go_room",house.go_interaction_point(),"sub","surface"],
+  ["twenty_one","twenty_one_room",house.twenty_one_interaction_point(),"sub","surface"],
+  ["billiards","billiards_room",house.billiards_interaction_point(),"sub","scene"],
+  ["kitchen","kitchen_room",house.kitchen_interaction_point(),"sub","scene"],
+ ]
+ for entry in entries:
+  house.avatar=entry[2];await frames();g.interact()
+  var ok:bool=await ActivityAwait.mounted(g,entry[1],30000);check(ok,"actual entry "+entry[0])
+  if not ok:quit(1);return
+  var room:Control=g.get(entry[1]);await frames(10)
+  whole(room,entry[0]);aspect(room.get(entry[3]),room.get(entry[4]),entry[0])
+  var ui:Control=room.get_node_or_null("SafeFrameUI")
+  check(is_instance_valid(ui) and root.get_visible_rect().grow(1.).encloses(ui.get_global_rect()),entry[0]+" safe controls")
+  root.size=Vector2i(960,540);await frames(5);whole(room,entry[0]+" 16:9");aspect(room.get(entry[3]),room.get(entry[4]),entry[0]+" 16:9")
+  root.size=Vector2i(2048,921);await frames(5);whole(room,entry[0]+" resized wide");aspect(room.get(entry[3]),room.get(entry[4]),entry[0]+" resized wide")
+  await create_timer(1.0).timeout
+  await shot("04-"+entry[0]+"-wide")
+  g.call("_return_from_"+entry[0]);await frames(4)
+ # The hatch is an ordinary home interaction, with its native lift view.
+ house.avatar=house.cell_center(house.cellar_hatch_cell());await frames();g.interact();await frames(5)
+ if not is_instance_valid(house.cellar):check(false,"actual cellar entrance");quit(1);return
+ whole(house.cellar,"basement lift");aspect(house.cellar.vp,house.cellar,"basement lift");await shot("05-basement-wide")
+ house.cellar._descend();var end:int=Time.get_ticks_msec()+30000
+ while house.cellar.lift_mode and Time.get_ticks_msec()<end:await physics_frame
+ check(not house.cellar.lift_mode,"actual maze loaded after lift")
+ whole(house.cellar,"basement maze");aspect(house.cellar.vp,house.cellar,"basement maze");await shot("05-basement-maze-wide")
+ house._close_cellar();await frames()
+ # Read a real owned book through the home bookcase and exercise its 3D cover.
+ house.avatar=house.bookshelf_interaction_point();await frames();g.interact();await frames()
+ check(is_instance_valid(g.book_library),"actual bookcase opened")
+ if is_instance_valid(g.book_library):
+  var first:String=preload("res://scripts/books/catalog.gd").FIRST
+  await tap(g.book_library.actions[first]);await tap(g.book_library.actions[first])
+  var opened:bool=await ActivityAwait.mounted(g,"book_reader",30000);check(opened,"actual book reader mounted")
+  if opened:
+   var reader=g.book_reader;await frames(5);whole(reader,"book reader");aspect(reader._inspection_view,reader._inspection,"book 3D cover")
+   check(root.get_visible_rect().grow(1.).encloses(reader._close.get_global_rect()),"book close button in safe frame")
+   await shot("06-book-wide");reader.close_reader();await frames(5)
+ # Jigota's own maze uses a full screen texture and separate reticle.
+ house.avatar=house.cell_center(house.Layout.JIGOTA_GATE)
+ var found:bool=house._jigota_near()
+ check(found,"jigota reachable")
+ if found:
+  g.interact();var ok:bool=await ActivityAwait.mounted(g,"jigota_trial",30000);check(ok,"actual jigota entrance")
+  if ok:
+   var trial=g.jigota_trial
+   await create_timer(2.0).timeout;whole(trial,"jigota");aspect(trial.maze.viewport_3d,trial.maze,"jigota")
+   await shot("07-jigota-wide");g._return_from_jigota(false);await frames()
+ print("3D full frame ",checks-failures,"/",checks)
+ g.queue_free();await frames();quit(1 if failures else 0)

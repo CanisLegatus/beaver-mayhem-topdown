@@ -1,4 +1,5 @@
 extends RefCounted
+const LogFlight=preload("res://scripts/combat/fps_log.gd")
 const DirectionalActor=preload("res://scripts/interiors/station_actor_view.gd")
 ## A visual proxy for each unique living street officer; health, death, faction
 ## and escalation all belong to that same strategic actor, not a station clone.
@@ -399,7 +400,7 @@ func _tick_bolts(dt:float)->void:
    bolts.erase(bolt);continue
   bolt.age+=dt
   var fraction:=clampf(bolt.age/bolt.duration,0.,1.)
-  var p:Vector3=bolt.from.lerp(bolt.to,fraction)
+  var p:Vector3=LogFlight.position_at(bolt.from,bolt.to,fraction)
   station.feedback.place(bolt.fx,station.train.to_global(p) if moving else p)
   var dir:Vector3=bolt.to-bolt.from
   if moving:dir=station.train.global_basis*dir
@@ -408,6 +409,7 @@ func _tick_bolts(dt:float)->void:
   # Scan the interval actually travelled this frame, before removing the
   # object. The display and contact share age/duration and motion domain.
   var foot:Vector3=bolt.a.lerp(bolt.b,fraction)
+  if bolt.has("normal"):foot=p-Vector3.UP*.95
   var last:Vector3=bolt.last
   bolt.last=foot
   var contact:=false
@@ -421,7 +423,7 @@ func _tick_bolts(dt:float)->void:
      var victim=row.actor.get_ref()
      if not is_instance_valid(victim) or victim.dead or victim.faction!=_owner() or (moving and not row.aboard):continue
      var now:Vector3=row.ride if moving else row.p
-     if not _swept_body(last,foot,now,.59):continue
+     if not _swept_body(last,foot,now,.59,.78):continue
      if not (_cabin_path(bolt.a,now) if moving else _clear_path(bolt.a,now,row.aboard)):continue
      if victim.shield_time>0.:
       victim.shield_time=0.;station.feedback.impact(_world_point(now,moving,1.08));contact=true;break
@@ -435,9 +437,12 @@ func _tick_bolts(dt:float)->void:
      hits+=1;station.feedback.confirm_damage(_world_point(bolt.a,moving,.88));contact=true
   if not contact and fraction<1.:continue
   bolt.fx.hide();bolts.erase(bolt)
-  if not contact and (source==game.player or not bolt.eligible):
-   station.feedback.impact(_world_point(bolt.b,moving,1.12))
-   if source==game.player:station.feedback.rattle_log(_world_point(bolt.b,moving,0.),(station.train.global_basis*(bolt.b-bolt.a)) if moving else bolt.b-bolt.a)
+  if source==game.player and bolt.has("normal"):
+   var world_p:Vector3=station.train.to_global(p) if moving else p
+   var normal:Vector3=station.train.global_basis*bolt.normal if moving else bolt.normal
+   if not contact and normal.length_squared()>.01:station.feedback.impact(world_p)
+   station.feedback.scatter_log(world_p+normal*.085,LogFlight.rebound(dir.normalized(),normal,contact),1 if normal.length_squared()>.01 and not contact else 0,_metro_surface)
+  elif not contact and not bolt.eligible:station.feedback.impact(_world_point(bolt.b,moving,1.12))
 
 func _civilian_contact(last:Vector3,foot:Vector3,origin:Vector3)->bool:
  var riders=station.gallery.riders
@@ -454,7 +459,7 @@ func _civilian_contact(last:Vector3,foot:Vector3,origin:Vector3)->bool:
     var p:Vector2=r.p
     at=Vector3(station.gallery.origin+p.x,station._floor(p),p.y)
    else:at=r.node.global_position
-   if not _swept_body(last,foot,at,.40):continue
+   if not _swept_body(last,foot,at,.40,.78):continue
    var distance:=origin.distance_squared_to(at)
    if distance<nearest:nearest=distance;selected=r;selected_layer=layer;place=at
  if selected.is_empty() or not _clear_path(origin,place):return false
@@ -473,37 +478,59 @@ func _civilian_contact(last:Vector3,foot:Vector3,origin:Vector3)->bool:
   game.strategy.state.record_player_crime(location.zone,"assault",true,true,location.owner,"metro-civilian:%s:%s:%s:%d"%[stop_id,int(selected_layer),str(selected.id),floori(game.strategy.state.time/6.)],location.point)
  return true
 
-static func _swept_body(a:Vector3,b:Vector3,feet:Vector3,radius:float)->bool:
- var x:=Vector2(a.x,a.z);var y:=Vector2(b.x,b.z);var target:=Vector2(feet.x,feet.z)
- var delta:=y-x
- var t:=clampf((target-x).dot(delta)/maxf(delta.length_squared(),.000001),0.,1.)
- return absf(lerpf(a.y,b.y,t)-feet.y)<.48 and target.distance_squared_to(x+delta*t)<radius*radius
+static func _swept_body(a:Vector3,b:Vector3,feet:Vector3,radius:float,height:=.48)->bool:
+ # Clip the swept segment to the vertical extent first. This also handles
+ # shots directed almost straight down, not just horizontal trajectories.
+ var lo:=0.;var hi:=1.;var dy:=b.y-a.y
+ if absf(dy)<.00001:
+  if absf(a.y-feet.y)>height:return false
+ else:
+  var y0:=(feet.y-height-a.y)/dy;var y1:=(feet.y+height-a.y)/dy
+  lo=maxf(0.,minf(y0,y1));hi=minf(1.,maxf(y0,y1))
+  if lo>hi:return false
+ var x:=Vector2(a.x,a.z);var delta:=Vector2(b.x-a.x,b.z-a.z);var target:=Vector2(feet.x,feet.z)
+ var t:=clampf((target-x).dot(delta)/maxf(delta.length_squared(),.000001),lo,hi)
+ return target.distance_squared_to(x+delta*t)<radius*radius
 
 func _fire(_direction:Vector2):
- var ray:Vector3=-station.camera.global_transform.basis.z
- var eye:Vector3=station.camera.global_position
- var here:=world_sample(station.pose)
- var closest:=18.0;var chosen=null
- var q:=Track.canonical(station.pose,station.track_side)
+ var cam:Camera3D=station.camera
+ var ray:=LogFlight.sight(cam)
+ var eye:=cam.global_position
  var moving:bool=station.moving
+ var here:=world_sample(station.pose)
+ var q:=Track.canonical(station.pose,station.track_side)
  var a:=Vector3(q.x,0.,q.y-Track.NEAR_Z) if moving else here
- var end:=a
- for row in rows.values():
-  var actor=row.actor.get_ref()
-  if not is_instance_valid(actor) or actor.dead:continue
-  var centre:Vector3=row.view.global_position+Vector3.UP*.16
-  var along:=ray.dot(centre-eye)
-  var sight:=eye+ray*along
-  var separation:=sight-centre
-  if along<=0. or along>=closest or Vector2(separation.x,separation.z).length()>.57 or absf(separation.y)>.69:continue
-  if actor.faction!=_owner():continue
-  if moving:
-   if row.aboard and _cabin_path(a,row.ride):closest=along;chosen=actor;end=row.ride
-  elif _clear_path(here,row.p,row.aboard):closest=along;chosen=actor;end=row.p
- if chosen==null:
-  var dir:Vector3=station.train.global_basis.inverse()*ray if moving else ray
-  dir.y=0.;dir=dir.normalized()
-  end=_ray_limit(a,a+dir*12.,moving,station.boarding)
- if not _launch(game.player,chosen,a,end,moving,station.boarding,"log",not end.is_equal_approx(a)):return null
+ var solid:=LogFlight.trace(cam.get_world_3d().direct_space_state,eye,ray,12.,_metro_surface)
+ var end:Vector3=solid.end
+ var normal:Vector3=solid.normal
+ if moving:
+  end=station.train.to_local(end)
+  normal=station.train.global_basis.inverse()*normal
+ if not _launch(game.player,null,a,end,moving,station.boarding,"log",true):return null
+ var shot:Dictionary=bolts.back()
+ shot.to=end;shot.duration=LogFlight.duration(shot.from,end);shot.normal=normal
+ shot.last=Vector3(shot.from)-Vector3.UP*.95
  station_response.on_shot(self)
  return station
+
+func _metro_surface(prev:Vector3,point:Vector3)->Vector3:
+ # Gallery uses its authored walkability/elevation map rather than physics
+ # bodies for traversable platform geometry. Test this in the same XYZ ray.
+ var moving:bool=station.moving
+ var cabin:bool=station.boarding or moving
+ var p:Vector3=station.train.to_local(point) if moving else point
+ var old:Vector3=station.train.to_local(prev) if moving else prev
+ var is_clear:bool
+ var floor_y:float
+ if moving:
+  floor_y=0.;is_clear=station.gallery.cabin_clear(Vector2(p.x,p.z+Track.NEAR_Z))
+ else:
+  var xy:=local(p);floor_y=_floor_at(xy,world_sample(station.pose).y)
+  var feet:=Vector3(p.x,floor_y,p.z)
+  is_clear=_clear_path(feet,feet,cabin)
+ if p.y<floor_y+.02:return Vector3.UP
+ if (moving or cabin) and p.y>floor_y+2.55:return Vector3.DOWN
+ if not is_clear:
+  var normal:=Vector3(old.x-p.x,0.,old.z-p.z).normalized()
+  return station.train.global_basis*normal if moving else normal
+ return Vector3.ZERO

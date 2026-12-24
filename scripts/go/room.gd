@@ -1,4 +1,5 @@
 extends Control
+const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
 const Bridge=preload("res://scripts/go/katago.gd")
 const Position=preload("res://scripts/go/position.gd")
@@ -70,7 +71,9 @@ func _ready()->void:
  surface.mouse_filter=Control.MOUSE_FILTER_IGNORE;surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(surface);surface.hide()
  resized.connect(_fit_view);_fit_view()
+ var before:=get_children()
  _make_ui()
+ FullFrame.mount_ui(self,get_children().filter(func(node):return node not in before))
  curtain=ColorRect.new();curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);curtain.mouse_filter=Control.MOUSE_FILTER_IGNORE
  var field:=ShaderMaterial.new();field.shader=Rift;curtain.material=field;add_child(curtain)
  game.sound.play_sfx("page")

@@ -1,4 +1,5 @@
 extends Control
+const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal finished(won:bool, exhausted:bool)
 
 const Maze=preload("res://scripts/jigota/maze.gd")
@@ -40,6 +41,7 @@ var prior_music_pause:=false
 var sound:Dictionary={}
 var layer:ColorRect
 var mat:ShaderMaterial
+var safe_ui:Control
 var hud:Node2D
 var throw_button:Button
 var back_button:Button
@@ -92,6 +94,7 @@ func _ready()->void:
  back_button.pressed.connect(cancel)
  throw_button.hide()
  back_button.hide()
+ safe_ui=FullFrame.mount_ui(self,[throw_button,back_button])
  _play("entry")
  queue_redraw()
 
@@ -363,12 +366,14 @@ func _draw()->void:
 
 func _hud_draw()->void:
  if phase==ENTER:return
+ hud.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
  if phase in [CORRIDORS,LAKE]:
   var p:=size*.5
   hud.draw_circle(p,1.4,Color(.89,.88,.71,.83))
   if phase==LAKE:
    hud.draw_line(p-Vector2(9,0),p-Vector2(4,0),Color(AMBER,.61),1.2)
    hud.draw_line(p+Vector2(4,0),p+Vector2(9,0),Color(AMBER,.61),1.2)
+   if is_instance_valid(safe_ui):hud.draw_set_transform(safe_ui.position,0.,safe_ui.scale)
    _caption("ДЖИГОТНАЯ  /  КОЛОКОЛ",Vector2(166,49),18)
    _caption("Попытки: %d / %d"%[remaining,MAX_THROWS],Vector2(740,50),20)
    if not in_flight:
@@ -382,13 +387,16 @@ func _hud_draw()->void:
    for n in [0.25,0.5,0.75]:hud.draw_line(POWER_BAR.position+Vector2(POWER_BAR.size.x*n,0),POWER_BAR.position+Vector2(POWER_BAR.size.x*n,POWER_BAR.size.y),Color("#12131baa"),1.0)
    _caption("СИЛА  %d%%"%roundi(power*100.0),POWER_BAR.position-Vector2(0,10),16,ink)
   else:
+   if is_instance_valid(safe_ui):hud.draw_set_transform(safe_ui.position,0.,safe_ui.scale)
    _caption("ДЖИГОТНАЯ  /  ЛАБИРИНТ",Vector2(166,49),18)
    _caption("WASD или левый палец — идти  ·  мышь или правый палец — смотреть",Vector2(26,508),14)
  elif phase==REWIND:
+  if is_instance_valid(safe_ui):hud.draw_set_transform(safe_ui.position,0.,safe_ui.scale)
   _caption("ТЕМНОТА ТЯНЕТ НАЗАД",Vector2(307,478),23,Color("#e0c3c4"))
  elif phase==WON:
   var v:=clampf(1.0-age/2.0,0.0,1.0)
   for i in range(4):
    var ring_age:=maxf(0.0,age-float(i)*.14)
    if ring_age>0.0:hud.draw_arc(size*.5,35.0+ring_age*210.0+i*9.0,0,TAU,80,Color(1.0,.73,.27,v*.39 if not reduced_motion else v*.12),3.0,true)
+  if is_instance_valid(safe_ui):hud.draw_set_transform(safe_ui.position,0.,safe_ui.scale)
   _caption("ДЖИГОТНОСТЬ ВОССТАНОВЛЕНА",Vector2(238,478),25)

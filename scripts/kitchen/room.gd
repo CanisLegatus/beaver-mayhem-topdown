@@ -1,4 +1,5 @@
 extends Control
+const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
 
 const Stage = preload("res://scripts/kitchen/stage.gd")
@@ -90,6 +91,10 @@ var look_delta := Vector2.ZERO
 var last_touch := Vector2.ZERO
 var look_index := -1
 var moved_touch := false
+var tap_focus := Vector2.INF
+var precise := false
+var primary_action := Callable()
+var primary_rank := -100
 var view_entry := Vector2.ZERO
 var splash: ColorRect
 var closed_already := false
@@ -106,7 +111,10 @@ var cursor_age:=0.0
 var hover_enabled := true
 var desktop_cursor_active := false
 var last_aim_cursor:=Vector2.ZERO
+var safe_ui:Control
 var panel_rect: PanelContainer
+var object_card: PanelContainer
+var toast_seconds:=0.0
 var more_panel: PanelContainer
 var more_list: VBoxContainer
 var recover_button:Button
@@ -143,7 +151,9 @@ func _ready() -> void:
  on_hob={"pan":"burner_pan","pot":"burner_pot"}
  _restore_room()
  _mount_foley()
+ var before:=get_children()
  _make_hud()
+ safe_ui=FullFrame.mount_ui(self,get_children().filter(func(node):return node not in before and node is Control and not node is CenterContainer and not (node.anchor_left==.5 and node.anchor_right==.5 and node.mouse_filter==Control.MOUSE_FILTER_IGNORE)),false)
  _fit_viewport.call_deferred()
  splash=ColorRect.new()
  splash.color=Color("#180f10")
@@ -151,7 +161,7 @@ func _ready() -> void:
  add_child(splash)
  splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  create_tween().tween_property(splash,"modulate:a",0.0,0.65)
- _say("Слева ходьба. Свайпом наведи прицел, затем нажми «Взять». Начни с «Рецептов»." if touch_controls else "WASD: идти · ПКМ: оглянуться · Клик / E: действие · Q: вернуть предмет")
+ if not touch_controls:_say("WASD: идти · ПКМ: оглянуться · Клик / E: действие · Q: вернуть предмет")
  _actions()
 
 func _make_hud() -> void:
@@ -182,15 +192,42 @@ func _make_hud() -> void:
  panel.offset_left=145 if touch_controls else 18;panel.offset_right=-18;panel.offset_bottom=-15
  panel.grow_vertical=Control.GROW_DIRECTION_BEGIN
  panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
- panel.add_theme_stylebox_override("panel",_paper(true))
+ panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new() if touch_controls else _paper(true))
  var layout:=VBoxContainer.new()
  layout.add_theme_constant_override("separation",4)
  panel.add_child(layout)
- readout=_label(layout,"",17);hint=_label(layout,"",14)
+ if touch_controls:
+  layout.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  # Context card follows the reticle, independent of the action buttons.
+  object_card=PanelContainer.new()
+  add_child(object_card)
+  object_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+  object_card.offset_left=-171;object_card.offset_right=171
+  object_card.offset_top=34;object_card.offset_bottom=34
+  object_card.grow_vertical=Control.GROW_DIRECTION_END
+  object_card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  var card_style:=_paper(true)
+  card_style.bg_color=Color("#241b17d9")
+  card_style.content_margin_left=8;card_style.content_margin_right=8
+  card_style.content_margin_top=4;card_style.content_margin_bottom=4
+  object_card.add_theme_stylebox_override("panel",card_style)
+  readout=_label(object_card,"",14)
+  readout.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  readout.max_lines_visible=3
+  object_card.hide()
+  hint=_label(layout,"",13)
+  hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+  hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+  hint.add_theme_color_override("font_outline_color",Color("#211b17"))
+  hint.add_theme_constant_override("outline_size",5)
+  hint.hide()
+ else:
+  readout=_label(layout,"",17);hint=_label(layout,"",14)
+  hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  hint.add_theme_color_override("font_color",Color("#dec2ab"))
  tools_row=HFlowContainer.new()
+ if touch_controls:tools_row.mouse_filter=Control.MOUSE_FILTER_IGNORE
  tools_row.alignment=FlowContainer.ALIGNMENT_END if touch_controls else FlowContainer.ALIGNMENT_BEGIN
  tools_row.add_theme_constant_override("h_separation",8 if touch_controls else 5)
  tools_row.add_theme_constant_override("v_separation",7 if touch_controls else 4)
@@ -262,14 +299,11 @@ func _make_hud() -> void:
 func _fit_viewport()->void:
  var parent:=get_parent_control()
  if parent==null:return
- var usable:=get_viewport_rect()
- if OS.has_feature("android"):
-  var safe:=Rect2(DisplayServer.get_display_safe_area())
-  var bounds:=usable.intersection(get_viewport().get_screen_transform().affine_inverse()*safe)
-  if bounds.has_area():usable=bounds
- var local:=parent.get_global_transform_with_canvas().affine_inverse()*usable
+ var full:=get_viewport_rect()
+ var local:=parent.get_global_transform_with_canvas().affine_inverse()*full
  if not position.is_equal_approx(local.position):position=local.position
  if not size.is_equal_approx(local.size):size=local.size
+ FullFrame.fit_ui(self,safe_ui,false)
 
 func _dose_context()->void:
  var key:=""
@@ -341,6 +375,7 @@ func _page(index:int) -> void:
 func _toggle_book() -> void:
  book.visible=not book.visible
  panel_rect.visible=not book.visible
+ if is_instance_valid(object_card):object_card.visible=not book.visible and _has_inspected_object()
  if move_pad!=null:move_pad.visible=not book.visible
  cross.visible=not book.visible
  _play_cue("porcelain",-17.0)
@@ -353,7 +388,11 @@ func _data_id(id:String) -> String:
  return "vermicelli" if id=="noodles" else ("cup" if id=="measuring_cup" else id)
 
 func _say(message:String) -> void:
- if hint!=null:hint.text=message
+ if hint==null:return
+ hint.text=message
+ if touch_controls:
+  toast_seconds=2.8
+  hint.visible=not message.is_empty()
 
 func _vessel(id:String) -> bool:
  return sim.vessels.has(_data_id(id)) and id not in ["knife","whisk","spatula","spoon","fork","teaspoon"]
@@ -470,8 +509,19 @@ func _choose(id:String) -> void:
  if not _at_sink(id):_stop_fill()
  _actions()
 
-func _action(label:String, action:Callable) -> void:
+func _action(label:String, action:Callable, priority:=10) -> void:
  _button(tools_row,label,action)
+ if priority>primary_rank:
+  primary_rank=priority
+  primary_action=action
+
+func _world_tap(point:Vector2, assisted:bool)->void:
+ var id:=_aim(point,assisted)
+ if id.is_empty():return
+ current_aim=point*Vector2(sub.size)/size
+ if assisted and touch_controls:tap_focus=point
+ _choose(id)
+ _activate_primary()
 
 func _begin_work(id:String)->void:
  work_id="" if work_id==id else id
@@ -499,14 +549,18 @@ func _actions() -> void:
  for group:Container in [tools_row,more_list]:
   for old:Node in group.get_children():
    group.remove_child(old);old.queue_free()
+ primary_rank=-100
+ primary_action=Callable()
  var id:=focus_id
  var dest:=_data_id(id)
  var src:=_data_id(holding)
- exact_row.visible=not holding.is_empty()
+ exact_row.visible=not holding.is_empty() and precise
+ if not holding.is_empty():
+  _button(more_list,"Скрыть точную настройку" if precise else "Точная настройка: порция и наклон",func():precise=not precise;_actions())
  _dose_context()
  if not holding.is_empty():
   var can_place:bool=(id in VESSEL_POSITIONS and not _landing(id).is_empty()) or (holding=="lid" and id=="pot")
-  if can_place:_action("Поставить",func():_drop(id))
+  if can_place:_action("Поставить",func():_drop(id),30 if not _at_sink(id) else 5)
   if holding in PACKAGED and not opened.has(holding):
    _action("Открыть",func():opened[holding]=true;_play_cue("porcelain",-21.0);_say("Упаковка открыта.");_actions())
   elif _vessel(id) and id!=holding:
@@ -539,7 +593,7 @@ func _actions() -> void:
    _action("Промыть",func():_wash_under_tap(src))
   elif _at_sink(id) and (holding in INGREDIENTS or sim.vessels.has(src)):
    _action("Промыть под краном",func():_wash_under_tap(src))
-  if not can_place:_action("Вернуть на место",func():_drop(""))
+  if not can_place:_button(more_list,"Вернуть на место",func():_drop(""))
   else:_button(more_list,"Вернуть на место",func():_drop(""))
  else:
   if _body(id)!=null:_action("Взять",func():_grab(id))
@@ -547,6 +601,9 @@ func _actions() -> void:
   if id in ["scales",scale_id] and not scale_id.is_empty():_action("Тара",func():sim.tare(scale_id))
   var slot:=str(on_hob.get(id,_slot(id) if not _vessel(id) else ""))
   if not slot.is_empty():
+   if id.begins_with("knob") or id.begins_with("burner"):
+    var burning:=float(burners.get(slot,0.0))>0.0
+    _action("Выключить конфорку" if burning else "Зажечь конфорку",func():_heat(slot,-1.0 if burning else .5);_actions(),40)
    _action("Пламя −",func():_heat(slot,-0.25));_action("Пламя +",func():_heat(slot,0.25))
   if id=="recipe":_action("Читать",_toggle_book)
   if _vessel(id):
@@ -568,8 +625,8 @@ func _actions() -> void:
 
 func _pack_touch_actions()->void:
  var buttons:=tools_row.get_children()
- var primary_count:=4 if size.x>=780 else 3
- if touch_controls and buttons.size()>primary_count:
+ var primary_count:=3 if touch_controls else 4
+ if touch_controls and buttons.size()+int(more_list.get_child_count()>0)>primary_count:
   for i in range(primary_count-1,buttons.size()):
    var button:=buttons[i] as Button
    if button.text.ends_with("кран"):continue
@@ -582,7 +639,8 @@ func _pack_touch_actions()->void:
 
 func _position_more()->void:
  if not is_instance_valid(more_panel) or not more_panel.visible:return
- more_panel.position=Vector2(size.x-more_panel.size.x-18,maxf(78.0,panel_rect.position.y-more_panel.size.y-8))
+ var width:=safe_ui.size.x if is_instance_valid(safe_ui) else size.x
+ more_panel.position=Vector2(width-more_panel.size.x-18,maxf(78.0,panel_rect.position.y-more_panel.size.y-8))
 
 func _flip() -> void:
  if sim.flip("pan"):_gesture("pan","flip");_play_cue("metal",-13.0);_say("Перевёрнут! Теперь жарится вторая сторона.")
@@ -627,20 +685,22 @@ func _lift_chicken() -> void:
 func _toggle_flow(id:String) -> void:
  if flow_target==id:
   flow_target=""
+  if not precise:tilt.value=0.0
   _say("Подача остановлена.")
  else:
   flow_target=id
+  if not precise:tilt.value=.72
   flow_budget=amount.value
   flow_total=flow_budget
   flow_dose=sim.new_dose()
-  _say("Постепенно наклони тару над "+_name(id)+".")
+  _say("Постепенно наклони тару над "+_name(id)+"." if precise else "Наливаю отмеренную порцию.")
  _actions()
 
 func _heat(slot:String,change:float) -> void:
  if not burners.has(slot):return
  var power:=clampf(float(burners[slot])+change,0.0,1.0)
  burners[slot]=power
- stage.set_appliance(slot,power)
+ stage.set_appliance(slot,power,on_hob.values().has(slot))
  for id:String in on_hob:
   if on_hob[id]==slot:sim.flame(id,power)
  _say("Конфорка %s: %d%%"%["1" if slot=="burner_pan" else "2",roundi(power*100.0)])
@@ -780,6 +840,7 @@ func _pour_tick(delta:float) -> void:
   if accepted+.0001<requested:message="Нет места." if no_space else "Слишком много отдельных кусочков в посуде."
   _say(message+suffix)
   flow_target=""
+  if not precise:tilt.value=0.0
   _actions()
   pouring=false
   if accepted<=.0001:stage.set_pour()
@@ -811,6 +872,10 @@ func _taste(id:String) -> void:
  sim.eat(id)
  _say(str(result.get("text","")))
  _actions()
+
+func _has_inspected_object()->bool:
+ # Blank gaze and ordinary empty work surfaces are not inspectable objects.
+ return not focus_id.is_empty() and focus_id not in ["counter","table","floor"]
 
 func _refresh() -> void:
  var info:=""
@@ -844,7 +909,10 @@ func _refresh() -> void:
   var unit:="мл" if holding in FLUIDS else "г"
   var status:="Пауза: снова наведи на " if _data_id(focus_id)!=flow_target else ("Льётся → " if pouring else "Наклони → ")
   held+="   ·   "+status+_name(flow_target)+" %.1f / %.1f %s"%[flow_total-flow_budget,flow_total,unit]
- readout.text=(_name(focus_id) if not focus_id.is_empty() else "Осмотр кухни")+info+held
+ if touch_controls:
+  object_card.visible=not book.visible and _has_inspected_object()
+  readout.text=(_name(focus_id) if not focus_id.is_empty() else "")+info+held
+ else:readout.text=(_name(focus_id) if not focus_id.is_empty() else "Осмотр кухни")+info+held
 
 func _gesture(target:String, action:String)->void:
  gesture_target=target;gesture_type=action
@@ -852,6 +920,9 @@ func _gesture(target:String, action:String)->void:
  gesture_time=gesture_span
 
 func _process(delta:float) -> void:
+ if touch_controls and toast_seconds>0.0:
+  toast_seconds=maxf(0.0,toast_seconds-delta)
+  if toast_seconds==0.0 and is_instance_valid(hint):hint.hide()
  _fit_viewport()
  if inactive or closed_already:return
  age+=delta
@@ -907,6 +978,8 @@ func _process(delta:float) -> void:
    if station.is_finite() and (body==null or body.global_position.distance_squared_to(station)>0.42*0.42):
     on_hob.erase(id)
     sim.flame(id,0.0)
+  for slot:String in burners:
+   stage.set_appliance(slot,float(burners[slot]),on_hob.values().has(slot))
   stage.set_appliance("steam",float(sim.vessels.pot.steam))
   stage.set_appliance("smoke",maxf(float(sim.vessels.pan.smoke),float(sim.vessels.pot.smoke)))
   _update_foley()
@@ -928,7 +1001,8 @@ func _physics_process(delta:float) -> void:
  if not hover_enabled or more_panel.visible or not work_id.is_empty():return
  var cursor_mode:=desktop_cursor_active and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not touch_controls
  cross.visible=not cursor_mode
- var point:=last_aim_cursor if cursor_mode else size*0.5
+ var point:=last_aim_cursor if cursor_mode else (tap_focus if tap_focus.is_finite() else size*0.5)
+ if direction.length_squared()>.01:tap_focus=Vector2.INF
  if cursor_mode and panel_rect.get_rect().has_point(point):return
  # A small centre reticle allowance helps finger aiming; never select through the first physical obstacle.
  current_aim=point*Vector2(sub.size)/size
@@ -959,12 +1033,8 @@ func _gui_input(event:InputEvent) -> void:
   elif Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):look_delta+=event.relative
  elif event is InputEventMouseButton and event.device!=InputEvent.DEVICE_ID_EMULATION and event.button_index==MOUSE_BUTTON_LEFT and event.pressed and not touch_controls:
   if not work_id.is_empty():return
-  var id:=_aim(event.position)
-  if not id.is_empty():
-   if size.x>0 and size.y>0:current_aim=event.position*Vector2(sub.size)/size
-   _choose(id)
-   _activate_primary()
-   accept_event()
+  _world_tap(event.position,true)
+  accept_event()
  elif event is InputEventScreenTouch:
   desktop_cursor_active=false
   if not work_id.is_empty():
@@ -973,11 +1043,15 @@ func _gui_input(event:InputEvent) -> void:
    return
   if event.pressed and look_index<0 and event.index!=move_index:
    look_index=event.index;last_touch=event.position;moved_touch=false
-  elif not event.pressed and event.index==look_index:look_index=-1
+  elif not event.pressed and event.index==look_index:
+   look_index=-1
+   if not moved_touch and not event.canceled:_world_tap(event.position,true)
+   accept_event()
  elif event is InputEventScreenDrag and event.index==work_index:
   _tool_swipe(event.relative)
  elif event is InputEventScreenDrag and event.index==look_index:
-  if event.position.distance_squared_to(last_touch)>15.0:moved_touch=true
+  if event.position.distance_to(last_touch)>9.0:
+   moved_touch=true;tap_focus=Vector2.INF
   if moved_touch:look_delta+=event.relative
 
 func _input(event:InputEvent) -> void:
@@ -986,18 +1060,18 @@ func _input(event:InputEvent) -> void:
   if event.index==move_index:
    move_index=-1
    _set_stick(Vector2.ZERO)
-  if event.index==look_index:look_index=-1
+  if event.index==look_index:_finish_world_touch.call_deferred(event.index,last_touch)
   if event.index==work_index:work_index=-1
  # Keep cursor coordinates fresh over the HUD without treating a widget as world input.
  if event is InputEventMouseMotion and event.device!=-1 and not inactive and not closed_already:
   last_aim_cursor=get_global_transform_with_canvas().affine_inverse()*event.position
 
+func _finish_world_touch(finger:int,origin:Vector2)->void:
+ # A release over another HUD widget must cancel rather than interact behind it.
+ if finger==look_index and origin==last_touch:look_index=-1
+
 func _activate_primary()->void:
- var choices:=tools_row.get_children()
- if not choices.is_empty():
-  var choice:Button=choices[0]
-  if choices.size()>1 and choice.text in ["Вернуть на место","Поставить"]:choice=choices[1]
-  choice.pressed.emit()
+ if primary_action.is_valid():primary_action.call()
 
 func _unhandled_key_input(event:InputEvent) -> void:
  if inactive or book.visible or more_panel.visible or closed_already:return
@@ -1108,6 +1182,8 @@ func _restore_room()->void:
   if not saved is Dictionary or not saved.get("pose") is Transform3D:continue
   var pose:Transform3D=saved.pose
   if pose.is_finite() and pose.origin.length()<12.0:
+   if bool(saved.get("frozen",false)) and obj.has_meta("legacy_stock_position") and pose.origin.distance_to(obj.get_meta("legacy_stock_position"))<.001:
+    pose.origin=obj.get_meta("stock_position")
    obj.global_transform=pose
    obj.freeze=bool(saved.get("frozen",false))
  opened=data.get("opened",{}).duplicate()
@@ -1115,11 +1191,16 @@ func _restore_room()->void:
  dose_values=data.get("doses",{}).duplicate()
  thrown_tools=data.get("thrown",{}).duplicate(true)
  scale_id=str(data.get("scale",""))
+ if not scale_id.is_empty() and _body(scale_id)!=null:
+  var weighed:=_body(scale_id)
+  if weighed.freeze:
+   var y_range:Vector2=stage._rendered_y_range(weighed)
+   if is_finite(y_range.x):weighed.global_position.y=stage.support_height("scales")-y_range.x
  burners=data.get("burners",burners).duplicate()
  on_hob=data.get("on_hob",on_hob).duplicate()
  on_pot=bool(data.get("lid",false))
  stream_on=bool(data.get("tap",false))
- for id:String in burners:stage.set_appliance(id,float(burners[id]))
+ for id:String in burners:stage.set_appliance(id,float(burners[id]),on_hob.values().has(id))
  for id:String in on_hob:sim.flame(id,float(burners.get(on_hob[id],0.0)))
  for id:String in data.get("doors",{}):
   if data.doors[id]:stage.toggle_storage(id)

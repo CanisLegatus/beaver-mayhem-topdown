@@ -31,6 +31,8 @@ var paused_players=[]
 var ticker
 var suspension_pending:=false
 var disposable_shift:=false
+# Isolated gameplay currency, never written to the campaign or its saves.
+var test_guard_wallet:=50
 var guard_lab_diagnostics:=false
 
 func _ready()->void:
@@ -292,18 +294,22 @@ func shift(message="")->void:
   page="shift";ticker=null
   if is_instance_valid(content):remove_child(content);content.queue_free()
   content=GuardTable.new();content.lab_durak_diagnostics=guard_lab_diagnostics;add_child(content)
-  if not disposable_shift:
-   var shift_table:Control=content
-   var shift_night:Dictionary=a.shift.night
-   content.durak_wallet.assign([
-    func():return board.game.money,
-    func(delta:int)->bool:
-     if page!="shift" or content!=shift_table or board.game.mode!="jobs" or board.contract.get("id")!="guard":return false
-     if not is_same(board.contract.shift.night,shift_night) or shift_night.finished or board.game.money+delta<0:return false
-     board.game.money+=delta
-     board.game.update_hud()
+  var shift_table:Control=content
+  var shift_night:Dictionary=a.shift.night
+  content.durak_wallet.assign([
+   func():return test_guard_wallet if disposable_shift else board.game.money,
+   func(delta:int)->bool:
+    if page!="shift" or content!=shift_table or board.game.mode!="jobs" or board.contract.get("id")!="guard":return false
+    if not is_same(board.contract.shift.night,shift_night) or shift_night.finished:return false
+    if disposable_shift:
+     if test_guard_wallet+delta<0:return false
+     test_guard_wallet+=delta
      return true
-   ])
+    if board.game.money+delta<0:return false
+    board.game.money+=delta
+    board.game.update_hud()
+    return true
+  ])
   content.setup(a.shift,board.guard_action,board.game.low_quality)
   if disposable_shift:content.back_button.text="К тестам"
   var room:Variant=board.game.separated

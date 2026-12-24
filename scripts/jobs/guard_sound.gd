@@ -15,6 +15,7 @@ const BED_DB:=[-14.5,-21.5,-15.0]
 const BED_NAMES:=["evening","night","dawn"]
 var table:Control
 var one_shot:AudioStreamPlayer
+var yawn_voice:AudioStreamPlayer
 var dog_voice:AudioStreamPlayer
 var chase_voice:AudioStreamPlayer
 var chase_at:=-1.0
@@ -57,6 +58,9 @@ func setup(owner:Control)->void:
  one_shot.bus=&"SFX";one_shot.volume_db=FLOOR_DB
  add_child(one_shot)
  one_shot.finished.connect(_clear_cue)
+ yawn_voice=AudioStreamPlayer.new();yawn_voice.bus=&"SFX";yawn_voice.volume_db=-11.0
+ yawn_voice.stream=preload("res://assets/jobs/guard/guard_yawn.res")
+ add_child(yawn_voice)
  chase_voice=AudioStreamPlayer.new();chase_voice.bus=&"SFX";add_child(chase_voice)
  if is_instance_valid(table.get("zhuchka_link")):
   dog_voice=AudioStreamPlayer.new();dog_voice.bus=&"SFX";add_child(dog_voice)
@@ -118,6 +122,9 @@ func outside(value:bool)->void:
 func set_focused(value:bool)->void:
  focused=value
  if not value:_stop()
+
+func yawn()->void:
+ if _available() and is_instance_valid(yawn_voice) and not yawn_voice.playing:yawn_voice.play()
 
 func cue(event:String)->void:
  if not is_instance_valid(one_shot) or not EFFECTS.has(event) or not _available():return
@@ -323,6 +330,7 @@ func _stop_bed(i:int)->void:
 
 func _stop()->void:
  chase_at=-1.
+ if is_instance_valid(yawn_voice) and yawn_voice.playing:yawn_voice.stop()
  if is_instance_valid(chase_voice) and chase_voice.playing:chase_voice.stop()
  if is_instance_valid(cards) and cards.playing:cards.stop()
  if is_instance_valid(traffic_voice) and traffic_voice.playing:traffic_voice.stop()

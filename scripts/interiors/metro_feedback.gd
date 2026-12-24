@@ -1,6 +1,7 @@
 extends RefCounted
 ## Actual Sculta weapon, paws and projectile meshes. Sixteen reusable
 ## MeshInstance3D slots, local to this visit; one viewmodel-only fill.
+const DecorativeBounce=preload("res://scripts/visual/decorative_bounce.gd")
 const CLASSIC=preload("res://assets/interior_combat/classic_view.res")
 const LOG=preload("res://assets/interior_combat/log.res")
 const AXE=preload("res://assets/interior_combat/axe.res")
@@ -118,15 +119,11 @@ func update(dt:float,moved:float,walking:bool)->void:
  compass.visible=direction_time>0. and station.field_hud_available();compass.modulate=Color(1.,.33,.23,clampf(direction_time*3.,.0,1.))
  muzzle.scale=Vector3.ONE*(1.+.5*flash/.10)
  for item in debris.duplicate():
-  item.age+=dt
-  item.v.y-=12.5*dt
-  var next:Vector3=item.fx.global_position+item.v*dt
-  if next.y<item.floor:
-   next.y=item.floor;item.v.y=absf(item.v.y)*.52;item.v.x*=.54;item.v.z*=.54
-   item.contacts+=1
-  item.fx.global_position=next
-  item.fx.rotate_object_local(Vector3.RIGHT,dt*(7.-item.contacts*1.6))
-  if item.contacts>=3 or item.age>1.23:item.fx.hide();debris.erase(item)
+  if not item.motion.step(station.camera.get_world_3d().direct_space_state,dt,1,item.geometry):
+   item.fx.hide();debris.erase(item);continue
+  item.fx.global_position=item.motion.position
+  item.fx.rotate_object_local(Vector3(.8,.6,.35).normalized(),dt*4.5)
+  item.fx.scale=Vector3.ONE*smoothstep(0.,.16,item.motion.ttl)
  for item in impacts.duplicate():
   item.left-=dt;item.sprite.scale=Vector3.ONE*maxf(.08,item.left/.14)
   if item.left<=0.:item.sprite.hide();impacts.erase(item)
@@ -186,14 +183,12 @@ func clear_debris()->void:
   if is_instance_valid(piece.fx):piece.fx.hide()
  debris.clear()
 
-func rattle_log(floor_point:Vector3,heading:Vector3)->void:
+func scatter_log(at:Vector3,velocity:Vector3,count:int,geometry:Callable)->void:
  if debris.size()>=3:return
  var fx:=obtain("log")
  if not is_instance_valid(fx):return
- var drift:=Vector3(heading.x,0.,heading.z).normalized()*-.9
- fx.scale=Vector3.ONE*.88
- place(fx,floor_point+Vector3.UP*1.10)
- debris.append({"fx":fx,"v":drift+Vector3.UP*.25,"floor":floor_point.y+.14,"contacts":0,"age":0.})
+ var motion:=DecorativeBounce.new();motion.kick(at,velocity);motion.bounces=count
+ place(fx,at);debris.append({"fx":fx,"motion":motion,"geometry":geometry})
 
 func impact(p:Vector3)->void:
  var fx:=obtain("impact")

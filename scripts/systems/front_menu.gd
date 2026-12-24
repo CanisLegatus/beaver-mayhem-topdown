@@ -75,6 +75,7 @@ func setup(owner,screen_name:String):
  var version="v"+str(ProjectSettings.get_setting("application/config/version"))
  picture("plate_info",Rect2(120,176,90,25))
  var chip=label_line(version,Rect2(120,177,90,22),13,heavy,LIGHT)
+ chip.name="BuildVersion"
  chip.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  if page=="menu":landing()
  else:detail_page()
@@ -175,7 +176,10 @@ func landing():
   if item[0]=="Continue" and not item[4]:b.tooltip_text="Пока нет сохранения."
  picture("plate_info",Rect2(298,457,388,53))
  var icon=Symbol.new();icon.kind="info";icon.position=Vector2(311,471);icon.size=Vector2(19,22);icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(icon)
- label_line("Три фракции. Живые улицы. Мир меняется.",Rect2(337,462,340,20),13,reading)
+ var edition:=str(ProjectSettings.get_setting("beaver_release/title","")).strip_edges()
+ var release_title:=label_line(edition if not edition.is_empty() else "Три фракции. Живые улицы. Мир меняется.",Rect2(337,462,340,20),13,reading)
+ release_title.name="ReleaseTitle"
+ release_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  label_line("Найди Трампа. Переживи худшую сделку.",Rect2(337,482,338,20),13,reading,Color("d0c4ae"))
  button("Guide","", "book",Rect2(744,461,54,46),func():game.show_screen("menu_help")).tooltip_text="Справочник"
  button("Districts","", "compass",Rect2(812,461,54,46),func():shell.open_test_options("menu")).tooltip_text="Тестовые локации"

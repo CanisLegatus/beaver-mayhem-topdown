@@ -2,6 +2,7 @@
 set -euo pipefail
 out="$(mkdir -p "${1:-dist}" && realpath "${1:-dist}")"
 repo="$(git rev-parse --show-toplevel)"
+commit="$(git -C "$repo" rev-parse HEAD)"
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 umask 077
@@ -37,8 +38,11 @@ unset BEAVER_MAYHEM_SIGNING_BUNDLE
 mkdir -p "$tmp/project" "$tmp/config/godot" "$tmp/cache" "$tmp/data/godot"
 ln -s "$(realpath "$GODOT_TEMPLATES_HOME")" "$tmp/data/godot/export_templates"
 export XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache"
-(cd "$repo" && git archive HEAD) | tar -xf - -C "$tmp/project"
+(cd "$repo" && git archive "$commit") | tar -xf - -C "$tmp/project"
 project="$tmp/project"
+python3 "$project/tools/release/release-identity.py" --root "$project" --commit "$commit" > "$tmp/RELEASE.json"
+release_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$tmp/RELEASE.json")"
+release_code="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["android_code"])' "$tmp/RELEASE.json")"
 : "${BEAVER_FOOLFISH_BIN_DIR:?provide both locked FoolFish native binaries}"
 if [[ "${BEAVER_REQUIRE_NEW_ZHUCHKA:-0}" == 1 ]]; then
   test -s "$project/tests/zhuchka_release_face.gd" || { echo 'Missing new Zhuchka gameplay acceptance test.' >&2; exit 1; }
@@ -86,6 +90,9 @@ check() {
   timeout 300 godot --headless --max-fps 30 --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$log"
   if grep -Eq 'FAILED|^FAIL |SCRIPT ERROR' "$log"; then echo 'Game smoke did not pass.' >&2; return 1; fi
 }
+# Verify the actual main menu against the same metadata used for APK and publication.
+BEAVER_RELEASE_IDENTITY="$tmp/RELEASE.json" check release_identity "$tmp/release-identity.log"
+grep -Fq 'Release identity OK:' "$tmp/release-identity.log"
 # Use the exact shipped base pack. Rebuild only the two overlays from this commit.
 mkdir -p "$project/assets/world30"
 if [[ -n "${METROPOLIS_WORLD_BASE:-}" ]]; then
@@ -146,7 +153,7 @@ preview_check() {
   mkdir -p "$stage/data" "$stage/config" "$stage/cache"
   # The QTE uses a real monotonic opening-tap guard and simulation expiry.
   local -a clock=(--fixed-fps 60)
-  if [[ "$name" == house_access_preview ]]; then clock=(--max-fps 60); fi
+  if [[ "$name" == house_access_preview || "$name" == vehicle_camera_live || "$name" == basement_labyrinth_preview ]]; then clock=(--max-fps 60); fi
   XDG_DATA_HOME="$stage/data" XDG_CONFIG_HOME="$stage/config" XDG_CACHE_HOME="$stage/cache" \
     timeout 300 godot --headless "${clock[@]}" --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$stage/check.log"
   if grep -Eq 'FAILED|^FAIL[: ]|SCRIPT ERROR|Parse Error' "$stage/check.log"; then return 1; fi
@@ -180,6 +187,23 @@ preview_check metro_feedback_preview metro-combat-miss -- --world-30x-metropolis
 preview_check metro_feedback_preview metro-combat-backup -- --world-30x-metropolis --seed=60 style=beaver --check-backup
 preview_check metro_feedback_preview metro-combat-spacex -- --world-30x-metropolis --seed=60 style=spacex --check-classes
 preview_check metro_feedback_preview metro-combat-lumberjack -- --world-30x-metropolis --seed=60 style=redneck --check-classes
+# 0.24.2: shared 3-D controls, authored kitchen, actual powered guard yard,
+# procedural maze and a continuous streaming route, on the same release tree.
+preview_check vehicle_camera camera-dynamic -- --world-30x-metropolis --seed=60
+preview_check vehicle_camera_live camera-live -- --world-30x-metropolis --seed=60
+preview_check kitchen_compact_hud kitchen-wide -- --family-touch-qa wide
+preview_check kitchen_direct kitchen-desktop -- pc
+for test_name in kitchen_stock_checks kitchen_support kitchen_workbench kitchen_sim; do
+  preview_check "$test_name" "$test_name"
+done
+preview_check fps_fire_drag fps-drag -- --world-30x-metropolis --seed=60
+preview_check fps_log_parity fps-shared -- --world-30x-metropolis --seed=60
+preview_check basement_labyrinth_preview maze-labyrinth
+preview_check basement_labyrinth_campaign maze-campaign -- --world-30x-metropolis --seed=60
+preview_check basement_rail_audio maze-rail-audio
+preview_check metro_washroom_aspect metro-wc-wide -- --world-30x-metropolis --seed=60
+preview_check full_frame_all_3d all-3d-wide -- --family-touch-qa
+check guard_repair_yard "$tmp/guard-repair-yard.log"
 preview_check war_edges historical-war-edges
 preview_check expanded_world historical-expanded-world
 mkdir -p "$tmp/basement-impact-data" "$tmp/basement-impact-config"
@@ -248,7 +272,18 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         raise SystemExit('Missing guard_shift_lab in packed project settings')
 PYTHON
 fi
-grep -Fq "versionCode='52' versionName='0.24.1'" <<< "$badging"
+grep -Fq "versionCode='$release_code' versionName='$release_version'" <<< "$badging"
+python3 - "$out/$apk" "$tmp/RELEASE.json" <<'PYTHON'
+import json, sys, zipfile
+with open(sys.argv[2], encoding="utf-8") as file:
+    identity = json.load(file)
+with zipfile.ZipFile(sys.argv[1]) as apk:
+    [path] = [path for path in apk.namelist() if path.rsplit("/", 1)[-1] == "project.binary"]
+    binary = apk.read(path)
+    for value in (identity["version"], identity["edition"]):
+        if value.encode("utf-8") not in binary:
+            raise SystemExit(f"Release identity missing from packed project: {value}")
+PYTHON
 grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
 if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
 unzip -Z1 "$out/$apk" > "$tmp/entries"
@@ -263,4 +298,5 @@ if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" == 1 ]]; then
   python3 "$project/tools/release/check-guard-recordings.py" "$project" "$out/$apk"
   python3 "$project/tools/release/check-guard-body-art.py" "$project" "$out/$apk" "$project/tools/release/guard-body-art-accepted.json"
 fi
-(cd "$out" && sha256sum "$apk" "$stockfish_source" > SHA256SUMS && sha256sum -c SHA256SUMS)
+cp "$tmp/RELEASE.json" "$out/RELEASE.json"
+(cd "$out" && sha256sum "$apk" "$stockfish_source" RELEASE.json > SHA256SUMS && sha256sum -c SHA256SUMS)
