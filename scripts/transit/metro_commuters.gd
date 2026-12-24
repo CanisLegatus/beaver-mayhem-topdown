@@ -206,8 +206,22 @@ func _arrivals(s,side:int,car:Node3D,only_exit:bool)->void:
   person.carrier=car
   free[i]=false
 
+func panic(s,person:Dictionary,to:Vector2)->void:
+ person["panic_resume"]={"state":person.state,"route":person.route,"cursor":person.cursor,"delay":person.delay,"point":person.p}
+ person["panic_hit"]=.28
+ _path(person,"panic",PackedVector2Array([to if person.walks_world else Track.canonical(to,person.side)]))
+ _pose(s,person,0.)
+
 func _arrived(s,person:Dictionary)->void:
  match person.state:
+  "panic":
+   var old:Dictionary=person.panic_resume
+   if old.state=="wait":_path(person,"wait",PackedVector2Array())
+   else:
+    var resumed:=PackedVector2Array([old.point])
+    resumed.append_array(PackedVector2Array(old.route).slice(int(old.cursor)))
+    _path(person,old.state,resumed,float(old.delay))
+   person.erase("panic_resume")
   "enter":
    if person.walks_world:
     person.p=Track.canonical(person.p,person.side)
@@ -256,7 +270,7 @@ func arriving_track(s,old_side:int,new_side:int)->void:
 
 func _pose(s,person:Dictionary,dt:float)->void:
  var p:Vector2=person.p
- var walk:bool=person.state in ["enter","exit","in","out"] and person.delay<=0.
+ var walk:bool=person.state in ["enter","exit","in","out","panic"] and person.delay<=0.
  if walk:person.stride+=dt*9.5
  var lift:float=absf(sin(person.stride))*.075 if walk else .008*sin(s.phase*1.72+float(person.id))
  var bob:=.96 if person.state=="ride" else .70
@@ -266,6 +280,10 @@ func _pose(s,person:Dictionary,dt:float)->void:
  if not person.on_train and not s.moving and place.distance_squared_to(s.pose)<.85*.85 and p.y<26.:
   local.x+=(.85-place.distance_to(s.pose))*(1. if place.x>=s.pose.x else -1.)*.48
  person.node.position=local
+ if person.has("panic_hit"):
+  person.panic_hit=maxf(0.,person.panic_hit-dt)
+  person.sprite.modulate=Color.WHITE.lerp(Color(1.,.49,.28),person.panic_hit/.28)
+  if person.panic_hit<=0.:person.erase("panic_hit")
  person.sprite.position.y=bob+lift
  person.sprite.position.x=sin(person.stride)*.035 if walk else 0.
 
@@ -313,7 +331,7 @@ func step(s,dt:float)->void:
   elif person.cursor<person.route.size():
    var goal:Vector2=person.route[person.cursor]
    var previous:Vector2=person.p
-   var speed:float=person.speed
+   var speed:float=person.speed*(2.15 if person.state=="panic" else 1.)
    if previous.y>4. and previous.y<16.:speed+=1.15
    var point:=previous.move_toward(goal,speed*minf(dt,.1))
    var crossing:bool=person.state in ["in","out"] and point.y>26.18 and point.y<27.5

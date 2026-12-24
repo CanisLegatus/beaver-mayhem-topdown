@@ -13,6 +13,9 @@ const MIN_SPACING:=18.0
 const ROUTE_INTERVAL:=0.32
 const MAX_FRAME_ADVANCE:=0.10
 const STAB_COLOR:=Color("#ffba6b")
+const Motion=preload("res://scripts/strategy/war_balance.gd")
+const DEVICE_ART={"turret":"turret_base","guard":"guard_drone","electric":"electric_drone"}
+const ROOM_DEVICE_CAP:=3
 
 var _room:WeakRef
 var _household:=false
@@ -22,6 +25,7 @@ var _shots:WeakRef
 var _scale:=1.0
 var _marks:Array[Dictionary]=[]
 var _clock:=0.0
+var _devices:Dictionary={}
 
 func mount(room:Control,household:bool,damage_player:Callable,preserve:=false)->void:
  if not preserve or _household!=household:clear()
@@ -42,7 +46,7 @@ func admit(actor)->bool:
  var scale:=float(room.get_script().get_script_constant_map().get("WORLD_PER_UNIT",2.0))
  _inside[id]={"actor":weakref(actor),"point":point,"angle":Vector2.DOWN,"speed":float(stats.speed)/scale,
   "damage":int(stats.get("melee",stats.damage)),"recovery":maxf(.55,float(stats.cooldown)),"charge":maxf(.45,float(stats.windup)),
-  "wait":GREETING_SECONDS,"attack":0.0,"ranged":false,"flash":0.0,"route":PackedVector2Array(),"retry":0.0,"moving":false}
+  "wait":GREETING_SECONDS,"attack":0.0,"ranged":false,"flash":0.0,"route":PackedVector2Array(),"retry":0.0,"moving":false,"dash":0.0,"dash_dir":Vector2.ZERO,"probe":0.0,"charge_phase":0,"charge_left":0.0}
  # The exterior deflection window cannot carry its outdoor trajectory into
  # a room. Shields and HP remain on the same actor; no second actor is spawned.
  if _shots!=null and actor.get("tactics")!=null:actor.tactics.reflect_window=0.0
@@ -110,6 +114,11 @@ func projectile_ray(shot:Node2D,a:Vector2,b:Vector2)->Dictionary:
    var cross:=_circle_fraction(a,b,row.point,float(Contact.RADII.get(actor.kind,23.0))/_scale)
    if cross<t:
     t=cross;hit={"collider":actor,"position":a.lerp(b,t),"actor_id":actor.get_instance_id()}
+  for id in _devices:
+   var device:Dictionary=_devices[id]
+   var cross:=_circle_fraction(a,b,device.point,17.0/_scale)
+   if cross<t:
+    t=cross;hit={"position":a.lerp(b,t),"device_id":id}
   if not _household:
    for id:String in room.person_slots:
     if not room.game.indoor_civilian_targetable(id):continue
@@ -125,6 +134,11 @@ func projectile_ray(shot:Node2D,a:Vector2,b:Vector2)->Dictionary:
 func projectile_impact(shot:Node2D,hit:Dictionary)->void:
  var room=_room.get_ref() if _room!=null else null
  if not is_instance_valid(room):return
+ if hit.has("device_id") and _devices.has(hit.device_id):
+  var device:Dictionary=_devices[hit.device_id]
+  var amount:int=shot.damage_override if shot.damage_override>0 else Balance.SHOT_DAMAGE[shot.kind]
+  device.hp-=int(amount*(1.0+room.game.damage_level*.25))
+  if device.hp<=0:_devices.erase(hit.device_id)
  if hit.has("resident"):
   var amount:int=shot.damage_override if shot.damage_override>0 else Balance.SHOT_DAMAGE[shot.kind]
   room.game.hit_indoor_civilian(str(hit.resident),int(amount*(1.0+room.game.damage_level*.25)),shot.faction)
@@ -132,6 +146,7 @@ func projectile_impact(shot:Node2D,hit:Dictionary)->void:
  if hit.has("actor_id") and _inside.has(hit.actor_id):
   var row:Dictionary=_inside[hit.actor_id]
   row.attack=0.0;row.wait=maxf(.32,float(row.wait));row.flash=.20
+  if row.charge_phase==2:row.charge_phase=3;row.charge_left=Balance.CHARGE_RECOVER
  _marks.append({"point":hit.position,"life":.15})
  room.game.sound.play_sfx("wood" if shot.kind=="log" else "hit")
 
@@ -153,7 +168,7 @@ func _entry_position(room,entry:Vector2i,id:int)->Vector2:
 
 func clear()->void:
  discard_flight()
- _inside.clear();_shots=null;_clock=0.0
+ _inside.clear();_devices.clear();_shots=null;_clock=0.0
  _room=null;_damage=Callable()
 
 func occupants()->Array[Vector2]:
@@ -223,6 +238,124 @@ func _approach(room,row:Dictionary,id:int,target:Vector2,step:float)->void:
  if next.distance_squared_to(target)<MIN_SPACING*MIN_SPACING:return
  row.moving=true;row.point=next
 
+func _dodge(room,row:Dictionary,id:int,actor,step:float)->bool:
+ row.probe=maxf(0.0,float(row.probe)-step)
+ if row.dash<=0.0 and actor.tactics.evade_clock<=0.0 and row.probe==0.0:
+  row.probe=.08
+  var holder=_shots.get_ref() if _shots!=null else null
+  if is_instance_valid(holder):
+   for shot in holder.get_children():
+    if not shot.friendly or shot.spent or shot.kind!="log":continue
+    var offset:Vector2=(row.point-shot.position)*_scale
+    var ahead:=offset.dot(shot.direction)
+    if ahead<20.0 or ahead>200.0 or absf(offset.cross(shot.direction))>32.0:continue
+    var side:Vector2=shot.direction.orthogonal()*actor.tactics.side
+    var distance:=float(Motion.UNIT_MOTION[actor.kind].dodge)*Balance.DASH_TIME/_scale
+    for direction:Vector2 in [side,-side]:
+     var end:Vector2=row.point+direction*distance
+     if not _line(room,row.point,end) or not _separated(end,id) or end.distance_to(room.avatar)<MIN_SPACING:continue
+     row.dash=Balance.DASH_TIME;row.dash_dir=direction;row.attack=0.0
+     actor.tactics.evade_clock=Balance.EVADE_COOLDOWN+actor.tactics.rng.randf()
+     break
+    if row.dash>0.0:break
+ if row.dash<=0.0:return false
+ var next:Vector2=row.point+Vector2(row.dash_dir)*float(Motion.UNIT_MOTION[actor.kind].dodge)*minf(step,float(row.dash))/_scale
+ row.dash=maxf(0.0,float(row.dash)-step)
+ if _line(room,row.point,next) and _separated(next,id) and next.distance_to(room.avatar)>=MIN_SPACING:
+  row.point=next;row.moving=true
+ else:row.dash=0.0
+ return true
+
+func _charge(room,row:Dictionary,id:int,actor,target:Vector2,step:float)->bool:
+ if actor.kind!="lumberjack" or actor.strategic_id=="":return false
+ actor.charge_clock=maxf(0.0,float(actor.charge_clock)-step)
+ var point:Vector2=row.point
+ if row.charge_phase==0:
+  var distance:=point.distance_to(target)*_scale
+  if actor.charge_clock>0.0 or row.attack>0.0 or distance<=100.0 or distance>=330.0 or not _line(room,point,target):return false
+  row.charge_phase=1;row.charge_left=Balance.CHARGE_WINDUP
+  row.angle=point.direction_to(target)
+  room.game.sound.play_sfx("charge")
+  return true
+ row.charge_left=maxf(0.0,float(row.charge_left)-step)
+ match int(row.charge_phase):
+  1:
+   if row.charge_left<=0.0:row.charge_phase=2;row.charge_left=Balance.CHARGE_TIME
+  2:
+   var next:=point+Vector2(row.angle)*Balance.CHARGE_SPEED*step/_scale
+   if not _line(room,point,next) or not _separated(next,id):row.charge_left=0.0
+   else:
+    var contact:=Geometry2D.get_closest_point_to_segment(target,point,next)
+    if contact.distance_to(target)*_scale<42.0 and _line(room,point,target):
+     row.charge_left=0.0
+     if _damage.is_valid():_damage.call(actor,Balance.ENEMIES.lumberjack.melee)
+    else:row.point=next;row.moving=true
+   if row.charge_left<=0.0:row.charge_phase=3;row.charge_left=Balance.CHARGE_RECOVER
+  3:
+   if row.charge_left<=0.0:row.charge_phase=0;actor.charge_clock=Balance.CHARGE_COOLDOWN
+ return true
+
+func _deploy(room,row:Dictionary,id:int,actor,target:Vector2)->bool:
+ if _shots==null or actor.kind!="engineer" or actor.abilities.turret_clock>0.0 or actor.abilities.deployed() or _devices.has(id) or _devices.size()>=ROOM_DEVICE_CAP:return false
+ var kind:String=actor.abilities.engineer_device_kind()
+ var point:Vector2=row.point
+ if kind=="turret":
+  var side:=point.direction_to(target).orthogonal()*26.0
+  var found:=false
+  for candidate:Vector2 in [point+side,point-side]:
+   if candidate.distance_to(target)<MIN_SPACING or not _separated(candidate,id) or not _line(room,point,candidate) or not _line(room,candidate,target):continue
+   point=candidate;found=true;break
+  if not found:actor.abilities.turret_clock=1.0;return false
+ _devices[id]={"kind":kind,"point":point,"clock":1.4,"age":0.0,"hp":48 if kind=="turret" else 24,
+  "target":Vector2.INF,"wind":0.0}
+ actor.abilities.drone_type+=1;actor.abilities.turret_clock=Balance.TURRET_COOLDOWN
+ row.wait=maxf(float(row.wait),.35);row.flash=.12
+ room.game.sound.play_sfx("deploy")
+ return true
+
+func _advance_devices(room,target:Vector2,step:float)->void:
+ for id in _devices.keys():
+  var row:Dictionary=_inside.get(id,{})
+  var actor=row.actor.get_ref() if not row.is_empty() else null
+  if not _live(actor):_devices.erase(id);continue
+  var device:Dictionary=_devices[id]
+  device.age+=step;device.clock-=step
+  var point:Vector2=device.point
+  if device.kind=="turret":
+   if device.wind>0.0:
+    device.wind=maxf(0.0,float(device.wind)-step)
+    if device.wind<=0.0:
+     var impact:Vector2=device.target
+     device.target=Vector2.INF
+     if impact.distance_to(target)*_scale<38.0 and _line(room,point,impact) and _line(room,impact,target) and _damage.is_valid():
+      _damage.call(actor,10)
+      if _room==null:return
+   elif device.clock<=0.0 and point.distance_to(target)*_scale<Balance.TURRET_RANGE and _line(room,point,target):
+    device.target=target;device.wind=1.1;device.clock=2.7
+    room.game.sound.play_sfx("turret")
+   continue
+  if device.age>9.0:_devices.erase(id);continue
+  if device.kind=="guard":
+   for ally_id in _inside:
+    if ally_id==id:continue
+    var ally:Dictionary=_inside[ally_id]
+    var recipient=ally.actor.get_ref()
+    if not _live(recipient) or recipient.faction!=actor.faction or recipient.shield_time>0.0 or not _line(room,point,ally.point):continue
+    var next:=point.move_toward(ally.point,210.0*step/_scale)
+    device.point=next
+    if next.distance_to(ally.point)*_scale<24.0:
+     recipient.shield_time=6.0;_devices.erase(id);room.game.sound.play_sfx("shield")
+    break
+   continue
+  if not _line(room,point,target):continue
+  if point.distance_to(target)*_scale>58.0:
+   device.point=point.move_toward(target,190.0*step/_scale)
+  elif device.clock<=0.0 and _damage.is_valid():
+   device.clock=1.5
+   room.game.sound.play_sfx("electric")
+   _damage.call(actor,5)
+   if _room==null:return
+
 func advance(dt:float)->void:
  for i in range(_marks.size()-1,-1,-1):
   _marks[i].life-=dt
@@ -233,6 +366,8 @@ func advance(dt:float)->void:
  var step:=minf(dt,MAX_FRAME_ADVANCE)
  _clock+=step
  var target:Vector2=room.avatar
+ _advance_devices(room,target,step)
+ if _room==null:return
  for id in _inside.keys():
   var row:Dictionary=_inside.get(id,{})
   if row.is_empty():return # a lethal callback may synchronously close the room
@@ -244,13 +379,27 @@ func advance(dt:float)->void:
   row.flash=maxf(0.0,float(row.flash)-step)
   row.moving=false
   row.wait=maxf(0.0,float(row.wait)-step)
+  actor.abilities.tick(step)
+  actor.tactics.tick(step)
+  actor.shield_time=maxf(0.0,float(actor.shield_time)-step)
+  if row.charge_phase==0 and _dodge(room,row,id,actor,step):continue
+  if _charge(room,row,id,actor,target,step):continue
   if row.attack>0.0:
    row.attack=maxf(0.0,float(row.attack)-step)
    if row.attack<=0.0:
     row.wait=row.recovery
     if row.ranged:
-     if launch(row.angle,RANGED[str(actor.kind)],false,actor,point)==null:row.wait=.16
-     else:row.flash=.15
+     var angles:Array=actor.abilities.engineer_angles() if actor.kind=="engineer" and not _devices.has(id) else [0.0]
+     var fired:=false
+     for angle:float in angles:
+      var shot:=launch(Vector2(row.angle).rotated(angle),RANGED[str(actor.kind)],false,actor,point)
+      if shot==null:continue
+      fired=true
+      if angles.size()>1:shot.damage_override=Balance.BLUEPRINT_FAN_DAMAGE
+     if not fired:row.wait=.16
+     else:
+      row.flash=.15
+      if angles.size()>1:actor.abilities.commit_fan()
      continue
     # Committed swing hits only in range, unobstructed, and in its arc.
     if point.distance_to(target)<=(Contact.MELEE_REACH/_scale if _shots!=null else SWING_RANGE) and _line(room,point,target) and (point==target or row.angle.dot(point.direction_to(target))>=.5):
@@ -263,6 +412,7 @@ func advance(dt:float)->void:
   var may_shoot:bool=_shots!=null and RANGED.has(str(actor.kind)) and d*_scale<=float(cfg.range) and (actor.kind!="lumberjack" or d*_scale>=105.0)
   if (d<=melee_reach or may_shoot) and _line(room,point,target):
    if row.wait<=0.0:
+    if _deploy(room,row,id,actor,target):continue
     if point!=target:row.angle=point.direction_to(target)
     row.ranged=may_shoot and d>melee_reach
     row.charge=Balance.AXE_WINDUP if row.ranged and actor.kind=="lumberjack" else float(cfg.windup) if _shots!=null else maxf(.45,float(cfg.windup))
@@ -278,6 +428,17 @@ func draw(canvas:CanvasItem,basis:=Transform2D.IDENTITY)->void:
  canvas.draw_set_transform_matrix(basis)
  for mark:Dictionary in _marks:
   canvas.draw_arc(mark.point,2.+(1.-float(mark.life)/.15)*6.0,0.,TAU,10,Color(1.0,.73,.45,float(mark.life)/.15),1.5,true)
+ var room=_room.get_ref() if _room!=null else null
+ if is_instance_valid(room):
+  for device:Dictionary in _devices.values():
+   var art:Texture2D=room.game.assets.get_texture(DEVICE_ART[device.kind])
+   var width:=56.0/_scale
+   var point:Vector2=device.point
+   if art!=null:canvas.draw_texture_rect(art,Rect2(point-Vector2.ONE*width*.5,Vector2.ONE*width),false)
+   if device.wind>0.0:
+    var radius:=38.0/_scale
+    canvas.draw_circle(device.target,radius,Color(1.0,.48,.18,.17))
+    canvas.draw_arc(device.target,radius,0.,TAU,20,Color(1.0,.63,.24,.8),2.0,true)
  var rows:Array=_inside.values()
  rows.sort_custom(func(a,b):return a.point.y<b.point.y)
  for row:Dictionary in rows:
@@ -286,6 +447,9 @@ func draw(canvas:CanvasItem,basis:=Transform2D.IDENTITY)->void:
   var point:Vector2=row.point
   canvas.draw_set_transform_matrix(basis)
   canvas.draw_circle(point+Vector2(3.0,6.0),11.5,Color("#10141690"))
+  if row.charge_phase==1:
+   canvas.draw_line(point,point+Vector2(row.angle)*70.0,Color(1.0,.48,.18,.7),2.0,true)
+  if actor.shield_time>0.0:canvas.draw_arc(point,15.0,0.,TAU,20,Color(.48,.88,1.0,.65),2.0,true)
   if row.attack>0.0 and not row.ranged:
    var progress:=1.0-clampf(float(row.attack)/float(row.charge),0.0,1.0)
    var direction:Vector2=row.angle

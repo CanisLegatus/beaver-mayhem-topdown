@@ -11,6 +11,7 @@ const GOLD=Color("#efc17d")
 const GREEN=Color("#92cdba")
 const Kit=preload("res://scripts/equipment/kit.gd")
 const CLASSIC_MODEL=preload("res://assets/interior_combat/classic_view.res")
+const DecorativeBounce=preload("res://scripts/visual/decorative_bounce.gd")
 const LOG_MODEL=preload("res://assets/interior_combat/log.res")
 const SPARK_MODEL=preload("res://assets/interior_combat/spark.res")
 var vp:SubViewport
@@ -36,6 +37,9 @@ var muzzle:=0.
 var log_fx:MeshInstance3D
 var muzzle_fx:MeshInstance3D
 var weapon_fill:OmniLight3D
+var debris:Array[Dictionary]=[]
+var debris_next:=0
+var log_eye:=Vector3.ZERO
 var log_start:=Vector3.ZERO
 var log_end:=Vector3.ZERO
 var log_age:=0.
@@ -144,6 +148,7 @@ var dodge_left:=0.
 var dodge_cooldown:=0.
 var dodge_direction:=Vector2.ZERO
 const CAB_HEIGHT:=8.
+const CAB_WALK:=Rect2(-1.39,2.38,2.98,3.20)
 func _use_layout(data:Dictionary):
  CELLS=data.cells;SPAWNS=data.spawns;lookouts=data.lookouts;end_at=data.end;maze_generated=true
 func generate_maze():
@@ -209,6 +214,11 @@ func _arrive():
  muzzle_fx=MeshInstance3D.new();muzzle_fx.name="ClassicMuzzle3D";muzzle_fx.mesh=SPARK_MODEL;muzzle_fx.layers=1<<19;muzzle_fx.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  muzzle_fx.position=Vector3(0,0,-.367);weapon.add_child(muzzle_fx);muzzle_fx.hide()
  weapon_fill=OmniLight3D.new();weapon_fill.light_color=Color("#ffe6c0");weapon_fill.light_energy=.45;weapon_fill.omni_range=1.6;weapon_fill.light_cull_mask=1<<19;weapon_fill.position=Vector3(-.25,.25,-.2);cam.add_child(weapon_fill)
+ if debris.is_empty():
+  for i in 4:
+   var mesh:=MeshInstance3D.new();mesh.name="CosmeticWood%d"%i;mesh.mesh=LOG_MODEL
+   mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;stage.add_child(mesh);mesh.hide()
+   debris.append({"mesh":mesh,"motion":DecorativeBounce.new()})
  log_fx=MeshInstance3D.new();log_fx.name="ClassicLogFlight3D";log_fx.mesh=LOG_MODEL;log_fx.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;stage.add_child(log_fx);log_fx.hide()
  spark_fx=MeshInstance3D.new();spark_fx.name="ClassicImpact3D";spark_fx.mesh=SPARK_MODEL;spark_fx.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;stage.add_child(spark_fx);spark_fx.hide()
  flash=OmniLight3D.new();flash.light_color=Color("#ffb67a");flash.light_energy=0.;flash.omni_range=3.8;stage.add_child(flash)
@@ -296,17 +306,34 @@ func _los(a:Vector2,b:Vector2)->bool:
   if not _clear(a.lerp(b,float(i)/n),0.):return false
  return true
 func _forward()->Vector2:return Vector2(-sin(yaw),-cos(yaw))
+func _move_input()->Vector2:
+ var keys:=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+ return observe_game.move_input() if _shared_hud() else (stick+keys).limit_length()
+func _cab_walk(v:Vector2,dt:float)->void:
+ var d:=(Vector2(cos(yaw),-sin(yaw))*v.x-_forward()*v.y).limit_length()*2.2*dt
+ var from:=at
+ at=(at+d).clamp(CAB_WALK.position,CAB_WALK.end)
+ _footsteps(at.distance_to(from))
+func _turn_keys(dt:float)->void:
+ if Input.is_key_pressed(KEY_LEFT):yaw+=dt*1.6
+ if Input.is_key_pressed(KEY_RIGHT):yaw-=dt*1.6
 func walk(v:Vector2,dt:float):
  var right:=Vector2(cos(yaw),-sin(yaw))
  var d:=(right*v.x-_forward()*v.y).limit_length()*3.05*dt
  var from:=at
  if _clear(at+Vector2(d.x,0),.24):at.x+=d.x
  if _clear(at+Vector2(0,d.y),.24):at.y+=d.y
- var dist:=at.distance_to(from);gait+=dist*5.2;last_step+=dist
+ _footsteps(at.distance_to(from))
+func _footsteps(dist:float)->void:
+ gait+=dist*5.2;last_step+=dist
  if last_step>=1.12:
   last_step=0.;foot_sample=(foot_sample+1)%3;_sound("res://assets/audio/sfx/stone_"+["a","b","c"][foot_sample]+".ogg",-14.)
 func _camera():
- cam.position=Vector3(at.x,1.48+sin(gait)*.015,at.y);cam.rotation=Vector3(pitch,yaw,0)
+ var options=observe_game.get("graphics") if is_instance_valid(observe_game) else null
+ var pain:=maxf(0.,hurt-1.12) if options==null or options.interior_motion else 0.
+ cam.position=Vector3(at.x,1.48+sin(gait)*.015,at.y)
+ cam.rotation=Vector3(pitch+pain*.07*sin(time*35.),yaw,pain*.045)
+ if not is_instance_valid(held):return
  var armed:=field_combat_available()
  held.visible=armed;weapon_fill.visible=armed
  held.position=Vector3(.090+sin(gait*.5)*.008,-.225+sin(gait)*.004,-.625+muzzle*.055)
@@ -316,6 +343,8 @@ func _physics_process(dt:float):
  if not ready_play or not is_visible_in_tree() or paused_input:return
  time+=dt
  if lift_mode:
+  _turn_keys(dt)
+  _cab_walk(_move_input(),dt)
   _poll_observed_resources()
   if lift_state=="descending":
    _pump_maze()
@@ -338,27 +367,28 @@ func _physics_process(dt:float):
    descent=maxf(0.,descent-dt)
    var t:=1.-descent/3.5;var up:=CAB_HEIGHT*t*t*(3.-2.*t)
    lift_cab.position.y=up;cam.position.y=1.48+up
-   if descent==0.:closed.emit()
+   if descent==0.:closed.emit();return
   elif lift_state=="opening":
    lift_open=minf(1.,lift_open+dt/.95)
    for i in 2:door_leaves[i].position.x=(1. if i==1 else -1.)*(.53+1.11*smoothstep(0.,1.,lift_open))
    if lift_open>=1.:_arrive()
+  if lift_mode:
+   cam.position=Vector3(at.x,1.48+lift_cab.position.y+sin(gait)*.015,at.y)
+   cam.rotation=Vector3(pitch,yaw,0.)
   _refresh();return
  _observe_train()
  cooldown=maxf(0.,cooldown-dt);hurt=maxf(0.,hurt-dt);muzzle=maxf(0.,muzzle-dt*7.)
- _advance_log(dt)
+ _advance_log(dt);_advance_debris(dt)
  flash_time=maxf(0.,flash_time-dt);flash.light_energy=flash_time*20.
  if is_instance_valid(spark_fx):
   spark_fx.scale=Vector3.ONE*(1.+(.16-flash_time)*4.);spark_fx.visible=flash_time>0.
  if not dead:
-  var k:=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-  var input:Vector2=observe_game.move_input() if _shared_hud() else (stick+k).limit_length()
+  var input:=_move_input()
   dodge_cooldown=maxf(0.,dodge_cooldown-dt)
   if dodge_left>0.:
    dodge_left=maxf(0.,dodge_left-dt);walk(dodge_direction,dt*2.7)
   else:walk(input,dt)
-  if Input.is_key_pressed(KEY_LEFT):yaw+=dt*1.6
-  if Input.is_key_pressed(KEY_RIGHT):yaw-=dt*1.6
+  _turn_keys(dt)
  _refresh_navigation()
  for i in bots.size():_advance_enemy(i,dt)
  _pressure_tick(dt);_camera();_refresh();queue_redraw()
@@ -407,8 +437,8 @@ func _advance_enemy(i:int,dt:float):
  var tangent:=Vector2(-side.y,side.x)
  var move:=Vector2.ZERO;var roll_goal:=0.;var lift_goal:=0.
  if b.hit>0. or b.kick.length()>.12:
-  move=Vector2(b.kick.x,b.kick.z)*dt;b.kick=b.kick.lerp(Vector3.ZERO,minf(1.,dt*5.))
-  b.phase="windup";b.phase_t=.8;lift_goal=0.
+  move=Vector2(b.kick.x,b.kick.z)*dt;b.kick*=exp(-dt*11.)
+  b.phase="windup";b.phase_t=.55;lift_goal=0.
  elif b.awake:
   match b.phase:
    "seek_wall":
@@ -450,7 +480,9 @@ func _advance_enemy(i:int,dt:float):
  if absf(facing.dot(upright))<.98:
   var target:=Basis.looking_at(-facing,upright)
   n.basis=n.basis.orthonormalized().slerp(target,minf(1.,dt*10.)).scaled(Vector3.ONE*.65)
- n.position=Vector3(pos.x,.18+b.lift+sin(b.age*13.)*.018+(b.hit*.3),pos.y)
+ var recoil_arc:=sin(clampf(float(b.hit)/.32,0.,1.)*PI)*.36
+ n.position=Vector3(pos.x,.18+b.lift+sin(b.age*13.)*.018+recoil_arc,pos.y)
+ if b.hit>0.:n.rotate_object_local(Vector3.RIGHT,-recoil_arc*.8)
  for j in b.legs.size():
   var leg:Node3D=b.legs[j];var cycle:float=b.age*(19. if b.phase=="dash" or b.phase=="wall_run" else 7.)+float(j%3)*PI*.7+float(j/3)*PI
   var pace:=.50 if move.length()>.005 else .08
@@ -533,7 +565,7 @@ func fire()->bool:
  var tip:=muzzle_fx.global_position;var end:=cam.position+v*minf(12.,nearest);var knock:=Vector3(v.x,0,v.z).normalized()
  if target>=0:
   var b:Dictionary=bots[target];b.hp-=1;b.hit=.32;b.awake=true;end=b.node.to_global(Vector3(0,.35,0))
-  b.kick=knock*(4.8 if b.hp==0 else 3.8)
+  b.kick=knock*(4.8 if b.hp==0 else 13.5)
   if b.hp==0:
    _start_ragdoll(b,knock)
    defeated+=1;_say("Зачистка завершена. Найдите тайник." if defeated==bots.size() else "Первая искра погасла",3.3)
@@ -542,7 +574,7 @@ func fire()->bool:
   for i in range(1,80):
    var q:=cam.position+v*(float(i)*.15)
    if q.y<.03 or q.y>3.04 or not _clear(Vector2(q.x,q.z),0.):end=q-v*.16;break
- _launch_log(tip,end,target>=0,knock);return target>=0
+ log_eye=cam.position;_launch_log(tip,end,target>=0,knock);return target>=0
 func _launch_log(a:Vector3,b:Vector3,hit:bool,dir:Vector3):
  # Visual projectile only. Existing fictional combat ray, hit timing, cooldown,
  # damage, and ragdoll remain authoritative and unchanged.
@@ -560,7 +592,34 @@ func _advance_log(dt:float):
  log_age+=dt;var t:=minf(1.,log_age/log_duration);_position_log(t)
  if t>=1.:
   log_fx.hide()
-  if log_hit:_impact(log_end,log_dir);_sound("res://assets/audio/jobs/guard/bang.ogg",-12.)
+  if log_hit:
+   _impact(log_end,log_dir);_sound("res://assets/audio/jobs/guard/bang.ogg",-12.)
+   _start_debris(log_end,log_dir*1.8+Vector3.UP*2.7)
+  else:
+   var dir:=log_eye.direction_to(log_end)
+   var space:=stage.get_world_3d().direct_space_state
+   var contact:=space.intersect_ray(PhysicsRayQueryParameters3D.create(log_eye,log_end+dir*.42,1))
+   if not contact.is_empty():
+    var normal:Vector3=contact.normal;var pos:Vector3=contact.position+normal*.085
+    _impact(pos,normal);_sound("res://assets/audio/sfx/stone_b.ogg",-14.)
+    _start_debris(pos,dir.bounce(normal)*5.2+Vector3.UP*(2.9 if normal.y>.55 else 1.35),1)
+   else:_start_debris(log_end,dir*2.6+Vector3.UP*.85)
+func _start_debris(pos:Vector3,velocity:Vector3,count:=0)->void:
+ var row:Dictionary=debris[debris_next];debris_next=(debris_next+1)%debris.size()
+ row.motion.kick(pos,velocity);row.motion.bounces=count
+ row.mesh.global_position=pos;row.mesh.global_basis=log_fx.global_basis;row.mesh.scale=Vector3.ONE;row.mesh.show()
+func _advance_debris(dt:float)->void:
+ var space:=stage.get_world_3d().direct_space_state
+ for row in debris:
+  var mesh:MeshInstance3D=row.mesh
+  if not mesh.visible:continue
+  var previous:int=row.motion.bounces
+  if not row.motion.step(space,dt):mesh.hide();continue
+  mesh.global_position=row.motion.position
+  if row.motion.bounces<3:mesh.rotate_object_local(Vector3(.8,.6,.35).normalized(),dt*4.5)
+  mesh.scale=Vector3.ONE*(smoothstep(0.,.16,row.motion.ttl))
+  if previous<row.motion.bounces and row.motion.normal.y>.65:
+   _sound("res://assets/audio/sfx/stone_a.ogg",-21.-float(previous)*3.)
 func _impact(p:Vector3,_dir:Vector3):
  flash_at=p;flash.position=p;flash_time=.16;flash.light_energy=3.2
  spark_fx.position=p;spark_fx.scale=Vector3.ONE*.85;spark_fx.show()
@@ -663,7 +722,9 @@ func interact():
   if lift_state=="idle":_descend()
  elif not claimed and at.distance_to(end_at)<1.6:_claim()
  elif at.distance_to(GATE)<1.3:
-  lift_mode=true;lift_state="return_close";held.hide();lift_mark.text="ЗАКРЫТИЕ";_sound("res://assets/audio/metro/annex_latch_close.ogg",-9)
+  lift_mode=true;lift_state="return_close";dodge_left=0.;held.hide();weapon_fill.hide();log_fx.hide()
+  for row in debris:row.mesh.hide()
+  lift_mark.text="ЗАКРЫТИЕ";_sound("res://assets/audio/metro/annex_latch_close.ogg",-9)
 func field_held_id()->String:
  if lift_mode or dead:return ""
  if not _shared_hud():return Kit.CLASSIC_ID
@@ -788,7 +849,7 @@ func _gui_input(e:InputEvent):
    if look_id==e.index:look_id=-1
   accept_event()
  elif e is InputEventScreenDrag:
-  if e.index==mov_id and not lift_mode:stick=((e.position-origin)/51.).limit_length()
+  if e.index==mov_id:stick=((e.position-origin)/51.).limit_length()
   elif e.index==look_id:look(e.relative)
   accept_event()
  elif e is InputEventMouseButton and e.device!=InputEvent.DEVICE_ID_EMULATION:

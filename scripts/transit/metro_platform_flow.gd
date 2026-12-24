@@ -130,7 +130,16 @@ func _draw(s,r:Dictionary,bob:=0.)->void:
   v=Vector3(p.x,s._floor(p),p.y)
  var h:=float(r.h);v.y+=h*.5+bob
  var mm:MultiMesh=batches[r.draw_key].mesh
+ var flash:=float(r.get("panic_hit",0.))
+ if r.state=="panic" or float(r.uv.b)>0.:
+  r.uv.b=clampf(flash/.28,0.,1.);mm.set_instance_custom_data(r.ix,r.uv)
  r.xform=Transform3D(Basis.IDENTITY.scaled(Vector3(h*float(ASPECT[r.art]),h,h)),v);mm.set_instance_transform(r.ix,r.xform)
+
+func panic(s,r:Dictionary,to:Vector2)->void:
+ r["panic_resume"]={"state":r.state,"path":r.path,"at":r.at,"delay":r.delay,"point":r.p}
+ r["panic_hit"]=.28
+ _path(r,"panic",PackedVector2Array([to]))
+ _draw(s,r)
 
 func _remove(r:Dictionary)->void:
  _undraw(r);walkers.erase(r);residents.erase(r)
@@ -416,6 +425,17 @@ func _finish(s,r:Dictionary)->void:
   "board":
    r.hops=1+int(int(r.id)%3==2);boarded+=1;_stop(r,"ride")
   "alight":alighted+=1;_after_alight(s,r)
+  "panic":
+   if float(r.get("panic_hit",0.))>0.:
+    _draw(s,r);return
+   var old:Dictionary=r.panic_resume
+   r.erase("panic_hit");r.erase("panic_resume")
+   if old.state=="wait":_stop(r,"wait")
+   else:
+    var resumed:=PackedVector2Array([old.point])
+    resumed.append_array(PackedVector2Array(old.path).slice(int(old.at)))
+    _path(r,old.state,resumed,float(old.delay))
+   _draw(s,r)
   "exit":
    if _occluded_city(s):exited+=1;_remove(r)
   "transfer":
@@ -435,10 +455,11 @@ func _tick(s,dt:float)->void:
  # the presentation batch and without affecting later actors in this tick.
  for i in range(walkers.size()-1,-1,-1):
   var r:Dictionary=walkers[i]
+  if r.state=="panic":r.panic_hit=maxf(0.,r.panic_hit-dt)
   if r.delay>0.:r.delay-=dt;continue
   if r.at>=r.path.size():_finish(s,r);continue
   var target:Vector2=r.path[r.at];var old:Vector2=r.p
-  var p:=old.move_toward(target,r.speed*dt*(1.55 if old.y>4. and old.y<16.1 and absf(old.x)<1.5 else 1.))
+  var p:=old.move_toward(target,r.speed*dt*(2.15 if r.state=="panic" else 1.55 if old.y>4. and old.y<16.1 and absf(old.x)<1.5 else 1.))
   if r.state in ["board","alight"]:
    var side:=int(r.side);var before:=Track.canonical(old,side);var q:=Track.canonical(p,side)
    var clock=s.rail_clocks[side]

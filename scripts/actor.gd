@@ -299,16 +299,20 @@ func update_enemy(dt):
  if strategic_id!="":
   charge_clock=maxf(0,charge_clock-dt)
   tactics.tick(dt)
+  abilities.tick(dt)
   if mist and mist.attack_tick(self,dt):return
   if rage and rage.tick(self,combat_target,dt):return
   if charge_phase>0:update_charge(dt);return
   if tactics.dash>0:
    velocity=tactics.dash_direction*preload("res://scripts/strategy/war_balance.gd").UNIT_MOTION[kind].dodge;state="Evade";return
   if windup>0:
+   if tactics.react(dt):
+    windup=0.0
+    return
    windup=maxf(0,windup-dt);velocity=Vector2.ZERO;state="Windup"
    if windup<=0:game.strategy.battle.fire(self,combat_target)
    return
-  if abilities.update(dt):return
+  if abilities.channel>0 and abilities.update(dt,false):return
   tick_strategic_ai(dt)
   return
  if mist:

@@ -385,7 +385,9 @@ func _physics_process(dt:float)->void:
   else:motion.velocity.x=0
   if _clear(avatar+Vector2(0,displacement.y)):avatar.y+=displacement.y
   else:motion.velocity.y=0
- var travelled:=avatar.distance_to(before)*WORLD_PER_UNIT
+ var moved:=(avatar-before)*WORLD_PER_UNIT
+ if is_instance_valid(game.player.kit_avatar):game.player.kit_avatar.track_motion(moved,dt)
+ var travelled:=moved.length()
  moving=travelled/maxf(dt,.001)>10.0
  if travelled>.04:
   facing=before.direction_to(avatar)
@@ -646,6 +648,12 @@ func _draw_actors()->void:
     canvas.draw_set_transform(Vector2.ZERO)
    else:canvas.draw_texture_rect(portrait,paint,false)
  _shadow(canvas,avatar,14.0)
+ var collapse:float=get_meta("death_pose",0.)
+ var tint:=Color.WHITE.lerp(Color("#a78a81"),collapse)
+ var kit_avatar:Node2D=game.player.kit_avatar
+ if is_instance_valid(kit_avatar) and kit_avatar.paint_directional(canvas,Transform2D(collapse*1.23,avatar),WORLD_PER_UNIT,tint):
+  canvas.draw_set_transform(Vector2.ZERO)
+  return
  var current:=sprite
  if player_frames.size()==3 and moving:current=player_frames[1+int(clock*9)%2]
  if current!=null:
@@ -656,9 +664,8 @@ func _draw_actors()->void:
   if moving and player_frames.is_empty():
    at+=facing.orthogonal()*sin(clock*18)*1.5/WORLD_PER_UNIT
    angle+=sin(clock*18)*.035
-  var collapse:float=get_meta("death_pose",0.)
   canvas.draw_set_transform(at,angle+collapse*1.23,Vector2(1.0+bob,1.0-bob))
-  game.equipment.paint(canvas,paint,current,game.player.aim.angle()-angle-PI*.5,clock*(15. if moving else 3.),Color.WHITE.lerp(Color("#a78a81"),collapse),1+int(clock*9)%2 if moving else 0,game.player_look_id==game.CLASSIC_LOOK and not game.player.outfit_texture)
+  game.equipment.paint(canvas,paint,current,game.player.aim.angle()-angle-PI*.5,clock*(15. if moving else 3.),tint,1+int(clock*9)%2 if moving else 0,game.player_look_id==game.CLASSIC_LOOK and not game.player.outfit_texture)
  canvas.draw_set_transform(Vector2.ZERO)
 
 func _shadow(canvas:Node2D,at:Vector2,radius:float)->void:

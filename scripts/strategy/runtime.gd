@@ -452,11 +452,18 @@ func died(a):
  for r in state.leaders.records.values():
   if r.id==a.strategic_id:r.alive=false;r.hp=0;r.physical=false
  var operation_id=a.operation_id
- state.battles.loss(operation_id,a.strategic_id,a.faction)
  for t in state.territories.values():
   for r in t.militia.duplicate():
-   if r.id==a.strategic_id:state.patrol_loss(t.id,a.last_attacker);t.militia.erase(r)
+   if r.id==a.strategic_id:
+    # Indoor pursuits use a proxy. Use its actual doorway or roster
+    # position, never room-local coordinates for a strategic report.
+    var at:Vector2=a.position
+    if game.mode in ["home","building","station","transit"]:
+     at=state.response_door if state.response_door.is_finite() and t.bounds.has_point(state.response_door) else r.get("position",t.control)
+    state.patrol_loss(t.id,a.last_attacker,at if t.owner==a.faction else Vector2.INF)
+    t.militia.erase(r)
   if t.id!="frontier":t.garrison=t.militia.size()
+ state.battles.loss(operation_id,a.strategic_id,a.faction)
  for o in state.operations.values():
   for records in [o.soldiers,o.defenders]:
    for r in records.duplicate():

@@ -885,6 +885,8 @@ func _physics_process(dt:float)->void:
   velocity=motion.advance(axis,speed,dt)+game.player.impacts.velocity
  else:motion.velocity=Vector2.ZERO
  _move_avatar(velocity*dt/WORLD_PER_UNIT)
+ if is_instance_valid(game.player.kit_avatar):
+  game.player.kit_avatar.track_motion((avatar-start)*WORLD_PER_UNIT,dt)
  var distance:=avatar.distance_to(start)
  actual_speed=distance*WORLD_PER_UNIT/maxf(dt,.001)
  if distance>.08:
@@ -1120,7 +1122,15 @@ func _draw()->void:
   draw_line(pivot-Vector2(0,1.3),leaf-Vector2(0,1.3),Color("#d0a878"),1.0,true)
   draw_circle(pivot,2.1,Color("#d5aa64"))
   draw_circle(leaf.lerp(pivot,.18),1.4,Color("#edc883"))
- if player_sprite:
+ var collapse:float=get_meta("death_pose",0.)
+ var tint:=Color.WHITE.lerp(Color("#a78a81"),collapse)
+ var pose_angle:=collapse*1.23
+ if jigota_eject_left>0.0 or jigota_stagger>0.0:pose_angle-=.30+sin(jigota_stagger*22.0)*.20
+ var kit_avatar:Node2D=game.player.kit_avatar
+ var pose:=room_view*Transform2D(pose_angle,avatar)
+ if is_instance_valid(kit_avatar) and kit_avatar.paint_directional(self,pose,WORLD_PER_UNIT,tint):
+  draw_set_transform_matrix(room_view)
+ elif player_sprite:
   var stride:=actual_speed>10.0
   var frame:=player_sprite
   if classic_frames.size()==3 and stride:frame=classic_frames[1+int(t*9)%2]
@@ -1128,13 +1138,11 @@ func _draw()->void:
   var painted:=Proportions.painted_rect(frame,Proportions.BASE/WORLD_PER_UNIT)
   var pivot:=avatar
   var angle:float=(game.player.aim if game.firing() or game.player.fire_anim>0.0 else direction).angle()-PI*.5
-  if jigota_eject_left>0.0 or jigota_stagger>0.0:angle-=.30+sin(jigota_stagger*22.0)*.20
   if stride and classic_frames.is_empty():
    pivot+=direction.orthogonal()*sin(t*18.0)*1.5/WORLD_PER_UNIT
    angle+=sin(t*18.0)*.035
-  var collapse:float=get_meta("death_pose",0.)
-  draw_set_transform_matrix(room_view*Transform2D(angle+collapse*1.23,Vector2(1.0+bob,1.0-bob),0.0,pivot))
-  game.equipment.paint(self,painted,frame,game.player.aim.angle()-angle-PI*.5,t*(15. if stride else 3.),Color.WHITE.lerp(Color("#a78a81"),collapse),1+int(t*9)%2 if stride else 0,game.player_look_id==game.CLASSIC_LOOK and not game.player.outfit_texture)
+  draw_set_transform_matrix(room_view*Transform2D(angle+pose_angle,Vector2(1.0+bob,1.0-bob),0.0,pivot))
+  game.equipment.paint(self,painted,frame,game.player.aim.angle()-angle-PI*.5,t*(15. if stride else 3.),tint,1+int(t*9)%2 if stride else 0,game.player_look_id==game.CLASSIC_LOOK and not game.player.outfit_texture)
   draw_set_transform_matrix(room_view)
  else:draw_circle(avatar,BODY_RADIUS,TAN)
  var g:=cell_center(Layout.JIGOTA_GATE)+Vector2(16,0)

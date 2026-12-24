@@ -1,4 +1,4 @@
-name: Release Beaver Mayhem | Living Metropolis 0.24.0
+name: Release Beaver Mayhem | Living Metropolis 0.24.1
 on:
   push:
     branches: ['main']
@@ -85,15 +85,15 @@ jobs:
             echo "Superseded by main $live_head; refusing to publish a stale APK." >&2
             exit 1
           fi
-          tag=v0.24.0
+          tag=v0.24.1
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite." >&2
             exit 1
           fi
-          notes='Living Metropolis update: denser local roads and continuous curbs; compact shared HUD and directional protagonist; realistic vehicle handling and night lights; unified 3D controls and visible equipment; station wanted response and directional NPC art; basement elevator; exterior-only buildings with independent interiors; manual guard rifle draw; contextual dialogue and district stories; active job marker while driving, full-map navigation and nearest metro station. New-game slot uses the V3 world; existing installation package and signing policy are retained.'
+          notes='Combat and movement hotfix: live civic reinforcement accounting and dispatch indoors/outdoors; original faction combat formulas and 2D room ability parity; shared directional hero locomotion; moving basement lift, hit reaction and bounded cosmetic rebounds; metro civilian reactions, physical police pursuit, class-specific stationary station abilities and three native engineer props. Guard tea job changes are not included. Existing Android package and signing policy retained.'
           if [[ "$(cat SIGNING.txt)" == standalone ]]; then
             notes+=$'\n\nSigned as a standalone edition. A later Metropolis build signed with a different key cannot update this installation in place.'
           fi
           gh release create "$tag" beaver-mayhem-metropolis-v4-arm64.apk stockfish-19-source.tar.gz SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title 'Beaver Mayhem 0.24.0: Living Metropolis' \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title 'Beaver Mayhem 0.24.1: Living Metropolis' \
             --notes "$notes"

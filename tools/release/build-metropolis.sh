@@ -171,6 +171,21 @@ preview_check police_siren_indoor siren -- --world-30x-metropolis --seed=60
 preview_check outcast_camp_lifecycle camps
 preview_check outcast_camp_runtime camp-runtime -- --world-30x-metropolis
 preview_check observation_repeated_visits repeat-station -- --world-30x-metropolis --seed=60
+preview_check civic_reinforcement_regression civic-reserves -- --world-30x-metropolis --seed=60
+preview_check faction_combat_regression faction-combat -- --world-30x-metropolis --seed=60
+preview_check shared_hero_locomotion hero-locomotion -- --world-30x-metropolis --seed=60
+preview_check metro_feedback_preview metro-combat-feedback -- --world-30x-metropolis --seed=60 style=beaver
+preview_check metro_feedback_preview metro-combat-civilians -- --world-30x-metropolis --seed=60 style=beaver --check-civilians
+preview_check metro_feedback_preview metro-combat-miss -- --world-30x-metropolis --seed=60 style=beaver --check-miss
+preview_check metro_feedback_preview metro-combat-backup -- --world-30x-metropolis --seed=60 style=beaver --check-backup
+preview_check metro_feedback_preview metro-combat-spacex -- --world-30x-metropolis --seed=60 style=spacex --check-classes
+preview_check metro_feedback_preview metro-combat-lumberjack -- --world-30x-metropolis --seed=60 style=redneck --check-classes
+preview_check war_edges historical-war-edges
+preview_check expanded_world historical-expanded-world
+mkdir -p "$tmp/basement-impact-data" "$tmp/basement-impact-config"
+XDG_DATA_HOME="$tmp/basement-impact-data" XDG_CONFIG_HOME="$tmp/basement-impact-config" \
+  timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tools/basement_study/impact_lift_proof.gd 2>&1 | tee "$tmp/basement-impact.log"
+if grep -Eq "SCRIPT ERROR|Parse Error|^IMPACT .*: false" "$tmp/basement-impact.log"; then exit 1; fi
 timeout 300 godot --headless --path "$project" -s tools/basement_study/maze_seed_test.gd 2>&1 | tee "$tmp/maze.log"
 if grep -Eq 'SCRIPT ERROR|Parse Error|^FAIL' "$tmp/maze.log"; then exit 1; fi
 mkdir -p "$tmp/observation-data" "$tmp/observation-config" "$tmp/observation-cache"
@@ -233,7 +248,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         raise SystemExit('Missing guard_shift_lab in packed project settings')
 PYTHON
 fi
-grep -Fq "versionCode='51' versionName='0.24.0'" <<< "$badging"
+grep -Fq "versionCode='52' versionName='0.24.1'" <<< "$badging"
 grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
 if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
 unzip -Z1 "$out/$apk" > "$tmp/entries"

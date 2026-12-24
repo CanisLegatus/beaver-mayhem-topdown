@@ -246,7 +246,8 @@ func boss_enemy(a)->bool:
  if not is_instance_valid(owner_actor):return false
  if a==owner_actor or (owner_actor.combat_target==game.player and a!=game.player):return false
  var s=game.strategy.state
- var hostile=owner_actor.confused_time>0 or s.hostile(owner_actor.faction,a.faction) or (a==game.player and s.security.hostile_faction(owner_actor.faction))
+ var wanted_combat:bool=a==game.player and owner_actor.get_meta("policing",false) and s.civic_law.encounter(owner_actor.faction).kind=="combat"
+ var hostile=owner_actor.confused_time>0 or s.hostile(owner_actor.faction,a.faction) or (a==game.player and s.security.hostile_faction(owner_actor.faction)) or wanted_combat
  return hostile and s.security.permits_hit(owner_actor.faction,owner_actor.position,owner_actor.operation_id,a,game.strategy.battle.home_zone(owner_actor))
 func boss_area(amount,slow=false):
  for a in [game.player]+game.combatants:

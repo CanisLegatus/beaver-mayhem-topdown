@@ -9,6 +9,7 @@ const GATE:=Vector2(0,-6.96)
 const Track=preload("res://scripts/transit/metro_double_track.gd")
 const Direct=preload("res://scripts/transit/metro_direct_link.gd")
 const Hall=preload("res://scripts/transit/metro_interchange.gd")
+const LOCAL_ROLES={"beaver":"beaver","redneck":"lumberjack","spacex":"engineer","outcast":"outcast"}
 const LIMIT:=6
 const TRAIL_MAX:=512
 var game
@@ -27,7 +28,9 @@ var shots:=0
 var hits:=0
 var bolts:Array[Dictionary]=[]
 var last_motion_domain:=""
+var civilian_hits:=0
 var station_response=MetroResponse.new()
+var classes=preload("res://scripts/interiors/metro_class_abilities.gd").new()
 
 func mount(g,s)->void:
  game=g;station=s;stop_id=str(s.current_stop.id);origin=s.gallery.origin;last_stop=stop_id
@@ -66,16 +69,19 @@ func report_hit(actor)->void:
 func _mount_row(actor,place:Vector3,route:Array)->bool:
  var id:=str(actor.strategic_id)
  var sprite:Sprite3D=station._beaver(place+Vector3.UP*.80,0,station.root_3d)
+ var role:String=LOCAL_ROLES.get(str(actor.faction),str(actor.kind))
  var tex:Texture2D=actor.outfit_texture
  if tex==null and is_instance_valid(actor.visual):tex=actor.visual.texture
  if tex==null and not actor.frames.is_empty():tex=actor.frames[0]
  if tex!=null:sprite.texture=tex
  sprite.modulate=Color.WHITE;sprite.pixel_size=1.65/maxf(1.,sprite.texture.get_height());sprite.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ DirectionalActor.draw(sprite,role,Vector3.ZERO,Vector3.ZERO)
+ sprite.set_meta("metro_role",role)
  sprite.name="Patrol_"+str(actor.get_instance_id());sprite.set_meta("strategic_id",id)
  var muzzle:=MeshInstance3D.new();muzzle.mesh=preload("res://assets/interior_combat/spark.res")
  muzzle.scale=Vector3.ONE*1.5;muzzle.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  sprite.add_child(muzzle);muzzle.position=Vector3(0.,-.31,.14);muzzle.hide()
- rows[id]={"muzzle":muzzle,"flash":0.,"stride":0.,"actor":weakref(actor),"view":sprite,"heading":Vector3.ZERO,"p":place,"aboard":false,"service":"","ride":Vector3.ZERO,"return_wait":0.0,"walked":[place],"index":1,"cool":.85+rows.size()*.23,"wind":-1.,"target":Vector3.ZERO}
+ rows[id]={"muzzle":muzzle,"role":role,"class_stage":"","class_time":0.,"class_goal":Vector3.ZERO,"class_locked":false,"dodge_clock":2.7,"charge_clock":2.3,"stagger":0.,"flash":0.,"stride":0.,"actor":weakref(actor),"view":sprite,"heading":Vector3.ZERO,"p":place,"aboard":false,"service":"","ride":Vector3.ZERO,"return_wait":0.0,"walked":[place],"index":1,"cool":.85+rows.size()*.23,"wind":-1.,"target":Vector3.ZERO}
  if actor.has_meta("metro_detail"):rows[id]["metro_route"]=route
  return true
 
@@ -126,6 +132,7 @@ static func step_returns(returns:Array,dt:float)->void:
   returns.remove_at(i)
 
 func clear()->void:
+ classes.clear()
  _clear_bolts()
  station_response.clear(game)
  for row in rows.values():
@@ -175,10 +182,10 @@ func _from_car(row:Dictionary)->Vector3:
 
 func step(dt:float)->void:
  if game.player.dead or departed():
-  _clear_bolts();return
+  _clear_bolts();classes.clear();return
  var domain:="%s:%s"%[station.current_stop.id,int(station.moving)]
  if domain!=last_motion_domain:
-  _clear_bolts();last_motion_domain=domain
+  _clear_bolts();station.feedback.clear_debris();last_motion_domain=domain
  _tick_bolts(dt)
  game.player.tick_room_player(dt,Vector2.ZERO,false,Callable())
  var moving:bool=station.moving
@@ -202,6 +209,7 @@ func step(dt:float)->void:
    for row in rows.values():row.index=maxi(0,int(row.index)-1)
  var authority:=_owner()
  station_response.step(self,dt)
+ classes.step(self,dt,moving,target)
  for id in rows.keys():
   var row:Dictionary=rows[id];var actor=row.actor.get_ref()
   var detail:bool=row.has("metro_route")
@@ -253,7 +261,15 @@ func step(dt:float)->void:
      if p.distance_to(mark)<.12:break
      if p.distance_to(mark)<2.5 and _clear_path(p,mark,row.aboard):
       seek=mark;break
-  var next:=p.move_toward(seek,(3.25 if detail else 2.1)*minf(dt,.10))
+  row.stagger=maxf(0.,row.stagger-dt)
+  actor.shield_time=maxf(0.,actor.shield_time-dt)
+  seek=classes.plan(self,row,actor,p,target,seek,dt,lawful and not moving and not row.aboard,viewable)
+  var pace:=5.8 if row.class_stage=="rush" else 4.7 if row.class_stage=="sidestep" else 3.25 if detail else 2.1
+  var next:=p.move_toward(seek,pace*minf(dt,.10)*(0.35 if row.stagger>0. else 1.))
+  if row.class_stage=="rush" and _swept_body(p,next,target,.82) and _clear_path(next,target):
+   if Contact.apply(actor,game.player,int(Balance.ENEMIES.lumberjack.melee)):
+    hits+=1;station.feedback.confirm_damage(next+Vector3.UP)
+   row.class_stage="recover";row.class_time=Balance.CHARGE_RECOVER
   var moved:float=p.distance_to(next)
   row.stride+=moved*7.8
   var frame:=0
@@ -267,12 +283,12 @@ func step(dt:float)->void:
   var eye:Vector3=station.camera.global_position-actor_world
   var facing:Vector3=row.heading
   if moving and row.aboard:facing=station.train.global_basis*facing
-  var directional:=DirectionalActor.draw(row.view,str(actor.kind),facing,eye)
+  var directional:=DirectionalActor.draw(row.view,row.role,facing,eye)
   if not directional and actor.outfit_texture==null and actor.frames.size()==6:
    row.view.texture=actor.frames[frame]
    row.view.pixel_size=1.65/maxf(1.,row.view.texture.get_height())
   row.flash=maxf(0.,row.flash-dt);row.muzzle.visible=row.flash>0.
-  var lift:=absf(sin(row.stride))*.038 if moved>.0001 else 0.
+  var lift:float=(absf(sin(row.stride))*.038 if moved>.0001 else 0.)-row.stagger*.24
   if moving:
    row.ride=next
    row.view.position=row.ride+Vector3.UP*(.825+lift)
@@ -297,7 +313,9 @@ func step(dt:float)->void:
      var simplified:Array=[]
      for j in range(0,row.walked.size(),2):simplified.append(row.walked[j])
      row.walked=simplified
+  row.view.modulate=Color(1.0,.62,.48) if row.stagger>0. else Color(1.0,.85,.67) if row.wind>=0. else classes.style(row)
   row.cool-=dt
+  if row.class_locked:continue
   if row.wind>=0.:
    row.wind-=dt
    if row.wind<=0.:
@@ -305,7 +323,7 @@ func step(dt:float)->void:
     row.view.modulate=Color.WHITE
     if viewable:
      shots+=1;row.flash=.105;row.muzzle.show();game.sound.play_sfx("shot")
-     var kind:String={"lumberjack":"axe","engineer":"blueprint"}.get(actor.kind,"log")
+     var kind:String={"lumberjack":"axe","engineer":"blueprint"}.get(row.role,"log")
      var end:Vector3=row.target
      var hit_path:bool=_cabin_path(p,end) if moving else _clear_path(p,end,row.aboard)
      if not hit_path:end=_ray_limit(p,end,moving,row.aboard)
@@ -350,7 +368,7 @@ func _world_point(p:Vector3,train_space:bool,height:float)->Vector3:
  var q:=p+Vector3.UP*height
  return station.train.to_global(q) if train_space else q
 
-func _launch(source,chosen,a:Vector3,b:Vector3,moving:bool,onboard:bool,kind:String,eligible:bool)->bool:
+func _launch(source,chosen,a:Vector3,b:Vector3,moving:bool,onboard:bool,kind:String,eligible:bool,damage:=-1)->bool:
  # Presentation pool and damage flight share one clock; if it is full,
  # do not emit phantom damage. Six officers can occupy at most six shots.
  if bolts.size()>=12:return false
@@ -363,9 +381,10 @@ func _launch(source,chosen,a:Vector3,b:Vector3,moving:bool,onboard:bool,kind:Str
  if moving and source==game.player:origin=station.train.to_local(origin)
  var start_fx:Vector3=origin if not moving or source==game.player else station.train.to_local(origin)
  var finish_fx:=b+Vector3.UP*1.12
- var span:=maxf(.08,a.distance_to(b)/23.)
+ var span:=maxf(.09,a.distance_to(b)/(30. if source==game.player else 17.))
+ station.feedback.set_friendly(visual,source==game.player)
  station.feedback.place(visual,station.train.to_global(start_fx) if moving else start_fx)
- bolts.append({"source":weakref(source),"chosen":weakref(chosen) if is_instance_valid(chosen) else null,"a":a,"b":b,"moving":moving,"onboard":onboard,"fx":visual,"from":start_fx,"to":finish_fx,"age":0.,"duration":minf(span,.65),"eligible":eligible,"owner":str(source.faction),"shots":last_motion_domain})
+ bolts.append({"source":weakref(source),"chosen":weakref(chosen) if is_instance_valid(chosen) else null,"a":a,"b":b,"moving":moving,"onboard":onboard,"fx":visual,"from":start_fx,"to":finish_fx,"age":0.,"duration":minf(span,.85),"last":a,"eligible":eligible,"damage":damage,"owner":str(source.faction),"shots":last_motion_domain})
 
  return true
 
@@ -386,20 +405,79 @@ func _tick_bolts(dt:float)->void:
   if moving:dir=station.train.global_basis*dir
   station.feedback.orient(bolt.fx,dir,fraction)
 
-  if fraction<1.:continue
+  # Scan the interval actually travelled this frame, before removing the
+  # object. The display and contact share age/duration and motion domain.
+  var foot:Vector3=bolt.a.lerp(bolt.b,fraction)
+  var last:Vector3=bolt.last
+  bolt.last=foot
+  var contact:=false
+  if bolt.eligible and str(bolt.owner)==str(source.faction):
+   if source==game.player:
+    if not moving and not bolt.onboard:
+     contact=classes.hit(self,last,foot,bolt.a,roundi(Balance.SHOT_DAMAGE.log*(1.+game.damage_level*.25)))
+     if not contact:contact=_civilian_contact(last,foot,bolt.a)
+    for row in rows.values():
+     if contact:break
+     var victim=row.actor.get_ref()
+     if not is_instance_valid(victim) or victim.dead or victim.faction!=_owner() or (moving and not row.aboard):continue
+     var now:Vector3=row.ride if moving else row.p
+     if not _swept_body(last,foot,now,.59):continue
+     if not (_cabin_path(bolt.a,now) if moving else _clear_path(bolt.a,now,row.aboard)):continue
+     if victim.shield_time>0.:
+      victim.shield_time=0.;station.feedback.impact(_world_point(now,moving,1.08));contact=true;break
+     if not Contact.apply(game.player,victim,roundi(Balance.SHOT_DAMAGE.log*(1.+game.damage_level*.25))):continue
+     row.stagger=.24;row.wind=-1.;row.cool=maxf(row.cool,.36)
+     station.feedback.confirm_hit(victim.dead)
+     station.feedback.impact(_world_point(now,moving,1.08))
+     contact=true;break
+   elif not source.dead and source.faction==_owner() and game.strategy.state.civic_law.encounter(source.faction).kind=="combat" and _swept_body(last,foot,target,.73):
+    if (_cabin_path(bolt.a,target) if moving else _clear_path(bolt.a,target,bolt.onboard)) and Contact.apply(source,game.player,int(Balance.ENEMIES[source.kind].damage) if bolt.damage<0 else int(bolt.damage)):
+     hits+=1;station.feedback.confirm_damage(_world_point(bolt.a,moving,.88));contact=true
+  if not contact and fraction<1.:continue
   bolt.fx.hide();bolts.erase(bolt)
-  var path_ok:=bool(bolt.eligible) and (_cabin_path(bolt.a,bolt.b) if moving else _clear_path(bolt.a,bolt.b,bolt.onboard))
-  if source==game.player:
-   var victim=bolt.chosen.get_ref() if bolt.chosen!=null else null
-   if path_ok and is_instance_valid(victim) and not victim.dead and victim.faction==_owner() and rows.has(str(victim.strategic_id)):
-    var row:Dictionary=rows[str(victim.strategic_id)]
-    var now:Vector3=row.ride if moving else row.p
-    if now.distance_to(bolt.b)<.90 and Contact.apply(game.player,victim,roundi(Balance.SHOT_DAMAGE.log*(1.+game.damage_level*.25))):
-     station.feedback.impact(_world_point(bolt.b,moving,1.12))
-  elif path_ok and not source.dead and source.faction==_owner() and game.strategy.state.civic_law.encounter(source.faction).kind=="combat" and target.distance_to(bolt.b)<.9:
-   if Contact.apply(source,game.player,int(Balance.ENEMIES[source.kind].damage)):
-    hits+=1;station.feedback.confirm_damage()
-  elif not path_ok:station.feedback.impact(_world_point(bolt.b,moving,1.12))
+  if not contact and (source==game.player or not bolt.eligible):
+   station.feedback.impact(_world_point(bolt.b,moving,1.12))
+   if source==game.player:station.feedback.rattle_log(_world_point(bolt.b,moving,0.),(station.train.global_basis*(bolt.b-bolt.a)) if moving else bolt.b-bolt.a)
+
+func _civilian_contact(last:Vector3,foot:Vector3,origin:Vector3)->bool:
+ var riders=station.gallery.riders
+ var nearest:=INF;var selected:Dictionary={};var selected_layer:=false
+ var place:=Vector3.ZERO
+ for layer in [false,true]:
+  var people:Array=riders.flow.residents if layer else riders.people
+  for r:Dictionary in people:
+   if r.state not in ["wait","enter","exit"] or r.get("aboard",r.get("on_train",false)) or r.has("panic_hit"):continue
+   if layer and (r.ix<0 or r.layer!=0):continue
+   if not layer and (not is_instance_valid(r.node) or not r.node.is_visible_in_tree()):continue
+   var at:Vector3
+   if layer:
+    var p:Vector2=r.p
+    at=Vector3(station.gallery.origin+p.x,station._floor(p),p.y)
+   else:at=r.node.global_position
+   if not _swept_body(last,foot,at,.40):continue
+   var distance:=origin.distance_squared_to(at)
+   if distance<nearest:nearest=distance;selected=r;selected_layer=layer;place=at
+ if selected.is_empty() or not _clear_path(origin,place):return false
+ var pos:=local(place);var away:=(pos-local(origin)).normalized()
+ var escape:=pos
+ for angle in [0.,.50,-.50,1.0,-1.0,1.7,-1.7]:
+  var test:=pos+away.rotated(angle)*1.6
+  if _clear_path(place,Vector3(station.gallery.origin+test.x,station._floor(test),test.y)):
+   escape=test;break
+ if selected_layer:riders.flow.panic(station,selected,escape)
+ else:riders.panic(station,selected,escape)
+ civilian_hits+=1
+ station.feedback.confirm_hit(false);station.feedback.impact(place+Vector3.UP*.94)
+ var location:=MetroResponse.address(game,station)
+ if not location.is_empty():
+  game.strategy.state.record_player_crime(location.zone,"assault",true,true,location.owner,"metro-civilian:%s:%s:%s:%d"%[stop_id,int(selected_layer),str(selected.id),floori(game.strategy.state.time/6.)],location.point)
+ return true
+
+static func _swept_body(a:Vector3,b:Vector3,feet:Vector3,radius:float)->bool:
+ var x:=Vector2(a.x,a.z);var y:=Vector2(b.x,b.z);var target:=Vector2(feet.x,feet.z)
+ var delta:=y-x
+ var t:=clampf((target-x).dot(delta)/maxf(delta.length_squared(),.000001),0.,1.)
+ return absf(lerpf(a.y,b.y,t)-feet.y)<.48 and target.distance_squared_to(x+delta*t)<radius*radius
 
 func _fire(_direction:Vector2):
  var ray:Vector3=-station.camera.global_transform.basis.z
@@ -415,7 +493,9 @@ func _fire(_direction:Vector2):
   if not is_instance_valid(actor) or actor.dead:continue
   var centre:Vector3=row.view.global_position+Vector3.UP*.16
   var along:=ray.dot(centre-eye)
-  if along<=0. or along>=closest or (eye+ray*along).distance_to(centre)>.62:continue
+  var sight:=eye+ray*along
+  var separation:=sight-centre
+  if along<=0. or along>=closest or Vector2(separation.x,separation.z).length()>.57 or absf(separation.y)>.69:continue
   if actor.faction!=_owner():continue
   if moving:
    if row.aboard and _cabin_path(a,row.ride):closest=along;chosen=actor;end=row.ride
@@ -424,6 +504,6 @@ func _fire(_direction:Vector2):
   var dir:Vector3=station.train.global_basis.inverse()*ray if moving else ray
   dir.y=0.;dir=dir.normalized()
   end=_ray_limit(a,a+dir*12.,moving,station.boarding)
- if not _launch(game.player,chosen,a,end,moving,station.boarding,"log",chosen!=null):return null
+ if not _launch(game.player,chosen,a,end,moving,station.boarding,"log",not end.is_equal_approx(a)):return null
  station_response.on_shot(self)
  return station

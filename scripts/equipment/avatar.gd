@@ -3,12 +3,19 @@ const Proportions=preload("res://scripts/visual/actor_proportions.gd")
 const HeroTurn=preload("res://scripts/equipment/hero_turn.gd")
 var hero_turn:=HeroTurn.new()
 var actor
+func uses_directional_art()->bool:
+ return actor.game.player_look_id==actor.game.CLASSIC_LOOK and not actor.outfit_texture
 func track_motion(displacement:Vector2,dt:float)->void:
- if actor.game.player_look_id==actor.game.CLASSIC_LOOK and not actor.outfit_texture:
+ if uses_directional_art():
   hero_turn.advance(displacement,dt,actor.aim,actor.game.equipment.combat)
+func paint_directional(canvas:CanvasItem,view:Transform2D,units:float,tint:=Color.WHITE)->bool:
+ if not uses_directional_art():return false
+ var scale:=Proportions.target_extent("player")/(126.0*units)
+ hero_turn.paint(canvas,actor.game.equipment,actor.aim,view*Transform2D(0.0,Vector2.ONE*scale,0.0,Vector2.ZERO),tint)
+ return true
 func _draw()->void:
  if not is_instance_valid(actor) or not is_instance_valid(actor.visual):return
- if actor.game.player_look_id==actor.game.CLASSIC_LOOK and not actor.outfit_texture:
+ if uses_directional_art():
   hero_turn.paint(self,actor.game.equipment,actor.aim)
   return
  var tex:Texture2D=actor.visual.texture

@@ -833,6 +833,7 @@ func _advance_home_macro()->void:
  var deadline:=Time.get_ticks_usec()+800
  state.logistics.pump_supply(state,true,deadline)
  state.advance(separated_clock,true)
+ if Time.get_ticks_usec()<deadline:state.pump_reserve_routes(deadline)
  if Time.get_ticks_usec()<deadline:state.fleet.pump_reroutes(deadline)
  state.local_simulation_center=locality;state.local_simulation_radius=radius;state.local_simulation_zones=zones
  state.security.player_position=outside
@@ -855,11 +856,15 @@ func _physics_process(dt):
  if indoor_entrance.is_empty() or (not uses_indoor_hud() and station_pursuit==null) or not is_instance_valid(strategy):return
  var s=strategy.state
  if not s.response_door.is_finite():return
- # Only run the dispatched vehicles near the door, not the dormant world.
+ # Only run already physical responders serving this doorway, not the
+ # dormant world. Other regional trips continue in the abstract simulation.
+ var response_zone:String=s.key(Vector2i(s.response_door/800))
  for node in strategy.vehicle_nodes.values():
   if not is_instance_valid(node):continue
   var v:Dictionary=s.fleet.vehicles.get(node.vehicle_id,{})
-  if v.has("officers") and v.physical:node.drive(dt)
+  if not v.get("physical",false):continue
+  var op:Dictionary=s.operations.get(v.get("task",""),{})
+  if v.has("officers") or (op.get("purpose","")=="reinforce" and op.get("target","")==response_zone and s.territories[response_zone].get("reserve_alert",false)):node.drive(dt)
 
 func _process(dt):
  house_access.advance(self,dt)
@@ -894,7 +899,10 @@ func _process(dt):
    # The strategic world keeps time; the dormant physical scene must not aim
    # at the player standing behind a door or run thousands of invisible actors.
    strategy.state.advance(separated_clock,true)
-   strategy.pump_residents(Time.get_ticks_usec()+800)
+   var deadline:=Time.get_ticks_usec()+800
+   strategy.state.pump_reserve_routes(deadline)
+   if Time.get_ticks_usec()<deadline:strategy.state.fleet.pump_reroutes(deadline)
+   if Time.get_ticks_usec()<deadline:strategy.pump_residents(deadline)
    separated_clock=0.0
  if active_simulation:
   combatants=combatants.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())

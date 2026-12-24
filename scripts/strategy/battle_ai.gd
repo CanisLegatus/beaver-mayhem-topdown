@@ -103,6 +103,7 @@ func _battle_ai_step(a,dt):
  a.last_seen=victim.position;a.aim=(victim.position-a.position).normalized()
  # Existing special abilities now use an explicit hostile target, not an implicit player.
  if a.tactics.react(dt):return
+ if a.abilities.update(0.0,false):return
  Aim.observe(a,victim,dt)
  if a.kind=="lumberjack" and nearest>100 and nearest<330 and a.charge_clock<=0:
   a.charge_phase=1;a.charge_time=B.CHARGE_WINDUP if victim==g.player else B.TROOP_CHARGE_WINDUP;a.charge_direction=a.aim

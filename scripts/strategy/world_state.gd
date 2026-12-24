@@ -638,7 +638,7 @@ func report_attack(zone,pos,attacker="player"):
  if not t.has("attack_started"):
   t.attack_started=time
   t.reserve_retry_at=time+W.RESERVE_DELAY
-  t["defense_strength"]=t.militia.size()
+  t["defense_strength"]=defense_strength(t)
   t["defense_losses"]=0
   t["reserve_alert"]=false
  if organized:open_reserve_alert(t)
@@ -649,12 +649,26 @@ func open_reserve_alert(t):
  t["reserve_alert"]=true;t.status="Contested"
  event(t.owner+" requests reserves at "+place(t.id))
 
-func patrol_loss(zone:String,attacker:String):
+func defense_strength(t:Dictionary)->int:
+ var size:int=t.militia.size()
+ if civic_enabled:
+  # Crew in the district's dispatched cars are off the militia array,
+  # but have not been lost. Keep the start-of-incident denominator accurate.
+  for v:Dictionary in fleet.vehicles.values():
+   if v.home==t.id and v.faction==t.owner:size+=v.get("officers",[]).size()
+ return size
+
+func patrol_loss(zone:String,attacker:String,at:=Vector2.INF):
  if not territories.has(zone):return
  var t=territories[zone]
+ if attacker=="player" and civic_enabled and civic_dispatch_ready and at.is_finite() and zone!="frontier":
+  # Routine civic contact need not start a war. A confirmed roster casualty
+  # must open/refresh the existing district-defense ledger, even under civic
+  # law (where blanket hostility intentionally remains false).
+  report_attack(zone,at.clamp(t.bounds.position,t.bounds.end),"player")
  if attacker!="player" or not t.has("attack_started"):return
  t["defense_losses"]=t.get("defense_losses",0)+1
- if t.defense_losses>=ceili(t.get("defense_strength",t.militia.size())*.25):open_reserve_alert(t)
+ if t.defense_losses>=ceili(t.get("defense_strength",t.militia.size())*W.PLAYER_DEFENSE_LOSS_FRACTION):open_reserve_alert(t)
 
 func clear_defense(t):
  for key in ["attack_started","attack_last","attack_position","reserves_sent","reserve_retry_at","defense_strength","defense_losses","reserve_alert"]:t.erase(key)
@@ -960,6 +974,10 @@ func receive_reinforcements(o,units,pos):
    for r in units:r["returning"]=true
    territories[o.source].militia.append_array(units);territories[o.source].garrison=territories[o.source].militia.size()
   else:
+   # A crew that physically arrived to defend its own district from the
+   # player joins the existing local warrant response, not a second spawn.
+   if civic_enabled and o.faction==t.owner and t.get("reserve_alert",false) and t.get("defense_losses",0)>0 and civic_law.encounter(t.owner).kind=="combat":
+    for r in units:r["policing"]=true
    t.militia.append_array(units);t.garrison=t.militia.size();battles.join("patrol:"+t.id,units,o.faction)
  event(o.faction+" delivered "+str(units.size())+" reserves at the edge of "+place(t.id))
 func unload_reserves(o):

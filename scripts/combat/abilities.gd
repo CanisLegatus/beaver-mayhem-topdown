@@ -18,8 +18,10 @@ func setup(a):
  var offset=a.tactics.rng.randf_range(0,3)
  fan_ready_at=a.game.elapsed+7.0+offset
  turret_clock+=offset;drone_clock+=offset;radio_clock+=offset
-func update(dt)->bool:
+func tick(dt:float)->void:
  for prop in ["turret_clock","drone_clock","radio_clock","orbital_clock","shield_clock"]:set(prop,maxf(0,get(prop)-dt))
+func update(dt,advance_clocks:=true)->bool:
+ if advance_clocks:tick(dt)
  if channel>0:
   channel-=dt;actor.state="Radio";actor.velocity=Vector2.ZERO
   if channel<=0:
@@ -34,8 +36,7 @@ func update(dt)->bool:
  if not actor.alerted or not actor.visible_target:return false
  var fields=actor.game.fields
  if actor.kind=="engineer" and turret_clock<=0 and not deployed():
-  var types=["turret","electric","guard"]
-  var type=types[drone_type%types.size()]
+  var type=engineer_device_kind()
   var p=fields.free_position(actor.position,25) if type=="turret" else actor.position
   if p!=Vector2.ZERO and actor.game.line_clear(p,actor.last_seen):
    deployable=fields.spawn(type,p,actor)
@@ -51,6 +52,9 @@ func update(dt)->bool:
   else:return false
   channel=.8;actor.fire_anim=.8;actor.game.sound.play_sfx("radio");return true
  return false
+
+func engineer_device_kind()->String:
+ return ["turret","electric","guard"][drone_type%3]
 
 func deployed()->bool:
  return is_instance_valid(deployable) and not deployable.is_queued_for_deletion()

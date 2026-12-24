@@ -56,31 +56,32 @@ func advance(delta_position:Vector2,dt:float,aim:Vector2,combat:bool)->void:
  upper=posmod(legs+clampi(gap,-1,1),8)
 static func canonical(q:int)->int:return q if q<=4 else 8-q
 static func flip(q:int)->float:return 1. if q<=4 else -1.
-func paint(canvas:CanvasItem,kit,aim:Vector2)->void:
+func paint(canvas:CanvasItem,kit,aim:Vector2,base:=Transform2D.IDENTITY,tint:=Color.WHITE)->void:
  var lower:=canonical(legs);var up:=canonical(upper)
  var coat:int=clampi(kit.coat,0,2);var upper_key:int=0 if frame==0 else 1+int((frame-1)/2)
  var row:int=15+coat if kit.combat else coat*5+upper_key
  var ay:=flip(upper)
  var hand:=Vector2(HAND_X[up]*ay,HAND_Y[up]-72+bob)
  var rear:bool=kit.combat and aim.y<-.3 and up>=3
- if rear:_item(canvas,kit,aim,hand)
- canvas.draw_set_transform(Vector2.ZERO,0.,Vector2(flip(legs),1.))
- _part(canvas,90+(coat*5+lower)*9+frame,ORIGIN+Vector2(0,GE))
- canvas.draw_set_transform(Vector2(0,bob),0.,Vector2(ay,1.))
- _part(canvas,row*5+up,ORIGIN)
+ canvas.draw_set_transform_matrix(base)
+ if rear:_item(canvas,kit,aim,hand,tint)
+ canvas.draw_set_transform_matrix(base*Transform2D(0.,Vector2(flip(legs),1.),0.,Vector2.ZERO))
+ _part(canvas,90+(coat*5+lower)*9+frame,ORIGIN+Vector2(0,GE),tint)
+ canvas.draw_set_transform_matrix(base*Transform2D(0.,Vector2(ay,1.),0.,Vector2(0,bob)))
+ _part(canvas,row*5+up,ORIGIN,tint)
  if kit.hat>0:
   var h:int=clampi(kit.hat-1,0,2)
   var size:=Vector2(62,41)
   var loc:=Vector2(HAT_X[up],HAT_Y[up]-72)-Vector2(size.x/2,size.y)
-  _part(canvas,225+h*5+up,loc,size/Vector2(80,54))
- canvas.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
- if kit.combat and not rear:_item(canvas,kit,aim,hand)
-func _item(canvas:CanvasItem,kit,aim:Vector2,hand:Vector2)->void:
+  _part(canvas,225+h*5+up,loc,tint,size/Vector2(80,54))
+ canvas.draw_set_transform_matrix(base)
+ if kit.combat and not rear:_item(canvas,kit,aim,hand,tint)
+func _item(canvas:CanvasItem,kit,aim:Vector2,hand:Vector2,tint:Color)->void:
  const S:=.69
  # Retain exact physical equipment art and alignment with projectile direction.
- kit._held(canvas,Rect2(hand-Vector2(128,164)*S,Vector2(256,256)*S),aim.angle()-PI*.5,0.,Color.WHITE)
+ kit._held(canvas,Rect2(hand-Vector2(128,164)*S,Vector2(256,256)*S),aim.angle()-PI*.5,0.,tint)
 
-func _part(canvas:CanvasItem,key:int,origin:Vector2,s:=Vector2.ONE)->void:
+func _part(canvas:CanvasItem,key:int,origin:Vector2,tint:Color,s:=Vector2.ONE)->void:
  var part:Array=REG[key]
  var region:=Rect2(part[0])
- canvas.draw_texture_rect_region(ATLAS,Rect2(origin+Vector2(part[1])*s,region.size*s),region)
+ canvas.draw_texture_rect_region(ATLAS,Rect2(origin+Vector2(part[1])*s,region.size*s),region,tint)

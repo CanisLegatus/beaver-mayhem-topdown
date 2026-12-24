@@ -92,11 +92,11 @@ def main():
                              and n.endswith('.ctex')]
             if len(find(path + '.import')) != 1 or not texture_files:
                 raise SystemExit(f'Missing directional imported atlas {path}')
-        for name in ('classic_view', 'log', 'axe', 'blueprint', 'spark'):
+        for name in ('classic_view', 'log', 'axe', 'blueprint', 'spark', 'metro_engineer_pylon', 'metro_engineer_electric', 'metro_engineer_guard'):
             path = f'assets/interior_combat/{name}.res'
             if len(find(path)) != 1:
                 raise SystemExit(f'Missing actual authored interior combat mesh {path}')
-        print(f'AUTHORED_STATION_CONTENTS_OK scenes={len(scenes)} resources={len(native_resources)} equipment=2 directional=2 combat_meshes=5')
+        print(f'AUTHORED_STATION_CONTENTS_OK scenes={len(scenes)} resources={len(native_resources)} equipment=2 directional=2 combat_meshes=8')
         consists = sorted((root / 'assets/metro_consists').glob('*.res'))
         minimum = {train + part + '.res' for train in CONSISTS for part in PARTS}
         incomplete = sorted(minimum - {p.name for p in consists})
