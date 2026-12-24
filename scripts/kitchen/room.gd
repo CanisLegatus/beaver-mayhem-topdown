@@ -1136,6 +1136,8 @@ func _restore_room()->void:
   if not saved is Dictionary or not saved.get("pose") is Transform3D:continue
   var pose:Transform3D=saved.pose
   if pose.is_finite() and pose.origin.length()<12.0:
+   if bool(saved.get("frozen",false)) and obj.has_meta("legacy_stock_position") and pose.origin.distance_to(obj.get_meta("legacy_stock_position"))<.001:
+    pose.origin=obj.get_meta("stock_position")
    obj.global_transform=pose
    obj.freeze=bool(saved.get("frozen",false))
  opened=data.get("opened",{}).duplicate()
@@ -1143,6 +1145,11 @@ func _restore_room()->void:
  dose_values=data.get("doses",{}).duplicate()
  thrown_tools=data.get("thrown",{}).duplicate(true)
  scale_id=str(data.get("scale",""))
+ if not scale_id.is_empty() and _body(scale_id)!=null:
+  var weighed:=_body(scale_id)
+  if weighed.freeze:
+   var y_range:Vector2=stage._rendered_y_range(weighed)
+   if is_finite(y_range.x):weighed.global_position.y=stage.support_height("scales")-y_range.x
  burners=data.get("burners",burners).duplicate()
  on_hob=data.get("on_hob",on_hob).duplicate()
  on_pot=bool(data.get("lid",false))

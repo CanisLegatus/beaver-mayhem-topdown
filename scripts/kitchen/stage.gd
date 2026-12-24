@@ -342,6 +342,10 @@ func _stations()->void:
  var chopping:=_base("board",Vector3(-.20,1.0,-2.42),Vector3(.46,.043,.33),"")
  Craft.mount(chopping,"cutting_board")
 
+# Baked from the rendered triangles on both sides of each contact; see
+# tests/kitchen_support.gd. No per-frame or per-load triangle ray work.
+const STOCK_REST_Y := {"bay":0.838995,"bowl":1.026,"butter":0.993,"carrot":0.869958,"chicken":0.889474,"cup":1.028016,"egg":1.014747,"flour":1.06,"fork":1.044242,"greens":0.838997,"knife":0.984994,"ladle":0.985726,"large_bowl":1.103,"lid":0.8545,"milk":1.06,"noodles":0.932,"oil":1.0545,"onion":0.880479,"pan":1.128426,"pepper":0.9265,"plate":1.139154,"pot":1.200714,"potato":0.880479,"salt":1.0545,"small_bowl":1.083,"soap":1.0545,"soup_bowl":1.0805,"spatula":1.04408,"sponge":0.993,"spoon":1.044071,"sugar":1.06,"teaspoon":1.040056,"water":1.0545,"whisk":1.003899}
+
 func _supplies()->void:
  _base("",Vector3(2.94,.52,-.96),Vector3(.88,.9,1.05),"")
  Craft.mount(self,"kitchen_server",Vector3(2.94,.015,-.96))
@@ -368,7 +372,15 @@ func _supplies()->void:
   "soup_bowl":Vector3(2.78,1.084,-.78),"spoon":Vector3(2.98,1.040,-.75),
   "teaspoon":Vector3(3.18,1.040,-.64),"fork":Vector3(2.80,1.040,-.56),
  }
- for id:String in positions:spawn_prop(id,positions[id])
+ for id:String in positions:
+  var authored:Vector3=positions[id]
+  var settled:=authored
+  settled.y=STOCK_REST_Y[id]
+  # Park the spare lid on open table space, away from the adjacent hob casing.
+  if id=="lid":settled.x=2.2;settled.z=.6
+  var prop:=spawn_prop(id,settled)
+  prop.set_meta("legacy_stock_position",authored)
+  prop.set_meta("stock_position",settled)
 
 func spawn_prop(id:String,at:Vector3,variant:="")->RigidBody3D:
  var kind:=id if variant.is_empty() else variant
@@ -606,6 +618,8 @@ func placement_point(id:String, aim:Vector2, obj:RigidBody3D, yaw_angle:float)->
   else:
    center.x=clampf(center.x,.94+r,2.56-r)
    center.z=clampf(center.z,.17+r,1.11-r)
+ if id in ["burner_pan","burner_pot"] and str(obj.get_meta("role","")) in ["pan","pot"]:
+  headroom=STOCK_REST_Y[str(obj.get_meta("role"))]
  center.y=headroom
  var shape:=BoxShape3D.new()
  var col:CollisionShape3D
