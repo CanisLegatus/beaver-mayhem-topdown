@@ -489,16 +489,24 @@ func aim(point:Vector2, assisted:=false)->String:
  if not is_instance_valid(camera):return ""
  var aimed:=_ray(point)
  if not aimed.is_empty():
-  var id:=str(aimed.collider.get_meta("role",""))
+  var id:=_hit_role(aimed)
   if not id.is_empty() and id!="counter":return id
  if assisted:
   var spread:=maxf(3.0,get_viewport().size.y*.012)
   for offset:Vector2 in [Vector2(-1,0),Vector2(1,0),Vector2(0,-1),Vector2(0,1)]:
    var near_hit:=_ray(point+offset*spread)
    if not near_hit.is_empty():
-    var id:=str(near_hit.collider.get_meta("role",""))
+    var id:=_hit_role(near_hit)
     if not id.is_empty() and id!="counter":return id
  return "" if aimed.is_empty() else str(aimed.collider.get_meta("role",""))
+
+func _hit_role(hit:Dictionary)->String:
+ var id:=str(hit.collider.get_meta("role",""))
+ if id!="burner":return id
+ var p:Vector3=hit.position
+ var a:Vector3=position_of("burner_pan")
+ var b:Vector3=position_of("burner_pot")
+ return "burner_pan" if Vector2(p.x-a.x,p.z-a.z).length_squared()<=Vector2(p.x-b.x,p.z-b.z).length_squared() else "burner_pot"
 
 func _ray(point:Vector2)->Dictionary:
  var origin:=camera.project_ray_origin(point)
