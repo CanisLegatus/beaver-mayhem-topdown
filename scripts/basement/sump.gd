@@ -102,7 +102,7 @@ func setup(is_muted:bool,seed_value:=1,already_claimed:=false,source_game=null):
 func _ready():
  name="HydraulicCellar";set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=MOUSE_FILTER_STOP
  var tex:=TextureRect.new();tex.set_anchors_and_offsets_preset(PRESET_FULL_RECT);tex.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;tex.mouse_filter=MOUSE_FILTER_IGNORE;add_child(tex)
- vp=SubViewport.new();vp.own_world_3d=true;vp.size=Vector2i(960,540);vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS;add_child(vp);tex.texture=vp.get_texture()
+ vp=SubViewport.new();vp.own_world_3d=true;vp.audio_listener_enable_3d=true;vp.size=Vector2i(960,540);vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS;add_child(vp);tex.texture=vp.get_texture()
  stage=Node3D.new();vp.add_child(stage)
  var world:=WorldEnvironment.new();world.environment=Environment.new();var env:=world.environment
  env.background_mode=Environment.BG_COLOR;env.background_color=Color("#252c30");env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=Color("#91a3b4");env.ambient_light_energy=.215;env.fog_enabled=true;env.fog_density=.008;env.fog_light_color=Color("#151e21");env.fog_sky_affect=0.;stage.add_child(world)

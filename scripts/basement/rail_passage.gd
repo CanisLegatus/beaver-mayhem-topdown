@@ -11,6 +11,9 @@ var prev_z:=0.
 var previous_run:=""
 var train:Node3D
 var rolling:AudioStreamPlayer3D
+var horn:AudioStreamPlayer3D
+var warning_run:=""
+var horn_count:=0
 var fallback_clock
 var body:RigidBody3D
 var head:RigidBody3D
@@ -89,6 +92,7 @@ func step(dt:float):
   fallback_clock.step(dt);clock=fallback_clock
  if clock.current.is_empty() or clock.stage!=3:
   previous_run=""
+  warning_run=""
   if is_instance_valid(train):train.hide()
   if is_instance_valid(rolling) and rolling.playing:rolling.stop()
   return
@@ -100,7 +104,10 @@ func step(dt:float):
   if is_instance_valid(train):train.free()
   train=r._build_observed_train(owner,host);r.observation_owner=owner;r.observation_train=train;r.train_hosts=[train]
   if not r.mute:
-   rolling=AudioStreamPlayer3D.new();rolling.stream=load("res://assets/audio/metro/rolling_loop.ogg");rolling.max_distance=98.;rolling.unit_size=8.;rolling.volume_db=-7.;train.add_child(rolling)
+   rolling=AudioStreamPlayer3D.new();rolling.name="TrainRumble"
+   var bed:AudioStreamOggVorbis=load("res://assets/audio/metro/rolling_loop.ogg").duplicate()
+   bed.loop=true;rolling.stream=bed;rolling.max_distance=210.;rolling.unit_size=36.;rolling.max_db=-3.;rolling.volume_db=-1.;rolling.bus="Ambience";train.add_child(rolling)
+   horn=AudioStreamPlayer3D.new();horn.name="TrackWarningHorn";horn.stream=preload("res://assets/basement/rail_horn.res");horn.position=Vector3(-HALF_LENGTH,1.35,0.);horn.max_distance=180.;horn.unit_size=65.;horn.volume_db=2.;horn.max_db=-1.;horn.bus="SFX";train.add_child(horn)
   for side in [-1,1]:
    var lamp:=SpotLight3D.new();lamp.position=Vector3(-26.,1.35,side*1.35);lamp.rotation.y=PI/2;lamp.spot_range=36.;lamp.spot_angle=25.;lamp.light_energy=3.;lamp.light_color=Color("#ffe3a2");lamp.shadow_enabled=false;train.add_child(lamp)
  var z:float=MID.z+lerpf(-RANGE,RANGE,1.-clock.tail/clock.TAIL)
@@ -109,8 +116,19 @@ func step(dt:float):
  if previous_run!=id:
   prev_z=z
   if is_instance_valid(rolling):rolling.play()
+ if is_instance_valid(rolling):
+  # The nearest car, not the center of the whole consist, drives the rolling sound.
+  rolling.position.x=clampf(z-r.at.y,-HALF_LENGTH,HALF_LENGTH)
+ if not r.dead and warning_run!=id and warning_due(r.at,z):
+  if is_instance_valid(horn):
+   horn.play();warning_run=id;horn_count+=1
  if not r.dead and touched(r.at,prev_z,z):_strike(r)
  previous_run=id;prev_z=z
+static func warning_due(at:Vector2,center_z:float)->bool:
+ # The front of the consist is approaching at +Z; never signal a player on
+ # the safe shoulder or a train already past them. Limit to a meaningful range.
+ var distance:=at.y-(center_z+HALF_LENGTH)
+ return absf(at.x-MID.x)<HALF_WIDTH+.21 and distance>0. and distance<=105.
 static func touched(at:Vector2,last:float,now:float)->bool:
  return absf(at.x-MID.x)<HALF_WIDTH+.21 and at.y>=minf(last,now)-HALF_LENGTH-.21 and at.y<=maxf(last,now)+HALF_LENGTH+.21
 func _part(r,p:Vector3,radius:float,mass_:float)->RigidBody3D:
