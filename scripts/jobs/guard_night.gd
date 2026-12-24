@@ -21,7 +21,7 @@ const LOT=6
 # New shifts roll once. The plan is plain integers in the save, never a per-frame
 # random chance; suspending a shift or starting another card deal cannot reroll it.
 const OPEN_GRACE:=32
-const MIN_SPACING:=38 # max approach (16) + carry (13) + flee (3), then at least 6s quiet
+const MIN_SPACING:=38 # max approach (18) + carry (13) + flee (3), then at least 4s quiet
 const LAST_START:=682
 static func build_plan(seed_value:int)->Array:
  var rng:=RandomNumberGenerator.new()
@@ -44,7 +44,10 @@ static func build_plan(seed_value:int)->Array:
   for i in count:rolls.append(rng.randi_range(0,slack))
  rolls.sort()
  for i in count:
-  raids.append([OPEN_GRACE+rolls[i]+MIN_SPACING*i,rng.randi_range(8,16),rng.randi_range(7,13),
+  var kind:=rng.randi_range(0,99)
+  var approach:=rng.randi_range(3,5) if kind<25 else rng.randi_range(8,13) if kind<72 else rng.randi_range(15,18)
+  var escape:=rng.randi_range(4,5) if kind<25 else rng.randi_range(7,11) if kind<72 else rng.randi_range(10,13)
+  raids.append([OPEN_GRACE+rolls[i]+MIN_SPACING*i,approach,escape,
    rng.randi_range(0,5),rng.randi_range(0,5),rng.randi_range(-100,100),rng.randi_range(-80,80)])
  return raids
 
@@ -67,14 +70,13 @@ static func visitor_style(n:Dictionary)->String:
  var index:=int(n.get("index",0))
  if n.get("schema",1)!=2 or index<0 or index>=raids.size():return "steady"
  var row:Array=raids[index]
- if int(row[1])<=10:return "rush"
- if int(row[1])>=14:return "stealth" if posmod(int(row[5]),3)==0 else "sneak"
+ if int(row[1])<=5:return "rush"
+ if int(row[1])>=14:return "stealth"
  return "steady"
 
 static func step_gain_db(n:Dictionary)->float:
  match visitor_style(n):
   "rush":return 5.
-  "sneak":return -14.
   "stealth":return -80.
  return 0.
 
@@ -122,7 +124,7 @@ static func _valid_plan(plan:Variant)->bool:
   for x in row:
    if not x is int:return false
   if row[0]<prev+MIN_SPACING or row[0]>LAST_START:return false
-  if row[1]<8 or row[1]>16 or row[2]<7 or row[2]>13:return false
+  if row[1]<3 or row[1]>18 or row[2]<4 or row[2]>13:return false
   if row[3]<0 or row[3]>5 or row[4]<0 or row[4]>5:return false
   if absi(row[5])>100 or absi(row[6])>80:return false
   prev=row[0]
@@ -175,6 +177,8 @@ static func tick(n:Dictionary,dt:float)->Array:
   var boundary:float=_arrival(n) if n.stage=="quiet" else n.started+phase_seconds(n,n.stage)
   var on_contact:bool=n.stage=="carry" and n.seconds<n.started+CONTACT_S
   if on_contact:boundary=n.started+CONTACT_S
+  var on_foot:bool=n.stage=="approach" and visitor_style(n)=="rush" and n.seconds<n.started+.65
+  if on_foot:boundary=n.started+.65
   var sample:=minf(until,boundary)
   n.dogs=maxf(0.0,n.dogs-(sample-n.seconds))
   n.seconds=sample
@@ -183,10 +187,13 @@ static func tick(n:Dictionary,dt:float)->Array:
   if sample>=DURATION:
    n.finished=true;_enter(n,"end");cues.append("morning");break
   if on_contact:
-   cues.append("grab")
+   if visitor_style(n)=="steady":cues.append("grab")
+   continue
+  if on_foot:
+   cues.append("warning")
    continue
   match n.stage:
-   "quiet":_enter(n,"approach");n.last="";cues.append("warning")
+   "quiet":_enter(n,"approach");n.last=""
    "approach":_enter(n,"carry")
    "carry":n.lost+=1;n.last="loss";_enter(n,"escaped");cues.append("loss")
    "flee","escaped":

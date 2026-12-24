@@ -1,5 +1,8 @@
 extends Control
 signal durak_requested
+signal guard_power_changed(available:bool)
+const GuardAttention=preload("res://scripts/jobs/guard_attention.gd")
+const GuardDiagnostic=preload("res://scripts/jobs/guard_diagnostic_panel.gd")
 ## FreeCell on the guard's actual felt table. Input is projected into the
 ## same viewport as the 3D cards; there is no second flat card layout.
 const Rules=preload("res://scripts/jobs/freecell.gd")
@@ -77,6 +80,7 @@ var booth_roof:Node3D
 var tea
 var sky
 var tea_button:Button
+var durak_wallet:Array[Callable]=[]
 var durak_panel:Control
 var durak_tray:Node3D
 var durak_transform:Transform3D
@@ -94,6 +98,15 @@ var zhuchka_link:Node
 var lab_durak_diagnostics:=false
 var title_label:Label
 var lamp_on:=true
+var power_available:=true
+var attention:GuardAttention
+var diagnostic:GuardDiagnostic
+var diagnostic_view:=false
+var diagnostic_button:Button
+var diagnostic_picks:Array[Button]=[]
+var diagnostic_confirm:Button
+var eyelids:ColorRect
+var sleep_notice:Label
 var local_darkness:=0.35
 var salt
 const SaltPlay=preload("res://scripts/jobs/guard_salt.gd")
@@ -107,6 +120,8 @@ func board_view_size()->float:
 func setup(s:Dictionary,callback:Callable,low:bool)->void:
  state=s;dispatch=callback;low_quality=low;night=s.get("night",{})
  size=S
+ if not night.is_empty():
+  attention=GuardAttention.new();attention.setup(night)
  _build_scene()
  _build_controls()
  if not night.is_empty():
@@ -133,6 +148,9 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    if layer is Script and layer.can_instantiate():
     sound=layer.new();add_child(sound);sound.setup(self)
     tea.enable_audio(func():return not night.finished and sound._available(),func():return night.outside,func():return sound.one_shot.playing)
+  tea.heating_started.connect(_guard_heat_started)
+  tea.sipped.connect(attention.sip)
+  set_guard_power_available(attention.state.power)
   salt=SaltPlay.new();add_child(salt);salt.setup(self)
   _set_view(night.get("outside",false),false)
   _refresh_watch()
@@ -151,6 +169,7 @@ func _box(parent:Node3D,pos:Vector3,dims:Vector3,mat:Material)->MeshInstance3D:
 func _text(parent:Node3D,at:Vector3,word:String,tint:Color,pixel:=.0039)->Label3D:
  var l:=Label3D.new()
  l.text=word;l.modulate=tint;l.font_size=75;l.outline_size=0;l.pixel_size=pixel
+ l.shaded=not night.is_empty()
  l.position=at;l.rotation_degrees.x=-90.0
  l.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
  parent.add_child(l);return l
@@ -238,6 +257,7 @@ func _build_scene()->void:
   yard=GuardYard.new();space.add_child(yard);yard.setup(not low_quality)
   weather=GuardWeather.new();yard.add_child(weather);weather.setup(night,not low_quality)
   tea=GuardTea.new();space.add_child(tea);tea.setup()
+  diagnostic=GuardDiagnostic.new();space.add_child(diagnostic);diagnostic.setup()
   sky=GuardSky.new();space.add_child(sky);sky.setup()
  if night.is_empty():
   _box(board_space,Vector3(0,.80,.15),Vector3(10.67,.045,5.78),felt)
@@ -305,6 +325,7 @@ func _button(words:String,rect:Rect2,callback:Callable)->Button:
  add_child(b);return b
 
 func _command(action:String)->void:
+ if _guard_asleep() and action!="morning":return
  if not night.is_empty() and night.get("finished",false) and action!="morning":return
  if dispatch.is_valid():dispatch.call(action)
 
@@ -343,6 +364,18 @@ func _build_controls()->void:
   lamp_button=_button("Выключить лампу",Rect2(253,488,205,48),_lamp_action)
   zhuchka_pet_button=_button("Погладить",Rect2(464,488,158,48),_pet_zhuchka)
   zhuchka_fur_button=_button(cozy.fur_caption(),Rect2(628,488,170,48),_toggle_zhuchka_fur)
+  diagnostic_button=_button("Щиток →",Rect2(720,394,224,47),_diagnostic_action)
+  for i in 3:
+   var b:=_button(["I   левая","II   средняя","III   правая"][i],Rect2(16+155*i,488,148,48),func():_diagnostic_select(i))
+   b.toggle_mode=true;diagnostic_picks.append(b);b.hide()
+  diagnostic_confirm=_button("Подтвердить",Rect2(492,488,187,48),_diagnostic_enter)
+  diagnostic_confirm.hide()
+  eyelids=ColorRect.new();eyelids.size=S;eyelids.color=Color(0,0,0,0)
+  eyelids.z_index=50;eyelids.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  add_child(eyelids)
+  sleep_notice=_label("Ты задремал…",Rect2(0,236,960,60),20,Color("#8d9496"))
+  sleep_notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  sleep_notice.z_index=51;sleep_notice.hide()
 
 func _ensure_card(card:int)->MeshInstance3D:
  var n:MeshInstance3D=card_nodes.get(card)
@@ -433,6 +466,16 @@ func _pick(screen_at:Vector2)->Vector2i:
  return row
 
 func _table_input(event:InputEvent)->void:
+ if _guard_asleep():table_hit.accept_event();return
+ if diagnostic_view:
+  if diagnostic.open and not view_in_motion and not attention.reading:
+   var tap:=false
+   if event is InputEventScreenTouch:tap=event.pressed and not event.canceled
+   elif event is InputEventMouseButton:tap=event.pressed and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION
+   if tap:
+    var key:=diagnostic.hit_key(camera,event.position*Vector2(viewport.size)/table_hit.size)
+    if key>=0:_diagnostic_select(key)
+  table_hit.accept_event();return
  if salt!=null and salt.take_input(event):return
  var id:int=-2
  var pressed:bool=false
@@ -523,7 +566,7 @@ func _hint()->void:
 
 
 func is_at_table()->bool:
- return night.is_empty() or (not night.outside and not dog_view)
+ return night.is_empty() or (not night.outside and not dog_view and not diagnostic_view)
 
 func _set_view(outside:bool,animate:=true)->void:
  _switch_guard_view("yard" if outside else "desk",animate)
@@ -533,9 +576,13 @@ func set_dog_view(enabled:bool,animate:=true)->void:
 
 func _switch_guard_view(view:String,animate:bool)->void:
  _close_durak()
- if night.is_empty() or (night.finished and animate):return
+ if night.is_empty() or (_guard_asleep() and animate) or (night.finished and animate):return
  if salt!=null:salt.leave()
  var outside:=view=="yard"
+ if diagnostic_view and view!="diagnostic":
+  diagnostic.set_open(false);diagnostic.set_lamps(0)
+  attention.sequence.clear();attention.reading=false
+ diagnostic_view=view=="diagnostic"
  night.outside=outside;dog_view=view=="dog"
  if dog_view and is_instance_valid(zhuchka_link):
   if _has_live_deal():
@@ -546,7 +593,7 @@ func _switch_guard_view(view:String,animate:bool)->void:
    return
   zhuchka_link.player_near()
  selected=Vector2i(-1,-1);hint_to=-1;down.clear()
- var goal:=window_transform if outside else dog_transform if dog_view else table_transform
+ var goal:=window_transform if outside else dog_transform if dog_view else guard_warm_diagnostic_view() if diagnostic_view else table_transform
  if is_instance_valid(camera_tween):camera_tween.kill()
  booth_roof.show()
  table_hit.modulate.a=1.0
@@ -564,7 +611,7 @@ func _switch_guard_view(view:String,animate:bool)->void:
   camera.transform=goal;camera.fov=goal_fov
  if is_instance_valid(sound):sound.outside(outside)
  _redraw_cards(false)
- _set_notice("У окна · свайп вниз вернёт к столу." if outside else "Коснись Жучки, чтобы погладить. Или предложи сыграть." if dog_view else "Слева Жучка. Прямо окно во двор.",AQUA)
+ _set_notice("У окна · свайп вниз вернёт к столу." if outside else "Коснись Жучки, чтобы погладить. Или предложи сыграть." if dog_view else "Диагностика отключившегося контура." if diagnostic_view else "Слева Жучка. Прямо окно во двор.",AQUA)
  _refresh_watch()
 
 func _set_guard_lens(view:String)->void:
@@ -575,10 +622,10 @@ func _set_guard_lens(view:String)->void:
  camera.size=board_view_size()
 
 func _has_live_deal()->bool:
- return is_instance_valid(durak_panel) and durak_panel.rules.result=="live" and zhuchka_link.behavior.playing and not night.finished
+ return is_instance_valid(durak_panel) and durak_panel.has_live_deal() and zhuchka_link.behavior.playing and not night.finished
 
 func _ask_durak()->void:
- if dog_view and not night.finished:durak_requested.emit()
+ if dog_view and not night.finished and not _guard_asleep():durak_requested.emit()
 
 func _toggle_zhuchka_fur()->void:
  if not dog_view or night.finished:return
@@ -586,28 +633,31 @@ func _toggle_zhuchka_fur()->void:
  zhuchka_fur_button.text=cozy.fur_caption()
 
 func _pet_zhuchka()->void:
- if not dog_view or night.finished or not is_instance_valid(zhuchka_link):return
+ if not dog_view or night.finished or _guard_asleep() or not is_instance_valid(zhuchka_link):return
  if zhuchka_link.pet():_set_notice("Ты погладил Жучку.",AQUA)
 
 func guard_door_opened()->void:
  if is_instance_valid(zhuchka_link):zhuchka_link.door_opened()
 
 func _lamp_action()->void:
- if night.is_empty() or night.finished:return
+ if night.is_empty() or night.finished or _guard_asleep():return
  lamp_on=not lamp_on
  _apply_booth_light()
  _refresh_watch()
 
 func _apply_booth_light()->void:
- shed_light.light_energy=lerpf(.65,1.15,local_darkness) if lamp_on else 0.0
- cozy.set_lamp(lamp_on,local_darkness)
+ var powered:bool=yard.power_available
+ var enabled:bool=lamp_on and powered
+ shed_light.light_energy=lerpf(.65,1.15,local_darkness) if enabled else 0.0
+ cozy.set_lamp(enabled,local_darkness,powered)
+ if is_instance_valid(alarm_face):alarm_face.visible=powered
 
 func _tea_action()->void:
- if not is_instance_valid(tea) or night.finished or not is_at_table():return
+ if not is_instance_valid(tea) or night.finished or not is_at_table() or _guard_asleep():return
  tea.act();_refresh_watch()
 
 func _pick_drink()->void:
- if not is_instance_valid(tea) or night.finished or not is_at_table():return
+ if not is_instance_valid(tea) or night.finished or not is_at_table() or _guard_asleep():return
  if tea.toggle_drink():
   _set_notice("Кофе выбран." if tea.chosen=="coffee" else "Чай выбран.",AQUA)
   _refresh_watch()
@@ -629,6 +679,7 @@ func _zhuchka_available()->bool:
  return is_instance_valid(cozy) and is_instance_valid(cozy.dog) and cozy.dog.has_method("_leg") and cozy.dog.get("skeleton")!=null
 
 func _intercept(action:String)->void:
+ if _guard_asleep():return
  if action=="dogs" and not _zhuchka_available():return
  if night.is_empty() or not GuardNight.intercept(night,action):return
  if is_instance_valid(sound):sound.cue(action)
@@ -638,7 +689,7 @@ func _intercept(action:String)->void:
 func _audible_watch_warning()->bool:
  # No omniscient "thief" indicator while a real quiet visitor slips by or
  # thunder ate the approach cue. Zhuchka can still visibly prick her ears.
- return GuardNight.active(night) and GuardWeather.step_heard(night,weather.rain,weather.rumble,night.outside)
+ return not _guard_asleep() and not diagnostic_view and night.stage=="approach" and night.seconds>=night.started+.65 and GuardWeather.step_heard(night,weather.rain,weather.rumble,night.outside)
 
 func _refresh_watch()->void:
  if night.is_empty() or not is_instance_valid(view_button):return
@@ -654,8 +705,8 @@ func _refresh_watch()->void:
  if dogs_button.text!=caption_dogs:dogs_button.text=caption_dogs
  var caption_dog:="К столу" if dog_view else "К Жучке"
  if dog_button.text!=caption_dog:dog_button.text=caption_dog
- if title_label.text!=("ЖУЧКА" if dog_view else "ДВОР" if night.outside else "СОЛИТЕР"):
-  title_label.text="ЖУЧКА" if dog_view else "ДВОР" if night.outside else "СОЛИТЕР"
+ if title_label.text!=("ЖУЧКА" if dog_view else "ДВОР" if night.outside else "ЩИТОК" if diagnostic_view else "СОЛИТЕР"):
+  title_label.text="ЖУЧКА" if dog_view else "ДВОР" if night.outside else "ЩИТОК" if diagnostic_view else "СОЛИТЕР"
  lamp_button.visible=dog_view
  durak_button.visible=dog_view and (not is_instance_valid(durak_panel) or not durak_panel.visible)
  lamp_button.disabled=night.finished
@@ -674,7 +725,7 @@ func _refresh_watch()->void:
  drink_button.visible=tea_button.visible
  drink_button.disabled=night.finished or not tea.can_choose()
  if drink_button.text!=tea.drink_caption():drink_button.text=tea.drink_caption()
- tea_button.disabled=night.finished or tea.busy()
+ tea_button.disabled=night.finished or tea.busy() or (not power_available and tea.amount<=.05 and tea.heat<tea.POUR_HEAT)
  var tea_status:String=tea.caption()
  if tea_button.text!=tea_status:tea_button.text=tea_status
  undo_button.disabled=state.undo.is_empty() or state.done or night.finished
@@ -683,6 +734,7 @@ func _refresh_watch()->void:
  reset_button.disabled=state.done or night.finished;new_button.disabled=night.finished
  view_button.disabled=night.finished;book_button.disabled=night.finished;back_button.disabled=night.finished
  clock_button.visible=is_at_table()
+ _refresh_diagnostic()
  var clock:=GuardNight.clock(night)
  if is_instance_valid(durak_panel) and durak_panel.visible:
   durak_panel.set_shift_context(clock,_audible_watch_warning())
@@ -696,23 +748,30 @@ func _refresh_watch()->void:
  if clock_button.text!=clock:clock_button.text=clock
  if clock_button.tooltip_text!=clock:clock_button.tooltip_text=clock
 
+func prepare_durak_panel()->void:
+ if is_instance_valid(durak_panel):return
+ # Keep the watch controls, its event message and outside access visible.
+ var host:=Control.new()
+ # Leave Zhuchka and her corner of the booth in frame while we play.
+ host.position=Vector2(511,51);host.size=Vector2(433,396)
+ host.mouse_filter=MOUSE_FILTER_IGNORE
+ add_child(host)
+ durak_panel=GuardDurak.new()
+ durak_panel.lab_diagnostics=lab_durak_diagnostics
+ host.add_child(durak_panel)
+ if durak_wallet.size()==2:durak_panel.bind_wallet(night,durak_wallet[0],durak_wallet[1])
+ durak_panel.suspicious_paw.connect(func():
+  if is_instance_valid(cozy.dog) and cozy.dog.has_method("look_at_target"):
+   cozy.dog.call("look_at_target",zhuchka_link.gaze_marks[&"cards"]))
+ zhuchka_link.bind_durak(durak_panel)
+ durak_panel.closed.connect(_refresh_watch)
+ durak_panel.closed.connect(_durak_view_closed)
+ durak_panel.round_started.connect(_durak_sync_round)
+ durak_panel.action_committed.connect(_durak_sync_action)
+
 func _open_durak()->void:
- if night.is_empty() or night.finished or night.outside or not dog_view:return
- if not is_instance_valid(durak_panel):
-  # Keep the watch controls, its event message and outside access visible.
-  var host:=Control.new()
-  # Leave Zhuchka and her corner of the booth in frame while we play.
-  host.position=Vector2(511,51);host.size=Vector2(433,396)
-  host.mouse_filter=MOUSE_FILTER_IGNORE
-  add_child(host)
-  durak_panel=GuardDurak.new()
-  durak_panel.lab_diagnostics=lab_durak_diagnostics
-  host.add_child(durak_panel)
-  zhuchka_link.bind_durak(durak_panel)
-  durak_panel.closed.connect(_refresh_watch)
-  durak_panel.closed.connect(_durak_view_closed)
-  durak_panel.round_started.connect(_durak_sync_round)
-  durak_panel.action_committed.connect(_durak_sync_action)
+ if night.is_empty() or night.finished or night.outside or not dog_view or _guard_asleep():return
+ prepare_durak_panel()
  durak_tray.show()
  _shift_durak_camera(durak_transform)
  zhuchka_link.enter_durak()
@@ -771,7 +830,92 @@ func _durak_paw_contact(cue:StringName)->void:
 func _close_durak()->void:
  if is_instance_valid(durak_panel):durak_panel.close_game()
 
+func _guard_asleep()->bool:
+ return attention!=null and attention.sleeping() and not night.finished
+
+func guard_warm_diagnostic_view()->Transform3D:
+ return diagnostic.look_pose() if is_instance_valid(diagnostic) else table_transform
+
+func _guard_heat_started()->void:
+ if attention.heat_started():
+  set_guard_power_available(false)
+  _set_notice("Свет погас. Щиток на правой стене.",GOLD)
+  _refresh_watch()
+
+func set_guard_power_available(enabled:bool)->void:
+ power_available=enabled
+ if not is_instance_valid(tea):return
+ tea.power_available=enabled
+ if not enabled:tea.heating=false
+ if is_instance_valid(yard) and yard.has_method("set_power_available"):yard.set_power_available(enabled)
+ _apply_booth_light()
+ guard_power_changed.emit(enabled)
+
+func _diagnostic_action()->void:
+ if _guard_asleep() or night.finished or power_available or view_in_motion:return
+ if not diagnostic_view:
+  _switch_guard_view("diagnostic",true)
+  return
+ if not diagnostic.open:
+  diagnostic.set_open(true)
+  attention.retry=false
+  attention.begin()
+  _refresh_diagnostic()
+
+func _diagnostic_select(index:int)->void:
+ if _guard_asleep() or not diagnostic_view or attention.reading or power_available:return
+ attention.pick^=1<<index
+ _refresh_diagnostic()
+
+func _diagnostic_enter()->void:
+ if _guard_asleep() or not diagnostic_view or power_available:return
+ var outcome:=attention.submit()
+ if outcome==2:
+  set_guard_power_available(true)
+  diagnostic.set_lamps(0);diagnostic.set_open(false)
+  _switch_guard_view("desk",true)
+  _set_notice("Диагностика пройдена. Питание восстановлено.",AQUA)
+ _refresh_diagnostic()
+
+func _refresh_diagnostic()->void:
+ if not is_instance_valid(diagnostic_button):return
+ var available:bool=not power_available and not _guard_asleep() and not night.finished
+ diagnostic_button.visible=available and (not diagnostic_view or not diagnostic.open)
+ diagnostic_button.text="Начать ремонт" if diagnostic_view else "Щиток →"
+ if diagnostic_view:
+  diagnostic.set_lamps(attention.lamps() if diagnostic.open and available else 0)
+  if diagnostic.open and available:
+   if attention.reading:
+    var pulse:=clampi(floori((attention.elapsed-attention.INTRO)/(attention.PULSE+attention.GAP))+1,0,5)
+    _set_notice(("Не совпало. Новая последовательность" if attention.retry else "Запомни пять импульсов")+" · %d / 5"%pulse,GOLD)
+   else:_set_notice("Повтори импульс %d / 5: отметь лампы и подтверди."%(attention.step+1),AQUA)
+ for i in diagnostic_picks.size():
+  var b:=diagnostic_picks[i]
+  b.visible=available and diagnostic_view and diagnostic.open
+  b.disabled=attention.reading
+  b.set_pressed_no_signal((attention.pick & (1<<i))!=0)
+ diagnostic_confirm.visible=available and diagnostic_view and diagnostic.open
+ diagnostic_confirm.disabled=attention.reading or attention.pick==0
+
+func _guard_attention_visuals(was_asleep:bool,dt:float)->void:
+ var asleep:=_guard_asleep()
+ if asleep and not was_asleep:
+  _close_durak()
+  if salt!=null:salt.leave()
+  down.clear()
+  var focused:=get_viewport().gui_get_focus_owner()
+  if focused!=null and is_ancestor_of(focused):focused.release_focus()
+ if not asleep and diagnostic_view:attention.update(dt);_refresh_diagnostic()
+ eyelids.color.a=attention.veil(night.seconds)
+ eyelids.mouse_filter=Control.MOUSE_FILTER_STOP if asleep else Control.MOUSE_FILTER_IGNORE
+ sleep_notice.visible=asleep and eyelids.color.a>.72
+ if was_asleep and not asleep:
+  _set_notice("Ты вздрогнул и проснулся.",GOLD)
+  _refresh_watch()
+
 func _begin_morning()->void:
+ if is_instance_valid(eyelids):
+  eyelids.color.a=0.0;eyelids.mouse_filter=Control.MOUSE_FILTER_IGNORE;sleep_notice.hide()
  if morning_left>=0.0 or receipt_sent:return
  _close_durak()
  morning_left=1.10
@@ -781,19 +925,17 @@ func _begin_morning()->void:
 func _process(dt:float)->void:
  if night.is_empty() or receipt_sent or not is_visible_in_tree():return
  var had_morning:bool=night.finished
- if is_instance_valid(tea) and not had_morning:tea.advance(dt)
- var cues:=GuardNight.tick(night,dt)
+ var was_asleep:=_guard_asleep()
+ var tick_time:=attention.advance(dt) if not had_morning else dt
+ if not had_morning:
+  tea.advance(dt)
+  _guard_attention_visuals(was_asleep,dt)
+ var cues:=GuardNight.tick(night,tick_time)
  if is_instance_valid(weather):weather.observe(night.seconds)
- if is_instance_valid(zhuchka_link):zhuchka_link.observe(night,tea.heating,lamp_on,dt)
+ if is_instance_valid(zhuchka_link):zhuchka_link.observe(night,tea.heating,lamp_on and power_available,dt)
  for event in cues:
-  if is_instance_valid(sound):sound.cue(event)
+  if is_instance_valid(sound) and (event=="morning" or (not was_asleep and not _guard_asleep())):sound.cue(event)
   match event:
-   "warning":
-    if GuardWeather.step_heard(night,weather.rain,weather.rumble,night.outside):
-     _set_notice("Топот у ограды." if GuardNight.visitor_style(night)=="rush" else "Шаги у ограды.",GOLD)
-   "grab":
-    if night.outside or GuardWeather.step_heard(night,weather.rain,weather.rumble,night.outside):
-     _set_notice("Вор поднял мешок. Перехвати его во дворе!",GOLD)
    "loss":_set_notice("Мешок унесли · −$%d."%GuardNight.PENALTY,Color("#ffcba1"))
    "morning":_begin_morning()
  if is_instance_valid(yard):
@@ -807,11 +949,13 @@ func _process(dt:float)->void:
    sunlight.look_at_from_position(Vector3(toward.x,maxf(3.,toward.y),toward.z*.4),Vector3(0,0,-13))
    var rain:float=weather.rain
    sunlight.light_color=tone.lerp(Color("#829bb5"),rain*.48)
-   sunlight.light_energy=lerpf(.92,.31,transition)*(1.-rain*.36)
+   var outage:bool=not yard.power_available
+   sunlight.light_energy=lerpf(.92,.022 if outage else .049,transition)*(1.-rain*.36)
    sky.apply_cloud_cover(rain)
-   ambient.environment.background_color=Color("#7e7670").lerp(Color("#1e334c"),transition)
-   ambient.environment.ambient_light_color=Color("#b3c9b0").lerp(tone,.52)
-   ambient.environment.ambient_light_energy=lerpf(.67,.46,transition)
+   ambient.environment.background_color=Color("#7e7670").lerp(Color("#09131f"),transition)
+   ambient.environment.ambient_light_color=Color("#b3c9b0").lerp(Color("#768ca8"),transition)
+   ambient.environment.ambient_light_energy=lerpf(.67,.008 if outage else .023,transition)
+   if outage and transition>.85:weather.lightning.hide()
    local_darkness=maxf(transition,rain*.38);_apply_booth_light()
    _refresh_watch()
  if not cues.is_empty():_refresh_watch()

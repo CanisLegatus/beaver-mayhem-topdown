@@ -1,0 +1,134 @@
+extends ColorRect
+## Render the actual already-mounted rig, meshes and material variants before
+## accepting gameplay. No second SubViewport, no mock shift and no audio cues.
+var table
+var note:Label
+var bar:ProgressBar
+var stamps:Array=[]
+var restored:=false
+
+func start(target:Control,exercise_without_graphics:=false)->void:
+ table=target
+ table.prepare_durak_panel()
+ # Headless is used by old CI input tests; no GPU resources exist there.
+ if DisplayServer.get_name()=="headless" and not exercise_without_graphics:
+  # The queued node survives until the end of this frame. It must not swallow
+  # the first real touch when no render warming is required.
+  restored=true
+  hide()
+  queue_free()
+  return
+ name="GuardShiftLoading"
+ process_mode=Node.PROCESS_MODE_ALWAYS
+ table.process_mode=Node.PROCESS_MODE_DISABLED
+ table.set_meta("guard_warming",true)
+ size=table.size
+ color=Color("#101813")
+ mouse_filter=Control.MOUSE_FILTER_STOP
+ z_index=100
+ note=Label.new()
+ note.position=Vector2(184,197);note.size=Vector2(592,58)
+ note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ note.add_theme_font_size_override("font_size",24)
+ note.add_theme_color_override("font_color",Color("#efc27f"))
+ add_child(note)
+ bar=ProgressBar.new()
+ bar.position=Vector2(230,273);bar.size=Vector2(500,24)
+ bar.max_value=6;bar.show_percentage=false;add_child(bar)
+ _status(0,"Подготовка ночной смены")
+ _warm.call_deferred()
+
+func _input(_event:InputEvent)->void:
+ if is_visible_in_tree() and not restored:get_viewport().set_input_as_handled()
+
+func _status(progress:int,caption:String)->void:
+ bar.value=progress
+ note.text=caption
+
+func _show(node:Node3D)->void:
+ if not is_instance_valid(node):return
+ stamps.append([node,node.visible,node.transform])
+ node.show()
+
+func _undo_visuals()->void:
+ for stamp in stamps:
+  if is_instance_valid(stamp[0]):
+   stamp[0].visible=stamp[1]
+   stamp[0].transform=stamp[2]
+ stamps.clear()
+
+func _render_frame()->void:
+ # post_draw, not just process_frame: actually submit the active camera pass.
+ await get_tree().process_frame
+ if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
+
+func _warm()->void:
+ var saved:Transform3D=table.camera.transform
+ var lens:float=table.camera.fov
+ var update:int=table.viewport.render_target_update_mode
+ table.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+ await _render_frame()
+ _status(1,"Подготовка двора и патруля")
+ table.camera.transform=table.window_transform;table.camera.fov=56.
+ for node:Node3D in [table.yard.thief,table.yard.traffic,table.yard.road_spill,table.yard.headlamp_air,
+  table.weather.drops,table.weather.wet,table.salt.model]:
+  _show(node)
+ for beam:Node3D in table.yard.beams:_show(beam)
+ table.yard.thief.position=Vector3(-.6,.02,-8.4)
+ table.yard.traffic.position=Vector3(.0,.08,-20.56)
+ table.salt.animator.advance(0.0)
+ var thief_anim:AnimationPlayer=table.yard.cast.player
+ if is_instance_valid(thief_anim) and thief_anim.has_animation(&"sneak_walk"):
+  thief_anim.play(&"sneak_walk")
+  thief_anim.advance(0.)
+ await _render_frame()
+ if is_instance_valid(thief_anim):thief_anim.stop()
+ _undo_visuals()
+ _status(2,"Подготовка Жучки")
+ table.camera.transform=table.dog_transform;table.camera.fov=71.
+ var skeleton:Skeleton3D=table.cozy.dog.get("skeleton")
+ if is_instance_valid(skeleton):skeleton.force_update_all_bone_transforms()
+ await _render_frame()
+ _status(3,"Подготовка карт")
+ table.camera.transform=table.durak_transform;table.camera.fov=63.
+ _show(table.durak_tray)
+ _show(table.tea.fill)
+ table.durak_panel.show()
+ await _render_frame()
+ table.durak_panel.hide()
+ _undo_visuals()
+ _status(4,"Подготовка чайника")
+ var kettle:Node3D=table.tea.kettle
+ var eye:=kettle.position+Vector3(.32,.44,.49)
+ table.camera.transform=Transform3D(Basis.looking_at(kettle.position-eye),eye)
+ table.camera.fov=57.
+ _show(table.tea.fill)
+ _show(table.tea.stream)
+ table.tea.stream.position=kettle.position+Vector3(.10,.12,0.)
+ table.tea.stream.scale=Vector3(1.,.16,1.)
+ var alphas:Array[Color]=[]
+ for i:int in table.tea.steam_nodes.size():
+  _show(table.tea.steam_nodes[i])
+  var material:StandardMaterial3D=table.tea.steam_materials[i]
+  alphas.append(material.albedo_color)
+  material.albedo_color=Color(.95,.94,.87,.24)
+ await _render_frame()
+ for i:int in alphas.size():table.tea.steam_materials[i].albedo_color=alphas[i]
+ _undo_visuals()
+ if table.has_method("guard_warm_diagnostic_view"):
+  _status(5,"Подготовка щитка")
+  table.camera.transform=table.guard_warm_diagnostic_view()
+  var panel:Node3D=table.get("diagnostic")
+  if is_instance_valid(panel) and panel.has_method("_set_open_preview"):
+   panel._set_open_preview(true)
+   await _render_frame()
+   panel._set_open_preview(false)
+  await _render_frame()
+ table.camera.transform=saved;table.camera.fov=lens
+ _status(6,"Готово")
+ await _render_frame()
+ table.viewport.render_target_update_mode=update
+ restored=true
+ table.remove_meta("guard_warming")
+ table.process_mode=Node.PROCESS_MODE_INHERIT
+ queue_free()

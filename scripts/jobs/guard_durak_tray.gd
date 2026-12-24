@@ -30,7 +30,7 @@ func _card(id:int)->MeshInstance3D:
  mesh.name="PlayedCard_%d"%id
  mesh.mesh=stock_mesh
  mesh.material_override=stock_material
- var face:=Label3D.new()
+ var face:=Label3D.new();face.shaded=true
  face.text=Rules.name_card(id)
  face.font_size=42
  face.pixel_size=.0076

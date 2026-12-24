@@ -59,9 +59,11 @@ func observe(night:Dictionary,kettle_heating:bool,lamp_on:bool,dt:float)->void:
  _last_kettle=kettle_heating;_last_lamp=lamp_on
  var stage:String=night.get("stage","")
  var intruder:=stage in ["approach","carry"]
- if stage=="approach" and _last_stage!="approach":
+ var profile:=preload("res://scripts/jobs/guard_night.gd").visitor_style(night)
+ var cue_ready:bool=profile=="rush" and stage=="approach" and float(night.seconds)-float(night.started)>=.65
+ if cue_ready and _last_stage!="rush_cue":
   behavior.event(&"outdoor_rustle");behavior.event(&"stranger")
- elif stage=="carry" and _last_stage!="carry":behavior.event(&"stranger")
+ if cue_ready:stage="rush_cue"
  if not intruder and _last_intruder:behavior.event(&"yard_clear")
  _last_intruder=intruder;_last_stage=stage
  behavior.advance(dt)

@@ -56,7 +56,7 @@ func _guard_check()->void:
  check(Rect2(Vector2.ZERO,t.table_hit.size).has_point(kettle_hit) and t._pick(kettle_hit).x<0,"kettle projects separately from solitaire targets")
  var time:float=s.night.seconds
  t._tea_action()
- for _i in range(120):t._process(.1)
+ for _i in range(171):t._process(.1)
  check(t.tea.heat>.91 and t.tea.steam_nodes.any(func(puff):return puff.visible),"switch heats electric kettle and creates visible steam")
  check(s.night.seconds>time+11.,"tea does not pause the shift")
  t._process(1.1);t._tea_action();t._process(.60)
@@ -114,6 +114,7 @@ func _guard_check()->void:
  for phase:Array in [[.50,"guard-window-blue-hour"],[.98,"guard-window-dawn"]]:
   var target_time:float=Night.DURATION*float(phase[0])
   while s.night.seconds<target_time:
+   t.attention.state.energy=1.0 # isolate scenery and sky time
    if Night.active(s.night):
     Night.intercept(s.night,"dogs" if s.night.dogs<=0.0 else "bang")
    t._process(.05)

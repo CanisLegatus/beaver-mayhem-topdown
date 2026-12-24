@@ -6,6 +6,10 @@ var sack_spots:Array[Vector3]=[]
 var thief:Node3D
 var cast=preload("res://scripts/jobs/guard_chase_cast.gd").new()
 var lamp:OmniLight3D
+var power_available:=true
+var yard_spots:Array[SpotLight3D]=[]
+var lighting_time:=0.0
+var sack_moon_sheen:StandardMaterial3D
 var ground:StandardMaterial3D
 var prev_stage:=""
 var last_held_at:=-1.0
@@ -80,7 +84,7 @@ func update_traffic(seconds:float)->void:
  var east:=period%2==0
  traffic.position=Vector3(lerpf(-19.,19.,within/5.2)*(1. if east else -1.),.08,-20.56 if east else -22.84)
  traffic.rotation.y=0.0 if east else PI
- var light_up:=darkness(seconds)>.27
+ var light_up:=power_available and darkness(seconds)>.27
  traffic_glow.emission_enabled=light_up
  traffic_glow.emission_energy_multiplier=2.4 if light_up else 0.
  headlamp_air.visible=light_up
@@ -95,10 +99,13 @@ func setup(_high_quality:=true)->void:
  craft.mount(self,"yard_roadster",Vector3(-2.40,.01,-8.38),Vector3.ONE*1.16,.22)
  craft.mount(self,"yard_salvage",Vector3(3.43,0,-10.78),Vector3.ONE*.75,-.26)
  lamp=OmniLight3D.new();lamp.position=Vector3(2.36,3.37,-9.60);lamp.light_color=Color("#ffc984")
- lamp.omni_range=10.5;lamp.omni_attenuation=1.24;add_child(lamp)
+ lamp.name="CourtyardWarmPool";lamp.omni_range=5.1;lamp.omni_attenuation=1.44;add_child(lamp)
  lamp_glass=_mat("#fed99a",.44)
  lamp_glass.emission_enabled=true;lamp_glass.emission=Color("#ffb062")
  _box(self,Vector3(2.36,3.34,-9.60),Vector3(.32,.026,.13),lamp_glass)
+ _yard_spot(Vector3(-3.85,3.35,-8.63),Vector3(-.44,.14,-10.64),Color("#ffe0ae"),37.0)
+ _yard_spot(Vector3(4.12,3.45,-15.58),Vector3(2.35,0,-14.25),Color("#d4e5e9"),29.0)
+ _refresh_yard_lights()
  traffic=preload("res://assets/jobs/guard/passing-car.glb").instantiate();add_child(traffic);traffic.hide()
  # A single road-aligned two-triangle feathered spill makes the moving light
  # pools readable from the guard's side view even with the cheap mobile preset.
@@ -162,11 +169,64 @@ void fragment(){
   sack_spots.append(at)
   var obj:Node3D=cast.make_ground_sack()
   add_child(obj)
+  # Reuse the authored sack texture as an extremely faint night adaptation
+  # layer, not a light source. This only touches stationary bags, never NPCs.
+  var sack_mesh:=obj as MeshInstance3D
+  if sack_mesh==null:
+   var sack_meshes:=obj.find_children("*","MeshInstance3D",true,false)
+   if not sack_meshes.is_empty():sack_mesh=sack_meshes[0] as MeshInstance3D
+  if sack_mesh is MeshInstance3D:
+   if not sack_moon_sheen:
+    var original:Material=sack_mesh.get_active_material(0)
+    if original is StandardMaterial3D:
+     sack_moon_sheen=original.duplicate() as StandardMaterial3D
+     sack_moon_sheen.emission_enabled=true
+     sack_moon_sheen.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY
+     sack_moon_sheen.emission_texture=sack_moon_sheen.albedo_texture
+     sack_moon_sheen.emission=Color("#52677b")
+     sack_moon_sheen.emission_energy_multiplier=0.
+   if sack_moon_sheen:sack_mesh.material_override=sack_moon_sheen
   # Grip is a real world-space feature of the same mesh used in the hand.
   var grip:=Marker3D.new();grip.name="PickupGrip";obj.add_child(grip)
   grip.position=cast.ground_sack_grip_local()
   bags.append(obj);_reset_sack(i)
  thief=cast.make_thief(self);thief.hide()
+
+# Two fixtures and the existing yard lamp; all non-shadowed and localized.
+# No emissive ground plane or increased global exposure.
+func _yard_spot(at:Vector3,target:Vector3,tint:Color,angle:float)->void:
+ var stem:=_mat("#373c38",.72)
+ var shell:=_mat("#232a29",.72)
+ var fixture:=Node3D.new();add_child(fixture);fixture.position=at
+ fixture.basis=Basis.looking_at(target-at)
+ _box(self,Vector3(at.x,at.y*.49,at.z+.18),Vector3(.073,at.y*.99,.074),stem)
+ _box(self,Vector3(at.x,.028,at.z+.18),Vector3(.225,.053,.245),shell)
+ _box(fixture,Vector3(0,0,.073),Vector3(.29,.145,.16),shell)
+ _box(fixture,Vector3(0,.055,-.042),Vector3(.315,.036,.16),stem)
+ _box(fixture,Vector3(0,0,-.015),Vector3(.236,.094,.018),lamp_glass)
+ var spot:=SpotLight3D.new()
+ spot.name="YardFloodlight";spot.position.z=-.048
+ spot.light_color=tint;spot.spot_angle=angle;spot.spot_range=6.2
+ spot.spot_attenuation=1.55;spot.shadow_enabled=false
+ fixture.add_child(spot);yard_spots.append(spot)
+
+func set_power_available(enabled:bool)->void:
+ if enabled==power_available:return
+ power_available=enabled
+ _refresh_yard_lights()
+ if is_instance_valid(traffic):update_traffic(lighting_time)
+
+func _refresh_yard_lights()->void:
+ if not is_instance_valid(lamp):return
+ var dial:=smoothstep(.09,.83,darkness(lighting_time))
+ var powered:=power_available and dial>.008
+ lamp.visible=power_available
+ lamp.light_energy=lerpf(.16,1.75,dial) if power_available else 0.0
+ lamp_glass.emission_energy_multiplier=lerpf(.12,1.22,dial) if power_available else 0.0
+ for i in yard_spots.size():
+  var spot:=yard_spots[i]
+  spot.visible=powered;spot.light_energy=(6.6 if i==0 else 4.8)*dial if powered else 0.
+ if sack_moon_sheen:sack_moon_sheen.emission_energy_multiplier=.18*dial if not power_available else 0.
 
 func darkness(real_seconds:float)->float:
  # Express lighting in simulated minutes after 20:00. Squaring the
@@ -277,11 +337,10 @@ func observe(n:Dictionary,dt:float)->void:
  if stage=="carry":cast_p=float(phase.pickup_progress) if cast_stage=="pickup" else carry_p
  if absf(seconds-relight_at)>.12 or relight_at<0.0:
   relight_at=seconds
-  var d:=darkness(seconds)
-  lamp.light_energy=lerpf(.43,1.59,d)
-  lamp_glass.emission_energy_multiplier=lerpf(.38,1.42,d)
+  lighting_time=seconds
+  _refresh_yard_lights()
  flash=move_toward(flash,0.0,dt*1.6)
- if flash>0.01:lamp.light_energy=maxf(lamp.light_energy,1.0+flash*.58)
+ if power_available and flash>0.01:lamp.light_energy=maxf(lamp.light_energy,1.0+flash*.58)
  var key:=[stage,index,lost,holds]
  if key!=render_key:
   if stage=="flee":

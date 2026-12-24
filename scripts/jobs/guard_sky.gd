@@ -10,7 +10,7 @@ func setup()->void:
  var dome:=MeshInstance3D.new();var quad:=QuadMesh.new();quad.size=Vector2(112,60)
  dome.mesh=quad;dome.position=Vector3(0,16,-61)
  gradient=ShaderMaterial.new();var shader:=Shader.new()
- shader.code="shader_type spatial; render_mode unshaded,cull_disabled; uniform float cloud_cover=0.0; uniform vec4 horizon : source_color; uniform vec4 zenith : source_color; void fragment(){ ALBEDO=mix(mix(zenith.rgb,horizon.rgb,smoothstep(.08,.81,UV.y)),vec3(.113,.145,.188),cloud_cover*.69); }"
+ shader.code="shader_type spatial; render_mode unshaded,cull_disabled; uniform float cloud_cover=0.0; uniform vec4 horizon : source_color; uniform vec4 zenith : source_color; void fragment(){ ALBEDO=mix(mix(zenith.rgb,horizon.rgb,smoothstep(.08,.81,UV.y)),vec3(.06,.074,.10),cloud_cover*.42); }"
  gradient.shader=shader;dome.material_override=gradient;dome.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  add_child(dome)
  sun=_body(.95,Color("#ffd098"));moon=_body(.74,Color("#c8d6ed"))
@@ -27,8 +27,8 @@ func update_sky(seconds:float)->Vector3:
  var m:=780.*clampf(seconds/Watch.DURATION,0.,1.)
  var twilight:=smoothstep(20.,157.,m)
  var dawn:=smoothstep(530.,750.,m)
- gradient.set_shader_parameter("horizon",Color("#c59575").lerp(Color("#243858"),twilight).lerp(Color("#eac2a0"),dawn))
- gradient.set_shader_parameter("zenith",Color("#525f74").lerp(Color("#101e38"),twilight).lerp(Color("#718caa"),dawn))
+ gradient.set_shader_parameter("horizon",Color("#c59575").lerp(Color("#0d1928"),twilight).lerp(Color("#eac2a0"),dawn))
+ gradient.set_shader_parameter("zenith",Color("#525f74").lerp(Color("#070e1a"),twilight).lerp(Color("#718caa"),dawn))
  var dusk_path:=clampf(m/105.,0.,1.)
  var dawn_path:=clampf((m-560.)/220.,0.,1.)
  sun.position=Vector3(lerpf(-11.,-19.,dusk_path),lerpf(9.,-2.,dusk_path),-58) if m<390. else Vector3(lerpf(17.,8.,dawn_path),lerpf(-2.,13.,dawn_path),-58)

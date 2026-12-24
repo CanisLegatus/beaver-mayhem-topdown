@@ -31,7 +31,9 @@ func _test()->void:
  var previous:AudioStream
  for i in 2:
   var row:Array=t.night.raids[i];var at:float=float(row[0])+float(row[1])+1.6
-  while t.night.seconds<at:t._process(minf(.25,at-float(t.night.seconds)))
+  while t.night.seconds<at:
+   t.attention.state.energy=1.0 # isolate voice scheduling from fatigue
+   t._process(minf(.25,at-float(t.night.seconds)))
   await process_frame;check(not t.dogs_button.disabled,"actual call button enabled")
   await click(t.dogs_button)
   check(t.night.last=="dogs" and t.night.stage=="flee" and s.one_shot.playing,"real dog chase and bark")

@@ -34,11 +34,21 @@ func run()->void:
  c.look(Vector2(-15,-9))
  c.stick=Vector2.UP
  var open_early:=false
- for i in 420:
+ var readiness_deadline:=Time.get_ticks_msec()+20000
+ # Fixed-fps headless mode may simulate hundreds of frames in milliseconds,
+ # before the real worker or threaded resource request gets CPU time.
+ # Give the asynchronous producer real scheduling time, but keep ticking the
+ # same lift state and checking the door throughout the bounded wait.
+ for i in 3000:
   await step(c,1)
   if c.lift_open>0. and not c.maze_ready:open_early=true
-  if not c.lift_mode:break
- check(not open_early and not c.lift_mode and c.cam==camera and c.lift_open==1.,"maze ready before doors and seamless handoff")
+  if not c.lift_mode or Time.get_ticks_msec()>=readiness_deadline:break
+  if DisplayServer.get_name()=="headless" and not c.maze_ready and c.build_phase<=1:OS.delay_msec(2)
+ var arrived:bool=not c.lift_mode and c.maze_ready and c.cam==camera and c.lift_open==1.
+ check(not open_early and arrived,"maze ready before doors and seamless handoff")
+ if not arrived or c.bots.is_empty():
+  print("IMPACT readiness failure phase=",c.build_phase," maze_ready=",c.maze_ready," bots=",c.bots.size())
+  c.queue_free();await process_frame;await process_frame;quit(1);return
  touch.pressed=false;c._gui_input(touch)
  c.at=Vector2(0,2.4);c.yaw=0.;c.pitch=0.;c.stick=Vector2.UP
  await step(c,24);c.stick=Vector2.ZERO

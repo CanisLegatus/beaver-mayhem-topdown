@@ -127,7 +127,7 @@ def main():
             *sorted((root / 'assets/interior_craft').rglob('*.res')),
             *sorted((root / 'assets/basement').glob('*.scn')),
             *(root / 'assets' / a for a in ('audio/house_alarm.res', 'audio/HOUSE-ALARM-CREDITS.md', 'audio/CREDITS.md', 'basement/PRESSURE-CREDITS.md', 'basement/pressure_mars.res')),
-            *(root / 'assets/jobs/guard' / a for a in ('salt_keeper.scn','salt_report.res','salt_yelp.res','salt_cry_b.res','salt_cry_c.res','chase_cry_a.res','chase_cry_b.res','chase_cry_c.res','SALT-CREDITS.md')),
+            *(root / 'assets/jobs/guard' / a for a in ('salt_keeper.scn','salt_report.res','salt_yelp.res','salt_cry_b.res','salt_cry_c.res','chase_cry_a.res','chase_cry_b.res','chase_cry_c.res','SALT-CREDITS.md','diagnostic_body.res','diagnostic_lid.res','diagnostic_lens.res')),
         )
         for path in native_extras:
             if len(find(path.relative_to(root).as_posix())) != 1:

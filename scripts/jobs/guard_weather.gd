@@ -53,6 +53,7 @@ static func snapshot(forecast_data:Dictionary,seconds:float)->Vector4:
  return Vector4(r,rumbles,lightning_flash,float(current))
 
 static func step_heard(n:Dictionary,rain_amount:float,rumble_amount:float,outside:bool)->bool:
+ if Watch.visitor_style(n)!="rush":return false
  var score:=Watch.step_gain_db(n)-(0. if outside else 6.)-rain_amount*14.-rumble_amount*20.
  return score>=-18.
 

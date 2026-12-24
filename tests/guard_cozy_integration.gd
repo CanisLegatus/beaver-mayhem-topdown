@@ -67,7 +67,7 @@ func _run()->void:
  _check(t._pick(tap)==Vector2i(0,hand.cols[0].size()-1),"native perspective ray still selects the correct physical card")
  var original_world:World3D=t.viewport.world_3d
  if await _tap(t.drink_button,"Choose coffee") and await _tap(t.tea_button,"Switch on the kettle"):
-  _advance(13.2)
+  _advance(18.2)
   _check(t.tea.heat>=.9 and not t.tea.heating,"kettle boils without pausing the shift")
   if await _tap(t.tea_button,"Pour coffee"):
    _advance(1.40)

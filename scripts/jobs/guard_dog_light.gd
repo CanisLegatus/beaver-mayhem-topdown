@@ -42,11 +42,11 @@ func setup(actor:Node3D,small_profile:bool)->void:
  add_child(contact)
  update_value(false,.5)
 
-func update_value(desk_enabled:bool,darkness:float)->void:
+func update_value(desk_enabled:bool,darkness:float,powered:=true)->void:
  if not is_instance_valid(source):return
  source.light_color=Color("#b7c8ce").lerp(Color("#87aad1"),darkness)
  source.light_energy=lerpf(.26,.185,darkness)*(1.12 if not desk_enabled else .92)
- source.visible=not reduced
+ source.visible=powered and not reduced
  _update_contact()
 
 func _process(_dt:float)->void:

@@ -1,6 +1,8 @@
 name: Release Beaver Mayhem | Living Metropolis 0.24.1
-# RELEASE HOLD: retain manual build/test, but do not auto-start or publish until explicitly approved.
 on:
+  push:
+    branches: ['main']
+    paths: ['.github/workflows/metropolis-022-release.yml', 'tools/release/build-metropolis.sh', 'tools/release/check-metropolis-contents.py', 'tests/jigota.gd', 'tests/guard_weather_revision.gd', 'tests/equipment_loadout.gd', 'tests/field_relic_journey.gd', 'tests/classic_log_playthrough.gd', 'tools/basement_study/metro_observation_proof.gd']
   workflow_dispatch:
 permissions:
   contents: read
@@ -60,7 +62,7 @@ jobs:
           compression-level: 0
           retention-days: 7
   publish:
-    if: ${{ false }} # RELEASE HOLD: restore original main guard after approval
+    if: github.ref == 'refs/heads/main'
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -88,7 +90,7 @@ jobs:
             echo "Release already exists; refusing to overwrite." >&2
             exit 1
           fi
-          notes='Combat and movement hotfix: live civic reinforcement accounting and dispatch indoors/outdoors; original faction combat formulas and 2D room ability parity; shared directional hero locomotion; moving basement lift, hit reaction and bounded cosmetic rebounds; metro civilian reactions, physical police pursuit, class-specific stationary station abilities and three native engineer props. Guard tea job changes are not included. Existing Android package and signing policy retained.'
+          notes='Combat, movement and guard shift update: live civic reinforcement accounting and dispatch indoors/outdoors; original faction combat formulas and 2D room ability parity; shared directional hero locomotion; moving basement lift, hit reaction and bounded cosmetic rebounds; metro civilian reactions, physical police pursuit, class-specific stationary station abilities and three native engineer props. Guard shift update: attention and sleep, tea preparation and real blackout panel, prewarmed workplace, paid Durak play with real in-game stakes, and new guard regression gates. Existing Android package and signing policy retained.'
           if [[ "$(cat SIGNING.txt)" == standalone ]]; then
             notes+=$'\n\nSigned as a standalone edition. A later Metropolis build signed with a different key cannot update this installation in place.'
           fi

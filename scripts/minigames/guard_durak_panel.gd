@@ -3,10 +3,12 @@ extends Control
 ## Retained on close so the live deal survives watching the yard.
 signal closed
 signal round_started
+signal suspicious_paw
 signal action_committed(by_dog:bool,action:StringName,slot:int,advantage:bool,result:StringName,waiting_on_player:bool)
 
 const Rules := preload("res://scripts/minigames/guard_durak_rules.gd")
 const Foolfish := preload("res://scripts/minigames/guard_foolfish.gd")
+const Stakes := preload("res://scripts/minigames/guard_durak_stake.gd")
 const INK := Color("#281912")
 const IVORY := Color("#f9e8c2")
 const MUTED := Color("#dcc098")
@@ -32,6 +34,17 @@ var _move_source: Label
 var _scroll: ScrollContainer
 var _clock := ""
 var _alert := false
+var _stakes
+var _stake_warning := ""
+
+func bind_wallet(night: Dictionary, read: Callable, change: Callable) -> void:
+	_stakes = Stakes.new()
+	_stakes.setup(night, read, change)
+	_started = _stakes.restore(rules)
+
+func has_live_deal() -> bool:
+	return _started and rules.result == "live"
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -53,8 +66,10 @@ func _watch_visibility() -> void:
 		_schedule_dog()
 
 func open_game(seed_value := -1) -> void:
-	if not _started:
+	if not _started and _stakes == null:
 		_start(seed_value if seed_value >= 0 else randi())
+	if _started and _stakes != null and _stakes.on_return(rules):
+		suspicious_paw.emit()
 	show()
 	_refresh()
 
@@ -64,6 +79,8 @@ func close_game() -> void:
 	_ticket += 1
 	_scheduled = false
 	_presenting_move = false
+	if has_live_deal() and _stakes != null:
+		_stakes.mark_away()
 	hide()
 	closed.emit()
 
@@ -83,7 +100,10 @@ func set_shift_context(clock_text: String, alert_active: bool) -> void:
 	_clock = clock_text
 	_alert = alert_active
 	if _header != null:
-		_update_header()
+		if _started:
+			_update_header()
+		elif visible:
+			_header.text = "Кошелёк: $%d  ·  %s%s" % [int(_stakes.balance.call()), _clock, "  ·  Двор!" if _alert else ""]
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event.is_action_pressed("ui_cancel"):
@@ -228,6 +248,8 @@ func _update_header() -> void:
 	_header.text = "Козырь %s  ·  Колода %d  ·  Жучка %d%s%s" % [
 		Rules.name_card(rules.trump_card), rules.stock.size(), rules.hands[Rules.DOG].size(),
 		watch, "  ·  Двор!" if _alert else ""]
+	if _stakes != null:
+		_header.text += "  ·  Ставка $%d" % _stakes.amount()
 	_header.add_theme_color_override("font_color", Color("#ffac75") if _alert else GOLD)
 
 func _clear(node: Node) -> void:
@@ -259,6 +281,23 @@ func _card(card: int, actionable: bool, selected: bool, callback: Callable) -> B
 
 func _refresh() -> void:
 	if not _started:
+		if _stakes != null:
+			_clear(_center)
+			_clear(_cards)
+			_clear(_actions)
+			_header.text = "Кошелёк: $%d" % int(_stakes.balance.call())
+			if not _clock.is_empty():
+				_header.text += "  ·  " + _clock
+			if _alert:
+				_header.text += "  ·  Двор!"
+			_status.text = "Выбери ставку"
+			_center.add_child(_label("Жучка ждёт раздачи", IVORY, 20))
+			_note.text = _stake_warning if not _stake_warning.is_empty() else ("Не хватает игровых денег." if not _stakes.available(Stakes.AMOUNTS[0]) else "Победа: ставка и столько же сверху. Ничья: возврат.
+Незаконченная партия к концу смены: ставка сгорает.")
+			for amount: int in Stakes.AMOUNTS:
+				var button := _button("Играть за $%d" % amount, _start_paid.bind(amount), true)
+				button.disabled = not _stakes.available(amount)
+				_actions.add_child(button)
 		return
 	_update_header()
 	var scroll_before := _scroll.scroll_vertical
@@ -301,6 +340,9 @@ func _refresh() -> void:
 	elif rules.result != "live":
 		_status.text = {"win": "Ты выиграл. Жучка требует реванш!", "loss": "Жучка победила!", "draw": "Ничья. Никто не остался с картами."}[rules.result]
 		_note.text = "Можно сыграть ещё. Смена идёт."
+		if _stakes != null:
+			var amount: int = _stakes.amount()
+			_note.text = {"win": "Получено $%d (из них $%d — выигрыш)." % [2 * amount, amount], "loss": "Ставка $%d проиграна." % amount, "draw": "Ставка $%d возвращена." % amount}[rules.result]
 		_actions.add_child(_button("Новая раздача", _restart, true))
 	elif rules.turn() == Rules.DOG:
 		_status.text = "Жучка думает…"
@@ -319,8 +361,25 @@ func _refresh() -> void:
 			_actions.add_child(_button("Закончить подкидывать" if rules.taking else "Бито", _perform.bind(m), true))
 	_scroll.set_deferred("scroll_vertical", scroll_before)
 
+func _start_paid(amount: int) -> void:
+	if _started or _stakes == null:
+		return
+	var seed := randi()
+	if not _stakes.begin(amount, seed):
+		_stake_warning = "Ставка недоступна."
+		_refresh()
+		return
+	_stake_warning = ""
+	_start(seed)
+	_refresh()
+
 func _restart() -> void:
-	_start(randi())
+	if has_live_deal():
+		return
+	if _stakes == null:
+		_start(randi())
+	else:
+		_started = false
 	_refresh()
 
 func _choose_card(card: int) -> void:
@@ -371,6 +430,8 @@ func _schedule_dog() -> void:
 		_refresh()
 
 func _emit_committed(by_dog:bool,move:Dictionary)->void:
+	if _stakes != null:
+		_stakes.committed(rules, Rules.DOG if by_dog else Rules.HUMAN, move)
 	var kind:=StringName(move.kind)
 	var slot:int=int(move.slot) if kind==&"defend" else rules.table.size()-1 if kind==&"attack" else -1
 	var advantage:bool=kind==&"defend" or (kind==&"attack" and slot>0 and rules.taking)

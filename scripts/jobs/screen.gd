@@ -1,5 +1,6 @@
 extends Control
 const Manuals=preload("res://scripts/jobs/manual.gd")
+const GuardWarm=preload("res://scripts/jobs/guard_shift_warm.gd")
 const GuardTable=preload("res://scripts/jobs/freecell_table.gd")
 const C=preload("res://scripts/jobs/catalog.gd")
 const Craft=preload("res://scripts/jobs/craft.gd")
@@ -291,11 +292,27 @@ func shift(message="")->void:
   page="shift";ticker=null
   if is_instance_valid(content):remove_child(content);content.queue_free()
   content=GuardTable.new();content.lab_durak_diagnostics=guard_lab_diagnostics;add_child(content)
+  if not disposable_shift:
+   var shift_table:Control=content
+   var shift_night:Dictionary=a.shift.night
+   content.durak_wallet.assign([
+    func():return board.game.money,
+    func(delta:int)->bool:
+     if page!="shift" or content!=shift_table or board.game.mode!="jobs" or board.contract.get("id")!="guard":return false
+     if not is_same(board.contract.shift.night,shift_night) or shift_night.finished or board.game.money+delta<0:return false
+     board.game.money+=delta
+     board.game.update_hud()
+     return true
+   ])
   content.setup(a.shift,board.guard_action,board.game.low_quality)
   if disposable_shift:content.back_button.text="К тестам"
   var room:Variant=board.game.separated
   if is_instance_valid(room) and room.has_method("consume_recent_guard_door") and room.consume_recent_guard_door():
    content.guard_door_opened()
+  if not content.night.is_empty() and not content.night.finished:
+   var warm:=GuardWarm.new()
+   content.add_child(warm)
+   warm.start(content)
   return
  frame("shift","Магазин «Щепка»" if a.id=="clerk" else C.title(a.id)+"  /  "+C.employer(a.id))
  button(568,12,172,"Заново · −$3",board.reset_task)

@@ -1,5 +1,8 @@
 extends Node3D
 ## Cosmetic. Does not advance or pause the shift or affect wages or cards.
+signal heating_started
+signal sipped
+var power_available:=true
 const DrinkSound:=preload("res://scripts/jobs/guard_drink_sound.gd")
 const CUPS_PER_KETTLE:=3
 const POUR_HEAT:=.9
@@ -69,6 +72,7 @@ func caption()->String:
  if phase=="pour":return "Наливаем…"
  if phase=="sip":return "Глоток…"
  if amount>.05:return "Пить кофе" if served=="coffee" else "Пить чай"
+ if not power_available and heat<POUR_HEAT:return "Нет питания"
  if heating:return "Нагрев %d%%"%floori(heat*100.)
  if cups_left==0:return "Долить и греть"
  if heat>=POUR_HEAT:return "Налить кофе" if chosen=="coffee" else "Налить чай"
@@ -85,10 +89,11 @@ func act()->void:
   stream.material_override=water if served=="coffee" else liquid
   phase="pour";elapsed=0.
  else:
+  if not power_available:return
   if cups_left==0:
    cups_left=CUPS_PER_KETTLE
    heat=0.
-  heating=true
+  heating=true;heating_started.emit()
 
 func try_touch(camera:Camera3D,at:Vector2)->bool:
  if busy():return false
@@ -103,7 +108,7 @@ func try_touch(camera:Camera3D,at:Vector2)->bool:
 func advance(dt:float)->void:
  timer+=dt
  if heating:
-  heat=minf(1.,heat+dt/13.)
+  heat=minf(1.,heat+dt/18.)
   if heat>=1.:heating=false;heated_once=true
  else:heat=maxf(0.,heat-dt/KETTLE_COOL_SECONDS)
  var before:=elapsed
@@ -127,7 +132,7 @@ func advance(dt:float)->void:
  elif phase=="sip":
   var motion:=smoothstep(0.,DrinkSound.SIP_CONTACT,elapsed)*(1.-smoothstep(DrinkSound.SIP_RELEASE,.85,elapsed))
   cup.position=CUP+Vector3(-.09,.22,.07)*motion;cup.rotation.z=.67*motion
-  if elapsed>=.85:phase="";amount=clampf(amount-.34,0.,1.)
+  if elapsed>=.85:phase="";amount=clampf(amount-.34,0.,1.);sipped.emit()
  fill.visible=amount>.05;fill.position.y=.019+.045*amount
  for i in range(steam_nodes.size()):
   var progress:=fposmod(timer*.73+float(i)*.23,1.)

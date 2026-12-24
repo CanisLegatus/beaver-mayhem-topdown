@@ -205,7 +205,7 @@ func _run()->void:
   if not await _tap(table.drink_button,"Select coffee"):quit(1);return
   _check(table.tea.chosen=="coffee" and table.tea.amount==0.,"selecting coffee does not fill the cup")
   if not await _tap(table.tea_button,"Switch on kettle"):quit(1);return
-  _advance(13.1)
+  _advance(18.1)
   _check(table.tea.heat>=.9 and _night().seconds>=seconds+13.,"kettle heats while the watch continues")
   if not await _tap(table.tea_button,"Pour coffee"):quit(1);return
   _advance(.55)

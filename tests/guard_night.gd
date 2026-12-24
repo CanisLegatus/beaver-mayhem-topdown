@@ -45,7 +45,7 @@ func _initialize():
      check(N.intercept(n,command),"legal deterrent")
      n.outside=false
     check(N.valid(n,true),"valid at frame and saved phase")
-   check(n.lost==0 and events.count("warning")==plan.size(),"all attacks preventable")
+   check(n.lost==0 and events.count("warning")==0,"all attacks preventable")
    var state:=Cards.create(seed_id);state.night=n
    for amount in [0,13,26,39,52]:
     state.home=[amount,0,0,0]
@@ -55,7 +55,7 @@ func _initialize():
  check(N.tick(legacy,9999.).count("loss")==6 and N.valid(legacy,true),"legacy saves settle normally")
  var bad=N.create(0);bad.raids=[[31,12,10,0,0,0,0]];check(not N.valid(bad),"invalid saved plan rejected")
  check(counts[0]>100 and counts[5]+counts[6]>90 and first_max-first_min>400 and close_pairs>0,"calm and hectic nights; timetable not fixed")
- check(routes.size()==36 and approaches.size()==9,"all directions/speeds observed")
+ check(routes.size()==36 and approaches.size()==13,"all directions/speeds observed")
  print("Raids per shift [0..6] over 1000 seeds: ",counts,"; first range ",first_min,"..",first_max,"; short pairs ",close_pairs,"; fixture seed ",fixture_seed)
  print("Guard night ",checks," checks, ",failures," failures.")
  quit(int(failures>0))

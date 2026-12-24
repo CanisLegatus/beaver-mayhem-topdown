@@ -40,7 +40,7 @@ func _test()->void:
   for i in Watch.visit_count(n):
    n.index=i;styles[Watch.visitor_style(n)]=true
  check(counts.size()==7 and compressed>0,"quiet to six visitors, including dense runs of four or more")
- check(styles.size()==4 and weather.size()==3,"all four manners and three weather outcomes")
+ check(styles.size()==3 and weather.size()==3,"all three manners and three weather outcomes")
  var g:=Game.new();root.add_child(g);await process_frame
  g.sound.muted=false
  if g.mode!="menu":check(false,"start from dedicated test lobby");quit(1);return
@@ -104,6 +104,7 @@ func _test()->void:
  var storm_start:float=t.weather.plan.strikes[0]
  var storm_time:=storm_start+.95
  while t.night.seconds<storm_time and not t.night.finished:
+  t.attention.state.energy=1.0 # this fixture accelerates weather, not fatigue
   t._process(minf(.5,storm_time-float(t.night.seconds)))
  await wait_draw(8)
  check(t.weather.rain>.6 and t.weather.drops.visible and t.weather.wet.visible,"visible rain and damp yard")
@@ -111,7 +112,9 @@ func _test()->void:
  check(t.sound.thunder_voice.playing,"recorded thunder follows the visual strike")
  await still("04-rain-yard")
  if raid_at>t.night.seconds:
-  while t.night.seconds<raid_at:t._process(minf(.5,raid_at-float(t.night.seconds)))
+  while t.night.seconds<raid_at:
+   t.attention.state.energy=1.0
+   t._process(minf(.5,raid_at-float(t.night.seconds)))
   check(t.yard.thief.visible,"real thief approaches in the storm")
   await still("06-storm-visitor")
  check(Weather.step_mask_db(1.,.9)>28.,"thunder plus rain mask footsteps more than rain alone")

@@ -6,7 +6,7 @@ const CHASE_CRIES=[preload("res://assets/jobs/guard/chase_cry_a.res"),preload("r
 const Weather=preload("res://scripts/jobs/guard_weather.gd")
 const GuardNight:=preload("res://scripts/jobs/guard_night.gd")
 const EFFECTS:={
- "warning":[1,-14.5],"grab":[2,-12.0],"loss":[2,-14.0],
+ "warning":[1,-14.5],"grab":[2,-12.0],
  "dogs":[3,-10.0],"bang":[3,-10.0],"morning":[4,-10.0],
 }
 const FLOOR_DB:=-78.0
@@ -129,7 +129,7 @@ func cue(event:String)->void:
  var visitor:="steady"
  if event in ["warning","grab"]:
   visitor=GuardNight.visitor_style(watch)
-  if event=="warning" and visitor=="stealth":return
+  if (event=="warning" and visitor!="rush") or (event=="grab" and visitor!="steady"):return
   if event=="warning" and is_instance_valid(weather) and not Weather.step_heard(watch,weather.rain,weather.rumble,open_window):return
  var rank:int=EFFECTS[event][0]
  if one_shot.playing and (rank<priority or current==event):return
@@ -142,12 +142,12 @@ func cue(event:String)->void:
  current=event;events+=1
  one_shot.stream=clip
  one_shot.volume_db=_cue_db(event)
- one_shot.pitch_scale=1.09 if event=="warning" and visitor=="rush" else .93 if event=="warning" and visitor=="sneak" else 1.
+ one_shot.pitch_scale=1.09 if event=="warning" and visitor=="rush" else 1.
  one_shot.play()
  if event=="warning":
   if visitor=="rush" and int(watch.get("index",-1))!=foot_repeat_index:
    foot_repeat_index=int(watch.get("index",-1));foot_repeat_at=float(watch.seconds)+1.55
-  if visitor!="sneak":_dog_performance(&"stranger",1.)
+  _dog_performance(&"stranger",1.)
 
 func _update_chase_voice(watch:Dictionary)->void:
  if chase_at<0. or float(watch.get("seconds",0.))<chase_at:return
@@ -235,6 +235,7 @@ func _cue_db(event:String)->float:
    atten-=Weather.step_mask_db(weather.rain,weather.rumble)
   var watch:Dictionary=table.get("night")
   if event=="warning":atten+=GuardNight.step_gain_db(watch)
+  elif event=="grab":atten-=12.0
  return float(EFFECTS[event][1])+atten
 
 func _available()->bool:

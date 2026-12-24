@@ -99,15 +99,16 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  add_child(fill)
  set_lamp(true,0.35)
 
-func set_lamp(enabled:bool,darkness:float)->void:
+func set_lamp(enabled:bool,darkness:float,powered:=true)->void:
  if bulb:bulb.emission_energy_multiplier=1.3 if enabled else 0.0
  if console_tip:console_tip.emission_energy_multiplier=.86 if enabled else 0.
  off_marker.rotation.z=-.42 if enabled else .42
  fill.visible=enabled;fill.light_energy=lerpf(.20,.33,darkness)
- dog_light.update_value(enabled,darkness)
+ dog_light.update_value(enabled,darkness,powered)
  if is_instance_valid(release_face):release_face.update_lighting(enabled,darkness)
  glass.set_shader_parameter("desk_lamp",1.0 if enabled else 0.0)
  glass.set_shader_parameter("daylight",1.0-darkness)
+ glass.set_shader_parameter("blackout",darkness if not powered else 0.0)
 
 func cycle_fur()->void:
  fur_profile=posmod(fur_profile+1,FUR_NAMES.size())

@@ -32,7 +32,7 @@ func _test()->void:
  await _tap(table.drink_button)
  _check(tea.chosen=="coffee","real touch selected coffee")
  await _tap(table.tea_button)
- _advance(table,11.6)
+ _advance(table,16.6)
  _check(a.boil.playing and events==[&"boil"] and tea.heating,"boiling loop starts as kettle heats without stacking")
  _check(tea.steam_nodes.any(func(puff):return puff.visible),"steam follows real kettle heat")
  var body:float=a.boil.volume_db

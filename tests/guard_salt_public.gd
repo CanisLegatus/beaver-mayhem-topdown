@@ -60,7 +60,9 @@ func _test()->void:
  for i in 2:
   var row:Array=t.night.raids[i]
   var at:float=float(row[0])+float(row[1])+1.6
-  while t.night.seconds<at:t._process(minf(.25,at-float(t.night.seconds)))
+  while t.night.seconds<at:
+   t.attention.state.energy=1.0 # aim fixture can fast-forward to both visitors
+   t._process(minf(.25,at-float(t.night.seconds)))
   await wait_draw(2)
   # Screen-space drag in the live renderer; no synthetic hit injection.
   for k in 27:
