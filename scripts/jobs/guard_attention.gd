@@ -15,6 +15,15 @@ var step:=0
 var pick:=0
 var elapsed:=0.0
 var retry:=false
+var retry_step:=0
+# Independent, elapsed-time phases. Never derive blink phase from a changing
+# period or the accelerated in-game clock: that can jump between darkness/light.
+var warning_elapsed:=-1.0
+var warning_wait:=0.0
+var warning_hold:=1.0
+var closure:=0.0
+var sleep_start_closure:=0.0
+var yawn_pending:=false
 
 func setup(n:Dictionary)->void:
  var v:Variant=n.get("attention",{})
@@ -29,6 +38,8 @@ func setup(n:Dictionary)->void:
   state[k]=clampi(x,0,10000) if x is int else 0
  state.power=state.get("power",true)!=false
  state.seed=int(n.get("seed",0))
+ warning_elapsed=-1.0;warning_wait=0.0;closure=0.0;yawn_pending=false
+ sleep_start_closure=0.0
 
 func sleeping()->bool:return state.sleep_left>0.0
 
@@ -37,20 +48,46 @@ func advance(dt:float)->float:
  if sleeping():
   var asleep:=minf(dt,float(state.sleep_left))
   state.sleep_left=maxf(0.0,state.sleep_left-asleep)
-  if not sleeping():state.energy=.49
+  var age:=SLEEP_SECONDS-float(state.sleep_left)
+  closure=lerpf(sleep_start_closure,1.0,smoothstep(0.0,.90,age))*(1.0-smoothstep(SLEEP_SECONDS-.85,SLEEP_SECONDS,age))
+  if not sleeping():
+   state.energy=.49;closure=0.0;warning_elapsed=-1.0;warning_wait=0.0
   return dt-asleep+asleep*SLEEP_SKIP/SLEEP_SECONDS
  state.energy=maxf(0.0,state.energy-dt/AWAKE_TIME)
- if state.energy<=0.0:state.sleep_left=SLEEP_SECONDS
+ if state.energy<=0.0:
+  sleep_start_closure=closure
+  state.sleep_left=SLEEP_SECONDS
+  warning_elapsed=-1.0;yawn_pending=false
+ else:
+  _advance_drowsiness(dt)
  return dt
 
-func veil(seconds:float)->float:
- if sleeping():return smoothstep(0.0,.38,minf(SLEEP_SECONDS-state.sleep_left,state.sleep_left))
- if state.energy>.32:return 0.0
- var exhaustion:float=1.0-state.energy/.32
- var cadence:=lerpf(12.0,3.8,exhaustion)
- var duration:=lerpf(.18,1.10,exhaustion)
- var blink:=fposmod(seconds,cadence)
- return smoothstep(0.0,.12,blink)*(1.0-smoothstep(duration*.66,duration,blink))*lerpf(.59,1.0,exhaustion)
+func _advance_drowsiness(dt:float)->void:
+ if warning_elapsed>=0.0:
+  warning_elapsed+=dt
+  var t:=warning_elapsed
+  var close_begin:=.55
+  var closed_at:=close_begin+.9
+  var open_at:=closed_at+warning_hold
+  closure=smoothstep(close_begin,closed_at,t)*(1.0-smoothstep(open_at,open_at+.85,t))
+  if t>=open_at+.85:
+   warning_elapsed=-1.0;closure=0.0
+   warning_wait=lerpf(4.0,12.0,clampf(float(state.energy)/.32,0.0,1.0))
+  return
+ if state.energy>.32:
+  warning_wait=0.0;closure=0.0
+  return
+ warning_wait-=dt
+ if warning_wait<=0.0:
+  warning_elapsed=0.0
+  warning_hold=lerpf(3.0,1.0,clampf(float(state.energy)/.32,0.0,1.0))
+  yawn_pending=true
+
+func take_yawn()->bool:
+ var started:=yawn_pending;yawn_pending=false;return started
+
+func veil(_seconds:float=0.0)->float:
+ return closure
 
 func sip()->void:
  state.energy=minf(1.0,state.energy+.13)
@@ -99,12 +136,12 @@ func lamps()->int:
 func submit()->int:
  if reading or pick==0 or sequence.is_empty() or state.power:return 0
  if pick!=sequence[step]:
-  retry=true;begin()
+  retry=true;retry_step=step+1;begin()
   return -1
  step+=1;pick=0
  if step<sequence.size():return 1
  state.power=true
  state.stress=.07
- retry=false
+ retry=false;retry_step=0
  sequence.clear()
  return 2

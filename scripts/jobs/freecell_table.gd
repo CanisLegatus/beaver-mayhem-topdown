@@ -107,6 +107,7 @@ var diagnostic_button:Button
 var diagnostic_picks:Array[Button]=[]
 var diagnostic_confirm:Button
 var eyelids:ColorRect
+var lid_material:ShaderMaterial
 var sleep_notice:Label
 var local_darkness:=0.35
 var salt
@@ -386,6 +387,18 @@ func _build_controls()->void:
   diagnostic_confirm=_button("Подтвердить",Rect2(492,488,187,48),_diagnostic_enter)
   diagnostic_confirm.hide()
   eyelids=ColorRect.new();eyelids.size=S;eyelids.color=Color(0,0,0,0)
+  # Curved lids converge on the optical centre instead of dimming the entire screen.
+  var lid_shader:=Shader.new()
+  lid_shader.code="""shader_type canvas_item;
+uniform float closure : hint_range(0.0, 1.0) = 0.0;
+void fragment() {
+ float x = abs(UV.x - .5) * 2.0;
+ float aperture = (1.0 - closure) * (.57 - .07*x*x);
+ float d = abs(UV.y - .51);
+ float lid = smoothstep(aperture-.025, aperture+.025, d);
+ COLOR = vec4(0.0, 0.0, 0.0, closure <= .001 ? 0.0 : (closure >= .995 ? 1.0 : lid));
+}"""
+  lid_material=ShaderMaterial.new();lid_material.shader=lid_shader;eyelids.material=lid_material
   eyelids.z_index=50;eyelids.mouse_filter=Control.MOUSE_FILTER_IGNORE
   add_child(eyelids)
   sleep_notice=_label("Ты задремал…",Rect2(0,236,960,60),20,Color("#8d9496"))
@@ -859,6 +872,7 @@ func _guard_heat_started()->void:
 
 func set_guard_power_available(enabled:bool)->void:
  power_available=enabled
+ if attention!=null:attention.state.power=enabled
  if not is_instance_valid(tea):return
  tea.power_available=enabled
  if not enabled:tea.heating=false
@@ -873,7 +887,7 @@ func _diagnostic_action()->void:
   return
  if not diagnostic.open:
   diagnostic.set_open(true)
-  attention.retry=false
+  attention.retry=false;attention.retry_step=0
   attention.begin()
   _refresh_diagnostic()
 
@@ -886,6 +900,9 @@ func _diagnostic_enter()->void:
  if _guard_asleep() or not diagnostic_view or power_available:return
  var outcome:=attention.submit()
  if outcome==2:
+  # Restore the actual fixtures, not just the puzzle flag. The desk switch
+  # can have been left off; successful repair explicitly switches it on.
+  lamp_on=true
   set_guard_power_available(true)
   diagnostic.set_lamps(0);diagnostic.set_open(false)
   _switch_guard_view("desk",true)
@@ -902,13 +919,14 @@ func _refresh_diagnostic()->void:
   if diagnostic.open and available:
    if attention.reading:
     var pulse:=clampi(floori((attention.elapsed-attention.INTRO)/(attention.PULSE+attention.GAP))+1,0,5)
-    _set_notice(("Не совпало. Новая последовательность" if attention.retry else "Запомни пять импульсов")+" · %d / 5"%pulse,GOLD)
-   else:_set_notice("Повтори импульс %d / 5: отметь лампы и подтверди."%(attention.step+1),AQUA)
+    _set_notice(("Ошибка на импульсе %d/5. Новая последовательность"%attention.retry_step if attention.retry else "Запомни пять импульсов")+" · %d / 5"%pulse,GOLD)
+   else:_set_notice("Верно %d/5 · импульс %d: выбери все лампы, затем подтверди."%[attention.step,attention.step+1],AQUA)
  for i in diagnostic_picks.size():
   var b:=diagnostic_picks[i]
   b.visible=available and diagnostic_view and diagnostic.open
   b.disabled=attention.reading
-  b.set_pressed_no_signal((attention.pick & (1<<i))!=0)
+  var selected_now:bool=(attention.pick & (1<<i))!=0
+  if b.button_pressed!=selected_now:b.set_pressed_no_signal(selected_now)
  diagnostic_confirm.visible=available and diagnostic_view and diagnostic.open
  diagnostic_confirm.disabled=attention.reading or attention.pick==0
 
@@ -921,7 +939,12 @@ func _guard_attention_visuals(was_asleep:bool,dt:float)->void:
   var focused:=get_viewport().gui_get_focus_owner()
   if focused!=null and is_ancestor_of(focused):focused.release_focus()
  if not asleep and diagnostic_view:attention.update(dt);_refresh_diagnostic()
- eyelids.color.a=attention.veil(night.seconds)
+ var lid:=attention.veil()
+ eyelids.color.a=lid
+ if lid_material!=null:lid_material.set_shader_parameter("closure",lid)
+ if attention.take_yawn():
+  if is_instance_valid(sound) and sound.has_method("yawn"):sound.yawn()
+  _set_notice("Ты зеваешь… нужно выпить чаю.",GOLD)
  eyelids.mouse_filter=Control.MOUSE_FILTER_STOP if asleep else Control.MOUSE_FILTER_IGNORE
  sleep_notice.visible=asleep and eyelids.color.a>.72
  if was_asleep and not asleep:
@@ -931,6 +954,7 @@ func _guard_attention_visuals(was_asleep:bool,dt:float)->void:
 func _begin_morning()->void:
  if is_instance_valid(eyelids):
   eyelids.color.a=0.0;eyelids.mouse_filter=Control.MOUSE_FILTER_IGNORE;sleep_notice.hide()
+  if lid_material!=null:lid_material.set_shader_parameter("closure",0.0)
  if morning_left>=0.0 or receipt_sent:return
  _close_durak()
  morning_left=1.10
@@ -970,7 +994,7 @@ func _process(dt:float)->void:
    ambient.environment.background_color=Color("#7e7670").lerp(Color("#09131f"),transition)
    ambient.environment.ambient_light_color=Color("#b3c9b0").lerp(Color("#768ca8"),transition)
    ambient.environment.ambient_light_energy=lerpf(.67,.008 if outage else .023,transition)
-   if outage and transition>.85:weather.lightning.hide()
+   if outage and transition>.85 and is_instance_valid(weather.lightning):weather.lightning.hide()
    local_darkness=maxf(transition,rain*.38);_apply_booth_light()
    _refresh_watch()
  if not cues.is_empty():_refresh_watch()
