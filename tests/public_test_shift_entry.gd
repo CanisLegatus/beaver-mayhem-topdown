@@ -61,6 +61,7 @@ func _test()->void:
    # Use the same real kettle signal as a player, but skip time between
    # repeated heat cycles to make the seeded stress scenario deterministic.
    if table.dog_view:await press(table.dog_button)
+   await create_timer(.75).timeout
    table.attention.state.seed=8
    table.set_process(false)
    for i in 40:
@@ -72,8 +73,10 @@ func _test()->void:
     table._refresh_watch()
    check(not table.power_available and not table.tea.power_available and not table.yard.power_available and table.diagnostic_button.visible,"public test kettle can cut booth and yard power")
    table.set_process(true)
+   await create_timer(.75).timeout
    if not table.power_available:
-    await press(table.diagnostic_button);await create_timer(.70).timeout
+    check(not table.view_in_motion and table.diagnostic_button.visible,"public test repair button is ready")
+    await press(table.diagnostic_button);await create_timer(.75).timeout
     check(table.diagnostic_view and table.diagnostic_button.text=="Начать ремонт","public test reaches repair panel")
     await press(table.diagnostic_button)
     check(table.diagnostic.open and table.attention.sequence.size()==5,"public test starts five-step puzzle")
@@ -101,3 +104,4 @@ func _test()->void:
   check(g.level==level and g.world==world and g.player==actor and g.player.position==p and g.elapsed==elapsed and g.money==173,"identical campaign world and player after sandbox")
  print("Public test shift entry: ",checks-failures,"/",checks)
  g.queue_free();await process_frame;quit(1 if failures>0 else 0)
+
