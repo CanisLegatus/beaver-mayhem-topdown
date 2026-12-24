@@ -1267,6 +1267,13 @@ func _look(delta:Vector2)->void:
  yaw=wrapf(yaw-delta.x*.004,-PI,PI)
  pitch=clampf(pitch-delta.y*.0038,-.81,.81)
 
+func field_look(delta:Vector2)->void:
+ # Keep the shot ray aligned even if the fire tick comes before _advance().
+ var old_yaw:=yaw
+ var old_pitch:=pitch
+ _look(delta)
+ if is_instance_valid(camera):camera.rotation+=Vector3(pitch-old_pitch,wrapf(yaw-old_yaw,-PI,PI),0.)
+
 func _annex_action_at(point:Vector2,grow:=0.)->bool:
  if not is_instance_valid(action) or not action.is_visible_in_tree() or action.disabled:return false
  var local:=action.get_global_transform_with_canvas().affine_inverse()*point
