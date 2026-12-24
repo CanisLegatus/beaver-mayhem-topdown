@@ -1,4 +1,5 @@
 extends Control
+const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
 const Rules=preload("res://scripts/twenty_one/rules.gd")
 const Stage=preload("res://scripts/twenty_one/stage.gd")
@@ -60,7 +61,10 @@ func _ready()->void:
  surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(surface);surface.hide()
  resized.connect(_fit)
- _fit();_ui()
+ _fit()
+ var before:=get_children()
+ _ui()
+ FullFrame.mount_ui(self,get_children().filter(func(node):return node not in before))
  transition=ColorRect.new()
  transition.mouse_filter=Control.MOUSE_FILTER_IGNORE
  transition.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -1,4 +1,5 @@
 extends Control
+const FullFrame=preload("res://scripts/systems/full_frame.gd")
 ## Stable reader lifecycle; the entire interaction takes place on one physical book.
 signal closed(last_page:int)
 signal changed(page:int)
@@ -195,7 +196,9 @@ func _paper_lands(committed:bool)->void:
 func _layout()->void:
  _inspection.size=size
  _cover.frame_aspect(size.x/maxf(1.0,size.y))
- _close.position=Vector2(maxf(0.0,size.x-52.0),5)
+ var safe:=FullFrame.local_safe(self)
+ if not safe.has_area():safe=Rect2(Vector2.ZERO,size)
+ _close.position=Vector2(maxf(safe.position.x,safe.end.x-52.0),safe.position.y+5.)
  _close.size=Vector2(48,48)
 
 func _right(index:int)->int:

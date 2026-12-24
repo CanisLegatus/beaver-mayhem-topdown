@@ -31,6 +31,7 @@ const AQUA=Color("#abd4ba")
 var viewport:SubViewport
 var camera:Camera3D
 var table_hit:TextureRect
+var frame_plate:ColorRect
 var space:Node3D
 var cards:Node3D
 var state:Dictionary
@@ -166,6 +167,20 @@ func _box(parent:Node3D,pos:Vector3,dims:Vector3,mat:Material)->MeshInstance3D:
  n.position=pos;n.material_override=mat;parent.add_child(n)
  return n
 
+func fit_full_frame(frame:Rect2)->void:
+ if not frame.has_area() or not is_instance_valid(table_hit):return
+ # The HUD bars retain their intentional 51/58 logical-pixel heights. Only
+ # the side bands were accidental. Reflect the full angular aspect in Camera3D.
+ var picture:=Rect2(Vector2(frame.position.x,TABLE.position.y),Vector2(frame.size.x,TABLE.size.y))
+ if table_hit.get_rect().is_equal_approx(picture) and frame_plate.get_rect().is_equal_approx(frame):return
+ frame_plate.position=frame.position;frame_plate.size=frame.size
+ table_hit.position=picture.position;table_hit.size=picture.size
+ var cap:=848. if low_quality else 960.
+ var ratio:=minf(1.,cap/picture.size.x)
+ viewport.size=Vector2i((picture.size*ratio).round()).max(Vector2i.ONE)
+ if is_instance_valid(eyelids):eyelids.position=frame.position;eyelids.size=frame.size
+ if is_instance_valid(salt):salt.position=picture.position;salt.size=picture.size;salt.queue_redraw()
+ down.clear()
 func _text(parent:Node3D,at:Vector3,word:String,tint:Color,pixel:=.0039)->Label3D:
  var l:=Label3D.new()
  l.text=word;l.modulate=tint;l.font_size=75;l.outline_size=0;l.pixel_size=pixel
@@ -175,7 +190,7 @@ func _text(parent:Node3D,at:Vector3,word:String,tint:Color,pixel:=.0039)->Label3
  parent.add_child(l);return l
 
 func _build_scene()->void:
- var plate:=ColorRect.new();plate.size=S;plate.color=Color("#101813");plate.mouse_filter=MOUSE_FILTER_IGNORE;add_child(plate)
+ frame_plate=ColorRect.new();frame_plate.size=S;frame_plate.color=Color("#101813");frame_plate.mouse_filter=MOUSE_FILTER_IGNORE;add_child(frame_plate)
  viewport=SubViewport.new();viewport.size=Vector2i(848,382) if low_quality else Vector2i(960,431)
  viewport.own_world_3d=true;viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
  viewport.msaa_3d=Viewport.MSAA_DISABLED if low_quality else Viewport.MSAA_2X

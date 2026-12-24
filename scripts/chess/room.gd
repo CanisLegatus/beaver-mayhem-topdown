@@ -1,4 +1,5 @@
 extends Control
+const FullFrame=preload("res://scripts/systems/full_frame.gd")
 ## The 2D house remains under this layer until the camera dive finishes.
 signal closed
 const Stockfish=preload("res://scripts/chess/stockfish.gd")
@@ -108,7 +109,9 @@ func _ready()->void:
  add_child(surface)
  resized.connect(_fit_view)
  _fit_view()
+ var before:=get_children()
  _make_ui()
+ FullFrame.mount_ui(self,get_children().filter(func(node):return node not in before))
  transition=ColorRect.new()
  transition.mouse_filter=Control.MOUSE_FILTER_IGNORE
  transition.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

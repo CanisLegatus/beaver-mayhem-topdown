@@ -405,19 +405,27 @@ func refresh_values():
   courier_exit.visible=test_courier and game.mode in ["playing","jobs","paused"]
  _layout_panel(viewport,area)
 func _layout_panel(viewport:Rect2,area:Rect2)->void:
- # Metro is a 3D camera, not a 960×540 menu. Let the stretching
- # SubViewportContainer render the real aspect while touch HUD stays safe-area.
- var metro_full:bool=game.mode=="station" and game.transit_stop.get("mode","")=="metro"
- var panel_scale:=1.0 if metro_full else minf(area.size.x/PANEL_SIZE.x,area.size.y/PANEL_SIZE.y)
+ # Full-frame scenes and the shared HUD have separate coordinate spaces.
+ var full_frame:bool=(game.mode=="station" and game.transit_stop.get("mode","")=="metro") or game.mode in ["chess","go","twenty_one","billiards","kitchen","jigota","reading","building"]
+ if game.mode=="home" and is_instance_valid(game.home_room) and not is_instance_valid(game.home_shop):full_frame=not game.home_room.editing
+ var panel_scale:=1.0 if full_frame else minf(area.size.x/PANEL_SIZE.x,area.size.y/PANEL_SIZE.y)
  panel.scale=Vector2.ONE*panel_scale
- panel.size=viewport.size if metro_full else PANEL_SIZE
- panel.position=viewport.position if metro_full else area.get_center()-PANEL_SIZE*panel_scale/2
+ panel.size=viewport.size if full_frame else PANEL_SIZE
+ panel.position=viewport.position if full_frame else area.get_center()-PANEL_SIZE*panel_scale/2
  if panel.get_child_count()>0:
   var background=panel.get_child(0)
   if background is ColorRect:
    background.set_anchors_preset(Control.PRESET_TOP_LEFT)
    background.position=(viewport.position-panel.position)/panel_scale
    background.size=viewport.size/panel_scale
+ # Guard shift keeps its fixed 2D buttons in the safe panel but expands its
+ # actual 3D view beyond the legacy design, not the entire job menu.
+ if game.mode=="jobs":
+  for board in [guard_lab,game.work_board]:
+   if not is_instance_valid(board) or not is_instance_valid(board.screen):continue
+   var table=board.screen.content
+   if is_instance_valid(table) and table.has_method("fit_full_frame"):
+    table.fit_full_frame(table.get_global_transform_with_canvas().affine_inverse()*viewport)
 func blocks_gameplay(pos:Vector2)->bool:
  return hud.visible and hud.blocks(pos)
 

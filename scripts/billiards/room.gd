@@ -1,4 +1,5 @@
 extends Control
+const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
 
 const Physics=preload("res://scripts/billiards/physics.gd")
@@ -56,6 +57,7 @@ var winner:Label
 var play:Button
 var shoot:Button
 var overhead_button:Button
+var safe_ui:Control
 var table_heading:HBoxContainer
 var table_dock:PanelContainer
 var table_thumb_dock:VBoxContainer
@@ -133,7 +135,9 @@ func _ready()->void:
  sub.msaa_3d=Viewport.MSAA_2X if touch_ui else Viewport.MSAA_4X
  scene.add_child(sub)
  stage=Stage.new();sub.add_child(stage);stage.sync_balls(table.balls,0.0)
+ var before:=get_children()
  _build_hud()
+ safe_ui=FullFrame.mount_ui(self,get_children().filter(func(node):return node not in before),false)
  var fade:=ColorRect.new();fade.color=Color("#170d12");fade.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(fade);fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var tween:=create_tween();tween.tween_property(fade,"modulate:a",0.0,.62);tween.finished.connect(fade.queue_free)
@@ -392,7 +396,9 @@ func overhead_safe_rect()->Rect2:
  var bottom:=table_dock.position.y-10.0
  if is_instance_valid(table_thumb_dock):bottom=minf(bottom,table_thumb_dock.position.y-10.0)
  if is_instance_valid(touch_spin_panel) and touch_spin_panel.visible:bottom=minf(bottom,touch_spin_panel.position.y-10.0)
- return Rect2(12,top,size.x-24,maxf(1.0,bottom-top))
+ var offset:Vector2=safe_ui.position if is_instance_valid(safe_ui) else Vector2.ZERO
+ var width:float=safe_ui.size.x if is_instance_valid(safe_ui) else size.x
+ return Rect2(offset+Vector2(12,top),Vector2(width-24,maxf(1.0,bottom-top)))
 
 func _frame_overhead()->void:
  if not centered or size.y<=1.0:return
