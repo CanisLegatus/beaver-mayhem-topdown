@@ -403,14 +403,20 @@ func refresh_values():
  if is_instance_valid(courier_exit):
   courier_exit.position=area.end-Vector2(142.,62.)
   courier_exit.visible=test_courier and game.mode in ["playing","jobs","paused"]
- var panel_scale=minf(area.size.x/PANEL_SIZE.x,area.size.y/PANEL_SIZE.y)
+ _layout_panel(viewport,area)
+func _layout_panel(viewport:Rect2,area:Rect2)->void:
+ # Metro is a 3D camera, not a 960×540 menu. Let the stretching
+ # SubViewportContainer render the real aspect while touch HUD stays safe-area.
+ var metro_full:bool=game.mode=="station" and game.transit_stop.get("mode","")=="metro"
+ var panel_scale:=1.0 if metro_full else minf(area.size.x/PANEL_SIZE.x,area.size.y/PANEL_SIZE.y)
  panel.scale=Vector2.ONE*panel_scale
- panel.position=area.get_center()-PANEL_SIZE*panel_scale/2
+ panel.size=viewport.size if metro_full else PANEL_SIZE
+ panel.position=viewport.position if metro_full else area.get_center()-PANEL_SIZE*panel_scale/2
  if panel.get_child_count()>0:
   var background=panel.get_child(0)
   if background is ColorRect:
    background.set_anchors_preset(Control.PRESET_TOP_LEFT)
-   background.position=-panel.position/panel_scale
+   background.position=(viewport.position-panel.position)/panel_scale
    background.size=viewport.size/panel_scale
 func blocks_gameplay(pos:Vector2)->bool:
  return hud.visible and hud.blocks(pos)

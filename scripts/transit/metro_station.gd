@@ -888,8 +888,11 @@ func _hud()->void:
  action=Button.new();action.custom_minimum_size=Vector2(0,51)
  action.focus_mode=Control.FOCUS_NONE
  action.pressed.connect(_action_pressed);dock.add_child(action)
- var center:=Label.new();add_child(center);center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
- center.offset_left=-8;center.offset_top=-14;center.text="·";center.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ var center:=Label.new();center.name="MetroReticle";add_child(center)
+ center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+ center.offset_left=-8;center.offset_right=8;center.offset_top=-14;center.offset_bottom=14
+ center.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;center.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ center.text="·";center.mouse_filter=Control.MOUSE_FILTER_IGNORE
  door_notice=Label.new()
  door_notice.position=Vector2(16,65)
  door_notice.add_theme_color_override("font_color",Color("ffba7d"))

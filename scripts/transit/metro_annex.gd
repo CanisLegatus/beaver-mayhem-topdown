@@ -31,6 +31,10 @@ func install(owner_style:String,prefix:String)->void:
  partition(5.05,-7.68,4.03,[0,1]);partition(8.03,-7.46,-3.15,[2,3]);partition(8.75,1.58,3.87,[4])
  rect(5.05,10.94,-7.52,-7.44);rect(5.05,10.94,-1.38,-1.30);rect(5.05,10.94,3.84,3.92);rect(10.90,10.98,-7.5,3.88)
  rect(8.03,10.94,-5.21,-5.13);rect(8.03,10.94,-3.19,-3.11);rect(8.75,10.94,1.54,1.62)
+ if owner_style=="beaver":
+  # Door arcs and the aisle are unchanged; only the modeled bowl and sink footprints block feet.
+  rect(9.78,10.89,-6.42,-5.95);rect(9.78,10.89,-4.45,-3.98)
+  rect(5.89,6.65,-7.42,-6.91);rect(6.84,7.60,-7.42,-6.91)
  if owner_style=="neutral":
   rect(6.84,7.58,3.13,3.56);rect(6.38,6.70,3.14,3.54)
  for row in DOORS:
