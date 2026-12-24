@@ -81,10 +81,14 @@ func run()->void:
   tap(pt("context"));await settle();refresh()
   ck(not game.firing(),"lift action does not fire")
   # Advance the actual lift/maze until the physically opened doorway, not a replaced scene.
-  for i in 720:
-   if not sump.lift_mode:break
+  var lift_deadline:=Time.get_ticks_msec()+20000
+  var premature_open:=false
+  for i in 3000:
    await physics_frame
-  ck(not sump.lift_mode and sump.maze_ready,"lift finishes descent and opens actual labyrinth")
+   if sump.lift_open>0. and not sump.maze_ready:premature_open=true
+   if not sump.lift_mode or Time.get_ticks_msec()>=lift_deadline:break
+   if DisplayServer.get_name()=="headless" and not sump.maze_ready and sump.build_phase<=1:OS.delay_msec(2)
+  ck(not premature_open and not sump.lift_mode and sump.maze_ready,"lift finishes descent and opens actual labyrinth")
   if not sump.lift_mode:
    refresh();await settle();await snap("07-cellar-classic")
    ck(sump.held is MeshInstance3D and sump.held.visible,"genuine 3D equipped classic mesh")

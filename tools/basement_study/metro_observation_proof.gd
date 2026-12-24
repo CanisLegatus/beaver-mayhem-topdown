@@ -24,15 +24,22 @@ func run():
  await Tap.tap(g.view.hud.interact)
  # The physical lift has closing/descent/wait and opening states. Let the
  # real simulation and resource pumping complete before sampling the maze.
- for i in 720:
-  if not c.lift_mode:break
+ var lift_deadline:=Time.get_ticks_msec()+20000
+ var premature_open:=false
+ for i in 3000:
   await physics_frame
- if c.lift_mode or not c.maze_ready:print("lift did not open maze");quit(1);return
+  if c.lift_open>0. and not c.maze_ready:premature_open=true
+  if not c.lift_mode or Time.get_ticks_msec()>=lift_deadline:break
+  if DisplayServer.get_name()=="headless" and not c.maze_ready and c.build_phase<=1:OS.delay_msec(2)
+ if premature_open or c.lift_mode or not c.maze_ready:print("lift did not open maze");quit(1);return
  c.set_physics_process(false)
- for i in 120:
+ var observation_deadline:=Time.get_ticks_msec()+20000
+ for i in 3000:
   c._poll_observed_resources()
-  if c.observed_requests.is_empty():break
+  if c.observed_requests.is_empty() or Time.get_ticks_msec()>=observation_deadline:break
+  if DisplayServer.get_name()=="headless":OS.delay_msec(2)
   await process_frame
+ if not c.observed_requests.is_empty():print("observation resources did not load");quit(1);return
  if c.observation==null or c.window_views.is_empty():print("missing nearest real leg");quit(1);return
  var o=c.observation;var leg:Dictionary=o.leg
  var pair:Array=o.hall_clocks[leg.line]
