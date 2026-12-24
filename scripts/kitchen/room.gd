@@ -1,4 +1,5 @@
 extends Control
+const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
 
 const Stage = preload("res://scripts/kitchen/stage.gd")
@@ -110,6 +111,7 @@ var cursor_age:=0.0
 var hover_enabled := true
 var desktop_cursor_active := false
 var last_aim_cursor:=Vector2.ZERO
+var safe_ui:Control
 var panel_rect: PanelContainer
 var object_card: PanelContainer
 var toast_seconds:=0.0
@@ -149,7 +151,9 @@ func _ready() -> void:
  on_hob={"pan":"burner_pan","pot":"burner_pot"}
  _restore_room()
  _mount_foley()
+ var before:=get_children()
  _make_hud()
+ safe_ui=FullFrame.mount_ui(self,get_children().filter(func(node):return node not in before and node is Control and not node is CenterContainer and not (node.anchor_left==.5 and node.anchor_right==.5 and node.mouse_filter==Control.MOUSE_FILTER_IGNORE)),false)
  _fit_viewport.call_deferred()
  splash=ColorRect.new()
  splash.color=Color("#180f10")
@@ -295,14 +299,11 @@ func _make_hud() -> void:
 func _fit_viewport()->void:
  var parent:=get_parent_control()
  if parent==null:return
- var usable:=get_viewport_rect()
- if OS.has_feature("android"):
-  var safe:=Rect2(DisplayServer.get_display_safe_area())
-  var bounds:=usable.intersection(get_viewport().get_screen_transform().affine_inverse()*safe)
-  if bounds.has_area():usable=bounds
- var local:=parent.get_global_transform_with_canvas().affine_inverse()*usable
+ var full:=get_viewport_rect()
+ var local:=parent.get_global_transform_with_canvas().affine_inverse()*full
  if not position.is_equal_approx(local.position):position=local.position
  if not size.is_equal_approx(local.size):size=local.size
+ FullFrame.fit_ui(self,safe_ui,false)
 
 func _dose_context()->void:
  var key:=""
@@ -638,7 +639,8 @@ func _pack_touch_actions()->void:
 
 func _position_more()->void:
  if not is_instance_valid(more_panel) or not more_panel.visible:return
- more_panel.position=Vector2(size.x-more_panel.size.x-18,maxf(78.0,panel_rect.position.y-more_panel.size.y-8))
+ var width:=safe_ui.size.x if is_instance_valid(safe_ui) else size.x
+ more_panel.position=Vector2(width-more_panel.size.x-18,maxf(78.0,panel_rect.position.y-more_panel.size.y-8))
 
 func _flip() -> void:
  if sim.flip("pan"):_gesture("pan","flip");_play_cue("metal",-13.0);_say("Перевёрнут! Теперь жарится вторая сторона.")
