@@ -143,7 +143,7 @@ done
 check ambient_dialogue_preview "$tmp/ambient-dialogue.log" -- --world-30x-metropolis --seed=60
 check classic_log_playthrough "$tmp/classic-log.log" -- --world-30x-metropolis --seed=60
 check metro_tunnel_preview "$tmp/metro-tunnel.log" -- --world-30x-metropolis --seed=60 style=spacex
-for test_name in home_cutaway_3d jobs_guard_interior guard_drink_sound guard_durak_stage; do
+for test_name in home_cutaway_3d jobs_guard_interior guard_drink_sound guard_shift_foley guard_durak_stage; do
   check "$test_name" "$tmp/$test_name.log"
 done
 # New 0.23 gameplay gates, each with a fresh save sandbox.

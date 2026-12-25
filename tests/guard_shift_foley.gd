@@ -6,7 +6,13 @@ const Drink=preload("res://scripts/jobs/guard_drink_sound.gd")
 
 class Owner extends Control:
  var receipt_sent:=false
- var night:={"seconds":1.0,"seed":142}
+ # The live warning cue has always selected only audible rush thieves
+ # since visitor styles were added. Use a valid rolled watch, not a legacy
+ # dictionary that the production mixer correctly interprets as steady.
+ var night:=preload("res://tests/guard_raid_fixture.gd").with_visit_after_opening(142)
+ signal guard_power_changed(enabled:bool)
+ var attention:=preload("res://scripts/jobs/guard_attention.gd").new()
+ func _init()->void:attention.setup(night)
  var yard:=Yard.new()
  var camera:=Camera3D.new()
  var zhuchka_link:=Link.new()
