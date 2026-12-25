@@ -16,6 +16,11 @@ const BED_NAMES:=["evening","night","dawn"]
 var table:Control
 var one_shot:AudioStreamPlayer
 var yawn_voice:AudioStreamPlayer
+var power_voice:AudioStreamPlayer
+var last_power:=true
+var power_events:=0
+const POWER_ON=preload("res://assets/audio/jobs/guard/power_on.ogg")
+const POWER_OFF=preload("res://assets/audio/jobs/guard/power_off.ogg")
 var dog_voice:AudioStreamPlayer
 var chase_voice:AudioStreamPlayer
 var chase_at:=-1.0
@@ -61,6 +66,11 @@ func setup(owner:Control)->void:
  yawn_voice=AudioStreamPlayer.new();yawn_voice.bus=&"SFX";yawn_voice.volume_db=-11.0
  yawn_voice.stream=preload("res://assets/jobs/guard/guard_yawn.res")
  add_child(yawn_voice)
+ power_voice=AudioStreamPlayer.new();power_voice.bus=&"SFX";power_voice.volume_db=-6.5
+ add_child(power_voice)
+ # Saved state sets the baseline, so a first render/resume is never a fake outage.
+ last_power=bool(table.attention.state.power)
+ table.guard_power_changed.connect(_power_changed)
  chase_voice=AudioStreamPlayer.new();chase_voice.bus=&"SFX";add_child(chase_voice)
  if is_instance_valid(table.get("zhuchka_link")):
   dog_voice=AudioStreamPlayer.new();dog_voice.bus=&"SFX";add_child(dog_voice)
@@ -125,6 +135,15 @@ func set_focused(value:bool)->void:
 
 func yawn()->void:
  if _available() and is_instance_valid(yawn_voice) and not yawn_voice.playing:yawn_voice.play()
+
+func _power_changed(enabled:bool)->void:
+ if enabled==last_power:return
+ last_power=enabled
+ if not _available() or not is_instance_valid(power_voice) or bool(table.night.get("finished",false)):return
+ power_voice.stop()
+ power_voice.stream=POWER_ON if enabled else POWER_OFF
+ power_voice.play()
+ power_events+=1
 
 func cue(event:String)->void:
  if not is_instance_valid(one_shot) or not EFFECTS.has(event) or not _available():return
@@ -330,6 +349,7 @@ func _stop_bed(i:int)->void:
 
 func _stop()->void:
  chase_at=-1.
+ if is_instance_valid(power_voice) and power_voice.playing:power_voice.stop()
  if is_instance_valid(yawn_voice) and yawn_voice.playing:yawn_voice.stop()
  if is_instance_valid(chase_voice) and chase_voice.playing:chase_voice.stop()
  if is_instance_valid(cards) and cards.playing:cards.stop()

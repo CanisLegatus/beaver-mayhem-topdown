@@ -34,3 +34,15 @@ Weather: [Rain and thunder](https://commons.wikimedia.org/wiki/File:Rain_and_thu
 Exact EQ, trim and level parameters: `RECORDINGS.json`. To reproduce, download the listed previews as their numeric IDs plus `.mp3`, then run `python3 tools/edit_guard_field_recordings.py /path/to/preview-mp3-directory` from the repository. No network at runtime.
 
 - `assets/jobs/guard/guard_yawn.res`: DrFortyseven, [Yawn (Male)](https://freesound.org/people/DrFortyseven/sounds/240139/), CC0 1.0; real recorded yawn, converted from published preview to 24 kHz mono Vorbis.
+
+## Electrical circuit transitions (real layered CC0 recordings)
+
+`power_off.ogg` and `power_on.ogg` use only recorded sounds: mechanical contactor/breaker, transformer hum and real spinning-down/up motor. HQ preview excerpts layered with EQ, envelopes, peak control, and Vorbis re-encoding. No synthesized tone.
+
+| Recording | HQ preview SHA-256 | Edit |
+|---|---|---|
+| [tt_runscript, 807384](https://freesound.org/people/tt_runscript/sounds/807384/) · [HQ MP3](https://cdn.freesound.org/previews/807/807384_5365416-hq.mp3) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `3cef4579d30352ad16f6f6720a109c011537b17d34c2ecbf27acd220c049d2a1` | off transient near 34.1s |
+| [Q.K., 56237](https://freesound.org/people/Q.K./sounds/56237/) · [HQ MP3](https://cdn.freesound.org/previews/56/56237_91374-hq.mp3) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `f2d44df6b45f9b53e69694f03bbd7f2b4573e68bb7230b949b4473415f647d67` | off tail 0.08–3.08s |
+| [thaighaudio, 349688](https://freesound.org/people/thaighaudio/sounds/349688/) · [HQ MP3](https://cdn.freesound.org/previews/349/349688_2205380-hq.mp3) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `f94dfd00a86fa96c195c0e3db5dff8537f997c4e2eb87599aae7385fd733c9d5` | off 2–5.05s, on 7–10.2s |
+| [jessepash, 139970](https://freesound.org/people/jessepash/sounds/139970/) · [HQ MP3](https://cdn.freesound.org/previews/139/139970_968325-hq.mp3) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `0b191ed885c8fcd4aa738c632a1277bdf855fa5dbfa21ff802185139614da6b1` | on transient near 1.0s |
+| [alegemaate, 667277](https://freesound.org/people/alegemaate/sounds/667277/) · [HQ MP3](https://cdn.freesound.org/previews/667/667277_2531187-hq.mp3) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `051789f19c1370cd69241e16930300c4ccbfe97393fd65e82cfd2b079ce326f1` | on acceleration 0.45–3.45s |
