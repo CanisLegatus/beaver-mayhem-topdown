@@ -1,0 +1,4 @@
+extends RefCounted
+# Character gait distance calibrated from profile contact separation; approved beaver uses 12 authored phase intervals.
+const STRIDE_PX:={"civilian_beaver": 141.77, "civilian_redneck": 150.0, "civilian_spacex": 150.0, "civilian_worker": 150.0, "district_hamlet/stepan": 150.0, "district_hamlet/agafya": 150.0, "district_outcast/resident": 150.0, "district_outcast/resident_seer": 150.0, "beaver": 150.0, "lumberjack": 150.0, "engineer": 150.0, "musk": 150.0, "outcast": 150.0, "outcast_leader": 150.0, "elder": 150.0, "raskolnikov": 150.0, "civilian_cook": 150.0, "keeper": 150.0, "worker": 150.0, "npc_cook": 140.2, "resident": 150.0, "npc_farmer": 150.0, "trump": 150.0, "district_frontier/beaver_resident": 150.0, "district_frontier/neutral_resident": 150.0, "district_frontier/outcast_resident": 150.0}
+const PHASE_DISTANCES:={"civilian_beaver": [15, 16, 4, 4, 4, 15, 9, 23, 11, 16, 5, 5]}

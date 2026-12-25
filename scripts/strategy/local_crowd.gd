@@ -1,6 +1,8 @@
 extends Node2D
 ## Disposable street extras. No case ID, route jobs, world snapshots or offline ticks.
 const LIFE=preload("res://scripts/strategy/civilian_life.gd")
+const Octants=preload("res://scripts/visual/octant_art.gd")
+const Proportions=preload("res://scripts/visual/actor_proportions.gd")
 const Profile=preload("res://scripts/strategy/civilian_crowd_profile.gd")
 const LIMIT:=22
 const RADIUS:=1430.0
@@ -73,7 +75,10 @@ func _process(dt:float)->void:
  var plans:=1
  for extra:Dictionary in people:
   var actor=extra.actor
-  if not is_instance_valid(actor) or actor.talking or extra.done:continue
+  if not is_instance_valid(actor) or extra.done:continue
+  # Passer overrides NPC _process, so its rendering must use real manager movement.
+  if actor.talking:
+   _animate_passenger(actor,Vector2.ZERO,step,true);continue
   # Only nearby actors require animation. Throttle edge-of-stream decisions
   # in staggered groups, without delaying a panic cue.
   var far:bool=not evening and actor.position.distance_squared_to(p)>850.*850. and not extra.returning and extra.fear<=0.
@@ -93,15 +98,15 @@ func _process(dt:float)->void:
    extra.target=city.door(city.buildings[extra.home])
   elif extra.returning and (not evening or actor.afraid):extra.returning=false;extra.plan=true
   if not extra.returning and (extra.plan or previous.distance_squared_to(extra.target)<9.0*9.0):
-   if extra.wait>0.:continue
+   if extra.wait>0.:_animate_passenger(actor,Vector2.ZERO,slice);continue
    if not extra.plan and not extra.via.is_empty():
     extra.target=extra.via.pop_front()
    else:
-    if plans<=0:continue
+    if plans<=0:_animate_passenger(actor,Vector2.ZERO,slice);continue
     plans-=1
     if actor.afraid:_choose_leg(extra)
     else:_commute(extra,previous)
-  if extra.plan and not extra.returning:continue
+  if extra.plan and not extra.returning:_animate_passenger(actor,Vector2.ZERO,slice);continue
   var go:Vector2=previous.direction_to(extra.target)
   if extra.returning:go=actor.navigation.direction(game,previous,extra.target,step)
   var next:Vector2=previous+go*float(extra.speed)*slice*(2.75 if actor.afraid else 1.0)
@@ -111,11 +116,20 @@ func _process(dt:float)->void:
     extra.checked=next
    elif game.level.blocked(next,12.0):
     if not extra.returning:extra.plan=true;extra.wait=rng.randf_range(.07,.22);extra.via.clear();extra.blocked+=1
+    _animate_passenger(actor,Vector2.ZERO,slice)
     continue
   actor.position=next
   if far:continue
   actor.age+=slice
   actor.walking=actor.position.distance_squared_to(previous)>.001
+  _animate_passenger(actor,actor.position-previous,slice)
+
+func _animate_passenger(actor,delta_position:Vector2,dt:float,talk:=false)->void:
+ if Octants.animated(actor.identity):
+  actor.octants.advance(delta_position,dt,game.player.position-actor.position,talk,Octants.stride_for(actor.identity,Proportions.CIVILIAN))
+  actor.octants.render_sprite(actor.visual,actor.identity,Proportions.CIVILIAN)
+  actor.visual.position=Vector2.ZERO
+ elif actor.visual:
   actor.visual.rotation=sin(actor.age*12)*.045 if actor.walking else 0.0
   actor.visual.position.y=sin(actor.age*12)*1.6 if actor.walking else 0.0
 

@@ -29,6 +29,11 @@ const BOARD_X:=0.0
 const MARKS:=[-5.0,0.0,5.0]
 const PALE:=Color("#e4d8bd")
 const ICONS:=[preload("res://assets/civilian_beaver.png"),preload("res://assets/district_frontier/beaver_resident.png"),preload("res://assets/civilian_cook.png")]
+const OctantArt=preload("res://scripts/visual/octant_art.gd")
+const StationDirection=preload("res://scripts/interiors/station_actor_view.gd")
+const CrowdProfile=preload("res://scripts/strategy/civilian_crowd_profile.gd")
+const ICON_KEYS:=["civilian_beaver","district_frontier/beaver_resident","civilian_cook"]
+var cashier:Sprite3D
 var game
 var station_resident=preload("res://scripts/social_dialogue/metro_courier.gd").new()
 var station_name:=""
@@ -550,11 +555,20 @@ func _light(p:Vector3,tint:String,energy:float,radius:float,parent:Node3D=null)-
 
 func _beaver(p:Vector3,index:int,parent:Node3D=null)->Sprite3D:
  var n:=Sprite3D.new()
- n.texture=ICONS[index%ICONS.size()];n.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
- n.pixel_size=1.40/maxf(1.0,n.texture.get_height());n.shaded=true;n.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
+ var key:String=ICON_KEYS[index%ICON_KEYS.size()]
+ n.texture=OctantArt.texture(key,0,0) if OctantArt.animated(key) else ICONS[index%ICONS.size()];n.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
+ n.pixel_size=1.40/(OctantArt.CONTENT if OctantArt.animated(key) else maxf(1.0,n.texture.get_height()));n.shaded=true;n.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
  n.modulate=[Color("#dac9ab"),Color("#c1d9c7"),Color("#daba9c")][index%3]
  (root_3d if parent==null else parent).add_child(n);n.position=p
  return n
+
+func static_actor_view(n:Sprite3D,key:String,heading:=Vector3(0.,0.,1.))->void:
+ if not is_instance_valid(n) or not is_instance_valid(camera) or not OctantArt.animated(key):return
+ var dir:=StationDirection.sector(heading,camera.global_position-n.global_position,int(n.get_meta("octant_sector",-1)))
+ if int(n.get_meta("octant_sector",-1))==dir and str(n.get_meta("octant_key",""))==key:return
+ n.texture=OctantArt.texture(key,dir,0);n.pixel_size=1.40/OctantArt.CONTENT
+ n.flip_h=dir>4;n.modulate=Color.WHITE
+ n.set_meta("octant_sector",dir);n.set_meta("octant_key",key)
 
 func _build()->void:
  legacy_entrance = Node3D.new()
@@ -601,7 +615,7 @@ func _build()->void:
  _box(Vector3(-2.44,1.56,-2.44),Vector3(.11,1.12,1.27),"334a47",0.,concourse_hardware)
  var cash_sign:=_sign("КАССА",Vector3(-3.55,2.22,-1.69),.0035,0)
  cash_sign.double_sided=false
- _beaver(Vector3(-3.55,1.48,-2.56),2)
+ cashier=_beaver(Vector3(-3.55,1.48,-2.56),2)
  _light(Vector3(-3.55,1.93,-2.40),"ffd59a",.78,2.5)
  for x in [-4.16,4.16]:
   _box(Vector3(x,.60,2.32),Vector3(1.47,1.20,.30),"535956",0.,concourse_hardware)
@@ -983,6 +997,9 @@ func _advance(dt:float)->void:
  camera.position=Vector3(pose.x,feet+1.58+.013*ride_speed*sin(phase*11.)*strength,pose.y)+offset.rotated(Vector3.UP,yaw)
  camera.rotation=Vector3(pitch+kick,yaw,roll+.005*ride_speed*sin(travel*.57)*strength)
  gallery.step(dt)
+ if is_instance_valid(cashier):
+  var owner:=str(services_plan.owners.get(current_stop.id,current_stop.get("faction","beaver")))
+  static_actor_view(cashier,CrowdProfile.art(owner,2))
  _mix_audio(dt)
  _hud_clock(dt)
 

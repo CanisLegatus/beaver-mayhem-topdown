@@ -1,5 +1,7 @@
 extends CharacterBody2D
 const Balance = preload("res://scripts/balance.gd")
+const Octants=preload("res://scripts/visual/octant_art.gd")
+var octants:=Octants.new()
 const Proportions=preload("res://scripts/visual/actor_proportions.gd")
 const PORTAL_THRESHOLD_LAYER:=256
 const Contact=preload("res://scripts/combat/contact.gd")
@@ -130,6 +132,7 @@ func setup(owner_game, type: String, pos: Vector2):
   _update_visual_size()
  add_child(visual)
  _update_visual_size()
+ if kind!="player" and Octants.animated(kind):octants.render_sprite(visual,kind,Proportions.target_extent(kind))
  if kind=="player":
   apply_player_look(game.player_look_id)
   kit_avatar=preload("res://scripts/equipment/avatar.gd").new();kit_avatar.actor=self;add_child(kit_avatar)
@@ -253,26 +256,31 @@ func _actor_step(dt):
   if not visible:return
  elif not visible:show()
  if visual:
-  if frames.size()==6:
-   var frame_index=0
-   if velocity.length()>10: frame_index=1+int(age*9)%2
-   if windup>0: frame_index=3
-   if fire_anim>0: frame_index=4
-   if mist:
-    if mist.phase in [Mist.Phase.CLAW,Mist.Phase.BOLT]:frame_index=3
-    if mist.phasing() or mist.phase in [Mist.Phase.DISSOLVE,Mist.Phase.REFORM]:frame_index=5
-   visual.texture=outfit_texture if outfit_texture else frames[frame_index]
-  visual.rotation = body_direction.angle() if mist else body_direction.angle()-PI/2
-  if kind=="player" and game.player_look_id==game.CLASSIC_LOOK and not outfit_texture:visual.rotation=0.0
-  if mist and (fire_anim>0 or mist.phase in [Mist.Phase.BOLT,Mist.Phase.CLAW]):visual.rotation=attack_direction.angle()
-  var bob = sin(age*15)*0.05 if velocity.length()>10 else sin(age*3)*0.018
-  _update_visual_size()
-  visual.scale=Vector2(_visual_size*(1+bob),_visual_size*(1-bob-recoil*.1))
-  visual.position = -aim * recoil*5
-  if outfit_texture and velocity.length_squared()>100:
-   # Different sprite, same movement/collision; give the cutout a soft alternating stride.
-   visual.position+=body_direction.orthogonal()*sin(age*18)*1.5
-   visual.rotation+=sin(age*18)*0.035
+  if kind!="player" and Octants.animated(kind):
+   octants.advance(actual,dt,attack_direction,windup>0 or fire_anim>0 or (mist!=null and mist.phase in [Mist.Phase.BOLT,Mist.Phase.CLAW]),Octants.stride_for(kind,Proportions.target_extent(kind)))
+   octants.render_sprite(visual,kind,Proportions.target_extent(kind))
+   visual.position=-aim*recoil*5
+  else:
+   if frames.size()==6:
+    var frame_index=0
+    if velocity.length()>10: frame_index=1+int(age*9)%2
+    if windup>0: frame_index=3
+    if fire_anim>0: frame_index=4
+    if mist:
+     if mist.phase in [Mist.Phase.CLAW,Mist.Phase.BOLT]:frame_index=3
+     if mist.phasing() or mist.phase in [Mist.Phase.DISSOLVE,Mist.Phase.REFORM]:frame_index=5
+    visual.texture=outfit_texture if outfit_texture else frames[frame_index]
+   visual.rotation = body_direction.angle() if mist else body_direction.angle()-PI/2
+   if kind=="player" and game.player_look_id==game.CLASSIC_LOOK and not outfit_texture:visual.rotation=0.0
+   if mist and (fire_anim>0 or mist.phase in [Mist.Phase.BOLT,Mist.Phase.CLAW]):visual.rotation=attack_direction.angle()
+   var bob = sin(age*15)*0.05 if velocity.length()>10 else sin(age*3)*0.018
+   _update_visual_size()
+   visual.scale=Vector2(_visual_size*(1+bob),_visual_size*(1-bob-recoil*.1))
+   visual.position = -aim * recoil*5
+   if outfit_texture and velocity.length_squared()>100:
+    # Different sprite, same movement/collision; give the cutout a soft alternating stride.
+    visual.position+=body_direction.orthogonal()*sin(age*18)*1.5
+    visual.rotation+=sin(age*18)*0.035
   visual.modulate = Color(3,1.2,1.0) if flash>0 else Color.WHITE
   if state in ["Rage","RageWindup"]:visual.modulate=Color(1.85,.29,.27)
   if mist:

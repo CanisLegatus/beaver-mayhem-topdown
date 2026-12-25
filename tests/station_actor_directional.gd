@@ -26,6 +26,6 @@ func _test()->void:
   count+=1
   if D.sector(Vector3(0.,0.,1.),to_camera)!=i:failures+=1
  count+=1
- if D.tiles.size()!=15:failures+=1
+ if D.tiles.size()!=D.KINDS.size()*5:failures+=1
  print("STATION ACTOR: ",count-failures,"/",count," distinct views, mirrored handedness, camera-relative orientation and shared tiles.")
  quit(1 if failures>0 else 0)

@@ -162,6 +162,9 @@ preview_check dialogue_conversation_contract dialogue-contract
 preview_check dialogue_authored_cast dialogue-cast -- --world-30x-metropolis --seed=60
 preview_check job_navigation job-navigation -- --world-30x-metropolis --seed=60
 preview_check station_actor_directional metro-art-direction
+# 0.24.4: verify all authored gait cells and natural movement in the real metropolises.
+preview_check octant_roster character-gait-roster -- --require-full
+preview_check octant_runtime character-gait-metro -- --world-30x-metropolis --seed=60 --metro-stop=metro:zone-4-2
 preview_check guard_manual_draw guard-manual
 preview_check road_dynamics_metrics road-dynamics
 preview_check road_contact_metrics road-contact

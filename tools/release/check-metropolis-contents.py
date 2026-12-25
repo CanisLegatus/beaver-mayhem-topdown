@@ -2,6 +2,7 @@
 """Verify Metropolis V2 staging or Android ZIP content against the exact stage."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
@@ -92,6 +93,27 @@ def main():
                              and n.endswith('.ctex')]
             if len(find(path + '.import')) != 1 or not texture_files:
                 raise SystemExit(f'Missing directional imported atlas {path}')
+        # Whole-sprite gait is a release asset, not a local editor cache.
+        gait_path = 'assets/character_octants/manifest.json'
+        gait_names = find(gait_path)
+        if len(gait_names) != 1:
+            raise SystemExit('Missing full character gait manifest')
+        gait = json.loads((root / gait_path).read_text())
+        if json.loads(z.read(gait_names[0])) != gait:
+            raise SystemExit('Export character gait manifest differs from the verified stage')
+        if len(gait) != 26 or gait.get('civilian_beaver', {}).get('poses') != 13:
+            raise SystemExit('Expected 26 active archetypes including the approved 12-phase beaver')
+        if any(not 9 <= int(row.get('poses', 0)) <= 13 for row in gait.values()):
+            raise SystemExit('Incomplete walking phase roster')
+        gait_files = {row['file'] for row in gait.values()} | {'metro_crowd.webp'}
+        if len(gait_files) != 27:
+            raise SystemExit('Duplicate character gait atlas names')
+        for filename in sorted(gait_files):
+            path = f'assets/character_octants/{filename}'
+            imported = [n for n in entries if Path(n).name.startswith(filename + '-') and n.endswith('.ctex')]
+            if len(find(path + '.import')) != 1 or not imported:
+                raise SystemExit(f'Missing exported whole-sprite character atlas {path}')
+        print(f'CHARACTER_GAIT_CONTENTS_OK identities={len(gait)} atlases={len(gait_files)}')
         for name in ('classic_view', 'log', 'axe', 'blueprint', 'spark', 'metro_engineer_pylon', 'metro_engineer_electric', 'metro_engineer_guard'):
             path = f'assets/interior_combat/{name}.res'
             if len(find(path)) != 1:

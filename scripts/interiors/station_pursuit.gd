@@ -1,5 +1,6 @@
 extends RefCounted
 const LogFlight=preload("res://scripts/combat/fps_log.gd")
+const OctantArt=preload("res://scripts/visual/octant_art.gd")
 const DirectionalActor=preload("res://scripts/interiors/station_actor_view.gd")
 ## A visual proxy for each unique living street officer; health, death, faction
 ## and escalation all belong to that same strategic actor, not a station clone.
@@ -272,7 +273,7 @@ func step(dt:float)->void:
     hits+=1;station.feedback.confirm_damage(next+Vector3.UP)
    row.class_stage="recover";row.class_time=Balance.CHARGE_RECOVER
   var moved:float=p.distance_to(next)
-  row.stride+=moved*7.8
+  row.stride+=moved/OctantArt.stride_for(row.role,1.65)*TAU
   var frame:=0
   if moved>.0001:frame=1+int(row.stride/PI)%2
   if row.wind>=0.:frame=3
@@ -284,12 +285,12 @@ func step(dt:float)->void:
   var eye:Vector3=station.camera.global_position-actor_world
   var facing:Vector3=row.heading
   if moving and row.aboard:facing=station.train.global_basis*facing
-  var directional:=DirectionalActor.draw(row.view,row.role,facing,eye)
+  var directional:=DirectionalActor.draw(row.view,row.role,facing,eye,OctantArt.pose_at(row.role,row.stride/TAU,moved>.0001))
   if not directional and actor.outfit_texture==null and actor.frames.size()==6:
    row.view.texture=actor.frames[frame]
    row.view.pixel_size=1.65/maxf(1.,row.view.texture.get_height())
   row.flash=maxf(0.,row.flash-dt);row.muzzle.visible=row.flash>0.
-  var lift:float=(absf(sin(row.stride))*.038 if moved>.0001 else 0.)-row.stagger*.24
+  var lift:float=(absf(sin(row.stride))*.038 if moved>.0001 and not directional else 0.)-row.stagger*.24
   if moving:
    row.ride=next
    row.view.position=row.ride+Vector3.UP*(.825+lift)

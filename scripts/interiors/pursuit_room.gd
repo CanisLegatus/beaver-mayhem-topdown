@@ -1,4 +1,5 @@
 extends RefCounted
+const Octants=preload("res://scripts/visual/octant_art.gd")
 ## Local adapter for real outdoor actors. Their health, identity and art stay
 ## authoritative outside; only coordinates/cooldowns on the current floor live here.
 const Proportions=preload("res://scripts/visual/actor_proportions.gd")
@@ -46,7 +47,7 @@ func admit(actor)->bool:
  var scale:=float(room.get_script().get_script_constant_map().get("WORLD_PER_UNIT",2.0))
  _inside[id]={"actor":weakref(actor),"point":point,"angle":Vector2.DOWN,"speed":float(stats.speed)/scale,
   "damage":int(stats.get("melee",stats.damage)),"recovery":maxf(.55,float(stats.cooldown)),"charge":maxf(.45,float(stats.windup)),
-  "wait":GREETING_SECONDS,"attack":0.0,"ranged":false,"flash":0.0,"route":PackedVector2Array(),"retry":0.0,"moving":false,"dash":0.0,"dash_dir":Vector2.ZERO,"probe":0.0,"charge_phase":0,"charge_left":0.0}
+  "wait":GREETING_SECONDS,"attack":0.0,"ranged":false,"flash":0.0,"route":PackedVector2Array(),"retry":0.0,"moving":false,"octants":Octants.new(),"octant_prev":point,"dash":0.0,"dash_dir":Vector2.ZERO,"probe":0.0,"charge_phase":0,"charge_left":0.0}
  # The exterior deflection window cannot carry its outdoor trajectory into
  # a room. Shields and HP remain on the same actor; no second actor is spawned.
  if _shots!=null and actor.get("tactics")!=null:actor.tactics.reflect_window=0.0
@@ -375,6 +376,8 @@ func advance(dt:float)->void:
   if not _live(actor):
    _inside.erase(id);continue
   var point:Vector2=row.point
+  row.octants.advance((point-Vector2(row.octant_prev))*_scale,step,row.angle,row.attack>0.,Octants.stride_for(str(actor.kind),Proportions.target_extent(str(actor.kind))))
+  row.octant_prev=point
   row.retry=maxf(0.0,float(row.retry)-step)
   row.flash=maxf(0.0,float(row.flash)-step)
   row.moving=false
@@ -456,6 +459,14 @@ func draw(canvas:CanvasItem,basis:=Transform2D.IDENTITY)->void:
    var angle:=direction.angle()
    canvas.draw_arc(point,SWING_RANGE,angle-PI/3.0,angle+PI/3.0,16,Color(STAB_COLOR,.5+progress*.5),2.0,true)
    canvas.draw_line(point+direction*9.0,point+direction*lerpf(9.0,SWING_RANGE,progress),Color(STAB_COLOR,.36),2.0,true)
+  if Octants.animated(str(actor.kind)):
+   var painter= row.octants
+   var extent:=Proportions.target_extent(str(actor.kind))/2.0
+   var art:=Octants.texture(str(actor.kind),painter.bearing,painter.frame_for(str(actor.kind)))
+   var size:=Vector2.ONE*Octants.CELL*extent/Octants.CONTENT
+   canvas.draw_set_transform_matrix(basis*Transform2D(0.,Vector2(-1. if painter.bearing>4 else 1.,1.),0.,point))
+   canvas.draw_texture_rect(art,Rect2(-size*.5,size),false,Color(1.4,.75,.6) if row.flash>0.0 else Color.WHITE)
+   continue
   var frames:Variant=actor.get("frames")
   var tex:Texture2D=actor.get("outfit_texture")
   if tex==null and frames is Array and not frames.is_empty():

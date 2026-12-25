@@ -30,7 +30,9 @@ func mount(s)->void:
 func here(s)->bool:
  return is_instance_valid(visual) and s.current_stop.get("id","")==STOP and not s.boarding and not s.in_direct_link and (not s.services_plan.enabled or s.services_plan.hall==0)
 func tick(s)->void:
- if is_instance_valid(visual):visual.visible=here(s)
+ if is_instance_valid(visual):
+  visual.visible=here(s)
+  if visual.visible:s.static_actor_view(visual,"district_frontier/beaver_resident",Vector3(0.,0.,1.))
  if opened() and not near(s):close()
 
 func _near_named(s)->bool:

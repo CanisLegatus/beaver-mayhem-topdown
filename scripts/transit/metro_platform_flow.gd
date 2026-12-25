@@ -16,8 +16,10 @@ const TICK:=1./30.
 const THRESHOLD:=27.12
 const CITY:=Vector2(3.8,-9.6) # around the corner, behind the exit wall
 const SMALL_DOORS:=[-5.,0.,5.]
+const OctantArt=preload("res://scripts/visual/octant_art.gd")
+const CrowdLayout=preload("res://scripts/transit/metro_crowd_layout.gd")
 const ATLAS_SHADER=preload("res://scripts/transit/metro_people_atlas.gdshader")
-const LOOKS:=["civilian_beaver","district_frontier/beaver_resident","civilian_cook","civilian_redneck","civilian_worker","civilian_spacex","district_hamlet/stepan","district_hamlet/agafya","district_outcast/resident","district_outcast/resident_seer"]
+const LOOKS:=CrowdLayout.LOOKS
 const ASPECT:=[1.,1.,1.,1.,1.,1.,197./360.,173./360.,310./317.,308./360.]
 var quad:QuadMesh
 var residents:Array[Dictionary]=[]
@@ -61,7 +63,7 @@ func _new(s,side:int,slot:int,owner:String,origin_override:="",id_override:=-1)-
  seq+=1
  var id:int=id_override if id_override>=0 else seq
  var origin:String=origin_override if not origin_override.is_empty() else Profile.origin(owner,id+3*side,str(s.current_stop.id))
- var r:={"id":id,"origin":origin,"look":Profile.art(origin,id/3+side),"h":1.29+.031*(id%7),"slot":slot,"side":side,"state":"wait","p":Vector2.ZERO,"path":PackedVector2Array(),"at":0,"delay":0.,"speed":1.65+.08*(id%5),"layer":-1,"ix":-1,"draw_key":"","hops":1,"aboard":false,"line":"","seat":-1,"run":"","walk":false,"age":0.,"other_hall":"","portal_sign":0,"ride_side":side}
+ var r:={"id":id,"origin":origin,"look":Profile.art(origin,id/3+side),"h":1.29+.031*(id%7),"slot":slot,"side":side,"state":"wait","p":Vector2.ZERO,"path":PackedVector2Array(),"at":0,"delay":0.,"speed":1.65+.08*(id%5),"layer":-1,"ix":-1,"draw_key":"","hops":1,"aboard":false,"line":"","seat":-1,"run":"","walk":false,"octant":0,"gait":0.,"gait_pose":0,"age":0.,"other_hall":"","portal_sign":0,"ride_side":side}
  residents.append(r);peak=maxi(peak,residents.size())
  set_goal(s,r)
  return r
@@ -92,7 +94,8 @@ func _batch(layer:int)->Dictionary:
  if batches.has(key):return batches[key]
  if not quad:
   var mat:=ShaderMaterial.new();mat.shader=ATLAS_SHADER
-  mat.set_shader_parameter("citizen_atlas",load("res://assets/metro/crowd/civilian_atlas.png"))
+  mat.set_shader_parameter("citizen_atlas",load("res://assets/character_octants/metro_crowd.webp"))
+  mat.set_shader_parameter("atlas_grid",Vector2(CrowdLayout.GRID))
   quad=QuadMesh.new();quad.size=Vector2.ONE;quad.material=mat
  var m:=MultiMesh.new();m.transform_format=MultiMesh.TRANSFORM_3D
  m.use_custom_data=true;m.mesh=quad;m.instance_count=CAP;m.visible_instance_count=0
@@ -119,7 +122,7 @@ func _draw(s,r:Dictionary,bob:=0.)->void:
   _undraw(r)
   var to:=_batch(layer);r.ix=to.rows.size();r.draw_key=to.key;r.layer=layer;to.rows.append(r)
   var art:=LOOKS.find(r.look);r.art=maxi(0,art)
-  r.uv=Color(float(r.art%4)/3.,float(r.art/4)/2.,0.,1.);to.mesh.set_instance_custom_data(r.ix,r.uv)
+  r.uv=Color(float(CrowdLayout.OFFSETS[r.art])/CrowdLayout.NORMALIZER,0.,0.,0.);to.mesh.set_instance_custom_data(r.ix,r.uv)
   to.mesh.visible_instance_count=to.rows.size()
  var p:Vector2=r.p
  var v:Vector3
@@ -131,9 +134,13 @@ func _draw(s,r:Dictionary,bob:=0.)->void:
  var h:=float(r.h);v.y+=h*.5+bob
  var mm:MultiMesh=batches[r.draw_key].mesh
  var flash:=float(r.get("panic_hit",0.))
- if r.state=="panic" or float(r.uv.b)>0.:
-  r.uv.b=clampf(flash/.28,0.,1.);mm.set_instance_custom_data(r.ix,r.uv)
- r.xform=Transform3D(Basis.IDENTITY.scaled(Vector3(h*float(ASPECT[r.art]),h,h)),v);mm.set_instance_transform(r.ix,r.xform)
+ var yaw:=posmod(int(r.get("octant",0))+(4 if layer and int(r.ride_side)==1 else 0),8)
+ var pose:=clampi(int(r.get("gait_pose",0)),0,int(CrowdLayout.FRAME_COUNTS[r.art]))
+ var start:=int(CrowdLayout.OFFSETS[r.art])+pose*5
+ var uv:=Color(float(start)/CrowdLayout.NORMALIZER,float(yaw)/7.,clampf(flash/.28,0.,1.),0.)
+ if uv!=r.uv:
+  r.uv=uv;mm.set_instance_custom_data(r.ix,r.uv)
+ r.xform=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*h*192./174.),v);mm.set_instance_transform(r.ix,r.xform)
 
 func panic(s,r:Dictionary,to:Vector2)->void:
  r["panic_resume"]={"state":r.state,"path":r.path,"at":r.at,"delay":r.delay,"point":r.p}
@@ -150,6 +157,10 @@ func _path(r:Dictionary,state:String,path:PackedVector2Array,delay:=0.)->void:
 
 func _stop(r:Dictionary,state:String)->void:
  r.state=state;r.walk=false;r.path=PackedVector2Array();walkers.erase(r)
+ r.gait_pose=0
+ if int(r.ix)>=0 and batches.has(r.draw_key):
+  r.uv.r=float(CrowdLayout.OFFSETS[r.art])/CrowdLayout.NORMALIZER
+  r.uv.a=0.;batches[r.draw_key].mesh.set_instance_custom_data(r.ix,r.uv)
 
 func _occluded_city(s)->bool:
  # CITY and its final segment lie behind solid masonry, to the side of
@@ -475,7 +486,14 @@ func _tick(s,dt:float)->void:
     if r.state=="board" and (clock.current.get("alight_only",false) or (r.line!="" and r.line!=str(clock.current.get("line","")))):wrong_train+=1;continue
     r.aboard=not r.aboard;r.ride_side=side
   if absf(p.x)<1.1 and absf(p.y-2.33)<1.:gate_occupied=true
-  r.p=p;_draw(s,r,.035*absf(sin(float(r.id)+s.phase*9.)))
+  var delta_pos:=p-old
+  if delta_pos.length_squared()>.000001:
+   r.octant=posmod(roundi(atan2(delta_pos.x,delta_pos.y)/(TAU/8.)),8)
+   r.gait=fposmod(float(r.gait)+delta_pos.length()/OctantArt.stride_for(str(r.look),float(r.h)),1.)
+   var art:=maxi(0,LOOKS.find(r.look))
+   r.gait_pose=OctantArt.pose_index(int(CrowdLayout.FRAME_COUNTS[art]),float(r.gait),true,str(r.look))
+  else:r.gait_pose=0
+  r.p=p;_draw(s,r)
   if p==target:
    r.at+=1
    if r.at>=r.path.size():_finish(s,r)

@@ -1,5 +1,8 @@
 extends Node2D
 const Proportions=preload("res://scripts/visual/actor_proportions.gd")
+const Octants=preload("res://scripts/visual/octant_art.gd")
+var octants:=Octants.new()
+var octant_position:=Vector2.INF
 const Vitals=preload("res://scripts/combat/civilian_vitals.gd")
 const Contact=preload("res://scripts/combat/contact.gd")
 var street_vitals:Dictionary={}
@@ -49,7 +52,7 @@ var shelter_opening_until=0.0
 var last_draw_activity=""
 var last_draw_near=false
 func setup(g,type:String,pos:Vector2):
- game=g;kind=type;position=pos;z_index=80
+ game=g;kind=type;identity=type;position=pos;octant_position=pos;z_index=80
  for i in range(3):
   var path="res://assets/"+kind+"_"+str(i)+".png"
   if ResourceLoader.exists(path):frames.append(game.assets.get_texture(kind+"_"+str(i)))
@@ -57,6 +60,7 @@ func setup(g,type:String,pos:Vector2):
  if not frames.is_empty():
   visual.texture=frames[0];_update_visual_size()
  add_child(visual)
+ if Octants.animated(identity):octants.render_sprite(visual,identity,Proportions.CIVILIAN)
 func _update_visual_size()->void:
  if visual.texture==null or visual.texture==_visual_anchor_texture:return
  _visual_anchor_texture=visual.texture
@@ -109,12 +113,18 @@ func _civilian_step(dt):
     return
  elif is_instance_valid(room) and role!="merchant" and not talking:routine(dt)
 
- if frames.size()==3:
-  visual.texture=frames[int(age*3)%3] if talking or activity in ["Work","Cook","Tend plants"] else frames[0]
-  _update_visual_size()
-  visual.scale=Vector2(1+sin(age*3)*.02,1-sin(age*3)*.02)*_visual_size
- visual.rotation=sin(age*12)*.07 if walking else sin(age*4)*.06 if activity in ["Work","Cook","Tend plants"] else -.08 if activity=="Rest" else 0
- visual.position.y=sin(age*12)*2 if walking else 0
+ if Octants.animated(identity):
+  octants.advance(position-octant_position if octant_position.is_finite() else Vector2.ZERO,dt,game.player.position-position,talking,Octants.stride_for(identity,Proportions.CIVILIAN))
+  octant_position=position
+  octants.render_sprite(visual,identity,Proportions.CIVILIAN)
+  visual.position=Vector2.ZERO
+ else:
+  if frames.size()==3:
+   visual.texture=frames[int(age*3)%3] if talking or activity in ["Work","Cook","Tend plants"] else frames[0]
+   _update_visual_size()
+   visual.scale=Vector2(1+sin(age*3)*.02,1-sin(age*3)*.02)*_visual_size
+  visual.rotation=sin(age*12)*.07 if walking else sin(age*4)*.06 if activity in ["Work","Cook","Tend plants"] else -.08 if activity=="Rest" else 0
+  visual.position.y=sin(age*12)*2 if walking else 0
  var near=position.distance_squared_to(game.player.position)<140.0*140.0
  if last_draw_activity!=activity or last_draw_near!=near:
   last_draw_activity=activity
@@ -136,6 +146,8 @@ func _draw():
 
 func set_art(art_identity:String):
  identity=art_identity
+ visual.flip_h=false
+ visual.rotation=0.
  frames.clear()
  for i in range(3):
   var texture=game.assets.get_texture(art_identity+"_"+str(i))
@@ -145,6 +157,7 @@ func set_art(art_identity:String):
   if texture:frames=[texture,texture,texture]
  if not frames.is_empty():
   visual.texture=frames[0];_update_visual_size()
+ if Octants.animated(identity):octants.render_sprite(visual,identity,Proportions.CIVILIAN)
 
 func routine(dt):
  if not is_instance_valid(room):return

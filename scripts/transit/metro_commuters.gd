@@ -3,6 +3,8 @@ extends RefCounted
 ## Local lanes are short, pre-authored walks. No navmesh searches, global agents
 ## or crowds running once a station is outside the simulated passenger space.
 const Track=preload("res://scripts/transit/metro_double_track.gd")
+const Octants=preload("res://scripts/visual/octant_art.gd")
+const Direction=preload("res://scripts/interiors/station_actor_view.gd")
 const Profile=preload("res://scripts/strategy/civilian_crowd_profile.gd")
 const MAX_PEOPLE:=12
 const AMBIENT_PER_SIDE:=16
@@ -67,6 +69,9 @@ func _owner(s)->String:
 
 func _skin(sprite:Sprite3D,origin:String,index:int)->void:
  var key:=Profile.art(origin,index)
+ sprite.set_meta("octant_look",key)
+ if Octants.animated(key):
+  sprite.texture=Octants.texture(key,0,0);sprite.pixel_size=1.40/Octants.CONTENT;sprite.modulate=Color.WHITE;return
  if not texture_cache.has(key):texture_cache[key]=load("res://assets/"+key+".png")
  if texture_cache[key]==null:return
  sprite.texture=texture_cache[key]
@@ -271,8 +276,8 @@ func arriving_track(s,old_side:int,new_side:int)->void:
 func _pose(s,person:Dictionary,dt:float)->void:
  var p:Vector2=person.p
  var walk:bool=person.state in ["enter","exit","in","out","panic"] and person.delay<=0.
- if walk:person.stride+=dt*9.5
- var lift:float=absf(sin(person.stride))*.075 if walk else .008*sin(s.phase*1.72+float(person.id))
+ var previous:Vector3=person.node.global_position
+ var lift:float=0.
  var bob:=.96 if person.state=="ride" else .70
  var place:Vector2=p if person.walks_world else Track.surface(p,person.side)
  var local:Vector3=Vector3(p.x,0.,p.y-TRACK_Z) if person.on_train else Vector3(place.x,s._floor(place),place.y)
@@ -280,12 +285,26 @@ func _pose(s,person:Dictionary,dt:float)->void:
  if not person.on_train and not s.moving and place.distance_squared_to(s.pose)<.85*.85 and p.y<26.:
   local.x+=(.85-place.distance_to(s.pose))*(1. if place.x>=s.pose.x else -1.)*.48
  person.node.position=local
+ var delta:Vector3=person.node.global_position-previous
+ var moving:=walk and Vector2(delta.x,delta.z).length()>.0001 and delta.length()<.75
+ var key:String=person.sprite.get_meta("octant_look","")
+ if moving:
+  person.stride+=delta.length()/Octants.stride_for(key,1.40)*TAU
+  person.heading=delta
+  lift=absf(sin(person.stride))*.026
+ if Octants.animated(key):
+  var heading:Vector3=person.get("heading",Vector3(0.,0.,1. if person.side==0 else -1.))
+  var sector:=Direction.sector(heading,s.camera.global_position-person.node.global_position,int(person.get("octant_sector",0)))
+  var pose:int=Octants.pose_at(key,float(person.stride)/TAU,moving)
+  lift=0.
+  person.sprite.texture=Octants.texture(key,sector,pose);person.sprite.flip_h=sector>4
+  person.octant_sector=sector
  if person.has("panic_hit"):
   person.panic_hit=maxf(0.,person.panic_hit-dt)
   person.sprite.modulate=Color.WHITE.lerp(Color(1.,.49,.28),person.panic_hit/.28)
   if person.panic_hit<=0.:person.erase("panic_hit")
  person.sprite.position.y=bob+lift
- person.sprite.position.x=sin(person.stride)*.035 if walk else 0.
+ person.sprite.position.x=0.
 
 func _live_side(s,side:int)->void:
  var focused:bool=side==s.track_side

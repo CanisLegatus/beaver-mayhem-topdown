@@ -1,4 +1,5 @@
 extends Control
+const Octants=preload("res://scripts/visual/octant_art.gd")
 signal exited
 signal service_requested
 signal occupant_requested(id:String)
@@ -635,18 +636,19 @@ func _draw_actors()->void:
   if not person_slots.has(id):continue
   var at:=_centre(plan.anchors[person_slots[id]])
   var faction:=str(row.get("faction",portal.get("faction","beaver")))
-  var file:String={"spacex":"civilian_spacex","redneck":"civilian_redneck","neutral":"civilian_worker","outcast":"civilian_worker"}.get(faction,"civilian_beaver")
-  var portrait:=_asset("assets/"+file+".png")
+  var file:String={"spacex":"civilian_spacex","redneck":"civilian_redneck","neutral":"district_hamlet/stepan","outcast":"district_outcast/resident"}.get(faction,"civilian_beaver")
+  var view_direction:=Octants.HeroTurn.octant(avatar-at,posmod(id.hash(),8))
+  var portrait:=Octants.texture(file,view_direction,0)
   _shadow(canvas,at,13.0)
   if portrait!=null:
-   var paint:=Proportions.painted_rect(portrait,Proportions.CIVILIAN/WORLD_PER_UNIT)
-   paint.position+=at
+   var side:=Vector2.ONE*Octants.CELL*Proportions.CIVILIAN/(WORLD_PER_UNIT*Octants.CONTENT)
+   var paint:=Rect2(-side*.5,side)
+   canvas.draw_set_transform(at,0.,Vector2(-1. if view_direction>4 else 1.,1.))
    if injured.get(id,0.0)>clock:
     canvas.draw_set_transform(at,PI*.48)
-    paint.position-=at
     canvas.draw_texture_rect(portrait,paint,false,Color("#ffaca2"))
-    canvas.draw_set_transform(Vector2.ZERO)
    else:canvas.draw_texture_rect(portrait,paint,false)
+   canvas.draw_set_transform(Vector2.ZERO)
  _shadow(canvas,avatar,14.0)
  var collapse:float=get_meta("death_pose",0.)
  var tint:=Color.WHITE.lerp(Color("#a78a81"),collapse)
