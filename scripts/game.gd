@@ -625,6 +625,8 @@ func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_WM_GO_BACK_REQUEST]:
   _cancel_hud_gestures()
   controls.reset()
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="map" and is_instance_valid(view):
+  resume();return
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="jobs":
   if is_instance_valid(view.guard_lab):view.guard_lab.back.call_deferred()
   else:work_board.back.call_deferred()
@@ -2194,6 +2196,7 @@ func field_menu(callback:Callable)->void:
 func resume():
  if death_presentation_active():return
  _cancel_hud_gestures()
+ if mode=="map":view.close_live_atlas()
  if is_instance_valid(preserved_panel):
   view.panel.queue_free()
   view.panel=preserved_panel

@@ -12,6 +12,8 @@ var progress:Label
 var objective:Label
 var interact:Button
 var map_open=false
+var _atlas_owns_back:=false
+var _atlas_previous_quit_on_back:=true
 var shop_message="Warm soup, sharp logs, honest prices."
 func setup(g):
  game=g
@@ -26,8 +28,36 @@ func button(parent,text,pos,size,action)->Button:
  var b=Button.new();b.text=text;b.position=pos;b.size=size;b.add_theme_font_size_override("font_size",18)
  b.pressed.connect(func():game.sound.play_sfx("ui");action.call())
  parent.add_child(b);return b
-func clear_panel():
+func _release_panel_contents()->void:
  for child in panel.get_children():panel.remove_child(child);child.queue_free()
+ if _atlas_owns_back:_restore_back_after_atlas.call_deferred()
+
+func begin_live_atlas()->void:
+ map_open=true
+ if _atlas_owns_back:return
+ _atlas_previous_quit_on_back=get_tree().quit_on_go_back
+ _atlas_owns_back=true
+ get_tree().quit_on_go_back=false
+
+func _restore_back_after_atlas()->void:
+ # Restore after the Android Back notification finishes propagating.
+ # If a replacement atlas opened in the same frame, it still owns Back.
+ if _atlas_owns_back and not map_open:
+  get_tree().quit_on_go_back=_atlas_previous_quit_on_back
+  _atlas_owns_back=false
+
+func _exit_tree()->void:
+ if _atlas_owns_back:get_tree().quit_on_go_back=_atlas_previous_quit_on_back
+
+func close_live_atlas()->void:
+ # The next visit creates a fresh canvas; the route pin is stored on the
+ # level, not in this graph or its input callbacks.
+ map_open=false
+ panel.hide()
+ _release_panel_contents()
+
+func clear_panel():
+ _release_panel_contents()
  panel.show()
  var bg=ColorRect.new();bg.color=Color(.02,.045,.055,.97);bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);panel.add_child(bg)
  refresh_values()

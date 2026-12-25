@@ -107,8 +107,19 @@ func zoom_at(anchor:Vector2,delta:float):
 func cancel_gesture():
  panel_fingers.clear();fingers.clear();mouse_down=false;moved=true;held_id="";double_tap=false;blocked=false
 
+func _ready()->void:
+ set_process(is_visible_in_tree())
+
 func _notification(what):
- if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_EXIT_TREE] or (what==NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):cancel_gesture()
+ if what==NOTIFICATION_VISIBILITY_CHANGED:
+  # Canvas visibility doesn't stop Node processing. In particular, never
+  # run the atlas's synchronous road search against a moving street player.
+  var active:=is_visible_in_tree()
+  set_process(active)
+  if active:refresh_clock=0.
+  else:cancel_gesture()
+ elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_EXIT_TREE]:
+  cancel_gesture()
 
 func battle_at(pos:Vector2)->String:
  if not atlas.visible_layers.battles:return ""

@@ -99,7 +99,7 @@ func open(tab="overview",message=""):
   nav.disabled=target==tab
   if map_tab:nav.text=["ФРАКЦИИ","КАРТА","ДОГОВОРЫ","НОВОСТИ"][i]
  if map_tab:
-  game.mode="map";view.map_open=true
+  game.mode="map";view.begin_live_atlas()
   if not s.territories.has(selected):selected=s.key(Vector2i(game.player.position/800))
   var canvas=preload("res://scripts/strategy/live_map.gd").new()
   canvas.setup(game,select_map_province)
