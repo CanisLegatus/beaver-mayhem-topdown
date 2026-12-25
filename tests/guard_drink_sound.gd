@@ -31,6 +31,8 @@ func _test()->void:
  _check(not a.boil.playing and events.is_empty(),"cold/off kettle silent")
  await _tap(table.drink_button)
  _check(tea.chosen=="coffee","real touch selected coffee")
+ await _tap(table.drink_button)
+ _check(tea.chosen=="tea","ordinary kettle Foley is exercised with free tea")
  await _tap(table.tea_button)
  _advance(table,16.6)
  _check(a.boil.playing and events==[&"boil"] and tea.heating,"boiling loop starts as kettle heats without stacking")
@@ -58,8 +60,8 @@ func _test()->void:
  _check(not tea.stream.visible and not a.action.playing and events.count(&"pour")==1,
   "pour is short, plays once and stops as the stream ends")
  _advance(table,.32)
- _check(tea.kettle.position.is_equal_approx(tea.KETTLE) and tea.amount==1. and tea.served=="coffee",
-  "kettle returns to base and cup contains coffee")
+ _check(tea.kettle.position.is_equal_approx(tea.KETTLE) and tea.amount==1. and tea.served=="tea",
+  "kettle returns to base and cup contains tea")
  await _tap(table.tea_button)
  _advance(table,.17)
  _check(not a.action.playing and tea.cup.position.y>tea.CUP.y,"cup begins lifting before sip audio")

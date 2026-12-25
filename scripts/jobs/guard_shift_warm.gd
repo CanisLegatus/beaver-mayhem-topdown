@@ -106,15 +106,24 @@ func _warm()->void:
  _show(table.tea.stream)
  table.tea.stream.position=kettle.position+Vector3(.10,.12,0.)
  table.tea.stream.scale=Vector3(1.,.16,1.)
- var alphas:Array[Color]=[]
+ var alphas:Array[float]=[]
  for i:int in table.tea.steam_nodes.size():
   _show(table.tea.steam_nodes[i])
-  var material:StandardMaterial3D=table.tea.steam_materials[i]
-  alphas.append(material.albedo_color)
-  material.albedo_color=Color(.95,.94,.87,.24)
+  var material:ShaderMaterial=table.tea.steam_materials[i]
+  alphas.append(float(material.get_shader_parameter("opacity")))
+  material.set_shader_parameter("opacity",.16)
  await _render_frame()
- for i:int in alphas.size():table.tea.steam_materials[i].albedo_color=alphas[i]
+ for i:int in alphas.size():table.tea.steam_materials[i].set_shader_parameter("opacity",alphas[i])
  _undo_visuals()
+ var coffee:Node3D=table.tea.coffee
+ var cup_at:Vector3=table.tea.cup.position
+ table.camera.transform=coffee.camera_pose(cup_at)
+ table.camera.fov=41.
+ coffee.warm_preview(cup_at,true)
+ coffee.light(true)
+ await _render_frame()
+ coffee.warm_preview(cup_at,false)
+ coffee.light(false)
  if table.has_method("guard_warm_diagnostic_view"):
   _status(5,"Подготовка щитка")
   table.camera.transform=table.guard_warm_diagnostic_view()

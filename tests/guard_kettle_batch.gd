@@ -23,7 +23,7 @@ func _test()->void:
  table=Table.new();table.setup(shift,func(_action):pass,false);root.add_child(table)
  table.set_process(false);await process_frame
  var tea:Node=table.tea
- await _tap(table.drink_button);await _tap(table.tea_button)
+ await _tap(table.tea_button)
  tea.advance(18.1);table._refresh_watch()
  for remaining:int in [2,1,0]:
   await _tap(table.tea_button)
@@ -31,7 +31,7 @@ func _test()->void:
   tea.advance(1.4);table._refresh_watch()
   for _sip in 3:
    await _tap(table.tea_button);tea.advance(.9);table._refresh_watch()
-  _check(tea.amount<.05 and tea.cups_left==remaining and tea.served=="coffee","three real sips empty the cup, not kettle")
+  _check(tea.amount<.05 and tea.cups_left==remaining and tea.served=="tea","three real sips empty the cup, not kettle")
  _check(tea.caption()=="Долить и греть" and not tea.heating,"explicit empty-kettle prompt")
  await _tap(table.tea_button)
  _check(tea.heating and tea.heat==0. and tea.cups_left==3 and tea.phase=="" and tea.amount<.05,"fourth cup starts fresh cold batch")
@@ -41,6 +41,6 @@ func _test()->void:
  _check(not tea.heating and tea.caption()=="Подогреть" and tea.cups_left==3,"water also cools if nobody pours")
  table.attention.state.stress=0.0 # isolate warming from the independent outage test
  await _tap(table.tea_button);tea.advance(18.1);table._refresh_watch();await _tap(table.tea_button);tea.advance(1.4)
- _check(tea.served=="coffee" and tea.amount==1. and tea.cups_left==2,"reheated water pours normally")
+ _check(tea.served=="tea" and tea.amount==1. and tea.cups_left==2,"reheated water pours normally")
  print("Guard kettle batches: ",checks-failures,"/",checks)
  table.queue_free();await process_frame;quit(1 if failures>0 else 0)

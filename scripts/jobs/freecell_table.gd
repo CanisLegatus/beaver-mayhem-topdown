@@ -9,6 +9,7 @@ const Rules=preload("res://scripts/jobs/freecell.gd")
 const GuardNight=preload("res://scripts/jobs/guard_night.gd")
 const GuardYard=preload("res://scripts/jobs/guard_yard.gd")
 const GuardTea=preload("res://scripts/jobs/guard_tea.gd")
+const GuardCoffeeBar=preload("res://scripts/jobs/guard_coffee_bar.gd")
 const GuardCozy=preload("res://scripts/jobs/guard_cozy_set.gd")
 const GuardWeather=preload("res://scripts/jobs/guard_weather.gd")
 const GuardSky=preload("res://scripts/jobs/guard_sky.gd")
@@ -24,6 +25,9 @@ const TABLE=Rect2(0,51,960,431)
 const SURFACE:=.83
 const CARD_W:=1.00
 const CARD_D:=1.42
+const CARD_RANK_SCALE:=.0042
+const CARD_INK_LAYER:=2
+const TABLE_FILL_ENERGY:=.48
 const GAP:=1.29
 const GOLD=Color("#efc27f")
 const PAPER=Color("#f2e7ca")
@@ -40,6 +44,7 @@ var positions:Array=[]
 var card_nodes:Dictionary={}
 var slots:Dictionary={}
 var card_mats:Dictionary={}
+var card_font:FontFile
 var keeper_card_stock:Mesh
 var selected:=Vector2i(-1,-1)
 var hint_to:=-1
@@ -76,6 +81,7 @@ var table_transform:Transform3D
 var window_transform:Transform3D
 var quiet_paint:=0.0
 var shed_light:OmniLight3D
+var card_fill:OmniLight3D
 var board_space:Node3D
 var booth_roof:Node3D
 var tea
@@ -87,6 +93,13 @@ var durak_tray:Node3D
 var durak_transform:Transform3D
 var durak_move_ticket:=0
 var drink_button:Button
+var coffee_bar:Control
+var coffee_prompt:Label
+var coffee_lock:Button
+var coffee_exit:Button
+var coffee_view:=false
+var coffee_discard_view:=false
+var coffee_previous_hint:=""
 var cozy
 var dog_view:=false
 var dog_transform:Transform3D
@@ -152,6 +165,10 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
     tea.enable_audio(func():return not night.finished and sound._available(),func():return night.outside,func():return sound.one_shot.playing)
   tea.heating_started.connect(_guard_heat_started)
   tea.sipped.connect(attention.sip)
+  tea.coffee_sipped.connect(attention.coffee_sip)
+  tea.coffee_view_requested.connect(_coffee_look)
+  if durak_wallet.size()==2:
+   tea.wallet_balance=durak_wallet[0];tea.wallet_spend=durak_wallet[1]
   set_guard_power_available(attention.state.power)
   salt=SaltPlay.new();add_child(salt);salt.setup(self)
   _set_view(night.get("outside",false),false)
@@ -182,6 +199,7 @@ func fit_full_frame(frame:Rect2)->void:
  if is_instance_valid(eyelids):eyelids.position=frame.position;eyelids.size=frame.size
  if is_instance_valid(salt):salt.position=picture.position;salt.size=picture.size;salt.queue_redraw()
  down.clear()
+
 func _text(parent:Node3D,at:Vector3,word:String,tint:Color,pixel:=.0039)->Label3D:
  var l:=Label3D.new()
  l.text=word;l.modulate=tint;l.font_size=75;l.outline_size=0;l.pixel_size=pixel
@@ -198,6 +216,7 @@ func _build_scene()->void:
  add_child(viewport)
  table_hit=TextureRect.new();table_hit.position=TABLE.position;table_hit.size=TABLE.size
  table_hit.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+ if not night.is_empty():table_hit.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
  table_hit.texture=viewport.get_texture();table_hit.mouse_filter=MOUSE_FILTER_STOP
  add_child(table_hit);table_hit.gui_input.connect(_table_input)
  space=Node3D.new();viewport.add_child(space)
@@ -217,11 +236,11 @@ func _build_scene()->void:
  camera.transform=Transform3D(Basis.looking_at(board_world(Vector3(0,.70,.18))-eye,Vector3.UP),eye)
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=board_view_size();camera.current=true
  table_transform=camera.transform
- # A seated eye, not an overhead inspection rig. One perspective lens for
- # the entire guard booth, even while the gaze is down on the deal.
+ # A small lean over the deal trims foreshortening. Keep the same perspective
+ # lens and the same continuous eye rig for the window and Zhuchka.
  if not night.is_empty():
-  var seated:=Vector3(0,1.347,-3.285)
-  var felt_focus:=Vector3(0,.808,-3.793)
+  var seated:=Vector3(0,1.447,-3.420)
+  var felt_focus:=Vector3(0,.808,-3.808)
   table_transform=Transform3D(Basis.looking_at(felt_focus-seated,Vector3.UP),seated)
   camera.transform=table_transform
  var eye_window:=Vector3(0,1.438,-3.573)
@@ -287,6 +306,18 @@ func _build_scene()->void:
  space.add_child(lamp);shed_light=lamp
  if not night.is_empty():
   lamp.omni_range=1.35;lamp.light_color=Color("#ffb76d")
+  # Use a private copy of the bundled font to avoid changing other UI.
+  card_font=ThemeDB.fallback_font.duplicate() as FontFile
+  if card_font:
+   card_font.generate_mipmaps=true
+   card_font.multichannel_signed_distance_field=true
+  # Soft warm bounce for the right side of the deal. Isolate the fill to the
+  # felt slots and card stock so the rest of the little cabin stays dark.
+  card_fill=OmniLight3D.new();card_fill.position=Vector3(.32,1.245,-3.81)
+  card_fill.light_color=Color("#ffe6b7");card_fill.omni_range=.94
+  card_fill.omni_attenuation=1.0;card_fill.light_cull_mask=CARD_INK_LAYER
+  card_fill.light_energy=0.
+  space.add_child(card_fill)
  var off:=_mat("#143d31")
  card_mats={"card":_mat("#fff1cc"),"selected":_mat("#ffd37c"),"slot":off,"valid":_mat("#45916e")}
  for n in range(16):
@@ -297,7 +328,9 @@ func _build_scene()->void:
   anchors.append(pos)
   slots[n]=_box(board_space,pos,Vector3(CARD_W+.07,.018,CARD_D+.07),off)
   var mark:String=str(n+1) if n<8 else "·" if n<12 else Rules.SHAPES[n-12]
-  _text(board_space,pos+Vector3(0,.014,0),mark,Color("#87a996"),.0050)
+  var stamp:=_text(board_space,pos+Vector3(0,.014,0),mark,Color("#87a996"),.0050)
+  if is_instance_valid(card_fill):
+   slots[n].layers|=CARD_INK_LAYER;stamp.layers|=CARD_INK_LAYER
  cards=Node3D.new();board_space.add_child(cards)
  if not night.is_empty():
   var blank:Node3D=GuardCard.instantiate()
@@ -327,8 +360,9 @@ func _label(words:String,rect:Rect2,size_px:int,tint:Color)->Label:
  l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;l.mouse_filter=MOUSE_FILTER_IGNORE
  add_child(l);return l
 
-func _button(words:String,rect:Rect2,callback:Callable)->Button:
+func _button(words:String,rect:Rect2,callback:Callable,on_press:=false)->Button:
  var b:=Button.new();b.text=words;b.position=rect.position;b.size=rect.size
+ if on_press:b.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS
  b.add_theme_font_size_override("font_size",16);b.add_theme_color_override("font_color",PAPER)
  for st in ["normal","hover","pressed","disabled"]:
   var box:=StyleBoxFlat.new();box.bg_color=Color("#263b2c") if st=="normal" else Color("#345840") if st in ["hover","pressed"] else Color("#202b21")
@@ -336,7 +370,7 @@ func _button(words:String,rect:Rect2,callback:Callable)->Button:
   b.add_theme_stylebox_override(st,box)
  b.pressed.connect(callback)
  b.gui_input.connect(func(event):
-  if event is InputEventScreenTouch and not Input.emulate_mouse_from_touch and not event.pressed and not event.canceled and not b.disabled:
+  if event is InputEventScreenTouch and not Input.emulate_mouse_from_touch and event.pressed==on_press and not event.canceled and not b.disabled:
    b.accept_event();callback.call())
  add_child(b);return b
 
@@ -370,9 +404,19 @@ func _build_controls()->void:
   stack_button=_button("Ещё карту",Rect2(258,488,104,48),_extend)
   clock_button=_button("Часы",Rect2(366,488,91,48),_alarm)
   tea_button=_button("Чайник",Rect2(461,488,116,48),_tea_action)
+  tea_button.add_theme_font_size_override("font_size",14)
   drink_button=_button("Чай",Rect2(581,488,54,48),_pick_drink)
   drink_button.add_theme_font_size_override("font_size",14)
   drink_button.tooltip_text="Выбрать чай или кофе. Сначала допей чашку."
+  coffee_bar=GuardCoffeeBar.new();coffee_bar.brew=tea.coffee
+  coffee_bar.position=Vector2(24,505);coffee_bar.size=Vector2(484,18)
+  add_child(coffee_bar);coffee_bar.hide()
+  coffee_prompt=_label("",Rect2(24,488,542,48),16,PAPER)
+  coffee_prompt.hide()
+  coffee_lock=_button("Зафиксировать",Rect2(535,488,200,48),_coffee_capture,true)
+  coffee_lock.hide()
+  coffee_exit=_button("Прервать",Rect2(745,488,199,48),_coffee_exit)
+  coffee_exit.hide()
   reset_button=_button("Та же раздача",Rect2(639,488,147,48),func():_command("restart"))
   new_button=_button("Новая раздача",Rect2(790,488,154,48),_new_deal)
   dogs_button=_button("Позвать Жучку",Rect2(16,488,229,48),func():_intercept("dogs"))
@@ -417,7 +461,14 @@ func _ensure_card(card:int)->MeshInstance3D:
  var tint:=Color("#951f26") if Rules.red(card) else Color("#171f1c")
  var rank_label:=_text(n,Vector3(-.20,.016,-.53),Rules.face(card),tint,.00335)
  rank_label.name="RankPlate";n.set_meta("rank_plate",rank_label)
- _text(n,Vector3(.08,.016,.25),Rules.SHAPES[Rules.suit(card)],tint,.0087)
+ var suit_label:=_text(n,Vector3(.08,.016,.25),Rules.SHAPES[Rules.suit(card)],tint,.0087)
+ if is_instance_valid(card_fill):
+  n.layers|=CARD_INK_LAYER
+  rank_label.layers|=CARD_INK_LAYER;suit_label.layers|=CARD_INK_LAYER
+  if card_font:rank_label.font=card_font;suit_label.font=card_font
+  rank_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT;rank_label.position.x=-.415
+  rank_label.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+  suit_label.texture_filter=rank_label.texture_filter
  card_nodes[card]=n
  return n
 
@@ -431,13 +482,14 @@ func _add_card(card:int,location:int,row:int,pos:Vector3,animate:bool,gap:=-1.0)
  var rank_label:Label3D=n.get_meta("rank_plate")
  # A long cascade exposes a thinner strip. Leave a margin above the
  # next raised card, sizing the whole rank+symbol to that exposed strip.
+ var rank_scale:=.00335 if night.is_empty() else CARD_RANK_SCALE
  if gap>0.0:
   var strip:=gap-.034
-  rank_label.pixel_size=minf(.00335,strip/116.0)
+  rank_label.pixel_size=minf(rank_scale,strip/(116.0 if night.is_empty() else 92.0))
   rank_label.position.z=-CARD_D*.5+.010+strip*.5
  else:
-  rank_label.pixel_size=.00335
-  rank_label.position.z=-.53
+  rank_label.pixel_size=rank_scale
+  rank_label.position.z=-.53 if night.is_empty() else -.49
  positions.append({"location":location,"row":row,"pos":pos})
 
 func _redraw_cards(animate:bool)->void:
@@ -494,7 +546,7 @@ func _pick(screen_at:Vector2)->Vector2i:
  return row
 
 func _table_input(event:InputEvent)->void:
- if _guard_asleep():table_hit.accept_event();return
+ if _guard_asleep() or coffee_view or coffee_discard_view:table_hit.accept_event();return
  if diagnostic_view:
   if diagnostic.open and not view_in_motion and not attention.reading:
    var tap:=false
@@ -594,7 +646,7 @@ func _hint()->void:
 
 
 func is_at_table()->bool:
- return night.is_empty() or (not night.outside and not dog_view and not diagnostic_view)
+ return night.is_empty() or (not night.outside and not dog_view and not diagnostic_view and not coffee_view and not coffee_discard_view)
 
 func _set_view(outside:bool,animate:=true)->void:
  _switch_guard_view("yard" if outside else "desk",animate)
@@ -606,7 +658,11 @@ func _switch_guard_view(view:String,animate:bool)->void:
  _close_durak()
  if night.is_empty() or (_guard_asleep() and animate) or (night.finished and animate):return
  if salt!=null:salt.leave()
- var outside:=view=="yard"
+ if coffee_view and view!="coffee" and tea.coffee.active():
+  tea.coffee.spoil("Заваривание прервано. Кофе испорчен.")
+ if coffee_discard_view and view!="discard" and tea.coffee.disposing():return
+ coffee_view=view=="coffee";coffee_discard_view=view=="discard"
+ var outside:=view=="yard" or coffee_discard_view
  if diagnostic_view and view!="diagnostic":
   diagnostic.set_open(false);diagnostic.set_lamps(0)
   attention.sequence.clear();attention.reading=false
@@ -622,11 +678,12 @@ func _switch_guard_view(view:String,animate:bool)->void:
   zhuchka_link.player_near()
  selected=Vector2i(-1,-1);hint_to=-1;down.clear()
  var goal:=window_transform if outside else dog_transform if dog_view else guard_warm_diagnostic_view() if diagnostic_view else table_transform
+ if coffee_view:goal=tea.coffee.camera_pose(GuardTea.CUP)
  if is_instance_valid(camera_tween):camera_tween.kill()
  booth_roof.show()
  table_hit.modulate.a=1.0
  _set_guard_lens(view)
- var goal_fov:=71.0 if dog_view else 56.0
+ var goal_fov:=71.0 if dog_view else 41.0 if coffee_view else 56.0
  view_in_motion=animate
  if animate:
   # No cut, screen fade, roof toggle or change of projection. Maintain a
@@ -638,6 +695,7 @@ func _switch_guard_view(view:String,animate:bool)->void:
  else:
   camera.transform=goal;camera.fov=goal_fov
  if is_instance_valid(sound):sound.outside(outside)
+ _apply_booth_light()
  _redraw_cards(false)
  _set_notice("У окна · свайп вниз вернёт к столу." if outside else "Коснись Жучки, чтобы погладить. Или предложи сыграть." if dog_view else "Диагностика отключившегося контура." if diagnostic_view else "Слева Жучка. Прямо окно во двор.",AQUA)
  _refresh_watch()
@@ -677,18 +735,72 @@ func _apply_booth_light()->void:
  var powered:bool=yard.power_available
  var enabled:bool=lamp_on and powered
  shed_light.light_energy=lerpf(.65,1.15,local_darkness) if enabled else 0.0
+ card_fill.light_energy=TABLE_FILL_ENERGY if enabled else 0.0
  cozy.set_lamp(enabled,local_darkness,powered)
+ tea.coffee.light(enabled and coffee_view)
  if is_instance_valid(alarm_face):alarm_face.visible=powered
 
 func _tea_action()->void:
  if not is_instance_valid(tea) or night.finished or not is_at_table() or _guard_asleep():return
+ if tea.chosen=="coffee" and tea.amount<=.05 and tea.heat>=tea.POUR_HEAT and tea.cups_left>0 and not tea.coffee.spoiled() and not tea.coffee_affordable():
+  _set_notice("На дрип-пакет нужно $%d. Чай по-прежнему бесплатный."%tea.coffee.PRICE,GOLD)
+  return
  tea.act();_refresh_watch()
 
 func _pick_drink()->void:
  if not is_instance_valid(tea) or night.finished or not is_at_table() or _guard_asleep():return
  if tea.toggle_drink():
-  _set_notice("Кофе выбран." if tea.chosen=="coffee" else "Чай выбран.",AQUA)
+  _set_notice("Дрип-кофе · $%d. Полная чашка восстановит бодрость."%tea.coffee.PRICE if tea.chosen=="coffee" else "Чай · бесплатно и без заваривания.",AQUA)
   _refresh_watch()
+
+func _coffee_look(view:String)->void:
+ if view=="yard":coffee_discard_view=false
+ _switch_guard_view(view,true)
+ if view=="discard":_set_notice("Выливаешь испорченный кофе в окно.",GOLD)
+ elif view=="coffee":
+  coffee_previous_hint=""
+  _set_notice("Три пролива. Нужен хотя бы один точный и ни одного промаха.",AQUA)
+
+func _coffee_capture()->void:
+ if not coffee_view or _guard_asleep() or night.finished:return
+ if tea.coffee.latch():_coffee_controls()
+
+func _coffee_exit()->void:
+ if not coffee_view or _guard_asleep() or night.finished:return
+ if tea.coffee.spoiled():
+  if tea.coffee.discard():_coffee_look("discard")
+ else:_switch_guard_view("desk",true)
+
+func _coffee_controls()->void:
+ if not is_instance_valid(coffee_bar):return
+ var active:bool=coffee_view and not _guard_asleep() and not night.finished
+ coffee_exit.visible=active
+ coffee_prompt.visible=active and not tea.coffee.showing_qte()
+ coffee_lock.visible=active and tea.coffee.showing_qte()
+ coffee_bar.frame()
+ if not active:coffee_bar.hide();return
+ var brew=tea.coffee
+ coffee_exit.text="Вылить в окно" if brew.spoiled() else "К столу" if brew.phase=="ready" else "Прервать"
+ coffee_lock.disabled=not brew.playable()
+ var next:=mini(brew.finished_pours+1,brew.ROUNDS)
+ if brew.showing_qte():
+  coffee_lock.text="Точно!" if brew.locked==2 else "Сойдёт" if brew.locked==1 else "Стоп · %d/%d"%[next,brew.ROUNDS]
+  # Clock time continues. Only show extraction instructions over an empty notice.
+  var hint:="Пролив %d из %d · золотой центр — точно, серый — сойдёт."%[next,brew.ROUNDS]
+  if hint!=coffee_previous_hint:
+   coffee_previous_hint=hint
+   if not _audible_watch_warning():_set_notice("Центр — точно. Серый — сойдёт.",PAPER)
+ elif brew.phase=="drain":
+  if notice.text=="Центр — точно. Серый — сойдёт.":_set_notice("",AQUA)
+  coffee_prompt.text="Пролив %d/%d · вода просачивается через фильтр…"%[next,brew.ROUNDS]
+ elif brew.phase=="setup":
+  coffee_prompt.text="Раскрываешь пакет и ставишь его на кружку…"
+ elif brew.spoiled():
+  coffee_prompt.text=brew.ending_reason
+  if notice.text=="Центр — точно. Серый — сойдёт.":_set_notice("",AQUA)
+ elif brew.phase=="ready":
+  coffee_prompt.text="Кофе готов. Допей кружку, чтобы вернуть 100% бодрости."
+  if notice.text=="Центр — точно. Серый — сойдёт.":_set_notice("",AQUA)
 
 func _new_deal()->void:
  var solved:bool=state.done
@@ -733,8 +845,10 @@ func _refresh_watch()->void:
  if dogs_button.text!=caption_dogs:dogs_button.text=caption_dogs
  var caption_dog:="К столу" if dog_view else "К Жучке"
  if dog_button.text!=caption_dog:dog_button.text=caption_dog
- if title_label.text!=("ЖУЧКА" if dog_view else "ДВОР" if night.outside else "ЩИТОК" if diagnostic_view else "СОЛИТЕР"):
-  title_label.text="ЖУЧКА" if dog_view else "ДВОР" if night.outside else "ЩИТОК" if diagnostic_view else "СОЛИТЕР"
+ var heading:="КОФЕ" if coffee_view or coffee_discard_view else "ЖУЧКА" if dog_view else "ДВОР" if night.outside else "ЩИТОК" if diagnostic_view else "СОЛИТЕР"
+ if title_label.text!=heading:title_label.text=heading
+ view_button.disabled=night.finished or coffee_discard_view
+ dogs_button.visible=night.outside and not coffee_discard_view
  lamp_button.visible=dog_view
  durak_button.visible=dog_view and (not is_instance_valid(durak_panel) or not durak_panel.visible)
  lamp_button.disabled=night.finished
@@ -760,7 +874,9 @@ func _refresh_watch()->void:
  hint_button.disabled=state.done or night.finished
  stack_button.disabled=selected.x<0 or selected.x>=8 or selected.y<=0 or state.done or night.finished or Rules.selection(state,selected.x,selected.y-1).is_empty()
  reset_button.disabled=state.done or night.finished;new_button.disabled=night.finished
- view_button.disabled=night.finished;book_button.disabled=night.finished;back_button.disabled=night.finished
+ view_button.disabled=night.finished or coffee_discard_view;book_button.disabled=night.finished or coffee_view or coffee_discard_view;back_button.disabled=night.finished or coffee_view or coffee_discard_view
+ dog_button.disabled=night.finished or coffee_discard_view
+ _coffee_controls()
  clock_button.visible=is_at_table()
  _refresh_diagnostic()
  var clock:=GuardNight.clock(night)
@@ -934,6 +1050,7 @@ func _guard_attention_visuals(was_asleep:bool,dt:float)->void:
  var asleep:=_guard_asleep()
  if asleep and not was_asleep:
   _close_durak()
+  if coffee_view and tea.coffee.active():tea.coffee.spoil("Ты задремал. Кофе испорчен.")
   if salt!=null:salt.leave()
   down.clear()
   var focused:=get_viewport().gui_get_focus_owner()
@@ -957,6 +1074,7 @@ func _begin_morning()->void:
   if lid_material!=null:lid_material.set_shader_parameter("closure",0.0)
  if morning_left>=0.0 or receipt_sent:return
  _close_durak()
+ if coffee_view and tea.coffee.active():tea.coffee.spoil("Смена окончена.")
  morning_left=1.10
  _set_notice("09:00 · Смена окончена. Собрано %d/52, за потерянный мешок −$%d."%[GuardNight.earned_cards(state),GuardNight.PENALTY],GOLD)
  _refresh_watch()
@@ -968,6 +1086,7 @@ func _process(dt:float)->void:
  var tick_time:=attention.advance(dt) if not had_morning else dt
  if not had_morning:
   tea.advance(dt)
+  if coffee_view:_coffee_controls()
   _guard_attention_visuals(was_asleep,dt)
  var cues:=GuardNight.tick(night,tick_time)
  if is_instance_valid(weather):weather.observe(night.seconds)

@@ -121,6 +121,19 @@ def main():
         for clip in ('annex_handle_open', 'annex_latch_close'):
             require_ogg(f'assets/audio/metro/{clip}.ogg')
         require_ogg('assets/audio/street/siren.ogg')
+        # 0.24.3 must deliver the actual recorded power cues and modeled brew
+        # objects, not successful script tests with missing Android remaps.
+        for clip in ('power_off', 'power_on'):
+            require_ogg(f'assets/audio/jobs/guard/{clip}.ogg')
+        if len(find('assets/audio/jobs/guard/RECORDINGS.md')) != 1:
+            raise SystemExit('Missing guard recording attribution')
+        for model in ('keeper-drip-filter', 'keeper-enamel-kettle', 'keeper-glazed-mug'):
+            path = f'assets/jobs/guard/{model}.glb'
+            imported = [n for n in entries if Path(n).name.startswith(model + '.glb-')
+                        and n.endswith('.scn')]
+            if len(find(path + '.import')) != 1 or len(imported) != 1:
+                raise SystemExit(f'Missing authored brewing mesh or import remap: {path}')
+        print('GUARD_BREW_CONTENTS_OK models=3 recorded_power_cues=2')
         native_extras = (
             *sorted((root / 'assets/metro/tunnel_native').glob('*.scn')),
             *sorted((root / 'assets/interior_craft').rglob('*.scn')),

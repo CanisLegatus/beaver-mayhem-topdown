@@ -137,7 +137,7 @@ for style in beaver redneck spacex outcast neutral; do
 done
 check civilian_crowd_profiles "$tmp/civilian-crowds.log"
 check guard_yard_3d_stage "$tmp/guard-yard.log"
-for test_name in guard_chase_voice guard_salt_public public_test_shift_entry guard_cozy_integration guard_weather_revision guard_attention_repair guard_kettle_batch guard_dark_yard guard_shift_startup_warm guard_durak_stakes guard_night; do
+for test_name in guard_chase_voice guard_salt_public public_test_shift_entry guard_cozy_integration guard_weather_revision guard_attention_repair guard_kettle_batch guard_drip_coffee guard_solitaire_readability guard_power_audio guard_dark_yard guard_shift_startup_warm guard_durak_stakes guard_night; do
   check "$test_name" "$tmp/$test_name.log"
 done
 check ambient_dialogue_preview "$tmp/ambient-dialogue.log" -- --world-30x-metropolis --seed=60
