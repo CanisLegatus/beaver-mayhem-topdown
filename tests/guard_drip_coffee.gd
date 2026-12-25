@@ -49,12 +49,23 @@ func snap(name:String)->void:
 
 func motion_capture()->void:
  var brew:Node3D=t.tea.coffee
- for i in 74:
+ var water_frames:=0
+ var drain_frames:=0
+ for i in ceili((Coffee.SETUP+Coffee.WET+Coffee.DRAIN)/.04)+2:
   if brew.playable() and Coffee.grade(brew.needle())==2:
    await tap(t.coffee_lock)
   step(.04)
+  if brew.showing_qte() and brew.finished_pours==0:
+   water_frames+=1
+   check(t.tea.coffee.clean.get_surface_count()==1 and t.coffee_bar.visible,"water frame and QTE agree")
+  elif brew.phase=="drain" and brew.finished_pours==0:
+   drain_frames+=1
+   check(t.tea.coffee.clean.get_surface_count()==0 and not t.coffee_bar.visible,"drain frame has no water QTE")
   await process_frame;await RenderingServer.frame_post_draw
   root.get_texture().get_image().save_jpg(motion.path_join("frame%03d.jpg"%i),.94)
+ print("Recorded water frames: ",water_frames," at 25 fps; separate drain frames: ",drain_frames)
+ check(water_frames>=99 and water_frames<=101,"camera proof records about 100 consecutive water frames (four seconds at 25 FPS)")
+ check(drain_frames>=32 and drain_frames<=34,"camera proof records separate 1.3-second drain")
 
 func warm_wait()->void:
  var started:=Time.get_ticks_msec()
@@ -65,14 +76,19 @@ func heat()->void:
  t.attention.state.stress=0.0
  if not t.power_available:t.set_guard_power_available(true)
  await tap(t.tea_button)
- step(18.2)
+ step(.60)
+ check(is_instance_valid(t.tea.kettle_indicator) and t.tea.kettle_indicator.emission_enabled,"fitted switch glows red during heating")
+ await snap("00-kettle-heating")
+ step(17.6)
  check(t.tea.heat>.9 and not t.tea.heating,"same hot kettle; power loop still works")
+ check(not t.tea.kettle_indicator.emission_enabled,"switch does not glow while kettle sits idle")
 
 func begin_coffee()->void:
  await tap(t.tea_button)
  check(t.coffee_view and t.tea.coffee.phase=="setup" and not t.coffee_bar.visible,"paid packet starts zoom and setup, with no premature QTE")
  step(.74)
  check(t.coffee_bar.visible and t.coffee_lock.visible and t.tea.coffee.clean.get_surface_count()==1,"pour window only: water and QTE active together")
+ check(t.tea.kettle_indicator.emission_enabled,"active kettle molded rocker glows red during the pour")
  check(t.tea.cup.position.x-.033>t.board_world(t.anchors[7]).x+.5*t.BOARD_SCALE,"the mug foot is physically beside the deal, never on a card")
 
 func lock(grade:int)->void:
@@ -84,6 +100,7 @@ func drain()->void:
  var brew:Node3D=t.tea.coffee
  step(Coffee.WET-brew.elapsed+.05)
  check(brew.phase=="drain" and not t.coffee_bar.visible and brew.clean.get_surface_count()==0 and brew.extract.get_surface_count()==1,"separate drainage continues through bag without QTE or kettle stream")
+ check(not t.tea.kettle_indicator.emission_enabled,"lamp and water stream turn off during passive drainage")
 
 func _test()->void:
  for a:String in OS.get_cmdline_user_args():
@@ -93,6 +110,17 @@ func _test()->void:
  missed.begin();missed.advance(Coffee.SETUP+.01);missed.advance(Coffee.WET+.01)
  check(missed.spoiled() and missed.finished_pours==0,"not touching the bar before deadline spoils immediately")
  missed.free()
+ var timed:=Coffee.new()
+ timed.begin();timed.advance(Coffee.SETUP+.25)
+ check(is_equal_approx(timed.elapsed,.25) and timed.phase=="pour","timed water and QTE begin after the exact setup boundary")
+ check(timed.latch() and timed.locked==2,"exact first hit with unchanged marker speed and grade")
+ timed.advance(3.749)
+ check(timed.showing_qte() and is_equal_approx(timed.elapsed,3.999),"water and QTE remain together immediately before the full four seconds")
+ timed.advance(.012)
+ check(timed.phase=="drain" and not timed.showing_qte() and is_equal_approx(timed.elapsed,.011),"four-second pass ends exactly; residual frame time enters drainage")
+ check(Coffee.orbit_offset(0.0).is_equal_approx(Coffee.orbit_offset(4.0)) and is_equal_approx(Coffee.orbit_angle(2.0),PI),"a single complete orbit occupies exactly four seconds")
+ check(Coffee.orbit_offset(.01).distance_to(Coffee.orbit_offset(0.0))<.00002 and Coffee.orbit_offset(3.99).distance_to(Coffee.orbit_offset(4.0))<.00002,"orbit eases smoothly to and from rest")
+ timed.free()
  root.size=Vector2i(1280,575) if not motion.is_empty() else Vector2i(2048,921) if not capture.is_empty() else Vector2i(960,540)
  Input.emulate_mouse_from_touch=false
  g=Game.new();root.add_child(g);await process_frame
@@ -119,14 +147,17 @@ func _test()->void:
  await tap(t.tea_button)
  check(brewed.phase=="idle" and lab.screen.test_guard_wallet==4 and t.tea.cups_left==3,"insufficient funds do not consume money, water or open brew")
  lab.screen.test_guard_wallet=50
- await begin_coffee()
- await create_timer(.61).timeout
- check(t.viewport.world_3d==old_world and is_same(t.state,old_deal) and t.camera.fov<43. and not t.view_in_motion,"native camera leans onto the actual existing cup in same 3D world")
  if not motion.is_empty() and DisplayServer.get_name()!="headless":
+  await tap(t.tea_button)
+  check(t.coffee_view and brewed.phase=="setup" and not t.coffee_bar.visible,"clip begins with physical filter placement before water flows")
+  await create_timer(.61).timeout
   await motion_capture()
   print("Guard drip movement capture: ",checks-failures,"/",checks)
   g.queue_free();await process_frame
   quit(1 if failures>0 else 0);return
+ await begin_coffee()
+ await create_timer(.61).timeout
+ check(t.viewport.world_3d==old_world and is_same(t.state,old_deal) and t.camera.fov<43. and not t.view_in_motion,"native camera leans onto the actual existing cup in same 3D world")
  step(.37)
  await snap("01-drip-pour")
  await lock(2)
@@ -143,6 +174,8 @@ func _test()->void:
  # Power can fail during the passive drain. The already heated water needs no current.
  t.set_guard_power_available(false)
  check(not t.tea.heating and not t.yard.power_available and t.tea.coffee.task_light.light_energy==0.,"blackout darkens actual yard, booth and brew light")
+ check(not t.tea.kettle_indicator.emission_enabled,"power loss never leaves a lighted rocker")
+ step(0.01)
  step(Coffee.DRAIN-brewed.elapsed+.025)
  check(brewed.phase=="ready" and brewed.finished_pours==3 and brewed.accurate==1 and is_equal_approx(t.tea.amount,1.0),"one exact plus two grey hits brews a full coffee")
  t.set_guard_power_available(true)
@@ -151,11 +184,11 @@ func _test()->void:
  check(lab.screen.test_guard_wallet==45 and g.money==173 and t.tea.cups_left==2 and t.night.seconds>old_time+20.,"one $5 cost only; watch kept running; one serving used")
  await tap(t.coffee_exit)
  check(t.is_at_table() and t.tea_button.text=="Пить кофе","ready cup returns to the ordinary desk")
- t.attention.state.energy=.11
+ t.attention.state.energy=.025
  for i in 3:
   await tap(t.tea_button)
   step(.93)
-  if i==0:check(t.attention.state.energy>.42 and t.attention.state.energy<.49,"first coffee sip is already stronger than tea")
+  if i==0:check(t.attention.state.energy>.35 and t.attention.state.energy<.38,"first coffee sip is already stronger than tea")
  check(t.attention.state.energy>=.999 and t.tea.amount<.05 and brewed.phase=="idle","last sip reaches 100%, then the running clock resumes depletion")
  await begin_coffee()
  await create_timer(.61).timeout

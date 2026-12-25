@@ -3,13 +3,12 @@ extends Node3D
 const PRICE:=5
 const ROUNDS:=3
 const SETUP:=.70
-const WET:=1.52
+const WET:=4.0
 const DRAIN:=1.30
 const DISCARD:=1.85
 const SWEET:=.064
 const GREY:=.215
 const BAG:=preload("res://assets/jobs/guard/keeper-drip-filter.glb")
-const DrinkFoley:=preload("res://scripts/jobs/guard_drink_sound.gd")
 const SINK:=Vector3(-.14,1.34,-4.24)
 const SPOUT:=Vector3(.132,.143,0.)
 var bag:Node3D
@@ -28,7 +27,6 @@ var accurate:=0
 var locked:=0
 var locked_needle:=0.0
 var amount:=0.0
-var water_played:=false
 var ending_reason:=""
 var task_light:SpotLight3D
 
@@ -128,31 +126,43 @@ func discard()->bool:
 func _phase(next:String)->void:
  phase=next;elapsed=0.0
  if next=="pour":
-  locked=0;locked_needle=0.0;water_played=false
+  locked=0;locked_needle=0.0
 
 func advance(dt:float)->void:
- elapsed+=dt
- match phase:
-  "setup":
-   if elapsed>=SETUP:_phase("pour")
-  "pour":
-   # A failed first brew still leaves physical liquid to tip out.
+ # Preserve unused frame time at a phase boundary. A successful water pass is
+ # precisely WET seconds in active game time, rather than one frame longer.
+ var remains:=maxf(0.0,dt)
+ while remains>0.000001:
+  var duration:float=SETUP if phase=="setup" else WET if phase=="pour" else DRAIN if phase=="drain" else DISCARD if phase=="discard" else INF
+  var slice:=minf(remains,maxf(0.0,duration-elapsed))
+  elapsed+=slice;remains-=slice
+  if phase=="pour":
    amount=maxf(amount,(finished_pours+smoothstep(.06,WET,elapsed)*.32)/float(ROUNDS))
-   if elapsed>=WET:
-    if locked==0:
-     spoil("Не успел попасть в зону пролива.")
-    else:_phase("drain")
-  "drain":
+  elif phase=="drain":
    amount=(finished_pours+lerpf(.32,1.0,smoothstep(0.0,DRAIN,elapsed)))/float(ROUNDS)
-   if elapsed>=DRAIN:
+  if elapsed<duration-0.000001:return
+  match phase:
+   "setup":_phase("pour")
+   "pour":
+    if locked==0:spoil("Не успел попасть в зону пролива.")
+    else:_phase("drain")
+   "drain":
     finished_pours+=1
     if finished_pours<ROUNDS:_phase("pour")
     elif accurate>0:_phase("ready")
     else:spoil("Все проливы неточные. Нужен хотя бы один точный.")
-  "discard":
-   if elapsed>=DISCARD:
-    amount=0.0
-    _phase("idle")
+   "discard":
+    amount=0.0;_phase("idle")
+   _:return
+
+static func orbit_angle(seconds:float)->float:
+ var u:=clampf(seconds/WET,0.,1.)
+ # Ease in and out so the spout never snaps when it stops to let water drain.
+ return TAU*u*u*(3.0-2.0*u)
+
+static func orbit_offset(seconds:float)->Vector3:
+ var a:=orbit_angle(seconds)
+ return Vector3(.015*cos(a),.0014*sin(a*2.0),.015*sin(a))
 
 func _tube(target:ImmediateMesh,start:Vector3,finish:Vector3,radius:float,bend:float,pulse:float)->void:
  # Gravity shapes the falling line, while a traveling ripple changes its outline.
@@ -180,7 +190,7 @@ func _tube(target:ImmediateMesh,start:Vector3,finish:Vector3,radius:float,bend:f
   previous=row
  target.surface_end()
 
-func render(kettle:Node3D,cup:Node3D,fill:MeshInstance3D,base_kettle:Vector3,base_cup:Vector3,clock:float,foley:Node)->void:
+func render(kettle:Node3D,cup:Node3D,fill:MeshInstance3D,base_kettle:Vector3,base_cup:Vector3,clock:float)->void:
  clean.clear_surfaces();extract.clear_surfaces()
  var bag_shift:=smoothstep(0.,SETUP,elapsed) if phase=="setup" else 1.0
  if phase in ["ready","spoiled"]:bag_shift=1.0-smoothstep(.22,.74,elapsed)
@@ -206,9 +216,9 @@ func render(kettle:Node3D,cup:Node3D,fill:MeshInstance3D,base_kettle:Vector3,bas
     lift=.55+.45*tilt_mix
    else:lift=1.0-smoothstep(.15,DRAIN-.18,elapsed)
   var wet:=phase=="pour"
-  var turning:=elapsed/WET if wet else 0.0
-  var a:=TAU*turning+float(finished_pours)*.74
-  var wobble:=Vector3(.015*cos(a),.0025*sin(a*2.0),.015*sin(a))
+  var pass_time:=elapsed if wet else 0.0
+  var a:=orbit_angle(pass_time)
+  var wobble:=orbit_offset(pass_time)
   var touch:=base_cup+Vector3(0,.085-.007,0)+wobble
   var drain_start:=base_cup+Vector3(0,.057,0)
   var drain_end:=base_cup+Vector3(0,.019+.041*amount,0)
@@ -217,9 +227,6 @@ func render(kettle:Node3D,cup:Node3D,fill:MeshInstance3D,base_kettle:Vector3,bas
   kettle.rotation=Vector3(.040*sin(a)*lift,0.,tilt)
   kettle.position=base_kettle.lerp(wanted_spout-kettle.basis*SPOUT,lift)
   if wet:
-   if not water_played:
-    water_played=true
-    if is_instance_valid(foley):foley.advance(0.0,1.0,false,"pour",DrinkFoley.POUR_START-.001,DrinkFoley.POUR_START)
    _tube(clean,kettle.position+kettle.basis*SPOUT,touch,.00245,.012,clock*22.)
   if wet or phase=="drain":
    bloom.show()

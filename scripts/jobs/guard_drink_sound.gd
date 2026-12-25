@@ -22,6 +22,7 @@ var voice_rng:=RandomNumberGenerator.new()
 var last_voice:Dictionary={}
 var last_take:Dictionary={}
 var boil_loops:Array[AudioStreamOggVorbis]=[]
+var pour_loops:Array[AudioStreamOggVorbis]=[]
 var cue:=&""
 var enabled:Callable
 var outside:Callable
@@ -38,6 +39,10 @@ func setup(accept_sound:Callable,near_window:Callable,priority_cue:Callable)->vo
   source.loop=true
   boil_loops.append(source)
  boil.stream=boil_loops[0]
+ for take:AudioStreamOggVorbis in [POUR,ALT[&"pour"]]:
+  var source:=take.duplicate() as AudioStreamOggVorbis
+  source.loop=true
+  pour_loops.append(source)
  action=_player()
  action.finished.connect(func():cue=&"")
 
@@ -76,6 +81,8 @@ func advance(dt:float,heat:float,powered:bool,phase:String,from:float,to:float)-
    boil.play(voice_rng.randf_range(0.,boil.stream.get_length()*.9));started.emit(&"boil")
  elif boil.playing:boil.stop()
 
+ if cue==&"drip":
+  action.stop();cue=&""
  if phase=="pour" and from<POUR_START and to>=POUR_START and to<POUR_END:
   _start(&"pour",POUR,-10.,to-POUR_START,atten)
  elif phase=="sip" and from<SIP_CONTACT and to>=SIP_CONTACT and to<SIP_RELEASE:
@@ -84,6 +91,22 @@ func advance(dt:float,heat:float,powered:bool,phase:String,from:float,to:float)-
   if (cue==&"pour" and (phase!="pour" or to>=POUR_END)) or (cue==&"sip" and (phase!="sip" or to>=SIP_RELEASE)):
    action.stop();cue=&""
   else:action.volume_db=-10.+atten
+
+func coffee_water(dt:float,elapsed:float,duration:float)->void:
+ if not _audible():silence();return
+ var atten:=_attenuation()
+ gain=move_toward(gain,0.0,dt*5.0)
+ if gain<=DEAD_GAIN and boil.playing:boil.stop()
+ elif boil.playing:boil.volume_db=-11.+linear_to_db(gain)+atten
+ if cue!=&"drip" or not action.playing:
+  action.stop()
+  action.stream=pour_loops[_alternate(&"drip")]
+  action.pitch_scale=1.0
+  action.volume_db=-40.+atten
+  action.play(fposmod(elapsed,action.stream.get_length()))
+  cue=&"drip";started.emit(&"drip")
+ var edge:=maxf(.015,smoothstep(0.,.10,elapsed)*(1.-smoothstep(duration-.12,duration,elapsed)))
+ action.volume_db=-10.+linear_to_db(edge)+atten
 
 func _start(id:StringName,clip:AudioStreamOggVorbis,level:float,offset:float,atten:float)->void:
  action.pitch_scale=_variation(id)

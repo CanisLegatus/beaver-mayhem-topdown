@@ -8,7 +8,10 @@ const Coffee:=preload("res://scripts/jobs/guard_coffee.gd")
 var coffee:Coffee
 var wallet_spend:Callable
 var wallet_balance:Callable
-var power_available:=true
+var power_available:=true:
+ set(value):
+  power_available=value
+  if is_instance_valid(kettle_indicator) and is_instance_valid(coffee):_update_kettle_indicator()
 const DrinkSound:=preload("res://scripts/jobs/guard_drink_sound.gd")
 const CUPS_PER_KETTLE:=3
 const POUR_HEAT:=.9
@@ -16,6 +19,7 @@ const KETTLE_COOL_SECONDS:=600. # After a minute away a closed kettle needs rehe
 const KETTLE:=Vector3(.656,.790,-4.082)
 const CUP:=Vector3(.653,.790,-3.826)
 var kettle:Node3D
+var kettle_indicator:StandardMaterial3D
 var cup:Node3D
 var fill:MeshInstance3D
 var stream:MeshInstance3D
@@ -37,6 +41,7 @@ var foley:DrinkSound
 
 func setup()->void:
  kettle=preload("res://assets/jobs/guard/keeper-enamel-kettle.glb").instantiate();add_child(kettle);kettle.position=KETTLE
+ _bind_kettle_indicator()
  cup=preload("res://assets/jobs/guard/keeper-glazed-mug.glb").instantiate();add_child(cup);cup.position=CUP
  liquid=StandardMaterial3D.new();liquid.albedo_color=Color("#b96c2d");liquid.roughness=.29
  fill=_cylinder(cup,.037,.008,liquid)
@@ -53,6 +58,25 @@ func setup()->void:
   puff.material_override=material;puff.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   add_child(puff);steam_nodes.append(puff);steam_materials.append(material)
  advance(0.)
+
+func _bind_kettle_indicator()->void:
+ var parts:=kettle.find_children("*","MeshInstance3D",true,false)
+ if kettle is MeshInstance3D:parts.push_front(kettle)
+ for part:MeshInstance3D in parts:
+  for i:int in part.mesh.get_surface_count():
+   var source:=part.mesh.surface_get_material(i) as StandardMaterial3D
+   if source!=null and source.resource_name=="Cherry switch":
+    kettle_indicator=source.duplicate() as StandardMaterial3D
+    part.set_surface_override_material(i,kettle_indicator)
+    return
+
+func _update_kettle_indicator()->void:
+ if not is_instance_valid(kettle_indicator):return
+ var on:=power_available and (heating or phase=="pour" or coffee.showing_qte())
+ kettle_indicator.albedo_color=Color("#b90516") if on else Color("#69191f")
+ kettle_indicator.emission_enabled=on
+ kettle_indicator.emission=Color("#ff101c")
+ kettle_indicator.emission_energy_multiplier=1.15 if on else 0.0
 
 func enable_audio(audible:Callable,outside:Callable,warning:=Callable())->void:
  if is_instance_valid(foley):return
@@ -174,15 +198,15 @@ func advance(dt:float)->void:
   steam_materials[i].set_shader_parameter("drift_time",timer)
 
 
- if is_instance_valid(foley):
-  if coffee.showing_qte() and coffee.water_played:
-   foley.advance(dt,heat,false,"pour",DrinkSound.POUR_START,DrinkSound.POUR_START+coffee.elapsed*.48)
-  else:foley.advance(dt,heat,heating,phase,before,elapsed)
  var previous:=coffee.phase
  coffee.advance(dt)
+ _update_kettle_indicator()
+ if is_instance_valid(foley):
+  if coffee.showing_qte():foley.coffee_water(dt,coffee.elapsed,coffee.WET)
+  else:foley.advance(dt,heat,heating,phase,before,elapsed)
  if previous=="drain" and coffee.phase=="ready":amount=1.0
  if previous=="discard" and coffee.phase=="idle":coffee_view_requested.emit("yard")
  if coffee.active() or coffee.spoiled() or coffee.disposing() or (coffee.phase=="ready" and coffee.elapsed<.65):
-  coffee.render(kettle,cup,fill,KETTLE,CUP,timer,foley)
+  coffee.render(kettle,cup,fill,KETTLE,CUP,timer)
  elif coffee.bag.visible or coffee.clean.get_surface_count()>0 or coffee.extract.get_surface_count()>0:
   coffee.warm_preview(CUP,false)

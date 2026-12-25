@@ -21,3 +21,10 @@ of the first two sips and sets energy to 100% on the final sip. Tea is unchanged
 `drip_serving_set.py` authors the indexed smooth enamel kettle and glazed
 stoneware mug used in the close-up. The forms carry the original tabletop
 coordinates; the drain and steam are transient shader/geometry effects.
+
+Each successful circular water pass has a precise 4.000-second active-time
+window. The angular motion eases to and from rest; the original quick needle
+keeps its timing and the original actual water recording continues for the
+length of the physical stream. The rocker bezel and its red lens conform to
+the spun enamel body and illuminate during powered heating or a water pass,
+then go dark during passive drainage, on idle, and on power loss.
