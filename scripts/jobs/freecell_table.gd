@@ -24,6 +24,9 @@ const TABLE=Rect2(0,51,960,431)
 const SURFACE:=.83
 const CARD_W:=1.00
 const CARD_D:=1.42
+const CARD_RANK_SCALE:=.0042
+const CARD_INK_LAYER:=2
+const TABLE_FILL_ENERGY:=.48
 const GAP:=1.29
 const GOLD=Color("#efc27f")
 const PAPER=Color("#f2e7ca")
@@ -40,6 +43,7 @@ var positions:Array=[]
 var card_nodes:Dictionary={}
 var slots:Dictionary={}
 var card_mats:Dictionary={}
+var card_font:FontFile
 var keeper_card_stock:Mesh
 var selected:=Vector2i(-1,-1)
 var hint_to:=-1
@@ -76,6 +80,7 @@ var table_transform:Transform3D
 var window_transform:Transform3D
 var quiet_paint:=0.0
 var shed_light:OmniLight3D
+var card_fill:OmniLight3D
 var board_space:Node3D
 var booth_roof:Node3D
 var tea
@@ -182,6 +187,7 @@ func fit_full_frame(frame:Rect2)->void:
  if is_instance_valid(eyelids):eyelids.position=frame.position;eyelids.size=frame.size
  if is_instance_valid(salt):salt.position=picture.position;salt.size=picture.size;salt.queue_redraw()
  down.clear()
+
 func _text(parent:Node3D,at:Vector3,word:String,tint:Color,pixel:=.0039)->Label3D:
  var l:=Label3D.new()
  l.text=word;l.modulate=tint;l.font_size=75;l.outline_size=0;l.pixel_size=pixel
@@ -198,6 +204,7 @@ func _build_scene()->void:
  add_child(viewport)
  table_hit=TextureRect.new();table_hit.position=TABLE.position;table_hit.size=TABLE.size
  table_hit.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+ if not night.is_empty():table_hit.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
  table_hit.texture=viewport.get_texture();table_hit.mouse_filter=MOUSE_FILTER_STOP
  add_child(table_hit);table_hit.gui_input.connect(_table_input)
  space=Node3D.new();viewport.add_child(space)
@@ -217,11 +224,11 @@ func _build_scene()->void:
  camera.transform=Transform3D(Basis.looking_at(board_world(Vector3(0,.70,.18))-eye,Vector3.UP),eye)
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=board_view_size();camera.current=true
  table_transform=camera.transform
- # A seated eye, not an overhead inspection rig. One perspective lens for
- # the entire guard booth, even while the gaze is down on the deal.
+ # A small lean over the deal trims foreshortening. Keep the same perspective
+ # lens and the same continuous eye rig for the window and Zhuchka.
  if not night.is_empty():
-  var seated:=Vector3(0,1.347,-3.285)
-  var felt_focus:=Vector3(0,.808,-3.793)
+  var seated:=Vector3(0,1.447,-3.420)
+  var felt_focus:=Vector3(0,.808,-3.808)
   table_transform=Transform3D(Basis.looking_at(felt_focus-seated,Vector3.UP),seated)
   camera.transform=table_transform
  var eye_window:=Vector3(0,1.438,-3.573)
@@ -287,6 +294,18 @@ func _build_scene()->void:
  space.add_child(lamp);shed_light=lamp
  if not night.is_empty():
   lamp.omni_range=1.35;lamp.light_color=Color("#ffb76d")
+  # Use a private copy of the bundled font to avoid changing other UI.
+  card_font=ThemeDB.fallback_font.duplicate() as FontFile
+  if card_font:
+   card_font.generate_mipmaps=true
+   card_font.multichannel_signed_distance_field=true
+  # Soft warm bounce for the right side of the deal. Isolate the fill to the
+  # felt slots and card stock so the rest of the little cabin stays dark.
+  card_fill=OmniLight3D.new();card_fill.position=Vector3(.32,1.245,-3.81)
+  card_fill.light_color=Color("#ffe6b7");card_fill.omni_range=.94
+  card_fill.omni_attenuation=1.0;card_fill.light_cull_mask=CARD_INK_LAYER
+  card_fill.light_energy=0.
+  space.add_child(card_fill)
  var off:=_mat("#143d31")
  card_mats={"card":_mat("#fff1cc"),"selected":_mat("#ffd37c"),"slot":off,"valid":_mat("#45916e")}
  for n in range(16):
@@ -297,7 +316,9 @@ func _build_scene()->void:
   anchors.append(pos)
   slots[n]=_box(board_space,pos,Vector3(CARD_W+.07,.018,CARD_D+.07),off)
   var mark:String=str(n+1) if n<8 else "·" if n<12 else Rules.SHAPES[n-12]
-  _text(board_space,pos+Vector3(0,.014,0),mark,Color("#87a996"),.0050)
+  var stamp:=_text(board_space,pos+Vector3(0,.014,0),mark,Color("#87a996"),.0050)
+  if is_instance_valid(card_fill):
+   slots[n].layers|=CARD_INK_LAYER;stamp.layers|=CARD_INK_LAYER
  cards=Node3D.new();board_space.add_child(cards)
  if not night.is_empty():
   var blank:Node3D=GuardCard.instantiate()
@@ -417,7 +438,14 @@ func _ensure_card(card:int)->MeshInstance3D:
  var tint:=Color("#951f26") if Rules.red(card) else Color("#171f1c")
  var rank_label:=_text(n,Vector3(-.20,.016,-.53),Rules.face(card),tint,.00335)
  rank_label.name="RankPlate";n.set_meta("rank_plate",rank_label)
- _text(n,Vector3(.08,.016,.25),Rules.SHAPES[Rules.suit(card)],tint,.0087)
+ var suit_label:=_text(n,Vector3(.08,.016,.25),Rules.SHAPES[Rules.suit(card)],tint,.0087)
+ if is_instance_valid(card_fill):
+  n.layers|=CARD_INK_LAYER
+  rank_label.layers|=CARD_INK_LAYER;suit_label.layers|=CARD_INK_LAYER
+  if card_font:rank_label.font=card_font;suit_label.font=card_font
+  rank_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT;rank_label.position.x=-.415
+  rank_label.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+  suit_label.texture_filter=rank_label.texture_filter
  card_nodes[card]=n
  return n
 
@@ -431,13 +459,14 @@ func _add_card(card:int,location:int,row:int,pos:Vector3,animate:bool,gap:=-1.0)
  var rank_label:Label3D=n.get_meta("rank_plate")
  # A long cascade exposes a thinner strip. Leave a margin above the
  # next raised card, sizing the whole rank+symbol to that exposed strip.
+ var rank_scale:=.00335 if night.is_empty() else CARD_RANK_SCALE
  if gap>0.0:
   var strip:=gap-.034
-  rank_label.pixel_size=minf(.00335,strip/116.0)
+  rank_label.pixel_size=minf(rank_scale,strip/(116.0 if night.is_empty() else 92.0))
   rank_label.position.z=-CARD_D*.5+.010+strip*.5
  else:
-  rank_label.pixel_size=.00335
-  rank_label.position.z=-.53
+  rank_label.pixel_size=rank_scale
+  rank_label.position.z=-.53 if night.is_empty() else -.49
  positions.append({"location":location,"row":row,"pos":pos})
 
 func _redraw_cards(animate:bool)->void:
@@ -677,6 +706,7 @@ func _apply_booth_light()->void:
  var powered:bool=yard.power_available
  var enabled:bool=lamp_on and powered
  shed_light.light_energy=lerpf(.65,1.15,local_darkness) if enabled else 0.0
+ card_fill.light_energy=TABLE_FILL_ENERGY if enabled else 0.0
  cozy.set_lamp(enabled,local_darkness,powered)
  if is_instance_valid(alarm_face):alarm_face.visible=powered
 
