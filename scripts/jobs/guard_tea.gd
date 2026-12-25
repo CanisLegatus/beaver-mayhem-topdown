@@ -2,6 +2,12 @@ extends Node3D
 ## Cosmetic. Does not advance or pause the shift or affect wages or cards.
 signal heating_started
 signal sipped
+signal coffee_sipped(final:bool)
+signal coffee_view_requested(view:String)
+const Coffee:=preload("res://scripts/jobs/guard_coffee.gd")
+var coffee:Coffee
+var wallet_spend:Callable
+var wallet_balance:Callable
 var power_available:=true
 const DrinkSound:=preload("res://scripts/jobs/guard_drink_sound.gd")
 const CUPS_PER_KETTLE:=3
@@ -14,7 +20,7 @@ var cup:Node3D
 var fill:MeshInstance3D
 var stream:MeshInstance3D
 var steam_nodes:Array[MeshInstance3D]=[]
-var steam_materials:Array[StandardMaterial3D]=[]
+var steam_materials:Array[ShaderMaterial]=[]
 var liquid:StandardMaterial3D
 var water:StandardMaterial3D
 var chosen:="tea"
@@ -30,19 +36,21 @@ var timer:=0.
 var foley:DrinkSound
 
 func setup()->void:
- kettle=preload("res://assets/jobs/guard/keeper-kettle.glb").instantiate();add_child(kettle);kettle.position=KETTLE
- cup=preload("res://assets/jobs/guard/keeper-cup.glb").instantiate();add_child(cup);cup.position=CUP
+ kettle=preload("res://assets/jobs/guard/keeper-enamel-kettle.glb").instantiate();add_child(kettle);kettle.position=KETTLE
+ cup=preload("res://assets/jobs/guard/keeper-glazed-mug.glb").instantiate();add_child(cup);cup.position=CUP
  liquid=StandardMaterial3D.new();liquid.albedo_color=Color("#b96c2d");liquid.roughness=.29
  fill=_cylinder(cup,.037,.008,liquid)
  water=StandardMaterial3D.new();water.albedo_color=Color("#b9c9c7");water.roughness=.18
  water.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;water.albedo_color.a=.69
  stream=_cylinder(self,.006,1.,liquid)
+ coffee=Coffee.new();add_child(coffee);coffee.setup()
  for i in range(4):
-  var material:=StandardMaterial3D.new()
-  material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-  var puff:=MeshInstance3D.new();var mesh:=SphereMesh.new()
-  mesh.radial_segments=9;mesh.rings=4;mesh.radius=.012;mesh.height=.022
-  puff.mesh=mesh;puff.material_override=material;puff.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  var material:=ShaderMaterial.new()
+  material.shader=preload("res://scripts/jobs/guard_steam.gdshader")
+  material.set_shader_parameter("variation",float(i)*3.81)
+  var puff:=MeshInstance3D.new();var mesh:=QuadMesh.new();mesh.size=Vector2(.029,.051)
+  puff.mesh=mesh;puff.rotation.y=-.31+.51*float(i)
+  puff.material_override=material;puff.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   add_child(puff);steam_nodes.append(puff);steam_materials.append(material)
  advance(0.)
 
@@ -57,9 +65,9 @@ func _cylinder(parent:Node3D,radius:float,height:float,material:Material)->MeshI
  mesh.top_radius=radius;mesh.bottom_radius=radius*.81;mesh.height=height;mesh.radial_segments=12
  n.mesh=mesh;n.material_override=material;parent.add_child(n);return n
 
-func busy()->bool:return not phase.is_empty()
+func busy()->bool:return not phase.is_empty() or coffee.active() or coffee.disposing()
 
-func can_choose()->bool:return amount<=.05 and not busy()
+func can_choose()->bool:return amount<=.05 and not busy() and not coffee.spoiled()
 
 func toggle_drink()->bool:
  if not can_choose():return false
@@ -68,25 +76,41 @@ func toggle_drink()->bool:
 
 func drink_caption()->String:return "Кофе" if chosen=="coffee" else "Чай"
 
+func coffee_affordable()->bool:
+ return wallet_balance.is_valid() and wallet_spend.is_valid() and int(wallet_balance.call())>=Coffee.PRICE
+
 func caption()->String:
+ if coffee.active():return "Завариваем…"
+ if coffee.spoiled():return "Вылить в окно"
+ if coffee.disposing():return "Выливаем…"
  if phase=="pour":return "Наливаем…"
  if phase=="sip":return "Глоток…"
  if amount>.05:return "Пить кофе" if served=="coffee" else "Пить чай"
  if not power_available and heat<POUR_HEAT:return "Нет питания"
  if heating:return "Нагрев %d%%"%floori(heat*100.)
  if cups_left==0:return "Долить и греть"
- if heat>=POUR_HEAT:return "Налить кофе" if chosen=="coffee" else "Налить чай"
+ if heat>=POUR_HEAT:return ("Дрип-кофе · $%d"%Coffee.PRICE) if chosen=="coffee" else "Налить чай"
  return "Подогреть" if heated_once else "Чайник"
 
 func act()->void:
  if busy():return
+ if coffee.spoiled():
+  if coffee.discard():coffee_view_requested.emit("discard")
+  return
  if amount>.05:phase="sip";elapsed=0.
  elif heating:heating=false
  elif cups_left>0 and heat>=POUR_HEAT:
+  if chosen=="coffee":
+   if not coffee_affordable() or not wallet_spend.call(-Coffee.PRICE):return
+   if not coffee.begin():return
+   cups_left-=1
+   served="coffee";liquid.albedo_color=Color("#503123")
+   if cups_left==0:heat=0.
+   coffee_view_requested.emit("coffee")
+   return
   cups_left-=1 # One serving per pour, not per sip.
-  served=chosen
-  liquid.albedo_color=Color("#503123" if served=="coffee" else "#b96c2d")
-  stream.material_override=water if served=="coffee" else liquid
+  served="tea";liquid.albedo_color=Color("#b96c2d")
+  stream.material_override=liquid
   phase="pour";elapsed=0.
  else:
   if not power_available:return
@@ -99,7 +123,7 @@ func try_touch(camera:Camera3D,at:Vector2)->bool:
  if busy():return false
  var kettle_target:=KETTLE+Vector3(0,.11,0)
  var cup_target:=CUP+Vector3(0,.06,0)
- if amount<=.05 and not camera.is_position_behind(kettle_target) and camera.unproject_position(kettle_target).distance_to(at)<=24.:
+ if not coffee.spoiled() and amount<=.05 and not camera.is_position_behind(kettle_target) and camera.unproject_position(kettle_target).distance_to(at)<=24.:
   act();return true
  if amount>.05 and not camera.is_position_behind(cup_target) and camera.unproject_position(cup_target).distance_to(at)<=24.:
   act();return true
@@ -132,16 +156,33 @@ func advance(dt:float)->void:
  elif phase=="sip":
   var motion:=smoothstep(0.,DrinkSound.SIP_CONTACT,elapsed)*(1.-smoothstep(DrinkSound.SIP_RELEASE,.85,elapsed))
   cup.position=CUP+Vector3(-.09,.22,.07)*motion;cup.rotation.z=.67*motion
-  if elapsed>=.85:phase="";amount=clampf(amount-.34,0.,1.);sipped.emit()
+  if elapsed>=.85:
+   phase="";amount=clampf(amount-.34,0.,1.)
+   if served=="coffee":
+    coffee_sipped.emit(amount<=.05)
+    if amount<=.05:coffee._phase("idle")
+   else:sipped.emit()
  fill.visible=amount>.05;fill.position.y=.019+.045*amount
  for i in range(steam_nodes.size()):
   var progress:=fposmod(timer*.73+float(i)*.23,1.)
   var hot:=smoothstep(.81,.98,heat)
   var alpha:=sin(progress*PI)*hot*.27
   steam_nodes[i].visible=alpha>.015
-  steam_nodes[i].position=kettle.position+Vector3(.087+sin(progress*3.1+float(i))*.033,.167+progress*.21,.014*cos(progress*4.+float(i)))
-  steam_nodes[i].scale=Vector3.ONE.lerp(Vector3(2.2,2.8,2.2),progress)
-  steam_materials[i].albedo_color=Color(.95,.94,.87,alpha)
+  steam_nodes[i].position=kettle.position+kettle.basis*Vector3(.111,.139,0)+Vector3(sin(progress*3.2+float(i))*.027,progress*.145,.013*cos(progress*4.+float(i)))
+  steam_nodes[i].scale=Vector3.ONE.lerp(Vector3(1.82,2.03,1.82),progress)
+  steam_materials[i].set_shader_parameter("opacity",alpha*.65)
+  steam_materials[i].set_shader_parameter("drift_time",timer)
+
 
  if is_instance_valid(foley):
-  foley.advance(dt,heat,heating,phase,before,elapsed)
+  if coffee.showing_qte() and coffee.water_played:
+   foley.advance(dt,heat,false,"pour",DrinkSound.POUR_START,DrinkSound.POUR_START+coffee.elapsed*.48)
+  else:foley.advance(dt,heat,heating,phase,before,elapsed)
+ var previous:=coffee.phase
+ coffee.advance(dt)
+ if previous=="drain" and coffee.phase=="ready":amount=1.0
+ if previous=="discard" and coffee.phase=="idle":coffee_view_requested.emit("yard")
+ if coffee.active() or coffee.spoiled() or coffee.disposing() or (coffee.phase=="ready" and coffee.elapsed<.65):
+  coffee.render(kettle,cup,fill,KETTLE,CUP,timer,foley)
+ elif coffee.bag.visible or coffee.clean.get_surface_count()>0 or coffee.extract.get_surface_count()>0:
+  coffee.warm_preview(CUP,false)

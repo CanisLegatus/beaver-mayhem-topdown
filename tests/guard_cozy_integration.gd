@@ -66,16 +66,16 @@ func _run()->void:
  var tap:Vector2=t.camera.unproject_position(rank.global_position)*t.table_hit.size/Vector2(t.viewport.size)
  _check(t._pick(tap)==Vector2i(0,hand.cols[0].size()-1),"native perspective ray still selects the correct physical card")
  var original_world:World3D=t.viewport.world_3d
- if await _tap(t.drink_button,"Choose coffee") and await _tap(t.tea_button,"Switch on the kettle"):
+ if await _tap(t.tea_button,"Switch on the kettle"):
   _advance(18.2)
   _check(t.tea.heat>=.9 and not t.tea.heating,"kettle boils without pausing the shift")
-  if await _tap(t.tea_button,"Pour coffee"):
+  if await _tap(t.tea_button,"Pour tea"):
    _advance(1.40)
-   _check(t.tea.served=="coffee" and t.tea.amount>.98,"real coffee is filling the existing cup")
-   await _capture("guard-cozy-coffee")
-   if await _tap(t.tea_button,"Drink the coffee"):
+   _check(t.tea.served=="tea" and t.tea.amount>.98,"real tea is filling the existing cup")
+   await _capture("guard-cozy-tea")
+   if await _tap(t.tea_button,"Drink the tea"):
     _advance(.9)
-    _check(t.tea.amount>0. and t.tea.amount<.99,"one sip visibly lowers the coffee level")
+    _check(t.tea.amount>0. and t.tea.amount<.99,"one sip visibly lowers the tea level")
  if await _tap(t.dog_button,"Look left"):
   await create_timer(.62).timeout
   _check(t.camera.projection==Camera3D.PROJECTION_PERSPECTIVE and t.viewport.world_3d==original_world,"left view turns in the same live booth")

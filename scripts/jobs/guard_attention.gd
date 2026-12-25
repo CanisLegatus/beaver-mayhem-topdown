@@ -92,6 +92,9 @@ func veil(_seconds:float=0.0)->float:
 func sip()->void:
  state.energy=minf(1.0,state.energy+.13)
 
+func coffee_sip(final:bool)->void:
+ state.energy=1.0 if final else minf(1.0,state.energy+.34)
+
 func heat_started()->bool:
  if not state.power:return false
  state.heats+=1

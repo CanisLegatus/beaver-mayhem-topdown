@@ -202,18 +202,17 @@ func _run()->void:
   var night_ref:Dictionary=_night()
   var variant:int=b.contract.variant
   var seconds:float=night_ref.seconds
-  if not await _tap(table.drink_button,"Select coffee"):quit(1);return
-  _check(table.tea.chosen=="coffee" and table.tea.amount==0.,"selecting coffee does not fill the cup")
+  _check(table.tea.chosen=="tea" and table.tea.amount==0.,"the default is an empty cup for free tea")
   if not await _tap(table.tea_button,"Switch on kettle"):quit(1);return
   _advance(18.1)
   _check(table.tea.heat>=.9 and _night().seconds>=seconds+13.,"kettle heats while the watch continues")
-  if not await _tap(table.tea_button,"Pour coffee"):quit(1);return
+  if not await _tap(table.tea_button,"Pour tea"):quit(1);return
   _advance(.55)
-  _check(table.tea.stream.visible and table.tea.fill.visible and table.tea.served=="coffee" and table.tea.fill.material_override.albedo_color==Color("#503123"),
-   "water pours into a cup of visibly dark coffee")
+  _check(table.tea.stream.visible and table.tea.fill.visible and table.tea.served=="tea" and table.tea.fill.material_override.albedo_color==Color("#b96c2d"),
+   "water pours into a cup of visibly amber tea")
   _advance(1.)
   _check(table.drink_button.disabled,"drink type cannot change while the cup is full")
-  if not await _tap(table.tea_button,"Sip coffee"):quit(1);return
+  if not await _tap(table.tea_button,"Sip tea"):quit(1);return
   _advance(.9)
   _check(table.tea.amount>.55 and table.tea.amount<.75,"a sip removes only part of the serving")
   if not await _tap(table.new_button,"New deal after completion"):quit(1);return
