@@ -1,4 +1,5 @@
 extends Control
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
 
@@ -30,7 +31,7 @@ var game
 var sim
 var stage
 var sub: SubViewport
-var scene: SubViewportContainer
+var scene: TextureRect
 var title_label: Label
 var readout: Label
 var hint: Label
@@ -134,18 +135,14 @@ func _ready() -> void:
   var pixels_per_unit:=get_viewport().get_screen_transform().get_scale().abs().y
   var required_pixels:=48.0*float(DisplayServer.screen_get_dpi())/160.0
   touch_target=clampf(required_pixels/maxf(pixels_per_unit,.1),TOUCH_TARGET,84.0)
- scene=SubViewportContainer.new()
- scene.stretch=true
- scene.stretch_shrink=1
- scene.mouse_filter=Control.MOUSE_FILTER_IGNORE
- add_child(scene)
- scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  sub=SubViewport.new()
  sub.own_world_3d=true
  sub.audio_listener_enable_3d=true
  sub.msaa_3d=Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
  sub.render_target_update_mode=SubViewport.UPDATE_ALWAYS
- scene.add_child(sub)
+ add_child(sub)
+ scene=SceneResolution.texture_surface(self,sub)
+ scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  stage=Stage.new()
  sub.add_child(stage)
  on_hob={"pan":"burner_pan","pot":"burner_pot"}

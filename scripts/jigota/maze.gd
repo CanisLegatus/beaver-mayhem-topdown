@@ -1,4 +1,5 @@
 extends Control
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 ## A disposable 3D world. Only the successful/aborted result crosses into the house.
 signal arena_reached
 signal back_at_house
@@ -56,19 +57,17 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
 	viewport_3d = SubViewport.new()
-	viewport_3d.size = Vector2i(960, 540)
 	viewport_3d.own_world_3d = true
 	viewport_3d.msaa_3d = Viewport.MSAA_DISABLED
 	viewport_3d.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(viewport_3d)
-	resized.connect(_sync_viewport_size)
-	_sync_viewport_size()
 	var surface := TextureRect.new()
 	surface.texture = viewport_3d.get_texture()
 	surface.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(surface)
+	SceneResolution.watch(surface, viewport_3d, false, Viewport.MSAA_2X)
 	_world = Node3D.new()
 	viewport_3d.add_child(_world)
 	_make_materials()
@@ -76,11 +75,6 @@ func _ready() -> void:
 	_make_player()
 	_update_darkness()
 	grab_focus()
-
-func _sync_viewport_size() -> void:
-	if viewport_3d != null and size.x > 0.0 and size.y > 0.0:
-		var ratio := minf(960.0 / size.x, 540.0 / size.y)
-		viewport_3d.size = Vector2i((size * ratio).round())
 
 func _exit_tree() -> void:
 	if _mouse_owned and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

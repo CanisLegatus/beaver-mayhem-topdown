@@ -1,4 +1,5 @@
 extends Control
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
 const Bridge=preload("res://scripts/go/katago.gd")
@@ -69,8 +70,7 @@ func _ready()->void:
  stage=Stage.new();sub.add_child(stage);stage.setup()
  surface=TextureRect.new();surface.texture=sub.get_texture();surface.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  surface.mouse_filter=Control.MOUSE_FILTER_IGNORE;surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- add_child(surface);surface.hide()
- resized.connect(_fit_view);_fit_view()
+ add_child(surface);SceneResolution.watch(surface,sub,false,Viewport.MSAA_2X);surface.hide()
  var before:=get_children()
  _make_ui()
  FullFrame.mount_ui(self,get_children().filter(func(node):return node not in before))
@@ -78,8 +78,6 @@ func _ready()->void:
  var field:=ShaderMaterial.new();field.shader=Rift;curtain.material=field;add_child(curtain)
  game.sound.play_sfx("page")
 
-func _fit_view()->void:
- if size.x>0 and size.y>0:sub.size=Vector2i((size*minf(960.0/size.x,540.0/size.y)).round()).max(Vector2i.ONE)
 func _style(bg:Color,edge:Color)->StyleBoxFlat:
  var sty:=StyleBoxFlat.new()
  sty.bg_color=bg

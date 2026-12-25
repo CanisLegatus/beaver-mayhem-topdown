@@ -1,4 +1,5 @@
 extends Control
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 ## The station, passenger, car and camera share one continuous 3D space.
 ## Only the platform outside the windows changes when the car is underground.
 signal metro_exited(stop:Dictionary)
@@ -468,13 +469,12 @@ func _service(dt:float)->void:
 func _ready()->void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  mouse_filter=Control.MOUSE_FILTER_STOP
- var wrap:=SubViewportContainer.new()
- wrap.stretch=true;wrap.mouse_filter=Control.MOUSE_FILTER_IGNORE
- add_child(wrap);wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var vp:=SubViewport.new()
  vp.own_world_3d=true;vp.audio_listener_enable_3d=true;vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  vp.msaa_3d=Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
- wrap.add_child(vp)
+ add_child(vp)
+ var wrap:=SceneResolution.texture_surface(self,vp)
+ wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  root_3d=Node3D.new();vp.add_child(root_3d)
  var world:=WorldEnvironment.new()
  var env:=Environment.new()

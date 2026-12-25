@@ -67,7 +67,7 @@ func _run()->void:
  await physics_frame
  room.address_button.pressed.emit()
  check(room.addressed and stage.view_camera()!=cam,"address cue camera opens only at ball reach")
- check(room.sub.audio_listener_enable_3d and room.sub.msaa_3d!=Viewport.MSAA_DISABLED and room.scene.stretch_shrink==1,"full-resolution antialiased view with real isolated audio listener")
+ check(room.sub.audio_listener_enable_3d and room.sub.msaa_3d!=Viewport.MSAA_DISABLED and Vector2(room.sub.size).distance_to(room.scene.get_global_rect().size*Vector2(root.size)/root.get_visible_rect().size)<2.,"full-resolution antialiased view with real isolated audio listener")
  check(stage.sounds.cue.bus==&"SFX" and stage.sounds.ball.bus==&"SFX","table impacts honor game SFX channel")
  var front:Vector2=Physics.RACK_APEX
  check(room.aim.dot((front-spot).normalized())>.999 and stage.ghost.visible,"first break automatically lines up with rack and shows the true imminent contact")

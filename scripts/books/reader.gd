@@ -1,4 +1,5 @@
 extends Control
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
 ## Stable reader lifecycle; the entire interaction takes place on one physical book.
 signal closed(last_page:int)
@@ -41,7 +42,7 @@ var _closed:=false
 var _screens:Array[SubViewport]=[]
 var _texts:Array[RichTextLabel]=[]
 var _drawn_index:Array[int]=[-2,-2,-2,-2]
-var _inspection:SubViewportContainer
+var _inspection:TextureRect
 var _inspection_view:SubViewport
 var _cover:Cover
 var _close:Button
@@ -132,15 +133,12 @@ func _ready()->void:
    folio.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;folio.add_theme_font_size_override("font_size",22)
    folio.add_theme_color_override("font_color",ink);surface.add_child(folio)
   _texts.append(body)
- _inspection=SubViewportContainer.new()
- _inspection.stretch=true
- _inspection.mouse_filter=Control.MOUSE_FILTER_IGNORE
- add_child(_inspection)
  _inspection_view=SubViewport.new()
  _inspection_view.own_world_3d=true
  _inspection_view.msaa_3d=Viewport.MSAA_2X
  _inspection_view.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
- _inspection.add_child(_inspection_view)
+ add_child(_inspection_view)
+ _inspection=SceneResolution.texture_surface(self,_inspection_view)
  _cover=Cover.new()
  _cover.binding_id=book_style
  _inspection_view.add_child(_cover)

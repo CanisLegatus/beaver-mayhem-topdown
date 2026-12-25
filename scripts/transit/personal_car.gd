@@ -17,7 +17,7 @@ const ACCEL:=145.0
 const SERVICE_BRAKE:=208.0
 const COAST:=21.0
 const MAX_REVERSE:=110.0
-const SWITCH_DELAY:=.34
+const SWITCH_DELAY:=.25
 const HIT_DEADZONE:=126.0
 const HARD_HIT:=580.0
 const HIT_COOLDOWN:=.38
@@ -311,9 +311,12 @@ func advance(gas:float,brake:float,steer:float,dt:float)->void:
    reverse_delay=0.
    speed=move_toward(v0,0.,h*(COAST+18.*ratio*ratio))
   var v:=(v0+speed)*.5
-  var desired:=steer*Motion.steer_limit(v,wheelbase)
-  var w0:=steering_angle
-  var rate:=Motion.WHEEL_OUT if absf(desired)<absf(w0) else Motion.WHEEL_IN
+  var lock_limit:=Motion.steer_limit(v,wheelbase)
+  var desired:=steer*lock_limit
+  # The grip budget also applies while the speed is changing, not just
+  # at the target. An old parking lock must never carry into fast motion.
+  var w0:=clampf(steering_angle,-lock_limit,lock_limit)
+  var rate:=Motion.steer_rate(v,w0,desired)
   steering_angle=move_toward(w0,desired,rate*h)
   var curvature:=tan((w0+steering_angle)*.5)/maxf(1.,wheelbase)
   var dy:=v*curvature*h

@@ -59,7 +59,7 @@ func _run()->void:
  station=game.separated
  if not is_instance_valid(station):quit(1);return
  both=station.gallery.has_method("show_other")
- viewport3d=station.get_child(0).get_child(0)
+ viewport3d=station.camera.get_viewport()
  viewport3d.msaa_3d=Viewport.MSAA_2X
  _check(_walk(Vector2(0.,0.)) and _walk(Vector2(-3.55,-1.23)),"ticket approach")
  await _tap(station.action,"ticket")

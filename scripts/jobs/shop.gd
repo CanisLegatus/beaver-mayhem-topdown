@@ -1,4 +1,5 @@
 extends Control
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const Craft=preload("res://scripts/visual/interior_craft.gd")
 ## ShopWindow. All hit targets are projected out of the same SubViewport
 ## camera as the goods, no duplicated 2-D inventory overlay.
@@ -44,13 +45,14 @@ func sign_at(parent:Node3D,p:Vector3,words:String,scale_factor:float=.006)->void
 
 func setup(cmd:Callable,low:bool)->void:
  dispatch=cmd;size=SCREEN
- world=SubViewport.new();world.size=Vector2i(SCREEN) if low else Vector2i(SCREEN*1.5)
+ world=SubViewport.new()
  world.own_world_3d=true;world.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  world.msaa_3d=Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
  add_child(world)
  var img=TextureRect.new()
  img.texture=world.get_texture();img.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  img.size=SCREEN;img.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(img)
+ SceneResolution.watch(img,world,true,Viewport.MSAA_2X if low else -1)
  stage=Node3D.new();world.add_child(stage)
  var env=Environment.new()
  env.background_mode=Environment.BG_COLOR;env.background_color=Color("2d6c68")

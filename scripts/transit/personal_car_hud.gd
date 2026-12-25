@@ -1,6 +1,6 @@
 extends Control
-## Separate cockpit touch targets. Each finger owns a key until release;
-## holding gas and steering together never routes into walking/weapon sticks.
+## Separate cockpit touch targets. Each finger owns its control until release;
+## the steering finger can roll across both arrows without releasing the gas.
 const MAIN=Color("f6ead1")
 const WARM=Color("fac477")
 const SUB=Color("789a9c")
@@ -11,6 +11,7 @@ const FACE={"left":"‹","right":"›","gas":"ГАЗ","brake":"ТОРМОЗ","to
 var car
 var regions:Dictionary={}
 var touches:Dictionary={}
+var steering_touches:Dictionary={}
 var pointer:=""
 var prompt:=false
 var cockpit:=false
@@ -80,7 +81,7 @@ func _layout()->void:
  }
 
 func clear_holds()->void:
- touches.clear();held.clear();pointer="";queue_redraw()
+ touches.clear();steering_touches.clear();held.clear();pointer="";queue_redraw()
 
 func message(line:String)->void:
  note=line;note_clock=1.6;queue_redraw()
@@ -91,13 +92,21 @@ func consume(event:InputEvent)->bool:
   var id:int=event.index
   if not event.pressed or event.canceled:
    if not touches.has(id):return false
-   var key:String=touches[id];touches.erase(id);_sync_holds()
+   var key:String=touches[id];touches.erase(id);steering_touches.erase(id);_sync_holds()
    if not event.canceled and _at(event.position)==key:_click(key)
    return true
   var key:=_at(event.position)
   if key.is_empty():return false
-  touches[id]=key;_sync_holds();return true
- if event is InputEventScreenDrag:return touches.has(event.index)
+  touches[id]=key
+  if key in ["left","right"]:steering_touches[id]=true
+  _sync_holds();return true
+ if event is InputEventScreenDrag:
+  if not touches.has(event.index):return false
+  if steering_touches.has(event.index):
+   var key:=_steering_at(event.position)
+   if touches[event.index]!=key:
+    touches[event.index]=key;_sync_holds()
+  return true
  if event is InputEventMouseButton and event.device!=InputEvent.DEVICE_ID_EMULATION and event.button_index==MOUSE_BUTTON_LEFT:
   if event.pressed:
    pointer=_at(event.position)
@@ -116,6 +125,15 @@ func _at(p:Vector2)->String:
   if regions[key].has_point(q):return key
  return ""
 
+func _steering_at(p:Vector2)->String:
+ var q:Vector2=get_global_transform_with_canvas().affine_inverse()*p
+ var left:Rect2=regions.left
+ var right:Rect2=regions.right
+ if not left.merge(right).grow(18.).has_point(q):return ""
+ var centre:float=(left.end.x+right.position.x)*.5
+ if absf(q.x-centre)<4.:return ""
+ return "left" if q.x<centre else "right"
+
 func _click(key:String)->void:
  match key:
   "toggle","board":car.toggle()
@@ -125,7 +143,8 @@ func _click(key:String)->void:
    clear_holds();car.game.view.toggle_map()
 func _sync_holds()->void:
  held.clear()
- for key in touches.values():held[key]=true
+ for key in touches.values():
+  if not key.is_empty():held[key]=true
  if not pointer.is_empty():held[pointer]=true
  queue_redraw()
 

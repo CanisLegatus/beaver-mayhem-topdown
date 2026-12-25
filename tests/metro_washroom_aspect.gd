@@ -105,8 +105,7 @@ func _aspect(label:String,w:int,h:int,safe:bool)->void:
  for i in 2:await process_frame
  g.view._layout_panel(viewport,area);g.view.hud.layout(area)
  var rect:Rect2=station.get_global_rect()
- var wrap:SubViewportContainer=station.get_child(0)
- var vp:SubViewport=wrap.get_child(0)
+ var vp:SubViewport=station.camera.get_viewport()
  var cam:Camera3D=station.camera
  var center:Vector2=Vector2(vp.size)*.5
  var aim:=cam.global_position-cam.global_basis.z*9.
@@ -114,7 +113,7 @@ func _aspect(label:String,w:int,h:int,safe:bool)->void:
  var pixels_ok:bool=root.size==Vector2i(w,h)
  _check(pixels_ok,label+" physical window size")
  _check(rect.size.distance_to(viewport.size)<.6 and rect.position.distance_to(viewport.position)<.6,label+" no centred 16:9 panel")
- _check(Vector2(vp.size).distance_to(viewport.size)<1.9 and absf(float(vp.size.x)/vp.size.y-float(w)/h)<.012,label+" actual rendered camera aspect, not stretch")
+ _check(Vector2(vp.size).distance_to(Vector2(w,h))<1.9 and absf(float(vp.size.x)/vp.size.y-float(w)/h)<.012,label+" actual rendered camera aspect, not stretch")
  _check(cam.unproject_position(aim).distance_to(center)<.03 and ray.dot(-cam.global_basis.z)>.99999,label+" centred optical ray")
  var marker:Label=station.get_node("MetroReticle")
  _check(marker.get_global_rect().get_center().distance_to(viewport.get_center())<1.6,label+" visible reticle aligned with optical centre")

@@ -1,4 +1,5 @@
 extends Control
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 ## Preview level: underground hydraulic works. Local combat state never touches save slots.
 signal closed
 signal rewarded
@@ -103,7 +104,7 @@ func setup(is_muted:bool,seed_value:=1,already_claimed:=false,source_game=null):
 func _ready():
  name="HydraulicCellar";set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=MOUSE_FILTER_STOP
  var tex:=TextureRect.new();tex.set_anchors_and_offsets_preset(PRESET_FULL_RECT);tex.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;tex.mouse_filter=MOUSE_FILTER_IGNORE;add_child(tex)
- vp=SubViewport.new();vp.own_world_3d=true;vp.audio_listener_enable_3d=true;vp.size=Vector2i(960,540);vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS;add_child(vp);tex.texture=vp.get_texture()
+ vp=SubViewport.new();vp.own_world_3d=true;vp.audio_listener_enable_3d=true;vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS;add_child(vp);tex.texture=vp.get_texture();SceneResolution.watch(tex,vp,false,Viewport.MSAA_2X)
  stage=Node3D.new();vp.add_child(stage)
  var world:=WorldEnvironment.new();world.environment=Environment.new();var env:=world.environment
  env.background_mode=Environment.BG_COLOR;env.background_color=Color("#252c30");env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=Color("#91a3b4");env.ambient_light_energy=.215;env.fog_enabled=true;env.fog_density=.008;env.fog_light_color=Color("#151e21");env.fog_sky_affect=0.;stage.add_child(world)
@@ -127,7 +128,7 @@ func _ready():
  lift_lamp=OmniLight3D.new();lift_lamp.position=Vector3(0,2.,4);lift_lamp.light_color=Color("#73c9d4");lift_lamp.light_energy=2.4;lift_lamp.omni_range=6.;lift.add_child(lift_lamp)
  cam.position=Vector3(at.x,CAB_HEIGHT+1.48,at.y);cam.rotation=Vector3(pitch,yaw,0)
  crash_tint=ColorRect.new();crash_tint.color=Color(.62,.018,.012,0.);crash_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);crash_tint.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(crash_tint)
- _hud();resized.connect(_resize);_resize();ready_play=true
+ _hud();ready_play=true
  _say("Шлюз 07. Лифт готов к спуску.",99.)
  _sound("res://assets/audio/metro/annex_handle_open.ogg",-11)
 const LayoutJob=preload("res://scripts/basement/maze_layout.gd")
@@ -239,8 +240,6 @@ func _spawn_bot(s:Vector2):
    leg.scale.x=side;legs.append(leg)
  n.scale=Vector3.ONE*.65
  bots.append({"p":s,"node":n,"hp":2,"awake":false,"hit":0.0,"legs":legs,"age":0.0,"phase":"idle","phase_t":0.0,"lift":0.0,"tilt":0.0,"kick":Vector3.ZERO,"vy":0.0,"spin":Vector3.ZERO,"joint_w":PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]),"parts":n.find_children("*","MeshInstance3D",true,false),"falling":false,"wall_seen":false,"dash_seen":false})
-func _resize():
- if is_instance_valid(vp) and size.x>0:vp.size=Vector2i((size*(minf(1.,960./size.x))).round())
 func _asset_path(id:String)->String:
  return "res://assets/interior_craft/"+id.trim_prefix("craft:")+".scn" if id.begins_with("craft:") else "res://assets/basement/sump_"+id+".scn"
 func _model(id:String,p:Vector3,angle:=0.,parent:Node3D=null)->Node3D:

@@ -59,7 +59,7 @@ func _run()->void:
   var viewport:SubViewport=room.sub
   _check(viewport.own_world_3d and viewport.audio_listener_enable_3d,id+" enables spatial listener in isolated 3D viewport")
   _check(is_instance_valid(viewport.get_camera_3d()),id+" has current camera for listener")
-  _check(room.scene.stretch and room.scene.stretch_shrink==1,id+" does not halve both axes")
+  _check(Vector2(viewport.size).distance_to(room.scene.get_global_rect().size*Vector2(root.size)/root.get_visible_rect().size)<2.,id+" does not halve both axes")
   _check(viewport.msaa_3d!=Viewport.MSAA_DISABLED,id+" applies multisampling to its own viewport")
   var sounds:Dictionary=room.audio if id=="kitchen" else room.stage.sounds
   _check(sounds.size()>=4,id+" loads distinct sounds")

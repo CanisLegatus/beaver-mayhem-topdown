@@ -26,11 +26,14 @@ func arc(hz:int,v:float,sign_steer:float)->Dictionary:
  var dt:=1./hz
  reset_at(v)
  var max_scrub:=0.;var total_scrub:=0.;var peak_lat:=0.;var dy_end:=0.;var v0:=0.;var t:=0.
+ var turn_time:=-1.;var short_tap_yaw:=0.
  for j in 3*hz:
   var heading:float=c.rotation
   var rear:Vector2=c.position-Vector2.from_angle(heading)*float(c.wheelbase)*.5
   c.speed=v;c.last_speed=v
   c.advance(0.,0.,sign_steer,dt)
+  if j==roundi(hz*.1)-1:short_tap_yaw=absf(rad_to_deg(c.rotation))
+  if turn_time<0. and absf(c.rotation)>=PI*.5:turn_time=(j+1)*dt
   # Fixture holds v up to small coasting over one timestep; compute actual rear travel.
   var yaw:float=wrapf(c.rotation-heading,-PI,PI)
   var dr:Vector2=(c.position-Vector2.from_angle(c.rotation)*float(c.wheelbase)*.5)-rear
@@ -41,7 +44,10 @@ func arc(hz:int,v:float,sign_steer:float)->Dictionary:
   peak_lat=maxf(peak_lat,absf(yaw*v_t/dt))
   if j>=2*hz:
    dy_end+=yaw;v0+=v_t*dt;t+=dt
- return {"x":c.position.x,"y":c.position.y,"yaw_deg":rad_to_deg(c.rotation),"R_over_L":absf(v0/dy_end)/c.wheelbase,"scrub_peak":max_scrub,"scrub_dist":total_scrub,"lat_g":peak_lat/(9.81*124./5.7)}
+ # Outer front wheel follows the circle around the instantaneous rear-axle turn centre.
+ var rear_radius:float=absf(v0/dy_end)
+ var nominal_diameter_m:=2.*Vector2(rear_radius+Car.BODY_WIDTH*.5,c.wheelbase).length()*5.7/Car.BODY_LENGTH
+ return {"turn_90_s":turn_time,"tap_100ms_yaw":short_tap_yaw,"outer_diameter_m":nominal_diameter_m,"x":c.position.x,"y":c.position.y,"yaw_deg":rad_to_deg(c.rotation),"R_over_L":absf(v0/dy_end)/c.wheelbase,"scrub_peak":max_scrub,"scrub_dist":total_scrub,"lat_g":peak_lat/(9.81*124./5.7)}
 func run()->void:
  var f:=Fixture.new();root.add_child(f);f.add_child(f.view);f.add_child(f.player);f.add_child(f.camera)
  c=Car.new();root.add_child(c);c.setup(f);c.set_physics_process(false);c.driving=true
@@ -52,7 +58,9 @@ func run()->void:
   var a:=arc(hz,97.,1.);var b:=arc(hz,-97.,1.);var left:=arc(hz,97.,-1.)
   var fast:=arc(hz,600.,1.);var medium:=arc(hz,300.,1.)
   print("KIN ",hz," low=",a," reverse=",b," medium_g=",medium.lat_g," fast_g=",fast.lat_g)
-  check(a.R_over_L>=1.40 and a.R_over_L<=1.65,"parking geometry")
+  check(a.outer_diameter_m>=12.4 and a.outer_diameter_m<=13.5,"pickup-sized outer front turning circle")
+  check(a.turn_90_s>1.3 and a.turn_90_s<1.65,"parking-speed right angle without a sluggish turn")
+  check(a.tap_100ms_yaw>1.4 and a.tap_100ms_yaw<2.0,"short steering tap moves the car without snapping")
   check(a.scrub_peak<=.5,"rear axle does not scrub while steering")
   check(absf(b.R_over_L-a.R_over_L)<.02 and b.yaw_deg<0.,"reverse opposite signed yaw")
   check(absf(left.y+a.y)<.2 and absf(left.x-a.x)<.2,"mirror")

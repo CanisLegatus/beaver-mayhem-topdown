@@ -1,4 +1,5 @@
 extends Control
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
 ## The 2D house remains under this layer until the camera dive finishes.
 signal closed
@@ -106,9 +107,7 @@ func _ready()->void:
  surface.mouse_filter=Control.MOUSE_FILTER_IGNORE
  surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  surface.hide()
- add_child(surface)
- resized.connect(_fit_view)
- _fit_view()
+ add_child(surface);SceneResolution.watch(surface,sub)
  var before:=get_children()
  _make_ui()
  FullFrame.mount_ui(self,get_children().filter(func(node):return node not in before))
@@ -121,11 +120,6 @@ func _ready()->void:
  add_child(transition)
  game.sound.play_sfx("page")
  _transition(0.0)
-
-func _fit_view()->void:
- if size.x>0 and size.y>0:
-  var factor:=clampf(minf(1600.0/size.x,900.0/size.y),.65,1.65)
-  sub.size=Vector2i((size*factor).round()).max(Vector2i.ONE)
 
 func _style(bg:Color,edge:Color)->StyleBoxFlat:
  var sty:=StyleBoxFlat.new()

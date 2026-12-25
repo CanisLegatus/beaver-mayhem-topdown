@@ -31,13 +31,24 @@ func aspect(v:SubViewport,screen:Control,label:String):
  check(is_instance_valid(v) and absf(float(v.size.x)/v.size.y-screen.size.x/screen.size.y)<.012,label+" camera aspect matches drawn view")
  var cam:=v.get_camera_3d()
  check(is_instance_valid(cam) and cam.project_ray_normal(Vector2(v.size)*.5).dot(-cam.global_basis.z)>.99999,label+" centre ray")
+func pixels(w:Control)->Vector2i:
+ # Compare with actual root framebuffer dimensions, not the binding helper.
+ return Vector2i((w.get_global_rect().size*Vector2(root.size)/root.get_visible_rect().size).round())
+func render_px(v:SubViewport,w:Control,label:String):
+ var want:=pixels(w)
+ if g.graphics.resolution!="native":
+  var cap:=720 if g.graphics.resolution=="720p" else 540
+  var factor:=minf(1.,float(cap)/mini(root.size.x,root.size.y))
+  want=Vector2i((Vector2(want)*factor).round())
+ check(Vector2(v.size-want).length()<=2.,label+" "+g.graphics.resolution+" target "+str(v.size)+" expected "+str(want))
 func run():
  Input.emulate_mouse_from_touch=true
  if DisplayServer.get_name()!="headless":RenderingServer.render_loop_enabled=true
  for a in OS.get_cmdline_user_args():
   if a.begins_with("capture="):capture_dir=a.trim_prefix("capture=")
  root.content_scale_size=Vector2i(960,540);root.size=Vector2i(2048,921)
- g=Game.new();root.add_child(g);await frames()
+ g=Game.new();g.low_quality=true;root.add_child(g);await frames()
+ g.graphics.resolution="native"
  # Use the real ordinary public technical shift menu.
  var deadline:=Time.get_ticks_msec()+120000
  while g.mode=="loading" and Time.get_ticks_msec()<deadline:await process_frame
@@ -54,6 +65,15 @@ func run():
  var world_rect:=root.get_visible_rect();var picture:Rect2=table.table_hit.get_global_rect()
  check(absf(picture.position.x-world_rect.position.x)<1. and absf(picture.size.x-world_rect.size.x)<1.,"guard camera fills horizontal screen below intentional top toolbar")
  aspect(table.viewport,table.table_hit,"guard")
+ render_px(table.viewport,table.table_hit,"guard 2048x921")
+ check(table.viewport.msaa_3d==Viewport.MSAA_2X,"guard native has 2x edge AA")
+ root.size=Vector2i(2712,1220);await frames(6)
+ for mode in ["native","720p","540p","native"]:
+  check(g.set_render_resolution(mode)==OK,"live setting applied "+mode);await frames(5)
+  render_px(table.viewport,table.table_hit,"guard 2712x1220")
+  aspect(table.viewport,table.table_hit,"guard after resolution change")
+  check(table.viewport.msaa_3d==(Viewport.MSAA_2X if mode=="native" else Viewport.MSAA_DISABLED),"guard low-cost AA policy")
+ root.size=Vector2i(2048,921);await frames(5)
  check(table.eyelids.get_global_rect().size.distance_to(world_rect.size)<1.,"guard sleep covers entire frame")
  check(table.salt.get_global_rect().is_equal_approx(picture),"guard aim overlay matches wide camera")
  await shot("01-guard-wide")
@@ -82,9 +102,13 @@ func run():
   var ok:bool=await ActivityAwait.mounted(g,entry[1],30000);check(ok,"actual entry "+entry[0])
   if not ok:quit(1);return
   var room:Control=g.get(entry[1]);await frames(10)
-  whole(room,entry[0]);aspect(room.get(entry[3]),room.get(entry[4]),entry[0])
+  whole(room,entry[0]);aspect(room.get(entry[3]),room.get(entry[4]),entry[0]);render_px(room.get(entry[3]),room.get(entry[4]),entry[0])
   var ui:Control=room.get_node_or_null("SafeFrameUI")
   check(is_instance_valid(ui) and root.get_visible_rect().grow(1.).encloses(ui.get_global_rect()),entry[0]+" safe controls")
+  root.size=Vector2i(2712,1220);await frames(6)
+  render_px(room.get(entry[3]),room.get(entry[4]),entry[0]+" 2712x1220")
+  g.set_render_resolution("720p");await frames(5);render_px(room.get(entry[3]),room.get(entry[4]),entry[0]+" 720p")
+  g.set_render_resolution("native");await frames(5)
   root.size=Vector2i(960,540);await frames(5);whole(room,entry[0]+" 16:9");aspect(room.get(entry[3]),room.get(entry[4]),entry[0]+" 16:9")
   root.size=Vector2i(2048,921);await frames(5);whole(room,entry[0]+" resized wide");aspect(room.get(entry[3]),room.get(entry[4]),entry[0]+" resized wide")
   await create_timer(1.0).timeout
@@ -93,11 +117,11 @@ func run():
  # The hatch is an ordinary home interaction, with its native lift view.
  house.avatar=house.cell_center(house.cellar_hatch_cell());await frames();g.interact();await frames(5)
  if not is_instance_valid(house.cellar):check(false,"actual cellar entrance");quit(1);return
- whole(house.cellar,"basement lift");aspect(house.cellar.vp,house.cellar,"basement lift");await shot("05-basement-wide")
+ whole(house.cellar,"basement lift");aspect(house.cellar.vp,house.cellar,"basement lift");render_px(house.cellar.vp,house.cellar,"basement lift");await shot("05-basement-wide")
  house.cellar._descend();var end:int=Time.get_ticks_msec()+30000
  while house.cellar.lift_mode and Time.get_ticks_msec()<end:await physics_frame
  check(not house.cellar.lift_mode,"actual maze loaded after lift")
- whole(house.cellar,"basement maze");aspect(house.cellar.vp,house.cellar,"basement maze");await shot("05-basement-maze-wide")
+ whole(house.cellar,"basement maze");aspect(house.cellar.vp,house.cellar,"basement maze");render_px(house.cellar.vp,house.cellar,"basement maze");await shot("05-basement-maze-wide")
  house._close_cellar();await frames()
  # Read a real owned book through the home bookcase and exercise its 3D cover.
  house.avatar=house.bookshelf_interaction_point();await frames();g.interact();await frames()
@@ -107,7 +131,7 @@ func run():
   await tap(g.book_library.actions[first]);await tap(g.book_library.actions[first])
   var opened:bool=await ActivityAwait.mounted(g,"book_reader",30000);check(opened,"actual book reader mounted")
   if opened:
-   var reader=g.book_reader;await frames(5);whole(reader,"book reader");aspect(reader._inspection_view,reader._inspection,"book 3D cover")
+   var reader=g.book_reader;await frames(5);whole(reader,"book reader");aspect(reader._inspection_view,reader._inspection,"book 3D cover");render_px(reader._inspection_view,reader._inspection,"book 3D cover")
    check(root.get_visible_rect().grow(1.).encloses(reader._close.get_global_rect()),"book close button in safe frame")
    await shot("06-book-wide");reader.close_reader();await frames(5)
  # Jigota's own maze uses a full screen texture and separate reticle.
@@ -118,7 +142,7 @@ func run():
   g.interact();var ok:bool=await ActivityAwait.mounted(g,"jigota_trial",30000);check(ok,"actual jigota entrance")
   if ok:
    var trial=g.jigota_trial
-   await create_timer(2.0).timeout;whole(trial,"jigota");aspect(trial.maze.viewport_3d,trial.maze,"jigota")
+   await create_timer(2.0).timeout;whole(trial,"jigota");aspect(trial.maze.viewport_3d,trial.maze,"jigota");render_px(trial.maze.viewport_3d,trial.maze,"jigota")
    await shot("07-jigota-wide");g._return_from_jigota(false);await frames()
  print("3D full frame ",checks-failures,"/",checks)
  g.queue_free();await frames();quit(1 if failures else 0)

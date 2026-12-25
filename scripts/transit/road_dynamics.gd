@@ -1,10 +1,12 @@
 extends RefCounted
 ## Dimensionless single-track geometry (rear axle convention).
 ## See docs/vehicle-handling.md. No rigid bodies, random drift or virtual wheels.
-const PARK_STEER:=.60
+const PARK_STEER:=.73 # ~42°, 12.9 m outside-front turning circle on the pickup
 const LAT_ACCEL:=215. # Approx. 1.0 g on this pickup's visual scale. Arcade tune.
-const WHEEL_IN:=2.05
-const WHEEL_OUT:=2.85
+const PARK_WHEEL_IN:=4.60
+const PARK_WHEEL_OUT:=5.80
+const HIGH_WHEEL_IN:=.72
+const HIGH_WHEEL_OUT:=1.45
 const RESTITUTION:=.11
 
 static func steer_limit(v:float,length:float)->float:
@@ -13,6 +15,14 @@ static func steer_limit(v:float,length:float)->float:
  # Smooth minimum of parking curvature and a_lat/v². Full parking lock is
  # retained at walking speed, long sweep instead of a snap at motorway speed.
  return atan(length*k0/pow(1.+demand*demand*demand*demand,.25))
+
+static func steer_rate(v:float,current:float,target:float)->float:
+ # Countersteer crosses centre promptly in a parking manoeuvre. At high speed
+ # the same left/right tap has a gentler onset, even though its lock is tiny.
+ var return_to_center:=absf(target)<absf(current) or current*target<0.
+ var speed_weight:=smoothstep(105.,430.,absf(v))
+ if return_to_center:return lerpf(PARK_WHEEL_OUT,HIGH_WHEEL_OUT,speed_weight)
+ return lerpf(PARK_WHEEL_IN,HIGH_WHEEL_IN,speed_weight)
 
 static func center_step(yaw:float,yaw_step:float,distance:float,rear_offset:float)->Vector2:
  var half_step:=yaw_step*.5

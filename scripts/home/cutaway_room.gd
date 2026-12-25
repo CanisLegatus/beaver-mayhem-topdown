@@ -1,4 +1,5 @@
 extends TextureRect
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 ## One render-only cutaway synchronized to HomeRoom. Durable state, six
 ## room IDs, furniture, movement, doors and interaction all stay there.
 const Layout=preload("res://scripts/home/state.gd")
@@ -282,6 +283,7 @@ func setup(room:Control,low:bool)->void:
  vp.msaa_3d=Viewport.MSAA_DISABLED if low_quality else Viewport.MSAA_2X
  add_child(vp)
  texture=vp.get_texture()
+ SceneResolution.watch(self,vp,true)
  stage=Node3D.new();vp.add_child(stage)
  var world_env:=WorldEnvironment.new();stage.add_child(world_env)
  env=Environment.new();world_env.environment=env
@@ -315,7 +317,6 @@ func sync(room:Control,origin:Vector2,unit:float)->void:
  if last_sun!=sun_slot:_shade_sun(sun_slot)
  if room.size!=last_extent:
   last_extent=room.size;size=room.size
-  vp.size=Vector2i((room.size*(.64 if low_quality else 1.0)).round())
  var eye:=Vector3(centre.x,11.0,centre.y)
  camera.transform=Transform3D(Basis.looking_at(Vector3.DOWN,Vector3.FORWARD),eye)
  camera.size=room.size.y/(unit*zoom)

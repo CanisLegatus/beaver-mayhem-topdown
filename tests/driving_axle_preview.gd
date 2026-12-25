@@ -35,21 +35,27 @@ func _test()->void:
   var start:=c.position
   var maximum_side:=0.;var peak_lead:=0.
   var first_delta:=0.
+  var rear_travel:=0.
+  var rear_expected:=0.
   for i in hz*2:
    c.speed=97.+Car.COAST*dt
    if is_new:c.set("last_speed",c.speed) # constant-speed fixture, not an external impact
+   var v_before:=c.speed
+   var axle_at:=c.position-Vector2.from_angle(c.rotation)*c.wheelbase*.5
    c.advance(0.,0.,1.,dt)
+   rear_expected+=(c.speed+v_before)*.5*dt
+   rear_travel+=(c.position-Vector2.from_angle(c.rotation)*c.wheelbase*.5).distance_to(axle_at)
    if i==0:first_delta=rad_to_deg(c.rotation)
    if hz==60 and i%3==0:print("TRACE,",(i+1)*dt,",",c.position.x,",",c.position.y,",",c.rotation)
    maximum_side=maxf(maximum_side,absf(c.velocity.dot(Vector2.RIGHT.rotated(c.rotation).orthogonal())))
    peak_lead=maxf(peak_lead,f.camera.offset.length())
-  var row:Dictionary={"hz":hz,"end":c.position,"yaw":rad_to_deg(c.rotation),"initial_deg":first_delta,"side":maximum_side,"lead":peak_lead}
+  var row:Dictionary={"hz":hz,"end":c.position,"yaw":rad_to_deg(c.rotation),"initial_deg":first_delta,"side":maximum_side,"lead":peak_lead,"rear_travel":rear_travel}
   rows.append(row);print("TURN ",row)
   if is_new:
    check(first_delta<.8,"smooth initial steering at %d Hz"%hz)
    check(maximum_side>5.,"vehicle has lateral dynamics at %d Hz"%hz)
    check(peak_lead<92.,"camera bounded at %d Hz"%hz)
-   check(absf(rad_to_deg(c.rotation))<105.,"parking arc rather than center spin at %d Hz"%hz)
+   check(absf(rear_travel-rear_expected)<.2 and start.distance_to(c.position)>150.,"actual rear-axle travel over parking arc at %d Hz"%hz)
   # Reverse steering mirrors forward; start still, gas held 0.6s, then brake.
   c.position=Vector2.ZERO;c.rotation=0.;c.speed=0.;c.velocity=Vector2.ZERO
   if is_new:c.call("_reset_dynamics")

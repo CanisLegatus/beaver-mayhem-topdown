@@ -19,6 +19,10 @@ func touch_car(hud,index:int,key_name:String,down:bool)->void:
  var ev:=InputEventScreenTouch.new()
  ev.index=index;ev.position=hud.get_global_transform_with_canvas()*hud.regions[key_name].get_center();ev.pressed=down
  g._input(ev)
+func drag_car(hud,index:int,at:Vector2)->void:
+ var ev:=InputEventScreenDrag.new()
+ ev.index=index;ev.position=hud.get_global_transform_with_canvas()*at
+ g._input(ev)
 func wait_for_physics(count:int)->void:
  for i in count:await physics_frame
 func _run()->void:
@@ -54,7 +58,18 @@ func _run()->void:
  car.hud._process(0.)
  touch_car(car.hud,1,"gas",true);touch_car(car.hud,4,"right",true)
  check(car.hud.axes()==Vector3(1.,0.,1.) and g.controls.left_id<0 and g.controls.right_id<0,"two simultaneous driving touches do not leak to walking/fire")
- touch_car(car.hud,4,"right",false);touch_car(car.hud,1,"gas",false)
+ drag_car(car.hud,4,car.hud.regions["left"].get_center())
+ check(car.hud.axes()==Vector3(1.,0.,-1.),"same steering finger countersteers without touching gas")
+ var right:Rect2=car.hud.regions["right"]
+ drag_car(car.hud,4,Vector2(right.end.x+40.,right.get_center().y))
+ check(car.hud.axes()==Vector3(1.,0.,0.) and g.controls.left_id<0,"drag out releases only steering without walking input")
+ drag_car(car.hud,4,right.get_center())
+ check(car.hud.axes()==Vector3(1.,0.,1.),"drag back restores steering")
+ var cancel:=InputEventScreenTouch.new()
+ cancel.index=4;cancel.canceled=true;cancel.position=car.hud.get_global_transform_with_canvas()*right.get_center()
+ g._input(cancel)
+ check(car.hud.axes()==Vector3(1.,0.,0.),"touch cancellation clears only captured steering")
+ touch_car(car.hud,1,"gas",false)
  check(car.hud.axes()==Vector3.ZERO,"releasing touches clears steering and throttle")
  var road:Vector2=preferred.path
  car.position=road;car.rotation=PI*.5;car.speed=0.;g.player.position=road

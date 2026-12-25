@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal resolution_changed
+
 const PATH="user://graphics.cfg"
 const RESOLUTIONS=["native","720p","540p"]
 const RESOLUTION_LABELS=["Native","720p","540p"]
@@ -7,7 +9,11 @@ const CAMERA_LABELS=["Current","Closer","Closest"]
 const CAMERA_ZOOMS=[preload("res://scripts/balance.gd").CAMERA_ZOOM,.9,.95]
 
 var settings_path=PATH
-var resolution="native"
+var resolution="native":
+ set(value):
+  if resolution==value:return
+  resolution=value
+  resolution_changed.emit()
 var camera_index=0
 var street_headlights_low:=false
 var interior_motion:=true

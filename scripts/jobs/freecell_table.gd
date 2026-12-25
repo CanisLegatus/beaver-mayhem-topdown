@@ -1,4 +1,5 @@
 extends Control
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 signal durak_requested
 signal guard_power_changed(available:bool)
 const GuardAttention=preload("res://scripts/jobs/guard_attention.gd")
@@ -193,9 +194,6 @@ func fit_full_frame(frame:Rect2)->void:
  if table_hit.get_rect().is_equal_approx(picture) and frame_plate.get_rect().is_equal_approx(frame):return
  frame_plate.position=frame.position;frame_plate.size=frame.size
  table_hit.position=picture.position;table_hit.size=picture.size
- var cap:=848. if low_quality else 960.
- var ratio:=minf(1.,cap/picture.size.x)
- viewport.size=Vector2i((picture.size*ratio).round()).max(Vector2i.ONE)
  if is_instance_valid(eyelids):eyelids.position=frame.position;eyelids.size=frame.size
  if is_instance_valid(salt):salt.position=picture.position;salt.size=picture.size;salt.queue_redraw()
  down.clear()
@@ -210,7 +208,7 @@ func _text(parent:Node3D,at:Vector3,word:String,tint:Color,pixel:=.0039)->Label3
 
 func _build_scene()->void:
  frame_plate=ColorRect.new();frame_plate.size=S;frame_plate.color=Color("#101813");frame_plate.mouse_filter=MOUSE_FILTER_IGNORE;add_child(frame_plate)
- viewport=SubViewport.new();viewport.size=Vector2i(848,382) if low_quality else Vector2i(960,431)
+ viewport=SubViewport.new()
  viewport.own_world_3d=true;viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
  viewport.msaa_3d=Viewport.MSAA_DISABLED if low_quality else Viewport.MSAA_2X
  add_child(viewport)
@@ -219,6 +217,7 @@ func _build_scene()->void:
  if not night.is_empty():table_hit.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
  table_hit.texture=viewport.get_texture();table_hit.mouse_filter=MOUSE_FILTER_STOP
  add_child(table_hit);table_hit.gui_input.connect(_table_input)
+ SceneResolution.watch(table_hit,viewport,false,Viewport.MSAA_2X if low_quality else -1)
  space=Node3D.new();viewport.add_child(space)
  board_space=Node3D.new();space.add_child(board_space)
  if not night.is_empty():

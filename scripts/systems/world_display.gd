@@ -8,6 +8,7 @@ var settings
 func setup(root_window:Window,prefs):
  window=root_window
  settings=prefs
+ get_viewport().set_meta(&"beaver_graphics_settings",settings)
 
  viewport=SubViewport.new()
  viewport.name="WorldViewport"

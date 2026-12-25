@@ -1,4 +1,5 @@
 extends Control
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 ## One bounded presentation viewport per trip. It never advances the outdoor sim.
 signal arrived
 const FONT=preload("res://assets/ui/front_menu/menu-bold.ttf")
@@ -27,7 +28,7 @@ var transit_name:Label
 var details:Label
 var progress:ProgressBar
 var display_stops:Array[String]=[]
-var viewport_wrap:SubViewportContainer
+var viewport_wrap:TextureRect
 const METRO_AUDIO_PATH:="res://scripts/transit/metro_audio.gd"
 const PASSENGERS:=[preload("res://assets/family/portraits/01.png"),preload("res://assets/family/portraits/04.png"),preload("res://assets/family/portraits/07.png")]
 const TRACK_SEGMENT:=5.0
@@ -93,13 +94,12 @@ func _stop_name(value,fallback:String)->String:
 func _ready()->void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  mouse_filter=Control.MOUSE_FILTER_STOP
- viewport_wrap=SubViewportContainer.new();viewport_wrap.stretch=true
- viewport_wrap.mouse_filter=Control.MOUSE_FILTER_IGNORE
- add_child(viewport_wrap);viewport_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  viewport=SubViewport.new();viewport.own_world_3d=true;viewport.audio_listener_enable_3d=true
  viewport.msaa_3d=Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
  viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
- viewport_wrap.add_child(viewport)
+ add_child(viewport)
+ viewport_wrap=SceneResolution.texture_surface(self,viewport)
+ viewport_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  rig=Node3D.new();viewport.add_child(rig)
  window_feed=Node3D.new();rig.add_child(window_feed)
  cabin=Node3D.new();rig.add_child(cabin)
