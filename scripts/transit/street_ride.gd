@@ -137,9 +137,45 @@ func toggle()->void:
   if f.is_empty() or not game.strategy.state.civic_enabled:return
   if game.strategy.state.civic_law.level(f)==0:
    pending_id=id;game.controls.reset();game._cancel_hud_gestures();game.mode="ride_confirm"
-   pending_dialog=ConfirmationDialog.new();pending_dialog.title="Чужой автомобиль";pending_dialog.dialog_text="Угнать машину? Местная полиция объявит розыск."
-   pending_dialog.ok_button_text="Угнать";pending_dialog.cancel_button_text="Отмена"
-   game.view.add_child(pending_dialog);pending_dialog.confirmed.connect(_answer.bind(true));pending_dialog.canceled.connect(_answer.bind(false));pending_dialog.popup_centered()
+   pending_dialog=ConfirmationDialog.new();pending_dialog.title="Чужой автомобиль";pending_dialog.dialog_text="Автомобиль принадлежит другому владельцу.\nПосле угона местная полиция объявит розыск."
+   pending_dialog.ok_button_text="Угнать";pending_dialog.cancel_button_text="Не угонять"
+   game.view.add_child(pending_dialog)
+   var style=preload("res://scripts/systems/service_menu_style.gd")
+   var modal_theme:=game.view.hud.menu_theme() as Theme
+   modal_theme.default_font=style.TEXT;modal_theme.default_font_size=18
+   var surface:=style.box(style.INK,style.EDGE)
+   surface.content_margin_top=20.;surface.content_margin_bottom=16.
+   surface.content_margin_left=22.;surface.content_margin_right=22.
+   modal_theme.set_stylebox("panel","AcceptDialog",surface)
+   modal_theme.set_stylebox("panel","ConfirmationDialog",surface)
+   var frame:=style.box(style.INK,style.AMBER)
+   frame.border_width_top=32;frame.content_margin_top=32.
+   modal_theme.set_stylebox("embedded_border","Window",frame)
+   modal_theme.set_stylebox("embedded_unfocused_border","Window",frame)
+   modal_theme.set_font("title_font","Window",style.TITLE)
+   modal_theme.set_font_size("title_font_size","Window",20)
+   modal_theme.set_color("title_color","Window",style.PAPER)
+   modal_theme.set_constant("title_height","Window",33)
+   modal_theme.set_constant("buttons_separation","AcceptDialog",18)
+   modal_theme.set_constant("buttons_separation","ConfirmationDialog",18)
+   modal_theme.set_color("font_color","Label",style.PAPER)
+   pending_dialog.theme=modal_theme
+   pending_dialog.get_label().autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+   pending_dialog.get_label().custom_minimum_size=Vector2(436,74)
+   pending_dialog.get_label().add_theme_font_size_override("font_size",19)
+   for b:Button in [pending_dialog.get_ok_button(),pending_dialog.get_cancel_button()]:
+    b.custom_minimum_size=Vector2(176,52)
+    style.action(b,b==pending_dialog.get_ok_button())
+    # Dialog container can reset custom minimums during popup/translation.
+    # Padding is part of the intrinsic button minimum in every theme state.
+    for state:String in ["normal","hover","pressed","disabled","focus"]:
+     var pad:=b.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+     pad.content_margin_top=16.;pad.content_margin_bottom=16.
+     pad.content_margin_left=36.;pad.content_margin_right=36.
+     b.add_theme_stylebox_override(state,pad)
+
+   pending_dialog.min_size=Vector2i(490,190)
+   pending_dialog.confirmed.connect(_answer.bind(true));pending_dialog.canceled.connect(_answer.bind(false));pending_dialog.popup_centered()
    return
  _take(id)
 

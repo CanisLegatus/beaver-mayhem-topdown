@@ -1,4 +1,5 @@
 extends Control
+const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 ## Station platform / destination selection. Coordinates stay in the route service.
 signal destination_selected(index:int)
 signal closed
@@ -33,19 +34,18 @@ func _ready()->void:
  header.mouse_filter=Control.MOUSE_FILTER_STOP
  header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
  header.offset_top=17;header.offset_left=18;header.offset_right=-18
- header.add_theme_stylebox_override("panel",_skin("142b2cea","52716c",15))
+ header.add_theme_stylebox_override("panel",_skin("162023f5","455c58",15))
  var row:=HBoxContainer.new();header.add_child(row)
  var text_:=VBoxContainer.new();text_.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(text_)
  var hint:=_label("АВТОБУСНАЯ ОСТАНОВКА" if is_bus else "БОБРОВСКОЕ МЕТРО  /  СТАНЦИЯ",14,MINT);text_.add_child(hint)
  text_.add_child(_label(station_name,25))
- row.add_child(_button("На поверхность" if not is_bus else "Назад",_exit,160.0))
+ row.add_child(_button("На поверхность" if not is_bus else "Уйти с остановки",_exit,160.0))
  right_card=PanelContainer.new();add_child(right_card)
  right_card.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
  right_card.offset_top=104;right_card.offset_bottom=-22;right_card.offset_left=-406 if is_bus else -328;right_card.offset_right=-18
- right_card.add_theme_stylebox_override("panel",_skin("112525ed","5a756c",14))
+ right_card.add_theme_stylebox_override("panel",_skin("162023f7","455c58",14))
  var layout:=VBoxContainer.new();right_card.add_child(layout);layout.add_theme_constant_override("separation",10)
- layout.add_child(_label("Маршруты от этой остановки" if is_bus else "Куда едем?",22))
- layout.add_child(_label("Линия → направление → остановка" if is_bus else "Выбери станцию назначения",14,MINT))
+ layout.add_child(_label("Ближайшие рейсы" if is_bus else "Станция назначения",22))
  var scroll:=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
  scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;layout.add_child(scroll)
  var list:=VBoxContainer.new();list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;list.add_theme_constant_override("separation",8);scroll.add_child(list)
@@ -100,11 +100,7 @@ func _label(words:String,px:int,color:=CREAM)->Label:
 func _button(words:String,action:Callable,w:=0.0)->Button:
  var button:=Button.new();button.text=words;button.custom_minimum_size=Vector2(w,49)
  button.size_flags_vertical=Control.SIZE_SHRINK_CENTER
- button.add_theme_font_override("font",FONT);button.add_theme_font_size_override("font_size",15)
- button.add_theme_color_override("font_color",CREAM)
- button.add_theme_stylebox_override("normal",_skin("233f3f","5a756c",11))
- button.add_theme_stylebox_override("hover",_skin("365958","89baab",11))
- button.add_theme_stylebox_override("pressed",_skin("143839","8bc4b2",11))
+ MenuStyle.action(button)
  button.pressed.connect(action)
  return button
 

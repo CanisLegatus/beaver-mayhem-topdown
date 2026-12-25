@@ -94,6 +94,9 @@ var book_reader:Control
 var book_library:Control
 var book_library_return:="inventory"
 var book_return:="playing"
+var book_return_to_library:=false
+var book_library_from_shelf:=false
+var book_library_selected:=""
 const ReadingCatalog=preload("res://scripts/books/catalog.gd")
 const ActivityLoader=preload("res://scripts/systems/activity_loader.gd")
 const LoadingOverlay=preload("res://scripts/systems/loading_overlay.gd")
@@ -625,6 +628,10 @@ func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_WM_GO_BACK_REQUEST]:
   _cancel_hud_gestures()
   controls.reset()
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="sound_credits" and is_instance_valid(view):view.close_credits();return
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="notice" and is_instance_valid(view):view.close_notice();return
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode in ["inventory","strategy","journal","greet","trade","dialogue","paused"] and is_instance_valid(view):
+  resume();return
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="map" and is_instance_valid(view):
   resume();return
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="jobs":
@@ -682,6 +689,7 @@ func _notification(what):
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="residence":
   close_residence_picker.call_deferred();return
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(view):
+  if mode=="return_to_title":show_screen("paused");return
   if mode=="family_roulette":close_family_roulette()
   elif mode=="graphics":view.close_graphics()
   elif mode=="menu_audio":show_screen(view.front_audio_return)
@@ -824,6 +832,9 @@ func _input(event):
   return
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_ESCAPE:
+   if mode=="sound_credits":view.close_credits();get_viewport().set_input_as_handled();return
+   if mode=="notice":view.close_notice();get_viewport().set_input_as_handled();return
+   if mode=="return_to_title":show_screen("paused");get_viewport().set_input_as_handled();return
    if mode=="family_roulette":
     close_family_roulette()
     get_viewport().set_input_as_handled()
@@ -1876,11 +1887,13 @@ func _return_from_kitchen()->void:
   home_room.show()
   home_room.set_suspended(false)
 
-func _open_book_library(at_shelf:bool=false)->void:
+func _open_book_library(at_shelf:bool=false,selected_book:String="")->void:
  if mode not in ["home","inventory"] or is_instance_valid(book_library):return
  if at_shelf and (mode!="home" or not is_instance_valid(home_room) or not home_room._bookshelf_near()):return
  if not at_shelf and inventory.book_marks.is_empty():return
  book_library_return=mode
+ book_library_from_shelf=at_shelf
+ book_library_selected=selected_book
  if mode=="home":
   home_room.set_suspended(true)
   home_room.hide()
@@ -1888,7 +1901,7 @@ func _open_book_library(at_shelf:bool=false)->void:
  controls.reset()
  mode="book_library"
  book_library=load("res://scripts/books/library.gd").new()
- book_library.setup(inventory,at_shelf)
+ book_library.setup(inventory,at_shelf,selected_book)
  book_library.closed.connect(_close_book_library,CONNECT_DEFERRED)
  book_library.read_requested.connect(_read_from_library,CONNECT_DEFERRED)
  view.panel.add_child(book_library)
@@ -1896,7 +1909,7 @@ func _open_book_library(at_shelf:bool=false)->void:
 func _read_from_library(id:String)->void:
  if mode!="book_library":return
  _close_book_library()
- _open_book(id)
+ _open_book(id,true)
 
 func _remove_book_library()->void:
  if is_instance_valid(book_library):
@@ -1913,13 +1926,15 @@ func _close_book_library()->void:
   home_room.set_suspended(false)
  else:view.inventory_panel()
 
-func _open_book(id:String)->void:
+func _open_book(id:String,from_library:bool=false)->void:
  if mode not in ["playing","inventory","home"] or not inventory.owns_book(id) or is_instance_valid(book_reader):return
  if not is_instance_valid(player) or player.dead or inventory.reviving>0:return
  if mode=="home" and (not is_instance_valid(home_room) or home_room.editing or home_room.suspended or is_instance_valid(home_shop)):return
  var pages:=ReadingCatalog.pages(id)
  if pages.is_empty():return
  book_return=mode
+ book_return_to_library=from_library
+ book_library_selected=id if from_library else ""
  _load_activity("res://scripts/books/reader.gd","Книга",_mount_book.bind(id,pages))
 
 func _mount_book(script:GDScript,id:String,pages:Array[String])->void:
@@ -1959,12 +1974,15 @@ func _close_book(page:int,id:String)->void:
  if mode!="reading" or not is_instance_valid(book_reader):return
  inventory.mark_book(id,page)
  _remove_book_reader()
+ var reopen:=book_return_to_library
+ book_return_to_library=false
  if book_return=="home" and is_instance_valid(home_room):
   mode="home"
   home_room.show()
   home_room.set_suspended(false)
  elif book_return=="inventory":view.inventory_panel()
  else:resume()
+ if reopen:_open_book_library(book_library_from_shelf,book_library_selected)
 
 func _open_jigota()->void:
  if mode!="home" or not is_instance_valid(home_room) or is_instance_valid(home_shop) or is_instance_valid(jigota_trial):return
@@ -2098,6 +2116,29 @@ func draw_player_look()->int:
  # Directional-art pilot: lock only NEW rolls. Existing saves/wheel library remain valid.
  return CLASSIC_LOOK
 
+func open_new_game()->void:
+ # New characters currently use a single fully supported directional look.
+ if mode!="menu" or is_instance_valid(roulette) or not is_instance_valid(level):return
+ pending_look_id=draw_player_look()
+ if Residences.available(level.model):
+  _show_residence_picker()
+  return
+ if elapsed>.01:
+  var chosen_look:=pending_look_id
+  start_level(world_seed,level.model.generation)
+  pending_look_id=chosen_look
+ set_player_look(pending_look_id)
+ pending_look_id=0
+ jigota_charge.refill()
+ resume()
+
+func _show_residence_picker()->void:
+ var picker=preload("res://scripts/home/residence_picker.gd").new()
+ picker.selected.connect(_confirm_residence)
+ picker.cancelled.connect(close_residence_picker)
+ show_screen("residence")
+ view.panel.add_child(picker)
+
 func open_family_roulette()->void:
  if mode!="menu" or is_instance_valid(roulette):return
  var screen_script=load("res://scripts/systems/family_roulette.gd")
@@ -2117,11 +2158,7 @@ func _confirm_family_look(look_id:int)->void:
  if Residences.available(level.model):
   pending_look_id=look_id
   _remove_family_roulette()
-  var picker=preload("res://scripts/home/residence_picker.gd").new()
-  picker.selected.connect(_confirm_residence)
-  picker.cancelled.connect(close_residence_picker)
-  show_screen("residence")
-  view.panel.add_child(picker)
+  _show_residence_picker()
   return
  set_player_look(look_id)
  jigota_charge.refill()
@@ -2196,6 +2233,9 @@ func field_menu(callback:Callable)->void:
 func resume():
  if death_presentation_active():return
  _cancel_hud_gestures()
+ view._shell_claims_back=false
+ if view._atlas_owns_back:view._restore_back_after_atlas.call_deferred()
+ if view.is_dossier_open():view.dismiss_dossier()
  if mode=="map":view.close_live_atlas()
  if is_instance_valid(preserved_panel):
   view.panel.queue_free()
@@ -2220,7 +2260,8 @@ func save_game():
  if not level.model.district_preview.is_empty():
   view.notice("Test district: campaign saves are not changed.");return
  var result=preload("res://scripts/investigation/save_store.gd").new().save_game(self)
- view.notice("Game saved." if result==OK else "Save failed: "+error_string(result))
+ if result==OK:view.toast("Игра сохранена")
+ else:view.notice("Не удалось сохранить: "+error_string(result))
 func load_campaign_districts():
  load_game(true)
 func load_game(use_district_slot:bool=false):
@@ -2237,7 +2278,10 @@ func load_game(use_district_slot:bool=false):
  var result=store.load_game(self,slot)
  if use_district_slot and generation<9 and result==ERR_FILE_NOT_FOUND:result=store.load_game(self,store.DISTRICT_PATH)
  if result==OK and mode=="home" and is_instance_valid(home_room):home_room.show_status("Игра загружена")
- else:view.notice("Game restored." if result==OK else "Cannot load save: "+error_string(result))
+ elif result==OK:
+  if mode=="menu" or mode=="paused":resume()
+  view.toast("Сохранение загружено")
+ else:view.notice("Не удалось загрузить: "+error_string(result))
 
 func nearby_service():
  for chunk in level.loaded.values():

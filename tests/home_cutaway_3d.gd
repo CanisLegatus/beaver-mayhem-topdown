@@ -110,8 +110,8 @@ func _workstation(g,room:Control,cut)->void:
   "native movable body walked through the study opening, same cutaway and canvas")
  check(room._computer_near(),"original proximity rule at computer remains usable")
  var action:Button=g.view.hud.interact
- check(action.is_visible_in_tree() and action.text.contains("Компьютер"),"workstation still has its original proximity HUD action")
- if action.is_visible_in_tree() and action.text.contains("Компьютер"):
+ check(action.is_visible_in_tree() and action.text.contains("Мебель"),"workstation exposes furniture catalog through proximity HUD")
+ if action.is_visible_in_tree() and action.text.contains("Мебель"):
   await _capture("home-study-in-game")
   await FieldTap.tap(action)
   await _frames()

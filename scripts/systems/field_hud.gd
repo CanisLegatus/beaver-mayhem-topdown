@@ -122,7 +122,7 @@ func setup(v):
  for state in ["normal","hover","pressed","focus"]:map_button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
  map_button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
  command_button=action("⚑",Rect2(0,0,44,44),func():game.field_menu(view.strategy_menu));command_button.tooltip_text="Фракции / F"
- journal_button=action("≡",Rect2(0,0,44,44),func():game.field_menu(view.journal));journal_button.tooltip_text="Журнал расследования / J"
+ journal_button=action("≡",Rect2(0,0,44,44),func():game.field_menu(view.journal));journal_button.tooltip_text="Журнал: разговоры, поручения и работа / J"
  combat_detail=word("",Vector2.ZERO,12,WHITE);combat_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;combat_detail.size=Vector2(244,0)
  objective=word("",Vector2.ZERO,12,GOLD);objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;objective.size=Vector2(244,0)
  interact=action("E · ВЗАИМОДЕЙСТВИЕ",Rect2(0,0,224,46),game.interact);interact.add_theme_font_size_override("font_size",16);interact.hide()
@@ -161,7 +161,7 @@ func setup(v):
  # decorative launcher and weapon-stat plate are deliberately not constructed.
  var weapon=action("",Rect2(0,0,170,53),func():pass)
  weapon.mouse_filter=Control.MOUSE_FILTER_IGNORE;weapon.hide()
- var tools=action("",Rect2(0,0,47,53),func():game.field_menu(view.strategy_menu));tools.tooltip_text="Командование / F"
+ var tools=action("",Rect2(0,0,47,53),func():game.field_menu(view.strategy_menu));tools.tooltip_text="Отношения с фракциями / F"
  var bag=action("",Rect2(0,0,47,53),func():game.field_menu(view.inventory_panel));bag.tooltip_text="Инвентарь / I"
  view.art(tools,"res://assets/ui/tools.png",Vector2(4,4),Vector2(39,42))
  view.art(bag,"res://assets/ui/backpack.png",Vector2(4,4),Vector2(39,42))
@@ -170,6 +170,11 @@ func setup(v):
  quick_slots=[heal,tonic,weapon,tools,bag]
  for node in [left_name,left_score,right_score,battle_title,capture_label,world_clock,capture_caption,portraits.left,portraits.right]+reinforcement_nodes:
   centered_nodes[node]=node.position
+ # The identity panel is already visible and intercepts touch. Give it a
+ # useful destination without adding another icon to the small phone HUD.
+ var profile_button=action("",PLAYER_CARD,func():game.field_menu(view.open_dossier.bind("character")))
+ profile_button.name="OpenCharacter";profile_button.tooltip_text="Персонаж: здоровье и характеристики"
+ for state in ["normal","hover","pressed","disabled"]:profile_button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
  arc=preload("res://scripts/equipment/field_arc.gd").new();add_child(arc);arc.setup(self)
  # The semantic context button stays alive as the source of captured NPC/door offers.
  # Only the round primary depicts it; its old rail cannot intercept an invisible hit.

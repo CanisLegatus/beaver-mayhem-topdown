@@ -58,7 +58,10 @@ func run():
   atlas.select_at(point*atlas.zoom+atlas.offset)
   var ui=game.view.strategy_view
   check(ui.selected==target.id and ui.current_tab=="territory" and atlas.offset==previous and atlas.zoom==2,"map selects inline with zoom and position intact")
-  check("Гарнизон" in ui.live_label.text and "Технологии" in ui.live_label.text and "Снабжение" in ui.live_label.text,"selected province supplies strategic details")
+  check("Гарнизон" in ui.live_label.text and "Подкрепления" in ui.live_label.text and "Снабжение" in ui.live_label.text and not ("Технологии" in ui.live_label.text),"selected province supplies concise strategic details")
+  ui.toggle_map_details()
+  check("Технологии" in ui.live_label.text,"expanded province supplies strategic details")
+  ui.toggle_map_details()
   ui.show_legend()
   check(ui.legend_scroll.visible and not ui.details_scroll.visible,"legend opens beside the same map")
   ui.show_legend()

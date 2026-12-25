@@ -1,4 +1,5 @@
 extends Control
+const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
@@ -143,7 +144,7 @@ func _ready()->void:
  _update_hud()
 
 func _skin(alpha:float)->StyleBoxFlat:
- var s:=StyleBoxFlat.new();s.bg_color=Color(0.057,0.065,0.081,alpha);s.border_color=Color("#786152")
+ var s:=MenuStyle.box(Color(0.09,0.14,0.14,alpha),MenuStyle.EDGE)
  s.set_border_width_all(1);s.set_corner_radius_all(8)
  s.content_margin_left=11;s.content_margin_right=11;s.content_margin_top=7;s.content_margin_bottom=7
  return s
@@ -159,8 +160,7 @@ func _label(parent:Node,value:String,font_size:int)->Label:
 func _button(parent:Node,value:String,action:Callable)->Button:
  var b:=Button.new();b.text=value;b.focus_mode=Control.FOCUS_NONE
  b.custom_minimum_size=Vector2(TOUCH_TARGET,TOUCH_TARGET) if touch_ui else Vector2(0,36)
- b.add_theme_font_override("font",FONT);b.add_theme_stylebox_override("normal",_skin(1.0))
- b.add_theme_stylebox_override("hover",_skin(.75));b.add_theme_color_override("font_color",GOLD)
+ MenuStyle.action(b,value=="Начать партию" or value=="Следующая партия")
  if touch_ui:b.add_theme_font_size_override("font_size",18)
  parent.add_child(b)
  if action.is_valid():b.pressed.connect(action)

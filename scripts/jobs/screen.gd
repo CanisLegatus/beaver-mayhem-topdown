@@ -1,4 +1,5 @@
 extends Control
+const Style=preload("res://scripts/systems/service_menu_style.gd")
 const Manuals=preload("res://scripts/jobs/manual.gd")
 const GuardWarm=preload("res://scripts/jobs/guard_shift_warm.gd")
 const GuardTable=preload("res://scripts/jobs/freecell_table.gd")
@@ -15,10 +16,10 @@ const L=preload("res://scripts/jobs/retail_ledger.gd")
 const M=preload("res://scripts/jobs/market.gd")
 const Depot=preload("res://scripts/jobs/warehouse.gd")
 const Shop=preload("res://scripts/jobs/shop.gd")
-const PAPER=Color("f9efcb")
-const JADE=Color("79dbb8")
-const GOLD=Color("ffc46e")
-const MUTED=Color("a7c7c2")
+const PAPER=Color("efe5ce")
+const JADE=Color("78c5b0")
+const GOLD=Color("e8bc78")
+const MUTED=Color("a8b7b1")
 var board
 var page=""
 var content:Control
@@ -88,16 +89,13 @@ func tile(x,y,w,h,tint)->void:
 func word(x,y,w,h,text,fs=18,tint=PAPER)->Label:
  var l=Label.new();l.position=Vector2(x,y);l.size=Vector2(w,h);l.text=text
  l.add_theme_color_override("font_color",tint);l.add_theme_font_size_override("font_size",fs)
+ l.add_theme_font_override("font",Style.TITLE if fs>=22 else Style.TEXT)
  l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  l.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(l);return l
 
 func button(x,y,w,text,fn:Callable,active=true,h=50)->Button:
  var b=Button.new();b.text=text;b.position=Vector2(x,y);b.size=Vector2(w,h)
- b.add_theme_font_size_override("font_size",16);b.focus_mode=Control.FOCUS_NONE
- b.add_theme_color_override("font_color",PAPER)
- b.add_theme_stylebox_override("normal",board.game.view.hud.chrome(Color("1d4947"),Color("558474"),7))
- b.add_theme_stylebox_override("pressed",board.game.view.hud.chrome(Color("916540"),GOLD,7))
- b.add_theme_stylebox_override("hover",board.game.view.hud.chrome(Color("28625a"),GOLD,7))
+ Style.action(b)
  b.disabled=not active
  if fn.get_method()==&"action":b.set_meta("shift_action",fn.get_bound_arguments()[0])
  b.pressed.connect(func():
@@ -113,7 +111,7 @@ func frame(key:String,title:String)->void:
  if is_instance_valid(content):remove_child(content);content.queue_free()
  if page!="shift" and is_instance_valid(scene):remove_child(scene);scene.queue_free();scene=null
  content=Control.new();content.size=size;content.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(content)
- tile(0,0,960,4,"e9b468")
+ tile(0,0,960,3,"e8bc78")
  var with_book=key in ["detail","shift","summary","manifest"]
  var title_label=word(24,12,402 if with_book else 644,50,title,22 if with_book else 28)
  title_label.clip_text=true
@@ -121,63 +119,51 @@ func frame(key:String,title:String)->void:
  var back_caption:="К смене" if key in ["shift","manifest"] else ("В будку" if board.guard_room!="" else "На улицу")
  if disposable_shift:back_caption="К тестам"
  button(758,12,178,back_caption,board.back)
- tile(24,73,912,2,"25504c")
+ tile(24,73,912,1,"455c58")
 
 func list_jobs(p:Dictionary)->void:
  var offers=board.vacancies() if p.is_empty() else {}
  var ids=board.hiring if p.is_empty() else board.jobs_here(p)
  frame("list","Биржа труда" if p.is_empty() else p.label+" • вакансии")
- word(24,79,700,34,"Выбери работу и доберись до работодателя." if p.is_empty() else "Можно устроиться на месте.",17,MUTED)
- for i in ids.size():
-  var id=ids[i]
-  # First card leads; positions and hit rects are the same in touch and PC.
-  var compact=ids.size()>5
-  var feature=ids.size()==5 and i==0
-  var column=i-1 if ids.size()==5 else i
-  var x=24+(i%3)*308 if compact else (24 if feature else 24+(column%2)*462)
-  var y=122+int(i/3)*68 if compact else (119 if feature else 119+int(column/2)*113+(113 if ids.size()==5 else 0))
-  var width=296 if compact else (912 if feature else 450)
-  var height=60 if compact else 101
-  var place=offers.get(id,{}) if p.is_empty() else p
-  var local=board.at_site(place)
-  var card=button(x,y,width,C.title(id),detail.bind(id,place),true,height)
-  card.set_meta("job_id",id)
-  if not compact:card.add_theme_font_size_override("font_size",22)
-  card.alignment=HORIZONTAL_ALIGNMENT_LEFT
-  for style in ["normal","pressed","hover"]:
-   var shade="193033" if not local else "214a3d"
-   if style=="pressed":shade="704e32"
-   if style=="hover":shade="215457"
-   var edge=JADE if local else Color("476965")
-   var bg=board.game.view.hud.chrome(Color(shade),edge,8)
-   bg.content_margin_left=62 if compact else 86;bg.content_margin_bottom=21 if compact else 53;bg.content_margin_top=0
-   card.add_theme_stylebox_override(style,bg)
+ Style.label(content,"ВАКАНСИЯ",Rect2(28,85,380,28),16,Style.MUTED,true)
+ Style.label(content,"ОПЛАТА ЗА СМЕНУ",Rect2(540,85,192,28),16,Style.MUTED,true)
+ var scroll:=ScrollContainer.new()
+ scroll.name="VacancyList";scroll.position=Vector2(24,116);scroll.size=Vector2(714,343)
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ scroll.scroll_deadzone=12;scroll.follow_focus=true;content.add_child(scroll)
+ var list:=VBoxContainer.new()
+ list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ list.add_theme_constant_override("separation",5);scroll.add_child(list)
+ var active=0
+ for id:String in ids:
+  var place:Dictionary=offers.get(id,{}) if p.is_empty() else p
+  var local:bool=board.at_site(place)
+  var available:=not place.is_empty()
+  if available:active+=1
+  var row:=Button.new()
+  row.name="Vacancy_"+id;row.set_meta("job_id",id)
+  row.accessibility_name=C.title(id);row.tooltip_text=C.PITCH.get(id,C.employer(id))
+  row.custom_minimum_size=Vector2(0,64)
+  Style.action(row)
+  if local:row.add_theme_stylebox_override("normal",Style.box(Color("223731"),Style.TEAL,true))
+  list.add_child(row)
   var pin=Emblem.new();pin.setup(id,C.LIST.keys().find(id))
-  pin.position=Vector2(7,6) if compact else Vector2(13,20)
-  if not compact:pin.scale=Vector2(1.25,1.25)
-  card.add_child(pin)
-  var where="У входа" if local else "Закрыто" if place.is_empty() else "Маршрут   ·   %d м"%ceili(board.distance(place)/board.UNITS_PER_METRE)
+  pin.position=Vector2(8,8);row.add_child(pin)
+  Style.label(row,C.title(id),Rect2(66,6,470,27),20,Style.PAPER,true)
+  var commute:String="На месте" if local else ("Закрыто" if not available else "%d м"%ceili(board.distance(place)/board.UNITS_PER_METRE))
   var metro:String=board.metro_caption(place)
-  if compact:
-   if not metro.is_empty():
-    var subtitle:=word(x+62,y+27,width-74,17,metro,13,JADE)
-    subtitle.clip_text=true;subtitle.autowrap_mode=TextServer.AUTOWRAP_OFF
-    subtitle.tooltip_text=metro;subtitle.set_meta("metro_for",id);subtitle.set_meta("metro_id",board.nearest_metro(place).id)
-    var dist:=word(x+62,y+43,width-74,15,where,11,MUTED)
-    dist.clip_text=true;dist.autowrap_mode=TextServer.AUTOWRAP_OFF
-   else:word(x+62,y+31,163,24,where,14,JADE if local else MUTED)
-   word(x+212,y+12,80,31,"до $%d"%C.wage(id),15,GOLD)
-  else:
-   word(x+86,y+40,width-102,23,C.PITCH.get(id,C.employer(id)),16,PAPER)
-   if not metro.is_empty():
-    var route_line:=word(x+86,y+62,width-106,18,where,14,JADE if local else MUTED)
-    route_line.clip_text=true
-    var metro_line:=word(x+86,y+80,width-106,18,metro,14,JADE)
-    metro_line.clip_text=true;metro_line.autowrap_mode=TextServer.AUTOWRAP_OFF
-    metro_line.tooltip_text=metro;metro_line.set_meta("metro_for",id);metro_line.set_meta("metro_id",board.nearest_metro(place).id)
-   else:word(x+86,y+67,width-108,24,where,16,JADE if local else MUTED)
-   word(x+width-111,y+11,102,29,"до $%d"%C.wage(id),19,GOLD)
-   if feature:word(x+560,y+34,230,30,C.employer(id),17,JADE)
+  var station:=Style.label(row,metro,Rect2(66,33,327,26),16,Style.TEAL)
+  if not metro.is_empty():
+   station.set_meta("metro_for",id);station.set_meta("metro_id",board.nearest_metro(place).id)
+  Style.label(row,commute,Rect2(401,33,108,26),16,Style.TEAL if local else Style.MUTED)
+  Style.label(row,"до $%d"%C.wage(id),Rect2(516,13,153,39),18,Style.AMBER,true)
+  row.pressed.connect(func():board.game.sound.play_sfx("ui");detail(id,place))
+ Style.line(content,Rect2(752,91,1,374))
+ Style.label(content,"ОТКРЫТО СЕЙЧАС",Rect2(768,92,166,30),16,Style.TEAL,true)
+ Style.label(content,"%d из %d"%[active,ids.size()],Rect2(768,126,166,54),31,Style.PAPER,true)
+ word(768,191,165,146,"Открой вакансию, чтобы узнать условия и проложить маршрут. Смена начинается у работодателя.",16,MUTED)
+ if ids.is_empty():
+  word(39,112,670,86,"Здесь сейчас не нанимают. Посмотри вакансии по городу.",18,MUTED)
  if not p.is_empty():button(24,472,232,"Все вакансии",list_jobs.bind({}))
  word(345,470,590,50,board.last_receipt,18,JADE)
 
@@ -187,8 +173,10 @@ func preview(id:String,local:Dictionary)->void:
  detail(id,at)
 
 func address(p:Dictionary)->String:
- if p.is_empty():return "Недоступно • проверь часы работы"
- return "%s  ·  сектор %d:%d  ·  %d м\n%s"%[p.label,p.cell.x,p.cell.y,ceili(board.distance(p)/board.UNITS_PER_METRE),board.metro_caption(p)]
+ if p.is_empty():return "Сейчас закрыто • проверь часы работы"
+ var metro:String=board.metro_caption(p)
+ var line:="%s  ·  %d м"%[p.label,ceili(board.distance(p)/board.UNITS_PER_METRE)]
+ return line if metro.is_empty() else line+"\n"+metro
 
 func best_score(level:int)->String:
  var record=board.records.get(level,[])
@@ -197,7 +185,7 @@ func best_score(level:int)->String:
 func detail(id:String,p:Dictionary,message="",level:int=-1)->void:
  if id not in board.hiring:return
  frame("detail",C.title(id))
- button(440,12,116,"Книга",open_manual.bind(id))
+ button(440,12,122,"Книга",open_manual.bind(id))
  tile(24,94,260,344,"183638")
  if id=="loader":
   level=board.last_level() if level<0 else clampi(level,0,board.last_level())
@@ -211,7 +199,7 @@ func detail(id:String,p:Dictionary,message="",level:int=-1)->void:
  word(312,88,610,44,C.employer(id),23,GOLD)
  word(312,140,620,55,address(p),19,JADE)
  word(312,205,600,108,C.LIST[id][4],20)
- word(312,320,594,52,"До $%d  •  закрыто смен: %d"%[C.wage(id),board.completed.get(id,0)],18,GOLD)
+ word(312,320,594,52,"До $%d  •  завершено смен: %d"%[C.wage(id),board.completed.get(id,0)],18,GOLD)
  word(312,372,624,65,message if message!="" else "Закрыто или нет доступа. Можно выбрать другую работу." if p.is_empty() else "Найм у входа. За незавершённую смену не платят.",16,MUTED)
  if board.guard_room=="":button(24,464,256,"Все вакансии",list_jobs.bind({}))
  if board.guard_room=="" and not board.offer.is_empty():button(300,464,248,"Снять метку",board.abandon)
@@ -225,9 +213,9 @@ func summary()->void:
  var target=board.resolve(board.destination())
  word(30,102,890,58,C.employer(a.id)+"  /  "+address(target),22,GOLD)
  word(30,167,860,100,C.LIST[a.id][4],20)
- var pause_tip="На улице сможешь сохранить игру через паузу и вернуться к работе. Если бросишь смену, оплаты не будет."
- if a.id=="guard":pause_tip="12 минут за столом. Пока ты здесь, часы стоят. Сохраняйся через паузу на улице. В 09:00 оплата за карты в домах минус $20 за каждый унесённый мешок. Бросишь смену — без оплаты."
- if a.id=="clerk":pause_tip="Для перерыва нажми «На улицу» и сохранись через паузу. Продолжишь у этого входа. Заказы, оснащение и остатки останутся в магазине даже при отмене смены."
+ var pause_tip="Смена на паузе. Сохранить игру можно на улице. Незавершённую работу не оплатят."
+ if a.id=="guard":pause_tip="Часы в будке стоят, пока открыта сводка. Оплата в 09:00: за собранные карты, минус $20 за каждый унесённый мешок."
+ if a.id=="clerk":pause_tip="Продолжить смену можно у этого входа. Заказы, оснащение и остатки сохранятся даже при отмене смены."
  word(30,279,860,104,pause_tip,18,MUTED)
  button(24,452,230,"Бросить смену",confirm_cancel)
  if a.id=="courier":button(606,452,330,"Накладная",manifest)
@@ -276,7 +264,7 @@ func manifest(message="")->void:
   if estimate.left<0 and not order.delivered:status+=" · −$%d"%int(order.get("late_fee",16))
   word(x+82,y+57,358,21,status,14,JADE if order.delivered or (estimate.can_estimate and estimate.margin>=0) else GOLD)
   if not order.delivered:
-   button(x+83,y+79,355,"Идти к получателю" if i==state.target else "Выбрать адрес",board.choose.bind(i),true,43)
+   button(x+83,y+79,355,"Идти к получателю" if i==state.target else "Выбрать адрес",board.choose.bind(i),true,44)
  var s_notice:String="Активный адрес подсвечен. У двери открой сумку." if not here else "У двери %s. Проверь имя и содержимое."%C.NAMES[chosen.person]
  if not problem.is_empty():s_notice=problem+". Можно выбрать другой заказ или заменить получателя."
  elif not here and selected_route.is_empty():s_notice="Безопасный путь не найден. Доступна замена получателя."

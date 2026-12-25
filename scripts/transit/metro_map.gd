@@ -2,6 +2,7 @@ extends Control
 ## Read-only transit signage. The same geometry runs on the hand held map
 ## and the small boards mounted to the physical platform and carriage.
 signal dismissed
+const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const FONT=preload("res://assets/ui/front_menu/menu-bold.ttf")
 const INK:=Color("f4ebd0")
 const DIM:=Color("b1c8cc")
@@ -28,6 +29,8 @@ var schematic_only:=false
 var map_clip:Control
 var graph
 var directory:ScrollContainer
+var station_search:LineEdit
+var station_empty:Label
 var buttons:Array[Button]=[]
 var scale_factor:=1.
 var shift:=Vector2.ZERO
@@ -139,15 +142,19 @@ func _layout_button()->void:
  if is_instance_valid(graph):
   var top:=panel_rect.position.y+86.
   var x:=panel_rect.position.x+24.
-  var widths:=Vector4(48.,48.,82.,154.)
+  var widths:=Vector4(48.,48.,105.,167.)
   for i in buttons.size():
    buttons[i].position=Vector2(x,top)
    buttons[i].size=Vector2(widths[i],48.)
    x+=widths[i]+7.
   map_clip.position=Vector2(panel_rect.position.x+21.,top+53.)
   map_clip.size=Vector2(maxf(2.,panel_rect.size.x-42.),maxf(64.,panel_rect.end.y-211.-map_clip.position.y))
-  directory.position=map_clip.position
-  directory.size=Vector2(map_clip.size.x,map_clip.size.y+40.)
+  station_search.position=map_clip.position
+  station_search.size=Vector2(map_clip.size.x,46.)
+  directory.position=map_clip.position+Vector2(0,53)
+  directory.size=Vector2(map_clip.size.x,maxf(48.,map_clip.size.y-13.))
+  station_empty.position=directory.position+Vector2(8,3)
+  station_empty.size=Vector2(directory.size.x-16.,48.)
   _sync_explorer()
  queue_redraw()
 
@@ -168,6 +175,7 @@ func _build_explorer()->void:
  map_clip.add_child(graph)
  directory=ScrollContainer.new()
  directory.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ directory.scroll_deadzone=12;directory.follow_focus=true
  add_child(directory)
  directory.hide()
  var entries:=VBoxContainer.new()
@@ -184,13 +192,26 @@ func _build_explorer()->void:
   button.text=name_of(id)+"   ·   "+"/".join(lines)+("   ·   пересадка" if corridor_count(id)>1 else "")
   button.alignment=HORIZONTAL_ALIGNMENT_LEFT
   button.custom_minimum_size.y=48.
-  decorate(button)
+  button.set_meta("station_name",name_of(id))
+  MenuStyle.action(button)
   entries.add_child(button)
   button.pressed.connect(_focus_station.bind(id))
- for label:String in ["−","+","Обзор","Все станции"]:
+ station_search=LineEdit.new()
+ station_search.name="StationSearch"
+ station_search.placeholder_text="Найти станцию…"
+ station_search.clear_button_enabled=true
+ station_search.add_theme_font_override("font",MenuStyle.TEXT)
+ station_search.add_theme_font_size_override("font_size",19)
+ station_search.add_theme_stylebox_override("normal",MenuStyle.box(MenuStyle.PANEL,MenuStyle.EDGE))
+ station_search.add_theme_stylebox_override("focus",MenuStyle.box(MenuStyle.PANEL,MenuStyle.TEAL))
+ station_search.text_changed.connect(_filter_stations)
+ add_child(station_search);station_search.hide()
+ station_empty=MenuStyle.label(self,"Станция не найдена",Rect2(),17,MenuStyle.MUTED)
+ station_empty.hide()
+ for label:String in ["−","+","Сброс","Все станции"]:
   var button:=Button.new()
   button.text=label
-  decorate(button)
+  MenuStyle.action(button)
   add_child(button)
   buttons.append(button)
  buttons[0].pressed.connect(func():_zoom_at(map_clip.size*.5,1./1.45))
@@ -207,10 +228,23 @@ func _show_directory(enabled:bool)->void:
  mouse_drag=false
  map_clip.visible=not enabled
  directory.visible=enabled
+ station_search.visible=enabled
+ if not enabled:station_search.release_focus()
+ _filter_stations(station_search.text)
  buttons[0].disabled=enabled
  buttons[1].disabled=enabled
  buttons[3].text="К схеме" if enabled else "Все станции"
  _sync_explorer()
+
+func _filter_stations(query:String)->void:
+ var needle:=query.strip_edges().to_lower().replace("ё","е")
+ var visible_count:=0
+ for row:Button in directory.get_child(0).get_children():
+  var name0:=str(row.get_meta("station_name","")).to_lower().replace("ё","е")
+  row.visible=needle.is_empty() or name0.contains(needle)
+  if row.visible:visible_count+=1
+ station_empty.visible=directory.visible and visible_count==0
+ directory.scroll_vertical=0
 
 func _focus_station(id:String)->void:
  _show_directory(false)
@@ -606,8 +640,8 @@ func _draw()->void:
  var x:=panel_rect.position.x+24.
  var y:=panel_rect.position.y+31.
  var w:=panel_rect.size.x-48.
- _txt(Vector2(x,y),"ГОРОДСКОЙ ТРАНСПОРТ   /   ПОД ЗЕМЛЁЙ",15,w-165.,TINTS[0])
- _txt(Vector2(x,y+36.),"Схема метро",30,w-165.,INK)
+ _txt(Vector2(x,y),"ГОРОД  /  ТРАНСПОРТ",15,w-165.,MenuStyle.TEAL)
+ _txt(Vector2(x,y+36.),"Метро",30,w-165.,MenuStyle.PAPER)
  var badge:="%d линии  •  %d станций"%[route_lines.size(),stop_by_id.size()]
  if route_lines.size()==1:badge="1 линия  •  %d станций"%stop_by_id.size()
  _txt(Vector2(x+w-(385. if route_lines.size()>=6 else 225.),y+40.),badge,14,225.,DIM,HORIZONTAL_ALIGNMENT_RIGHT)

@@ -47,7 +47,7 @@ func run():
  b.open();b.screen.list_jobs({});await wait_frames()
  ck(g.mode=="jobs" and not offers.is_empty(),"real job listing opened")
  var labels:=0
- for node in b.screen.content.get_children():
+ for node in b.screen.content.find_children("*","Label",true,false):
   if not node.has_meta("metro_for"):continue
   var id:=str(node.get_meta("metro_for"))
   var place:Dictionary=offers.get(id,{})

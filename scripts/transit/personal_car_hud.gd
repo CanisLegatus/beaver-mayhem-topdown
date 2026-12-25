@@ -1,10 +1,10 @@
 extends Control
 ## Separate cockpit touch targets. Each finger owns its control until release;
 ## the steering finger can roll across both arrows without releasing the gas.
-const MAIN=Color("f6ead1")
-const WARM=Color("fac477")
-const SUB=Color("789a9c")
-const DARK=Color(.038,.071,.089,.95)
+const MAIN=Color("efe5ce")
+const WARM=Color("e8bc78")
+const SUB=Color("a8b7b1")
+const DARK=Color("162023f4")
 const PANEL_WIDTH:=400.
 const FONT:Font=preload("res://assets/ui/front_menu/menu-bold.ttf")
 const FACE={"left":"‹","right":"›","gas":"ГАЗ","brake":"ТОРМОЗ","toggle":"Выйти","pause":"Ⅱ","map":"Карта"}
@@ -44,10 +44,15 @@ func _skin(s:StyleBoxFlat,fill:Color,edge:Color,radius:int)->void:
 
 func _process(dt:float)->void:
  if not is_instance_valid(car):queue_free();return
- var win:=get_viewport_rect().size
+ var area:=get_viewport_rect()
+ if OS.has_feature("android"):
+  var safe:=area.intersection(get_viewport().get_screen_transform().affine_inverse()*Rect2(DisplayServer.get_display_safe_area()))
+  if safe.has_area():area=safe
+ var win:=area.size
  var factor:=minf(win.x/960.,win.y/540.)
  var desired:=win/maxf(.25,factor)
- if not desired.is_equal_approx(design_size):
+ if not desired.is_equal_approx(design_size) or not position.is_equal_approx(area.position):
+  position=area.position
   scale=Vector2.ONE*factor;size=desired;design_size=desired;_layout();queue_redraw()
  var was_on:=visible
  var was_cockpit:=cockpit
@@ -76,8 +81,8 @@ func _layout()->void:
  regions={
   "left":Rect2(24.,h-129.,74.,66.),"right":Rect2(109.,h-129.,74.,66.),
   "brake":Rect2(w-222.,h-129.,102.,66.),"gas":Rect2(w-108.,h-129.,84.,66.),
-  "toggle":Rect2(w*.5-77.,h-174.,154.,36.),"board":Rect2(w*.5-127.,h-175.,254.,43.),
-  "pause":Rect2(w-69.,14.,52.,43.),"map":Rect2(w-133.,14.,57.,43.)
+  "toggle":Rect2(w*.5-77.,h-180.,154.,44.),"board":Rect2(w*.5-142.,h-180.,284.,48.),
+  "pause":Rect2(w-69.,14.,52.,46.),"map":Rect2(w-133.,14.,57.,46.)
  }
 
 func clear_holds()->void:
@@ -163,7 +168,9 @@ func _draw()->void:
   if prompt:
    var box:Rect2=regions.board
    draw_style_box(key_live if held.has("board") else shell,box)
-   _text(car.board_caption() if car.has_method("board_caption") else "СЕСТЬ В CYBERTRUCK  ·  E",box.get_center()+Vector2(0.,6.),17,MAIN,true)
+   var caption:String=car.board_caption() if car.has_method("board_caption") else "СЕСТЬ В CYBERTRUCK  ·  E"
+   if OS.has_feature("mobile"):caption=caption.trim_suffix("  ·  E")
+   _text(caption,box.get_center()+Vector2(0.,6.),17,MAIN,true)
   return
  var centre:=design_size.x*.5
  if not job_caption.is_empty():
@@ -175,16 +182,15 @@ func _draw()->void:
  draw_style_box(shell,deck)
  var title:=deck.position+Vector2(17.,22.)
  _text(car.ride_name() if car.has_method("ride_name") else "CYBERTRUCK",title,13,MAIN)
- _text("ТРАНСПОРТ",title+Vector2(0.,14.),8,SUB)
  var point:=deck.position+Vector2(155.,74.)
  _text("%03d"%maxi(0,frame_speed),point,46,MAIN)
- _text("км/ч",point+Vector2(98.,-2.),11,SUB)
- _text(frame_gear,deck.position+Vector2(129.,76.),12,WARM)
+ _text("км/ч",point+Vector2(98.,-2.),14,SUB)
+ _text(frame_gear,deck.position+Vector2(129.,76.),15,WARM)
  var strip:=Rect2(deck.end.x-117.,deck.position.y+57.,98.,5.)
  var color:=Color("ec8861") if frame_health<28 else Color("8bddb3")
  draw_rect(strip,Color("243d48"))
  draw_rect(Rect2(strip.position,Vector2(strip.size.x*clampf(float(frame_health)/100.,0.,1.),strip.size.y)),color)
- _text("КУЗОВ  %d%%"%maxi(0,frame_health),strip.position-Vector2(0.,10.),10,color)
+ _text("КУЗОВ  %d%%"%maxi(0,frame_health),strip.position-Vector2(0.,10.),13,color)
  var traced:=clampf(float(frame_speed)/maxf(1.,car.MAX_SPEED*car.DASH_KMH),0.,1.)
  for i in 23:
   var x:=deck.position.x+17.+float(i)*16.4
@@ -195,7 +201,7 @@ func _draw()->void:
   draw_style_box(key_live if held.has(key) else key_idle,r)
   var font_size:=38 if key in ["left","right"] else 17 if key in ["gas","brake"] else 15
   var caption:String=FACE[key]
-  if key=="toggle":caption+="  ·  E"
+  if key=="toggle" and not OS.has_feature("mobile"):caption+="  ·  E"
   _text(caption,r.get_center()+Vector2(0.,font_size*.29),font_size,MAIN,true)
  if not note.is_empty():_text(note,Vector2(centre,design_size.y-187.),15,WARM,true)
 

@@ -12,6 +12,8 @@ func frames(n):
 func _initialize():call_deferred("run")
 func run():
  root.size=Vector2i(540,960);root.content_scale_size=root.size
+ for a:String in OS.get_cmdline_user_args():
+  if a.begins_with("capture="):root.content_scale_size=Vector2i(960,540);root.size=Vector2i(1280,720)
  game=Game.new();root.add_child(game);game.start_level(42);game.resume();game.sound.muted=true
  game.strategy.set_process(false);game.level.set_process(false)
  var s=game.strategy.state;s.tick_interval=100000
@@ -33,8 +35,18 @@ func run():
  check(is_instance_valid(node) and node.role=="merchant","persistent vendor has a physical shop presentation")
  game.merchant=node;game.mode="trade";game.money=1000;game.player.hp=10
  var cost=Trade.price(game,"heal");var cash=game.money
- var message=Trade.buy(game,"heal")
- check(message.begins_with("Purchased") and game.money==cash-cost and game.inventory.counts.heal==1 and game.player.hp==10,"healing purchase deducts exact price and adds usable inventory item")
+ game.view.shop()
+ for arg:String in OS.get_cmdline_user_args():
+  if arg.begins_with("capture=") and DisplayServer.get_name()!="headless":
+   await process_frame;await RenderingServer.frame_post_draw
+   check(root.get_texture().get_image().save_png(arg.trim_prefix("capture=").path_join("merchant-counter.png"))==OK,"actual merchant framebuffer")
+ var heal_button:Button
+ for control:Node in game.view.panel.find_children("*","Button",true,false):
+  if control.get_meta("trade_item","")=="heal":heal_button=control;break
+ check(is_instance_valid(heal_button) and not heal_button.disabled and heal_button.size.y>=44.,"physical vendor exposes the priced healing action")
+ if is_instance_valid(heal_button) and not heal_button.disabled:heal_button.pressed.emit()
+ check(game.money==cash-cost and game.inventory.counts.heal==1 and game.player.hp==10,"merchant menu purchase deducts exact price and adds usable inventory item")
+
  game.resume();check(game.inventory.use("heal") and game.player.hp==game.player.max_hp and game.inventory.counts.heal==0,"healing consumable restores full HP exactly once")
  game.inventory.counts.speed=1;check(game.inventory.use("speed") and game.inventory.boost==20,"speed tonic starts finite boost")
  game.inventory.advance(21);check(game.inventory.boost==0,"speed boost expires cleanly")
@@ -103,7 +115,7 @@ func run():
  a.position=game.player.position-Vector2(80,0);await frames(2);game.strategy.update_guard_prompt()
  check(game.mode=="strategy" and s.security.memory("redneck").deadline>s.time,"physical close guard opens warning dialogue once")
  var deadline=s.security.memory("redneck").deadline;s.advance(2);game.view.strategy_view.refresh(.3)
- check(game.view.strategy_view.live_label.text.contains(str(maxi(0,ceili(deadline-s.time)))+" seconds"),"warning dialogue shows live original deadline while strategic time continues")
+ check(game.view.strategy_view.live_label.text.contains(str(maxi(0,ceili(deadline-s.time)))+" с."),"warning dialogue shows live original deadline while strategic time continues")
  game.resume();game.strategy.battle.update(a,.1)
  check(a.state=="EscortOut" and s.security.memory("redneck").deadline==deadline,"warned guard follows player without restarting deadline")
  s.security.assault("zone-1-0",game.player.position);game.player.position=Vector2(4860,1240);a.position=Vector2(4750,1240);a.home_cell=Vector2i(4,1)

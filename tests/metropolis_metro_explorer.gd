@@ -38,8 +38,14 @@ func run():
  check(map.scale_factor>zoom,"two-finger pinch zooms")
  map.buttons[3].pressed.emit()
  check(map.directory.visible and not map.map_clip.visible,"directory replaces the chart, not gameplay")
+ map.station_search.text="нет-такой-станции"
+ map.station_search.text_changed.emit(map.station_search.text)
+ check(map.station_empty.visible and not rows.get_children().any(func(b):return b.visible),"search reports no matching station")
+ map.station_search.text=" "+map.name_of(interchange).to_upper()+" "
+ map.station_search.text_changed.emit(map.station_search.text)
+ check(not map.station_empty.visible and rows.get_children().any(func(b):return b.visible and b.text.begins_with(map.name_of(interchange)+" ")),"search is case-insensitive and trims whitespace")
  for b:Button in rows.get_children():
-  if b.text.begins_with(map.name_of(interchange)+" "):b.pressed.emit();break
+  if b.visible and b.text.begins_with(map.name_of(interchange)+" "):b.pressed.emit();break
  check(not map.directory.visible and map.map_clip.visible and map.graph.selected_stop==interchange,"selecting a name focuses and highlights the station on the diagram")
  map.buttons[2].pressed.emit()
  check(map.scale_factor==1. and map.shift.is_zero_approx(),"overview resets zoom and pan")

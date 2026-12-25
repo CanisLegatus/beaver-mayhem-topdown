@@ -1,6 +1,7 @@
 extends Control
 signal selected(id:String)
 signal cancelled
+const Style=preload("res://scripts/systems/service_menu_style.gd")
 const Homes=preload("res://scripts/home/residence_atlas.gd")
 const BOLD=preload("res://assets/ui/front_menu/menu-bold.ttf")
 const TEXT=preload("res://assets/ui/front_menu/menu-text.ttf")
@@ -12,10 +13,11 @@ func _ready()->void:
  name="ResidencePicker"
  position=Vector2.ZERO;size=Vector2(960,540)
  mouse_filter=Control.MOUSE_FILTER_STOP
- var base:=ColorRect.new();base.color=Color("111820");base.size=size;base.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(base)
- var title:=_label("ГДЕ БУДЕМ ЖИТЬ?",Rect2(32,22,896,54),31,BOLD,Color("f2eadc"))
+ var base:=ColorRect.new();base.color=Style.INK;base.size=size;base.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(base)
+ Style.line(self,Rect2(32,16,896,2),Style.AMBER)
+ var title:=_label("Выбрать дом",Rect2(32,25,896,46),31,BOLD,Style.PAPER)
  title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- var sub:=_label("Выбери дом. Место жительства не меняет отношения с фракциями.",Rect2(32,76,896,28),16,TEXT,Color("aebac0"))
+ var sub:=_label("Дом станет точкой старта. Отношения с фракциями не изменятся.",Rect2(32,76,896,28),16,TEXT,Color("aebac0"))
  sub.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  var i:=0
  for id:String in Homes.SITES:
@@ -29,14 +31,14 @@ func _ready()->void:
   cards[id]=button
   _image("res://assets/ui/"+row.faction+".png",Rect2(x+113,130,62,54))
   _label(row.name,Rect2(x+13,181,262,34),25,BOLD,Color(row.accent),true)
-  _image(Homes.artwork(id),Rect2(x+27,222,234,141))
+  _image(Homes.artwork(id),Rect2(x+27,215,234,150))
   _label(row.address,Rect2(x+14,365,260,32),19,BOLD,Color("f0e5d6"),true)
   _label(row.theme,Rect2(x+14,400,260,24),14,TEXT,Color("a7b3b7"),true)
   i+=1
  var back:=Button.new();back.name="Back";back.text="НАЗАД";back.position=Vector2(32,466);back.size=Vector2(176,51)
- add_child(back);back.pressed.connect(func():cancelled.emit())
+ Style.action(back);add_child(back);back.pressed.connect(func():cancelled.emit())
  confirm=Button.new();confirm.name="Settle";confirm.text="ПОСЕЛИТЬСЯ";confirm.position=Vector2(699,466);confirm.size=Vector2(229,51)
- add_child(confirm);confirm.pressed.connect(_commit)
+ Style.action(confirm,true);add_child(confirm);confirm.pressed.connect(_commit)
  _selection("")
  cards.values()[0].grab_focus()
 
@@ -57,7 +59,7 @@ func _label(words:String,r:Rect2,point:int,font:Font,tint:Color,center:=false)->
 
 func _plate(tone:Color,selected:bool)->StyleBoxFlat:
  var s:=StyleBoxFlat.new()
- s.bg_color=Color("202b35").lerp(tone,.14 if selected else .055)
+ s.bg_color=Style.PANEL.lerp(tone,.14 if selected else .055)
  s.border_color=tone if selected else Color("50616c")
  s.set_border_width_all(3 if selected else 1);s.set_corner_radius_all(13)
  return s

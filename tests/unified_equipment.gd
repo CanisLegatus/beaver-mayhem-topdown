@@ -51,13 +51,15 @@ func run()->void:
  game.field_menu(game.view.weapon_inventory);await settle();refresh()
  ck(game.mode=="inventory" and game.inventory.quantity("classic_log")==1,"actual inventory holds classic")
  await snap("03-inventory")
- var assign:Button
- for b in game.view.panel.get_children():
-  if b is Button and b.text=="2" and b.position.y==375 and b.position.x<480:assign=b;break
+ var list:ScrollContainer=game.view.panel.find_child("InventoryList",true,false)
+ var furnace:Button=game.view.panel.find_child("InventoryItem_furnace",true,false)
+ ck(is_instance_valid(list) and is_instance_valid(furnace),"owned relic visible in actual dossier list")
+ if is_instance_valid(list) and is_instance_valid(furnace):
+  list.ensure_control_visible(furnace);await settle()
+  mouse_click(furnace.get_global_rect().get_center());await settle()
+ var assign:Button=game.view.panel.find_child("InventorySlot_2",true,false)
  ck(is_instance_valid(assign),"actual inventory assignment button visible")
  if is_instance_valid(assign):mouse_click(assign.get_global_rect().get_center());await settle()
- # row 5 / first column is item 9
-
  ck(game.equipment.quick[1]==9,"slot holds selected inventory item")
  game.resume();refresh();await settle()
  ck(game.mode=="home" and h.visible,"inventory returns to home shared HUD")

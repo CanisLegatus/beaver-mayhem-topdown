@@ -1,4 +1,5 @@
 extends Control
+const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
@@ -91,7 +92,7 @@ func _plate(parent:Node,box:Rect2,bg:=Color("#181612f0"))->Panel:
  block.position=box.position
  block.size=box.size
  block.mouse_filter=Control.MOUSE_FILTER_IGNORE
- block.add_theme_stylebox_override("panel",_style(bg,Color("#94775c")))
+ block.add_theme_stylebox_override("panel",MenuStyle.box(bg,MenuStyle.EDGE))
  parent.add_child(block)
  return block
 
@@ -99,6 +100,7 @@ func _label(parent:Node,value:String,box:Rect2,px:int,hue:=MILK)->Label:
  var label:=Label.new()
  label.text=value
  label.position=box.position;label.size=box.size
+ label.add_theme_font_override("font",MenuStyle.TITLE if px>=24 else MenuStyle.TEXT)
  label.add_theme_font_size_override("font_size",px)
  label.add_theme_color_override("font_color",hue)
  label.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -110,10 +112,7 @@ func _button(parent:Node,value:String,box:Rect2,callback:Callable)->Button:
  button.text=value
  button.position=box.position;button.size=box.size
  button.focus_mode=Control.FOCUS_NONE
- button.add_theme_stylebox_override("normal",_style(Color("#29251c"),Color("#826a49")))
- button.add_theme_stylebox_override("hover",_style(Color("#493c28"),GOLD))
- button.add_theme_stylebox_override("pressed",_style(Color("#553c25"),GOLD))
- button.add_theme_color_override("font_color",MILK)
+ MenuStyle.action(button,value.begins_with("Начать") or value=="Новая партия")
  button.pressed.connect(callback)
  parent.add_child(button)
  return button
@@ -125,6 +124,8 @@ func _option(parent:Node,x:float,y:float,width:float,entries:PackedStringArray,d
  option.custom_minimum_size=Vector2(width,48)
  for item in entries:option.add_item(item)
  option.select(default_index)
+ MenuStyle.action(option)
+ option.get_popup().add_theme_constant_override("v_separation",24)
  parent.add_child(option)
  return option
 

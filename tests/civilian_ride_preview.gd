@@ -13,6 +13,13 @@ func _initialize():run.call_deferred()
 func press(k):
  var ev:=InputEventKey.new();ev.keycode=k;ev.physical_keycode=k;ev.pressed=true;g._input(ev)
 func run():
+ var capture:=""
+ for arg:String in OS.get_cmdline_user_args():
+  if arg.begins_with("capture="):capture=arg.trim_prefix("capture=")
+ if not capture.is_empty():
+  root.content_scale_size=Vector2i(960,540);root.size=Vector2i(1280,720)
+  root.gui_embed_subwindows=true
+  RenderingServer.render_loop_enabled=false
  g=Game.new();root.add_child(g);await process_frame
  while not is_instance_valid(g.level) or g.mode=="loading":await process_frame
  g.mode="residence";g._confirm_residence("beaver-bank-127");g._close_home()
@@ -23,6 +30,16 @@ func run():
  var f=c.jurisdiction(p);var s=g.strategy.state;s.civic_law.on_death()
  var own:Vector2=c.position;g.player.position=p+Vector2(4,0)
  press(KEY_E);check(g.mode=="ride_confirm" and not c.driving,"public E requests confirmation")
+ if not is_instance_valid(c.pending_dialog):quit(1);return
+ await process_frame;await process_frame
+ for b:Button in [c.pending_dialog.get_ok_button(),c.pending_dialog.get_cancel_button()]:
+  print("THEFT MODAL ",b.text," input size ",b.get_rect().size," minimum ",b.get_minimum_size())
+  check(b.get_rect().size.y>=44. and b.get_rect().size.x>=120.,"actual confirmation button comfortable: "+b.text)
+ if not capture.is_empty() and DisplayServer.get_name()!="headless":
+  RenderingServer.render_loop_enabled=true
+  await process_frame;await RenderingServer.frame_post_draw
+  check(root.get_texture().get_image().save_png(capture.path_join("08-car-confirm.png"))==OK,"actual native confirmation saved")
+  RenderingServer.render_loop_enabled=false
  c.pending_dialog.get_cancel_button().pressed.emit();await process_frame
  check(g.mode=="playing" and t.cars.has(a) and s.civic_law.level(f)==0,"cancel keeps traffic and warrant")
  press(KEY_E);c.pending_dialog.get_ok_button().pressed.emit();await process_frame

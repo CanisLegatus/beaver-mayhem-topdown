@@ -2,7 +2,7 @@ extends SceneTree
 ## Use a clean, disposable XDG_DATA_HOME: this exercises real save/load.
 const Game=preload("res://scripts/game.gd")
 const Save=preload("res://scripts/investigation/save_store.gd")
-const MAIN_ACTIONS=["NewGame","Continue","Load","Settings","Graphics","Audio","Exit","Guide","Districts"]
+const MAIN_ACTIONS=["NewGame","Continue","Load","Settings","Exit","Guide","Districts"]
 var game
 var checks=0
 var failures=[]
@@ -56,12 +56,15 @@ func run():
  verify(actual.get_node("backdrop").texture!=null,"Menu artwork is loaded")
  verify(actual.heavy.has_char(0x0401) and actual.reading.has_char(0x0449),"Both fonts include Cyrillic")
  verify(actual.get_node("Continue").disabled,"Continue unavailable without a save")
+ verify(not actual.has_node("Graphics") and not actual.has_node("Audio"),"Only one Settings entry; redundant title shortcuts removed")
  var stage=Rect2(Vector2.ZERO,Vector2(960,540))
  var buttons=[]
  for id in MAIN_ACTIONS:
   var btn=actual.get_node_or_null(id)
   verify(btn is Button and stage.encloses(Rect2(btn.position,btn.size)),id+" fits the menu")
-  if btn is Button:buttons.append(btn)
+  if btn is Button:
+   buttons.append(btn)
+   verify(btn.size.y>=44,id+" is a full-size touch target")
  for i in buttons.size():
   for j in range(i+1,buttons.size()):
    verify(not Rect2(buttons[i].position,buttons[i].size).intersects(Rect2(buttons[j].position,buttons[j].size)),str(buttons[i].name)+" not overlapped by "+str(buttons[j].name))
@@ -73,8 +76,8 @@ func run():
  verify(game.mode=="menu_load" and page().get_node("Slot0").disabled and page().get_node("Slot1").disabled and page().get_node("Slot2").disabled,"No fabricated saves")
  press("Back")
  press("Settings")
- verify(game.mode=="menu_settings","Settings opened")
- press("Sound")
+ verify(game.mode=="graphics","Settings opens directly on the graphics tab")
+ press("Tab_audio")
  var old_sfx:bool=game.sound.muted
  var old_music:bool=game.sound.music_muted
  press("Sfx");verify(game.sound.muted!=old_sfx,"SFX toggle changes audio service")
@@ -82,10 +85,10 @@ func run():
  press("Music");verify(game.sound.music_muted!=old_music,"Music toggle changes audio service")
  press("Music")
  for level in [75,50,25,0,100]:
-  press("CarRadio")
+  var radio:OptionButton=page().get_node("CarRadio")
+  radio.select(int(level/25));radio.item_selected.emit(int(level/25))
   verify(game.sound.radio_level==level and game.sound.music_muted==old_music and game.sound.muted==old_sfx,"Car radio adjusts independently")
- press("Back");verify(game.mode=="menu_settings","Audio returns to Settings")
- press("Visual");verify(game.mode=="graphics","Graphics opens from Settings")
+ press("Tab_graphics");verify(game.mode=="graphics","Graphics is an in-place tab")
  var resolution=page().get_node("Resolution")
  resolution.select(2);resolution.item_selected.emit(2)
  verify(game.graphics.resolution=="540p","Graphics changed real render resolution")
@@ -97,8 +100,12 @@ func run():
  var old_quality:bool=game.low_quality
  press("Quality");verify(game.low_quality!=old_quality,"Graphics toggles effects")
  press("Quality")
- press("Back");verify(game.mode=="menu_settings","Graphics returns to Settings")
- press("Back")
+ press("Tab_controls")
+ var was_motion:bool=game.graphics.interior_motion
+ press("Motion3D");verify(game.graphics.interior_motion!=was_motion,"Reduced motion reachable from unified settings")
+ press("Motion3D")
+ press("Tab_audio");verify(page().get_node("CarRadio") is OptionButton,"In-place tab shares the real independent sound controls")
+ press("Back");verify(game.mode=="menu","Settings tabs return to the correct origin")
  press("Guide");verify(game.mode=="menu_help","Guide shortcut opens instructions")
  press("Back")
  press("Districts");verify(game.mode=="test_options" and game.view.test_return=="menu","Pilot shortcut opens real Test Options")
@@ -108,17 +115,16 @@ func run():
  press("Back")
  var starts:int=game.restart_counter
  press("NewGame")
- verify(game.mode=="family_roulette" and game.roulette!=null,"New Game opens the appearance roulette")
- if game.roulette==null:quit(1);return
- var roulette=game.roulette
- var drawn:int=roulette.winner_id
- roulette.set_process(false)
- roulette.action.pressed.emit()
- for i in range(45):roulette._process(0.1)
- roulette._process(0.4)
- verify(roulette.stage==2,"The roulette settles before continuing")
- roulette.action.pressed.emit()
- verify(game.mode=="playing" and game.player_look_id==drawn and game.restart_counter==starts,"Confirmed draw enters the staged world once")
+ var drawn:int=game.CLASSIC_LOOK
+ verify(game.mode=="playing" and game.roulette==null and game.player_look_id==drawn and game.restart_counter==starts,
+  "New Game enters the staged classic world directly; no forced roulette")
+ game.show_screen("paused")
+ game.view.open_graphics("paused")
+ verify(game.mode=="graphics" and page().has_node("Resolution"),"Pause uses the same settings folio")
+ press("Tab_audio")
+ verify(page().has_node("Music"),"Pause settings expose audio without title screen")
+ press("Back");verify(game.mode=="paused","Pause settings return to paused game")
+ game.resume()
  game.money=2777
  var slot=Save.PATH
  verify(Save.new().save_game(game,slot)==OK,"Save writes a real campaign slot")

@@ -108,7 +108,6 @@ var dog_button:Button
 var durak_button:Button
 var lamp_button:Button
 var zhuchka_pet_button:Button
-var zhuchka_fur_button:Button
 var zhuchka_link:Node
 var lab_durak_diagnostics:=false
 var title_label:Label
@@ -354,10 +353,10 @@ func _build_scene()->void:
   alarm_face.outline_modulate=Color("#101813")
 
 func _label(words:String,rect:Rect2,size_px:int,tint:Color)->Label:
- var l:=Label.new();l.text=words;l.position=rect.position;l.size=rect.size
+ var l:=Label.new();l.clip_text=true;l.text=words
  l.add_theme_font_size_override("font_size",size_px);l.add_theme_color_override("font_color",tint)
  l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;l.mouse_filter=MOUSE_FILTER_IGNORE
- add_child(l);return l
+ add_child(l);l.position=rect.position;l.size=rect.size;return l
 
 func _button(words:String,rect:Rect2,callback:Callable,on_press:=false)->Button:
  var b:=Button.new();b.text=words;b.position=rect.position;b.size=rect.size
@@ -419,10 +418,9 @@ func _build_controls()->void:
   reset_button=_button("Та же раздача",Rect2(639,488,147,48),func():_command("restart"))
   new_button=_button("Новая раздача",Rect2(790,488,154,48),_new_deal)
   dogs_button=_button("Позвать Жучку",Rect2(16,488,229,48),func():_intercept("dogs"))
-  durak_button=_button("Играть в дурака",Rect2(16,488,234,48),_ask_durak)
-  lamp_button=_button("Выключить лампу",Rect2(253,488,205,48),_lamp_action)
-  zhuchka_pet_button=_button("Погладить",Rect2(464,488,158,48),_pet_zhuchka)
-  zhuchka_fur_button=_button(cozy.fur_caption(),Rect2(628,488,170,48),_toggle_zhuchka_fur)
+  durak_button=_button("Играть в дурака",Rect2(16,488,300,48),_ask_durak)
+  lamp_button=_button("Выключить лампу",Rect2(323,488,300,48),_lamp_action)
+  zhuchka_pet_button=_button("Погладить",Rect2(630,488,314,48),_pet_zhuchka)
   diagnostic_button=_button("Щиток →",Rect2(720,394,224,47),_diagnostic_action)
   for i in 3:
    var b:=_button(["I   левая","II   средняя","III   правая"][i],Rect2(16+155*i,488,148,48),func():_diagnostic_select(i))
@@ -712,11 +710,6 @@ func _has_live_deal()->bool:
 func _ask_durak()->void:
  if dog_view and not night.finished and not _guard_asleep():durak_requested.emit()
 
-func _toggle_zhuchka_fur()->void:
- if not dog_view or night.finished:return
- cozy.cycle_fur()
- zhuchka_fur_button.text=cozy.fur_caption()
-
 func _pet_zhuchka()->void:
  if not dog_view or night.finished or _guard_asleep() or not is_instance_valid(zhuchka_link):return
  if zhuchka_link.pet():_set_notice("Ты погладил Жучку.",AQUA)
@@ -853,8 +846,6 @@ func _refresh_watch()->void:
  lamp_button.disabled=night.finished
  zhuchka_pet_button.visible=dog_view and (not is_instance_valid(durak_panel) or not durak_panel.visible)
  zhuchka_pet_button.disabled=night.finished or (is_instance_valid(zhuchka_link) and zhuchka_link.behavior.alert)
- zhuchka_fur_button.visible=zhuchka_pet_button.visible
- zhuchka_fur_button.disabled=night.finished
  var play_caption:="Продолжить партию" if _has_live_deal() else "Играть в дурака"
  if durak_button.text!=play_caption:durak_button.text=play_caption
  durak_button.disabled=night.finished

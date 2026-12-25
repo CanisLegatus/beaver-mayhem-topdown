@@ -22,10 +22,10 @@ func _run()->void:
  var manuscript:=FileAccess.get_file_as_string(BookCatalog.ITEMS[id].file)
  var pages:=BookCatalog.pages(id)
  _check(pages.size()>3 and "".join(pages)==manuscript,"pages preserve the entire edited manuscript")
- _check(BookCatalog.ORDER==["zamshel","censer","thimble"] and BookCatalog.ITEMS.size()==3,"all and only three original author volumes")
+ _check(BookCatalog.ORDER.slice(0,3)==["zamshel","censer","thimble"] and BookCatalog.ORDER.size()==BookCatalog.ITEMS.size(),"original three author volumes retained and all new volumes indexed")
  for volume:String in BookCatalog.ORDER:
   var source:=FileAccess.get_file_as_string(BookCatalog.ITEMS[volume].file)
-  _check(source.length()>1200 and "".join(BookCatalog.pages(volume))==source,"every volume has its own complete paginated story")
+  _check(source.length()>(1200 if volume in ["zamshel","censer","thimble"] else 0) and "".join(BookCatalog.pages(volume))==source,"every volume has its own complete paginated story")
 
  _check(manuscript.contains("хозяйские места") and manuscript.contains("первые двадцать монет") and manuscript.contains("это были газы"),"author's anchors remain")
  var game=Game.new()
@@ -52,7 +52,7 @@ func _run()->void:
  _check(action.is_visible_in_tree() and action.tooltip_text=="Книжная полка" and not house.book_button.visible,"the shared HUD exposes the only bookcase action by the shelf")
  await FieldTap.tap(action)
  var shelf:Control=game.book_library
- _check(shelf!=null and game.mode=="book_library" and shelf.actions.size()==3,"all three volumes are selectable on the real bookcase")
+ _check(shelf!=null and game.mode=="book_library" and shelf.actions.size()==preload("res://scripts/books/catalog.gd").ORDER.size(),"all authored volumes are selectable on the real bookcase")
  if shelf==null:
   quit(1);return
  shelf.actions[id].pressed.emit()
@@ -73,7 +73,10 @@ func _run()->void:
  _check(game.inventory.book_page(id)==1 and game.inventory.book_page("censer")==0,"physical turn updates that book’s bookmark only")
  reader.close_reader()
  await process_frame;await process_frame
- _check(game.mode=="home" and not house.suspended and house.visible,"close restores home")
+ _check(game.mode=="book_library" and game.book_library.selection==id and house.suspended,"close restores selected library volume")
+ game.book_library.cancel()
+ await process_frame;await process_frame
+ _check(game.mode=="home" and not house.suspended and house.visible,"closing library restores home")
  _check(Save.new().save_game(game,SLOT)==OK,"save owned book and current page")
  game.home_room.avatar=game.home_room.cell_center(preload("res://scripts/home/state.gd").ENTRY)
  game.home_room.interact()
@@ -81,18 +84,17 @@ func _run()->void:
  _check(Save.new().load_game(game,SLOT)==OK and game.inventory.owns_book(id) and game.inventory.book_page(id)==1,"loading restores the portable book and bookmark")
  game.player.position+=Vector2(256,0)
  game.view.inventory_panel()
- var read_button:Button
- for child in game.view.panel.get_children():
-  if child is Button and child.text.begins_with("Книги"):read_button=child;break
- _check(read_button!=null,"book listed in outdoor inventory")
- if read_button==null:
+ var books:Button=game.view.panel.find_child("InventoryTab_books",true,false)
+ _check(is_instance_valid(books),"book tab visible in outdoor inventory")
+ if not is_instance_valid(books):
   DirAccess.remove_absolute(SLOT);quit(1);return
- read_button.pressed.emit()
- var carried:Control=game.book_library
- _check(carried!=null and carried.actions.size()==2 and not carried.actions.has("thimble"),"traveling inventory shows only the picked-up volumes")
- if carried==null or not carried.actions.has(id):
+ await FieldTap.tap(books)
+ var carried:Control=game.view.panel.find_child("InventoryDossier",true,false)
+ _check(is_instance_valid(carried) and carried.find_child("InventoryItem_"+id,true,false)!=null and carried.find_child("InventoryItem_censer",true,false)!=null and carried.find_child("InventoryItem_thimble",true,false)==null,"traveling inventory shows only the picked-up volumes")
+ var read_button:Button=game.view.panel.find_child("InventoryReadBook",true,false)
+ if not is_instance_valid(read_button):
   DirAccess.remove_absolute(SLOT);quit(1);return
- carried.actions[id].pressed.emit()
+ await FieldTap.tap(read_button)
  await ActivityAwait.mounted(game,"book_reader")
  _check(game.mode=="reading" and game.book_reader!=null and not game.simulating(),"read away from the shelf")
  if game.book_reader==null:

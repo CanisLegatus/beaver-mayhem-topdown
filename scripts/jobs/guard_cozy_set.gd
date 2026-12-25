@@ -15,7 +15,7 @@ var console_tip:StandardMaterial3D
 var off_marker:Node3D
 var fur_profile:=0
 var fur_reduced:=false
-const FUR_PATH:="user://guard-fur.cfg"
+const FurSettings=preload("res://scripts/systems/guard_fur_settings.gd")
 const FUR_NAMES:=["Шерсть: авто","Шерсть: низкая","Шерсть: высокая"]
 var fill:OmniLight3D
 var dog_light:Node3D
@@ -88,9 +88,7 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
   dog.visual_face=release_face
  dog_light=GuardDogLight.new();add_child(dog_light);dog_light.setup(dog,low_quality)
  fur_reduced=low_quality
- var preferences:=ConfigFile.new()
- if preferences.load(FUR_PATH)==OK:
-  fur_profile=clampi(int(preferences.get_value("guard","fur",0)),0,2)
+ fur_profile=FurSettings.read()
  _update_fur()
  # One small reflected pool; not shadow-casting, and too short to light the yard.
  fill=OmniLight3D.new();fill.name="BouncedDeskLight"
@@ -113,9 +111,7 @@ func set_lamp(enabled:bool,darkness:float,powered:=true)->void:
 func cycle_fur()->void:
  fur_profile=posmod(fur_profile+1,FUR_NAMES.size())
  _update_fur()
- var preferences:=ConfigFile.new()
- preferences.set_value("guard","fur",fur_profile)
- preferences.save(FUR_PATH)
+ FurSettings.write(fur_profile)
 
 func fur_caption()->String:return FUR_NAMES[fur_profile]
 

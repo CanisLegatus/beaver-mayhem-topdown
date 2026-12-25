@@ -630,9 +630,10 @@ func _pack_touch_actions()->void:
    button.reparent(more_list,false)
    button.pressed.connect(more_panel.hide)
  if more_list.get_child_count()>0:
-  _button(tools_row,"Ещё · %d"%more_list.get_child_count(),func():
+  var more_button:=_button(tools_row,"Ещё · %d"%more_list.get_child_count(),func():
    more_panel.visible=not more_panel.visible
    _position_more.call_deferred())
+  more_button.tooltip_text="Дополнительные действия: точная порция, наклон, вернуть или бросить предмет."
 
 func _position_more()->void:
  if not is_instance_valid(more_panel) or not more_panel.visible:return

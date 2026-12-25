@@ -57,4 +57,4 @@ static func valid_saved(home:Dictionary)->bool:
 
 static func artwork(id:String)->String:
  var row:=property(id)
- return "" if row.is_empty() else "res://assets/home/residence_"+str(row.faction)+".svg"
+ return "" if row.is_empty() else "res://assets/building_"+str(row.faction)+"_house.png"

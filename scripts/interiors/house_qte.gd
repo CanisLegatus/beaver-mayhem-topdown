@@ -1,4 +1,5 @@
 extends Control
+const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 signal selected(marker:float)
 signal dismissed
 const VELOCITY:=.64
@@ -15,6 +16,7 @@ var choose:Button
 var back:Button
 var title:Label
 var status:Label
+var timer_label:Label
 var plate:Control
 var submitted:=false
 var ready_at_usec:=0
@@ -28,46 +30,53 @@ func _ready()->void:
  shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(shade);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  plate=Control.new()
- plate.name="Plate";plate.mouse_filter=Control.MOUSE_FILTER_IGNORE;plate.size=Vector2(PANEL_W,290)
+ plate.name="Plate";plate.mouse_filter=Control.MOUSE_FILTER_IGNORE;plate.size=Vector2(PANEL_W,346)
  add_child(plate);plate.draw.connect(_draw_plate)
- var eyebrow:=_word("ЖИЛОЙ ДОМ  /  ВХОД ЗАПЕРТ",Vector2(34,22),13,Color("#76ddbc"));plate.add_child(eyebrow)
- title=_word(site_label+" · Взлом",Vector2(34,42),30,Color("#f2e7c9"));plate.add_child(title)
- status=_word("Останови метку в зелёной зоне",Vector2(34,85),18,Color("#b2c2b9"));plate.add_child(status)
- var legend:=_word("Зелёный: тихо  ·  Золото: ½  ·  Серый: тревога  ·  Чёрный: промах",Vector2(34,170),15,Color("#d8dac9"));plate.add_child(legend)
- choose=_button("ОСТАНОВИТЬ  /  ПРОБЕЛ",Rect2(34,217,337,52),true)
+ MenuStyle.label(plate,"ВХОД ЗАПЕРТ",Rect2(34,15,400,25),16,MenuStyle.TEAL,true)
+ timer_label=MenuStyle.label(plate,"7 с",Rect2(464,15,96,25),16,MenuStyle.AMBER,true)
+ timer_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ title=MenuStyle.label(plate,"Взлом · "+site_label,Rect2(34,40,526,40),29,MenuStyle.PAPER,true)
+ status=MenuStyle.label(plate,"Останови метку в зелёной зоне",Rect2(34,83,526,27),18,MenuStyle.MUTED)
+ var legends:=[["Зелёный","Открыто, без тревоги",PALETTE[3]],
+  ["Золотой","Открыто; тревога 50%",PALETTE[2]],
+  ["Серый","Открыто; тревога 100%",PALETTE[1]],
+  ["Тёмный","Промах; тревога 50%",PALETTE[0].lightened(.28)]]
+ for i in legends.size():
+  var row:Array=legends[i]
+  var x:=34.+(i%2)*265.;var y:=175.+int(i/2)*45.
+  MenuStyle.line(plate,Rect2(x,y+5,9,30),row[2])
+  MenuStyle.label(plate,row[0],Rect2(x+16,y,245,21),16,MenuStyle.PAPER,true)
+  MenuStyle.label(plate,row[1],Rect2(x+16,y+21,245,21),16,MenuStyle.MUTED)
+ choose=_button("Остановить метку",Rect2(34,281,337,52),true)
+
  choose.name="StopMarker"
  choose.button_down.connect(commit)
- back=_button("Отмена",Rect2(385,217,175,52),false)
+ back=_button("Отмена",Rect2(385,281,175,52),false)
  back.pressed.connect(func():dismissed.emit())
  resized.connect(_place);_place()
  # A finger opening the overlay cannot also commit the attempt.
  ready_at_usec=Time.get_ticks_usec()+120000
 
-func _word(value:String,at:Vector2,fs:int,tint:Color)->Label:
- var l:=Label.new();l.text=value;l.position=at;l.mouse_filter=Control.MOUSE_FILTER_IGNORE
- l.add_theme_color_override("font_color",tint);l.add_theme_font_size_override("font_size",fs)
- return l
-
 func _button(value:String,rect:Rect2,primary:bool)->Button:
  var b:=Button.new();b.text=value;b.position=rect.position;b.size=rect.size
- b.focus_mode=Control.FOCUS_NONE;b.add_theme_font_size_override("font_size",17)
- for tag:String in ["normal","hover","pressed"]:
-  var s:=StyleBoxFlat.new();s.bg_color=Color("#31564c") if primary else Color("#1b2725")
-  if tag=="hover":s.bg_color=s.bg_color.lightened(.14)
-  if tag=="pressed":s.bg_color=s.bg_color.darkened(.2)
-  s.border_color=Color("#70c8ae") if primary else Color("#566b64")
-  s.set_border_width_all(1);s.set_corner_radius_all(7);b.add_theme_stylebox_override(tag,s)
+ b.focus_mode=Control.FOCUS_NONE;MenuStyle.action(b,primary)
  plate.add_child(b)
  return b
 
 func _place()->void:
  if not is_instance_valid(plate):return
- var fit:=minf(1.0,(size.x-28.0)/PANEL_W)
+ var area:=Rect2(Vector2.ZERO,size)
+ if OS.has_feature("android"):
+  var device:=Rect2(DisplayServer.get_display_safe_area())
+  var local:=get_global_transform_with_canvas().affine_inverse()*get_viewport().get_screen_transform().affine_inverse()*device
+  var safe:=area.intersection(local)
+  if safe.has_area():area=safe
+ var fit:=maxf(.1,minf(1.0,minf((area.size.x-28.0)/PANEL_W,(area.size.y-16.)/plate.size.y)))
  plate.scale=Vector2.ONE*fit
- plate.position=(size-plate.size*fit)*.5
+ plate.position=area.get_center()-plate.size*fit*.5
 
 func _draw_plate()->void:
- var box:=StyleBoxFlat.new();box.bg_color=Color("#14221f");box.border_color=Color("#4f766b")
+ var box:=StyleBoxFlat.new();box.bg_color=MenuStyle.INK;box.border_color=MenuStyle.EDGE
  box.set_border_width_all(1);box.set_corner_radius_all(13)
  plate.draw_style_box(box,Rect2(Vector2.ZERO,plate.size))
  plate.draw_rect(BAR.grow(4),Color("#080e0f"))
@@ -89,6 +98,8 @@ func _process(dt:float)->void:
  if elapsed>=MAX_TIME:
   submitted=true;dismissed.emit();return
  marker=pingpong(elapsed*VELOCITY,1.0)
+ var seconds:="%d с"%ceili(MAX_TIME-elapsed)
+ if timer_label.text!=seconds:timer_label.text=seconds
  plate.queue_redraw()
 
 func commit()->void:
@@ -100,6 +111,7 @@ func commit()->void:
 
 func set_outcome(outcome:Dictionary,level:int)->void:
  result=outcome.duplicate()
+ timer_label.hide()
  title.text="Мощный взлом" if outcome.band=="precise" else "Дверь открыта" if outcome.success else "Замок не поддался"
  status.text="Тревога · розыск %d"%level if outcome.alarm and level>0 else "Тревога" if outcome.alarm else "Без тревоги"
  status.add_theme_color_override("font_color",Color("#ff8b6f") if outcome.alarm else Color("#76ddbc"))

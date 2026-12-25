@@ -1,18 +1,21 @@
 extends Control
-## Live game controls rendered over a clean, fixed 16:9 art plate.
-## The text, slots and button states are UI, not part of the background.
+## Illustrated title screen and the shared settings folio.
+## Navigation, focus and preferences are live controls over existing game art.
 const DIR="res://assets/ui/front_menu/"
 const VIEW=Vector2(960,540)
 const Save=preload("res://scripts/investigation/save_store.gd")
 const Graphics=preload("res://scripts/systems/graphics_settings.gd")
-const CREAM=Color("f7ead0")
-const LIGHT=Color("f3bb76")
-const DIM=Color("aaa89d")
+const FurSettings=preload("res://scripts/systems/guard_fur_settings.gd")
+const CREAM=Color("efe5ce")
+const LIGHT=Color("e8bc78")
+const DIM=Color("bdc7be")
 var shell
 var game
 var heavy:Font
 var reading:Font
-var plates={}
+const INK=Color("162023")
+const TEAL=Color("78c5b0")
+var setting_page=""
 var actions={}
 var page="menu"
 
@@ -69,14 +72,8 @@ func setup(owner,screen_name:String):
  mouse_filter=Control.MOUSE_FILTER_PASS
  heavy=load(DIR+"menu-bold.ttf")
  reading=load(DIR+"menu-text.ttf")
- for key in ["plate_primary","plate_dark","plate_info","plate_hover"]:plates[key]=load(DIR+key+".png")
  picture("backdrop",Rect2(Vector2.ZERO,VIEW))
- add_vignette(Vector2(0,187),Vector2(348,353),Color(.01,.012,.017,.44),Color(.01,.012,.017,0.0))
- var version="v"+str(ProjectSettings.get_setting("application/config/version"))
- picture("plate_info",Rect2(120,176,90,25))
- var chip=label_line(version,Rect2(120,177,90,22),13,heavy,LIGHT)
- chip.name="BuildVersion"
- chip.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ add_vignette(Vector2(0,177),Vector2(490,363),Color(.014,.026,.031,.94),Color(.014,.026,.031,0.0))
  if page=="menu":landing()
  else:detail_page()
 
@@ -114,134 +111,181 @@ func label_line(value:String,area:Rect2,px:int,font:Font,color:Color=CREAM)->Lab
  add_child(label)
  return label
 
-func button_panel(key:String,tint:Color=Color.WHITE)->StyleBoxTexture:
- var plate=StyleBoxTexture.new()
- plate.texture=plates[key]
- # Scale the painted bevel as a single piece; slicing creates seams through its chamfers.
- for side in [SIDE_LEFT,SIDE_RIGHT]:plate.set_content_margin(side,52 if side==SIDE_LEFT else 9)
- for side in [SIDE_TOP,SIDE_BOTTOM]:plate.set_content_margin(side,4)
- plate.modulate_color=tint
- return plate
+func fill(area:Rect2,tint:Color)->ColorRect:
+ var panel=ColorRect.new();panel.color=tint;panel.position=area.position;panel.size=area.size
+ panel.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(panel)
+ return panel
+
+func surface(tint:Color,edge:Color,margin:=16)->StyleBoxFlat:
+ var sty=StyleBoxFlat.new();sty.bg_color=tint;sty.border_color=edge
+ sty.set_border_width_all(1);sty.set_corner_radius_all(3)
+ sty.content_margin_left=margin;sty.content_margin_right=12
+ return sty
 
 func button(id:String,caption:String,glyph:String,area:Rect2,action:Callable,primary:bool=false,available:bool=true)->Button:
  var b=Button.new();b.name=id;b.text=caption;b.position=area.position;b.size=area.size
  b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+ b.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  b.add_theme_font_override("font",heavy)
- b.add_theme_font_size_override("font_size",18 if primary else 16)
- b.add_theme_color_override("font_color",Color("fff0ca") if primary else CREAM)
- b.add_theme_color_override("font_hover_color",Color("fff4db"))
- b.add_theme_color_override("font_pressed_color",Color("f1c782"))
- b.add_theme_color_override("font_disabled_color",Color("a7a196"))
- b.add_theme_color_override("font_outline_color",Color("171313"))
- b.add_theme_constant_override("outline_size",4)
- var normal="plate_primary" if primary else "plate_dark"
- b.add_theme_stylebox_override("normal",button_panel(normal))
- b.add_theme_stylebox_override("hover",button_panel("plate_primary" if primary else "plate_hover",Color(1.11,1.09,1)))
- b.add_theme_stylebox_override("pressed",button_panel(normal,Color(.82,.76,.66)))
- b.add_theme_stylebox_override("disabled",button_panel("plate_dark",Color(.67,.66,.62,.85)))
- var focus=StyleBoxFlat.new();focus.draw_center=false;focus.border_color=Color("e9be79")
- focus.set_border_width_all(1);focus.set_corner_radius_all(7)
+ b.add_theme_font_size_override("font_size",19 if primary else 17)
+ b.add_theme_color_override("font_color",INK if primary else CREAM)
+ b.add_theme_color_override("font_hover_color",INK if primary else Color.WHITE)
+ b.add_theme_color_override("font_pressed_color",INK if primary else CREAM)
+ b.add_theme_color_override("font_hover_pressed_color",INK if primary else CREAM)
+ b.add_theme_color_override("font_focus_color",INK if primary else CREAM)
+ b.add_theme_color_override("font_disabled_color",Color("aab0a6"))
+ var pad=16 if glyph.is_empty() else 44
+ b.add_theme_stylebox_override("normal",surface(LIGHT if primary else Color("#142024ee"),Color("#e8bc78" if primary else "#465753"),pad))
+ b.add_theme_stylebox_override("hover",surface(Color("#ffe0a6") if primary else Color("#314846"),TEAL,pad))
+ b.add_theme_stylebox_override("pressed",surface(Color("#d4a865") if primary else Color("#375354"),TEAL,pad))
+ b.add_theme_stylebox_override("disabled",surface(Color("#152021cf"),Color("#405050"),pad))
+ var focus=surface(Color.TRANSPARENT,LIGHT);focus.draw_center=false;focus.set_border_width_all(2)
  b.add_theme_stylebox_override("focus",focus)
  b.disabled=not available
  b.pressed.connect(func():game.sound.play_sfx("ui");action.call())
  add_child(b);actions[id]=b
- var icon=Symbol.new();icon.kind=glyph
- icon.ink=Color("ffda84") if primary else Color("d7b995") if available else Color("8b8478")
- icon.position=Vector2(16,(area.size.y-22)*.5);icon.size=Vector2(22,22)
- icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;b.add_child(icon)
+ if not glyph.is_empty():
+  var icon=Symbol.new();icon.kind=glyph
+  icon.ink=INK if primary else TEAL if available else DIM.darkened(.22)
+  icon.position=Vector2(12,(area.size.y-22)*.5);icon.size=Vector2(22,22)
+  icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;b.add_child(icon)
  return b
 
 func landing():
  if preload("res://scripts/jobs/guard_lab_gate.gd").enabled() and game.lab_front:
-  label_line("ИСПЫТАТЕЛЬНЫЙ ПОЛИГОН",Rect2(52,208,360,35),22,heavy,LIGHT)
-  button("Districts","ТЕСТОВЫЕ ЛОКАЦИИ","compass",Rect2(52,254,286,49),func():shell.open_test_options("menu"),true)
-  button("Campaign","ЗАГРУЗИТЬ МИР","play",Rect2(52,317,286,49),game._boot_campaign_routes)
-  button("Exit","ВЫХОД","exit",Rect2(52,380,286,49),func():game.show_screen("menu_exit"))
-  return
- var save=latest_save()
- var rows=[
-  ["NewGame","НОВАЯ ИГРА","play",game.open_family_roulette,true],
-  ["Continue","ПРОДОЛЖИТЬ","save",func():load_slot(save),save!=""],
-  ["Load","ЗАГРУЗИТЬ","load",func():game.show_screen("menu_load"),true],
-  ["Settings","НАСТРОЙКИ","gear",func():game.show_screen("menu_settings"),true],
-  ["Graphics","ГРАФИКА","display",func():shell.open_graphics("menu"),true],
-  ["Audio","АУДИО","audio",func():shell.open_front_audio("menu"),true],
-  ["Exit","ВЫХОД","exit",func():game.show_screen("menu_exit"),true]
- ]
- for i in rows.size():
-  var item=rows[i]
-  var first=i==0
-  var y=213 if first else 257+(i-1)*39
-  var b=button(item[0],item[1],item[2],Rect2(52,y,225,41 if first else 35),item[3],first,item[4])
-  if item[0]=="Continue" and not item[4]:b.tooltip_text="Пока нет сохранения."
- picture("plate_info",Rect2(298,457,388,53))
- var icon=Symbol.new();icon.kind="info";icon.position=Vector2(311,471);icon.size=Vector2(19,22);icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(icon)
+  label_line("Испытательный полигон",Rect2(44,211,345,30),22,heavy,LIGHT)
+  button("Districts","Тестовые локации","compass",Rect2(44,254,286,48),func():shell.open_test_options("menu"),true)
+  button("Campaign","Загрузить мир","play",Rect2(44,313,286,48),game._boot_campaign_routes)
+  button("Exit","Выйти из игры","exit",Rect2(44,372,286,48),func():game.show_screen("menu_exit"))
+ else:
+  var save=latest_save()
+  var rows=[
+   ["NewGame","Новая игра","play",game.open_new_game,true],
+   ["Continue","Продолжить","save",func():load_slot(save),save!=""],
+   ["Load","Сохранения","load",func():game.show_screen("menu_load"),true],
+   ["Settings","Настройки","gear",func():shell.open_graphics("menu"),true],
+   ["Exit","Выход","exit",func():game.show_screen("menu_exit"),true],
+  ]
+  if not save.is_empty():
+   var first=rows.pop_front();rows.insert(1,first)
+  for i in rows.size():
+   var item=rows[i]
+   var b=button(item[0],item[1],item[2],Rect2(44,213+i*51,238,45),item[3],i==0,item[4])
+   if item[0]=="Continue" and not item[4]:b.tooltip_text="Пока нет сохранения."
+  button("Guide","Как играть","book",Rect2(44,475,154,44),func():game.show_screen("menu_help"))
+  button("Districts","Полигон","compass",Rect2(206,475,148,44),func():shell.open_test_options("menu"))
  var edition:=str(ProjectSettings.get_setting("beaver_release/title","")).strip_edges()
- var release_title:=label_line(edition if not edition.is_empty() else "Три фракции. Живые улицы. Мир меняется.",Rect2(337,462,340,20),13,reading)
+ fill(Rect2(617,476,323,43),Color("#121d22ed"))
+ fill(Rect2(617,476,2,43),TEAL)
+ var release_title=label_line(edition,Rect2(632,477,220,40),16,reading)
  release_title.name="ReleaseTitle"
  release_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
- label_line("Найди Трампа. Переживи худшую сделку.",Rect2(337,482,338,20),13,reading,Color("d0c4ae"))
- button("Guide","", "book",Rect2(744,461,54,46),func():game.show_screen("menu_help")).tooltip_text="Справочник"
- button("Districts","", "compass",Rect2(812,461,54,46),func():shell.open_test_options("menu")).tooltip_text="Тестовые локации"
- label_line("СПРАВКА",Rect2(745,511,60,15),10,heavy,DIM)
- label_line("ПИЛОТЫ",Rect2(819,511,60,15),10,heavy,DIM)
- # Explicit focus order makes keyboard/controller access independent of layout.
- var order:Array=rows.map(func(row):return row[0])
- order.append_array(["Guide","Districts"])
- order=order.filter(func(id):return not actions[id].disabled)
- for i in order.size():
-  var b:Button=actions[order[i]]
-  b.focus_neighbor_top=b.get_path_to(actions[order[posmod(i-1,order.size())]])
-  b.focus_neighbor_bottom=b.get_path_to(actions[order[(i+1)%order.size()]])
- # There's no automatic second "hover" highlight on pointer/touch launch.
- # Keyboard Tab enters the menu through its first focusable action.
+ var chip=label_line("v"+str(ProjectSettings.get_setting("application/config/version")),Rect2(853,477,73,40),16,heavy,LIGHT)
+ chip.name="BuildVersion";chip.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ var focused:Array=actions.values().filter(func(b):return not b.disabled)
+ for i in focused.size():
+  var b:Button=focused[i]
+  b.focus_neighbor_top=b.get_path_to(focused[posmod(i-1,focused.size())])
+  b.focus_neighbor_bottom=b.get_path_to(focused[(i+1)%focused.size()])
 
 func detail_page():
- var shadow=ColorRect.new();shadow.position=Vector2(300,88);shadow.size=Vector2(590,344);shadow.color=Color(.037,.045,.054,.94)
- shadow.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(shadow)
- var outline=NinePatchRect.new();outline.texture=plates.plate_info;outline.position=Vector2(298,84);outline.size=Vector2(595,352)
- for side in [SIDE_LEFT,SIDE_RIGHT]:outline.set_patch_margin(side,24)
- for side in [SIDE_TOP,SIDE_BOTTOM]:outline.set_patch_margin(side,11)
- outline.draw_center=false;outline.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(outline)
- var headline:String={"menu_load":"СОХРАНЕНИЯ","menu_settings":"НАСТРОЙКИ","menu_audio":"ЗВУК","menu_help":"СПРАВОЧНИК","menu_exit":"ВЫЙТИ ИЗ ИГРЫ?","graphics":"ГРАФИКА"}.get(page,"МЕНЮ")
- label_line(headline,Rect2(327,104,520,45),29,heavy,LIGHT)
+ var headline:String={"menu_load":"Сохранения","menu_settings":"Настройки","menu_help":"Как играть","menu_exit":"Выйти из игры?","menu_audio":"Настройки","graphics":"Настройки"}.get(page,"Меню")
+ fill(Rect2(285,38,643,464),Color("#122024f7"))
+ fill(Rect2(285,38,643,1),Color("#6f7966"))
+ fill(Rect2(285,39,2,462),LIGHT)
+ label_line(headline,Rect2(313,54,582,52),34,heavy,CREAM)
+ fill(Rect2(313,111,582,1),Color("#52625b"))
  if page=="menu_load":
+  label_line("Выбери мир, который хочешь продолжить.",Rect2(313,118,582,32),17,reading,DIM)
   var slots=save_slots()
   for i in slots.size():
    var slot:String=slots[i][0]
    var present=FileAccess.file_exists(slot)
-   button("Slot"+str(i),slots[i][1] if present else slots[i][1]+" · ПУСТО","save",Rect2(326,154+51*i,530,48),func():load_slot(slot),false,present)
- elif page=="menu_audio":
-  button("Sfx","ЭФФЕКТЫ: "+("ВЫКЛ." if game.sound.muted else "ВКЛ."),"audio",Rect2(326,170,316,44),func():game.sound.muted=not game.sound.muted;game.show_screen("menu_audio"))
-  button("Music","МУЗЫКА: "+("ВЫКЛ." if game.sound.music_muted else "ВКЛ."),"audio",Rect2(326,227,316,44),func():game.sound.toggle_music();game.show_screen("menu_audio"))
-  button("CarRadio","АВТОРАДИО: %d%%"%game.sound.radio_level,"audio",Rect2(326,284,316,44),func():game.sound.cycle_radio();game.show_screen("menu_audio"))
-  label_line(game.sound.MENU_CREDIT,Rect2(326,332,524,27),15,reading,DIM)
- elif page=="graphics":
-  var status=label_line("",Rect2(326,377,320,26),14,reading,Color("f7ad8a"))
-  var selected=Graphics.RESOLUTIONS.find(game.graphics.resolution)
-  graphic_option("Resolution","Разрешение",["Исходное","720p","540p"],selected,170,func(index):return game.set_render_resolution(Graphics.RESOLUTIONS[index]),status)
-  graphic_option("Camera","Камера",["Обычная","Ближе","Максимум"],game.graphics.camera_index,224,game.set_camera_preset,status)
-  label_line("Эффекты",Rect2(326,277,224,38),18,reading)
-  button("Quality","НИЗКИЕ" if game.low_quality else "ВЫСОКИЕ","display",Rect2(562,277,295,38),func():shell.toggle_quality("graphics"))
-  if game.low_quality:
-   graphic_option("RoadHeadlights","Свет фар на дороге",["ВЫКЛ.","ВКЛ."],int(game.graphics.street_headlights_low),323,game.set_street_headlights_low,status)
- elif page=="menu_settings":
-  button("Visual","ГРАФИКА","display",Rect2(326,170,316,44),func():shell.open_graphics("menu_settings"))
-  button("Sound","ЗВУК","audio",Rect2(326,226,316,44),func():shell.open_front_audio("menu_settings"))
-  button("Tests","ТЕСТОВЫЕ ЛОКАЦИИ","compass",Rect2(326,282,316,44),func():shell.open_test_options("menu_settings"))
-  button("Motion3D","ДВИЖЕНИЕ 3D: "+("ВКЛ." if game.graphics.interior_motion else "СНИЖЕНО"),"display",Rect2(326,338,316,44),func():
-   game.graphics.set_interior_motion(int(not game.graphics.interior_motion))
-   game.show_screen("menu_settings"))
-
+   var stamp_text=_save_stamp(slot) if present else "Нет сохранения"
+   var row=button("Slot"+str(i),slots[i][1],"save",Rect2(313,157+65*i,582,52),func():load_slot(slot),false,present)
+   row.tooltip_text=stamp_text
+   for state in ["normal","hover","pressed","disabled"]:row.get_theme_stylebox(state).content_margin_right=190
+   var stamp=label_line(stamp_text,Rect2(702,157+65*i,175,52),14,reading,DIM)
+   stamp.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ elif page in ["graphics","menu_audio","menu_settings"]:
+  settings_content("audio" if page=="menu_audio" else "graphics")
+  return
  elif page=="menu_help":
-  label_line("Двигайся и целься двумя стиками.",Rect2(326,169,520,30),17,reading)
-  label_line("На ПК: WASD, мышь, E для взаимодействия.",Rect2(326,207,520,30),17,reading)
-  label_line("M: карта   ·   J: журнал   ·   I: инвентарь",Rect2(326,245,520,30),17,reading)
-  label_line("F5: сохранить   ·   F9: загрузить",Rect2(326,283,520,30),17,reading)
+  controls_text(false)
  elif page=="menu_exit":
-  label_line("Сохранённые игры останутся на устройстве.",Rect2(326,173,520,30),17,reading)
-  button("Quit","ВЫЙТИ","exit",Rect2(326,250,231,45),func():get_tree().quit(),true)
- button("Back","НАЗАД","back",Rect2(657,368,201,43),return_from_detail)
+  label_line("Сохранённые игры останутся на устройстве.",Rect2(313,147,582,44),18,reading,DIM)
+  button("Quit","Выйти","exit",Rect2(313,229,205,48),func():get_tree().quit(),true)
+ button("Back","Назад","back",Rect2(715,438,180,44),return_from_detail)
+
+func settings_switch(tab:String):
+ var focused=get_viewport().gui_get_focus_owner()
+ var focus_id:StringName=focused.name if is_instance_valid(focused) and focused.get_parent()==self else &""
+ for child in get_children():
+  remove_child(child);child.queue_free()
+ actions.clear()
+ picture("backdrop",Rect2(Vector2.ZERO,VIEW))
+ add_vignette(Vector2(0,177),Vector2(490,363),Color(.014,.026,.031,.94),Color(.014,.026,.031,0.0))
+ fill(Rect2(285,38,643,464),Color("#122024f7"))
+ fill(Rect2(285,38,643,1),Color("#6f7966"));fill(Rect2(285,39,2,462),LIGHT)
+ label_line("Настройки",Rect2(313,54,582,52),34,heavy,CREAM)
+ fill(Rect2(313,111,582,1),Color("#52625b"))
+ settings_content(tab)
+ if not focus_id.is_empty():
+  var replacement=get_node_or_null(NodePath(focus_id)) as Control
+  if replacement:replacement.grab_focus.call_deferred()
+
+func settings_content(tab:String):
+ setting_page=tab
+ var tabs:Array[Button]=[]
+ for i in 3:
+  var id:String=["graphics","audio","controls"][i]
+  tabs.append(button("Tab_"+id,["Графика","Звук","Управление"][i],["display","audio","compass"][i],Rect2(313+i*197,121,188,44),func():settings_switch(id),id==tab))
+ for i in tabs.size():
+  if i>0:tabs[i].focus_neighbor_left=tabs[i].get_path_to(tabs[i-1])
+  if i<tabs.size()-1:tabs[i].focus_neighbor_right=tabs[i].get_path_to(tabs[i+1])
+ var status=label_line("",Rect2(313,445,386,36),15,reading,Color("#ffac89"))
+ if tab=="graphics":
+  graphic_option("Resolution","Разрешение",["Исходное","720p","540p"],Graphics.RESOLUTIONS.find(game.graphics.resolution),177,func(index):return game.set_render_resolution(Graphics.RESOLUTIONS[index]),status)
+  label_line("Исходное — пиксель в пиксель. 720p и 540p снижают нагрузку.",Rect2(313,220,582,22),16,reading,DIM)
+  graphic_option("Camera","Масштаб камеры",["Обычный","Ближе","Крупный"],game.graphics.camera_index,244,game.set_camera_preset,status)
+  toggle_row("Quality","Эффекты",["Высокие","Низкие"][int(game.low_quality)],291,func():shell.toggle_quality(game.mode);return OK,status)
+  if game.low_quality:
+   graphic_option("RoadHeadlights","Свет фар на дороге",["Выключен","Включён"],int(game.graphics.street_headlights_low),338,game.set_street_headlights_low,status)
+  graphic_option("DogFur","Детализация шерсти Жучки",FurSettings.NAMES,FurSettings.read(),385 if game.low_quality else 338,func(index):return FurSettings.write(index),status)
+ elif tab=="audio":
+  toggle_row("Sfx","Игровые звуки",_on(not game.sound.muted),177,func():game.sound.muted=not game.sound.muted;return OK,status)
+  toggle_row("Music","Музыка",_on(not game.sound.music_muted),230,func():game.sound.toggle_music();return OK,status)
+  graphic_option("CarRadio","Авторадио",["0%","25%","50%","75%","100%"],int(game.sound.radio_level/25),283,func(index):game.sound.radio_level=index*25;return OK,status)
+  label_line("Авторадио регулируется отдельно от музыки.",Rect2(313,334,582,30),16,reading,DIM)
+  button("AudioCredits","Авторы и лицензии","book",Rect2(641,372,254,44),func():shell.audio_credits("settings"))
+ elif tab=="controls":
+  controls_text(true)
+  toggle_row("Motion3D","Движение камеры 3D",_on(game.graphics.interior_motion),378,func():return game.graphics.set_interior_motion(int(not game.graphics.interior_motion)),status)
+ button("Back","Назад","back",Rect2(715,438,180,44),return_from_detail)
+
+func controls_text(tabs:bool):
+ var y=177 if tabs else 131
+ label_line("Телефон",Rect2(313,y,582,24),16,heavy,TEAL)
+ label_line("Левый стик — движение · Правый — прицел и атака",Rect2(313,y+23,582,26),17,reading)
+ label_line("В 3D удерживай выстрел и веди пальцем для поворота",Rect2(313,y+48,582,26),17,reading)
+ label_line("ПК",Rect2(313,y+78,582,24),16,heavy,TEAL)
+ label_line("WASD — движение · Мышь — прицел · E — действие",Rect2(313,y+101,582,26),17,reading)
+ label_line("M — карта · I — инвентарь · J — журнал · Esc — пауза",Rect2(313,y+125,582,26),17,reading)
+ label_line("F5 — сохранить · F9 — загрузить",Rect2(313,y+149,582,26),17,reading)
+
+func _on(enabled:bool)->String:return "Включено" if enabled else "Выключено"
+
+func toggle_row(id:String,title0:String,value:String,y:int,apply:Callable,status:Label):
+ label_line(title0,Rect2(313,y,315,44),18,reading)
+ button(id,value,"",Rect2(641,y,254,44),func():
+  var rc:int=apply.call()
+  if not is_inside_tree():return
+  settings_switch(setting_page)
+  if rc!=OK:
+   var replacement=get_node_or_null("SettingsStatus")
+   if replacement:replacement.text="Не удалось сохранить настройки."
+ )
+ status.name="SettingsStatus"
 
 func return_from_detail():
  if page=="graphics":shell.close_graphics()
@@ -249,18 +293,20 @@ func return_from_detail():
  else:game.show_screen("menu")
 
 func graphic_option(id:String,caption:String,choices:Array,selected:int,y:int,apply:Callable,status:Label):
- label_line(caption,Rect2(326,y,224,38),18,reading)
+ label_line(caption,Rect2(313,y,315,44),18,reading)
  var control=OptionButton.new()
- control.name=id;control.position=Vector2(562,y);control.size=Vector2(295,38)
+ control.name=id;control.position=Vector2(641,y);control.size=Vector2(254,44)
  control.add_theme_font_override("font",heavy)
  control.add_theme_font_size_override("font_size",16)
  control.add_theme_color_override("font_color",CREAM)
- control.add_theme_stylebox_override("normal",button_panel("plate_dark"))
- control.add_theme_stylebox_override("hover",button_panel("plate_hover"))
- control.add_theme_stylebox_override("pressed",button_panel("plate_hover"))
+ control.add_theme_stylebox_override("normal",surface(INK,Color("#465753")))
+ control.add_theme_stylebox_override("hover",surface(Color("#314846"),TEAL))
+ control.add_theme_stylebox_override("pressed",surface(Color("#375354"),TEAL))
  var popup=control.get_popup()
  popup.add_theme_font_override("font",reading)
  popup.add_theme_font_size_override("font_size",17)
+ popup.add_theme_constant_override("v_separation",24)
+ popup.add_theme_stylebox_override("panel",surface(INK,TEAL))
  for choice in choices:control.add_item(choice)
  control.select(selected)
  control.item_selected.connect(func(index):
@@ -269,21 +315,26 @@ func graphic_option(id:String,caption:String,choices:Array,selected:int,y:int,ap
  )
  add_child(control)
 
+func _save_stamp(path:String)->String:
+ var tz=Time.get_time_zone_from_system()
+ var stamp=Time.get_datetime_dict_from_unix_time(FileAccess.get_modified_time(path)+int(tz.bias)*60)
+ return "%02d.%02d.%04d  %02d:%02d"%[stamp.day,stamp.month,stamp.year,stamp.hour,stamp.minute]
+
 func save_slots()->Array:
  if is_instance_valid(game.level) and game.level.model.generation==Save.FixedSave.GEN:
   var slot:=Save.fixed_path_for(game.level.model)
-  if slot==Save.WORLD_30X_NEIGHBORHOODS_PATH:return [[slot,"МЕГАПОЛИС ×30 · НОВЫЕ КВАРТАЛЫ"]]
-  if slot==Save.WORLD_30X_METROPOLIS_V2_PATH:return [[slot,"МЕГАПОЛИС ×30 V2 · СОХРАНЕНИЕ"]]
-  if slot==Save.WORLD_30X_METROPOLIS_PATH:return [[slot,"МЕГАПОЛИС ×30 V1 · СОХРАНЕНИЕ"]]
-  if slot==Save.WORLD_30X_PATH:return [[slot,"МИР ×30 · СОХРАНЕНИЕ"]]
+  if slot==Save.WORLD_30X_NEIGHBORHOODS_PATH:return [[slot,"Мегаполис ×30 · Новые кварталы"]]
+  if slot==Save.WORLD_30X_METROPOLIS_V2_PATH:return [[slot,"Мегаполис ×30 · Версия 2"]]
+  if slot==Save.WORLD_30X_METROPOLIS_PATH:return [[slot,"Мегаполис ×30 · Версия 1"]]
+  if slot==Save.WORLD_30X_PATH:return [[slot,"Большой мир ×30"]]
   return []
- if "--world-30x-metropolis-v1" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_METROPOLIS_PATH,"МЕГАПОЛИС ×30 V1 · СОХРАНЕНИЕ"]]
- if "--world-30x-metropolis-v2" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_METROPOLIS_V2_PATH,"МЕГАПОЛИС ×30 V2 · СОХРАНЕНИЕ"]]
- if game.metropolis_requested():return [[Save.WORLD_30X_NEIGHBORHOODS_PATH,"МЕГАПОЛИС ×30 · НОВЫЕ КВАРТАЛЫ"]]
- if game.fixed_world_requested():return [[Save.WORLD_30X_PATH,"МИР ×30 · СОХРАНЕНИЕ"]]
- if world_10x_menu():return [[Save.WORLD_10X_PATH,"МИР ×10 · ТЕСТОВОЕ СОХРАНЕНИЕ"]]
- return [[Save.DISTRICT_STREETS_PATH,"МИР С НОВЫМИ УЛИЦАМИ"],[Save.DISTRICT_PATH,"ПРОЦЕДУРНЫЙ МИР"],
-  [Save.PATH,"КЛАССИЧЕСКАЯ КАМПАНИЯ"],[Save.DISTRICT_LARGE_TEST_PATH,"БОЛЬШОЙ МИР · РАЙОНЫ"]]
+ if "--world-30x-metropolis-v1" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_METROPOLIS_PATH,"Мегаполис ×30 · Версия 1"]]
+ if "--world-30x-metropolis-v2" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_METROPOLIS_V2_PATH,"Мегаполис ×30 · Версия 2"]]
+ if game.metropolis_requested():return [[Save.WORLD_30X_NEIGHBORHOODS_PATH,"Мегаполис ×30 · Новые кварталы"]]
+ if game.fixed_world_requested():return [[Save.WORLD_30X_PATH,"Большой мир ×30"]]
+ if world_10x_menu():return [[Save.WORLD_10X_PATH,"Тестовый мир ×10"]]
+ return [[Save.DISTRICT_STREETS_PATH,"Мир с новыми улицами"],[Save.DISTRICT_PATH,"Процедурный мир"],
+  [Save.PATH,"Классическая кампания"],[Save.DISTRICT_LARGE_TEST_PATH,"Большой мир · Районы"]]
 
 func world_10x_menu()->bool:
  return OS.has_feature("world_10x_experiment") or "--world-10x-experiment" in OS.get_cmdline_user_args()
@@ -303,4 +354,14 @@ func latest_save()->String:
 func load_slot(slot:String):
  if slot.is_empty():return
  var result=Save.new().load_game(game,slot)
- if result!=OK:shell.notice("Не удалось открыть сохранение: "+error_string(result))
+ if result==OK:return
+ if not is_inside_tree():return
+ var message=get_node_or_null("LoadFailure") as Label
+ if message==null:
+  var area:=Rect2(313,440,388,42) if page=="menu_load" else Rect2(367,475,235,45)
+  fill(area,Color("#1c292bf2"))
+  message=label_line("",area.grow(-6),16,reading,Color("#ffb498"))
+  message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  message.name="LoadFailure"
+ message.text="Не удалось открыть сохранение."
+ message.tooltip_text=error_string(result)

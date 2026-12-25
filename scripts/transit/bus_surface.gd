@@ -1,4 +1,5 @@
 extends Control
+const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 ## Surface service uses the same World2D, Camera2D, and streamed road chunks as walking.
 ## Only the ride and cosmetic traffic move physically; strategic time still advances.
 signal disembarked(stop:Dictionary)
@@ -7,8 +8,8 @@ var exit_button:Button
 
 const FONT=preload("res://assets/ui/front_menu/menu-bold.ttf")
 const BUS=preload("res://scripts/transit/bus_vehicle.gd")
-const CREAM:=Color("#fff0c8")
-const TAN:=Color("#e7bb67")
+const CREAM:=Color("#efe5ce")
+const TAN:=Color("#e8bc78")
 const EDGE_MARGIN:=190.0
 const PLATFORM_WAIT:=1.6
 const END_WAIT:=1.4
@@ -130,6 +131,7 @@ func _ready()->void:
  if parent_panel.get_child_count()>0 and parent_panel.get_child(0) is ColorRect:parent_panel.get_child(0).hide()
  _hud()
  exit_button=Button.new();exit_button.position=Vector2(693,435);exit_button.size=Vector2(238,65)
+ MenuStyle.action(exit_button,true)
  exit_button.pressed.connect(leave);add_child(exit_button)
  player_visible=game.player.visible
  camera_position=game.camera.position
@@ -199,7 +201,7 @@ func _step(dt:float)->void:
  details.text="Двери открыты · %d с"%ceili(dwell-.55-here) if run.open else "Следующая: "+str(phase.next.name)
  odometer.text="%d км/ч"%kilometers
  exit_button.visible=run.open
- exit_button.text="Выйти · E"
+ exit_button.text="Выйти на остановке" if OS.has_feature("mobile") else "Выйти · E"
  if is_instance_valid(game.street_traffic):game.street_traffic._process(dt)
 
 func leave()->void:
@@ -239,7 +241,7 @@ func _hud()->void:
  p.set_anchors_preset(Control.PRESET_CENTER_TOP)
  p.offset_left=-310.;p.offset_right=310.;p.offset_top=19.;p.offset_bottom=106.
  var b:=StyleBoxFlat.new()
- b.bg_color=Color("#182329f2");b.border_color=Color("#b69561");b.set_border_width_all(1);b.set_corner_radius_all(10)
+ b.bg_color=Color("#162023f2");b.border_color=MenuStyle.EDGE;b.set_border_width_all(1);b.set_corner_radius_all(10)
  b.content_margin_left=18.;b.content_margin_right=18.;b.content_margin_top=11.;b.content_margin_bottom=10.
  p.add_theme_stylebox_override("panel",b)
  var stack:=VBoxContainer.new()

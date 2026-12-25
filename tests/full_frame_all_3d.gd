@@ -134,6 +134,8 @@ func run():
    var reader=g.book_reader;await frames(5);whole(reader,"book reader");aspect(reader._inspection_view,reader._inspection,"book 3D cover");render_px(reader._inspection_view,reader._inspection,"book 3D cover")
    check(root.get_visible_rect().grow(1.).encloses(reader._close.get_global_rect()),"book close button in safe frame")
    await shot("06-book-wide");reader.close_reader();await frames(5)
+   check(is_instance_valid(g.book_library) and g.book_library.selection==first,"book returns to selected shelf volume")
+   if is_instance_valid(g.book_library):g.book_library.cancel();await frames(5)
  # Jigota's own maze uses a full screen texture and separate reticle.
  house.avatar=house.cell_center(house.Layout.JIGOTA_GATE)
  var found:bool=house._jigota_near()

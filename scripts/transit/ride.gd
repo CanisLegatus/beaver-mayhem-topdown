@@ -1,10 +1,11 @@
 extends Control
+const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 ## One bounded presentation viewport per trip. It never advances the outdoor sim.
 signal arrived
 const FONT=preload("res://assets/ui/front_menu/menu-bold.ttf")
-const CREAM:=Color("#f6dfb4")
-const TEAL:=Color("#9fded7")
+const CREAM:=Color("#efe5ce")
+const TEAL:=Color("#78c5b0")
 var game
 var itinerary:Dictionary={}
 var total:=1.0
@@ -261,8 +262,8 @@ func _platform(index:int)->void:
   sprite.shaded=true;sprite.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD;station.add_child(sprite)
   sprite.position=Vector3(3.05+float(i%2)*.49,.74,-5.7+i*5.25)
 
-func _panel_style(ink:=Color("#162326e9"))->StyleBoxFlat:
- var skin:=StyleBoxFlat.new();skin.bg_color=ink;skin.border_color=Color("#526b67")
+func _panel_style(ink:=Color("#162023e9"))->StyleBoxFlat:
+ var skin:=StyleBoxFlat.new();skin.bg_color=ink;skin.border_color=MenuStyle.EDGE
  skin.set_border_width_all(1);skin.set_corner_radius_all(10)
  skin.content_margin_left=15;skin.content_margin_right=15;skin.content_margin_top=10;skin.content_margin_bottom=10
  return skin
@@ -291,7 +292,7 @@ func _hud()->void:
  progress.add_theme_stylebox_override("background",_panel_style(Color("#253a3a")))
  progress.add_theme_stylebox_override("fill",_panel_style(Color("#64c1ad")))
  info.add_child(progress)
- var hint:=_label("Свайп: оглядеться" if OS.has_feature("mobile") else "Мышь с зажатой кнопкой / стрелки: оглядеться   ·   R: вернуть взгляд",13,Color("#d2d7ca"))
+ var hint:=_label("Смахни по окну, чтобы оглядеться" if OS.has_feature("mobile") else "Оглядеться: перетащи мышью или нажми стрелку   ·   R: вернуть взгляд",15,MenuStyle.MUTED)
  info.add_child(hint)
 
 func _mount_audio()->void:

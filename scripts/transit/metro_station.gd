@@ -1,4 +1,5 @@
 extends Control
+const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 ## The station, passenger, car and camera share one continuous 3D space.
 ## Only the platform outside the windows changes when the car is underground.
@@ -880,13 +881,15 @@ func cancel()->void:
 func _hud()->void:
  var header:=MarginContainer.new();add_child(header)
  header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+ header.offset_right=-190.
  header.add_theme_constant_override("margin_left",16);header.add_theme_constant_override("margin_top",10)
  header.mouse_filter=Control.MOUSE_FILTER_IGNORE
  var box:=VBoxContainer.new();header.add_child(box);box.mouse_filter=Control.MOUSE_FILTER_IGNORE
  hud_title=Label.new();hud_title.text=station_name;hud_title.add_theme_font_override("font",FONT)
  hud_title.add_theme_font_size_override("font_size",22);box.add_child(hud_title)
- status=Label.new();status.add_theme_font_size_override("font_size",15);box.add_child(status)
+ status=Label.new();status.add_theme_font_size_override("font_size",16);box.add_child(status)
  for l in [hud_title,status]:
+  l.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
   l.add_theme_color_override("font_color",PALE);l.add_theme_color_override("font_shadow_color",Color("#111517"))
   l.add_theme_constant_override("shadow_offset_x",2);l.add_theme_constant_override("shadow_offset_y",2)
  route_hint=Label.new();route_hint.name="SharedMetroRouteHint";route_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -901,6 +904,7 @@ func _hud()->void:
  dock.alignment=BoxContainer.ALIGNMENT_END;dock.mouse_filter=Control.MOUSE_FILTER_IGNORE
  action=Button.new();action.custom_minimum_size=Vector2(0,51)
  action.focus_mode=Control.FOCUS_NONE
+ MenuStyle.action(action,true)
  action.pressed.connect(_action_pressed);dock.add_child(action)
  var center:=Label.new();center.name="MetroReticle";add_child(center)
  center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -920,7 +924,7 @@ func _hud()->void:
  map_button=Button.new()
  map_button.text="Схема метро"
  map_button.tooltip_text="Сеть и направление поезда (M)"
- MetroMap.decorate(map_button)
+ MenuStyle.action(map_button)
  map_button.pressed.connect(_toggle_map)
  add_child(map_button)
  map_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -1202,7 +1206,7 @@ func _feedback()->void:
  var organ_prompt:=_organ_available()
  action.visible=not map_open and (_can_buy() or _top_exit() or organ_prompt)
  action.disabled=_can_buy() and (line.is_empty() or game.money<FARE)
- action.text="Играть на органе" if organ_prompt else ("Купить билет · %d"%FARE) if _can_buy() else "На улицу"
+ action.text="Играть на органе" if organ_prompt else ("Купить билет · $%d"%FARE) if _can_buy() else "На улицу"
  door_action_index=_near_door() if not map_open and not station_resident.opened() else -1
  if door_action_index>=0:
   var leaf:Dictionary=gallery.authored.annex.leaves[door_action_index]
@@ -1212,7 +1216,7 @@ func _feedback()->void:
   action.text=verb+" · "+str(leaf.label)
  elif station_resident.near(self) and not map_open and not station_resident.opened():
   action.visible=true;action.disabled=false;action.text="Поговорить · "+str(station_resident.record.name)
- action.tooltip_text="Нажмите E или коснитесь кнопки" if organ_prompt else ""
+ action.tooltip_text="Играть на органе" if organ_prompt else ""
  if game.has_method("uses_shared_hud") and game.uses_shared_hud():action.hide()
  if boarding:
   status.text=("Следующая · "+next_stop.name) if moving or closing else ("Стоянка · %d с → %s"%[ceili(maxf(0.,dwell_left)),next_stop.name])
@@ -1228,10 +1232,10 @@ func _feedback()->void:
   elif Track.passage(pose):status.text="Путь 1  ←  переход  →  Путь 2"
  elif arriving and pose.y<16.2:status.text="Выход в город"
  elif not ticket:
-  status.text="Билет на поездку с пересадкой" if _can_buy() else "Касса у стойки · движение слева, обзор справа"
+  status.text="Один билет действует при пересадке" if _can_buy() else "Купи билет у кассы"
   var express_notice:=_express_notice()
   if not express_notice.is_empty():status.text=express_notice
-  if _can_buy() and game.money<FARE:status.text="На билет нужно %d. У тебя: %d."%[FARE,game.money]
+  if _can_buy() and game.money<FARE:status.text="Билет $%d · в кошельке $%d"%[FARE,game.money]
  elif pose.y<4.0:
   status.text="Билет куплен · пройди через турникет"
   if has_direct_link and pose.y>2.72:status.text="Путь 1 прямо · Путь 2 налево, через траволатор"
@@ -1273,7 +1277,7 @@ func _feedback()->void:
  if route_hint.visible:
   route_hint.text=status.text;route_hint.add_theme_color_override("font_color",tint)
  if shared:
-  map_button.offset_left=-380;map_button.offset_right=-249;map_button.offset_top=10;map_button.offset_bottom=48
+  map_button.offset_left=-380;map_button.offset_right=-249;map_button.offset_top=10;map_button.offset_bottom=54
   map_button.text="Схема метро"
   if door_notice.visible:door_notice.position=Vector2(maxf(16.,size.x*.5-155.),104.)
  else:

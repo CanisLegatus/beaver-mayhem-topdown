@@ -158,6 +158,13 @@ preview_check() {
     timeout 300 godot --headless "${clock[@]}" --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$stage/check.log"
   if grep -Eq 'FAILED|^FAIL[: ]|SCRIPT ERROR|Parse Error' "$stage/check.log"; then return 1; fi
 }
+# Product gates: real routes and data, no synthetic screenshots or fake RPG counters.
+for test_name in dossier_inventory dossier_factions character_dossier guard_fur_settings service_menu_overlay strategy_news_locale; do
+  preview_check "$test_name" "menu-$test_name"
+done
+preview_check graphics_settings menu-graphics
+preview_check dossier_integration menu-navigation -- --gallery
+preview_check dossier_metropolis menu-physical-authority -- --world-30x-metropolis --seed=60
 preview_check dialogue_conversation_contract dialogue-contract
 preview_check dialogue_authored_cast dialogue-cast -- --world-30x-metropolis --seed=60
 preview_check job_navigation job-navigation -- --world-30x-metropolis --seed=60

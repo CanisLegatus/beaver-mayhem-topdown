@@ -1,4 +1,5 @@
 extends Control
+const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
@@ -82,12 +83,13 @@ func _panel(parent:Node,box:Rect2)->Panel:
  var n:=Panel.new()
  n.position=box.position;n.size=box.size
  n.mouse_filter=Control.MOUSE_FILTER_IGNORE
- n.add_theme_stylebox_override("panel",_skin(Color("#231420f5"),Color("#af855b")))
+ n.add_theme_stylebox_override("panel",MenuStyle.box(Color("#192725f5"),MenuStyle.EDGE))
  parent.add_child(n);return n
 
 func _label(parent:Node,value:String,box:Rect2,px:int,tint:=PAPER)->Label:
  var l:=Label.new()
  l.position=box.position;l.size=box.size;l.text=value
+ l.add_theme_font_override("font",MenuStyle.TITLE if px>=24 else MenuStyle.TEXT)
  l.add_theme_font_size_override("font_size",px)
  l.add_theme_color_override("font_color",tint)
  l.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -97,8 +99,7 @@ func _button(parent:Node,value:String,box:Rect2,call:Callable)->Button:
  var b:=Button.new()
  b.position=box.position;b.size=box.size;b.text=value
  b.focus_mode=Control.FOCUS_NONE
- b.add_theme_stylebox_override("normal",_skin(Color("#3f2235"),Color("#956a54")))
- b.add_theme_stylebox_override("hover",_skin(Color("#623149"),GOLD))
+ MenuStyle.action(b,value=="Сдать карты" or value=="Следующая партия")
  b.pressed.connect(call)
  parent.add_child(b);return b
 
@@ -111,6 +112,8 @@ func _ui()->void:
  picker=OptionButton.new()
  picker.position=Vector2(21,119);picker.custom_minimum_size=Vector2(290,48)
  for row in Rules.DEALERS:picker.add_item(row.name)
+ MenuStyle.action(picker)
+ picker.get_popup().add_theme_constant_override("v_separation",24)
  card.add_child(picker)
  _label(card,"СТАВКА ИЗ ИГРОВОГО КОШЕЛЬКА",Rect2(21,177,290,18),12,GOLD)
  stake=SpinBox.new();stake.position=Vector2(21,202)

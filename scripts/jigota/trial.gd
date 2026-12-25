@@ -1,4 +1,5 @@
 extends Control
+const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal finished(won:bool, exhausted:bool)
 
@@ -105,8 +106,7 @@ func _exit_tree()->void:
 func _button(text_:String,rect:Rect2)->Button:
  var b:=Button.new()
  b.text=text_;b.position=rect.position;b.size=rect.size
- b.add_theme_font_override("font",FONT)
- b.add_theme_font_size_override("font_size",16)
+ MenuStyle.action(b,text_=="Удерживать бросок")
  b.z_index=10
  add_child(b)
  return b
@@ -389,6 +389,8 @@ func _hud_draw()->void:
   else:
    if is_instance_valid(safe_ui):hud.draw_set_transform(safe_ui.position,0.,safe_ui.scale)
    _caption("ДЖИГОТНАЯ  /  ЛАБИРИНТ",Vector2(166,49),18)
+   var charge_left:=ceili(game.jigota_charge.fraction()*100.)
+   _caption("Заряд: %d%%  ·  Победа восстановит 100%%"%charge_left,Vector2(166,72),15)
    _caption("WASD или левый палец — идти  ·  мышь или правый палец — смотреть",Vector2(26,508),14)
  elif phase==REWIND:
   if is_instance_valid(safe_ui):hud.draw_set_transform(safe_ui.position,0.,safe_ui.scale)

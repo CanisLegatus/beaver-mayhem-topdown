@@ -9,6 +9,7 @@ signal twenty_one_requested
 signal billiards_requested
 signal kitchen_requested
 signal book_requested(from_shelf:bool)
+const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const Catalog=preload("res://scripts/home/catalog.gd")
 const Layout=preload("res://scripts/home/state.gd")
 const Motion=preload("res://scripts/combat/player_motion.gd")
@@ -95,6 +96,7 @@ var cutaway:TextureRect
 var plan_cells:Array[Vector2i]=[]
 var catalog_button:Button
 var editor_button:Button
+var furnish_button:Button
 var interaction_button:Button
 var picker:OptionButton
 var rotate_button:Button
@@ -192,16 +194,19 @@ func _ready()->void:
  else:player_sprite=_texture("res://assets/family/sprites/%02d.png"%game.player_look_id)
  if not player_sprite:player_sprite=_texture("res://assets/player_0.png")
  _place_view(0.0)
- catalog_button=_button("Компьютер",Vector2(18,473),Vector2(125,43),_request_computer)
+ catalog_button=_button("Мебель",Vector2(18,473),Vector2(125,44),_request_computer)
  interaction_button=_button("Выйти",Vector2(826,473),Vector2(116,43),_request_exit)
  editor_button=_button("Готово",Vector2(826,473),Vector2(116,43),leave_editor)
- rotate_button=_button("Повернуть",Vector2(660,473),Vector2(105,43),_rotate_item)
- stash_button=_button("Убрать",Vector2(770,473),Vector2(51,43),_stash_item)
+ rotate_button=_button("Повернуть",Vector2(620,473),Vector2(115,44),_rotate_item)
+ stash_button=_button("Убрать",Vector2(740,473),Vector2(81,44),_stash_item)
  picker=OptionButton.new()
  add_child(picker)
- picker.position=Vector2(152,473);picker.size=Vector2(295,43)
+ picker.position=Vector2(152,473);picker.size=Vector2(295,44)
+ MenuStyle.action(picker)
+ picker.get_popup().add_theme_constant_override("v_separation",24)
  picker.item_selected.connect(_picked)
- save_button=_button("Сохранить",Vector2(808,16),Vector2(134,35),func():save_requested.emit())
+ furnish_button=_button("Обустроить",Vector2(658,16),Vector2(140,44),enter_editor)
+ save_button=_button("Сохранить",Vector2(808,16),Vector2(134,44),func():save_requested.emit())
  door_button=_button("Открыть дверь",Vector2(659,473),Vector2(161,43),_use_door)
  chess_button=_button("Сесть за шахматы",Vector2(636,473),Vector2(184,43),_request_chess)
  chess_button.hide()
@@ -214,7 +219,7 @@ func _ready()->void:
  kitchen_button=_button("Готовить",Vector2(470,473),Vector2(160,43),_request_kitchen)
  kitchen_button.focus_mode=Control.FOCUS_NONE
  kitchen_button.hide()
- book_button=_button("Взять книгу",Vector2(151,473),Vector2(160,43),_request_book)
+ book_button=_button("Взять книгу",Vector2(151,473),Vector2(160,44),_request_book)
  book_button.focus_mode=Control.FOCUS_NONE
  book_button.hide()
  jigota_button=_button("Войти в Джиготную",Vector2(636,473),Vector2(184,43),_request_jigota)
@@ -227,7 +232,8 @@ func _ready()->void:
 
 func _button(caption:String,p:Vector2,s:Vector2,call:Callable)->Button:
  var b:=Button.new()
- b.text=caption;b.position=p;b.size=s
+ b.text=caption;b.position=p;b.size=Vector2(s.x,maxf(s.y,44.))
+ MenuStyle.action(b)
  b.pressed.connect(call);add_child(b);return b
 
 func restore_standing(standing:Vector2,facing:Vector2)->void:
@@ -667,7 +673,7 @@ func field_action_text()->String:
  if _billiards_near():return "Играть в бильярд"
  if _kitchen_near():return "Готовить"
  if _bookshelf_near():return "Книжная полка"
- if _computer_near():return "Компьютер"
+ if _computer_near():return "Мебель и покрытия"
  if _cell(avatar).distance_to(Layout.ENTRY)<=1.05:return "Выйти на улицу"
  var door:=_near_door(avatar)
  if not door.is_empty() and absf(door.goal)<.01:return "Открыть дверь"
@@ -739,6 +745,7 @@ func _buttons()->void:
  preview_key=[]
  if not is_instance_valid(picker):return
  editor_button.visible=editing
+ furnish_button.visible=not editing and not suspended
  interaction_button.visible=not editing
  rotate_button.visible=editing and not selection.is_empty()
  stash_button.visible=editing and moving>=0 and selection!="computer"
@@ -924,9 +931,11 @@ func _process(dt:float)->void:
    # Inventory reading stays available anywhere. Shelf interaction itself
    # lives on the same approach button as the other stations.
    book_button.visible=carrying_book and not at_shelf
+   furnish_button.position=Vector2(658,62)
    save_button.position=Vector2(808,62)
    book_button.position=Vector2(782,108)
   elif not suspended:
+   furnish_button.position=Vector2(658,16)
    save_button.position=Vector2(808,16);book_button.position=Vector2(151,473)
    catalog_button.visible=editing
    interaction_button.visible=not editing
