@@ -288,7 +288,7 @@ func advance(physics_dt:float,asleep:bool)->void:
  for cue:String in cues:
   match cue:
    "knock":
-    if not asleep:table._set_notice("Курьер стучит в заднюю дверь.",table.GOLD)
+    if not asleep:table._set_notice("Курьер у задней двери." if mode=="peek" else "Курьер стучит в заднюю дверь.",table.GOLD)
    "missed":
     if mode in ["bag","claim"]:close(true)
     if not asleep:table._set_notice("Курьер ушёл с заказом. Оплата не вернулась.",table.GOLD)

@@ -142,6 +142,10 @@ check guard_yard_3d_stage "$tmp/guard-yard.log"
 for test_name in guard_chase_voice guard_salt_public public_test_shift_entry guard_cozy_integration guard_weather_revision guard_attention_repair guard_kettle_batch guard_drip_coffee guard_solitaire_readability guard_power_audio guard_dark_yard guard_shift_startup_warm guard_durak_stakes guard_night; do
   check "$test_name" "$tmp/$test_name.log"
 done
+check guard_free_look "$tmp/guard-free-look.log"
+check guard_shift_rhythm "$tmp/guard-shift-rhythm.log"
+check guard_courier_runtime "$tmp/guard-courier-full.log" -- --brief full
+check guard_courier_runtime "$tmp/guard-courier-claim.log" -- --brief claim
 check ambient_dialogue_preview "$tmp/ambient-dialogue.log" -- --world-30x-metropolis --seed=60
 check classic_log_playthrough "$tmp/classic-log.log" -- --world-30x-metropolis --seed=60
 check metro_tunnel_preview "$tmp/metro-tunnel.log" -- --world-30x-metropolis --seed=60 style=spacex

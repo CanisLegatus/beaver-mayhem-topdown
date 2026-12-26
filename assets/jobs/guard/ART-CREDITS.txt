@@ -14,3 +14,14 @@ Selected CMU Graphics Lab takes: 38_01 (walk) and 123_01 (weighted carry).
 https://mocap.cs.cmu.edu/ ; https://mocap.cs.cmu.edu/faqs.php
 BVH conversion v1.1 (2010): Bruce Hahne / cgspeed, listed at https://mocap.cs.cmu.edu/resources.php .
 Only in-game character retarget is shipped, not original or converted source recordings.
+
+Rear yard extensions: original authored Blender meshes and deterministic
+brick/concrete maps for Beaver Mayhem. Door and cabinet finish: Poly Haven,
+Jenelle van Heerden, Oak Veneer 01 (CC0), 1.83 × 1.83 m scan, 1k diffuse,
+OpenGL normal and roughness maps, warm palette and restrained satin roughness.
+https://polyhaven.com/a/oak_veneer_01
+https://polyhaven.com/license
+Source JPEGs with verified MD5 in tools/guard_sculta/rear_yard_source/cc0/.
+Conversion: tools/guard_sculta/rear_painted_wood_scan.py.
+Model source: tools/guard_sculta/rear_yard_extensions.py.
+Texture source: tools/guard_sculta/rear_yard_textures.py and rear_yard_source/.

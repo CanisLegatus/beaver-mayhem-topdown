@@ -95,7 +95,8 @@ jobs:
             echo "Release already exists; refusing to overwrite." >&2
             exit 1
           fi
-          notes='Verified Android ARM64 build. Existing Android package and signing policy retained.'
+          notes="$(jq -er '.notes' RELEASE.json)"
+          notes+=$'\n\nVerified Android ARM64 build. Existing Android package and signing policy retained.'
           if [[ "$(cat SIGNING.txt)" == standalone ]]; then
             notes+=$'\n\nSigned as a standalone edition. A later Metropolis build signed with a different key cannot update this installation in place.'
           fi

@@ -161,8 +161,8 @@ def main():
         # The shipped delivery needs modeled items, courier, radio, and their
         # recorded sounds, not merely a working editor checkout.
         guard_models = sorted((root / 'assets/jobs/guard/supply').glob('*.glb'))
-        if len(guard_models) != 22:
-            raise SystemExit(f'Expected the 22 approved supply models, got {len(guard_models)}')
+        if len(guard_models) != 24 or not {'courier_rebound.glb', 'rear_yard_extensions.glb'} <= {p.name for p in guard_models}:
+            raise SystemExit(f'Expected the 24 approved supply models including rebound courier and rear yard, got {len(guard_models)}')
         for path in guard_models:
             remap = find(path.relative_to(root).as_posix() + '.import')
             meshes = [n for n in entries if Path(n).name.startswith(path.name + '-')
@@ -171,7 +171,19 @@ def main():
                 raise SystemExit(f'Missing authored supply mesh or import remap: {path.name}')
         for clip in ('bag_zip', 'door_knock', 'metal_can', 'phone_pickup', 'radio_squelch'):
             require_ogg(f'assets/audio/jobs/guard/supply/{clip}.ogg')
-        print('GUARD_SUPPLY_CONTENTS_OK models=22 recordings=5')
+        for texture in ('rear_cabinet_paint_color', 'rear_door_paint_color', 'rear_door_paint_normal', 'rear_door_paint_rough'):
+            path = f'assets/jobs/guard/supply/{texture}.png'
+            images = [n for n in entries if Path(n).name.startswith(texture + '.png-') and n.endswith('.ctex')]
+            if len(find(path + '.import')) != 1 or not images:
+                raise SystemExit(f'Missing authored oak material {path}')
+        courier_maps = sorted((root / 'assets/jobs/guard/supply/courier_rebound_textures').glob('*.png'))
+        if len(courier_maps) != 9:
+            raise SystemExit(f'Expected the 9 original courier textures, got {len(courier_maps)}')
+        for path in courier_maps:
+            images = [n for n in entries if Path(n).name.startswith(path.name + '-') and n.endswith('.ctex')]
+            if len(find(path.relative_to(root).as_posix() + '.import')) != 1 or not images:
+                raise SystemExit(f'Missing original courier material {path.name}')
+        print('GUARD_SUPPLY_CONTENTS_OK models=24 recordings=5 oak_maps=4 courier_maps=9')
         native_extras = (
             *sorted((root / 'assets/metro/tunnel_native').glob('*.scn')),
             *sorted((root / 'assets/interior_craft').rglob('*.scn')),

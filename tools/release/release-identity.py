@@ -34,7 +34,14 @@ def read_identity(root: Path, commit: str) -> dict:
     android_code = opts.getint("version/code")
     if not 0 < android_code <= 2100000000:
         raise ValueError("invalid Android version/code")
-    return {"version": version, "tag": "v" + version, "edition": title,
+    changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    heading = re.search(r"^## " + re.escape(version) + r" · " + re.escape(title) + r"\s*$", changelog, re.M)
+    if heading is None:
+        raise ValueError("Changelog must describe the exact current release identity")
+    notes = re.split(r"^## ", changelog[heading.end():], maxsplit=1, flags=re.M)[0].strip()
+    if not notes:
+        raise ValueError("Changelog release notes must not be empty")
+    return {"notes": notes, "version": version, "tag": "v" + version, "edition": title,
             "release_title": f"Beaver Mayhem {version}: {title}",
             "android_code": android_code, "commit": commit}
 

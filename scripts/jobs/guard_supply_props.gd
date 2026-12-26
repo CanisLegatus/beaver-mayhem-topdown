@@ -1,5 +1,6 @@
 extends Node3D
 ## Presentation only. Inventory/fees/courier deadlines belong to the shift controller.
+const CourierMotion=preload("res://scripts/jobs/guard_courier_motion.gd")
 const ART:="res://assets/jobs/guard/supply/"
 const SONIC:="res://assets/audio/jobs/guard/supply/"
 const JUG_AT:=Vector3(.557,.024,-3.221)
@@ -11,9 +12,12 @@ const FOOD_AT:=Vector3(.568,.051,-3.102)
 const DOOR_AT:=Vector3(-.309,.103,-2.938)
 const COURT_AT:=Vector3(0,0,-2.765)
 const MARK:=Vector3(.055,.016,-2.404)
+const PEEK_MARK:=Vector3(.055,.016,-1.842)
 const CAR_STOP:=Vector3(2.70,.012,2.25)
 const PRESENT_MARK:=Vector3(.055,.016,-1.34)
 const PRESENT_BAG:=Vector3(.055,.715,-1.99)
+const CARRY_FRONT:=Vector3(0,.847,-.448)
+const CARRY_SIDE:=Vector3(-.386,.781,.093)
 const CAR_EXIT:=Vector3(2.29,.016,1.20)
 const CAR_ENTRY:=Vector3(7.10,.012,2.25)
 const KETTLE_FILL:=Vector3(.526,.940,-4.082)
@@ -75,7 +79,7 @@ var door:Node3D
 var courier:Node3D
 var courier_rig:Skeleton3D
 var courier_skin:Node3D
-var walking:AnimationPlayer
+var courier_motion:CourierMotion
 var bag:Node3D
 var bag_lid:Node3D
 var car:Node3D
@@ -85,10 +89,6 @@ var vehicle_shadow:MeshInstance3D
 var car_wheels:Array[Node3D]=[]
 var prior_car_pos:=Vector3.ZERO
 var gait_distance:=0.0
-var gait_foot_world:Dictionary={}
-var gait_max_slide:=0.0
-var gait_points:=0
-var gait_last_phase:Dictionary={}
 var water_material:Material
 var water_amount:=-1.0
 var water_timer:=0.0
@@ -97,6 +97,8 @@ var water_prev:=Vector3.UP
 var water_slopes:=Vector3.ZERO
 var water_points:Array[Vector3]=[]
 var water_sides:Array[PackedVector3Array]=[]
+var rear_extensions:Node3D
+var rear_environment_enabled:=true
 var court:Node3D
 var court_light:OmniLight3D
 var prop_tweens:Dictionary={}
@@ -116,6 +118,12 @@ var powered:=true
 var darkness:=0.0
 var running_refill:=false
 var stage_progress:=-1.0
+var grip_error_by_phase:Dictionary={}
+var held_from:=Vector3.ZERO
+var held_yaw:=0.0
+var leaving_yaw:=0.0
+var keeper_at_peek:=0.0
+var threshold_breath:=0.0
 
 func _mount(key:String,dest:Node3D,at:=Vector3.ZERO,turn:=0.0)->Node3D:
  if not scene_cache.has(key):scene_cache[key]=load(ART+key+".glb")
@@ -123,6 +131,31 @@ func _mount(key:String,dest:Node3D,at:=Vector3.ZERO,turn:=0.0)->Node3D:
  var n:=p.instantiate() as Node3D
  dest.add_child(n);n.position=at;n.rotation.y=turn
  return n
+
+func _painted_wood(root:Node3D,key:String,metre_uv:float)->void:
+ # Original geometry, hardware and pivots are untouched. The old striped
+ # base image stretched especially on the door face; metre-space local
+ # triplanar mapping uses the real 1.83m CC0 oak scan without stretching.
+ var finish:=StandardMaterial3D.new()
+ finish.resource_name="Warm satin oak wood · "+key
+ finish.albedo_texture=load(ART+key+"_color.png")
+ finish.normal_enabled=true
+ finish.normal_texture=load(ART+"rear_door_paint_normal.png")
+ finish.normal_scale=.25
+ finish.roughness=1.
+ finish.roughness_texture=load(ART+"rear_door_paint_rough.png")
+ finish.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
+ finish.metallic=0.
+ finish.uv1_triplanar=true
+ finish.uv1_scale=Vector3.ONE*metre_uv
+ finish.uv1_offset=Vector3(.32,.19,.28) if key=="rear_cabinet_paint" else Vector3(.06,.03,.06)
+ finish.uv1_triplanar_sharpness=6.
+ finish.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+ for part:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
+  for surface in part.mesh.get_surface_count():
+   var source:=part.get_active_material(surface)
+   if source!=null and source.resource_name=="Faded grey green lacquer":
+    part.set_surface_override_material(surface,finish)
 
 func _node3d(root:Node3D,key:String)->Node3D:
  if root.name==StringName(key):return root
@@ -160,6 +193,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
   water_material=water_mesh.mesh.surface_get_material(0)
   _build_water_volume()
  cabinet=_mount("cabinet",self,CAB_AT,PI*.5)
+ _painted_wood(cabinet,"rear_cabinet_paint",.54645)
  cabinet_door=_node3d(cabinet,"CabinetDoor")
  tea_box=_mount("tea_carton",cabinet,Vector3(0,.250,-.004))
  coffee_box=_mount("coffee_carton",cabinet,Vector3(0,.028,-.004))
@@ -179,31 +213,31 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  feeding=_mount("portion",self,Vector3(-.372,.038,-3.039));feeding.hide()
  can_show=_mount("can",self);can_show.hide()
  door=_mount("door",self,DOOR_AT)
+ _painted_wood(door,"rear_door_paint",.54645)
  court=_mount("court",self,COURT_AT)
  _mount("court_detail",self,COURT_AT)
  _mount("court_backdrop",self,COURT_AT)
+ rear_extensions=_mount("rear_yard_extensions",self,COURT_AT)
+ rear_extensions.name="RearServiceDistrict"
+ rear_extensions.hide()
+ # Distant blocks and canopy contribute silhouette, but do not consume
+ # mobile directional-shadow submissions. Near lanes retain real shadows.
+ for part:MeshInstance3D in rear_extensions.find_children("*","MeshInstance3D",true,false):
+  var label:=String(part.name).to_lower()
+  if "distant" in label or not ("brick" in label or "concrete" in label or "roof" in label or "bark" in label):
+   part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  court_light=OmniLight3D.new();court_light.name="ServiceDoorEnamelLamp"
  court_light.position=Vector3(.536,1.864,-2.519);court_light.omni_range=4.8
  court_light.light_color=Color("#ffe0b0");court_light.light_energy=.78
  court_light.omni_attenuation=1.35;court_light.shadow_enabled=false
  add_child(court_light)
  courier=Node3D.new();courier.name="DepotCourierBody";add_child(courier)
- courier_skin=_mount("courier",courier,Vector3.ZERO,PI*.5)
+ courier_skin=_mount("courier_rebound",courier,Vector3.ZERO,PI*.5)
  var skeletons:=courier_skin.find_children("*","Skeleton3D",true,false)
- if not skeletons.is_empty():courier_rig=skeletons.front() as Skeleton3D
- walking=courier_skin.find_child("AnimationPlayer",true,false) as AnimationPlayer
- if walking!=null:
-  for clip:StringName in walking.get_animation_list():
-   walking.get_animation(clip).loop_mode=Animation.LOOP_LINEAR if clip==&"carry_walk" else Animation.LOOP_NONE
- if courier_rig:
-  var hat_join:=BoneAttachment3D.new();courier_rig.add_child(hat_join);hat_join.bone_name="head"
-  var cap:=_mount("courier_cap",hat_join)
-  var h:=courier_rig.find_bone("head")
-  if h>=0:
-   var head:=_mount("courier_head",hat_join)
-   var local:=courier_rig.get_bone_global_rest(h).affine_inverse()
-   head.transform=local*Transform3D(Basis.IDENTITY,Vector3(.043,1.506,0))
-   cap.transform=local*Transform3D(Basis.IDENTITY,Vector3(.028,1.631,0))
+ if not skeletons.is_empty():
+  courier_rig=skeletons.front() as Skeleton3D
+  courier_motion=CourierMotion.new()
+  courier_motion.setup(courier_rig)
  bag=_mount("bag",courier,Vector3(0,.841,-.235),PI)
  contact_shadow=_contact_shadow(Vector2(.55,.38));add_child(contact_shadow)
  bag_lid=_node3d(bag,"BagLid")
@@ -530,9 +564,14 @@ func _stream()->void:
    for p in [s+l,s+m,q+l,q+l,s+m,q+m]:run.surface_add_vertex(p)
  run.surface_end()
 
+func _sync_rear_environment()->void:
+ if not is_instance_valid(rear_extensions) or not is_instance_valid(door):return
+ rear_extensions.visible=rear_environment_enabled and (door_goal<-.001 or absf(door.rotation.y)>.012)
+
 func set_door_peek(enabled:bool)->void:
  if door_peek==enabled:return
  door_peek=enabled
+ if courier_motion:courier_motion.reset_stance()
  _door(prior_door)
 
 func _door(open:bool)->void:
@@ -540,6 +579,7 @@ func _door(open:bool)->void:
  var target:=-1.73 if open else -1.64 if door_peek else 0.
  if is_equal_approx(door_goal,target):return
  door_goal=target
+ _sync_rear_environment()
  _sound("door",DOOR_AT,-8.)
  _tween("door").tween_property(door,"rotation:y",target,.61)
 
@@ -588,14 +628,13 @@ func inspect_bag_section(section:String)->void:
 
 func _carry_bag()->void:
  if bag.get_parent()!=courier:bag.reparent(courier,true)
- bag.scale=Vector3.ONE;bag.rotation=Vector3(0,PI,0);bag.position=Vector3(-.05,.785,-.42)
+ bag.scale=Vector3.ONE;bag.rotation=Vector3(0,PI,0);bag.position=CARRY_FRONT
 
 func _placed_bag()->void:
  if bag.get_parent()!=self:bag.reparent(self,true)
  bag.scale=Vector3.ONE
  var u:=_tween("bag")
- u.tween_property(bag,"position",PRESENT_BAG,.62)
- u.parallel().tween_property(bag,"rotation",Vector3(0,PI,0),.62)
+ u.tween_interval(.62)
  u.tween_callback(func():_sound("zip",PRESENT_BAG,-7.0);bag_items.show())
  u.tween_property(bag_lid,"rotation:x",-1.63,.57)
 
@@ -613,162 +652,60 @@ func show_delivery(phase:String,items:Dictionary={},progress:float=-1.0)->void:
    courier.hide();car.show();_carry_bag()
    car.rotation.y=PI;car.position=CAR_ENTRY;prior_car_pos=car.position;courier.position=CAR_EXIT;courier.rotation.y=0.0
    if car_door:car_door.rotation.y=0.
-   if walking:walking.stop()
-   gait_distance=0.;gait_foot_world.clear();gait_last_phase.clear()
+   if courier_motion:courier_motion.reset_stance()
+   gait_distance=0.
    _sound("vehicle",CAR_STOP,-9.0)
   "knock":
-   car.show();car.position=CAR_STOP;courier.show();courier.position=MARK;courier.rotation.y=0.0
+   car.show();car.position=CAR_STOP;courier.show();courier.position=_courier_doorstep();courier.rotation.y=0.0
    _door(false)
-   if walking:walking.stop()
-   bag_lid.rotation.x=0.;bag_lid.scale=Vector3.ONE;bag_items.hide();last_knock=-7.
+   if courier_motion:courier_motion.reset_stance()
+   bag_lid.rotation.x=0.;bag_lid.scale=Vector3.ONE;bag_items.hide();last_knock=-7.;threshold_breath=0.
    _carry_bag()
-   bag.position=Vector3(-.40,.75,.10);bag.rotation.y=PI/2
+   bag.position=CARRY_SIDE;bag.rotation.y=PI/2
   "open":
    car.show();car.position=CAR_STOP;courier.show();courier.rotation.y=0.0
    _door(true)
-   if walking:walking.stop()
-   _tween("courier_open").tween_property(courier,"position",PRESENT_MARK,.54)
+   if courier_motion:courier_motion.reset_stance()
    _placed_bag()
   "leave":
    bag_items.hide();_door(false)
-   bag_lid.rotation.x=0.;bag_lid.scale=Vector3.ONE;_carry_bag()
-   if walking:walking.stop()
-   gait_foot_world.clear();gait_last_phase.clear()
-
-func _idle_character(elapsed:float,knocking:bool)->void:
- if not is_instance_valid(courier_rig):return
- var tap:=0.0
- if knocking:
-  var t:=fposmod(elapsed,4.35)
-  for when in [0.24,.49,.75]:tap=maxf(tap,maxf(0.,1.0-absf(t-float(when))/.10))
- var b:=sin(clock*2.7)*.004
- var open:=delivery_phase=="open"
- for id:String in ["head","spine","chest","upper_arm_R","forearm_R","upper_arm_L","forearm_L"]:
-  var i:=courier_rig.find_bone(id)
-  if i<0:continue
-  var d:=Vector3.ZERO
-  var rot:=Basis.IDENTITY
-  match id:
-   "head":d=Vector3(0,b*.66,0);rot=Basis(Vector3.UP,sin(clock*1.7)*.11+.09)
-   "spine","chest":d=Vector3(0,b,0)
-   "upper_arm_R":rot=Basis(Vector3.FORWARD,.08-.78*tap);d=Vector3(.045 if open else .12*tap,0,-.043 if open else -.091*tap)
-   "forearm_R":rot=Basis(Vector3.FORWARD,.20-1.10*tap);d=Vector3(.275,-.108,-.065) if open else Vector3(.28*tap,.14*tap,-.12*tap)
-   "upper_arm_L":rot=Basis(Vector3.UP,-.2);d=Vector3(.043,-.021,.042) if open else Vector3(.038,-.015,.082)
-   "forearm_L":rot=Basis(Vector3.UP,-.46);d=Vector3(.267,-.106,.054) if open else Vector3(.15,.024,.19)
-  courier_rig.set_bone_pose_rotation(i,(rot*courier_rig.get_bone_rest(i).basis).get_rotation_quaternion())
-  courier_rig.set_bone_pose_position(i,courier_rig.get_bone_rest(i).origin+d)
- if bag.get_parent()==courier:bag.rotation.z=sin(clock*3.0)*.014
-
-# Original contact-constrained gait for the existing flat-rest anatomical rig.
-# Stride is measured in world metres. During stance local X cancels translation,
-# hence both sole contact points are fixed rather than sliding through a timed clip.
-# Elbows stay outside the upright flap; forearms reach under the two external
-# tray corners, not through the liner. This leaves an unobstructed inventory top.
-func _support_presented_tray()->void:
- if courier_rig==null:return
- for id in ["L","R"]:
-  var side:float=-1. if id=="L" else 1.
-  var shoulder:=Vector3(.038,1.33,side*.215)
-  var elbow:=Vector3(.188,.978,side*.340)
-  var wrist:=Vector3(.535,.665,side*.390)
-  _bone("upper_arm_"+id,shoulder,Quaternion(Vector3.DOWN,(elbow-shoulder).normalized()))
-  _bone("forearm_"+id,elbow,Quaternion(Vector3.DOWN,(wrist-elbow).normalized()))
-
-func _bone(name:String,p:Vector3,q:Quaternion=Quaternion.IDENTITY)->void:
- var i:=courier_rig.find_bone(name)
- if i<0:return
- courier_rig.set_bone_pose_position(i,p)
- courier_rig.set_bone_pose_rotation(i,q*courier_rig.get_bone_rest(i).basis.get_rotation_quaternion())
-
-func _gait(distance:float,weight:float=1.0)->void:
- if courier_rig==null:return
- var stride:=.75
- gait_distance=distance
- var phase:=fposmod(distance/stride,1.)
- var shift:=.023*cos(phase*TAU)*weight
- var bob:=-.033+.023*cos(phase*TAU*2.)*weight
- var hip_y:=.84+bob
- _bone("pelvis",Vector3(.024,hip_y,shift),Quaternion(Vector3.RIGHT,shift*2.7))
- _bone("spine",Vector3(.035,1.04+bob,shift*.72),Quaternion(Vector3.BACK,-.08*weight))
- _bone("chest",Vector3(.055,1.26+bob,shift*.38),Quaternion(Vector3.BACK,-.10*weight)*Quaternion(Vector3.UP,.055*sin(phase*TAU)*weight))
- _bone("head",Vector3(.071,1.46+bob,shift*.2),Quaternion(Vector3.BACK,.04*weight)*Quaternion(Vector3.UP,-.04*sin(phase*TAU)))
- for id in ["L","R"]:
-  var side:float=-1. if id=="L" else 1.
-  var ph:=fposmod(phase+(0. if id=="L" else .5),1.)
-  var stance:=ph<.60
-  var forward:=stride*(.30-ph)
-  var lift:=0.
-  var pitch:=0.
-  if not stance:
-   var u:=(ph-.60)/.40
-   forward=lerpf(-stride*.30,stride*.30,smoothstep(0.,1.,u));lift=.092*sin(PI*u);pitch=.16*sin(TAU*u)
-  var ankle:=Vector3(forward*weight,.051+lift*weight,side*.11)
-  var hip:=Vector3(.017,hip_y,side*.109+shift)
-  var v:=ankle-hip
-  var axis:=v.normalized()
-  var d:=clampf(v.length(),.05,.82)
-  var l1:=.420;var l2:=.410
-  var along:=(l1*l1-l2*l2+d*d)/(2.*d)
-  var bend:=sqrt(maxf(.0001,l1*l1-along*along))
-  var forward_dir:=(Vector3.RIGHT-axis*axis.dot(Vector3.RIGHT)).normalized()
-  var knee:=hip+axis*along+forward_dir*bend
-  _bone("thigh_"+id,hip,Quaternion(Vector3.DOWN,(knee-hip).normalized()))
-  _bone("shin_"+id,knee,Quaternion(Vector3.DOWN,(ankle-knee).normalized()))
-  _bone("foot_"+id,ankle,Quaternion(Vector3.BACK,pitch*weight))
-  var point:=courier_rig.to_global(ankle)
-  if stance and gait_last_phase.get(id,false) and weight>.99:
-   gait_max_slide=maxf(gait_max_slide,point.distance_to(gait_foot_world[id]));gait_points+=1
-  gait_foot_world[id]=point;gait_last_phase[id]=stance
-  # Hands absorb the bag's inertia; chest leans slightly forward under load.
-  _bone("upper_arm_"+id,Vector3(.040,1.36+bob,side*.210),Quaternion(Vector3.BACK,.37))
-  _bone("forearm_"+id,Vector3(.225,1.08+bob,side*.28),Quaternion(Vector3.BACK,.57))
-
-func _dismount_pose(progress:float)->void:
- if courier_rig==null:return
- var p:=smoothstep(0.,1.,progress)
- var hip_y:=lerpf(.67,.807,p)
- _bone("pelvis",Vector3(-.025,hip_y,0))
- _bone("spine",Vector3(.065,hip_y+.20,0),Quaternion(Vector3.BACK,-.14*(1.-p)))
- _bone("chest",Vector3(.096,hip_y+.42,0),Quaternion(Vector3.BACK,-.17*(1.-p)))
- _bone("head",Vector3(.10,hip_y+.62,0))
- for id in ["L","R"]:
-  var side:float=-1. if id=="L" else 1.
-  var phase:=clampf((progress-(0.0 if id=="L" else .39))/(.61 if id=="L" else .61),0.,1.)
-  var h:=Vector3(0,hip_y,side*.11)
-  var f:=Vector3(.20*(1.-phase),.051+.29*(1.-phase)+.055*sin(PI*phase),side*.11)
-  var axis:=(f-h).normalized();var d:=clampf(f.distance_to(h),.05,.82);var along:=(.42*.42-.41*.41+d*d)/(2.*d)
-  var k:=h+axis*along+(Vector3.RIGHT-axis*axis.dot(Vector3.RIGHT)).normalized()*sqrt(maxf(.0001,.42*.42-along*along))
-  _bone("thigh_"+id,h,Quaternion(Vector3.DOWN,(k-h).normalized()))
-  _bone("shin_"+id,k,Quaternion(Vector3.DOWN,(f-k).normalized()))
-  _bone("foot_"+id,f)
-  _bone("upper_arm_"+id,Vector3(.040,hip_y+.56,side*.21),Quaternion(Vector3.BACK,.36))
-  _bone("forearm_"+id,Vector3(.225,hip_y+.27,side*.28),Quaternion(Vector3.BACK,.57))
+   _tween("bag").tween_property(bag_lid,"rotation:x",0.,.26)
+   if bag.get_parent()!=courier:bag.reparent(courier,true)
+   held_from=bag.position;held_yaw=bag.rotation.y;leaving_yaw=courier.rotation.y
+   if courier_motion:courier_motion.reset_stance()
 
 func gait_metrics()->Dictionary:
- return {"samples":gait_points,"max_stance_frame_slide_m":gait_max_slide}
+ if not courier_motion:return {}
+ var result:Dictionary=courier_motion.metrics()
+ result["unreachable_by_phase"]=grip_error_by_phase.duplicate()
+ return result
 
-func _knock_contact(e:float)->void:
- if courier_rig==null:return
- var t:=fposmod(e,4.35);var tap:=0.0
- for beat:float in [.24,.49,.75]:tap=maxf(tap,maxf(0.,1.-absf(t-beat)/.115))
- var shoulder:=Vector3(.02,1.36,.21)
- var plate:=courier_rig.to_local(to_global(DOOR_AT+Vector3(.475,1.10,.041)))
- var wrist:=Vector3(.14,1.03,.33).lerp(plate-Vector3(.075,0,0),tap)
- var elbow:=(shoulder+wrist)*.5+Vector3(-.065,-.14,.11)
- var upper:=(elbow-shoulder).normalized();var fore:=(wrist-elbow).normalized()
- _bone("upper_arm_R",shoulder,Quaternion(Vector3.DOWN,upper))
- _bone("forearm_R",elbow,Quaternion(Vector3.DOWN,fore))
+func knock_surface_world()->Vector3:
+ return door.to_global(Vector3(.475,1.10,.041))
+
+func _courier_doorstep()->Vector3:
+ return MARK.lerp(PEEK_MARK,smoothstep(0.,1.,keeper_at_peek))
+
+
+func _step(s:bool)->void:
+ if not s:return
+ last_step+=1
+ _sound("step_%d"%(last_step%3),courier.position,-13.)
 
 func _process(dt:float)->void:
+ _sync_rear_environment()
  clock+=dt
  if not is_instance_valid(courier):return
  var e:=clock-phase_start
+ var prior_peek:=keeper_at_peek
+ keeper_at_peek=move_toward(keeper_at_peek,1. if door_peek else 0.,dt/.40)
  _stream()
  _water_tick(dt)
  if contact_shadow:
   contact_shadow.visible=courier.visible;contact_shadow.position=Vector3(courier.position.x,.032,courier.position.z)
  if vehicle_shadow:
   vehicle_shadow.visible=car.visible;vehicle_shadow.position=Vector3(car.position.x,.023,car.position.z);vehicle_shadow.rotation.y=car.rotation.y
+ if courier_motion:courier_motion.max_wrist_goal_error=0.
  match delivery_phase:
   "approach":
    var tick:=stage_progress*8.0 if stage_progress>=0.0 else e
@@ -781,36 +718,80 @@ func _process(dt:float)->void:
    var dismount:=clampf((tick-2.20)/1.11,0.,1.)
    var a:=clampf((tick-3.31)/4.21,0.,1.)
    var progress:=a*a*(3.-2.*a)
-   courier.position=from_seat.lerp(CAR_EXIT,dismount) if tick<3.31 else CAR_EXIT.lerp(MARK,progress)
-   var d:=MARK-CAR_EXIT
+   var doorstep:=_courier_doorstep()
+   courier.position=from_seat.lerp(CAR_EXIT,dismount) if tick<3.31 else CAR_EXIT.lerp(doorstep,progress)
+   var d:=doorstep-CAR_EXIT
    courier.rotation.y=atan2(-d.x,-d.z) if a<.94 else lerp_angle(atan2(-d.x,-d.z),0.0,(a-.94)/.06)
-   if tick<3.31:_dismount_pose(dismount)
-   else:_gait(progress*d.length(),smoothstep(0.,.08,a)*(1.-smoothstep(.93,1.,a)))
-   bag.position.y=(lerpf(.66,.77,dismount) if tick<3.31 else .77)+.012*cos(gait_distance/.75*TAU*2.);bag.position.z=lerpf(.16,-.42,dismount) if tick<3.31 else -.42;bag.rotation.z=.025*sin(gait_distance/.75*TAU)
-   if courier.visible and tick>3.31 and tick<7.6 and int(e/.46)!=last_step:
-    last_step=int(e/.46);_sound("step_%d"%(last_step%3),courier.position,-13.)
+   if courier_motion:
+    var side:=smoothstep(.72,.99,a)
+    if tick<3.31:courier_motion.dismount(dismount)
+    else:
+     gait_distance=progress*d.length()
+     _step(courier_motion.walk(gait_distance,smoothstep(0.,.10,a)*(1.-smoothstep(.92,1.,a))))
+    bag.position=Vector3(0,lerpf(.69,.847,dismount),lerpf(.15,-.448,dismount)) if tick<3.31 else CARRY_FRONT.lerp(CARRY_SIDE,side)
+    bag.position.y+=.010*cos(gait_distance/courier_motion.STRIDE*TAU*2.)*(1.-side)
+    bag.rotation=Vector3(0,lerpf(PI,PI/2,side),.020*sin(gait_distance/courier_motion.STRIDE*TAU)*(1.-side))
+    courier_motion.carry(bag,0.,side)
   "knock":
-   _idle_character(e,true)
-   _knock_contact(e)
+   var here:=_courier_doorstep()
+   var crossing:=not is_equal_approx(keeper_at_peek,prior_peek)
+   threshold_breath+=courier.position.distance_to(here)
+   courier.position=here
+   bag.position=CARRY_SIDE
+   var can_knock:=not door_peek and keeper_at_peek<.01 and absf(door.rotation.y)<.13
+   if courier_motion:
+    if crossing:
+     var blend:=sin(PI*keeper_at_peek)
+     courier_motion.walk(threshold_breath,blend,-1. if door_peek else 1.)
+     courier_motion.carry(bag,0.,1.)
+    elif can_knock:courier_motion.knock(e,bag,knock_surface_world())
+    else:courier_motion.greet(e,bag)
    var beat:=int(e/4.35)
-   if fposmod(e,4.35)>=.22 and last_knock<float(beat):last_knock=float(beat);_sound("knock",DOOR_AT+Vector3(.40,1.16,.038),-2.)
+   if can_knock and fposmod(e,4.35)>=.22 and last_knock<float(beat):
+    last_knock=float(beat);_sound("knock",to_local(knock_surface_world()),-2.)
   "open":
-   _idle_character(e,false)
-   _support_presented_tray()
+   var q:=clampf(e/.82,0.,1.)
+   var h:=smoothstep(0.,1.,q)
+   courier.position=phase_from.lerp(PRESENT_MARK,h)
+   var lift:=smoothstep(.09,.70,q)
+   var rise:=Vector3(lerpf(CARRY_SIDE.x,CARRY_FRONT.x,lift),lerpf(CARRY_SIDE.y,CARRY_FRONT.y,lift)+.033*sin(PI*lift),lerpf(CARRY_SIDE.z,CARRY_FRONT.z,lift))
+   var settle:=smoothstep(.67,1.,q)
+   bag.position=(courier.position+rise).lerp(PRESENT_BAG,settle)
+   bag.rotation=Vector3(0,lerpf(PI/2,PI,lift),0)
+   if courier_motion:
+    if q<1.:
+     _step(courier_motion.walk(phase_from.distance_to(PRESENT_MARK)*h,smoothstep(0.,.10,q)*(1.-smoothstep(.91,1.,q)),-1.,settle))
+    else:courier_motion.stand(clock,-.08,1.)
+    courier_motion.carry(bag,lift,1.-lift)
   "leave":
    var tick:=stage_progress*6.0 if stage_progress>=0.0 else e
    var target:=CAR_EXIT
-   var f:=clampf(tick/3.6,0.,1.);courier.position=phase_from.lerp(target,smoothstep(0.,1.,f))
+   var f:=clampf((tick-.47)/3.13,0.,1.)
+   courier.position=phase_from.lerp(target,smoothstep(0.,1.,f))
    var d:=target-phase_from
-   courier.rotation.y=atan2(-d.x,-d.z)
-   _gait(smoothstep(0.,1.,f)*d.length(),smoothstep(0.,.10,f)*(1.-smoothstep(.93,1.,f)))
+   var turn:=smoothstep(.18,.58,tick)
+   var pickup:=smoothstep(0.,.47,tick)
+   courier.rotation.y=lerp_angle(leaving_yaw,atan2(-d.x,-d.z),turn)
+   bag.position=held_from.lerp(CARRY_FRONT,pickup)
+   bag.rotation=Vector3(0,lerp_angle(held_yaw,PI,pickup),0)
+   if courier_motion:
+    if tick<.47:courier_motion.stand(clock,-.08,1.-pickup)
+    else:_step(courier_motion.walk(smoothstep(0.,1.,f)*d.length(),smoothstep(0.,.10,f)*(1.-smoothstep(.93,1.,f))))
+    courier_motion.carry(bag,1.-smoothstep(.34,.47,tick))
    if tick>=3.55:
     if car_door:car_door.rotation.y=1.05*sin(PI*clampf((tick-3.55)/1.,0.,1.))
     courier.position=target.lerp(CAR_STOP+Vector3(-.30,.016,-.26),clampf((tick-3.55)/.85,0.,1.));courier.visible=tick<4.4
-    _dismount_pose(1.-clampf((tick-3.55)/.85,0.,1.))
+    if courier_motion:
+     var q:=1.-clampf((tick-3.55)/.85,0.,1.)
+     courier_motion.dismount(q)
+     bag.position.y=lerpf(.69,.847,q);bag.position.z=lerpf(.15,-.448,q)
+     courier_motion.carry(bag)
    if tick>=4.5:
     car.position=CAR_STOP.lerp(CAR_ENTRY,smoothstep(0.,1.,clampf((tick-4.5)/1.5,0.,1.)));_wheel_motion()
     if tick>=6.0:car.hide()
+
+ if courier_motion and courier.visible:
+  grip_error_by_phase[delivery_phase]=maxf(grip_error_by_phase.get(delivery_phase,0.),courier_motion.max_wrist_goal_error)
 
 func _wheel_motion()->void:
  var dist:=car.position.distance_to(prior_car_pos)
