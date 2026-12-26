@@ -34,7 +34,7 @@ func start(target:Control,exercise_without_graphics:=false)->void:
  add_child(note)
  bar=ProgressBar.new()
  bar.position=Vector2(230,273);bar.size=Vector2(500,24)
- bar.max_value=6;bar.show_percentage=false;add_child(bar)
+ bar.max_value=8;bar.show_percentage=false;add_child(bar)
  _status(0,"Подготовка ночной смены")
  _warm.call_deferred()
 
@@ -76,6 +76,12 @@ func _warm()->void:
  for beam:Node3D in table.yard.beams:_show(beam)
  table.yard.thief.position=Vector3(-.6,.02,-8.4)
  table.yard.traffic.position=Vector3(.0,.08,-20.56)
+ if is_instance_valid(table.radio_cast):
+  var i:=0
+  for body:Node3D in table.radio_cast.warm_bodies():
+   _show(body)
+   body.position=Vector3(-1.9+.9*i,.02,-7.7)
+   i+=1
  table.salt.animator.advance(0.0)
  var thief_anim:AnimationPlayer=table.yard.cast.player
  if is_instance_valid(thief_anim) and thief_anim.has_animation(&"sneak_walk"):
@@ -133,8 +139,45 @@ func _warm()->void:
    await _render_frame()
    panel._set_open_preview(false)
   await _render_frame()
+ if is_instance_valid(table.supply) and is_instance_valid(table.supply.props):
+  var p=table.supply.props
+  _status(6,"Подготовка запасов")
+  var old_water:float=p.water_amount
+  p._set_water(2500.)
+  for key:String in ["water","tea","coffee","food","ammo","phone"]:
+   table.camera.transform=p.camera_pose(key);table.camera.fov=p.camera_fov(key)
+   if p.shelves.has(key):
+    _show(p.shelves[key])
+    for unit:Node3D in p.shelves[key].get_children():_show(unit)
+   if key in ["tea","coffee"]:
+    _show(p.cabinet_door);p.cabinet_door.rotation.y=-1.60
+    _show(p.tea_lid);p.tea_lid.rotation.x=-1.02
+    _show(p.coffee_lid);p.coffee_lid.rotation.x=-1.12
+   elif key=="ammo":
+    _show(p.drawer);p.drawer.position.z+=.404
+   await _render_frame()
+   _undo_visuals()
+  p._set_water(old_water)
+  _status(7,"Подготовка доставки")
+  _show(p.car);p.car.position=p.CAR_STOP
+  _show(p.courier);p.courier.position=p.PRESENT_MARK
+  table.camera.transform=p.camera_pose("delivery_approach")
+  table.camera.fov=p.camera_fov("delivery_approach")
+  await _render_frame()
+  var parent:Node=p.bag.get_parent()
+  var bag_local:Transform3D=p.bag.transform
+  p.bag.reparent(p,true)
+  p.bag.position=p.PRESENT_BAG;p.bag.rotation=Vector3(0,PI,0)
+  _show(p.bag_lid);p.bag_lid.rotation.x=-1.63
+  _show(p.door);p.door.rotation.y=-1.63
+  _show(p.bag_items)
+  for unit:Node3D in p.bag_items.get_children():_show(unit)
+  table.camera.transform=p.camera_pose("bag_right");table.camera.fov=p.camera_fov("bag_right")
+  await _render_frame()
+  _undo_visuals()
+  p.bag.reparent(parent,false);p.bag.transform=bag_local
  table.camera.transform=saved;table.camera.fov=lens
- _status(6,"Готово")
+ _status(8,"Готово")
  await _render_frame()
  table.viewport.render_target_update_mode=update
  restored=true

@@ -5,12 +5,21 @@ const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Radio=preload("res://scripts/jobs/guard_radio_wave.gd")
 var yard
 var active_nodes:Dictionary={}
+var pool:Dictionary={}
 var dog_and_actor_id:=-1
 var release_left:=0.0
 
 func setup(parent:Node3D)->void:
  yard=parent
  yard.add_child(self)
+ for id in 5:
+  pool[id]=_create(id)
+  pool[id].actor.hide()
+
+func warm_bodies()->Array[Node3D]:
+ var result:Array[Node3D]=[]
+ for slot:Dictionary in pool.values():result.append(slot.actor)
+ return result
 
 func _create(id:int)->Dictionary:
  var style:=Cast.new()
@@ -46,7 +55,7 @@ func sync(n:Dictionary,dt:float)->void:
  if r.dog_id>=0:dog_and_actor_id=r.dog_id
  for row:Dictionary in r.actors:
   var id:=int(row.id)
-  if not active_nodes.has(id) and hot and row.watch.index==0:active_nodes[id]=_create(id)
+  if not active_nodes.has(id) and hot and row.watch.index==0:active_nodes[id]=pool[id]
   if not active_nodes.has(id):continue
   _present(row,active_nodes[id],dt,id==dog_and_actor_id)
  if not hot:
@@ -57,7 +66,7 @@ func sync(n:Dictionary,dt:float)->void:
 func _clear()->void:
  for slot:Dictionary in active_nodes.values():
   var node:Node3D=slot.actor
-  if is_instance_valid(node):node.queue_free()
+  if is_instance_valid(node):node.hide()
  active_nodes.clear();dog_and_actor_id=-1
 
 func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:

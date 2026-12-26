@@ -27,9 +27,14 @@ var return_button:Button
 var action:Button
 var claim_button:Button
 var rear:Button
+var inspect_left:Button
+var inspect_right:Button
+var watch_courier:Button
+var bag_look:=0
 var quick:Dictionary={}
 var last_order_phase:=""
 var last_present:=false
+var rear_view_culling:=true
 var feeder:=0.0
 var safe_frame:=Rect2(0,0,960,540)
 
@@ -68,6 +73,11 @@ func _controls()->void:
  return_button=_button("К столу",Rect2(17,489,135,47),_back,"SupplyBack")
  action=_button("",Rect2(755,489,189,47),_action,"SupplyAction")
  claim_button=_button("Претензия",Rect2(557,489,189,47),func():show_mode("claim"),"SupplyClaim")
+ inspect_left=_button("‹",Rect2(22,454,62,47),_rotate_bag.bind(-1),"LookBagLeft")
+ inspect_right=_button("›",Rect2(877,454,62,47),_rotate_bag.bind(1),"LookBagRight")
+ inspect_left.tooltip_text="Посмотреть левее"
+ inspect_right.tooltip_text="Посмотреть правее"
+ watch_courier=_button("Двор за сторожкой",Rect2(755,430,189,47),func():show_mode("delivery_approach"),"WatchCourierApproach")
  var near:=Vector2(17,107)
  for id:String in ["water","tea","coffee","food","ammo","phone"]:
   quick[id]=_button("Телефон" if id=="phone" else Ledger.TITLES[id],Rect2(near,Vector2(132,47)),show_mode.bind(id),"Supply_"+id)
@@ -103,6 +113,9 @@ func fit(frame:Rect2)->void:
  if not is_instance_valid(launcher):return
  launcher.position.x=maxf(16.,frame.position.x+14.)
  rear.position.x=minf(836.,frame.end.x-124.)
+ inspect_left.position.x=maxf(22.,frame.position.x+14.)
+ inspect_right.position.x=minf(877.,frame.end.x-77.)
+ watch_courier.position.x=minf(755.,frame.end.x-204.)
 
 func sync()->void:
  if is_instance_valid(props):props.sync(stock)
@@ -112,8 +125,14 @@ func open_now()->bool:
 
 func view_key()->String:
  if mode in ["desk","stocks"] or mode.is_empty():return "desk"
- if mode=="claim":return "bag"
+ if mode in ["bag","claim"]:return ["bag_left","bag","bag_right"][bag_look+1]
  return mode
+
+func _rotate_bag(direction:int)->void:
+ if mode!="bag" or watch.get("delivery",{}).get("phase")!="open" or table.view_in_motion:return
+ bag_look=clampi(bag_look+direction,-1,1)
+ table._switch_guard_view("supply",true)
+ _layout()
 
 func show_mode(next:String)->void:
  if watch.finished or table._guard_asleep():return
@@ -131,6 +150,7 @@ func show_mode(next:String)->void:
 
 func _back()->void:
  if mode=="claim":show_mode("bag")
+ elif mode=="delivery_approach":show_mode("door")
  else:close()
 
 func close(expired:=false)->void:
@@ -218,7 +238,9 @@ func _action()->void:
   var opened:=Ledger.open_door(watch)
   if opened or watch.get("delivery",{}).get("phase")=="open":
    mode="bag"
-   if opened:table.guard_door_opened()
+   if opened:
+    bag_look=0
+    table.guard_door_opened()
    _present_delivery()
    table._switch_guard_view("supply",true)
   else:table._set_notice("Курьера у двери нет.",table.GOLD)
@@ -267,8 +289,15 @@ func _present_delivery()->void:
   progress=clampf(inverse_lerp(float(order.phase_at),float(order.until),float(watch.seconds)),0.,1.)
  props.show_delivery(phase if phase!="transit" else "idle",order.get("packed",{}) if phase=="open" else {},progress)
 
+func _sync_camera_visibility()->void:
+ # No game-state change: a rear-facing camera cannot see the front yard.
+ # Restore it before entering any moving camera transition or front view.
+ if is_instance_valid(table.yard):
+  table.yard.visible=not (rear_view_culling and not table.view_in_motion and mode in ["door","bag","claim","delivery_approach"])
+
 func refresh()->void:
  if not is_instance_valid(launcher):return
+ _sync_camera_visibility()
  var visible_access:bool=table.is_at_table() or (table.dog_view and not (is_instance_valid(table.durak_panel) and table.durak_panel.visible))
  launcher.visible=visible_access and not watch.finished and not table._guard_asleep()
  rear.visible=visible_access and not watch.finished and not table._guard_asleep()
@@ -276,12 +305,16 @@ func refresh()->void:
 
 func _layout()->void:
  if not is_instance_valid(launcher):return
+ _sync_camera_visibility()
  var usable:bool=not watch.finished and not table._guard_asleep()
  var order:Dictionary=watch.get("delivery",{})
  var active:bool=not mode.is_empty() and usable
  for k:String in quick:quick[k].visible=active and mode=="stocks"
  return_button.visible=active
- return_button.text="К сумке" if mode=="claim" else "К столу"
+ return_button.text="К сумке" if mode=="claim" else "К двери" if mode=="delivery_approach" else "К столу"
+ inspect_left.visible=active and mode=="bag" and bag_look>-1
+ inspect_right.visible=active and mode=="bag" and bag_look<1
+ watch_courier.visible=active and mode=="door" and order.get("phase") in ["transit","approach","leave"]
  action.visible=active and mode in ["food","door","bag","claim"]
  action.text="Покормить" if mode=="food" else "К сумке" if mode=="door" and order.get("phase")=="open" else "Открыть дверь" if mode=="door" else "Принять"
  action.disabled=table.view_in_motion or (mode=="food" and (stock.food<=0 or stock.satiety>=100. or feeder>0.)) or (mode=="door" and order.get("phase") not in ["knock","open"]) or (mode in ["bag","claim"] and order.get("phase")!="open")

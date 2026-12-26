@@ -93,7 +93,6 @@ var booth:Node3D
 var supply_stock:Dictionary={}
 var supply:GuardSupplyFlow
 var radio_cast:GuardRadioActors
-var radio_notice_floor:=0.
 var tea
 var sky
 var tea_button:Button
@@ -909,10 +908,6 @@ func _radio_events()->void:
  if "radio" in cues:
   supply.play_prop("radio")
   if not _guard_asleep():_set_notice("Thrashers Radio · Соседи: «У нас опять шарятся. Идут к тебе. Гляди в оба».",GOLD)
-  radio_notice_floor=float(night.seconds)
- if radio_notice_floor>0. and float(night.seconds)-radio_notice_floor>6.:
-  radio_notice_floor=0.
-  if is_instance_valid(supply.props):supply.props.set_radio_active(false)
  var scared:=GuardRadio.dog_step(night,supply_stock) if _zhuchka_available() else 0
  if scared>0:_wave_dog_cue(scared)
  if "loss" in cues and not _guard_asleep():_set_notice("Налётчики унесли мешок · −$%d."%GuardNight.PENALTY,GOLD)

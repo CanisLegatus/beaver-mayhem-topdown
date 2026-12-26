@@ -51,12 +51,14 @@ func core()->void:
  var before:=wallet
  check(Stock.place(s,n,request,true,funds,pay)==15 and wallet==before-15,"express debit now, arrival in 15 seconds")
  check(Stock.place(s,n,request,true,funds,pay)<0 and wallet==before-15,"no duplicate pending order/debit")
+ n.seconds=6.999
+ check(Stock.step_delivery(n,false).is_empty() and not Stock.open_door(n),"vehicle is not on approach early")
+ n.seconds=7.
+ check(Stock.step_delivery(n,false)==["arrival"] and n.delivery.phase=="approach","eight-second drive and walk are included in fifteen-second ETA")
  n.seconds=14.999
- check(Stock.step_delivery(n,false).is_empty() and not Stock.open_door(n),"cannot receive early")
+ check(Stock.step_delivery(n,false).is_empty() and not Stock.open_door(n),"cannot open the delivery door before courier reaches it")
  n.seconds=15.
- check(Stock.step_delivery(n,false)==["arrival"] and n.delivery.phase=="approach","delivery approaches at exact ETA")
- n.seconds=20.
- check(Stock.step_delivery(n,false)==["knock"] and Stock.open_door(n),"actual delivery must knock before opening")
+ check(Stock.step_delivery(n,false)==["knock"] and Stock.open_door(n),"courier makes contact and can be received at exact quoted ETA")
  var saved:Dictionary=bytes_to_var(var_to_bytes(n))
  check(Stock.restore_order(saved.delivery,s,saved.seconds)==saved.delivery,"fully preserved pending order and packed outcome")
  var packed:=int(n.delivery.packed.tea)
@@ -175,7 +177,7 @@ func _test()->void:
  if props_only:
   await tap(flow.launcher);await tap(flow.quick.ammo);await create_timer(.76).timeout
   var actual_props=flow.props
-  check(is_instance_valid(actual_props) and actual_props.drawer.position.z> -3.2 and actual_props.shelves.ammo.get_child_count()==6,"physical drawer opens clear of tabletop and lays out six units")
+  check(is_instance_valid(actual_props) and actual_props.drawer.position.z> -3.2 and actual_props.visible_stock_count("ammo")==6 and actual_props.shelves.ammo.get_children().filter(func(unit):return unit.visible).size()==6,"physical drawer opens clear of tabletop and lays out six units")
   await still("drawer-six-visible")
   await tap(flow.return_button);await create_timer(.62).timeout
   flow.stock.kettle=0;t.tea.cups_left=0;t.tea.heat=0.
@@ -213,7 +215,7 @@ func _test()->void:
  if is_instance_valid(flow.props):
   var seen:=0
   for id:String in Stock.UNITS:seen+=int(t.night.delivery.packed[id])
-  check(flow.props.delivery_phase=="open" and flow.props.door.rotation.y< -1.60 and flow.props.bag_items.is_visible_in_tree() and flow.props.bag_items.get_child_count()==seen,"actual hinge cleared and each delivered piece is present in SubViewport")
+  check(flow.props.delivery_phase=="open" and flow.props.door.rotation.y< -1.60 and flow.props.bag_items.is_visible_in_tree() and flow.props.visible_bag_count()==seen,"actual hinge cleared and each delivered piece is present in SubViewport")
  await still("02-open-courier-bag")
  await tap(flow.claim_button)
  await create_timer(.65).timeout

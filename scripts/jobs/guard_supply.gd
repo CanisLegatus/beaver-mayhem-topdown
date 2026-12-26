@@ -7,11 +7,11 @@ const PRICE := {"water":6,"tea":1,"coffee":4,"food":5,"ammo":2}
 const DELIVERY_FEE := 4
 const EXPRESS_FEE := 8
 const EXPRESS_SECONDS := 15
-const APPROACH_SECONDS := 5.0
+const APPROACH_SECONDS := 8.0
 const KNOCK_SECONDS := 32.0
 const OPEN_SECONDS := 45.0
 const AWAY_SECONDS := 10.0
-const LEAVE_SECONDS := 5.0
+const LEAVE_SECONDS := 7.0
 const FALSE_FINE := 15
 const CUP_ML := 250
 const FEED_GAIN := 36.0
@@ -108,7 +108,7 @@ static func place(stock:Dictionary, watch:Dictionary, items:Dictionary, express:
    packed[possible[rng.randi_range(0,possible.size()-1)]]-=1
  var now:=float(watch.seconds)
  watch.delivery={"phase":"transit","serial":stock.serial,"asked":items.duplicate(),"packed":packed,
-  "due":now+delay,"phase_at":now,"until":now+delay,"away":0.0}
+  "due":now+delay,"phase_at":now,"until":now+delay-APPROACH_SECONDS,"away":0.0}
  return delay
 
 static func _stage(order:Dictionary,next:String,at:float,duration:float) -> void:
@@ -128,7 +128,7 @@ static func step_delivery(watch:Dictionary, present:bool) -> Array[String]:
  while now>=float(order.until):
   var boundary:=float(order.until)
   match String(order.phase):
-   "transit":_stage(order,"approach",boundary,APPROACH_SECONDS);cues.append("arrival")
+   "transit":_stage(order,"approach",boundary,APPROACH_SECONDS if float(order.due)<=boundary else float(order.due)-boundary);cues.append("arrival")
    "approach":_stage(order,"knock",boundary,KNOCK_SECONDS);cues.append("knock")
    "knock","open":_stage(order,"leave",boundary,LEAVE_SECONDS);cues.append("missed")
    "leave":watch.delivery={};cues.append("gone");break
