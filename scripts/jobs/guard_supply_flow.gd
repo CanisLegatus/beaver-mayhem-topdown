@@ -35,6 +35,8 @@ var quick:Dictionary={}
 var last_order_phase:=""
 var last_present:=false
 var rear_view_culling:=true
+var rear_shadow_culling:=true
+var _interior_caster_modes:Dictionary={}
 var feeder:=0.0
 var safe_frame:=Rect2(0,0,960,540)
 
@@ -290,10 +292,29 @@ func _present_delivery()->void:
  props.show_delivery(phase if phase!="transit" else "idle",order.get("packed",{}) if phase=="open" else {},progress)
 
 func _sync_camera_visibility()->void:
- # No game-state change: a rear-facing camera cannot see the front yard.
- # Restore it before entering any moving camera transition or front view.
+ # Restore full geometry and shadow submission before a camera tween draws.
+ var settled_rear:bool=not table.view_in_motion and mode in ["door","bag","claim","delivery_approach"]
  if is_instance_valid(table.yard):
-  table.yard.visible=not (rear_view_culling and not table.view_in_motion and mode in ["door","bag","claim","delivery_approach"])
+  table.yard.visible=not (rear_view_culling and settled_rear)
+ _sync_interior_casters(rear_shadow_culling and settled_rear)
+
+func _sync_interior_casters(suppress:bool)->void:
+ # Only enclosed booth dressing, never the booth shell, rear staging, lights
+ # or visible props. Keep each mesh visible and preserve its original mode.
+ if not suppress:
+  if _interior_caster_modes.is_empty():return
+  for mesh in _interior_caster_modes:
+   if is_instance_valid(mesh):mesh.cast_shadow=_interior_caster_modes[mesh]
+  _interior_caster_modes.clear()
+  return
+ if not _interior_caster_modes.is_empty() or not is_instance_valid(table.cozy):return
+ for mesh:GeometryInstance3D in table.cozy.find_children("*","GeometryInstance3D",true,false):
+  if mesh.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:continue
+  _interior_caster_modes[mesh]=mesh.cast_shadow
+  mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _exit_tree()->void:
+ _sync_interior_casters(false)
 
 func refresh()->void:
  if not is_instance_valid(launcher):return

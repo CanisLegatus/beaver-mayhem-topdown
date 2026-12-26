@@ -34,6 +34,8 @@ func _test()->void:
   while t.night.seconds<at:
    t.attention.state.energy=1.0 # isolate voice scheduling from fatigue
    t._process(minf(.25,at-float(t.night.seconds)))
+  # Deliberately test the command-ready voice path, not hunger at a later raid.
+  t.supply_stock.satiety=70.0
   await process_frame;check(not t.dogs_button.disabled,"actual call button enabled")
   await click(t.dogs_button)
   check(t.night.last=="dogs" and t.night.stage=="flee" and s.one_shot.playing,"real dog chase and bark")
