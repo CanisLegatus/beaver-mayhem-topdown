@@ -145,12 +145,17 @@ func show_mode(next:String)->void:
   if watch.get("delivery",{}).get("phase")!="open":return
   counts=Ledger.make_counts();detail=""
  mode=next
+ _sync_peek()
  table._switch_guard_view("supply",true)
  if is_instance_valid(props) and next in ["water","tea","coffee","food","ammo","phone"]:
   props.animate_action(next)
  _layout()
 
+func _sync_peek()->void:
+ if is_instance_valid(props):props.set_door_peek(mode in ["peek","delivery_approach"])
+
 func _back()->void:
+ if table.view_in_motion:return
  if mode=="claim":show_mode("bag")
  elif mode=="delivery_approach":show_mode("door")
  else:close()
@@ -159,13 +164,17 @@ func close(expired:=false)->void:
  if mode.is_empty():return
  var old:=mode
  mode=""
+ _sync_peek()
  if is_instance_valid(props):props.animate_action("close")
- if not watch.finished and not table._guard_asleep():table._switch_guard_view("desk",not expired)
+ if not watch.finished and not table._guard_asleep():
+  if is_instance_valid(table.head_look) and not expired:table.head_look._leave_focus()
+  else:table._switch_guard_view("desk",not expired)
  _layout()
 
 func moved_to_other_view()->void:
  if mode.is_empty():return
  mode=""
+ _sync_peek()
  if is_instance_valid(props):props.animate_action("close")
  _layout()
 
@@ -236,10 +245,11 @@ func _action()->void:
   show_mode("feed")
   play_prop("feed")
   action.disabled=true
- elif mode=="door":
+ elif mode in ["door","peek"]:
   var opened:=Ledger.open_door(watch)
   if opened or watch.get("delivery",{}).get("phase")=="open":
    mode="bag"
+   _sync_peek()
    if opened:
     bag_look=0
     table.guard_door_opened()
@@ -320,8 +330,8 @@ func refresh()->void:
  if not is_instance_valid(launcher):return
  _sync_camera_visibility()
  var visible_access:bool=table.is_at_table() or (table.dog_view and not (is_instance_valid(table.durak_panel) and table.durak_panel.visible))
- launcher.visible=visible_access and not watch.finished and not table._guard_asleep()
- rear.visible=visible_access and not watch.finished and not table._guard_asleep()
+ launcher.visible=not is_instance_valid(table.head_look) and visible_access and not watch.finished and not table._guard_asleep()
+ rear.visible=not is_instance_valid(table.head_look) and visible_access and not watch.finished and not table._guard_asleep()
  if not mode.is_empty():_layout()
 
 func _layout()->void:
@@ -332,13 +342,14 @@ func _layout()->void:
  var active:bool=not mode.is_empty() and usable
  for k:String in quick:quick[k].visible=active and mode=="stocks"
  return_button.visible=active
- return_button.text="К сумке" if mode=="claim" else "К двери" if mode=="delivery_approach" else "К столу"
+ return_button.disabled=table.view_in_motion
+ return_button.text="К сумке" if mode=="claim" else "К двери" if mode=="delivery_approach" else "‹ Обзор" if is_instance_valid(table.head_look) else "К столу"
  inspect_left.visible=active and mode=="bag" and bag_look>-1
  inspect_right.visible=active and mode=="bag" and bag_look<1
- watch_courier.visible=active and mode=="door" and order.get("phase") in ["transit","approach","leave"]
- action.visible=active and mode in ["food","door","bag","claim"]
- action.text="Покормить" if mode=="food" else "К сумке" if mode=="door" and order.get("phase")=="open" else "Открыть дверь" if mode=="door" else "Принять"
- action.disabled=table.view_in_motion or (mode=="food" and (stock.food<=0 or stock.satiety>=100. or feeder>0.)) or (mode=="door" and order.get("phase") not in ["knock","open"]) or (mode in ["bag","claim"] and order.get("phase")!="open")
+ watch_courier.visible=not is_instance_valid(table.head_look) and active and mode=="door" and order.get("phase") in ["transit","approach","leave"]
+ action.visible=active and (mode in ["food","bag","claim"] or (mode in ["door","peek"] and order.get("phase") in ["knock","open"]))
+ action.text="Покормить" if mode=="food" else "К сумке" if mode=="door" and order.get("phase")=="open" else "Принять заказ" if mode in ["door","peek"] else "Принять"
+ action.disabled=table.view_in_motion or (mode=="food" and (stock.food<=0 or stock.satiety>=100. or feeder>0.)) or (mode in ["door","peek"] and order.get("phase") not in ["knock","open"]) or (mode in ["bag","claim"] and order.get("phase")!="open")
  claim_button.visible=active and mode=="bag" and order.get("phase")=="open"
  panel.visible=active and mode in ["phone","claim"]
  if not panel.visible:return

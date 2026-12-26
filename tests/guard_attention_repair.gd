@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 # Actual table, view/camera transition and Android-style touch, not a pure puzzle mock.
 const Table=preload("res://scripts/jobs/freecell_table.gd")
 const Cards=preload("res://scripts/jobs/freecell.gd")
@@ -21,6 +22,12 @@ func _tap(button:Button)->void:
   var event:=InputEventScreenTouch.new()
   event.position=button.get_global_rect().get_center();event.pressed=pressed;event.index=3
   root.push_input(event,true);await process_frame
+func _drink()->void:
+ _check(Context.focus(table,Context.drink_target(table)),"context points to physical drink")
+ await _tap(table.head_look.primary)
+func _repair_focus()->void:
+ _check(Context.focus(table,"diagnostic"),"right-wall shield has visible contextual repair action")
+ await _tap(table.head_look.primary)
 func _enter(mask:int)->void:
  for i in 3:
   if mask & (1<<i):await _tap(table.diagnostic_picks[i])
@@ -48,7 +55,7 @@ func _test()->void:
  for fps in [30,60]:
   var sleepy:=Attention.new();sleepy.setup(Watch.create(7));sleepy.state.energy=.32
   var previous:=0.0;var max_delta:=0.0;var dark_run:=0.0;var holds:Array[float]=[];var yawns:=0;var frames:=0
-  while not sleepy.sleeping() and frames < 80*fps:
+  while not sleepy.sleeping() and frames < ceili((Attention.AWAKE_TIME*Attention.DROWSY_ENERGY+1.0)*fps):
    sleepy.advance(1.0/fps);frames+=1
    var v:=sleepy.veil(float(frames)*200.0)
    max_delta=maxf(max_delta,absf(v-previous));previous=v
@@ -73,14 +80,14 @@ func _test()->void:
  table.set_process(false);await process_frame
  var tea:Node=table.tea
  await _still("01-desk")
- await _tap(table.tea_button)
+ await _drink()
  tea.advance(17.5)
  _check(tea.heating,"interactive heating is not ready at 17.5 seconds")
  tea.advance(.6);table._refresh_watch()
  _check(not tea.heating and tea.heat>.99,"interactive heating ready after 18 seconds")
  table.attention.state.energy=.22
- await _tap(table.tea_button);tea.advance(1.4);table._refresh_watch()
- await _tap(table.tea_button);tea.advance(.9);table._refresh_watch()
+ await _drink();tea.advance(1.4);table._refresh_watch()
+ await _drink();tea.advance(.9);table._refresh_watch()
  _check(is_equal_approx(table.attention.state.energy,.35),"actual cup sip restores energy")
  table.attention.state.energy=.28
  table.attention.advance(.01)
@@ -101,7 +108,7 @@ func _test()->void:
  table._process(.5)
  _check(table.eyelids.color.a>.95 and table.eyelids.mouse_filter==Control.MOUSE_FILTER_STOP,"sleep blocks actual touch and darkens screen")
  await _still("02-sleep")
- await _tap(table.view_button)
+ await _tap(table.salt.toggle)
  _check(not table.night.outside,"yard view cannot be opened during sleep")
  for i in 7:table._process(.5)
  _check(not table._guard_asleep() and table.eyelids.color.a<.05,"automatically wakes after compressed sleep")
@@ -109,9 +116,9 @@ func _test()->void:
  # Reproduce successful logical repair with the desk light left off.
  table.lamp_on=false
  table.set_guard_power_available(false);table._refresh_watch()
- _check(not tea.power_available and table.diagnostic_button.visible,"outage cuts kettle and offers repair")
+ _check(not tea.power_available and Context.focus(table,"diagnostic"),"outage cuts kettle and offers repair")
  await _still("03-power-out")
- await _tap(table.diagnostic_button);await create_timer(.62).timeout
+ await _repair_focus();await create_timer(.62).timeout
  _check(table.diagnostic_view and table.diagnostic_button.text=="Начать ремонт","reaches right-wall repair view")
  await _still("04-closed-panel")
  await _tap(table.diagnostic_button);await create_timer(.45).timeout
@@ -142,7 +149,7 @@ func _test()->void:
  # Simulate live (non-frozen) frame updates during actual button holds.
  table.attention.state.energy=1.0
  table.set_guard_power_available(false);table._refresh_watch()
- await _tap(table.diagnostic_button);await create_timer(.65).timeout
+ await _repair_focus();await create_timer(.65).timeout
  await _tap(table.diagnostic_button)
  table.attention.update(8.0);table._refresh_diagnostic()
  var second:PackedInt32Array=table.attention.sequence.duplicate()

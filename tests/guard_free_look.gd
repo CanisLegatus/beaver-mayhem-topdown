@@ -1,0 +1,265 @@
+extends SceneTree
+# Drive the actual UI from the public job test menu. All camera movement in
+# this test comes from screen touch/drag events, never fixture teleports.
+const Game=preload("res://scripts/game.gd")
+const Rules=preload("res://scripts/jobs/freecell.gd")
+const Ledger=preload("res://scripts/jobs/guard_supply.gd")
+var g
+var table
+var head
+var flow
+var failure:=0
+var checks:=0
+var pictures:=""
+var short_capture:=false
+var brief:=false
+var play_take:=false
+var boundary_active:=false
+var max_eye_z:=-INF
+
+func _initialize()->void:_test.call_deferred()
+
+func check(ok:bool,msg:String)->void:
+ checks+=1
+ if not ok:failure+=1;printerr("FAIL guard free look: ",msg)
+
+func wait(seconds:float)->void:
+ await create_timer(seconds).timeout
+
+func touch(at:Vector2,pressed:bool)->void:
+ var ev:=InputEventScreenTouch.new()
+ ev.position=at;ev.pressed=pressed;ev.index=7
+ root.push_input(ev,true)
+ await process_frame
+
+func button(b:Button)->void:
+ if not is_instance_valid(b) or not b.is_visible_in_tree() or b.disabled:
+  check(false,"usable button "+str(b));return
+ var p:=b.get_global_rect().get_center()
+ await touch(p,true);await touch(p,false)
+ await process_frame
+
+func swipe(diff:Vector2,amount:=8)->void:
+ var p:Vector2=table.table_hit.get_global_rect().position+Vector2(480.,50.)
+ await touch(p,true)
+ for i:int in range(1,amount+1):
+  var event:=InputEventScreenDrag.new()
+  event.position=p+diff*(float(i)/amount)
+  event.relative=diff/amount;event.index=7
+  root.push_input(event,true)
+  await process_frame
+ await touch(p+diff,false)
+
+func focus(key:String)->void:
+ if not head.looking:
+  await swipe(Vector2(15.,10.))
+  await wait(.22)
+ var row:Array=head._targets().get(key,[])
+ if row.is_empty():check(false,"real anchor "+key);return
+ var target:Vector3=row[0]
+ var ray:Vector3=(target-table.table_transform.origin).normalized()
+ var y:=atan2(-ray.x,-ray.z)
+ var p:=asin(ray.y)
+ await swipe(Vector2(-wrapf(y-head.yaw,-PI,PI),head.pitch-p)/head.SENSITIVITY,7 if brief or play_take else 16)
+ await wait(.30)
+ check(head.tool==key,"actual swipe selects "+key+" (got "+head.tool+")")
+
+func frame(name:String)->void:
+ if pictures.is_empty() or DisplayServer.get_name()=="headless":return
+ await RenderingServer.frame_post_draw
+ check(root.get_texture().get_image().save_png(pictures.path_join(name+".png"))==OK,"native frame "+name)
+
+func track()->void:
+ if boundary_active and is_instance_valid(table):
+  max_eye_z=maxf(max_eye_z,table.camera.position.z)
+
+func _test()->void:
+ for a:String in OS.get_cmdline_user_args():
+  if a.begins_with("capture="):pictures=a.trim_prefix("capture=")
+  elif a=="short":short_capture=true
+  elif a=="brief":short_capture=true;brief=true
+  elif a=="play":play_take=true
+ root.size=Vector2i(960,540)
+ Input.emulate_mouse_from_touch=false
+ g=Game.new();root.add_child(g)
+ await process_frame
+ await button(g.view.panel.get_node("FrontMenu").actions.Districts)
+ await button(g.view.panel.get_node("OpenTestJobs"))
+ await button(g.view.panel.get_node("GuardShiftLab"))
+ var lab=g.view.guard_lab
+ table=lab.screen.content
+ var began:=Time.get_ticks_msec()
+ while table.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ head=table.head_look;flow=table.supply
+ process_frame.connect(track)
+ check(not table.view_button.visible and not table.dog_button.visible and not flow.launcher.visible and not flow.rear.visible,"legacy navigation grid hidden")
+ check(table.salt.toggle.visible and table.dogs_button.visible,"two low-footprint emergency actions")
+ await frame("01-desk")
+ if play_take:
+  await play_activities()
+  return
+ var baseline:Array=table.state.cols.duplicate(true)
+ var began_seconds:float=table.night.seconds
+ for target:String in (["tea"] if short_capture else ["phone","tea","water","ammo","food","radio"]):
+  await focus(target)
+  if head.tool!=target:quit(1);return
+  await button(head.primary)
+  await wait(.65)
+  check(flow.mode==target,"opens "+target+" directly")
+  await frame("focus-"+target)
+  await button(flow.return_button)
+  await wait(.25)
+  check(head.looking,"physical focus returns to free look")
+ check(table.state.cols==baseline and table.night.seconds>began_seconds,"solitaire and live watch preserved")
+ await focus("door")
+ await button(head.primary)
+ boundary_active=true
+ await wait(1.)
+ check(flow.mode=="peek" and flow.props.door.rotation.y<-.8 and flow.props.door.rotation.y> -1.2,"rear door partially opens")
+ await frame("02a-door-centered")
+ var initial:Transform3D=table.camera.transform
+ await swipe(Vector2(58.,-10.),6)
+ await wait(.30)
+ check(table.camera.position.distance_to(initial.origin)<.005 and not table.camera.basis.is_equal_approx(initial.basis),"peek swipes turn the head in place")
+ await frame("02b-peek")
+ if brief:
+  await swipe(Vector2(-113.,14.),6)
+  await wait(.35)
+  await frame("02c-peek-other-side")
+ await button(flow.return_button)
+ await wait(.70)
+ check(is_zero_approx(flow.props.door.rotation.y) and head.looking,"return physically closes rear door")
+ if brief:
+  await frame("02d-back-indoors")
+  check(max_eye_z< -2.985,"eye remained behind interior threshold throughout")
+  print("GUARD_FREE_LOOK_NATIVE_BRIEF ",checks-failure,"/",checks," max_z=",max_eye_z)
+  quit(0 if failure==0 else 1);return
+ # A disposable express order starts at today's watch time. It then
+ # approaches, knocks and gets accepted by normal game ticks and UI.
+ var purchased:=Ledger.make_counts()
+ flow.stock.tea=0
+ purchased.tea=5
+ var quote:=Ledger.place(flow.stock,table.night,purchased,true,func():return 500,func(_delta):return true)
+ check(quote==15,"express test order uses normal delivery timer")
+ await focus("door")
+ await button(head.primary)
+ await wait(1.)
+ var timeout:=Time.get_ticks_msec()+90000
+ while table.night.delivery.get("phase","")!="knock" and Time.get_ticks_msec()<timeout:await process_frame
+ check(flow.action.visible and flow.action.text=="Принять заказ","courier delivery remains separate from peek")
+ await button(flow.action)
+ await wait(.90)
+ check(flow.mode=="bag" and table.night.delivery.get("phase","")=="open","same delivery opens inspected bag")
+ await frame("03-courier")
+ await button(flow.inspect_left);await wait(.65)
+ await button(flow.inspect_right);await wait(.65)
+ await button(flow.inspect_right);await wait(.65)
+ await frame("04-bag-right")
+ var actual_tea:int=table.night.delivery.packed.tea
+ await button(flow.action);await wait(.90)
+ check(flow.stock.tea==actual_tea and table.night.delivery.get("phase","")!="open","accept action records physical delivery")
+ await button(flow.return_button);await wait(.5)
+ check(max_eye_z< -2.985,"eye remained behind interior threshold for peek, courier and bag")
+ boundary_active=false
+ await focus("dog")
+ await button(head.primary);await wait(.70)
+ check(is_instance_valid(table.durak_panel) and table.durak_panel.visible,"separate dog context focuses Durak")
+ if is_instance_valid(table.durak_panel) and table.durak_panel.visible:
+  await frame("05-durak")
+  await button(head.back);await wait(.45)
+  check(head.looking and not table.durak_panel.visible,"can leave Durak without leaving the shift")
+
+ print("GUARD_FREE_LOOK ",checks-failure,"/",checks," max_z=",max_eye_z)
+ quit(0 if failure==0 else 1)
+
+
+func _card_screen(col:int,row:int)->Vector2:
+ var at:Vector3=table.anchors[col]
+ for tile:Dictionary in table.positions:
+  if tile.location==col and (tile.row==row or row<0 and int(tile.row)>=0):
+   at=tile.pos+Vector3(0,0,-.52)
+   if row>=0:break
+ var pixel:Vector2=table.camera.unproject_position(table.board_world(at))*table.table_hit.size/Vector2(table.viewport.size)
+ return table.table_hit.get_global_transform_with_canvas()*pixel
+
+func _find_button(node:Node,caption:String)->Button:
+ if node is Button and node.visible and node.text==caption:return node
+ for child:Node in node.get_children():
+  var result:=_find_button(child,caption)
+  if result!=null:return result
+ return null
+
+func _wait_until(predicate:Callable,timeout:=90000)->bool:
+ var deadline:=Time.get_ticks_msec()+int(timeout)
+ while not predicate.call() and Time.get_ticks_msec()<deadline:await process_frame
+ return predicate.call()
+
+func play_activities()->void:
+ # Uses the normal shift clock and real interaction buttons. The only
+ # setup value is a disposable in-game wallet for a paid round.
+ g.view.guard_lab.screen.test_guard_wallet=50
+ await focus("kettle")
+ await button(head.secondary)
+ check(table.tea.chosen=="coffee","context chooses coffee without a separate screen")
+ await button(head.primary)
+ check(table.tea.heating,"context starts a real kettle")
+ await focus("desk")
+ await button(head.primary);await wait(.72)
+ check(table.is_at_table(),"solitaire context focuses physical board")
+ var move:Array=Rules.hint(table.state)
+ if move.size()!=3:check(false,"certified playable move");quit(1);return
+ var from:=_card_screen(int(move[0]),int(move[1]))
+ var to:=_card_screen(int(move[2]),-1)
+ var move_count:int=table.state.moves
+ await touch(from,true);await touch(from,false)
+ await touch(to,true);await touch(to,false)
+ await wait(.42)
+ check(table.state.moves==move_count+1,"real card touch resolves a legal move")
+ var expected:Array=table.state.cols.duplicate(true)
+ await frame("11-solitaire")
+ var dog_before:float=table.night.dogs
+ await button(table.dogs_button)
+ check(dog_before<=0. and table.night.dogs>0. and table.night.stage=="quiet","empty-yard call from cards spends cooldown")
+ await button(table.salt.toggle)
+ await wait(.96)
+ check(table.salt.aimed and table.night.outside,"global virtual prop raises from cards without a window target")
+ await frame("12-global-virtual-prop")
+ await button(table.salt.toggle)
+ await wait(.82)
+ await focus("dog")
+ await button(head.primary);await wait(.72)
+ var panel:Control=table.durak_panel
+ check(panel!=null and panel.visible,"dog context opens dedicated Durak camera")
+ if panel==null:quit(1);return
+ await button(_find_button(panel,"Играть за $5"))
+ check(panel.has_live_deal(),"normal stake starts a live round")
+ await frame("13-durak")
+ var hands:Array=panel.rules.hands.duplicate(true)
+ await button(head.back);await wait(.40)
+ await focus("dog")
+ await button(head.primary);await wait(.70)
+ check(panel.visible and panel.rules.hands==hands and table.state.cols==expected,"return preserves both independent card deals")
+ await button(head.back);await wait(.38)
+ check(await _wait_until(func():return not table.tea.heating),"normal heating completes during other actions")
+ await focus("cup")
+ await button(head.primary)
+ check(table.coffee_view,"cup interaction focuses real drip brew")
+ await wait(.73)
+ var brew=table.tea.coffee
+ for i in 3:
+  var target:=func():return brew.playable() and absf(brew.needle()-.5)<.05
+  if not await _wait_until(target):
+   check(false,"real centre crossing at pour "+str(i));quit(1);return
+  # The production QTE activates on press, keeping the live needle.
+  var hit:Vector2=table.coffee_lock.get_global_rect().get_center()
+  await touch(hit,true);await touch(hit,false)
+  check(brew.locked==2 or brew.finished_pours>i,"QTE accepts near-centre touch "+str(i))
+  if i==0:await frame("14-coffee-pour")
+  await _wait_until(func():return brew.finished_pours>i or brew.spoiled())
+ check(brew.phase=="ready" or await _wait_until(func():return brew.phase=="ready" or brew.spoiled()),"all three normal pours run through drainage")
+ check(brew.phase=="ready" and brew.finished_pours==3,"coffee brewed successfully")
+ await frame("15-coffee-ready")
+ await button(table.coffee_exit);await wait(.42)
+ check(head.looking and not table.coffee_view and table.state.cols==expected,"coffee returns to the previous gaze without losing cards")
+ print("GUARD_FREE_LOOK_PLAY ",checks-failure,"/",checks)
+ quit(0 if failure==0 else 1)

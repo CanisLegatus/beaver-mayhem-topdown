@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 # Cross-feature check over the real booth Control and actual input dispatch.
 const FreeCell=preload("res://scripts/jobs/freecell.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
@@ -16,6 +17,8 @@ func _check(v:bool,msg:String)->bool:
  if not v:failures+=1;printerr("FAIL cozy integration: ",msg)
  return v
 
+func _focus(t:Control,key:String)->bool:
+ return _check(Context.focus(t,key),"visible physical context: "+key)
 func _frames(n:=4)->void:
  for _i in range(n):await process_frame
 
@@ -60,32 +63,32 @@ func _run()->void:
   if Rect2(Vector2.ZERO,Vector2(t.viewport.size)).has_point(point):
    inside+=1
  var clock_px:Vector2=t.camera.unproject_position(t.alarm_face.global_position)
- _check(inside==52 and Rect2(Vector2.ZERO,Vector2(t.viewport.size)).has_point(clock_px) and t.clock_button.text==Watch.clock(t.night),
-  "every actual card and the physical clock stay framed, and the 48px button prints the current time")
+ _check(inside==52 and Rect2(Vector2.ZERO,Vector2(t.viewport.size)).has_point(clock_px) and t.alarm_face.text==Watch.clock(t.night),
+  "every actual card and the physical clock stay framed, and the clock prints the current time")
  var rank:Node3D=t.card_nodes[hand.cols[0][-1]].get_meta("rank_plate")
  var tap:Vector2=t.camera.unproject_position(rank.global_position)*t.table_hit.size/Vector2(t.viewport.size)
  _check(t._pick(tap)==Vector2i(0,hand.cols[0].size()-1),"native perspective ray still selects the correct physical card")
  var original_world:World3D=t.viewport.world_3d
- if await _tap(t.tea_button,"Switch on the kettle"):
+ if _focus(t,"kettle") and await _tap(t.head_look.primary,"Switch on the kettle"):
   _advance(18.2)
   _check(t.tea.heat>=.9 and not t.tea.heating,"kettle boils without pausing the shift")
-  if await _tap(t.tea_button,"Pour tea"):
+  if _focus(t,"kettle") and await _tap(t.head_look.primary,"Pour tea"):
    _advance(1.40)
    _check(t.tea.served=="tea" and t.tea.amount>.98,"real tea is filling the existing cup")
    await _capture("guard-cozy-tea")
-   if await _tap(t.tea_button,"Drink the tea"):
+   if _focus(t,"cup") and await _tap(t.head_look.primary,"Drink the tea"):
     _advance(.9)
     _check(t.tea.amount>0. and t.tea.amount<.99,"one sip visibly lowers the tea level")
- if await _tap(t.dog_button,"Look left"):
+ if _check(Context.focus(t,"dog"),"Look left at Zhuchka"):
   await create_timer(.62).timeout
   _check(t.camera.projection==Camera3D.PROJECTION_PERSPECTIVE and t.viewport.world_3d==original_world,"left view turns in the same live booth")
   await _capture("guard-cozy-look-left")
-  if await _tap(t.lamp_button,"Turn off the light"):
+  if _focus(t,"lever") and await _tap(t.head_look.primary,"Turn off the light"):
    _check(not t.lamp_on and t.shed_light.light_energy==0.,"room light actually goes out")
    await _capture("guard-cozy-lamp-off")
-   if await _tap(t.lamp_button,"Turn the light back on"):
+   if _focus(t,"lever") and await _tap(t.head_look.primary,"Turn the light back on"):
     _check(t.lamp_on and t.shed_light.light_energy>.0,"room light actually comes back")
-  if await _tap(t.durak_button,"Play with Жучка"):
+  if _focus(t,"dog") and await _tap(t.head_look.primary,"Play with Жучка"):
    var panel:Control=t.durak_panel
    _check(is_instance_valid(panel) and panel.visible,"Durak opens inside the working booth")
    var start:float=hand.night.seconds
@@ -102,7 +105,7 @@ func _run()->void:
    var alarm:bool=preload("res://tests/guard_raid_fixture.gd").advance_to_first_alarm(t,hand.night)
    _check(alarm and panel.visible and t.zhuchka_link.behavior.alert,"first scheduled alarm actually fired with Durak visible and Zhuchka alert")
    await _capture("guard-cozy-durak-alarm")
-   if await _tap(t.view_button,"Check the yard while Durak is open"):
+   if _check(Context.window(t),"Check the yard with quick gesture after leaving Durak"):
     await create_timer(.62).timeout
     _check(hand.night.outside and not panel.visible and t.viewport.world_3d==original_world,"one touch leaves cards to check real yard")
     await _capture("guard-cozy-window")
@@ -121,8 +124,10 @@ func _run()->void:
      _check(t.dogs_button.text.begins_with("Жучка · ") and t.notice.text=="Жучка спугнула вора.",
       "the single Zhuchka caption and report follow successful intervention")
     var before:Array=[panel.rules.hands.duplicate(true),panel.rules.stock.duplicate(),panel.rules.table.duplicate(true),panel.rules.turn()]
-    await _tap(t.view_button,"Return to the desk")
-    if await _tap(t.dog_button,"Turn back to Жучка"):
+    _check(Context.focus(t,"desk"),"Return to the physical desk context")
+    await _tap(t.head_look.primary,"Return to the desk")
+    await create_timer(.62).timeout
+    if _focus(t,"dog") and await _tap(t.head_look.primary,"Turn back to Жучка"):
      var after:Array=[panel.rules.hands,panel.rules.stock,panel.rules.table,panel.rules.turn()]
      _check(t.durak_panel==panel and panel.visible and before==after,"looking back immediately resumes the same hands, stock, table and turn")
      _advance(Watch.DURATION-float(hand.night.seconds)+1.2)

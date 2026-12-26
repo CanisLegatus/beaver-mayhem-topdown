@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 const Stock=preload("res://scripts/jobs/guard_supply.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Game=preload("res://scripts/game.gd")
@@ -127,6 +128,8 @@ func core()->void:
  check(n.lost==1 and Watch.valid(n),"hungry miss charges one sack")
 
 func tap(b:Button)->void:
+ if is_instance_valid(t) and is_instance_valid(t.supply) and b==t.supply.return_button and t.view_in_motion:
+  await create_timer(.95).timeout
  if not is_instance_valid(b) or not b.is_visible_in_tree() or b.disabled:
   check(false,"visible touch button "+(String(b.name) if is_instance_valid(b) else "missing"));return
  for press:bool in [true,false]:
@@ -153,6 +156,9 @@ func motion_frames(count:int,advance_watch:=false)->void:
   root.get_texture().get_image().save_jpg(motion.path_join("frame-%04d.jpg"%motion_id),.9)
   motion_id+=1
 
+func open_prop(key:String,alternate:=false)->void:
+ check(Context.focus(t,key),"physical prop selected: "+key)
+ await tap(t.head_look.secondary if alternate else t.head_look.primary)
 func _test()->void:
  for a:String in OS.get_cmdline_user_args():
   if a.begins_with("capture="):capture=a.trim_prefix("capture=")
@@ -175,26 +181,25 @@ func _test()->void:
  t.set_process(false)
  var flow=t.supply
  if props_only:
-  await tap(flow.launcher);await tap(flow.quick.ammo);await create_timer(.76).timeout
+  await open_prop("ammo");await create_timer(.76).timeout
   var actual_props=flow.props
   check(is_instance_valid(actual_props) and actual_props.drawer.position.z> -3.2 and actual_props.visible_stock_count("ammo")==6 and actual_props.shelves.ammo.get_children().filter(func(unit):return unit.visible).size()==6,"physical drawer opens clear of tabletop and lays out six units")
   await still("drawer-six-visible")
   await tap(flow.return_button);await create_timer(.62).timeout
   flow.stock.kettle=0;t.tea.cups_left=0;t.tea.heat=0.
-  await tap(t.tea_button)
+  await open_prop(Context.drink_target(t))
   step(1.02)
   await create_timer(.78).timeout
   check(is_instance_valid(actual_props.cap) and actual_props.cap.get_parent()!=actual_props.jug and actual_props.pour.visible and t.tea.kettle.rotation.y>3.1,"jug is visibly uncapped, stream reaches inward-facing spout")
   await still("uncapped-jug-into-spout")
   step(1.75);await create_timer(1.87).timeout
   check(flow.stock.water_ml==4250 and actual_props.cap.get_parent()==actual_props.jug and not actual_props.pour.visible,"water volume applied once, cap attached after physical return")
-  await tap(flow.launcher);await tap(flow.quick.water);await create_timer(.62).timeout
+  await open_prop("water");await create_timer(.62).timeout
   await still("remaining-water-4250")
   g.queue_free();await process_frame
   print("GUARD SUPPLY PROPS: %d/%d"%[total-failed,total]);quit(int(failed>0));return
  var before:=float(t.night.seconds)
- await tap(flow.launcher)
- await tap(flow.quick.phone)
+ await open_prop("phone")
  await motion_frames(20)
  await create_timer(.62).timeout
  await tap(flow.plus.tea);await tap(flow.plus.food)
@@ -204,7 +209,7 @@ func _test()->void:
  check(lab.screen.test_guard_wallet==32 and g.money==173 and t.night.delivery.phase=="transit","touch uses disposable lab wallet only, including express fee")
  step(20.1)
  check(t.night.delivery.phase=="knock" and t.night.seconds>before+20.,"shift never pauses during order")
- await tap(flow.rear)
+ await open_prop("door",true)
  await motion_frames(18)
  await create_timer(.98).timeout
  await still("01-courier-at-the-door")
@@ -227,21 +232,21 @@ func _test()->void:
   print("GUARD SUPPLY DELIVERY: %d/%d"%[total-failed,total]);quit(int(failed>0));return
  await tap(flow.return_button)
  await create_timer(.62).timeout
- await tap(flow.launcher);await tap(flow.quick.water)
+ await open_prop("water")
  await create_timer(.62).timeout
  await still("04-inspect-water")
  await tap(flow.return_button);await create_timer(.62).timeout
- await tap(flow.launcher);await tap(flow.quick.tea)
+ await open_prop("tea")
  await motion_frames(14)
  await create_timer(.62).timeout
  await still("05-inspect-tea-cabinet")
  await tap(flow.return_button);await create_timer(.62).timeout
- await tap(flow.launcher);await tap(flow.quick.ammo)
+ await open_prop("ammo")
  await motion_frames(14)
  await create_timer(.62).timeout
  await still("06-inspect-ammo")
  await tap(flow.return_button);await create_timer(.62).timeout
- await tap(flow.launcher);await tap(flow.quick.food)
+ await open_prop("food")
  await create_timer(.62).timeout
  await still("07-inspect-food")
  var before_cans:=int(flow.stock.food)
@@ -257,7 +262,7 @@ func _test()->void:
  await tap(flow.return_button);await create_timer(.62).timeout
  flow.stock.kettle=0;t.tea.cups_left=0;t.tea.heat=0.
  var water_before:int=flow.stock.water_ml
- await tap(t.tea_button)
+ await open_prop(Context.drink_target(t))
  step(.60)
  check(flow.stock.water_ml==water_before,"jug not consumed before physical transfer")
  step(.35)
@@ -268,7 +273,7 @@ func _test()->void:
  check(t.tea.heating and t.tea.cups_left==3,"refill returns to existing heat/blackouts")
  if not capture.is_empty():
   await create_timer(1.6).timeout
-  await tap(flow.launcher);await tap(flow.quick.water)
+  await open_prop("water")
   await create_timer(.62).timeout
   await still("08b-water-4250")
   await tap(flow.return_button);await create_timer(.65).timeout
@@ -278,9 +283,11 @@ func _test()->void:
  t.attention.setup(t.night)
  flow.stock.satiety=10.
  step(46.)
- await tap(t.view_button)
- await create_timer(.65).timeout
+ await create_timer(.90).timeout
+ t._refresh_watch()
  await tap(t.salt.toggle)
+ await create_timer(.65).timeout
+ step(.04)
  await create_timer(.54).timeout
  # A real screen-space swipe intentionally aims away from the sprint's route.
  var origin:Vector2=t.table_hit.global_position+t.salt.size*0.5

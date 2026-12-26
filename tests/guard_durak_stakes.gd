@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 
 const Table = preload("res://scripts/jobs/freecell_table.gd")
 const Cards = preload("res://scripts/jobs/freecell.gd")
@@ -61,8 +62,8 @@ func _run() -> void:
 	t.setup(shift, func(_cmd):pass, false)
 	t.set_process(false)
 	await process_frame
-	await _tap(t.dog_button)
-	await _tap(t.durak_button)
+	_check(Context.focus(t,"dog"),"physical Zhuchka context")
+	await _tap(t.head_look.primary)
 	var p = t.durak_panel
 	_check(p.visible and not p.has_live_deal() and p._actions.get_child_count() == 3, "real entry shows paid options only")
 	_check(wallet == 50 and not shift.night.has(Stake.KEY), "simply opening the chooser holds nothing")
@@ -77,8 +78,11 @@ func _run() -> void:
 	_check(p.has_live_deal() and wallet == 40 and shift.night[Stake.KEY].amount == 10, "actual touch reserves $10 once")
 	p._start_paid(5)
 	_check(wallet == 40, "cannot buy a second deal while live")
-	await _tap(t.view_button)
-	await _tap(t.dog_button)
+	await create_timer(.62).timeout
+	_check(Context.window(t),"actual window gesture")
+	await create_timer(.65).timeout
+	_check(Context.focus(t,"dog"),"same physical Zhuchka context on return")
+	await _tap(t.head_look.primary)
 	_check(p.visible and p.has_live_deal() and wallet == 40, "looking away and returning retains deal with no extra charge")
 	p.close_game()
 	t.queue_free()

@@ -1,6 +1,8 @@
 extends RefCounted
 ## Active shift time, never an app-wide cooldown. State lives in the same saved watch as raids.
-const AWAKE_TIME:=218.0
+## At full energy: 5:26 before the first yawn, 8:00 before unassisted sleep.
+const AWAKE_TIME:=480.0
+const DROWSY_ENERGY:=.32
 const SLEEP_SKIP:=120.0
 const SLEEP_SECONDS:=4.0
 const KETTLE_STRESS:=.26
@@ -72,15 +74,15 @@ func _advance_drowsiness(dt:float)->void:
   closure=smoothstep(close_begin,closed_at,t)*(1.0-smoothstep(open_at,open_at+.85,t))
   if t>=open_at+.85:
    warning_elapsed=-1.0;closure=0.0
-   warning_wait=lerpf(4.0,12.0,clampf(float(state.energy)/.32,0.0,1.0))
+   warning_wait=lerpf(7.0,30.0,clampf(float(state.energy)/DROWSY_ENERGY,0.0,1.0))
   return
- if state.energy>.32:
+ if state.energy>DROWSY_ENERGY:
   warning_wait=0.0;closure=0.0
   return
  warning_wait-=dt
  if warning_wait<=0.0:
   warning_elapsed=0.0
-  warning_hold=lerpf(3.0,1.0,clampf(float(state.energy)/.32,0.0,1.0))
+  warning_hold=lerpf(3.0,1.0,clampf(float(state.energy)/DROWSY_ENERGY,0.0,1.0))
   yawn_pending=true
 
 func take_yawn()->bool:

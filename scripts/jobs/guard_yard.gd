@@ -394,7 +394,8 @@ func observe(n:Dictionary,dt:float)->void:
  # placement before grabbing the sack. Slow visitors keep the quiet sneak.
  if stage=="approach" and Watch.visitor_style(n)=="rush" and final_m>1.55:cast_stage="jog"
  var chase_label:="dogs_slow" if n.get("last")=="dogs" and n.get("dog_slow",false) else str(n.get("last",""))
- cast.tick("escaped" if salt_miss or sprinting or dog_miss else cast_stage,chase_label,cast_p,dt,thief,self,float(phase.get("pickup_elapsed",-1.)),holds,remaining)
+ var search:bool=not n.get("finished",false) and seconds<float(n.get("dog_search_until",-1.))
+ cast.tick("escaped" if salt_miss or sprinting or dog_miss else cast_stage,chase_label,cast_p,dt,thief,self,float(phase.get("pickup_elapsed",-1.)),holds,remaining,true,search,n.get("dog_search_slow",false)==true)
  # Rotate the existing skinned actor, not an impostor. No second actor or ragdoll spawn.
  var skin:Node3D=thief.get_child(0)
  var weight:float=smoothstep(.03,.41,film_t)*(1.-smoothstep(.59,1.11,film_t)) if salt_hit else 0.

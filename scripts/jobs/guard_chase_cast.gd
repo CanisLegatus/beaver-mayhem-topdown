@@ -24,7 +24,10 @@ var prior_thief_stage:=""
 var phase:=0.
 var previous:=Vector3.ZERO
 var visible_last:=false
-var dog_mode:=0 # 0 home, 1 outbound, 2 tracking, 3 homing, 4 settle
+var dog_mode:=0 # 0 home, 1 outbound, 2 tracking, 3 homing, 4 settle, 5 sniff
+var on_search:=false
+var search_seen:=false
+var sniff_time:=0.
 var waypoint:=0
 var home:=Transform3D.IDENTITY
 var original_process:=true
@@ -116,7 +119,7 @@ func _bind(yard:Node3D)->bool:
    return true
  return false
 
-func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Node3D,pickup_elapsed:float=-1.0,has_contact:bool=false,approach_remaining_m:float=-1.0,simulate_dog:=true)->void:
+func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Node3D,pickup_elapsed:float=-1.0,has_contact:bool=false,approach_remaining_m:float=-1.0,simulate_dog:=true,search:=false,slow_search:=false)->void:
  var moving:=stage in ["approach","jog","pickup","carry","flee","escaped"]
  var tr:=thief.position
  if moving and player:
@@ -152,17 +155,21 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
  prior_thief_stage=stage
  if not simulate_dog:return
  var fleeing:=stage in ["flee","escaped"] and last in ["dogs","dogs_miss","dogs_slow"]
- if not fleeing and dog_mode==0:return
+ var begin_search:=search and not search_seen
+ search_seen=search
+ if not fleeing and not begin_search and dog_mode==0:return
  if not _bind(yard):return
- if fleeing and dog_mode==0:
+ if (fleeing or begin_search) and dog_mode==0:
+  on_search=not fleeing and begin_search
+  sniff_time=0.
   home=dog.global_transform
   pose=StringName(dog.get("pose_name"))
   original_process=dog.is_processing()
   dog.set_process(false)
   dog_mode=1;waypoint=0;stride=0.;peak=0.;pursuit_age=0.;motion_dt=0.
- if not fleeing and dog_mode in [1,2]:
+ if not fleeing and not (on_search and search) and dog_mode in [1,2,5]:
   # If interrupted while leaving the booth, retrace only points already passed.
-  waypoint=2 if dog_mode==2 else maxi(-1,waypoint-1)
+  waypoint=2 if dog_mode in [2,5] else maxi(-1,waypoint-1)
   dog_mode=3
  var step:=clampf(dt,0.,.20)
  var old:=dog.global_position
@@ -170,12 +177,15 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
  var pace:=0.
  var points:Array[Vector3]=[yard.to_global(DOOR),yard.to_global(TURN),yard.to_global(OUTSIDE)]
  if dog_mode==1:
-  pace=2.8 if last in ["dogs_miss","dogs_slow"] else 4.8;seek=points[waypoint]
+  pace=2.8 if (on_search and slow_search) or last in ["dogs_miss","dogs_slow"] else 4.8;seek=points[waypoint]
  elif dog_mode==2:
   var direction:Vector3=-thief.global_basis.z.normalized()
   seek=thief.global_position-direction*.82
   seek.y=yard.to_global(Vector3(0,.028,0)).y
   pace=3.35 if last in ["dogs_miss","dogs_slow"] else 6.2
+ elif dog_mode==5:
+  sniff_time+=step
+  if sniff_time>=1.55:dog_mode=3;waypoint=2
  elif dog_mode==3:
   seek=points[waypoint] if waypoint>=0 else home.origin
   pace=4.65
@@ -204,7 +214,7 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
  if dog.global_position.distance_squared_to(seek)<.0016:
   if dog_mode==1:
    waypoint+=1
-   if waypoint>=3:dog_mode=2
+   if waypoint>=3:dog_mode=5 if on_search else 2
   elif dog_mode==3:
    waypoint-=1
    if waypoint < -1:dog_mode=4;settle=0.
@@ -219,6 +229,10 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
  var sample_time:=motion_dt;motion_dt=0.
  var active:=clampf(distance/maxf(.001,step)/1.4,0.,1.)
  _gallop(stride,active,launch,sample_time,gait_length)
+ if dog_mode==5:
+  var scent:=smoothstep(0.,.26,sniff_time)*(1.-smoothstep(1.20,1.55,sniff_time))
+  dog._rotate(&"neck",Vector3.BACK,-scent*(.30+.055*sin(sniff_time*TAU*3.1)))
+  dog._rotate(&"head",Vector3.UP,scent*.16*sin(sniff_time*TAU*.9))
 
 func _gallop(p:float,amp:float,reach:float,elapsed:float,stride_m:float)->void:
  var s:Skeleton3D=dog.get("skeleton")

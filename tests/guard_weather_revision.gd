@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 const Game=preload("res://scripts/game.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Weather=preload("res://scripts/jobs/guard_weather.gd")
@@ -77,7 +78,7 @@ func _test()->void:
  board.screen.shift();t=board.screen.content
  await wait_draw(2)
  check(t.camera.projection==Camera3D.PROJECTION_PERSPECTIVE,"desk uses the same perspective camera")
- check(t.clock_button.text==Watch.clock(t.night),"readable fallback clock prints the real time")
+ check(t.alarm_face.text==Watch.clock(t.night),"readable fallback clock prints the real time")
  var max_person:=0.
  for pos in t.positions:
   var center:Vector3=t.board_world(pos.pos)
@@ -91,7 +92,7 @@ func _test()->void:
  var step:=0.
  var elapsed:=0.
  var frame_idx:=0
- await click(t.view_button)
+ check(Context.window(t),"actual window gesture")
  while t.view_in_motion and elapsed<2.1:
   await wait_draw()
   step=maxf(step,prev.distance_to(t.camera.position));prev=t.camera.position
@@ -123,7 +124,8 @@ func _test()->void:
   for i in s.raids.size():
    s.index=i
    if Watch.visitor_style(s)=="stealth":check(not Weather.step_heard(s,0.,0.,true),"silent profile has no audible warning")
- await click(t.view_button)
+ check(Context.focus(t,"desk"),"actual desk context")
+ await click(t.head_look.primary)
  await create_timer(.7).timeout
  check(t.is_at_table() and t.state.cols==hand,"looking out retained the actual deal")
  g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)

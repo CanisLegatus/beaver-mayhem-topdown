@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 const Game=preload("res://scripts/game.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Weather=preload("res://scripts/jobs/guard_weather.gd")
@@ -40,7 +41,7 @@ func _test()->void:
  while Watch.build_plan(seed_value).size()<2 or Weather.forecast(seed_value).kind!="storm":seed_value+=1
  board.contract.shift.night=Watch.create(seed_value);board.screen.shift()
  var t=board.screen.content
- await click(t.view_button);await create_timer(.8).timeout
+ check(Context.window(t),"actual lookout gesture");await create_timer(.8).timeout
  check(t.salt.toggle.visible and t.salt.toggle.text=="Ружьё" and not t.salt.aimed and not t.salt.model.visible and not t.salt.fire.visible,"window alone keeps weapon and fire action hidden")
  await still("00a-window-rest")
  await click(t.salt.toggle)
@@ -110,7 +111,7 @@ func _test()->void:
  check(absf(t.camera.fov-56.)<.1 and t.salt.animator.current_animation=="rest","lower returns to shoulder and restores lens")
  check(t.state.cols==deal and t.night.dogs<=0.,"card table and dog cooldown untouched")
  check(not t.salt.model.visible and t.salt.toggle.text=="Ружьё","lowering returns to a clear window")
- await click(t.view_button);await create_timer(.8).timeout
- await click(t.view_button);await create_timer(.8).timeout
+ check(Context.focus(t,"desk"),"real desk context");await click(t.head_look.primary);await create_timer(.8).timeout
+ check(Context.window(t),"actual lookout gesture again");await create_timer(.8).timeout
  check(not t.salt.aimed and not t.salt.model.visible and not t.salt.fire.visible,"window re-entry never redraws the prop")
  g.queue_free();await wait_draw(2);print("SALT: ",checks-failures,"/",checks);quit(1 if failures>0 else 0)

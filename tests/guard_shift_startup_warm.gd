@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 const Warm=preload("res://scripts/jobs/guard_shift_warm.gd")
 const Game=preload("res://scripts/game.gd")
 var failures:=0
@@ -59,11 +60,12 @@ func _test()->void:
  var panel:Control=t.durak_panel
  check(is_instance_valid(panel) and not panel.visible and not panel._started,"same card panel prepared but no game started")
  check(not t.night.outside and not t.dog_view and not t.salt.aimed,"opening camera/state restored")
- await click(t.view_button)
+ check(Context.window(t),"actual lookout gesture")
  check(t.night.outside,"first yard view works")
- await click(t.dog_button)
+ await create_timer(.65).timeout
+ check(Context.focus(t,"dog"),"first dog look works")
+ await click(t.head_look.primary)
  check(t.dog_view and not t.night.outside,"first dog view works")
- await click(t.durak_button)
  check(t.durak_panel==panel and panel.visible and not panel._started and panel._actions.get_child_count()==3,"first request reuses warmed panel and presents paid stake picker")
  if panel._actions.get_child_count()==3:
   await click(panel._actions.get_child(1))

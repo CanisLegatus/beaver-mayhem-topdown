@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 const Game=preload("res://scripts/game.gd")
 var checks:=0
 var failures:=0
@@ -42,7 +43,8 @@ func _run()->void:
  t.set_guard_power_available(false);await process_frame
  ck(s.power_events==1 and s.power_voice.stream==s.POWER_OFF,"duplicate state does not replay")
  ck(not t.yard.lamp.visible and not t.alarm_face.visible,"physical blackout accompanies sound")
- await tap(t.diagnostic_button);await create_timer(.8).timeout
+ ck(Context.focus(t,"diagnostic"),"actual shield context")
+ await tap(t.head_look.primary);await create_timer(.8).timeout
  ck(t.diagnostic_view,"walk-up diagnostic camera")
  await tap(t.diagnostic_button)
  for i in 60:t._process(.1)

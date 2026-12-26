@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 # Drive the ordinary public test-shift menu. Use -- capture=/path in graphical builds.
 const Game=preload("res://scripts/game.gd")
 const Rules=preload("res://scripts/jobs/freecell.gd")
@@ -130,16 +131,17 @@ func _run()->void:
  t._lamp_action()
  if post_change:check(t.card_fill.light_energy==0.,"manual desk lamp switch also turns off fill")
  t._lamp_action()
- await click(t.view_button)
+ check(Context.window(t),"actual window gesture")
  await create_timer(.8).timeout
  check(t.night.outside and not t.view_in_motion and t.camera.transform.is_equal_approx(t.window_transform),"window view keeps eye rig and finishes tween")
  await shot("window")
  t._set_view(false)
  await create_timer(.7).timeout
  check(t.is_at_table() and t.camera.transform.is_equal_approx(t.table_transform),"return to desk restores table camera")
- await click(t.dog_button)
+ check(Context.focus(t,"dog"),"physical Zhuchka context")
+ await click(t.head_look.primary)
  await create_timer(.7).timeout
- check(t.dog_view and t.camera.transform.is_equal_approx(t.dog_transform),"Zhuchka view keeps its original camera")
+ check(t.dog_view and t.durak_panel.visible and t.camera.transform.is_equal_approx(t.durak_transform),"Zhuchka contextual action enters the authored Durak camera")
  check(t.viewport.size==render_size,"view changes do not resize the render target")
  t._set_view(false,false)
  var deep:=deal_with_deep_cascade()

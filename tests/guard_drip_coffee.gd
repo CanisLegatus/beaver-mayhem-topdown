@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 # Drive the released test menu on native, non-mouse-emulated touches.
 const Game=preload("res://scripts/game.gd")
 const Coffee=preload("res://scripts/jobs/guard_coffee.gd")
@@ -33,6 +34,12 @@ func tap(b:Button)->void:
   root.push_input(event,true);await process_frame
  for _i in 3:await process_frame
 
+func drink()->void:
+ check(Context.focus(t,Context.drink_target(t)),"physical cup/kettle context selected")
+ await tap(t.head_look.primary)
+func choose_drink()->void:
+ check(Context.focus(t,Context.drink_target(t)) and t.head_look.secondary.visible,"physical drink context offers choice")
+ await tap(t.head_look.secondary)
 func step(seconds:float)->void:
  for _i in maxi(1,ceili(seconds/.025)):t._process(seconds/float(maxi(1,ceili(seconds/.025))))
 
@@ -76,7 +83,7 @@ func heat()->void:
  t.attention.state.stress=0.0
  if not t.power_available:t.set_guard_power_available(true)
  var empty:bool=t.tea.cups_left==0
- await tap(t.tea_button)
+ await drink()
  if empty:
   step(t.tea.REFILL_TIME+.02)
   await create_timer(.62).timeout
@@ -88,7 +95,7 @@ func heat()->void:
  check(not t.tea.kettle_indicator.emission_enabled,"switch does not glow while kettle sits idle")
 
 func begin_coffee()->void:
- await tap(t.tea_button)
+ await drink()
  check(t.coffee_view and t.tea.coffee.phase=="setup" and not t.coffee_bar.visible,"paid packet starts zoom and setup, with no premature QTE")
  step(.74)
  check(t.coffee_bar.visible and t.coffee_lock.visible and t.tea.coffee.clean.get_surface_count()==1,"pour window only: water and QTE active together")
@@ -143,16 +150,16 @@ func _test()->void:
  var old_deal:Dictionary=t.state
  var old_time:float=t.night.seconds
  check(lab.screen.test_guard_wallet==50,"test uses isolated fictional wallet")
- await tap(t.drink_button)
+ await choose_drink()
  check(t.tea.chosen=="coffee","switch to coffee with empty cup")
  await heat()
  check(t.tea_button.text=="Дрип-кофе","prepared coffee consumes stored supplies, never charges twice")
  t.supply_stock.coffee=0
- await tap(t.tea_button)
+ await drink()
  check(brewed.phase=="idle" and lab.screen.test_guard_wallet==50 and t.tea.cups_left==3,"empty cabinet does not consume money, water or open brew")
  t.supply_stock.coffee=3
  if not motion.is_empty() and DisplayServer.get_name()!="headless":
-  await tap(t.tea_button)
+  await drink()
   check(t.coffee_view and brewed.phase=="setup" and not t.coffee_bar.visible,"clip begins with physical filter placement before water flows")
   await create_timer(.61).timeout
   await motion_capture()
@@ -187,10 +194,10 @@ func _test()->void:
  await snap("03-drip-ready")
  check(lab.screen.test_guard_wallet==50 and g.money==173 and t.supply_stock.coffee==2 and t.tea.cups_left==2 and t.night.seconds>old_time+20.,"one stored packet and one serving; watch kept running")
  await tap(t.coffee_exit)
- check(t.is_at_table() and t.tea_button.text=="Пить кофе","ready cup returns to the ordinary desk")
+ check(t.head_look.looking and Context.focus(t,"cup") and t.head_look.primary.text=="Пить кофе","ready cup returns to free look with ordinary cup context")
  t.attention.state.energy=.025
  for i in 3:
-  await tap(t.tea_button)
+  await drink()
   step(.93)
   if i==0:check(t.attention.state.energy>.35 and t.attention.state.energy<.38,"first coffee sip is already stronger than tea")
  check(t.attention.state.energy>=.999 and t.tea.amount<.05 and brewed.phase=="idle","last sip reaches 100%, then the running clock resumes depletion")
@@ -209,21 +216,21 @@ func _test()->void:
  await snap("05-drip-discard")
  step(1.0)
  check(brewed.phase=="idle" and t.tea.amount==0.0 and t.night.outside and not t.coffee_discard_view,"cup empties and player can look back to desk")
- await tap(t.view_button)
+ await create_timer(.62).timeout
  await begin_coffee()
  await lock(-1)
  check(brewed.spoiled() and brewed.finished_pours==0 and t.tea.amount==0.0 and not t.coffee_bar.visible,"full miss spoils immediately; no remaining pours and no drink")
  await tap(t.coffee_exit)
  step(2.)
- await tap(t.view_button)
+ await create_timer(.62).timeout
  check(t.tea.cups_left==0 and t.tea.heat==0. and lab.screen.test_guard_wallet==50 and t.supply_stock.coffee==0,"both rejected drinks still consume the stocked packets and complete three-cup kettle")
- await tap(t.drink_button)
+ await choose_drink()
  await heat()
- await tap(t.tea_button)
+ await drink()
  step(1.45)
  check(t.tea.served=="tea" and is_equal_approx(t.tea.amount,1.) and lab.screen.test_guard_wallet==50 and t.supply_stock.tea==3,"tea spends one existing packet without any coffee game")
  t.attention.state.energy=.30
- await tap(t.tea_button)
+ await drink()
  step(.86)
  check(t.attention.state.energy>.414 and t.attention.state.energy<.435,"tea still gives about 13 percentage points per sip")
  g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
@@ -256,18 +263,18 @@ func _test()->void:
  t=board.screen.content
  await warm_wait()
  t.set_process(false)
- await tap(t.drink_button)
+ await choose_drink()
  await heat()
  await begin_coffee()
  check(g.money==112 and board.guard_stock.coffee==0,"campaign brew uses actual stock without charging twice")
- await tap(t.view_button)
- check(t.night.outside and t.tea.coffee.spoiled() and g.money==112 and board.guard_stock.coffee==0,"leaving for a watch spoils, charges no second time and never pauses view change")
+ await create_timer(.62).timeout
+ await tap(t.coffee_exit)
+ check(t.head_look.looking and t.tea.coffee.spoiled() and g.money==112 and board.guard_stock.coffee==0,"leaving for a watch spoils, charges no second time and never pauses view change")
  # Confirm the campaign's paid order and depleted coffee through actual disk save/reload.
- await tap(t.view_button)
  await create_timer(.62).timeout
  var flow=t.supply
- await tap(flow.launcher)
- await tap(flow.quick.phone)
+ check(Context.focus(t,"phone"),"physical phone context selected")
+ await tap(t.head_look.primary)
  await tap(flow.plus.tea)
  await tap(flow.speed)
  await tap(flow.confirm)

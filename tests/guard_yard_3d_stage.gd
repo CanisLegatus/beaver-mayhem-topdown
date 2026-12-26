@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 ## Geometry and true touch proof over the actual rendered 3D guard stage.
 ## Optional -- --capture=/absolute/dir writes live renderer frames only.
 const Rules=preload("res://scripts/jobs/freecell.gd")
@@ -35,23 +36,24 @@ func _guard_check()->void:
  var stock:Mesh=t.keeper_card_stock
  check(stock!=null and stock.get_aabb().size.is_equal_approx(Vector3(1.,.024,1.42)),"Sculta card stock keeps legacy picking footprint")
  check(stock!=null and t.cards.get_child(0).mesh==stock and t.cards.get_child(51).mesh==stock,"all 52 cards share one Sculta stock mesh")
- var first_rect:Rect2=t.view_button.get_global_rect()
+ var first_rect:Rect2=t.dogs_button.get_global_rect()
  check(first_rect.size.y>=48 and t.reset_button.get_global_rect().size.y>=48,"48 logical pixel guarded table controls")
  check(t.booth_roof.visible and t.board_space.scale.is_equal_approx(Vector3.ONE*.117),"the roof stays put over the compact physical card table")
  check(t.camera.projection==Camera3D.PROJECTION_PERSPECTIVE and t.cards.get_child_count()==52,"physical desk has all cards and same perspective as the yard")
- var row:Array[Button]=[t.undo_button,t.hint_button,t.stack_button,t.clock_button,t.tea_button,t.drink_button,t.reset_button,t.new_button]
+ var row:Array[Button]=[t.undo_button,t.stack_button,t.reset_button,t.new_button]
  for i in range(row.size()):
   check(row[i].size.y>=48. and row[i].get_rect().end.x<=960.,"48px action fits compact guard screen: "+row[i].text)
   if i>0:check(not row[i-1].get_rect().intersects(row[i].get_rect()),"bottom strip has space between "+row[i-1].text+" and "+row[i].text)
- check(t.drink_button.size.x>=48 and t.drink_button.size.y>=48,"drink picker remains a full touch target")
+ check(Context.focus(t,"kettle") and t.head_look.primary.visible and t.head_look.secondary.visible and t.head_look.secondary.size.x>=48 and t.head_look.secondary.size.y>=48,"context drink picker remains a full touch target")
  Input.emulate_mouse_from_touch=false
  for choice:String in ["coffee","tea"]:
   for pressed:bool in [true,false]:
    var touch:=InputEventScreenTouch.new()
-   touch.position=t.drink_button.get_global_rect().get_center()
+   touch.position=t.head_look.secondary.get_global_rect().get_center()
    touch.index=4;touch.pressed=pressed
    root.push_input(touch,true);await process_frame
   check(t.tea.chosen==choice,"native touch selects "+choice+" at current geometry quality")
+ t._set_view(false,false) # restore the physical solitaire lens for projection checks
  var kettle_hit:Vector2=t.camera.unproject_position(t.tea.KETTLE+Vector3(0,.11,0))*t.table_hit.size/Vector2(t.viewport.size)
  check(Rect2(Vector2.ZERO,t.table_hit.size).has_point(kettle_hit) and t._pick(kettle_hit).x<0,"kettle projects separately from solitaire targets")
  var time:float=s.night.seconds
@@ -65,9 +67,7 @@ func _guard_check()->void:
  check(t.tea.amount>.55 and t.tea.amount<.75,"drinking a sip drains only some of the cup")
  await _capture("guard-at-table")
  Input.emulate_mouse_from_touch=false
- for pressed:bool in [true,false]:
-  var e:=InputEventScreenTouch.new();e.position=t.view_button.get_global_rect().get_center();e.index=5;e.pressed=pressed
-  root.push_input(e,true);await process_frame
+ check(Context.window(t),"actual quick window touch gesture")
  check(s.night.outside,"real touch enters window view")
  await create_timer(.67).timeout
  check(t.viewport.world_3d==world and t.camera==camera and t.camera.projection==Camera3D.PROJECTION_PERSPECTIVE,"one live perspective camera and real yard during transition")

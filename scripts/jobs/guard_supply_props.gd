@@ -28,10 +28,11 @@ const POSE:={
  "phone":[Vector3(.190,1.345,-3.325),Vector3(.635,.866,-3.521),48.0],
  "radio":[Vector3(-.153,1.255,-3.739),Vector3(-.439,.901,-4.158),46.0],
  "door":[Vector3(.019,1.448,-3.535),Vector3(.080,1.192,-2.065),61.0],
- "bag":[Vector3(.055,1.777,-2.73),Vector3(.055,.745,-1.99),55.0],
- "bag_left":[Vector3(-.25,1.480,-2.57),Vector3(-.20,.76,-1.99),51.0],
- "bag_right":[Vector3(.235,1.81,-2.105),Vector3(.235,.748,-1.99),47.0],
- "delivery_approach":[Vector3(-.97,1.78,-1.92),Vector3(2.14,.79,.55),70.0]
+ "peek":[Vector3(.13,1.44,-3.095),Vector3(.18,1.16,-1.80),63.0],
+ "bag":[Vector3(.091,1.636,-3.075),Vector3(.055,.745,-1.99),54.0],
+ "bag_left":[Vector3(-.06,1.590,-3.10),Vector3(-.09,.76,-1.99),51.0],
+ "bag_right":[Vector3(.14,1.666,-3.10),Vector3(.19,.748,-1.99),50.0],
+ "delivery_approach":[Vector3(.13,1.44,-3.095),Vector3(.47,1.16,-1.80),65.0]
 }
 const SFX={
  "pickup":SONIC+"phone_pickup.ogg","dial":"res://assets/audio/sfx/latch.ogg","zip":SONIC+"bag_zip.ogg",
@@ -109,6 +110,8 @@ var last_inspect:=""
 var bag_sig:=""
 var bag_items:Node3D
 var prior_door:=false
+var door_peek:=false
+var door_goal:=0.0
 var powered:=true
 var darkness:=0.0
 var running_refill:=false
@@ -527,11 +530,18 @@ func _stream()->void:
    for p in [s+l,s+m,q+l,q+l,s+m,q+m]:run.surface_add_vertex(p)
  run.surface_end()
 
+func set_door_peek(enabled:bool)->void:
+ if door_peek==enabled:return
+ door_peek=enabled
+ _door(prior_door)
+
 func _door(open:bool)->void:
- if prior_door==open:return
  prior_door=open
+ var target:=-1.73 if open else -1.02 if door_peek else 0.
+ if is_equal_approx(door_goal,target):return
+ door_goal=target
  _sound("door",DOOR_AT,-8.)
- _tween("door").tween_property(door,"rotation:y",-1.73 if open else 0.,.61)
+ _tween("door").tween_property(door,"rotation:y",target,.61)
 
 func _bag_units(items:Dictionary)->void:
  var sig:=""

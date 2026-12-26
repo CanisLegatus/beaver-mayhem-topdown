@@ -21,7 +21,8 @@ var power_available:=true:
 const DrinkSound:=preload("res://scripts/jobs/guard_drink_sound.gd")
 const CUPS_PER_KETTLE:=3
 const POUR_HEAT:=.9
-const KETTLE_COOL_SECONDS:=600. # After a minute away a closed kettle needs reheating.
+# From boiling to the .9 pour threshold takes three minutes, not one.
+const KETTLE_COOL_SECONDS:=1800.
 const KETTLE:=Vector3(.656,.790,-4.082)
 const CUP:=Vector3(.653,.790,-3.826)
 var kettle:Node3D

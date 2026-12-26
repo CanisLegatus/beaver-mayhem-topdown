@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 ## The actual ordinary APK menu without any lab feature or editor override.
 const Game=preload("res://scripts/game.gd")
 var checks:=0
@@ -49,8 +50,8 @@ func _test()->void:
    var started:=Time.get_ticks_msec()
    while table.has_meta("guard_warming") and Time.get_ticks_msec()-started<120000:await process_frame
    check(not table.has_meta("guard_warming"),"public shift warm completed")
-   await press(table.dog_button)
-   await press(table.durak_button)
+   check(Context.focus(table,"dog"),"physical Zhuchka contextual action")
+   await press(table.head_look.primary)
    var panel=table.durak_panel
    check(panel.visible and not panel.has_live_deal() and panel._actions.get_child_count()==3,"public test shows only three paid options")
    if panel._actions.get_child_count()==3:
@@ -60,23 +61,24 @@ func _test()->void:
    check(g.money==173 and g.work_board.contract.is_empty(),"campaign untouched after playing in sandbox")
    # Use the same real kettle signal as a player, but skip time between
    # repeated heat cycles to make the seeded stress scenario deterministic.
-   if table.dog_view:await press(table.dog_button)
+   if table.dog_view:table.head_look.restore_from_focus()
    await create_timer(.75).timeout
    table.attention.state.seed=8
    table.set_process(false)
    for i in 40:
     if not table.power_available:break
-    table.tea.advance(600.)
+    table.tea.advance(1800.)
     table._refresh_watch()
-    await press(table.tea_button)
+    check(Context.focus(table,Context.drink_target(table)),"physical kettle context")
+    await press(table.head_look.primary)
     table.tea.advance(18.1)
     table._refresh_watch()
-   check(not table.power_available and not table.tea.power_available and not table.yard.power_available and table.diagnostic_button.visible,"public test kettle can cut booth and yard power")
+   check(not table.power_available and not table.tea.power_available and not table.yard.power_available and Context.focus(table,"diagnostic"),"public test kettle can cut booth and yard power")
    table.set_process(true)
    await create_timer(.75).timeout
    if not table.power_available:
-    check(not table.view_in_motion and table.diagnostic_button.visible,"public test repair button is ready")
-    await press(table.diagnostic_button);await create_timer(.75).timeout
+    check(not table.view_in_motion and Context.focus(table,"diagnostic"),"public test repair context is ready")
+    await press(table.head_look.primary);await create_timer(.75).timeout
     check(table.diagnostic_view and table.diagnostic_button.text=="Начать ремонт","public test reaches repair panel")
     await press(table.diagnostic_button)
     check(table.diagnostic.open and table.attention.sequence.size()==5,"public test starts five-step puzzle")

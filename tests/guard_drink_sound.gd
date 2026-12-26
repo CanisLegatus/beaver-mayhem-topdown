@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 ## Use the real 3D shift table, not a stand-alone soundboard.
 const Table=preload("res://scripts/jobs/freecell_table.gd")
 const Cards=preload("res://scripts/jobs/freecell.gd")
@@ -29,11 +30,14 @@ func _test()->void:
  a.warning=func():return warning
  a.started.connect(func(cue):events.append(cue))
  _check(not a.boil.playing and events.is_empty(),"cold/off kettle silent")
- await _tap(table.drink_button)
+ _check(Context.focus(table,Context.drink_target(table)),"physical drink context")
+ await _tap(table.head_look.secondary)
  _check(tea.chosen=="coffee","real touch selected coffee")
- await _tap(table.drink_button)
+ _check(Context.focus(table,Context.drink_target(table)),"physical drink context")
+ await _tap(table.head_look.secondary)
  _check(tea.chosen=="tea","ordinary kettle Foley is exercised with free tea")
- await _tap(table.tea_button)
+ _check(Context.focus(table,Context.drink_target(table)),"physical drink context")
+ await _tap(table.head_look.primary)
  _advance(table,16.6)
  _check(a.boil.playing and events==[&"boil"] and tea.heating,"boiling loop starts as kettle heats without stacking")
  _check(tea.steam_nodes.any(func(puff):return puff.visible),"steam follows real kettle heat")
@@ -49,7 +53,8 @@ func _test()->void:
  _check(not tea.heating and events.count(&"boil")==1,"thermostat stops heating, no second loop")
  _advance(table,.21)
  _check(not a.boil.playing and tea.heat>.95,"boiling sound fades out while residual heat stays")
- await _tap(table.tea_button)
+ _check(Context.focus(table,Context.drink_target(table)),"physical drink context")
+ await _tap(table.head_look.primary)
  _advance(table,.24)
  _check(tea.kettle.position.y>tea.KETTLE.y+.06 and tea.kettle.rotation.z<-.30,
   "kettle is physically lifted and tilts before the stream")
@@ -62,7 +67,8 @@ func _test()->void:
  _advance(table,.32)
  _check(tea.kettle.position.is_equal_approx(tea.KETTLE) and tea.amount==1. and tea.served=="tea",
   "kettle returns to base and cup contains tea")
- await _tap(table.tea_button)
+ _check(Context.focus(table,Context.drink_target(table)),"physical drink context")
+ await _tap(table.head_look.primary)
  _advance(table,.17)
  _check(not a.action.playing and tea.cup.position.y>tea.CUP.y,"cup begins lifting before sip audio")
  _advance(table,.11)
@@ -75,7 +81,8 @@ func _test()->void:
  allowed=true
  _advance(table,.1)
  _check(events==[&"boil",&"pour",&"sip"],"returning focus does not replay old cues")
- await _tap(table.tea_button)
+ _check(Context.focus(table,Context.drink_target(table)),"physical drink context")
+ await _tap(table.head_look.primary)
  _advance(table,.26)
  _check(events.count(&"sip")==2 and a.action.playing,"next independent drink plays once")
  table.queue_free()

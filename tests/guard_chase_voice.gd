@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 const Game=preload("res://scripts/game.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 var checks:=0
@@ -25,7 +26,7 @@ func _test()->void:
   if plan.size()>=2 and int(plan[1][0])-int(plan[0][0])>Watch.COOLDOWN+20:break
   seed_value+=1
  board.contract.shift.night=Watch.create(seed_value);board.screen.shift()
- var t=board.screen.content;await click(t.view_button);await create_timer(.8).timeout
+ var t=board.screen.content;check(Context.window(t),"actual lookout gesture");await create_timer(.8).timeout
  var s=t.sound
  check(s.CHASE_CRIES.size()==3 and s.CHASE_CRIES[0]!=s.CHASE_CRIES[1] and s.CHASE_CRIES[1]!=s.CHASE_CRIES[2] and s.CHASE_CRIES[0]!=s.CHASE_CRIES[2],"three actual distinct voice resources")
  var previous:AudioStream

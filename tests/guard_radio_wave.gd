@@ -65,10 +65,9 @@ func _public_shift()->void:
  _at(t,80.01)
  check(t.night.radio.warned and "Thrashers Radio" in t.notice.text,"same real guard shift delivers warning before realistic wave")
  await _pic("radio-warning")
- await _tap(t.view_button)
- await create_timer(.65).timeout
+ # Global command is now intentionally available even from the card desk.
  _at(t,100.75)
- check(t.night.outside and t.night.radio.actors.size()==5 and t.radio_cast.active_nodes.size()==5,"actual tech-menu viewport has five separate moving bodies")
+ check(not t.night.outside and t.night.radio.actors.size()==5 and t.radio_cast.active_nodes.size()==5,"actual tech-menu viewport has five separate moving bodies")
  await _pic("five-simultaneous-thieves")
  await _tap(t.dogs_button)
  check(t.night.radio.dog_used and t.night.dogs>0.,"real command deploys Zhuchka within concurrent encounter")

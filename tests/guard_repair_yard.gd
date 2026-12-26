@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 const Table=preload("res://scripts/jobs/freecell_table.gd")
 const Cards=preload("res://scripts/jobs/freecell.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
@@ -47,7 +48,8 @@ func _test()->void:
  ck(not table.attention.state.power and not table.tea.power_available and yard_off(),"kettle fault turns off all three lights")
  ck(table.shed_light.light_energy==0.0 and not table.alarm_face.visible,"desk lamp and electric clock off")
  await shot("yard-blackout")
- await tap(table.diagnostic_button);await create_timer(.8).timeout
+ ck(Context.focus(table,"diagnostic"),"real shield offers contextual inspection")
+ await tap(table.head_look.primary);await create_timer(.8).timeout
  ck(table.diagnostic_view,"walk-up diagnostic camera")
  await tap(table.diagnostic_button)
  # Let all five symbols run through the same active clock as gameplay.
