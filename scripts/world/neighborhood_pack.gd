@@ -9,6 +9,9 @@ var people_z:PackedByteArray
 var people_size:int
 var people_count:int
 var local_reads:=0
+var inner_props:Dictionary={}
+var inner_people:Dictionary={}
+var inner_neighborhoods:Array=[]
 func unpack_record(lo:int,count:int):
  if count<=8 or count>33554432 or lo<16 or lo+count>idx.get_length():return null
  idx.seek(lo);var size=idx.get_32();var check=idx.get_32()
@@ -22,6 +25,8 @@ func case_baseline()->Dictionary:
  var diff:Dictionary=bytes_to_var(people_z.decompress(people_size,FileAccess.COMPRESSION_ZSTD))
  for id in diff:
   if origin.people.has(id):origin.people[id].merge(diff[id],true)
+ for id in inner_people:
+  if origin.people.has(id):origin.people[id].merge(inner_people[id],true)
  return origin
 func page(m,cell:Vector2i)->Dictionary:
  var v:Dictionary=super.page(m,cell)
@@ -82,7 +87,9 @@ class Bank extends RefCounted:
 
 var bank:Bank
 func _decorate(v:Dictionary,cell:Vector2i)->Dictionary:
- return bank.decorate(v,cell)
+ var decorated:=bank.decorate(v,cell)
+ if inner_props.has(cell):return preload("res://scripts/world/inner_district_pack.gd").dress_page(decorated,inner_props[cell])
+ return decorated
 static func install(m)->Dictionary:
  var arch=m.world_pack
  if arch==null or arch.root_stamp!=4138190575 or arch.layout_id!="world30-s60-g12-metropolis-v2" or m.world_seed!=60:return {}
