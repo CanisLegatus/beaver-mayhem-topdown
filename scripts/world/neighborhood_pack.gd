@@ -9,6 +9,8 @@ var people_z:PackedByteArray
 var people_size:int
 var people_count:int
 var local_reads:=0
+var identity_sites:Dictionary={}
+var identity_roads:Dictionary={}
 var inner_props:Dictionary={}
 var inner_people:Dictionary={}
 var inner_neighborhoods:Array=[]
@@ -31,7 +33,8 @@ func case_baseline()->Dictionary:
 func page(m,cell:Vector2i)->Dictionary:
  var v:Dictionary=super.page(m,cell)
  var i:=cell.x+cell.y*257
- if v.is_empty() or v.has("_compact_done"):return v
+ if v.is_empty():return v
+ if v.has("_compact_done"):return _decorate(v,cell)
  if starts[i]<0:return _decorate(v,cell)
  var delta=unpack_record(starts[i],sizes[i])
  if not delta is Array or delta.size()!=3:return _fail("Некорректная запись застройки")
@@ -88,7 +91,9 @@ class Bank extends RefCounted:
 var bank:Bank
 func _decorate(v:Dictionary,cell:Vector2i)->Dictionary:
  var decorated:=bank.decorate(v,cell)
- if inner_props.has(cell):return preload("res://scripts/world/inner_district_pack.gd").dress_page(decorated,inner_props[cell])
+ if inner_props.has(cell):decorated=preload("res://scripts/world/inner_district_pack.gd").dress_page(decorated,inner_props[cell])
+ if identity_sites.has(cell) or identity_roads.has(cell):
+  decorated=preload("res://scripts/world/district_identity.gd").decorate(decorated,identity_sites.get(cell,[]),identity_roads.get(cell,[]))
  return decorated
 static func install(m)->Dictionary:
  var arch=m.world_pack
@@ -114,6 +119,7 @@ static func install(m)->Dictionary:
   if not dst.has(tocell):dst[tocell]=[]
   var d=Ori.local_door(b);var normal=Ori.facing(b);var tr=Ori.transform_of(source_size,turn)
   # This is the NEW logical world: mutate original per-lot identity in place; no duplicate record/shape.
+  m.civilians.rooms.erase(id) # The fixed archive cached the former absolute floor positions.
   b.rect=Rect2(newpos,Ori.size_of(source_size,turn));b.district_turn=turn;b.district_source_size=source_size;b.entrance_local=tr*d;b.entrance_normal=tr.basis_xform(normal)
   src[fromcell][id]=true;dst[tocell].append(b)
  for ck in src:

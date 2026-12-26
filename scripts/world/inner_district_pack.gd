@@ -78,6 +78,7 @@ static func install(model,path:String=PATH,layout:String=ID)->bool:
   if not source.has(before):source[before]={}
   if not target.has(after):target[after]=[]
   old[id]={"door":model.civilians.door(b),"rect":b.rect}
+  model.civilians.rooms.erase(id)
   b.rect=Rect2(plan.pos,Orientation.size_of(plan.source,plan.turn))
   b.district_turn=plan.turn;b.district_source_size=plan.source;b.entrance_local=plan.door;b.entrance_normal=plan.normal
   source[before][id]=true;target[after].append(b)

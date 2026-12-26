@@ -294,7 +294,7 @@ func building_at(point:Vector2)->Dictionary:
  var cell=m.chunks.get(Vector2i(point/800.0),{})
  for b in cell.get("buildings",[]):
   if not b.rect.has_point(point):continue
-  if b.get("cells",[]).is_empty() or preload("res://scripts/world/layouts.gd").contains(b,point-b.rect.position):return b
+  if b.get("cells",[]).is_empty() or preload("res://scripts/world/lot_orientation.gd").contains(b,point-b.rect.position):return b
  return {}
 
 func doorway_route(from:Vector2,to:Vector2)->Dictionary:
