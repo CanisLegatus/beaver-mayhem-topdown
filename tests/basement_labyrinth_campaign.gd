@@ -2,13 +2,25 @@ extends SceneTree
 func _initialize():run.call_deferred()
 func run():
  var g=load("res://scenes/main.tscn").instantiate();root.add_child(g)
- for i in 20000:
+ # V7's atlas is prepared by a real background worker. Fixed-fps headless
+ # can exhaust a simulated-frame budget before that worker gets CPU time.
+ var deadline:=Time.get_ticks_msec()+120000
+ while (not is_instance_valid(g.player) or g.mode=="loading") and Time.get_ticks_msec()<deadline:
   await process_frame
-  if is_instance_valid(g.player) and g.mode!="loading":break
- if not is_instance_valid(g.player):push_error("campaign boot");quit(1);return
- g.resume();g.sound.muted=true;g.immortal=false
- g.player.position=g.level.home_site.door;g.level.stream_at(g.player.position,true)
- g.enter_home()
+  OS.delay_msec(2)
+ if not is_instance_valid(g.player) or g.mode!="menu":push_error("campaign boot: "+str(g.mode));quit(1);return
+ g.sound.muted=true;g.immortal=false
+ # Follow the same New Game and residence selection as a fresh player.
+ var front=g.view.panel.get_node_or_null("FrontMenu")
+ if not is_instance_valid(front):push_error("campaign menu");quit(1);return
+ front.actions.NewGame.pressed.emit()
+ await process_frame
+ var picker=g.view.panel.get_node_or_null("ResidencePicker")
+ if not is_instance_valid(picker) or g.mode!="residence":push_error("campaign residence picker");quit(1);return
+ picker.cards["beaver-bank-127"].pressed.emit()
+ picker.confirm.pressed.emit()
+ await process_frame
+ if g.residence_id!="beaver-bank-127":push_error("campaign residence selection");quit(1);return
  var home=g.home_room
  if not is_instance_valid(home):push_error("campaign home");quit(1);return
  home.avatar=home.cell_center(home.cellar_hatch_cell());home._open_cellar()

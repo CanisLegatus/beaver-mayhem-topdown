@@ -2,7 +2,7 @@ name: Release Beaver Mayhem | Android ARM64
 on:
   push:
     branches: ['main']
-    paths: ['project.godot', 'export_presets.cfg', 'tools/release/release-identity.py', 'tests/release_identity.gd', '.github/workflows/metropolis-022-release.yml', 'tools/release/build-metropolis.sh', 'tools/release/check-metropolis-contents.py', 'tests/jigota.gd', 'tests/guard_weather_revision.gd', 'tests/guard_drip_coffee.gd', 'tests/equipment_loadout.gd', 'tests/field_relic_journey.gd', 'tests/classic_log_playthrough.gd', 'tools/basement_study/metro_observation_proof.gd']
+    paths: ['project.godot', 'export_presets.cfg', 'tools/release/release-identity.py', 'tests/release_identity.gd', '.github/workflows/metropolis-022-release.yml', 'tools/release/build-metropolis.sh', 'tools/release/check-metropolis-contents.py', 'tests/jigota.gd', 'tests/guard_weather_revision.gd', 'tests/guard_drip_coffee.gd', 'tests/basement_labyrinth_campaign.gd', 'tests/equipment_loadout.gd', 'tests/field_relic_journey.gd', 'tests/classic_log_playthrough.gd', 'tools/basement_study/metro_observation_proof.gd']
   workflow_dispatch:
 permissions:
   contents: read
