@@ -3,9 +3,11 @@ extends RefCounted
 const BASE="world30-s60-g12-neighborhoods-v3"
 const ID="world30-s60-g12-inner-districts-v4"
 const V5_ID="world30-s60-g12-inner-districts-v5"
+const V6_ID="world30-s60-g12-inner-districts-v6"
 const MAGIC=0x34444d42
 const PATH="res://assets/world30/inner-districts.bmd"
 const V5_PATH="res://assets/world30/inner-districts-v5.bmd"
+const V6_PATH="res://assets/world30/inner-districts-v6.bmd"
 const LIMIT=12000000
 const Orientation=preload("res://scripts/world/lot_orientation.gd")
 const Road=preload("res://scripts/world/district_roads.gd")
@@ -36,7 +38,7 @@ static func read_pack(path:String=PATH)->Dictionary:
  return d if d is Dictionary else {}
 
 static func install(model,path:String=PATH,layout:String=ID)->bool:
- if [layout,path] not in [[ID,PATH],[V5_ID,V5_PATH]]:return false
+ if [layout,path] not in [[ID,PATH],[V5_ID,V5_PATH],[V6_ID,V6_PATH]]:return false
  var pack=model.world_pack
  if pack==null or pack.layout_id!=BASE:return false
  var d=read_pack(path)

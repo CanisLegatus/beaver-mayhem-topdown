@@ -28,10 +28,13 @@ static func rebuild(chunk):
    chunk.reachable[key]=true;frontier.append(key)
 static func isolated(chunk,building)->Vector2:
  var base=Vector2(chunk.data.cell)*800
- for floor_cell in building.data.get("cells",[]):
-  var p=building.position+Vector2(floor_cell)*40+Vector2(20,20)
-  var index=Vector2i((p-base)/40)
-  if chunk.nav.is_point_solid(index) or building.blocked(p,17):continue
+ # Rotated lots keep their authored canonical floor cells. Test the same
+ # transformed floor coordinates as the transformed wall geometry.
+ var authored:Dictionary=building.canonical_info if not building.canonical_info.is_empty() else building.data
+ for floor_cell in authored.get("cells",[]):
+  var p:Vector2=building.position+building.visual_transform*(Vector2(floor_cell)*40+Vector2(20,20))
+  var index=Vector2i(((p-base)/40).floor())
+  if not chunk.nav.is_in_boundsv(index) or chunk.nav.is_point_solid(index) or building.blocked(p,17):continue
   if not chunk.reachable.has(index):return p
  return Vector2.ZERO
 static func repair_step(chunk)->bool:

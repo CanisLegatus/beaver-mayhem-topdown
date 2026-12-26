@@ -17,7 +17,7 @@ const SITES:=[
 static func supported(g)->bool:
  if not is_instance_valid(g.level) or g.level.model==null:return false
  var pack=g.level.model.world_pack
- return g.world_seed==60 and pack!=null and pack.layout_id in [VERSION,"world30-s60-g12-neighborhoods-v3","world30-s60-g12-inner-districts-v4","world30-s60-g12-inner-districts-v5"]
+ return g.world_seed==60 and pack!=null and pack.layout_id in [VERSION,"world30-s60-g12-neighborhoods-v3","world30-s60-g12-inner-districts-v4","world30-s60-g12-inner-districts-v5","world30-s60-g12-inner-districts-v6"]
 static func row(g,placement:Dictionary)->Dictionary:
  if not supported(g):return {}
  var a:Dictionary=g.social_personas.get(placement.voice,{})

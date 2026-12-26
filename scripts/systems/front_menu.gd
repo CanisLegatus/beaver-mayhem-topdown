@@ -323,6 +323,7 @@ func _save_stamp(path:String)->String:
 func save_slots()->Array:
  if is_instance_valid(game.level) and game.level.model.generation==Save.FixedSave.GEN:
   var slot:=Save.fixed_path_for(game.level.model)
+  if slot==Save.WORLD_30X_INNER_REPLAN_PATH:return [[slot,"Мегаполис ×30 · Внутренняя перепланировка"]]
   if slot==Save.WORLD_30X_INNER_THROUGH_STREETS_PATH:return [[slot,"Мегаполис ×30 · Сквозные улицы"]]
   if slot==Save.WORLD_30X_INNER_DISTRICTS_PATH:return [[slot,"Мегаполис ×30 · Внутренние улицы"]]
   if slot==Save.WORLD_30X_NEIGHBORHOODS_PATH:return [[slot,"Мегаполис ×30 · Новые кварталы"]]
@@ -332,6 +333,7 @@ func save_slots()->Array:
   return []
  if "--world-30x-metropolis-v1" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_METROPOLIS_PATH,"Мегаполис ×30 · Версия 1"]]
  if "--world-30x-metropolis-v2" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_METROPOLIS_V2_PATH,"Мегаполис ×30 · Версия 2"]]
+ if "--inner-districts-v6" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_INNER_REPLAN_PATH,"Мегаполис ×30 · Внутренняя перепланировка"]]
  if "--inner-districts-v5" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_INNER_THROUGH_STREETS_PATH,"Мегаполис ×30 · Сквозные улицы"]]
  if "--inner-districts-v4" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_INNER_DISTRICTS_PATH,"Мегаполис ×30 · Внутренние улицы"]]
  if game.metropolis_requested():return [[Save.WORLD_30X_NEIGHBORHOODS_PATH,"Мегаполис ×30 · Новые кварталы"]]

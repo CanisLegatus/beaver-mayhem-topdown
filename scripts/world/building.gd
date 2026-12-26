@@ -101,7 +101,7 @@ func setup(g,info,geometry=null):
     if service_style.ornament.has_area():textures["service_roof_kit"]=game.assets.get_texture(ServiceRoofs.ATLAS)
 
  # New atlas only: keep the exact visible porch and silhouette, skip fully occluded interior.
- lumber_can_cull=not exterior_only and game!=null and game.level.model.world_pack!=null and game.level.model.world_pack.layout_id in [MetropolisOverlay.NEIGHBORHOOD_ID,MetropolisOverlay.INNER_DISTRICTS_ID,MetropolisOverlay.INNER_THROUGH_STREETS_ID] and district_plan.has("farm") and district_plan.has("rooms") and not data.has("civic_kind") and service_style.is_empty() and textures.has("roof_v3_0" if district_plan.farm else "roof_v3_2") and not "--neighborhood-full-interiors" in OS.get_cmdline_user_args()
+ lumber_can_cull=not exterior_only and game!=null and game.level.model.world_pack!=null and game.level.model.world_pack.layout_id in [MetropolisOverlay.NEIGHBORHOOD_ID,MetropolisOverlay.INNER_DISTRICTS_ID,MetropolisOverlay.INNER_THROUGH_STREETS_ID,MetropolisOverlay.INNER_REPLAN_ID] and district_plan.has("farm") and district_plan.has("rooms") and not data.has("civic_kind") and service_style.is_empty() and textures.has("roof_v3_0" if district_plan.farm else "roof_v3_2") and not "--neighborhood-full-interiors" in OS.get_cmdline_user_args()
  lumber_shell_only=lumber_can_cull
  roof=Node2D.new()
  roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
