@@ -2,7 +2,7 @@
 config_version=5
 [application]
 config/name="Beaver Mayhem: Wheels of War"
-config/version="0.24.4"
+config/version="0.25.0"
 config/icon="res://assets/player.png"
 boot_splash/show_image=true
 boot_splash/image="res://assets/ui/front_menu/canis-legatus-splash.png"
@@ -12,7 +12,7 @@ boot_splash/use_filter=true
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 [beaver_release]
-title="Город в движении"
+title="Полевой блокнот"
 [display]
 window/size/viewport_width=960
 window/size/viewport_height=540
