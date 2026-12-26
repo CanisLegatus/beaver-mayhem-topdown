@@ -49,6 +49,28 @@ func _press(label:String)->void:
    return
  _check(false,"missing on-screen control "+label)
 
+func _swipe(table,delta:Vector2)->void:
+ # Real pointer input through the board viewport, not a direct camera setter.
+ var start:Vector2=table.table_hit.get_global_rect().position+Vector2(12.,200.)
+ var touch:=InputEventScreenTouch.new()
+ touch.index=15;touch.position=start;touch.pressed=true
+ root.push_input(touch,true)
+ await process_frame
+ for i in range(1,9):
+  var drag:=InputEventScreenDrag.new()
+  drag.index=15;drag.position=start+delta*float(i)/8.;drag.relative=delta/8.
+  root.push_input(drag,true)
+  await process_frame
+ var end:=InputEventScreenTouch.new()
+ end.index=15;end.position=start+delta;end.pressed=false
+ root.push_input(end,true)
+ await process_frame
+
+func _settle_camera(table)->void:
+ var deadline:=Time.get_ticks_msec()+5000
+ while table.view_in_motion and Time.get_ticks_msec()<deadline:await process_frame
+ await create_timer(.30).timeout
+
 func _key(k:Key)->void:
  for pressed in [true,false]:
   var event:=InputEventKey.new()
@@ -128,19 +150,30 @@ func _run()->void:
  _check(at.distance_to(seated)<3.0,"finishing the tap did not teleport avatar")
  await _press("Начать смену")
  for i in 12:await physics_frame
+ var table=g.work_board.screen.content
  if Game.metropolis_requested():
-  var table=g.work_board.screen.content
   var warm_deadline:=Time.get_ticks_msec()+120000
   while table.has_meta("guard_warming") and Time.get_ticks_msec()<warm_deadline:await process_frame
   _check(not table.has_meta("guard_warming") and is_instance_valid(table.supply) and is_instance_valid(table.supply.props) and is_instance_valid(table.supply.props.courier),"V7 real shift warms the approved guard delivery scene")
  await Proof.frame(self,"guard-night-table")
  _check(g.mode=="jobs" and b.contract.id=="guard" and b.contract.site==p.id and b.screen.page=="shift","shift begins at the real desk")
  _check(room.avatar.is_equal_approx(seated) and not room.can_process(),"handoff freezes room pose")
- await _press("Во двор")
- for i in 35:await physics_frame
+ var head=table.head_look
+ await _swipe(table,Vector2(0.,-165.))
+ await _settle_camera(table)
+ _check(table.night.outside and not table.view_in_motion and table.camera.transform.is_equal_approx(table.window_transform),"actual upward swipe reaches the same live window")
  await Proof.frame(self,"guard-night-yard")
- await _press("К столу")
- for i in 35:await physics_frame
+ await _tap(head.back)
+ await _settle_camera(table)
+ var aim:Vector3=(head._targets()["desk"][0]-table.table_transform.origin).normalized()
+ var y:=atan2(-aim.x,-aim.z)
+ var pitch:=asin(aim.y)
+ await _swipe(table,Vector2(-wrapf(y-head.yaw,-PI,PI),head.pitch-pitch)/head.SENSITIVITY)
+ await create_timer(.35).timeout
+ _check(head.tool=="desk" and head.primary.is_visible_in_tree() and head.primary.text=="Разложить пасьянс","physical desk selected through free look")
+ await _tap(head.primary)
+ await _settle_camera(table)
+ _check(table.is_at_table() and not head.looking and table.camera.transform.is_equal_approx(table.table_transform),"actual contextual action restores the same solitaire desk")
  await _press("К смене")
  await _press("В будку")
  _check(g.mode=="building" and g.separated==room and room.avatar.distance_to(at)<3 and room.is_visible_in_tree() and room.can_process(),"same instance and place on return from production board")
