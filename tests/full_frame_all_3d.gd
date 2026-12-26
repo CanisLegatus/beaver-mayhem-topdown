@@ -1,5 +1,6 @@
 extends SceneTree
 const Game=preload("res://scripts/game.gd")
+const Context=preload("res://tests/guard_context_fixture.gd")
 const ActivityAwait=preload("res://tests/activity_await.gd")
 var checks:=0
 var failures:=0
@@ -77,9 +78,12 @@ func run():
  check(table.eyelids.get_global_rect().size.distance_to(world_rect.size)<1.,"guard sleep covers entire frame")
  check(table.salt.get_global_rect().is_equal_approx(picture),"guard aim overlay matches wide camera")
  await shot("01-guard-wide")
- await tap(table.dog_button);await create_timer(.8).timeout
+ check(Context.focus(table,"dog"),"actual physical Zhuchka context on wide HUD")
+ await tap(table.head_look.primary);await create_timer(.8).timeout
  check(table.dog_view,"actual wide HUD turns to Zhuchka")
  await shot("02-zhuchka-wide")
+ g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST);await frames(6)
+ check(g.mode=="jobs" and not table.durak_panel.visible,"first Android Back closes the live card chooser")
  g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST);await frames(6)
  check(g.mode=="job_test_options" and g.view.panel.size.is_equal_approx(Vector2(960,540)),"2D job menu unchanged")
  g.start_level(42,1);g.resume();g.sound.muted=true

@@ -1,4 +1,5 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
 const Table=preload("res://scripts/jobs/freecell_table.gd")
 const Rules=preload("res://scripts/jobs/freecell.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
@@ -25,8 +26,8 @@ func run():
  s["night"]=Watch.create(42)
  var t:=Table.new();t.setup(s,func(_a):pass,true);root.add_child(t)
  await process_frame
- check(not t.salt.toggle.visible and not t.salt.model.visible,"desk has no weapon or draw control")
- await click(t.view_button)
+ check(t.salt.toggle.visible and not t.salt.model.visible and not t.salt.fire.visible and not t.salt.aimed,"desk offers the explicit global draw action without auto-drawing")
+ check(Context.window(t),"actual upward lookout gesture")
  await create_timer(.8).timeout
  check(s.night.outside and t.salt.toggle.text=="Ружьё" and t.salt.toggle.visible,"window offers explicit weapon button")
  check(not t.salt.model.visible and not t.salt.fire.visible and not t.salt.aimed,"window never auto-draws")
@@ -38,11 +39,19 @@ func run():
  await click(t.salt.toggle)
  await create_timer(.65).timeout
  check(not t.salt.model.visible and not t.salt.fire.visible and absf(t.camera.fov-56.)<.1,"lowering hides model and restores lens")
+ check(Context.focus(t,"desk"),"real desk context")
+ await click(t.head_look.primary)
+ await create_timer(.8).timeout
+ check(t.is_at_table() and not t.salt.aimed and not t.salt.model.visible,"return to desk stays unarmed")
+ await click(t.salt.toggle)
+ await create_timer(1.5).timeout
+ check(s.night.outside and t.salt.aimed and t.salt.model.visible,"global draw action from desk raises weapon only on explicit press")
  await click(t.salt.toggle)
  await create_timer(.65).timeout
- await click(t.view_button)
+ check(Context.focus(t,"desk"),"real desk context after lowering")
+ await click(t.head_look.primary)
  await create_timer(.8).timeout
- await click(t.view_button)
+ check(Context.window(t),"actual lookout gesture again")
  await create_timer(.8).timeout
  check(s.night.outside and not t.salt.aimed and not t.salt.model.visible,"leaving and looking out again never draws")
  print("MANUAL DRAW ",checks-errors,"/",checks)

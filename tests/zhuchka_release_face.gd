@@ -1,5 +1,6 @@
 extends SceneTree
 # Release smoke over the real shift scene; no inspection bust fixture or synthetic card rule path.
+const Context=preload("res://tests/guard_context_fixture.gd")
 const Table=preload("res://scripts/jobs/freecell_table.gd")
 const Free=preload("res://scripts/jobs/freecell.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
@@ -9,6 +10,7 @@ var checks:=0
 var table:Control
 var capture:=""
 var cue_log:Array[StringName]=[]
+var wallet:=50
 func _initialize()->void:_run.call_deferred()
 func check(ok:bool,msg:String)->void:
  checks+=1
@@ -77,7 +79,12 @@ func body_face_replaced(dog: Node3D, face: Node3D, force_g3: bool) -> bool:
 func tier(low:bool)->void:
  var shift:=Free.create(4482)
  shift.night=Watch.create(4482)
- table=Table.new();table.setup(shift,func(_cmd:String):pass,low)
+ wallet=50
+ table=Table.new();table.durak_wallet.assign([func():return wallet,func(delta:int):
+  if wallet+delta<0:return false
+  wallet+=delta
+  return true])
+ table.setup(shift,func(_cmd:String):pass,low)
  root.add_child(table);await frames()
  if not is_instance_valid(table.cozy) or not is_instance_valid(table.cozy.release_face):
   check(false,"real booth created an accepted face rather than old eye placeholders")
@@ -93,7 +100,8 @@ func tier(low:bool)->void:
  check(ls<hs and ls>0,"mobile has less coat geometry")
  cue_log.clear()
  table.zhuchka_link.performance_cue.connect(func(n:StringName,_s:float):cue_log.append(n))
- await tap(table.dog_button)
+ check(Context.focus(table,"dog"),"physical Zhuchka context")
+ await tap(table.head_look.primary)
  if is_instance_valid(table.camera_tween):table.camera_tween.custom_step(.67)
  await frames(6)
  check(table.dog_view and table.camera.projection==Camera3D.PROJECTION_PERSPECTIVE,"Look left uses camera in same booth")
@@ -115,18 +123,26 @@ func tier(low:bool)->void:
   if _i==8:await photo(tier_name+"-blink-pose")
   was_open=was_open or face.closure<.33
  check(shut and was_open,"legacy blink cue animates real eyelid geometry and then opens")
- await tap(table.lamp_button)
+ await tap(table.head_look.back)
+ await create_timer(.65).timeout
+ check(Context.focus(table,"lever"),"physical lamp control")
+ await tap(table.head_look.primary)
  var optics:ShaderMaterial=face.cap_materials[0]
  check(not table.lamp_on and is_zero_approx(float(optics.get_shader_parameter("practical_radiance"))),"in-booth lamp removes its actual reflected contribution")
- await tap(table.lamp_button)
+ check(Context.focus(table,"lever"),"physical lamp control restores light")
+ await tap(table.head_look.primary)
  check(table.lamp_on and float(optics.get_shader_parameter("practical_radiance"))>0.,"lamp restores reflected contribution")
+ check(Context.focus(table,"dog"),"return to physical Zhuchka context")
+ await tap(table.head_look.primary)
+ await create_timer(.65).timeout
+ check(is_instance_valid(table.durak_panel) and table.durak_panel.visible and table.durak_panel._actions.get_child_count()==3,"real paid Durak chooser")
  for i in range(128):
   seed(i+9)
   var rules:=DurakRules.new();rules.begin(randi())
   if rules.turn()==DurakRules.DOG:
    seed(i+9);break
- await tap(table.durak_button)
- check(table.durak_panel.visible and table.zhuchka_link.behavior.playing,"real Durak opens with new head in actor hierarchy")
+ await tap(table.durak_panel._actions.get_child(1))
+ check(table.durak_panel.visible and table.durak_panel.has_live_deal() and wallet==40 and table.zhuchka_link.behavior.playing,"real Durak opens with new head in actor hierarchy")
  var action_contacts:Array[StringName]=[]
  dog.cue_contact.connect(func(n:StringName):action_contacts.append(n))
  if table.durak_panel.rules.turn()==DurakRules.HUMAN:
