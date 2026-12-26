@@ -1,10 +1,11 @@
 extends Control
-# One fictional timing attempt, no external ballistics or simulation.
+# Fictional timing challenge; no external ballistics or simulation.
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const PROP=preload("res://assets/jobs/guard/salt_keeper.scn")
 var t
 var model:Node3D
 var animator:AnimationPlayer
+var reloading_visual:=false
 var trimlight:OmniLight3D
 var toggle:Button
 var fire:Button
@@ -54,16 +55,19 @@ func setup(owner_table):
 func carried()->bool:
  return t.night.stage=="carry" and bool(Watch.pickup_phase(t.night).get("has_contact",false))
 func ready_round()->bool:
- return carried() and int(t.night.get("salt_used",-1))!=int(t.night.index)
+ return Watch.salt_ready(t.night) and rounds_left()>0
+func rounds_left()->int:
+ return int(t.supply_stock.get("ammo",20))
 func switch_aim():
  if aimed:leave();return
  if not t.night.outside or t.night.finished or t.view_in_motion:return
  aimed=true;lower_left=0.;age=0.;look=Vector2.ZERO;restored_lens=false
  animator.clear_queue();animator.play("raise",.07);animator.queue("settle")
  seed_phase=fposmod(float(t.night.seed)*.37+float(t.night.index)*.78,TAU)
- t._set_notice("Свайп поворачивает взгляд. Один выстрел, когда мешок в руках.",t.PAPER)
+ t._set_notice("Свайп поворачивает взгляд. Цель появляется, когда вор взял мешок.",t.PAPER)
  refresh()
 func leave():
+ reloading_visual=false;animator.speed_scale=1.0
  if aimed:
   lower_left=maxf(.02,animator.get_animation("lower").length)
   animator.clear_queue();animator.play("lower",.08);animator.queue("rest")
@@ -75,7 +79,7 @@ func refresh():
  toggle.text="Опустить" if aimed else "Ружьё"
  fire.visible=aimed and out
  fire.disabled=not ready_round() or blend<.86
- fire.text="Выстрел · 1" if ready_round() else ("Пусто · 0" if int(t.night.get("salt_used",-1))==int(t.night.index) else "Ждём мешок")
+ fire.text="Выстрел · %d"%rounds_left() if ready_round() else "Пусто · 0" if rounds_left()==0 else "Перезарядка…" if carried() and t.night.seconds<float(t.night.get("reload_until",0.)) else "Ждём мешок"
 func take_input(e:InputEvent)->bool:
  if not aimed:return false
  var delta:=Vector2.ZERO
@@ -98,21 +102,32 @@ func shoot():
  var p:=target()
  var hit:bool=((bead-p)/Vector2(16,26)).length_squared()<=1.
  if not Watch.salt(t.night,hit):return
+ if not t.supply_stock.is_empty():
+  t.supply_stock.ammo-=1
+  t.supply.sync()
  pulse=1.
  effect_hit=hit;effect_age=0.;effect_point=t.yard.thief.global_position+Vector3.UP*.96
  spill.show();spill.light_energy=3.4;queue_redraw()
- animator.clear_queue();animator.play("response",.04);animator.queue("settle")
- if t.sound._available():
+ animator.clear_queue();animator.play("response",.04)
+ if not hit:
+  var length_s:=animator.get_animation("response").length+animator.get_animation("lower").length+animator.get_animation("raise").length
+  animator.speed_scale=maxf(1.,length_s/Watch.RELOAD_S);reloading_visual=true
+  animator.queue("lower");animator.queue("raise")
+  if is_instance_valid(t.supply):t.supply.play_prop("reload")
+ animator.queue("settle")
+ if is_instance_valid(t.sound) and t.sound._available():
   report.play()
   if hit:
    var take:=posmod(int(t.night.seed)+int(t.night.index),REACTIONS.size())
    if take==last_take:take=(take+1)%REACTIONS.size()
    last_take=take;voice.stream=REACTIONS[take];voice.play()
- t._set_notice("Есть! Мешок остался во дворе." if hit else "Мимо! Унёс мешок.",t.AQUA if hit else t.GOLD)
+ t._set_notice("Есть! Мешок остался во дворе." if hit else "Мимо! Вор рванул к выходу — ещё есть время.",t.AQUA if hit else t.GOLD)
  t.yard.observe(t.night,0.)
  refresh()
 func _process(dt):
  if t==null:return
+ if reloading_visual and animator.current_animation=="settle":
+  reloading_visual=false;animator.speed_scale=1.0
  if effect_age<1.15:
   if effect_age<=.38 and effect_age+dt>.38:floor_impact=t.yard.thief.global_position;floor_impact.y=t.yard.global_position.y+.06
   effect_age+=dt;spill.light_energy=3.4*pow(maxf(0.,1.-effect_age/.11),2.);spill.visible=effect_age<.11 and t.night.outside;queue_redraw()

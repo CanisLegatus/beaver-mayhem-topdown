@@ -14,6 +14,8 @@ const RETURN=10.0
 # part is a stationary lift; only the rest is travel. Times are active seconds.
 const PICKUP_S:=1.20
 const CONTACT_S:=.48
+const ESCAPE_SPRINT:=2.52
+const RELOAD_S:=.94
 const LEGACY_ARRIVALS=[55,106,269,418,470,648]
 const LENGTH={"approach":APPROACH,"carry":RETURN,"escaped":2.0,"flee":3.0}
 const LOT=6
@@ -81,6 +83,11 @@ static func step_gain_db(n:Dictionary)->float:
  return 0.
 
 static func phase_seconds(n:Dictionary,stage:String)->float:
+ if stage=="carry" and n.has("sprint_end"):
+  return float(n.sprint_end)-(_arrival(n)+phase_seconds(n,"approach"))
+ return _normal_duration(n,stage)
+
+static func _normal_duration(n:Dictionary,stage:String)->float:
  if n.schema==2 and stage in ["approach","carry"]:
   return float(n.raids[n.index][1 if stage=="approach" else 2])
  return float(LENGTH[stage])
@@ -100,7 +107,17 @@ static func _carry_sample(started:float,at:float,duration:float)->Dictionary:
 
 static func pickup_phase(n:Dictionary)->Dictionary:
  if n.stage!="carry":return {}
- return _carry_sample(n.started,n.seconds,phase_seconds(n,"carry"))
+ return _carry_at(n,n.started,n.seconds)
+
+static func _carry_at(n:Dictionary,started:float,at:float)->Dictionary:
+ var normal:=_normal_duration(n,"carry")
+ var phase:=_carry_sample(started,at,normal)
+ if n.has("sprint_at") and at>=float(n.sprint_at):
+  var first:=float(_carry_sample(started,n.sprint_at,normal).carry_progress)
+  var sprint:=clampf(inverse_lerp(float(n.sprint_at),float(n.sprint_end),at),0.0,1.0)
+  phase.carry_progress=lerpf(first,1.,sprint)
+  phase.is_lifting=false
+ return phase
 
 static func interrupted_phase(n:Dictionary)->Dictionary:
  if n.stage!="flee":return {}
@@ -112,7 +129,7 @@ static func interrupted_phase(n:Dictionary)->Dictionary:
  var origin:float=n.started
  if origin<arrival+approach:
   return {"leg":"approach","approach_progress":clampf((origin-arrival)/approach,0.,1.)}
- var phase:=_carry_sample(arrival+approach,origin,phase_seconds(n,"carry"))
+ var phase:=_carry_at(n,arrival+approach,origin)
  phase["leg"]="carry"
  return phase
 
@@ -149,21 +166,32 @@ static func pay(state:Dictionary)->int:return maxi(0,gross(state)-state.night.lo
 
 static func percent(state:Dictionary)->int:return roundi(earned_cards(state)*100.0/52.0)
 
-static func intercept(n:Dictionary,command:String)->bool:
- if not n.outside or not active(n):return false
- if command=="dogs" and n.dogs<=0.0:n.dogs=COOLDOWN
+static func intercept(n:Dictionary,command:String,automatic:=false,cooldown:=COOLDOWN,miss:=false)->bool:
+ if (not n.outside and not automatic) or not active(n):return false
+ if command=="dogs" and n.dogs<=0.0:n.dogs=clampf(cooldown,0.,COOLDOWN)
  elif command!="bang" or n.dogs<=0.0:return false
  if n.schema==2:
   n["flee_leg"]=n.stage;n["flee_at"]=n.progress
- n.last=command
+ n.last="dogs_miss" if miss and command=="dogs" else command
  _enter(n,"flee")
  return true
 
-# Single encounter token is part of the persisted night, not the current UI.
+# Purely game timing: only a carrying actor in the yard, and a visible reload gate.
+static func salt_ready(n:Dictionary)->bool:
+ return n.outside and n.stage=="carry" and pickup_phase(n).get("has_contact",false) and n.seconds>=float(n.get("reload_until",0.0))
+
 static func salt(n:Dictionary,match_mark:bool)->bool:
- if not n.outside or n.stage!="carry" or not pickup_phase(n).get("has_contact",false) or int(n.get("salt_used",-1))==int(n.index):return false
- n["salt_used"]=n.index;n["flee_leg"]=n.stage;n["flee_at"]=n.progress
- n.last="salt_hit" if match_mark else "salt_miss"
+ if not salt_ready(n):return false
+ n.reload_until=float(n.seconds)+RELOAD_S
+ n["salt_used"]=n.index
+ if not match_mark:
+  if not n.has("sprint_at"):
+   n.sprint_at=float(n.seconds)
+   var natural_end:=float(n.started)+_normal_duration(n,"carry")
+   n.sprint_end=minf(natural_end,float(n.seconds)+ESCAPE_SPRINT)
+  return true
+ n["flee_leg"]=n.stage;n["flee_at"]=n.progress
+ n.last="salt_hit"
  _enter(n,"flee")
  return true
 
@@ -197,7 +225,8 @@ static func tick(n:Dictionary,dt:float)->Array:
    "approach":_enter(n,"carry")
    "carry":n.lost+=1;n.last="loss";_enter(n,"escaped");cues.append("loss")
    "flee","escaped":
-    if n.last=="salt_miss":n.lost+=1;cues.append("loss")
+    if n.last in ["salt_miss","dogs_miss"]:n.lost+=1;cues.append("loss")
+    n.erase("sprint_at");n.erase("sprint_end")
     n.index+=1;_enter(n,"quiet")
  return cues
 
@@ -212,8 +241,16 @@ static func valid(n:Variant,allow_end:=false)->bool:
  if n.seconds>DURATION or n.started>n.seconds or n.dogs>COOLDOWN or n.progress>1:return false
  if n.has("solved_deal") and not n.solved_deal is bool:return false
  if not n.get("outside") is bool or not n.get("finished") is bool:return false
- if n.get("last") not in ["","dogs","bang","loss","salt_hit","salt_miss"] or not n.get("stage") is String:return false
+ if n.get("last") not in ["","dogs","dogs_miss","bang","loss","salt_hit","salt_miss"] or not n.get("stage") is String:return false
  if n.lost>n.index+int(n.stage=="escaped"):return false
+ if n.has("reload_until") and (not n.reload_until is float or not is_finite(n.reload_until) or n.reload_until<0. or n.reload_until>minf(DURATION,n.seconds)+RELOAD_S):return false
+ if n.has("sprint_at") or n.has("sprint_end"):
+  if n.index>=visit_count(n) or n.stage not in ["carry","flee","escaped"]:return false
+  if not n.get("sprint_at") is float or not n.get("sprint_end") is float:return false
+  var carry_start:=_arrival(n)+phase_seconds(n,"approach")
+  if not is_finite(n.sprint_at) or not is_finite(n.sprint_end) or n.sprint_at<carry_start+CONTACT_S or n.sprint_at>n.seconds or n.sprint_end<=n.sprint_at or n.sprint_end>minf(carry_start+_normal_duration(n,"carry"),n.sprint_at+ESCAPE_SPRINT):return false
+ if n.has("dog_wait_visit") and (not n.dog_wait_visit is int or n.dog_wait_visit< -1 or n.dog_wait_visit>n.index):return false
+ if n.has("dog_wait_at") and (not n.dog_wait_at is float or not is_finite(n.dog_wait_at) or n.dog_wait_at<0. or n.dog_wait_at>DURATION+2.):return false
  if n.finished:return allow_end and n.seconds==DURATION and n.index==visit_count(n) and n.stage=="end"
  if n.seconds>=DURATION:return false
  if n.stage=="quiet":return n.seconds<_arrival(n)
@@ -223,6 +260,6 @@ static func valid(n:Variant,allow_end:=false)->bool:
  if n.stage=="carry" and n.started!=_arrival(n)+phase_seconds(n,"approach"):return false
  if n.stage=="escaped" and n.last!="loss":return false
  if n.stage=="flee":
-  if n.last not in ["dogs","bang","salt_hit","salt_miss"]:return false
+  if n.last not in ["dogs","dogs_miss","bang","salt_hit","salt_miss"]:return false
   if n.schema==2 and (n.get("flee_leg") not in ["approach","carry"] or not n.get("flee_at") is float or not is_finite(n.flee_at) or n.flee_at<0.0 or n.flee_at>1.0):return false
  return true

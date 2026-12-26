@@ -1,0 +1,306 @@
+extends Control
+## A small diegetic interaction shell: physical props remain in the viewport.
+## Only the telephone order and item's numeric claim are conventional controls.
+const Ledger=preload("res://scripts/jobs/guard_supply.gd")
+const GREEN:=Color("#e2dfb6")
+const PAPER:=Color("#eae2ca")
+var table
+var stock:Dictionary
+var watch:Dictionary
+var props
+var mode:=""
+var detail:=""
+var lines:Dictionary={}
+var counts:Dictionary={}
+var quantity:Dictionary={}
+var minus:Dictionary={}
+var plus:Dictionary={}
+var express:=false
+var panel:Panel
+var headline:Label
+var status:Label
+var price:Label
+var speed:Button
+var confirm:Button
+var launcher:Button
+var return_button:Button
+var action:Button
+var claim_button:Button
+var rear:Button
+var quick:Dictionary={}
+var last_order_phase:=""
+var last_present:=false
+var feeder:=0.0
+var safe_frame:=Rect2(0,0,960,540)
+
+func setup(owner_table,store:Dictionary,state:Dictionary)->void:
+ table=owner_table;stock=store;watch=state
+ size=table.S
+ mouse_filter=Control.MOUSE_FILTER_IGNORE
+ name="GuardSupply"
+ var path:="res://scripts/jobs/guard_supply_props.gd"
+ if ResourceLoader.exists(path):
+  var art:Script=load(path)
+  if art!=null and art.can_instantiate():
+   props=art.new()
+   props.setup(table.space,{"booth":table.booth,"muted":func():return not is_instance_valid(table.sound) or not table.sound._available()})
+   props.sync(stock)
+   table.viewport.audio_listener_enable_3d=true
+   for voice:AudioStreamPlayer3D in props.speakers:
+    if AudioServer.get_bus_index(&"SFX")>=0:voice.bus=&"SFX"
+ _controls()
+ sync()
+ _layout()
+
+func _button(caption:String,where:Rect2,callback:Callable,id:String)->Button:
+ var b:Button=table._button(caption,where,callback)
+ b.reparent(self,false);b.name=id
+ return b
+
+func _label(words:String,where:Rect2,fontsize:int)->Label:
+ var l:Label=table._label(words,where,fontsize,PAPER)
+ l.reparent(self,false)
+ return l
+
+func _controls()->void:
+ launcher=_button("Запасы",Rect2(16,54,102,46),func():show_mode("stocks"),"InspectStock")
+ rear=_button("К двери",Rect2(836,54,108,46),func():show_mode("door"),"RearDoor")
+ return_button=_button("К столу",Rect2(17,489,135,47),_back,"SupplyBack")
+ action=_button("",Rect2(755,489,189,47),_action,"SupplyAction")
+ claim_button=_button("Претензия",Rect2(557,489,189,47),func():show_mode("claim"),"SupplyClaim")
+ var near:=Vector2(17,107)
+ for id:String in ["water","tea","coffee","food","ammo","phone"]:
+  quick[id]=_button("Телефон" if id=="phone" else Ledger.TITLES[id],Rect2(near,Vector2(132,47)),show_mode.bind(id),"Supply_"+id)
+  near.y+=51
+ panel=Panel.new();panel.name="TradeSlip"
+ panel.position=Vector2(18,76);panel.size=Vector2(438,394)
+ var box:=StyleBoxFlat.new();box.bg_color=Color("#182922ee");box.border_color=Color("#91a082")
+ box.set_border_width_all(1);box.set_corner_radius_all(7)
+ panel.add_theme_stylebox_override("panel",box);add_child(panel)
+ headline=_label("",Rect2(14,8,409,32),21)
+ headline.reparent(panel,false)
+ for i:int in Ledger.UNITS.size():
+  var id:String=Ledger.UNITS[i]
+  var y:=47.+float(i)*46.
+  var line:=_label(Ledger.TITLES[id],Rect2(13,y,236,44),16)
+  line.reparent(panel,false);lines[id]=line
+  var down:=_button("−",Rect2(246,y,47,44),_bump.bind(id,-1),"Minus_"+id)
+  down.reparent(panel,false);minus[id]=down
+  var n:=_label("0",Rect2(296,y,54,44),17)
+  n.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;n.reparent(panel,false);quantity[id]=n
+  var up:=_button("+",Rect2(355,y,49,44),_bump.bind(id,1),"Plus_"+id)
+  up.reparent(panel,false);plus[id]=up
+ status=_label("",Rect2(14,279,410,40),14)
+ status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.reparent(panel,false)
+ speed=_button("Обычная · 90–180 с",Rect2(13,339,194,44),_toggle_speed,"DeliverySpeed")
+ speed.reparent(panel,false)
+ price=_label("",Rect2(14,315,409,24),17);price.reparent(panel,false)
+ confirm=_button("Заказать",Rect2(215,339,208,44),_submit,"SupplySubmit")
+ confirm.reparent(panel,false)
+
+func fit(frame:Rect2)->void:
+ safe_frame=frame
+ if not is_instance_valid(launcher):return
+ launcher.position.x=maxf(16.,frame.position.x+14.)
+ rear.position.x=minf(836.,frame.end.x-124.)
+
+func sync()->void:
+ if is_instance_valid(props):props.sync(stock)
+
+func open_now()->bool:
+ return not mode.is_empty()
+
+func view_key()->String:
+ if mode in ["desk","stocks"] or mode.is_empty():return "desk"
+ if mode=="claim":return "bag"
+ return mode
+
+func show_mode(next:String)->void:
+ if watch.finished or table._guard_asleep():return
+ if next=="door" and mode=="door":return
+ if next=="phone":
+  counts=Ledger.make_counts();express=false;detail=""
+ if next=="claim":
+  if watch.get("delivery",{}).get("phase")!="open":return
+  counts=Ledger.make_counts();detail=""
+ mode=next
+ table._switch_guard_view("supply",true)
+ if is_instance_valid(props) and next in ["water","tea","coffee","food","ammo","phone"]:
+  props.animate_action(next)
+ _layout()
+
+func _back()->void:
+ if mode=="claim":show_mode("bag")
+ else:close()
+
+func close(expired:=false)->void:
+ if mode.is_empty():return
+ var old:=mode
+ mode=""
+ if is_instance_valid(props):props.animate_action("close")
+ if not watch.finished and not table._guard_asleep():table._switch_guard_view("desk",not expired)
+ _layout()
+
+func moved_to_other_view()->void:
+ if mode.is_empty():return
+ mode=""
+ if is_instance_valid(props):props.animate_action("close")
+ _layout()
+
+func tap(uv:Vector2)->bool:
+ if not is_instance_valid(props) or not props.has_method("hit") or table._guard_asleep():return false
+ var key:String=props.hit(table.camera,uv)
+ if key in ["water","tea","coffee","food","ammo","phone","door"]:
+  show_mode(key)
+  return true
+ return false
+
+func pose()->Transform3D:
+ var key:=view_key()
+ if key=="desk" or not is_instance_valid(props):return table.table_transform
+ return props.camera_pose(key)
+
+func lens()->float:
+ if not is_instance_valid(props) or view_key()=="desk":return 56.
+ return props.camera_fov(view_key())
+
+func lighting(powered:bool,darkness:float)->void:
+ if is_instance_valid(props):props.set_power(powered,darkness)
+
+func start_refill()->void:
+ show_mode("refill")
+ play_prop("refill")
+
+func play_prop(action_id:String)->void:
+ if is_instance_valid(props):props.animate_action(action_id)
+
+func _toggle_speed()->void:
+ express=not express;_layout()
+
+func _bump(id:String,inc:int)->void:
+ if mode not in ["phone","claim"]:return
+ var cap:=Ledger.limit(stock,id) if mode=="phone" else int(watch.get("delivery",{}).get("asked",{}).get(id,0))
+ counts[id]=clampi(int(counts[id])+inc,0,cap)
+ detail="";_layout()
+
+func _submit()->void:
+ if watch.finished or table._guard_asleep() or table.durak_wallet.size()!=2:return
+ var balance:Callable=table.durak_wallet[0]
+ var change:Callable=table.durak_wallet[1]
+ if mode=="phone":
+  var delay:=Ledger.place(stock,watch,counts,express,balance,change)
+  if delay<0:
+   detail="Заказ не принят: проверь остаток, место и кошелёк."
+   _layout();return
+  close()
+  table._set_notice("Заказ оплачен. Экспресс: 15 секунд." if express else "Заказ оплачен. Доставка: 90–180 секунд.",table.AQUA)
+ elif mode=="claim":
+  var ruling:=Ledger.claim(stock,watch,counts,balance,change)
+  if ruling=="incomplete":
+   detail="Укажи все недостающие позиции и их количество."
+   _layout();return
+  if ruling=="closed":return
+  mode="door"
+  _present_delivery()
+  table._switch_guard_view("supply",true)
+  table._set_notice("Поставщик восполнил заказ. Следующая покупка −20%." if ruling=="correct" else "Ложная претензия: штраф $%d. Принято фактическое количество."%Ledger.FALSE_FINE,table.GOLD)
+  sync();_layout()
+
+func _action()->void:
+ if table.view_in_motion or watch.finished or table._guard_asleep():return
+ if mode=="food":
+  if feeder>0.0 or int(stock.food)<=0 or float(stock.satiety)>=100.0:return
+  feeder=1.2
+  show_mode("feed")
+  play_prop("feed")
+  action.disabled=true
+ elif mode=="door":
+  var opened:=Ledger.open_door(watch)
+  if opened or watch.get("delivery",{}).get("phase")=="open":
+   mode="bag"
+   if opened:table.guard_door_opened()
+   _present_delivery()
+   table._switch_guard_view("supply",true)
+  else:table._set_notice("Курьера у двери нет.",table.GOLD)
+ elif mode in ["bag","claim"]:
+  if Ledger.accept(stock,watch):
+   mode="door"
+   _present_delivery()
+   table._switch_guard_view("supply",true)
+   table._set_notice("Принято то, что было в сумке.",table.AQUA)
+   sync()
+ _layout()
+
+func advance(physics_dt:float,asleep:bool)->void:
+ if watch.finished:
+  if not mode.is_empty():moved_to_other_view()
+  return
+ if feeder>0.:
+  feeder=maxf(0.,feeder-physics_dt)
+  if feeder<=0. and Ledger.feed(stock):
+   sync()
+   if is_instance_valid(props) and is_instance_valid(table.zhuchka_link) and is_instance_valid(props.get("feeding")):
+    table.zhuchka_link.feeding(props.feeding.global_position)
+   table._set_notice("Жучка поела.",table.AQUA)
+ if mode=="refill" and table.tea.phase!="refill":close()
+ var presence:=not asleep and mode in ["bag","claim"]
+ var cues:=Ledger.step_delivery(watch,presence)
+ var order:Dictionary=watch.get("delivery",{})
+ var phase:=String(order.get("phase","idle"))
+ for cue:String in cues:
+  match cue:
+   "knock":
+    if not asleep:table._set_notice("Курьер стучит в заднюю дверь.",table.GOLD)
+   "missed":
+    if mode in ["bag","claim"]:close(true)
+    if not asleep:table._set_notice("Курьер ушёл с заказом. Оплата не вернулась.",table.GOLD)
+ _present_delivery()
+ if phase!=last_order_phase or presence!=last_present:
+  last_order_phase=phase;last_present=presence;_layout()
+
+func _present_delivery()->void:
+ if not is_instance_valid(props):return
+ var order:Dictionary=watch.get("delivery",{})
+ var phase:=String(order.get("phase","idle"))
+ var progress:=0.0
+ if phase!="idle" and phase!="transit":
+  progress=clampf(inverse_lerp(float(order.phase_at),float(order.until),float(watch.seconds)),0.,1.)
+ props.show_delivery(phase if phase!="transit" else "idle",order.get("packed",{}) if phase=="open" else {},progress)
+
+func refresh()->void:
+ if not is_instance_valid(launcher):return
+ var visible_access:bool=table.is_at_table() or (table.dog_view and not (is_instance_valid(table.durak_panel) and table.durak_panel.visible))
+ launcher.visible=visible_access and not watch.finished and not table._guard_asleep()
+ rear.visible=visible_access and not watch.finished and not table._guard_asleep()
+ if not mode.is_empty():_layout()
+
+func _layout()->void:
+ if not is_instance_valid(launcher):return
+ var usable:bool=not watch.finished and not table._guard_asleep()
+ var order:Dictionary=watch.get("delivery",{})
+ var active:bool=not mode.is_empty() and usable
+ for k:String in quick:quick[k].visible=active and mode=="stocks"
+ return_button.visible=active
+ return_button.text="К сумке" if mode=="claim" else "К столу"
+ action.visible=active and mode in ["food","door","bag","claim"]
+ action.text="Покормить" if mode=="food" else "К сумке" if mode=="door" and order.get("phase")=="open" else "Открыть дверь" if mode=="door" else "Принять"
+ action.disabled=table.view_in_motion or (mode=="food" and (stock.food<=0 or stock.satiety>=100. or feeder>0.)) or (mode=="door" and order.get("phase") not in ["knock","open"]) or (mode in ["bag","claim"] and order.get("phase")!="open")
+ claim_button.visible=active and mode=="bag" and order.get("phase")=="open"
+ panel.visible=active and mode in ["phone","claim"]
+ if not panel.visible:return
+ var complaint:=mode=="claim"
+ headline.text="Чего не хватает?" if complaint else "Телефон · заказ на смену"
+ for id:String in Ledger.UNITS:
+  var lim:=Ledger.limit(stock,id) if not complaint else int(order.get("asked",{}).get(id,0))
+  quantity[id].text=str(counts.get(id,0))
+  minus[id].disabled=int(counts.get(id,0))<=0
+  plus[id].disabled=int(counts.get(id,0))>=lim or (not complaint and not order.is_empty())
+  lines[id].text=Ledger.TITLES[id]+(" · заказано %d"%lim if complaint else " · $%d"%Ledger.PRICE[id])
+ var quote:=Ledger.quote(stock,counts,express) if not complaint else -1
+ var wallet:=int(table.durak_wallet[0].call()) if table.durak_wallet.size()==2 else 0
+ speed.visible=not complaint
+ speed.text="Экспресс · 15 с" if express else "Обычная · 90–180 с"
+ price.text="Итого $%d · в кошельке $%d"%[quote,wallet] if quote>=0 else ""
+ status.text=detail if not detail.is_empty() else ("Сверь содержимое сумки с заказом." if complaint else "Заказ уже в пути." if not order.is_empty() else "Доставка $%d%s%s"%[Ledger.DELIVERY_FEE," + $%d экспресс"%Ledger.EXPRESS_FEE if express else "", " · скидка 20%" if stock.discount else ""])
+ confirm.text="Подать претензию" if complaint else "Заказать"
+ confirm.disabled=Ledger.is_empty(counts) if complaint else not order.is_empty() or quote<0 or wallet<quote+stock.debt

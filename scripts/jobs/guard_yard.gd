@@ -345,7 +345,7 @@ func observe(n:Dictionary,dt:float)->void:
  if key!=render_key:
   if stage=="flee":
    _start_flee(n,bag_id,toward,exit,exit_bend,alignment)
-   if n.last=="salt_miss":recovery.clear()
+   if n.last in ["salt_miss","dogs_miss"]:recovery.clear()
   else:flee_sample={}
   render_key=key;visual_updates+=1
   for i in range(MAX_BAGS):
@@ -359,7 +359,9 @@ func observe(n:Dictionary,dt:float)->void:
   var duration:=float(Watch.LENGTH.flee)
   route_p=.052*smoothstep(0.,.37,film_t)+.948*smoothstep(1.05,duration,film_t)
  var salt_miss:bool=stage=="flee" and n.last=="salt_miss"
- if salt_miss:bags[bag_id].hide()
+ var dog_miss:bool=stage=="flee" and n.last=="dogs_miss"
+ var sprinting:bool=stage=="carry" and n.has("sprint_at")
+ if salt_miss or dog_miss:bags[bag_id].hide()
  var moving:=stage in ["approach","carry","flee","escaped"]
  thief.visible=moving
  var before:=thief.position
@@ -390,7 +392,8 @@ func observe(n:Dictionary,dt:float)->void:
  # A loud runner jogs in the open, then settles into the authored ankle
  # placement before grabbing the sack. Slow visitors keep the quiet sneak.
  if stage=="approach" and Watch.visitor_style(n)=="rush" and final_m>1.55:cast_stage="jog"
- cast.tick("escaped" if salt_miss else cast_stage,str(n.get("last","")),cast_p,dt,thief,self,float(phase.get("pickup_elapsed",-1.)),holds,remaining)
+ var chase_label:="dogs_slow" if n.get("last")=="dogs" and n.get("dog_slow",false) else str(n.get("last",""))
+ cast.tick("escaped" if salt_miss or sprinting or dog_miss else cast_stage,chase_label,cast_p,dt,thief,self,float(phase.get("pickup_elapsed",-1.)),holds,remaining)
  # Rotate the existing skinned actor, not an impostor. No second actor or ragdoll spawn.
  var skin:Node3D=thief.get_child(0)
  var weight:float=smoothstep(.03,.41,film_t)*(1.-smoothstep(.59,1.11,film_t)) if salt_hit else 0.

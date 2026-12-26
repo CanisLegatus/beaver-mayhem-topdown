@@ -4,6 +4,12 @@ signal heating_started
 signal sipped
 signal coffee_sipped(final:bool)
 signal coffee_view_requested(view:String)
+signal supplies_changed
+signal refill_started
+const Supply=preload("res://scripts/jobs/guard_supply.gd")
+var stock:Dictionary={}
+var drink_save:Dictionary={}
+var save_timer:=0.
 const Coffee:=preload("res://scripts/jobs/guard_coffee.gd")
 var coffee:Coffee
 var wallet_spend:Callable
@@ -38,6 +44,9 @@ var phase:=""
 var elapsed:=0.
 var timer:=0.
 var foley:DrinkSound
+const REFILL_TIME:=2.72
+const REFILL_CONTACT:=.82
+var refill_committed:=false
 
 func setup()->void:
  kettle=preload("res://assets/jobs/guard/keeper-enamel-kettle.glb").instantiate();add_child(kettle);kettle.position=KETTLE
@@ -89,6 +98,55 @@ func _cylinder(parent:Node3D,radius:float,height:float,material:Material)->MeshI
  mesh.top_radius=radius;mesh.bottom_radius=radius*.81;mesh.height=height;mesh.radial_segments=12
  n.mesh=mesh;n.material_override=material;parent.add_child(n);return n
 
+func connect_supplies(store:Dictionary,watch:Dictionary)->void:
+ stock=store;cups_left=int(stock.kettle)
+ if not watch.get("drink") is Dictionary:watch.drink={}
+ drink_save=watch.drink
+ chosen=String(drink_save.get("chosen","tea")) if drink_save.get("chosen") in ["tea","coffee"] else "tea"
+ served=String(drink_save.get("served","tea")) if drink_save.get("served") in ["tea","coffee"] else "tea"
+ heat=_saved_number(drink_save,"heat",1.)
+ amount=_saved_number(drink_save,"amount",1.)
+ elapsed=_saved_number(drink_save,"elapsed",REFILL_TIME)
+ heated_once=drink_save.get("heated_once",false)==true
+ heating=drink_save.get("heating",false)==true and cups_left>0
+ phase=String(drink_save.get("phase","")) if drink_save.get("phase","") in ["","refill","pour","sip"] else ""
+ refill_committed=drink_save.get("refill_committed",false)==true
+ if served=="coffee":liquid.albedo_color=Color("#503123")
+ var brew:Variant=drink_save.get("brew",{})
+ if brew is Dictionary:
+  var cp:=String(brew.get("phase","idle"))
+  var rounds:Variant=brew.get("finished",0)
+  if cp in ["idle","setup","pour","drain","ready","spoiled","discard"] and rounds is int and rounds>=0 and rounds<=Coffee.ROUNDS:
+   if rounds==Coffee.ROUNDS and cp in ["setup","pour","drain"]:cp="spoiled"
+   coffee.phase=cp
+   coffee.finished_pours=rounds
+   coffee.elapsed=_saved_number(brew,"elapsed",Coffee.WET)
+   coffee.amount=_saved_number(brew,"amount",1.)
+   coffee.accurate=clampi(int(brew.get("accurate",0)),0,3) if brew.get("accurate") is int else 0
+   coffee.locked=clampi(int(brew.get("locked",0)),-1,2) if brew.get("locked") is int else 0
+   coffee.locked_needle=_saved_number(brew,"needle",1.)
+   coffee.ending_reason="Заваривание не удалось." if cp=="spoiled" else ""
+ advance(0.)
+
+func _saved_number(keys:Dictionary,key:String,cap:float)->float:
+ var val:Variant=keys.get(key,0.)
+ return clampf(float(val),0.,cap) if (val is int or val is float) and is_finite(float(val)) else 0.
+
+func save_serving()->void:
+ if stock.is_empty():return
+ drink_save.chosen=chosen;drink_save.served=served
+ drink_save.heat=heat;drink_save.amount=amount;drink_save.elapsed=elapsed
+ drink_save.heated_once=heated_once;drink_save.heating=heating
+ drink_save.phase=phase;drink_save.refill_committed=refill_committed
+ drink_save.brew={"phase":coffee.phase,"finished":coffee.finished_pours,"elapsed":coffee.elapsed,
+  "amount":coffee.amount,"accurate":coffee.accurate,"locked":coffee.locked,"needle":coffee.locked_needle}
+
+func waiting_supply()->String:
+ if stock.is_empty() or amount>.05 or busy() or coffee.spoiled() or heating:return ""
+ if cups_left==0 and Supply.fill_count(stock)==0:return "Нет воды: закажи баклажку."
+ if cups_left>0 and heat>=POUR_HEAT and int(stock.get(chosen,0))==0:return "Нет дрипов: закажи кофе." if chosen=="coffee" else "Нет пакетиков: закажи чай."
+ return ""
+
 func busy()->bool:return not phase.is_empty() or coffee.active() or coffee.disposing()
 
 func can_choose()->bool:return amount<=.05 and not busy() and not coffee.spoiled()
@@ -101,19 +159,22 @@ func toggle_drink()->bool:
 func drink_caption()->String:return "Кофе" if chosen=="coffee" else "Чай"
 
 func coffee_affordable()->bool:
- return wallet_balance.is_valid() and wallet_spend.is_valid() and int(wallet_balance.call())>=Coffee.PRICE
+ return int(stock.coffee)>0 if not stock.is_empty() else wallet_balance.is_valid() and wallet_spend.is_valid() and int(wallet_balance.call())>=Coffee.PRICE
 
 func caption()->String:
  if coffee.active():return "Завариваем…"
  if coffee.spoiled():return "Вылить в окно"
  if coffee.disposing():return "Выливаем…"
+ if phase=="refill":return "Доливаем воду…"
  if phase=="pour":return "Наливаем…"
  if phase=="sip":return "Глоток…"
  if amount>.05:return "Пить кофе" if served=="coffee" else "Пить чай"
  if not power_available and heat<POUR_HEAT:return "Нет питания"
  if heating:return "Нагрев %d%%"%floori(heat*100.)
  if cups_left==0:return "Долить и греть"
- if heat>=POUR_HEAT:return ("Дрип-кофе · $%d"%Coffee.PRICE) if chosen=="coffee" else "Налить чай"
+ if heat>=POUR_HEAT:
+  if not stock.is_empty():return "Дрип-кофе" if chosen=="coffee" else "Налить чай"
+  return ("Дрип-кофе · $%d"%Coffee.PRICE) if chosen=="coffee" else "Налить чай"
  return "Подогреть" if heated_once else "Чайник"
 
 func act()->void:
@@ -124,8 +185,12 @@ func act()->void:
  if amount>.05:phase="sip";elapsed=0.
  elif heating:heating=false
  elif cups_left>0 and heat>=POUR_HEAT:
+  if not stock.is_empty():
+   if chosen=="coffee" and coffee.phase!="idle":return
+   if not Supply.use_drink(stock,chosen):return
+   supplies_changed.emit()
   if chosen=="coffee":
-   if not coffee_affordable() or not wallet_spend.call(-Coffee.PRICE):return
+   if stock.is_empty() and (not coffee_affordable() or not wallet_spend.call(-Coffee.PRICE)):return
    if not coffee.begin():return
    cups_left-=1
    served="coffee";liquid.albedo_color=Color("#503123")
@@ -139,6 +204,10 @@ func act()->void:
  else:
   if not power_available:return
   if cups_left==0:
+   if not stock.is_empty():
+    if Supply.fill_count(stock)<=0:return
+    phase="refill";elapsed=0.;refill_committed=false;refill_started.emit()
+    return
    cups_left=CUPS_PER_KETTLE
    heat=0.
   heating=true;heating_started.emit()
@@ -164,7 +233,16 @@ func advance(dt:float)->void:
  kettle.position=KETTLE;kettle.rotation=Vector3.ZERO
  cup.position=CUP;cup.rotation=Vector3.ZERO
  stream.hide()
- if phase=="pour":
+ if phase=="refill":
+  kettle.rotation.y=PI*smoothstep(0.,.56,elapsed)*(1.-smoothstep(1.86,2.52,elapsed))
+  if elapsed>=REFILL_CONTACT and not refill_committed:
+   refill_committed=true
+   Supply.fill_kettle(stock);cups_left=int(stock.kettle);heat=0.;supplies_changed.emit()
+  if elapsed>=REFILL_TIME:
+   phase=""
+   if power_available and cups_left>0:
+    heating=true;heating_started.emit()
+ elif phase=="pour":
   var tilt:=smoothstep(0.,.31,elapsed)*(1.-smoothstep(1.0,1.35,elapsed))
   kettle.position=KETTLE+Vector3(-.08,.12,.10)*tilt;kettle.rotation.z=-.66*tilt
   if elapsed>=DrinkSound.POUR_START and elapsed<DrinkSound.POUR_END:
@@ -201,6 +279,9 @@ func advance(dt:float)->void:
  var previous:=coffee.phase
  coffee.advance(dt)
  _update_kettle_indicator()
+ save_timer+=dt
+ if save_timer>=.12 or previous!=coffee.phase:
+  save_timer=0.;save_serving()
  if is_instance_valid(foley):
   if coffee.showing_qte():foley.coffee_water(dt,coffee.elapsed,coffee.WET)
   else:foley.advance(dt,heat,heating,phase,before,elapsed)

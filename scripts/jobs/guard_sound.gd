@@ -150,7 +150,7 @@ func cue(event:String)->void:
  var weather:Variant=table.get("weather")
  var watch:Dictionary=table.get("night")
  # Only the successful dog-intercept action queues a separate actor voice.
- if event=="dogs" and watch.get("stage")=="flee" and watch.get("last")=="dogs":
+ if event=="dogs" and watch.get("stage")=="flee" and watch.get("last") in ["dogs","dogs_miss"]:
   chase_index=int(watch.get("index",-1));chase_at=float(watch.seconds)+.24
  var visitor:="steady"
  if event in ["warning","grab"]:
@@ -178,7 +178,7 @@ func cue(event:String)->void:
 func _update_chase_voice(watch:Dictionary)->void:
  if chase_at<0. or float(watch.get("seconds",0.))<chase_at:return
  chase_at=-1.
- if not is_instance_valid(chase_voice) or watch.get("stage")!="flee" or watch.get("last")!="dogs" or int(watch.get("index",-1))!=chase_index:return
+ if not is_instance_valid(chase_voice) or watch.get("stage")!="flee" or watch.get("last") not in ["dogs","dogs_miss"] or int(watch.get("index",-1))!=chase_index:return
  chase_voice.stream=CHASE_CRIES[_next_variant("chase_cry",CHASE_CRIES.size())]
  chase_voice.pitch_scale=1.
  chase_voice.volume_db=lerpf(-14.,-6.,aperture)

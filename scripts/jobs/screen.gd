@@ -107,6 +107,7 @@ func art(x,y,w,h,path)->void:
  board.game.view.art(content,path,Vector2(x,y),Vector2(w,h))
 
 func frame(key:String,title:String)->void:
+ if is_instance_valid(content) and content is GuardTable and is_instance_valid(content.tea):content.tea.save_serving()
  page=key;ticker=null;queue_redraw()
  if is_instance_valid(content):remove_child(content);content.queue_free()
  if page!="shift" and is_instance_valid(scene):remove_child(scene);scene.queue_free();scene=null
@@ -298,6 +299,7 @@ func shift(message="")->void:
     board.game.update_hud()
     return true
   ])
+  content.supply_stock=board.guard_stock
   content.setup(a.shift,board.guard_action,board.game.low_quality)
   if disposable_shift:content.back_button.text="К тестам"
   var room:Variant=board.game.separated

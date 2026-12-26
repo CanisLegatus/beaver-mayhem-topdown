@@ -51,6 +51,10 @@ func pet()->bool:
 
 func door_opened()->void:behavior.event(&"door_open")
 
+func feeding(at:Vector3)->void:
+ gaze_marks[&"bowl"]=at
+ behavior.event(&"feeding")
+
 func observe(night:Dictionary,kettle_heating:bool,lamp_on:bool,dt:float)->void:
  if not behavior.live:return
  if night.get("finished",false):behavior.event(&"shift_end");return

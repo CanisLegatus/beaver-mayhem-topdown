@@ -82,10 +82,10 @@ func _test()->void:
   await still("00-sight" if i==0 else "02-miss-aim")
   print("FRAME PRE ",i," ",Engine.get_frames_drawn())
   await click(t.salt.fire)
-  check(t.night.last==("salt_hit" if i==0 else "salt_miss"),"actual UI resolves raid "+str(i))
-  check(not Watch.salt(t.night,true) and Watch.valid(t.night),"single attempt and save valid")
+  check(t.night.last=="salt_hit" if i==0 else t.night.stage=="carry" and t.night.has("sprint_at"),"actual UI hits or starts a sprint "+str(i))
+  check(t.supply_stock.ammo==5-i and not Watch.salt(t.night,true) and Watch.valid(t.night),"only one ammo consumed; reload gate or completed raid")
   var restored:Dictionary=bytes_to_var(var_to_bytes(t.night))
-  check(not Watch.salt(restored,true) and restored.salt_used==i and Watch.valid(restored),"one attempt survives a roundtrip")
+  check(not Watch.salt(restored,true) and restored.salt_used==i and Watch.valid(restored),"reload gate survives a roundtrip")
   check(t.salt.report.playing and (i==1 or t.salt.voice.playing),"scene actually plays the recorded sources")
   await still("01-dropped" if i==0 else "03-escape")
   var max_roll:=0.;var min_up:=1.;var shoulder_air:=0.;var max_step:=0.;var prev:Vector3=t.yard.thief.position

@@ -58,7 +58,8 @@ func _proof()->void:
   _check(_to(n,start+.479,y).is_empty() and bag.visible and not _bound_visible(y),"precontact skin hidden; ground prop untouched")
   _check(y.thief.position.is_equal_approx(planted) and bag.position.is_equal_approx(y.sack_spots[slot]),"fixed root and ground prop until contact")
   n=_load(n)
-  _check(Watch.valid(n) and _to(n,start+Watch.CONTACT_S,y)==["grab"],"contact exactly once across precontact save/reload")
+  var expected_contact:Array=["grab"] if Watch.visitor_style(n)=="steady" else []
+  _check(Watch.valid(n) and _to(n,start+Watch.CONTACT_S,y)==expected_contact,"audible middle style cues once, others remain quiet at physical contact")
   var gap:float=y.cast.hand_grip_world().distance_to(ground_grip)
   max_grip=maxf(max_grip,gap)
   _check(gap<.012,"true glove reaches the same physical rope")
@@ -103,8 +104,12 @@ func _proof()->void:
     live.free();resumed.free()
  for schema in [1,2]:
   var n:=_watch(schema)
+  var audible_contacts:=0
+  for i:int in Watch.visit_count(n):
+   n.index=i;audible_contacts+=int(Watch.visitor_style(n)=="steady")
+  n.index=0
   var events:=Watch.tick(n,Watch.DURATION)
-  _check(n.finished and events.count("grab")==Watch.visit_count(n) and events.count("loss")==Watch.visit_count(n) and events.count("morning")==1,"one large frame loses and cues only real sacks, once")
+  _check(n.finished and events.count("grab")==audible_contacts and events.count("loss")==Watch.visit_count(n) and events.count("morning")==1,"one large frame loses and cues only real sacks, once")
  print("Guard pickup ",checks," checks, ",failures," failures, max glove/rope ",max_grip*1000.," mm.")
  y.free()
  await process_frame

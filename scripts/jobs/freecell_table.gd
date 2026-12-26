@@ -2,6 +2,8 @@ extends Control
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 signal durak_requested
 signal guard_power_changed(available:bool)
+const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
+const GuardSupplyFlow=preload("res://scripts/jobs/guard_supply_flow.gd")
 const GuardAttention=preload("res://scripts/jobs/guard_attention.gd")
 const GuardDiagnostic=preload("res://scripts/jobs/guard_diagnostic_panel.gd")
 ## FreeCell on the guard's actual felt table. Input is projected into the
@@ -85,6 +87,9 @@ var shed_light:OmniLight3D
 var card_fill:OmniLight3D
 var board_space:Node3D
 var booth_roof:Node3D
+var booth:Node3D
+var supply_stock:Dictionary={}
+var supply:GuardSupplyFlow
 var tea
 var sky
 var tea_button:Button
@@ -171,7 +176,13 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    tea.wallet_balance=durak_wallet[0];tea.wallet_spend=durak_wallet[1]
   set_guard_power_available(attention.state.power)
   salt=SaltPlay.new();add_child(salt);salt.setup(self)
+  if not supply_stock.is_empty():
+   supply=GuardSupplyFlow.new();add_child(supply);supply.setup(self,supply_stock,night)
+   tea.connect_supplies(supply_stock,night)
+   tea.supplies_changed.connect(supply.sync)
+   tea.refill_started.connect(supply.start_refill)
   _set_view(night.get("outside",false),false)
+  if tea.coffee.active() and not night.finished:_switch_guard_view("coffee",false)
   _refresh_watch()
   if night.finished:_begin_morning()
 
@@ -195,6 +206,7 @@ func fit_full_frame(frame:Rect2)->void:
  table_hit.position=picture.position;table_hit.size=picture.size
  if is_instance_valid(eyelids):eyelids.position=frame.position;eyelids.size=frame.size
  if is_instance_valid(salt):salt.position=picture.position;salt.size=picture.size;salt.queue_redraw()
+ if is_instance_valid(supply):supply.fit(frame)
  down.clear()
 
 func _text(parent:Node3D,at:Vector3,word:String,tint:Color,pixel:=.0039)->Label3D:
@@ -282,7 +294,7 @@ func _build_scene()->void:
   craft.mount(space,"keepers_cabinet",Vector3(6.05,0,-1.21),Vector3(.96,1.17,2.28))
   craft.mount(space,"reading_lamp",Vector3(6.05,1.04,-1.21),Vector3(1.63,.65,1.56))
  else:
-  var booth:=preload("res://assets/jobs/guard/keeper-window.glb").instantiate() as Node3D
+  booth=preload("res://assets/jobs/guard/keeper-window.glb").instantiate() as Node3D
   space.add_child(booth)
   cozy=GuardCozy.new();space.add_child(cozy);cozy.setup(booth,low_quality)
   booth_roof=preload("res://assets/jobs/guard/keeper-roof.glb").instantiate()
@@ -375,6 +387,7 @@ func _button(words:String,rect:Rect2,callback:Callable,on_press:=false)->Button:
 func _command(action:String)->void:
  if _guard_asleep() and action!="morning":return
  if not night.is_empty() and night.get("finished",false) and action!="morning":return
+ if is_instance_valid(tea) and action in ["back","manual","restart","new"]:tea.save_serving()
  if dispatch.is_valid():dispatch.call(action)
 
 func _build_controls()->void:
@@ -543,6 +556,7 @@ func _pick(screen_at:Vector2)->Vector2i:
  return row
 
 func _table_input(event:InputEvent)->void:
+ if is_instance_valid(supply) and supply.open_now():table_hit.accept_event();return
  if _guard_asleep() or coffee_view or coffee_discard_view:table_hit.accept_event();return
  if diagnostic_view:
   if diagnostic.open and not view_in_motion and not attention.reading:
@@ -577,19 +591,23 @@ func _table_input(event:InputEvent)->void:
      _set_view(true)
     elif delta.length()<22.0:
      var spot:=at/table_hit.size*Vector2(viewport.size)
-     if cozy.hit_switch(camera,spot):_lamp_action()
+     if is_instance_valid(supply) and supply.tap(spot):pass
+     elif cozy.hit_switch(camera,spot):_lamp_action()
      elif cozy.hit_dog(camera,spot):_pet_zhuchka()
     table_hit.accept_event();return
    if night.outside:
     if delta.y>70.0 and absf(delta.y)>absf(delta.x):_set_view(false)
     table_hit.accept_event();return
+   if delta.x>64.0 and absf(delta.x)>absf(delta.y) and _pick(start).x<0 and is_instance_valid(supply):
+    supply.show_mode("door");table_hit.accept_event();return
    if delta.x< -64.0 and absf(delta.x)>absf(delta.y) and _pick(start).x<0:
     set_dog_view(true);table_hit.accept_event();return
    if delta.y< -70.0 and absf(delta.y)>absf(delta.x) and _pick(start).x<0:
     _set_view(true);table_hit.accept_event();return
   if is_instance_valid(tea) and not night.finished and delta.length()<22.0 and _pick(at).x<0:
    var uv:=at/table_hit.size*Vector2(viewport.size)
-   if tea.try_touch(camera,uv):_refresh_watch();table_hit.accept_event();return
+   if is_instance_valid(supply) and supply.tap(uv):table_hit.accept_event();return
+   if tea.try_touch(camera,uv):tea.save_serving();_refresh_watch();table_hit.accept_event();return
   if delta.length()>21.0:
    var from:=_pick(start)
    if not Rules.selection(state,from.x,from.y).is_empty():selected=from
@@ -643,7 +661,7 @@ func _hint()->void:
 
 
 func is_at_table()->bool:
- return night.is_empty() or (not night.outside and not dog_view and not diagnostic_view and not coffee_view and not coffee_discard_view)
+ return night.is_empty() or (not night.outside and not dog_view and not diagnostic_view and not coffee_view and not coffee_discard_view and (not is_instance_valid(supply) or not supply.open_now()))
 
 func _set_view(outside:bool,animate:=true)->void:
  _switch_guard_view("yard" if outside else "desk",animate)
@@ -655,8 +673,10 @@ func _switch_guard_view(view:String,animate:bool)->void:
  _close_durak()
  if night.is_empty() or (_guard_asleep() and animate) or (night.finished and animate):return
  if salt!=null:salt.leave()
+ if view!="supply" and is_instance_valid(supply):supply.moved_to_other_view()
  if coffee_view and view!="coffee" and tea.coffee.active():
   tea.coffee.spoil("Заваривание прервано. Кофе испорчен.")
+  tea.save_serving()
  if coffee_discard_view and view!="discard" and tea.coffee.disposing():return
  coffee_view=view=="coffee";coffee_discard_view=view=="discard"
  var outside:=view=="yard" or coffee_discard_view
@@ -676,19 +696,34 @@ func _switch_guard_view(view:String,animate:bool)->void:
  selected=Vector2i(-1,-1);hint_to=-1;down.clear()
  var goal:=window_transform if outside else dog_transform if dog_view else guard_warm_diagnostic_view() if diagnostic_view else table_transform
  if coffee_view:goal=tea.coffee.camera_pose(GuardTea.CUP)
+ if view=="supply" and is_instance_valid(supply):goal=supply.pose()
  if is_instance_valid(camera_tween):camera_tween.kill()
  booth_roof.show()
  table_hit.modulate.a=1.0
  _set_guard_lens(view)
- var goal_fov:=71.0 if dog_view else 41.0 if coffee_view else 56.0
+ var goal_fov:=71.0 if dog_view else 41.0 if coffee_view else supply.lens() if view=="supply" else 56.0
  view_in_motion=animate
  if animate:
+  if view=="supply" and supply.view_key()=="door":
+   var turn:=Transform3D(goal.basis,camera.transform.origin)
+   camera_tween=create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+   camera_tween.tween_property(camera,"transform",turn,.46)
+   camera_tween.parallel().tween_property(camera,"fov",goal_fov,.46)
+   camera_tween.tween_property(camera,"transform",goal,.40)
+   camera_tween.tween_callback(func():
+    view_in_motion=false
+    _refresh_watch())
+   if is_instance_valid(sound):sound.outside(false)
+   _apply_booth_light();_redraw_cards(false)
+   _refresh_watch();return
   # No cut, screen fade, roof toggle or change of projection. Maintain a
   # tiny lean and rotate the head about an eye that remains inside the booth.
   camera_tween=create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
   camera_tween.tween_property(camera,"transform",goal,.58)
   if not is_equal_approx(camera.fov,goal_fov):camera_tween.parallel().tween_property(camera,"fov",goal_fov,.58)
-  camera_tween.tween_callback(func():view_in_motion=false)
+  camera_tween.tween_callback(func():
+    view_in_motion=false
+    _refresh_watch())
  else:
   camera.transform=goal;camera.fov=goal_fov
  if is_instance_valid(sound):sound.outside(outside)
@@ -730,19 +765,24 @@ func _apply_booth_light()->void:
  card_fill.light_energy=TABLE_FILL_ENERGY if enabled else 0.0
  cozy.set_lamp(enabled,local_darkness,powered)
  tea.coffee.light(enabled and coffee_view)
+ if is_instance_valid(supply):supply.lighting(powered,local_darkness)
  if is_instance_valid(alarm_face):alarm_face.visible=powered
 
 func _tea_action()->void:
  if not is_instance_valid(tea) or night.finished or not is_at_table() or _guard_asleep():return
- if tea.chosen=="coffee" and tea.amount<=.05 and tea.heat>=tea.POUR_HEAT and tea.cups_left>0 and not tea.coffee.spoiled() and not tea.coffee_affordable():
+ var missing:String=tea.waiting_supply()
+ if not missing.is_empty():
+  _set_notice(missing,GOLD);return
+ if supply_stock.is_empty() and tea.chosen=="coffee" and tea.amount<=.05 and tea.heat>=tea.POUR_HEAT and tea.cups_left>0 and not tea.coffee.spoiled() and not tea.coffee_affordable():
   _set_notice("На дрип-пакет нужно $%d. Чай по-прежнему бесплатный."%tea.coffee.PRICE,GOLD)
   return
- tea.act();_refresh_watch()
+ tea.act();tea.save_serving();_refresh_watch()
 
 func _pick_drink()->void:
  if not is_instance_valid(tea) or night.finished or not is_at_table() or _guard_asleep():return
  if tea.toggle_drink():
-  _set_notice("Дрип-кофе · $%d. Полная чашка восстановит бодрость."%tea.coffee.PRICE if tea.chosen=="coffee" else "Чай · бесплатно и без заваривания.",AQUA)
+  tea.save_serving()
+  _set_notice("Кофе восстановит бодрость. Нужен дрип из шкафчика." if tea.chosen=="coffee" else "Для каждой чашки нужен чайный пакетик.",AQUA)
   _refresh_watch()
 
 func _coffee_look(view:String)->void:
@@ -755,12 +795,14 @@ func _coffee_look(view:String)->void:
 
 func _coffee_capture()->void:
  if not coffee_view or _guard_asleep() or night.finished:return
- if tea.coffee.latch():_coffee_controls()
+ if tea.coffee.latch():
+  tea.save_serving();_coffee_controls()
 
 func _coffee_exit()->void:
  if not coffee_view or _guard_asleep() or night.finished:return
  if tea.coffee.spoiled():
-  if tea.coffee.discard():_coffee_look("discard")
+  if tea.coffee.discard():
+   tea.save_serving();_coffee_look("discard")
  else:_switch_guard_view("desk",true)
 
 func _coffee_controls()->void:
@@ -812,11 +854,40 @@ func _zhuchka_available()->bool:
 
 func _intercept(action:String)->void:
  if _guard_asleep():return
- if action=="dogs" and not _zhuchka_available():return
+ if action=="dogs":
+  if not _zhuchka_available():return
+  if not supply_stock.is_empty():
+   if not GuardNight.active(night) or night.dogs>0.0:return
+   var appetite:=GuardSupply.dog_mode(supply_stock.satiety)
+   if appetite=="refuse":_set_notice("Жучка слишком голодна. Она не выйдет.",GOLD);return
+   if appetite=="slow":
+    if int(night.get("dog_wait_visit",-1))==int(night.index):return
+    night.dog_wait_visit=night.index;night.dog_wait_at=float(night.seconds)+GuardSupply.SLOW_RESPONSE
+    _set_notice("Жучка неохотно поднимается…",GOLD);return
+   _send_zhuchka(false,false)
+   return
  if night.is_empty() or not GuardNight.intercept(night,action):return
  if is_instance_valid(sound):sound.cue(action)
  _set_notice("Жучка спугнула вора." if action=="dogs" else "Предупредительный сигнал: вор отступает.",AQUA)
  _refresh_watch()
+
+func _send_zhuchka(automatic:bool,miss:bool)->void:
+ var appetite:=float(supply_stock.satiety)
+ if not GuardNight.intercept(night,"dogs",automatic,GuardSupply.dog_cooldown(appetite),miss):return
+ night.dog_wait_visit=-1
+ night.dog_slow=appetite<50.
+ supply_stock.satiety=maxf(0.,appetite-GuardSupply.CHASE_COST)
+ if is_instance_valid(sound):sound.cue("dogs")
+ if not _guard_asleep():_set_notice("Вор убежал с мешком: Жучка не успела." if miss else "Жучка сама погналась за вором." if automatic else "Жучка спугнула вора.",GOLD if miss else AQUA)
+ _refresh_watch()
+
+func _dog_supply()->void:
+ if supply_stock.is_empty() or not _zhuchka_available() or not GuardNight.active(night) or night.dogs>0.:return
+ if GuardSupply.dog_mode(supply_stock.satiety)=="auto":_send_zhuchka(true,false);return
+ if int(night.get("dog_wait_visit",-1))!=int(night.index) or float(night.get("dog_wait_at",INF))>night.seconds:return
+ var miss:=GuardSupply.slow_miss(night)
+ if miss and not bool(GuardNight.pickup_phase(night).get("has_contact",false)):return
+ _send_zhuchka(true,miss)
 
 func _audible_watch_warning()->bool:
  # No omniscient "thief" indicator while a real quiet visitor slips by or
@@ -832,12 +903,17 @@ func _refresh_watch()->void:
  if view_button.text!=caption_view:view_button.text=caption_view
  dogs_button.visible=night.outside
  var zhuchka_present:=_zhuchka_available()
- dogs_button.disabled=not available or cooldown>0 or not zhuchka_present
+ var diet:=GuardSupply.dog_mode(supply_stock.get("satiety",100.)) if not supply_stock.is_empty() else ""
+ var hungry_wait:=int(night.get("dog_wait_visit",-1))==int(night.index) and GuardNight.active(night)
+ dogs_button.disabled=not available or cooldown>0 or not zhuchka_present or hungry_wait or diet=="refuse"
  var caption_dogs:="Жучка недоступна" if not zhuchka_present else ("Жучка · %d с"%cooldown if cooldown>0 else "Позвать Жучку")
+ if diet=="refuse":caption_dogs="Жучка голодна"
+ elif hungry_wait:caption_dogs="Жучка выходит…"
  if dogs_button.text!=caption_dogs:dogs_button.text=caption_dogs
  var caption_dog:="К столу" if dog_view else "К Жучке"
  if dog_button.text!=caption_dog:dog_button.text=caption_dog
  var heading:="КОФЕ" if coffee_view or coffee_discard_view else "ЖУЧКА" if dog_view else "ДВОР" if night.outside else "ЩИТОК" if diagnostic_view else "СОЛИТЕР"
+ if is_instance_valid(supply) and supply.open_now():heading="ЗАПАСЫ"
  if title_label.text!=heading:title_label.text=heading
  view_button.disabled=night.finished or coffee_discard_view
  dogs_button.visible=night.outside and not coffee_discard_view
@@ -881,6 +957,7 @@ func _refresh_watch()->void:
  if status.text!=caption:status.text=caption
  if clock_button.text!=clock:clock_button.text=clock
  if clock_button.tooltip_text!=clock:clock_button.tooltip_text=clock
+ if is_instance_valid(supply):supply.refresh()
 
 func prepare_durak_panel()->void:
  if is_instance_valid(durak_panel):return
@@ -924,7 +1001,9 @@ func _shift_durak_camera(goal:Transform3D)->void:
  camera_tween=create_tween()
  camera_tween.tween_property(camera,"transform",goal,.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  camera_tween.parallel().tween_property(camera,"fov",goal_fov,.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
- camera_tween.tween_callback(func():view_in_motion=false)
+ camera_tween.tween_callback(func():
+    view_in_motion=false
+    _refresh_watch())
 
 func _durak_view_closed()->void:
  durak_move_ticket+=1
@@ -1040,6 +1119,7 @@ func _guard_attention_visuals(was_asleep:bool,dt:float)->void:
  var asleep:=_guard_asleep()
  if asleep and not was_asleep:
   _close_durak()
+  if is_instance_valid(supply) and supply.open_now():supply.moved_to_other_view()
   if coffee_view and tea.coffee.active():tea.coffee.spoil("Ты задремал. Кофе испорчен.")
   if salt!=null:salt.leave()
   down.clear()
@@ -1079,6 +1159,10 @@ func _process(dt:float)->void:
   if coffee_view:_coffee_controls()
   _guard_attention_visuals(was_asleep,dt)
  var cues:=GuardNight.tick(night,tick_time)
+ if is_instance_valid(supply):
+  if not had_morning:GuardSupply.hunger(supply_stock,tick_time)
+  _dog_supply()
+  supply.advance(dt,_guard_asleep())
  if is_instance_valid(weather):weather.observe(night.seconds)
  if is_instance_valid(zhuchka_link):zhuchka_link.observe(night,tea.heating,lamp_on and power_available,dt)
  for event in cues:

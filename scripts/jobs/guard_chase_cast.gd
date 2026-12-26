@@ -150,7 +150,7 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
  previous=tr
  visible_last=moving
  prior_thief_stage=stage
- var fleeing:=stage=="flee" and last=="dogs"
+ var fleeing:=stage in ["flee","escaped"] and last in ["dogs","dogs_miss","dogs_slow"]
  if not fleeing and dog_mode==0:return
  if not _bind(yard):return
  if fleeing and dog_mode==0:
@@ -169,12 +169,12 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
  var pace:=0.
  var points:Array[Vector3]=[yard.to_global(DOOR),yard.to_global(TURN),yard.to_global(OUTSIDE)]
  if dog_mode==1:
-  pace=4.8;seek=points[waypoint]
+  pace=2.8 if last in ["dogs_miss","dogs_slow"] else 4.8;seek=points[waypoint]
  elif dog_mode==2:
   var direction:Vector3=-thief.global_basis.z.normalized()
   seek=thief.global_position-direction*.82
   seek.y=yard.to_global(Vector3(0,.028,0)).y
-  pace=6.2
+  pace=3.35 if last in ["dogs_miss","dogs_slow"] else 6.2
  elif dog_mode==3:
   seek=points[waypoint] if waypoint>=0 else home.origin
   pace=4.65

@@ -6,6 +6,7 @@ const C=preload("res://scripts/jobs/catalog.gd")
 const Worksites=preload("res://scripts/jobs/worksites.gd")
 const ResumePolicy=preload("res://scripts/jobs/resume_policy.gd")
 const Night=preload("res://scripts/jobs/guard_night.gd")
+const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
 const Freecell=preload("res://scripts/jobs/freecell.gd")
 const Courier=preload("res://scripts/jobs/courier.gd")
 const CourierGuidance=preload("res://scripts/jobs/courier_guidance.gd")
@@ -18,6 +19,7 @@ const Market=preload("res://scripts/jobs/market.gd")
 const Screen=preload("res://scripts/jobs/screen.gd")
 var game
 var guard_room=""
+var guard_stock:=GuardSupply.fresh()
 var hiring:Array=C.HIRING
 var badge:Button
 var screen
@@ -50,6 +52,7 @@ func hires_at(id:String,p:Dictionary)->bool:
 
 func reset_state()->void:
  guard_room=""
+ guard_stock=GuardSupply.fresh()
  serial=0;completed={};records={};stores={};contract={};route="";offer="";last_receipt=""
  clear_view()
  badge.hide()
@@ -58,7 +61,7 @@ func snapshot()->Dictionary:
  var active=contract.duplicate(true)
  if active.get("id")=="clerk":
   for key in ["stock","reserve","ledger"]:active.shift.erase(key)
- return {"schema":1,"stores":stores.duplicate(true),"records":records.duplicate(true),"serial":serial,"active":active,"completed":completed.duplicate(true),"offer":offer,"route":route}
+ return {"schema":1,"stores":stores.duplicate(true),"guard_stock":guard_stock.duplicate(true),"records":records.duplicate(true),"serial":serial,"active":active,"completed":completed.duplicate(true),"offer":offer,"route":route}
 
 func interrupt_shift(reason:String)->void:
  if contract.is_empty():return
@@ -73,6 +76,7 @@ func address_key(p:Dictionary)->Array:
 func restore(data:Variant)->void:
  reset_state()
  if not data is Dictionary or data.get("schema")!=1:return
+ guard_stock=GuardSupply.restore(data.get("guard_stock"))
  if data.get("serial") is int and data.serial>=0 and data.serial<1000000000:serial=data.serial
  if data.get("completed") is Dictionary:
   for id in C.LIST:
@@ -109,6 +113,8 @@ func restore(data:Variant)->void:
   if not Courier.valid_save(a.shift,func(id):return address_key(game.building_portals.at(id))):return
  elif a.id=="guard":
   if not Freecell.valid(a.shift) or a.shift.variant!=a.variant or not Night.valid(a.shift.get("night")):return
+  a=a.duplicate(true)
+  a.shift.night.delivery=GuardSupply.restore_order(a.shift.night.get("delivery"),guard_stock,float(a.shift.night.seconds))
  elif a.id not in ["clerk","loader"] and (not ResumePolicy.accepts(a.id,a.shift) or a.shift.n!=a.variant):return
  elif a.id=="clerk":
   if not stores.has(a.site):return
@@ -381,6 +387,8 @@ func open()->void:
 
 func leave()->void:
  if game.mode!="jobs":return
+ if is_instance_valid(screen) and is_instance_valid(screen.content) and contract.get("id")=="guard" and screen.page=="shift":
+  if is_instance_valid(screen.content.tea):screen.content.tea.save_serving()
  clear_view();guard_room="";timer=0;game.resume()
 
 func back()->void:
@@ -571,7 +579,10 @@ func settle(result:String,bonus:=0)->void:
  elif id=="guard":
   var hand=contract.shift
   cash=Night.pay(hand)
+  var guard_debt:=mini(cash,int(guard_stock.debt))
+  guard_stock.debt-=guard_debt;cash-=guard_debt
   result="09:00 · %d / 52 в домах (%d%%) · $%d\nУнесено мешков: %d × $%d. К выплате: $%d."%[Night.earned_cards(hand),Night.percent(hand),Night.gross(hand),hand.night.lost,Night.PENALTY,cash]
+  if guard_debt>0:result+="\nУдержание штрафа за претензию: $%d."%guard_debt
  var counter=int(completed.get(id,0))+1
  completed[id]=counter
  contract={}

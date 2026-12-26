@@ -128,6 +128,11 @@ func event(kind:StringName,payload:Dictionary={})->void:
    _sound_next[kind]=clock+11.
    _wake();_gaze(&"player");_cue(&"wag",.86)
    _intent_age=clock+6.
+  &"feeding":
+   if not playing:
+    _wake();_pose(&"sitting");_gaze(&"bowl")
+    _cue(&"lick",.95,true)
+    _intent_age=clock+3.0
   &"door_open":
    _sense(kind,&"door",&"ear_left",.72)
   &"kettle_on":

@@ -75,7 +75,11 @@ func warm_wait()->void:
 func heat()->void:
  t.attention.state.stress=0.0
  if not t.power_available:t.set_guard_power_available(true)
+ var empty:bool=t.tea.cups_left==0
  await tap(t.tea_button)
+ if empty:
+  step(t.tea.REFILL_TIME+.02)
+  await create_timer(.62).timeout
  step(.60)
  check(is_instance_valid(t.tea.kettle_indicator) and t.tea.kettle_indicator.emission_enabled,"fitted switch glows red during heating")
  await snap("00-kettle-heating")
@@ -142,11 +146,11 @@ func _test()->void:
  await tap(t.drink_button)
  check(t.tea.chosen=="coffee","switch to coffee with empty cup")
  await heat()
- check(t.tea_button.text.contains("$5"),"price disclosed on the purchase control")
- lab.screen.test_guard_wallet=4
+ check(t.tea_button.text=="Дрип-кофе","prepared coffee consumes stored supplies, never charges twice")
+ t.supply_stock.coffee=0
  await tap(t.tea_button)
- check(brewed.phase=="idle" and lab.screen.test_guard_wallet==4 and t.tea.cups_left==3,"insufficient funds do not consume money, water or open brew")
- lab.screen.test_guard_wallet=50
+ check(brewed.phase=="idle" and lab.screen.test_guard_wallet==50 and t.tea.cups_left==3,"empty cabinet does not consume money, water or open brew")
+ t.supply_stock.coffee=3
  if not motion.is_empty() and DisplayServer.get_name()!="headless":
   await tap(t.tea_button)
   check(t.coffee_view and brewed.phase=="setup" and not t.coffee_bar.visible,"clip begins with physical filter placement before water flows")
@@ -181,7 +185,7 @@ func _test()->void:
  t.set_guard_power_available(true)
  step(.72)
  await snap("03-drip-ready")
- check(lab.screen.test_guard_wallet==45 and g.money==173 and t.tea.cups_left==2 and t.night.seconds>old_time+20.,"one $5 cost only; watch kept running; one serving used")
+ check(lab.screen.test_guard_wallet==50 and g.money==173 and t.supply_stock.coffee==2 and t.tea.cups_left==2 and t.night.seconds>old_time+20.,"one stored packet and one serving; watch kept running")
  await tap(t.coffee_exit)
  check(t.is_at_table() and t.tea_button.text=="Пить кофе","ready cup returns to the ordinary desk")
  t.attention.state.energy=.025
@@ -212,12 +216,12 @@ func _test()->void:
  await tap(t.coffee_exit)
  step(2.)
  await tap(t.view_button)
- check(t.tea.cups_left==0 and t.tea.heat==0. and lab.screen.test_guard_wallet==35,"both rejected drinks still consume the paid packets and complete three-cup kettle")
+ check(t.tea.cups_left==0 and t.tea.heat==0. and lab.screen.test_guard_wallet==50 and t.supply_stock.coffee==0,"both rejected drinks still consume the stocked packets and complete three-cup kettle")
  await tap(t.drink_button)
  await heat()
  await tap(t.tea_button)
  step(1.45)
- check(t.tea.served=="tea" and is_equal_approx(t.tea.amount,1.) and lab.screen.test_guard_wallet==35,"tea still pours freely without any coffee game")
+ check(t.tea.served=="tea" and is_equal_approx(t.tea.amount,1.) and lab.screen.test_guard_wallet==50 and t.supply_stock.tea==3,"tea spends one existing packet without any coffee game")
  t.attention.state.energy=.30
  await tap(t.tea_button)
  step(.86)
@@ -255,9 +259,37 @@ func _test()->void:
  await tap(t.drink_button)
  await heat()
  await begin_coffee()
- check(g.money==107,"campaign purchases affect actual wallet")
+ check(g.money==112 and board.guard_stock.coffee==0,"campaign brew uses actual stock without charging twice")
  await tap(t.view_button)
- check(t.night.outside and t.tea.coffee.spoiled() and g.money==107,"leaving for a watch spoils, charges no second time and never pauses view change")
+ check(t.night.outside and t.tea.coffee.spoiled() and g.money==112 and board.guard_stock.coffee==0,"leaving for a watch spoils, charges no second time and never pauses view change")
+ # Confirm the campaign's paid order and depleted coffee through actual disk save/reload.
+ await tap(t.view_button)
+ await create_timer(.62).timeout
+ var flow=t.supply
+ await tap(flow.launcher)
+ await tap(flow.quick.phone)
+ await tap(flow.plus.tea)
+ await tap(flow.speed)
+ await tap(flow.confirm)
+ check(g.money==99 and t.night.delivery.phase=="transit","campaign order debits actual wallet")
+ var paid:Dictionary=t.night.delivery.duplicate(true)
+ board.leave();await process_frame
+ var disk:=preload("res://scripts/investigation/save_store.gd").new()
+ var slot:="user://guard_supply_persistence_proof.dat"
+ check(disk.save_game(g,slot)==OK,"campaign save writes pending order")
+ board.guard_stock.coffee=5;g.money=1
+ check(disk.load_game(g,slot)==OK,"campaign load from ordinary save store")
+ board=g.work_board
+ check(g.money==99 and board.guard_stock.coffee==0 and board.contract.get("shift",{}).get("night",{}).get("delivery",{})==paid,"load restores ledger, charge, and exact in-flight goods, never rerolls")
+ board.open();await process_frame
+ if board.contract.get("id","")=="guard" and is_instance_valid(board.screen) and board.screen.page=="shift":
+  check(board.screen.content.tea.coffee.spoiled(),"unfinished serving stays spoiled across disk and table rebuild")
+  board.interrupt_shift("Проверка следующей смены")
+  board.open();await process_frame
+  await tap(board.screen.find_child("Vacancy_guard",true,false))
+  await tap(button(board.screen,"Начать смену"))
+  check(board.contract.get("id","")=="guard" and board.guard_stock.coffee==0 and g.money==99 and board.contract.shift.night.get("delivery",{}).is_empty(),"next real shift keeps remaining stores but expired old delivery cannot duplicate")
+ else:check(false,"load reopens active guard shift at its physical site")
  print("Guard drip coffee: ",checks-failures,"/",checks)
  g.queue_free();await process_frame;await process_frame
  quit(1 if failures>0 else 0)
