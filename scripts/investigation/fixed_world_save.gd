@@ -5,6 +5,7 @@ const METROPOLIS_LAYOUT := "world30-s60-g12-metropolis-v1"
 const METROPOLIS_V2_LAYOUT := "world30-s60-g12-metropolis-v2"
 const NEIGHBORHOOD_LAYOUT := "world30-s60-g12-neighborhoods-v3"
 const INNER_DISTRICTS_LAYOUT := "world30-s60-g12-inner-districts-v4"
+const INNER_THROUGH_STREETS_LAYOUT := "world30-s60-g12-inner-districts-v5"
 const SEED := 60
 const GEN := 12
 const TERRAIN_KEYS := ["cells","cell","zone","bounds","base","site","control","district","buildable"]

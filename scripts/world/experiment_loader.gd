@@ -31,7 +31,7 @@ func prepare_fixed(metropolis:bool=false,layout:String="",local_access:bool=true
  var started:=Time.get_ticks_msec()
  var candidate=Data.new()
  var inner_layout=preload("res://scripts/world/inner_district_pack.gd")
- var want_inner=metropolis and layout==inner_layout.ID
+ var want_inner=metropolis and layout in [inner_layout.ID,inner_layout.V5_ID]
  var want_neighborhoods=metropolis and (layout==inner_layout.BASE or want_inner)
  var pack=preload("res://scripts/world/fixed_world_pack.gd").new()
  if not pack.open_into(candidate):return {"error":pack.failed}
@@ -54,7 +54,7 @@ func prepare_fixed(metropolis:bool=false,layout:String="",local_access:bool=true
   var neighborhoods=load("res://scripts/world/neighborhood_pack.gd")
   if neighborhoods==null or neighborhoods.install(candidate).is_empty():return {"error":"Несовместимый атлас жилых кварталов"}
   pack=candidate.world_pack
-  if want_inner and not inner_layout.install(candidate):return {"error":"Несовместимый атлас внутренних улиц"}
+  if want_inner and not inner_layout.install(candidate,inner_layout.V5_PATH if layout==inner_layout.V5_ID else inner_layout.PATH,layout):return {"error":"Несовместимый атлас внутренних улиц"}
  var start:=Vector2i(candidate.spawn/800.)
  for y in range(start.y-1,start.y+2):
   for x in range(start.x-1,start.x+2):

@@ -2,8 +2,10 @@ extends RefCounted
 ## Applies a compact, optional offline delta to the verified V3 atlas.
 const BASE="world30-s60-g12-neighborhoods-v3"
 const ID="world30-s60-g12-inner-districts-v4"
+const V5_ID="world30-s60-g12-inner-districts-v5"
 const MAGIC=0x34444d42
 const PATH="res://assets/world30/inner-districts.bmd"
+const V5_PATH="res://assets/world30/inner-districts-v5.bmd"
 const LIMIT=12000000
 const Orientation=preload("res://scripts/world/lot_orientation.gd")
 const Road=preload("res://scripts/world/district_roads.gd")
@@ -33,7 +35,8 @@ static func read_pack(path:String=PATH)->Dictionary:
  var d=bytes_to_var(raw)
  return d if d is Dictionary else {}
 
-static func install(model,path:String=PATH)->bool:
+static func install(model,path:String=PATH,layout:String=ID)->bool:
+ if [layout,path] not in [[ID,PATH],[V5_ID,V5_PATH]]:return false
  var pack=model.world_pack
  if pack==null or pack.layout_id!=BASE:return false
  var d=read_pack(path)
@@ -110,7 +113,7 @@ static func install(model,path:String=PATH)->bool:
    country.junctions[c][p]=maxf(country.junctions[c].get(p,0.),e.w)
  pack.inner_props=props;pack.inner_people=roster
  pack.inner_neighborhoods=d.neighborhoods
- pack.cache.clear();pack.layout_id=ID
+ pack.cache.clear();pack.layout_id=layout
  return true
 
 static func clear_decoration(rect:Rect2,config:Dictionary)->bool:
