@@ -680,6 +680,7 @@ func set_dog_view(enabled:bool,animate:=true)->void:
 func _switch_guard_view(view:String,animate:bool)->void:
  _close_durak()
  if night.is_empty() or (_guard_asleep() and animate) or (night.finished and animate):return
+ if view!="supply" and is_instance_valid(head_look) and head_look.retract_peek(_switch_guard_view.bind(view,animate)):return
  if salt!=null:salt.leave()
  if is_instance_valid(head_look):head_look.reset_for_view(view)
  if view!="supply" and is_instance_valid(supply):supply.moved_to_other_view()

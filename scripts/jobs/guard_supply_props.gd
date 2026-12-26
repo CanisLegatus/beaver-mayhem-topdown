@@ -537,7 +537,7 @@ func set_door_peek(enabled:bool)->void:
 
 func _door(open:bool)->void:
  prior_door=open
- var target:=-1.73 if open else -1.02 if door_peek else 0.
+ var target:=-1.73 if open else -1.64 if door_peek else 0.
  if is_equal_approx(door_goal,target):return
  door_goal=target
  _sound("door",DOOR_AT,-8.)

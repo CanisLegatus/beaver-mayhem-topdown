@@ -16,6 +16,9 @@ var brief:=false
 var play_take:=false
 var boundary_active:=false
 var max_eye_z:=-INF
+var clipped_frames:=0
+var unsafe_close_frames:=0
+var lean_frames:=0
 
 func _initialize()->void:_test.call_deferred()
 
@@ -71,7 +74,16 @@ func frame(name:String)->void:
 
 func track()->void:
  if boundary_active and is_instance_valid(table):
-  max_eye_z=maxf(max_eye_z,table.camera.position.z)
+  var p:Vector3=table.camera.position
+  max_eye_z=maxf(max_eye_z,p.z)
+  if flow.mode=="peek":
+   if p.z> -2.95:lean_frames+=1
+   # Door leaf authored local bounds x=[0,.595], y=[0,1.78],
+   # z=[-.029,.039], allowance includes the optical near plane.
+   var local:Vector3=flow.props.door.to_local(p)
+   if local.x>-.035 and local.x<.630 and local.y>-.035 and local.y<1.815 and local.z>-.064 and local.z<.074:clipped_frames+=1
+   if p.z>=-3.00 and p.z<=-2.763 and (p.x<-.274 or p.x>.251):clipped_frames+=1
+   if p.z> -2.97 and flow.props.door_goal>=-.1:unsafe_close_frames+=1
 
 func _test()->void:
  for a:String in OS.get_cmdline_user_args():
@@ -115,24 +127,27 @@ func _test()->void:
  await button(head.primary)
  boundary_active=true
  await wait(1.)
- check(flow.mode=="peek" and flow.props.door.rotation.y<-.8 and flow.props.door.rotation.y> -1.2,"rear door partially opens")
+ check(flow.mode=="peek" and flow.props.door.rotation.y< -1.6 and flow.props.door.rotation.y> -1.70,"rear door partially opens")
  await frame("02a-door-centered")
  var initial:Transform3D=table.camera.transform
- await swipe(Vector2(58.,-10.),6)
+ await swipe(Vector2(220.,0.),7)
  await wait(.30)
- check(table.camera.position.distance_to(initial.origin)<.005 and not table.camera.basis.is_equal_approx(initial.basis),"peek swipes turn the head in place")
+ check(table.camera.position.z> -2.35 and table.camera.position.distance_to(initial.origin)<.86 and not table.camera.basis.is_equal_approx(initial.basis),"peek leans the head outside to look past door")
  await frame("02b-peek")
- if brief:
-  await swipe(Vector2(-113.,14.),6)
-  await wait(.35)
-  await frame("02c-peek-other-side")
+ await swipe(Vector2(-440.,0.),12)
+ await wait(.35)
+ check(table.camera.position.z> -2.35 and table.camera.basis.z.x< -.80,"opposite side looks beyond the jamb")
+ await frame("02c-peek-other-side")
  await button(flow.return_button)
- await wait(.70)
+ await wait(1.25)
  check(is_zero_approx(flow.props.door.rotation.y) and head.looking,"return physically closes rear door")
+ check(max_eye_z> -2.35 and max_eye_z< -2.24 and lean_frames>0,"head reaches past opening but never walks away")
+ check(clipped_frames==0 and unsafe_close_frames==0,"continuous sampled eye clears leaf and jamb before closing")
+ var peak_z:=max_eye_z
+ boundary_active=false;max_eye_z=-INF
  if brief:
   await frame("02d-back-indoors")
-  check(max_eye_z< -2.985,"eye remained behind interior threshold throughout")
-  print("GUARD_FREE_LOOK_NATIVE_BRIEF ",checks-failure,"/",checks," max_z=",max_eye_z)
+  print("GUARD_FREE_LOOK_NATIVE_BRIEF ",checks-failure,"/",checks," max_z=",peak_z," clipped=",clipped_frames," unsafe_close=",unsafe_close_frames)
   quit(0 if failure==0 else 1);return
  # A disposable express order starts at today's watch time. It then
  # approaches, knocks and gets accepted by normal game ticks and UI.
@@ -147,8 +162,11 @@ func _test()->void:
  var timeout:=Time.get_ticks_msec()+90000
  while table.night.delivery.get("phase","")!="knock" and Time.get_ticks_msec()<timeout:await process_frame
  check(flow.action.visible and flow.action.text=="Принять заказ","courier delivery remains separate from peek")
+ await swipe(Vector2(190.,0.),6);await wait(.30)
+ check(table.camera.position.z> -2.35,"courier can be approached while head is leaned")
  await button(flow.action)
- await wait(.90)
+ await wait(1.40)
+ boundary_active=true
  check(flow.mode=="bag" and table.night.delivery.get("phase","")=="open","same delivery opens inspected bag")
  await frame("03-courier")
  await button(flow.inspect_left);await wait(.65)

@@ -138,6 +138,7 @@ func _rotate_bag(direction:int)->void:
 
 func show_mode(next:String)->void:
  if watch.finished or table._guard_asleep():return
+ if next!="peek" and mode=="peek" and is_instance_valid(table.head_look) and table.head_look.retract_peek(show_mode.bind(next)):return
  if next=="door" and mode=="door":return
  if next=="phone":
   counts=Ledger.make_counts();express=false;detail=""
@@ -162,6 +163,7 @@ func _back()->void:
 
 func close(expired:=false)->void:
  if mode.is_empty():return
+ if mode=="peek" and is_instance_valid(table.head_look) and table.head_look.retract_peek(close.bind(expired)):return
  var old:=mode
  mode=""
  _sync_peek()
@@ -173,6 +175,7 @@ func close(expired:=false)->void:
 
 func moved_to_other_view()->void:
  if mode.is_empty():return
+ if mode=="peek" and is_instance_valid(table.head_look) and table.head_look.retract_peek(moved_to_other_view):return
  mode=""
  _sync_peek()
  if is_instance_valid(props):props.animate_action("close")
@@ -246,6 +249,7 @@ func _action()->void:
   play_prop("feed")
   action.disabled=true
  elif mode in ["door","peek"]:
+  if mode=="peek" and is_instance_valid(table.head_look) and table.head_look.retract_peek(_action):return
   var opened:=Ledger.open_door(watch)
   if opened or watch.get("delivery",{}).get("phase")=="open":
    mode="bag"

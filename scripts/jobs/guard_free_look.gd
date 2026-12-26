@@ -5,6 +5,12 @@ const Props=preload("res://scripts/jobs/guard_supply_props.gd")
 const Tea=preload("res://scripts/jobs/guard_tea.gd")
 const DEAD_ZONE:=8.0
 const SENSITIVITY:=0.0065
+# The guard's body stays rooted at the existing interior viewpoint. At the
+# side extremes only the camera/head extends through the open door, past the
+# outside edge of its 0.595 m leaf. No exterior locomotion is introduced.
+const PEEK_YAW_LIMIT:=1.52
+const PEEK_HEAD_EXTENT:=.83
+const PEEK_SIDE_EXTENT:=.095
 var t
 var reticle:Label
 var primary:Button
@@ -15,6 +21,7 @@ var looking:=false
 var peeking:=false
 var peek_yaw:=0.0
 var peek_pitch:=0.0
+var retracting_peek:=false
 var wanted:=Transform3D.IDENTITY
 var history:=Transform3D.IDENTITY
 var has_history:=false
@@ -66,14 +73,41 @@ func _target()->void:
 func _on_drag(delta:Vector2)->void:
  if not looking and not peeking:_start_look()
  if peeking:
-  peek_yaw=clampf(peek_yaw-delta.x*SENSITIVITY,-.80,.80)
+  peek_yaw=clampf(peek_yaw-delta.x*SENSITIVITY,-PEEK_YAW_LIMIT,PEEK_YAW_LIMIT)
   peek_pitch=clampf(peek_pitch-delta.y*SENSITIVITY,-.55,.46)
   var base:Transform3D=t.supply.pose()
-  wanted=Transform3D(Basis(Vector3.UP,peek_yaw)*base.basis*Basis(Vector3.RIGHT,peek_pitch),base.origin)
+  var lean:=smoothstep(.08,.78,absf(peek_yaw))
+  # Extend forward before moving laterally. The head crosses the clear
+  # aperture (not either jamb) and then bends towards the viewing direction.
+  var side:=sin(peek_yaw)*PEEK_SIDE_EXTENT*smoothstep(.35,1.,lean)
+  var eye:=base.origin+Vector3(side,-.075*lean,PEEK_HEAD_EXTENT*lean)
+  wanted=Transform3D(Basis(Vector3.UP,peek_yaw)*base.basis*Basis(Vector3.RIGHT,peek_pitch),eye)
  else:
   yaw=wrapf(yaw-delta.x*SENSITIVITY,-PI,PI)
   pitch=clampf(pitch-delta.y*SENSITIVITY,-1.30,1.10)
   _target()
+
+func retract_peek(after:Callable)->bool:
+ if retracting_peek:return true
+ if not peeking or not is_instance_valid(t.supply) or t.supply.mode!="peek":return false
+ var base:Transform3D=t.supply.pose()
+ if t.camera.position.z<=base.origin.z+.012:return false
+ retracting_peek=true
+ t.view_in_motion=true
+ pointer=-2
+ wanted=base
+ # Keep the door open and the torso fixed until the eye has retreated.
+ if is_instance_valid(t.camera_tween):t.camera_tween.kill()
+ t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ t.camera_tween.tween_property(t.camera,"transform",base,.46)
+ t.camera_tween.tween_callback(func():
+  retracting_peek=false
+  peek_yaw=0.;peek_pitch=0.
+  t.view_in_motion=false
+  after.call()
+ )
+ t._refresh_watch()
+ return true
 
 func _start_look()->void:
  var pose:Transform3D=t.camera.transform
@@ -165,6 +199,7 @@ func _leave_focus()->void:
 
 func _draw_virtual_prop()->void:
  if t.view_in_motion or t._guard_asleep() or t.night.finished or t.coffee_discard_view:return
+ if retract_peek(_draw_virtual_prop):return
  if t.salt.aimed or t.night.outside:
   t.salt.switch_aim();return
  _remember()
