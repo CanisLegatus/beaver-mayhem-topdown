@@ -1,5 +1,6 @@
 extends Control
 # Fictional timing challenge; no external ballistics or simulation.
+const Radio=preload("res://scripts/jobs/guard_radio_wave.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const PROP=preload("res://assets/jobs/guard/salt_keeper.scn")
 var t
@@ -53,8 +54,13 @@ func setup(owner_table):
  report.volume_db=-6.;voice.volume_db=-7.
  refresh()
 func carried()->bool:
+ if Radio.active(t.night):
+  for actor:Dictionary in t.night.radio.actors:
+   if actor.watch.stage=="carry" and Watch.pickup_phase(actor.watch).get("has_contact",false):return true
+  return false
  return t.night.stage=="carry" and bool(Watch.pickup_phase(t.night).get("has_contact",false))
 func ready_round()->bool:
+ if Radio.active(t.night):return t.night.outside and rounds_left()>0 and t.night.seconds>=float(t.night.get("reload_until",0.0)) and not wave_target().is_empty()
  return Watch.salt_ready(t.night) and rounds_left()>0
 func rounds_left()->int:
  return int(t.supply_stock.get("ammo",20))
@@ -94,19 +100,31 @@ func take_input(e:InputEvent)->bool:
   delta=e.position-last_touch;last_touch=e.position
  look=(look+delta*Vector2(.00142,.00142)).clamp(Vector2(-.59,-.20),Vector2(.59,.23))
  t.table_hit.accept_event();return true
+func wave_target()->Dictionary:
+ if not is_instance_valid(t.radio_cast):return {}
+ return t.radio_cast.target(t.night,t.camera,size,bead)
+
 func target()->Vector2:
+ var chosen:=wave_target()
+ if not chosen.is_empty():return chosen.screen
  var actor:Node3D=t.yard.thief
  return t.camera.unproject_position(actor.global_position+Vector3.UP*.94)*size/Vector2(t.viewport.size)
 func shoot():
  if not aimed or blend<.86 or not ready_round():return
+ var victim:Node3D=t.yard.thief
+ var chosen:=wave_target()
  var p:=target()
  var hit:bool=((bead-p)/Vector2(16,26)).length_squared()<=1.
- if not Watch.salt(t.night,hit):return
+ if not chosen.is_empty():
+  victim=chosen.actor
+  hit=chosen.hit
+  if not Radio.shoot(t.night,chosen.row,hit):return
+ elif not Watch.salt(t.night,hit):return
  if not t.supply_stock.is_empty():
   t.supply_stock.ammo-=1
   t.supply.sync()
  pulse=1.
- effect_hit=hit;effect_age=0.;effect_point=t.yard.thief.global_position+Vector3.UP*.96
+ effect_hit=hit;effect_age=0.;effect_point=victim.global_position+Vector3.UP*.96
  spill.show();spill.light_energy=3.4;queue_redraw()
  animator.clear_queue();animator.play("response",.04)
  if not hit:

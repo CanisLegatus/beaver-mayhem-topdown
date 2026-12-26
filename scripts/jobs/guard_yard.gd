@@ -317,7 +317,8 @@ func observe(n:Dictionary,dt:float)->void:
  var index:=int(n.get("index",0))
  var lost:=clampi(int(n.get("lost",0)),0,MAX_BAGS)
  var progress:=clampf(float(n.get("progress",0.0)),0.0,1.0)
- var bag_id:=mini(lost,MAX_BAGS-1)
+ var bag_id:=int(n.get("current_bag",Watch.next_bag(n)))
+ var mask:=Watch.sack_mask(n)
  var profile:Array=[]
  if n.get("schema",1)==2 and index<n.raids.size():profile=n.raids[index]
  var from:=visitor_entrance(index if profile.is_empty() else int(profile[3]))
@@ -341,7 +342,7 @@ func observe(n:Dictionary,dt:float)->void:
   _refresh_yard_lights()
  flash=move_toward(flash,0.0,dt*1.6)
  if power_available and flash>0.01:lamp.light_energy=maxf(lamp.light_energy,1.0+flash*.58)
- var key:=[stage,index,lost,holds]
+ var key:=[stage,index,lost,holds,mask]
  if key!=render_key:
   if stage=="flee":
    _start_flee(n,bag_id,toward,exit,exit_bend,alignment)
@@ -349,7 +350,7 @@ func observe(n:Dictionary,dt:float)->void:
   else:flee_sample={}
   render_key=key;visual_updates+=1
   for i in range(MAX_BAGS):
-   bags[i].visible=i>=lost and not (holds and i==bag_id)
+   bags[i].visible=(mask&(1<<i))==0 and not (holds and i==bag_id)
    if i!=int(recovery.get("id",-1)):_reset_sack(i)
  var salt_hit:bool=stage=="flee" and n.last=="salt_hit"
  var film_t:=maxf(0.,seconds-float(n.started)) if salt_hit else 0.
@@ -408,7 +409,7 @@ func observe(n:Dictionary,dt:float)->void:
   var id:int=recovery.id
   var elapsed:=seconds-float(n.started)
   var dropping:=.32
-  if id<lost or stage!="flee" or elapsed>=dropping+float(recovery.tail):
+  if (mask&(1<<id))!=0 or stage!="flee" or elapsed>=dropping+float(recovery.tail):
    recovery.clear()
    _reset_sack(id)
   else:

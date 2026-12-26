@@ -57,6 +57,28 @@ static func create(seed_value:int)->Dictionary:
  return {"schema":2,"raids":build_plan(seed_value),"seed":seed_value,"seconds":0.0,"lost":0,"dogs":0.0,"index":0,
   "outside":false,"stage":"quiet","progress":0.0,"last":"","finished":false,"started":0.0}
 
+static func sack_mask(n:Dictionary)->int:
+ return int(n.get("sack_mask",(1<<clampi(int(n.get("lost",0)),0,LOT))-1))
+
+static func spares(n:Dictionary)->Array[int]:
+ var mask:=sack_mask(n)
+ var left:Array[int]=[]
+ for id:int in LOT:
+  if (mask&(1<<id))==0:left.append(id)
+ return left
+
+static func next_bag(n:Dictionary)->int:
+ var left:=spares(n)
+ return left[0] if not left.is_empty() else LOT-1
+
+static func register_loss(n:Dictionary,id:int)->bool:
+ if id<0 or id>=LOT or n.lost>=LOT:return false
+ var mask:=sack_mask(n)
+ if (mask&(1<<id))!=0:return false
+ n.sack_mask=mask|(1<<id)
+ n.lost+=1
+ return true
+
 static func _arrival(n:Dictionary)->float:
  if n.index>=visit_count(n):return DURATION
  if n.schema==2:return float(n.raids[n.index][0])
@@ -198,6 +220,7 @@ static func salt(n:Dictionary,match_mark:bool)->bool:
 static func tick(n:Dictionary,dt:float)->Array:
  var cues=[]
  if not is_finite(dt) or dt<=0 or n.finished:return cues
+ if n.stage=="quiet" and n.lost>=LOT:n.index=visit_count(n)
  var until:=minf(DURATION,n.seconds+dt)
  # Step on each boundary, not a random chance per frame. A dropped frame
  # cannot charge for the same bag twice or hide a phase from save/replay.
@@ -221,13 +244,16 @@ static func tick(n:Dictionary,dt:float)->Array:
    cues.append("warning")
    continue
   match n.stage:
-   "quiet":_enter(n,"approach");n.last=""
+   "quiet":_enter(n,"approach");n.last="";n.current_bag=next_bag(n)
    "approach":_enter(n,"carry")
-   "carry":n.lost+=1;n.last="loss";_enter(n,"escaped");cues.append("loss")
+   "carry":
+    if register_loss(n,int(n.get("current_bag",next_bag(n)))):cues.append("loss")
+    n.last="loss";_enter(n,"escaped")
    "flee","escaped":
-    if n.last in ["salt_miss","dogs_miss"]:n.lost+=1;cues.append("loss")
+    if n.last in ["salt_miss","dogs_miss"] and register_loss(n,int(n.get("current_bag",next_bag(n)))):cues.append("loss")
     n.erase("sprint_at");n.erase("sprint_end")
-    n.index+=1;_enter(n,"quiet")
+    n.index+=1;n.erase("current_bag");_enter(n,"quiet")
+    if n.lost>=LOT:n.index=visit_count(n)
  return cues
 
 static func valid(n:Variant,allow_end:=false)->bool:
@@ -242,7 +268,13 @@ static func valid(n:Variant,allow_end:=false)->bool:
  if n.has("solved_deal") and not n.solved_deal is bool:return false
  if not n.get("outside") is bool or not n.get("finished") is bool:return false
  if n.get("last") not in ["","dogs","dogs_miss","bang","loss","salt_hit","salt_miss"] or not n.get("stage") is String:return false
- if n.lost>n.index+int(n.stage=="escaped"):return false
+ if n.has("sack_mask"):
+  if not n.sack_mask is int or n.sack_mask<0 or n.sack_mask>=(1<<LOT) or LOT-spares(n).size()!=n.lost:return false
+ if n.has("current_bag") and (not n.current_bag is int or n.current_bag<0 or n.current_bag>=LOT):return false
+ var radio:Variant=n.get("radio",{})
+ var radio_losses:Variant=radio.get("lost",0) if radio is Dictionary else -1
+ if not radio_losses is int or radio_losses<0 or radio_losses>n.lost:return false
+ if n.lost-radio_losses>n.index+int(n.stage=="escaped"):return false
  if n.has("reload_until") and (not n.reload_until is float or not is_finite(n.reload_until) or n.reload_until<0. or n.reload_until>minf(DURATION,n.seconds)+RELOAD_S):return false
  if n.has("sprint_at") or n.has("sprint_end"):
   if n.index>=visit_count(n) or n.stage not in ["carry","flee","escaped"]:return false

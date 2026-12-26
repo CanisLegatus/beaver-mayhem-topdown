@@ -3,6 +3,8 @@ const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 signal durak_requested
 signal guard_power_changed(available:bool)
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
+const GuardRadio=preload("res://scripts/jobs/guard_radio_wave.gd")
+const GuardRadioActors=preload("res://scripts/jobs/guard_radio_actors.gd")
 const GuardSupplyFlow=preload("res://scripts/jobs/guard_supply_flow.gd")
 const GuardAttention=preload("res://scripts/jobs/guard_attention.gd")
 const GuardDiagnostic=preload("res://scripts/jobs/guard_diagnostic_panel.gd")
@@ -90,6 +92,8 @@ var booth_roof:Node3D
 var booth:Node3D
 var supply_stock:Dictionary={}
 var supply:GuardSupplyFlow
+var radio_cast:GuardRadioActors
+var radio_notice_floor:=0.
 var tea
 var sky
 var tea_button:Button
@@ -181,6 +185,9 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    tea.connect_supplies(supply_stock,night)
    tea.supplies_changed.connect(supply.sync)
    tea.refill_started.connect(supply.start_refill)
+   GuardRadio.attach(night)
+   if not night.radio.is_empty():
+    radio_cast=GuardRadioActors.new();radio_cast.setup(yard)
   _set_view(night.get("outside",false),false)
   if tea.coffee.active() and not night.finished:_switch_guard_view("coffee",false)
   _refresh_watch()
@@ -857,6 +864,8 @@ func _intercept(action:String)->void:
  if action=="dogs":
   if not _zhuchka_available():return
   if not supply_stock.is_empty():
+   if GuardRadio.active(night):
+    _wave_dogs();return
    if not GuardNight.active(night) or night.dogs>0.0:return
    var appetite:=GuardSupply.dog_mode(supply_stock.satiety)
    if appetite=="refuse":_set_notice("Жучка слишком голодна. Она не выйдет.",GOLD);return
@@ -881,6 +890,33 @@ func _send_zhuchka(automatic:bool,miss:bool)->void:
  if not _guard_asleep():_set_notice("Вор убежал с мешком: Жучка не успела." if miss else "Жучка сама погналась за вором." if automatic else "Жучка спугнула вора.",GOLD if miss else AQUA)
  _refresh_watch()
 
+func _wave_dogs()->void:
+ if not GuardRadio.dog_eligible(night):return
+ var appetite:=GuardSupply.dog_mode(supply_stock.satiety)
+ if appetite=="refuse":_set_notice("Жучка голодна и не выйдет.",GOLD);return
+ if appetite=="slow":
+  if night.radio.dog_due<=0.:night.radio.dog_due=float(night.seconds)+GuardSupply.SLOW_RESPONSE
+  _set_notice("Жучка медленно поднимается…",GOLD);return
+ var scared:=GuardRadio.send_dog(night,supply_stock,false)
+ if scared>0:_wave_dog_cue(scared)
+
+func _wave_dog_cue(count:int)->void:
+ if is_instance_valid(sound):sound.cue("dogs")
+ if not _guard_asleep():_set_notice("Жучка сдержала налётчиков: %d."%count,AQUA)
+
+func _radio_events()->void:
+ var cues:=GuardRadio.step(night)
+ if "radio" in cues:
+  supply.play_prop("radio")
+  if not _guard_asleep():_set_notice("Thrashers Radio · Соседи: «У нас опять шарятся. Идут к тебе. Гляди в оба».",GOLD)
+  radio_notice_floor=float(night.seconds)
+ if radio_notice_floor>0. and float(night.seconds)-radio_notice_floor>6.:
+  radio_notice_floor=0.
+  if is_instance_valid(supply.props):supply.props.set_radio_active(false)
+ var scared:=GuardRadio.dog_step(night,supply_stock) if _zhuchka_available() else 0
+ if scared>0:_wave_dog_cue(scared)
+ if "loss" in cues and not _guard_asleep():_set_notice("Налётчики унесли мешок · −$%d."%GuardNight.PENALTY,GOLD)
+
 func _dog_supply()->void:
  if supply_stock.is_empty() or not _zhuchka_available() or not GuardNight.active(night) or night.dogs>0.:return
  if GuardSupply.dog_mode(supply_stock.satiety)=="auto":_send_zhuchka(true,false);return
@@ -896,7 +932,8 @@ func _audible_watch_warning()->bool:
 
 func _refresh_watch()->void:
  if night.is_empty() or not is_instance_valid(view_button):return
- var available:bool=GuardNight.active(night) and night.outside and not night.finished
+ var wave:=GuardRadio.active(night)
+ var available:bool=(GuardRadio.dog_eligible(night) if wave else GuardNight.active(night)) and night.outside and not night.finished
  if salt!=null:salt.refresh()
  var cooldown:=ceili(night.dogs)
  var caption_view:="К столу" if night.outside else "Во двор"
@@ -904,7 +941,7 @@ func _refresh_watch()->void:
  dogs_button.visible=night.outside
  var zhuchka_present:=_zhuchka_available()
  var diet:=GuardSupply.dog_mode(supply_stock.get("satiety",100.)) if not supply_stock.is_empty() else ""
- var hungry_wait:=int(night.get("dog_wait_visit",-1))==int(night.index) and GuardNight.active(night)
+ var hungry_wait:bool=(night.radio.dog_due>0. and not night.radio.dog_used) if wave else int(night.get("dog_wait_visit",-1))==int(night.index) and GuardNight.active(night)
  dogs_button.disabled=not available or cooldown>0 or not zhuchka_present or hungry_wait or diet=="refuse"
  var caption_dogs:="Жучка недоступна" if not zhuchka_present else ("Жучка · %d с"%cooldown if cooldown>0 else "Позвать Жучку")
  if diet=="refuse":caption_dogs="Жучка голодна"
@@ -1161,7 +1198,8 @@ func _process(dt:float)->void:
  var cues:=GuardNight.tick(night,tick_time)
  if is_instance_valid(supply):
   if not had_morning:GuardSupply.hunger(supply_stock,tick_time)
-  _dog_supply()
+  _radio_events()
+  if not GuardRadio.active(night):_dog_supply()
   supply.advance(dt,_guard_asleep())
  if is_instance_valid(weather):weather.observe(night.seconds)
  if is_instance_valid(zhuchka_link):zhuchka_link.observe(night,tea.heating,lamp_on and power_available,dt)
@@ -1172,6 +1210,7 @@ func _process(dt:float)->void:
    "morning":_begin_morning()
  if is_instance_valid(yard):
   yard.observe(night,dt)
+  if is_instance_valid(radio_cast):radio_cast.sync(night,dt)
   quiet_paint-=dt
   if quiet_paint<=0.0:
    quiet_paint=.09

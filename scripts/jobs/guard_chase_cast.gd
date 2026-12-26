@@ -116,7 +116,7 @@ func _bind(yard:Node3D)->bool:
    return true
  return false
 
-func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Node3D,pickup_elapsed:float=-1.0,has_contact:bool=false,approach_remaining_m:float=-1.0)->void:
+func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Node3D,pickup_elapsed:float=-1.0,has_contact:bool=false,approach_remaining_m:float=-1.0,simulate_dog:=true)->void:
  var moving:=stage in ["approach","jog","pickup","carry","flee","escaped"]
  var tr:=thief.position
  if moving and player:
@@ -150,6 +150,7 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
  previous=tr
  visible_last=moving
  prior_thief_stage=stage
+ if not simulate_dog:return
  var fleeing:=stage in ["flee","escaped"] and last in ["dogs","dogs_miss","dogs_slow"]
  if not fleeing and dog_mode==0:return
  if not _bind(yard):return
