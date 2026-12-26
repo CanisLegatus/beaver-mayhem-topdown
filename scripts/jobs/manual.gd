@@ -18,7 +18,7 @@ static func volume(id:String,bookmark:int=0):
   if not manuscript.is_empty():
    chapters=manuscript.duplicate()
    break
- if chapters.size()!=(8 if id=="guard" else 6):
+ if chapters.size()!=(9 if id=="guard" else 6):
   push_error("Missing field guide: "+id)
   return null
  var starter="%s\n%s\n\nРаботодатель: %s.\nСтавка: до $%d за смену.\n\nПроведи от внешнего края листа к корешку. Пока книга открыта, работа ждёт."%[info[4],C.title(id),C.employer(id),C.wage(id)]

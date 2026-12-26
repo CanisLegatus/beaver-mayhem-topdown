@@ -1,4 +1,6 @@
 extends SceneTree
+const Context=preload("res://tests/guard_context_fixture.gd")
+const Stock=preload("res://scripts/jobs/guard_supply.gd")
 # Economic QA over the real work/camera panels, not calls to Rules.move or
 # GuardNight.intercept. Only the fixture world position and the speed at
 # which normal frame updates are fed are controlled by this test.
@@ -76,7 +78,7 @@ func _approach(point:Vector2)->void:
 func _enter_jobs()->bool:
  if not await _tap(g.view.hud.pause_button,"Pause"):return false
  if not _check(g.mode=="paused","enters actual pause menu"):return false
- if not await _tap(_button(g.view.panel,"РАБОТА"),"Work from pause"):return false
+ if not await _tap(g.view.panel.get_node_or_null("PauseJobs"),"Work from pause"):return false
  return _check(g.mode=="jobs" and is_instance_valid(b.screen),"work panel opens without G")
 
 func _advance(seconds:float)->void:
@@ -86,6 +88,9 @@ func _advance(seconds:float)->void:
   if not is_instance_valid(b.screen) or b.screen.page!="shift":continue
   var table:Control=b.screen.content
   if is_instance_valid(table) and table.can_process() and table.has_method("_process"):
+   # Isolate payroll from the separately tested sleep skip while advancing
+   # taped actions faster than a human can drink.
+   table.attention.state.energy=maxf(.5,float(table.attention.state.energy))
    table._process(.05)
    fast_steps+=1
 
@@ -132,11 +137,15 @@ func _alert()->bool:
  return str(_night().get("stage","")) in ["approach","carry"]
 
 func _walk_out()->bool:
- if not await _tap(_button(b.screen,"Во двор"),"Inspect the yard"):return false
+ if not _check(Context.window(b.screen.content),"quick lookout gesture recognized"):return false
+ await create_timer(.65).timeout
  return _check(bool(_night().get("outside",false)),"yard view is active via player control")
 
 func _walk_in()->bool:
- if not await _tap(_button(b.screen,"К столу"),"Back to the cards"):return false
+ var table:Control=b.screen.content
+ if not _check(Context.focus(table,"desk"),"real desk contextual action"):return false
+ if not await _tap(table.head_look.primary,"Back to the cards"):return false
+ await create_timer(.65).timeout
  return _check(not bool(_night().get("outside",true)),"returns to the same table with held state")
 
 func _saved_resume(path:String)->bool:
@@ -162,8 +171,45 @@ func _saved_resume(path:String)->bool:
  _check(Rules.count_home(_state())==cards and _night().lost==losses and g.money==money,"cards, theft history and cash persisted exactly")
  _check(absf(float(_night().seconds)-sec)<.15,"saved night clock restored, not restarted")
  if not await _enter_jobs():return false
- return _check(b.screen.page=="shift","reopens the same guard booth")
+ if not _check(b.screen.page=="shift","reopens the same guard booth"):return false
+ await _warm()
+ return true
 
+func _warm()->void:
+ var started:=Time.get_ticks_msec()
+ while b.screen.content.has_meta("guard_warming") and Time.get_ticks_msec()-started<120000:await process_frame
+ _check(not b.screen.content.has_meta("guard_warming"),"real guard booth preloads before input")
+func _prop(key:String)->bool:
+ var table:Control=b.screen.content
+ if not _check(Context.focus(table,key),"visible physical context: "+key):return false
+ return await _tap(table.head_look.primary,"Context action for "+key)
+func _fallback_game_action()->bool:
+ var table:Control=b.screen.content
+ if not await _tap(table.salt.toggle,"Current fallback while Zhuchka rests"):return false
+ await create_timer(.62).timeout
+ if not _check(table.salt.aimed and table.salt.blend>.9,"actual virtual game control reaches its authored pose"):return false
+ if not _check(_until(func():return _night().stage=="carry" and float(_night().seconds)-float(_night().started)>1.55,32.),"a real thief has picked up a bag"):return false
+ var before:int=b.guard_stock.ammo
+ for k in 27:
+  if k>8:
+   var desired:Vector2=table.salt.target()
+   var center:Vector2=table.salt.size*.5
+   var delta:Vector2=(desired-center)*1.34
+   var xform:Transform2D=table.table_hit.get_global_transform_with_canvas()
+   var start:Vector2=xform*center
+   var end:Vector2=xform*(center+delta)
+   var down:=InputEventScreenTouch.new()
+   down.index=7;down.position=start;down.pressed=true;root.push_input(down,true)
+   var drag:=InputEventScreenDrag.new()
+   drag.index=7;drag.position=end;drag.relative=end-start;root.push_input(drag,true)
+   var up:=InputEventScreenTouch.new()
+   up.index=7;up.position=end;root.push_input(up,true)
+  await process_frame
+ if not await _tap(table.salt.fire,"Actual current fallback game action"):return false
+ var result:=_check(_night().last=="salt_hit" and _night().stage=="flee" and b.guard_stock.ammo==before-1,"single fallback action preserves a bag and consumes exactly one stocked unit")
+ if not await _tap(table.salt.toggle,"Lower virtual game prop"):return false
+ await create_timer(.65).timeout
+ return result
 func _run()->void:
  Input.emulate_mouse_from_touch=true
  root.size=Vector2i(1200 if "wide" in OS.get_cmdline_user_args() else 960,540)
@@ -176,24 +222,32 @@ func _run()->void:
  if not _check(not post.is_empty(),"seed 42 has a real, reachable guard entrance"):quit(1);return
  await _approach(post.approach)
  if not await _enter_jobs():quit(1);return
- if not await _tap(_button(b.screen,"Охранник помойки"),"Guard job listing"):quit(1);return
+ var vacancy:Button=b.screen.find_child("Vacancy_guard",true,false)
+ if is_instance_valid(vacancy):b.screen.find_child("VacancyList",true,false).ensure_control_visible(vacancy)
+ await _frames()
+ if not await _tap(vacancy,"Guard job listing"):quit(1);return
  var cash_before:int=g.money
  if not await _tap(_button(b.screen,"Начать смену"),"Hire in reach of the actual doorway"):quit(1);return
  if not _check(b.contract.get("id","")=="guard" and b.screen.page=="shift" and not _night().is_empty(),"guard starts a live night shift at the post"):quit(1);return
+ await _warm()
  # This control/settlement test exercises both on-duty and on-break reactions,
  # so choose a real busy plan rather than expecting every new shift to be busy.
  var busy_fixture:Dictionary=Watch.create(429)
  _night()["seed"]=busy_fixture.seed
  _night()["raids"]=busy_fixture.raids
+ # This fixture proves solo-visitor payroll; radio waves have their own acceptance.
+ _night()["radio"]={}
  _check(_clock(_night())=="20:00" and int(_night().lost)==0 and Rules.count_home(_state())==0,"opening shift stamp and contents")
- _check(_labels(b.screen).contains("20:00"),"actual HUD reports the opening clock")
+ _check(b.screen.content.alarm_face.text=="20:00","actual desk clock reports the opening time")
  _check(Watch.DURATION==720. and Watch.valid(_night()),"12 real active minutes and a valid plan")
  var live_seconds:float=_night().seconds
  await _frames(18)
  _check(float(_night().seconds)-live_seconds>.10 and float(_night().seconds)-live_seconds<1.,"real unscripted process advances the active clock")
 
- if not await _tap(b.screen.content.clock_button,"Inspect the physical alarm"):quit(1);return
+ if not await _prop("clock"):quit(1);return
  _check(_labels(b.screen).contains("Будильник") and (_labels(b.screen).contains("расчёт $0") or _labels(b.screen).contains("итог $0")),"alarm communicates shift status and current pay")
+ if not await _prop("desk"):quit(1);return
+ await create_timer(.65).timeout
  if "solved" in OS.get_cmdline_user_args():
   if not await _play_cards(52):quit(1);return
   _check(_state().done and Rules.count_home(_state())==52 and g.money==cash_before and b.contract.get("id","")=="guard",
@@ -202,19 +256,21 @@ func _run()->void:
   var night_ref:Dictionary=_night()
   var variant:int=b.contract.variant
   var seconds:float=night_ref.seconds
-  _check(table.tea.chosen=="tea" and table.tea.amount==0.,"the default is an empty cup for free tea")
-  if not await _tap(table.tea_button,"Switch on kettle"):quit(1);return
+  _check(table.tea.chosen=="tea" and table.tea.amount==0.,"the default is an empty cup for stocked tea")
+  if not await _prop("kettle"):quit(1);return
   _advance(18.1)
   _check(table.tea.heat>=.9 and _night().seconds>=seconds+13.,"kettle heats while the watch continues")
-  if not await _tap(table.tea_button,"Pour tea"):quit(1);return
+  if not await _prop("kettle"):quit(1);return
   _advance(.55)
   _check(table.tea.stream.visible and table.tea.fill.visible and table.tea.served=="tea" and table.tea.fill.material_override.albedo_color==Color("#b96c2d"),
    "water pours into a cup of visibly amber tea")
   _advance(1.)
-  _check(table.drink_button.disabled,"drink type cannot change while the cup is full")
-  if not await _tap(table.tea_button,"Sip tea"):quit(1);return
+  _check(not table.tea.can_choose(),"drink type cannot change while the cup is full")
+  if not await _prop("cup"):quit(1);return
   _advance(.9)
   _check(table.tea.amount>.55 and table.tea.amount<.75,"a sip removes only part of the serving")
+  if not await _prop("desk"):quit(1);return
+  await create_timer(.65).timeout
   if not await _tap(table.new_button,"New deal after completion"):quit(1);return
   _check(is_same(table,b.screen.content) and is_same(night_ref,_night()) and _night().seconds>=seconds+15.,
    "bonus deal starts on the same board without leaving or resetting the night")
@@ -245,6 +301,8 @@ func _run()->void:
  if not await _tap(_button(b.screen,"Правила"),"Open shift rules"):quit(1);return
  var manual:Control=b.screen.manual
  if not _check(is_instance_valid(manual),"warden rules are a real physical book"):quit(1);return
+ var manuscript:="\n".join(manual.pages)
+ _check(manual.pages.size()==10 and manuscript.contains("Выглянуть") and manuscript.contains("Свайпом") and not manuscript.to_lower().contains("подсказка"),"all nine guard chapters plus title are present and describe the current interface")
  await _tap_here(manual.get_global_transform_with_canvas()*(manual.size*.5))
  manual.set_process(false)
  for i in 80:manual._process(1./60.)
@@ -273,22 +331,31 @@ func _run()->void:
  var dogs_pass:=false
  var signal_pass:=false
  for i in 6:
-  if int(_night().get("index",6))>=6 or not _until(func():return _alert(),202.):break
+  if int(_night().get("index",6))>=Watch.visit_count(_night()) or not _until(func():return _alert(),202.):break
   if not await _walk_out():quit(1);return
-  # Use a charge late in the visible carry interval, making at least one
-  # following event fall inside its actual cooldown for this fixture.
+  # The economic check uses a known command-ready appetite rather than
+  # testing starvation thresholds a second time (tested in guard_supply).
   if float(_night().dogs)<=0.:
+   b.guard_stock.satiety=52.
+   b.screen.content._refresh_watch()
    _check(_until(func():return _night().stage=="carry" and float(_night().progress)>.65,32.),"thief reaches the sack and can still be stopped")
-   if not await _tap(_button(b.screen,"Позвать Жучку"),"Call Zhuchka by her in-game label"):quit(1);return
-   dogs_pass=_check(_night().last=="dogs" and _night().stage=="flee" and float(_night().dogs)>63.,"Zhuchka interrupts a visible theft and enters cooldown") or dogs_pass
+   var appetite:float=b.guard_stock.satiety
+   var expected_cooldown:=Stock.dog_cooldown(appetite)
+   # Keep the fixture in the explicit command state even with a long approach.
+   if appetite<50.:
+    b.guard_stock.satiety=52.
+    appetite=52.
+    expected_cooldown=Stock.dog_cooldown(appetite)
+    b.screen.content._refresh_watch()
+   if not await _tap(b.screen.content.dogs_button,"Call Zhuchka by her in-game label"):quit(1);return
+   dogs_pass=_check(_night().last=="dogs" and _night().stage=="flee" and float(_night().dogs)>expected_cooldown-1.,"Zhuchka interrupts a visible theft and enters the current appetite-based cooldown") or dogs_pass
    _check(b.screen.content.dogs_button.text.begins_with("Жучка · ") and
     b.screen.content.notice.text=="Жучка спугнула вора.","single-dog cooldown and feedback after a real tap")
   else:
-   if not await _tap(_button(b.screen,"Предупредить"),"Audible deterrent during dog cooldown"):quit(1);return
-   signal_pass=_check(_night().last=="bang" and _night().stage=="flee","fallback deterrent really interrupts the theft") or signal_pass
+   signal_pass=await _fallback_game_action() or signal_pass
   _check(_until(func():return _night().stage=="quiet" or _night().stage=="end",8.),"flee animation resolves without removing a second sack")
   if not await _walk_in():quit(1);return
-  if int(_night().get("index",6))>=6:break
+  if int(_night().get("index",6))>=Watch.visit_count(_night()):break
  _check(dogs_pass and signal_pass,"both deterrents exercised through actual controls")
  _check(g.money==cash_before and Rules.count_home(_state())>=27 and int(_night().lost)==1,"defense preserves current cards and costs only one sack")
  var partial:=Rules.count_home(_state())
