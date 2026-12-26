@@ -110,7 +110,7 @@ func run():
  g=Game.new();root.add_child(g)
  var timeout=Time.get_ticks_msec()+180000
  while (g.level==null or g.mode=="loading") and Time.get_ticks_msec()<timeout:await process_frame
- if not ck(is_instance_valid(g.level) and g.level.model.world_pack!=null and g.level.model.world_pack.layout_id in [Memory.LAYOUT,"world30-s60-g12-neighborhoods-v3"],"normal released fixed game boot"):quit(1);return
+ if not ck(is_instance_valid(g.level) and g.level.model.world_pack!=null and g.level.model.world_pack.layout_id in [Memory.LAYOUT,"world30-s60-g12-neighborhoods-v3","world30-s60-g12-district-identity-v7"],"normal released fixed game boot"):quit(1);return
  g.resume();g.sound.muted=true
  var memory=g.social_dialogue
  if not ck(memory.replies.size()==800 and memory.district_rows.size()==49,"shipped dialogue and stories loaded automatically"):quit(2);return

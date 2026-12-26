@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Verify Metropolis V2 staging or Android ZIP content against the exact stage."""
+"""Verify Metropolis staging or Android ZIP content against the exact stage."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
-TRIO = ('world.bmw', 'metropolis-frontage.bmc', 'frontier-transit.bmt', 'ash-street-preview.bmr', 'neighborhood-streets.bms', 'neighborhood-curbs.bmj')
+WORLD_PACKS = ('world.bmw', 'metropolis-frontage.bmc', 'frontier-transit.bmt', 'ash-street-preview.bmr',
+               'neighborhood-streets.bms', 'neighborhood-curbs.bmj', 'inner-districts.bmd',
+               'inner-districts-v5.bmd', 'inner-districts-v6.bmd', 'district-identity-v7.bmi')
 DENIED = ('assets/world30/metropolis.bmc', 'assets/music.wav',
           'assets/audio/music/crystal.ogg', 'assets/audio/music/mysterious.ogg',
           'assets/audio/music/sirens.ogg')
@@ -40,10 +42,10 @@ def main():
             return [n for n in entries if n == path or n.endswith('/' + path)]
 
         packed = [Path(n).name for n in entries if '/world30/' in n
-                  and n.endswith(('.bmw', '.bmc', '.bmt', '.bmr', '.bms', '.bmj'))]
-        if sorted(packed) != sorted(TRIO):
-            raise SystemExit(f'Expected exactly the six world packs; got {packed}')
-        for p in TRIO:
+                  and n.endswith(('.bmw', '.bmc', '.bmt', '.bmr', '.bms', '.bmj', '.bmd', '.bmi'))]
+        if sorted(packed) != sorted(WORLD_PACKS):
+            raise SystemExit(f'Expected exactly the ten world packs; got {packed}')
+        for p in WORLD_PACKS:
             path = f'assets/world30/{p}'
             names = find(path)
             if len(names) != 1:
@@ -59,7 +61,7 @@ def main():
         # Imported audio may live under .godot/imported/<original-name>-<hash>.oggvorbisstr.
         excluded_names = ('music.wav-', 'crystal.ogg-', 'mysterious.ogg-', 'sirens.ogg-')
         denied += [n for n in entries if any(f'/{part}/' in '/' + n for part in ('tests', 'tools'))
-                   or 'flight_recorder' in n or n.endswith(('.bmw.tmp', '.bmc.tmp', '.bmt.tmp', '.bmr.tmp'))
+                   or 'flight_recorder' in n or n.endswith(('.bmw.tmp', '.bmc.tmp', '.bmt.tmp', '.bmr.tmp', '.bmd.tmp', '.bmi.tmp'))
                    or any(Path(n).name.startswith(p) for p in excluded_names)]
         denied += [n for n in entries if Path(n).name in {
             'libbeaver_foolfish.so', 'beaver_foolfish.gdextension', 'beaver_foolfish.gdextension.remap'}]
@@ -156,6 +158,20 @@ def main():
             if len(find(path + '.import')) != 1 or len(imported) != 1:
                 raise SystemExit(f'Missing authored brewing mesh or import remap: {path}')
         print('GUARD_BREW_CONTENTS_OK models=3 recorded_power_cues=2')
+        # The shipped delivery needs modeled items, courier, radio, and their
+        # recorded sounds, not merely a working editor checkout.
+        guard_models = sorted((root / 'assets/jobs/guard/supply').glob('*.glb'))
+        if len(guard_models) != 22:
+            raise SystemExit(f'Expected the 22 approved supply models, got {len(guard_models)}')
+        for path in guard_models:
+            remap = find(path.relative_to(root).as_posix() + '.import')
+            meshes = [n for n in entries if Path(n).name.startswith(path.name + '-')
+                      and n.endswith('.scn')]
+            if len(remap) != 1 or len(meshes) != 1:
+                raise SystemExit(f'Missing authored supply mesh or import remap: {path.name}')
+        for clip in ('bag_zip', 'door_knock', 'metal_can', 'phone_pickup', 'radio_squelch'):
+            require_ogg(f'assets/audio/jobs/guard/supply/{clip}.ogg')
+        print('GUARD_SUPPLY_CONTENTS_OK models=22 recordings=5')
         native_extras = (
             *sorted((root / 'assets/metro/tunnel_native').glob('*.scn')),
             *sorted((root / 'assets/interior_craft').rglob('*.scn')),
@@ -169,7 +185,7 @@ def main():
                 raise SystemExit(f'Missing new runtime asset {path.relative_to(root)}')
         if opts.apk_built and any(n not in entries for n in ENGINES):
             raise SystemExit('Missing package-owned ARM64 FoolFish/Stockfish/KataGo executable')
-        print(f'METROPOLIS_CONTENTS_OK world_packs={len(TRIO)} metro_resources={len(consists)}'
+        print(f'METROPOLIS_CONTENTS_OK world_packs={len(WORLD_PACKS)} metro_resources={len(consists)}'
               f' frontier_pa={2 * len(HAMLETS)} organ_audio=4 apk_native_engines={opts.apk_built}')
 
 

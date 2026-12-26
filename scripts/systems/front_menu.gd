@@ -207,6 +207,9 @@ func detail_page():
    for state in ["normal","hover","pressed","disabled"]:row.get_theme_stylebox(state).content_margin_right=190
    var stamp=label_line(stamp_text,Rect2(702,157+65*i,175,52),14,reading,DIM)
    stamp.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+  if slots.size()==1 and slots[0][0]==Save.WORLD_30X_DISTRICT_IDENTITY_PATH and FileAccess.file_exists(Save.WORLD_30X_NEIGHBORHOODS_PATH):
+   label_line("Сохранение прежней карты осталось на устройстве.",Rect2(313,224,582,28),16,reading,DIM)
+   label_line("Мегаполис V7 использует отдельное сохранение.",Rect2(313,254,582,28),16,reading,DIM)
  elif page in ["graphics","menu_audio","menu_settings"]:
   settings_content("audio" if page=="menu_audio" else "graphics")
   return
@@ -323,6 +326,10 @@ func _save_stamp(path:String)->String:
 func save_slots()->Array:
  if is_instance_valid(game.level) and game.level.model.generation==Save.FixedSave.GEN:
   var slot:=Save.fixed_path_for(game.level.model)
+  if slot==Save.WORLD_30X_DISTRICT_IDENTITY_PATH:return [[slot,"Мегаполис ×30 · Характер районов"]]
+  if slot==Save.WORLD_30X_INNER_REPLAN_PATH:return [[slot,"Мегаполис ×30 · Внутренняя перепланировка"]]
+  if slot==Save.WORLD_30X_INNER_THROUGH_STREETS_PATH:return [[slot,"Мегаполис ×30 · Сквозные улицы"]]
+  if slot==Save.WORLD_30X_INNER_DISTRICTS_PATH:return [[slot,"Мегаполис ×30 · Внутренние улицы"]]
   if slot==Save.WORLD_30X_NEIGHBORHOODS_PATH:return [[slot,"Мегаполис ×30 · Новые кварталы"]]
   if slot==Save.WORLD_30X_METROPOLIS_V2_PATH:return [[slot,"Мегаполис ×30 · Версия 2"]]
   if slot==Save.WORLD_30X_METROPOLIS_PATH:return [[slot,"Мегаполис ×30 · Версия 1"]]
@@ -330,7 +337,12 @@ func save_slots()->Array:
   return []
  if "--world-30x-metropolis-v1" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_METROPOLIS_PATH,"Мегаполис ×30 · Версия 1"]]
  if "--world-30x-metropolis-v2" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_METROPOLIS_V2_PATH,"Мегаполис ×30 · Версия 2"]]
- if game.metropolis_requested():return [[Save.WORLD_30X_NEIGHBORHOODS_PATH,"Мегаполис ×30 · Новые кварталы"]]
+ if "--district-identity-v7" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_DISTRICT_IDENTITY_PATH,"Мегаполис ×30 · Характер районов"]]
+ if "--inner-districts-v6" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_INNER_REPLAN_PATH,"Мегаполис ×30 · Внутренняя перепланировка"]]
+ if "--inner-districts-v5" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_INNER_THROUGH_STREETS_PATH,"Мегаполис ×30 · Сквозные улицы"]]
+ if "--inner-districts-v4" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_INNER_DISTRICTS_PATH,"Мегаполис ×30 · Внутренние улицы"]]
+ if "--world-30x-metropolis-v3" in OS.get_cmdline_user_args():return [[Save.WORLD_30X_NEIGHBORHOODS_PATH,"Мегаполис ×30 · Новые кварталы"]]
+ if game.metropolis_requested():return [[Save.WORLD_30X_DISTRICT_IDENTITY_PATH,"Мегаполис ×30 · Характер районов"]]
  if game.fixed_world_requested():return [[Save.WORLD_30X_PATH,"Большой мир ×30"]]
  if world_10x_menu():return [[Save.WORLD_10X_PATH,"Тестовый мир ×10"]]
  return [[Save.DISTRICT_STREETS_PATH,"Мир с новыми улицами"],[Save.DISTRICT_PATH,"Процедурный мир"],

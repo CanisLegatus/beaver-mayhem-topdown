@@ -12,6 +12,10 @@ const FixedSave=preload("res://scripts/investigation/fixed_world_save.gd")
 const WORLD_30X_METROPOLIS_PATH="user://woodland-world-30x-metropolis-v1.dat"
 const WORLD_30X_METROPOLIS_V2_PATH="user://woodland-world-30x-metropolis-v2.dat"
 const WORLD_30X_NEIGHBORHOODS_PATH="user://woodland-world-30x-neighborhoods-v3.dat"
+const WORLD_30X_INNER_DISTRICTS_PATH="user://woodland-world-30x-inner-districts-v4.dat"
+const WORLD_30X_INNER_THROUGH_STREETS_PATH="user://woodland-world-30x-inner-districts-v5.dat"
+const WORLD_30X_INNER_REPLAN_PATH="user://woodland-world-30x-inner-districts-v6.dat"
+const WORLD_30X_DISTRICT_IDENTITY_PATH="user://woodland-world-30x-district-identity-v7.dat"
 const CivicBuildings=preload("res://scripts/world/civic_buildings.gd")
 
 static func fixed_path_for(model)->String:
@@ -21,6 +25,10 @@ static func fixed_path_for(model)->String:
   FixedSave.METROPOLIS_LAYOUT:return WORLD_30X_METROPOLIS_PATH
   FixedSave.METROPOLIS_V2_LAYOUT:return WORLD_30X_METROPOLIS_V2_PATH
   FixedSave.NEIGHBORHOOD_LAYOUT:return WORLD_30X_NEIGHBORHOODS_PATH
+  FixedSave.INNER_DISTRICTS_LAYOUT:return WORLD_30X_INNER_DISTRICTS_PATH
+  FixedSave.INNER_THROUGH_STREETS_LAYOUT:return WORLD_30X_INNER_THROUGH_STREETS_PATH
+  FixedSave.DISTRICT_IDENTITY_LAYOUT:return WORLD_30X_DISTRICT_IDENTITY_PATH
+  FixedSave.INNER_REPLAN_LAYOUT:return WORLD_30X_INNER_REPLAN_PATH
  return ""
 
 static func fixed_layout_for(slot:String)->String:
@@ -29,6 +37,10 @@ static func fixed_layout_for(slot:String)->String:
   WORLD_30X_METROPOLIS_PATH:return FixedSave.METROPOLIS_LAYOUT
   WORLD_30X_METROPOLIS_V2_PATH:return FixedSave.METROPOLIS_V2_LAYOUT
   WORLD_30X_NEIGHBORHOODS_PATH:return FixedSave.NEIGHBORHOOD_LAYOUT
+  WORLD_30X_INNER_DISTRICTS_PATH:return FixedSave.INNER_DISTRICTS_LAYOUT
+  WORLD_30X_INNER_THROUGH_STREETS_PATH:return FixedSave.INNER_THROUGH_STREETS_LAYOUT
+  WORLD_30X_DISTRICT_IDENTITY_PATH:return FixedSave.DISTRICT_IDENTITY_LAYOUT
+  WORLD_30X_INNER_REPLAN_PATH:return FixedSave.INNER_REPLAN_LAYOUT
  return ""
 
 func clean(value):
@@ -143,7 +155,7 @@ func load_game(game,path:String="")->Error:
   if not FixedSave.valid_case(baseline) or not FixedSave.overlay(baseline,state.case) or not FixedSave.valid_case(baseline):return ERR_FILE_CORRUPT
   if not FixedSave.valid_buildings(state.get("building_state"),model.civilians.buildings):return ERR_FILE_CORRUPT
   if not FixedSave.hydrate_geo(state.strategy,game.strategy.state.territories):return ERR_FILE_CORRUPT
-  if layout in [FixedSave.METROPOLIS_V2_LAYOUT,FixedSave.NEIGHBORHOOD_LAYOUT]:
+  if layout in [FixedSave.METROPOLIS_V2_LAYOUT,FixedSave.NEIGHBORHOOD_LAYOUT,FixedSave.INNER_DISTRICTS_LAYOUT,FixedSave.INNER_THROUGH_STREETS_LAYOUT,FixedSave.INNER_REPLAN_LAYOUT,FixedSave.DISTRICT_IDENTITY_LAYOUT]:
    CivicBuildings.relocate_saved_administration(model,baseline,state.get("civil_jobs",{}))
   state.case=baseline
  if (path==WORLD_10X_PATH)!=(generation==11):return ERR_FILE_CORRUPT

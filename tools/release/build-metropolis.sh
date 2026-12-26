@@ -112,6 +112,8 @@ for baker in bake_metropolis bake_frontier_transit; do
   if grep -Eq 'SCRIPT ERROR|^ERROR:' "$tmp/$baker.log"; then exit 1; fi
 done
 check metropolis_frontier_roads "$tmp/roads.log"
+DISTRICT_V7_METRICS="$tmp/district-identity-v7.csv" check district_identity "$tmp/district-identity-v7.log"
+grep -Eq "^V7_ASSERT ([0-9]+)/\1 people=41552" "$tmp/district-identity-v7.log"
 for test_name in metropolis_parking metropolis_frontier_transit metropolis_personal_car metropolis_residence recovered_metropolis_hq_death metropolis_recovered_hotfix metropolis_metro_explorer; do
   check "$test_name" "$tmp/$test_name.log" -- --world-30x-metropolis --seed=60
 done
@@ -143,7 +145,7 @@ done
 check ambient_dialogue_preview "$tmp/ambient-dialogue.log" -- --world-30x-metropolis --seed=60
 check classic_log_playthrough "$tmp/classic-log.log" -- --world-30x-metropolis --seed=60
 check metro_tunnel_preview "$tmp/metro-tunnel.log" -- --world-30x-metropolis --seed=60 style=spacex
-for test_name in home_cutaway_3d jobs_guard_interior guard_drink_sound guard_shift_foley guard_durak_stage; do
+for test_name in home_cutaway_3d jobs_guard_interior guard_drink_sound guard_shift_foley guard_durak_stage guard_supply guard_radio_wave guard_thief_sack; do
   check "$test_name" "$tmp/$test_name.log"
 done
 # New 0.23 gameplay gates, each with a fresh save sandbox.
@@ -153,7 +155,7 @@ preview_check() {
   mkdir -p "$stage/data" "$stage/config" "$stage/cache"
   # The QTE uses a real monotonic opening-tap guard and simulation expiry.
   local -a clock=(--fixed-fps 60)
-  if [[ "$name" == house_access_preview || "$name" == vehicle_camera_live || "$name" == basement_labyrinth_preview ]]; then clock=(--max-fps 60); fi
+  if [[ "$name" == house_access_preview || "$name" == vehicle_camera_live || "$name" == basement_labyrinth_preview || "$name" == atlas_hidden_work ]]; then clock=(--max-fps 60); fi
   XDG_DATA_HOME="$stage/data" XDG_CONFIG_HOME="$stage/config" XDG_CACHE_HOME="$stage/cache" \
     timeout 300 godot --headless "${clock[@]}" --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$stage/check.log"
   if grep -Eq 'FAILED|^FAIL[: ]|SCRIPT ERROR|Parse Error' "$stage/check.log"; then return 1; fi
@@ -168,6 +170,8 @@ preview_check dossier_metropolis menu-physical-authority -- --world-30x-metropol
 preview_check dialogue_conversation_contract dialogue-contract
 preview_check dialogue_authored_cast dialogue-cast -- --world-30x-metropolis --seed=60
 preview_check job_navigation job-navigation -- --world-30x-metropolis --seed=60
+preview_check jobs_guard_interior map-v7-real-guard -- --world-30x-metropolis
+preview_check atlas_hidden_work map-v7-close -- --world-30x-metropolis
 preview_check station_actor_directional metro-art-direction
 # 0.24.4: verify all authored gait cells and natural movement in the real metropolises.
 preview_check octant_roster character-gait-roster -- --require-full

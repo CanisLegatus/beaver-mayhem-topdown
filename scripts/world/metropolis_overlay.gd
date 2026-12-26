@@ -4,8 +4,12 @@ const ID:="world30-s60-g12-metropolis-v1"
 const FRONTAGE_PATH:="res://assets/world30/metropolis-frontage.bmc"
 const FRONTAGE_ID:="world30-s60-g12-metropolis-v2"
 const NEIGHBORHOOD_ID:="world30-s60-g12-neighborhoods-v3"
+const INNER_DISTRICTS_ID:="world30-s60-g12-inner-districts-v4"
+const INNER_THROUGH_STREETS_ID:="world30-s60-g12-inner-districts-v5"
+const INNER_REPLAN_ID:="world30-s60-g12-inner-districts-v6"
+const DISTRICT_IDENTITY_ID:="world30-s60-g12-district-identity-v7"
 static func has_frontage(layout:String)->bool:
- return layout in [FRONTAGE_ID,NEIGHBORHOOD_ID]
+ return layout in [FRONTAGE_ID,NEIGHBORHOOD_ID,INNER_DISTRICTS_ID,INNER_THROUGH_STREETS_ID,INNER_REPLAN_ID,DISTRICT_IDENTITY_ID]
 const MAGIC:=0x31544d42
 const LIMIT:=33554432
 var city:Dictionary={}

@@ -195,7 +195,7 @@ func _run()->void:
  if new_world:
   var deadline:=Time.get_ticks_msec()+150000
   while (not is_instance_valid(g.level) or g.mode=="loading") and Time.get_ticks_msec()<deadline:await process_frame
-  _check(is_instance_valid(g.level) and g.level.model.world_pack.layout_id=="world30-s60-g12-neighborhoods-v3","production V3 world boots")
+  _check(is_instance_valid(g.level) and g.level.model.world_pack.layout_id=="world30-s60-g12-district-identity-v7","production V7 world boots")
   if failures>0:quit(2);return
   g.player.position=Vector2(40950.,102050.)
   g.level.stream_at(g.player.position,true)

@@ -26,7 +26,7 @@ func drag_car(hud,index:int,at:Vector2)->void:
 func wait_for_physics(count:int)->void:
  for i in count:await physics_frame
 func _run()->void:
- if OS.get_environment("XDG_DATA_HOME").is_empty() or (FileAccess.file_exists(Save.WORLD_30X_METROPOLIS_V2_PATH) or FileAccess.file_exists(Save.WORLD_30X_NEIGHBORHOODS_PATH)):quit(2);return
+ if OS.get_environment("XDG_DATA_HOME").is_empty() or (FileAccess.file_exists(Save.WORLD_30X_METROPOLIS_V2_PATH) or FileAccess.file_exists(Save.WORLD_30X_NEIGHBORHOODS_PATH) or FileAccess.file_exists(Save.WORLD_30X_DISTRICT_IDENTITY_PATH)):quit(2);return
  g=Game.new();root.add_child(g)
  var start:=Time.get_ticks_msec()
  while (g.level==null or g.mode=="loading") and Time.get_ticks_msec()-start<80000:await process_frame

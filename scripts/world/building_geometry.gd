@@ -160,7 +160,7 @@ func blocked(world_pos:Vector2,padding=18.0)->bool:
   if f.rect.grow(padding).has_point(p):return true
  return false
 func contains_floor(p:Vector2)->bool:
- return Layouts.contains(data,p-position) if modular else data.rect.has_point(p)
+ return Orientation.contains(data,p-position) if modular else data.rect.has_point(p)
 
 static func flip_rect(rect:Rect2,width:float)->Rect2:
  return Rect2(Vector2(width-rect.end.x,rect.position.y),rect.size)

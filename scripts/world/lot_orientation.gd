@@ -18,6 +18,15 @@ static func local_door(info:Dictionary)->Vector2:
  if not info.get("cells",[]).is_empty():return preload("res://scripts/world/layouts.gd").door(info)
  return Vector2(120,info.rect.size.y)
 
+# Canonical occupancy must use the same transform as rotated walls and doors.
+static func contains(info:Dictionary,local:Vector2)->bool:
+ var turn:int=info.get("district_turn",0)
+ var layouts=preload("res://scripts/world/layouts.gd")
+ if turn==0:return layouts.contains(info,local)
+ var source:Vector2=info.get("district_source_size",info.rect.size)
+ var p:=transform_of(source,turn).affine_inverse()*local
+ return layouts.footprint_contains(source,info.get("form","rectangle"),p)
+
 static func box(rect:Rect2,tx:Transform2D)->Rect2:
  var a=tx*rect.position
  var b=tx*rect.end

@@ -89,7 +89,12 @@ func _run()->void:
  _plans()
  root.size=Vector2i(960,540)
  g=Game.new();root.add_child(g);await process_frame
- if g.level.model.generation!=8 or g.world_seed!=42:g.start_level(42,8)
+ if Game.metropolis_requested():
+  var deadline:=Time.get_ticks_msec()+120000
+  while (g.level==null or g.mode=="loading") and Time.get_ticks_msec()<deadline:await process_frame
+  _check(g.level!=null and g.level.model.world_pack!=null and g.level.model.world_pack.layout_id==preload("res://scripts/world/district_identity.gd").ID,"world opened through the actual V7 Metropolis launcher")
+  if g.level==null or g.mode=="loading":quit(1);return
+ elif g.level.model.generation!=8 or g.world_seed!=42:g.start_level(42,8)
  g.resume();g.sound.muted=true;g.set_immortal(true)
  var registry:=Guard.install(g)
  if registry==null or registry.selected.is_empty():quit(1);return
@@ -123,6 +128,11 @@ func _run()->void:
  _check(at.distance_to(seated)<3.0,"finishing the tap did not teleport avatar")
  await _press("Начать смену")
  for i in 12:await physics_frame
+ if Game.metropolis_requested():
+  var table=g.work_board.screen.content
+  var warm_deadline:=Time.get_ticks_msec()+120000
+  while table.has_meta("guard_warming") and Time.get_ticks_msec()<warm_deadline:await process_frame
+  _check(not table.has_meta("guard_warming") and is_instance_valid(table.supply) and is_instance_valid(table.supply.props) and is_instance_valid(table.supply.props.courier),"V7 real shift warms the approved guard delivery scene")
  await Proof.frame(self,"guard-night-table")
  _check(g.mode=="jobs" and b.contract.id=="guard" and b.contract.site==p.id and b.screen.page=="shift","shift begins at the real desk")
  _check(room.avatar.is_equal_approx(seated) and not room.can_process(),"handoff freezes room pose")

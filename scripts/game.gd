@@ -208,13 +208,19 @@ var experiment_version:=11
 var experiment_frame_delay:=0
 
 static func metropolis_requested()->bool:
- return OS.has_feature("world_30x_metropolis") or "--world-30x-metropolis" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v1" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v2" in OS.get_cmdline_user_args()
+ return OS.has_feature("world_30x_metropolis") or "--world-30x-metropolis" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v1" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v2" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v3" in OS.get_cmdline_user_args() or "--inner-districts-v4" in OS.get_cmdline_user_args() or "--inner-districts-v5" in OS.get_cmdline_user_args() or "--inner-districts-v6" in OS.get_cmdline_user_args() or "--district-identity-v7" in OS.get_cmdline_user_args()
 
 static func metropolis_expected_layout()->String:
  var overlay=preload("res://scripts/world/metropolis_overlay.gd")
  if "--world-30x-metropolis-v1" in OS.get_cmdline_user_args():return overlay.ID
  if "--world-30x-metropolis-v2" in OS.get_cmdline_user_args():return overlay.FRONTAGE_ID
- return overlay.NEIGHBORHOOD_ID
+ if "--world-30x-metropolis-v3" in OS.get_cmdline_user_args():return overlay.NEIGHBORHOOD_ID
+ if "--district-identity-v7" in OS.get_cmdline_user_args():return overlay.DISTRICT_IDENTITY_ID
+ if "--inner-districts-v6" in OS.get_cmdline_user_args():return overlay.INNER_REPLAN_ID
+ if "--inner-districts-v5" in OS.get_cmdline_user_args():return overlay.INNER_THROUGH_STREETS_ID
+ if "--inner-districts-v4" in OS.get_cmdline_user_args():return overlay.INNER_DISTRICTS_ID
+ # The packaged Metropolis preset sets world_30x_metropolis; no preview flag required.
+ return overlay.DISTRICT_IDENTITY_ID
 
 static func fixed_world_requested()->bool:
  return metropolis_requested() or OS.has_feature("world_30x_experiment") or "--world-30x-experiment" in OS.get_cmdline_user_args() or "--world30-background-proof" in OS.get_cmdline_user_args()

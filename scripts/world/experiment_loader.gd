@@ -30,7 +30,12 @@ func prepare_fixed(metropolis:bool=false,layout:String="",local_access:bool=true
  if cancelled():return {}
  var started:=Time.get_ticks_msec()
  var candidate=Data.new()
- var want_neighborhoods=metropolis and layout=="world30-s60-g12-neighborhoods-v3"
+ var inner_layout=preload("res://scripts/world/inner_district_pack.gd")
+ var identity=preload("res://scripts/world/district_identity.gd")
+ var want_identity=metropolis and layout==identity.ID
+ var inner_target=inner_layout.V6_ID if want_identity else layout
+ var want_inner=metropolis and inner_target in [inner_layout.ID,inner_layout.V5_ID,inner_layout.V6_ID]
+ var want_neighborhoods=metropolis and (layout==inner_layout.BASE or want_inner)
  var pack=preload("res://scripts/world/fixed_world_pack.gd").new()
  if not pack.open_into(candidate):return {"error":pack.failed}
  if metropolis:
@@ -52,6 +57,8 @@ func prepare_fixed(metropolis:bool=false,layout:String="",local_access:bool=true
   var neighborhoods=load("res://scripts/world/neighborhood_pack.gd")
   if neighborhoods==null or neighborhoods.install(candidate).is_empty():return {"error":"Несовместимый атлас жилых кварталов"}
   pack=candidate.world_pack
+  if want_inner and not inner_layout.install(candidate,inner_layout.V6_PATH if inner_target==inner_layout.V6_ID else inner_layout.V5_PATH if inner_target==inner_layout.V5_ID else inner_layout.PATH,inner_target):return {"error":"Несовместимый атлас внутренних улиц"}
+ if want_identity and not identity.install(candidate):return {"error":"Несовместимый атлас районов V7"}
  var start:=Vector2i(candidate.spawn/800.)
  for y in range(start.y-1,start.y+2):
   for x in range(start.x-1,start.x+2):

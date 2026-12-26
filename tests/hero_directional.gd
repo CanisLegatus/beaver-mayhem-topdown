@@ -31,7 +31,7 @@ func run():
  while (not is_instance_valid(g.player) or g.mode=="loading") and Time.get_ticks_msec()<dl:await process_frame
  if not is_instance_valid(g.player):ck(false,"world30 player boot");quit(2);return
  g.sound.muted=true;g.immortal=true;g.resume()
- ck(g.level.model.world_pack.layout_id=="world30-s60-g12-neighborhoods-v3","production V3 boot")
+ ck(g.level.model.world_pack.layout_id=="world30-s60-g12-district-identity-v7","production V7 boot")
  var only_classic:=true
  for i in 200:
   if g.draw_player_look()!=4:only_classic=false

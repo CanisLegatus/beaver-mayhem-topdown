@@ -154,8 +154,10 @@ func run()->void:
  g.show_screen("menu");g.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
  check(g.mode=="menu" and quit_on_go_back==regular_back_policy,"main menu keeps its original Android Back policy")
  g.resume();g.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
- check(g.mode=="paused" and quit_on_go_back==regular_back_policy,"normal gameplay retains its existing Back handler")
- g.resume();g.sound.muted=true;g.set_immortal(true)
+ check(g.mode=="paused" and g.view._shell_claims_back and not quit_on_go_back,"normal gameplay Back opens pause, which claims Android Back")
+ g.resume();await frames(2)
+ check(quit_on_go_back==regular_back_policy,"resuming from pause restores the normal system Back policy")
+ g.sound.muted=true;g.set_immortal(true)
  if not metro:
   var cell:=Vector2i(g.level.model.spawn/800.)
   var longest:=0.

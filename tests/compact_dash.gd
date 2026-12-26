@@ -33,7 +33,7 @@ func run():
  while (g.level==null or g.mode=="loading") and Time.get_ticks_msec()<deadline:await process_frame
  if not is_instance_valid(g.player):quit(2);return
  g.resume()
- ck(g.level.model.world_pack.layout_id=="world30-s60-g12-neighborhoods-v3","normal new world boots")
+ ck(g.level.model.world_pack.layout_id=="world30-s60-g12-district-identity-v7","normal new world boots")
  if not is_instance_valid(g.player):quit(2);return
  g.world.process_mode=Node.PROCESS_MODE_DISABLED;g.set_process(false);g.view.set_process(false)
  g.player.position=Vector2(40950,102050);g.camera.position_smoothing_enabled=false;g.camera.zoom=Vector2.ONE*.85;g.camera.reset_smoothing();g.level.stream_at(g.player.position,true)

@@ -35,7 +35,7 @@ func bind_local(p:Dictionary,person:Dictionary,meeting:Vector2i,layout:String)->
  if p.is_empty():return {}
  var out:=p.duplicate();out.erase("memory_zone");out.erase("memory_limit")
  var id:=str(p.get("id",""))
- if layout not in [LAYOUT,"world30-s60-g12-neighborhoods-v3"] or id.is_empty() or id.begins_with("citizen-extra-") or id!=person.get("id") or not person.get("alive",true):return out
+ if layout not in [LAYOUT,"world30-s60-g12-neighborhoods-v3","world30-s60-g12-inner-districts-v4","world30-s60-g12-inner-districts-v5","world30-s60-g12-inner-districts-v6","world30-s60-g12-district-identity-v7"] or id.is_empty() or id.begins_with("citizen-extra-") or id!=person.get("id") or not person.get("alive",true):return out
  if not topology.world.has_point(meeting):return out
  var home:=topology.province(person.home_cell) if person.get("home_cell") is Vector2i else ""
  var here:=topology.province(meeting)
@@ -50,7 +50,7 @@ func bind_local(p:Dictionary,person:Dictionary,meeting:Vector2i,layout:String)->
 func bind_ambient(p:Dictionary,meeting:Vector2i,layout:String)->Dictionary:
  if p.is_empty():return {}
  var out:=p.duplicate()
- if layout in [LAYOUT,"world30-s60-g12-neighborhoods-v3"] and topology.world.has_point(meeting):
+ if layout in [LAYOUT,"world30-s60-g12-neighborhoods-v3","world30-s60-g12-inner-districts-v4","world30-s60-g12-inner-districts-v5","world30-s60-g12-inner-districts-v6","world30-s60-g12-district-identity-v7"] and topology.world.has_point(meeting):
   var zone:=topology.province(meeting)
   if district_rows.has(zone):out.memory_zone=zone;out.memory_limit=2
  return out

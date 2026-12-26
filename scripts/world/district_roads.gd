@@ -13,6 +13,9 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
  var paint=batch()
  var surface=batch()
  var marks=batch()
+ var farm_tracks=batch()
+ var farm_dirt=batch()
+ var service_road=batch()
  var skin_caps={}
  var shoulder_caps={}
  var gravel_caps={}
@@ -30,7 +33,20 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
   add_quad(gravel,a,b,width+(8.0 if paved else 0.0),clip)
   add_cap(gravel_caps,a,(width+(8.0 if paved else 0.0))*.5)
   add_cap(gravel_caps,b,(width+(8.0 if paved else 0.0))*.5)
-  if model.generation>=8:
+  var identity:String=edge.get("identity_surface","")
+  var material_a:=a;var material_b:=b
+  var blend:float=edge.get("identity_blend",0.)
+  if blend>0.:
+   if a.is_equal_approx(edge.identity_start):material_a=a.move_toward(b,blend)
+   else:material_b=b.move_toward(a,blend)
+  if identity=="gravel_farm":
+   add_quad(farm_dirt,material_a,material_b,width-3.,clip)
+   var track:Vector2=a.direction_to(b).orthogonal()*width*.24
+   add_quad(farm_tracks,material_a+track,material_b+track,10.,clip)
+   add_quad(farm_tracks,material_a-track,material_b-track,10.,clip)
+  elif identity=="freight_apron":
+   add_quad(service_road,material_a,material_b,width-8.,clip)
+  if model.generation>=8 and identity.is_empty():
    add_quad(surface,a,b,width-3,clip)
    add_cap(skin_caps,a,(width-3)*.5)
    add_cap(skin_caps,b,(width-3)*.5)
@@ -79,6 +95,9 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
     submit_overlay(canvas,model,cell,surface,skin,color,theme)
    var edge_ink=Color(.28,.92,.99,.77) if theme=="spacex" else Color(.27,.20,.14,.33)
    submit_overlay(canvas,model,cell,marks,null,edge_ink,theme)
+  if not service_road.vertices.is_empty():submit(canvas,service_road,grain,Color("858b87"))
+  if not farm_dirt.vertices.is_empty():submit(canvas,farm_dirt,grain,Color("9c835f"))
+  if not farm_tracks.vertices.is_empty():submit(canvas,farm_tracks,grain,Color("aa916a"))
   if theme in ["metropolis","redneck","spacex"]:submit(canvas,paint,null,Color("d9edf0") if theme=="spacex" else Color("c9be9a"))
   return
  if model.generation>=7:

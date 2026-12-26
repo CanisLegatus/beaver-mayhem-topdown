@@ -101,7 +101,7 @@ func setup(g,info,geometry=null):
     if service_style.ornament.has_area():textures["service_roof_kit"]=game.assets.get_texture(ServiceRoofs.ATLAS)
 
  # New atlas only: keep the exact visible porch and silhouette, skip fully occluded interior.
- lumber_can_cull=not exterior_only and game!=null and game.level.model.world_pack!=null and game.level.model.world_pack.layout_id==MetropolisOverlay.NEIGHBORHOOD_ID and district_plan.has("farm") and district_plan.has("rooms") and not data.has("civic_kind") and service_style.is_empty() and textures.has("roof_v3_0" if district_plan.farm else "roof_v3_2") and not "--neighborhood-full-interiors" in OS.get_cmdline_user_args()
+ lumber_can_cull=not exterior_only and game!=null and game.level.model.world_pack!=null and game.level.model.world_pack.layout_id in [MetropolisOverlay.NEIGHBORHOOD_ID,MetropolisOverlay.INNER_DISTRICTS_ID,MetropolisOverlay.INNER_THROUGH_STREETS_ID,MetropolisOverlay.INNER_REPLAN_ID,MetropolisOverlay.DISTRICT_IDENTITY_ID] and district_plan.has("farm") and district_plan.has("rooms") and not data.has("civic_kind") and service_style.is_empty() and textures.has("roof_v3_0" if district_plan.farm else "roof_v3_2") and not "--neighborhood-full-interiors" in OS.get_cmdline_user_args()
  lumber_shell_only=lumber_can_cull
  roof=Node2D.new()
  roof.texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
@@ -260,6 +260,7 @@ func draw_turned_roof():
  var size:Vector2=art.data.rect.size
  if is_occupied_site():
   Outcast.draw_roof(roof,size,{"role":data.get("occupation_role","archive"),"door":plan.get("door",art.transform.affine_inverse()*door_position)},game.assets,true)
+ elif _draw_identity_roof(size):pass
  elif art.data.has("hamlet_role"):Hamlet.draw_roof(roof,size,plan,game.assets)
  elif art.data.has("beaver_dam_role"):Dam.draw_roof(roof,size,plan,game.assets)
  elif plan.get("architecture","")=="spacex":SpaceX.draw_roof(roof,size,plan)
@@ -406,6 +407,14 @@ func _draw_civic_apron()->void:
   draw_rect(park,Color("#646c64"))
   draw_rect(park.grow(-1.5),Color("#a39874"),false,1.8)
 
+func _draw_identity_roof(size:Vector2)->bool:
+ var custom:String=data.get("identity_roof","")
+ if custom.is_empty():return false
+ var material=game.assets.get_texture(custom)
+ if material==null:return false
+ roof.draw_texture_rect(material,Rect2(Vector2.ZERO,size),false)
+ return true
+
 func draw_roof():
  if not service_style.is_empty():
   ServiceRoofs.draw(roof,service_style,textures.get("service_roof_kit"))
@@ -418,6 +427,7 @@ func draw_roof():
  if tower_active and MetropolisArt.paint(roof,game.assets,tower_info,door_position,tower_occupied,tower_wide,tower_taller):return
  if data.has("regional_style") and is_occupied_site():
   Outcast.draw_roof(roof,data.rect.size,{"role":data.get("occupation_role","archive"),"door":door_position},game.assets,true);return
+ if _draw_identity_roof(data.rect.size):return
  if data.get("sx_support_v8",false):
   if not Support.roof(roof,data,game.assets):draw_campus_roof("house")
   return
@@ -493,7 +503,7 @@ func draw_campus_roof(category:String):
  if category!="house":roof.draw_string(ThemeDB.fallback_font,Vector2(28,54),category.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("ecfcff"))
 
 func contains_floor(p:Vector2)->bool:
- return Layouts.contains(data,p-position) if modular else data.rect.has_point(p)
+ return Orientation.contains(data,p-position) if modular else data.rect.has_point(p)
 func draw_modular():
  for cell in data.cells:
   var p=Vector2(cell)*40
