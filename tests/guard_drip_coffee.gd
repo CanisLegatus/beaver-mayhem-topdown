@@ -242,9 +242,9 @@ func _test()->void:
  await physics_frame;await process_frame;await process_frame
  await tap(g.view.hud.pause_button)
  check(g.mode=="paused","campaign HUD pause enters pause: "+g.mode)
- await tap(button(g.view.panel,"РАБОТА"))
+ await tap(g.view.panel.get_node_or_null("PauseJobs"))
  check(g.mode=="jobs","pause work link enters jobs: "+g.mode)
- await tap(button(board.screen,"Охранник помойки"))
+ await tap(board.screen.find_child("Vacancy_guard",true,false))
  await tap(button(board.screen,"Начать смену"))
  check(board.contract.get("id","")=="guard" and is_instance_valid(board.screen) and board.screen.page=="shift","genuine campaign entrance opens guard shift")
  if not is_instance_valid(board.screen) or board.screen.page!="shift":quit(1);return
