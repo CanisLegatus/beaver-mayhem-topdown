@@ -5,6 +5,12 @@ func _initialize()->void:_run.call_deferred()
 func _run()->void:
  if not OS.has_feature("world_30x_metropolis") or not OS.get_cmdline_user_args().is_empty():
   printerr("FAIL packaged harbor boot requires production feature and no preview arguments");quit(1);return
+ var identity_path:=OS.get_environment("BEAVER_RELEASE_IDENTITY")
+ var identity:Variant=JSON.parse_string(FileAccess.get_file_as_string(identity_path)) if not identity_path.is_empty() and FileAccess.file_exists(identity_path) else null
+ if not identity is Dictionary or str(identity.get("version","")).is_empty() or str(identity.get("edition","")).is_empty():
+  printerr("FAIL packaged boot requires the generated release identity");quit(1);return
+ var expected_version:="v"+str(identity.version)
+ var expected_title:=str(identity.edition)
  var g=load("res://scripts/game.gd").new();root.add_child(g)
  var deadline:=Time.get_ticks_msec()+120000
  while (not is_instance_valid(g.player) or g.mode=="loading") and Time.get_ticks_msec()<deadline:await process_frame
@@ -23,9 +29,11 @@ func _run()->void:
   and model.north_coast_links.get(harbor.id,{}).get("connected",false)
   and store.fixed_path_for(model)=="user://woodland-world-30x-north-coast-v1.dat"
   and store.WORLD_30X_DISTRICT_IDENTITY_PATH!=store.fixed_path_for(model)
-  and ver!=null and title!=null and ver.text=="v0.29.0" and title.text=="Северная гавань")
- if not ok:printerr("FAIL actual packed harbor/default menu/slot/layout");quit(1);return
- print("PACK_NORTH_HARBOR_BOOT_OK people=41552 territories=50 row=-28 slot=north-coast-v1 edition=0.29.0")
+  and ver!=null and title!=null and ver.text==expected_version and title.text==expected_title)
+ if not ok:
+  printerr("FAIL packaged harbor/default menu/slot/layout: mode=",g.mode," coast=",model.north_coast_enabled," row=",model.north_row()," layout=",model.world_pack.layout_id," people=",model.investigation.people.size()," territories=",g.strategy.state.territories.size()," connection=",model.north_coast_links.get(harbor.id,{})," slot=",store.fixed_path_for(model)," menu=",ver.text if ver!=null else "<missing>"," expected=",expected_version," title=",title.text if title!=null else "<missing>"," expected=",expected_title)
+  quit(1);return
+ print("PACK_NORTH_HARBOR_BOOT_OK people=41552 territories=50 row=-28 slot=north-coast-v1 edition=",expected_version," ",expected_title)
  if OS.get_environment("WORLD30_ISOLATED_QA")!="1" or OS.get_environment("XDG_DATA_HOME").is_empty():
   printerr("FAIL packed save QA requires private empty XDG_DATA_HOME");quit(1);return
  var slot:String=store.fixed_path_for(model);var old_path:String=store.WORLD_30X_DISTRICT_IDENTITY_PATH

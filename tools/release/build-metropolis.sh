@@ -349,7 +349,7 @@ python3 "$project/tools/release/check-metropolis-contents.py" --root "$project" 
 # in isolated storage and ensure 0.28's slot remains byte-identical.
 if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" != 1 ]]; then
   mkdir -p "$tmp/packed-harbor-run" "$tmp/packed-harbor-data" "$tmp/packed-harbor-config" "$tmp/packed-harbor-cache"
-  (cd "$tmp/packed-harbor-run" && WORLD30_ISOLATED_QA=1 XDG_DATA_HOME="$tmp/packed-harbor-data" XDG_CONFIG_HOME="$tmp/packed-harbor-config" XDG_CACHE_HOME="$tmp/packed-harbor-cache" \
+  (cd "$tmp/packed-harbor-run" && BEAVER_RELEASE_IDENTITY="$tmp/RELEASE.json" WORLD30_ISOLATED_QA=1 XDG_DATA_HOME="$tmp/packed-harbor-data" XDG_CONFIG_HOME="$tmp/packed-harbor-config" XDG_CACHE_HOME="$tmp/packed-harbor-cache" \
     timeout 300 godot --headless --max-fps 30 --main-pack "$tmp/content.zip" -s "$project/tests/north_harbor_release_boot.gd") 2>&1 | tee "$tmp/packed-harbor.log"
   grep -Fq 'PACK_NORTH_HARBOR_BOOT_OK' "$tmp/packed-harbor.log"
   grep -Fq 'PACK_NORTH_HARBOR_SAVE_OK' "$tmp/packed-harbor.log"
