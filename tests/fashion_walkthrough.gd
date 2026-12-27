@@ -111,7 +111,7 @@ func _test()->void:
     var obstruction=lab.world.get_world_3d().direct_space_state.intersect_ray(ray)
     camera_clear=camera_clear and lab.camera.position.z<-.4 and obstruction.is_empty()
     if not obstruction.is_empty():print("CAMERA OBSTRUCTION ",lab.camera.position," ",center," ",obstruction.position)
-   if lab.progress.visible and lab.timing_marker.visible and lab.timing_zone.size.x>=100. and lab.timing_heading.text.begins_with("ШАГ"):
+   if lab.progress.visible and lab.timing_marker.visible and lab.timing_zone.size.x>=70. and lab.progress.size.x<=320. and lab.progress.position.y>=470. and lab.timing_heading.text.begins_with("ШАГ"):
     qte_readable=true
    if s.dodge_at>=0. and not used_dodge and absf(s.clock-s.dodge_at)<.13:
     used_dodge=true;await press(lab.dodge_button)
