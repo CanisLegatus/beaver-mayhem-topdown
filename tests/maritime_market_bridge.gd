@@ -1,5 +1,6 @@
 extends SceneTree
 const Lab=preload("res://scripts/jobs/maritime/lab.gd")
+const Tap=preload("res://tests/field_hud_tap.gd")
 const Ledger=preload("res://scripts/jobs/port_hub/economy.gd")
 var checks:=0
 var failed:=0
@@ -24,13 +25,21 @@ func _test()->void:
  # Geographical route is tested in maritime_navigation; this test begins on
  # navigable fishing grounds and uses the real fish/winch, sorted catch and
  # return signal, then the production market ledger.
- v.depart();v.p=Vector2(.0,290.);v.speed=0.
+ ship.helm=true;ship.perform_action()
+ check(not v.docked and not ship.mooring.visible,"cast off cannot immediately re-moor")
+ v.p=Vector2(.0,290.);v.speed=0.
+ ship._physics_process(.05)
+ check(ship.berth_cleared,"actual physics registers departure beyond berth")
  check(v.start_line(),"real fishing grounds accept deployed gear")
  for i in 145:v.advance(.05)
  check(not v.pending.is_empty(),"real habitat and timing generates catch")
  for id in v.pending.keys():v.sort_catch(id,true)
- v.p=Vector2(1.,4.);v.throttle=0.;v.speed=0.;ship.helm=true;ship.perform_action()
- check(result.voyage_id==data.voyage_id and result.catch_kg>0. and v.docked,"live mooring emits exact voyage identity and species weight")
+ v.p=Vector2(1.,4.);v.throttle=0.;v.speed=0.;ship.helm=true;ship._ui()
+ await process_frame
+ check(ship.mooring.visible,"dedicated mooring button available after returning")
+ await Tap.tap(ship.mooring)
+ check(result.get("voyage_id",-1)==data.voyage_id and float(result.get("catch_kg",0.))>0. and v.docked,"live mooring emits exact voyage identity and species weight")
+ if result.is_empty():ship.queue_free();await process_frame;quit(1);return
  var wallet:=ledger.wallet
  check(ledger.return_voyage(result),"real port ledger accepts voyage once")
  check(ledger.hold.fish==result.catch_kg and ledger.wallet==wallet,"unloaded weight in hold; no free cash credit")
