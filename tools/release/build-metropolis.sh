@@ -6,6 +6,10 @@ commit="$(git -C "$repo" rev-parse HEAD)"
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 umask 077
+qa_mode="${BEAVER_QA_MODE:-full}"
+case "$qa_mode" in smoke|full) ;; *) echo "Invalid BEAVER_QA_MODE: $qa_mode" >&2; exit 2 ;; esac
+printf '%s\n' "$qa_mode" > "$out/QA_MODE.txt"
+echo "QA profile: $qa_mode"
 package='org.canislegatus.beavermayhem.world30.metropolis.v4'
 apk='beaver-mayhem-metropolis-v4-arm64.apk'
 stockfish_source='stockfish-19-source.tar.gz'
@@ -111,6 +115,7 @@ for baker in bake_metropolis bake_frontier_transit; do
   timeout 300 godot --headless --path "$project" --script "res://tools/$baker.gd" 2>&1 | tee "$tmp/$baker.log"
   if grep -Eq 'SCRIPT ERROR|^ERROR:' "$tmp/$baker.log"; then exit 1; fi
 done
+if [[ "$qa_mode" == full ]]; then
 check metropolis_frontier_roads "$tmp/roads.log"
 DISTRICT_V7_METRICS="$tmp/district-identity-v7.csv" check district_identity "$tmp/district-identity-v7.log"
 grep -Eq "^V7_ASSERT ([0-9]+)/\1 people=41552" "$tmp/district-identity-v7.log"
@@ -282,6 +287,39 @@ XDG_DATA_HOME="$tmp/observation-data" XDG_CONFIG_HOME="$tmp/observation-config" 
   timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tools/basement_study/metro_observation_proof.gd -- "$tmp" 10 2>&1 | tee "$tmp/observation.log"
 grep -Fq 'OBSERVATION PASS' "$tmp/observation.log"
 if grep -Eq 'SCRIPT ERROR|Parse Error|ObjectDB instances were leaked' "$tmp/observation.log"; then exit 1; fi
+else
+  # Internal tester releases: short real-entry smoke and recent regression
+  # routes. All exhaustive scenarios above remain available in full mode.
+  smoke_check() {
+    local name="$1" cadence="$2"; shift 2
+    local stage="$tmp/smoke-$name"
+    local -a clock=(--fixed-fps "$cadence")
+    if [[ "$cadence" == wall ]]; then clock=(--max-fps 30); fi
+    mkdir -p "$stage/data" "$stage/config" "$stage/cache"
+    XDG_DATA_HOME="$stage/data" XDG_CONFIG_HOME="$stage/config" XDG_CACHE_HOME="$stage/cache" \
+      timeout 180 godot --headless "${clock[@]}" --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$stage/check.log"
+    if grep -Eq 'FAILED|^FAIL[: ]|SCRIPT ERROR|Parse Error' "$stage/check.log"; then return 1; fi
+  }
+  smoke_check metropolis_frontier_roads wall
+  smoke_check metro_authored_runtime wall -- --world-30x-metropolis --seed=60 style=spacex
+  grep -q '49 checks, 0 failures' "$tmp/smoke-metro_authored_runtime/check.log"
+  smoke_check road_dynamics_metrics 60
+  smoke_check guard_checkin_runtime 60
+  smoke_check guard_supply wall
+  smoke_check digger_quarry_entry 30 -- digger_seed=24681
+  smoke_check digger_quarry_service 30 -- digger_seed=24681
+  smoke_check fashion_touch_rounds 30
+  smoke_check maritime_market_bridge wall
+  smoke_check basement_refresh_runtime 60 -- --world-30x-metropolis --seed=60
+  smoke_check full_frame_all_3d 60 -- --family-touch-qa
+  mkdir -p "$tmp/observation-data" "$tmp/observation-config" "$tmp/observation-cache"
+  XDG_DATA_HOME="$tmp/observation-data" XDG_CONFIG_HOME="$tmp/observation-config" XDG_CACHE_HOME="$tmp/observation-cache" \
+    timeout 180 godot --headless --fixed-fps 60 --path "$project" -s tools/basement_study/metro_observation_proof.gd -- "$tmp" 10 2>&1 | tee "$tmp/observation.log"
+  grep -Fq 'OBSERVATION PASS' "$tmp/observation.log"
+  if grep -Eq 'SCRIPT ERROR|Parse Error|ObjectDB instances were leaked' "$tmp/observation.log"; then exit 1; fi
+fi
+# Both profiles retain the native engine, actual packed boot/save, content,
+# signing, archive and architecture verification below.
 check foolfish_adapter "$tmp/foolfish-adapter.log"
 check foolfish_native "$tmp/foolfish-native.log"
 grep -Eq 'FoolFish native actual search: (28|29|30|31|32), fallbacks [0-4]' "$tmp/foolfish-native.log"
@@ -375,4 +413,4 @@ if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" == 1 ]]; then
   python3 "$project/tools/release/check-guard-body-art.py" "$project" "$out/$apk" "$project/tools/release/guard-body-art-accepted.json"
 fi
 cp "$tmp/RELEASE.json" "$out/RELEASE.json"
-(cd "$out" && sha256sum "$apk" "$stockfish_source" RELEASE.json > SHA256SUMS && sha256sum -c SHA256SUMS)
+(cd "$out" && sha256sum "$apk" "$stockfish_source" RELEASE.json QA_MODE.txt > SHA256SUMS && sha256sum -c SHA256SUMS)

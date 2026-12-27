@@ -4,10 +4,16 @@ on:
     branches: ['main']
     paths: ['project.godot', 'export_presets.cfg', 'tools/release/release-identity.py', 'tests/release_identity.gd', '.github/workflows/metropolis-022-release.yml', 'tools/release/build-metropolis.sh', 'tools/release/check-metropolis-contents.py', 'tests/jigota.gd', 'tests/guard_weather_revision.gd', 'tests/guard_drip_coffee.gd', 'tests/jobs_guard_interior.gd', 'tests/guard_manual_draw.gd', 'tests/full_frame_all_3d.gd', 'tests/zhuchka_release_face.gd', 'tests/basement_labyrinth_campaign.gd', 'tests/equipment_loadout.gd', 'tests/field_relic_journey.gd', 'tests/classic_log_playthrough.gd', 'tools/basement_study/metro_observation_proof.gd', 'scripts/jobs/fashion/**', 'tests/fashion_model.gd', 'tests/fashion_runtime.gd', 'tests/fashion_walkthrough.gd', 'tests/guard_supply.gd', 'tests/guard_radio_wave.gd', 'tests/guard_thief_sack.gd', 'scripts/jobs/port_hub/**', 'scripts/jobs/maritime/**', 'scripts/world/north_coast.gd', 'scripts/world/experiment_loader.gd', 'scripts/world/chunk*.gd', 'scripts/world/district_roads.gd', 'scripts/world/terrain.gd', 'scripts/world/world_data.gd', 'scripts/world/world_runtime.gd', 'scripts/game.gd', 'scripts/investigation/save_store.gd', 'scripts/systems/front_menu.gd', 'scripts/systems/field_hud.gd', 'scripts/strategy/live_map.gd', 'scripts/books/**', 'assets/port/**', 'assets/jobs/port_hub/**', 'assets/audio/jobs/maritime/**', 'assets/books/navigation.txt', 'tests/north_*.gd', 'tests/port_*.gd', 'tests/maritime_*.gd', 'tests/tidefolk_visual.gd']
   workflow_dispatch:
+    inputs:
+      qa_mode:
+        description: 'Smoke: publish test APK; full: exhaustive non-publishing validation'
+        type: choice
+        options: [smoke, full]
+        default: smoke
 permissions:
   contents: read
 concurrency:
-  group: beaver-metropolis-022-release
+  group: beaver-metropolis-022-${{ inputs.qa_mode || 'smoke' }}
   cancel-in-progress: true
 jobs:
   android:
@@ -50,6 +56,7 @@ jobs:
         run: bash tools/release/build-foolfish.sh "$RUNNER_TEMP/beaver-foolfish"
       - name: Build and verify signed Metropolis ARM64 APK
         env:
+          BEAVER_QA_MODE: ${{ inputs.qa_mode || 'smoke' }}
           BEAVER_FOOLFISH_BIN_DIR: ${{ runner.temp }}/beaver-foolfish
           BEAVER_REQUIRE_NEW_ZHUCHKA: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
           BEAVER_MAYHEM_SIGNING_BUNDLE: ${{ secrets.BEAVER_MAYHEM_SIGNING_BUNDLE }}
@@ -62,7 +69,7 @@ jobs:
           compression-level: 0
           retention-days: 7
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.qa_mode != 'full'
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -96,10 +103,10 @@ jobs:
             exit 1
           fi
           notes="$(jq -er '.notes' RELEASE.json)"
-          notes+=$'\n\nVerified Android ARM64 build. Existing Android package and signing policy retained.'
+          notes+=$'\n\nInternal Android ARM64 test build. QA profile: '"$(cat QA_MODE.txt)"$'\nPackaging, signature and packed boot verified. Existing Android package and signing policy retained.'
           if [[ "$(cat SIGNING.txt)" == standalone ]]; then
             notes+=$'\n\nSigned as a standalone edition. A later Metropolis build signed with a different key cannot update this installation in place.'
           fi
-          gh release create "$tag" beaver-mayhem-metropolis-v4-arm64.apk stockfish-19-source.tar.gz RELEASE.json SHA256SUMS \
+          gh release create "$tag" beaver-mayhem-metropolis-v4-arm64.apk stockfish-19-source.tar.gz RELEASE.json QA_MODE.txt SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$title" \
             --generate-notes --notes "$notes"
