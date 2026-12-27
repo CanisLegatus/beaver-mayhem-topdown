@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
@@ -191,6 +192,66 @@ def check_mining_pack(z, root):
         raise SystemExit('Missing Digger art/audio license credits')
     print('DIGGER_CONTENTS_OK models=4 shared_oak_maps=3 recordings=6 credits=present')
 
+def check_north_harbor_pack(z, root):
+    """Check all authored harbor/audio assets, raw credits and book, exact import targets."""
+    entries = z.namelist()
+    def find(path):
+        return [n for n in entries if n == path or n.endswith('/' + path)]
+    assets = []
+    for directory in ('assets/port', 'assets/jobs/port_hub', 'assets/audio/jobs/maritime'):
+        assets.extend(p for p in (root / directory).rglob('*')
+                      if p.is_file() and p.suffix.lower() in ('.glb', '.png', '.webp', '.ogg'))
+    # Existing base recordings referenced by R5 audio, not duplicated in the new source.
+    assets.extend(root / x for x in ('assets/audio/jobs/guard/watch_rain.ogg',
+        'assets/audio/jobs/guard/watch_thunder.ogg',
+        *(f'assets/audio/sfx/{x}.ogg' for x in ('latch','page','cloth','door')),
+        *(f'assets/audio/street/step_wood_{x}.ogg' for x in 'abcdef')))
+    if len(assets) < 100:
+        raise SystemExit(f'Incomplete authored North Harbor asset set: {len(assets)}')
+    for asset in assets:
+        path = asset.relative_to(root).as_posix()
+        if not asset.is_file():
+            raise SystemExit('Missing approved source asset: ' + path)
+        meta = find(path + '.import')
+        if len(meta) != 1:
+            raise SystemExit('Missing/ambiguous import metadata: ' + path)
+        targets = re.findall(r'"res://([^"]+)"', z.read(meta[0]).decode('utf-8'))
+        matches = [(target, entry) for target in targets if target.startswith('.godot/imported/')
+                   for entry in find(target)]
+        if not matches:
+            raise SystemExit('Missing compiled import target: ' + path)
+        for target, entry in set(matches):
+            bake = root / target
+            if not bake.is_file():
+                raise SystemExit('Expected exact-stage imported resource absent: ' + target)
+            with z.open(entry) as actual, bake.open('rb') as expected:
+                if digest(actual) != digest(expected):
+                    raise SystemExit('Harbor compiled asset differs from same-stage import: ' + path)
+    raw = ('assets/port/CREDITS.md','assets/jobs/port_hub/CREDITS.md',
+           'assets/audio/jobs/maritime/RECORDINGS.md','assets/audio/jobs/maritime/R5-AUDIO-MANIFEST.json',
+           'assets/books/navigation.txt','assets/audio/CREDITS.md','assets/audio/jobs/guard/RECORDINGS.md')
+    for path in raw:
+        found = find(path)
+        if len(found) != 1 or z.read(found[0]) != (root / path).read_bytes():
+            raise SystemExit('Missing/altered raw North Harbor source notice or text: ' + path)
+    scripts = [p for d in ('scripts/jobs/port_hub','scripts/jobs/maritime') for p in (root / d).rglob('*.gd')]
+    scripts.extend(root / p for p in ('scripts/world/north_coast.gd','scripts/books/catalog.gd',
+                                     'scripts/books/cover.gd','scripts/books/library.gd'))
+    for script in scripts:
+        path = script.relative_to(root).as_posix()
+        if not find(path) and len(find(path + '.remap')) != 1:
+            raise SystemExit('Missing actual North Harbor runtime script: ' + path)
+    for shader in [p for d in ('scripts/jobs/maritime','assets/jobs/port_hub')
+                   for p in (root / d).rglob('*.gdshader')]:
+        path = shader.relative_to(root).as_posix()
+        if not find(path) and not find(path + '.remap'):
+            raise SystemExit('Missing actual North Harbor shader: ' + path)
+    [project] = [n for n in entries if Path(n).name == 'project.binary']
+    if b'world_30x_metropolis' not in z.read(project):
+        raise SystemExit('Production package has no Metropolis world feature')
+    print(f'NORTH_HARBOR_CONTENTS_OK imports={len(assets)} raw={len(raw)} runtime={len(scripts)}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
@@ -326,6 +387,7 @@ def main():
         check_guard_physical_pack(z, root)
         check_atmosphere_pack(z, root)
         check_mining_pack(z, root)
+        check_north_harbor_pack(z, root)
         native_extras = (
             *sorted((root / 'assets/metro/tunnel_native').glob('*.scn')),
             *sorted((root / 'assets/interior_craft').rglob('*.scn')),

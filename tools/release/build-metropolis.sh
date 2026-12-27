@@ -114,6 +114,21 @@ done
 check metropolis_frontier_roads "$tmp/roads.log"
 DISTRICT_V7_METRICS="$tmp/district-identity-v7.csv" check district_identity "$tmp/district-identity-v7.log"
 grep -Eq "^V7_ASSERT ([0-9]+)/\1 people=41552" "$tmp/district-identity-v7.log"
+# Northern Harbor real-world, port, maritime and content checks. Use actual
+# wall-time pacing, no rendering/capture or timing thresholds on CI hosts.
+harbor_check() {
+  local name="$1" log="$tmp/harbor-$1.log"; shift
+  local stage="$tmp/harbor-$name"
+  mkdir -p "$stage/data" "$stage/config" "$stage/cache"
+  XDG_DATA_HOME="$stage/data" XDG_CONFIG_HOME="$stage/config" XDG_CACHE_HOME="$stage/cache" \
+    timeout 300 godot --headless --max-fps 30 --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$log"
+  if grep -Eq '^ERROR:|^SCRIPT ERROR|Parse Error|^FAIL( |:)' "$log"; then return 1; fi
+}
+for name in north_coast north_coast_roads port_hub_preview port_enclave_runtime tidefolk_visual port_navigation_book maritime_audio maritime_navigation maritime_market_bridge maritime_streaming maritime_offshore; do
+  harbor_check "$name"
+done
+harbor_check north_coast_live -- --north-coast-preview
+harbor_check north_harbor_handoff -- --north-coast-preview
 for test_name in metropolis_parking metropolis_frontier_transit metropolis_personal_car metropolis_residence recovered_metropolis_hq_death metropolis_recovered_hotfix metropolis_metro_explorer; do
   check "$test_name" "$tmp/$test_name.log" -- --world-30x-metropolis --seed=60
 done
@@ -276,6 +291,17 @@ if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" == 1 ]]; then
 fi
 godot --headless --path "$project" --export-pack 'Android Metropolis V4' "$tmp/content.zip"
 python3 "$project/tools/release/check-metropolis-contents.py" --root "$project" "$tmp/content.zip"
+# Start the actual packaged production feature (NO preview argument), using
+# an external QA script so diagnostics are not shipped. Test real save/reload
+# in isolated storage and ensure 0.28's slot remains byte-identical.
+if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" != 1 ]]; then
+  mkdir -p "$tmp/packed-harbor-run" "$tmp/packed-harbor-data" "$tmp/packed-harbor-config" "$tmp/packed-harbor-cache"
+  (cd "$tmp/packed-harbor-run" && WORLD30_ISOLATED_QA=1 XDG_DATA_HOME="$tmp/packed-harbor-data" XDG_CONFIG_HOME="$tmp/packed-harbor-config" XDG_CACHE_HOME="$tmp/packed-harbor-cache" \
+    timeout 300 godot --headless --max-fps 30 --main-pack "$tmp/content.zip" -s "$project/tests/north_harbor_release_boot.gd") 2>&1 | tee "$tmp/packed-harbor.log"
+  grep -Fq 'PACK_NORTH_HARBOR_BOOT_OK' "$tmp/packed-harbor.log"
+  grep -Fq 'PACK_NORTH_HARBOR_SAVE_OK' "$tmp/packed-harbor.log"
+  if grep -Eq '^ERROR:|^SCRIPT ERROR|Parse Error|^FAIL( |:)' "$tmp/packed-harbor.log"; then exit 1; fi
+fi
 if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" == 1 ]]; then
   python3 "$project/tools/release/check-guard-recordings.py" "$project" "$tmp/content.zip"
   python3 "$project/tools/release/test-guard-body-art.py"

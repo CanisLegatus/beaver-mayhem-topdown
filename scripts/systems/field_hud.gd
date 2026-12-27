@@ -294,6 +294,14 @@ func _hud_step(dt):
  for b in quick_slots:b.show()
  quick_slots[2].hide();quick_slots[3].hide()
  location.text=game.level.model.investigation.district(cell);province.text="Пров.: "+territory.district
+ if game.level.model.north_coast_enabled and game.player.position.y<0.:
+  var nearest:={}
+  var distance:=INF
+  for site:Dictionary in game.level.model.NorthCoast.ports():
+   var d:float=game.player.position.distance_squared_to(site.land)
+   if d<distance:nearest=site;distance=d
+  location.text=nearest.get("name","Северное побережье") if distance<1600.*1600. else "Северное побережье"
+  province.text="Портовый район"
  battle=Signals.local_battle(s,territory.id);incoming={};incoming_eta=INF
  faction_left="beaver";faction_right=territory.owner if territory.owner!="beaver" else "spacex"
 
@@ -386,8 +394,9 @@ func _hud_step(dt):
  var context:bool=npc!=null or game.nearby_terminal()!=""
  var service:bool=not game.nearby_service().is_empty()
  interact.text="E · ГОВОРИТЬ" if npc!=null and not at_home else "E · ВОЙТИ ДОМОЙ" if at_home else "E · "+door_action if not door.is_empty() and not context else "E · ВЗАИМОДЕЙСТВИЕ"
+ if game.nearby_north_harbor():interact.text="E · ВОКЗАЛ"
  interact.tooltip_text=str(door.get("label",""))
- interact.visible=game.mode=="playing" and (at_home or context or service or not door.is_empty())
+ interact.visible=game.mode=="playing" and (at_home or context or service or not door.is_empty() or game.nearby_north_harbor())
  building_button.visible=game.mode=="playing" and not door.is_empty() and context
  building_button.tooltip_text=str(door.get("label",""))
  transit_button.visible=game.mode=="playing" and not stop.is_empty()

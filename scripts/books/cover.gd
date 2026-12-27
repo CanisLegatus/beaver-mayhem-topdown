@@ -35,6 +35,7 @@ var _elapsed:=0.0
 var _from:=Vector2.ZERO
 const JobBinding=preload("res://scripts/books/job_bindings.gd")
 const BINDINGS:={
+ "b.navigation":["#284a5a","#17313e","#d6b77d","#14232c","I · СЕВЕРНАЯ ГАВАНЬ","МОРЕПЛАВАНИЕ"],
  "zamshel":["#245448","#133a31","#d4a959","#172422","I  ·  ЛЕСНАЯ ПЕЧАТЬ","ЗАМШЕЛ"],
  "censer":["#4b2734","#291722","#c18a57","#20171c","II  ·  ПЕПЕЛ И ДЫМ","КАДИЛО"],
  "thimble":["#344f6b","#213344","#dfa275","#14222f","III  ·  ПОЛЕВОЙ ЖУРНАЛ","НАПАЛЕЧНИК"],

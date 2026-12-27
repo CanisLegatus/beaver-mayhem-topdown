@@ -56,7 +56,8 @@ func setup(g,seed_value,generation=1,pilot=false,saved_site:Dictionary={},prepar
  if ResourceLoader.exists("res://assets/water.png"):water_texture=game.assets.get_texture("water")
  # Boundary and visible winding river are real geometry.
  var size=model.world_size()
- for r in [Rect2(-40,-40,size+80,40),Rect2(-40,0,40,size),Rect2(size,0,40,size),Rect2(0,size,size,40)]:solid(r)
+ var north:int=model.north_row()*800
+ for r in [Rect2(-40,north-40,size+80,40),Rect2(-40,north,40,size-north),Rect2(size,north,40,size-north),Rect2(0,size,size,40)]:solid(r)
  for i in range(model.river_points.size()-1):
   var p=model.river_points[i];var q=model.river_points[i+1]
   if i not in model.bridge_segments:
@@ -108,7 +109,7 @@ func _process(dt):
 func prefetch_heading(at:Vector2,heading:Vector2)->void:
  if model.world_pack==null:return
  var lead:=Vector2i(((at+heading*1250.)/800.).floor())
- if lead==ahead_cell or not model.topology.world.has_point(lead):return
+ if lead==ahead_cell or not model.world_cells().has_point(lead):return
  ahead_cell=lead
  if model.chunk_at(lead).is_empty():stop_corrupt_world()
 
@@ -119,10 +120,10 @@ func stop_corrupt_world()->void:
  push_error("WORLD30 stream stopped: bad page")
 
 func stream_at(pos:Vector2,force=false):
- var cell=Vector2i(clampi(int(pos.x/800),0,model.chunk_count-1),clampi(int(pos.y/800),0,model.chunk_count-1))
+ var cell=Vector2i(clampi(int(pos.x/800),0,model.chunk_count-1),clampi(floori(pos.y/800.),model.north_row(),model.chunk_count-1))
  explored[cell]=true
  var wanted:Dictionary={}
- for y in range(maxi(0,cell.y-1),mini(model.chunk_count,cell.y+2)):
+ for y in range(maxi(model.north_row(),cell.y-1),mini(model.chunk_count,cell.y+2)):
   for x in range(maxi(0,cell.x-1),mini(model.chunk_count,cell.x+2)):
    wanted[Vector2i(x,y)]=true
  if game.has_method("drive_camera_stream_rect"):
@@ -130,7 +131,7 @@ func stream_at(pos:Vector2,force=false):
   if envelope.has_area() and envelope.get_center().distance_squared_to(pos)<1200.*1200.:
    var first:=Vector2i((envelope.position/800.).floor())
    var last:=Vector2i((envelope.end/800.).floor())
-   for y in range(maxi(0,first.y),mini(model.chunk_count,last.y+1)):
+   for y in range(maxi(model.north_row(),first.y),mini(model.chunk_count,last.y+1)):
     for x in range(maxi(0,first.x),mini(model.chunk_count,last.x+1)):
      wanted[Vector2i(x,y)]=true
  if cell==previous_cell and wanted==previous_stream_keys and not force:return
@@ -162,7 +163,7 @@ func stream_at(pos:Vector2,force=false):
 func camera_rect_ready(rect:Rect2)->bool:
  var first:=Vector2i((rect.position/800.).floor())
  var last:=Vector2i((rect.end/800.).floor())
- for y in range(maxi(0,first.y),mini(model.chunk_count,last.y+1)):
+ for y in range(maxi(model.north_row(),first.y),mini(model.chunk_count,last.y+1)):
   for x in range(maxi(0,first.x),mini(model.chunk_count,last.x+1)):
    if not loaded.has(Vector2i(x,y)):return false
  return true
@@ -178,7 +179,7 @@ func pump_stream():
   var info=model.chunk_at(key)
   if info.is_empty():stop_corrupt_world();return
   # Copy only the generation data the worker reads.
-  var snapshot={"cell":key,"buildings":info.buildings.duplicate(true),"props":info.props.duplicate(true)}
+  var snapshot={"cell":key,"buildings":info.buildings.duplicate(true),"props":info.props.duplicate(true),"coastal":info.get("coastal",false),"water_only":info.get("water_only",false)}
   chunk_jobs.submit(key,Geometry.prepare.bind(snapshot,model.cell_seed(key,14)),true)
  # Finish publishing the current ring before rebuilding its shared navigation.
  # Publishing at most one chunk per frame also spreads first-draw work.
@@ -223,6 +224,7 @@ func _exit_tree():
  for node in staging.values():node.free()
  staging.clear()
 func populate(cell:Vector2i,player_pos:Vector2):
+ if cell.y<0:return
  var bandits=model.generation>=2 and model.province(cell)=="frontier" and posmod(model.cell_seed(cell,14)/197,13)==0
  if not model.bases.is_empty() and not bandits:return
  var population=populations.get(cell,{"epoch":0,"eligible":true,"actors":[],"unloaded_at":cell})
@@ -266,8 +268,9 @@ func blocked(pos:Vector2,padding=18.0,ignored=Rect2())->bool:
  if not home_site.is_empty() and home_site.rect.grow(padding).has_point(pos):return true
  if river_blocked(pos,padding):return true
  if is_instance_valid(game.strategy) and game.strategy.navigation_blocked(pos,padding,ignored):return true
- if pos.x<padding or pos.y<padding or pos.x>model.world_size()-padding or pos.y>model.world_size()-padding:return true
- var cell=Vector2i(int(pos.x/800),int(pos.y/800))
+ if pos.x<padding or pos.y<model.north_row()*800+padding or pos.x>model.world_size()-padding or pos.y>model.world_size()-padding:return true
+ if model.north_coast_enabled and (model.NorthCoast.water(pos,padding) or model.NorthCoast.structure_blocked(pos,padding)):return true
+ var cell=Vector2i((pos/800.).floor())
  for y in range(cell.y-1,cell.y+2):
   for x in range(cell.x-1,cell.x+2):
    var key=Vector2i(x,y)

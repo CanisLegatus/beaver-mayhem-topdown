@@ -57,6 +57,16 @@ func build_step()->bool:
 func publish(incremental=false):
  if published:return
  published=true
+ if data.get("coastal",false):
+  z_index=-512
+  var coast=preload("res://scripts/world/north_coast.gd")
+  var body:=StaticBody2D.new();body.collision_layer=1;body.collision_mask=0
+  for polygon:PackedVector2Array in coast.barriers(data.cell):
+   var shape:=CollisionPolygon2D.new();shape.polygon=polygon;body.add_child(shape)
+  if body.get_child_count()>0:add_child(body)
+  else:body.free()
+  if not data.get("water_only",false):coast.place_terminal(self)
+  return
  var case_view=preload("res://scripts/investigation/presentation.gd").new();add_child(case_view);case_view.setup(game,data.cell,incremental)
  if data.has("outcast_site") or (data.has("campaign_district") and data.campaign_style!="neutral"):
   var spores=preload("res://scripts/world/outcast_spores.gd").new()
@@ -132,6 +142,7 @@ func _draw():
  if not build_complete:return
  var base=Vector2(data.cell)*800
  preload("res://scripts/world/terrain.gd").draw_ground(self,game.level.model,data.cell)
+ if data.get("coastal",false):return
  var puddle_tex=game.assets.get_texture("puddle")
  if puddle_tex and (game.level.model.generation<4 or game.level.model.owner_at(data.cell) in ["neutral","beaver"]):
   for puddle in decorations:

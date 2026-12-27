@@ -20,7 +20,7 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
  var shoulder_caps={}
  var gravel_caps={}
  var asphalt_caps={}
- var dirt_hamlet:bool=theme_override in ["hamlet","beaver","outcast"] or model.chunks[cell].has("old_hamlet")
+ var dirt_hamlet:bool=theme_override in ["hamlet","beaver","outcast"] or model.chunks.get(cell,{}).has("old_hamlet")
  for edge in model.country.nearby_segments(cell):
   var a:Vector2=edge.a
   var b:Vector2=edge.b
@@ -115,7 +115,7 @@ static func draw(canvas,model,cell:Vector2i,theme_override=""):
   submit(canvas,shoulders,grain,Color("726044"))
   submit(canvas,gravel,grain,Color("ac8e62"))
   submit(canvas,asphalt,grain,Color("8b785d"))
- elif theme=="hamlet" or model.chunks[cell].has("old_hamlet"):
+ elif theme=="hamlet" or model.chunks.get(cell,{}).has("old_hamlet"):
   submit(canvas,shoulders,grain,Color("736d55"))
   submit(canvas,gravel,grain,Color("9e9278"))
   submit(canvas,asphalt,grain,Color("766e61"))

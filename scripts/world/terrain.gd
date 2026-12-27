@@ -31,6 +31,9 @@ static func draw_groups(canvas,groups,prefix,color=Color.WHITE):
    if tex==null:tex=canvas.game.assets.get_texture("terrain_v3" if prefix=="ground_" else "road_dirt")
   canvas.road_meshes.append(mesh);canvas.draw_mesh(mesh,tex,Transform2D.IDENTITY,color)
 static func draw_ground(canvas,_model,cell):
+ if canvas.data.get("coastal",false):
+  _model.NorthCoast.draw_chunk(canvas,_model,cell)
+  return
  var base=Vector2(cell)*800;var ground={};var roads={};canvas.road_meshes.clear()
  var dialect=preload("res://scripts/world/district_frontier_preview.gd")
  var variant=dialect.active_theme(canvas.game,_model.chunks[cell])

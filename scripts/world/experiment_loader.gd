@@ -59,6 +59,9 @@ func prepare_fixed(metropolis:bool=false,layout:String="",local_access:bool=true
   pack=candidate.world_pack
   if want_inner and not inner_layout.install(candidate,inner_layout.V6_PATH if inner_target==inner_layout.V6_ID else inner_layout.V5_PATH if inner_target==inner_layout.V5_ID else inner_layout.PATH,inner_target):return {"error":"Несовместимый атлас внутренних улиц"}
  if want_identity and not identity.install(candidate):return {"error":"Несовместимый атлас районов V7"}
+ if want_identity and preload("res://scripts/world/north_coast.gd").requested():
+  candidate.north_coast_enabled=true
+  candidate.north_coast_links=preload("res://scripts/world/north_coast.gd").attach_roads(candidate)
  var start:=Vector2i(candidate.spawn/800.)
  for y in range(start.y-1,start.y+2):
   for x in range(start.x-1,start.x+2):

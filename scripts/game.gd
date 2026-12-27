@@ -208,7 +208,7 @@ var experiment_version:=11
 var experiment_frame_delay:=0
 
 static func metropolis_requested()->bool:
- return OS.has_feature("world_30x_metropolis") or "--world-30x-metropolis" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v1" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v2" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v3" in OS.get_cmdline_user_args() or "--inner-districts-v4" in OS.get_cmdline_user_args() or "--inner-districts-v5" in OS.get_cmdline_user_args() or "--inner-districts-v6" in OS.get_cmdline_user_args() or "--district-identity-v7" in OS.get_cmdline_user_args()
+ return "--north-coast-preview" in OS.get_cmdline_user_args() or OS.has_feature("world_30x_metropolis") or "--world-30x-metropolis" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v1" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v2" in OS.get_cmdline_user_args() or "--world-30x-metropolis-v3" in OS.get_cmdline_user_args() or "--inner-districts-v4" in OS.get_cmdline_user_args() or "--inner-districts-v5" in OS.get_cmdline_user_args() or "--inner-districts-v6" in OS.get_cmdline_user_args() or "--district-identity-v7" in OS.get_cmdline_user_args()
 
 static func metropolis_expected_layout()->String:
  var overlay=preload("res://scripts/world/metropolis_overlay.gd")
@@ -390,7 +390,7 @@ func start_level(seed_value=0,generation=0,pilot=false,saved_home:Dictionary={},
  var case_events=preload("res://scripts/investigation/events.gd").new();world.add_child(case_events);case_events.setup(self)
  level.register_population()
  player=Actor.new();player.setup(self,"player",level.model.district_preview.get("spawn",level.model.spawn));world.add_child(player);player.aim=Vector2.UP
- camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=level.model.world_size();camera.limit_top=0;camera.limit_bottom=level.model.world_size();player.add_child(camera);update_camera_zoom()
+ camera=Camera2D.new();camera.position_smoothing_enabled=true;camera.position_smoothing_speed=8;camera.limit_left=0;camera.limit_right=level.model.world_size();camera.limit_top=level.model.north_row()*800;camera.limit_bottom=level.model.world_size();player.add_child(camera);update_camera_zoom()
  atmosphere=Atmosphere.new();world.add_child(atmosphere);atmosphere.setup(self)
  trump=NPC.new();trump.setup(self,"trump",level.model.trump.position);world.add_child(trump)
  keeper=NPC.new();keeper.setup(self,"keeper",level.model.tavern.position);world.add_child(keeper);keeper.hide();merchant=keeper
@@ -1186,6 +1186,32 @@ func shared_3d_field_room()->Control:
  return room
 func uses_shared_hud()->bool:return uses_indoor_hud() or is_instance_valid(shared_3d_field_room())
 
+const NORTH_HUB_SCRIPT="res://scripts/jobs/port_hub/lab.gd"
+func nearby_north_harbor()->bool:
+ if mode!="playing" or not is_instance_valid(player) or level==null or not level.model.north_coast_enabled:return false
+ var door:=Vector2(103200.,-914.)
+ return player.position.distance_squared_to(door)<94.*94. and ResourceLoader.exists(NORTH_HUB_SCRIPT) and line_clear(player.position,door)
+
+func enter_north_harbor()->void:
+ if not nearby_north_harbor():return
+ var hub_script:=load(NORTH_HUB_SCRIPT) as GDScript
+ if hub_script==null or not hub_script.can_instantiate():return
+ transit_stop={"id":"north-harbor-authority","mode":"port","position":level.model.NorthCoast.port("north-harbor-authority").door}
+ _open_separate("station")
+ separated=hub_script.new()
+ view.panel.add_child(separated)
+ separated.bind_campaign(self,strategy.state,"zone-3-3")
+ separated.closed.connect(_close_north_harbor,CONNECT_DEFERRED)
+ separated.begin(self,view.panel,"port_hub")
+
+func _close_north_harbor()->void:
+ if mode!="station" or transit_stop.get("mode")!="port":return
+ if is_instance_valid(player):
+  player.position=Vector2(level.model.NorthCoast.port("north-harbor-authority").door)+Vector2(0,20.)
+  level.stream_at(player.position,true)
+  camera.reset_smoothing();camera.force_update_scroll()
+ _close_separate()
+
 func interact():
  var shared:=shared_3d_field_room()
  if is_instance_valid(shared):shared.interact();return
@@ -1193,6 +1219,7 @@ func interact():
  if is_instance_valid(active_room):
   active_room.interact();return
  if mode!="playing":return
+ if nearby_north_harbor():enter_north_harbor();return
  if can_enter_home():enter_home();return
  var terminal=nearby_terminal()
  if terminal!="":
@@ -1425,6 +1452,9 @@ func _remove_separate_screen()->void:
  separated=null
 
 func _cancel_separate_by_input()->void:
+ if mode=="station" and transit_stop.get("mode")=="port" and is_instance_valid(separated):
+  if separated.has_method("back") and not is_instance_valid(separated.get("voyage")):separated.back()
+  return
  if mode=="transit":
   if is_instance_valid(separated) and separated.has_method("leave"):separated.leave()
   return

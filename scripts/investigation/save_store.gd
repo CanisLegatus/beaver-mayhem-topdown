@@ -15,11 +15,13 @@ const WORLD_30X_NEIGHBORHOODS_PATH="user://woodland-world-30x-neighborhoods-v3.d
 const WORLD_30X_INNER_DISTRICTS_PATH="user://woodland-world-30x-inner-districts-v4.dat"
 const WORLD_30X_INNER_THROUGH_STREETS_PATH="user://woodland-world-30x-inner-districts-v5.dat"
 const WORLD_30X_INNER_REPLAN_PATH="user://woodland-world-30x-inner-districts-v6.dat"
+const WORLD_30X_NORTH_COAST_PATH="user://woodland-world-30x-north-coast-v1.dat"
 const WORLD_30X_DISTRICT_IDENTITY_PATH="user://woodland-world-30x-district-identity-v7.dat"
 const CivicBuildings=preload("res://scripts/world/civic_buildings.gd")
 
 static func fixed_path_for(model)->String:
  if model==null or model.generation!=FixedSave.GEN or model.world_pack==null:return ""
+ if model.north_coast_enabled:return WORLD_30X_NORTH_COAST_PATH
  match model.world_pack.layout_id:
   FixedSave.LAYOUT:return WORLD_30X_PATH
   FixedSave.METROPOLIS_LAYOUT:return WORLD_30X_METROPOLIS_PATH
@@ -39,7 +41,7 @@ static func fixed_layout_for(slot:String)->String:
   WORLD_30X_NEIGHBORHOODS_PATH:return FixedSave.NEIGHBORHOOD_LAYOUT
   WORLD_30X_INNER_DISTRICTS_PATH:return FixedSave.INNER_DISTRICTS_LAYOUT
   WORLD_30X_INNER_THROUGH_STREETS_PATH:return FixedSave.INNER_THROUGH_STREETS_LAYOUT
-  WORLD_30X_DISTRICT_IDENTITY_PATH:return FixedSave.DISTRICT_IDENTITY_LAYOUT
+  WORLD_30X_DISTRICT_IDENTITY_PATH,WORLD_30X_NORTH_COAST_PATH:return FixedSave.DISTRICT_IDENTITY_LAYOUT
   WORLD_30X_INNER_REPLAN_PATH:return FixedSave.INNER_REPLAN_LAYOUT
  return ""
 

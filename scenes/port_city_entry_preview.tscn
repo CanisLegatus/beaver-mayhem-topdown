@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/jobs/port_hub/city_entry_preview.gd" id="1"]
+
+[node name="NorthHarborCityEntry" type="Node3D"]
+script = ExtResource("1")

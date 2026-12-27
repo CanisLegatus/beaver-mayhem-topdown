@@ -313,9 +313,24 @@ func generate_chunk(cell:Vector2i,biome:String)->Dictionary:
   data.enemy_spawns.append(p)
  return data
 # Production fixed worlds resolve cold geometry from the indexed archive.
+const NorthCoast=preload("res://scripts/world/north_coast.gd")
+var north_coast_enabled:=false
+var north_coast_links:Dictionary={}
+func north_row()->int:return NorthCoast.MIN_ROW if north_coast_enabled else 0
+func world_cells()->Rect2i:
+ return Rect2i(0,north_row(),chunk_count,chunk_count-north_row())
+
 func chunk_at(cell:Vector2i)->Dictionary:
- if not topology.world.has_point(cell):return {}
- if world_pack!=null:return world_pack.page(self,cell)
+ if not world_cells().has_point(cell):return {}
+ if cell.y<0:return NorthCoast.page(cell)
+ if world_pack!=null:
+  var parcel:Dictionary=world_pack.page(self,cell)
+  if north_coast_enabled and cell.y<20 and parcel.has("props"):
+   var choices:Array=country.nearby_segments(cell).filter(func(e):return e.get("north_access",false))
+   if not choices.is_empty():
+    parcel=parcel.duplicate()
+    parcel.props=parcel.props.filter(func(p):return not country.blocks_prop(p.position,choices))
+  return parcel
  return streaming_chunk(chunks[cell])
 
 func region_at(pos:Vector2)->String:

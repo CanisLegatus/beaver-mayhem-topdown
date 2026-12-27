@@ -50,11 +50,15 @@ func setup(g,callback):
  var began=Time.get_ticks_usec()
  game=g;choose=callback;custom_minimum_size=Vector2.ONE*MAP_SIZE;mouse_filter=Control.MOUSE_FILTER_STOP
  clip_contents=true
- MAP_SCALE=MAP_SIZE/game.level.model.world_size()
+ var model=game.level.model
+ MAP_SCALE=MAP_SIZE/float(model.world_size()-model.north_row()*800)
+ offset.y=-model.north_row()*800.*MAP_SCALE
+ offset.x=(MAP_SIZE-model.world_size()*MAP_SCALE)*.5
  background=Node2D.new();background.show_behind_parent=true;add_child(background)
  max_zoom=maxf(16.,.56/MAP_SCALE)
  atlas.setup(g)
  prepare_background()
+ background.position=offset
  background.draw.connect(draw_background)
  local_road_canvas=Node2D.new();background.add_child(local_road_canvas)
  local_road_canvas.draw.connect(draw_local_roads)
@@ -95,8 +99,11 @@ func job_pin()->Dictionary:
  return game.work_board.navigation_target()
 
 func apply_view():
- var min_offset=Vector2.ONE*MAP_SIZE*(1.0-zoom)
- offset=offset.clamp(min_offset,Vector2.ZERO)
+ var model=game.level.model
+ var width:float=model.world_size()*MAP_SCALE*zoom
+ var min_offset:=Vector2(minf(0.,MAP_SIZE-width),MAP_SIZE-width)
+ var max_offset:=Vector2(maxf(0.,MAP_SIZE-width),-model.north_row()*800.*MAP_SCALE*zoom)
+ offset=offset.clamp(min_offset,max_offset)
  background.position=offset;background.scale=Vector2.ONE*zoom
  refresh_local_roads()
  queue_redraw()
@@ -321,7 +328,7 @@ func prepare_background():
  if not cached.is_empty():
   biome_texture=cached.texture;river_line=cached.river;road_lines=cached.roads
   return
- var edge=int(MAP_SIZE)
+ var edge=roundi(model.world_size()*MAP_SCALE)
  var image=Image.create_empty(edge,edge,false,Image.FORMAT_RGBA8)
  image.fill(Color("163237"))
  if model.generation>=3:
@@ -329,7 +336,10 @@ func prepare_background():
   # pixel blocks under the largest zoom. Keep the atlas texture tiny.
   var terrain=Image.create_empty(50,50,false,Image.FORMAT_RGBA8)
   for y in 50:
-   for x in 50:terrain.set_pixel(x,y,model.land_tint(Vector2(x*9+4,y*9+4)/MAP_SCALE).darkened(.35))
+   for x in 50:
+    var sample:Vector2=Vector2(x*9+4,y*9+4)/MAP_SCALE
+    if model.north_coast_enabled:sample=(Vector2(x,y)+Vector2.ONE*.5)*(float(model.world_size())/50.)
+    terrain.set_pixel(x,y,model.land_tint(sample).darkened(.35))
   terrain.resize(edge,edge,Image.INTERPOLATE_BILINEAR)
   image=terrain
  else:
@@ -355,6 +365,8 @@ func legacy_roads(roads):
    road_lines.append(roads.points[id]*MAP_SCALE);road_lines.append(roads.points[other]*MAP_SCALE)
 
 func draw_background():
+ var model=game.level.model
+ if model.north_coast_enabled:model.NorthCoast.draw_atlas(background,model.world_size(),MAP_SCALE)
  background.draw_texture(biome_texture,Vector2.ZERO)
  if river_line.size()>1:background.draw_polyline(river_line,Color("4a8397"),1.1)
  if not road_lines.is_empty():background.draw_multiline(road_lines,Color(.9,.8,.6,.40),.46)
@@ -366,7 +378,7 @@ func refresh_local_roads():
  if not local_road_canvas.visible:return
  var low:=Vector2i((-offset/detail/ATLAS_ROAD_CELL).floor())-Vector2i.ONE
  var high:=Vector2i(((Vector2.ONE*MAP_SIZE-offset)/detail/ATLAS_ROAD_CELL).floor())+Vector2i.ONE*2
- var area:=Rect2i(low,high-low).intersection(Rect2i(0,0,model.chunk_count,model.chunk_count))
+ var area:=Rect2i(low,high-low).intersection(model.world_cells())
  if area!=local_road_area:
   local_road_area=area
   local_road_lines.clear()
@@ -383,6 +395,14 @@ func draw_local_roads():
 func _draw():
  var began=Time.get_ticks_usec()
  var s=game.strategy.state;var scale_value=MAP_SCALE*zoom
+ if game.level.model.north_coast_enabled:
+  for row:Dictionary in game.level.model.NorthCoast.ports():
+   var loc:Vector2=row.land*scale_value
+   var pt:Vector2=loc+offset
+   if Rect2(Vector2.ZERO,Vector2.ONE*MAP_SIZE).has_point(pt):
+    draw_circle(pt,4.0 if row.kind=="main" else 2.8,Color("f4d0a6"))
+    if row.kind=="main" or zoom>=2.:
+     draw_string(ThemeDB.fallback_font,pt+Vector2(7,-7),row.name,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("f4d0a6"))
  draw_set_transform(offset)
  var visible_area=Rect2(-offset,Vector2.ONE*MAP_SIZE)
  var zones:bool=atlas.visible_layers.zones

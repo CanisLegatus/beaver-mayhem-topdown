@@ -36,7 +36,7 @@ func _ready()->void:
  row=VBoxContainer.new();row.size_flags_horizontal=SIZE_EXPAND_FILL;row.add_theme_constant_override("separation",7);list.add_child(row)
  details=Control.new();details.position=Vector2(619,144);details.size=Vector2(309,355);add_child(details)
  for id:String in Books.ORDER:
-  if at_shelf or inventory.owns_book(id):_add_volume(id)
+  if (at_shelf and not Books.ITEMS[id].get("purchase_only",false)) or inventory.owns_book(id):_add_volume(id)
  if actions.is_empty():
   Style.label(self,"В рюкзаке ещё нет книг.",Rect2(52,180,520,45),23,Style.MUTED,true)
   return
@@ -96,7 +96,7 @@ func _use(id:String)->void:
  if not actions.has(id):return
  selection=id
  if inventory.owns_book(id):read_requested.emit(id)
- elif at_shelf and inventory.take_book(id):
+ elif at_shelf and not Books.ITEMS[id].get("purchase_only",false) and inventory.take_book(id):
   caption.text="В инвентаре: «%s»."%Books.ITEMS[id].title
   _refresh_button(id);_refresh_detail(id)
 
