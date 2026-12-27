@@ -127,9 +127,15 @@ func core()->void:
  Watch.tick(n,Watch.LENGTH.flee+.01)
  check(n.lost==1 and Watch.valid(n),"hungry miss charges one sack")
 
+# Door access now includes the real 1.24-second walk around the chair.
+# Wait for the transition to finish, not the old fixed camera-cut delay.
+func settle_view()->void:
+ if is_instance_valid(t):
+  var deadline:=Time.get_ticks_msec()+4000
+  while t.view_in_motion and Time.get_ticks_msec()<deadline:await process_frame
+
 func tap(b:Button)->void:
- if is_instance_valid(t) and is_instance_valid(t.supply) and b==t.supply.return_button and t.view_in_motion:
-  await create_timer(.95).timeout
+ await settle_view()
  if not is_instance_valid(b) or not b.is_visible_in_tree() or b.disabled:
   check(false,"visible touch button "+(String(b.name) if is_instance_valid(b) else "missing"));return
  for press:bool in [true,false]:
@@ -157,6 +163,7 @@ func motion_frames(count:int,advance_watch:=false)->void:
   motion_id+=1
 
 func open_prop(key:String,alternate:=false)->void:
+ await settle_view()
  check(Context.focus(t,key),"physical prop selected: "+key)
  await tap(t.head_look.secondary if alternate else t.head_look.primary)
 func _test()->void:
