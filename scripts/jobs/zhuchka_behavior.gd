@@ -36,6 +36,7 @@ var pose: StringName=&"lying"
 var gaze: StringName=&"player"
 var alert:=false
 var playing:=false
+var idle_approach:=true
 var live:=true
 var ended_round:=false
 var _waiting_on_player:=true
@@ -164,7 +165,7 @@ func event(kind:StringName,payload:Dictionary={})->void:
    playing=true;_wake();_destination(&"table");_pose(&"sitting")
    _gaze(&"cards");_card_wait=clock;_last_card_think=false
    _look_again=clock+3.
-   _cue(&"card_study",.8)
+   if not _transition:_cue(&"card_study",.8)
   &"durak_exit":
    if not playing:return
    playing=false;_pending_card.clear();_paw_must_finish=false
@@ -176,6 +177,7 @@ func event(kind:StringName,payload:Dictionary={})->void:
    ended_round=false;_waiting_on_player=true
    if playing:_card_wait=clock;_last_card_think=false;_gaze(&"cards")
   &"route_arrived":
+   if payload.get("mark")==&"table" and playing and _pending_card.is_empty():_cue(&"card_study",.8)
    if payload.get("mark")==&"player" and not playing and _route==&"player":_pose(&"sitting")
   &"durak_action":
    _card_action(payload)
@@ -242,7 +244,7 @@ func _tick()->void:
    _cue(&"dream",rng.randf_range(.36,.60))
   return
  if clock>=_look_again and gaze!=&"player":_gaze(&"player")
- if clock>=_next_attention:
+ if idle_approach and clock>=_next_attention:
   _next_attention=clock+rng.randf_range(39.,79.)
   _destination(&"player");_pose(&"standing")
   _gaze(&"player");_cue(&"wag",.55)

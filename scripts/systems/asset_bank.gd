@@ -2,6 +2,27 @@ extends RefCounted
 # Keep immutable textures alive across streamed chunks to avoid repeated disk/decode stalls.
 var textures={}
 const CAMPUS_REGIONS=[Rect2(74,256,477,195),Rect2(698,107,483,461),Rect2(224,709,180,448),Rect2(743,741,394,391)]
+const METROPOLIS_ATLASES:=["city30/metropolis-facades","city30/metropolis-terraces","civilian_beaver","civilian_redneck","civilian_worker","civilian_spacex","civilian_cook","district_outcast/resident","district_frontier/beaver_resident"]
+var pending_atlases:Dictionary={}
+
+func warm_metropolis_async()->void:
+ for name:String in METROPOLIS_ATLASES:
+  if textures.has(name) or pending_atlases.has(name):continue
+  var path:="res://assets/"+name+".png"
+  if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path)==OK:
+   pending_atlases[name]=path
+
+func poll_metropolis_textures()->bool:
+ for name:String in pending_atlases.keys():
+  var path:String=pending_atlases[name]
+  var state:=ResourceLoader.load_threaded_get_status(path)
+  if state==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
+  if state==ResourceLoader.THREAD_LOAD_LOADED:
+   var texture:=ResourceLoader.load_threaded_get(path)
+   if texture is Texture2D:textures[name]=texture
+  pending_atlases.erase(name)
+ return pending_atlases.is_empty()
+
 func warm():
  var names=["terrain_v3","tree","logs","crate","ground","forest_ground","field_ground","town_ground","water","shed","bed","table","bar","wardrobe","chair","stove","rocket","roadster"]
  names.append_array(["cybertruck","guard_drone","electric_drone","turret_base","turret_gun","hay","tractor","cart","stump","bush","rock","wheat","corn","fence","timber","flowers","well"])

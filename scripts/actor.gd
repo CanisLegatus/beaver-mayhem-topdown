@@ -227,6 +227,7 @@ func _actor_step(dt):
    if candidate!=null:aim=(candidate.position-position).normalized()
   if game.firing(true) and commit_player_fire(func(dir:Vector2):
    return game.launch(global_position+dir*27.0,dir,"log",true,"player",self)):
+   game.frontier_arrival_left=0.0
    game.camera.offset=-aim*5
  else:
   velocity=motion_velocity
@@ -330,6 +331,16 @@ func update_enemy(dt):
  if is_instance_valid(game.strategy) and not game.strategy.state.hostile(faction,"player"):
   visible_target=false;alerted=false;windup=0
   velocity=navigation.direction(game,position,patrol_origin,dt)*40 if position.distance_to(patrol_origin)>40 else Vector2.ZERO
+  return
+ if faction=="bandits" and game.frontier_arrival_settles(self):
+  # Keep the existing body and pursuit record, but don't resume a frozen
+  # pre-aimed axe/charge on the first frame back at a public doorway.
+  visible_target=false;alerted=false;windup=0.0;charge_phase=0
+  charge_clock=maxf(charge_clock,.3)
+  cooldown=maxf(cooldown,.2)
+  state="Patrol"
+  var waiting:Vector2=game.pursuit.patrol_target(self)
+  velocity=navigation.direction(game,position,waiting,dt)*Balance.PATROL_SPEED if position.distance_to(waiting)>30.0 else Vector2.ZERO
   return
  var cfg=Balance.ENEMIES[kind]
  tactics.observe(dt)
@@ -601,6 +612,7 @@ func draw_ellipse_shadow():
 func record_attacker(allegiance):
  last_attacker=allegiance
  if allegiance=="player" and is_instance_valid(game.strategy):
+  if game.strategy.territorial_opponent(self,true):return
   var law_zone:String=game.strategy.state.key(Vector2i(position/800))
   var handled:bool=game.record_civic_offense(self,law_zone,"attack_police" if has_meta("civic_officer") else "assault",faction)
   if not handled:

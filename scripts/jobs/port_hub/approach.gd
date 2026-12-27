@@ -7,7 +7,7 @@ const Crafts=preload("res://scripts/jobs/port_hub/moored_craft.gd")
 const DockWater=preload("res://scripts/jobs/port_hub/shore_water.gd")
 const MaterialFit=preload("res://scripts/jobs/port_hub/skin.gd")
 const Yard=preload("res://assets/jobs/port_hub/harbor-yard.glb")
-const Exterior=preload("res://assets/jobs/port_hub/terminal-exterior.glb")
+const Waterfront=preload("res://scripts/jobs/port_hub/waterfront.gd")
 const Leaf=preload("res://assets/jobs/port_hub/terminal-door.glb")
 var character:CharacterBody3D
 var view:Camera3D
@@ -25,7 +25,7 @@ var touch_start:=Vector2.ZERO
 var enter_button:Button
 var point:=Vector3(0,1.43,12.85)
 func _ready()->void:
- var art:=Exterior.instantiate() as Node3D;add_child(art);MaterialFit.wrap(art,false,true)
+ Waterfront.mount_terminal(self)
  var harbor_yard:=Yard.instantiate() as Node3D;add_child(harbor_yard);MaterialFit.wrap(harbor_yard,false,true);Crafts.mount(harbor_yard)
  _shape(Vector3(0,-.17,20.),Vector3(48.9,.34,34.))
  _shape(Vector3(0,1.35,12.7),Vector3(35.,.22,6.6))
@@ -61,7 +61,7 @@ func _ready()->void:
  enter_button=Button.new();hud.add_child(enter_button);enter_button.text="Войти в порт"
  enter_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT);enter_button.offset_left=-200.;enter_button.offset_right=-24.;enter_button.offset_top=-75.;enter_button.offset_bottom=-23.
  enter_button.pressed.connect(open_entry);enter_button.hide()
- var title:=Label3D.new();add_child(title);title.text="СЕВЕРНАЯ ГАВАНЬ";title.font_size=42;title.outline_size=5;title.pixel_size=.007;title.position=Vector3(0,5.63,12.28)
+ var title:=Label3D.new();add_child(title);title.text="СЕВЕРНАЯ ГАВАНЬ";title.font_size=42;title.outline_size=5;title.pixel_size=.007;title.position=Vector3(0,5.57,12.411)
 func _shape(p:Vector3,s:Vector3)->void:
  var b:=StaticBody3D.new();add_child(b);b.position=p
  var c:=CollisionShape3D.new();var sh:=BoxShape3D.new();sh.size=s;c.shape=sh;b.add_child(c)

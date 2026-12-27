@@ -3,7 +3,9 @@ extends Node3D
 ## never either player's hidden hand, and never changes the game state.
 const Tray=preload("res://assets/jobs/guard/keeper-durak-tray.glb")
 const Rules=preload("res://scripts/minigames/guard_durak_rules.gd")
-const LOCATION:=Vector3(-.07,.398,-3.13)
+const LOCATION:=Vector3(-.07,.398,-2.64)
+const DOG_SEAT:=LOCATION+Vector3(-.49,-.370,0.)
+const PLAYER_EYE:=Vector3(.89,1.10,-2.54)
 const TRACK_Z:=[0.0,.049,-.049,.098,-.098,.147]
 var stock_mesh:Mesh
 var stock_material:StandardMaterial3D
@@ -17,8 +19,9 @@ func setup(mesh:Mesh)->void:
  stock_material=StandardMaterial3D.new()
  stock_material.albedo_color=Color("#e0cba3")
  stock_material.roughness=.82
- add_child(Tray.instantiate())
- hide()
+ var stand:=Tray.instantiate()
+ stand.name="CardStand"
+ add_child(stand)
 
 func _slot(i:int,defending:bool)->Vector3:
  return Vector3(-.017 if defending else .041,.006,slot_offset(i))

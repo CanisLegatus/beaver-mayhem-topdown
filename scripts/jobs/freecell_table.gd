@@ -2,6 +2,11 @@ extends Control
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 signal durak_requested
 signal guard_power_changed(available:bool)
+const CheckIn=preload("res://scripts/jobs/shift_check_in.gd")
+const CHECKIN_ART=preload("res://assets/jobs/mining/check-in-terminal.glb")
+const CHECKIN_ORIGIN:=Vector3(1.34,1.16,-1.62)
+const CHECKIN_TARGET:=CHECKIN_ORIGIN+Vector3(-.11,.125,0.)
+var checkin_terminal:Node3D
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
 const GuardRadio=preload("res://scripts/jobs/guard_radio_wave.gd")
 const GuardRadioActors=preload("res://scripts/jobs/guard_radio_actors.gd")
@@ -153,13 +158,15 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
   zhuchka_link=ZhuchkaLink.new()
   add_child(zhuchka_link)
   var marks:Dictionary[StringName,Vector3]={
-   &"player":Vector3(.51,.68,-3.06),&"cards":GuardDurakTray.LOCATION+Vector3(-.015,.02,0.),
+   &"player":GuardDurakTray.PLAYER_EYE,&"cards":GuardDurakTray.LOCATION+Vector3(-.015,.02,0.),
    &"paw":GuardDurakTray.LOCATION+Vector3(-.113,.019,0.),
    &"lamp":Vector3(-.635,1.118,-4.080),&"kettle":GuardTea.KETTLE,
    &"window":Vector3(0,1.5,-4.4),&"door":Vector3(.40,1.28,-.94)}
   var bed:Vector3=cozy.dog.global_position if cozy.dog.is_inside_tree() else cozy.dog.position
-  # The narrow walking strip is behind the desk, clear of its front legs.
-  var routes:Dictionary[StringName,Vector3]={&"bed":bed,&"table":bed,&"player":bed+Vector3(.19,0.,0.)}
+  # Separate work desk, game stand and dog bed; the short route is
+  # entirely on the open left side, away from the door and the chair.
+  var routes:Dictionary[StringName,Vector3]={&"bed":bed,&"table":GuardDurakTray.DOG_SEAT}
+  cozy.dog.configure_room_route(bed,GuardDurakTray.DOG_SEAT)
   zhuchka_link.setup(night,cozy.dog,marks,routes)
   if cozy.dog.has_signal(&"cue_contact"):
    cozy.dog.connect(&"cue_contact",_durak_paw_contact)
@@ -189,10 +196,44 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    if not night.radio.is_empty():
     radio_cast=GuardRadioActors.new();radio_cast.setup(yard)
   head_look=preload("res://scripts/jobs/guard_free_look.gd").new();add_child(head_look);head_look.setup(self)
+  if is_instance_valid(head_look.walk):head_look.walk._mesh_collision(durak_tray.get_node("CardStand"))
   _set_view(night.get("outside",false),false)
+  if checkin_waiting():
+   _mount_checkin()
+   yard.observe(night,0.)
+   weather.observe(night.seconds)
+   _refresh_environment()
+   if is_instance_valid(head_look.walk):head_look.walk.arrive_for_shift()
+   _set_notice("Пройдите в сторожку и отметьтесь на терминале.",GOLD)
+  elif night.has("checkin"):_mount_checkin()
   if tea.coffee.active() and not night.finished:_switch_guard_view("coffee",false)
   _refresh_watch()
   if night.finished:_begin_morning()
+
+func checkin_waiting()->bool:
+ return not night.is_empty() and night.get("checkin",{}).get("phase","")=="waiting"
+
+func _checkin_required()->bool:
+ if not checkin_waiting():return false
+ _set_notice("Начните смену на терминале!",GOLD)
+ return true
+
+func _mount_checkin()->void:
+ checkin_terminal=CHECKIN_ART.instantiate() as Node3D
+ checkin_terminal.name="GuardCheckInTerminal"
+ checkin_terminal.position=CHECKIN_ORIGIN;checkin_terminal.rotation.y=-PI*.5
+ space.add_child(checkin_terminal)
+ if is_instance_valid(head_look.walk):head_look.walk._mesh_collision(checkin_terminal)
+
+func check_in()->bool:
+ if not checkin_waiting() or not is_instance_valid(head_look) or not is_instance_valid(head_look.walk):return false
+ var walker=head_look.walk
+ if not walker.active or walker.outdoor or walker.horizontal(walker.body.position,CHECKIN_TARGET)>1.16:return false
+ if head_look.tool!="checkin":return false
+ if not CheckIn.begin(night.checkin,func():return 0,func(_delta):return false):return false
+ _set_notice("Смена началась · до 09:00 — 12 минут.",AQUA)
+ _refresh_watch()
+ return true
 
 func _mat(c:String,roughness:=.88)->StandardMaterial3D:
  var m:=StandardMaterial3D.new();m.albedo_color=Color(c);m.roughness=roughness
@@ -263,10 +304,11 @@ func _build_scene()->void:
   camera.transform=table_transform
  var eye_window:=Vector3(0,1.438,-3.573)
  window_transform=Transform3D(Basis.looking_at(Vector3(0,.78,-11.2)-eye_window,Vector3.UP),eye_window)
- var eye_dog:=Vector3(.58,.800,-3.246)
- dog_transform=Transform3D(Basis.looking_at(Vector3(-.395,.480,-3.382)-eye_dog,Vector3.UP),eye_dog)
- var table_eye:=Vector3(.51,.68,-3.06)
- durak_transform=Transform3D(Basis.looking_at(Vector3(-.18,.475,-3.26)-table_eye,Vector3.UP),table_eye)
+ var eye_dog:=Vector3(.78,1.14,-2.55)
+ var bed_focus:=GuardCozy.BED_AT+Vector3(.19,.27,-.11)
+ dog_transform=Transform3D(Basis.looking_at(bed_focus-eye_dog,Vector3.UP),eye_dog)
+ var table_eye:=GuardDurakTray.PLAYER_EYE
+ durak_transform=Transform3D(Basis.looking_at(Vector3(-.29,.43,-2.86)-table_eye,Vector3.UP),table_eye)
  var wood:=_mat("#4d3526")
  if ResourceLoader.exists("res://assets/jobs/guard/pine.png"):
   wood.albedo_color=Color("#b99c79")
@@ -393,6 +435,7 @@ func _button(words:String,rect:Rect2,callback:Callable,on_press:=false)->Button:
  add_child(b);return b
 
 func _command(action:String)->void:
+ if action not in ["back","manual"] and _checkin_required():return
  if _guard_asleep() and action!="morning":return
  if not night.is_empty() and night.get("finished",false) and action!="morning":return
  if is_instance_valid(tea) and action in ["back","manual","restart","new"]:tea.save_serving()
@@ -564,6 +607,9 @@ func _pick(screen_at:Vector2)->Vector2i:
 
 func _table_input(event:InputEvent)->void:
  if is_instance_valid(head_look) and head_look.input(event):table_hit.accept_event();return
+ if checkin_waiting():
+  if event is InputEventScreenTouch and event.pressed or event is InputEventMouseButton and event.pressed:_checkin_required()
+  table_hit.accept_event();return
  if is_instance_valid(supply) and supply.open_now():table_hit.accept_event();return
  if _guard_asleep() or coffee_view or coffee_discard_view:table_hit.accept_event();return
  if diagnostic_view:
@@ -623,6 +669,7 @@ func _table_input(event:InputEvent)->void:
  table_hit.accept_event()
 
 func _activate(pos:Vector2i)->void:
+ if _checkin_required():return
  if busy or state.done or (not night.is_empty() and (not is_at_table() or night.finished)):return
  if pos.x<0:
   selected=Vector2i(-1,-1);hint_to=-1;_redraw_cards(false);return
@@ -655,11 +702,13 @@ func _extend()->void:
  _activate(Vector2i(selected.x,selected.y-1))
 
 func _undo()->void:
+ if _checkin_required():return
  if busy or (not night.is_empty() and (state.done or night.finished)):return
  if Rules.undo(state):
   selected=Vector2i(-1,-1);hint_to=-1;_redraw_cards(true);_set_notice("Предыдущий ход отменён.",AQUA)
 
 func _hint()->void:
+ if _checkin_required():return
  if busy or (not night.is_empty() and (state.done or night.finished)):return
  var move:=Rules.hint(state)
  if move.is_empty():
@@ -778,9 +827,10 @@ func _set_guard_lens(view:String)->void:
  camera.size=board_view_size()
 
 func _has_live_deal()->bool:
- return is_instance_valid(durak_panel) and durak_panel.has_live_deal() and zhuchka_link.behavior.playing and not night.finished
+ return is_instance_valid(durak_panel) and durak_panel.has_live_deal() and not night.finished
 
 func _ask_durak()->void:
+ if _checkin_required():return
  if dog_view and not night.finished and not _guard_asleep():durak_requested.emit()
 
 func _pet_zhuchka()->void:
@@ -807,6 +857,7 @@ func _apply_booth_light()->void:
  if is_instance_valid(alarm_face):alarm_face.visible=powered
 
 func _tea_action()->void:
+ if _checkin_required():return
  if not is_instance_valid(tea) or night.finished or (not is_at_table() and not (is_instance_valid(head_look) and head_look.looking)) or _guard_asleep():return
  var missing:String=tea.waiting_supply()
  if not missing.is_empty():
@@ -817,6 +868,7 @@ func _tea_action()->void:
  tea.act();tea.save_serving();_refresh_watch()
 
 func _pick_drink()->void:
+ if _checkin_required():return
  if not is_instance_valid(tea) or night.finished or (not is_at_table() and not (is_instance_valid(head_look) and head_look.looking)) or _guard_asleep():return
  if tea.toggle_drink():
   tea.save_serving()
@@ -900,6 +952,7 @@ func _guard_dog_action_ready()->bool:
  return not (GuardRadio.active(night) and float(night.radio.dog_due)>0.0)
 
 func _intercept(action:String)->void:
+ if _checkin_required():return
  if _guard_asleep():return
  if action=="dogs":
   if not _guard_dog_action_ready():return
@@ -1036,6 +1089,7 @@ func _refresh_watch()->void:
   alarm_label=clock;alarm_face.text=clock
  var left:=maxi(0,ceili(GuardNight.DURATION-night.seconds))
  var count:="До 09:00 · %02d:%02d"%[left/60,left%60]
+ if checkin_waiting():count="До отметки · 12:00"
  if shift_countdown.text!=count:shift_countdown.text=count
  var caption:="%s  ·  %d%%  ·  %d/%d  ·  $%d"%[clock,GuardNight.percent(state),GuardNight.LOT-night.lost,GuardNight.LOT,GuardNight.pay(state)]
  if is_instance_valid(head_look):
@@ -1046,6 +1100,9 @@ func _refresh_watch()->void:
  if clock_button.tooltip_text!=clock:clock_button.tooltip_text=clock
  if is_instance_valid(supply):supply.refresh()
  if is_instance_valid(head_look):head_look.refresh()
+ if checkin_waiting():
+  status.text="Не начата"
+  for b:Button in [undo_button,stack_button,reset_button,new_button,tea_button,drink_button,durak_button,dogs_button]:b.disabled=true
 
 func prepare_durak_panel()->void:
  if is_instance_valid(durak_panel):return
@@ -1069,9 +1126,9 @@ func prepare_durak_panel()->void:
  durak_panel.action_committed.connect(_durak_sync_action)
 
 func _open_durak()->void:
+ if _checkin_required():return
  if night.is_empty() or night.finished or night.outside or not dog_view or _guard_asleep():return
  prepare_durak_panel()
- durak_tray.show()
  _shift_durak_camera(durak_transform)
  zhuchka_link.enter_durak()
  durak_panel.open_game()
@@ -1082,7 +1139,7 @@ func _open_durak()->void:
 func _shift_durak_camera(goal:Transform3D)->void:
  if is_instance_valid(camera_tween):camera_tween.kill()
  _set_guard_lens("dog")
- var goal_fov:=63.0 if goal==durak_transform else 71.0
+ var goal_fov:=58.0 if goal==durak_transform else 60.0
  booth_roof.show()
  table_hit.modulate.a=1.0
  view_in_motion=true
@@ -1096,8 +1153,7 @@ func _shift_durak_camera(goal:Transform3D)->void:
 func _durak_view_closed()->void:
  durak_move_ticket+=1
  durak_tray.release_paw(true)
- # Cards stay on their physical tray while the guard checks the yard.
- durak_tray.visible=_has_live_deal()
+ # Keep the physical stand and dealt cards in the same room.
  if dog_view and not night.finished:_shift_durak_camera(dog_transform)
 
 func _durak_sync_round()->void:
@@ -1115,10 +1171,11 @@ func _durak_sync_action(by_dog:bool,action:StringName,slot:int,_advantage:bool,_
   durak_move_ticket+=1
   var ticket:=durak_move_ticket
   await get_tree().create_timer(3.2,false).timeout
-  # A real approach plus sit can take longer than the ordinary paw gesture.
-  # Wait for the authored route before recovering a genuinely lost contact signal.
-  if ticket==durak_move_ticket and is_instance_valid(cozy.dog) and cozy.dog.travel_active():
-   await get_tree().create_timer(2.5,false).timeout
+  # The first move may be committed while Zhuchka is walking over. Do not
+  # release the visible card before her planted approach and the paw gesture.
+  if ticket==durak_move_ticket and is_instance_valid(cozy.dog):
+   if cozy.dog.travel_active() or float(cozy.dog.get("_pose_time"))<.75:
+    await get_tree().create_timer(2.5,false).timeout
   if ticket==durak_move_ticket:_durak_paw_contact(&"card_paw")
 
 func _durak_paw_contact(cue:StringName)->void:
@@ -1227,6 +1284,7 @@ func _guard_attention_visuals(was_asleep:bool,dt:float)->void:
   _refresh_watch()
 
 func _begin_morning()->void:
+ if night.has("checkin"):CheckIn.finish(night.checkin)
  if is_instance_valid(eyelids):
   eyelids.color.a=0.0;eyelids.mouse_filter=Control.MOUSE_FILTER_IGNORE;sleep_notice.hide()
   if lid_material!=null:lid_material.set_shader_parameter("closure",0.0)
@@ -1239,6 +1297,9 @@ func _begin_morning()->void:
 
 func _process(dt:float)->void:
  if night.is_empty() or receipt_sent or not is_visible_in_tree():return
+ if checkin_waiting():
+  if is_instance_valid(head_look):head_look.step(dt)
+  return
  var had_morning:bool=night.finished
  var was_asleep:=_guard_asleep()
  var tick_time:=attention.advance(dt) if not had_morning else dt
@@ -1265,19 +1326,7 @@ func _process(dt:float)->void:
   quiet_paint-=dt
   if quiet_paint<=0.0:
    quiet_paint=.09
-   var transition:float=yard.darkness(night.seconds)
-   var toward:Vector3=sky.update_sky(night.seconds)
-   sunlight.look_at_from_position(toward,Vector3.ZERO,Vector3.UP)
-   var rain:float=weather.rain
-   var outage:bool=not yard.power_available
-   var base_cloud:float=0. if posmod(int(night.seed),4)==0 else 1.
-   var target_cloud:float=3. if weather.plan.kind=="storm" else 2.
-   var blend_cloud:float=smoothstep(.015,.42,rain)
-   var cloud_class:float=lerpf(base_cloud,target_cloud,blend_cloud)
-   sky.apply_cloud_cover(rain,0. if outage and transition>.85 else weather.flash,cloud_class,float(posmod(int(night.seed),101)))
-   _apply_sky_exposure(transition,rain,cloud_class,outage)
-   if outage and transition>.85 and is_instance_valid(weather.lightning):weather.lightning.hide()
-   local_darkness=maxf(transition,rain*.38);_apply_booth_light()
+   _refresh_environment()
    _refresh_watch()
  if is_instance_valid(head_look):head_look.step(dt)
  if not cues.is_empty():_refresh_watch()
@@ -1287,6 +1336,21 @@ func _process(dt:float)->void:
   if morning_left<=0.0:
    receipt_sent=true;_command("morning")
 
+
+func _refresh_environment()->void:
+ var transition:float=yard.darkness(night.seconds)
+ var toward:Vector3=sky.update_sky(night.seconds)
+ sunlight.look_at_from_position(toward,Vector3.ZERO,Vector3.UP)
+ var rain:float=weather.rain
+ var outage:bool=not yard.power_available
+ var base_cloud:float=0. if posmod(int(night.seed),4)==0 else 1.
+ var target_cloud:float=3. if weather.plan.kind=="storm" else 2.
+ var blend_cloud:float=smoothstep(.015,.42,rain)
+ var cloud_class:float=lerpf(base_cloud,target_cloud,blend_cloud)
+ sky.apply_cloud_cover(rain,0. if outage and transition>.85 else weather.flash,cloud_class,float(posmod(int(night.seed),101)))
+ _apply_sky_exposure(transition,rain,cloud_class,outage)
+ if outage and transition>.85 and is_instance_valid(weather.lightning):weather.lightning.hide()
+ local_darkness=maxf(transition,rain*.38);_apply_booth_light()
 
 # Use the same cloud formation for sky opacity, the direct beam and diffuse ground
 # illumination. Diffuse fill remains while the optically thick deck occludes the sun.

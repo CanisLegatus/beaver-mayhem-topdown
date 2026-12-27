@@ -4,6 +4,7 @@ uniform float watch_seconds;
 uniform float rain_amount;
 uniform float flash;
 uniform float wind;
+uniform bool quarry = false;
 varying float id_seed;
 varying float height_fade;
 varying vec3 world_position;
@@ -26,7 +27,8 @@ void vertex() {
 }
 void fragment() {
  // The authored cabin roof intercepts the surrounding rain field.
- if (abs(world_position.x)<1.50 && world_position.z> -4.40 && world_position.z< -.90 && world_position.y<2.66) discard;
+ if (quarry && abs(world_position.x)<2.12 && world_position.z>0.02 && world_position.z<4.13 && world_position.y<2.66) discard;
+ if (!quarry && abs(world_position.x)<1.50 && world_position.z> -4.40 && world_position.z< -.90 && world_position.y<2.66) discard;
  float tail=smoothstep(0.,.13,UV.y)*(1.-smoothstep(.50,1.,UV.y));
  ALBEDO=mix(vec3(.44,.55,.69),vec3(.65,.73,.77),id_seed)+vec3(.35,.43,.52)*flash;
  ALPHA=height_fade*tail*mix(.22,.74,id_seed)*rain_amount*step(id_seed,mix(.37,1.,rain_amount));

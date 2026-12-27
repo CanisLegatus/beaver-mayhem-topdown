@@ -13,6 +13,11 @@ const NPC_TINT:=Color(1.,.90,.75,.93)
 const OWNED_TINT:=Color(.93,.97,1.,1.)
 const Traffic=preload("res://scripts/transit/street_traffic.gd")
 const Lamps=preload("res://scripts/transit/street_lamps.gd")
+# Front pools gain radiance; the shared atlas, cut-off, geometry, culling
+# and original tail lamp modulation stay identical. Front tint is pale
+# (green >= .9), rear tint is red (green .14), regardless of brake.
+const FRONT_LIGHT_GAIN:=1.65
+static var _beam_shader:Shader
 static var _atlas:Texture2D
 var game
 var considered:=0
@@ -29,9 +34,12 @@ func setup(owner:Node)->void:
  z_index=13 # Above pavement, below traffic and roofs.
  process_priority=24
  texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
- var m:=CanvasItemMaterial.new()
- m.blend_mode=CanvasItemMaterial.BLEND_MODE_ADD
- m.light_mode=CanvasItemMaterial.LIGHT_MODE_UNSHADED
+ if _beam_shader==null:
+  _beam_shader=Shader.new()
+  _beam_shader.code="shader_type canvas_item; render_mode unshaded, blend_add; uniform float front_gain=1.65; void fragment(){ COLOR.a *= mix(1.0, front_gain, step(0.5,COLOR.g)); }"
+ var m:=ShaderMaterial.new()
+ m.shader=_beam_shader
+ m.set_shader_parameter("front_gain",FRONT_LIGHT_GAIN)
  material=m
  if _atlas==null:_atlas=_beam_atlas()
  texture=_atlas

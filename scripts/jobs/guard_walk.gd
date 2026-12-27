@@ -6,7 +6,14 @@ const Props=preload("res://scripts/jobs/guard_supply_props.gd")
 const Site=preload("res://scripts/jobs/guard_walk_site.gd")
 const MASK:=1<<25
 const STAND:=Vector3(1.02,0.,-3.34)
-const WALK_SPEED:=1.52
+const ARRIVAL:=Vector3(2.15,0.,-12.20)
+# Same world-space stick convention as Копатель. A comfortable indoor
+# walking pace without making the much smaller booth hard to steer in.
+const WALK_SPEED:=2.05
+const EYE_HEIGHT:=1.56
+const STICK_RANGE:=52.
+const STICK_DEAD_ZONE:=5.
+const MOVEMENT_WIDTH:=.42
 const FOOT_BANKS={
  "wood":[preload("res://assets/audio/street/step_wood_a.ogg"),preload("res://assets/audio/street/step_wood_b.ogg"),preload("res://assets/audio/street/step_wood_c.ogg")],
  "stone":[preload("res://assets/audio/street/step_stone_a.ogg"),preload("res://assets/audio/street/step_stone_b.ogg"),preload("res://assets/audio/street/step_stone_c.ogg")],
@@ -22,7 +29,17 @@ var rng:=RandomNumberGenerator.new()
 var active:=false
 var suspended:=false
 var pointer:=-2
+var stick_origin:=Vector2.ZERO
 var axis:=Vector2.ZERO
+var input_paused:=false
+var previous_position:=STAND
+var current_position:=STAND
+var foot_bob:=0.
+var ground_query:=PhysicsRayQueryParameters3D.new()
+var support_y:=0.
+var step_support_valid:=false
+var vehicle_visible:=false
+var courier_visible:=false
 var pace:=0.
 var total_distance:=0.
 var collider_count:=0
@@ -78,8 +95,11 @@ func setup(table,controller)->void:
  vehicle_collider=_dynamic_box(props.car,Vector3(3.35,1.27,1.57),.65)
  courier_collider=_dynamic_capsule(props.courier,.24,1.42,.74)
  _dynamic_capsule(t.cozy.dog,.175,.42,.23)
- vehicle_collider.set_deferred("disabled",not props.car.visible)
- courier_collider.set_deferred("disabled",not props.courier.visible)
+ vehicle_visible=props.car.visible
+ courier_visible=props.courier.visible
+ vehicle_collider.set_deferred("disabled",not vehicle_visible)
+ courier_collider.set_deferred("disabled",not courier_visible)
+ ground_query.collision_mask=MASK
  _ready_collision=true
 
 func _dynamic_box(target:Node3D,size_:Vector3,y:float)->CollisionShape3D:
@@ -127,24 +147,50 @@ func _supervise_view()->void:
  var p=t.supply.props
  p.walk_present=active or suspended
  p.walk_outside=p.walk_present and outdoor
- p._sync_rear_environment()
- if p.walk_present:
-  t.yard.show()
- site.art.visible=true
+ # Visibility follows state; do not rebuild the UI or submit setters while
+ # looking at the same unchanged door/walk state.
+ if p.walk_present and not t.yard.visible:t.yard.show()
+
+func _can_move()->bool:
+ return active and not input_paused and not t.view_in_motion and not t._guard_asleep() and not t.night.finished and t.is_visible_in_tree() and not t.supply.open_now() and not t.coffee_view and not t.coffee_discard_view and not t.diagnostic_view
+
+func _release_stick()->void:
+ axis=Vector2.ZERO
+ pointer=-2
+ if is_instance_valid(pad) and pad.visible:pad.hide()
 
 func refresh(blocked:bool,can_look:bool)->void:
  var usable:bool=not t._guard_asleep() and not t.night.finished and not t.view_in_motion and not blocked
  var chair_ok:=active and can_sit()
  button.visible=usable and (chair_ok or (not standing() and (head.looking or t.is_at_table()) and can_look))
- button.text="Сесть" if active else "Встать"
- pad.position=t.table_hit.position+Vector2(24,t.table_hit.size.y-145.)
- pad.visible=active and usable
- if not pad.visible:axis=Vector2.ZERO;pointer=-2
- pad.set("axis",axis);pad.queue_redraw()
+ var caption:="Сесть" if active else "Встать"
+ if button.text!=caption:button.text=caption
+ if not usable or not active:_release_stick()
  if active:
-  for b:Button in [t.undo_button,t.stack_button,t.reset_button,t.new_button,t.book_button]:b.hide()
+  for b:Button in [t.undo_button,t.stack_button,t.reset_button,t.new_button,t.book_button]:
+   if b.visible:b.hide()
   t.salt.toggle.disabled=true
-  t.title_label.text="ДВОР" if outdoor else "СТОРОЖКА"
+  var heading:="ДВОР" if outdoor else "СТОРОЖКА"
+  if t.title_label.text!=heading:t.title_label.text=heading
+ _supervise_view()
+
+func _reset_motion(at:Vector3)->void:
+ body.position=at
+ body.velocity=Vector3.ZERO
+ previous_position=at
+ current_position=at
+ support_y=at.y
+ step_support_valid=false
+ foot_bob=0.
+
+func arrive_for_shift()->void:
+ if not _ready_collision:return
+ _reset_motion(ARRIVAL)
+ active=true;suspended=false;head.looking=true;head.peeking=false
+ var eye:=ARRIVAL+Vector3.UP*EYE_HEIGHT
+ var goal:=Transform3D(Basis.looking_at(Vector3(0.,1.24,-.94)-eye,Vector3.UP),eye)
+ head._angles(goal.basis);head.wanted=goal;t.camera.transform=goal;t.camera.fov=65.
+ _set_outdoor(true)
  _supervise_view()
 
 func can_sit()->bool:
@@ -162,30 +208,32 @@ func stand_up()->void:
  t.camera.transform=start
  head.looking=true;head.peeking=false;head.wanted=start
  t.view_in_motion=true
- var upright:=Transform3D(Basis(Vector3.UP,head.yaw),Vector3(start.origin.x,1.56,start.origin.z))
- var goal:=Transform3D(upright.basis,STAND+Vector3.UP*1.56)
+ var upright:=Transform3D(Basis(Vector3.UP,head.yaw),Vector3(start.origin.x,EYE_HEIGHT,start.origin.z))
+ var goal:=Transform3D(upright.basis,STAND+Vector3.UP*EYE_HEIGHT)
  if is_instance_valid(t.camera_tween):t.camera_tween.kill()
  t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  t.camera_tween.tween_property(t.camera,"transform",upright,.42)
  t.camera_tween.tween_property(t.camera,"transform",goal,.58)
+ t.camera_tween.parallel().tween_property(t.camera,"fov",65.,.58)
  t.camera_tween.tween_callback(func():
-  body.position=STAND
+  _reset_motion(STAND)
   active=true;suspended=false;head.looking=true
   head._angles(goal.basis);head.wanted=goal
   t.view_in_motion=false;_set_outdoor(false);t._refresh_watch())
 
 func sit()->void:
  if not active or not can_sit():return
- active=false;axis=Vector2.ZERO;pointer=-2
+ active=false;_release_stick()
  var goal:Transform3D=t.table_transform
  t.view_in_motion=true
- var mid:=Transform3D(goal.basis,STAND+Vector3.UP*1.56)
- var over:=Transform3D(goal.basis,Vector3(goal.origin.x,1.56,goal.origin.z))
+ var mid:=Transform3D(goal.basis,STAND+Vector3.UP*EYE_HEIGHT)
+ var over:=Transform3D(goal.basis,Vector3(goal.origin.x,EYE_HEIGHT,goal.origin.z))
  if is_instance_valid(t.camera_tween):t.camera_tween.kill()
  t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  t.camera_tween.tween_property(t.camera,"transform",mid,.42)
  t.camera_tween.tween_property(t.camera,"transform",over,.5)
  t.camera_tween.tween_property(t.camera,"transform",goal,.36)
+ t.camera_tween.parallel().tween_property(t.camera,"fov",56.,.36)
  t.camera_tween.tween_callback(func():
   t.view_in_motion=false
   t._switch_guard_view("desk",false)
@@ -194,7 +242,7 @@ func sit()->void:
 func suspend()->void:
  if not active:return
  saved=t.camera.transform;saved_pos=body.position
- suspended=true;active=false;axis=Vector2.ZERO;pointer=-2
+ suspended=true;active=false;_release_stick()
 
 func resume()->void:
  if not suspended:return
@@ -204,8 +252,9 @@ func resume()->void:
  if t.camera_tween:t.camera_tween.kill()
  t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  t.camera_tween.tween_property(t.camera,"transform",saved,.56)
+ t.camera_tween.parallel().tween_property(t.camera,"fov",65.,.56)
  t.camera_tween.tween_callback(func():
-  body.position=saved_pos;head.wanted=saved
+  _reset_motion(saved_pos);head.wanted=saved
   head._angles(saved.basis);head.looking=true;head.peeking=false;head.has_history=false
   suspended=false;active=true;t.view_in_motion=false
   _set_outdoor(not _inside(body.position));t._refresh_watch())
@@ -229,53 +278,89 @@ func toggle_door()->void:
  if p.walk_door_open and body.position.x<-.13 and body.position.z>Props.DOOR_AT.z and body.position.z<Props.DOOR_AT.z+.88:return
  p.set_walk_door(not p.walk_door_open)
 
+func reset_input()->void:
+ _release_stick()
+ if is_instance_valid(head):head.pointer=-2
+
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+  input_paused=true
+  reset_input()
+ elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED,NOTIFICATION_WM_WINDOW_FOCUS_IN]:
+  input_paused=false
+
 func input(e:InputEvent)->bool:
- if not active:return false
- var id:=-2
- var at:=Vector2.ZERO
- var press:=false
- var drag:=false
+ if not _can_move():
+  _release_stick()
+  return false
  if e is InputEventScreenTouch:
-  id=e.index;at=e.position;press=e.pressed and not e.canceled
- elif e is InputEventScreenDrag:id=e.index;at=e.position;drag=true
- elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.device!=InputEvent.DEVICE_ID_EMULATION:
-  id=-1;at=e.position;press=e.pressed
- elif e is InputEventMouseMotion and pointer==-1:id=-1;at=e.position;drag=true
- else:return false
- if id==pointer and not drag and not press:pointer=-2;axis=Vector2.ZERO;return true
- if press and pointer==-2 and at.x<210. and at.y>t.table_hit.size.y-180.:
-  pointer=id
- if pointer!=id:return false
- axis=((at-Vector2(84.,t.table_hit.size.y-85.))/52.).limit_length()
- return true
+  if not e.pressed or e.canceled:
+   if e.index!=pointer:return false
+   _release_stick()
+   return true
+  if e.position.x>=t.table_hit.size.x*MOVEMENT_WIDTH:return false
+  # The left finger is never claimed for look, even if a different left
+  # touch is already down; the right finger owns rotation independently.
+  if pointer!=-2:return true
+  pointer=e.index
+  stick_origin=e.position
+  axis=Vector2.ZERO
+  pad.set("axis",axis)
+  pad.position=t.table_hit.position+stick_origin-pad.size*.5
+  pad.show()
+  return true
+ if e is InputEventScreenDrag and e.index==pointer:
+  var offset:Vector2=e.position-stick_origin
+  var scale:=clampf((offset.length()-STICK_DEAD_ZONE)/(STICK_RANGE-STICK_DEAD_ZONE),0.,1.)
+  axis=offset.normalized()*scale
+  pad.set("axis",axis)
+  return true
+ return false
+
+func _sync_actor_collision()->void:
+ var props=t.supply.props
+ if is_instance_valid(vehicle_collider) and props.car.visible!=vehicle_visible:
+  vehicle_visible=props.car.visible
+  vehicle_collider.set_deferred("disabled",not vehicle_visible)
+ if is_instance_valid(courier_collider) and props.courier.visible!=courier_visible:
+  courier_visible=props.courier.visible
+  courier_collider.set_deferred("disabled",not courier_visible)
 
 func _physics_process(dt:float)->void:
- if is_instance_valid(vehicle_collider):vehicle_collider.set_deferred("disabled",not t.supply.props.car.visible)
- if is_instance_valid(courier_collider):courier_collider.set_deferred("disabled",not t.supply.props.courier.visible)
- if not active or t.view_in_motion or t._guard_asleep() or t.night.finished or not t.is_visible_in_tree():return
+ _sync_actor_collision()
+ if not _can_move():
+  _release_stick()
+  previous_position=current_position
+  return
+ previous_position=body.position
  var control:=axis
  control+=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
  control=control.limit_length()
- var move:Vector3=head.wanted.basis.x*control.x+Basis(Vector3.UP,head.yaw).z*control.y
- move.y=0.;move=move.limit_length()
- var old:=body.position
+ # Копатель basis: rotation around vertical only. Looking down or up does
+ # not alter the horizontal move vector or its length.
+ var basis:=Basis(Vector3.UP,head.yaw)
+ var move:=basis.x*control.x+basis.z*control.y
  body.velocity=move*WALK_SPEED
- body.move_and_slide()
- # Physical world edge is bounded by the existing authored perimeter and
- # access lane. Bounds are additional safety, never a traversable void.
- body.position.x=clampf(body.position.x,-7.75,7.75)
- body.position.z=clampf(body.position.z,-18.48,5.35)
- # Sample actual modeled ground, including the low timber threshold and
- # concrete slabs. The capsule rides at ankle clearance above that support
- # so small curbs are stepped over, never ghosted through furniture.
+ if not control.is_zero_approx():body.move_and_slide()
  var point:=body.position
- var query:=PhysicsRayQueryParameters3D.create(Vector3(point.x,.166,point.z),Vector3(point.x,-.16,point.z),MASK)
- var ground:Dictionary=body.get_world_3d().direct_space_state.intersect_ray(query)
- if not ground.is_empty() and (ground.normal as Vector3).y>.58:
-  var y:float=ground.position.y
-  body.position.y=lerpf(body.position.y,y,1.-exp(-dt*13.))
-  support_samples+=1;min_support=minf(min_support,y);max_support=maxf(max_support,y)
- var dist:=horizontal(old,body.position)
+ point.x=clampf(point.x,-7.75,7.75)
+ point.z=clampf(point.z,-18.48,5.35)
+ var dist:=horizontal(previous_position,point)
+ # Sample the original physically modeled timber thresholds and slabs.
+ # Cache support while idle and do not allocate a new query every tick.
+ if dist>.0001 or not step_support_valid:
+  ground_query.from=Vector3(point.x,.166,point.z)
+  ground_query.to=Vector3(point.x,-.16,point.z)
+  var ground:Dictionary=body.get_world_3d().direct_space_state.intersect_ray(ground_query)
+  if not ground.is_empty() and (ground.normal as Vector3).y>.58:
+   support_y=ground.position.y
+   step_support_valid=true
+   support_samples+=1;min_support=minf(min_support,support_y);max_support=maxf(max_support,support_y)
+ if step_support_valid:
+  point.y=lerpf(point.y,support_y,1.-exp(-dt*13.))
+  if absf(point.y-support_y)<.0002:point.y=support_y
+ if not body.position.is_equal_approx(point):body.position=point
+ current_position=body.position
  if dist>.0001:
   pace+=dist;total_distance+=dist
   if pace>.36:
@@ -289,7 +374,14 @@ func _physics_process(dt:float)->void:
 
 func render(dt:float)->void:
  if not active:return
- var bob:=.018*sin(total_distance/.72*TAU*2.) if body.velocity.length()>.08 else 0.
- var target:=Transform3D(head.wanted.basis,body.position+Vector3.UP*(1.56+bob))
- t.camera.transform=t.camera.transform.interpolate_with(target,1.-exp(-dt*26.))
- t.camera.fov=lerpf(t.camera.fov,56.,1.-exp(-dt*21.))
+ # Only interpolate adjacent fixed physics samples; don't chase world
+ # position with a second low-pass camera. Orientation is raw finger look.
+ var fraction:=clampf(Engine.get_physics_interpolation_fraction(),0.,1.)
+ var eye:=previous_position.lerp(current_position,fraction)
+ var traveled:=horizontal(previous_position,current_position)
+ var motion:=traveled*Engine.physics_ticks_per_second
+ var stride_at_eye:=total_distance-traveled*(1.-fraction)
+ var bob:=.009*sin(stride_at_eye/.36*TAU) if motion>.06 else 0.
+ foot_bob=lerpf(foot_bob,bob,1.-exp(-dt*18.))
+ var target:=Transform3D(head.wanted.basis,eye+Vector3.UP*(EYE_HEIGHT+foot_bob))
+ if not t.camera.transform.is_equal_approx(target):t.camera.transform=target

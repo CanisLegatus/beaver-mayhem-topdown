@@ -3,6 +3,7 @@ extends SceneTree
 const Table=preload("res://scripts/jobs/freecell_table.gd")
 const FreeCell=preload("res://scripts/jobs/freecell.gd")
 const Night=preload("res://scripts/jobs/guard_night.gd")
+const Context=preload("res://tests/guard_context_fixture.gd")
 
 var checks:=0
 var failures:=0
@@ -44,21 +45,21 @@ func _run()->void:
  root.add_child(t);await _frames()
  var b:Node=t.zhuchka_link.behavior
  t.zhuchka_link.performance_cue.connect(func(name:StringName,_s:float):cues.append(name))
- await _button(t.tea_button)
- _check(t.tea.heating and cues.count(&"ear_right")==1,"actual tea button toggles heat and one ear reacts")
+ _check(Context.focus(t,"kettle"),"actual kettle context")
+ await _button(t.head_look.primary)
+ _check(t.tea.heating and cues.count(&"ear_right")==1,"actual kettle button toggles heat and one ear reacts")
  var elapsed:float=shift.night.seconds
  _step(7.)
  _check(not t.dog_view and shift.night.seconds>elapsed+6.9 and cues.has(&"blink"),"watch and ambient life continue away from the character")
- await _button(t.dog_button)
- t.camera_tween.custom_step(.67);await _frames()
- var projected:Vector2=t.camera.unproject_position(t.cozy.dog.global_position+Vector3(.085,.233,.02))
- var display_point:Vector2=Vector2(t.table_hit.position)+projected*t.table_hit.size/Vector2(t.viewport.size)
- await _tap(display_point)
+ _check(Context.focus(t,"dog"),"actual dog context")
+ await _button(t.head_look.secondary)
  _check(cues.count(&"pet")==1 and not is_instance_valid(t.durak_panel),"physical pet action is separate from the card game")
- await _button(t.zhuchka_pet_button)
+ await _button(t.head_look.secondary)
  _check(cues.count(&"pet")==1,"repeat touch during pleasurable hold does not restart the action")
- await _button(t.durak_button)
- _check(t.durak_panel.visible and b.playing and b.pose==&"sitting","Durak button enters a seated performance")
+ await _button(t.head_look.primary)
+ _check(t.durak_panel.visible and b.playing and t.cozy.dog.travel_active(),"Durak button summons the physical dog")
+ await create_timer(4.2).timeout
+ _check(t.cozy.dog.pose_name==&"sitting" and t.cozy.dog.global_position.distance_to(t.zhuchka_link.route_marks[&"table"])<.01,"real dog sits at its game stand before paw cues")
  # When opening a player-first deal, start a legal move through the real card.
  if t.durak_panel.rules.turn()==0:
   for card in t.durak_panel._cards.get_children():
@@ -70,8 +71,8 @@ func _run()->void:
  var time:float=shift.night.seconds
  var alarm:bool=preload("res://tests/guard_raid_fixture.gd").advance_to_first_alarm(t,shift.night)
  _check(alarm and b.alert and b.playing and t.durak_panel.visible and shift.night.seconds>time,"real outside warning interrupts gaze without changing rules or watch")
- await _button(t.view_button)
- _check(b.playing and b.pose==&"sitting" and t.durak_tray.visible and not t.durak_panel.visible and shift.night.outside,"dog stays seated at her real cards when checking yard")
+ _check(Context.window(t),"quick context gesture looks into yard")
+ _check(not b.playing and t.durak_tray.visible and not t.durak_panel.visible and shift.night.outside and t.durak_panel.has_live_deal(),"dog returns to bed when checking yard; deal stays intact")
  await _button(t.dogs_button)
  _step(.2)
  _check(not b.alert and shift.night.stage=="flee","the legacy dogs interception remains independently valid")

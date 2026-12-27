@@ -11,6 +11,7 @@ func _test()->void:
  table=g.view.guard_lab.screen.content
  var began:=Time.get_ticks_msec()
  while table.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(table):printerr("FAIL check-in fixture");quit(1);return
  # Repeatable fixture camera at the real front-yard walk path, production
  # scene and production shaders. This is not a recorded player walk.
  table.set_process(false)

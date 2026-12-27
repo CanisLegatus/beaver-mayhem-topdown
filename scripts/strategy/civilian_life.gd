@@ -545,10 +545,13 @@ func update_staff(s):
  if s.time<coverage_clock:return
  coverage_clock=s.time+2.0
  var m=model.get_ref()
+ var people:Dictionary=m.investigation.people
  for id in service_posts:
-  if not usable(id):continue
-  var person=staff_at(id)
-  if person.is_empty() or person.alive:continue
+  # Healthy or unstaffed businesses need no expensive authored-site
+  # membership/geometry check. Preserve that check for real vacancies.
+  var original:Dictionary=people.get("vendor-"+id,{})
+  var person:Dictionary=people.get(original.get("replacement_id",""),original)
+  if person.is_empty() or person.alive or not usable(id):continue
   if not person.has("died_at"):person["died_at"]=s.time
   if s.time-person.died_at<VACANCY:continue
   var b=service_posts[id]

@@ -121,7 +121,7 @@ def check_fashion_pack(z, root):
     entries = z.namelist()
     def find(path):
         return [n for n in entries if n == path or n.endswith('/' + path)]
-    for model in ('atelier', 'wardrobe', 'beaver-runway', 'tailoring', 'wigs'):
+    for model in ('atelier', 'wardrobe', 'beaver-runway', 'tailoring', 'wigs', 'atelier-nocturne', 'spectators-seated'):
         path = f'assets/jobs/fashion/{model}.glb'
         imported = [n for n in entries if Path(n).name.startswith(model + '.glb-') and n.endswith('.scn')]
         if len(find(path + '.import')) != 1 or len(imported) != 1:
@@ -159,14 +159,14 @@ def check_fashion_pack(z, root):
     for script in ('lab','contest','model'):
         if len(find(f'scripts/jobs/fashion/{script}.gd.remap')) != 1:
             raise SystemExit(f'Missing fashion runtime: {script}')
-    print('FASHION_CONTENTS_OK models=5 maps=10 recordings=6 credits=exact runtime=3')
+    print('FASHION_CONTENTS_OK models=7 maps=10 recordings=6 credits=exact runtime=3')
 
 def check_mining_pack(z, root):
     """The test profession needs actual modeled assets and recorded shovel cues."""
     entries = z.namelist()
     def find(path):
         return [n for n in entries if n == path or n.endswith('/' + path)]
-    for model in ('digger-hut', 'digger-door', 'digger-shovel', 'digger-site'):
+    for model in ('digger-hut', 'digger-door', 'digger-shovel', 'digger-site', 'check-in-terminal', 'digger-diesel-stash', 'digger-excavator', 'digger-fuel-can', 'digger-ore-bin', 'digger-ore-pile', 'digger-radar', 'digger-site-upgrade'):
         path = f'assets/jobs/mining/{model}.glb'
         meta = find(path + '.import')
         scenes = [n for n in entries if Path(n).name.startswith(model + '.glb-') and n.endswith('.scn')]
@@ -178,7 +178,7 @@ def check_mining_pack(z, root):
         with z.open(scenes[0]) as actual, local.open('rb') as baked:
             if digest(actual) != digest(baked):
                 raise SystemExit(f'Digger model does not match verified stage: {path}')
-    for clip in ('soft_a','soft_b','soft_c','hard_a','hard_b','hard_c'):
+    for clip in ('soft_a','soft_b','soft_c','hard_a','hard_b','hard_c','excavator_idle','excavator_load'):
         path=f'assets/audio/jobs/mining/{clip}.ogg'
         audio=[n for n in entries if Path(n).name.startswith(clip+'.ogg-') and n.endswith('.oggvorbisstr')]
         if len(find(path+'.import'))!=1 or len(audio)!=1:
@@ -188,9 +188,37 @@ def check_mining_pack(z, root):
         images=[n for n in entries if Path(n).name.startswith(name+'.jpg-') and n.endswith('.ctex')]
         if len(find(path+'.import'))!=1 or not images:
             raise SystemExit(f'Missing Digger shared material map: {path}')
-    if len(find('assets/jobs/mining/CREDITS.md'))!=1:
-        raise SystemExit('Missing Digger art/audio license credits')
-    print('DIGGER_CONTENTS_OK models=4 shared_oak_maps=3 recordings=6 credits=present')
+    for suffix in ('desk-top','enamel-gray','floor-grip','panel-dark','panel-finish','tool-enamel'):
+        name=f'digger-hut_{suffix}.jpg'
+        path=f'assets/jobs/mining/{name}'
+        images=[n for n in entries if Path(n).name.startswith(name+'-') and n.endswith('.ctex')]
+        if len(find(path+'.import'))!=1 or len(images)!=1:
+            raise SystemExit(f'Missing Digger hut material: {path}')
+        with z.open(images[0]) as actual, (root / '.godot/imported' / Path(images[0]).name).open('rb') as baked:
+            if digest(actual)!=digest(baked):
+                raise SystemExit(f'Digger hut material differs from verified stage: {path}')
+    for notice in ('assets/jobs/mining/CREDITS.md','assets/jobs/mining/QUARRY-ART-CREDITS.md','assets/audio/jobs/mining/DIESEL-RECORDINGS.md'):
+        found=find(notice)
+        if len(found)!=1:
+            raise SystemExit(f'Missing Digger art/audio license credits: {notice}')
+        with z.open(found[0]) as actual, (root / notice).open('rb') as expected:
+            if digest(actual)!=digest(expected):
+                raise SystemExit(f'Digger credits differ from verified stage: {notice}')
+    print('DIGGER_CONTENTS_OK models=12 shared_oak_maps=3 hut_maps=6 recordings=8 credits=present')
+
+
+def check_port_redesign_pack(z, root):
+    entries=z.namelist()
+    for model in ('terminal-concourse','terminal-exterior','harbor-yard'):
+        path=f'assets/jobs/port_hub/{model}.glb'
+        scenes=[n for n in entries if Path(n).name.startswith(model+'.glb-') and n.endswith('.scn')]
+        meta=[n for n in entries if n==path+'.import' or n.endswith('/'+path+'.import')]
+        if len(meta)!=1 or len(scenes)!=1:
+            raise SystemExit(f'Missing redesigned waterfront mesh: {path}')
+        with z.open(scenes[0]) as actual, (root / '.godot/imported' / Path(scenes[0]).name).open('rb') as baked:
+            if digest(actual)!=digest(baked):
+                raise SystemExit(f'Port model differs from verified stage: {path}')
+    print('PORT_REDESIGN_CONTENTS_OK models=3')
 
 def check_north_harbor_pack(z, root):
     """Check all authored harbor/audio assets, raw credits and book, exact import targets."""
@@ -387,6 +415,7 @@ def main():
         check_guard_physical_pack(z, root)
         check_atmosphere_pack(z, root)
         check_mining_pack(z, root)
+        check_port_redesign_pack(z, root)
         check_north_harbor_pack(z, root)
         native_extras = (
             *sorted((root / 'assets/metro/tunnel_native').glob('*.scn')),

@@ -108,8 +108,14 @@ func buy_equipment(key:String)->bool:
  if wallet<cost:return false
  wallet-=cost;gear[key]+=1;report="Оборудование оформлено: %s."%GEAR[key][1];return true
 
+func departure_block()->String:
+ if last_return!=voyage_id:return "Предыдущий рейс ещё не завершён."
+ if fuel<=4.:return "В баке %.1f л. Нужно больше 4 л; выдача топлива на втором этаже."%fuel
+ if hull<=18.:return "Корпус %d%%. Перед выходом нужно отремонтировать судно на верфи второго этажа."%roundi(hull)
+ return ""
+
 func depart()->Dictionary:
- if fuel<=4. or hull<=18. or last_return!=voyage_id:return {}
+ if not departure_block().is_empty():return {}
  voyage_id+=1
  return {"voyage_id":voyage_id,"port_id":PORT_ID,"vessel_id":vessel_id,"fuel_capacity":capacity(),"fuel":fuel,"hull":hull,"berth":Vector2.ZERO,"weather_seed":seed_value+voyage_id,"gear":gear.duplicate(),"price_per_kg":quote("fish")}
 

@@ -16,6 +16,7 @@ func _run():
     var gate=b.nearest("guard",g.player.position)
     if gate.is_empty():printerr("No gate");quit(1);return
     await walk_fixture(gate);b.open();b.sign_up("guard",gate.id)
+    if not preload("res://tests/guard_context_fixture.gd").checked_in(b.screen.content):printerr("FAIL check-in fixture");quit(1);return
    var s=b.contract.shift
    var n=s.night
    N.tick(n,86.)

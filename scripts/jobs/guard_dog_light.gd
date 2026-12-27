@@ -1,8 +1,7 @@
 extends Node3D
-## Cheap local window-side bounce and soft contact grounding. No render
+## Cheap local side-wall bounce and soft contact grounding. No render
 ## target, extra environment pass, shadow map, or outdoor light changes.
-const PATCH:=Vector3(-.532,.932,-3.501)
-const BED:=Vector3(-.52,0.,-3.13)
+const PATCH:=Vector3(-1.17,.92,-2.31)
 const SHADOW:="""
 shader_type spatial;
 render_mode unshaded,blend_mix,depth_draw_never,cull_disabled,shadows_disabled,fog_disabled;
@@ -19,16 +18,17 @@ var contact:MeshInstance3D
 var contact_material:ShaderMaterial
 var reduced:=false
 var dog:Node3D
+var bed_position:Vector3
 var last_pos:=Vector3.INF
 var last_pose:=&""
 var last_yaw:=INF
 
-func setup(actor:Node3D,small_profile:bool)->void:
- dog=actor;reduced=small_profile
- source=OmniLight3D.new();source.name="CoolSillBounce"
+func setup(actor:Node3D,small_profile:bool,bed_mark:Vector3)->void:
+ dog=actor;reduced=small_profile;bed_position=bed_mark
+ source=OmniLight3D.new();source.name="CoolSideBounce"
  source.position=PATCH
  source.shadow_enabled=false
- source.omni_range=.96
+ source.omni_range=1.13
  source.omni_attenuation=1.28
  source.light_specular=.22
  add_child(source)
@@ -60,7 +60,7 @@ func _update_contact()->void:
  if p.is_equal_approx(last_pos) and pose==last_pose and is_equal_approx(last_yaw,dog.rotation.y):return
  last_pos=p;last_pose=pose;last_yaw=dog.rotation.y
  var rest:=pose in [&"lying",&"sleeping",&"settle"]
- var bed:=Vector2(p.x-BED.x,p.z-BED.z).length()<.09
+ var bed:=Vector2(p.x-bed_position.x,p.z-bed_position.z).length()<.09
  contact.position=Vector3(p.x,.040 if bed else .035,p.z)
  contact.rotation.y=dog.rotation.y
  contact.scale=Vector3(1.09 if rest else .87,.92 if rest else .83,1.)

@@ -184,6 +184,7 @@ func _test()->void:
  t=lab.screen.content
  var began:=Time.get_ticks_msec()
  while t.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(t):printerr("FAIL check-in fixture");quit(1);return
  check(not t.has_meta("guard_warming") and is_instance_valid(t.supply),"real launcher warmed new shift")
  t.set_process(false)
  var flow=t.supply

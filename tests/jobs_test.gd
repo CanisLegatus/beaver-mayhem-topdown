@@ -71,8 +71,9 @@ func start(id):
   await walk_fixture(b.resolve(b.route))
   check(b.badge.visible,"street target")
   await tap(b.badge.get_global_rect().get_center())
- await press("Забрать" if id=="courier" else "Начать смену")
+ await press("Забрать" if id=="courier" else "Пройти на пост" if id=="guard" else "Начать смену")
  check(b.contract.get("id")==id,"started "+id)
+ if id=="guard":check(preload("res://tests/guard_context_fixture.gd").checked_in(b.screen.content),"physical guard check-in fixture")
 
 func capture(name):
  if not Proof.directory().is_empty():await Proof.frame(self,"jobs-"+name);return

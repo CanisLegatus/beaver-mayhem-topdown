@@ -235,29 +235,32 @@ func action(text_value,rect,callback,accent=false)->Button:
  b.add_theme_stylebox_override("disabled",chrome(Color(.04,.06,.07,.75),Color("475056")))
  b.add_theme_stylebox_override("focus",chrome(Color(0,0,0,0),GOLD))
  b.pressed.connect(callback);b.set_meta("hud_action",callback);add_child(b);buttons.append(b);return b
+var _layout_area:=Rect2()
 func layout(area:Rect2):
  var factor=minf(area.size.x/960.0,area.size.y/540.0)
- scale=Vector2.ONE*factor
- position=area.position;size=area.size/factor
- width=size.x;height=size.y
- battle_card=Rect2(Vector2(193,12),BATTLE_SIZE)
- reinforcement_card=Rect2(battle_card.position+Vector2(0,55),Vector2(229,25))
- detail_rect=Rect2(12,100,410,154)
- if detail_button:detail_button.position=battle_card.position;detail_button.size=BATTLE_SIZE
- pause_button.position=Vector2(width-53,10)
- journal_button.position=pause_button.position-Vector2(44,0)
- command_button.position=journal_button.position-Vector2(44,0)
- map_button.size=Vector2(44,44);map_button.position=command_button.position-Vector2(44,0)
- quick_bar=Rect2(Vector2(165,height-60),Vector2(179,44))
- for pair in [[heal,0],[tonic,1],[quick_slots[4],2],[quick_slots[2],3]]:
-  pair[0].custom_minimum_size=Vector2.ZERO;pair[0].size=Vector2(44,44);pair[0].position=quick_bar.position+Vector2(48*pair[1],0)
- building_button.position=Vector2(width-345,height-254);building_button.size=Vector2(159,44)
- transit_button.position=Vector2(width-345,height-206);transit_button.size=Vector2(159,44)
- talk_note.position=Vector2((width-284)*.5,160.)
- dodge.position=stick_home(false)+Vector2(55,-73)
- if is_instance_valid(arc):
-  arc.update_layout()
-  interact.size=Vector2.ONE*(arc.r*2.);interact.position=arc.centers.primary-interact.size*.5
+ if _layout_area!=area:
+  _layout_area=area
+  scale=Vector2.ONE*factor
+  position=area.position;size=area.size/factor
+  width=size.x;height=size.y
+  battle_card=Rect2(Vector2(193,12),BATTLE_SIZE)
+  reinforcement_card=Rect2(battle_card.position+Vector2(0,55),Vector2(229,25))
+  detail_rect=Rect2(12,100,410,154)
+  if detail_button:detail_button.position=battle_card.position;detail_button.size=BATTLE_SIZE
+  pause_button.position=Vector2(width-53,10)
+  journal_button.position=pause_button.position-Vector2(44,0)
+  command_button.position=journal_button.position-Vector2(44,0)
+  map_button.size=Vector2(44,44);map_button.position=command_button.position-Vector2(44,0)
+  quick_bar=Rect2(Vector2(165,height-60),Vector2(179,44))
+  for pair in [[heal,0],[tonic,1],[quick_slots[4],2],[quick_slots[2],3]]:
+   pair[0].custom_minimum_size=Vector2.ZERO;pair[0].size=Vector2(44,44);pair[0].position=quick_bar.position+Vector2(48*pair[1],0)
+  building_button.position=Vector2(width-345,height-254);building_button.size=Vector2(159,44)
+  transit_button.position=Vector2(width-345,height-206);transit_button.size=Vector2(159,44)
+  talk_note.position=Vector2((width-284)*.5,160.)
+  dodge.position=stick_home(false)+Vector2(55,-73)
+  if is_instance_valid(arc):
+   arc.update_layout()
+   interact.size=Vector2.ONE*(arc.r*2.);interact.position=arc.centers.primary-interact.size*.5
  game.controls.touch_area=area
  game.controls.stick_radius=55.0*factor
  if game.controls.left_id<0:game.controls.left_origin=position+stick_home(false)*factor

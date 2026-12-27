@@ -61,6 +61,7 @@ func run():
  var table:Control=g.view.guard_lab.screen.content
  deadline=Time.get_ticks_msec()+120000
  while table.has_meta("guard_warming") and Time.get_ticks_msec()<deadline:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(table):printerr("FAIL check-in fixture");quit(1);return
  await frames()
  check(not table.has_meta("guard_warming"),"guard scene genuinely warmed")
  var world_rect:=root.get_visible_rect();var picture:Rect2=table.table_hit.get_global_rect()

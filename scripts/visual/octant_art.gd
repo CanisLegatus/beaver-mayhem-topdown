@@ -9,6 +9,27 @@ const ROOT:="res://assets/character_octants/"
 static var sheets:Dictionary={}
 static var tiles:Dictionary={}
 static var missing:Dictionary={}
+# These seven normal surface archetypes are all exercised by the existing
+# crowd mix. Do not warm bosses or the metro atlas, and never replace art.
+const COMMON_SURFACE:=[ "civilian_beaver","civilian_redneck","civilian_worker","civilian_spacex","civilian_cook","district_outcast/resident","district_frontier/beaver_resident" ]
+static var surface_requests:Dictionary={}
+static func warm_surface_async()->void:
+ for key:String in COMMON_SURFACE:
+  if sheets.has(key) or missing.has(key) or surface_requests.has(key):continue
+  var path:=ROOT+key.replace("/","__")+".webp"
+  if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path)==OK:surface_requests[key]=path
+
+static func poll_surface_warm()->bool:
+ for key:String in surface_requests.keys():
+  var path:String=surface_requests[key]
+  var state:=ResourceLoader.load_threaded_get_status(path)
+  if state==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
+  if state==ResourceLoader.THREAD_LOAD_LOADED:
+   var art:=ResourceLoader.load_threaded_get(path) as Texture2D
+   if art!=null and art.get_width()==CELL*5 and art.get_height()%CELL==0:sheets[key]=art
+  surface_requests.erase(key)
+ return surface_requests.is_empty()
+
 var bearing:=0
 var phase:=0.0
 var pose:=0

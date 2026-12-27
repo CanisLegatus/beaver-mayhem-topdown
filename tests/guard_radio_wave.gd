@@ -57,6 +57,7 @@ func _public_shift()->void:
  var t=g.view.guard_lab.screen.content
  var began:=Time.get_ticks_msec()
  while t.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(t):printerr("FAIL check-in fixture");quit(1);return
  t.set_process(false)
  t.night.clear();t.night.merge(setup_wave(5))
  t.night.raids=[]

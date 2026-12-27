@@ -62,6 +62,9 @@ func prepare_fixed(metropolis:bool=false,layout:String="",local_access:bool=true
  if want_identity and preload("res://scripts/world/north_coast.gd").requested():
   candidate.north_coast_enabled=true
   candidate.north_coast_links=preload("res://scripts/world/north_coast.gd").attach_roads(candidate)
+ # Derive the unchanged roster view before the first active frame, after
+ # all atlas overlays have moved the homes. This worker owns the candidate.
+ candidate.investigation.resident_home_buckets()
  var start:=Vector2i(candidate.spawn/800.)
  for y in range(start.y-1,start.y+2):
   for x in range(start.x-1,start.x+2):

@@ -153,9 +153,19 @@ func stream_at(pos:Vector2,force=false):
  for key in populations:
   populations[key].actors=populations[key].actors.filter(func(a):return is_instance_valid(a) and not a.is_queued_for_deletion())
  game.combatants=game.combatants.filter(func(a):return is_instance_valid(a) and not a.is_queued_for_deletion())
+ # A synchronous multi-page handoff used to scan all 41k residents once
+ # for every page. Bucket only the pages that will actually be seeded.
+ # Preserve the table's insertion order and canonical cell checks.
+ var resident_seeds:Dictionary={}
+ if force and model.world_pack!=null:
+  for key in wanted:
+   if not loaded.has(key):resident_seeds[key]=[]
+  if not resident_seeds.is_empty():
+   for person:Dictionary in model.investigation.people.values():
+    if person.alive and resident_seeds.has(person.cell):resident_seeds[person.cell].append(person)
  for key in wanted:
   if not loaded.has(key):
-   if force:load_chunk(key,pos)
+   if force:load_chunk(key,pos,resident_seeds.get(key))
    elif not key in pending:pending.append(key)
  active_enemies=active_enemies.filter(func(a):return is_instance_valid(a) and not a.dead and not a.is_queued_for_deletion())
  if force:planner.rebuild(self,true)
@@ -209,13 +219,13 @@ func pump_stream():
   planner.pump(self,deadline,true)
   max_nav_slice_us=maxi(max_nav_slice_us,Time.get_ticks_usec()-nav_started)
  max_stream_slice_us=maxi(max_stream_slice_us,Time.get_ticks_usec()-began)
-func load_chunk(key:Vector2i,pos:Vector2):
+func load_chunk(key:Vector2i,pos:Vector2,resident_seed=null):
  if loaded.has(key):return
  if staging.has(key):staging[key].free();staging.erase(key)
  pending.erase(key)
  var info=model.chunk_at(key)
  if info.is_empty():stop_corrupt_world();return
- var started=Time.get_ticks_usec();var node=Chunk.new();loaded[key]=node;node.setup(game,info);add_child(node);node.publish();nav_revision+=1
+ var started=Time.get_ticks_usec();var node=Chunk.new();loaded[key]=node;node.setup(game,info);add_child(node);node.publish(false,resident_seed);nav_revision+=1
  var built=Time.get_ticks_usec();populate(key,pos)
  max_build_ms=maxf(max_build_ms,(built-started)/1000.0);max_population_ms=maxf(max_population_ms,(Time.get_ticks_usec()-built)/1000.0);max_chunk_ms=maxf(max_chunk_ms,(Time.get_ticks_usec()-started)/1000.0)
 func _exit_tree():
@@ -223,6 +233,33 @@ func _exit_tree():
  planner.stop()
  for node in staging.values():node.free()
  staging.clear()
+# First-time wilderness squads should start away from public metro
+# landings, regardless of which direction the player's camera faces.
+const BANDIT_METRO_SETBACK:=350.0
+func bandit_metro_landings(cell:Vector2i)->PackedVector2Array:
+ var result:=PackedVector2Array()
+ var extent:=Rect2(Vector2(cell)*800.0,Vector2.ONE*800.0).grow(BANDIT_METRO_SETBACK)
+ for stop:Dictionary in game.transit_network.stops:
+  if stop.mode!="metro" or stop.zone!="frontier":continue
+  var door:Vector2=stop.get("street_entrance",stop.position)
+  if extent.has_point(door):result.append(door)
+ return result
+
+func _bandit_landing_clear(at:Vector2,landings:PackedVector2Array)->bool:
+ for door in landings:
+  if at.distance_squared_to(door)<BANDIT_METRO_SETBACK*BANDIT_METRO_SETBACK:return false
+ return true
+
+func _bandit_spawn_alternative(at:Vector2,cell:Vector2i,landings:PackedVector2Array,members:Array,i:int)->Vector2:
+ var area:=Rect2(Vector2(cell)*800.0,Vector2.ONE*800.0).grow(-25.0)
+ for radius:float in [70.0,145.0,220.0,300.0,400.0,530.0,690.0]:
+  for n in range(12):
+   var point:=at+Vector2.from_angle((n+i*3)*TAU/12.0)*radius
+   if not area.has_point(point) or not _bandit_landing_clear(point,landings) or blocked(point,20.0):continue
+   if members.any(func(a):return a.position.distance_squared_to(point)<58.0*58.0):continue
+   return point
+ return Vector2.INF
+
 func populate(cell:Vector2i,player_pos:Vector2):
  if cell.y<0:return
  var bandits=model.generation>=2 and model.province(cell)=="frontier" and posmod(model.cell_seed(cell,14)/197,13)==0
@@ -233,8 +270,12 @@ func populate(cell:Vector2i,player_pos:Vector2):
  var data=model.chunk_at(cell);var cfg=Data.BIOMES[data.biome]
  var rng=RandomNumberGenerator.new();rng.seed=model.cell_seed(cell,population.epoch)
  var count=rng.randi_range(2,3) if bandits else encounter_size(rng,data.biome)
+ var landings:=bandit_metro_landings(cell) if bandits else PackedVector2Array()
  for i in range(count):
-  var pos=data.enemy_spawns[(i+population.epoch)%data.enemy_spawns.size()]+Vector2(rng.randf_range(-12,12),0)
+  var pos:Vector2=data.enemy_spawns[(i+population.epoch)%data.enemy_spawns.size()]+Vector2(rng.randf_range(-12,12),0)
+  if not landings.is_empty() and not _bandit_landing_clear(pos,landings):
+   var alternate:=_bandit_spawn_alternative(pos,cell,landings,population.actors,i)
+   if alternate.is_finite():pos=alternate
   if pos.distance_to(model.spawn)<780 or (not bandits and spawn_in_view(pos,player_pos)) or blocked(pos,20):continue
   var reserved=game.pursuit.reserved_seats() if is_instance_valid(game.pursuit) else 0
   if enemy_count()>=max_enemies-game.fields.count("car")*4-reserved:return

@@ -6,6 +6,8 @@ const ZHUCHKA_LOW:="res://assets/jobs/guard/zhuchka-rigged-low.glb"
 const ZhuchkaMotion=preload("res://scripts/jobs/zhuchka_motion.gd")
 const ReleaseFace=preload("res://scripts/jobs/zhuchka_release_face.gd")
 const GuardDogLight=preload("res://scripts/jobs/guard_dog_light.gd")
+const BEDDING_AT:=Vector3(-.92,-.014,-1.988)
+const BED_AT:=BEDDING_AT+Vector3.UP*.042
 const Bedding=preload("res://assets/jobs/guard/zhuchka-bed-bowl.glb")
 const Dressing=preload("res://assets/jobs/guard/keeper-dressing.glb")
 const SwitchLever=preload("res://assets/jobs/guard/keeper-switch-lever.glb")
@@ -71,9 +73,10 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
   console_tip.emission=Color("#f7b264")
   lever.set_surface_override_material(0,console_tip)
  dog=ZhuchkaMotion.new();dog.name="Zhuchka"
- dog.position=Vector3(-.52,.028,-3.13)
+ dog.position=BED_AT
  var bedding:=Bedding.instantiate() as Node3D
- bedding.position=Vector3(-.52,-.014,-3.13)
+ bedding.name="ZhuchkaBedding"
+ bedding.position=BEDDING_AT
  add_child(bedding)
  add_child(dog)
  var model_data:=load(ZHUCHKA_LOW if low_quality else ZHUCHKA_HIGH) as PackedScene
@@ -86,7 +89,7 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
   var sash:=find_child("OpenGlassSash",true,false) as MeshInstance3D
   release_face.setup(sk,model,low_quality,sash,Vector3(-.635,1.118,-4.08))
   dog.visual_face=release_face
- dog_light=GuardDogLight.new();add_child(dog_light);dog_light.setup(dog,low_quality)
+ dog_light=GuardDogLight.new();add_child(dog_light);dog_light.setup(dog,low_quality,BED_AT)
  fur_reduced=low_quality
  fur_profile=FurSettings.read()
  _update_fur()
@@ -126,7 +129,9 @@ func _update_fur()->void:
   node.visible=enabled
 
 func hit_dog(camera:Camera3D,at:Vector2)->bool:
- var center:=camera.unproject_position(dog.global_position+Vector3(.085,.233,.02))
+ var target:=dog.global_position+Vector3(.085,.233,.02)
+ if camera.is_position_behind(target):return false
+ var center:=camera.unproject_position(target)
  var unit:=camera.unproject_position(dog.global_position+Vector3(.085,.390,.02))
  return at.distance_to(center)<maxf(48.0,center.distance_to(unit)*1.5)
 

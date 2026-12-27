@@ -33,6 +33,7 @@ func setup(night:Dictionary,rig:Node3D,marks:Dictionary[ StringName,Vector3 ],va
   if driver.has_method("cue_duration"):behavior.cue_length=driver.cue_duration
   if driver.has_signal("cue_finished"):driver.connect(&"cue_finished",behavior.cue_finished)
   if driver.has_signal("mark_reached"):driver.connect(&"mark_reached",_mark_reached)
+ behavior.idle_approach=route_marks.has(&"player")
  behavior.setup(int(night.get("seed",0)))
  _last_lamp=true
  behavior.event(&"player_near")
@@ -77,9 +78,8 @@ func _durak_action(by_dog:bool,action:StringName,slot:int,advantage:bool,result:
   "by_dog":by_dog,"action":action,"slot":slot,"advantage":advantage,"result":result,"waiting_on_player":waiting_on_player})
 
 func _new_round()->void:behavior.event(&"durak_round")
-# Hiding a live hand only pauses input; it never sends the dog to bed.
-func _end_game()->void:
- if behavior.ended_round:behavior.event(&"durak_exit")
+# The deal is retained by its rules; Zhuchka need not stay at the table.
+func _end_game()->void:behavior.event(&"durak_exit")
 
 func _point_paw(slot:int)->void:
  if is_instance_valid(driver) and driver.has_method("set_paw_target") and gaze_marks.has(&"paw"):

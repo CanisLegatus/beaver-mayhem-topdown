@@ -148,13 +148,14 @@ func _run()->void:
  var seated:Vector2=room.avatar
  print("Entry drift before touch completed: ",at.distance_to(seated),", initial state ",room.can_process())
  _check(at.distance_to(seated)<3.0,"finishing the tap did not teleport avatar")
- await _press("Начать смену")
+ await _press("Пройти на пост")
  for i in 12:await physics_frame
  var table=g.work_board.screen.content
  if Game.metropolis_requested():
   var warm_deadline:=Time.get_ticks_msec()+120000
   while table.has_meta("guard_warming") and Time.get_ticks_msec()<warm_deadline:await process_frame
   _check(not table.has_meta("guard_warming") and is_instance_valid(table.supply) and is_instance_valid(table.supply.props) and is_instance_valid(table.supply.props.courier),"V7 real shift warms the approved guard delivery scene")
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(table):printerr("FAIL check-in fixture");quit(1);return
  await Proof.frame(self,"guard-night-table")
  _check(g.mode=="jobs" and b.contract.id=="guard" and b.contract.site==p.id and b.screen.page=="shift","shift begins at the real desk")
  _check(room.avatar.is_equal_approx(seated) and not room.can_process(),"handoff freezes room pose")

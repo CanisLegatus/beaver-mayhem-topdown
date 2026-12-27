@@ -35,10 +35,15 @@ static func distances(f:Dictionary,start:Vector2i)->Dictionary:
  return dist
 static func generate(run_seed:int)->Dictionary:
  var rng:=RandomNumberGenerator.new();rng.seed=run_seed
- var f:={Vector2i(0,1):true,Vector2i.ZERO:true,Vector2i(0,-1):true}
- _wing(f,Vector2i(-4,-2),5,7,rng);_wing(f,Vector2i(8,-2),4,7,rng)
+ var f:={Vector2i(0,1):true,Vector2i.ZERO:true,Vector2i(0,-1):true,Vector2i(0,-2):true}
+ var entry_x:=2*(posmod(run_seed,3)-1)
+ if entry_x!=0:f[Vector2i(signi(entry_x),-2)]=true;f[Vector2i(entry_x,-2)]=true
+ f[Vector2i(entry_x,-3)]=true
+ var west_width:=rng.randi_range(5,7)
+ _wing(f,Vector2i(4-2*(west_width-1),-4),west_width,rng.randi_range(6,7),rng)
+ _wing(f,Vector2i(8,-4),rng.randi_range(4,5),rng.randi_range(6,7),rng)
  # A crossing near one end; offset entrances deeper down require walking along the line.
- var rows:=[-2,-4,-6,-8,-10,-12,-14];_shuffle(rows,rng)
+ var rows:=[-4,-6,-8,-10,-12,-14];_shuffle(rows,rng)
  var cross_y:int=rows[0];var west_y:int=rows[1];var east_y:int=rows[2]
  for y in range(RAIL_MIN,RAIL_MAX+1):
   f[Vector2i(5,y)]=true;f[Vector2i(6,y)]=true
@@ -59,6 +64,12 @@ static func generate(run_seed:int)->Dictionary:
   var p:=Vector2(c)*4.
   if spawns.all(func(a):return p.distance_to(a)>12.):spawns.append(p)
   if spawns.size()==5:break
- return {"cells":f.keys(),"spawns":spawns,"lookouts":[],"end":Vector2(exit)*4.,"gates":gates,"cross_y":cross_y,"west_y":west_y,"east_y":east_y,"dist":dist}
+ return {"cells":f.keys(),"spawns":spawns,"lookouts":[],"end":Vector2(exit)*4.,"gates":gates,"cross_y":cross_y,"west_y":west_y,"east_y":east_y,"entry_x":entry_x,"dist":dist}
 static func linked(a:Vector2i,b:Vector2i,gates:Dictionary)->bool:
  return a.y!=b.y or mini(a.x,b.x)!=4 or maxi(a.x,b.x)!=5 or gates.has(a.y)
+
+static func topology_id(data:Dictionary)->int:
+ # Hash the canonical cells and rail gates; decor/iteration order is not a map.
+ var cells:Array=data.cells.duplicate();cells.sort()
+ var portals:Array=data.gates.keys();portals.sort()
+ return hash([cells,portals])

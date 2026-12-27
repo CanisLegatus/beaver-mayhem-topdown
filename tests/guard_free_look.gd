@@ -103,6 +103,7 @@ func _test()->void:
  table=lab.screen.content
  var began:=Time.get_ticks_msec()
  while table.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(table):printerr("FAIL check-in fixture");quit(1);return
  head=table.head_look;flow=table.supply
  process_frame.connect(track)
  check(not table.view_button.visible and not table.dog_button.visible and not flow.launcher.visible and not flow.rear.visible,"legacy navigation grid hidden")

@@ -1,6 +1,7 @@
 extends Control
 signal closed
 const Terrain=preload("res://scripts/jobs/mining/voxel_quarry.gd")
+const FieldOps=preload("res://scripts/jobs/mining/field_ops.gd")
 const Terminal=preload("res://scripts/jobs/mining/terminal.gd")
 const Resolution=preload("res://scripts/systems/scene_resolution.gd")
 const Stick=preload("res://scripts/jobs/guard_walk_stick.gd")
@@ -96,9 +97,34 @@ var raw_collision_meshes:=0
 var notice_until:=0.
 var dust:GPUParticles3D
 var test_last_frame:=0
+var ops
+var operations
+var practice_mode:=true
+var seed_value:=2000
+var start_button:Button
+
+func _wallet_balance()->int:return int(game.money)
+func _wallet_change(delta:int)->bool:
+ if closing or game.mode!="jobs" or game.money+delta<0:return false
+ game.money+=delta
+ game.update_hud()
+ return true
+
+func _modal()->bool:
+ return terminal_open or (is_instance_valid(ops) and not ops.mode.is_empty())
+
+func _is_working()->bool:return operations!=null and operations.active()
+
 
 func begin(owner:Node,host:Control,_job:="digger")->void:
  game=owner;screen=self;content=self;size=Vector2(960,540)
+ practice_mode=bool(game.lab_front) or bool(game.disposable_job_world) or String(game.view.test_return).begins_with("menu")
+ seed_value=randi_range(1,0x7ffffffe)
+ # Optional automation fixture only, ignored in export binaries.
+ if OS.is_debug_build():
+  for arg:String in OS.get_cmdline_user_args():
+   if arg.begins_with("digger_seed=") and arg.trim_prefix("digger_seed=").is_valid_int():
+    seed_value=int(arg.trim_prefix("digger_seed="))
  mouse_filter=Control.MOUSE_FILTER_IGNORE
  _build_ui()
  # Keep heavy density/geometry off the ordinary main menu. The loading
@@ -118,8 +144,9 @@ func _build_ui()->void:
  context=_label("",Vector2(20,45),16)
  hint=_label("Готовим объём грунта и физику…",Vector2(20,492.),16)
  back_button=_btn("К тестам",Rect2(817,8,134,48),back)
- action=_btn("Действие",Rect2(768,403,178,58),_context_action);action.hide()
- dig_button=_btn("Копать",Rect2(768,470,178,58),request_dig);dig_button.hide()
+ action=_btn("Действие",Rect2(756,403,190,58),_context_action);action.hide()
+ start_button=action
+ dig_button=_btn("Копать",Rect2(756,470,190,58),request_dig);dig_button.hide()
  joystick=Stick.new();joystick.size=Vector2(120,120);joystick.position=Vector2(18,380);joystick.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(joystick);joystick.hide()
  cross=_label("+",Vector2(470,251),18);cross.hide()
  terminal=Terminal.new();terminal.metrics=_terminal_status
@@ -134,27 +161,26 @@ func _build()->void:
  Resolution.watch(surface,viewport,false,Viewport.MSAA_2X)
  space=Node3D.new();viewport.add_child(space)
  var env:=WorldEnvironment.new();env.environment=Environment.new()
- var sky:=Sky.new();var sm:=ProceduralSkyMaterial.new()
- sm.sky_top_color=Color("#567b9b");sm.sky_horizon_color=Color("#c4c7b1");sm.ground_horizon_color=Color("#a3a38b");sm.ground_bottom_color=Color("#53543e")
- sm.sun_angle_max=8.;sm.sun_curve=.20;sky.sky_material=sm
- env.environment.background_mode=Environment.BG_SKY;env.environment.sky=sky
+ env.environment.background_mode=Environment.BG_COLOR
+ env.environment.background_color=Color("#101923")
  env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  env.environment.ambient_light_color=Color("#c4d2d7");env.environment.ambient_light_energy=.48;space.add_child(env)
  var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-48.,-33.,0.);sun.light_color=Color("#ffddae");sun.light_energy=1.04
  sun.shadow_enabled=not bool(game.low_quality);sun.directional_shadow_max_distance=36.;space.add_child(sun)
- terrain=Terrain.new();space.add_child(terrain);terrain.setup()
- hut=HUT.instantiate();space.add_child(hut);_finish_model(hut);_collision_model(hut)
- site=SITE.instantiate();space.add_child(site);_finish_model(site);_collision_model(site)
+ terrain=Terrain.new();space.add_child(terrain);terrain.setup(seed_value)
+ hut=HUT.instantiate();space.add_child(hut);_finish_model(hut,true);_collision_model(hut)
+ if not ResourceLoader.exists("res://assets/jobs/mining/digger-site-upgrade.glb"):
+  site=SITE.instantiate();space.add_child(site);_finish_model(site);_collision_model(site)
  door=DOOR.instantiate();door.position=HINGE;door.rotation.y=1.48;space.add_child(door);_finish_model(door)
  _collision_model(door,true)
  rack=SHOVEL.instantiate();rack.position=RACK;rack.rotation=Vector3(0.,-PI/2.,-.065);space.add_child(rack);_finish_model(rack)
  var bulb:=OmniLight3D.new();bulb.position=Vector3(0,2.32,2.25);bulb.omni_range=4.;bulb.light_energy=.78;bulb.light_color=Color("#ffdeaa");space.add_child(bulb)
  _boundary()
- body=CharacterBody3D.new();body.name="PhysicalDigger";body.collision_layer=2;body.collision_mask=1;body.floor_snap_length=.35;body.floor_max_angle=deg_to_rad(52.)
+ body=CharacterBody3D.new();body.name="PhysicalDigger";body.collision_layer=2;body.collision_mask=5;body.floor_snap_length=.35;body.floor_max_angle=deg_to_rad(52.)
  body.safe_margin=.015;space.add_child(body);body.position=START
  var shape:=CollisionShape3D.new();var capsule:=CapsuleShape3D.new();capsule.radius=.26;capsule.height=1.62
  shape.shape=capsule;shape.position.y=.81;body.add_child(shape)
- cam=Camera3D.new();cam.near=.04;cam.far=100.;cam.fov=65.;body.add_child(cam);cam.position=Vector3(0,EYE,0);cam.current=true
+ cam=Camera3D.new();cam.near=.04;cam.far=205.;cam.fov=65.;body.add_child(cam);cam.position=Vector3(0,EYE,0);cam.current=true
  var lamp:=SpotLight3D.new();lamp.name="DeepWorkLight";lamp.position=Vector3(.04,.04,0.);lamp.spot_range=9.;lamp.spot_angle=48.;lamp.light_color=Color("#ffe7c0");lamp.light_energy=0.;cam.add_child(lamp)
  _camera()
  carry_mount=Node3D.new();cam.add_child(carry_mount);carried=SHOVEL.instantiate();carry_mount.add_child(carried);_finish_model(carried);carry_mount.hide();_carry_rest()
@@ -163,6 +189,9 @@ func _build()->void:
  ambient=AudioStreamPlayer.new();ambient.bus=&"SFX";ambient.stream=WIND;ambient.volume_db=-24.;add_child(ambient);ambient.finished.connect(func():if is_instance_valid(ambient):ambient.play());ambient.play()
  _make_dust()
  _screen_text()
+ ops=FieldOps.new();ops.name="QuarryOperations";add_child(ops)
+ operations=ops.operations
+ ops.initialize(self,env.environment,sun,seed_value,_wallet_balance if not practice_mode else Callable(),_wallet_change if not practice_mode else Callable())
  joystick.show();cross.show()
  ready_play=true
  hint.text="WASD / левый стик · правый свайп — обзор"
@@ -172,9 +201,13 @@ func fit_full_frame(rect:Rect2)->void:
  if is_instance_valid(surface):
   surface.position=rect.position;surface.size=rect.size
   cross.position=rect.get_center()-Vector2(7,12)
+  if is_instance_valid(ops):ops.fit(rect)
 
-func _collision_model(model:Node3D,dynamic:=false)->void:
- for mesh:MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+func _collision_model(model:Node3D,dynamic:=false,self_only:=false)->void:
+ var parts:Array[Node]=[]
+ if self_only:parts.append(model)
+ else:parts=model.find_children("*","MeshInstance3D",true,false)
+ for mesh:MeshInstance3D in parts:
   if mesh.mesh==null or mesh.mesh.get_faces().is_empty():continue
   var c:=CollisionShape3D.new();var tri:=mesh.mesh.create_trimesh_shape();tri.backface_collision=true;c.shape=tri
   var solid:PhysicsBody3D=AnimatableBody3D.new() if dynamic else StaticBody3D.new()
@@ -227,7 +260,7 @@ func _terminal_ui()->void:
 
 func _terminal_status()->String:
  if not is_instance_valid(terrain):return "Карьер загружается…"
- return "Грунт: %.3f м³ извлечено\nУдалено %d ячеек плотности\nУдаров: %d; чанков обновлено: %d\nТвёрдая плотность участка: %.2f м³\nЛопата: %s"%[terrain.volume(),terrain.removed_total,terrain.stroke_count,terrain.last_dirty_count,terrain.solid_volume(),"взята" if tool_taken else "на стойке"]
+ return "Грунт: %.3f м³ извлечено / 100 м³\nУдалено %d ячеек плотности\nУдаров: %d; чанков обновлено: %d\nОстаток выработки: %.3f м³\nЛопата: %s"%[terrain.volume(),terrain.removed_total,terrain.stroke_count,terrain.last_dirty_count,terrain.remaining_volume(),"взята" if tool_taken else "на стойке"]
 
 func _refresh_terminal_text()->void:
  terminal_text.text=terminal.output(30)
@@ -247,11 +280,11 @@ func _camera()->void:
  if is_instance_valid(cam):cam.rotation=Vector3(pitch,yaw,0.)
 
 func _look(delta:Vector2)->void:
- if striking or terminal_open:return
+ if striking or _modal():return
  yaw=wrapf(yaw-delta.x*.005,-PI,PI);pitch=clampf(pitch-delta.y*.0048,-1.26,1.16);_camera()
 
 func _surface_input(e:InputEvent)->void:
- if not ready_play or terminal_open or input_paused:return
+ if not ready_play or _modal() or input_paused:return
  if e is InputEventScreenTouch:
   var logical:Vector2=e.position+surface.position
   if e.pressed:
@@ -270,7 +303,7 @@ func _surface_input(e:InputEvent)->void:
  elif e is InputEventMouseMotion and mouse_look:_look(e.relative);accept_event()
 
 func _input(e:InputEvent)->void:
- if not ready_play or terminal_open or input_paused:return
+ if not ready_play or _modal() or input_paused:return
  if e is InputEventKey and e.pressed and not e.echo:
   if e.physical_keycode==KEY_E:_context_action();get_viewport().set_input_as_handled()
   elif e.physical_keycode==KEY_SPACE:request_dig();get_viewport().set_input_as_handled()
@@ -283,10 +316,16 @@ func _notification(what:int)->void:
 func _physics_process(dt:float)->void:
  if not ready_play or closing or input_paused:return
  active_frames+=1
- var move:=Vector2.ZERO if terminal_open or striking else axis
- if not terminal_open and not striking:
+ var blocked:bool=_modal() or striking or ops.pouring
+ var move:=Vector2.ZERO if blocked else axis
+ if not blocked:
   move+=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
   move=move.limit_length()
+ ops.step(dt,move)
+ if ops.machine.engaged or operations.watch.finished:
+  joystick.axis=axis;joystick.queue_redraw()
+  if active_frames%3==0:_refresh()
+  return
  var b:=Basis(Vector3.UP,yaw)
  var velocity:Vector3=(b.x*move.x+b.z*move.y)*SPEED
  body.velocity.x=velocity.x;body.velocity.z=velocity.z
@@ -316,7 +355,7 @@ func _physics_process(dt:float)->void:
   step_sound.stream=bank[int(total_distance/.64)%bank.size()];step_sound.play()
  var lamp:SpotLight3D=cam.get_node("DeepWorkLight")
  lamp.light_energy=move_toward(lamp.light_energy,0.65*(1.-smoothstep(-6.8,-3.6,body.position.y)),dt*2.)
- if not striking and tool_taken:_carry_rest()
+ if not striking and tool_taken and not operations.carried_can:_carry_rest()
  joystick.axis=axis;joystick.queue_redraw()
  if body.position.y< Terrain.ORIGIN.y-1.0:
   # Defensive fallback only if a corrupted scene drops outside the finite
@@ -345,7 +384,10 @@ func _looking_at(point:Vector3,radius:float,max_distance:=2.1)->bool:
  return ray.is_empty() or float(ray.position.distance_to(cam.global_position))>=along-radius-.17
 
 func _kind()->String:
- if not tool_taken and _looking_at(RACK+Vector3.UP*.15,.35):return "shovel"
+ if not is_instance_valid(ops):return ""
+ var alternate:String=ops.aim_kind()
+ if not alternate.is_empty():return alternate
+ if _is_working() and not tool_taken and _looking_at(RACK+Vector3.UP*.15,.35):return "shovel"
  if _looking_at(CRT,.37,2.15):return "terminal"
  # Door handle may be open on opposite face; target jamb or actual leaf.
  var point:=door.to_global(Vector3(.82,1.,.04))
@@ -353,30 +395,39 @@ func _kind()->String:
  return ""
 
 func _refresh()->void:
- if not ready_play or terminal_open:return
- status.text="КОПАТЕЛЬ 2000   ·   %.3f м³"%terrain.volume()
- context.text=("Лопата в руках" if tool_taken else "Найдите лопату в бытовке")+"  •  "+("Бытовка" if _inside() else "Карьер")
+ if not ready_play or _modal():return
+ status.text="КОПАТЕЛЬ 2000   ·   "+ops.short_status()
+ if operations.watch.finished:return
+ var veh:bool=ops.machine.engaged
+ context.text=("Дизель %.1f / 12 л · %s"%[operations.tank,"двигатель запущен" if ops.machine.running else "двигатель заглушён"]) if veh else (
+  ("Лопата в руках" if tool_taken else "Лопата на стойке")+" · дизель %d кан. · Жучка %d%%"%[operations.stock.diesel,roundi(operations.stock.satiety)] if _is_working() else "Карьер открыт для осмотра · начните смену у табельного терминала")
  action_kind=_kind()
- action.visible=not striking and not action_kind.is_empty()
+ action.visible=not striking and not ops.pouring and not action_kind.is_empty()
+ var label:String=ops.caption(action_kind)
  match action_kind:
-  "shovel":action.text="Взять лопату"
-  "terminal":action.text="Терминал"
-  "door":action.text="Закрыть дверь" if door_open else "Открыть дверь"
- last_ray=_ray()
+  "shovel":label="Взять лопату"
+  "terminal":label="Терминал"
+  "door":label="Закрыть дверь" if door_open else "Открыть дверь"
+ action.text=label
+ last_ray=_ray(4.5 if veh else REACH)
  var hittable:bool=not last_ray.is_empty() and terrain.is_ancestor_of(last_ray.collider)
- dig_button.visible=tool_taken;dig_button.disabled=striking or not body.is_on_floor() or not hittable
- if hittable and tool_taken and Time.get_ticks_msec()>notice_until:
-  var cell:Vector3i=terrain.cell_at(last_ray.position-last_ray.normal*.23)
-  hint.text=Terrain.NAMES[terrain.get_cell(cell)]+" · Наведите лопату и копайте"
- elif Time.get_ticks_msec()>notice_until:
-  hint.text="WASD / левый стик · правый свайп — обзор"
+ dig_button.visible=_is_working() and (veh or (tool_taken and not operations.carried_can))
+ dig_button.text="Ковш" if veh else "Копать"
+ dig_button.disabled=not hittable or striking or (not ops.machine.running or ops.machine.arm_busy or not ops.machine.target_valid(last_ray.position) if veh else not body.is_on_floor())
+ if Time.get_ticks_msec()>notice_until:
+  if not _is_working():hint.text="Начните смену!  ·  Стик — ходьба, свайп — обзор"
+  elif hittable and dig_button.visible:
+   var cell:Vector3i=terrain.cell_at(last_ray.position-last_ray.normal*.23)
+   hint.text=Terrain.NAMES[terrain.get_cell(cell)]+(" · Ковш" if veh else " · Лопата")
+  else:hint.text="WASD / левый стик · правый свайп — обзор"
 
 func _context_action()->void:
- if not ready_play or striking or terminal_open:return
+ if not ready_play or striking or _modal() or ops.pouring:return
  var kind:=_kind()
  match kind:
   "shovel":
-   tool_taken=true;rack.hide();carry_mount.show();_set_notice("Лопата взята.");action_hits+=1
+   if not _is_working():return
+   tool_taken=true;rack.hide();carry_mount.visible=not operations.carried_can;_set_notice("Лопата взята.");action_hits+=1
   "terminal":_open_terminal()
   "door":
    if is_instance_valid(door_tween) and door_tween.is_running():return
@@ -385,15 +436,16 @@ func _context_action()->void:
    door_open=not door_open
    door_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
    door_tween.tween_property(door,"rotation:y",1.48 if door_open else 0.,.45)
+  _:ops.interact(kind)
  _refresh()
 
-func _finish_model(model:Node3D)->void:
+func _finish_model(model:Node3D,authored:=false)->void:
  # Shared exact-resolution PBR sources; material factors remain authored.
  # One cached runtime material per name across hut, door, shovel and site.
  for mesh:MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
   for i in mesh.mesh.get_surface_count():
    var mat:=mesh.get_active_material(i) as StandardMaterial3D
-   if not mat:continue
+   if not mat or (authored and mat.albedo_texture):continue
    var name:=mat.resource_name
    if shared_materials.has(name):
     mesh.set_surface_override_material(i,shared_materials[name]);continue
@@ -428,8 +480,14 @@ func _carry_rest()->void:
  carry_mount.rotation=Vector3(1.16,-.11,-.16+sway*.5)
 
 func request_dig()->void:
- if not ready_play or striking or terminal_open:return
- if not tool_taken or not body.is_on_floor():
+ if not ready_play or striking or _modal() or ops.pouring:return
+ if not _is_working():_set_notice("Начните смену!");return
+ if ops.machine.engaged:
+  var target:=_ray(4.5)
+  if not target.is_empty() and terrain.is_ancestor_of(target.collider) and ops.machine.scoop(target,_machine_contact):return
+  _set_notice("Грунт вне досягаемости ковша или копалка не готова.")
+  return
+ if operations.carried_can or not tool_taken or not body.is_on_floor():
   rejected_count+=1;_set_notice("Нужна лопата и твёрдая опора.");return
  var hit:=_ray()
  if hit.is_empty() or not terrain.is_ancestor_of(hit.collider):
@@ -455,6 +513,7 @@ func request_dig()->void:
  _refresh()
 
 func _contact(hit:Dictionary)->void:
+ if not _is_working():return
  last_contact_error=carry_mount.to_global(BLADE_TIP).distance_to(hit.position)
  max_contact_error=maxf(max_contact_error,last_contact_error)
  last_result=terrain.dig(hit.position,hit.normal,body.position,tool_taken,body.is_on_floor())
@@ -466,7 +525,22 @@ func _contact(hit:Dictionary)->void:
   var clips:=SOFT if last_result.material==1 else HARD
   impact_sound.stream=clips[strike_count%clips.size()];impact_sound.play()
   dust.global_position=hit.position+hit.normal*.035;dust.restart();dust.emitting=true
-  _set_notice("+%.3f м³ · работа %d/5 · %s"%[last_result.volume,last_result.work,Terrain.NAMES[last_result.material]])
+  ops.pop_ore(last_result)
+  var extra:=" · руда %.1f кг"%(float(last_result.get("ore",0))*.1) if int(last_result.get("ore",0))>0 else ""
+  _set_notice("+%.3f м³ · %s%s"%[last_result.volume,Terrain.NAMES[last_result.material],extra])
+ _refresh_terminal_text()
+
+func _machine_contact(hit:Dictionary)->void:
+ if not _is_working() or not ops.machine.engaged:return
+ var result:Dictionary=terrain.dig(hit.position,hit.normal,ops.machine.actor.global_position,true,ops.machine.actor.is_on_floor(),true)
+ last_result=result
+ if int(result.get("count",0))<=0:
+  _set_notice(String(result.get("reason","Ковш не взял грунт.")));return
+ strike_count+=1
+ ops.pop_ore(result)
+ impact_sound.global_position=hit.position;impact_sound.stream=HARD[strike_count%HARD.size()];impact_sound.play()
+ dust.global_position=hit.position+hit.normal*.035;dust.restart();dust.emitting=true
+ _set_notice("Ковш +%.3f м³ · руда +%.1f кг"%[result.volume,float(result.get("ore",0))*.1])
  _refresh_terminal_text()
 
 func _set_notice(text:String)->void:
@@ -474,5 +548,7 @@ func _set_notice(text:String)->void:
 
 func back()->void:
  if terminal_open:_close_terminal();return
+ if is_instance_valid(ops) and ops.mode not in ["","receipt"]:
+  ops.close_panel();return
  if closing:return
  closing=true;axis=Vector2.ZERO;closed.emit.call_deferred()

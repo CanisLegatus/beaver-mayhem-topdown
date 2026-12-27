@@ -205,7 +205,7 @@ func detail(id:String,p:Dictionary,message="",level:int=-1)->void:
  if board.guard_room=="":button(24,464,256,"Все вакансии",list_jobs.bind({}))
  if board.guard_room=="" and not board.offer.is_empty():button(300,464,248,"Снять метку",board.abandon)
  if p.is_empty():button(612,464,324,"Искать заново",preview.bind(id,{}))
- elif board.at_site(p):button(612,464,324,"Забрать посылки" if id=="courier" else "Начать смену",board.sign_up.bind(id,p.id,level))
+ elif board.at_site(p):button(612,464,324,"Забрать посылки" if id=="courier" else "Пройти на пост" if id=="guard" else "Начать смену",board.sign_up.bind(id,p.id,level))
  else:button(612,464,324,"Показать направление",board.select.bind(id,p.id))
 
 func summary()->void:
@@ -320,7 +320,21 @@ func shift(message="")->void:
   elif a.id in Services.JOB_IDS:Services.draw(a.id,a.shift,self)
   if a.id!="cleaner":ticker=word(24,465,912,64,a.shift.note,17,GOLD)
 
+# Persistent board widgets: rebuilding every floor tile, goal stripe and
+# button for each keyboard/touch move delayed ordinary Sokoban actions.
+var depot_state:Dictionary={}
+var depot_content:Control
+var depot_bad:Dictionary={}
+var depot_goals:Dictionary={}
+var depot_boxes:Array[TextureRect]=[]
+var depot_hero:TextureRect
+var depot_counter:Label
+var depot_note:Label
+var depot_controls:Array[Button]=[]
+
 func depot(s:Dictionary)->void:
+ depot_state=s;depot_content=content
+ depot_bad.clear();depot_goals.clear();depot_boxes.clear();depot_controls.clear()
  for y in 6:
   for x in 7:
    var p=Vector2i(x,y)
@@ -331,22 +345,42 @@ func depot(s:Dictionary)->void:
     tile(dx+5,dy+58,59,6,"263c40")
     continue
    art(dx,dy,69,69,"res://assets/floor_workshop.png")
-   if p in s.bad_cells:
-    tile(dx+5,dy+5,59,59,"bc5946")
+   tile(dx+5,dy+5,59,59,"bc5946")
+   depot_bad[p]=content.get_child(-1)
    if p in s.goals:
-    tile(dx,dy,69,69,"dfab51" if p not in s.boxes else "83ebb5")
+    tile(dx,dy,69,69,"dfab51")
+    depot_goals[p]=content.get_child(-1)
     for j in 4:tile(dx+6+j*15,dy+3,7,63,"443524")
-   if p in s.boxes:art(dx+5,dy+5,59,59,"res://assets/crate.png")
-   if s.hero==p:art(dx+2,dy+1,65,66,"res://assets/family/sprites/%02d.png"%clampi(board.game.player_look_id,1,27))
+ for i in s.boxes.size():
+  art(0,0,59,59,"res://assets/crate.png")
+  depot_boxes.append(content.get_child(-1))
+ art(0,0,65,66,"res://assets/family/sprites/%02d.png"%clampi(board.game.player_look_id,1,27))
+ depot_hero=content.get_child(-1)
  var title="Рампа %d/%d  ·  %s"%[s.level+1,s.level_count,["","Старт","Опыт","Профи"][s.rank]] if s.level>=0 else "Прежняя смена"
  word(583,78,350,28,title,20,GOLD)
- word(583,108,350,26,"Толчки  %d / %d     Ходы  %d / %d"%[s.pushes,s.par_pushes,s.steps,s.par_steps] if s.level>=0 else "Ходы: %d"%s.steps,17,JADE)
+ depot_counter=word(583,108,350,26,"",17,JADE)
  word(583,137,350,24,best_score(s.level),16,MUTED)
- word(583,164,350,68,s.note if s.note!="" else "Ящики на полосатые платформы. WASD / стрелки.",16,GOLD if s.stuck else MUTED)
+ depot_note=word(583,164,350,68,"",16,MUTED)
  for i in 4:
-  var offset=Vector2(preload("res://scripts/jobs/warehouse.gd").DIRS[i])*70
-  button(715+offset.x,308+offset.y,68,["←","↑","→","↓"][i],board.move_box.bind(i),not s.stuck,63)
- button(609,456,287,"Отменить ход  /  Z",board.move_box.bind(4),not s.undo.is_empty())
+  var offset=Vector2(Depot.DIRS[i])*70
+  depot_controls.append(button(715+offset.x,308+offset.y,68,["←","↑","→","↓"][i],board.move_box.bind(i),true,63))
+ depot_controls.append(button(609,456,287,"Отменить ход  /  Z",board.move_box.bind(4)))
+ depot_refresh(s)
+
+func depot_refresh(s:Dictionary)->void:
+ if not is_instance_valid(depot_content) or depot_content!=content or not is_same(s,depot_state):
+  shift();return
+ for p in depot_bad:depot_bad[p].visible=p in s.bad_cells
+ for p in depot_goals:depot_goals[p].color=Color("dfab51" if p not in s.boxes else "83ebb5")
+ for i in s.boxes.size():
+  var p:Vector2i=s.boxes[i]
+  depot_boxes[i].position=Vector2(73+p.x*70,92+p.y*71)
+ depot_hero.position=Vector2(70+s.hero.x*70,88+s.hero.y*71)
+ depot_counter.text="Толчки  %d / %d     Ходы  %d / %d"%[s.pushes,s.par_pushes,s.steps,s.par_steps] if s.level>=0 else "Ходы: %d"%s.steps
+ depot_note.text=s.note if s.note!="" else "Ящики на полосатые платформы. WASD / стрелки."
+ depot_note.add_theme_color_override("font_color",GOLD if s.stuck else MUTED)
+ for i in 4:depot_controls[i].disabled=s.stuck
+ depot_controls[4].disabled=s.undo.is_empty()
 
 func shop(s:Dictionary,message:String)->void:
  if s.phase=="failed":

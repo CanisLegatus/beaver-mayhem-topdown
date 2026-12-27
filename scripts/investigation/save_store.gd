@@ -209,6 +209,7 @@ func load_game(game,path:String="")->Error:
   for id in state.building_state:
    game.level.model.civilians.buildings[id].merge(state.building_state[id],true)
  game.level.model.investigation.restore(state.case)
+ if fixed:game.level.model.investigation.resident_home_buckets()
  game.level.model.civilians.rebuild_resident_index()
  game.bind_keeper()
  game.level.populations=state.populations

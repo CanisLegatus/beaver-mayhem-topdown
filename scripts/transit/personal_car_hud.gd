@@ -156,7 +156,7 @@ func _sync_holds()->void:
 func _key(k:Key)->bool:
  return Input.is_physical_key_pressed(k) or Input.is_key_pressed(k)
 func axes()->Vector3:
- var gas:=held.has("gas") or _key(KEY_W) or _key(KEY_UP)
+ var gas:=held.has("gas") or _key(KEY_W) or _key(KEY_UP) or _key(KEY_SPACE)
  var brake:=held.has("brake") or _key(KEY_S) or _key(KEY_DOWN) or _key(KEY_SPACE)
  var left:=held.has("left") or _key(KEY_A) or _key(KEY_LEFT)
  var right:=held.has("right") or _key(KEY_D) or _key(KEY_RIGHT)
@@ -201,6 +201,7 @@ func _draw()->void:
   draw_style_box(key_live if held.has(key) else key_idle,r)
   var font_size:=38 if key in ["left","right"] else 17 if key in ["gas","brake"] else 15
   var caption:String=FACE[key]
+  if key=="brake" and held.has("gas"):caption="ЗАНОС"
   if key=="toggle" and not OS.has_feature("mobile"):caption+="  ·  E"
   _text(caption,r.get_center()+Vector2(0.,font_size*.29),font_size,MAIN,true)
  if not note.is_empty():_text(note,Vector2(centre,design_size.y-187.),15,WARM,true)

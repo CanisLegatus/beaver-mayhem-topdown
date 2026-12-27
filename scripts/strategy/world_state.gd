@@ -374,6 +374,10 @@ func advance(dt,defer_background=false):
     resolve_offscreen(o)
  if perf_timings:perf_timings.record("operations",operations_started)
  while accumulator>=tick_interval:
+  # On the fixed campaign service the due tick once its exact supply
+  # snapshot is ready. Carry the debt across frames; do not skip ticks,
+  # stall the scene thread, or commit a calculation for an old border.
+  if defer_background and generation==12 and not logistics.supply_ready(self):break
   accumulator-=tick_interval
   var economy_started=Time.get_ticks_usec() if perf_timings else 0
   economic_tick()

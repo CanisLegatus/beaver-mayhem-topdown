@@ -49,6 +49,7 @@ func _test()->void:
    var table=lab.screen.content
    var started:=Time.get_ticks_msec()
    while table.has_meta("guard_warming") and Time.get_ticks_msec()-started<120000:await process_frame
+   if not preload("res://tests/guard_context_fixture.gd").checked_in(table):printerr("FAIL check-in fixture");quit(1);return
    check(not table.has_meta("guard_warming"),"public shift warm completed")
    check(Context.focus(table,"dog"),"physical Zhuchka contextual action")
    await press(table.head_look.primary)

@@ -14,6 +14,7 @@ func begin(owner:Node,host:Control,job:="guard")->void:
   "guard":
    shift=Freecell.create(variant)
    shift.night=Night.create(randi_range(1,0x7ffffffe));guard_room=SITE
+   shift.night.checkin=preload("res://scripts/jobs/shift_check_in.gd").make(Night.DURATION,0)
   "clerk":shift=Market.create(variant,false,_store(SITE,variant))
   "loader":shift=Depot.build(variant,0)
   "baker":shift=Craft.create(job,variant)

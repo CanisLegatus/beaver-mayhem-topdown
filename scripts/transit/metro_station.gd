@@ -1199,7 +1199,8 @@ func _hud_clock(dt:float)->void:
  _feedback()
 
 func _feedback()->void:
- hud_title.text=station_name+(" · "+line.name if not line.is_empty() else "")
+ var title_text:String=station_name+(" · "+line.name if not line.is_empty() else "")
+ var status_text:String=""
  var map_open:bool=is_instance_valid(metro_map) and metro_map.visible
  var can_open:=_map_access()
  var live:=_map_state() if is_instance_valid(metro_map) and (map_open or can_open or pose.y>=16.18) else {}
@@ -1219,27 +1220,27 @@ func _feedback()->void:
  action.tooltip_text="Играть на органе" if organ_prompt else ""
  if game.has_method("uses_shared_hud") and game.uses_shared_hud():action.hide()
  if boarding:
-  status.text=("Следующая · "+next_stop.name) if moving or closing else ("Стоянка · %d с → %s"%[ceili(maxf(0.,dwell_left)),next_stop.name])
+  status_text=("Следующая · "+next_stop.name) if moving or closing else ("Стоянка · %d с → %s"%[ceili(maxf(0.,dwell_left)),next_stop.name])
  elif in_direct_link:
-  status.text="В город · прямой траволатор" if arriving else "Прямой траволатор · путь 2"
+  status_text="В город · прямой траволатор" if arriving else "Прямой траволатор · путь 2"
  elif pose.y>=16.18 and not live.is_empty():
   var your_side:=Track.side_at(pose)
-  status.text="Путь %d · "%[track_side+1]+live.current_label
-  if not _warning():status.text+="  ·  "+live.now
-  if arriving and your_side==1 and has_direct_link:status.text="Выход в город · за платформой, через прямой траволатор"
-  elif rail_clocks[your_side].current.get("alight_only",false):status.text="Конечная · выход на платформу · другой путь для посадки"
-  elif rail_clocks[your_side].current.is_empty():status.text="На этом пути нет отправления · переход справа"
-  elif Track.passage(pose):status.text="Путь 1  ←  переход  →  Путь 2"
- elif arriving and pose.y<16.2:status.text="Выход в город"
+  status_text="Путь %d · "%[track_side+1]+live.current_label
+  if not _warning():status_text+="  ·  "+live.now
+  if arriving and your_side==1 and has_direct_link:status_text="Выход в город · за платформой, через прямой траволатор"
+  elif rail_clocks[your_side].current.get("alight_only",false):status_text="Конечная · выход на платформу · другой путь для посадки"
+  elif rail_clocks[your_side].current.is_empty():status_text="На этом пути нет отправления · переход справа"
+  elif Track.passage(pose):status_text="Путь 1  ←  переход  →  Путь 2"
+ elif arriving and pose.y<16.2:status_text="Выход в город"
  elif not ticket:
-  status.text="Один билет действует при пересадке" if _can_buy() else "Купи билет у кассы"
+  status_text="Один билет действует при пересадке" if _can_buy() else "Купи билет у кассы"
   var express_notice:=_express_notice()
-  if not express_notice.is_empty():status.text=express_notice
-  if _can_buy() and game.money<FARE:status.text="Билет $%d · в кошельке $%d"%[FARE,game.money]
+  if not express_notice.is_empty():status_text=express_notice
+  if _can_buy() and game.money<FARE:status_text="Билет $%d · в кошельке $%d"%[FARE,game.money]
  elif pose.y<4.0:
-  status.text="Билет куплен · пройди через турникет"
-  if has_direct_link and pose.y>2.72:status.text="Путь 1 прямо · Путь 2 налево, через траволатор"
- else:status.text="К платформе · вдоль ручья" if gallery.station_art.entrance_style=="beaver" else "Эскалатор на платформу"
+  status_text="Билет куплен · пройди через турникет"
+  if has_direct_link and pose.y>2.72:status_text="Путь 1 прямо · Путь 2 налево, через траволатор"
+ else:status_text="К платформе · вдоль ручья" if gallery.station_art.entrance_style=="beaver" else "Эскалатор на платформу"
  # Use the existing second line, not a floating control over the warning,
  # exit or diagram. Show the real interchange line and its diagram colour.
  var tint:=PALE
@@ -1249,24 +1250,26 @@ func _feedback()->void:
   if not change.is_empty():
    tint=change.color
    if not actual.is_empty():
-    status.text="Здесь пересадка на %s · стоянка %d с"%[change.name,ceili(maxf(0.,dwell_left))]
-   else:status.text+=" · Пересадка на "+str(change.name)
+    status_text="Здесь пересадка на %s · стоянка %d с"%[change.name,ceili(maxf(0.,dwell_left))]
+   else:status_text+=" · Пересадка на "+str(change.name)
  if services_plan.enabled:
   # Platform title describes territory, not whichever foreign service
   # currently happens to be at the berth. Inside a car it describes the train.
   var title_owner:=operator_id if boarding else str(services_plan.owners.get(current_stop.id,operator_id))
-  if not title_owner.is_empty():hud_title.text+="  ·  "+Plan.operator_name(title_owner)
+  if not title_owner.is_empty():title_text+="  ·  "+Plan.operator_name(title_owner)
   if not boarding and Link.accepts(pose):
-   status.text="Переход · зал "+str(line.name)+" · тот же билет"
+   status_text="Переход · зал "+str(line.name)+" · тот же билет"
   elif terminal_reason=="frontier" and (boarding or pose.y>=16.18):
-   status.text="Конец территории. Поезд вернётся. "+("Выйди на платформу." if boarding else "Дождись состава: "+Plan.operator_name(services_plan.owners[current_stop.id]))
-   if Plan.neighbour(line,current_stop.id,1 if track_side==0 else -1).is_empty():status.text="Граница и конец линии · обратно на пути %d"%(2-track_side)
+   status_text="Конец территории. Поезд вернётся. "+("Выйди на платформу." if boarding else "Дождись состава: "+Plan.operator_name(services_plan.owners[current_stop.id]))
+   if Plan.neighbour(line,current_stop.id,1 if track_side==0 else -1).is_empty():status_text="Граница и конец линии · обратно на пути %d"%(2-track_side)
    tint=Color("ffbf82")
   elif not boarding and services_plan.halls.size()>1 and pose.y>=16.18:
-   if track_side==1:status.text+=" · Пересадка через путь 1"
-   else:status.text+=" · "+_interchange_hint(1 if services_plan.hall==0 else -1)
+   if track_side==1:status_text+=" · Пересадка через путь 1"
+   else:status_text+=" · "+_interchange_hint(1 if services_plan.hall==0 else -1)
   if not boarding and pose.y>=16.18 and not live.is_empty() and terminal_reason!="frontier":
-   status.text=status.text.replace(Plan.operator_name(operator_id)+" · ","").replace(" · "+Plan.operator_name(operator_id)+" →"," →")
+   status_text=status_text.replace(Plan.operator_name(operator_id)+" · ","").replace(" · "+Plan.operator_name(operator_id)+" →"," →")
+ if hud_title.text!=title_text:hud_title.text=title_text
+ if status.text!=status_text:status.text=status_text
  if status.get_theme_color("font_color")!=tint:status.add_theme_color_override("font_color",tint)
  door_notice.visible=not map_open and _warning()
  if door_notice.visible:
@@ -1275,13 +1278,16 @@ func _feedback()->void:
  hud_title.visible=not shared;status.visible=not shared
  route_hint.visible=shared and not map_open
  if route_hint.visible:
-  route_hint.text=status.text;route_hint.add_theme_color_override("font_color",tint)
+  if route_hint.text!=status_text:route_hint.text=status_text
+  if route_hint.get_theme_color("font_color")!=tint:route_hint.add_theme_color_override("font_color",tint)
  if shared:
-  map_button.offset_left=-380;map_button.offset_right=-249;map_button.offset_top=10;map_button.offset_bottom=54
-  map_button.text="Схема метро"
+  if map_button.offset_left!=-380:
+   map_button.offset_left=-380;map_button.offset_right=-249;map_button.offset_top=10;map_button.offset_bottom=54
+  if map_button.text!="Схема метро":map_button.text="Схема метро"
   if door_notice.visible:door_notice.position=Vector2(maxf(16.,size.x*.5-155.),104.)
  else:
-  map_button.offset_left=-174;map_button.offset_right=-14;map_button.offset_top=10;map_button.offset_bottom=64
+  if map_button.offset_left!=-174:
+   map_button.offset_left=-174;map_button.offset_right=-14;map_button.offset_top=10;map_button.offset_bottom=64
   door_notice.position=Vector2(16,65)
  map_button.visible=can_open and not map_open
  if is_instance_valid(metro_map) and (map_open or can_open):

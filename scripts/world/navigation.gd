@@ -1,4 +1,5 @@
 extends RefCounted
+const NEIGHBORS=[Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]
 # The same raster drives enemies, route validation and generated interior repair.
 static func rebuild(chunk):
  var nav=AStarGrid2D.new();nav.region=Rect2i(0,0,20,20);nav.cell_size=Vector2(40,40);nav.offset=Vector2(chunk.data.cell)*800+Vector2(20,20);nav.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES;nav.update()
@@ -12,8 +13,9 @@ static func rebuild(chunk):
   var r=rect.grow(17)
   var first=Vector2i(ceili((r.position.x-nav.offset.x)/40),ceili((r.position.y-nav.offset.y)/40))
   var last=Vector2i(floori((r.end.x-nav.offset.x-.001)/40),floori((r.end.y-nav.offset.y-.001)/40))
-  for y in range(maxi(0,first.y),mini(19,last.y)+1):
-   for x in range(maxi(0,first.x),mini(19,last.x)+1):nav.set_point_solid(Vector2i(x,y),true)
+  first=first.max(Vector2i.ZERO);last=last.min(Vector2i(19,19))
+  if last.x>=first.x and last.y>=first.y:
+   nav.fill_solid_region(Rect2i(first,last-first+Vector2i.ONE),true)
  chunk.nav=nav
  chunk.reachable.clear()
  var frontier=[Vector2i(10,11)]
@@ -22,9 +24,9 @@ static func rebuild(chunk):
  var cursor=0
  while cursor<frontier.size():
   var cell=frontier[cursor];cursor+=1
-  for offset in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
+  for offset in NEIGHBORS:
    var key=cell+offset
-   if not nav.is_in_boundsv(key) or nav.is_point_solid(key) or chunk.reachable.has(key):continue
+   if chunk.reachable.has(key) or not nav.is_in_boundsv(key) or nav.is_point_solid(key):continue
    chunk.reachable[key]=true;frontier.append(key)
 static func isolated(chunk,building)->Vector2:
  var base=Vector2(chunk.data.cell)*800

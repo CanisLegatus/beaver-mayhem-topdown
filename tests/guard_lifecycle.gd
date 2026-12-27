@@ -36,9 +36,10 @@ func _run()->void:
  if not await _enter_jobs():quit(1);return
  if not await _tap(_button(b.screen,"Охранник помойки"),"Guard job listing"):quit(1);return
  var cash:int=g.money
- if not await _tap(_button(b.screen,"Начать смену"),"Start at actual booth"):quit(1);return
+ if not await _tap(_button(b.screen,"Пройти на пост"),"Start at actual booth"):quit(1);return
  if not _check(b.screen.page=="shift" and not _night().is_empty(),"real shift opened"):quit(1);return
 
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(b.screen.content):printerr("FAIL check-in fixture");quit(1);return
  # The first warning is active and then the first lost bag is charged once.
  if not await _walk_out():quit(1);return
  _check(_until(func():return _night().stage=="approach",100.),"real warning begins")

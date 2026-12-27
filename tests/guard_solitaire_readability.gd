@@ -75,6 +75,7 @@ func _run()->void:
  var t:Control=g.view.guard_lab.screen.content
  var began:=Time.get_ticks_msec()
  while t.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(t):printerr("FAIL check-in fixture");quit(1);return
  check(not t.has_meta("guard_warming"),"native guard preloading completed before gameplay")
  t.set_process(false)
  install_deal(t,Rules.create(483))

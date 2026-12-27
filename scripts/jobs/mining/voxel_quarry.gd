@@ -2,7 +2,14 @@ extends Node3D
 ## Bounded 3D scalar density samples with a material at every solid sample.
 ## Surface Nets reconstructs continuous smooth boundary geometry; collision
 ## uses exactly that mesh. Only touched chunks and seam neighbours rebuild.
+# Lease volume has 100 m³ of work. The last surface-net sample is a
+# half-cell of accounting precision (0.032 m³); keep collision on its
+# authored grid so older tunnel routes and seam physics remain identical.
+const SHIFT_CELLS:=1563
+const SHIFT_M3:=100.0
 const CELL:=.40
+const EXCAVATOR_CELLS:=15
+const EXCAVATOR_WORK:=38
 const CHUNK:=10
 const DIM:=Vector3i(90,78,90)
 const ORIGIN:=Vector3(-18.,-25.6,-32.)
@@ -32,6 +39,75 @@ var revisions:Dictionary={}
 var material:ShaderMaterial
 var last_hit:Dictionary={}
 var seed_value:=2000
+var ore:Dictionary={}
+var deposits:Array[Dictionary]=[]
+var ore_initial:=0
+var ore_removed:=0
+
+func remaining_volume()->float:return maxf(0.,SHIFT_M3-volume())
+
+func _generate_ore()->void:
+ # Distinct bounded clusters, hidden at least one layer under actual rock.
+ # Picks run once before play and are not changed by aiming, scanning or digging.
+ ore.clear();deposits.clear();ore_initial=0;ore_removed=0
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=hash(["digger/ore/v1",seed_value])
+ var anchors:Array[Vector2]=[
+  Vector2(-1.9,-4.8),Vector2(1.7,-6.8),Vector2(-3.1,-9.6),
+  Vector2(3.0,-11.6),Vector2(-2.9,-14.5),Vector2(3.4,-16.0),
+  Vector2(-3.0,-19.5),Vector2(2.2,-22.2),Vector2(-4.9,-24.),
+  Vector2(6.1,-26.)]
+ # One guaranteed shallow *deposit*, never a guaranteed hit or payout.
+ for i in rng.randi_range(5,8):
+  var row:=i if i<2 else mini(anchors.size()-1,i+rng.randi_range(0,1))
+  var at:=anchors[row]+Vector2(rng.randf_range(-.37,.37),rng.randf_range(-.42,.42))
+  var cx:=cell_at(Vector3(at.x,0.,at.y))
+  var sy:=-1
+  for y in range(DIM.y-2,2,-1):
+   if get_cell(Vector3i(cx.x,y,cx.z)) in [1,2,3]:
+    sy=y;break
+  if sy<0:continue
+  var bone:=Vector3i(cx.x,sy-(2 if i==0 else rng.randi_range(2,5)),cx.z)
+  var body:Array[Vector3i]=[]
+  var radius:=rng.randf_range(1.5,2.25)
+  var phase:=rng.randf_range(0.,TAU)
+  for z in range(-2,3):
+   for y in range(-1,2):
+    for x in range(-2,3):
+     var c:=bone+Vector3i(x,y,z)
+     if not get_cell(c) in [1,2,3] or ore.has(c) or _exposed(c):continue
+     if Vector3(x,float(y)*1.32,z).length()>radius+.24*cos(x*2.7+z*2.8+phase):continue
+     var mass:=rng.randi_range(2,5) if i<2 else rng.randi_range(3,8)
+     ore[c]=mass;ore_initial+=mass;body.append(c)
+  if not body.is_empty():deposits.append({"seed_at":center(bone),"cells":body})
+
+func radar_scan(source:Vector3,forward:Vector3,range_m:=13.)->Dictionary:
+ # Game search instrument: attenuate by distance, bearing and overburden;
+ # return the strongest blob only, quantized so it is not a GPS wallhack.
+ var heading:=Vector3(forward.x,0.,forward.z).normalized()
+ var best:Dictionary={}
+ var strength:=0.
+ for deposit:Dictionary in deposits:
+  var sum:=Vector3.ZERO;var n:=0;var mass:=0
+  for c:Vector3i in deposit.cells:
+   if not ore.has(c):continue
+   n+=1;sum+=center(c);mass+=int(ore[c])
+  if n==0:continue
+  var delta:=sum/float(n)-source
+  var distance:=delta.length()
+  if distance>range_m:continue
+  var horizontal:=Vector3(delta.x,0.,delta.z)
+  var aim:=1. if horizontal.length()<.40 else heading.dot(horizontal.normalized())
+  if aim<.64:continue
+  var score:=float(mass)*pow(aim,4.)/pow(maxf(2.,distance),1.6)
+  if score<=strength:continue
+  strength=score
+  var bearing:=atan2(heading.cross(horizontal.normalized()).y,aim)
+  best={"range":maxi(2,2*roundi(distance*.5)),"depth":maxi(0,roundi(-delta.y)),
+   "sector":-1 if bearing>.26 else 1 if bearing<-.26 else 0,
+   "bars":clampi(5-ceili(distance/3.5),1,4)}
+ return best
+
 ## Quarry extends over 36 x 36 x 31.2m; floor/rim/foundation remain bounded.
 func in_bounds(c:Vector3i)->bool:
  return c.x>=0 and c.y>=0 and c.z>=0 and c.x<DIM.x and c.y<DIM.y and c.z<DIM.z
@@ -40,7 +116,7 @@ func chunk_of(c:Vector3i)->Vector3i:return Vector3i(c.x/CHUNK,c.y/CHUNK,c.z/CHUN
 func cell_at(world:Vector3)->Vector3i:return Vector3i(((world-ORIGIN)/CELL).floor())
 func center(c:Vector3i)->Vector3:return ORIGIN+(Vector3(c)+Vector3.ONE*.5)*CELL
 func get_cell(c:Vector3i)->int:return int(occupancy[index(c)]) if in_bounds(c) else 0
-func volume()->float:return removed_total*CELL*CELL*CELL
+func volume()->float:return minf(SHIFT_M3,removed_total*CELL*CELL*CELL)
 func solid_volume()->float:return (initial_solid-removed_total)*CELL*CELL*CELL
 
 func _height(x:float,z:float)->float:
@@ -60,7 +136,8 @@ func _height(x:float,z:float)->float:
  inner=lerpf(inner,rim,smoothstep(23.6,26.8,-z))
  return inner+.10*sin(x*1.4+z*.51)*smoothstep(4.0,12.,-z)
 
-func setup()->void:
+func setup(seed_:int=2000)->void:
+ seed_value=seed_
  var started:=Time.get_ticks_usec()
  occupancy.resize(DIM.x*DIM.y*DIM.z);occupancy.fill(0)
  field.resize(occupancy.size());field.fill(-1.)
@@ -78,6 +155,7 @@ func setup()->void:
     elif y<6+EXTRA_LAYERS and (x*37+z*13+y*7)%11<4:m=3
     occupancy[index(c)]=m;initial_solid+=1
     var ch:=chunk_of(c);counts[ch]=int(counts.get(ch,0))+1
+ _generate_ore()
  material=ShaderMaterial.new()
  var shader:=Shader.new()
  shader.code="""shader_type spatial;
@@ -87,18 +165,22 @@ func setup()->void:
  varying vec3 world_n;
  void vertex(){world_p=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;world_n=normalize(MODEL_NORMAL_MATRIX*NORMAL);}
  void fragment(){
-  float broad=sin(world_p.x*4.2+sin(world_p.z*3.1))*sin(world_p.z*4.3+world_p.y*8.0);
-  float small=.5+.5*sin(world_p.x*43.0+sin(world_p.z*29.0))*sin(world_p.y*37.0+sin(world_p.x*21.0))*sin(world_p.z*51.0+sin(world_p.y*19.0));
-  float strata=0.5+0.5*sin(world_p.y*29.0+sin(world_p.x*4.0)*.8+sin(world_p.z*2.7));
-  float vertical=1.0-abs(world_n.y);
-  float texture_value=.86+.038*small+.085*broad+.15*strata*vertical;
-  vec3 w=pow(abs(normalize(world_n)),vec3(4.0));w/=max(.001,w.x+w.y+w.z);
-  float grain_tex=texture(dirt_detail,world_p.yz*1.35).r*w.x+texture(dirt_detail,world_p.xz*1.35).r*w.y+texture(dirt_detail,world_p.xy*1.35).r*w.z;
-  ALBEDO=COLOR.rgb*texture_value*(.76+.56*grain_tex);ROUGHNESS=.94;
+  vec3 w=pow(abs(normalize(world_n)),vec3(3.0));w/=max(.001,w.x+w.y+w.z);
+  float chip_x=texture(dirt_detail,world_p.yz*.82+vec2(.31,.17)).r;
+  float chip_y=texture(dirt_detail,world_p.xz*.82).r;
+  float chip_z=texture(dirt_detail,world_p.xy*.82+vec2(.19,.43)).r;
+  float grain=dot(vec3(chip_x,chip_y,chip_z),w);
+  vec2 swale=world_p.xz*.073;
+  float deposit=texture(dirt_detail,swale+vec2(world_p.y*.17,world_p.y*.047)).r;
+  float arc=world_p.y+deposit*.27+world_p.x*.051;
+  float stratified=texture(dirt_detail,vec2(world_p.z*.108,arc*.91)).r;
+  float clay=1.0-abs(world_n.y);
+  float texture_value=.79+.24*grain+.13*deposit+.12*stratified*clay;
+  ALBEDO=COLOR.rgb*texture_value;ROUGHNESS=.86+.12*grain;
  }
  """
  material.shader=shader
- material.set_shader_parameter("dirt_detail",preload("res://assets/jobs/guard/supply/rear_yard_extensions_rear_concrete_color.png"))
+ material.set_shader_parameter("dirt_detail",preload("res://assets/road_dirt.png"))
  for z in range(ceili(float(DIM.z)/CHUNK)):
   for y in range(ceili(float(DIM.y)/CHUNK)):
    for x in range(ceili(float(DIM.x)/CHUNK)):
@@ -131,13 +213,16 @@ func density(c:Vector3i)->float:
 
 func _surface_vertex(c:Vector3i)->Array:
  var values:=PackedFloat32Array();values.resize(8)
- var materials:=PackedInt32Array();materials.resize(8)
  var positive:=0;var tint:=Color(0,0,0,0)
  for i in 8:
-  var q:Vector3i=c+CORNERS[i];var m:=get_cell(q)
-  values[i]=density(q);materials[i]=m
+  var q:Vector3i=c+CORNERS[i]
+  var m:=0
+  if in_bounds(q):
+   var sample:int=index(q)
+   values[i]=field[sample];m=occupancy[sample]
+  else:values[i]=-1.
   if values[i]>0.:
-   positive+=1;tint+=COLORS[m]
+   positive+=1;tint+=COLORS[m].lerp(Color("#9e8554"),.27) if ore.has(q) else COLORS[m]
  if positive==0 or positive==8:return []
  var mean:=Vector3.ZERO;var n:=0
  for edge:Array in EDGES:
@@ -181,13 +266,28 @@ func _rebuild(ch:Vector3i)->void:
  var colors:=PackedColorArray()
  var indices:=PackedInt32Array()
  var cache:Dictionary={}
+ # The hot scan is almost all non-crossing edges. Compute occupancy
+ # from the same x-fast data directly, allocating vectors only on a
+ # crossing. Explicit bounds match get_cell()'s finite exterior air.
+ const Y_STRIDE:=DIM.x*DIM.z
+ const Z_STRIDE:=DIM.x
  for z in range(start.z,high.z):
   for y in range(start.y,high.y):
+   var row_start:int=y*Y_STRIDE+z*Z_STRIDE
+   var yz:bool=y>=0 and z>=0
+   var y_next:bool=y+1<DIM.y and z>=0
+   var z_next:bool=y>=0 and z+1<DIM.z
    for x in range(start.x,high.x):
-    var p:=Vector3i(x,y,z);var solid:=get_cell(p)>0
+    var at:int=row_start+x
+    var solid:bool=yz and x>=0 and occupancy[at]>0
+    var px:bool=yz and x+1<DIM.x and occupancy[at+1]>0
+    var py:bool=y_next and x>=0 and occupancy[at+Y_STRIDE]>0
+    var pz:bool=z_next and x>=0 and occupancy[at+Z_STRIDE]>0
+    if solid==px and solid==py and solid==pz:continue
+    var p:=Vector3i(x,y,z)
+    var sides:=[px,py,pz]
     for d in 3:
-     var step:Vector3i=AXES[d]
-     if solid==(get_cell(p+step)>0):continue
+     if solid==sides[d]:continue
      var u:Vector3i=AXES[(d+1)%3];var v:Vector3i=AXES[(d+2)%3]
      var quad:=[p-u-v,p-v,p,p-u]
      var ids:=PackedInt32Array()
@@ -233,7 +333,8 @@ func _under_player(c:Vector3i,feet:Vector3)->bool:
  var dx:=absf(p.x-feet.x);var dz:=absf(p.z-feet.z)
  return dx<.48 and dz<.48 and p.y<feet.y+.12 and p.y>feet.y-.85
 
-func dig(contact:Vector3,normal:Vector3,feet:Vector3,has_tool:bool,supported:bool)->Dictionary:
+func dig(contact:Vector3,normal:Vector3,feet:Vector3,has_tool:bool,supported:bool,machine:=false)->Dictionary:
+ if removed_total>=SHIFT_CELLS:return {"count":0,"reason":"Выработано 100 м³ по наряду."}
  if not has_tool or not supported:return {"count":0,"reason":"Нужна лопата и опора"}
  var cell:=cell_at(contact-normal*.23)
  if get_cell(cell)==0:cell=cell_at(contact-normal*.45)
@@ -243,22 +344,28 @@ func dig(contact:Vector3,normal:Vector3,feet:Vector3,has_tool:bool,supported:boo
  # Contact budget gives a small connected scoop, not a magic sphere or a
  # whole tunnel. Exposed material resistance spends discrete work units.
  var candidates:Array[Vector3i]=[]
- for z in range(-1,2):
-  for y in range(-1,2):
-   for x in range(-1,2):
+ var reach_cells:=2 if machine else 1
+ for z in range(-reach_cells,reach_cells+1):
+  for y in range(-reach_cells,reach_cells+1):
+   for x in range(-reach_cells,reach_cells+1):
     var c:=cell+Vector3i(x,y,z)
     var delta:=center(c)-center(cell)
     var depth:=-delta.dot(normal)
-    if depth<-.1 or depth>.41 or (delta+normal*depth).length()>.57:continue
+    if depth<-.1 or depth>(.69 if machine else .41) or (delta+normal*depth).length()>(.56 if machine else .57):continue
     if not in_bounds(c) or get_cell(c) in [0,4] or _under_player(c,feet):continue
     candidates.append(c)
  candidates.sort_custom(func(a:Vector3i,b:Vector3i)->bool:
   return center(a).distance_squared_to(contact)<center(b).distance_squared_to(contact))
+ var volume_before:=volume()
  var used:=0;var dug:Array[Vector3i]=[];var dirty:Dictionary={}
+ var valuable:=0;var used_cells:=mini(SHIFT_CELLS-removed_total,EXCAVATOR_CELLS if machine else MAX_CELLS)
+ var work_cap:=EXCAVATOR_WORK if machine else MAX_ENERGY
  for c:Vector3i in candidates:
-  if dug.size()>=MAX_CELLS:break
+  if dug.size()>=used_cells:break
   var m:=get_cell(c)
-  if used+PRICES[m]>MAX_ENERGY or not _exposed(c):continue
+  if m==0 or used+PRICES[m]>work_cap or not _exposed(c):continue
+  if ore.has(c):
+   valuable+=int(ore[c]);ore.erase(c)
   occupancy[index(c)]=0;field[index(c)]=-1.;used+=PRICES[m];dug.append(c)
   var key:=chunk_of(c);counts[key]=int(counts.get(key,0))-1;dirty[key]=true
   for az in range(-1,2):
@@ -273,5 +380,6 @@ func dig(contact:Vector3,normal:Vector3,feet:Vector3,has_tool:bool,supported:boo
  last_build_us=Time.get_ticks_usec()-started
  max_build_us=maxi(max_build_us,last_build_us);summed_build_us+=last_build_us
  last_dirty_count=dirty.size();removed_total+=dug.size();stroke_count+=1
- last_hit={"count":dug.size(),"cells":dug,"volume":dug.size()*CELL*CELL*CELL,"work":used,"material":hit,"chunks":last_dirty_count,"reason":""}
+ ore_removed+=valuable
+ last_hit={"ore":valuable,"count":dug.size(),"cells":dug,"volume":volume()-volume_before,"work":used,"material":hit,"chunks":last_dirty_count,"reason":""}
  return last_hit

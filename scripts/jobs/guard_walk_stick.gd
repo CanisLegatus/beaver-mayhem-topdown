@@ -1,7 +1,11 @@
 extends Control
 ## Thin translucent left-thumb visual; input stays on the viewport, so a
 ## distinct right thumb can turn the camera without stealing locomotion.
-var axis:=Vector2.ZERO
+var axis:=Vector2.ZERO:
+ set(value):
+  if axis.is_equal_approx(value):return
+  axis=value
+  queue_redraw()
 func _draw()->void:
  var center:=size*.5
  draw_circle(center,52.,Color(.07,.12,.10,.27))

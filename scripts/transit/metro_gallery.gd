@@ -744,7 +744,31 @@ func _layout_profile(stop_id:String)->void:
  profile_meshes[0].visible_instance_count=structure_count
  profile_meshes[1].visible_instance_count=lamps_count
 
+var prepared_hall:Node3D
+var retired_hall:Node3D
+var prepared_swaps:=0
+var prepare_slice_max_us:=0
+var last_theme_us:=0
+
+func _prepare_next_hall()->void:
+ if is_instance_valid(retired_hall):
+  if retired_hall.get_child_count()>0:
+   var child:=retired_hall.get_child(0);retired_hall.remove_child(child);child.queue_free()
+  else:retired_hall.queue_free();retired_hall=null
+ if not s.moving or recycled or not authored_enabled or not is_instance_valid(authored):return
+ var owner:=str(s.services_plan.owners.get(s.next_stop.id,s.next_stop.get("faction","neutral")))
+ owner=AuthoredHall.family_of(owner)
+ if owner==authored.family:return
+ if not is_instance_valid(prepared_hall):
+  prepared_hall=AuthoredHall.new();prepared_hall.hide();platform.add_child(prepared_hall)
+  prepared_hall.begin_prepare(owner)
+ if prepared_hall.family==owner and prepared_hall.prepare_active:
+  var started:=Time.get_ticks_usec()
+  prepared_hall.pump_prepare()
+  prepare_slice_max_us=maxi(prepare_slice_max_us,Time.get_ticks_usec()-started)
+
 func _theme(stop:Dictionary)->void:
+ var profile_started:=Time.get_ticks_usec()
  tag=str(stop.id)
  if is_instance_valid(direct_kit):
   var destination:=""
@@ -775,11 +799,22 @@ func _theme(stop:Dictionary)->void:
    authored=AuthoredHall.new();platform.add_child(authored)
   var west:bool=s.services_plan.enabled and not s.services_plan.adjacent(-1).is_empty()
   var east:bool=s.services_plan.enabled and not s.services_plan.adjacent(1).is_empty()
+  if is_instance_valid(prepared_hall):
+   if prepared_hall.prepare_ready and prepared_hall.family==AuthoredHall.family_of(steward):
+    prepared_swaps+=1
+    if is_instance_valid(retired_hall):retired_hall.queue_free()
+    retired_hall=authored;retired_hall.hide()
+    authored=prepared_hall;prepared_hall=null;authored.show()
+   else:
+    # Very rapid test/skip or failed background request: correct authored
+    # hall still takes priority over showing incomplete art.
+    prepared_hall.queue_free();prepared_hall=null
   authored.configure(steward,west,east,is_instance_valid(direct_kit) and direct_kit.visible)
   station_art.entrance_style=steward
   if not stock_masked:
    _isolate_station_decor(platform);stock_masked=true
  else:
+  if is_instance_valid(prepared_hall):prepared_hall.queue_free();prepared_hall=null
   station_art.apply(stop, steward)
  var has_platform_art: bool = authored_enabled or not station_art.platform_source.is_empty()
  station_atelier.apply(stop, steward, not has_platform_art)
@@ -825,6 +860,8 @@ func _theme(stop:Dictionary)->void:
   for k in 3:
    var n:Node3D=roof.get_child(3*j+k)
    n.position.y=Y+[3.69,3.34,3.43][k]+h
+
+ last_theme_us=Time.get_ticks_usec()-profile_started
 
 func _light_wings(steward: String, has_wings: bool) -> void:
  # Four existing shadowless sources move to the four authored end bays.
@@ -1098,6 +1135,7 @@ func position_train()->void:
 
 
 func step(dt:float)->void:
+ _prepare_next_hall()
  # The stairs enclosure hides the platform rooms from the booth. Cull both
  # their pieces and labels there, but never the wayfinding ahead at the
  # lower end of the escalator. In tunnels the entire platform is culled.

@@ -27,7 +27,7 @@ func _test()->void:
  var control:Vector3=Vector3(.28,1.66,-3.20)-l.camera.position
  l.yaw=atan2(-control.x,-control.z);l.pitch=atan2(control.y,Vector2(control.x,control.z).length());l._render()
  print("Focus before departure ",l._focus()," pose ",l.walker)
- if l._focus()=="helm":l.perform_action()
+ if l._focus()=="helm":l.perform_action();l.perform_action()
  else:push_error("capture did not reach helm")
  l._throttle(.75)
  l.yaw=0.;l.pitch=-.04

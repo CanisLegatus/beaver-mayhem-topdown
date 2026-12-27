@@ -13,11 +13,11 @@ const MAX_SPEED:=Bus.SPEED*Bus.EXPERIMENT_SPEED_FACTOR/(1.0-Route.RAMP)
 const DASH_KMH:=3.6*5.7/BODY_LENGTH # Relative visual scale of the 5.7 m pickup.
 const HP:=100.0
 const Motion=preload("res://scripts/transit/road_dynamics.gd")
-const ACCEL:=145.0
+const ACCEL:=205.0
 const SERVICE_BRAKE:=208.0
-const COAST:=21.0
+const COAST:=25.0
 const MAX_REVERSE:=110.0
-const SWITCH_DELAY:=.25
+const SWITCH_DELAY:=.55
 const HIT_DEADZONE:=126.0
 const HARD_HIT:=580.0
 const HIT_COOLDOWN:=.38
@@ -57,6 +57,7 @@ var camera_lead:=Vector2.ZERO
 var last_heading:=0.
 var ride_dimensions:=Vector2(BODY_WIDTH,BODY_LENGTH)
 var drive_effort:=0.
+var power_slide:=0.
 var contact_drift:=Vector2.ZERO
 const MAX_CAMERA_LEAD:=90.
 var _foot_layer:=2
@@ -93,7 +94,7 @@ func _configure_hull(dim:Vector2)->void:
  shape.shape=hull
 
 func _reset_dynamics()->void:
- steering_angle=0.;lateral_speed=0.;drive_effort=0.;contact_drift=Vector2.ZERO;last_speed=speed;last_heading=rotation;camera_lead=Vector2.ZERO
+ steering_angle=0.;lateral_speed=0.;drive_effort=0.;power_slide=0.;contact_drift=Vector2.ZERO;last_speed=speed;last_heading=rotation;camera_lead=Vector2.ZERO
 
 func _exit_tree()->void:
  if is_instance_valid(hud):hud.queue_free()
@@ -280,7 +281,7 @@ func advance(gas:float,brake:float,steer:float,dt:float)->void:
  gas=clampf(gas,0.,1.);brake=clampf(brake,0.,1.);steer=clampf(steer,-1.,1.)
  var dt_safe:=minf(dt,.10)
  if absf(speed-last_speed)>.05 or absf(wrapf(rotation-last_heading,-PI,PI))>.02:
-  lateral_speed=0.;contact_drift=Vector2.ZERO;drive_effort=0.
+  lateral_speed=0.;contact_drift=Vector2.ZERO;drive_effort=0.;power_slide=0.
  var was_rear_signal:=rear_brake_signal()
  var was_braking:=brake_lamps
  brake_lamps=brake>0.
@@ -293,25 +294,36 @@ func advance(gas:float,brake:float,steer:float,dt:float)->void:
  var before:=Vector2.from_angle(rotation)*speed+contact_drift
  for i in n:
   var v0:=speed
+  var slide_target:=smoothstep(100.,230.,absf(v0))*absf(steer) if gas>.5 and brake>.5 and v0>0. else 0.
+  power_slide=move_toward(power_slide,slide_target,h*(5. if slide_target>power_slide else 3.8))
   var ratio:=clampf(absf(v0)/MAX_SPEED,0.,1.)
   drive_effort=move_toward(drive_effort,gas if brake<=0. else 0.,h*(6. if gas>=drive_effort else 10.))
   if brake>0.:
    if v0>0.:
-    speed=move_toward(v0,0.,SERVICE_BRAKE*brake*h)
+    # Gas + brake deliberately unloads the rear axle, not reverse gear.
+    # Strong automatic service brake retains the ordinary slow-speed stop.
+    var stopping:=lerpf(SERVICE_BRAKE,850.,pow(clampf(v0/MAX_SPEED,0.,1.),.67))
+    if gas>.5:stopping=lerpf(175.,245.,ratio)
+    speed=move_toward(v0,0.,stopping*brake*h)
     if speed==0.:reverse_delay=SWITCH_DELAY
    else:
     if i==0 and not was_braking and v0==0.:reverse_delay=SWITCH_DELAY
     if reverse_delay>0.:reverse_delay=maxf(0.,reverse_delay-h)
-    elif gas<=0.:speed=move_toward(v0,-MAX_REVERSE,h*ACCEL*.65*brake)
+    elif gas<=0.:speed=move_toward(v0,-MAX_REVERSE,h*145.*.65*brake)
   elif gas>0.:
    reverse_delay=0.
    if v0<0.:speed=move_toward(v0,0.,h*SERVICE_BRAKE*gas)
-   else:speed=move_toward(v0,MAX_SPEED,h*ACCEL*lerpf(1.,.48,ratio)*drive_effort)
+   else:speed=move_toward(v0,MAX_SPEED,h*ACCEL*lerpf(1.,.58,ratio)*drive_effort)
   else:
    reverse_delay=0.
    speed=move_toward(v0,0.,h*(COAST+18.*ratio*ratio))
+  # Curved running costs momentum. It is not a straight-line speed cap;
+  # sustained full-lock cornering naturally winds down to a tighter arc.
+  if brake<=0.:
+   var scrub:=65.*smoothstep(180.,560.,absf(v0))*absf(steer)*absf(steer)
+   speed=move_toward(speed,0.,scrub*h)
   var v:=(v0+speed)*.5
-  var lock_limit:=Motion.steer_limit(v,wheelbase)
+  var lock_limit:=Motion.steer_limit(v,wheelbase,power_slide)
   var desired:=steer*lock_limit
   # The grip budget also applies while the speed is changing, not just
   # at the target. An old parking lock must never carry into fast motion.
@@ -322,8 +334,13 @@ func advance(gas:float,brake:float,steer:float,dt:float)->void:
   var dy:=v*curvature*h
   # Only the small high-speed tire compliance is lagged. Geometric motion
   # of the midpoint is exact even when reversing or turning at parking speed.
-  var tire_side:=v*clampf(curvature*v*v/Motion.LAT_ACCEL,-1.,1.)*.035*smoothstep(.15,.80,ratio)
-  lateral_speed=lerpf(lateral_speed,tire_side,1.-exp(-8.*h))
+  var high_speed:=smoothstep(140.,370.,absf(v))
+  var load:=clampf(curvature*v*v/Motion.arcade_grip(v),-1.,1.)
+  # At everyday speeds preserve planted rear-axle response. Near the upper
+  # speed range, body yaw can lead the travel vector: a finite outward
+  # slip that naturally decays on neutral steering or countersteer.
+  var tire_side:=v*load*lerpf(.035,-.185,high_speed)*smoothstep(.15,.80,ratio)-v*steer*power_slide*.25
+  lateral_speed=lerpf(lateral_speed,tire_side,1.-exp(-lerpf(8.,5.8,high_speed)*h))
   step+=Motion.center_step(heading,dy,v*h,wheelbase*.5)+Vector2.from_angle(heading+dy*.5).orthogonal()*lateral_speed*h
   step+=contact_drift*((1.-exp(-5.*h))/5.)
   contact_drift*=exp(-5.*h)

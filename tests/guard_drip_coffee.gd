@@ -142,6 +142,7 @@ func _test()->void:
  var lab:Node=g.view.guard_lab
  t=lab.screen.content
  await warm_wait()
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(t):printerr("FAIL check-in fixture");quit(1);return
  t.set_process(false)
  t.night.seconds=213.0
  t._process(.01)
@@ -256,12 +257,13 @@ func _test()->void:
  await tap(g.view.panel.get_node_or_null("PauseJobs"))
  check(g.mode=="jobs","pause work link enters jobs: "+g.mode)
  await tap(board.screen.find_child("Vacancy_guard",true,false))
- await tap(button(board.screen,"Начать смену"))
+ await tap(button(board.screen,"Пройти на пост"))
  check(board.contract.get("id","")=="guard" and is_instance_valid(board.screen) and board.screen.page=="shift","genuine campaign entrance opens guard shift")
  if not is_instance_valid(board.screen) or board.screen.page!="shift":quit(1);return
  Input.emulate_mouse_from_touch=false
  t=board.screen.content
  await warm_wait()
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(t):printerr("FAIL check-in fixture");quit(1);return
  t.set_process(false)
  await choose_drink()
  await heat()
@@ -294,7 +296,7 @@ func _test()->void:
   board.interrupt_shift("Проверка следующей смены")
   board.open();await process_frame
   await tap(board.screen.find_child("Vacancy_guard",true,false))
-  await tap(button(board.screen,"Начать смену"))
+  await tap(button(board.screen,"Пройти на пост"))
   check(board.contract.get("id","")=="guard" and board.guard_stock.coffee==0 and g.money==99 and board.contract.shift.night.get("delivery",{}).is_empty(),"next real shift keeps remaining stores but expired old delivery cannot duplicate")
  else:check(false,"load reopens active guard shift at its physical site")
  print("Guard drip coffee: ",checks-failures,"/",checks)

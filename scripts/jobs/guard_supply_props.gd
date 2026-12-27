@@ -15,7 +15,8 @@ const AMMO_AT:=Vector3(.298,.680,-3.588)
 const PHONE_AT:=Vector3(.628,.811,-3.515)
 const RADIO_AT:=Vector3(-1.104,.809,-4.015)
 const RADIO_FACE:=RADIO_AT+Vector3(.054,.103,.071)
-const FOOD_AT:=Vector3(.568,.051,-3.102)
+const FOOD_AT:=Vector3(1.134,.028,-2.51)
+const PORTION_AT:=Vector3(-.455,.029,-2.09)
 const REAR_OFFSET:=Vector3(0,0,2.0)
 const DOOR_AT:=Vector3(-.374,.103,-2.938)+REAR_OFFSET
 const DOOR_SCALE_X:=1.25
@@ -36,8 +37,8 @@ const POSE:={
  "refill":[Vector3(.173,1.421,-3.618),Vector3(.652,.975,-4.054),49.0],
  "tea":[Vector3(-.650,1.794,-3.231),Vector3(-1.331,1.437,-3.230),45.0],
  "coffee":[Vector3(-.650,1.490,-3.229),Vector3(-1.338,1.20,-3.230),45.0],
- "food":[Vector3(.303,.585,-3.110),Vector3(.622,.086,-3.092),52.0],
- "feed":[Vector3(.024,.644,-3.142),Vector3(-.323,.122,-3.130),53.0],
+ "food":[Vector3(.69,.76,-2.81),FOOD_AT+Vector3(.05,.07,.07),50.0],
+ "feed":[Vector3(.56,1.08,-2.70),PORTION_AT+Vector3.UP*.12,53.0],
  "ammo":[Vector3(.298,1.195,-3.07),Vector3(.298,.710,-3.177),50.0],
  "phone":[Vector3(.190,1.345,-3.325),Vector3(.635,.866,-3.521),48.0],
  "radio":[Vector3(-.640,1.29,-3.715),RADIO_FACE,46.0],
@@ -140,6 +141,7 @@ var held_yaw:=0.0
 var leaving_yaw:=0.0
 var keeper_at_peek:=0.0
 var threshold_breath:=0.0
+var depot_fuel:PackedScene
 
 func _mount(key:String,dest:Node3D,at:=Vector3.ZERO,turn:=0.0)->Node3D:
  if not scene_cache.has(key):scene_cache[key]=load(ART+key+".glb")
@@ -213,7 +215,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
    radio_lamp=lens.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
    radio_lamp.emission=Color("#ffa841")
    lens.set_surface_override_material(0,radio_lamp)
- feeding=_mount("portion",self,Vector3(-.372,.038,-3.039));feeding.hide()
+ feeding=_mount("portion",self,PORTION_AT);feeding.hide()
  can_show=_mount("can",self);can_show.hide()
  door=_mount("door",self,DOOR_AT)
  door.scale.x=DOOR_SCALE_X
@@ -235,6 +237,50 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  court_light.light_color=Color("#ffe0b0");court_light.light_energy=.78
  court_light.omni_attenuation=1.35;court_light.shadow_enabled=false
  add_child(court_light)
+ _setup_courier()
+ pour=MeshInstance3D.new();pour.name="ContinuousRefill";pour.mesh=ImmediateMesh.new()
+ var liquid:=StandardMaterial3D.new();liquid.albedo_color=Color("#9bbbb9b0")
+ liquid.roughness=.21;liquid.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ liquid.cull_mode=BaseMaterial3D.CULL_DISABLED
+ pour.material_override=liquid;pour.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ pour.hide();add_child(pour)
+ _load_delivery_audio()
+ _bag_units({"water":1,"tea":10,"coffee":5,"food":5,"ammo":20})
+ bag_items.hide()
+ sync({});show_delivery("idle")
+
+## The very same courier, van, door, bag and motion on a smaller depot.
+## No second rig, phase timeline or duplicate guard-only scene geometry.
+func setup_quarry(parent:Node3D,at:Vector3,phone_world:Vector3,fuel:PackedScene,muted:Callable)->void:
+ parent.add_child(self);position=at;depot_fuel=fuel;mute=muted
+ name="QuarrySupplyPresentation"
+ phone=_mount("phone",self,to_local(phone_world),-.38)
+ handset=_node3d(phone,"Handset");dial=_node3d(phone,"NumberplateStage")
+ door=_mount("door",self,DOOR_AT)
+ door.scale.x=DOOR_SCALE_X
+ _painted_wood(door,"rear_door_paint",.54645)
+ _setup_courier()
+ _load_delivery_audio()
+ _bag_units({"diesel":1,"food":5})
+ bag_items.hide();show_delivery("idle")
+
+func depot_phone(lifted:bool)->void:
+ if not is_instance_valid(handset):return
+ if lifted:_sound("pickup",phone.position)
+ var u:=_tween("phone")
+ u.tween_property(handset,"position",Vector3(-.034,.201,.015) if lifted else Vector3(0,.114,-.048),.37 if lifted else .32)
+ u.parallel().tween_property(handset,"rotation:z",-.44 if lifted else 0.,.37 if lifted else .32)
+ if lifted:
+  u.tween_callback(func():_sound("dial",phone.position))
+  u.tween_property(dial,"rotation:y",-.93,.20)
+  u.tween_property(dial,"rotation:y",0.0,.32)
+
+func _load_delivery_audio()->void:
+ for key:String in SFX:
+  var path:String=SFX[key]
+  if ResourceLoader.exists(path):sound_cache[key]=load(path)
+
+func _setup_courier()->void:
  courier=Node3D.new();courier.name="DepotCourierBody";add_child(courier)
  courier_skin=_mount("courier_rebound",courier,Vector3.ZERO,PI*.5)
  var skeletons:=courier_skin.find_children("*","Skeleton3D",true,false)
@@ -259,18 +305,6 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
   rear.light_color=Color("#c8301b");rear.light_energy=.24;rear.omni_range=1.4;rear.shadow_enabled=false
  for i in range(3):
   var a:=AudioStreamPlayer3D.new();a.unit_size=1.5;a.max_distance=12.;add_child(a);speakers.append(a)
- pour=MeshInstance3D.new();pour.name="ContinuousRefill";pour.mesh=ImmediateMesh.new()
- var liquid:=StandardMaterial3D.new();liquid.albedo_color=Color("#9bbbb9b0")
- liquid.roughness=.21;liquid.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
- liquid.cull_mode=BaseMaterial3D.CULL_DISABLED
- pour.material_override=liquid;pour.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- pour.hide();add_child(pour)
- for key:String in SFX:
-  var path:String=SFX[key]
-  if ResourceLoader.exists(path):sound_cache[key]=load(path)
- _bag_units({"water":1,"tea":10,"coffee":5,"food":5,"ammo":20})
- bag_items.hide()
- sync({});show_delivery("idle")
 
 func _contact_shadow(size:Vector2)->MeshInstance3D:
  var node:=MeshInstance3D.new();var plane:=PlaneMesh.new();plane.size=size;node.mesh=plane
@@ -525,6 +559,8 @@ func animate_action(action:String)->void:
    if lid:lid.rotation.x=0.
    var u:=_tween("feeding")
    if lid:u.tween_property(lid,"rotation:x",-1.65,.53)
+   # Carry the can over the unoccupied aisle, not through the chair.
+   u.tween_property(can_show,"position",Vector3(.70,.63,-2.02),.32)
    u.tween_property(can_show,"position",feeding.position+Vector3(0,.19,.01),.61)
    u.parallel().tween_property(can_show,"rotation:z",1.20,.61)
    u.tween_callback(func():feeding.show())
@@ -570,7 +606,7 @@ func _refill()->void:
  u.tween_callback(func():running_refill=false;_set_water(float(stock.get("water_ml",stock.get("water",after)))))
 
 func _stream()->void:
- if not pour.visible:return
+ if not is_instance_valid(pour) or not pour.visible:return
  var run:ImmediateMesh=pour.mesh
  run.clear_surfaces();run.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
  var start:=to_local(jug.to_global(Vector3(0,.352,0)))
@@ -612,19 +648,23 @@ func _door(open:bool)->void:
 
 func _bag_units(items:Dictionary)->void:
  var sig:=""
- for key in ["water","tea","coffee","food","ammo"]:sig+="%s:%s;"%[key,items.get(key,items.get("water_ml",0) if key=="water" else 0)]
+ var ids:=["diesel","food"] if depot_fuel else ["water","tea","coffee","food","ammo"]
+ for key in ids:sig+="%s:%s;"%[key,items.get(key,items.get("water_ml",0) if key=="water" else 0)]
  if bag_sig==sig:return
  bag_sig=sig;bag_stock=items.duplicate()
  if bag_items.get_child_count()>0:
   for part:Node in bag_items.get_children():
    var bits:=String(part.name).split("_");var key:String=bits[0];var index:=int(bits[1]);part.visible=index<=int(items.get(key,0))
   return
- for key in ["water","tea","coffee","food","ammo"]:
+ for key in ids:
   var count:=int(items.get(key,items.get("water_ml",0) if key=="water" else 0))
-  var cap_count:int={"water":1,"tea":10,"coffee":5,"food":5,"ammo":20}[key]
+  var cap_count:int={"diesel":1,"water":1,"tea":10,"coffee":5,"food":5,"ammo":20}[key]
   for i in clampi(count,0,cap_count):
    var unit:Node3D
    match key:
+    "diesel":
+     unit=depot_fuel.instantiate() as Node3D
+     bag_items.add_child(unit);unit.position=Vector3(-.239,.034,-.107)
     "water":
      unit=_mount("jug",bag_items,Vector3(-.271,.105,-.188));unit.rotation.x=PI/2
     "tea":unit=_mount("tea_packet",bag_items,Vector3(-.065+.090*float(i%5),.028,-.091+.060*float(i/5)))

@@ -95,6 +95,7 @@ func _test()->void:
  table=lab.screen.content
  var began:=Time.get_ticks_msec()
  while table.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(table):printerr("FAIL check-in fixture");quit(1);return
  check(not table.has_meta("guard_warming"),"native readied outfit with guard prewarm")
  head=table.head_look;flow=table.supply;props=flow.props
  if sparse and DisplayServer.get_name()!="headless":table.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED

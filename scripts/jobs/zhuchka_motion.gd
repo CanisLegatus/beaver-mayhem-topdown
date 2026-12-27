@@ -69,6 +69,10 @@ var _walk_time:=-1.
 var _walk_goal:StringName=&""
 var _walk_origin:Transform3D
 var _walk_wait:=0.
+var _walk_duration:=WALK_SECONDS
+var _room_marks:Dictionary={}
+var _room_walk:=false
+const ROOM_FOOT_FIRST:=[.17,.57,.02,.40]
 var _arrived:StringName=&""
 var _settle_pose:StringName=&""
 var _queued_mark:Array=[]
@@ -148,13 +152,18 @@ func play_cue(name:StringName,strength:=1.0)->void:
  if not live.is_empty() and live[0]==name and float(live[1])<.66*float(TIME[name]):return
  _cue_slots[channel]=[name,0.,clampf(strength,0.,1.),false]
 
+func configure_room_route(bed:Vector3,table:Vector3)->void:
+ # Both ends are authored fixture marks. No arbitrary walk commands through the booth.
+ _room_marks={&"bed":bed,&"table":table}
+
 func go_to_mark(destination:StringName, world_target:Vector3)->bool:
  if not is_instance_valid(skeleton) or not world_target.is_finite():return false
  if destination not in [&"bed",&"player",&"table"]:return false
  var offset:=to_local(world_target)
- # The only authorized route is the artist-authored channel in the
- # 1.5m booth. Do not move off the floor or across the desk/tray.
- if absf(offset.y)>.025 or absf(offset.z)>.10 or absf(offset.x)>.28:return false
+ var authored:bool=_room_marks.has(destination) and world_target.is_equal_approx(_room_marks[destination])
+ if authored:
+  if absf(offset.y)>.025 or (not _room_marks.values().any(func(mark:Vector3):return global_position.distance_to(mark)<.025) and _walk_time<0.):return false
+ elif absf(offset.y)>.025 or absf(offset.z)>.10 or absf(offset.x)>.28:return false
  if _walk_time>=0.:
   if destination!=_walk_goal:_queued_mark=[destination,world_target]
   return true
@@ -168,6 +177,8 @@ func go_to_mark(destination:StringName, world_target:Vector3)->bool:
  _walk_to.y=_walk_from.y
  _walk_goal=destination
  _walk_time=0.
+ _room_walk=authored
+ _walk_duration=2.16 if authored else WALK_SECONDS
  _walk_wait=0. if pose_name==&"standing" and _pose_time>=_pose_length else .93
  _settle_pose=&"lying" if destination==&"bed" else &"sitting"
  set_pose(&"standing")
@@ -176,14 +187,29 @@ func go_to_mark(destination:StringName, world_target:Vector3)->bool:
 func travel_active()->bool:
  return _walk_time>=0. or not _queued_mark.is_empty()
 
+func _room_walk_frame(progress:float)->Transform3D:
+ var q:=smoothstep(0.,1.,progress)
+ var u:=1.-q
+ var a:=_walk_from
+ var d:=_walk_to
+ # Ease into the aisle and turn to face the table/bowl at both ends.
+ # The return curve opens into the gap instead of backing up the whole route.
+ var b:=a+Vector3(.17,0.,0.) if _walk_goal==&"table" else a+Vector3(-.26,0.,.21)
+ var c:=d-Vector3(.16,0.,0.) if _walk_goal==&"table" else d+Vector3(-.10,0.,-.18)
+ var at:=u*u*u*a+3.*u*u*q*b+3.*u*q*q*c+q*q*q*d
+ var tangent:=3.*u*u*(b-a)+6.*u*q*(c-b)+3.*q*q*(d-c)
+ var yaw:=lerp_angle(0.,atan2(-tangent.z,tangent.x),smoothstep(0.,.27,progress)*(1.-smoothstep(.72,1.,progress)))
+ return Transform3D(Basis(Vector3.UP,yaw),at)
+
 func _walk_step(dt:float)->void:
  if _walk_time<0.:return
  if _walk_wait>0.:
   _walk_wait=maxf(0.,_walk_wait-dt)
   return
- _walk_time=minf(WALK_SECONDS,_walk_time+dt)
- global_position=_walk_from.lerp(_walk_to,smoothstep(0.,1.,_walk_time/WALK_SECONDS))
- if _walk_time>=WALK_SECONDS:
+ _walk_time=minf(_walk_duration,_walk_time+dt)
+ if _room_walk:global_transform=_room_walk_frame(_walk_time/_walk_duration)
+ else:global_position=_walk_from.lerp(_walk_to,smoothstep(0.,1.,_walk_time/_walk_duration))
+ if _walk_time>=_walk_duration:
   _walk_time=-1.
   _arrived=_walk_goal
   _walk_goal=&""
@@ -191,7 +217,19 @@ func _walk_step(dt:float)->void:
 func _walk_foot(i:int)->Vector3:
  var home:=_r(CHAINS[i][3]).origin
  if _walk_time<0. or _walk_wait>0.:return home
- var elapsed:=_walk_time/WALK_SECONDS
+ var elapsed:=_walk_time/_walk_duration
+ if _room_walk:
+  # Three staggered steps per paw. World-space contact stays stationary
+  # throughout stance, even while the root is turning through the aisle.
+  var phase:float=ROOM_FOOT_FIRST[i]
+  var cycle:=floorf(elapsed*3.-phase)
+  var start:float=cycle+phase
+  var q:=clampf((elapsed*3.-start)/.35,0.,1.)
+  var a:=clampf((start-.36)/3.,0.,1.)
+  var b:=0. if cycle<0. else clampf((start+.64)/3.,0.,1.) if cycle<1.5 else 1.
+  var at:=(_room_walk_frame(a)*home).lerp(_room_walk_frame(b)*home,smoothstep(0.,1.,q))
+  at.y+=sin(q*PI)*.052
+  return to_local(at)
  var q:=clampf((elapsed-float(FOOT_FIRST[i]))/FOOT_SWING,0.,1.)
  var eased:=smoothstep(0.,1.,q)
  var at:=(_walk_origin*home)+(_walk_to-_walk_from)*eased
@@ -283,6 +321,14 @@ func _evaluate(dt:float)->void:
  var stretch:=_pulse(_cue(&"stretch"),.24,.73)
  hips.y+=stretch*.025
  chest.y-=stretch*.022
+ if _room_walk and _walk_time>=0. and _walk_wait<=0.:
+  var progress_walk:=_walk_time/_walk_duration
+  var weight:=sin(PI*progress_walk)
+  var step:=TAU*progress_walk*3.
+  hips.y+=.012*weight*cos(step*2.)
+  chest.y+=.009*weight*sin(step*2.)
+  hips.z+=.013*weight*sin(step)
+  chest.z-=.007*weight*sin(step)
  var home:=_r(&"pelvis")
  _put_bone(&"pelvis",hips,Basis(Vector3.BACK,-.08*curl)*home.basis)
  var spine_anchor:=_r(&"lumbar").origin.lerp(hips.lerp(chest,.43),curl)

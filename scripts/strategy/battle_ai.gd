@@ -138,6 +138,7 @@ func find_enemy(a,g,s,home,candidates:Array,victim,nearest_squared:float)->Array
   var distance=a.position.distance_squared_to(other.position)
   if distance>=nearest_squared and not (victim==null and other==g.player and g.allows_visible_ranged_attack(a,other)):continue
   var enemy=(a.get_meta("policing",false) and s.civic_law.level(a.faction)>0 or (a.faction=="outcast" and (s.hostile(a.faction,"player") or s.Outcasts.camp_hostile(s,runtime.soldier_records.get(a.strategic_id,{}),g.player.position))) or s.security.hostile_faction(a.faction) or s.operations.get(a.operation_id,{}).get("ambush",false)) if other==g.player else s.hostile(a.faction,other.faction)
+  if other==g.player and not enemy:enemy=runtime.territorial_opponent(a)
   if a.confused_time>0:enemy=other!=a
   if not enemy or not s.security.permits_hit(a.faction,a.position,a.operation_id,other,home):continue
   if a.kind=="outcast" or g.line_clear(a.position,other.position):victim=other;nearest_squared=distance

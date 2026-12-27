@@ -433,6 +433,7 @@ func sign_up(id:String,site:String,level:int=-1)->void:
  match id:
   "guard":
    state=Freecell.create(variant);state.night=Night.create(variant)
+   state.night.checkin=preload("res://scripts/jobs/shift_check_in.gd").make(Night.DURATION,0)
   "loader":state=Depot.build(variant,last_level() if level<0 else mini(level,last_level()))
   "clerk":state=Market.create(variant,completed.has("clerk"),_store(site,variant))
   "courier":
@@ -510,7 +511,7 @@ func move_box(dir:int)->void:
  var s=contract.shift
  Depot.step(s,dir)
  if Depot.done(s):settle(Depot.summary(s))
- else:screen.shift()
+ else:screen.depot_refresh(s)
 
 func reset_task()->void:
  if game.mode!="jobs" or contract.is_empty() or contract.id in ["guard","courier"]:return
@@ -597,6 +598,7 @@ func _guard_morning()->bool:
 
 func guard_action(command:String)->void:
  if game.mode!="jobs" or contract.get("id")!="guard" or screen.page!="shift":return
+ if contract.shift.night.get("checkin",{}).get("phase","")=="waiting" and command not in ["manual","back"]:return
  if _guard_morning():
   if command=="morning":
    screen.close_manual();settle("Утренняя ведомость")

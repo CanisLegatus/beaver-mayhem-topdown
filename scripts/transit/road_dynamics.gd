@@ -5,13 +5,19 @@ const PARK_STEER:=.73 # ~42°, 12.9 m outside-front turning circle on the pickup
 const LAT_ACCEL:=215. # Approx. 1.0 g on this pickup's visual scale. Arcade tune.
 const PARK_WHEEL_IN:=4.60
 const PARK_WHEEL_OUT:=5.80
-const HIGH_WHEEL_IN:=.72
-const HIGH_WHEEL_OUT:=1.45
+const HIGH_WHEEL_IN:=3.10
+const HIGH_WHEEL_OUT:=6.40
 const RESTITUTION:=.11
 
-static func steer_limit(v:float,length:float)->float:
+# Calibrated game-feel, not a physical tire model. At parking speeds
+# retain the original geometry; speed adds bounded arcade cornering.
+static func arcade_grip(v:float)->float:
+ return lerpf(LAT_ACCEL,600.,smoothstep(145.,415.,absf(v)))
+
+# Extra yaw authority under a deliberately engaged slide, never at rest.
+static func steer_limit(v:float,length:float,slide:float=0.)->float:
  var k0:=tan(PARK_STEER)/maxf(1.,length)
- var demand:=v*v*k0/LAT_ACCEL
+ var demand:=v*v*k0/(arcade_grip(v)*(1.+.42*slide))
  # Smooth minimum of parking curvature and a_lat/v². Full parking lock is
  # retained at walking speed, long sweep instead of a snap at motorway speed.
  return atan(length*k0/pow(1.+demand*demand*demand*demand,.25))

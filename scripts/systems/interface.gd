@@ -223,7 +223,7 @@ func _close_courier_lab()->void:
 
 func _test_job_buttons()->void:
  title("ТЕСТОВЫЕ СМЕНЫ")
- paragraph(panel,"Сразу к работе. Закрытие теста не выдаёт награду в кампании и не меняет сохранения.",Vector2(28,82),884,18)
+ paragraph(panel,"Учебные смены не меняют сохранение. У карьера из кампании реальная аренда и выручка.",Vector2(28,82),884,18)
  var descriptions={"guard":"Ночная смена, карты и двор","clerk":"Касса и приёмка","courier":"Два адреса на тестовой карте","loader":"Первая задача склада","baker":"Полная смена пекарни"}
  for i in TestJobCatalog.HIRING.size():
   var job:String=TestJobCatalog.HIRING[i]
@@ -234,7 +234,7 @@ func _test_job_buttons()->void:
   label(panel,descriptions[job],Vector2(x+10.,y+65.),15,Color("#91c9c2"))
  var digger:=button(panel,"Копатель 2000",Vector2(491,353),Vector2(433,65),_open_guard_lab.bind("digger"))
  digger.name="JobTest_digger"
- label(panel,"Объёмный карьер · лопата · терминал",Vector2(501,418),15,Color("#91c9c2"))
+ label(panel,"Аренда участка · лопата · дизельная копалка",Vector2(501,418),15,Color("#91c9c2"))
  var fashion:=button(panel,"Модный показ",Vector2(28,462),Vector2(433,65),_open_guard_lab.bind("fashion"))
  fashion.name="JobTest_fashion"
  var back:Callable=func():game.show_screen(test_return if game.lab_front else "test_options")
@@ -356,6 +356,11 @@ func _layout_panel(viewport:Rect2,area:Rect2)->void:
    background.set_anchors_preset(Control.PRESET_TOP_LEFT)
    background.position=(viewport.position-panel.position)/panel_scale
    background.size=viewport.size/panel_scale
+ # The harbor keeps its touch targets on the safe canvas; only the 3D
+ # image and gesture background extend to the full phone aspect ratio.
+ if game.mode=="station" and game.transit_stop.get("mode","")=="port" and is_instance_valid(game.separated) and game.separated.has_method("fit_full_frame"):
+  var port=game.separated
+  port.fit_full_frame(port.get_global_transform_with_canvas().affine_inverse()*viewport)
  # Guard shift keeps its fixed 2D buttons in the safe panel but expands its
  # actual 3D view beyond the legacy design, not the entire job menu.
  if game.mode=="jobs":

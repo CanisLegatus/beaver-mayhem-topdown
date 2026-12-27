@@ -476,6 +476,45 @@ func died(a):
  if a.kind=="musk":state.achievements["musk-killed"]=true
  if a.last_attacker=="player":state.fear[a.faction]=mini(100,state.fear[a.faction]+8)
 func combat(a,dt):battle.update(a,dt)
+
+# Roles, not just faction, decide who's legitimately fighting this battle.
+# Police out on a warrant, unrelated patrols and intermittent prop damage
+# stay on the ordinary civic path. Affiliation ends with this operation.
+func territorial_opponent(a,join_now:=false)->bool:
+ if not state.civic_enabled or not game.simulating() or not is_instance_valid(game.player) or game.player.dead:return false
+ if a.strategic_id=="" or a.get_meta("policing",false) or a.get_meta("civic_officer",false):return false
+ var op:Dictionary=state.operations.get(a.operation_id,{})
+ if op.get("status","")!="Assaulting" or op.get("purpose","assault")!="assault":return false
+ var side:=str(op.get("player_battle_side",""))
+ if side.is_empty() and not join_now:return false
+ var zone:=str(op.target)
+ if zone=="frontier" or state.key(Vector2i(game.player.position/800.0))!=zone or state.key(Vector2i(a.position/800.0))!=zone:return false
+ var record:Dictionary=soldier_records.get(a.strategic_id,{})
+ if record.is_empty() or record.get("policing",false):return false
+ var defender:=str(state.territories[zone].owner)
+ var attacker:=str(op.faction)
+ if defender==attacker or defender=="neutral" or attacker=="neutral" or not state.hostile(attacker,defender):return false
+ var role:=""
+ if record in op.soldiers or record in state.leaders.support(op):role="attacker"
+ elif record in op.defenders or record in state.leaders.defending(op):role="defender"
+ if role.is_empty():return false
+ if side.is_empty() and join_now:
+  var protect:bool=state.contracts.accepted.has("defend-"+str(op.id))
+  var support:bool=state.contracts.accepted.has("recover-"+str(op.id))
+  if protect!=support:side="defender" if protect else "attacker"
+  elif held==zone and selected_faction in [attacker,defender]:side="attacker" if selected_faction==attacker else "defender"
+  else:
+   var knows_attacker:bool=state.has_agreement(attacker,"Joint Operation") or state.allied("player",attacker)
+   var knows_defender:bool=state.has_agreement(defender,"Joint Operation") or state.allied("player",defender)
+   if knows_attacker!=knows_defender:side="attacker" if knows_attacker else "defender"
+   else:side="defender" if role=="attacker" else "attacker"
+  # Don't join, or change allegiance, by hurting the ally chosen above.
+  if side==role:return false
+  op["player_battle_side"]=side
+  var allied_faction:String=defender if side=="defender" else attacker
+  var names=preload("res://scripts/strategy/news_locale.gd").FACTIONS
+  game.view.toast("Сторона боя: "+str(names.get(allied_faction,allied_faction)))
+ return side in ["attacker","defender"] and side!=role
 func capture_refusal(id,f)->String:
  if id=="frontier" or not state.territories.has(id):return "Эту территорию нельзя захватить."
  var t=state.territories[id]
@@ -643,11 +682,8 @@ func spawn_concealed(point:Vector2)->bool:
 func resident_candidates(data)->Array:
  if indexed_resident_count!=data.people.size() or not is_same(resident_record_source,data.people):
   resident_record_source=data.people;indexed_resident_count=data.people.size()
-  resident_home_buckets.clear();resident_guests.clear()
-  for p in data.people.values():
-   var home=state.key(p.get("home_cell",p.cell))
-   if not resident_home_buckets.has(home):resident_home_buckets[home]=[]
-   resident_home_buckets[home].append(p.id)
+  resident_guests.clear()
+  resident_home_buckets=data.resident_home_buckets()
  var ids={}
  for zone in state.local_simulation_zones:
   for id in resident_home_buckets.get(zone,[]):ids[id]=true

@@ -29,6 +29,7 @@ func _run()->void:
  if not is_instance_valid(g.view.guard_lab):quit(1);return
  var t:Control=g.view.guard_lab.screen.content
  while t.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(t):printerr("FAIL check-in fixture");quit(1);return
  var s=t.sound
  s.set_focused(true)
  ck(s._available() and s.power_events==0 and not s.power_voice.playing,"initial power restored silently, live audio available")

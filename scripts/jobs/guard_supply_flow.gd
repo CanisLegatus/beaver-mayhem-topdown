@@ -137,6 +137,7 @@ func _rotate_bag(direction:int)->void:
  _layout()
 
 func show_mode(next:String)->void:
+ if next not in ["door","peek","water","tea","coffee","food","ammo","radio","stocks"] and table._checkin_required():return
  if watch.finished or table._guard_asleep():return
  if next!="peek" and mode=="peek" and is_instance_valid(table.head_look) and table.head_look.retract_peek(show_mode.bind(next)):return
  if next=="door" and mode=="door":return
@@ -224,6 +225,7 @@ func _bump(id:String,inc:int)->void:
  detail="";_layout()
 
 func _submit()->void:
+ if table._checkin_required():return
  if watch.finished or table._guard_asleep() or table.durak_wallet.size()!=2:return
  var balance:Callable=table.durak_wallet[0]
  var change:Callable=table.durak_wallet[1]
@@ -247,6 +249,7 @@ func _submit()->void:
   sync();_layout()
 
 func _action()->void:
+ if table._checkin_required():return
  if table.view_in_motion or watch.finished or table._guard_asleep():return
  if mode=="food":
   if feeder>0.0 or int(stock.food)<=0 or float(stock.satiety)>=100.0:return
@@ -359,7 +362,8 @@ func _layout()->void:
  watch_courier.visible=not is_instance_valid(table.head_look) and active and mode=="door" and order.get("phase") in ["transit","approach","leave"]
  action.visible=active and (mode in ["food","bag","claim"] or (mode in ["door","peek"] and order.get("phase") in ["knock","open"]))
  action.text="Покормить" if mode=="food" else "К сумке" if mode=="door" and order.get("phase")=="open" else "Принять заказ" if mode in ["door","peek"] else "Принять"
- action.disabled=table.view_in_motion or (mode=="food" and (stock.food<=0 or stock.satiety>=100. or feeder>0.)) or (mode in ["door","peek"] and order.get("phase") not in ["knock","open"]) or (mode in ["bag","claim"] and order.get("phase")!="open")
+ if table.checkin_waiting():action.visible=false
+ action.disabled=table.checkin_waiting() or table.view_in_motion or (mode=="food" and (stock.food<=0 or stock.satiety>=100. or feeder>0.)) or (mode in ["door","peek"] and order.get("phase") not in ["knock","open"]) or (mode in ["bag","claim"] and order.get("phase")!="open")
  claim_button.visible=active and mode=="bag" and order.get("phase")=="open"
  panel.visible=active and mode in ["phone","claim"]
  if not panel.visible:return

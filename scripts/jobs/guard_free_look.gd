@@ -5,6 +5,7 @@ const Props=preload("res://scripts/jobs/guard_supply_props.gd")
 const Tea=preload("res://scripts/jobs/guard_tea.gd")
 const DEAD_ZONE:=8.0
 const SENSITIVITY:=0.0065
+const STANDING_LOOK:=0.005
 # The guard's body stays rooted at the existing interior viewpoint. At the
 # side extremes only the camera/head extends through the open door, past the
 # outside edge of its 0.744 m leaf. No exterior locomotion is introduced.
@@ -31,6 +32,7 @@ var pointer:=-2
 var anchor:=Vector2.ZERO
 var last:=Vector2.ZERO
 var moved:=false
+var mouse_button:=MOUSE_BUTTON_NONE
 var queued_aim:=false
 var walk
 
@@ -73,6 +75,9 @@ func _angles(basis:Basis)->void:
 func _target()->void:
  wanted.basis=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
 
+func look_sensitivity()->float:
+ return STANDING_LOOK if is_instance_valid(walk) and walk.active else SENSITIVITY
+
 func _on_drag(delta:Vector2)->void:
  if not looking and not peeking:_start_look()
  if peeking:
@@ -86,8 +91,9 @@ func _on_drag(delta:Vector2)->void:
   var eye:=base.origin+Vector3(side,-.075*lean,PEEK_HEAD_EXTENT*lean)
   wanted=Transform3D(Basis(Vector3.UP,peek_yaw)*base.basis*Basis(Vector3.RIGHT,peek_pitch),eye)
  else:
-  yaw=wrapf(yaw-delta.x*SENSITIVITY,-PI,PI)
-  pitch=clampf(pitch-delta.y*SENSITIVITY,-1.30,1.10)
+  var gain:=look_sensitivity()
+  yaw=wrapf(yaw-delta.x*gain,-PI,PI)
+  pitch=clampf(pitch-delta.y*gain,-1.30,1.10)
   _target()
 
 func retract_peek(after:Callable)->bool:
@@ -135,7 +141,9 @@ func reset_for_view(view:String)->void:
  queued_aim=false
 
 func input(e:InputEvent)->bool:
- if is_instance_valid(walk) and walk.active and walk.input(e):return true
+ var standing:bool=is_instance_valid(walk) and walk.active
+ if standing and walk.input(e):return true
+ if standing and walk.input_paused:return false
  if t._guard_asleep() or t.night.finished or t.view_in_motion or t.coffee_view or t.coffee_discard_view or t.diagnostic_view:return false
  if t.salt.aimed or t.salt.blend>0.001:return false
  if is_instance_valid(t.supply) and t.supply.open_now() and not peeking:return false
@@ -148,8 +156,10 @@ func input(e:InputEvent)->bool:
   id=e.index;at=e.position;press=e.pressed;cancelled=e.canceled
  elif e is InputEventScreenDrag:
   id=e.index;at=e.position;drag=true
- elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.device!=InputEvent.DEVICE_ID_EMULATION:
+ elif e is InputEventMouseButton and e.device!=InputEvent.DEVICE_ID_EMULATION and (e.button_index==MOUSE_BUTTON_LEFT or (standing and e.button_index==MOUSE_BUTTON_RIGHT)):
+  if pointer==-1 and e.button_index!=mouse_button:return false
   id=-1;at=e.position;press=e.pressed
+  if press:mouse_button=e.button_index
  elif e is InputEventMouseMotion and pointer==-1:
   id=-1;at=e.position;drag=true
  else:return false
@@ -164,7 +174,7 @@ func input(e:InputEvent)->bool:
   return true
  if id!=pointer:return false
  if drag:
-  if moved or at.distance_to(anchor)>=DEAD_ZONE:
+  if standing or moved or at.distance_to(anchor)>=DEAD_ZONE:
    if not moved:last=anchor
    moved=true;_on_drag(at-last)
   last=at
@@ -206,6 +216,7 @@ func _leave_focus()->void:
  refresh()
 
 func _draw_virtual_prop()->void:
+ if t._checkin_required():return
  if is_instance_valid(walk) and walk.active:return
  if t.view_in_motion or t._guard_asleep() or t.night.finished or t.coffee_discard_view:return
  if retract_peek(_draw_virtual_prop):return
@@ -239,6 +250,7 @@ func _targets()->Dictionary:
   "lever":[t.cozy.off_marker.global_position,.067],
   "clock":[t.alarm_face.global_position,.065],
  }
+ if t.checkin_waiting():result["checkin"]=[t.CHECKIN_TARGET,.137]
  if not t.power_available:result["diagnostic"]=[t.diagnostic.global_position,.125]
  if is_instance_valid(t.supply):
   result.merge({
@@ -275,6 +287,12 @@ func _pick_prop()->String:
  return best
 
 func _activate()->void:
+ if tool=="checkin":
+  t.check_in();return
+ if t.checkin_waiting() and tool=="desk" and not (is_instance_valid(walk) and walk.active):
+  t._checkin_required();return
+ if t.checkin_waiting() and tool not in ["door","desk","lever","clock","dog","water","tea","ammo","food","radio"]:
+  t._checkin_required();return
  if t.view_in_motion or t._guard_asleep() or t.night.finished:return
  if is_instance_valid(walk) and walk.active:
   match tool:
@@ -286,6 +304,7 @@ func _activate()->void:
  match tool:
   "desk":t._set_view(false)
   "dog":
+   if t._checkin_required():return
    t.set_dog_view(true)
    if not is_instance_valid(t.durak_panel) or not t.durak_panel.visible:t._ask_durak()
   "lever":t._lamp_action()
@@ -298,6 +317,10 @@ func _activate()->void:
   _:t.supply.show_mode(tool)
 
 func _alternate()->void:
+ if t.checkin_waiting():
+  if tool=="dog":t._pet_zhuchka()
+  else:t._checkin_required()
+  return
  if t.view_in_motion or t._guard_asleep() or t.night.finished:return
  if is_instance_valid(walk) and walk.active and tool=="door":
   if walk.outdoor:return
@@ -338,6 +361,7 @@ func refresh()->void:
  tool=_pick_prop() if looking_now else ""
  if not looking and not blocked and can_look and t.dog_view:tool="dog"
  var captions:Dictionary={
+  "checkin":"Начать смену",
   "desk":"Разложить пасьянс","dog":"Продолжить партию" if t._has_live_deal() else "Играть с Жучкой",
   "cup":t.tea.caption(),"kettle":t.tea.caption(),"clock":"Посмотреть на часы",
   "lever":"Выключить лампу" if t.lamp_on else "Включить лампу",
@@ -354,6 +378,13 @@ func refresh()->void:
   if not walk.outdoor:second["door"]="Принять заказ" if t.night.get("delivery",{}).get("phase")=="knock" else "Выглянуть"
   else:second.erase("door")
   second.erase("dog")
+ if t.checkin_waiting():
+  t.salt.toggle.hide();t.dogs_button.hide()
+  second.clear()
+  for k:String in ["phone","diagnostic","cup","kettle"]:
+   captions[k]="Начните смену!"
+  if not (is_instance_valid(walk) and walk.active):
+   captions["desk"]="Начните смену!";captions["dog"]="Начните смену!"
  primary.visible=captions.has(tool)
  secondary.visible=second.has(tool)
  if primary.visible:
@@ -364,6 +395,9 @@ func refresh()->void:
  t.dogs_button.disabled=not t._guard_dog_action_ready()
  if looking:
   for b:Button in [t.undo_button,t.stack_button,t.reset_button,t.new_button]:b.hide()
-  if t.title_label.text!="СТОРОЖКА":t.title_label.text="СТОРОЖКА"
+  # The standing rig owns the heading, especially outdoors. Otherwise
+  # we invalidate and rebuild "СТОРОЖКА" and "ДВОР" twice per frame.
+  if not (is_instance_valid(walk) and walk.active) and t.title_label.text!="СТОРОЖКА":
+   t.title_label.text="СТОРОЖКА"
 
  if is_instance_valid(walk):walk.refresh(blocked,can_look)

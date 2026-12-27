@@ -2,14 +2,14 @@ extends Control
 signal closed
 const Contest=preload("res://scripts/jobs/fashion/contest.gd")
 const Model=preload("res://scripts/jobs/fashion/model.gd")
+const Audience=preload("res://scripts/jobs/fashion/audience.gd")
 const Stick=preload("res://scripts/jobs/guard_walk_stick.gd")
 const Resolution=preload("res://scripts/systems/scene_resolution.gd")
-const Atelier=preload("res://assets/jobs/fashion/atelier.glb")
-const Doors=preload("res://assets/jobs/fashion/wardrobe.glb")
+const Atelier=preload("res://assets/jobs/fashion/atelier-nocturne.glb")
 const CONTACTS=[Vector3(-3.04,1.15,2.4),Vector3(-3.04,1.05,4.55),Vector3(3.04,1.12,2.45),Vector3(3.04,1.12,4.65),Vector3(0,.96,6.65),Vector3(0,1.71,7.36)]
 const LABELS=["Открыть шкаф","Выдвинуть комод","Выбрать обувь","Выбрать парик","Макияж","Посмотреть в зеркало"]
 const RUN_START=Vector3(0,.23,-.76)
-const RUN_END=Vector3(0,.23,-5.20)
+const RUN_END=Vector3(0,.23,-8.55)
 var logic
 var game
 var misses_projectile=0
@@ -22,7 +22,7 @@ var body:CharacterBody3D
 var camera:Camera3D
 var models:Array[Node3D]=[]
 var wardrobe:Array[Node3D]=[]
-var audience:Array[Node3D]=[]
+var audience:Node3D
 var shots:Array[Dictionary]=[]
 var rival_launched:Array[int]=[]
 var player_launched:Array[String]=[]
@@ -33,6 +33,8 @@ var action:Button
 var exit_button:Button
 var step_button:Button
 var throw_button:Button
+var advance_button:Button
+var touch_buttons:Dictionary={}
 var dodge_button:Button
 var pose_buttons:Array[Button]=[]
 var progress:Panel
@@ -89,6 +91,7 @@ func begin(owner:Node,_host:Control,_job:="fashion")->void:
  exit_button=_btn("К тестам",Rect2(816,10,128,45),back)
  action=_btn("Действие",Rect2(735,461,207,59),_interact)
  throw_button=_btn("Помидор",Rect2(721,451,223,66),_throw)
+ advance_button=_btn("Пропустить выходы",Rect2(18,474,235,54),_skip_rivals);_small_qte_button(advance_button)
  step_button=_btn("ШАГ",Rect2(808,474,134,54),func():logic.beat());_small_qte_button(step_button)
  dodge_button=_btn("УКЛОН",Rect2(18,474,145,54),_dodge);_small_qte_button(dodge_button)
  for i in range(3):
@@ -104,7 +107,7 @@ func begin(owner:Node,_host:Control,_job:="fashion")->void:
  var center:=ColorRect.new();progress.add_child(center);center.position=Vector2(TRACK_X+TRACK_W*.5-1.,25);center.size=Vector2(2,22);center.color=Color("#ffffff");center.mouse_filter=Control.MOUSE_FILTER_IGNORE
  timing_marker=ColorRect.new();progress.add_child(timing_marker);timing_marker.position=Vector2(TRACK_X,22);timing_marker.size=Vector2(6,28);timing_marker.color=Color("#ffd05c");timing_marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
  joystick=Stick.new();add_child(joystick);joystick.position=Vector2(20,391);joystick.size=Vector2(120,120);joystick.mouse_filter=Control.MOUSE_FILTER_IGNORE
- for n in [action,throw_button,step_button,dodge_button,progress,joystick]+pose_buttons:n.hide()
+ for n in [action,throw_button,advance_button,step_button,dodge_button,progress,joystick]+pose_buttons:n.hide()
  music=AudioStreamPlayer.new();music.bus=&"Music";music.volume_db=-9.;add_child(music)
  audio=AudioStreamPlayer.new();audio.bus=&"SFX";audio.volume_db=-5.;add_child(audio)
  for k in ["applause","boo","splat"]:
@@ -118,8 +121,8 @@ func _build()->void:
  surface.gui_input.connect(_surface_input);Resolution.watch(surface,vp,false,Viewport.MSAA_2X)
  world=Node3D.new();vp.add_child(world)
  var e:=WorldEnvironment.new();e.environment=Environment.new();e.environment.background_mode=Environment.BG_COLOR;e.environment.background_color=Color("#15121a")
- e.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;e.environment.ambient_light_color=Color("#d3c4e6");e.environment.ambient_light_energy=.68;world.add_child(e)
- var set:=Atelier.instantiate();world.add_child(set);set.scale.z=-1.
+ e.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;e.environment.ambient_light_color=Color("#e6d9db");e.environment.ambient_light_energy=.38;world.add_child(e)
+ var set:=Atelier.instantiate();world.add_child(set)
  _solid(Vector3(0,-.17,-2),Vector3(13,.3,20))
  _solid(Vector3(0,.069,-.143),Vector3(1.11,.06,.653),.333)
  _solid(Vector3(0,.105,-5.7),Vector3(2.4,.21,10.5))
@@ -128,59 +131,91 @@ func _build()->void:
  _solid(Vector3(0,1.5,7.94),Vector3(8,3.0,.23))
  for x in [-2.27,2.27]:_solid(Vector3(x,1.5,.1),Vector3(3.4,3.,.24))
  for pos in CONTACTS.slice(0,4):_solid(Vector3(pos.x+signf(pos.x)*.34,1.,pos.z),Vector3(.85,2.,1.54))
- _solid(Vector3(0,.5,7.02),Vector3(2.57,1.0,.79))
+ _solid(Vector3(0,.5,7.02),Vector3(2.67,1.0,.86))
+ _solid(Vector3(-3.17,.352,6.56),Vector3(.88,.704,.68))
+ _solid(Vector3(3.17,.352,6.72),Vector3(.88,.704,.68))
+ _solid(Vector3(1.90,.23,6.99),Vector3(.61,.46,.54))
+ _solid(Vector3(2.91,1.0,7.52),Vector3(1.34,2.0,.53))
  for i in range(4):
-  var hinge:=Node3D.new();world.add_child(hinge);hinge.position=CONTACTS[i]+Vector3(0,-CONTACTS[i].y,-.53);wardrobe.append(hinge)
-  var row:=Doors.instantiate();hinge.add_child(row)
-  for n in row.get_children():
-   if n is MeshInstance3D:
-    if n.position.x>.58:n.hide()
-    else:n.position.x+=.34
-  row.rotation.y=-PI/2. if i<2 else PI/2.
- _point(Vector3(0,2.75,4.35),Color("#ffe1b9"),2.1,8.5)
- _point(Vector3(0,2.28,7.1),Color("#ffe1bb"),1.15,4.0)
- _point(Vector3(2.1,2.25,4.6),Color("#f5decb"),1.4,4.4)
- _point(Vector3(-2.2,4.2,-4.2),Color("#ffc4b4"),2.8,11.)
- _point(Vector3(2.8,4.2,-7),Color("#cba3ff"),3.0,11.)
- _point(Vector3(0,3.1,-10),Color("#fff0cd"),2.15,9.)
- _point(Vector3(-.25,2.25,-3.0),Color("#fef4ef"),1.3,9.)
+  var leaf:=set.find_child("Cabinet_leaf_%d"%i,true,false) as Node3D
+  assert(leaf!=null,"missing articulated furniture surface %d"%i)
+  var hinge:=Node3D.new();world.add_child(hinge);hinge.position=CONTACTS[i]+Vector3(0,-CONTACTS[i].y,.543)
+  wardrobe.append(hinge);leaf.reparent(hinge,true)
+ # Amber dressing practicals and independent stage pools. Keep broad fill
+ # on seats and costumes; the fixtures are decorative mesh and own no lights.
+ _point(Vector3(0,2.60,3.8),Color("#ffe9d0"),2.35,7.2)
+ _point(Vector3(0,2.44,6.98),Color("#ffe2c0"),1.7,4.5)
+ _point(Vector3(0,2.65,1.35),Color("#ffced3"),1.3,4.6)
+ _point(Vector3(-3.75,2.1,-5.7),Color("#f9b9ac"),1.35,9.)
+ _point(Vector3(3.75,2.2,-6.8),Color("#b9c9ee"),1.6,8.)
+ _point(Vector3(0,3.12,-10.65),Color("#e3c2d5"),1.75,6.4)
+ _spot(Vector3(-2.70,4.55,-4.55),Vector3(0,1.02,-1.47),Color("#fff0e2"),4.3,9.0,41.)
+ _spot(Vector3(2.62,4.52,-6.0),Vector3(0,1.07,-5.20),Color("#e5d6ff"),3.65,9.2,38.)
+ _spot(Vector3(.11,4.68,-9.6),Vector3(0,1.35,-8.55),Color("#ffc8e6"),3.85,9.4,39.)
  body=CharacterBody3D.new();body.floor_snap_length=.28;world.add_child(body);body.position=Vector3(0,.01,4.0)
  var sh:=CollisionShape3D.new();var cap:=CapsuleShape3D.new();cap.radius=.23;cap.height=1.53;sh.shape=cap;sh.position.y=.78;body.add_child(sh)
  camera=Camera3D.new();world.add_child(camera);camera.current=true;camera.near=.04;camera.fov=65.;camera.far=45.
  for i in 6:
   var a=Model.new();world.add_child(a);models.append(a);a.hide()
- for i in 6:
-  var a=Model.new();world.add_child(a);a.position=Vector3((3.34 if i%2==0 else -3.34),.01,-2.8-2.5*float(i/2));a.scale=Vector3.ONE*.86
-  a.rotation.y=PI if i%2==0 else 0.;a.equip([i%3,i%3,i%3,i%3,i%3]);a.pose(float(i));audience.append(a)
+ audience=Audience.new();audience.name="RunwayAudience";world.add_child(audience)
  ready_play=true;_sync()
 func _solid(p:Vector3,s:Vector3,angle:=0.0)->void:
  var b:=StaticBody3D.new();world.add_child(b);b.position=p;b.rotation.x=angle
  var c:=CollisionShape3D.new();var shape:=BoxShape3D.new();shape.size=s;c.shape=shape;b.add_child(c)
 func _point(p:Vector3,c:Color,power:float,r:float)->void:
  var l:=OmniLight3D.new();world.add_child(l);l.position=p;l.light_energy=power;l.light_color=c;l.omni_range=r
+func _spot(p:Vector3,target:Vector3,c:Color,power:float,r:float,cone:float)->void:
+ var l:=SpotLight3D.new();world.add_child(l);l.position=p;l.look_at(target,Vector3.UP)
+ l.light_energy=power;l.light_color=c;l.spot_range=r;l.spot_angle=cone;l.spot_attenuation=1.2
+
 
 func fit_full_frame(rect:Rect2)->void:
  if is_instance_valid(surface):
   surface.position=rect.position;surface.size=rect.size
+# Raw touch is routed in HUD coordinates, independently of the expanded 3D surface.
+# In particular a QTE accepts a second finger on press without relying on the
+# platform's single-finger mouse emulation or waiting for the finger to release.
+func _input(e:InputEvent)->void:
+ if not ready_play:return
+ if e is InputEventMouse and e.device==InputEvent.DEVICE_ID_EMULATION:
+  get_viewport().set_input_as_handled();return
+ if not e is InputEventScreenTouch and not e is InputEventScreenDrag:return
+ var inv:=get_global_transform_with_canvas().affine_inverse()
+ var pos:Vector2=inv*e.position
+ if e is InputEventScreenTouch:
+  if e.pressed and not e.canceled:
+   for b in find_children("*","Button",true,false):
+    if not b.is_visible_in_tree() or b.disabled:continue
+    if Rect2(Vector2.ZERO,b.size).has_point(b.get_global_transform_with_canvas().affine_inverse()*e.position):
+     if b==step_button or b==dodge_button or b in pose_buttons:b.pressed.emit()
+     else:touch_buttons[e.index]=weakref(b)
+     get_viewport().set_input_as_handled();return
+   if logic.state=="prep" and selected<0 and not inspecting:
+    if pos.x<228 and pos.y>275 and pointer==-2:pointer=e.index;origin=pos
+    elif look_id==-2:look_id=e.index
+   elif inspecting and look_id==-2:look_id=e.index
+  else:
+   if touch_buttons.has(e.index):
+    var b=touch_buttons[e.index].get_ref();touch_buttons.erase(e.index)
+    if not e.canceled and is_instance_valid(b) and b.is_visible_in_tree() and Rect2(Vector2.ZERO,b.size).has_point(b.get_global_transform_with_canvas().affine_inverse()*e.position):b.pressed.emit()
+   if pointer==e.index:pointer=-2;axis=Vector2.ZERO
+   if look_id==e.index:look_id=-2
+ elif e is InputEventScreenDrag:
+  if logic.state=="prep" and e.index==pointer and selected<0:axis=((pos-origin)/55.).limit_length()
+  elif logic.state=="prep" and e.index==look_id:
+   var relative:Vector2=inv.basis_xform(e.relative)
+   if inspecting:orbit-=relative.x*.012
+   elif selected<0:_look(relative)
+ if is_instance_valid(joystick):joystick.set("axis",axis)
+ get_viewport().set_input_as_handled()
 func _surface_input(e:InputEvent)->void:
  if not ready_play or logic.state!="prep":return
  if inspecting:
-  if e is InputEventScreenDrag:orbit-=e.relative.x*.012
   if e is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):orbit-=e.relative.x*.012
   if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:_zoom(-.2 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .2)
   return
  if selected>=0:return
- if e is InputEventScreenTouch:
-  if e.pressed and not e.canceled:
-   if e.position.x<228 and e.position.y>275 and pointer==-2:pointer=e.index;origin=e.position
-   elif look_id==-2:look_id=e.index
-  else:
-   if pointer==e.index:pointer=-2;axis=Vector2.ZERO
-   if look_id==e.index:look_id=-2
- elif e is InputEventScreenDrag:
-  if e.index==pointer:axis=((e.position-origin)/55.).limit_length()
-  elif e.index==look_id:_look(e.relative)
- elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:mouse_look=e.pressed
+ if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:mouse_look=e.pressed
  elif e is InputEventMouseMotion and mouse_look:_look(e.relative)
 func _look(d:Vector2)->void:
  yaw-=d.x*.005;pitch=clampf(pitch-d.y*.005,-1.12,1.12)
@@ -206,11 +241,15 @@ func _process(dt:float)->void:
    else:
     camera.global_transform=Transform3D(Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch),body.position+Vector3.UP*1.50);camera.fov=62.
     if selected<0:_context()
-   subtitle.text="Тема: %s    ·    До выхода %02d с"%[Contest.THEMES[logic.round_no],ceili(Contest.PREP-logic.clock)]
+   subtitle.text="Тема: %s    ·    К подиуму через дверь · %02d с"%[Contest.THEMES[logic.round_no],ceili(Contest.PREP-logic.clock)]
   "rivals":
    var i=clampi(logic.rival,1,5);_runway_actor(i,logic.clock/Contest.RIVAL_TIME)
-   _cam(Vector3(1.48,1.61,-4.9),models[i].position+Vector3.UP*1.07,58.)
-   subtitle.text="%s на подиуме   ·   Томаты %d"%[Contest.NAMES[i],logic.throws]
+   var gallery:=1.0-smoothstep(.15,.37,logic.clock/Contest.RIVAL_TIME)
+   var track:Vector3=models[i].position+Vector3(1.93,1.44,-2.14)
+   track.z=maxf(-10.50,track.z)
+   var target:Vector3=models[i].position+Vector3.UP*.94
+   _cam(track.lerp(Vector3(3.75,2.30,-.69),gallery),target.lerp(Vector3(0,1.18,-4.00),gallery),lerpf(49.,64.,gallery))
+   subtitle.text="%s · %d/5 · %d с · %s"%[Contest.NAMES[i],i,ceili(Contest.RIVAL_TIME-logic.clock),"Вы опоздали: дисквалификация" if logic.dq else "Затем ваш выход · Томаты %d"%logic.throws]
    if logic.clock>.83 and i not in rival_launched:
     rival_launched.append(i)
     for k in range(1,6):
@@ -218,7 +257,9 @@ func _process(dt:float)->void:
   "walk":
    var pct=logic.clock/Contest.WALK_TIME;_runway_actor(0,pct)
    var m=models[0]
-   _cam(_walk_camera(m.position,pct),m.position+Vector3.UP*.93,50.)
+   var gallery:=1.0-smoothstep(.13,.33,pct)
+   var target:Vector3=m.position+Vector3.UP*.93
+   _cam(_walk_camera(m.position,pct),target.lerp(Vector3(0,1.16,-3.65),gallery),lerpf(48.,61.,gallery))
    subtitle.text="ШАГ ОТ БЕДРА   ·   Метка в зелёной зоне — жми!"
    _timing(logic.step_at);_incoming("walk1",2.05);_incoming("walk2",5.04)
   "pose":
@@ -227,6 +268,9 @@ func _process(dt:float)->void:
    _cam(m.position+Vector3(sin(a)*2.8,1.25,cos(a)*2.8),m.position+Vector3.UP*.98,49.)
    subtitle.text="ПОЗА   ·   %s"%(["ЛЕВО","ЦЕНТР","ПРАВО"][logic.pose_keys[logic.pose_index]] if logic.pose_index<3 else "Готово")
    _timing(logic.pose_target());_incoming("pose",.50)
+ var observed:=clampi(logic.rival,1,5) if logic.state=="rivals" else 0
+ var sight:=models[observed].position+Vector3.UP*1.05 if models[observed].visible else RUN_END+Vector3.UP*1.05
+ audience.animate(elapsed,dt,sight,logic.state!="prep")
  var dodge_available=logic.dodge_at>=0. and logic.state in ["walk","pose"]
  dodge_button.visible=dodge_available
  if dodge_available:
@@ -258,7 +302,8 @@ func _interact()->void:
  else:
   if ctx<4:
    var node=wardrobe[ctx]
-   create_tween().set_trans(Tween.TRANS_SINE).tween_property(node,"rotation:y",(-1.48 if ctx<2 else 1.48),.37)
+   if ctx==1:create_tween().set_trans(Tween.TRANS_SINE).tween_property(node,"position:x",CONTACTS[ctx].x+.29,.37)
+   else:create_tween().set_trans(Tween.TRANS_SINE).tween_property(node,"rotation:y",(-1.48 if ctx<2 else 1.48),.37)
   _selector(Contest.SLOTS[ctx]+"  ·  Выбери деталь")
   var slot=ctx
   for i in range(3):
@@ -272,7 +317,8 @@ func _zoom(by:float)->void:zoom=clampf(zoom+by,1.88,2.85)
 func _close_selector()->void:
  if is_instance_valid(selection):selection.queue_free();selection=null
  if selected>=0 and selected<4:
-  create_tween().set_trans(Tween.TRANS_SINE).tween_property(wardrobe[selected],"rotation:y",0.,.31)
+  if selected==1:create_tween().set_trans(Tween.TRANS_SINE).tween_property(wardrobe[selected],"position:x",CONTACTS[selected].x,.31)
+  else:create_tween().set_trans(Tween.TRANS_SINE).tween_property(wardrobe[selected],"rotation:y",0.,.31)
  if inspecting:models[0].hide()
  inspecting=false;selected=-1;joystick.visible=logic.state=="prep"
 func _cam(p:Vector3,aim:Vector3,fov:float)->void:
@@ -290,7 +336,10 @@ func _walk_camera(pos:Vector3,pct:float)->Vector3:
  # Both the camera and its look target remain on the runway side of
  # the dressing-room wall (z=.1), even at the first animation frame.
  var a=lerpf(-.55,.55,smoothstep(0.,1.,clampf(pct,0.,1.)))
- return pos+Vector3(sin(a)*2.65,1.38,-cos(a)*2.65)
+ var gallery:=1.0-smoothstep(.13,.33,pct)
+ var p:=pos+Vector3(sin(a)*3.05,1.43,-cos(a)*3.05)
+ p.z=maxf(-10.58,p.z)
+ return p.lerp(Vector3(-3.75,2.25,-.67),gallery)
 func _timing(target:float)->void:
  var delta:float=logic.clock-target
  var available=logic.pose_index<3 if logic.state=="pose" else logic.step_at<Contest.WALK_TIME-.12
@@ -311,6 +360,11 @@ func _incoming(tag:String,at:float)->void:
  if logic.clock<at or tag in player_launched:return
  if logic.arm_dodge(.67):
   player_launched.append(tag);_launch(2+logic.round_no%3,0,.67)
+func _skip_rivals()->void:
+ if logic.state!="rivals":return
+ for shot in shots:shot.node.queue_free()
+ shots.clear()
+ logic.finish_rivals()
 func _throw()->void:
  if logic.spend():_launch(0,logic.rival,.50)
 func _dodge()->void:
@@ -350,14 +404,14 @@ func _projectiles(dt:float)->void:
     misses_projectile+=1
     if s.target==0:logic.dodge_at=-1.;logic.dodge_done=false
    if hit:
-    models[s.target].stain(logic.hits[s.target]);_play("splat")
+    models[s.target].stain(logic.hits[s.target]);_play("splat");audience.react(&"stain",elapsed)
     if s.target==0:_message("Пятно на костюме · штраф от каждого судьи",1.3)
    s.node.queue_free();shots.remove_at(i)
 func _play(k:String)->void:
  if audios.has(k):audio.stream=audios[k];audio.play()
 func _crowd(hit:bool)->void:
  _play("applause" if hit else "boo")
- for i in audience.size():audience[i].pose(elapsed+.24*i)
+ if is_instance_valid(audience):audience.react(&"applause" if hit else &"jeer",elapsed)
  if logic.state in ["walk","pose"]:
   timing_feedback.text="В ТАКТ +%d"%(3 if logic.state=="pose" else 1) if hit else "МИМО"
   timing_feedback.modulate=Color("#81f0b8") if hit else Color("#ff926d")
@@ -369,7 +423,9 @@ func _sync()->void:
  var state=logic.state
  if state!=prev_state:
   if prev_state=="prep" and (inspecting or selected>=0):_close_selector()
+  touch_buttons.clear();pointer=-2;look_id=-2;axis=Vector2.ZERO;mouse_look=false
   if state=="prep":
+   body.velocity=Vector3.ZERO
    body.position=Vector3(0,.01,4);yaw=2.82;pitch=-.05;ctx=-1
    rival_launched.clear();player_launched.clear()
    for i in 6:
@@ -381,13 +437,16 @@ func _sync()->void:
     stream.loop=true;music.stream=stream;music.play()
    for i in 6:models[i].equip(logic.looks[i])
   if state in ["results","done"]:
+   if is_instance_valid(audience):audience.react(&"verdict",elapsed)
    music.stop();_results()
  prev_state=state
  status.text="МОДНЫЙ ПОКАЗ  ·  %d/5"%[logic.round_no+1]
- if state in ["results","done"]:subtitle.text="ДИСКВАЛИФИКАЦИЯ" if logic.dq else "Оценки жюри"
+ if state in ["results","done"]:subtitle.text="ДИСКВАЛИФИКАЦИЯ · не успели выйти на подиум" if logic.dq else "Оценки жюри"
  joystick.visible=state=="prep" and selected<0;joystick.set("axis",axis);joystick.queue_redraw()
  action.visible=state=="prep" and ctx>=0 and selected<0
  throw_button.visible=state=="rivals" and not logic.dq
+ advance_button.visible=state=="rivals"
+ advance_button.text="Показать оценки" if logic.dq else "Мой выход"
  step_button.visible=state=="walk";progress.visible=state in ["walk","pose"]
  for b in pose_buttons:b.visible=state=="pose"
 func _results()->void:

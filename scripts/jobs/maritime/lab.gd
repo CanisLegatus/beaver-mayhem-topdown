@@ -2,6 +2,7 @@ extends Control
 signal closed
 signal voyage_returned(result:Dictionary)
 const Voyage=preload("res://scripts/jobs/maritime/voyage.gd")
+const Touch=preload("res://scripts/systems/first_person_touch.gd")
 const Ship=preload("res://scripts/jobs/maritime/trawler.gd")
 const Water=preload("res://scripts/jobs/maritime/ocean.gdshader")
 const BedMesh=preload("res://scripts/jobs/maritime/seabed.gd")
@@ -28,6 +29,7 @@ var walker:=Vector3(-.06,0.,2.85)
 var yaw:=0.
 var pitch:=-.045
 var helm:=false
+var helm_alignment:Tween
 var chart:Control
 var chart_frame:Control
 var context:Label
@@ -42,11 +44,16 @@ var steer_r:Button
 var more:Button
 var less:Button
 var cross:Label
-var axis:=Vector2.ZERO
-var press_id:=-1
-var look_id:=-1
-var stick_start:=Vector2.ZERO
-var mouse_look:=false
+var touch:=Touch.new()
+var view_previous:=walker
+var view_current:=walker
+var input_paused:=false
+var berth_cleared:=false
+var landed:=false
+var mooring:Button
+var abandon:ConfirmationDialog
+var full_frame:=Rect2(Vector2.ZERO,Vector2(960,540))
+var ui_tick:=0.
 var weather_mode:=-1
 var world_tick:=0.
 var mode_note:=""
@@ -77,6 +84,7 @@ func build()->void:
  surface=TextureRect.new();surface.texture=viewport.get_texture();surface.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  add_child(surface);surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  surface.gui_input.connect(_surface_input)
+ touch.install(self)
  var resolution_path:="res://scripts/systems/scene_resolution.gd"
  if ResourceLoader.exists(resolution_path):load(resolution_path).watch(surface,viewport,false,Viewport.MSAA_2X)
  else:
@@ -91,7 +99,12 @@ func build()->void:
  env.fog_enabled=true;env.fog_light_color=Color("#91afb0");env.fog_density=.008
  var sky_path:="res://scripts/atmosphere/renderer.gd"
  if ResourceLoader.exists(sky_path):
-  sky=load(sky_path).new();space.add_child(sky);sky.setup(low_quality)
+  sky=load(sky_path).new();space.add_child(sky)
+  # At the fixed .16s weather cadence, the previous .18s cache interval
+  # submitted four quarter-atlas jobs every second tick. Eight smaller
+  # jobs at each tick complete the same sweep with half the work per frame.
+  sky.cache_columns=8;sky.cache_refresh=.15
+  sky.setup(low_quality)
  var weather_path:="res://scripts/jobs/guard_weather.gd"
  if ResourceLoader.exists(weather_path):
   weather_script=load(weather_path)
@@ -119,25 +132,42 @@ func build()->void:
  _render()
  ready_play=true
 
-func make_water()->void:
- var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
- var points:=PackedVector3Array()
+# Two immutable authored water resolutions at most. Use the actual indexed
+# lattice directly, rather than building 38,400 temporary triangle
+# vertices and asking SurfaceTool to deduplicate them on every boarding.
+static var _water_meshes:Dictionary={}
+static func _water_mesh(port:bool)->ArrayMesh:
+ if _water_meshes.has(port):return _water_meshes[port]
  const N:=81
- var span:=380. if actual_port else 150.
- var exponent:=2.05 if actual_port else 1.85
+ var span:=380. if port else 150.
+ var exponent:=2.05 if port else 1.85
+ var grid:=PackedFloat32Array();grid.resize(N)
+ for i in N:
+  var u:=2.*i/(N-1)-1.
+  grid[i]=signf(u)*pow(absf(u),exponent)*span
+ var points:=PackedVector3Array();points.resize(N*N)
+ var normals:=PackedVector3Array();normals.resize(N*N);normals.fill(Vector3.UP)
+ var indices:=PackedInt32Array();indices.resize((N-1)*(N-1)*6)
  for z in N:
-  for x in N:
-   var a:=2.*x/(N-1)-1.;var b:=2.*z/(N-1)-1.
-   points.append(Vector3(signf(a)*pow(absf(a),exponent)*span,0.,signf(b)*pow(absf(b),exponent)*span))
+  for x in N:points[z*N+x]=Vector3(grid[x],0.,grid[z])
+ var cursor:=0
  for z in range(N-1):
   for x in range(N-1):
    var i:=z*N+x
-   for k:int in [i,i+1,i+N+1,i,i+N+1,i+N]:st.add_vertex(points[k])
- st.generate_normals();st.index()
- var ocean:=MeshInstance3D.new();ocean.mesh=st.commit();ocean.extra_cull_margin=6.
+   indices[cursor]=i;indices[cursor+1]=i+1;indices[cursor+2]=i+N+1
+   indices[cursor+3]=i;indices[cursor+4]=i+N+1;indices[cursor+5]=i+N
+   cursor+=6
+ var channels:Array=[];channels.resize(Mesh.ARRAY_MAX)
+ channels[Mesh.ARRAY_VERTEX]=points;channels[Mesh.ARRAY_NORMAL]=normals;channels[Mesh.ARRAY_INDEX]=indices
+ var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,channels)
+ _water_meshes[port]=mesh
+ return mesh
+
+func make_water()->void:
+ var ocean:=MeshInstance3D.new();ocean.mesh=_water_mesh(actual_port);ocean.extra_cull_margin=6.
  ocean.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  sea=ShaderMaterial.new();sea.shader=Water
- sea.set_shader_parameter("outer_range",span)
+ sea.set_shader_parameter("outer_range",380. if actual_port else 150.)
  ocean.material_override=sea;space.add_child(ocean)
 
 func make_harbor()->void:
@@ -145,27 +175,14 @@ func make_harbor()->void:
  # harbor architecture/accepted ImageGen materials are supplied separately.
  harbor=Node3D.new();space.add_child(harbor)
  var geo=Ship.new();harbor.add_child(geo)
- var terminal:="res://assets/jobs/port_hub/terminal-exterior.glb"
- var jetty:="res://assets/jobs/port_hub/pier.glb"
- var main:bool=voyage.port_id=="north-harbor-authority"
- if main and ResourceLoader.exists(terminal) and ResourceLoader.exists(jetty):
+ var waterfront_path:="res://scripts/jobs/port_hub/waterfront.gd"
+ if voyage.port_id=="north-harbor-authority" and ResourceLoader.exists(waterfront_path):
+  var waterfront:Variant=load(waterfront_path)
   actual_port=true
-  var dock:Node3D=load(jetty).instantiate()
-  dock.position=Vector3(6.5,.96,21.5);harbor.add_child(dock)
-  voyage.berth_obstacles.append_array([Rect2(3.64,-11.4,5.72,13.2),Rect2(3.87,-120.,5.26,107.)])
-  var yard_path:="res://assets/jobs/port_hub/harbor-yard.glb"
-  if ResourceLoader.exists(yard_path):
-   var yard:Node3D=load(yard_path).instantiate()
-   yard.position=Vector3(0.,dock.position.y,dock.position.z);harbor.add_child(yard)
-   voyage.berth_obstacles.append_array([Rect2(-12.4,-12.,5.8,31.),Rect2(6.6,-12.,5.8,31.),
-    Rect2(-7.20,-.10,3.55,9.7),Rect2(3.90,9.6,3.10,8.2)])
-  var frame:Node3D=load(terminal).instantiate()
-  var world_terminal:Variant=entry.get("campaign_terminal",Vector2(103200.,-914.))
-  if not world_terminal is Vector2:world_terminal=Vector2(103200.,-914.)
-  var offset:Vector2=world_terminal-voyage.campaign_berth
-  frame.position=Vector3(offset.x,3.8,offset.y);frame.rotation.y=PI
-  frame.scale=Vector3(2.6,1.55,2.4);harbor.add_child(frame)
-  _build_quay(geo)
+  var origin:Vector3=waterfront.nav_origin()
+  waterfront.mount_quay(harbor,origin)
+  waterfront.mount_terminal(harbor,origin,true)
+  voyage.berth_obstacles.append_array(waterfront.nav_obstacles())
  var timber:=Color("#6f6650");var rock:=Color("#827c69")
  for i in (0 if actual_port else 28):
   geo.panel(Vector3(5.1,.97,-10.+i*.72),Vector3(3.38,.22,.71),timber.lightened(float((i*3)%11)*.013),.07)
@@ -205,32 +222,9 @@ func make_harbor()->void:
   harbor.add_child(lamp)
  geo._finish(geo)
 
-func _build_quay(geo:Node3D)->void:
- # Shared coast uses campaign northern boundary exactly -1240 at this
- # frontage; its 3D quay face reaches the -1360 berth at local z=120.
- var stone:=Color("#6d7369");var asphalt:=Color("#4b5255")
- for i in range(-12,13):
-  var x:=float(i)*12.
-  geo.panel(Vector3(x,.41,120.4),Vector3(11.98,5.4,1.7),stone.lightened(float((i+12)%4)*.025),.24)
-  geo.panel(Vector3(x,3.14,121.1),Vector3(12.,.40,2.88),stone,.13)
-  geo.panel(Vector3(x,2.78,272.),Vector3(12.,.53,300.),asphalt,.13)
-  geo.cleat(Vector3(x+3.4,3.30,120.3))
-  if i%2==0:
-   geo.tube(Vector3(x+1.4,3.10,123.5),Vector3(x+1.4,9.3,123.5),.09,Color("#5b665e"),10)
-   geo.tube(Vector3(x+1.4,9.3,123.5),Vector3(x+1.4,9.05,121.7),.076,Color("#5b665e"),10)
-   geo.panel(Vector3(x+1.4,8.93,121.7),Vector3(.45,.24,.52),Color("#d5c490"),.09)
- var tail:=Vector3(6.5,1.1,21.5)
- for i in 14:
-  var z:=13.+float(i)*7.58
-  geo.panel(Vector3(tail.x,1.10+.014*(z-15.),z),Vector3(5.31,.31,7.44),stone,.10)
-  geo.tube(Vector3(tail.x-1.6,-2.20,z),Vector3(tail.x-1.6,1.1+.014*(z-15.),z),.24,Color("#505c58"),11)
-  geo.tube(Vector3(tail.x+1.6,-2.20,z),Vector3(tail.x+1.6,1.1+.014*(z-15.),z),.24,Color("#505c58"),11)
-  geo.tube(Vector3(tail.x+2.55,1.14+.014*(z-15.),z),Vector3(tail.x+2.55,2.17+.014*(z-15.),z),.045,Color("#626b64"),9)
-  if i<13:geo.tube(Vector3(tail.x+2.55,2.17+.014*(z-15.),z),Vector3(tail.x+2.55,2.27+.014*(z-15.),z+7.46),.039,Color("#626b64"),8)
-
 func _build_instrument_atlas()->void:
  var v:=SubViewport.new();v.size=Vector2i(Gauges.PANEL_W*3,Gauges.PANEL_H)
- v.disable_3d=true;v.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+ v.disable_3d=true;v.render_target_update_mode=SubViewport.UPDATE_ONCE
  add_child(v)
  var gauges:=Gauges.new();gauges.voyage=voyage;gauges.size=Vector2(v.size);v.add_child(gauges)
  var mat:=StandardMaterial3D.new();mat.albedo_texture=v.get_texture()
@@ -291,7 +285,16 @@ func _make_ui()->void:
  feedback=label("",Vector2(16,65),15)
  cross=label("+",Vector2(473,253),21)
  action=button("Действие",Vector2(744,461),Vector2(197,57),perform_action)
- port_btn=button("Закрыть превью",Vector2(788,10),Vector2(153,45),_close)
+ port_btn=button("На причал",Vector2(778,10),Vector2(163,48),_request_close)
+ mooring=button("Швартоваться",Vector2(546,461),Vector2(183,57),_moor_here)
+ mooring.hide()
+ abandon=ConfirmationDialog.new()
+ abandon.title="Рейс ещё не закончен"
+ abandon.dialog_text="Прервать рейс и вернуться без улова?"
+ abandon.ok_button_text="Прервать рейс"
+ abandon.cancel_button_text="Остаться"
+ abandon.confirmed.connect(_close)
+ add_child(abandon)
  widget_l=button("Взять",Vector2(226,461),Vector2(113,57),_sort_first.bind(true))
  widget_r=button("Вернуть",Vector2(344,461),Vector2(113,57),_sort_first.bind(false))
  steer_l=button("Лево",Vector2(21,463),Vector2(84,54),func():voyage.rudder=-.8)
@@ -319,6 +322,7 @@ func _make_ui()->void:
  _ui()
 
 func _instrument(kind:String)->void:
+ touch.reset()
  if kind=="hide":
   if chart_frame.visible:audio.cue("close_chart")
   chart_frame.hide();return
@@ -326,47 +330,57 @@ func _instrument(kind:String)->void:
  chart.mode=kind;chart_frame.show()
 
 func _throttle(amount:float)->void:
- if helm and not voyage.docked:
-  var old:float=voyage.throttle
-  voyage.throttle=clampf(old+amount,-.5,1.)
-  audio.cue("throttle" if not is_equal_approx(voyage.throttle,old) else "blocked")
+ if not helm:return
+ if voyage.docked:
+  _note("Сначала отдай швартовы.");return
+ var old:float=voyage.throttle
+ voyage.throttle=clampf(old+amount,-.5,1.)
+ audio.cue("throttle" if not is_equal_approx(voyage.throttle,old) else "blocked")
+ _ui()
 
 func _sort_first(keep:bool)->void:
  if _focus()=="sort" and not voyage.pending.is_empty():
   if voyage.sort_catch(voyage.pending.keys()[0],keep):
    audio.cue("sort" if keep else "release",Vector3(-1.37,1.30,2.50))
 
+func _request_close()->void:
+ touch.reset()
+ if voyage.docked:_close()
+ else:abandon.popup_centered()
+
 func _close()->void:
- ready_play=false
+ ready_play=false;touch.reset()
  if is_instance_valid(audio):audio.stop_all()
  closed.emit()
  queue_free()
 
+func fit_full_frame(rect:Rect2)->void:
+ if not is_instance_valid(surface) or full_frame.is_equal_approx(rect):return
+ full_frame=rect;touch.reset()
+ surface.set_anchors_preset(Control.PRESET_TOP_LEFT)
+ surface.position=rect.position;surface.size=rect.size
+ if is_instance_valid(cross):cross.position=rect.get_center()-cross.size*.5
+
 func _surface_input(e:InputEvent)->void:
- if not ready_play:return
- if e is InputEventScreenTouch:
-  if e.pressed:
-   if not helm and e.position.x<size.x*.45 and press_id<0:press_id=e.index;stick_start=e.position
-   elif look_id<0:look_id=e.index
-  else:
-   if e.index==press_id:press_id=-1;axis=Vector2.ZERO
-   if e.index==look_id:look_id=-1
-  accept_event()
- elif e is InputEventScreenDrag:
-  if e.index==press_id:axis=((e.position-stick_start)/54.).limit_length()
-  elif e.index==look_id:_look(e.relative)
-  accept_event()
- elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT:
-  mouse_look=e.pressed;accept_event()
- elif e is InputEventMouseMotion and mouse_look:
-  _look(e.relative);accept_event()
+ if not ready_play or input_paused or (is_instance_valid(abandon) and abandon.visible):return
+ if touch.event(e,surface.size,surface.position,not helm,_look):accept_event()
 
 func _look(delta:Vector2)->void:
- yaw=wrapf(yaw-delta.x*.004,-PI,PI)
- pitch=clampf(pitch-delta.y*.004,-1.24,1.10)
+ if is_instance_valid(helm_alignment):helm_alignment.kill();helm_alignment=null
+ yaw=wrapf(yaw-delta.x*.005,-PI,PI)
+ pitch=clampf(pitch-delta.y*.0048,-1.24,1.10)
+ if is_instance_valid(camera):camera.rotation=Vector3(pitch,yaw,0.)
+
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+  touch.reset();input_paused=true
+  voyage.rudder=0.
+ elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED,NOTIFICATION_WM_WINDOW_FOCUS_IN]:
+  input_paused=false
 
 func _input(e:InputEvent)->void:
- if not ready_play:return
+ if e is InputEventScreenTouch and (not e.pressed or e.canceled):touch.release(e.index)
+ if not ready_play or input_paused or (is_instance_valid(abandon) and abandon.visible):return
  if e is InputEventKey and e.pressed and not e.echo:
   match e.physical_keycode:
    KEY_E:perform_action()
@@ -375,24 +389,30 @@ func _input(e:InputEvent)->void:
    KEY_X:_throttle(.25)
    KEY_ESCAPE:
     if chart_frame.visible:_instrument("hide")
-    elif helm:perform_action()
-    else:_close()
+    elif helm:_leave_helm()
+    else:_request_close()
+
+func _process(_dt:float)->void:
+ if ready_play:_camera_pose(Touch.eye_between(view_previous,view_current))
 
 func _physics_process(dt:float)->void:
  if not ready_play:return
+ view_previous=walker
  if helm:
   var k:=float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))
-  if k!=0.:voyage.rudder=k
+  if input_paused:k=0.
+  if k!=0. and not voyage.docked:voyage.rudder=k
   elif not steer_l.is_pressed() and not steer_r.is_pressed():voyage.rudder=0.
- else:
-  var walk:=axis+Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
-  walk_local(walk.limit_length(),dt)
+ elif not input_paused:walk_local(Touch.direction(touch.axis),dt)
+ view_current=walker
  voyage.advance(dt)
+ if not voyage.docked and voyage.p.distance_to(voyage.berth)>Voyage.BERTH_RADIUS:berth_cleared=true
  audio.observe(voyage,last_weather,walker.z<-.57 and absf(walker.x)<1.50 and walker.z>-3.90,dt)
  world_tick+=dt
  if world_tick>=.16:_weather(world_tick);world_tick=0.
  _render()
- _ui()
+ ui_tick+=dt
+ if ui_tick>=.08:ui_tick=0.;_ui()
 
 func _walkable(at:Vector3)->bool:
  if at.z< -5.73 or at.z>4.65 or absf(at.x)>ship.rail_x(at.z)-.23:return false
@@ -419,7 +439,9 @@ func walk_local(move:Vector2,dt:float)->void:
   audio.cue("step_bridge" if cabin else "step_deck",walker+Vector3.UP*.94)
 
 func _focus()->String:
- if helm:return "helm_exit"
+ if helm:
+  if voyage.docked and not landed:return "cast_off"
+  return "helm_exit"
  var aim:=(-camera.transform.basis.z).normalized()
  var expert:Dictionary={"helm":Vector3(.28,1.66,-3.20),"radar":ship.instruments.radar,"sonar":ship.instruments.sonar,"gps":ship.instruments.gps,
  "winch":Vector3(.65,1.40,1.59),"pot":Vector3(1.12,1.23,3.82),"sort":Vector3(-1.38,1.56,2.55),"line":Vector3(-1.62,1.14,4.20)}
@@ -435,19 +457,51 @@ func _focus()->String:
   if score>best:best=score;chosen=id
  return chosen
 
+func _take_helm()->void:
+ touch.reset();helm=true;audio.cue("helm")
+ # Taking the helm is a view change, not a teleport: orient toward the bow
+ # and water, rather than leaving the eye aimed down into the console.
+ helm_alignment=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+ var start:=Vector2(yaw,pitch)
+ var forward:=Vector2(yaw+wrapf(-yaw,-PI,PI),-.05)
+ helm_alignment.tween_method(func(t:float):
+  var value:=start.lerp(forward,t)
+  yaw=wrapf(value.x,-PI,PI);pitch=value.y
+  camera.rotation=Vector3(pitch,yaw,0.)
+ ,0.,1.,.24)
+ _render();_ui()
+
+func _leave_helm()->void:
+ if not helm:return
+ if is_instance_valid(helm_alignment):helm_alignment.kill();helm_alignment=null
+ helm=false;voyage.rudder=0.;touch.reset()
+ audio.cue("helm");_render();_ui()
+
+func _cast_off()->void:
+ if not helm or not voyage.docked or landed:return
+ if voyage.fuel<=0.:_note("Бак пуст. Возвращайся к выдаче топлива.");return
+ if voyage.hull<=0.:_note("Корпус повреждён. Возвращайся на верфь.");return
+ if voyage.depart():
+  berth_cleared=false
+  audio.cue("helm")
+  _note("Швартовы отданы. Нажми «Ход +», чтобы начать движение.")
+ _ui()
+
+func _moor_here()->void:
+ if not helm or not berth_cleared or not voyage.can_moor() or voyage.throttle!=0.:return
+ var sale:Dictionary=voyage.moor()
+ if sale.is_empty():return
+ landed=true
+ audio.cue("moor",Vector3(1.70,.96,2.50))
+ voyage_returned.emit(sale)
+ _note("Швартовка завершена. В трюм поступило %.0f кг."%sale.catch_kg)
+ _ui()
+
 func perform_action()->void:
  match _focus():
-  "helm":
-   helm=true;audio.cue("helm")
-   if voyage.docked and not voyage.depart():_note("Судно не готово к выходу.")
-  "helm_exit":
-   if voyage.can_moor() and voyage.throttle==0.:
-    var sale:Dictionary=voyage.moor()
-    if not sale.is_empty():
-     audio.cue("moor",Vector3(1.70,.96,2.50))
-     voyage_returned.emit(sale);_note("Причал. Улов %.0f кг записан в трюм."%sale.catch_kg)
-   else:audio.cue("helm")
-   helm=false;voyage.rudder=0.
+  "helm":_take_helm()
+  "cast_off":_cast_off()
+  "helm_exit":_leave_helm()
   "radar","sonar","gps":_instrument(_focus())
   "pot":
    var worked:bool=voyage.set_pot()
@@ -497,15 +551,18 @@ func _weather(_dt:float)->void:
  sea.set_shader_parameter("sun_direction",direction)
  if direction.length_squared()>.8:sun.look_at_from_position(direction,Vector3.ZERO,Vector3.UP)
 
+func _camera_pose(at:Vector3)->void:
+ var feet_height:=.94
+ if at.z< -3.70:feet_height=lerpf(.94,1.16,smoothstep(3.70,5.75,-at.z))
+ camera.position=at+Vector3.UP*(feet_height+(1.34 if helm else 1.56))
+ camera.rotation=Vector3(pitch,yaw,0)
+
 func _render()->void:
  var en:Vector2=voyage.p-voyage.berth
  var motion:Vector3=voyage.pose()
  ship.position.y=motion.x
  ship.rotation=Vector3(motion.y,-voyage.heading,motion.z)
- var feet_height:=.94
- if walker.z< -3.70:feet_height=lerpf(.94,1.16,smoothstep(3.70,5.75,-walker.z))
- camera.position=walker+Vector3.UP*(feet_height+(1.34 if helm else 1.56))
- camera.rotation=Vector3(pitch,yaw,0)
+ _camera_pose(walker)
  var hauling:bool=voyage.work_id>=0
  ship.lift_pot.visible=hauling;ship.rope.visible=hauling;ship.hook.visible=hauling
  if hauling:
@@ -550,12 +607,19 @@ func _buoys(en:Vector2)->void:
 
 func _ui()->void:
  if not is_instance_valid(status):return
- status.text="СЕВЕР–12   %.1f уз   %03d°   Топливо %.1f л   Корпус %d%%"%[voyage.speed*1.944,roundi(fposmod(rad_to_deg(voyage.heading),360.)),voyage.fuel,floori(voyage.hull)]
+ var summary:="СЕВЕР–12   %.1f уз   %03d°   Топливо %.1f л   Корпус %d%%"%[voyage.speed*1.944,roundi(fposmod(rad_to_deg(voyage.heading),360.)),voyage.fuel,floori(voyage.hull)]
+ if status.text!=summary:status.text=summary
  var key:=_focus()
- var caption:Dictionary={"helm":"У штурвала","helm_exit":"Швартоваться" if voyage.can_moor() and voyage.throttle==0. else "Отойти от руля","radar":"Радар","sonar":"Эхолот","gps":"GPS","winch":"Лебёдка","pot":"Поставить ловушку","line":"Опустить снасть","sort":"Сортировка"}
- action.visible=caption.has(key);action.text=caption.get(key,"")
- var b:Dictionary=voyage.bathymetry(voyage.p)
- context.text=("Ход %+.0f%%  •  Глубина %.1f м  •  До причала %.0f м"%[voyage.throttle*100.,b.depth,voyage.p.distance_to(voyage.berth)]) if helm else "Левый сектор: идти · правый: взгляд · E: действие · M: карта"
+ var caption:String={"helm":"Встать к штурвалу","cast_off":"Отдать швартовы","helm_exit":"Отойти от руля","radar":"Радар","sonar":"Эхолот","gps":"GPS","winch":"Лебёдка","pot":"Поставить ловушку","line":"Опустить снасть","sort":"Сортировка"}.get(key,"")
+ action.visible=not caption.is_empty()
+ if action.text!=caption:action.text=caption
+ var line:="Левый сектор: идти · правый: взгляд · Подойди к штурвалу в рубке"
+ if helm:
+  line="Судно у причала · Отдай швартовы" if not landed else "Рейс завершён · Можно выйти на причал"
+  if not voyage.docked:
+   var depth:float=voyage.bathymetry(voyage.p).depth
+   line="Ход %+.0f%%  •  Глубина %.1f м  •  До причала %.0f м"%[voyage.throttle*100.,depth,voyage.p.distance_to(voyage.berth)]
+ if context.text!=line:context.text=line
  var s:=""
  if voyage.work_id>=0:s="Подъём %.0f%%"%(voyage.work_time/Voyage.WINCH*100.)
  elif voyage.fish_work>0.:s="Снасть в воде %.0f%%"%(voyage.fish_work/7.*100.)
@@ -564,6 +628,9 @@ func _ui()->void:
  if key=="sort" and not voyage.pending.is_empty():
   var first:StringName=voyage.pending.keys()[0]
   s="%s: %.0f кг"%[COLORS[first],voyage.pending[first]]
- feedback.text=s
+ if feedback.text!=s:feedback.text=s
  widget_l.visible=key=="sort" and not voyage.pending.is_empty();widget_r.visible=widget_l.visible
- for w in [steer_l,steer_r,more,less]:w.visible=helm
+ for w in [steer_l,steer_r,more,less]:w.visible=helm and not voyage.docked
+ if is_instance_valid(mooring):mooring.visible=helm and berth_cleared and voyage.throttle==0. and voyage.can_moor()
+ var exit_text:="На причал" if voyage.docked else "Прервать рейс"
+ if port_btn.text!=exit_text:port_btn.text=exit_text

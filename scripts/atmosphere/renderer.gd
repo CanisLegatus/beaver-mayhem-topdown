@@ -15,6 +15,7 @@ var cached_time:=-99.
 var cached_cover:=0.
 var clock_seconds:=0.
 var cache_refresh:=.18
+var cache_columns:=4
 var formation:=1.
 var cached_formation:=-1.
 var world_seed:=0.
@@ -79,9 +80,10 @@ func _queue_cloud(now:float,force_full:bool=false)->void:
  cloud_bake.set_shader_parameter("world_seed",world_seed)
  var w:=float(cloud_view.size.x)
  var height:=float(cloud_view.size.y)
- cloud_rect.position=Vector2.ZERO if full else Vector2(float(tile)*w*.25,0.)
- cloud_rect.size=Vector2(w if full else w*.25,height)
- tile=(tile+1)%4
+ var column_width:=w/float(cache_columns)
+ cloud_rect.position=Vector2.ZERO if full else Vector2(float(tile)*column_width,0.)
+ cloud_rect.size=Vector2(w if full else column_width,height)
+ tile=(tile+1)%cache_columns
  cloud_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func refresh_clouds_now()->void:

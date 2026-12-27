@@ -78,6 +78,13 @@ func tick(dt:float)->void:
    while pose_index<3 and clock>pose_target()+WINDOW:
     pose_index+=1;misses+=1;applause.emit(false)
    if clock>=POSE_TIME:_score()
+# Optional explicit skip of the remaining rival cinematics. A late player
+# still receives a DQ and can never skip directly into a qualifying QTE.
+func finish_rivals()->void:
+ if state!="rivals":return
+ rival=6
+ if dq:_score()
+ else:_switch("walk")
 func pose_target()->float:return .5+float(pose_index)
 func beat(key:int=0)->bool:
  if state=="walk" and step_at<WALK_TIME-.12:

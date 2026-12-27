@@ -23,7 +23,7 @@ func align_target(target:Vector3)->void:
  var ray:Vector3=(target-table.camera.position).normalized()
  var y:=atan2(-ray.x,-ray.z)
  var p:=asin(ray.y)
- await swipe(Vector2(-wrapf(y-head.yaw,-PI,PI),head.pitch-p)/head.SENSITIVITY,12)
+ await swipe(Vector2(-wrapf(y-head.yaw,-PI,PI),head.pitch-p)/head.look_sensitivity(),12)
  await wait(.22)
 func walk_to(target:Vector3,secs:=5.)->bool:
  var deadline:float=table.night.seconds+secs
@@ -75,6 +75,7 @@ func _test()->void:
  table=g.view.guard_lab.screen.content
  var began:=Time.get_ticks_msec()
  while table.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(table):printerr("FAIL check-in fixture");quit(1);return
  head=table.head_look;flow=table.supply;walker=head.walk
  check(is_instance_valid(walker) and walker.collider_count>12,"actual prewarmed physical scene collision")
  initial_cards=table.state.cols.duplicate(true);initial_time=table.night.seconds
@@ -91,6 +92,28 @@ func _test()->void:
  check(walker.active and walker.body.position.distance_to(previous)<.02,"focus returns to actual standing position")
  await align_target(Vector3(0,1.38,-.9))
  await native_frame("02-standing")
+ # THUMB starts wherever pressed, not at a painted lower-left origin.
+ # Reposition inside the actual TextureRect (not an overlay button).
+ var viewport_origin:Vector2=table.table_hit.get_global_rect().position
+ var press_at:=viewport_origin+Vector2(184.,223.)
+ var neutral:Vector3=walker.body.position
+ await joy(press_at,true);await wait(.12)
+ check(walker.axis.is_zero_approx() and walker.body.position.distance_to(neutral)<.008,"off-centre pointer-down is neutral")
+ check(walker.pad.visible and walker.pad.get_global_rect().get_center().distance_to(press_at)<1.,"stick is drawn under the real touch")
+ await push_stick(press_at+Vector2(2.,2.));await wait(.12)
+ check(walker.axis.is_zero_approx() and walker.body.position.distance_to(neutral)<.008,"resting thumb jitter stays in dead zone")
+ await push_stick(press_at+Vector2(-55.,0.));await wait(.18)
+ check(walker.axis.x<-.97 and walker.body.position.distance_to(neutral)>.19,"actual leftward displacement from the floating control")
+ var cancel:=InputEventScreenTouch.new()
+ cancel.index=joy_index;cancel.position=press_at;cancel.canceled=true
+ root.push_input(cancel,true);await process_frame
+ check(walker.axis.is_zero_approx() and walker.pointer==-2 and not walker.pad.visible,"cancel cannot leave movement stuck")
+ var next_point:=viewport_origin+Vector2(118.,292.)
+ await joy(next_point,true)
+ check(walker.axis.is_zero_approx() and walker.pad.get_global_rect().get_center().distance_to(next_point)<1.,"second press relocates without inheriting axis")
+ await joy(next_point,false)
+ # Recover our neutral starting point before the established door route.
+ check(await walk_to(walker.STAND),"new input navigates back toward the chair")
  # Two distinct touch IDs: hold joystick while a second finger turns head.
  var before_dual:Vector3=walker.body.position
  var yaw_before:float=head.yaw
@@ -98,6 +121,9 @@ func _test()->void:
  await joy(center,true);await push_stick(center+Vector2(0,-45))
  await swipe(Vector2(30,0),5);await wait(.15);await joy(center,false)
  check(walker.body.position.distance_to(before_dual)>.15 and absf(wrapf(head.yaw-yaw_before,-PI,PI))>.12,"simultaneous movement and right-thumb look")
+ check(table.camera.basis.is_equal_approx(head.wanted.basis),"standing camera uses actual look this frame without catch-up")
+ check(table.camera.position.distance_to(walker.body.position+Vector3.UP*walker.EYE_HEIGHT)<.06,"standing eye remains within one physics step of its body")
+ check(is_equal_approx(table.camera.fov,65.),"standing camera matches Digger FOV, without altering seated optics")
  var before_keys:Vector3=walker.body.position
  var key_event:=InputEventKey.new();key_event.physical_keycode=KEY_W;key_event.pressed=true
  Input.parse_input_event(key_event);await wait(.25);key_event.pressed=false;Input.parse_input_event(key_event)

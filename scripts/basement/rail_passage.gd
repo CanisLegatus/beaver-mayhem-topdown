@@ -5,6 +5,7 @@ const RANGE:=172.
 const HALF_LENGTH:=25.7
 const HALF_WIDTH:=2.38
 const Art="res://assets/metro/tunnel_native/"
+const ROLLING_PATH="res://assets/audio/metro/rolling_loop.ogg"
 const HORN_VARIANTS=[
  preload("res://assets/basement/rail_horn.res"),
  preload("res://assets/basement/rail_horn_b.res"),
@@ -29,6 +30,15 @@ var age:=0.
 var deaths:=0
 var recovered:=false
 var fallback_owner:="neutral"
+var trains:Dictionary={}
+var bore_batches:Array=[]
+var bore_meshes:Dictionary={}
+var rolling_bed:AudioStreamOggVorbis
+static func bore_style(r)->String:
+ var style:="neutral"
+ if r.observation!=null:style=str(r.observation.plan.owners.get(r.observation.anchor.id,"neutral"))
+ return style if style in ["neutral","redneck","spacex","beaver","outcast"] else "neutral"
+
 func install(r):
  room=weakref(r)
  horn_rng.randomize()
@@ -52,20 +62,27 @@ func install(r):
     var key:int=cuts[j]
     if not arch_meshes.has(key):arch_meshes[key]=[]
     arch_meshes[key].append(Transform3D(Basis(Vector3.UP,PI/2).scaled_local(Vector3(1./3.,1.,1.095)),Vector3(MID.x,.70,(row-1+j)*4.)))
- var style:="neutral"
- if r.observation!=null:style=str(r.observation.plan.owners.get(r.observation.anchor.id,"neutral"))
- if style not in ["neutral","redneck","spacex","beaver","outcast"]:style="neutral"
+ var style:=bore_style(r)
  fallback_owner=style
- var track:=_mesh(Art+"track.scn");var vault:=_mesh(Art+style+".scn")
- _batch(track,rail_xforms)
- for k:int in arch_meshes:_batch(vault if k==0 else _cut(vault,k),arch_meshes[k])
+ bore_batches.append({"path":Art+"track.scn","cut":0,"xforms":rail_xforms})
+ for k:int in arch_meshes:bore_batches.append({"path":Art+style+".scn","cut":k,"xforms":arch_meshes[k]})
  for z in range(-148,108,24):r._light(Vector3(24.6,2.7,z),"df9b58",1.3,8.5)
  if r.observation==null:
   fallback_clock=preload("res://scripts/transit/metro_track_service.gd").new()
-  var entries:Array[Dictionary]=[{"line":"service","operator_id":style,"terminal":"Депо"}]
+  var entries:Array[Dictionary]=[{"line":"service","operator_id":"neutral","terminal":"Депо"}]
   fallback_clock.setup(entries,0,9.)
-func _mesh(path:String)->Mesh:
- var n:Node=load(path).instantiate()
+func build_bore_step(assets:Dictionary)->bool:
+ if bore_batches.is_empty():return true
+ var job:Dictionary=bore_batches.pop_front()
+ var path:String=job.path
+ if not bore_meshes.has(path):bore_meshes[path]=_mesh(assets[path])
+ var mesh:Mesh=bore_meshes[path]
+ _batch(mesh if job.cut==0 else _cut(mesh,job.cut),job.xforms)
+ if bore_batches.is_empty():bore_meshes.clear()
+ return bore_batches.is_empty()
+
+func _mesh(scene:PackedScene)->Mesh:
+ var n:Node=scene.instantiate()
  var m:MeshInstance3D=n if n is MeshInstance3D else n.find_children("*","MeshInstance3D",true,false)[0]
  var result:=m.mesh;n.free();return result
 func _batch(mesh:Mesh,xforms:Array):
@@ -106,19 +123,17 @@ func step(dt:float):
   if is_instance_valid(rolling) and rolling.playing:rolling.stop()
   return
  var id:=str(clock.current.run_id);var owner:=str(clock.current.operator_id)
- var prefix:String=r._observed_prefix(owner)
- for suffix in [".res","Door.res","Pioneer.res","Service.res"]:
-  if not r.observed_resources.has(prefix+suffix):return
- if not is_instance_valid(train) or r.observation_owner!=owner:
-  if is_instance_valid(train):train.free()
-  train=r._build_observed_train(owner,host);r.observation_owner=owner;r.observation_train=train;r.train_hosts=[train]
-  if not r.mute:
-   rolling=AudioStreamPlayer3D.new();rolling.name="TrainRumble"
-   var bed:AudioStreamOggVorbis=load("res://assets/audio/metro/rolling_loop.ogg").duplicate()
-   bed.loop=true;rolling.stream=bed;rolling.max_distance=210.;rolling.unit_size=36.;rolling.max_db=-3.;rolling.volume_db=-1.;rolling.bus="Ambience";train.add_child(rolling)
-   horn=AudioStreamPlayer3D.new();horn.name="TrackWarningHorn";horn.position=Vector3(-HALF_LENGTH,1.35,0.);horn.max_distance=180.;horn.unit_size=65.;horn.volume_db=2.;horn.max_db=-1.;horn.bus="SFX";train.add_child(horn)
-  for side in [-1,1]:
-   var lamp:=SpotLight3D.new();lamp.position=Vector3(-26.,1.35,side*1.35);lamp.rotation.y=PI/2;lamp.spot_range=36.;lamp.spot_angle=25.;lamp.light_energy=3.;lamp.light_color=Color("#ffe3a2");lamp.shadow_enabled=false;train.add_child(lamp)
+ if not trains.has(owner):
+  # A timetable snapshot only uses planned operators. Missing assets must
+  # never make a first-pass synchronously build a train in live gameplay.
+  return
+ var prepared:Dictionary=trains[owner]
+ if train!=prepared.node:
+  if is_instance_valid(train):train.hide()
+  if is_instance_valid(rolling):rolling.stop()
+  if is_instance_valid(horn):horn.stop()
+  train=prepared.node;rolling=prepared.rolling;horn=prepared.horn
+  r.observation_owner=owner;r.observation_train=train
  var z:float=MID.z+lerpf(-RANGE,RANGE,1.-clock.tail/clock.TAIL)
  train.position=Vector3(MID.x,.91,z);train.show()
  r.observation_sample={"run_id":id,"operator":owner,"projected_z":z}
@@ -135,6 +150,26 @@ func step(dt:float):
    horn.play();warning_run=id;horn_count+=1
  if not r.dead and touched(r.at,prev_z,z):_strike(r)
  previous_run=id;prev_z=z
+func prepare_train(owner:String)->void:
+ var r=room.get_ref()
+ var actor:Node3D=r._build_observed_train(owner,host)
+ # It lives here for the whole excursion; the service only moves it.
+ actor.position=Vector3(MID.x,.91,MID.z-RANGE)
+ actor.hide()
+ r.train_hosts.append(actor)
+ var engine:AudioStreamPlayer3D
+ var signal_horn:AudioStreamPlayer3D
+ if not r.mute:
+  if rolling_bed==null:
+   rolling_bed=r._audio_asset(ROLLING_PATH).duplicate() as AudioStreamOggVorbis
+   rolling_bed.loop=true
+  engine=AudioStreamPlayer3D.new();engine.name="TrainRumble"
+  engine.stream=rolling_bed;engine.max_distance=210.;engine.unit_size=36.;engine.max_db=-3.;engine.volume_db=-1.;engine.bus="Ambience";actor.add_child(engine)
+  signal_horn=AudioStreamPlayer3D.new();signal_horn.name="TrackWarningHorn";signal_horn.position=Vector3(-HALF_LENGTH,1.35,0.);signal_horn.max_distance=180.;signal_horn.unit_size=65.;signal_horn.volume_db=2.;signal_horn.max_db=-1.;signal_horn.bus="SFX";actor.add_child(signal_horn)
+ for side in [-1,1]:
+  var lamp:=SpotLight3D.new();lamp.position=Vector3(-26.,1.35,side*1.35);lamp.rotation.y=PI/2;lamp.spot_range=36.;lamp.spot_angle=25.;lamp.light_energy=3.;lamp.light_color=Color("#ffe3a2");lamp.shadow_enabled=false;actor.add_child(lamp)
+ trains[owner]={"node":actor,"rolling":engine,"horn":signal_horn}
+
 func _choose_horn()->int:
  # A shuffled bag plays every recording once in each group of three, with no
  # repeat across bag boundaries. The selection is made only for a new run.

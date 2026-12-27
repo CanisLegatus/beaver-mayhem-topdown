@@ -16,6 +16,7 @@ func _test()->void:
  table=g.view.guard_lab.screen.content
  var began:=Time.get_ticks_msec()
  while table.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(table):printerr("FAIL check-in fixture");quit(1);return
  table.set_process(false)
  table.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  table.weather.plan={"kind":"clear","start":0.0,"end":0.0,"strikes":[]}

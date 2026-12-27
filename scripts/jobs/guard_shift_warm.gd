@@ -186,6 +186,14 @@ func _warm()->void:
   _undo_visuals()
   p.bag.reparent(parent,false);p.bag.transform=bag_local
  if is_instance_valid(walker):
+  # First free rotation from standing used to discover indoor meshes not
+  # submitted by fixed desk/prop cameras. Submit actual walk sightlines,
+  # without advancing shift time or changing the live player transform.
+  var stand_eye:Vector3=walker.STAND+Vector3.UP*walker.EYE_HEIGHT
+  for direction in [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]:
+   table.camera.transform=Transform3D(Basis.looking_at(direction+Vector3.DOWN*.11,Vector3.UP),stand_eye)
+   table.camera.fov=65.
+   await _render_frame()
   # Outdoor side paths/materials submit once before live locomotion, without
   # moving the runtime body or consuming any shift time.
   _show(table.supply.props.rear_extensions)

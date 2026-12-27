@@ -55,6 +55,7 @@ func _test()->void:
     check(t.night.seconds==frozen,"warm frame does not advance yard clock")
   check(locked_frames>=4 and not t.has_meta("guard_warming"),"all native render passes finish before play")
   print("WARM elapsed_ms=",Time.get_ticks_msec()-began," frozen_frames=",locked_frames)
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(t):printerr("FAIL check-in fixture");quit(1);return
  await snap("guard-warmed")
  check(is_instance_valid(t.cozy.dog) and is_instance_valid(t.yard.thief) and is_instance_valid(t.tea.kettle),"live assets prepared")
  var panel:Control=t.durak_panel

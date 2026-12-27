@@ -59,6 +59,7 @@ func _test()->void:
  var lab=g.view.guard_lab;table=lab.screen.content
  var began:=Time.get_ticks_msec()
  while table.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(table):printerr("FAIL check-in fixture");quit(1);return
  head=table.head_look;flow=table.supply
  extension=flow.props.find_child("RearServiceDistrict",true,false)
  if not is_instance_valid(extension):check(false,"extension was mounted in production");quit(1);return

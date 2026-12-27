@@ -2,12 +2,13 @@ extends Node2D
 var game
 var cell:Vector2i
 var data
-func setup(g,key:Vector2i,incremental=false):
+func setup(g,key:Vector2i,incremental=false,resident_seed=null):
  game=g;cell=key;data=game.level.model.investigation;z_index=95
  # During streaming, the single runtime residency scheduler owns NPC creation.
  # Synchronous seeding is reserved for startup and save restoration.
  if not incremental:
-  for p in data.people.values():add_person(p)
+  var rows:Array=data.people.values() if resident_seed==null else resident_seed
+  for p in rows:add_person(p)
 func add_person(p):
  if p.cell!=cell or not p.alive:return
  if is_instance_valid(game.keeper) and game.keeper.case_id==p.id:return

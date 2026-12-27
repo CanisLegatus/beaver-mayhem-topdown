@@ -2,6 +2,7 @@ extends SceneTree
 const Entry=preload("res://scenes/port_city_entry_preview.tscn")
 func _initialize()->void:_test.call_deferred()
 func _test()->void:
+ root.size=Vector2i(960,540)
  var scene:=Entry.instantiate();root.add_child(scene);await process_frame
  var a:Node3D=scene.get_child(0)
  var start:=InputEventScreenTouch.new()

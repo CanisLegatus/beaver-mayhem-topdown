@@ -3,6 +3,7 @@ const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 ## Preview level: underground hydraulic works. Local combat state never touches save slots.
 signal closed
 signal rewarded
+signal descent_started
 var CELLS=[Vector2i(0,1),Vector2i(0,0),Vector2i(0,-1),Vector2i(1,-1),Vector2i(2,-1),Vector2i(2,-2),Vector2i(2,-3),Vector2i(1,-3)]
 const GATE=Vector2(0,5.12)
 var SPAWNS=[Vector2(4.35,-4.2),Vector2(7.86,-12.16)]
@@ -65,6 +66,7 @@ var claimed:=false
 var lift_mode:=true
 var descent:=0.
 var maze_generated:=false
+var topology_id:=0
 var end_at:=Vector2.ZERO
 var lookouts:Array=[]
 var floor_set:Dictionary={}
@@ -79,6 +81,21 @@ var observation_train:Node3D
 var observation_sample:Dictionary={}
 var observed_resources:Dictionary={}
 var observed_requests:Dictionary={}
+var planned_owners:Array[String]=[]
+var load_error:=""
+var warm_view:SubViewport
+var warm_eye:Camera3D
+var warm_jobs:Array[Dictionary]=[]
+var warm_wait:=false
+var warm_actor:Node3D
+var warm_drawn:=0
+const SFX_TO_WARM=[
+ "res://assets/audio/metro/escalator_loop.ogg","res://assets/audio/metro/annex_handle_open.ogg",
+ "res://assets/audio/metro/annex_latch_close.ogg","res://assets/audio/metro/cabin_air_loop.ogg",
+ "res://assets/audio/metro/brake_metal.ogg","res://assets/audio/metro/rolling_loop.ogg",
+ "res://assets/basement/pressure_mars.res","res://assets/audio/jobs/guard/bang.ogg",
+ "res://assets/audio/sfx/stone_a.ogg","res://assets/audio/sfx/stone_b.ogg","res://assets/audio/sfx/stone_c.ogg",
+]
 const OBSERVED_PREFIXES={"spacex":"r3","beaver":"zap","redneck":"kedr","outcast":"oss","neutral":"neutral"}
 var bolt:Button
 var reward_btn:Button
@@ -155,40 +172,52 @@ var dodge_direction:=Vector2.ZERO
 const CAB_HEIGHT:=8.
 const CAB_WALK:=Rect2(-1.39,2.38,2.98,3.20)
 func _use_layout(data:Dictionary):
- rail_gates=data.gates;floor_set=data.dist;CELLS=data.cells;SPAWNS=data.spawns;lookouts=data.lookouts;end_at=data.end;maze_generated=true
+ rail_gates=data.gates;floor_set=data.dist;CELLS=data.cells;SPAWNS=data.spawns;lookouts=data.lookouts;end_at=data.end;topology_id=LayoutJob.topology_id(data);maze_generated=true
 func generate_maze():
  _use_layout(LayoutJob.generate(run_seed))
+func _queue_asset(path:String,loaded:Dictionary,pending:Dictionary)->void:
+ if loaded.has(path) or pending.has(path):return
+ if ResourceLoader.load_threaded_request(path)==OK:pending[path]=true
+ else:load_error=path
+
 func _prepare_floor():
  for id in ["shell","wall","window","arch","cabletrays","archive","intake","mite","leg","crate_contents","craft:slat_crate"]:
-  var p:=_asset_path(id)
-  if models.has(p):continue
-  if ResourceLoader.load_threaded_request(p)==OK:floor_request[p]=true
-func _floor_loaded()->bool:
- for p in floor_request.keys():
+  _queue_asset(_asset_path(id),models,floor_request)
+ for path in [rails.Art+"track.scn",rails.Art+rails.bore_style(self)+".scn"]:
+  _queue_asset(path,models,floor_request)
+ if not mute:
+  for path:String in SFX_TO_WARM:_queue_asset(path,models,floor_request)
+
+func _poll_assets(pending:Dictionary,loaded:Dictionary)->bool:
+ # Finalize at most one threaded request in each queue per tick.
+ for p in pending:
   var status:=ResourceLoader.load_threaded_get_status(p)
   if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
-  if status==ResourceLoader.THREAD_LOAD_LOADED:models[p]=ResourceLoader.load_threaded_get(p)
-  else:push_error("Cannot read basement model "+p)
-  floor_request.erase(p)
- return floor_request.is_empty()
+  if status==ResourceLoader.THREAD_LOAD_LOADED:loaded[p]=ResourceLoader.load_threaded_get(p)
+  else:load_error=p
+  pending.erase(p)
+  break
+ return pending.is_empty()
+
 func _descend():
  if lift_state!="idle":return
+ descent_started.emit()
  lift_state="descending";descent=3.5;build_phase=0;build_index=0
  build_thread=Thread.new()
  if build_thread.start(LayoutJob.generate.bind(run_seed))!=OK:
   _use_layout(LayoutJob.generate(run_seed));build_thread=null;build_phase=1
  if is_instance_valid(observe_game):observation=preload("res://scripts/transit/metro_observation.gd").obtain(observe_game)
- _prepare_observed_owners();_prepare_floor()
  if not mute:
-  lift_audio=AudioStreamPlayer.new();lift_audio.stream=load("res://assets/audio/metro/escalator_loop.ogg");lift_audio.volume_db=-9;add_child(lift_audio);lift_audio.play()
+  lift_audio=AudioStreamPlayer.new();lift_audio.stream=_audio_asset("res://assets/audio/metro/escalator_loop.ogg");lift_audio.volume_db=-9;add_child(lift_audio);lift_audio.play()
+ _prepare_observed_owners();_prepare_floor()
  _say("Спуск • формирование маршрута",99.)
 func _pump_maze():
- if maze_ready:return
+ if maze_ready or not load_error.is_empty():return
  var start:=Time.get_ticks_usec()
  if build_phase==0:
   if build_thread!=null and not build_thread.is_alive():
    _use_layout(build_thread.wait_to_finish());build_thread=null;build_phase=1
- if build_phase==1 and _floor_loaded():
+ if build_phase==1 and _poll_assets(floor_request,models):
   collecting=true;build_phase=2;build_index=0
  elif build_phase==2:
   for part in 4:
@@ -200,13 +229,22 @@ func _pump_maze():
   if build_index==CELLS.size():
    rails.install(self);_build_end();collecting=false;build_paths=instances.keys();build_phase=3;build_index=0
  elif build_phase==3:
-  if build_index<build_paths.size():
+  if not rails.build_bore_step(models):pass
+  elif build_index<build_paths.size():
    if _batch_path_step(build_paths[build_index]):build_index+=1
   else:instances.clear();build_phase=4;build_index=0
  elif build_phase==4:
   if build_index<SPAWNS.size():
    _spawn_bot(SPAWNS[build_index]);build_index+=1
-  else:maze_ready=true
+  else:
+   _prepare_equipment()
+   _pressure_display();_pressure_audio()
+   build_phase=5;build_index=0
+ elif build_phase==5 and observed_requests.is_empty():
+  if build_index<planned_owners.size():
+   rails.prepare_train(planned_owners[build_index]);build_index+=1
+  else:build_phase=6
+ elif build_phase==6 and _warm_scene_step():maze_ready=true
  worst_build_us=maxi(worst_build_us,Time.get_ticks_usec()-start)
 func _open_lift():
  lift_state="opening";lift_open=0.;lift_lamp.light_color=Color("#ff4a30")
@@ -214,8 +252,9 @@ func _open_lift():
  if is_instance_valid(lift_audio):lift_audio.stop()
  _sound("res://assets/audio/metro/annex_handle_open.ogg",-8)
  _say("Давление выровнено. Открытие шлюза.",3.)
-func _arrive():
- # Same camera and same cab floor; the only transition is the physical door.
+func _prepare_equipment():
+ # Build all first-use objects behind the closed lift.
+
  var weapon:=MeshInstance3D.new();weapon.name="HeldClassicLauncher3D";weapon.mesh=CLASSIC_MODEL;weapon.layers=1<<19;weapon.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  cam.add_child(weapon);held=weapon;weapon.scale=Vector3.ONE*.60
  muzzle_fx=MeshInstance3D.new();muzzle_fx.name="ClassicMuzzle3D";muzzle_fx.mesh=SPARK_MODEL;muzzle_fx.layers=1<<19;muzzle_fx.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -229,8 +268,44 @@ func _arrive():
  log_fx=MeshInstance3D.new();log_fx.name="ClassicLogFlight3D";log_fx.mesh=LOG_MODEL;log_fx.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;stage.add_child(log_fx);log_fx.hide()
  spark_fx=MeshInstance3D.new();spark_fx.name="ClassicImpact3D";spark_fx.mesh=SPARK_MODEL;spark_fx.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;stage.add_child(spark_fx);spark_fx.hide()
  flash=OmniLight3D.new();flash.light_color=Color("#ffb67a");flash.light_energy=0.;flash.omni_range=3.8;stage.add_child(flash)
- _pressure_display();lift_state="open";lift_mode=false;_camera();_pressure_audio()
+ held.hide();weapon_fill.hide()
+
+func _arrive():
+ # Same camera and same cab floor; the only transition is the physical door.
+ lift_state="open";lift_mode=false;_camera()
+ if is_instance_valid(machinery):machinery.play()
  _say("Найдите архивный тайник. Боезапас ∞.",4.)
+
+func _warm_scene_step()->bool:
+ if DisplayServer.get_name()=="headless" or not RenderingServer.render_loop_enabled:return true
+ if warm_wait:return false
+ if not is_instance_valid(warm_view):
+  # Keep the player's viewport and camera untouched. A small offscreen pass
+  # shares the real world, geometry and MSAA pipeline before the doors open.
+  warm_view=SubViewport.new();warm_view.size=Vector2i(128,72)
+  warm_view.gui_disable_input=true;warm_view.world_3d=vp.find_world_3d();warm_view.msaa_3d=vp.msaa_3d
+  warm_view.render_target_update_mode=SubViewport.UPDATE_DISABLED;add_child(warm_view)
+  warm_eye=Camera3D.new();warm_eye.fov=cam.fov;warm_eye.near=cam.near;warm_eye.far=cam.far;warm_view.add_child(warm_eye);warm_eye.current=true
+  var maze_views:=[Vector3(0,1.48,.65),Vector3(-4,1.48,-17),Vector3(34,1.48,-17)]
+  for pos:Vector3 in maze_views:warm_jobs.append({"eye":pos,"toward":pos+Vector3(.1,0.,-1.)})
+  for owner:String in planned_owners:
+   warm_jobs.append({"eye":Vector3(24.85,1.6,15.),"toward":Vector3(22.,1.4,-30.),"train":rails.trains[owner].node})
+ if warm_jobs.is_empty():
+  warm_view.queue_free();warm_view=null
+  return true
+ var job:Dictionary=warm_jobs.pop_front()
+ warm_eye.position=job.eye;warm_eye.look_at(job.toward)
+ warm_actor=job.get("train")
+ if is_instance_valid(warm_actor):
+  warm_actor.position=rails.MID+Vector3(0.,.91,0.);warm_actor.show()
+ warm_wait=true;warm_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+ RenderingServer.frame_post_draw.connect(_warm_frame,CONNECT_ONE_SHOT)
+ return false
+
+func _warm_frame()->void:
+ if is_instance_valid(warm_actor):
+  warm_actor.hide();warm_actor.position=rails.MID+Vector3(0.,.91,-rails.RANGE)
+ warm_actor=null;warm_wait=false;warm_drawn+=1
 func _spawn_bot(s:Vector2):
  var n:=_model("mite",Vector3(s.x,.45,s.y),-PI*.5 if bots.is_empty() else 0.)
  var legs:Array=[]
@@ -371,7 +446,7 @@ func _physics_process(dt:float):
  if lift_mode:
   _turn_keys(dt)
   _cab_walk(_move_input(),dt)
-  _poll_observed_resources()
+  _poll_assets(observed_requests,observed_resources)
   if lift_state=="descending":
    _pump_maze()
    descent=maxf(0.,descent-dt)
@@ -382,7 +457,10 @@ func _physics_process(dt:float):
     lift_state="waiting";lift_mark.text="СТОП   •   ШЛЮЗ"
   elif lift_state=="waiting":
    _pump_maze()
-   if maze_ready:_open_lift()
+   if not load_error.is_empty():
+    lift_state="load_failed";lift_mark.text="ШЛЮЗ НЕДОСТУПЕН"
+    _say("Не удалось загрузить подвал. Вернитесь домой.",99.)
+   elif maze_ready:_open_lift()
   elif lift_state=="return_close":
    lift_open=maxf(0.,lift_open-dt/.95)
    for i in 2:door_leaves[i].position.x=(1. if i==1 else -1.)*(.53+1.11*smoothstep(0.,1.,lift_open))
@@ -402,7 +480,7 @@ func _physics_process(dt:float):
    cam.position=Vector3(at.x,1.48+lift_cab.position.y+sin(gait)*.015,at.y)
    cam.rotation=Vector3(pitch,yaw,0.)
   _refresh();return
- _poll_observed_resources();rails.step(dt)
+ rails.step(dt)
  if is_instance_valid(rails.body):crash_tint.color.a=lerpf(.52,.11,smoothstep(0.,2.1,rails.age))
  cooldown=maxf(0.,cooldown-dt);hurt=maxf(0.,hurt-dt);muzzle=maxf(0.,muzzle-dt*7.)
  _advance_log(dt);_advance_debris(dt)
@@ -658,8 +736,8 @@ func _pressure_display():
  pressure_readout.outline_size=2;stage.add_child(pressure_readout)
 func _pressure_audio():
  if mute:return
- chamber_music=AudioStreamPlayer.new();chamber_music.name="ArchiveOrchestra";chamber_music.stream=load("res://assets/basement/pressure_mars.res");chamber_music.volume_db=-60;add_child(chamber_music)
- machinery=AudioStreamPlayer.new();machinery.name="Ventilation";machinery.stream=load("res://assets/audio/metro/cabin_air_loop.ogg");machinery.volume_db=-23;add_child(machinery);machinery.finished.connect(func():machinery.play());machinery.play()
+ chamber_music=AudioStreamPlayer.new();chamber_music.name="ArchiveOrchestra";chamber_music.stream=_audio_asset("res://assets/basement/pressure_mars.res");chamber_music.volume_db=-60;add_child(chamber_music)
+ machinery=AudioStreamPlayer.new();machinery.name="Ventilation";machinery.stream=_audio_asset("res://assets/audio/metro/cabin_air_loop.ogg");machinery.volume_db=-23;add_child(machinery);machinery.finished.connect(func():machinery.play())
 func _pressure_tick(dt:float):
  var alert:=false
  for bot:Dictionary in bots:
@@ -680,9 +758,13 @@ func _pressure_tick(dt:float):
   next_knock-=dt
   if next_knock<=0:
    next_knock=11.+fmod(time,4.);_sound("res://assets/audio/jobs/guard/bang.ogg",-23)
+func _audio_asset(path:String)->AudioStream:
+ if not models.has(path):models[path]=load(path)
+ return models[path] as AudioStream
+
 func _sound(path:String,db:float,loop:=false):
  if mute:return
- var snd:=AudioStreamPlayer.new();snd.stream=load(path);if not snd.stream:snd.free();return
+ var snd:=AudioStreamPlayer.new();snd.stream=_audio_asset(path);if not snd.stream:snd.free();return
  snd.volume_db=db;add_child(snd)
  if loop:snd.finished.connect(func():snd.play())
  else:snd.finished.connect(snd.queue_free)
@@ -727,7 +809,7 @@ func _refresh():
  ward.text="%s   /   %d ИЗ %d   ·   ЗДОРОВЬЕ %d/3"%[Kit.CLASSIC_NAME if field_combat_available() else "Без оружия",defeated,bots.size(),health]
  bolt.visible=field_combat_available() and not _shared_hud();reward_btn.visible=not _shared_hud() and not lift_mode and not dead and not claimed and at.distance_to(end_at)<1.6
  if lift_mode:
-  action.visible=lift_state=="idle" and not _shared_hud();action.text="Спуск ↓";ward.text="АРХИВ  •  ШЛЮЗ 07";return
+  action.visible=lift_state in ["idle","load_failed"] and not _shared_hud();action.text="Домой" if lift_state=="load_failed" else "Спуск ↓";ward.text="АРХИВ  •  ШЛЮЗ 07";return
  action.visible=not _shared_hud() and ((dead and (not is_instance_valid(rails.body) or rails.age>=2.1)) or at.distance_to(GATE)<1.3);action.text="Домой" if dead else "Лифт ↑"
  if time>text_timer and not dead:announce.text=""
  if is_instance_valid(pointers):pointers.queue_redraw()
@@ -735,7 +817,7 @@ func _shared_hud()->bool:
  return is_instance_valid(observe_game) and observe_game.has_method("shared_3d_field_room") and observe_game.shared_3d_field_room()==self
 func field_action_text()->String:
  if dead:return "" if is_instance_valid(rails.body) and rails.age<2.1 else "Домой"
- if lift_mode:return "Спуск ↓" if lift_state=="idle" else ""
+ if lift_mode:return "Домой" if lift_state=="load_failed" else "Спуск ↓" if lift_state=="idle" else ""
  if not claimed and at.distance_to(end_at)<1.6:return "Забрать $250"
  if at.distance_to(GATE)<1.3:return "Лифт ↑"
  return ""
@@ -750,6 +832,7 @@ func interact():
   if not is_instance_valid(rails.body) or rails.age>=2.1:closed.emit()
  elif lift_mode:
   if lift_state=="idle":_descend()
+  elif lift_state=="load_failed":closed.emit()
  elif not claimed and at.distance_to(end_at)<1.6:_claim()
  elif at.distance_to(GATE)<1.3:
   lift_mode=true;lift_state="return_close";dodge_left=0.;held.hide();weapon_fill.hide();log_fx.hide()
@@ -777,25 +860,24 @@ func _claim():
 func _observed_prefix(owner:String)->String:
  return "res://assets/metro_consists/"+OBSERVED_PREFIXES.get(owner,"neutral")
 func _prepare_observed_owners():
- if observation==null:
-  var prefix:=_observed_prefix("neutral")
+ if observation!=null:
+  # Only the actual leg, including either direction's reversal pocket.
+  for rail in observation.hall_clocks.get(observation.leg.line,[]):
+   var entries:Array=rail.entries.duplicate()
+   entries.append(rail.current);entries.append(rail.pocket)
+   for entry:Dictionary in entries:
+    var owner:=str(entry.get("operator_id",""))
+    if not owner.is_empty() and not planned_owners.has(owner):planned_owners.append(owner)
+ if planned_owners.is_empty():planned_owners.append("neutral")
+ for owner:String in planned_owners:
+  var prefix:=_observed_prefix(owner)
   for suffix in [".res","Pioneer.res","Service.res","Door.res"]:
-   var path:String=prefix+suffix
-   if ResourceLoader.load_threaded_request(path)==OK:observed_requests[path]=true
-  return
- for rail in observation.hall_clocks.get(observation.leg.line,[]):
-  for entry:Dictionary in rail.entries:
-   var prefix:=_observed_prefix(entry.operator_id)
-   for suffix in [".res","Pioneer.res","Service.res","Door.res"]:
-    var path:String=prefix+suffix
-    if observed_requests.has(path) or observed_resources.has(path):continue
-    if ResourceLoader.load_threaded_request(path)==OK:observed_requests[path]=true
-func _poll_observed_resources():
- for path in observed_requests.keys():
-  var status:=ResourceLoader.load_threaded_get_status(path)
-  if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
-  if status==ResourceLoader.THREAD_LOAD_LOADED:observed_resources[path]=ResourceLoader.load_threaded_get(path)
-  observed_requests.erase(path)
+   _queue_asset(prefix+suffix,observed_resources,observed_requests)
+  _queue_asset(_rail_shader_path(owner),observed_resources,observed_requests)
+
+func _rail_shader_path(owner:String)->String:
+ return "res://assets/metro_consists/ossuary.gdshader" if owner=="outcast" else "res://assets/metro_consists/finish.gdshader"
+
 func _exit_tree():
  if is_instance_valid(batch_source):batch_source.free();batch_source=null
  batch_nodes.clear()
@@ -807,7 +889,7 @@ func _exit_tree():
 func _build_observed_train(owner:String,host:Node3D)->Node3D:
  var train=Node3D.new();host.add_child(train);train.rotation.y=PI/2
  var prefix:=_observed_prefix(owner)
- var paint:=ShaderMaterial.new();paint.shader=load("res://assets/metro_consists/ossuary.gdshader" if owner=="outcast" else "res://assets/metro_consists/finish.gdshader");paint.set_shader_parameter("atlas",observed_resources[prefix+".res"])
+ var paint:=ShaderMaterial.new();paint.shader=observed_resources[_rail_shader_path(owner)];paint.set_shader_parameter("atlas",observed_resources[prefix+".res"])
  var rear:=paint.duplicate() as ShaderMaterial;rear.set_shader_parameter("front",false)
  var glass:=StandardMaterial3D.new();glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;glass.vertex_color_use_as_albedo=true;glass.vertex_color_is_srgb=true;glass.albedo_color=Color(1,1,1,.53)
  var pane:=StandardMaterial3D.new();pane.albedo_color=Color("#234956");pane.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED

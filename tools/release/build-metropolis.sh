@@ -124,7 +124,7 @@ harbor_check() {
     timeout 300 godot --headless --max-fps 30 --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$log"
   if grep -Eq '^ERROR:|^SCRIPT ERROR|Parse Error|^FAIL( |:)' "$log"; then return 1; fi
 }
-for name in north_coast north_coast_roads port_hub_preview port_enclave_runtime tidefolk_visual port_navigation_book maritime_audio maritime_navigation maritime_market_bridge maritime_streaming maritime_offshore; do
+for name in north_coast north_coast_roads port_hub_preview port_waterfront_redesign port_exterior_entry port_enclave_runtime tidefolk_visual port_navigation_book maritime_audio maritime_navigation maritime_berth_collision maritime_market_bridge maritime_streaming maritime_offshore; do
   harbor_check "$name"
 done
 harbor_check north_coast_live -- --north-coast-preview
@@ -165,16 +165,30 @@ check_fixed() {
   timeout 300 godot --headless --fixed-fps "$clock" --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$log"
   if grep -Eq 'FAILED|^FAIL |SCRIPT ERROR' "$log"; then echo 'Game smoke did not pass.' >&2; return 1; fi
 }
+check_fixed guard_checkin_runtime "$tmp/guard-checkin-runtime.log" 60
 check_fixed guard_walk_runtime "$tmp/guard-walk-runtime-60.log" 60
 check_fixed guard_walk_runtime "$tmp/guard-walk-runtime-12.log" 12
+check guard_space_runtime "$tmp/guard-space-runtime.log"
+check_fixed world_metro_economy_budget "$tmp/world-metro-economy-budget.log" 60 -- --world-30x-metropolis --seed=60
+check_fixed frontier_exit_war_runtime "$tmp/frontier-exit-war-runtime.log" 60 -- --world-30x-metropolis --seed=60
+check_fixed loader_retained_ui "$tmp/loader-retained-ui.log" 60 -- --world-30x-metropolis --seed=60
+check_fixed world_hud_layout_budget "$tmp/world-hud-layout-budget.log" 60 -- --world-30x-metropolis --seed=60
+check_fixed metro_hud_profile "$tmp/metro-hud-profile.log" 60 -- --world-30x-metropolis --seed=60
 check_fixed guard_atmosphere_acceptance "$tmp/guard-atmosphere.log" 30
 check digger_voxel_core "$tmp/digger-voxel.log"
 check_fixed digger_runtime "$tmp/digger-runtime.log" 30
 check_fixed digger_deep_runtime "$tmp/digger-deep-runtime.log" 30
 check_fixed digger_descending_runtime "$tmp/digger-descending-runtime.log" 30
+check digger_quarry_economy "$tmp/digger-quarry-economy.log"
+check_fixed digger_quarry_entry "$tmp/digger-quarry-entry.log" 30 -- digger_seed=24681
+check_fixed digger_quarry_service "$tmp/digger-quarry-service.log" 30 -- digger_seed=24681
 check_fixed fashion_model "$tmp/fashion-model.log" 30
 check_fixed fashion_runtime "$tmp/fashion-runtime.log" 30
 check_fixed fashion_walkthrough "$tmp/fashion-walkthrough.log" 30
+check_fixed fashion_touch_rounds "$tmp/fashion-touch-rounds.log" 30
+check_fixed fashion_venue_mesh "$tmp/fashion-venue-mesh.log" 30
+check_fixed fashion_audience_runtime "$tmp/fashion-audience-runtime.log" 30
+check_fixed fashion_audience_contact "$tmp/fashion-audience-contact.log" 30
 check guard_shift_rhythm "$tmp/guard-shift-rhythm.log"
 check guard_courier_runtime "$tmp/guard-courier-full.log" -- --brief full
 check guard_courier_runtime "$tmp/guard-courier-claim.log" -- --brief claim
@@ -250,6 +264,7 @@ preview_check fps_fire_drag fps-drag -- --world-30x-metropolis --seed=60
 preview_check fps_log_parity fps-shared -- --world-30x-metropolis --seed=60
 preview_check basement_labyrinth_preview maze-labyrinth
 preview_check basement_labyrinth_campaign maze-campaign -- --world-30x-metropolis --seed=60
+preview_check basement_refresh_runtime maze-refresh -- --world-30x-metropolis --seed=60
 preview_check basement_rail_audio maze-rail-audio
 preview_check metro_washroom_aspect metro-wc-wide -- --world-30x-metropolis --seed=60
 preview_check full_frame_all_3d all-3d-wide -- --family-touch-qa

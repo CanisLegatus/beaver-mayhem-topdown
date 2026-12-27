@@ -32,3 +32,23 @@ static func window(table:Control)->bool:
  end.position=drag.position;end.index=15;end.pressed=false
  look.input(start);look.input(drag);look.input(end)
  return table.night.outside
+
+
+# Only fixture setup for old mechanic-specific tests: start via the real
+# physical target/transaction, then position the seated player as those
+# tests originally expected. Full street-to-terminal touch route is a
+# separate mandatory guard_checkin_runtime test, no teleport there.
+static func checked_in(table:Control)->bool:
+ if not table.checkin_waiting():return true
+ var head=table.head_look;var walk=head.walk
+ walk._reset_motion(Vector3(.45,.032,-1.62))
+ walk.active=true;walk.suspended=false;walk._set_outdoor(false)
+ var eye:Vector3=walk.body.position+Vector3.UP*walk.EYE_HEIGHT
+ var pose:=Transform3D(Basis.looking_at(table.CHECKIN_TARGET-eye,Vector3.UP),eye)
+ table.camera.transform=pose
+ head.looking=true;head.wanted=pose;head._angles(pose.basis);head.refresh()
+ if head.tool!="checkin" or not table.check_in():return false
+ walk.active=false;walk.suspended=false;walk._reset_motion(walk.STAND);walk._set_outdoor(false)
+ table._switch_guard_view("desk",false)
+ table._refresh_watch()
+ return not table.checkin_waiting() and table.is_at_table()

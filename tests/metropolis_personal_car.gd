@@ -32,7 +32,7 @@ func _run()->void:
  while (g.level==null or g.mode=="loading") and Time.get_ticks_msec()-start<80000:await process_frame
  if g.level==null or g.mode=="loading":quit(2);return
  var preferred:Dictionary={}
- for id:String in ["beaver-bank-127","spacex-orbit-078","lumber-pine-128"]:
+ for id:String in (["lumber-pine-128"] if "--single-residence-drive-qa" in OS.get_cmdline_user_args() else ["beaver-bank-127","spacex-orbit-078","lumber-pine-128"]):
   g.mode="residence";g._confirm_residence(id)
   if g.mode!="home" or not is_instance_valid(g.personal_car):quit(2);return
   g._close_home()

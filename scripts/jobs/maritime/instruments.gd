@@ -12,11 +12,18 @@ var voyage
 var timer:=0.
 var font:Font
 
-func _ready()->void:font=ThemeDB.fallback_font
+func _ready()->void:
+ font=ThemeDB.fallback_font
+ _redraw_panel()
+
+func _redraw_panel()->void:
+ queue_redraw()
+ var panel:=get_viewport() as SubViewport
+ if panel!=null:panel.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _process(dt:float)->void:
  timer+=dt
- if timer>=.10:timer=0.;queue_redraw()
+ if timer>=.10:timer=0.;_redraw_panel()
 
 func t(x:float,y:float,s:String,c:=WHITE,p:=14)->void:
  draw_string(font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,-1.,p,c)

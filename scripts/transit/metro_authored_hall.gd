@@ -44,75 +44,142 @@ func required(style:String,id:String,lod:String)->Node3D:
  if not model:return null
  return model.instantiate() as Node3D
 
+# One inactive destination copy is assembled a section at a time in the
+# opaque tunnel. No scene/theme content is removed from the destination.
+var prepare_keys:Array=[]
+var prepare_paths:Array[String]=[]
+var prepare_requests:Dictionary={}
+var prepared_resources:Dictionary={}
+var prepare_ready:=false
+var prepare_active:=false
+var prepare_failed:=false
+
+func _reset_family(style:String)->void:
+ for child in get_children():
+  remove_child(child);child.queue_free()
+ parts.clear();lamp_ids.clear();lamps.clear();light_marks.clear()
+ family=style
+
+func _build_part(style:String,key:String)->void:
+ var prefix:=ROOT+style+"/"
+ if not ResourceLoader.exists(prefix+"near/"+key+".scn","PackedScene"):return
+ var h:=Node3D.new();h.name=key;add_child(h)
+ if key in ["bridge","interchange","interchange_west"]:h.position.y=-6.4
+ var near_node:=required(style,key,"near")
+ var far_node:=required(style,key,"far") if ResourceLoader.exists(prefix+"far/"+key+".scn","PackedScene") else null
+ if key=="facilities":
+  var craft=preload("res://scripts/visual/interior_craft.gd")
+  craft.mount(near_node,"annex_"+style)
+  if style=="beaver":craft.mount(near_node,"beaver_washroom")
+ if key in ["entry","platform"]:
+  var stow:Dictionary={
+   "beaver":[Vector3(-3.55,.76,-1.69),Vector3(-8.14,-5.91,16.04)],
+   "redneck":[Vector3(1.87,.016,-6.91),Vector3(-6.87,-6.39,15.77)],
+   "spacex":[Vector3(-3.89,1.09,-1.776),Vector3(-2.70,-5.32,53.42)],
+   "outcast":[Vector3(3.54,.685,-7.12),Vector3(4.44,-5.72,15.52)],
+   "neutral":[Vector3(-4.51,.005,-1.45),Vector3(-8.02,-6.395,16.22)]}
+  var off:Vector3=stow[style][0 if key=="entry" else 1]
+  preload("res://scripts/visual/interior_craft.gd").mount(near_node,"wares_"+style,off,Vector3.ONE*.76 if key=="entry" else Vector3.ONE,PI if style=="spacex" and key=="platform" else 0.)
+ if key=="platform":
+  # Elevated double-faced station cabinets above existing circulation (no added floor obstacles).
+  var craft=preload("res://scripts/visual/interior_craft.gd")
+  # Platform islands on the concourse side of the safe strip, oriented toward the spectator.
+  for pose_:Vector3 in [Vector3(-9.45,-6.385,24.60),Vector3(-14.8,-6.385,46.32)]:
+   var yaw_:float=PI if pose_.z<30.0 else 0.
+   var stand:Node3D=craft.mount(near_node,"island_"+style,pose_,Vector3.ONE,yaw_+.08)
+   for m in stand.find_children("*","MeshInstance3D",true,false):m.visibility_range_end=35.
+  var carrier:Node3D=craft.mount(near_node,"way_"+style)
+  var face=carrier.find_children("*","MeshInstance3D",true,false)[0]
+  var signs:=MultiMesh.new();signs.transform_format=MultiMesh.TRANSFORM_3D;signs.mesh=face.mesh;signs.instance_count=6
+  var index:=0
+  for x:float in [-13.0,-2.30,13.3]:
+   for z:float in [22.9,46.1]:
+    signs.set_instance_transform(index,Transform3D(Basis(Vector3.UP,PI if z<30.0 else 0.),Vector3(x,-4.28,z))*face.transform);index+=1
+  near_node.remove_child(carrier);carrier.free()
+  var gang:=MultiMeshInstance3D.new();gang.name="SuspendedRouteCases";gang.multimesh=signs
+  gang.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;gang.visibility_range_end=56.;near_node.add_child(gang)
+  # Recessed edge-wing alcoves remain outside travel, ticket, transfer and train volumes.
+  var alcove:Node3D=craft.mount(near_node,"bay_"+style)
+  var panel=alcove.find_children("*","MeshInstance3D",true,false)[0]
+  var bays:=MultiMesh.new();bays.transform_format=MultiMesh.TRANSFORM_3D;bays.mesh=panel.mesh;bays.instance_count=4
+  var locations:=[Vector3(-15.45,-6.385,53.79),Vector3(-8.98,-6.385,53.88),Vector3(-15.35,-6.385,14.95),Vector3(14.8,-6.385,15.03)]
+  for j in locations.size():
+   bays.set_instance_transform(j,Transform3D(Basis(Vector3.UP,PI if j<2 else 0.),locations[j])*panel.transform)
+  near_node.remove_child(alcove);alcove.free()
+  var wing:=MultiMeshInstance3D.new();wing.name="WallArtWorkshops";wing.multimesh=bays
+  wing.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;wing.visibility_range_end=63.;near_node.add_child(wing)
+ if key=="facilities" and style=="outcast":preload("res://scripts/visual/interior_craft.gd").mount(near_node,"church_trestle")
+ h.add_child(near_node)
+ if far_node:h.add_child(far_node);far_node.hide()
+ parts[key]={"holder":h,"near":near_node,"far":far_node,"at_far":false}
+
+func _finish_family()->void:
+ var prefix:=ROOT+family+"/"
+ annex=Annex.new();annex.name="Doors";add_child(annex);annex.install(family,prefix)
+ var lamp_file:=prefix+"lights.json"
+ if FileAccess.file_exists(lamp_file):
+  var data=JSON.parse_string(FileAccess.get_file_as_string(lamp_file))
+  if data is Dictionary:light_marks=data.get("lights",[])
+ for i in mini(6,light_marks.size()):
+  var l:=OmniLight3D.new();l.shadow_enabled=false;l.omni_attenuation=1.36;add_child(l);lamps.append(l);lamp_ids.append(-1)
+ last_lamp_pos=Vector3.INF
+
 func configure(style:String,west_open:bool,east_open:bool,express:bool)->void:
  style=family_of(style)
  if style!=family:
-  for child in get_children():
-   remove_child(child);child.queue_free()
-  parts.clear();lamp_ids.clear();lamps.clear();light_marks.clear()
-  family=style
-  var prefix:=ROOT+family+"/"
-  for key in BOUNDS:
-   if not ResourceLoader.exists(prefix+"near/"+key+".scn","PackedScene"):continue
-   var h:=Node3D.new();h.name=key;add_child(h)
-   if key in ["bridge","interchange","interchange_west"]:h.position.y=-6.4
-   var near_node:=required(style,key,"near")
-   var far_node:=required(style,key,"far") if ResourceLoader.exists(prefix+"far/"+key+".scn","PackedScene") else null
-   if key=="facilities":
-    var craft=preload("res://scripts/visual/interior_craft.gd")
-    craft.mount(near_node,"annex_"+style)
-    if style=="beaver":craft.mount(near_node,"beaver_washroom")
-   if key in ["entry","platform"]:
-    var stow:Dictionary={
-     "beaver":[Vector3(-3.55,.76,-1.69),Vector3(-8.14,-5.91,16.04)],
-     "redneck":[Vector3(1.87,.016,-6.91),Vector3(-6.87,-6.39,15.77)],
-     "spacex":[Vector3(-3.89,1.09,-1.776),Vector3(-2.70,-5.32,53.42)],
-     "outcast":[Vector3(3.54,.685,-7.12),Vector3(4.44,-5.72,15.52)],
-     "neutral":[Vector3(-4.51,.005,-1.45),Vector3(-8.02,-6.395,16.22)]}
-    var off:Vector3=stow[style][0 if key=="entry" else 1]
-    preload("res://scripts/visual/interior_craft.gd").mount(near_node,"wares_"+style,off,Vector3.ONE*.76 if key=="entry" else Vector3.ONE,PI if style=="spacex" and key=="platform" else 0.)
-   if key=="platform":
-    # Elevated double-faced station cabinets above existing circulation (no added floor obstacles).
-    var craft=preload("res://scripts/visual/interior_craft.gd")
-    # Platform islands on the concourse side of the safe strip, oriented toward the spectator.
-    for pose_:Vector3 in [Vector3(-9.45,-6.385,24.60),Vector3(-14.8,-6.385,46.32)]:
-     var yaw_:float=PI if pose_.z<30.0 else 0.
-     var stand:Node3D=craft.mount(near_node,"island_"+style,pose_,Vector3.ONE,yaw_+.08)
-     for m in stand.find_children("*","MeshInstance3D",true,false):m.visibility_range_end=35.
-    var carrier:Node3D=craft.mount(near_node,"way_"+style)
-    var face=carrier.find_children("*","MeshInstance3D",true,false)[0]
-    var signs:=MultiMesh.new();signs.transform_format=MultiMesh.TRANSFORM_3D;signs.mesh=face.mesh;signs.instance_count=6
-    var index:=0
-    for x:float in [-13.0,-2.30,13.3]:
-     for z:float in [22.9,46.1]:
-      signs.set_instance_transform(index,Transform3D(Basis(Vector3.UP,PI if z<30.0 else 0.),Vector3(x,-4.28,z))*face.transform);index+=1
-    near_node.remove_child(carrier);carrier.free()
-    var gang:=MultiMeshInstance3D.new();gang.name="SuspendedRouteCases";gang.multimesh=signs
-    gang.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;gang.visibility_range_end=56.;near_node.add_child(gang)
-    # Recessed edge-wing alcoves remain outside travel, ticket, transfer and train volumes.
-    var alcove:Node3D=craft.mount(near_node,"bay_"+style)
-    var panel=alcove.find_children("*","MeshInstance3D",true,false)[0]
-    var bays:=MultiMesh.new();bays.transform_format=MultiMesh.TRANSFORM_3D;bays.mesh=panel.mesh;bays.instance_count=4
-    var locations:=[Vector3(-15.45,-6.385,53.79),Vector3(-8.98,-6.385,53.88),Vector3(-15.35,-6.385,14.95),Vector3(14.8,-6.385,15.03)]
-    for j in locations.size():
-     bays.set_instance_transform(j,Transform3D(Basis(Vector3.UP,PI if j<2 else 0.),locations[j])*panel.transform)
-    near_node.remove_child(alcove);alcove.free()
-    var wing:=MultiMeshInstance3D.new();wing.name="WallArtWorkshops";wing.multimesh=bays
-    wing.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;wing.visibility_range_end=63.;near_node.add_child(wing)
-   if key=="facilities" and style=="outcast":preload("res://scripts/visual/interior_craft.gd").mount(near_node,"church_trestle")
-   h.add_child(near_node)
-   if far_node:h.add_child(far_node);far_node.hide()
-   parts[key]={"holder":h,"near":near_node,"far":far_node,"at_far":false}
-  annex=Annex.new();annex.name="Doors";add_child(annex);annex.install(family,prefix)
-  var lamp_file:=prefix+"lights.json"
-  if FileAccess.file_exists(lamp_file):
-   var data=JSON.parse_string(FileAccess.get_file_as_string(lamp_file))
-   if data is Dictionary:light_marks=data.get("lights",[])
-  for i in mini(6,light_marks.size()):
-   var l:=OmniLight3D.new();l.shadow_enabled=false;l.omni_attenuation=1.36;add_child(l);lamps.append(l);lamp_ids.append(-1)
-  last_lamp_pos=Vector3.INF
+  _reset_family(style)
+  for key in BOUNDS:_build_part(style,key)
+  _finish_family()
  west=west_open;east=east_open;direct=express;last_eye=Vector3.INF
  name="AuthoredStation_"+family
+
+func begin_prepare(style:String)->void:
+ style=family_of(style)
+ _reset_family(style)
+ prepare_keys=BOUNDS.keys()
+ prepare_paths.clear();prepared_resources.clear();prepare_requests.clear()
+ var prefix:=ROOT+style+"/"
+ for key in BOUNDS:
+  for lod in ["near","far"]:
+   var path:String=prefix+str(lod)+"/"+str(key)+".scn"
+   if ResourceLoader.exists(path,"PackedScene"):prepare_paths.append(path)
+ for key in ["leafpublic","leafcubicle","leafjanitor"]:prepare_paths.append(prefix+"near/"+key+".scn")
+ var craft:="res://assets/interior_craft/"
+ for name_:String in ["annex_"+style,"wares_"+style,"island_"+style,"way_"+style,"bay_"+style]+(["beaver_washroom"] if style=="beaver" else ["church_trestle"] if style=="outcast" else []):
+  prepare_paths.append(craft+name_+".scn")
+ prepare_active=true;prepare_ready=false;prepare_failed=false
+
+func pump_prepare()->void:
+ if not prepare_active:return
+ # Start at most one threaded request and finish at most one section in
+ # each actual update. Keep resource handles until the prepared hall is used.
+ for path in prepare_requests.keys():
+  var status:=ResourceLoader.load_threaded_get_status(path)
+  if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
+  if status==ResourceLoader.THREAD_LOAD_LOADED:prepared_resources[path]=ResourceLoader.load_threaded_get(path)
+  else:prepare_failed=true
+  prepare_requests.erase(path)
+ if prepare_failed:
+  # Do not advertise a partially prepared hall. Let pending requests
+  # finish and make the ordinary synchronous construction the fallback.
+  prepare_paths.clear()
+  if prepare_requests.is_empty():prepare_active=false;prepared_resources.clear()
+  return
+ if not prepare_paths.is_empty() and prepare_requests.size()<2:
+  var path:String=prepare_paths.pop_front()
+  if ResourceLoader.load_threaded_request(path)==OK:prepare_requests[path]=true
+  else:prepare_failed=true
+  return
+ if not prepare_requests.is_empty() or not prepare_paths.is_empty():return
+ if not prepare_keys.is_empty():
+  _build_part(family,str(prepare_keys.pop_front()));return
+ _finish_family();prepare_active=false;prepare_ready=true
+ prepared_resources.clear()
+
+func _exit_tree()->void:
+ # Match existing rolling-stock resource request lifecycle on cancellation.
+ for path in prepare_requests:ResourceLoader.load_threaded_get(path)
+ prepare_requests.clear();prepare_paths.clear();prepared_resources.clear()
 
 func blocked(p:Vector2)->bool:
  for center_:Vector2 in [Vector2(-9.45,24.60),Vector2(-14.8,46.32)]:

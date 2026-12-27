@@ -110,6 +110,12 @@ func _test()->void:
  for b:Button in lab.terminal_panel.find_children("*","Button",true,false):
   if b.text=="Отойти":await button(b);break
  await wait(.1)
+ await aim(lab.ops.check_target)
+ check(lab.action_kind=="checkin","physical time clock")
+ await button(lab.action)
+ check(lab.ops.mode=="lease" and not lab.operations.active(),"rent requires explicit confirmation")
+ await button(lab.ops.confirm)
+ check(lab.operations.active() and lab.operations.expenses==lab.operations.RENT,"paid entry")
  await aim(lab.RACK+Vector3.UP*.15)
  check(lab.action_kind=="shovel","real modeled shovel rack target")
  await shot("03-rack")

@@ -137,15 +137,31 @@ func pump_supply(s,prepare=true,deadline:int=9223372036854775807)->bool:
  if Time.get_ticks_usec()>=deadline or not batch_available():return false
  var queries=supply_queries(s)
  if is_same(prepared_supply.get("roads",{}),roads) and prepared_supply.get("queries",[])==queries:return true
+ _request_supply(queries)
+ return true
+
+func supply_ready(s)->bool:
+ # Product simulation must not wait on a worker or fall back to a
+ # whole-graph search. Revalidate after strategic movement/ownership.
+ pump_supply(s,false)
+ var queries:Array=supply_queries(s)
+ if is_same(prepared_supply.get("roads",{}),roads) and prepared_supply.get("queries",[])==queries:return true
+ _request_supply(queries)
+ return false
+
+func _request_supply(queries:Array)->void:
+ if batch_jobs.tasks.has("supply") or not batch_available():return
  supply_job_topology=roads
  supply_job_queries=queries
  batch_jobs.submit("supply",Search.supply_batch.bind(roads,queries))
- return true
 
 func supply(s):
  var queries=supply_queries(s)
  var values=prepared_supply.supplied if is_same(prepared_supply.get("roads",{}),roads) and prepared_supply.get("queries",[])==queries else Search.supply_batch(roads,queries)
- prepared_supply.clear()
+ # Cached topology and query set are immutable; serving a stock tick does
+ # not mutate the connectivity result. The next tick still applies its
+ # own stock increase/loss and replaces the cache for changed borders.
+ prepared_supply={"roads":roads,"queries":queries,"supplied":values}
  for group in values:
   for zone in group:
    var t=s.territories[zone]

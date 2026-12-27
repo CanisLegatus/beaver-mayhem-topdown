@@ -6,8 +6,12 @@ const MaterialFit=preload("res://scripts/jobs/port_hub/skin.gd")
 const CityLink=preload("res://scripts/jobs/port_hub/city_link.gd")
 const Books=preload("res://scripts/books/catalog.gd")
 const NAV_BOOK_PRICE:=24
+const Touch=preload("res://scripts/systems/first_person_touch.gd")
+const WALK_SPEED:=2.40
 const Economy=preload("res://scripts/jobs/port_hub/economy.gd")
 const Apartment=preload("res://assets/jobs/port_hub/terminal-floor.glb")
+const PublicConcourse=preload("res://assets/jobs/port_hub/terminal-concourse.glb")
+const Waterfront=preload("res://scripts/jobs/port_hub/waterfront.gd")
 const LobbyFitout=preload("res://assets/jobs/port_hub/lobby-fitout.glb")
 const SeaResident=preload("res://scripts/jobs/port_hub/tidefolk.gd")
 const TideRooms={
@@ -18,15 +22,12 @@ const TideRooms={
  5:preload("res://assets/jobs/port_hub/tide-guard.glb")
 }
 const MarketFitout=preload("res://assets/jobs/port_hub/market-dressing.glb")
-const Crafts=preload("res://scripts/jobs/port_hub/moored_craft.gd")
 const VaultFitout=preload("res://assets/jobs/port_hub/vault-fitout.glb")
 const Leaf=preload("res://assets/jobs/port_hub/terminal-door.glb")
 const Cab=preload("res://assets/jobs/port_hub/elevator.glb")
 const WallCap=preload("res://assets/jobs/port_hub/wall-cap.glb")
 const Horizon=preload("res://scripts/jobs/port_hub/horizon_fill.gd")
 const DockWater=preload("res://scripts/jobs/port_hub/shore_water.gd")
-const Yard=preload("res://assets/jobs/port_hub/harbor-yard.glb")
-const Pier=preload("res://assets/jobs/port_hub/pier.glb")
 const MODULES={"market":preload("res://assets/jobs/port_hub/market.glb"),"counter":preload("res://assets/jobs/port_hub/counter.glb"),"office":preload("res://assets/jobs/port_hub/office.glb"),"waiting":preload("res://assets/jobs/port_hub/waiting.glb"),"warehouse":preload("res://assets/jobs/port_hub/warehouse.glb"),"cult":preload("res://assets/jobs/port_hub/cult.glb")}
 const LEVELS=["Цоколь · Приливный архив","1 · Рыбный рынок и причал","2 · Верфь и снабжение","3 · Пассажирский терминал","4 · Грузовая служба","5 · Капитаны и контракты","6 · Лоцманская и метеослужба","7 · Администрация","8 · Диспетчерская"]
 const ROOMS=[
@@ -55,6 +56,7 @@ var body:CharacterBody3D
 var eye:Camera3D
 var pier:Node3D
 var stage:Node3D
+var terminal_facade:Node3D
 var lift:Node3D
 var inner_leaf:Node3D
 var door_rows:Array[Dictionary]=[]
@@ -76,11 +78,14 @@ var age:=0.
 var walk_cycle:=0.
 var yaw:=0.
 var pitch:=0.
-var stick:=Vector2.ZERO
-var walk_id:=-2
-var look_id:=-2
-var origin:=Vector2.ZERO
-var mlook:=false
+var touch:=Touch.new()
+var view_previous:=Vector3.ZERO
+var view_current:=Vector3.ZERO
+var eye_bob:=0.
+var view_target_bob:=0.
+var input_paused:=false
+var cross:Label
+var full_frame:=Rect2(Vector2.ZERO,Vector2(960,540))
 var hud:Label
 var status:Label
 var action:Button
@@ -157,7 +162,7 @@ func _read_navigation()->bool:
  var bag=_navigation_inventory()
  var page:int=bag.book_page(Books.NAVIGATION) if bag!=null else int(local_book_marks.get(Books.NAVIGATION,0))
  _close_pane()
- stick=Vector2.ZERO;walk_id=-2;look_id=-2;mlook=false
+ touch.reset()
  paused_nav=true
  marine_reader=load("res://scripts/books/reader.gd").new()
  marine_reader.setup(Books.ITEMS[Books.NAVIGATION].title,pages,page,Books.NAVIGATION)
@@ -187,12 +192,14 @@ func begin(owner:Node,_host:Control,_job:="port_hub")->void:
  size=Vector2(960,540);mouse_filter=Control.MOUSE_FILTER_IGNORE
  vp=SubViewport.new();vp.own_world_3d=true;vp.audio_listener_enable_3d=true;vp.size=Vector2i(size);vp.msaa_3d=Viewport.MSAA_2X;vp.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE;add_child(vp)
  surface=TextureRect.new();surface.texture=vp.get_texture();surface.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;surface.size=size;add_child(surface);surface.gui_input.connect(_gesture)
+ touch.install(self)
  var resolution="res://scripts/systems/scene_resolution.gd"
  if ResourceLoader.exists(resolution):load(resolution).watch(surface,vp,false,Viewport.MSAA_2X)
  world=Node3D.new();vp.add_child(world)
  world_env=WorldEnvironment.new();world_env.environment=Environment.new();world_env.environment.background_mode=Environment.BG_COLOR;world_env.environment.background_color=Color("#334d5b");world_env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;world_env.environment.ambient_light_color=Color("#cfd0c8");world_env.environment.ambient_light_energy=.55;world.add_child(world_env)
- pier=Pier.instantiate();world.add_child(pier);pier.position.y=HEIGHT
- pier.add_child(Yard.instantiate());MaterialFit.wrap(pier,false,true);Crafts.mount(pier)
+ pier=Waterfront.mount_quay(world,Vector3.UP*HEIGHT)
+ terminal_facade=Waterfront.mount_terminal(pier)
+ terminal_facade.hide();Waterfront.mount_workboat(pier)
  _collision(pier)
  _solid(pier,Vector3(0,-.18,-16.5),Vector3(5.7,.32,12.5))
  _solid(pier,Vector3(0,1.1,-23),Vector3(5.7,2.1,.10))
@@ -229,8 +236,14 @@ func begin(owner:Node,_host:Control,_job:="port_hub")->void:
  hud=_label("",Vector2(17,11),19);status=_label("",Vector2(17,42),15)
  _button("Уйти",Rect2(851,9,92,42),back)
  action=_button("",Rect2(669,470,269,51),_interact);action.hide()
- var look:=_label("·",Vector2(476,258),18);look.modulate.a=.78
+ cross=_label("·",Vector2(476,258),18);cross.modulate.a=.78
+ # The surface entry opens onto the terminal's public concourse; the
+ # physical nav start is unchanged or reused when the vessel returns.
+ if is_instance_valid(campaign_owner):yaw=PI
+ view_previous=body.position;view_current=body.position
+ _camera_pose(body.position)
  set_physics_process(true)
+ set_process(true)
 
 func _pier_water()->void:
  dock_water=DockWater.new();pier.add_child(dock_water);dock_water.position=Vector3(0,-.96,0)
@@ -264,16 +277,43 @@ func _build_floor(idx:int)->void:
  world_env.environment.ambient_light_color=palette
  world_env.environment.ambient_light_energy=.57 if idx==0 else .44
  if is_instance_valid(stage):stage.free()
- stage=Apartment.instantiate();world.add_child(stage);stage.position.y=float(idx)*HEIGHT
- stage.add_child(LobbyFitout.instantiate())
+ stage=(PublicConcourse if idx==1 else Apartment).instantiate();world.add_child(stage);stage.position.y=float(idx)*HEIGHT
+ if idx!=1:stage.add_child(LobbyFitout.instantiate())
  collision_total=0;door_rows.clear();actor_rows.clear()
  _collision(stage)
  _solid(stage,Vector3(0,-.15,0),Vector3(17.9,.30,20.8))
  _solid(stage,Vector3(0,3.54,0),Vector3(17.9,.20,20.8))
- for x0 in [-1.89,1.89]:
-  for z0 in [-3.0,3.0]:_solid(stage,Vector3(x0,.49,z0),Vector3(.65,.94,1.93))
+ if idx==1:
+  # Extra walkable bays share the tested original floor/pier/elevator plane;
+  # the two central rooms sit in the wings rather than swallowing the hall.
+  for side in [-1.,1.]:
+   _solid(stage,Vector3(side*11.87,-.15,0),Vector3(5.86,.30,6.3))
+   for z in [-6.775,6.775]:_solid(stage,Vector3(side*8.9,1.65,z),Vector3(.22,3.3,7.25))
+   for z in [-3.15,3.15]:_solid(stage,Vector3(side*11.83,1.65,z),Vector3(5.86,3.3,.22))
+   for z in [-2.08,2.08]:_solid(stage,Vector3(side*8.9,1.65,z),Vector3(.25,3.3,2.14))
+   _solid(stage,Vector3(side*14.69,1.65,0),Vector3(.22,3.3,6.3))
+   for x in [3.39,5.63,7.60]:_solid(stage,Vector3(side*x,.40,2.60),Vector3(1.86,.8,.54))
+  _solid(stage,Vector3(-5.47,.50,-1.69),Vector3(3.13,1.05,1.02))
+  _solid(stage,Vector3(5.52,.52,-.65),Vector3(3.08,1.04,1.82))
+  _lamp(stage,Vector3(-5.45,3.04,-.58),Color("#ffe3be"),1.25,8.2)
+  _lamp(stage,Vector3(5.53,3.03,-.35),Color("#ceeae8"),1.08,8.2)
+  _lamp(stage,Vector3(-10.74,2.9,.05),Color("#ffddaf"),.87,5.45)
+  _lamp(stage,Vector3(10.73,2.9,.05),Color("#bcdbe6"),.93,5.40)
+  for sx in [-1.,1.]:
+   var bx:float=float(sx)*5.64
+   var rows:=["РАСПИСАНИЕ  /  ПРИЁМ СУДОВ","01   СЕВЕР–12  ·  РЫБОЛОВНЫЙ ПРИЧАЛ","02   ВЕРФЬ  ·  СНАСТИ И ТОПЛИВО","08   ДИСПЕТЧЕРСКАЯ  ·  ЛИФТ"] if sx>0. else ["АУКЦИОН  /  РЫБНЫЙ РЫНОК","ЗАПАД   ·   РЕЕСТР ПРИЁМА УЛОВА","КАССА   ·   ВХОД ЧЕРЕЗ ХОЛЛ","РАЗДЕЛКА   ·   СКЛАД И ЛЁД"]
+   for q in rows.size():
+    _world_label(stage,rows[q],Vector3(bx,2.52-.40*q,-2.707),0.,.0046 if q==0 else .0042)
+  for xx in [-6.84,-4.05]:_solid(stage,Vector3(xx,.40,-.77),Vector3(.09,.80,.66))
+  for xx in [-7.93,7.93]:_solid(stage,Vector3(xx,.25,.982),Vector3(.47,.50,.47))
+  _world_label(stage,"01   ·   Р Ы Б Н Ы Й   Р Ы Н О К",Vector3(0,2.66,-3.326),0.,.0054)
+  _world_label(stage,"01   ·   Р Ы Б Н Ы Й   Р Ы Н О К",Vector3(0,2.66,-3.623),PI,.0054)
+  _world_label(stage,"ВЫХОД  ·  ПРИЧАЛ",Vector3(0,2.67,-10.07),0.,.0067)
+ else:
+  for x0 in [-1.89,1.89]:
+   for z0 in [-3.0,3.0]:_solid(stage,Vector3(x0,.49,z0),Vector3(.65,.94,1.93))
+  for x in [-8.9,8.9]:_solid(stage,Vector3(x,1.65,0),Vector3(.22,3.3,20.8))
  for x in [-8.9,8.9]:
-  _solid(stage,Vector3(x,1.65,0),Vector3(.22,3.3,20.8))
   for z in [-3.15,3.15]:_solid(stage,Vector3(x*.649,1.65,z),Vector3(6.39,3.3,.22))
  for z in [-10.40,10.40]:
   for x in [-5.62,5.62]:_solid(stage,Vector3(x,1.65,z),Vector3(6.52,3.3,.23))
@@ -282,12 +322,14 @@ func _build_floor(idx:int)->void:
   var cap:=WallCap.instantiate() as Node3D;stage.add_child(cap);cap.position=Vector3(0,0,-10.4)
   _solid(stage,Vector3(0,1.2,-10.46),Vector3(4.85,2.40,.24))
  for x in [-2.15,2.15]:_solid(stage,Vector3(x,1.28,10.43),Vector3(.62,2.55,.23))
+ var wall_parts:=[[ -8.56,3.68],[-4.085,1.83],[4.085,1.83],[8.56,3.68]] if idx==1 else [[-8.56,3.68],[-3.0,4.0],[3.0,4.0],[8.56,3.68]]
  for x0 in [-CORRIDOR,CORRIDOR]:
-  for pair in [[-8.56,3.68],[-3.0,4.0],[3.0,4.0],[8.56,3.68]]:
+  for pair in wall_parts:
    _solid(stage,Vector3(x0,1.65,pair[0]),Vector3(.25,3.3,pair[1]))
  for i in 6:
   var left:=i<3
-  var x:float=-CORRIDOR if left else CORRIDOR
+  var cross_wing:=idx==1 and i%3==1
+  var x:float=(-1. if left else 1.)*(8.9 if cross_wing else CORRIDOR)
   var z:float=[-6.,0.,6.][i%3]
   var room_key:=idx*6+i
   var group:String=ROOMS[idx][i]
@@ -298,7 +340,7 @@ func _build_floor(idx:int)->void:
   elif purpose=="cargo" or "клад" in group or "Багаж" in group:kind="warehouse"
   elif idx==3 and i%2==1:kind="waiting"
   elif not purpose.is_empty():kind="counter"
-  var room:Node3D=(TideRooms[i] if kind=="tide" else MODULES[kind]).instantiate();stage.add_child(room);room.position=Vector3(signf(x)*5.75,0,z)
+  var room:Node3D=(TideRooms[i] if kind=="tide" else MODULES[kind]).instantiate();stage.add_child(room);room.position=Vector3(signf(x)*(12.03 if cross_wing else 5.75),0,z)
   room.rotation.y=-PI/2. if left else PI/2.
   if kind=="waiting":
    for x0 in [-1.30,-.57,.16,.89]:
@@ -333,16 +375,16 @@ func _build_floor(idx:int)->void:
   var twin:=_leaf(stage,Vector3(x,0,z-.91),angle+PI)
   var open:=bool(room_open_states.get(room_key,false))
   if open:joint.rotation.y=angle+(1. if left else -1.)*LEAF_SWINGS;twin.rotation.y=angle+PI+(-1. if left else 1.)*LEAF_SWINGS
-  door_rows.append({"index":room_key,"i":i,"name":group,"purpose":purpose,"door":joint,"twin":twin,"open":open,"busy":false,"left":left,"z":z})
-  _world_label(stage,group,Vector3(x+(.19 if left else -.19),2.52,z),PI*.5 if left else -PI*.5,.005)
-  _lamp(stage,Vector3(signf(x)*5.25,2.55,z),Color("#58a887") if idx==0 else Color("#ffdeab"),1.03 if idx==0 else 1.35,5.5)
-  if i%2==0 or idx==0:_actor(Vector3(signf(x)*7.08,0,z+.65),i,idx==0,false)
+  door_rows.append({"index":room_key,"i":i,"name":group,"purpose":purpose,"door":joint,"twin":twin,"open":open,"busy":false,"left":left,"x":x,"z":z})
+  _world_label(stage,group,Vector3(x+(.19 if left else -.19),2.52,z),PI*.5 if left else -PI*.5,.00415 if idx==1 else .005)
+  _lamp(stage,Vector3(signf(x)*(11.6 if cross_wing else 5.25),2.55,z),Color("#58a887") if idx==0 else Color("#ffdeab"),1.03 if idx==0 else 1.35,5.5)
+  if i%2==0 or idx==0:_actor(Vector3(signf(x)*(13.55 if cross_wing else 7.08),0,z+.65),i,idx==0,false)
  for zz in [-7.3,-2.5,2.5,7.3]:_lamp(stage,Vector3(0,2.95,zz),Color("#63cb9e") if idx==0 else palette,.58 if idx==0 else 1.05,5.8)
  _actor(Vector3(-.56,0,-6.8),6,idx==0,true)
  _actor(Vector3(.56,0,6.8),7,idx==0,true)
  _world_label(stage,LEVELS[idx],Vector3(0,2.54,9.97),PI,.008)
  MaterialFit.wrap(stage,idx==0,false)
- _world_label(stage,"ПРИЧАЛ   /   ПРИЁМ СУДОВ" if idx==1 else "ДОСТУП ЧЕРЕЗ ЛИФТ",Vector3(0,2.47,-9.98),0.,.008)
+ if idx!=1:_world_label(stage,"ДОСТУП ЧЕРЕЗ ЛИФТ",Vector3(0,2.47,-9.98),0.,.008)
 
 func _world_label(parent:Node3D,caption:String,p:Vector3,angle:float,scale_value:float)->void:
  var l:=Label3D.new();parent.add_child(l);l.position=p;l.rotation.y=angle;l.text=caption;l.pixel_size=scale_value;l.font_size=36;l.outline_size=7;l.modulate=Color("#f5ddaa")
@@ -381,26 +423,39 @@ func _button(t:String,r:Rect2,cb:Callable)->Button:
  var b:=Button.new();add_child(b);b.text=t;b.position=r.position;b.size=r.size;b.pressed.connect(cb);return b
 
 func fit_full_frame(rect:Rect2)->void:
+ if not is_instance_valid(surface) or full_frame.is_equal_approx(rect):return
+ full_frame=rect;touch.reset()
  surface.position=rect.position;surface.size=rect.size
+ if is_instance_valid(cross):cross.position=rect.get_center()-cross.size*.5
  if not ResourceLoader.exists("res://scripts/systems/scene_resolution.gd"):vp.size=Vector2i(rect.size)
+ if is_instance_valid(voyage):voyage.fit_full_frame(rect)
 
 func _gesture(e:InputEvent)->void:
- if paused_nav:return
- if e is InputEventScreenTouch:
-  if e.pressed and not e.canceled:
-   if e.position.x<230 and e.position.y>275 and walk_id==-2:walk_id=e.index;origin=e.position
-   elif look_id==-2:look_id=e.index
-  else:
-   if walk_id==e.index:walk_id=-2;stick=Vector2.ZERO
-   if look_id==e.index:look_id=-2
- elif e is InputEventScreenDrag:
-  if walk_id==e.index:stick=((e.position-origin)/51.).limit_length()
-  elif look_id==e.index:_look(e.relative)
- elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:mlook=e.pressed
- elif e is InputEventMouseMotion and mlook:_look(e.relative)
+ if paused_nav or moving or input_paused or is_instance_valid(pane):return
+ if touch.event(e,surface.size,surface.position,true,_look):accept_event()
+
+func _input(e:InputEvent)->void:
+ # Clear captured touches even when a release lands outside the view.
+ if e is InputEventScreenTouch and (not e.pressed or e.canceled):touch.release(e.index)
+
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+  touch.reset();input_paused=true
+ elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED,NOTIFICATION_WM_WINDOW_FOCUS_IN]:
+  input_paused=false
 
 func _look(delta:Vector2)->void:
- yaw=wrapf(yaw-delta.x*.005,-PI,PI);pitch=clampf(pitch-delta.y*.005,-1.16,1.16)
+ yaw=wrapf(yaw-delta.x*.005,-PI,PI);pitch=clampf(pitch-delta.y*.0048,-1.16,1.16)
+ if is_instance_valid(eye):eye.rotation=Vector3(pitch,yaw,0.)
+
+func _camera_pose(at:Vector3)->void:
+ eye.position=at+Vector3.UP*(1.60+eye_bob)
+ eye.rotation=Vector3(pitch,yaw,0.)
+
+func _process(dt:float)->void:
+ if paused_nav or not is_instance_valid(body):return
+ eye_bob=lerpf(eye_bob,view_target_bob,1.-exp(-dt*18.))
+ _camera_pose(body.position if moving else Touch.eye_between(view_previous,view_current))
 
 func _unhandled_key_input(e:InputEvent)->void:
  if is_instance_valid(marine_reader):return
@@ -413,20 +468,27 @@ func _unhandled_key_input(e:InputEvent)->void:
 func _physics_process(dt:float)->void:
  if paused_nav or not is_instance_valid(body):return
  age+=dt;economy.tick(dt)
+ var before:=body.position
+ view_previous=before
  if not moving:
-  var direction:=stick+Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
-  direction=direction.limit_length()
+  var direction:=Vector2.ZERO if input_paused or is_instance_valid(pane) else Touch.direction(touch.axis)
   var move:=Basis(Vector3.UP,yaw)*Vector3(direction.x,0,direction.y)
-  body.velocity.x=move.x*3.0;body.velocity.z=move.z*3.0
+  body.velocity.x=move.x*WALK_SPEED;body.velocity.z=move.z*WALK_SPEED
   body.velocity.y=-.3 if body.is_on_floor() else body.velocity.y-9.81*dt
   body.move_and_slide()
   if body.position.y<float(floor_no)*HEIGHT-1.6:
    body.position=Vector3(0,float(floor_no)*HEIGHT+.03,8.8);body.velocity=Vector3.ZERO
-  if body.is_on_floor() and body.get_real_velocity().length()>1.:
-   walk_cycle+=dt*body.get_real_velocity().length()
-   if walk_cycle>1.19:_footstep();walk_cycle=0.
- eye.position=body.position+Vector3.UP*(1.60+sin(walk_cycle*TAU/1.19)*.014)
- eye.rotation=Vector3(pitch,yaw,0)
+   view_previous=body.position
+  var traveled:=Vector2(body.position.x-before.x,body.position.z-before.z).length()
+  if body.is_on_floor() and traveled>.001:
+   walk_cycle+=traveled
+   if walk_cycle>=.56:walk_cycle-=.56;_footstep()
+   view_target_bob=.009*sin(walk_cycle/.56*TAU)
+  else:view_target_bob=0.
+ else:view_target_bob=0.
+ view_current=body.position
+ # Context selection uses the physical eye, not the previous display sample.
+ _camera_pose(body.position)
  for row in actor_rows:
   var a:Node3D=row.actor
   if row.walks:
@@ -484,6 +546,7 @@ func _observe_weather()->void:
 
 func _ambient()->void:
  var outdoors:=floor_no==1 and body.position.z< -10.5
+ terminal_facade.visible=outdoors and not moving
  if outdoors!=light_is_outside:
   light_is_outside=outdoors
   sunlight.light_energy=.78 if outdoors else .0
@@ -510,7 +573,7 @@ func _context()->void:
    contextual={"key":"sail","text":"Подняться на борт"}
   else:
    for row in door_rows:
-    var x:float=-CORRIDOR if row.left else CORRIDOR
+    var x:float=row.x
     var score:=_aim_score(Vector3(x,y+1.63,row.z))
     if score>best:
      best=score;contextual={"key":"door","row":row,"text":("Закрыть: " if row.open else "Открыть: ")+row.name}
@@ -525,9 +588,11 @@ func _context()->void:
       best=a_score;contextual={"key":"person","text":"Поговорить: "+actor_row.persona,"person":actor_row}
    if floor_no==0 and absf(pos.x)>3.2 and absf(pos.z)<2.0 and contextual.is_empty():contextual={"key":"cult","text":"Слушать архивариуса"}
  action.visible=not contextual.is_empty()
- if action.visible:action.text=contextual.text
- hud.text=LEVELS[floor_no]+("  ·  ЛИФТ" if moving else "")
- status.text="$%d    ·    Топливо %.0f л    ·    Корпус %d%%    ·    Трюм %.1f кг"%[economy.wallet,economy.fuel,roundi(economy.hull),float(economy.hold.fish)+float(economy.hold.crab)]
+ if action.visible and action.text!=contextual.text:action.text=contextual.text
+ var title:String=LEVELS[floor_no]+("  ·  ЛИФТ" if moving else "")
+ if hud.text!=title:hud.text=title
+ var summary:="$%d    ·    Топливо %.0f л    ·    Корпус %d%%    ·    Трюм %.1f кг"%[economy.wallet,economy.fuel,roundi(economy.hull),float(economy.hold.fish)+float(economy.hold.crab)]
+ if status.text!=summary:status.text=summary
 
 func _interact()->void:
  if is_instance_valid(pane) or moving or contextual.is_empty():return
@@ -548,7 +613,7 @@ func _interact()->void:
 
 func toggle_room(row:Dictionary)->bool:
  if row.busy:return false
- var x:float=-CORRIDOR if row.left else CORRIDOR
+ var x:float=row.x
  if row.open and absf(body.position.x-x)<.91 and absf(body.position.z-float(row.z))<1.17:return false
  row.open=not row.open;row.busy=true;room_open_states[row.index]=row.open
  var direction:=1. if row.left else -1.
@@ -572,7 +637,7 @@ func _slide_lift(open:bool)->Tween:
 
 func travel(target:int)->bool:
  if moving or target<0 or target>=LEVELS.size() or target==floor_no or body.position.z<10.91 or body.position.z>13.65 or absf(body.position.x)>1.55:return false
- moving=true;arriving=target
+ moving=true;arriving=target;touch.reset()
  await _slide_lift(false).finished
  if not is_inside_tree():return false
  var delta:=float(target-floor_no)*HEIGHT;var start:=lift.position.y;var feet:=body.position.y
@@ -588,7 +653,7 @@ func travel(target:int)->bool:
  return true
 
 func _show_pane(title:String)->VBoxContainer:
- _close_pane()
+ _close_pane();touch.reset()
  pane=PanelContainer.new();add_child(pane);pane.position=Vector2(285,68);pane.custom_minimum_size=Vector2(390,300)
  var margin:=MarginContainer.new();pane.add_child(margin)
  for side in ["top","right","bottom","left"]:margin.add_theme_constant_override("margin_"+side,13)
@@ -646,7 +711,7 @@ func _start_voyage()->void:
   var col:=_show_pane("Причал");_add_hint(col,"Навигационная сборка судна ещё не подключена.");return
  var data:Dictionary=economy.depart()
  if data.is_empty():
-  var col:=_show_pane("Причал");_add_hint(col,"Проверь топливо и состояние корпуса перед выходом.");return
+  var col:=_show_pane("Причал");_add_hint(col,economy.departure_block());return
  data.remaining_pots=berth_pots.duplicate(true)
  data.sea_clock=berth_clock
  data.prices={"cod":economy.quote("fish"),"haddock":economy.quote("fish"),"crab":economy.quote("crab")}
@@ -656,8 +721,9 @@ func _start_voyage()->void:
  if not get_signal_connection_list("sail_requested").is_empty():sail_requested.emit(data);return
  voyage=load(p).new();add_child(voyage)
  voyage.set_voyage(data);voyage.voyage_returned.connect(_receive);voyage.closed.connect(_unmount_voyage)
- paused_nav=true;bed.stop()
+ paused_nav=true;touch.reset();bed.stop()
  voyage.begin(game,self,"maritime")
+ voyage.fit_full_frame(full_frame)
 
 func _receive(result:Dictionary)->void:
  if economy.return_voyage(result):
@@ -668,7 +734,7 @@ func _receive(result:Dictionary)->void:
 
 func _unmount_voyage()->void:
  if is_instance_valid(voyage):voyage.queue_free()
- voyage=null;paused_nav=false
+ voyage=null;paused_nav=false;touch.reset()
  if economy.last_return!=economy.voyage_id:economy.abort_voyage()
 
 func stop_audio()->void:

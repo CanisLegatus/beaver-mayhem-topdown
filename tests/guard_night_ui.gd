@@ -227,9 +227,10 @@ func _run()->void:
  await _frames()
  if not await _tap(vacancy,"Guard job listing"):quit(1);return
  var cash_before:int=g.money
- if not await _tap(_button(b.screen,"Начать смену"),"Hire in reach of the actual doorway"):quit(1);return
+ if not await _tap(_button(b.screen,"Пройти на пост"),"Hire in reach of the actual doorway"):quit(1);return
  if not _check(b.contract.get("id","")=="guard" and b.screen.page=="shift" and not _night().is_empty(),"guard starts a live night shift at the post"):quit(1);return
  await _warm()
+ if not Context.checked_in(b.screen.content):printerr("FAIL check-in fixture");quit(1);return
  # This control/settlement test exercises both on-duty and on-break reactions,
  # so choose a real busy plan rather than expecting every new shift to be busy.
  var busy_fixture:Dictionary=Watch.create(429)

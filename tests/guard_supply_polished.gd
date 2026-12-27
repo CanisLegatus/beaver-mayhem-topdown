@@ -220,6 +220,7 @@ func _test()->void:
  table=lab.screen.content
  var began:=Time.get_ticks_msec()
  while table.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
+ if not preload("res://tests/guard_context_fixture.gd").checked_in(table):printerr("FAIL check-in fixture");quit(1);return
  check(not table.has_meta("guard_warming") and is_instance_valid(table.supply),"shift preloading finished before play")
  flow=table.supply
  # Disposable stock/seed assignment happens at the start; no clock changes after here.

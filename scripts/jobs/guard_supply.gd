@@ -23,6 +23,28 @@ static func fresh() -> Dictionary:
  return {"schema":1,"water_ml":5000,"tea":4,"coffee":1,"food":1,"ammo":6,
   "satiety":70.0,"kettle":3,"discount":false,"debt":0,"serial":0}
 
+## The courier takes the same order, wallet, clock, shortage and receipt
+## through either doorway. Only the product catalogue differs by depot.
+const QUARRY_UNITS := ["diesel","food"]
+const QUARRY_CAP := {"diesel":3,"food":5}
+const QUARRY_PRICE := {"diesel":19,"food":5}
+
+static func quarry_stock() -> Dictionary:
+ return {"schema":1,"profile":"quarry","diesel":2,"food":1,
+  "satiety":70.0,"discount":false,"debt":0,"serial":0}
+
+static func order_units(stock:Dictionary) -> Array:
+ return QUARRY_UNITS if stock.get("profile")=="quarry" else UNITS
+
+static func order_title(id:String) -> String:
+ return "Дизель · 5 л" if id=="diesel" else String(TITLES.get(id,""))
+
+static func unit_price(stock:Dictionary,id:String) -> int:
+ return int((QUARRY_PRICE if stock.get("profile")=="quarry" else PRICE).get(id,0))
+
+static func _capacity(stock:Dictionary,id:String) -> int:
+ return int((QUARRY_CAP if stock.get("profile")=="quarry" else CAP).get(id,0))
+
 static func _integer(x:Variant, cap:int) -> bool:
  return x is int and x>=0 and x<=cap
 
@@ -40,45 +62,51 @@ static func restore(raw:Variant) -> Dictionary:
  if raw.get("discount") is bool:result.discount=raw.discount
  return result
 
-static func make_counts() -> Dictionary:
- return {"water":0,"tea":0,"coffee":0,"food":0,"ammo":0}
+static func make_counts(stock:Dictionary={}) -> Dictionary:
+ var result:Dictionary={}
+ for id:String in order_units(stock):result[id]=0
+ return result
 
 static func limit(stock:Dictionary,id:String) -> int:
+ if id not in order_units(stock):return 0
+ if stock.get("profile")=="quarry":
+  return mini(1,_capacity(stock,id)-int(stock.get(id,0))) if id=="diesel" else _capacity(stock,id)-int(stock.get(id,0))
  if id=="water":
   # A sealed 5 L replacement fits only when the old jug is empty.
   return int(stock.water_ml==0)
- if not CAP.has(id):return 0
- return int(CAP[id])-int(stock[id])
+ return _capacity(stock,id)-int(stock[id])
 
-static func counts_valid(items:Variant) -> bool:
- if not items is Dictionary or items.size()!=UNITS.size():return false
- for id:String in UNITS:
-  if not _integer(items.get(id),1 if id=="water" else CAP[id]):return false
+static func counts_valid(items:Variant,stock:Dictionary={}) -> bool:
+ var ids:=order_units(stock)
+ if not items is Dictionary or items.size()!=ids.size():return false
+ for id:String in ids:
+  var count_cap:=1 if id in ["water","diesel"] else _capacity(stock,id)
+  if not _integer(items.get(id),count_cap):return false
  return true
 
 static func is_empty(items:Dictionary) -> bool:
- for id:String in UNITS:
+ for id:String in items:
   if items.get(id,0)>0:return false
  return true
 
 static func quote(stock:Dictionary,items:Dictionary,express:bool) -> int:
- if not counts_valid(items) or is_empty(items):return -1
+ if not counts_valid(items,stock) or is_empty(items):return -1
  var total:=DELIVERY_FEE+(EXPRESS_FEE if express else 0)
- for id:String in UNITS:
+ for id:String in order_units(stock):
   if items[id]>limit(stock,id):return -1
-  total+=PRICE[id]*int(items[id])
+  total+=unit_price(stock,id)*int(items[id])
  return roundi(float(total)*.8) if stock.discount else total
 
 static func restore_order(raw:Variant, stock:Dictionary, clock:float) -> Dictionary:
  if not raw is Dictionary or raw.is_empty():return {}
  if raw.get("phase") not in ["transit","approach","knock","open","leave"]:return {}
- if not counts_valid(raw.get("asked")) or not counts_valid(raw.get("packed")) or is_empty(raw.asked):return {}
+ if not counts_valid(raw.get("asked"),stock) or not counts_valid(raw.get("packed"),stock) or is_empty(raw.asked):return {}
  if not _integer(raw.get("serial"),stock.serial) or raw.serial!=stock.serial:return {}
  for key:String in ["due","phase_at","until"]:
   if not _number(raw.get(key),720.+240.):return {}
  if raw.phase_at>clock or raw.until<raw.phase_at:return {}
  if not _number(raw.get("away",0.),720.+240.):return {}
- for id:String in UNITS:
+ for id:String in order_units(stock):
   if raw.packed[id]>raw.asked[id]:return {}
   if raw.phase!="leave" and raw.asked[id]>limit(stock,id):return {}
  return raw.duplicate(true)
@@ -99,10 +127,10 @@ static func place(stock:Dictionary, watch:Dictionary, items:Dictionary, express:
  var missing_share:=0. if missing_roll>=23 else .26 if missing_roll>=7 else .64
  if missing_share>0.:
   var total:=0
-  for id:String in UNITS:total+=int(packed[id])
+  for id:String in order_units(stock):total+=int(packed[id])
   for _i:int in maxi(1,roundi(total*missing_share)):
    var possible:Array[String]=[]
-   for id:String in UNITS:
+   for id:String in order_units(stock):
     if packed[id]>0:possible.append(id)
    if possible.is_empty():break
    packed[possible[rng.randi_range(0,possible.size()-1)]]-=1
@@ -142,10 +170,10 @@ static func open_door(watch:Dictionary) -> bool:
  return true
 
 static func _take(stock:Dictionary, items:Dictionary) -> void:
- for id:String in UNITS:
+ for id:String in order_units(stock):
   if id=="water":
    if items.water>0 and stock.water_ml==0:stock.water_ml=CAP.water_ml
-  else:stock[id]=mini(CAP[id],int(stock[id])+int(items[id]))
+  else:stock[id]=mini(_capacity(stock,id),int(stock[id])+int(items[id]))
 
 static func accept(stock:Dictionary,watch:Dictionary) -> bool:
  var order:Dictionary=watch.get("delivery",{})
@@ -157,9 +185,9 @@ static func accept(stock:Dictionary,watch:Dictionary) -> bool:
 static func claim(stock:Dictionary,watch:Dictionary,report:Dictionary,balance:Callable,change:Callable) -> String:
  var order:Dictionary=watch.get("delivery",{})
  if order.get("phase")!="open" or watch.finished or float(watch.seconds)>=float(order.until):return "closed"
- if not counts_valid(report) or is_empty(report):return "incomplete"
+ if not counts_valid(report,stock) or is_empty(report):return "incomplete"
  var incomplete:=false
- for id:String in UNITS:
+ for id:String in order_units(stock):
   var actual:=int(order.asked[id])-int(order.packed[id])
   var said:=int(report[id])
   if said>0 and said!=actual:

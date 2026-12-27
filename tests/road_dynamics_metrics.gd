@@ -57,14 +57,18 @@ func run()->void:
   var dt:=1./float(hz)
   var a:=arc(hz,97.,1.);var b:=arc(hz,-97.,1.);var left:=arc(hz,97.,-1.)
   var fast:=arc(hz,600.,1.);var medium:=arc(hz,300.,1.)
-  print("KIN ",hz," low=",a," reverse=",b," medium_g=",medium.lat_g," fast_g=",fast.lat_g)
+  print("KIN ",hz," low=",a," reverse=",b," medium_g=",medium.lat_g," fast=",fast)
   check(a.outer_diameter_m>=12.4 and a.outer_diameter_m<=13.5,"pickup-sized outer front turning circle")
   check(a.turn_90_s>1.3 and a.turn_90_s<1.65,"parking-speed right angle without a sluggish turn")
   check(a.tap_100ms_yaw>1.4 and a.tap_100ms_yaw<2.0,"short steering tap moves the car without snapping")
   check(a.scrub_peak<=.5,"rear axle does not scrub while steering")
   check(absf(b.R_over_L-a.R_over_L)<.02 and b.yaw_deg<0.,"reverse opposite signed yaw")
   check(absf(left.y+a.y)<.2 and absf(left.x-a.x)<.2,"mirror")
-  check(fast.lat_g<1.10 and medium.lat_g<1.10,"dry road lateral budget")
+  check(fast.lat_g>2.65 and fast.lat_g<2.95 and medium.lat_g>1.95 and medium.lat_g<2.25,"bounded arcade road lateral budget at speed")
+  check(fast.tap_100ms_yaw>3.8 and fast.tap_100ms_yaw<5.2 and fast.scrub_peak>65. and fast.scrub_peak<125.,"fast deliberate direction change and finite lateral slip")
+  var drift_before:float=absf(c.lateral_speed)
+  for i in hz:c.advance(1.,0.,0.,dt)
+  check(absf(c.lateral_speed)<maxf(2.,drift_before*.12),"slip settles on straight throttle")
   reset_at(0.)
   for i in hz:c.advance(0.,0.,1.,dt)
   check(c.rotation==0. and c.position==Vector2.ZERO,"no spin in place")
@@ -73,7 +77,7 @@ func run()->void:
   while c.speed>0. and tick<hz*5:c.advance(0.,1.,0.,dt);tick+=1
   var stop_m:float=c.position.length()*5.7/124.
   print("BRAKE ",hz," time=",tick*dt," visual_dist_m=",stop_m)
-  check(stop_m>8. and stop_m<12.,"braking distance from 49.65 km/h")
+  check(stop_m>3. and stop_m<7.,"braking distance from 49.65 km/h")
   for i in floori(hz*.2):c.advance(0.,1.,0.,dt)
   check(is_zero_approx(c.speed),"no unintended immediate reverse")
   reset_at(300.);for i in hz:c.advance(0.,0.,0.,dt)
@@ -82,6 +86,24 @@ func run()->void:
   reset_at(0.);tick=0
   while c.speed<361. and tick<hz*10:c.advance(1.,0.,0.,dt);tick+=1
   print("ACCEL ",hz," 0to60=",tick*dt," coast_1s=",coast)
+  check(tick*dt>1.7 and tick*dt<2.4,"responsive 0–60 without instant throttle")
+  reset_at(Car.MAX_SPEED);tick=0
+  while c.speed>0. and tick<hz*5:c.advance(0.,1.,0.,dt);tick+=1
+  print("TOP BRAKE ",hz," t=",tick*dt," dist_lengths=",c.position.length()/Car.BODY_LENGTH)
+  check(tick*dt<2.0 and c.position.length()/Car.BODY_LENGTH<5.5,"strong brake from top speed")
+  reset_at(500.)
+  for i in roundi(hz*.65):c.advance(1.,0.,1.,dt)
+  var first_yaw:float=c.rotation
+  for i in roundi(hz*.65):c.advance(1.,0.,-1.,dt)
+  var second_yaw:float=c.rotation
+  print("SLALOM ",hz," first_deg=",rad_to_deg(first_yaw)," final_deg=",rad_to_deg(second_yaw)," speed=",c.speed)
+  check(first_yaw>.45 and absf(second_yaw)<.35 and c.speed>500.,"countersteer promptly without killing momentum")
+  reset_at(500.)
+  for i in roundi(hz*.75):c.advance(1.,1.,1.,dt)
+  var slide_yaw:float=c.rotation;var slide_v:float=c.speed;var slip:float=absf(c.lateral_speed)
+  for i in hz:c.advance(1.,0.,0.,dt)
+  print("HANDBRAKE ",hz," yaw=",rad_to_deg(slide_yaw)," v=",slide_v," slip=",slip," release_slip=",c.lateral_speed)
+  check(slide_yaw>.8 and slide_v>200. and slip>90. and absf(c.lateral_speed)<10.,"controlled rear slide and recover")
   rows[hz]=a
  var dr:=Vector2(rows[30].x,rows[30].y).distance_to(Vector2(rows[60].x,rows[60].y))
  check(dr<1. and absf(rows[30].yaw_deg-rows[60].yaw_deg)<1.,"30/60 equivalent")

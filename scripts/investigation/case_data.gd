@@ -7,6 +7,28 @@ const SUFFIX=["Hollow","Ridge","Crossing","Valley","Heights","Grove","Meadow","C
 
 var districts={}
 var people={}
+var _home_bucket_source:Dictionary={}
+var _home_bucket_size:=-1
+var _home_buckets:Dictionary={}
+
+func resident_home_buckets()->Dictionary:
+ if _home_bucket_size==people.size() and is_same(_home_bucket_source,people):return _home_buckets
+ var result:Dictionary={}
+ var provinces:Dictionary={}
+ var world=model
+ for person:Dictionary in people.values():
+  var home:Vector2i=person.get("home_cell",person.cell)
+  var zone:String=provinces.get(home,"")
+  if zone.is_empty():
+   zone=world.province(home);provinces[home]=zone
+  if not result.has(zone):result[zone]=[]
+  result[zone].append(person.id)
+ _home_bucket_source=people;_home_bucket_size=people.size();_home_buckets=result
+ return _home_buckets
+
+func _reset_home_buckets()->void:
+ _home_bucket_source={};_home_bucket_size=-1;_home_buckets={}
+
 # Derived presentation index. The people dictionary remains the save/gameplay authority.
 # Index current positions, not home cells: commuters and displaced witnesses may be far away.
 const MARKER_CELL_SIZE:=800.0
@@ -76,6 +98,7 @@ var model:
  set(value):model_ref=weakref(value)
 func generate(data):
  _reset_marker_index()
+ _reset_home_buckets()
  model=data;districts.clear();people.clear();room_vitals.clear();clues.clear();journal.clear();events.clear();found=false
  var rng=RandomNumberGenerator.new();rng.seed=model.world_seed
  var a=rng.randi_range(0,7);var b=rng.randi_range(0,7)
@@ -201,6 +224,7 @@ func civilian_lost(id:String,p:Dictionary,when:float)->void:
 func snapshot()->Dictionary:return {"people":people,"room_vitals":room_vitals,"clues":clues,"journal":journal,"events":events,"found":found}
 func restore(state:Dictionary):
  _reset_marker_index()
+ _reset_home_buckets()
  var vitals:Variant=state.get("room_vitals",{})
  room_vitals=vitals if vitals is Dictionary else {}
  for id in state.get("people",{}):

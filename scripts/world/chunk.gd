@@ -54,7 +54,7 @@ func build_step()->bool:
   geometry=null
   build_stage=2;build_complete=true;queue_redraw()
  return build_complete
-func publish(incremental=false):
+func publish(incremental=false,resident_seed=null):
  if published:return
  published=true
  if data.get("coastal",false):
@@ -67,7 +67,7 @@ func publish(incremental=false):
   else:body.free()
   if not data.get("water_only",false):coast.place_terminal(self)
   return
- var case_view=preload("res://scripts/investigation/presentation.gd").new();add_child(case_view);case_view.setup(game,data.cell,incremental)
+ var case_view=preload("res://scripts/investigation/presentation.gd").new();add_child(case_view);case_view.setup(game,data.cell,incremental,resident_seed)
  if data.has("outcast_site") or (data.has("campaign_district") and data.campaign_style!="neutral"):
   var spores=preload("res://scripts/world/outcast_spores.gd").new()
   spores.name="OutcastSpores";spores.setup(game,data.cell);add_child(spores)

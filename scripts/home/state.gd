@@ -187,6 +187,16 @@ func _give_bookcase()->void:
   placed.pop_back()
  add_stock("bookshelf")
 
+func reserve_basement_run(world_seed:int)->int:
+ # Allocate on the actual descent, not when the viewport closes. A stale
+ # save can replay an ordinal, so mix new entropy as well as the world seed.
+ basement_run=posmod(basement_run+1,1000000001)
+ basement_claimed=false
+ var entropy:=RandomNumberGenerator.new()
+ entropy.randomize()
+ # Distinct consecutive entrance plans even if the RNG repeats.
+ return 3*posmod(hash([world_seed,basement_run,entropy.randi()]),715827881)+posmod(basement_run,3)
+
 func snapshot()->Dictionary:
  return {"layout":PLAN_VERSION,"basement_claimed":basement_claimed,"basement_run":basement_run,"placed":placed.duplicate(true),"stock":stock.duplicate(true),"floors":floors.duplicate(true)}
 

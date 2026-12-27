@@ -45,6 +45,10 @@ var recovery_notice:=""
 var transit_stop:Dictionary={}
 var transit_choices:Array[Dictionary]=[]
 var trip:Dictionary={}
+# Arrival is a short reaction window for unprovoked wilderness AI, not damage immunity.
+const FRONTIER_METRO_SETTLE:=1.15
+var frontier_arrival_left:=0.0
+var frontier_arrival_at:=Vector2.INF
 var surface_bus:RefCounted
 const PersonalCar=preload("res://scripts/transit/street_ride.gd")
 var personal_car:PersonalCar
@@ -229,6 +233,11 @@ func _boot_fixed_world()->void:
  mode="loading"
  experiment_version=12;experiment_seed=60
  experiment_gate=ExperimentLoader.new()
+ # Threaded imported texture decoding completes under the existing
+ # loading screen; the first world draw only takes resident resources.
+ if metropolis_requested():
+  assets.warm_metropolis_async()
+  preload("res://scripts/visual/octant_art.gd").warm_surface_async()
  experiment_screen=begin_loading("Мегаполис · открываем атлас" if metropolis_requested() else "Мир ×30 · открываем атлас")
  experiment_jobs.submit("world",experiment_gate.prepare_fixed.bind(metropolis_requested(),metropolis_expected_layout()))
 
@@ -262,6 +271,8 @@ func _advance_experiment_boot()->void:
  if experiment_frame_delay>0:
   experiment_frame_delay-=1
   return
+ if not assets.poll_metropolis_textures():return
+ if not preload("res://scripts/visual/octant_art.gd").poll_surface_warm():return
  var prepared:=experiment_ready
  experiment_ready={}
  start_level(experiment_seed,experiment_version,false,{},prepared)
@@ -898,6 +909,9 @@ func _advance_home_macro()->void:
  separated_clock=0.0
 
 func _physics_process(dt):
+ if frontier_arrival_left>0.0:
+  if mode!="playing" or player.dead or player.position.distance_squared_to(frontier_arrival_at)>128.0*128.0:frontier_arrival_left=0.0
+  else:frontier_arrival_left=maxf(0.0,frontier_arrival_left-dt)
  if not station_returns.is_empty():
   preload("res://scripts/interiors/station_pursuit.gd").step_returns(station_returns,dt)
  if metropolis_street_reveal!=null:
@@ -955,6 +969,11 @@ func _process(dt):
   elapsed+=dt
   separated_clock+=dt
   if separated_clock>=.5:
+   # Separate views do not run StrategyRuntime's background lanes.
+   # Prime the same immutable-world job ahead of the scheduled stock
+   # tick; a pending job is never joined here.
+   if strategy.state.generation==12:
+    strategy.state.logistics.pump_supply(strategy.state,true,Time.get_ticks_usec()+800)
    # The strategic world keeps time; the dormant physical scene must not aim
    # at the player standing behind a door or run thousands of invisible actors.
    strategy.state.advance(separated_clock,true)
@@ -1463,6 +1482,10 @@ func _cancel_separate_by_input()->void:
  _close_separate()
 
 func _close_separate(resume_world:=true)->void:
+ # Back from an unpaid concourse returns to the same physical doorstep.
+ if resume_world and trip.is_empty() and mode=="station" and transit_stop.get("mode")=="metro" and strategy.state.key(Vector2i(player.position/800.0))=="frontier":
+  frontier_arrival_at=player.position
+  frontier_arrival_left=FRONTIER_METRO_SETTLE
  _cancel_hud_gestures()
  _end_doorway_pursuit()
  _remove_separate_screen()
@@ -1715,6 +1738,7 @@ func _public_exit(stop:Dictionary)->void:
 func _transit_surface_exit()->void:
  if trip.is_empty():return
  var destination:Vector2=trip.exit
+ var frontier_metro:bool=trip.get("mode")=="metro" and strategy.state.key(Vector2i(destination/800.0))=="frontier"
  _close_separate()
  player.position=destination
  level.stream_at(destination,true)
@@ -1730,8 +1754,13 @@ func _transit_surface_exit()->void:
  player.velocity=Vector2.ZERO
  player.impacts.velocity=Vector2.ZERO
  player.locomotion.stop_dodge()
+ frontier_arrival_at=destination
+ frontier_arrival_left=FRONTIER_METRO_SETTLE if frontier_metro and strategy.state.key(Vector2i(destination/800.0))=="frontier" else 0.0
  camera.reset_smoothing();camera.force_update_scroll()
  external_action_age=0.0
+
+func frontier_arrival_settles(a:Node2D)->bool:
+ return frontier_arrival_left>0.0 and mode=="playing" and player.position.distance_squared_to(frontier_arrival_at)<=128.0*128.0 and a.position.distance_squared_to(frontier_arrival_at)<=700.0*700.0 and a.last_attacker!="player"
 
 
 func can_enter_home()->bool:

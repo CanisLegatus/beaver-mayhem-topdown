@@ -12,7 +12,7 @@ var small:=27.
 var shoulder:=106.
 var box:=Rect2()
 var wardrobe:=false
-var last_context:=""
+var last_context:Array=[]
 var press_origin:=Vector2.ZERO
 var aimed:=Vector2.ZERO
 var press_usec:=0
@@ -262,5 +262,8 @@ func _draw()->void:
   for i in 3:
    var rect:=_row(i);_panel(rect,Color("283d40"),dim);_font(rows[i]+"  ›",rect.position+Vector2(0,rect.size.y*.65),rect.size.x,14,ice)
 func refresh_context()->void:
- var ctx:String=str(hud.interact.visible)+hud.interact.text
+ # Layout only changes with the viewport. The remaining draw commands
+ # depend on current equipment and interactions, not on frame time.
+ var eq=game.equipment
+ var ctx:Array=[hud.interact.visible,hud.interact.text,eq.combat,eq.active_slot,eq.classic_selected,eq.item,eq.quick.duplicate(),eq.coat,eq.hat,_combat_supported() if eq.combat else false,fps_touch_room!=null,wardrobe]
  if ctx!=last_context:last_context=ctx;queue_redraw()

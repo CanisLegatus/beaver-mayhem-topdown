@@ -63,7 +63,11 @@ func _open_cellar()->void:
  previous_hud_visible=game.view.hud.visible
  set_suspended(true)
  game.view.hud.hide()
- cellar=prototype.new();cellar.setup(game.sound.muted,game.world_seed+state.basement_run*7919,state.basement_claimed,game)
+ cellar=prototype.new();cellar.setup(game.sound.muted,game.world_seed,false,game)
+ var active=cellar
+ active.descent_started.connect(func():
+  active.run_seed=state.reserve_basement_run(game.world_seed)
+ )
  cellar.rewarded.connect(_basement_reward)
  add_child(cellar);cellar.closed.connect(_close_cellar)
 func _basement_reward():
@@ -72,7 +76,6 @@ func _basement_reward():
 func _close_cellar()->void:
  if not is_instance_valid(cellar):return
  var old:=cellar;cellar=null
- if old.maze_generated:state.basement_run+=1;state.basement_claimed=false
  old.hide();old.queue_free()
  game.view.hud.visible=previous_hud_visible
  set_suspended(false);_note("Снова дома.")

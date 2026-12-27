@@ -38,6 +38,8 @@ var pursuit_age:=0.
 var peak:=0.
 var settle:=0.
 var leg_calls:=0
+var dog_route:Array[Vector3]=[]
+var external_payload:=false
 
 func make_thief(yard:Node3D)->Node3D:
  var body:=Node3D.new();body.name="RaincoatVisitor";yard.add_child(body)
@@ -119,7 +121,7 @@ func _bind(yard:Node3D)->bool:
    return true
  return false
 
-func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Node3D,pickup_elapsed:float=-1.0,has_contact:bool=false,approach_remaining_m:float=-1.0,simulate_dog:=true,search:=false,slow_search:=false)->void:
+func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Node3D,pickup_elapsed:float=-1.0,has_contact:bool=false,approach_remaining_m:float=-1.0,simulate_dog:=true,search:=false,slow_search:=false,pursuit:=false)->void:
  var moving:=stage in ["approach","jog","pickup","carry","flee","escaped"]
  var tr:=thief.position
  if moving and player:
@@ -143,7 +145,8 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
    player.advance(minf(distance,4.0*maxf(dt,0.0))*length_s/stride_m)
  elif player and visible_last:player.stop()
  if has_bound_sack():
-  if stage=="pickup":
+  if external_payload:thief_skin.set_bone_pose_scale(sack_joint,Vector3.ONE*.001)
+  elif stage=="pickup":
    # The native clip animates the full source sack scale; the yard and its
    # matched static copy use the same contact bit to invert one visibility.
    if not has_contact:
@@ -154,7 +157,7 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
  visible_last=moving
  prior_thief_stage=stage
  if not simulate_dog:return
- var fleeing:=stage in ["flee","escaped"] and last in ["dogs","dogs_miss","dogs_slow"]
+ var fleeing:=pursuit or stage in ["flee","escaped"] and last in ["dogs","dogs_miss","dogs_slow"]
  var begin_search:=search and not search_seen
  search_seen=search
  if not fleeing and not begin_search and dog_mode==0:return
@@ -175,7 +178,8 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
  var old:=dog.global_position
  var seek:=old
  var pace:=0.
- var points:Array[Vector3]=[yard.to_global(DOOR),yard.to_global(TURN),yard.to_global(OUTSIDE)]
+ var points:Array[Vector3]=dog_route
+ if points.size()!=3:points=[yard.to_global(DOOR),yard.to_global(TURN),yard.to_global(OUTSIDE)]
  if dog_mode==1:
   pace=2.8 if (on_search and slow_search) or last in ["dogs_miss","dogs_slow"] else 4.8;seek=points[waypoint]
  elif dog_mode==2:

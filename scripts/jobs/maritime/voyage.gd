@@ -99,7 +99,14 @@ func bearing(target:Vector2)->float:
 
 func current_at(where:Vector2)->Vector2:
  var q:=where-berth
- return Vector2(.27+.18*cos(q.y*.021),.11*sin(q.x*.026)-.12*sea_state)
+ var broad:=Vector2(.27+.18*cos(q.y*.021),.11*sin(q.x*.026)-.12*sea_state)
+ if port_id=="north-harbor-authority":
+  # The narrow serviced berth is sheltered by its quay and pier. Open-sea
+  # crossflow must not be copied through the solid fenders into the berth.
+  # The axial tide is retained; crossflow rises smoothly outside the slip.
+  var shelter:=(1.-smoothstep(25.,75.,absf(q.y)))*(1.-smoothstep(4.,15.,absf(q.x)))
+  broad.x*=1.-.97*shelter
+ return broad
 
 func bathymetry(where:Vector2)->Dictionary:
  return Bed.habitat(where-berth)
@@ -124,6 +131,18 @@ func touches_dock(at:Vector2)->bool:
    var center:Vector2=en+f*float(n)
    if face.has_point(center) or face.has_point(center+side*beam) or face.has_point(center-side*beam):return true
  return false
+
+# The harbor obstacles are axis-aligned. Reject only the obstructed
+# component: current pinning the flank must not cancel forward thrust
+# along the pier. Every candidate still checks the entire hull and draft.
+func _dock_slide(step:Vector2)->Vector2:
+ var best:=Vector2.ZERO
+ for travel:Vector2 in [Vector2(step.x,0.),Vector2(0.,step.y)]:
+  if travel.length_squared()<=best.length_squared():continue
+  var candidate:=p+travel
+  if in_domain(candidate-berth) and not touches_dock(candidate) and clearance_at(candidate)>=0.:
+   best=travel
+ return best
 
 func wave(at:Vector2,t:float)->float:
  var y:=0.
@@ -152,8 +171,12 @@ func advance(delta:float)->void:
   var active:=throttle if fuel>0. and hull>0. else 0.
   var drag:=lerpf(1.,.75,sea_state)
   speed=move_toward(speed,active*(9.0 if active>=0. else 2.4)*drag*lerpf(.48,1.,hull/100.),dt*(2.15 if active!=0. else 1.15))
+  var old_heading:=heading
   heading=fposmod(heading+rudder*clampf(speed/4.5,-.65,1.)*dt*.36,TAU)
-  var next:=p+(bow()*speed+current_at(p))*dt
+  # Do not let a turn put a previously clear hull inside the quay.
+  if heading!=old_heading and touches_dock(p):heading=old_heading
+  var step:Vector2=(bow()*speed+current_at(p))*dt
+  var next:=p+step
   var q:=next-berth
   if not in_domain(q):
    p=berth+clamp_domain(q)
@@ -161,10 +184,17 @@ func advance(delta:float)->void:
     hull=maxf(0.,hull-absf(speed)*.85);hazard_cooldown=1.5
    speed*=.30
   elif touches_dock(next):
-   incident="Контакт с причалом. Отойдите малым ходом."
-   if absf(speed)> .60 and hazard_cooldown<=0.:
-    hull=maxf(0.,hull-absf(speed)*.91);hazard_cooldown=1.5
-   speed*=.18
+   var slide:=_dock_slide(step)
+   p+=slide
+   var normal_speed:=(step-slide).length()/maxf(dt,.00001)
+   if normal_speed>.60 and hazard_cooldown<=0.:
+    hull=maxf(0.,hull-normal_speed*.91);hazard_cooldown=1.5
+   if normal_speed>.60 or slide==Vector2.ZERO:
+    incident="Борт у причала. Идите малым ходом вдоль стенки."
+   # A lateral scrape does not reset axial engine speed. A solid
+   # obstruction ahead still stops the ship and can damage the hull.
+   var axial_loss:=absf((step-slide).dot(bow()))/maxf(dt,.00001)
+   speed=move_toward(speed,0.,axial_loss)
   elif clearance_at(next)<.0:
    incident="Мель! Глубина меньше осадки."
    if absf(speed)> .65 and hazard_cooldown<=0.:

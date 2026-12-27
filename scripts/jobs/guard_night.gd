@@ -219,7 +219,7 @@ static func salt(n:Dictionary,match_mark:bool)->bool:
 
 static func tick(n:Dictionary,dt:float)->Array:
  var cues=[]
- if not is_finite(dt) or dt<=0 or n.finished:return cues
+ if not is_finite(dt) or dt<=0 or n.finished or n.get("checkin",{}).get("phase","")=="waiting":return cues
  if n.stage=="quiet" and n.lost>=LOT:n.index=visit_count(n)
  var until:=minf(DURATION,n.seconds+dt)
  # Step on each boundary, not a random chance per frame. A dropped frame
@@ -265,6 +265,11 @@ static func valid(n:Variant,allow_end:=false)->bool:
  for key in ["seconds","started","dogs","progress"]:
   if not n.get(key) is float or not is_finite(n[key]) or n[key]<0:return false
  if n.seconds>DURATION or n.started>n.seconds or n.dogs>COOLDOWN or n.progress>1:return false
+ if n.has("checkin"):
+  var gate:Variant=n.checkin
+  if not gate is Dictionary or gate.get("phase") not in ["waiting","active","finished"] or gate.get("duration")!=DURATION or gate.get("cost")!=0:return false
+  if gate.phase=="waiting" and (n.seconds!=0. or n.index!=0 or n.lost!=0 or n.finished):return false
+  if gate.phase=="finished" and not n.finished:return false
  if n.has("solved_deal") and not n.solved_deal is bool:return false
  if not n.get("outside") is bool or not n.get("finished") is bool:return false
  if n.get("last") not in ["","dogs","dogs_miss","bang","loss","salt_hit","salt_miss"] or not n.get("stage") is String:return false

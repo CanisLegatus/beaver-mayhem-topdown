@@ -24,7 +24,9 @@ func _test()->void:
  l.walker=Vector3(.28,0.,-2.40);l.yaw=0.;l.pitch=-.72;l._render()
  check(l._focus()=="helm","aim and use physical helm from wheelhouse")
  l.perform_action()
- check(l.helm and not l.voyage.docked,"helm releases mooring")
+ check(l.helm and l.voyage.docked and l.action.text=="Отдать швартовы","boarding helm does not silently unmoor")
+ l.perform_action()
+ check(l.helm and not l.voyage.docked and not l.mooring.visible,"explicit unmoor does not immediately offer mooring")
  var v=l.voyage
  l._throttle(.75)
  var start_fuel:float=v.fuel
