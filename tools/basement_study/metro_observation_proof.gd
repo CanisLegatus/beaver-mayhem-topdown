@@ -28,18 +28,18 @@ func run():
  var premature_open:=false
  for i in 3000:
   await physics_frame
-  if c.lift_open>0. and not c.maze_ready:premature_open=true
+  if c.lift_open>0. and (not c.maze_ready or not c.observed_requests.is_empty() or c.rails.trains.size()!=c.planned_owners.size()):premature_open=true
   if not c.lift_mode or Time.get_ticks_msec()>=lift_deadline:break
-  if DisplayServer.get_name()=="headless" and not c.maze_ready and c.build_phase<=1:OS.delay_msec(2)
+  if DisplayServer.get_name()=="headless" and not c.maze_ready and (c.build_phase<=1 or not c.observed_requests.is_empty()):OS.delay_msec(2)
  if premature_open or c.lift_mode or not c.maze_ready:print("lift did not open maze");quit(1);return
  c.set_physics_process(false)
- var observation_deadline:=Time.get_ticks_msec()+20000
- for i in 3000:
-  c._poll_observed_resources()
-  if c.observed_requests.is_empty() or Time.get_ticks_msec()>=observation_deadline:break
-  if DisplayServer.get_name()=="headless":OS.delay_msec(2)
-  await process_frame
- if not c.observed_requests.is_empty():print("observation resources did not load");quit(1);return
+ # The lift now prepares every train before opening. Assert this contract
+ # rather than pumping a removed asynchronous post-arrival loader.
+ if not c.observed_requests.is_empty() or not c.floor_request.is_empty() or c.rails.trains.size()!=c.planned_owners.size():
+  print("observation resources were not prepared before arrival");quit(1);return
+ for owner:String in c.planned_owners:
+  if not c.rails.trains.has(owner) or not is_instance_valid(c.rails.trains[owner].node):
+   print("missing preloaded train ",owner);quit(1);return
  if c.observation==null or not is_instance_valid(c.rails.host):print("missing nearest real leg / physical rail bore");quit(1);return
  var o=c.observation;var leg:Dictionary=o.leg
  var pair:Array=o.hall_clocks[leg.line]
