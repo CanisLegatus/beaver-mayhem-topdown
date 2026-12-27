@@ -35,7 +35,15 @@ var step_button:Button
 var throw_button:Button
 var dodge_button:Button
 var pose_buttons:Array[Button]=[]
-var progress:ProgressBar
+var progress:Panel
+var timing_marker:ColorRect
+var timing_zone:ColorRect
+var timing_heading:Label
+var timing_feedback:Label
+var feedback_until=0.0
+const TIMING_SPAN=.5
+const TRACK_W=390.
+const TRACK_X=14.
 var selection:Panel
 var score:Panel
 var joystick:Control
@@ -75,10 +83,17 @@ func begin(owner:Node,_host:Control,_job:="fashion")->void:
  exit_button=_btn("К тестам",Rect2(816,10,128,45),back)
  action=_btn("Действие",Rect2(735,461,207,59),_interact)
  throw_button=_btn("Помидор",Rect2(721,451,223,66),_throw)
- step_button=_btn("Шаг",Rect2(733,450,211,67),func():logic.beat())
+ step_button=_btn("ШАГ В ТАКТ",Rect2(719,450,225,67),func():logic.beat())
  dodge_button=_btn("УКЛОН",Rect2(27,451,203,65),_dodge)
  for i in range(3):pose_buttons.append(_btn(["ЛЕВО","ЦЕНТР","ПРАВО"][i],Rect2(483+i*154,454,144,63),func():logic.beat(i)))
- progress=ProgressBar.new();add_child(progress);progress.position=Vector2(315,413);progress.size=Vector2(330,18);progress.show_percentage=false;progress.max_value=1.
+ progress=Panel.new();add_child(progress);progress.position=Vector2(271,352);progress.size=Vector2(418,96);progress.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ var plate:=StyleBoxFlat.new();plate.bg_color=Color("#172133ed");plate.border_color=Color("#e9bb78");plate.set_border_width_all(2);plate.set_corner_radius_all(10);progress.add_theme_stylebox_override("panel",plate)
+ timing_heading=_label("ШАГ · ПОЙМАЙ МЕТКУ",Vector2(14,7),20,progress)
+ timing_feedback=_label("",Vector2(14,69),15,progress)
+ var strip:=ColorRect.new();progress.add_child(strip);strip.position=Vector2(TRACK_X,40);strip.size=Vector2(TRACK_W,25);strip.color=Color("#424c60");strip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ timing_zone=ColorRect.new();progress.add_child(timing_zone);timing_zone.position=Vector2(TRACK_X+TRACK_W*(.5-Contest.WINDOW/(2.*TIMING_SPAN)),40);timing_zone.size=Vector2(TRACK_W*Contest.WINDOW/TIMING_SPAN,25);timing_zone.color=Color("#36d591");timing_zone.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ var center:=ColorRect.new();progress.add_child(center);center.position=Vector2(TRACK_X+TRACK_W*.5-1.,40);center.size=Vector2(2,25);center.color=Color("#ffffff");center.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ timing_marker=ColorRect.new();progress.add_child(timing_marker);timing_marker.position=Vector2(TRACK_X,35);timing_marker.size=Vector2(7,35);timing_marker.color=Color("#ffd05c");timing_marker.mouse_filter=Control.MOUSE_FILTER_IGNORE
  joystick=Stick.new();add_child(joystick);joystick.position=Vector2(20,391);joystick.size=Vector2(120,120);joystick.mouse_filter=Control.MOUSE_FILTER_IGNORE
  for n in [action,throw_button,step_button,dodge_button,progress,joystick]+pose_buttons:n.hide()
  music=AudioStreamPlayer.new();music.bus=&"Music";music.volume_db=-9.;add_child(music)
@@ -193,9 +208,9 @@ func _process(dt:float)->void:
      if k!=i and (i+k+logic.round_no)%4==0:_launch(k,i,.54)
   "walk":
    var pct=logic.clock/Contest.WALK_TIME;_runway_actor(0,pct)
-   var m=models[0];var a=lerpf(.72,2.18,smoothstep(.0,1.,pct))
-   _cam(m.position+Vector3(sin(a)*2.65,1.38,cos(a)*2.65),m.position+Vector3.UP*.93,50.)
-   subtitle.text="ШАГ ОТ БЕДРА   ·   Нажми в момент вспышки"
+   var m=models[0]
+   _cam(_walk_camera(m.position,pct),m.position+Vector3.UP*.93,50.)
+   subtitle.text="ШАГ ОТ БЕДРА   ·   Метка в зелёной зоне — жми!"
    _timing(logic.step_at);_incoming("walk1",2.05);_incoming("walk2",5.04)
   "pose":
    var m=models[0];m.position=RUN_END;m.show();m.pose(logic.clock,true)
@@ -205,7 +220,11 @@ func _process(dt:float)->void:
    _timing(logic.pose_target());_incoming("pose",.50)
  var dodge_available=logic.dodge_at>=0. and logic.state in ["walk","pose"]
  dodge_button.visible=dodge_available
- dodge_button.modulate=Color("#fff5a8") if absf(logic.clock-logic.dodge_at)<.23 else Color("#bc9a9e")
+ if dodge_available:
+  var left:float=logic.dodge_at-logic.clock
+  var open=absf(left)<=.23
+  dodge_button.text="УКЛОН СЕЙЧАС!" if open else "УКЛОН · %.1f с"%maxf(0.,left)
+  dodge_button.modulate=Color("#ffb04d") if open else Color("#e8d0b1")
  if notice.text!="" and elapsed>slick_time:notice.text=""
 func _context()->void:
  var forward=-camera.basis.z
@@ -258,12 +277,27 @@ func _runway_actor(i:int,pct:float)->void:
  if i==0 and logic.dodge_done:dodge_shape=.35*sin(PI*clampf((logic.clock-logic.dodge_at+.23)/.48,0.,1.))
  m.position.x+=dodge_shape;m.rotation.y=PI/2.
  m.style_walk(RUN_START.distance_to(m.position),pct*(Contest.WALK_TIME if i==0 else Contest.RIVAL_TIME),1.0,dodge_shape)
+func _walk_camera(pos:Vector3,pct:float)->Vector3:
+ # Both the camera and its look target remain on the runway side of
+ # the dressing-room wall (z=.1), even at the first animation frame.
+ var a=lerpf(-.55,.55,smoothstep(0.,1.,clampf(pct,0.,1.)))
+ return pos+Vector3(sin(a)*2.65,1.38,-cos(a)*2.65)
 func _timing(target:float)->void:
- var q=absf(target-logic.clock)
- progress.value=clampf(1.-q/.63,0.,1.)
- var color=Color("#ffe49a") if q<Contest.WINDOW else Color("#c7a6bf")
- step_button.modulate=color
- for b in pose_buttons:b.modulate=color
+ var delta:float=logic.clock-target
+ var available=logic.pose_index<3 if logic.state=="pose" else logic.step_at<Contest.WALK_TIME-.12
+ var on=available and absf(delta)<=Contest.WINDOW
+ timing_marker.visible=available
+ timing_marker.position.x=TRACK_X+TRACK_W*clampf(.5+delta/(2.*TIMING_SPAN),0.,1.)-3.5
+ timing_zone.color=Color("#79f0b4") if on else Color("#36b77c")
+ timing_heading.text=("ПОЗА · "+["ЛЕВО","ЦЕНТР","ПРАВО"][logic.pose_keys[logic.pose_index]]) if logic.state=="pose" and available else ("ШАГ · ПОЙМАЙ МЕТКУ" if logic.state=="walk" and available else "ВЫСТУПЛЕНИЕ ЗАВЕРШЕНО")
+ if elapsed>feedback_until:
+  timing_feedback.text="ЖМИ СЕЙЧАС!" if on else ("Жди входа метки в зелёную зону" if available else "Готово")
+  timing_feedback.modulate=Color("#81f0b8") if on else Color("#f0e2d4")
+ step_button.text="ШАГ · СЕЙЧАС!" if on else "ШАГ В ТАКТ"
+ step_button.modulate=Color("#79f0b4") if on else Color("#f0e2d4")
+ for i in pose_buttons.size():
+  var correct=available and logic.state=="pose" and i==logic.pose_keys[logic.pose_index]
+  pose_buttons[i].modulate=Color("#79f0b4") if correct and on else (Color("#f0e2d4") if correct else Color("#a6a6b0"))
 func _incoming(tag:String,at:float)->void:
  if logic.clock<at or tag in player_launched:return
  if logic.arm_dodge(.67):
@@ -315,7 +349,10 @@ func _play(k:String)->void:
 func _crowd(hit:bool)->void:
  _play("applause" if hit else "boo")
  for i in audience.size():audience[i].pose(elapsed+.24*i)
- if not hit:_message("Не в такт",.65)
+ if logic.state in ["walk","pose"]:
+  timing_feedback.text="В ТАКТ!  +%d"%(3 if logic.state=="pose" else 1) if hit else "МИМО ТАКТА"
+  timing_feedback.modulate=Color("#81f0b8") if hit else Color("#ff926d")
+  feedback_until=elapsed+.31
 func _message(t:String,d:float)->void:
  notice.text=t;slick_time=elapsed+d
 func _sync()->void:

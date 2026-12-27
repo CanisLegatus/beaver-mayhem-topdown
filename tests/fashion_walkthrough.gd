@@ -91,6 +91,9 @@ func _test()->void:
  var missed_dodge=false
  var p_seen=0
  var time0=lab.elapsed
+ var camera_clear=true
+ var qte_readable=false
+ var pose_readable=false
  while lab.logic.state!="results" and lab.elapsed-time0<70.:
   await process_frame
   if lab.logic.state=="rivals":
@@ -101,6 +104,15 @@ func _test()->void:
     replay=true;await press(lab.throw_button)
   elif lab.logic.state=="walk":
    var s=lab.logic
+   var center:Vector3=lab.models[0].position+Vector3.UP*.93
+   var ray=PhysicsRayQueryParameters3D.create(lab.camera.position,center)
+   ray.exclude=[lab.body.get_rid()]
+   if lab.models[0].visible:
+    var obstruction=lab.world.get_world_3d().direct_space_state.intersect_ray(ray)
+    camera_clear=camera_clear and lab.camera.position.z<-.4 and obstruction.is_empty()
+    if not obstruction.is_empty():print("CAMERA OBSTRUCTION ",lab.camera.position," ",center," ",obstruction.position)
+   if lab.progress.visible and lab.timing_marker.visible and lab.timing_zone.size.x>=100. and lab.timing_heading.text.begins_with("ШАГ"):
+    qte_readable=true
    if s.dodge_at>=0. and not used_dodge and absf(s.clock-s.dodge_at)<.13:
     used_dodge=true;await press(lab.dodge_button)
    if absf(s.clock-s.step_at)<.073:
@@ -108,9 +120,14 @@ func _test()->void:
     await press(lab.step_button)
   elif lab.logic.state=="pose":
    var s=lab.logic
+   if lab.progress.visible and lab.timing_marker.visible and lab.timing_heading.text.begins_with("ПОЗА"):
+    pose_readable=true
    if s.pose_index<3 and absf(s.clock-s.pose_target())<.069:
     if not was_pose:was_pose=true;await take("06-pose")
     if s.pose_index<3:await press(lab.pose_buttons[s.pose_keys[s.pose_index]])
+ check(camera_clear,"player camera never intersects dressing-room wall")
+ check(qte_readable,"visible readable step timing lane and target")
+ check(pose_readable,"visible readable pose timing lane")
  check(p_seen==5,"five rivals physically walked")
  check(replay and lab.logic.throws==3,"player used actual throw control")
  check(lab.logic.hits.slice(1).reduce(func(a,b):return a+b,0)>0,"contact stained one or more rivals")
