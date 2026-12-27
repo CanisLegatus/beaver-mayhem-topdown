@@ -42,7 +42,9 @@ func _run()->void:
  t._set_view(true,false)
  var duration:float=Night.DURATION
  await _frame(t,"evening",0.)
- _ck(t.sunlight.light_energy>.70 and t.ambient.environment.ambient_light_energy>.60,"evening stays naturally lit")
+ # At civil sunset direct surface irradiance is small; the still-bright
+ # sky provides the natural fill. Do not equate daylight with a noon lamp.
+ _ck(t.ambient.environment.ambient_light_energy>.60 and t.sunlight.light_energy<.15 and absf(t.sky.solar_elevation)<1.50,"setting sun gives diffuse daylight without artificial overhead direct beam")
  await _frame(t,"night-powered",duration*.46)
  if baseline:
   quit(failed)

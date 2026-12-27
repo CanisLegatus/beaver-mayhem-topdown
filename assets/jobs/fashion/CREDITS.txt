@@ -1,0 +1,11 @@
+Fashion scene, room assets, wig meshes, fitting variants: Beaver Mayhem, authored for this preview. Existing rig and beaver skin are the Beaver Mayhem guard courier, edited by game-side fitting; existing project's art notices apply.
+Sound excerpts (trim, short attack fade, Vorbis transcode):
+FOSSarts, University Indoor crowd, auditorium, applause 1, CC0 1.0, https://freesound.org/people/FOSSarts/sounds/750555/
+NeoSpica, Booing Crowd (mix of CC0 recordings), CC0 1.0, https://freesound.org/people/NeoSpica/sounds/504621/
+kaydinhamby, Tomato Squish.wav, CC0 1.0, https://freesound.org/people/kaydinhamby/sounds/382637/
+
+Music (original creator releases dedicated to the public domain, CC0 1.0; edited to eight-second loops):
+itsallthesame - Seth_Makes_Sounds https://freesound.org/people/Seth_Makes_Sounds/sounds/717735/
+Goth Rave - Seth_Makes_Sounds https://freesound.org/people/Seth_Makes_Sounds/sounds/681705/
+Edgy Game Music - Seth_Makes_Sounds https://freesound.org/people/Seth_Makes_Sounds/sounds/702337/
+https://creativecommons.org/publicdomain/zero/1.0/

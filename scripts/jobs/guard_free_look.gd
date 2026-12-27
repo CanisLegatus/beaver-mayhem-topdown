@@ -7,7 +7,7 @@ const DEAD_ZONE:=8.0
 const SENSITIVITY:=0.0065
 # The guard's body stays rooted at the existing interior viewpoint. At the
 # side extremes only the camera/head extends through the open door, past the
-# outside edge of its 0.595 m leaf. No exterior locomotion is introduced.
+# outside edge of its 0.744 m leaf. No exterior locomotion is introduced.
 const PEEK_YAW_LIMIT:=1.52
 const PEEK_HEAD_EXTENT:=.83
 const PEEK_SIDE_EXTENT:=.095
@@ -32,6 +32,7 @@ var anchor:=Vector2.ZERO
 var last:=Vector2.ZERO
 var moved:=false
 var queued_aim:=false
+var walk
 
 func setup(table)->void:
  t=table
@@ -58,6 +59,8 @@ func setup(table)->void:
  t.status.position.x=293
  t.status.size.x=106
  t.status.add_theme_font_size_override("font_size",13)
+ if is_instance_valid(t.supply) and is_instance_valid(t.supply.props):
+  walk=preload("res://scripts/jobs/guard_walk.gd").new();add_child(walk);walk.setup(t,self)
  t.shift_countdown.size.x=111
  t.shift_countdown.add_theme_font_size_override("font_size",13)
  refresh()
@@ -132,6 +135,7 @@ func reset_for_view(view:String)->void:
  queued_aim=false
 
 func input(e:InputEvent)->bool:
+ if is_instance_valid(walk) and walk.active and walk.input(e):return true
  if t._guard_asleep() or t.night.finished or t.view_in_motion or t.coffee_view or t.coffee_discard_view or t.diagnostic_view:return false
  if t.salt.aimed or t.salt.blend>0.001:return false
  if is_instance_valid(t.supply) and t.supply.open_now() and not peeking:return false
@@ -170,7 +174,7 @@ func input(e:InputEvent)->bool:
   if not moved and not looking and not peeking and t.is_at_table():
    t._activate(t._pick(at))
   # Quick observation does not add a window target to the interaction ray.
-  if moved and not peeking:
+  if moved and not peeking and not (is_instance_valid(walk) and walk.active):
    var diff:=at-anchor
    if diff.y< -130. and absf(diff.x)<absf(diff.y)*.24 and absf(yaw)<.45:
     _remember();t._set_view(true)
@@ -186,6 +190,8 @@ func _remember()->void:
 
 func _leave_focus()->void:
  if t.view_in_motion or t._guard_asleep() or t.night.finished:return
+ if is_instance_valid(walk) and walk.suspended:
+  walk.resume();return
  var pose:Transform3D=t.camera.transform
  var lens:float=t.camera.fov
  t._switch_guard_view("desk",false)
@@ -195,9 +201,12 @@ func _leave_focus()->void:
  wanted.origin=t.table_transform.origin
  has_history=false
  _angles(wanted.basis)
+ if pose.origin.z > -2.35 and pose.origin.distance_to(wanted.origin)>1.1:
+  t._guard_walk_to(wanted,56.,t._refresh_watch)
  refresh()
 
 func _draw_virtual_prop()->void:
+ if is_instance_valid(walk) and walk.active:return
  if t.view_in_motion or t._guard_asleep() or t.night.finished or t.coffee_discard_view:return
  if retract_peek(_draw_virtual_prop):return
  if t.salt.aimed or t.night.outside:
@@ -210,6 +219,8 @@ func restore_from_focus()->void:
  _leave_focus()
 
 func step(dt:float)->void:
+ if is_instance_valid(walk) and walk.active:
+  walk.render(dt);refresh();return
  if not t.view_in_motion and queued_aim:
   queued_aim=false
   t.salt.switch_aim()
@@ -231,13 +242,13 @@ func _targets()->Dictionary:
  if not t.power_available:result["diagnostic"]=[t.diagnostic.global_position,.125]
  if is_instance_valid(t.supply):
   result.merge({
-   "door":[Props.DOOR_AT+Vector3(.34,.91,-.028),.34],
+   "door":[Props.DOOR_FACE,.29],
    "phone":[Props.PHONE_AT+Vector3.UP*.080,.117],
    "water":[Props.JUG_AT+Vector3.UP*.225,.135],
    "tea":[Props.CAB_AT+Vector3(.038,.27,.005),.175],
    "ammo":[Props.AMMO_AT+Vector3(0,.044,.138),.16],
    "food":[Props.FOOD_AT+Vector3(.07,.063,.065),.091],
-   "radio":[Props.RADIO_AT+Vector3.UP*.108,.098],
+   "radio":[Props.RADIO_FACE,.095],
   })
  return result
 
@@ -250,6 +261,12 @@ func _pick_prop()->String:
  for key:String in targets:
   var row:Array=targets[key]
   var toward:Vector3=row[0]-eye
+  if is_instance_valid(walk) and walk.active:
+   if key=="door":
+    if not walk.near_door():continue
+   else:
+    if walk.outdoor or walk.horizontal(row[0],walk.body.position)>1.16 or toward.length()>1.9:continue
+    if key=="desk" and not walk.can_sit():continue
   var projected:=toward.dot(aim)
   if projected<=.05:continue
   var err:=toward.cross(aim).length()/float(row[1])
@@ -259,6 +276,12 @@ func _pick_prop()->String:
 
 func _activate()->void:
  if t.view_in_motion or t._guard_asleep() or t.night.finished:return
+ if is_instance_valid(walk) and walk.active:
+  match tool:
+   "door":walk.toggle_door();return
+   "desk":walk.sit();return
+   "dog":t._pet_zhuchka();return
+   "phone","water","tea","ammo","food","radio","diagnostic":walk.suspend()
  _remember()
  match tool:
   "desk":t._set_view(false)
@@ -276,6 +299,14 @@ func _activate()->void:
 
 func _alternate()->void:
  if t.view_in_motion or t._guard_asleep() or t.night.finished:return
+ if is_instance_valid(walk) and walk.active and tool=="door":
+  if walk.outdoor:return
+  walk.suspend()
+  _remember()
+  if t.night.get("delivery",{}).get("phase")=="knock":t.supply.show_mode("door")
+  else:t.supply.show_mode("peek")
+  return
+ if is_instance_valid(walk) and walk.active and tool=="tea":walk.suspend()
  match tool:
   "dog":t._pet_zhuchka()
   "cup","kettle":t._pick_drink()
@@ -316,6 +347,13 @@ func refresh()->void:
  var second:Dictionary={"dog":"Погладить","tea":"Проверить кофе","kettle":"Выбрать напиток","cup":"Выбрать напиток"}
  if is_instance_valid(t.supply) and t.night.get("delivery",{}).get("phase")=="knock":
   second["door"]="Принять заказ"
+ if is_instance_valid(walk) and walk.active:
+  captions["desk"]="Сесть"
+  captions["dog"]="Погладить"
+  captions["door"]="Закрыть дверь" if t.supply.props.walk_door_open else "Открыть дверь"
+  if not walk.outdoor:second["door"]="Принять заказ" if t.night.get("delivery",{}).get("phase")=="knock" else "Выглянуть"
+  else:second.erase("door")
+  second.erase("dog")
  primary.visible=captions.has(tool)
  secondary.visible=second.has(tool)
  if primary.visible:
@@ -327,3 +365,5 @@ func refresh()->void:
  if looking:
   for b:Button in [t.undo_button,t.stack_button,t.reset_button,t.new_button]:b.hide()
   if t.title_label.text!="СТОРОЖКА":t.title_label.text="СТОРОЖКА"
+
+ if is_instance_valid(walk):walk.refresh(blocked,can_look)

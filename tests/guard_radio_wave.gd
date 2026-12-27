@@ -4,10 +4,12 @@ const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Radio=preload("res://scripts/jobs/guard_radio_wave.gd")
 const Stock=preload("res://scripts/jobs/guard_supply.gd")
 const Yard=preload("res://scripts/jobs/guard_yard.gd")
+const Props=preload("res://scripts/jobs/guard_supply_props.gd")
 const Cast=preload("res://scripts/jobs/guard_radio_actors.gd")
 var checks:=0
 var bad:=0
 var capture:=""
+var audio_capture:=false
 
 func _initialize()->void:_test.call_deferred()
 
@@ -62,8 +64,24 @@ func _public_shift()->void:
  t.supply_stock.satiety=71.
  if not is_instance_valid(t.radio_cast):
   t.radio_cast=Cast.new();t.radio_cast.setup(t.yard)
+ if audio_capture:
+  _at(t,79.7)
+  t.supply.show_mode("radio")
+  for i in 30:await process_frame
+  t.set_process(true)
  _at(t,80.01)
  check(t.night.radio.warned and "Thrashers Radio" in t.notice.text,"same real guard shift delivers warning before realistic wave")
+ var speaker:AudioStreamPlayer3D=t.supply.props.radio_voice
+ check(is_instance_valid(speaker) and speaker.get_parent()==t.supply.props.radio,"dispatch is localized at the actual radio node")
+ check(speaker.stream.get_length()>2. and speaker.stream.get_length()<9.,"spoken exchange fits within the existing warning lead")
+ check(t.supply.props.radio_lamp.emission_enabled,"LED on during transmission")
+ t._radio_events()
+ check(t.supply.props.radio_voice==speaker,"no duplicate player on subsequent simulation tick")
+ if audio_capture:
+  var clip_frames:=ceili((speaker.stream.get_length()+.2)*12.)
+  for i in clip_frames:await process_frame
+  check(not speaker.playing and not t.supply.props.radio_lamp.emission_enabled,"voice and LED return to idle after the recorded transmission")
+  t.set_process(false)
  await _pic("radio-warning")
  # Global command is now intentionally available even from the card desk.
  _at(t,100.75)
@@ -82,6 +100,17 @@ func _public_shift()->void:
 func _test()->void:
  for a:String in OS.get_cmdline_user_args():
   if a.begins_with("capture="):capture=a.trim_prefix("capture=")
+  if a=="radio-audio-capture":audio_capture=true
+ var variant_counts:Dictionary={}
+ var previous:int=-1
+ for seed_value in 2048:
+  var picked:=Props.pick_radio(seed_value,100.0,previous)
+  check(picked>=0 and picked<Props.RADIO_DISPATCH.size() and picked!=previous,"radio selection has no immediate repetition")
+  variant_counts[picked]=int(variant_counts.get(picked,0))+1
+  previous=picked
+ check(variant_counts.size()==3,"all three approved mission recordings play")
+ for clip:AudioStream in Props.RADIO_DISPATCH:
+  check(clip.get_length()>2. and clip.get_length()<9.,"each approved recording fits the warning window")
  var counts:Dictionary={}
  for seed_value in 2048:
   var n:=Watch.create(seed_value)

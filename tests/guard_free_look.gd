@@ -3,6 +3,7 @@ extends SceneTree
 # this test comes from screen touch/drag events, never fixture teleports.
 const Game=preload("res://scripts/game.gd")
 const Rules=preload("res://scripts/jobs/freecell.gd")
+const Props=preload("res://scripts/jobs/guard_supply_props.gd")
 const Ledger=preload("res://scripts/jobs/guard_supply.gd")
 var g
 var table
@@ -74,15 +75,15 @@ func frame(name:String)->void:
 
 func track()->void:
  if boundary_active and is_instance_valid(table):
-  var p:Vector3=table.camera.position
+  var p:Vector3=table.camera.position-Props.REAR_OFFSET
   max_eye_z=maxf(max_eye_z,p.z)
   if flow.mode=="peek":
    if p.z> -2.95:lean_frames+=1
    # Door leaf authored local bounds x=[0,.595], y=[0,1.78],
    # z=[-.029,.039], allowance includes the optical near plane.
-   var local:Vector3=flow.props.door.to_local(p)
+   var local:Vector3=flow.props.door.to_local(table.camera.position)
    if local.x>-.035 and local.x<.630 and local.y>-.035 and local.y<1.815 and local.z>-.064 and local.z<.074:clipped_frames+=1
-   if p.z>=-3.00 and p.z<=-2.763 and (p.x<-.274 or p.x>.251):clipped_frames+=1
+   if p.z>=-3.00 and p.z<=-2.763 and (p.x<-.332 or p.x>.320):clipped_frames+=1
    if p.z> -2.97 and flow.props.door_goal>=-.1:unsafe_close_frames+=1
 
 func _test()->void:
@@ -126,20 +127,20 @@ func _test()->void:
  await focus("door")
  await button(head.primary)
  boundary_active=true
- await wait(1.)
+ await wait(1.38)
  check(flow.mode=="peek" and flow.props.door.rotation.y< -1.6 and flow.props.door.rotation.y> -1.70,"rear door partially opens")
  await frame("02a-door-centered")
  var initial:Transform3D=table.camera.transform
  await swipe(Vector2(220.,0.),7)
  await wait(.30)
- check(table.camera.position.z> -2.35 and table.camera.position.distance_to(initial.origin)<.86 and not table.camera.basis.is_equal_approx(initial.basis),"peek leans the head outside to look past door")
+ check(table.camera.position.z> -2.35+Props.REAR_OFFSET.z and table.camera.position.distance_to(initial.origin)<.86 and not table.camera.basis.is_equal_approx(initial.basis),"peek leans the head outside to look past door")
  await frame("02b-peek")
  await swipe(Vector2(-440.,0.),12)
  await wait(.35)
- check(table.camera.position.z> -2.35 and table.camera.basis.z.x< -.80,"opposite side looks beyond the jamb")
+ check(table.camera.position.z> -2.35+Props.REAR_OFFSET.z and table.camera.basis.z.x< -.80,"opposite side looks beyond the jamb")
  await frame("02c-peek-other-side")
  await button(flow.return_button)
- await wait(1.25)
+ await wait(1.84)
  check(is_zero_approx(flow.props.door.rotation.y) and head.looking,"return physically closes rear door")
  check(max_eye_z> -2.35 and max_eye_z< -2.24 and lean_frames>0,"head reaches past opening but never walks away")
  check(clipped_frames==0 and unsafe_close_frames==0,"continuous sampled eye clears leaf and jamb before closing")
@@ -158,12 +159,12 @@ func _test()->void:
  check(quote==15,"express test order uses normal delivery timer")
  await focus("door")
  await button(head.primary)
- await wait(1.)
+ await wait(1.38)
  var timeout:=Time.get_ticks_msec()+90000
  while table.night.delivery.get("phase","")!="knock" and Time.get_ticks_msec()<timeout:await process_frame
  check(flow.action.visible and flow.action.text=="Принять заказ","courier delivery remains separate from peek")
  await swipe(Vector2(190.,0.),6);await wait(.30)
- check(table.camera.position.z> -2.35,"courier can be approached while head is leaned")
+ check(table.camera.position.z> -2.35+Props.REAR_OFFSET.z,"courier can be approached while head is leaned")
  await button(flow.action)
  await wait(1.40)
  boundary_active=true
@@ -176,7 +177,7 @@ func _test()->void:
  var actual_tea:int=table.night.delivery.packed.tea
  await button(flow.action);await wait(.90)
  check(flow.stock.tea==actual_tea and table.night.delivery.get("phase","")!="open","accept action records physical delivery")
- await button(flow.return_button);await wait(.5)
+ await button(flow.return_button);await wait(1.4)
  check(max_eye_z< -2.985,"eye remained behind interior threshold for peek, courier and bag")
  boundary_active=false
  await focus("dog")

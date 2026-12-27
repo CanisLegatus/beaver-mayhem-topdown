@@ -3,40 +3,50 @@ extends Node3D
 const CourierMotion=preload("res://scripts/jobs/guard_courier_motion.gd")
 const ART:="res://assets/jobs/guard/supply/"
 const SONIC:="res://assets/audio/jobs/guard/supply/"
+const RADIO_DISPATCH=[
+ preload(SONIC+"thrashers_nasa_01.ogg"),
+ preload(SONIC+"thrashers_nasa_02.ogg"),
+ preload(SONIC+"thrashers_nasa_03.ogg"),
+]
+static var last_radio_index:int=-1
 const JUG_AT:=Vector3(.557,.024,-3.221)
-const CAB_AT:=Vector3(-.642,1.134,-3.227)
+const CAB_AT:=Vector3(-1.392,1.134,-3.227)
 const AMMO_AT:=Vector3(.298,.680,-3.588)
 const PHONE_AT:=Vector3(.628,.811,-3.515)
-const RADIO_AT:=Vector3(-.442,.820,-4.203)
+const RADIO_AT:=Vector3(-1.104,.809,-4.015)
+const RADIO_FACE:=RADIO_AT+Vector3(.054,.103,.071)
 const FOOD_AT:=Vector3(.568,.051,-3.102)
-const DOOR_AT:=Vector3(-.309,.103,-2.938)
-const COURT_AT:=Vector3(0,0,-2.765)
-const MARK:=Vector3(.055,.016,-2.404)
-const PEEK_MARK:=Vector3(.055,.016,-1.842)
-const CAR_STOP:=Vector3(2.70,.012,2.25)
-const PRESENT_MARK:=Vector3(.055,.016,-1.34)
-const PRESENT_BAG:=Vector3(.055,.715,-1.99)
+const REAR_OFFSET:=Vector3(0,0,2.0)
+const DOOR_AT:=Vector3(-.374,.103,-2.938)+REAR_OFFSET
+const DOOR_SCALE_X:=1.25
+const DOOR_FACE:=DOOR_AT+Vector3(.371,1.012,-.038)
+const COURT_AT:=Vector3(0,0,-2.765)+REAR_OFFSET
+const MARK:=Vector3(.055,.016,-2.404)+REAR_OFFSET
+const PEEK_MARK:=Vector3(.055,.016,-1.842)+REAR_OFFSET
+const CAR_STOP:=Vector3(2.70,.012,2.25)+REAR_OFFSET
+const PRESENT_MARK:=Vector3(.055,.016,-1.34)+REAR_OFFSET
+const PRESENT_BAG:=Vector3(.055,.715,-1.99)+REAR_OFFSET
 const CARRY_FRONT:=Vector3(0,.847,-.448)
 const CARRY_SIDE:=Vector3(-.386,.781,.093)
-const CAR_EXIT:=Vector3(2.29,.016,1.20)
-const CAR_ENTRY:=Vector3(7.10,.012,2.25)
+const CAR_EXIT:=Vector3(2.29,.016,1.20)+REAR_OFFSET
+const CAR_ENTRY:=Vector3(7.10,.012,2.25)+REAR_OFFSET
 const KETTLE_FILL:=Vector3(.526,.940,-4.082)
 const POSE:={
  "water":[Vector3(.039,.961,-3.069),Vector3(.475,.481,-3.218),48.0],
  "refill":[Vector3(.173,1.421,-3.618),Vector3(.652,.975,-4.054),49.0],
- "tea":[Vector3(.033,1.794,-3.231),Vector3(-.581,1.437,-3.230),45.0],
- "coffee":[Vector3(.030,1.490,-3.229),Vector3(-.588,1.20,-3.230),45.0],
+ "tea":[Vector3(-.650,1.794,-3.231),Vector3(-1.331,1.437,-3.230),45.0],
+ "coffee":[Vector3(-.650,1.490,-3.229),Vector3(-1.338,1.20,-3.230),45.0],
  "food":[Vector3(.303,.585,-3.110),Vector3(.622,.086,-3.092),52.0],
  "feed":[Vector3(.024,.644,-3.142),Vector3(-.323,.122,-3.130),53.0],
  "ammo":[Vector3(.298,1.195,-3.07),Vector3(.298,.710,-3.177),50.0],
  "phone":[Vector3(.190,1.345,-3.325),Vector3(.635,.866,-3.521),48.0],
- "radio":[Vector3(-.153,1.255,-3.739),Vector3(-.439,.901,-4.158),46.0],
- "door":[Vector3(.019,1.448,-3.535),Vector3(.080,1.192,-2.065),61.0],
- "peek":[Vector3(.13,1.44,-3.095),Vector3(.18,1.16,-1.80),63.0],
- "bag":[Vector3(.091,1.636,-3.075),Vector3(.055,.745,-1.99),54.0],
- "bag_left":[Vector3(-.06,1.590,-3.10),Vector3(-.09,.76,-1.99),51.0],
- "bag_right":[Vector3(.14,1.666,-3.10),Vector3(.19,.748,-1.99),50.0],
- "delivery_approach":[Vector3(.13,1.44,-3.095),Vector3(.47,1.16,-1.80),65.0]
+ "radio":[Vector3(-.640,1.29,-3.715),RADIO_FACE,46.0],
+ "door":[Vector3(.019,1.448,-3.535)+REAR_OFFSET,Vector3(.080,1.192,-2.065)+REAR_OFFSET,61.0],
+ "peek":[Vector3(.13,1.44,-3.095)+REAR_OFFSET,Vector3(.18,1.16,-1.80)+REAR_OFFSET,63.0],
+ "bag":[Vector3(.091,1.636,-3.075)+REAR_OFFSET,Vector3(.055,.745,-1.99)+REAR_OFFSET,54.0],
+ "bag_left":[Vector3(-.06,1.590,-3.10)+REAR_OFFSET,Vector3(-.09,.76,-1.99)+REAR_OFFSET,51.0],
+ "bag_right":[Vector3(.14,1.666,-3.10)+REAR_OFFSET,Vector3(.19,.748,-1.99)+REAR_OFFSET,50.0],
+ "delivery_approach":[Vector3(.13,1.44,-3.095)+REAR_OFFSET,Vector3(.47,1.16,-1.80)+REAR_OFFSET,65.0]
 }
 const SFX={
  "pickup":SONIC+"phone_pickup.ogg","dial":"res://assets/audio/sfx/latch.ogg","zip":SONIC+"bag_zip.ogg",
@@ -45,7 +55,7 @@ const SFX={
  "cloth":"res://assets/audio/sfx/cloth.ogg","packet":"res://assets/audio/sfx/page.ogg",
  "water":"res://assets/audio/jobs/guard/kettle_pour_2.ogg","vehicle":"res://assets/audio/jobs/guard/road_car_1.ogg",
  "step_0":"res://assets/audio/street/step_stone_a.ogg","step_1":"res://assets/audio/street/step_stone_b.ogg",
- "step_2":"res://assets/audio/street/step_stone_c.ogg","radio":SONIC+"radio_squelch.ogg"
+ "step_2":"res://assets/audio/street/step_stone_c.ogg"
 }
 var stock:Dictionary={}
 var shelves:Dictionary={}
@@ -71,6 +81,7 @@ var drawer:Node3D
 var phone:Node3D
 var radio:Node3D
 var radio_lamp:StandardMaterial3D
+var radio_voice:AudioStreamPlayer3D
 var handset:Node3D
 var dial:Node3D
 var feeding:Node3D
@@ -99,6 +110,11 @@ var water_points:Array[Vector3]=[]
 var water_sides:Array[PackedVector3Array]=[]
 var rear_extensions:Node3D
 var rear_environment_enabled:=true
+var walk_present:=false
+var walk_outside:=false
+var walk_door_open:=false
+var court_detail_model:Node3D
+var court_backdrop_model:Node3D
 var court:Node3D
 var court_light:OmniLight3D
 var prop_tweens:Dictionary={}
@@ -164,19 +180,6 @@ func _node3d(root:Node3D,key:String)->Node3D:
 func setup(parent:Node3D,anchor:Dictionary={})->void:
  if get_parent()==null:parent.add_child(self)
  name="GuardSupplyPresentation"
- var booth:Node3D=anchor.get("booth")
- if is_instance_valid(booth):
-  var source:=booth.find_child("keeper-window",true,false) as MeshInstance3D
-  if source:
-   var revised:=_mount("booth_threshold",self)
-   var cut:=revised.find_child("keeper-window",true,false) as MeshInstance3D
-   if cut:
-    var overrides:Array[Material]=[]
-    for i in source.mesh.get_surface_count():overrides.append(source.get_surface_override_material(i))
-    source.mesh=cut.mesh
-    for i in mini(source.mesh.get_surface_count(),overrides.size()):
-     if overrides[i]!=null:source.set_surface_override_material(i,overrides[i])
-   revised.queue_free()
  mute=anchor.get("muted",Callable())
  jug=_mount("jug",self,JUG_AT,-.22)
  var shell:=jug.find_child("Continuous Blow Molded Shell",true,false) as MeshInstance3D
@@ -201,7 +204,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  drawer=_mount("drawer",self,AMMO_AT)
  phone=_mount("phone",self,PHONE_AT,-.38)
  handset=_node3d(phone,"Handset");dial=_node3d(phone,"NumberplateStage")
- radio=_mount("radio",self,RADIO_AT,.18)
+ radio=_mount("radio",self,RADIO_AT,.59)
  var bulb:=_node3d(radio,"RadioLamp")
  if bulb:
   var lenses:=bulb.find_children("*","MeshInstance3D",true,false)
@@ -213,10 +216,11 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  feeding=_mount("portion",self,Vector3(-.372,.038,-3.039));feeding.hide()
  can_show=_mount("can",self);can_show.hide()
  door=_mount("door",self,DOOR_AT)
+ door.scale.x=DOOR_SCALE_X
  _painted_wood(door,"rear_door_paint",.54645)
  court=_mount("court",self,COURT_AT)
- _mount("court_detail",self,COURT_AT)
- _mount("court_backdrop",self,COURT_AT)
+ court_detail_model=_mount("court_detail",self,COURT_AT)
+ court_backdrop_model=_mount("court_backdrop",self,COURT_AT)
  rear_extensions=_mount("rear_yard_extensions",self,COURT_AT)
  rear_extensions.name="RearServiceDistrict"
  rear_extensions.hide()
@@ -227,7 +231,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
   if "distant" in label or not ("brick" in label or "concrete" in label or "roof" in label or "bark" in label):
    part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  court_light=OmniLight3D.new();court_light.name="ServiceDoorEnamelLamp"
- court_light.position=Vector3(.536,1.864,-2.519);court_light.omni_range=4.8
+ court_light.position=Vector3(.536,1.864,-2.519)+REAR_OFFSET;court_light.omni_range=4.8
  court_light.light_color=Color("#ffe0b0");court_light.light_energy=.78
  court_light.omni_attenuation=1.35;court_light.shadow_enabled=false
  add_child(court_light)
@@ -410,8 +414,8 @@ func hit(c:Camera3D,at:Vector2)->String:
  var points:Dictionary={"phone":PHONE_AT+Vector3.UP*.062,"water":JUG_AT+Vector3.UP*.160,
  "tea":CAB_AT+Vector3(.040,.257,.079),"coffee":CAB_AT+Vector3(.040,.257,-.093),
  "ammo":AMMO_AT+Vector3(0,.046,.138),"food":FOOD_AT+Vector3(.05,.024,.052),
- "radio":RADIO_AT+Vector3.UP*.11,
- "door":DOOR_AT+Vector3(.495,.945,-.034)}
+ "radio":RADIO_FACE,
+ "door":DOOR_FACE}
  var best:=""
  var distance:=100000.0
  for key:String in points:
@@ -439,6 +443,33 @@ func _sound(key:String,p:Vector3,db:float=-7.0)->void:
  var a:=speakers[speaker_track%speakers.size()];speaker_track+=1
  a.global_position=to_global(p);a.stream=stream;a.volume_db=db;a.pitch_scale=1.0;a.play()
 
+## A separate voice follows the physical radio, rather than a pooled player
+## that unrelated prop foley can steal during a transmission.
+static func pick_radio(watch_seed:int,wave_begin:float,previous:int)->int:
+ var sample_hash:=hash(["thrashers-nasa-preview",watch_seed,wave_begin])
+ var index:=posmod(sample_hash,RADIO_DISPATCH.size() if previous<0 else RADIO_DISPATCH.size()-1)
+ if previous>=0 and index>=previous:index+=1
+ return index
+
+func play_radio_warning(watch_seed:int,wave_begin:float)->void:
+ var index:=pick_radio(watch_seed,wave_begin,last_radio_index)
+ last_radio_index=index
+ var stream:AudioStream=RADIO_DISPATCH[index]
+ if not is_instance_valid(radio_voice):
+  radio_voice=AudioStreamPlayer3D.new()
+  radio_voice.name="ThrashersDispatch"
+  radio_voice.unit_size=1.5
+  radio_voice.max_distance=9.
+  radio_voice.volume_db=-5.
+  if AudioServer.get_bus_index(&"SFX")>=0:radio_voice.bus=&"SFX"
+  radio.add_child(radio_voice)
+ radio_voice.stream=stream
+ if not mute.is_valid() or not bool(mute.call()):radio_voice.play()
+ set_radio_active(true)
+ var transmission:=_tween("radio_tx")
+ transmission.tween_interval(stream.get_length())
+ transmission.tween_callback(set_radio_active.bind(false))
+
 func animate_action(action:String)->void:
  if not is_instance_valid(jug):return
  if action=="close":
@@ -459,15 +490,6 @@ func animate_action(action:String)->void:
   h.tween_property(handset,"position",Vector3(0,.114,-.048),.32)
   h.parallel().tween_property(handset,"rotation:z",0.0,.32)
   h.parallel().tween_property(dial,"rotation:y",0.0,.32)
-  return
- if action=="radio":
-  var stream:AudioStream=sound_cache.get("radio")
-  if stream:
-   _sound("radio",RADIO_AT,-10.0)
-   set_radio_active(true)
-   var transmission:=_tween("radio_tx")
-   transmission.tween_interval(stream.get_length())
-   transmission.tween_callback(set_radio_active.bind(false))
   return
  last_inspect=action
  _set_stock_visibility()
@@ -566,7 +588,7 @@ func _stream()->void:
 
 func _sync_rear_environment()->void:
  if not is_instance_valid(rear_extensions) or not is_instance_valid(door):return
- rear_extensions.visible=rear_environment_enabled and (door_goal<-.001 or absf(door.rotation.y)>.012)
+ rear_extensions.visible=rear_environment_enabled and (walk_outside or door_goal<-.001 or absf(door.rotation.y)>.012)
 
 func set_door_peek(enabled:bool)->void:
  if door_peek==enabled:return
@@ -574,9 +596,14 @@ func set_door_peek(enabled:bool)->void:
  if courier_motion:courier_motion.reset_stance()
  _door(prior_door)
 
+func set_walk_door(open:bool)->void:
+ if walk_door_open==open:return
+ walk_door_open=open
+ _door(prior_door)
+
 func _door(open:bool)->void:
  prior_door=open
- var target:=-1.73 if open else -1.64 if door_peek else 0.
+ var target:=-1.73 if open or walk_door_open else -1.64 if door_peek else 0.
  if is_equal_approx(door_goal,target):return
  door_goal=target
  _sync_rear_environment()
@@ -681,7 +708,7 @@ func gait_metrics()->Dictionary:
  return result
 
 func knock_surface_world()->Vector3:
- return door.to_global(Vector3(.475,1.10,.041))
+ return door.to_global(Vector3(.432,1.10,.041))
 
 func _courier_doorstep()->Vector3:
  return MARK.lerp(PEEK_MARK,smoothstep(0.,1.,keeper_at_peek))
@@ -693,6 +720,7 @@ func _step(s:bool)->void:
  _sound("step_%d"%(last_step%3),courier.position,-13.)
 
 func _process(dt:float)->void:
+ if is_instance_valid(radio_voice) and radio_voice.playing and mute.is_valid() and bool(mute.call()):radio_voice.stop()
  _sync_rear_environment()
  clock+=dt
  if not is_instance_valid(courier):return

@@ -50,7 +50,7 @@ func setup(owner_table,store:Dictionary,state:Dictionary)->void:
   var art:Script=load(path)
   if art!=null and art.can_instantiate():
    props=art.new()
-   props.setup(table.space,{"booth":table.booth,"muted":func():return not is_instance_valid(table.sound) or not table.sound._available()})
+   props.setup(table.space,{"muted":func():return not is_instance_valid(table.sound) or not table.sound._available()})
    props.sync(stock)
    table.viewport.audio_listener_enable_3d=true
    for voice:AudioStreamPlayer3D in props.speakers:
@@ -146,8 +146,14 @@ func show_mode(next:String)->void:
   if watch.get("delivery",{}).get("phase")!="open":return
   counts=Ledger.make_counts();detail=""
  mode=next
- _sync_peek()
+ var walking_to_peek:bool=next in ["peek","delivery_approach"] and table.camera.position.z< -2.35
+ if not walking_to_peek:_sync_peek()
  table._switch_guard_view("supply",true)
+ # Do not pull the latch remotely from the chair. Start the door swing
+ # on arrival in the rear aisle, before the peek camera is released.
+ if walking_to_peek:
+  get_tree().create_timer(.64).timeout.connect(func():
+   if mode==next and not watch.finished and not table._guard_asleep():_sync_peek())
  if is_instance_valid(props) and next in ["water","tea","coffee","food","ammo","phone"]:
   props.animate_action(next)
  _layout()
@@ -307,7 +313,7 @@ func _present_delivery()->void:
 
 func _sync_camera_visibility()->void:
  # Restore full geometry and shadow submission before a camera tween draws.
- var settled_rear:bool=not table.view_in_motion and mode in ["door","bag","claim","delivery_approach"]
+ var settled_rear:bool=not props.walk_present and not table.view_in_motion and mode in ["door","bag","claim","delivery_approach"]
  if is_instance_valid(table.yard):
   table.yard.visible=not (rear_view_culling and settled_rear)
  _sync_interior_casters(rear_shadow_culling and settled_rear)

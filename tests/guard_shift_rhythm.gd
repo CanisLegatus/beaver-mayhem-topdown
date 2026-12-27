@@ -28,8 +28,8 @@ func _test()->void:
   Watch.tick(quiet,effective.advance(.25))
   if effective.take_yawn() and first_yawn<0.:first_yawn=wall
   if effective.sleeping() and first_sleep<0.:first_sleep=wall
- check(absf(first_yawn-326.4)<.3,"quiet window lasts ~5:26 versus 2:28")
- check(absf(first_sleep-480.)<.3,"unassisted sleep still arrives (8:00 versus 3:38)")
+ check(absf(first_yawn-265.2)<.3,"quiet window lasts ~4:25 before the first yawn")
+ check(absf(first_sleep-390.)<.3,"unassisted sleep still arrives (6:30 without a drink)")
  check(quiet.lost==0 and quiet.seconds==720. and wall<720.,"a quiet shift has no theft and sleep still advances active watch")
  var busy:=Watch.create(11)
  busy.raids=[[66,3,7,0,1,0,0],[180,9,7,0,1,0,0],[560,16,7,0,1,0,0]]
@@ -39,17 +39,20 @@ func _test()->void:
  var cups:=0
  for frame in 720*4:
   var t:=float(frame)*.25
-  # The guard is free to play from the start; one coffee around 6:40.
-  if frame==1600:
+  # One coffee right before the final minute of the unassisted window.
+  if frame==1440:
    check(Stock.use_drink(stock,"coffee"),"one stocked coffee makes one physical serving")
    cups+=1
    effective.coffee_sip(false);effective.coffee_sip(false);effective.coffee_sip(true)
    check(is_equal_approx(effective.state.energy,1.0),"finished coffee restores 100%")
   var dt:=effective.advance(.25)
   Watch.tick(busy,dt);Stock.hunger(stock,dt)
-  if effective.take_yawn() and t>=400. and warning_at<0.:warning_at=t
- check(busy.finished and not effective.sleeping() and warning_at<0.,"one late coffee covers the remainder without forced sleep or another yawn")
+  if effective.take_yawn() and t>=360. and warning_at<0.:warning_at=t
+ check(busy.finished and not effective.sleeping() and absf(warning_at-625.2)<.3,"one late coffee prevents sleep but another yawn happens before dawn")
  check(busy.lost==3 and cups==1 and stock.coffee==0 and stock.tea==4,"missed thieves still cost bags; no obligatory repeat serving")
+ effective.state.energy=.55
+ effective.sip()
+ check(absf((effective.state.energy-.55)*Attention.AWAKE_TIME-50.7)<.001,"one tea sip restores 50.7 active seconds")
  var saved:Dictionary=bytes_to_var(var_to_bytes(stock))
  check(Stock.restore(saved)==stock and Stock.use_drink(stock,"tea"),"supply persists with actual amounts and tea remains usable")
  var shift:=Cards.create(11)
@@ -61,7 +64,7 @@ func _test()->void:
  var clock:=float(table.night.seconds)
  var energy:=float(table.attention.state.energy)
  await create_timer(2.0).timeout
- check(float(table.night.seconds)-clock>=1.9 and absf(energy-float(table.attention.state.energy)-2./480.)<.002,"real SceneTree clock depletes attention at the new speed")
+ check(float(table.night.seconds)-clock>=1.9 and absf(energy-float(table.attention.state.energy)-2./390.)<.002,"real SceneTree clock depletes attention at the new speed")
  table.set_process(false)
  check(not table.night.outside and table._guard_dog_action_ready(),"dogs can be sent from the table with no thief")
  var before:float=table.supply_stock.satiety

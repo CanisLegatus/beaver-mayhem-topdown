@@ -27,6 +27,170 @@ def digest(stream):
     return sha.hexdigest()
 
 
+def check_guard_physical_pack(z, root):
+    """Check actual same-stage authored cabin, supply assets, and dispatch remaps."""
+    entries = z.namelist()
+
+    def find(path):
+        return [n for n in entries if n == path or n.endswith('/' + path)]
+
+    retired = [n for n in entries if Path(n).name == 'booth_threshold.glb'
+               or Path(n).name == 'booth_threshold.glb.import'
+               or Path(n).name.startswith(('booth_threshold.glb-', 'booth_threshold_'))]
+    if retired or (root / 'assets/jobs/guard/supply/booth_threshold.glb').exists():
+        raise SystemExit(f'Obsolete compact booth threshold must not ship: {retired}')
+
+    for model in ('keeper-window', 'keeper-dressing', 'keeper-roof', 'keeper-walk-site', 'keeper-neighborhood'):
+        path = f'assets/jobs/guard/{model}.glb'
+        meta = find(path + '.import')
+        scenes = [n for n in entries if Path(n).name.startswith(model + '.glb-')
+                  and n.endswith('.scn')]
+        if len(meta) != 1 or len(scenes) != 1:
+            raise SystemExit(f'Missing authored cabin geometry, embedded material or remap: {path}')
+        # Godot embeds palettes/textures in the GLB import's PackedScene. The
+        # chair is part of keeper-dressing, so no standalone chair file exists.
+        local = root / '.godot/imported' / Path(scenes[0]).name
+        if not local.is_file():
+            raise SystemExit(f'Exact stage is missing compiled cabin scene: {local.name}')
+        with z.open(scenes[0]) as actual, local.open('rb') as baked:
+            if digest(actual) != digest(baked):
+                raise SystemExit(f'Packed cabin geometry/material differs from this stage: {path}')
+    print('GUARD_CABIN_CONTENTS_OK models=5 materials=embedded old_threshold=absent')
+
+    def require_ogg(path):
+        clip = Path(path).name
+        meta = find(path + '.import')
+        audio = [n for n in entries if Path(n).name.startswith(clip + '-')
+                 and n.endswith('.oggvorbisstr')]
+        if len(meta) != 1 or len(audio) != 1:
+            raise SystemExit(f'Missing exported audio or import remap: {path}')
+
+    # The shipped delivery needs modeled items, courier, radio, and their
+    # recorded sounds, not merely a working editor checkout.
+    guard_models = sorted((root / 'assets/jobs/guard/supply').glob('*.glb'))
+    if len(guard_models) != 23 or not {'courier_rebound.glb', 'rear_yard_extensions.glb'} <= {p.name for p in guard_models}:
+        raise SystemExit(f'Expected the 23 approved supply models including rebound courier and rear yard, got {len(guard_models)}')
+    for path in guard_models:
+        remap = find(path.relative_to(root).as_posix() + '.import')
+        meshes = [n for n in entries if Path(n).name.startswith(path.name + '-')
+                  and n.endswith('.scn')]
+        if len(remap) != 1 or len(meshes) != 1:
+            raise SystemExit(f'Missing authored supply mesh or import remap: {path.name}')
+    supply_recordings = ('bag_zip', 'door_knock', 'metal_can', 'phone_pickup', 'thrashers_nasa_01', 'thrashers_nasa_02', 'thrashers_nasa_03')
+    for clip in supply_recordings:
+        require_ogg(f'assets/audio/jobs/guard/supply/{clip}.ogg')
+    for bank, variants in (('wood', 'abc'), ('stone', 'abcde'), ('grass', 'abc')):
+        for variant in variants:
+            require_ogg(f'assets/audio/street/step_{bank}_{variant}.ogg')
+    for texture in ('rear_cabinet_paint_color', 'rear_door_paint_color', 'rear_door_paint_normal', 'rear_door_paint_rough'):
+        path = f'assets/jobs/guard/supply/{texture}.png'
+        images = [n for n in entries if Path(n).name.startswith(texture + '.png-') and n.endswith('.ctex')]
+        if len(find(path + '.import')) != 1 or not images:
+            raise SystemExit(f'Missing authored oak material {path}')
+    courier_maps = sorted((root / 'assets/jobs/guard/supply/courier_rebound_textures').glob('*.png'))
+    if len(courier_maps) != 9:
+        raise SystemExit(f'Expected the 9 original courier textures, got {len(courier_maps)}')
+    for path in courier_maps:
+        images = [n for n in entries if Path(n).name.startswith(path.name + '-') and n.endswith('.ctex')]
+        if len(find(path.relative_to(root).as_posix() + '.import')) != 1 or not images:
+            raise SystemExit(f'Missing original courier material {path.name}')
+    print(f'GUARD_SUPPLY_CONTENTS_OK models=23 recordings={len(supply_recordings)} oak_maps=4 courier_maps=9')
+
+
+def check_atmosphere_pack(z, root):
+    """Keep the star catalogue notice in the distributed binary and verify runtime data."""
+    entries = z.namelist()
+    notice = 'assets/jobs/guard/SCIENCE-CREDITS.txt'
+    found = [n for n in entries if n == notice or n.endswith('/' + notice)]
+    if len(found) != 1:
+        raise SystemExit('Missing redistributed star catalogue notice')
+    with z.open(found[0]) as actual, (root / notice).open('rb') as expected:
+        if digest(actual) != digest(expected):
+            raise SystemExit('Atmosphere notice differs from source')
+    for script in ('scripts/jobs/guard_science_data.gd', 'scripts/jobs/guard_sky.gd', 'scripts/atmosphere/renderer.gd'):
+        if not any(n == script + '.remap' or n.endswith('/' + script + '.remap') for n in entries):
+            raise SystemExit('Missing atmosphere runtime: ' + script)
+    for shader in ('scripts/atmosphere/sky_composite.gdshader', 'scripts/atmosphere/sky_integrator.gdshader', 'scripts/jobs/guard_splash.gdshader'):
+        if not any(n == shader or n.endswith('/' + shader) or n == shader + '.remap' or n.endswith('/' + shader + '.remap') for n in entries):
+            raise SystemExit('Missing atmosphere shader: ' + shader)
+    print('ATMOSPHERE_CONTENTS_OK runtime=3 shaders=3 notice=exact')
+
+def check_fashion_pack(z, root):
+    """Use actual imported authored meshes and audio, not script-only success."""
+    entries = z.namelist()
+    def find(path):
+        return [n for n in entries if n == path or n.endswith('/' + path)]
+    for model in ('atelier', 'wardrobe', 'beaver-runway', 'tailoring', 'wigs'):
+        path = f'assets/jobs/fashion/{model}.glb'
+        imported = [n for n in entries if Path(n).name.startswith(model + '.glb-') and n.endswith('.scn')]
+        if len(find(path + '.import')) != 1 or len(imported) != 1:
+            raise SystemExit(f'Missing authored fashion model or import remap: {path}')
+        with z.open(imported[0]) as actual, (root / '.godot/imported' / Path(imported[0]).name).open('rb') as baked:
+            if digest(actual) != digest(baked):
+                raise SystemExit(f'Fashion model differs from verified stage: {path}')
+    # glTF importer externalizes the embedded named PBR maps. Ensure
+    # all ten color/normal resources follow the exact authored hero.
+    for surface in ('cloth', 'fur', 'hair', 'leather', 'tail'):
+        for channel in ('color', 'normal'):
+            name = f'beaver-runway_{surface}-{channel}.png'
+            path = f'assets/jobs/fashion/{name}'
+            images = [n for n in entries if Path(n).name.startswith(name + '-') and n.endswith('.ctex')]
+            if len(find(path + '.import')) != 1 or len(images) != 1:
+                raise SystemExit(f'Missing fashion PBR map/remap: {path}')
+            with z.open(images[0]) as actual, (root / '.godot/imported' / Path(images[0]).name).open('rb') as baked:
+                if digest(actual) != digest(baked):
+                    raise SystemExit(f'Fashion PBR map differs from verified stage: {path}')
+    for clip in ('itsallthesame', 'goth-rave', 'edgy-game-music', 'applause', 'boo', 'splat'):
+        path = f'assets/jobs/fashion/{clip}.ogg'
+        imported = [n for n in entries if Path(n).name.startswith(clip + '.ogg-') and n.endswith('.oggvorbisstr')]
+        if len(find(path + '.import')) != 1 or len(imported) != 1:
+            raise SystemExit(f'Missing fashion recorded audio or remap: {path}')
+        with z.open(imported[0]) as actual, (root / '.godot/imported' / Path(imported[0]).name).open('rb') as baked:
+            if digest(actual) != digest(baked):
+                raise SystemExit(f'Fashion recording differs from verified stage: {path}')
+    notice = 'assets/jobs/fashion/CREDITS.txt'
+    found = find(notice)
+    if len(found) != 1:
+        raise SystemExit('Missing fashion CC0 audio attribution')
+    with z.open(found[0]) as actual, (root / notice).open('rb') as expected:
+        if digest(actual) != digest(expected):
+            raise SystemExit('Fashion attribution differs from staged credits')
+    for script in ('lab','contest','model'):
+        if len(find(f'scripts/jobs/fashion/{script}.gd.remap')) != 1:
+            raise SystemExit(f'Missing fashion runtime: {script}')
+    print('FASHION_CONTENTS_OK models=5 maps=10 recordings=6 credits=exact runtime=3')
+
+def check_mining_pack(z, root):
+    """The test profession needs actual modeled assets and recorded shovel cues."""
+    entries = z.namelist()
+    def find(path):
+        return [n for n in entries if n == path or n.endswith('/' + path)]
+    for model in ('digger-hut', 'digger-door', 'digger-shovel', 'digger-site'):
+        path = f'assets/jobs/mining/{model}.glb'
+        meta = find(path + '.import')
+        scenes = [n for n in entries if Path(n).name.startswith(model + '.glb-') and n.endswith('.scn')]
+        if len(meta) != 1 or len(scenes) != 1:
+            raise SystemExit(f'Missing Digger modeled asset or remap: {path}')
+        local = root / '.godot/imported' / Path(scenes[0]).name
+        if not local.is_file():
+            raise SystemExit(f'Missing compiled Digger model: {local}')
+        with z.open(scenes[0]) as actual, local.open('rb') as baked:
+            if digest(actual) != digest(baked):
+                raise SystemExit(f'Digger model does not match verified stage: {path}')
+    for clip in ('soft_a','soft_b','soft_c','hard_a','hard_b','hard_c'):
+        path=f'assets/audio/jobs/mining/{clip}.ogg'
+        audio=[n for n in entries if Path(n).name.startswith(clip+'.ogg-') and n.endswith('.oggvorbisstr')]
+        if len(find(path+'.import'))!=1 or len(audio)!=1:
+            raise SystemExit(f'Missing Digger physical shovel recording: {path}')
+    for name in ('oak_diff','oak_nor_gl','oak_rough'):
+        path=f'assets/jobs/mining/shared/{name}.jpg'
+        images=[n for n in entries if Path(n).name.startswith(name+'.jpg-') and n.endswith('.ctex')]
+        if len(find(path+'.import'))!=1 or not images:
+            raise SystemExit(f'Missing Digger shared material map: {path}')
+    if len(find('assets/jobs/mining/CREDITS.md'))!=1:
+        raise SystemExit('Missing Digger art/audio license credits')
+    print('DIGGER_CONTENTS_OK models=4 shared_oak_maps=3 recordings=6 credits=present')
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
@@ -158,32 +322,10 @@ def main():
             if len(find(path + '.import')) != 1 or len(imported) != 1:
                 raise SystemExit(f'Missing authored brewing mesh or import remap: {path}')
         print('GUARD_BREW_CONTENTS_OK models=3 recorded_power_cues=2')
-        # The shipped delivery needs modeled items, courier, radio, and their
-        # recorded sounds, not merely a working editor checkout.
-        guard_models = sorted((root / 'assets/jobs/guard/supply').glob('*.glb'))
-        if len(guard_models) != 24 or not {'courier_rebound.glb', 'rear_yard_extensions.glb'} <= {p.name for p in guard_models}:
-            raise SystemExit(f'Expected the 24 approved supply models including rebound courier and rear yard, got {len(guard_models)}')
-        for path in guard_models:
-            remap = find(path.relative_to(root).as_posix() + '.import')
-            meshes = [n for n in entries if Path(n).name.startswith(path.name + '-')
-                      and n.endswith('.scn')]
-            if len(remap) != 1 or len(meshes) != 1:
-                raise SystemExit(f'Missing authored supply mesh or import remap: {path.name}')
-        for clip in ('bag_zip', 'door_knock', 'metal_can', 'phone_pickup', 'radio_squelch'):
-            require_ogg(f'assets/audio/jobs/guard/supply/{clip}.ogg')
-        for texture in ('rear_cabinet_paint_color', 'rear_door_paint_color', 'rear_door_paint_normal', 'rear_door_paint_rough'):
-            path = f'assets/jobs/guard/supply/{texture}.png'
-            images = [n for n in entries if Path(n).name.startswith(texture + '.png-') and n.endswith('.ctex')]
-            if len(find(path + '.import')) != 1 or not images:
-                raise SystemExit(f'Missing authored oak material {path}')
-        courier_maps = sorted((root / 'assets/jobs/guard/supply/courier_rebound_textures').glob('*.png'))
-        if len(courier_maps) != 9:
-            raise SystemExit(f'Expected the 9 original courier textures, got {len(courier_maps)}')
-        for path in courier_maps:
-            images = [n for n in entries if Path(n).name.startswith(path.name + '-') and n.endswith('.ctex')]
-            if len(find(path.relative_to(root).as_posix() + '.import')) != 1 or not images:
-                raise SystemExit(f'Missing original courier material {path.name}')
-        print('GUARD_SUPPLY_CONTENTS_OK models=24 recordings=5 oak_maps=4 courier_maps=9')
+        check_fashion_pack(z, root)
+        check_guard_physical_pack(z, root)
+        check_atmosphere_pack(z, root)
+        check_mining_pack(z, root)
         native_extras = (
             *sorted((root / 'assets/metro/tunnel_native').glob('*.scn')),
             *sorted((root / 'assets/interior_craft').rglob('*.scn')),

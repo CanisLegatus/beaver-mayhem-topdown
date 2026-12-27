@@ -93,6 +93,26 @@ func _test()->void:
   g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
   for i in 5:await process_frame
   check(g.mode=="job_test_options" and not is_instance_valid(g.view.guard_lab),"native back closes "+job)
+ # Both new disposable professions must share this real picker without
+ # overlapping the old buttons or silently replacing one another.
+ var digger_button:Button=g.view.panel.get_node_or_null("JobTest_digger")
+ var fashion_button:Button=g.view.panel.get_node_or_null("JobTest_fashion")
+ check(is_instance_valid(digger_button) and is_instance_valid(fashion_button),"both new profession shortcuts exist")
+ if is_instance_valid(digger_button) and is_instance_valid(fashion_button):
+  check(not digger_button.get_global_rect().intersects(fashion_button.get_global_rect()),"separate reachable new shortcuts")
+ for job in ["digger","fashion"]:
+  await press(g.view.panel.get_node_or_null("JobTest_"+job))
+  var new_lab:Node=g.view.guard_lab
+  var deadline:=Time.get_ticks_msec()+120000
+  while is_instance_valid(new_lab) and not new_lab.ready_play and Time.get_ticks_msec()<deadline:await process_frame
+  check(g.mode=="jobs" and is_instance_valid(new_lab) and new_lab.ready_play,"new ordinary direct entry "+job)
+  if is_instance_valid(new_lab) and new_lab.ready_play:
+   if job=="digger":check(new_lab.terrain.field.size()==90*78*90 and not new_lab.tool_taken,"real deep terrain, fresh shovel on rack")
+   else:check(new_lab.logic.state=="prep" and new_lab.models.size()>=6,"real fashion room and six entrants")
+  check(g.money==173 and g.work_board.contract.is_empty(),"new disposable shift has no campaign side-effect "+job)
+  g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+  for i in 5:await process_frame
+  check(g.mode=="job_test_options" and not is_instance_valid(g.view.guard_lab),"native back closes "+job)
  await press(g.view.panel.get_node_or_null("JobTest_courier"))
  var guest:Node=g.view.courier_guest
  check(is_instance_valid(guest) and guest.disposable_job_world and guest!=g,"courier uses independently mounted game")

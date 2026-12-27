@@ -135,7 +135,7 @@ func _test()->void:
  for k:String in requested:wanted=wanted and int(table.night.delivery.asked[k])==int(requested[k])
  check(wanted and is_equal_approx(table.night.delivery.due-table.night.delivery.phase_at,15.),"actual order controls quote physical order and 15 second express")
  await wait(.55)
- await focus("door");await button(head.primary);await wait(.95)
+ await focus("door");await button(head.primary);await wait(1.35)
  check(flow.mode=="peek","watch approach through real rear door")
  if not await until("approach",45.):check(false,"real van approaches");quit(2);return
  await wait(2.48);await frame("01-van-exit")
@@ -148,7 +148,7 @@ func _test()->void:
  # Verify the real physical knock on the shut leaf, then peek and accept.
  await button(flow.return_button);await wait(5.15)
  check(closed_bag_clearance>.08,"full closed bag footprint clears the shut door")
- await focus("door");await button(head.primary);await wait(.92)
+ await focus("door");await button(head.primary);await wait(1.35)
  var walk_metrics:Dictionary=props.gait_metrics()
  check(steps>=5,"audible step cue events follow contact transitions")
  check(walk_metrics.samples>30,"sampled repeated planted sole contacts")
@@ -181,7 +181,7 @@ func _test()->void:
   var count:int=int(flow.stock.water_ml)/5000 if k=="water" else int(flow.stock[k])
   check(count==packed[k],"real handover adds physically delivered "+k)
  await button(flow.return_button);await wait(.55)
- await focus("door");await button(head.primary);await wait(.7)
+ await focus("door");await button(head.primary);await wait(1.35)
  await frame("06-departure")
  check(await until("idle",40.),"courier drives out of actual yard")
  print("COURIER_LIVE ",checks-failure,"/",checks,

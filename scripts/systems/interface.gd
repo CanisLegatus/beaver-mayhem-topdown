@@ -133,11 +133,14 @@ func _test_jobs_return()->void:
  game.show_screen("test_options" if game.lab_front else "job_test_options")
 
 func _open_guard_lab(job:="guard")->void:
- if is_instance_valid(guard_lab) or not _in_test_job_picker() or job not in TestJobCatalog.HIRING:return
+ if is_instance_valid(guard_lab) or not _in_test_job_picker() or (job not in TestJobCatalog.HIRING and job not in ["digger","fashion"]):return
  if job=="courier":_open_courier_lab();return
  game.mode="jobs";game.controls.reset();clear_panel()
  # No mesh or character is loaded when entering the regular main menu.
- var lab_script=load("res://scripts/jobs/guard_shift_lab.gd")
+ var lab_path:="res://scripts/jobs/guard_shift_lab.gd"
+ if job=="digger":lab_path="res://scripts/jobs/mining/lab.gd"
+ elif job=="fashion":lab_path="res://scripts/jobs/fashion/lab.gd"
+ var lab_script=load(lab_path)
  guard_lab=lab_script.new();panel.add_child(guard_lab)
  guard_lab.closed.connect(_close_guard_lab,CONNECT_ONE_SHOT)
  guard_lab.begin(game,panel,job)
@@ -229,6 +232,11 @@ func _test_job_buttons()->void:
   var shortcut:=button(panel,TestJobCatalog.title(job),Vector2(x,y),Vector2(433,65),_open_guard_lab.bind(job))
   shortcut.name="GuardShiftLab" if job=="guard" else "JobTest_"+job
   label(panel,descriptions[job],Vector2(x+10.,y+65.),15,Color("#91c9c2"))
+ var digger:=button(panel,"Копатель 2000",Vector2(491,353),Vector2(433,65),_open_guard_lab.bind("digger"))
+ digger.name="JobTest_digger"
+ label(panel,"Объёмный карьер · лопата · терминал",Vector2(501,418),15,Color("#91c9c2"))
+ var fashion:=button(panel,"Модный показ",Vector2(28,462),Vector2(433,65),_open_guard_lab.bind("fashion"))
+ fashion.name="JobTest_fashion"
  var back:Callable=func():game.show_screen(test_return if game.lab_front else "test_options")
  button(panel,"НАЗАД",Vector2(672,470),Vector2(260,50),back)
 

@@ -82,6 +82,15 @@ func _warm()->void:
    _show(body)
    body.position=Vector3(-1.9+.9*i,.02,-7.7)
    i+=1
+ # Prime both real worker material/skin instances behind the loading HUD.
+ var walker=table.head_look.get("walk") if is_instance_valid(table.head_look) else null
+ if is_instance_valid(walker):
+  var index:=0
+  for row:Dictionary in walker.site.actors:
+   _show(row.node)
+   row.node.position=Vector3(-1.6+index*2.7,.04,-9.6)
+   row.rig.stand(0.)
+   index+=1
  table.salt.animator.advance(0.0)
  var thief_anim:AnimationPlayer=table.yard.cast.player
  if is_instance_valid(thief_anim) and thief_anim.has_animation(&"sneak_walk"):
@@ -176,6 +185,19 @@ func _warm()->void:
   await _render_frame()
   _undo_visuals()
   p.bag.reparent(parent,false);p.bag.transform=bag_local
+ if is_instance_valid(walker):
+  # Outdoor side paths/materials submit once before live locomotion, without
+  # moving the runtime body or consuming any shift time.
+  _show(table.supply.props.rear_extensions)
+  table.camera.transform=Transform3D(Basis.looking_at(Vector3(-.72,-.09,-.65),Vector3.UP),Vector3(2.42,1.56,-1.62))
+  table.camera.fov=56.
+  await _render_frame()
+  # Compile the actual district materials in all four bearings before the
+  # first street look. Do not initialize a second world or consume shift time.
+  for direction in [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]:
+   table.camera.transform=Transform3D(Basis.looking_at(direction+Vector3.UP*.10,Vector3.UP),Vector3(2.42,1.56,-8.2))
+   await _render_frame()
+  _undo_visuals()
  table.camera.transform=saved;table.camera.fov=lens
  _status(8,"Готово")
  await _render_frame()

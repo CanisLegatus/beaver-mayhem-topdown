@@ -10,7 +10,7 @@ var motion:Tween
 var open:=false
 
 func setup()->void:
- position=Vector3(.644,1.347,-3.596)
+ position=Vector3(1.432,1.347,-3.596)
  rotation.y=-PI*.5
  _mesh(self,BODY,Vector3.ZERO)
  hinge=Node3D.new();hinge.position=Vector3(-.188,0,.074);add_child(hinge)
@@ -24,7 +24,7 @@ func setup()->void:
  set_lamps(0)
 
 func look_pose()->Transform3D:
- var eye:=Vector3(.095,1.346,-3.326)
+ var eye:=position+Vector3(-.57,0.,.236)
  return Transform3D(Basis.looking_at(position-eye,Vector3.UP),eye)
 
 func _mesh(parent:Node3D,shape:Mesh,at:Vector3)->MeshInstance3D:

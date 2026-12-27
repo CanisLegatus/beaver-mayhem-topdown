@@ -156,7 +156,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    &"player":Vector3(.51,.68,-3.06),&"cards":GuardDurakTray.LOCATION+Vector3(-.015,.02,0.),
    &"paw":GuardDurakTray.LOCATION+Vector3(-.113,.019,0.),
    &"lamp":Vector3(-.635,1.118,-4.080),&"kettle":GuardTea.KETTLE,
-   &"window":Vector3(0,1.5,-4.4),&"door":Vector3(.48,1.28,-2.88)}
+   &"window":Vector3(0,1.5,-4.4),&"door":Vector3(.40,1.28,-.94)}
   var bed:Vector3=cozy.dog.global_position if cozy.dog.is_inside_tree() else cozy.dog.position
   # The narrow walking strip is behind the desk, clear of its front legs.
   var routes:Dictionary[StringName,Vector3]={&"bed":bed,&"table":bed,&"player":bed+Vector3(.19,0.,0.)}
@@ -311,7 +311,7 @@ func _build_scene()->void:
   weather=GuardWeather.new();yard.add_child(weather);weather.setup(night,not low_quality)
   tea=GuardTea.new();space.add_child(tea);tea.setup()
   diagnostic=GuardDiagnostic.new();space.add_child(diagnostic);diagnostic.setup()
-  sky=GuardSky.new();space.add_child(sky);sky.setup()
+  sky=GuardSky.new();space.add_child(sky);sky.setup(low_quality)
  if night.is_empty():
   _box(board_space,Vector3(0,.80,.15),Vector3(10.67,.045,5.78),felt)
   for z in [-2.74,3.03]:_box(board_space,Vector3(0,.841,z),Vector3(10.88,.085,.10),brass)
@@ -669,6 +669,7 @@ func _hint()->void:
 
 
 func is_at_table()->bool:
+ if is_instance_valid(head_look) and is_instance_valid(head_look.get("walk")) and head_look.walk.active:return false
  return night.is_empty() or (not night.outside and not dog_view and not diagnostic_view and not coffee_view and not coffee_discard_view and (not is_instance_valid(supply) or not supply.open_now()))
 
 func _set_view(outside:bool,animate:=true)->void:
@@ -715,14 +716,15 @@ func _switch_guard_view(view:String,animate:bool)->void:
  view_in_motion=animate
  if animate:
   if view=="supply" and supply.view_key() in ["door","peek","delivery_approach"]:
-   var turn:=Transform3D(goal.basis,camera.transform.origin)
-   camera_tween=create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-   camera_tween.tween_property(camera,"transform",turn,.46)
-   camera_tween.parallel().tween_property(camera,"fov",goal_fov,.46)
-   camera_tween.tween_property(camera,"transform",goal,.40)
-   camera_tween.tween_callback(func():
-    view_in_motion=false
-    _refresh_watch())
+   if camera.position.z < -2.35:
+    _guard_walk_to(goal,goal_fov,_refresh_watch)
+   else:
+    camera_tween=create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+    camera_tween.tween_property(camera,"transform",goal,.58)
+    camera_tween.parallel().tween_property(camera,"fov",goal_fov,.58)
+    camera_tween.tween_callback(func():
+     view_in_motion=false
+     _refresh_watch())
    if is_instance_valid(sound):sound.outside(false)
    _apply_booth_light();_redraw_cards(false)
    _refresh_watch();return
@@ -742,6 +744,31 @@ func _switch_guard_view(view:String,animate:bool)->void:
  if not is_instance_valid(head_look):
   _set_notice("У окна · свайп вниз вернёт к столу." if outside else "Коснись Жучки, чтобы погладить. Или предложи сыграть." if dog_view else "Диагностика отключившегося контура." if diagnostic_view else "Слева Жучка. Прямо окно во двор.",AQUA)
  _refresh_watch()
+
+# Walking focus only for the rear service door. Stay within the room and
+# arc around the actual chair before aligning to the center of the doorway.
+func _guard_walk_to(goal:Transform3D,lens:float,done:Callable)->void:
+ var start:Transform3D=camera.transform
+ var initial_lens:float=camera.fov
+ var heading_out:bool=start.origin.z<goal.origin.z
+ var turn_first:=.22 if heading_out else .28
+ var seat_side:=Vector3(.88,1.53,-3.36)
+ var aisle:=Vector3(.89,1.56,-1.92)
+ var first:=seat_side if heading_out else aisle
+ var second:=aisle if heading_out else seat_side
+ if is_instance_valid(camera_tween):camera_tween.kill()
+ view_in_motion=true
+ camera_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ camera_tween.tween_method(func(t:float):
+  var u:=1.-t
+  var eye:=u*u*u*start.origin+3.*u*u*t*first+3.*u*t*t*second+t*t*t*goal.origin
+  eye.y+=.019*sin(TAU*2.*t)*sin(PI*t)
+  camera.transform=Transform3D(start.basis.slerp(goal.basis,smoothstep(0.,turn_first+.50,t)),eye)
+  camera.fov=lerpf(initial_lens,lens,smoothstep(0.,1.,t))
+ ,0.,1.,1.24)
+ camera_tween.tween_callback(func():
+  view_in_motion=false
+  done.call())
 
 func _set_guard_lens(view:String)->void:
  # All three views are the same live camera and miniature physical booth.
@@ -797,6 +824,7 @@ func _pick_drink()->void:
   _refresh_watch()
 
 func _coffee_look(view:String)->void:
+ if is_instance_valid(head_look) and is_instance_valid(head_look.get("walk")) and head_look.walk.active:head_look.walk.suspend()
  if view=="yard":coffee_discard_view=false
  _switch_guard_view(view,true)
  if view=="discard":_set_notice("Выливаешь испорченный кофе в окно.",GOLD)
@@ -930,8 +958,8 @@ func _wave_dog_cue(count:int)->void:
 func _radio_events()->void:
  var cues:=GuardRadio.step(night)
  if "radio" in cues:
-  supply.play_prop("radio")
-  if not _guard_asleep():_set_notice("Thrashers Radio · Соседи: «У нас опять шарятся. Идут к тебе. Гляди в оба».",GOLD)
+  if is_instance_valid(supply.props):supply.props.play_radio_warning(int(night.seed),float(night.radio.begin))
+  if not _guard_asleep():_set_notice("Thrashers Radio · Соседи заметили налётчиков. Следи за двором.",GOLD)
  var scared:=GuardRadio.dog_step(night,supply_stock) if _zhuchka_available() else 0
  if scared>0:_wave_dog_cue(scared)
  if "loss" in cues and not _guard_asleep():_set_notice("Налётчики унесли мешок · −$%d."%GuardNight.PENALTY,GOLD)
@@ -1237,18 +1265,17 @@ func _process(dt:float)->void:
   quiet_paint-=dt
   if quiet_paint<=0.0:
    quiet_paint=.09
-   var tone:Color=yard.light_for(night.seconds)
    var transition:float=yard.darkness(night.seconds)
    var toward:Vector3=sky.update_sky(night.seconds)
-   sunlight.look_at_from_position(Vector3(toward.x,maxf(3.,toward.y),toward.z*.4),Vector3(0,0,-13))
+   sunlight.look_at_from_position(toward,Vector3.ZERO,Vector3.UP)
    var rain:float=weather.rain
-   sunlight.light_color=tone.lerp(Color("#829bb5"),rain*.48)
    var outage:bool=not yard.power_available
-   sunlight.light_energy=lerpf(.92,.022 if outage else .049,transition)*(1.-rain*.36)
-   sky.apply_cloud_cover(rain)
-   ambient.environment.background_color=Color("#7e7670").lerp(Color("#09131f"),transition)
-   ambient.environment.ambient_light_color=Color("#b3c9b0").lerp(Color("#768ca8"),transition)
-   ambient.environment.ambient_light_energy=lerpf(.67,.008 if outage else .023,transition)
+   var base_cloud:float=0. if posmod(int(night.seed),4)==0 else 1.
+   var target_cloud:float=3. if weather.plan.kind=="storm" else 2.
+   var blend_cloud:float=smoothstep(.015,.42,rain)
+   var cloud_class:float=lerpf(base_cloud,target_cloud,blend_cloud)
+   sky.apply_cloud_cover(rain,0. if outage and transition>.85 else weather.flash,cloud_class,float(posmod(int(night.seed),101)))
+   _apply_sky_exposure(transition,rain,cloud_class,outage)
    if outage and transition>.85 and is_instance_valid(weather.lightning):weather.lightning.hide()
    local_darkness=maxf(transition,rain*.38);_apply_booth_light()
    _refresh_watch()
@@ -1259,3 +1286,23 @@ func _process(dt:float)->void:
   if had_morning:morning_left-=dt
   if morning_left<=0.0:
    receipt_sent=true;_command("morning")
+
+
+# Use the same cloud formation for sky opacity, the direct beam and diffuse ground
+# illumination. Diffuse fill remains while the optically thick deck occludes the sun.
+func _apply_sky_exposure(transition:float,rain:float,formation:float,outage:bool)->void:
+ var transmittance:float=sky.direct_transmittance(formation,rain)
+ var cloud_shade:=1.-transmittance
+ sunlight.light_color=sky.surface_light.lerp(Color("#9eb0c4"),cloud_shade*.36)
+ var sun_ground:float=smoothstep(-.833,24.,sky.solar_elevation)
+ var moon_ground:float=sky.lunar_fraction*maxf(0.,sin(deg_to_rad(sky.lunar_elevation)))
+ sunlight.light_energy=(.93*sun_ground+.031*moon_ground)*transmittance
+ if outage and transition>.85:sunlight.light_energy=minf(sunlight.light_energy,.022)
+ ambient.environment.background_color=Color("#7e7670").lerp(Color("#09131f"),transition)
+ var sky_fill:=Color("#b3c9b0").lerp(Color("#a8b8ce"),cloud_shade*.82)
+ ambient.environment.ambient_light_color=sky_fill.lerp(Color("#768ca8"),transition)
+ ambient.environment.ambient_light_energy=lerpf(lerpf(.67,.54,cloud_shade),.008 if outage else .023,transition)
+ ambient.environment.fog_enabled=true
+ ambient.environment.fog_sky_affect=0.
+ ambient.environment.fog_density=.00065+rain*.0038+cloud_shade*.00065
+ ambient.environment.fog_light_color=ambient.environment.ambient_light_color*lerpf(.66,.015,transition)

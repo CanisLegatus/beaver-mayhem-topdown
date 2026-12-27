@@ -143,6 +143,23 @@ for test_name in guard_chase_voice guard_salt_public public_test_shift_entry gua
   check "$test_name" "$tmp/$test_name.log"
 done
 check guard_free_look "$tmp/guard-free-look.log"
+# Deterministic active gameplay simulation clock, not a rendering FPS cap.
+# Retain the full physical walk at normal and low presentation cadences.
+check_fixed() {
+  local name="$1" log="$2" clock="$3"; shift 3
+  timeout 300 godot --headless --fixed-fps "$clock" --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$log"
+  if grep -Eq 'FAILED|^FAIL |SCRIPT ERROR' "$log"; then echo 'Game smoke did not pass.' >&2; return 1; fi
+}
+check_fixed guard_walk_runtime "$tmp/guard-walk-runtime-60.log" 60
+check_fixed guard_walk_runtime "$tmp/guard-walk-runtime-12.log" 12
+check_fixed guard_atmosphere_acceptance "$tmp/guard-atmosphere.log" 30
+check digger_voxel_core "$tmp/digger-voxel.log"
+check_fixed digger_runtime "$tmp/digger-runtime.log" 30
+check_fixed digger_deep_runtime "$tmp/digger-deep-runtime.log" 30
+check_fixed digger_descending_runtime "$tmp/digger-descending-runtime.log" 30
+check_fixed fashion_model "$tmp/fashion-model.log" 30
+check_fixed fashion_runtime "$tmp/fashion-runtime.log" 30
+check_fixed fashion_walkthrough "$tmp/fashion-walkthrough.log" 30
 check guard_shift_rhythm "$tmp/guard-shift-rhythm.log"
 check guard_courier_runtime "$tmp/guard-courier-full.log" -- --brief full
 check guard_courier_runtime "$tmp/guard-courier-claim.log" -- --brief claim

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Active shift time, never an app-wide cooldown. State lives in the same saved watch as raids.
-## At full energy: 5:26 before the first yawn, 8:00 before unassisted sleep.
-const AWAKE_TIME:=480.0
+## At full energy: 4:25 before the first yawn, 6:30 before unassisted sleep.
+const AWAKE_TIME:=390.0
 const DROWSY_ENERGY:=.32
 const SLEEP_SKIP:=120.0
 const SLEEP_SECONDS:=4.0

@@ -18,6 +18,7 @@ var fur_reduced:=false
 const FurSettings=preload("res://scripts/systems/guard_fur_settings.gd")
 const FUR_NAMES:=["Шерсть: авто","Шерсть: низкая","Шерсть: высокая"]
 var fill:OmniLight3D
+var rear_fill:OmniLight3D
 var dog_light:Node3D
 var dog:Node3D
 var release_face:Node3D
@@ -54,15 +55,14 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
   pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   add_child(pane)
  add_child(Dressing.instantiate())
- preload("res://scripts/visual/interior_craft.gd").mount(self,"keepers_keypress",Vector3(-.696,.9,-3.88),Vector3.ONE,PI*.5)
- preload("res://scripts/visual/interior_craft.gd").mount(self,"watch_radio",Vector3(-.665,1.05,-4.253),Vector3.ONE,PI*.5)
- _plaque("ГАЛЕТЫ",Vector3(-.590,.786,-3.120),Color("#613d23"),.00029)
- _plaque("ГРАФИК\nДЕЖУРСТВ",Vector3(-.703,1.073,-3.530),Color("#643529"),.00054)
- var hall_note:=_plaque("ПОЛИГОН № 4",Vector3(-.504,.956,-2.922),Color("#643529"),.00061)
+ preload("res://scripts/visual/interior_craft.gd").mount(self,"keepers_keypress",Vector3(-1.446,.9,-3.88),Vector3.ONE,PI*.5)
+ _plaque("ГАЛЕТЫ",Vector3(-1.340,.786,-3.120),Color("#613d23"),.00029)
+ _plaque("ГРАФИК\nДЕЖУРСТВ",Vector3(-1.453,1.073,-3.530),Color("#643529"),.00054)
+ var hall_note:=_plaque("ПОЛИГОН № 4",Vector3(-.504,.956,-.990),Color("#643529"),.00061)
  hall_note.rotation_degrees.y=180.0
  off_marker=SwitchLever.instantiate() as Node3D
  off_marker.name="SwitchLever"
- off_marker.position=Vector3(-.687,1.103,-3.397)
+ off_marker.position=Vector3(-1.437,1.103,-3.397)
  add_child(off_marker)
  var lever:=off_marker.find_child("keeper-switch-lever",true,false) as MeshInstance3D
  if lever:
@@ -95,9 +95,14 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  fill.position=Vector3(-.255,.456,-3.481);fill.omni_range=.88;fill.light_color=Color("#efcfad")
  fill.light_energy=.45 if not low_quality else .37
  add_child(fill)
+ rear_fill=OmniLight3D.new();rear_fill.name="TimberCeilingBounce"
+ rear_fill.position=Vector3(.06,1.82,-2.31);rear_fill.omni_range=2.86
+ rear_fill.light_color=Color("#ffce99");rear_fill.light_energy=0.17
+ rear_fill.shadow_enabled=false;add_child(rear_fill)
  set_lamp(true,0.35)
 
 func set_lamp(enabled:bool,darkness:float,powered:=true)->void:
+ if is_instance_valid(rear_fill):rear_fill.light_energy=(.24 if enabled else .090) if powered else 0.
  if bulb:bulb.emission_energy_multiplier=1.3 if enabled else 0.0
  if console_tip:console_tip.emission_energy_multiplier=.86 if enabled else 0.
  off_marker.rotation.z=-.42 if enabled else .42

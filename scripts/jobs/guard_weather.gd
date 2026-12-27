@@ -2,8 +2,12 @@ extends Node3D
 ## Entire weather state is a projection of the durable shift seed and clock.
 ## One batched streak draw, at most eight depth-tested puddles and one
 ## shadowless local lightning light. Nothing in the city scene is updated.
+const SPEED_OF_SOUND:=343. # m/s at 20 C; NOAA thunder travel reference.
+const REFERENCE_STRIKE_RANGE:=212.66 # metres; preserves original warning/raids timing.
+const THUNDER_TRAVEL:=REFERENCE_STRIKE_RANGE/SPEED_OF_SOUND
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const RAIN_SHADER=preload("res://scripts/jobs/guard_rain.gdshader")
+const SPLASH_SHADER=preload("res://scripts/jobs/guard_splash.gdshader")
 const PUDDLE_SHADER=preload("res://scripts/jobs/guard_wet_ground.gdshader")
 var state:Dictionary
 var plan:Dictionary
@@ -13,6 +17,8 @@ var flash:=0.
 var strike:=-1
 var drops:MultiMeshInstance3D
 var wet:MultiMeshInstance3D
+var splash:MultiMeshInstance3D
+var splash_mat:ShaderMaterial
 var rain_mat:ShaderMaterial
 var wet_mat:ShaderMaterial
 var lightning:OmniLight3D
@@ -45,9 +51,13 @@ static func snapshot(forecast_data:Dictionary,seconds:float)->Vector4:
   var delta:=seconds-float(forecast_data.strikes[i])
   if delta>=0.0 and delta<7.:
    current=i
-   # Only one restrained 120ms flash; separate finite thunder wave.
-   lightning_flash=maxf(lightning_flash,(1.-smoothstep(0.,.12,delta))*.70)
-   rumbles=maxf(rumbles,smoothstep(.6,.9,delta)*(1.-smoothstep(3.,6.8,delta)))
+   # A leader/return sequence with two weaker sub-second strokes.
+   # The independently scheduled audible wave and threat mask are unchanged.
+   var first:float=(1.-smoothstep(0.,.078,delta))*.70
+   var second:=0. if delta<.105 else .43*(1.-smoothstep(.105,.165,delta))
+   var third:=0. if delta<.213 else .24*(1.-smoothstep(.213,.264,delta))
+   lightning_flash=maxf(lightning_flash,maxf(first,maxf(second,third)))
+   rumbles=maxf(rumbles,smoothstep(THUNDER_TRAVEL-.02,THUNDER_TRAVEL+.28,delta)*(1.-smoothstep(3.,6.8,delta)))
  # Encode visual flash and current strike separately; wetness is sampled
  # independently so standing water stays briefly after the rain.
  return Vector4(r,rumbles,lightning_flash,float(current))
@@ -64,26 +74,41 @@ func setup(n:Dictionary,high:bool)->void:
  state=n;plan=forecast(int(n.get("seed",0)))
  if plan.kind=="clear":return
  rain_mat=ShaderMaterial.new();rain_mat.shader=RAIN_SHADER
- var quad:=QuadMesh.new();quad.size=Vector2(.016,.44)
+ var quad:=QuadMesh.new();quad.size=Vector2(.020,.45)
  var rng:=RandomNumberGenerator.new();rng.seed=70649
  var rain_points:Array[Transform3D]=[]
- for i in (260 if high else 132):
-  var at:=Vector3(rng.randf_range(-10.6,10.6),rng.randf_range(.15,5.25),rng.randf_range(-22.,-4.9))
+ for i in (520 if high else 252):
+  var at:=Vector3(rng.randf_range(-10.6,10.6),rng.randf_range(.15,6.65),rng.randf_range(-23.,3.7))
   var basis:=Basis(Vector3.BACK,rng.randf_range(-.27,-.14)).scaled(Vector3(rng.randf_range(.65,1.15),rng.randf_range(.57,1.5),1))
   rain_points.append(Transform3D(basis,at))
- drops=_batch("YardRain",quad,rain_mat,rain_points,AABB(Vector3(-13.,-1.,-24.),Vector3(26.,8.,20.)))
+ drops=_batch("YardRain",quad,rain_mat,rain_points,AABB(Vector3(-13.,-1.,-25.),Vector3(26.,8.,30.)))
  wet_mat=ShaderMaterial.new();wet_mat.shader=PUDDLE_SHADER
  var plane:=PlaneMesh.new();plane.size=Vector2(1.,1.)
  var ponds:Array[Transform3D]=[]
- for row:Vector4 in [Vector4(-1.65,-7.95,1.72,.59),Vector4(1.62,-9.41,1.72,.92),Vector4(-2.44,-11.74,2.25,1.11),
+ for row:Vector4 in [Vector4(.42,-7.90,2.02,.91),Vector4(-1.65,-7.95,1.72,.59),Vector4(1.62,-9.41,1.72,.92),Vector4(-2.44,-11.74,2.25,1.11),
   Vector4(1.18,-13.02,1.38,.83),Vector4(-.69,-15.08,2.28,.97),Vector4(3.21,-17.87,2.34,1.05),
   Vector4(1.36,-20.32,2.7,.74),Vector4(-4.4,-20.64,4.2,1.17)]:
   var y:=.047 if row.y> -19. else .074
   ponds.append(Transform3D(Basis(Vector3.UP,rng.randf_range(-.7,.7)).scaled(Vector3(row.z,1.,row.w)),Vector3(row.x,y,row.y)))
  wet=_batch("RainPuddles",plane,wet_mat,ponds,AABB(Vector3(-8.,0.,-24.),Vector3(16.,1.,18.)))
+ var damp_patch:=MeshInstance3D.new();damp_patch.name="DampPavingSkin"
+ damp_patch.mesh=plane;damp_patch.position=Vector3(0.,.044,-12.15);damp_patch.scale=Vector3(8.7,1.,12.6)
+ damp_patch.material_override=wet_mat;damp_patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ var damp_skin:=wet_mat.duplicate() as ShaderMaterial;damp_skin.set_shader_parameter("broad_wetness",true)
+ damp_patch.material_override=damp_skin;wet.add_child(damp_patch)
+ splash_mat=ShaderMaterial.new();splash_mat.shader=SPLASH_SHADER
+ var impacts:Array[Transform3D]=[]
+ # One cheap batch on the two hardstanding areas; not a physics particle per drop.
+ for i in (130 if high else 54):
+  var rear:=i%4==0
+  var x:=rng.randf_range(-1.32,1.32) if rear else rng.randf_range(-4.3,4.3)
+  var z:=rng.randf_range(-.68,1.95) if rear else rng.randf_range(-18.9,-5.7)
+  var r:=rng.randf_range(.085,.20)
+  impacts.append(Transform3D(Basis.from_scale(Vector3(r,1.,r)),Vector3(x,.049,z)))
+ splash=_batch("RainImpactRings",plane,splash_mat,impacts,AABB(Vector3(-5.,0.,-20.),Vector3(10.,1.,23.)))
  lightning=OmniLight3D.new();lightning.name="DistantLightning"
- lightning.position=Vector3(-3.3,7.5,-11.9);lightning.light_color=Color("#abc6ff")
- lightning.omni_range=19.;lightning.shadow_enabled=false
+ lightning.position=Vector3(-8.,12.5,-16.);lightning.light_color=Color("#c5d6ff")
+ lightning.omni_range=63.;lightning.omni_attenuation=.72;lightning.shadow_enabled=false
  add_child(lightning)
  observe(n.seconds)
 
@@ -102,11 +127,20 @@ func observe(seconds:float)->void:
  if drops.visible:
   rain_mat.set_shader_parameter("watch_seconds",seconds)
   rain_mat.set_shader_parameter("rain_amount",rain)
+  rain_mat.set_shader_parameter("flash",flash)
+  rain_mat.set_shader_parameter("wind",lerpf(.85,3.8,rain))
+ splash.visible=rain>.06
+ if splash.visible:
+  splash_mat.set_shader_parameter("time_seconds",seconds)
+  splash_mat.set_shader_parameter("rain_amount",rain)
+  splash_mat.set_shader_parameter("flash",flash)
  var damp:=smoothstep(float(plan.start),float(plan.start)+30.,seconds)*(1.-smoothstep(float(plan.end),float(plan.end)+40.,seconds))
  wet.visible=damp>.01
  if wet.visible:
-  wet_mat.set_shader_parameter("watch_seconds",seconds)
-  wet_mat.set_shader_parameter("wetness",damp)
-  wet_mat.set_shader_parameter("rain_amount",rain)
+  for m:ShaderMaterial in [wet_mat,wet.get_child(0).material_override]:
+   m.set_shader_parameter("watch_seconds",seconds)
+   m.set_shader_parameter("wetness",damp)
+   m.set_shader_parameter("rain_amount",rain)
+   m.set_shader_parameter("flash",flash)
  lightning.visible=flash>.005
- if lightning.visible:lightning.light_energy=flash*.53
+ if lightning.visible:lightning.light_energy=flash*1.10

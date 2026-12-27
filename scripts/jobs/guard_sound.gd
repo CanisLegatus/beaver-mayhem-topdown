@@ -331,7 +331,7 @@ func _weather_audio(n:Dictionary,dt:float)->void:
  if not active and rain_voice.playing and rain_voice.volume_db< -62.:rain_voice.stop()
  if weather.strike<0 or weather.rumble<=.0 or weather.strike==thunder_played or not thunder_voice.stream:return
  thunder_played=weather.strike
- var offset:=maxf(0.,float(n.seconds)-float(weather.plan.strikes[weather.strike])-.62)
+ var offset:=maxf(0.,float(n.seconds)-float(weather.plan.strikes[weather.strike])-preload("res://scripts/jobs/guard_weather.gd").THUNDER_TRAVEL)
  if offset<thunder_voice.stream.get_length():
   thunder_voice.volume_db=lerpf(-10.5,-4.5,aperture)
   thunder_voice.play(offset)

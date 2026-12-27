@@ -1,0 +1,364 @@
+extends Control
+signal closed
+const Contest=preload("res://scripts/jobs/fashion/contest.gd")
+const Model=preload("res://scripts/jobs/fashion/model.gd")
+const Stick=preload("res://scripts/jobs/guard_walk_stick.gd")
+const Resolution=preload("res://scripts/systems/scene_resolution.gd")
+const Atelier=preload("res://assets/jobs/fashion/atelier.glb")
+const Doors=preload("res://assets/jobs/fashion/wardrobe.glb")
+const CONTACTS=[Vector3(-3.04,1.15,2.4),Vector3(-3.04,1.05,4.55),Vector3(3.04,1.12,2.45),Vector3(3.04,1.12,4.65),Vector3(0,.96,6.65),Vector3(0,1.71,7.36)]
+const LABELS=["Открыть шкаф","Выдвинуть комод","Выбрать обувь","Выбрать парик","Макияж","Посмотреть в зеркало"]
+const RUN_START=Vector3(0,.23,-.76)
+const RUN_END=Vector3(0,.23,-5.20)
+var logic
+var game
+var misses_projectile=0
+var screen:Control
+var content:Control
+var vp:SubViewport
+var surface:TextureRect
+var world:Node3D
+var body:CharacterBody3D
+var camera:Camera3D
+var models:Array[Node3D]=[]
+var wardrobe:Array[Node3D]=[]
+var audience:Array[Node3D]=[]
+var shots:Array[Dictionary]=[]
+var rival_launched:Array[int]=[]
+var player_launched:Array[String]=[]
+var notice:Label
+var status:Label
+var subtitle:Label
+var action:Button
+var exit_button:Button
+var step_button:Button
+var throw_button:Button
+var dodge_button:Button
+var pose_buttons:Array[Button]=[]
+var progress:ProgressBar
+var selection:Panel
+var score:Panel
+var joystick:Control
+var yaw=2.82
+var pitch=-.05
+var pointer=-2
+var look_id=-2
+var axis=Vector2.ZERO
+var origin=Vector2.ZERO
+var mouse_look=false
+var selected=-1
+var inspecting=false
+var orbit=.62
+var zoom=2.45
+var ready_play=false
+var elapsed=0.0
+var prev_state=""
+var ctx=-1
+var slick_time=0.0
+var music:AudioStreamPlayer
+var audio:AudioStreamPlayer
+var audios:Dictionary={}
+func _btn(t:String,r:Rect2,cb:Callable,host:Node=self)->Button:
+ var b:=Button.new();host.add_child(b);b.text=t;b.position=r.position;b.size=r.size
+ b.add_theme_font_size_override("font_size",19);b.pressed.connect(cb);return b
+func _label(t:String,p:Vector2,s:=18,host:Node=self)->Label:
+ var l:=Label.new();host.add_child(l);l.text=t;l.position=p;l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ l.add_theme_font_size_override("font_size",s);l.add_theme_color_override("font_color",Color("#fff0df"))
+ l.add_theme_color_override("font_shadow_color",Color("#281a33"));l.add_theme_constant_override("shadow_offset_x",2);l.add_theme_constant_override("shadow_offset_y",2)
+ return l
+func begin(owner:Node,_host:Control,_job:="fashion")->void:
+ game=owner;screen=self;content=self;size=Vector2(960,540);mouse_filter=Control.MOUSE_FILTER_IGNORE
+ logic=Contest.new();logic.setup();logic.changed.connect(_sync);logic.applause.connect(_crowd)
+ status=_label("МОДНЫЙ ПОКАЗ",Vector2(25,13),22)
+ subtitle=_label("Готовим гримёрку…",Vector2(25,43),17)
+ notice=_label("",Vector2(25,455),18)
+ exit_button=_btn("К тестам",Rect2(816,10,128,45),back)
+ action=_btn("Действие",Rect2(735,461,207,59),_interact)
+ throw_button=_btn("Помидор",Rect2(721,451,223,66),_throw)
+ step_button=_btn("Шаг",Rect2(733,450,211,67),func():logic.beat())
+ dodge_button=_btn("УКЛОН",Rect2(27,451,203,65),_dodge)
+ for i in range(3):pose_buttons.append(_btn(["ЛЕВО","ЦЕНТР","ПРАВО"][i],Rect2(483+i*154,454,144,63),func():logic.beat(i)))
+ progress=ProgressBar.new();add_child(progress);progress.position=Vector2(315,413);progress.size=Vector2(330,18);progress.show_percentage=false;progress.max_value=1.
+ joystick=Stick.new();add_child(joystick);joystick.position=Vector2(20,391);joystick.size=Vector2(120,120);joystick.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ for n in [action,throw_button,step_button,dodge_button,progress,joystick]+pose_buttons:n.hide()
+ music=AudioStreamPlayer.new();music.bus=&"Music";music.volume_db=-9.;add_child(music)
+ audio=AudioStreamPlayer.new();audio.bus=&"SFX";audio.volume_db=-5.;add_child(audio)
+ for k in ["applause","boo","splat"]:
+  var p="res://assets/jobs/fashion/"+k+".ogg"
+  if ResourceLoader.exists(p):audios[k]=load(p)
+ _build.call_deferred()
+
+func _build()->void:
+ vp=SubViewport.new();vp.own_world_3d=true;vp.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE;vp.msaa_3d=Viewport.MSAA_2X;add_child(vp)
+ surface=TextureRect.new();surface.texture=vp.get_texture();surface.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;surface.size=Vector2(960,540);add_child(surface);move_child(surface,0)
+ surface.gui_input.connect(_surface_input);Resolution.watch(surface,vp,false,Viewport.MSAA_2X)
+ world=Node3D.new();vp.add_child(world)
+ var e:=WorldEnvironment.new();e.environment=Environment.new();e.environment.background_mode=Environment.BG_COLOR;e.environment.background_color=Color("#15121a")
+ e.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;e.environment.ambient_light_color=Color("#d3c4e6");e.environment.ambient_light_energy=.68;world.add_child(e)
+ var set:=Atelier.instantiate();world.add_child(set);set.scale.z=-1.
+ _solid(Vector3(0,-.17,-2),Vector3(13,.3,20))
+ _solid(Vector3(0,.069,-.143),Vector3(1.11,.06,.653),.333)
+ _solid(Vector3(0,.105,-5.7),Vector3(2.4,.21,10.5))
+ _solid(Vector3(-4.05,1.5,4),Vector3(.32,3.0,8))
+ _solid(Vector3(4.05,1.5,4),Vector3(.32,3.0,8))
+ _solid(Vector3(0,1.5,7.94),Vector3(8,3.0,.23))
+ for x in [-2.27,2.27]:_solid(Vector3(x,1.5,.1),Vector3(3.4,3.,.24))
+ for pos in CONTACTS.slice(0,4):_solid(Vector3(pos.x+signf(pos.x)*.34,1.,pos.z),Vector3(.85,2.,1.54))
+ _solid(Vector3(0,.5,7.02),Vector3(2.57,1.0,.79))
+ for i in range(4):
+  var hinge:=Node3D.new();world.add_child(hinge);hinge.position=CONTACTS[i]+Vector3(0,-CONTACTS[i].y,-.53);wardrobe.append(hinge)
+  var row:=Doors.instantiate();hinge.add_child(row)
+  for n in row.get_children():
+   if n is MeshInstance3D:
+    if n.position.x>.58:n.hide()
+    else:n.position.x+=.34
+  row.rotation.y=-PI/2. if i<2 else PI/2.
+ _point(Vector3(0,2.75,4.35),Color("#ffe1b9"),2.1,8.5)
+ _point(Vector3(0,2.28,7.1),Color("#ffe1bb"),1.15,4.0)
+ _point(Vector3(2.1,2.25,4.6),Color("#f5decb"),1.4,4.4)
+ _point(Vector3(-2.2,4.2,-4.2),Color("#ffc4b4"),2.8,11.)
+ _point(Vector3(2.8,4.2,-7),Color("#cba3ff"),3.0,11.)
+ _point(Vector3(0,3.1,-10),Color("#fff0cd"),2.15,9.)
+ _point(Vector3(-.25,2.25,-3.0),Color("#fef4ef"),1.3,9.)
+ body=CharacterBody3D.new();body.floor_snap_length=.28;world.add_child(body);body.position=Vector3(0,.01,4.0)
+ var sh:=CollisionShape3D.new();var cap:=CapsuleShape3D.new();cap.radius=.23;cap.height=1.53;sh.shape=cap;sh.position.y=.78;body.add_child(sh)
+ camera=Camera3D.new();world.add_child(camera);camera.current=true;camera.near=.04;camera.fov=65.;camera.far=45.
+ for i in 6:
+  var a=Model.new();world.add_child(a);models.append(a);a.hide()
+ for i in 6:
+  var a=Model.new();world.add_child(a);a.position=Vector3((3.34 if i%2==0 else -3.34),.01,-2.8-2.5*float(i/2));a.scale=Vector3.ONE*.86
+  a.rotation.y=PI if i%2==0 else 0.;a.equip([i%3,i%3,i%3,i%3,i%3]);a.pose(float(i));audience.append(a)
+ ready_play=true;_sync()
+func _solid(p:Vector3,s:Vector3,angle:=0.0)->void:
+ var b:=StaticBody3D.new();world.add_child(b);b.position=p;b.rotation.x=angle
+ var c:=CollisionShape3D.new();var shape:=BoxShape3D.new();shape.size=s;c.shape=shape;b.add_child(c)
+func _point(p:Vector3,c:Color,power:float,r:float)->void:
+ var l:=OmniLight3D.new();world.add_child(l);l.position=p;l.light_energy=power;l.light_color=c;l.omni_range=r
+
+func fit_full_frame(rect:Rect2)->void:
+ if is_instance_valid(surface):
+  surface.position=rect.position;surface.size=rect.size
+func _surface_input(e:InputEvent)->void:
+ if not ready_play or logic.state!="prep":return
+ if inspecting:
+  if e is InputEventScreenDrag:orbit-=e.relative.x*.012
+  if e is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):orbit-=e.relative.x*.012
+  if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:_zoom(-.2 if e.button_index==MOUSE_BUTTON_WHEEL_UP else .2)
+  return
+ if selected>=0:return
+ if e is InputEventScreenTouch:
+  if e.pressed and not e.canceled:
+   if e.position.x<228 and e.position.y>275 and pointer==-2:pointer=e.index;origin=e.position
+   elif look_id==-2:look_id=e.index
+  else:
+   if pointer==e.index:pointer=-2;axis=Vector2.ZERO
+   if look_id==e.index:look_id=-2
+ elif e is InputEventScreenDrag:
+  if e.index==pointer:axis=((e.position-origin)/55.).limit_length()
+  elif e.index==look_id:_look(e.relative)
+ elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:mouse_look=e.pressed
+ elif e is InputEventMouseMotion and mouse_look:_look(e.relative)
+func _look(d:Vector2)->void:
+ yaw-=d.x*.005;pitch=clampf(pitch-d.y*.005,-1.12,1.12)
+func _physics_process(dt:float)->void:
+ if not ready_play:return
+ if logic.state=="prep" and selected<0 and not inspecting:
+  var t:Vector2=axis+Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
+  t=t.limit_length()
+  var d:=Basis(Vector3.UP,yaw)*Vector3(t.x,0,t.y)
+  body.velocity.x=d.x*2.7;body.velocity.z=d.z*2.7
+  body.velocity.y=-.3 if body.is_on_floor() else body.velocity.y-9.8*dt
+  body.move_and_slide()
+  if body.position.z<-.57 and absf(body.position.x)<.65:logic.enter()
+func _process(dt:float)->void:
+ if not ready_play:return
+ elapsed+=dt;logic.tick(dt)
+ _projectiles(dt)
+ match logic.state:
+  "prep":
+   if inspecting:
+    var center:=models[0].position+Vector3.UP*.90
+    _cam(center+Vector3(sin(orbit)*zoom,.44,cos(orbit)*zoom),center,49.)
+   else:
+    camera.global_transform=Transform3D(Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch),body.position+Vector3.UP*1.50);camera.fov=62.
+    if selected<0:_context()
+   subtitle.text="Тема: %s    ·    До выхода %02d с"%[Contest.THEMES[logic.round_no],ceili(Contest.PREP-logic.clock)]
+  "rivals":
+   var i=clampi(logic.rival,1,5);_runway_actor(i,logic.clock/Contest.RIVAL_TIME)
+   _cam(Vector3(1.48,1.61,-4.9),models[i].position+Vector3.UP*1.07,58.)
+   subtitle.text="%s на подиуме   ·   Томаты %d"%[Contest.NAMES[i],logic.throws]
+   if logic.clock>.83 and i not in rival_launched:
+    rival_launched.append(i)
+    for k in range(1,6):
+     if k!=i and (i+k+logic.round_no)%4==0:_launch(k,i,.54)
+  "walk":
+   var pct=logic.clock/Contest.WALK_TIME;_runway_actor(0,pct)
+   var m=models[0];var a=lerpf(.72,2.18,smoothstep(.0,1.,pct))
+   _cam(m.position+Vector3(sin(a)*2.65,1.38,cos(a)*2.65),m.position+Vector3.UP*.93,50.)
+   subtitle.text="ШАГ ОТ БЕДРА   ·   Нажми в момент вспышки"
+   _timing(logic.step_at);_incoming("walk1",2.05);_incoming("walk2",5.04)
+  "pose":
+   var m=models[0];m.position=RUN_END;m.show();m.pose(logic.clock,true)
+   var a=logic.clock*.45+.29
+   _cam(m.position+Vector3(sin(a)*2.8,1.25,cos(a)*2.8),m.position+Vector3.UP*.98,49.)
+   subtitle.text="ПОЗА   ·   %s"%(["ЛЕВО","ЦЕНТР","ПРАВО"][logic.pose_keys[logic.pose_index]] if logic.pose_index<3 else "Готово")
+   _timing(logic.pose_target());_incoming("pose",.50)
+ var dodge_available=logic.dodge_at>=0. and logic.state in ["walk","pose"]
+ dodge_button.visible=dodge_available
+ dodge_button.modulate=Color("#fff5a8") if absf(logic.clock-logic.dodge_at)<.23 else Color("#bc9a9e")
+ if notice.text!="" and elapsed>slick_time:notice.text=""
+func _context()->void:
+ var forward=-camera.basis.z
+ var best=.73;ctx=-1
+ for i in CONTACTS.size():
+  var v:Vector3=CONTACTS[i]-camera.position
+  if v.length()<2.45 and v.normalized().dot(forward)>best:
+   best=v.normalized().dot(forward);ctx=i
+ action.visible=ctx>=0 and selected<0
+ if ctx>=0:action.text=LABELS[ctx]
+func _context_action(k:int)->void:
+ ctx=k;_interact()
+func _interact()->void:
+ if ctx<0 or logic.state!="prep":return
+ selected=ctx;axis=Vector2.ZERO;action.hide()
+ if ctx==5:
+  inspecting=true
+  models[0].position=Vector3(0,.01,3.55);models[0].rotation.y=-PI/2.;models[0].equip(logic.outfit);models[0].pose(0.);models[0].show()
+  _selector("ЗЕРКАЛО  ·  Свайп вращает образ")
+  _btn("−  Отдалить",Rect2(12,40,151,46),func():_zoom(.30),selection)
+  _btn("+  Приблизить",Rect2(170,40,151,46),func():_zoom(-.30),selection)
+ else:
+  if ctx<4:
+   var node=wardrobe[ctx]
+   create_tween().set_trans(Tween.TRANS_SINE).tween_property(node,"rotation:y",(-1.48 if ctx<2 else 1.48),.37)
+  _selector(Contest.SLOTS[ctx]+"  ·  Выбери деталь")
+  var slot=ctx
+  for i in range(3):
+   _btn("%s   •   %s"%[Contest.PIECES[slot][i],Contest.STYLES[i]],Rect2(12,39+i*49,320,44),func():logic.equip(slot,i);_close_selector(),selection)
+func _selector(title:String)->void:
+ if is_instance_valid(selection):selection.queue_free()
+ selection=Panel.new();add_child(selection);joystick.hide();selection.position=Vector2(602,121);selection.size=Vector2(344,245)
+ _label(title,Vector2(12,9),16,selection)
+ _btn("Закрыть",Rect2(12,190,320,46),_close_selector,selection)
+func _zoom(by:float)->void:zoom=clampf(zoom+by,1.88,2.85)
+func _close_selector()->void:
+ if is_instance_valid(selection):selection.queue_free();selection=null
+ if selected>=0 and selected<4:
+  create_tween().set_trans(Tween.TRANS_SINE).tween_property(wardrobe[selected],"rotation:y",0.,.31)
+ if inspecting:models[0].hide()
+ inspecting=false;selected=-1;joystick.visible=logic.state=="prep"
+func _cam(p:Vector3,aim:Vector3,fov:float)->void:
+ camera.position=p;camera.look_at(aim,Vector3.UP);camera.fov=fov
+func _runway_actor(i:int,pct:float)->void:
+ var m=models[i]
+ for j in models.size():
+  if j!=i:models[j].hide()
+ m.show();m.position=RUN_START.lerp(RUN_END,clampf(pct,0.,1.))
+ var dodge_shape=0.
+ if i==0 and logic.dodge_done:dodge_shape=.35*sin(PI*clampf((logic.clock-logic.dodge_at+.23)/.48,0.,1.))
+ m.position.x+=dodge_shape;m.rotation.y=PI/2.
+ m.style_walk(RUN_START.distance_to(m.position),pct*(Contest.WALK_TIME if i==0 else Contest.RIVAL_TIME),1.0,dodge_shape)
+func _timing(target:float)->void:
+ var q=absf(target-logic.clock)
+ progress.value=clampf(1.-q/.63,0.,1.)
+ var color=Color("#ffe49a") if q<Contest.WINDOW else Color("#c7a6bf")
+ step_button.modulate=color
+ for b in pose_buttons:b.modulate=color
+func _incoming(tag:String,at:float)->void:
+ if logic.clock<at or tag in player_launched:return
+ if logic.arm_dodge(.67):
+  player_launched.append(tag);_launch(2+logic.round_no%3,0,.67)
+func _throw()->void:
+ if logic.spend():_launch(0,logic.rival,.50)
+func _dodge()->void:
+ if logic.dodge():_message("Увернулись!",1.05)
+func _launch(source:int,target:int,flight:float)->void:
+ var tomato:=MeshInstance3D.new();var s:=SphereMesh.new();s.radius=.073;s.height=.136;s.radial_segments=12;s.rings=6
+ var m:=StandardMaterial3D.new();m.albedo_color=Color("#e34539");m.roughness=.69;tomato.mesh=s;tomato.material_override=m
+ world.add_child(tomato)
+ var p:=models[target].position+Vector3.UP*1.12
+ if target==0 and logic.state=="walk":p.z-=flight*RUN_START.distance_to(RUN_END)/Contest.WALK_TIME
+ var from:=Vector3(2.12 if source%2==0 else -2.1,1.42,p.z+1.18)
+ if source==0:
+  from=camera.position
+  # The throw aims slightly ahead of the visible walker's centre, with a
+  # generous but not perfect lead near the centre mark.
+  var speed=RUN_START.distance_to(RUN_END)/Contest.RIVAL_TIME
+  var lead=clampf(.96-absf(logic.clock-1.11)*.87,.13,.98)
+  p.z-=flight*speed*lead
+  p.z=maxf(p.z,RUN_END.z)
+ elif target!=0:
+  p.z=maxf(RUN_END.z,p.z-flight*RUN_START.distance_to(RUN_END)/Contest.RIVAL_TIME)
+
+ shots.append({"node":tomato,"from":from,"aim":p,"target":target,"time":0.,"flight":flight})
+func _projectiles(dt:float)->void:
+ for i in range(shots.size()-1,-1,-1):
+  var s:Dictionary=shots[i];s.time+=dt
+  var x=clampf(s.time/s.flight,0.,1.)
+  s.node.position=s.from.lerp(s.aim,x)+Vector3.UP*(.83*4.*x*(1.-x));s.node.rotate_x(dt*6.2)
+  if x>=1.:
+   var wrestler:Node3D=models[s.target]
+   var chest_point=wrestler.position+Vector3.UP*1.12
+   # Only a spatial contact with the moved target qualifies. A dodge
+   # remains its own action lane even while the next beat is available.
+   var contact=wrestler.visible and chest_point.distance_to(s.node.position)<.36
+   var hit=not logic.state in ["results","done","prep"] and contact and logic.land(s.target)
+   if not hit:
+    misses_projectile+=1
+    if s.target==0:logic.dodge_at=-1.;logic.dodge_done=false
+   if hit:
+    models[s.target].stain(logic.hits[s.target]);_play("splat")
+    if s.target==0:_message("Пятно на костюме · штраф от каждого судьи",1.3)
+   s.node.queue_free();shots.remove_at(i)
+func _play(k:String)->void:
+ if audios.has(k):audio.stream=audios[k];audio.play()
+func _crowd(hit:bool)->void:
+ _play("applause" if hit else "boo")
+ for i in audience.size():audience[i].pose(elapsed+.24*i)
+ if not hit:_message("Не в такт",.65)
+func _message(t:String,d:float)->void:
+ notice.text=t;slick_time=elapsed+d
+func _sync()->void:
+ if not ready_play:return
+ var state=logic.state
+ if state!=prev_state:
+  if prev_state=="prep" and (inspecting or selected>=0):_close_selector()
+  if state=="prep":
+   body.position=Vector3(0,.01,4);yaw=2.82;pitch=-.05;ctx=-1
+   rival_launched.clear();player_launched.clear()
+   for i in 6:
+    models[i].hide();models[i].equip(logic.looks[i]);models[i].stain(0)
+  if state=="rivals":
+   var track=["itsallthesame","goth-rave","edgy-game-music"][logic.round_no%3]
+   var stream=load("res://assets/jobs/fashion/"+track+".ogg") as AudioStreamOggVorbis
+   if stream:
+    stream.loop=true;music.stream=stream;music.play()
+   for i in 6:models[i].equip(logic.looks[i])
+  if state in ["results","done"]:
+   music.stop();_results()
+ prev_state=state
+ status.text="МОДНЫЙ ПОКАЗ  ·  %d/5"%[logic.round_no+1]
+ if state in ["results","done"]:subtitle.text="ДИСКВАЛИФИКАЦИЯ" if logic.dq else "Оценки жюри"
+ joystick.visible=state=="prep" and selected<0;joystick.set("axis",axis);joystick.queue_redraw()
+ action.visible=state=="prep" and ctx>=0 and selected<0
+ throw_button.visible=state=="rivals" and not logic.dq
+ step_button.visible=state=="walk";progress.visible=state in ["walk","pose"]
+ for b in pose_buttons:b.visible=state=="pose"
+func _results()->void:
+ if is_instance_valid(score):score.queue_free()
+ score=Panel.new();add_child(score);score.position=Vector2(163,78);score.size=Vector2(634,364)
+ _label("ЖЮРИ   ·   "+("ИТОГ ПОКАЗА" if logic.state=="done" else "РАУНД %d"%[logic.round_no+1]),Vector2(22,14),22,score)
+ _label("Участник                Рита      Марсель      Лика          Раунд        Всего",Vector2(22,54),17,score)
+ var rows:Array=logic.result.rows.duplicate();rows.sort_custom(func(a,b):return a.total>b.total)
+ for i in rows.size():
+  var r=rows[i];var no=(r.id==0 and logic.dq)
+  _label("%s%s"%[Contest.NAMES[r.id],"  ·  DQ" if no else ""],Vector2(22,87+i*28),18,score)
+  for n in 3:_label(str(r.judges[n]),Vector2(204+87*n,87+i*28),18,score)
+  _label(str(r.points),Vector2(482,87+i*28),18,score);_label(str(r.total),Vector2(560,87+i*28),18,score)
+ var personal=logic.result.rows[0].parts[0]
+ _label("Образ %d + сочетание %d + смелость %d · техника %+d · пятна %+d"%personal,Vector2(22,260),15,score)
+ if logic.state=="done":_btn("К тестам",Rect2(22,298,588,47),back,score)
+ else:_btn("Далее",Rect2(22,298,588,47),func():score.queue_free();score=null;logic.next_round(),score)
+func back()->void:
+ if inspecting or selected>=0:_close_selector();return
+ closed.emit.call_deferred()
