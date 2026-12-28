@@ -17,8 +17,8 @@ const OUTSIDE := Vector3(1.23,.028,-5.22)
 # The pane and both side walls are solid all the way to the floor. Use the
 # operable back door, then go around the building, rather than through it.
 const BOOTH_DOG_ROUTE:Array[Vector3]=[
- Vector3(.03,.028,-1.34), Vector3(.03,.028,-.43), Vector3(1.84,.028,-.43),
- Vector3(2.40,.028,-1.22), Vector3(2.45,.028,-4.88), Vector3(1.95,.028,-6.15)]
+ Vector3(2.20,.028,-1.67), Vector3(1.25,.028,-1.67), Vector3(.03,.028,-1.34), Vector3(.03,.028,-.43), Vector3(2.90,.028,-.43),
+ Vector3(3.35,.028,-1.22), Vector3(3.35,.028,-4.88), Vector3(1.95,.028,-6.15)]
 
 var dog:Node3D
 var player:AnimationPlayer

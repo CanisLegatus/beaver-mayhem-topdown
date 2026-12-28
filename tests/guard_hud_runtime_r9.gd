@@ -64,6 +64,11 @@ func _test()->void:
  if not Context.checked_in(table):printerr("FAIL check-in fixture");quit(2);return
  await process_frame
  check(head.primary.text=="Новый расклад" and head.primary.visible and table.positions.is_empty(),"clean desk and first deal as explicit circle")
+ var cloth:Vector3=table.board_world(Vector3(0.,table.SURFACE,0.))
+ check(absf(cloth.y-.80)<.008 and not table.camera.is_position_behind(cloth),"real card plane lies on approved tabletop")
+ var trace:=PhysicsRayQueryParameters3D.create(Vector3(cloth.x,cloth.y+.08,cloth.z),Vector3(cloth.x,cloth.y-.15,cloth.z),walker.MASK)
+ var support:Dictionary=table.space.get_world_3d().direct_space_state.intersect_ray(trace)
+ check(not support.is_empty() and absf(float(support.position.y)-.80)<.035,"actual desk collision supports card cloth")
  check(table.dogs_button.visible and table.salt.toggle.visible and not table.salt.fire.visible,"normal radial HUD")
  verify_arc(false)
  var before:Vector3=table.camera.position
@@ -107,7 +112,7 @@ func _test()->void:
  check(walker.active,"stand after holster via context")
  await button(table.salt.toggle);await wait(.58)
  var old:Vector3=walker.body.position
- check(await walk_to(Vector3(.90,0.,-2.16)) and walker.body.position.distance_to(old)>.60,"left floating joystick moves while rifle is equipped")
+ check(await walk_to(Vector3(.05,0.,-2.45)) and walker.body.position.distance_to(old)>.60,"left floating joystick moves while rifle is equipped")
  check(table.salt.aimed and table.salt.fire.visible,"battle HUD stays active during walking")
  check(await walk_to(Vector3(.13,0.,-1.47)),"walk in the booth with weapon")
  await align_target(Props.DOOR_FACE)
@@ -119,8 +124,10 @@ func _test()->void:
  await button(table.salt.fire)
  check(table.supply_stock.ammo==rounds-1,"shoot from actual rear yard")
  await button(table.salt.toggle);await wait(.68)
- check(await walk_to(Vector3(2.40,0.,-1.22)),"walk around cabin right")
- check(await walk_to(Vector3(2.45,0.,-4.80)),"walk around real wall")
+ check(await walk_to(Vector3(.10,0.,.25)),"step into clear rear apron")
+ check(await walk_to(Vector3(2.90,0.,.25)),"walk around porch dressing")
+ check(await walk_to(Vector3(3.35,0.,-1.22)),"walk around cabin right")
+ check(await walk_to(Vector3(3.35,0.,-4.80)),"walk around real wall")
  check(await walk_to(Vector3(1.95,0.,-6.75)) and table.night.get("front_guard",false),"front sack yard alone deters raiders")
  table.night.raids=[[45,10,10,0,1,0,0]]
  table.night.seconds=44.85;table.night.index=0
@@ -128,7 +135,7 @@ func _test()->void:
  var lost:int=table.night.lost
  await wait(.4)
  check(table.night.index==1 and table.night.stage=="quiet" and table.night.lost==lost,"scheduled raider skips occupied sack yard with no loss")
- check(await walk_to(Vector3(2.45,0.,-4.80)) and not table.night.get("front_guard",true),"deterrence stops outside front sack yard")
+ check(await walk_to(Vector3(3.35,0.,-4.80)) and not table.night.get("front_guard",true),"deterrence stops outside front sack yard")
  table.night.raids=[[47,10,10,0,1,0,0]];table.night.seconds=46.88;table.night.index=0
  await wait(.4)
  check(table.night.stage=="approach","raider still enters if player is outside but not on front duty")

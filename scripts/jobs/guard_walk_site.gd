@@ -57,17 +57,17 @@ func district_in_view()->bool:
  if t.has_meta("guard_warming") or t.view_in_motion:return true
  var cam:Camera3D=t.camera
  var eye:=cam.global_position
- if absf(eye.x)>1.43 or eye.y<.10 or eye.y>2.04 or eye.z< -4.28 or eye.z> -1.02:return true
+ if absf(eye.x)>2.58 or eye.y<.10 or eye.y>2.38 or eye.z< -4.28 or eye.z> -1.02:return true
  var props=t.supply.props
  if not is_instance_valid(props.door) or absf(props.door.rotation.y)>.003 or absf(props.door_goal)>.003:return true
  if cam.projection!=Camera3D.PROJECTION_PERSPECTIVE:return true
  # Conservative expanded AABB around the complete physical casement
- # (true aperture x ±.371, y 1.21..1.83, wall z=-4.4).
+ # (true aperture x ±.825, y 1.20..1.84, wall z=-4.4).
  # Reject only when every portal corner lies strictly outside ONE actual
  # camera clipping plane. Thus an aperture containing the frustum, partly
  # crossing the screen, or touching the screen edge will remain visible.
  var corners:Array[Vector3]=[]
- for x in [-.48,.48]:
+ for x in [-.92,.92]:
   for y in [1.10,1.94]:
    for z in [-4.47,-4.29]:corners.append(Vector3(x,y,z))
  var interior:=eye-cam.global_basis.z*(cam.near+(cam.far-cam.near)*.5)

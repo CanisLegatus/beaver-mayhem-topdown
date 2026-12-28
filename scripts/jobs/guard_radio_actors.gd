@@ -118,7 +118,7 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
     place=yard.visitor_route(exit,sack,(1.-float(old.get("carry_progress",0.)))*(1.-p),exit_curve,align)
    if a.last in ["salt_miss","dogs_miss"]:presented="escaped"
   "escaped":
-   place=exit+Vector3(signf(exit.x)*p*.72,0.,-p*2.15)
+   place=yard.visitor_escape(exit,p)
  var delta:=place-thief.position
  thief.position=place
  if presented=="pickup":

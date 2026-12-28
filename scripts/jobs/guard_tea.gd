@@ -23,8 +23,8 @@ const CUPS_PER_KETTLE:=3
 const POUR_HEAT:=.9
 # From boiling to the .9 pour threshold takes three minutes, not one.
 const KETTLE_COOL_SECONDS:=1800.
-const KETTLE:=Vector3(.656,.790,-4.082)
-const CUP:=Vector3(.653,.790,-3.826)
+const KETTLE:=Vector3(1.42,.790,-4.082)
+const CUP:=Vector3(1.42,.790,-3.826)
 var kettle:Node3D
 var kettle_indicator:StandardMaterial3D
 var cup:Node3D

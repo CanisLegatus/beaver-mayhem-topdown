@@ -9,6 +9,8 @@ const Watch=preload("res://scripts/jobs/guard_night.gd")
 const RAIN_SHADER=preload("res://scripts/jobs/guard_rain.gdshader")
 const SPLASH_SHADER=preload("res://scripts/jobs/guard_splash.gdshader")
 const PUDDLE_SHADER=preload("res://scripts/jobs/guard_wet_ground.gdshader")
+const GUARD_PUDDLE_SHADER=preload("res://scripts/jobs/guard_wet_ground_r11.gdshader")
+var guard_yard_surface:=false
 var state:Dictionary
 var plan:Dictionary
 var rain:=0.
@@ -75,6 +77,7 @@ static func step_mask_db(rain_amount:float,rumble_amount:float)->float:
 
 func setup(n:Dictionary,high:bool,quarry:=false)->void:
  state=n
+ guard_yard_surface=not quarry
  plan=forecast(int(n.get("seed",0)),clampf(float(n.get("checkin",{}).get("duration",Watch.DURATION)),720.,Watch.DURATION))
  if plan.kind=="clear":return
  rain_mat=ShaderMaterial.new();rain_mat.shader=RAIN_SHADER
@@ -83,40 +86,41 @@ func setup(n:Dictionary,high:bool,quarry:=false)->void:
  var rng:=RandomNumberGenerator.new();rng.seed=70649
  var rain_points:Array[Transform3D]=[]
  for i in (520 if high else 252):
-  var at:=Vector3(rng.randf_range(-16.,16.) if quarry else rng.randf_range(-10.6,10.6),rng.randf_range(.15,6.65),rng.randf_range(-27.,5.) if quarry else rng.randf_range(-23.,3.7))
+  var at:=Vector3(rng.randf_range(-16.,16.) if quarry else rng.randf_range(-10.6,10.6),rng.randf_range(.15,6.65),rng.randf_range(-27.,5.) if quarry else rng.randf_range(-23.,5.8))
   var basis:=Basis(Vector3.BACK,rng.randf_range(-.27,-.14)).scaled(Vector3(rng.randf_range(.65,1.15),rng.randf_range(.57,1.5),1))
   rain_points.append(Transform3D(basis,at))
- drops=_batch("YardRain",quad,rain_mat,rain_points,AABB(Vector3(-17.,-1.,-29.),Vector3(36.,8.,35.)) if quarry else AABB(Vector3(-13.,-1.,-25.),Vector3(26.,8.,30.)))
- wet_mat=ShaderMaterial.new();wet_mat.shader=PUDDLE_SHADER
+ drops=_batch("YardRain",quad,rain_mat,rain_points,AABB(Vector3(-17.,-1.,-29.),Vector3(36.,8.,35.)) if quarry else AABB(Vector3(-13.,-1.,-25.),Vector3(26.,8.,32.)))
+ wet_mat=ShaderMaterial.new();wet_mat.shader=GUARD_PUDDLE_SHADER if guard_yard_surface else PUDDLE_SHADER
  var plane:=PlaneMesh.new();plane.size=Vector2(1.,1.)
  var ponds:Array[Transform3D]=[]
  var wet_points:=[Vector4(.42,-7.90,2.02,.91),Vector4(-1.65,-7.95,1.72,.59),Vector4(1.62,-9.41,1.72,.92),Vector4(-2.44,-11.74,2.25,1.11),
   Vector4(1.18,-13.02,1.38,.83),Vector4(-.69,-15.08,2.28,.97),Vector4(3.21,-17.87,2.34,1.05),
-  Vector4(1.36,-20.32,2.7,.74),Vector4(-4.4,-20.64,4.2,1.17)]
+  Vector4(1.36,-20.32,2.7,.74),Vector4(-4.4,-20.64,4.2,1.17),Vector4(-3.65,1.38,1.65,.72),Vector4(-4.25,4.85,1.48,.77),Vector4(4.75,2.95,1.36,.62),Vector4(-.91,2.35,1.2,.73),Vector4(5.55,5.25,.84,.59)]
  if quarry:wet_points=[Vector4(4.21,-.37,1.83,.56),Vector4(-2.31,-.85,1.72,.59),Vector4(7.2,1.4,1.46,1.27),Vector4(-6.34,-1.69,1.11,.75)]
  for row:Vector4 in wet_points:
-  var y:=.047 if row.y> -19. else .074
+  var y:=.027 if guard_yard_surface and row.y>-.6 else (.047 if row.y> -19. else (.078 if guard_yard_surface else .074))
   ponds.append(Transform3D(Basis(Vector3.UP,rng.randf_range(-.7,.7)).scaled(Vector3(row.z,1.,row.w)),Vector3(row.x,y,row.y)))
- wet=_batch("RainPuddles",plane,wet_mat,ponds,AABB(Vector3(-9.,0.,-4.),Vector3(18.,1.,8.)) if quarry else AABB(Vector3(-8.,0.,-24.),Vector3(16.,1.,18.)))
+ wet=_batch("RainPuddles",plane,wet_mat,ponds,AABB(Vector3(-9.,0.,-4.),Vector3(18.,1.,8.)) if quarry else AABB(Vector3(-8.,0.,-24.),Vector3(16.,1.,30.)))
  var damp_patch:=MeshInstance3D.new();damp_patch.name="DampPavingSkin"
  damp_patch.mesh=plane;damp_patch.position=Vector3(0.,.044,-12.15);damp_patch.scale=Vector3(8.7,1.,12.6)
  if quarry:damp_patch.position=Vector3(5.,.04,-.65);damp_patch.scale=Vector3(4.,1.,2.)
  damp_patch.material_override=wet_mat;damp_patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  var damp_skin:=wet_mat.duplicate() as ShaderMaterial;damp_skin.set_shader_parameter("broad_wetness",true)
  damp_patch.material_override=damp_skin;wet.add_child(damp_patch)
+ if guard_yard_surface:damp_patch.hide() # actual PBR hardstanding owns broad wetness
  splash_mat=ShaderMaterial.new();splash_mat.shader=SPLASH_SHADER
  var impacts:Array[Transform3D]=[]
  # One cheap batch on the two hardstanding areas; not a physics particle per drop.
  for i in (130 if high else 54):
   var rear:=i%4==0
-  var x:=rng.randf_range(-1.32,1.32) if rear else rng.randf_range(-4.3,4.3)
-  var z:=rng.randf_range(-.68,1.95) if rear else rng.randf_range(-18.9,-5.7)
+  var x:=rng.randf_range(-4.0,4.0) if rear else rng.randf_range(-6.3,6.3)
+  var z:=rng.randf_range(-.55,5.30) if rear else rng.randf_range(-18.9,-5.7)
   if quarry:
    x=rng.randf_range(3.0,9.0) if rear else rng.randf_range(-9.,-2.7)
    z=rng.randf_range(-2.8,4.45)
   var r:=rng.randf_range(.085,.20)
-  impacts.append(Transform3D(Basis.from_scale(Vector3(r,1.,r)),Vector3(x,.049,z)))
- splash=_batch("RainImpactRings",plane,splash_mat,impacts,AABB(Vector3(-11.,0.,-4.),Vector3(22.,1.,8.)) if quarry else AABB(Vector3(-5.,0.,-20.),Vector3(10.,1.,23.)))
+  impacts.append(Transform3D(Basis.from_scale(Vector3(r,1.,r)),Vector3(x,.027 if guard_yard_surface and rear else .049,z)))
+ splash=_batch("RainImpactRings",plane,splash_mat,impacts,AABB(Vector3(-11.,0.,-4.),Vector3(22.,1.,8.)) if quarry else AABB(Vector3(-7.,0.,-20.),Vector3(14.,1.,27.)))
  lightning=OmniLight3D.new();lightning.name="DistantLightning"
  lightning.position=Vector3(-8.,12.5,-16.);lightning.light_color=Color("#c5d6ff")
  lightning.omni_range=63.;lightning.omni_attenuation=.72;lightning.shadow_enabled=false
@@ -146,6 +150,7 @@ func observe(seconds:float)->void:
   splash_mat.set_shader_parameter("rain_amount",rain)
   splash_mat.set_shader_parameter("flash",flash)
  var damp:=smoothstep(float(plan.start),float(plan.start)+30.,seconds)*(1.-smoothstep(float(plan.end),float(plan.end)+40.,seconds))
+ if guard_yard_surface and get_parent().has_method("set_yard_wetness"):get_parent().set_yard_wetness(damp)
  wet.visible=damp>.01
  if wet.visible:
   for m:ShaderMaterial in [wet_mat,wet.get_child(0).material_override]:

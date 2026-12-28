@@ -8,12 +8,12 @@ const MASK:=1<<25
 const STAND:=Vector3(1.02,0.,-3.34)
 # The authored right leaf sits in the real depot perimeter, not at a
 # scene transition trigger hidden in the middle of the yard.
-const GATE_PIVOT:=Vector3(6.80,0.,-18.68)
+const GATE_PIVOT:=Vector3(5.76,0.,-18.68)
 const GATE_TARGET:=Vector3(5.15,1.14,-18.68)
 const ARRIVAL:=Vector3(5.04,0.,-19.63)
 const CROSS_EXIT_Z:=-19.20
 const FRONT_YARD:=Rect2(-7.72,-18.67,15.44,12.85)
-const CHAIR:=Vector3(.02,.74,-3.39)
+const CHAIR:=Vector3(.02,.74,-3.28)
 # Same world-space stick convention as Копатель. A comfortable indoor
 # walking pace without making the much smaller booth hard to steer in.
 const WALK_SPEED:=2.05
@@ -142,14 +142,17 @@ func _mount_perimeter_gate()->void:
  # Reuse the pre-existing authored metal gate, including latch, rails and
  # wire. Its stationary concrete shoes and the rest of the perimeter stay.
  for mesh:MeshInstance3D in site.art.find_children("*","MeshInstance3D",true,false):
-  if not String(mesh.name).begins_with("Walkable service perimeter") or mesh.mesh==null:continue
+  if not (String(mesh.name).begins_with("Walkable service perimeter") or String(mesh.name).begins_with("Guard gate leaf")) or mesh.mesh==null:continue
   var bounds:=mesh.global_transform*mesh.get_aabb()
-  if bounds.position.x<2.6 or absf(bounds.get_center().z-GATE_PIVOT.z)>.15 or bounds.end.y<.35:continue
+  if bounds.position.x<4.43 or bounds.end.x>5.88 or absf(bounds.get_center().z-GATE_PIVOT.z)>.15 or bounds.end.y<.35:continue
   mesh.reparent(gate,true)
   _mesh_one(mesh,true)
 
 func _mesh_one(mesh:MeshInstance3D,movable:=false)->void:
  if mesh.has_meta("guard_walk_collider") or mesh.mesh==null:return
+ var name_lower:=String(mesh.name).to_lower()
+ for suffix:String in ["leaf2","leaf3","leaves","flower","yellowflower"]:
+  if name_lower.ends_with(suffix):return
  if mesh.is_inside_tree():
   var bounds:=mesh.global_transform*mesh.get_aabb()
   if bounds.end.x< -8.4 or bounds.position.x>8.4 or bounds.end.z< -19.3 or bounds.position.z>6.1:return
@@ -286,7 +289,7 @@ func resume()->void:
 func abandon_focus()->void:
  suspended=false
 
-func _inside(p:Vector3)->bool:return absf(p.x)<1.50 and p.z>-4.40 and p.z<-.90
+func _inside(p:Vector3)->bool:return absf(p.x)<2.65 and p.z>-4.40 and p.z<-.90
 
 static func horizontal(a:Vector3,b:Vector3)->float:return Vector2(a.x-b.x,a.z-b.z).length()
 
@@ -303,11 +306,16 @@ func gate_action_visible()->bool:
 
 func has_crossed_exit()->bool:return crossed_exit
 
-func _gate_corridor(pos:Vector3)->bool:return pos.x>3.1 and pos.x<6.45
+func _gate_corridor(pos:Vector3)->bool:return pos.x>4.65 and pos.x<5.65
 
 func toggle_gate()->void:
  if not gate_action_visible() or is_instance_valid(gate_tween) and gate_tween.is_running():return
  if gate_open and absf(body.position.z-GATE_PIVOT.z)<.43:return
+ # The narrow reference leaf swings INTO the yard: do not animate its
+ # metal panel through the player's physical capsule.
+ if not gate_open and body.position.z>GATE_PIVOT.z and horizontal(body.position,GATE_PIVOT)<1.40:
+  t._set_notice("Отойдите немного от калитки.",t.GOLD)
+  return
  gate_opened_for_exit=not gate_open and not t.checkin_waiting()
  _animate_gate(not gate_open)
 
@@ -319,10 +327,10 @@ func _animate_gate(open:bool)->void:
 
 func _observe_front_and_gate(point:Vector3)->void:
  t.night.front_guard=active and FRONT_YARD.has_point(Vector2(point.x,point.z))
- if gate_open and not crossed_entrance and t.checkin_waiting() and point.z>-17.62:
+ if gate_open and not crossed_entrance and t.checkin_waiting() and point.z>-17.28:
   crossed_entrance=true
   _animate_gate(false)
- if gate_open and not t.checkin_waiting() and not gate_opened_for_exit and point.z>-17.62:_animate_gate(false)
+ if gate_open and not t.checkin_waiting() and not gate_opened_for_exit and point.z>-17.28:_animate_gate(false)
  if gate_opened_for_exit and not crossed_exit and gate_open and _gate_corridor(point) and previous_position.z>=CROSS_EXIT_Z and point.z<CROSS_EXIT_Z:
   crossed_exit=true
   if t.has_method("leave_shift"):t.call_deferred("leave_shift")

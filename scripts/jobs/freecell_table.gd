@@ -5,8 +5,8 @@ signal guard_power_changed(available:bool)
 const CheckIn=preload("res://scripts/jobs/shift_check_in.gd")
 const Payroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const CHECKIN_ART=preload("res://assets/jobs/mining/check-in-terminal.glb")
-const CHECKIN_ORIGIN:=Vector3(1.34,1.16,-1.62)
-const CHECKIN_TARGET:=CHECKIN_ORIGIN+Vector3(-.11,.125,0.)
+const CHECKIN_ORIGIN:=Vector3(-1.60,1.16,-4.29)
+const CHECKIN_TARGET:=CHECKIN_ORIGIN+Vector3(0.,.125,.11)
 var checkin_terminal:Node3D
 var checkin_clock:Label3D
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
@@ -171,15 +171,15 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    &"player":GuardDurakTray.PLAYER_EYE,&"cards":GuardDurakTray.world_slot(Vector3(-.015,.02,0.)),
    &"paw":GuardDurakTray.world_slot(Vector3(-.113,.019,0.)),
    &"paw_axis":Basis(Vector3.UP,GuardDurakTray.YAW)*Vector3.BACK,
-   &"lamp":Vector3(-.635,1.118,-4.080),&"kettle":GuardTea.KETTLE,
+   &"lamp":Vector3(.66,1.058,-4.10),&"kettle":GuardTea.KETTLE,
    &"window":Vector3(0,1.5,-4.4),&"door":Vector3(.40,1.28,-.94)}
   var bed:Vector3=cozy.dog.global_position if cozy.dog.is_inside_tree() else cozy.dog.position
   # Separate work desk, game stand and dog bed; the short route is
   # entirely on the open left side, away from the door and the chair.
   var routes:Dictionary[StringName,Vector3]={&"bed":bed,&"table":GuardDurakTray.DOG_SEAT,
-   &"sniff":Vector3(-.39,bed.y,-2.14),&"watch":Vector3(-.37,bed.y,-2.57)}
+   &"sniff":Vector3(2.20,bed.y,-1.90),&"watch":Vector3(2.20,bed.y,-3.05)}
   cozy.dog.configure_routes(routes)
-  cozy.dog.card_facing=PI*.5
+  cozy.dog.card_facing=PI
   zhuchka_link.setup(night,cozy.dog,marks,routes)
   if cozy.dog.has_signal(&"cue_contact"):
    cozy.dog.connect(&"cue_contact",_durak_paw_contact)
@@ -215,9 +215,6 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
   if is_instance_valid(supply) and is_instance_valid(supply.props):
    for name:String in ["jug","cabinet","cabinet_door","tea_box","coffee_box","drawer","phone","radio","feeding","can_show","door"]:
     cozy.mark_room(supply.props.get(name))
-  # The exterior shell must mount AFTER interior light-layer tagging,
-  # and BEFORE warmup/physical walking setup. It must not be lit by the ceiling.
-  preload("res://scripts/jobs/guard_hut_exterior_r10.gd").mount(self)
   head_look=preload("res://scripts/jobs/guard_free_look.gd").new();add_child(head_look);head_look.setup(self)
   if is_instance_valid(head_look.walk):head_look.walk._mesh_collision(durak_tray.get_node("CardStand"))
   _set_view(night.get("outside",false),false)
@@ -245,7 +242,7 @@ func _checkin_required()->bool:
 func _mount_checkin()->void:
  checkin_terminal=CHECKIN_ART.instantiate() as Node3D
  checkin_terminal.name="GuardCheckInTerminal"
- checkin_terminal.position=CHECKIN_ORIGIN;checkin_terminal.rotation.y=-PI*.5
+ checkin_terminal.position=CHECKIN_ORIGIN;checkin_terminal.rotation.y=0.
  space.add_child(checkin_terminal)
  if night.has(Payroll.KEY):
   # Match the quarry's existing dynamic display on this exact authored GLB.
@@ -450,7 +447,7 @@ func _build_scene()->void:
   camera.transform=table_transform
  var eye_window:=Vector3(0,1.438,-3.573)
  window_transform=Transform3D(Basis.looking_at(Vector3(0,.78,-11.2)-eye_window,Vector3.UP),eye_window)
- var eye_dog:=Vector3(.78,1.14,-2.55)
+ var eye_dog:=Vector3(.93,1.14,-1.87)
  var bed_focus:=GuardCozy.BED_AT+Vector3(.19,.27,-.11)
  dog_transform=Transform3D(Basis.looking_at(bed_focus-eye_dog,Vector3.UP),eye_dog)
  var table_eye:=GuardDurakTray.PLAYER_EYE
@@ -490,10 +487,10 @@ func _build_scene()->void:
   craft.mount(space,"keepers_cabinet",Vector3(6.05,0,-1.21),Vector3(.96,1.17,2.28))
   craft.mount(space,"reading_lamp",Vector3(6.05,1.04,-1.21),Vector3(1.63,.65,1.56))
  else:
-  booth=preload("res://assets/jobs/guard/keeper-window.glb").instantiate() as Node3D
+  booth=preload("res://assets/jobs/guard/keeper-shell-r11.glb").instantiate() as Node3D
   space.add_child(booth)
   cozy=GuardCozy.new();space.add_child(cozy);cozy.setup(booth,low_quality)
-  booth_roof=preload("res://assets/jobs/guard/keeper-roof.glb").instantiate()
+  booth_roof=preload("res://assets/jobs/guard/keeper-roof-r11.glb").instantiate()
   space.add_child(booth_roof);booth_roof.show()
   yard=GuardYard.new();space.add_child(yard);yard.setup(not low_quality)
   weather=GuardWeather.new();yard.add_child(weather);weather.setup(night,not low_quality)
@@ -507,7 +504,7 @@ func _build_scene()->void:
  var key:=DirectionalLight3D.new();space.add_child(key)
  key.rotation_degrees=Vector3(-64,-22,0);key.light_color=Color("#ffdea2");key.light_energy=.78
  key.shadow_enabled=not low_quality;sunlight=key
- var lamp:=OmniLight3D.new();lamp.position=Vector3(5.97,1.42,-1.24) if night.is_empty() else Vector3(-.635,1.118,-4.080)
+ var lamp:=OmniLight3D.new();lamp.position=Vector3(5.97,1.42,-1.24) if night.is_empty() else Vector3(.66,1.058,-4.10)
  lamp.light_color=Color("#ffbc79");lamp.light_energy=.82;lamp.omni_range=7.9 if night.is_empty() else 1.65
  space.add_child(lamp);shed_light=lamp
  if not night.is_empty():
@@ -925,7 +922,7 @@ func _switch_guard_view(view:String,animate:bool)->void:
  _apply_booth_light()
  _redraw_cards(false)
  if not is_instance_valid(head_look):
-  _set_notice("У окна · свайп вниз вернёт к столу." if outside else "Коснись Жучки, чтобы погладить. Или предложи сыграть." if dog_view else "Диагностика отключившегося контура." if diagnostic_view else "Слева Жучка. Прямо окно во двор.",AQUA)
+  _set_notice("У окна · свайп вниз вернёт к столу." if outside else "Коснись Жучки, чтобы погладить. Или предложи сыграть." if dog_view else "Диагностика отключившегося контура." if diagnostic_view else "Справа Жучка. Прямо окно во двор.",AQUA)
  _refresh_watch()
 
 # Walking focus only for the rear service door. Stay within the room and
@@ -935,8 +932,8 @@ func _guard_walk_to(goal:Transform3D,lens:float,done:Callable)->void:
  var initial_lens:float=camera.fov
  var heading_out:bool=start.origin.z<goal.origin.z
  var turn_first:=.22 if heading_out else .28
- var seat_side:=Vector3(.88,1.53,-3.36)
- var aisle:=Vector3(.89,1.56,-1.92)
+ var seat_side:=Vector3(-.88,1.53,-3.16)
+ var aisle:=Vector3(-.62,1.56,-1.92)
  var first:=seat_side if heading_out else aisle
  var second:=aisle if heading_out else seat_side
  if is_instance_valid(camera_tween):camera_tween.kill()
@@ -1391,7 +1388,7 @@ func guard_warm_diagnostic_view()->Transform3D:
 func _guard_heat_started()->void:
  if attention.heat_started():
   set_guard_power_available(false)
-  _set_notice("Свет погас. Щиток на правой стене.",GOLD)
+  _set_notice("Свет погас. Щиток на левой стене.",GOLD)
   _refresh_watch()
 
 func set_guard_power_available(enabled:bool)->void:

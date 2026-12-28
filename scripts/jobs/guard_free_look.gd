@@ -326,7 +326,7 @@ func _targets()->Dictionary:
    "door":[Props.DOOR_FACE,.29],
    "phone":[Props.PHONE_AT+Vector3.UP*.080,.117],
    "water":[Props.JUG_AT+Vector3.UP*.225,.135],
-   "tea":[Props.CAB_AT+Vector3(.038,.27,.005),.175],
+   "tea":[Props.CAB_AT+Vector3(.038,.27,.15),.175],
    "ammo":[Props.AMMO_AT+Vector3(0,.044,.138),.16],
    "food":[Props.FOOD_AT+Vector3(.07,.063,.065),.091],
    "radio":[Props.RADIO_FACE,.095],

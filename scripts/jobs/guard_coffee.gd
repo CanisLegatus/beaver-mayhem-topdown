@@ -9,7 +9,7 @@ const DISCARD:=1.85
 const SWEET:=.064
 const GREY:=.215
 const BAG:=preload("res://assets/jobs/guard/keeper-drip-filter.glb")
-const SINK:=Vector3(-.14,1.34,-4.24)
+const SINK:=Vector3(.52,1.34,-4.24)
 const SPOUT:=Vector3(.132,.143,0.)
 var bag:Node3D
 var clean_mesh:MeshInstance3D
@@ -47,8 +47,8 @@ func setup()->void:
  # A short, shadow-free bounce from the existing warm desk lamp. It is
  # disabled on blackout and is never part of the window/yard lighting.
  task_light=SpotLight3D.new();task_light.name="CoffeeDeskBounce"
- var eye:=Vector3(.35,1.17,-3.64)
- task_light.transform=Transform3D(Basis.looking_at(Vector3(.642,.923,-3.846)-eye),eye)
+ var eye:=Vector3(1.117,1.17,-3.64)
+ task_light.transform=Transform3D(Basis.looking_at(Vector3(1.409,.923,-3.846)-eye),eye)
  task_light.spot_range=.80;task_light.spot_attenuation=1.1
  task_light.spot_angle=38.;task_light.spot_angle_attenuation=.72
  task_light.light_color=Color("#ffe3b6");task_light.light_energy=0.

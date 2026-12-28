@@ -63,7 +63,7 @@ func _test()->void:
 
  # Reposition only the test fixture, then use actual authored interaction
  # controls, physically walk through the gate, and see the public test menu.
- at_fixture(Vector3(.56,.032,-1.62),table.CHECKIN_TARGET)
+ at_fixture(Vector3(-1.55,.032,-3.18),table.CHECKIN_TARGET)
  night.raids=[];night.index=0;night.radio={}
  Watch.tick(night,Watch.DURATION-night.seconds-.35)
  await wait(.5)
@@ -75,7 +75,7 @@ func _test()->void:
  lab.guard_action("checkout")
  check(lab.screen.test_guard_wallet==starting_wallet+105 and not table.leave_shift(),"no duplicate credit and no bypassing phone/gate")
  var ringer_delay:float=l.delay
- at_fixture(Vector3(.73,.03,-2.62),Props.PHONE_AT+Vector3.UP*.08)
+ at_fixture(Vector3(-1.27,.03,-3.12),Props.PHONE_AT+Vector3.UP*.08)
  await wait(ringer_delay+.20)
  check(table.shift_phone_ringing() and head.tool=="phone" and head.primary.text=="Снять трубку","ring within ten seconds enables physical receiver")
  await native_frame("guard-r9-ringing")
@@ -87,7 +87,7 @@ func _test()->void:
  await native_frame("guard-r9-receipt")
  await button(table.guard_overlay.get_child(2))
  check(table.can_leave_shift() and not table.leave_shift() and is_instance_valid(lab),"receipt acknowledged but cannot remotely leave")
- at_fixture(Vector3(5.04,.02,-17.75),walker.GATE_TARGET)
+ at_fixture(Vector3(5.04,.02,-17.20),walker.GATE_TARGET)
  await native_frame("guard-r9-gate")
  check(walker.near_gate() and head.tool=="gate" and head.primary.visible,"physical gate target")
  await button(head.primary);await wait(.75)

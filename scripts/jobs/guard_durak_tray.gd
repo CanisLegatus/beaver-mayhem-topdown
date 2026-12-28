@@ -3,11 +3,11 @@ extends Node3D
 ## never either player's hidden hand, and never changes the game state.
 const Tray=preload("res://assets/jobs/guard/keeper-durak-tray.glb")
 const Rules=preload("res://scripts/minigames/guard_durak_rules.gd")
-const LOCATION:=Vector3(-.96,.398,-2.83)
-const DOG_SEAT:=LOCATION+Vector3(.026,-.370,.50)
-const PLAYER_EYE:=Vector3(-.25,1.23,-3.14)
-const SURFACE:=LOCATION+Vector3(0.,.016,0.)
-const YAW:=PI*.5
+const LOCATION:=Vector3(1.65,.410,-2.25)
+const DOG_SEAT:=Vector3(2.20,.028,-2.25)
+const PLAYER_EYE:=Vector3(.92,1.23,-2.25)
+const SURFACE:=LOCATION+Vector3(0.,.004,0.)
+const YAW:=PI
 
 static func world_slot(offset:Vector3)->Vector3:return LOCATION+Basis(Vector3.UP,YAW)*offset
 const TRACK_Z:=[0.0,.049,-.049,.098,-.098,.147]
@@ -23,7 +23,14 @@ func setup(mesh:Mesh)->void:
  stock_material=StandardMaterial3D.new()
  stock_material.albedo_color=Color("#e0cba3")
  stock_material.roughness=.82
- var stand:=Tray.instantiate()
+ var source:Node3D=Tray.instantiate()
+ var source_mesh:MeshInstance3D=source.find_children("*","MeshInstance3D",true,false).front()
+ var felt_mesh:=ArrayMesh.new()
+ for id in [1,4,5]:
+  felt_mesh.add_surface_from_arrays(source_mesh.mesh.surface_get_primitive_type(id),source_mesh.mesh.surface_get_arrays(id))
+  felt_mesh.surface_set_material(felt_mesh.get_surface_count()-1,source_mesh.mesh.surface_get_material(id))
+ source.free()
+ var stand:=MeshInstance3D.new();stand.mesh=felt_mesh
  stand.name="CardStand"
  add_child(stand)
 

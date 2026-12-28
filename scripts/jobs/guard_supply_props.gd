@@ -9,14 +9,14 @@ const RADIO_DISPATCH=[
  preload(SONIC+"thrashers_nasa_03.ogg"),
 ]
 static var last_radio_index:int=-1
-const JUG_AT:=Vector3(.557,.024,-3.221)
-const CAB_AT:=Vector3(-1.392,1.134,-3.227)
-const AMMO_AT:=Vector3(.298,.680,-3.588)
-const PHONE_AT:=Vector3(.628,.811,-3.515)
-const RADIO_AT:=Vector3(-1.104,.809,-4.015)
-const RADIO_FACE:=RADIO_AT+Vector3(.054,.103,.071)
-const FOOD_AT:=Vector3(1.134,.028,-2.51)
-const PORTION_AT:=Vector3(-.455,.029,-2.09)
+const JUG_AT:=Vector3(2.32,.024,-3.39)
+const CAB_AT:=Vector3(2.05,1.22,-4.27)
+const AMMO_AT:=Vector3(.55,.680,-3.588)
+const PHONE_AT:=Vector3(-.72,.811,-3.90)
+const RADIO_AT:=Vector3(.77,.809,-4.05)
+const RADIO_FACE:=RADIO_AT+Vector3(.04,.103,.08)
+const FOOD_AT:=Vector3(2.36,.028,-1.78)
+const PORTION_AT:=Vector3(1.635,.029,-1.35)
 const REAR_OFFSET:=Vector3(0,0,2.0)
 const DOOR_AT:=Vector3(-.374,.103,-2.938)+REAR_OFFSET
 const DOOR_SCALE_X:=1.25
@@ -31,17 +31,17 @@ const CARRY_FRONT:=Vector3(0,.847,-.448)
 const CARRY_SIDE:=Vector3(-.386,.781,.093)
 const CAR_EXIT:=Vector3(2.29,.016,1.20)+REAR_OFFSET
 const CAR_ENTRY:=Vector3(7.10,.012,2.25)+REAR_OFFSET
-const KETTLE_FILL:=Vector3(.526,.940,-4.082)
+const KETTLE_FILL:=Vector3(1.290,.940,-4.082)
 const POSE:={
- "water":[Vector3(.039,.961,-3.069),Vector3(.475,.481,-3.218),48.0],
- "refill":[Vector3(.173,1.421,-3.618),Vector3(.652,.975,-4.054),49.0],
- "tea":[Vector3(-.650,1.794,-3.231),Vector3(-1.331,1.437,-3.230),45.0],
- "coffee":[Vector3(-.650,1.490,-3.229),Vector3(-1.338,1.20,-3.230),45.0],
- "food":[Vector3(.69,.76,-2.81),FOOD_AT+Vector3(.05,.07,.07),50.0],
- "feed":[Vector3(.56,1.08,-2.70),PORTION_AT+Vector3.UP*.12,53.0],
- "ammo":[Vector3(.298,1.195,-3.07),Vector3(.298,.710,-3.177),50.0],
- "phone":[Vector3(.190,1.345,-3.325),Vector3(.635,.866,-3.521),48.0],
- "radio":[Vector3(-.640,1.29,-3.715),RADIO_FACE,46.0],
+ "water":[Vector3(1.76,.961,-3.08),Vector3(2.225,.481,-3.36),48.0],
+ "refill":[Vector3(.95,1.421,-3.618),Vector3(1.42,.975,-4.054),49.0],
+ "tea":[Vector3(1.98,1.794,-3.42),Vector3(2.05,1.54,-4.11),45.0],
+ "coffee":[Vector3(1.98,1.490,-3.42),Vector3(2.05,1.32,-4.11),45.0],
+ "food":[Vector3(1.79,.76,-1.63),FOOD_AT+Vector3(.05,.07,.07),50.0],
+ "feed":[Vector3(.97,1.08,-1.52),PORTION_AT+Vector3.UP*.12,53.0],
+ "ammo":[Vector3(.55,1.195,-3.07),Vector3(.55,.710,-3.177),50.0],
+ "phone":[Vector3(-.72,1.345,-3.25),Vector3(-.72,.886,-3.90),48.0],
+ "radio":[Vector3(.75,1.29,-3.27),RADIO_FACE,46.0],
  "door":[Vector3(.019,1.448,-3.535)+REAR_OFFSET,Vector3(.080,1.192,-2.065)+REAR_OFFSET,61.0],
  "peek":[Vector3(.13,1.44,-3.095)+REAR_OFFSET,Vector3(.18,1.16,-1.80)+REAR_OFFSET,63.0],
  "bag":[Vector3(.091,1.636,-3.075)+REAR_OFFSET,Vector3(.055,.745,-1.99)+REAR_OFFSET,54.0],
@@ -72,6 +72,8 @@ var cap:MeshInstance3D
 var cap_rest:=Transform3D.IDENTITY
 var water_mesh:MeshInstance3D
 var pour:MeshInstance3D
+var tea_counter:Node3D
+var tea_utensils:Node3D
 var cabinet:Node3D
 var cabinet_door:Node3D
 var tea_box:Node3D
@@ -176,6 +178,30 @@ func _painted_wood(root:Node3D,key:String,metre_uv:float)->void:
    if source!=null and source.resource_name=="Faded grey green lacquer":
     part.set_surface_override_material(surface,finish)
 
+func _mark_room(root:Node)->void:
+ if root is VisualInstance3D:root.layers|=1<<17
+ for child:Node in root.get_children():_mark_room(child)
+
+func _warm_cabinet(root:Node3D)->void:
+ var finish:=StandardMaterial3D.new()
+ finish.resource_name="Oiled antique oak"
+ finish.albedo_color=Color.WHITE
+ finish.albedo_texture=load(ART+"oak-r11-color.png")
+ finish.normal_enabled=true;finish.normal_texture=load(ART+"rear_door_paint_normal.png")
+ finish.normal_scale=.26;finish.roughness=.85
+ finish.roughness_texture=load(ART+"rear_door_paint_rough.png")
+ finish.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
+ finish.uv1_triplanar=true;finish.uv1_scale=Vector3.ONE*.78
+ finish.uv1_triplanar_sharpness=6.
+ finish.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+ var recessed:=finish.duplicate() as StandardMaterial3D
+ recessed.albedo_texture=load(ART+"oak-r11-recess.png")
+ for part:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
+  for surface in part.mesh.get_surface_count():
+   var source:=part.get_active_material(surface)
+   if source!=null and source.resource_name in ["Faded grey green lacquer","Aged honey pine","Cabinet warm oak","Worn honey oak"]:
+    part.set_surface_override_material(surface,recessed if source.resource_name=="Faded grey green lacquer" else finish)
+
 func _node3d(root:Node3D,key:String)->Node3D:
  if root.name==StringName(key):return root
  return root.find_child(key,true,false) as Node3D
@@ -198,16 +224,21 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
   water_mesh.sorting_offset=-.05
   water_material=water_mesh.mesh.surface_get_material(0)
   _build_water_volume()
- cabinet=_mount("cabinet",self,CAB_AT,PI*.5)
- _painted_wood(cabinet,"rear_cabinet_paint",.54645)
+ tea_counter=load("res://assets/jobs/guard/keeper-tea-counter-r11.glb").instantiate() as Node3D
+ add_child(tea_counter);tea_counter.position=Vector3(1.765,0.,-4.04)
+ _mark_room(tea_counter);_warm_cabinet(tea_counter)
+ tea_utensils=load("res://assets/jobs/guard/keeper-tea-utensils-r11.glb").instantiate() as Node3D
+ add_child(tea_utensils);tea_utensils.position=tea_counter.position;_mark_room(tea_utensils);_warm_cabinet(tea_utensils)
+ cabinet=_mount("cabinet-r11",self,CAB_AT)
+ _warm_cabinet(cabinet)
  cabinet_door=_node3d(cabinet,"CabinetDoor")
  tea_box=_mount("tea_carton",cabinet,Vector3(0,.250,-.004))
  coffee_box=_mount("coffee_carton",cabinet,Vector3(0,.028,-.004))
  tea_lid=_node3d(tea_box,"CartonLid");coffee_lid=_node3d(coffee_box,"CartonLid")
- drawer=_mount("drawer",self,AMMO_AT)
- phone=_mount("phone",self,PHONE_AT,-.38)
+ drawer=_mount("drawer-r11",self,AMMO_AT);_warm_cabinet(drawer)
+ phone=_mount("phone-r11",self,PHONE_AT,-.15)
  handset=_node3d(phone,"Handset");dial=_node3d(phone,"NumberplateStage")
- radio=_mount("radio",self,RADIO_AT,.59)
+ radio=_mount("radio-r11",self,RADIO_AT,-.26)
  var bulb:=_node3d(radio,"RadioLamp")
  if bulb:
   var lenses:=bulb.find_children("*","MeshInstance3D",true,false)
@@ -342,6 +373,7 @@ func _rebuild(key:String,count:int)->void:
     "food":at=FOOD_AT+Vector3((i%2)*.091,0,float(i/2)*.086)
     "ammo":at=Vector3(-.113+float(i%5)*.049,.011,-.078+float(i/5)*.048)
    var unit:=_mount(model,parent,at)
+   _mark_room(unit)
    if key=="ammo":unit.rotation.x=-PI/2
  for i in shelves[key].get_child_count():
   shelves[key].get_child(i).visible=i<count
@@ -447,7 +479,7 @@ func camera_fov(key:String)->float:
 
 func hit(c:Camera3D,at:Vector2)->String:
  var points:Dictionary={"phone":PHONE_AT+Vector3.UP*.062,"water":JUG_AT+Vector3.UP*.160,
- "tea":CAB_AT+Vector3(.040,.257,.079),"coffee":CAB_AT+Vector3(.040,.257,-.093),
+ "tea":CAB_AT+Vector3(0,.32,.11),"coffee":CAB_AT+Vector3(0,.10,.11),
  "ammo":AMMO_AT+Vector3(0,.046,.138),"food":FOOD_AT+Vector3(.05,.024,.052),
  "radio":RADIO_FACE,
  "door":DOOR_FACE}
@@ -566,7 +598,7 @@ func animate_action(action:String)->void:
    var u:=_tween("feeding")
    if lid:u.tween_property(lid,"rotation:x",-1.65,.53)
    # Carry the can over the unoccupied aisle, not through the chair.
-   u.tween_property(can_show,"position",Vector3(.70,.63,-2.02),.32)
+   u.tween_property(can_show,"position",Vector3(1.86,.63,-1.47),.32)
    u.tween_property(can_show,"position",feeding.position+Vector3(0,.19,.01),.61)
    u.parallel().tween_property(can_show,"rotation:z",1.20,.61)
    u.tween_callback(func():feeding.show())
@@ -589,7 +621,7 @@ func _refill()->void:
  if is_instance_valid(cap) and cap.get_parent()==jug:
   cap.reparent(self,true)
   var cap_centre:=cap.get_aabb().get_center()
-  var coaster:=Vector3(.567,.826,-3.912)-cap.basis*cap_centre
+  var coaster:=Vector3(1.331,.826,-3.912)-cap.basis*cap_centre
   var loosen:=_tween("cap")
   loosen.tween_property(cap,"position",coaster,.48)
  u.tween_property(jug,"position",goal,.65)

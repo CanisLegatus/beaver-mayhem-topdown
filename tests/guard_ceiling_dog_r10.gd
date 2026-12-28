@@ -40,7 +40,7 @@ func _capture(t:Control,id:String)->void:
   for x in range(img.get_width()/8,img.get_width()*7/8,5):
    var c:Color=img.get_pixel(x,y);samples.append(c.get_luminance())
  samples.sort()
- print("R10 native luminance ",id," median ",samples[samples.size()/2]," p10 ",samples[samples.size()/10])
+ print("R11 native luminance ",id," median ",samples[samples.size()/2]," p10 ",samples[samples.size()/10])
  t.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
 func _test()->void:
@@ -64,15 +64,21 @@ func _test()->void:
  var light:OmniLight3D=t.cozy.ceiling_fill
  check(is_instance_valid(t.cozy.ceiling_fixture) and is_instance_valid(t.cozy.ceiling_bulb),"authored plafon and distinct bulb material")
  check(light.visible and light.light_energy>0. and t.cozy.ceiling_bulb.emission_energy_multiplier>0.,"fixture visibly powered")
+ check(t.cozy.ceiling_fixture.position.is_equal_approx(Vector3(-.05,2.445,-2.62)),"new ceiling lamp installed below actual 2.45 metre ceiling")
+ check(is_instance_valid(t.cozy.task_fixture) and is_instance_valid(t.cozy.task_bulb) and t.cozy.task_bulb.emission_energy_multiplier>0.,"actual anglepoise desk lamp and powered globe")
+ check(is_instance_valid(t.supply.props.tea_counter),"authored dedicated tea corner radiator and counter")
+ check(t.supply.props.cabinet_door.position.is_equal_approx(Vector3(-.23,0,.101)),"stock cabinet hinge preserved")
+ check(t.supply.props.handset.position.is_equal_approx(Vector3(0,.114,-.048)) and is_instance_valid(t.supply.props.dial),"real rotary handset and numbered dial pivots preserved")
+ check(is_instance_valid(t.supply.props.radio_lamp),"physical radio transmission jewel preserved")
  check(light.light_cull_mask==Cozy.INTERIOR_LIGHT_LAYER and t.cozy.rear_fill.light_cull_mask==Cozy.INTERIOR_LIGHT_LAYER,"localized light layer")
  var outdoor=0
  for node in t.yard.find_children("*","MeshInstance3D",true,false):
   if int(node.layers)&Cozy.INTERIOR_LIGHT_LAYER:outdoor+=1
  check(outdoor==0,"no yard mesh lit by new fill")
- for prop_name:String in ["jug","cabinet","drawer","phone","radio"]:
+ for prop_name:String in ["jug","cabinet","drawer","phone","radio","tea_counter"]:
   var prop:Node=t.supply.props.get(prop_name)
   check(prop.find_children("*","MeshInstance3D",true,false).any(func(mesh):return bool(mesh.layers&Cozy.INTERIOR_LIGHT_LAYER)),"illuminated actual indoor "+prop_name)
- var points:=[Vector3(-1.04,.7,-3.95),Vector3(1.02,.7,-3.95),Vector3(-1.05,.55,-1.34),Vector3(1.05,.55,-1.34),Vector3(-.92,.22,-1.99),Vector3(.68,.7,-2.62)]
+ var points:=[Vector3(-.72,.811,-3.90),Vector3(1.42,.79,-4.082),Vector3(2.05,1.54,-4.17),Vector3(-2.44,1.00,-2.20),Vector3(2.10,.22,-1.35),Vector3(0,.7,-2.62),Vector3(1.65,.64,-2.25),Vector3(2.32,.30,-3.39)]
  var min_before:=INF
  var min_after:=INF
  for at:Vector3 in points:
@@ -80,15 +86,15 @@ func _test()->void:
   var new_value:=coverage(at,[t.shed_light,t.cozy.fill,light,t.cozy.rear_fill])
   min_before=minf(min_before,old);min_after=minf(min_after,new_value)
   check(new_value>old+.20,"distributed room coverage "+str(at))
- print("R10 geometric minimum coverage ",min_before," -> ",min_after)
- t.camera.look_at_from_position(Vector3(.70,1.52,-3.78),Vector3(-.25,1.35,-1.61))
+ print("R11 geometric minimum coverage ",min_before," -> ",min_after)
+ t.camera.look_at_from_position(Vector3(-.35,1.61,-1.16),Vector3(.30,1.35,-4.0))
  await _capture(t,"powered-room")
  t.set_guard_power_available(false);t._refresh_environment()
- check(not light.visible and light.light_energy==0. and t.cozy.ceiling_bulb.emission_energy_multiplier==0. and t.cozy.rear_fill.light_energy==0. and t.shed_light.light_energy==0.,"outage extinguishes actual bulb, fill and existing desk")
+ check(not light.visible and light.light_energy==0. and t.cozy.ceiling_bulb.emission_energy_multiplier==0. and t.cozy.rear_fill.light_energy==0. and t.shed_light.light_energy==0. and t.cozy.task_bulb.emission_energy_multiplier==0. and t.cozy.fill.light_energy==0.,"outage extinguishes actual bulb, fill and existing desk")
  check(t.yard.yard_spots.all(func(l):return not l.visible and l.light_energy==0.),"yard blackout unchanged")
  await _capture(t,"blackout-room")
  t.set_guard_power_available(true);t._refresh_environment()
- check(light.visible and light.light_energy>0. and t.cozy.ceiling_bulb.emission_energy_multiplier>0.,"repair immediately restores lamp")
+ check(light.visible and light.light_energy>0. and t.cozy.ceiling_bulb.emission_energy_multiplier>0. and t.cozy.task_bulb.emission_energy_multiplier>0.,"repair immediately restores both actual lamps")
  await _capture(t,"restored-room")
  t._lamp_action()
  check(not light.visible and light.light_energy==0.,"physical switch also extinguishes ceiling")
@@ -111,6 +117,6 @@ func _test()->void:
  check(snd.dog_reply_count==replies+1 and snd.dog_reply.stream==snd.DogWhine,"hungry caller hears one genuine whine")
  snd._dog_performance(&"sniff",1.)
  check(snd.ambient_dog_cue_count==counter,"patrol cannot duplicate hungry reply")
- print("Guard ceiling/dog R10 ",checks-bad,"/",checks)
+ print("Guard ceiling/dog R11 ",checks-bad,"/",checks)
  owner.queue_free();await process_frame
  quit(0 if bad==0 else 1)

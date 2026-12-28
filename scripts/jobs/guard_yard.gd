@@ -6,6 +6,10 @@ var sack_spots:Array[Vector3]=[]
 var thief:Node3D
 var cast=preload("res://scripts/jobs/guard_chase_cast.gd").new()
 var lamp:OmniLight3D
+var street_lamp:OmniLight3D
+var wet_surfaces:Array[Dictionary]=[]
+var last_wetness:=-1.
+var rear_wet_bound:=false
 var power_available:=true
 var yard_spots:Array[SpotLight3D]=[]
 var lighting_time:=0.0
@@ -102,6 +106,11 @@ func update_traffic(seconds:float)->void:
 func setup(_high_quality:=true)->void:
  var facility:=preload("res://assets/jobs/guard/waste-yard.glb").instantiate()
  facility.name="waste-yard"
+ # Lossless packaging split: original foliage geometry stays under the
+ # exact authored yard root, with the same transforms and materials.
+ var foliage:=preload("res://assets/jobs/guard/waste-yard-r11-foliage.glb").instantiate()
+ foliage.name="R11Foliage"
+ facility.add_child(foliage)
  add_child(facility)
  var craft=preload("res://scripts/visual/interior_craft.gd")
  # Place the wide block between the two baked workshops, not across the lane
@@ -109,13 +118,23 @@ func setup(_high_quality:=true)->void:
  residential_blocks.append(craft.mount(self,"street_tenement",Vector3(-.60,0,-28.30),Vector3.ONE*.84,.025))
  residential_blocks.append(craft.mount(self,"street_tenement",Vector3(10.3,0,-34.2),Vector3(.68,1.08,.72),-.035))
  for i:int in residential_blocks.size():residential_windows.attach_tenement(residential_blocks[i],i)
- lamp=OmniLight3D.new();lamp.position=Vector3(2.36,3.37,-9.60);lamp.light_color=Color("#ffc984")
+ # Each curved pole and lens is authored in the yard GLB. Lights
+ # sit in their actual heads; no duplicate proxy poles or floating lenses.
+ lamp=OmniLight3D.new();lamp.position=Vector3(2.36,3.35,-9.55);lamp.light_color=Color("#ffc984")
  lamp.name="CourtyardWarmPool";lamp.omni_range=5.1;lamp.omni_attenuation=1.44;add_child(lamp)
  lamp_glass=_mat("#fed99a",.44)
  lamp_glass.emission_enabled=true;lamp_glass.emission=Color("#ffb062")
- _box(self,Vector3(2.36,3.34,-9.60),Vector3(.32,.026,.13),lamp_glass)
- _yard_spot(Vector3(-3.85,3.35,-8.63),Vector3(-.44,.14,-10.64),Color("#ffe0ae"),37.0)
- _yard_spot(Vector3(4.12,3.45,-15.58),Vector3(2.35,0,-14.25),Color("#d4e5e9"),29.0)
+ for lens:MeshInstance3D in facility.find_children("*","MeshInstance3D",true,false):
+  if String(lens.name).to_lower().contains("fixture glass"):
+   lens.material_override=lamp_glass
+ # Street-left pool and the small actual gate head. The existing two SpotLight
+ # budget is retained; the right street fixture is a single local omni.
+ _yard_spot(Vector3(-7.21,3.70,-19.58),Vector3(-4.75,.10,-16.90),Color("#ffe0ae"),39.)
+ _yard_spot(Vector3(5.18,2.31,-18.43),Vector3(5.1,.03,-17.29),Color("#ffd7a0"),48.)
+ street_lamp=OmniLight3D.new();street_lamp.name="RightStreetPole";street_lamp.position=Vector3(7.21,3.70,-19.58)
+ street_lamp.light_color=Color("#ffcf90");street_lamp.omni_range=4.8;street_lamp.omni_attenuation=1.65;street_lamp.shadow_enabled=false
+ add_child(street_lamp)
+ _bind_wet_surfaces(facility)
  _refresh_yard_lights()
  traffic=preload("res://assets/jobs/guard/passing-car.glb").instantiate();add_child(traffic);traffic.hide()
  # A single road-aligned two-triangle feathered spill makes the moving light
@@ -206,20 +225,45 @@ void fragment(){
 # Two fixtures and the existing yard lamp; all non-shadowed and localized.
 # No emissive ground plane or increased global exposure.
 func _yard_spot(at:Vector3,target:Vector3,tint:Color,angle:float)->void:
- var stem:=_mat("#373c38",.72)
- var shell:=_mat("#232a29",.72)
- var fixture:=Node3D.new();add_child(fixture);fixture.position=at
- fixture.basis=Basis.looking_at(target-at)
- _box(self,Vector3(at.x,at.y*.49,at.z+.18),Vector3(.073,at.y*.99,.074),stem)
- _box(self,Vector3(at.x,.028,at.z+.18),Vector3(.225,.053,.245),shell)
- _box(fixture,Vector3(0,0,.073),Vector3(.29,.145,.16),shell)
- _box(fixture,Vector3(0,.055,-.042),Vector3(.315,.036,.16),stem)
- _box(fixture,Vector3(0,0,-.015),Vector3(.236,.094,.018),lamp_glass)
  var spot:=SpotLight3D.new()
- spot.name="YardFloodlight";spot.position.z=-.048
- spot.light_color=tint;spot.spot_angle=angle;spot.spot_range=6.2
+ spot.name="YardFloodlight";spot.position=at;spot.basis=Basis.looking_at(target-at)
+ spot.light_color=tint;spot.spot_angle=angle;spot.spot_range=7.6
  spot.spot_attenuation=1.55;spot.shadow_enabled=false
- fixture.add_child(spot);yard_spots.append(spot)
+ add_child(spot);yard_spots.append(spot)
+
+# A local material override preserves authored PBR normal maps and applies
+# physical wet-darkening/roughness on actual road and courtyard surfaces.
+# Existing packed materials shared by other scenes are never mutated.
+func _bind_wet_surfaces(root:Node)->void:
+ for mesh:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
+  var label:=String(mesh.name).to_lower()
+  if not (label.contains("front station") or label.contains("rear continuous hardstand")):continue
+  if mesh.has_meta("yard_r11_wet"):continue
+  for i in mesh.mesh.get_surface_count():
+   var original:=mesh.get_active_material(i) as StandardMaterial3D
+   if original==null:continue
+   var name:=original.resource_name.to_lower()
+   if not (name.contains("utility concrete") or name.contains("asphalt aggregate")):continue
+   var m:=original.duplicate() as StandardMaterial3D
+   mesh.set_surface_override_material(i,m)
+   wet_surfaces.append({"material":m,"rough":m.roughness,"color":m.albedo_color})
+  mesh.set_meta("yard_r11_wet",true)
+
+func set_yard_wetness(value:float)->void:
+ var damp:=clampf(value,0.,1.)
+ if not rear_wet_bound:
+  var parent:=get_parent()
+  if is_instance_valid(parent):
+   for candidate:Node in parent.find_children("*","MeshInstance3D",true,false):
+    if String(candidate.name).to_lower().contains("rear continuous hardstand"):
+     # This imported mesh belongs to the actual supply court.
+     _bind_wet_surfaces(candidate.get_parent());rear_wet_bound=true;break
+ if absf(damp-last_wetness)<.025:return
+ last_wetness=damp
+ for row:Dictionary in wet_surfaces:
+  var m:StandardMaterial3D=row.material
+  m.roughness=lerpf(float(row.rough),.30,damp)
+  m.albedo_color=Color(row.color)*Color.WHITE.lerp(Color("#b5bac2"),damp*.65)
 
 func set_power_available(enabled:bool)->void:
  if enabled==power_available:return
@@ -234,9 +278,11 @@ func _refresh_yard_lights()->void:
  lamp.visible=power_available
  lamp.light_energy=lerpf(.16,1.75,dial) if power_available else 0.0
  lamp_glass.emission_energy_multiplier=lerpf(.12,1.22,dial) if power_available else 0.0
+ if is_instance_valid(street_lamp):
+  street_lamp.visible=powered;street_lamp.light_energy=1.42*dial if powered else 0.
  for i in yard_spots.size():
   var spot:=yard_spots[i]
-  spot.visible=powered;spot.light_energy=(6.6 if i==0 else 4.8)*dial if powered else 0.
+  spot.visible=powered;spot.light_energy=(5.4 if i==0 else 2.4)*dial if powered else 0.
  if sack_moon_sheen:sack_moon_sheen.emission_energy_multiplier=.18*dial if not power_available else 0.
 
 func darkness(real_seconds:float)->float:
@@ -249,15 +295,17 @@ func light_for(real_seconds:float)->Color:
 
 func visitor_entrance(index:int)->Vector3:
  var side:float=-1.0 if index%2==0 else 1.0
- # Begin behind the real jamb, not inside the player's view. The actor
- # traverses this lead-in in the same displacement-driven walk.
- return Vector3(side*(7.10+float(index%3)*.27),0,OPEN_LINE-double_alt(index)*1.8)
-
-func double_alt(index:int)->float:return float(index%2)
+ # The offset solid screen conceals this exterior route; every visitor
+ # genuinely walks around the corner and through the side access.
+ return Vector3(side*(8.48+float(index%3)*.035),PAVING_FLOOR,-18.41+float(index%3)*.07)
 
 func visitor_exit(index:int)->Vector3:
  var side:float=-1.0 if index%2==0 else 1.0
- return Vector3(side*(7.23+float((index+1)%3)*.30),0,-18.0)
+ return Vector3(side*(8.48+float((index+1)%3)*.035),PAVING_FLOOR,-17.20-float(index%3)*.07)
+
+func visitor_escape(exit:Vector3,progress:float)->Vector3:
+ # Exterior recess runs north, between the actual two solid panels.
+ return exit+Vector3(signf(exit.x)*.10*progress,0.,-1.54*progress)
 
 # A safe aisle threads *between* the two steel hoppers, then skirts the sacks.
 # Distances, not equal waypoint durations, determine progression/speed. The
@@ -268,7 +316,9 @@ func _approach_points(gate:Vector3,sack:Vector3,bend:float,alignment:float)->Pac
  var b:=Vector3(flank*(1.44+bend*.22),PAVING_FLOOR,-11.65)
  var c:=Vector3(flank*1.54,PAVING_FLOOR,sack.z+alignment)
  var lead:=Vector3(sack.x,PAVING_FLOOR,sack.z+alignment)
- return PackedVector3Array([gate,a,b,c,lead,sack])
+ var outside_portal:=Vector3(flank*8.52,PAVING_FLOOR,-16.23)
+ var inside_portal:=Vector3(flank*7.61,PAVING_FLOOR,-16.23)
+ return PackedVector3Array([gate,outside_portal,inside_portal,a,b,c,lead,sack])
 
 func _route_length(points:PackedVector3Array)->float:
  var total:=0.
@@ -384,7 +434,7 @@ func observe(n:Dictionary,dt:float)->void:
    else:
     position_next=visitor_route(exit,toward,(1.-float(flee_sample.get("carry_progress",0.)))*(1.-route_p),exit_bend,alignment)
   "escaped":
-   position_next=exit+Vector3(signf(exit.x)*progress*.7,0,-progress*2.15)
+   position_next=visitor_escape(exit,progress)
  if moving:
   thief.position=position_next
   if salt_hit:

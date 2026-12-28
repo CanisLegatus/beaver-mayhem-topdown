@@ -41,7 +41,7 @@ static func window(table:Control)->bool:
 static func checked_in(table:Control)->bool:
  if not table.checkin_waiting():return true
  var head=table.head_look;var walk=head.walk
- walk._reset_motion(Vector3(.45,.032,-1.62))
+ walk._reset_motion(Vector3(-1.55,.032,-3.18))
  walk.active=true;walk.suspended=false;walk._set_outdoor(false)
  var eye:Vector3=walk.body.position+Vector3.UP*walk.EYE_HEIGHT
  var pose:=Transform3D(Basis.looking_at(table.CHECKIN_TARGET-eye,Vector3.UP),eye)

@@ -32,8 +32,8 @@ func _test()->void:
  await button(head.back);await wait(.62)
  check(table.durak_panel.has_live_deal() and not table.durak_panel.visible,"exiting keeps real deal")
  await button(walker.button);await wait(1.09)
- check(await walk_to(Vector3(.90,0,-2.16)),"right side of chair remains passable")
- check(await walk_to(Vector3(-.25,0,-2.05)),"walk across clear aisle next to moved card stand")
+ check(await walk_to(Vector3(.05,0,-2.45)),"right side of chair remains passable")
+ check(await walk_to(Vector3(-.48,0,-2.05)),"walk across clear aisle next to moved card stand")
  check(await walk_to(Vector3(.13,0,-1.47)),"walk to rear door without crossing table or dog")
  var clear_clock:int=dog.foot_clip
  var sniffed:=0

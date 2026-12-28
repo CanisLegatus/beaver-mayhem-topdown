@@ -1,0 +1,9 @@
+# R11 spatial contract (metres, +Y up, -Z front)
+Clear usable interior X [-2.65,+2.65], Z [-4.40,-0.94], floor Y0; ceiling Y2.45. Shell/cladding exterior margin <=.12, roof eaves up to X±2.92. Front window centered X0, plane Z-4.40, clear width 1.65, sill Y1.20 and head Y1.84; preserve old central sightline and all six bag world positions. Front-left reference door X-2.0, Z-4.4 closed. Existing functional rear door remains centered X0 at Z-.94, .744m clear opening, unchanged frame/hinge and courtyard threshold. 
+Desk center X0, top Y.80; X[-1.0,1.0] Z[-4.33,-3.54], unchanged BOARD_ORIGIN (0,.705,-3.84), seated view (0,1.447,-3.42); chair center X0 Z-3.28. Keep tray and camera eye axes. Phone (-.72,.811,-3.90), radio (.77,.809,-4.05); drawer (.55,.68,-3.588).
+Tea bar X[1.05,2.48], Z[-4.32,-3.76], top .79; cabinet (2.05,1.22,-4.27), front faces +Z; kettle (1.42,.79,-4.082), cup (1.42,.79,-3.826), jug (2.32,.024,-3.39).
+Dog card table center (1.65,.414,-2.25), player seat left X.92 Z-2.25 (eye Y1.22), dog seat right X2.20 Z-2.25, bed X2.10 Z-1.35, bowl/portion X1.55 Z-1.30 and food stock X2.36 Z-1.78. Dog tabletop Y.406, actual interactive felt Y.414 (old rig paw-compatible); dog sits on low floor cushion; no furniture in path. 
+Left utility shelving near wall X[-2.55,-2.12], Z[-2.65,-1.22], electrical panel at X-2.54 Y1.35 Z-2.2 facing +X. Front-left check-in unit (-1.60,1.16,-4.29), facing +Z.
+Main passage X[-1.15,+.8], Z[-3.0,-.94]; preserve safe route behind desk chair, central rear doorway. Side exterior walk X±3.05..3.76 (clear from walls/eaves), route Z[-6.50,-.65], keep vehicle/dog paths clear.
+Yard retains bag, courier, arrival world coordinates. Front pedestrian gate small leaf X[4.54,5.76] Z-18.68; hinge (5.76,0,-18.68), target X5.15, arrival X5.04 and same Z. Fixed fence wings, crossing corridor X4.65..5.65.
+Interior/art agents coordinate real aligned furniture, preserve existing game mechanics / HUD.

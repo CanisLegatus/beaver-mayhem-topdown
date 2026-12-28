@@ -93,7 +93,9 @@ func _test()->void:
  print("WALK_CAPTURE_BEGIN ",Engine.get_process_frames())
  await button(walker.button);await wait(1.11)
  check(walker.active and not table.is_at_table(),"standing from actual guard UI")
- # Inspect the actual nearby phone, then resume at the same standing spot.
+ # Physically approach the relocated desk phone, then resume at the same standing spot.
+ check(await walk_to(Vector3(.05,0.,-2.45)),"walk into new central aisle")
+ check(await walk_to(Vector3(-1.27,0.,-3.12)),"approach left desk phone")
  await align_target(Props.PHONE_AT+Vector3.UP*.08)
  var previous:Vector3=walker.body.position
  await button(head.primary);await wait(.75)
@@ -123,6 +125,7 @@ func _test()->void:
  check(walker.axis.is_zero_approx() and walker.pad.get_global_rect().get_center().distance_to(next_point)<1.,"second press relocates without inheriting axis")
  await joy(next_point,false)
  # Recover our neutral starting point before the established door route.
+ check(await walk_to(Vector3(.05,0.,-2.45)),"round the physical chair via center aisle")
  check(await walk_to(walker.STAND),"new input navigates back toward the chair")
  # Two distinct touch IDs: hold joystick while a second finger turns head.
  var before_dual:Vector3=walker.body.position
@@ -138,7 +141,7 @@ func _test()->void:
  var key_event:=InputEventKey.new();key_event.physical_keycode=KEY_W;key_event.pressed=true
  Input.parse_input_event(key_event);await wait(.25);key_event.pressed=false;Input.parse_input_event(key_event)
  check(walker.body.position.distance_to(before_keys)>.12,"desktop WASD drives the same physical body")
- check(await walk_to(Vector3(.90,0,-1.92)),"leave the desk along right aisle")
+ check(await walk_to(Vector3(.05,0,-2.45)),"leave the desk along right aisle")
  check(await walk_to(Vector3(.12,0,-1.48)),"approach physical doorway")
  await align_target(Props.DOOR_FACE)
  check(head.tool=="door" and head.primary.text=="Открыть дверь","walking contextual door target")
@@ -153,15 +156,16 @@ func _test()->void:
  if panorama:
   await outdoor_panorama("rear-dusk",.10,4)
  # The two original yard areas connect physically along the side paths.
- check(await walk_to(Vector3(1.83,0,-.52),6.),"actual rear-to-side passage")
- check(await walk_to(Vector3(2.40,0,-1.22),4.),"side approach clear")
+ check(await walk_to(Vector3(.10,0,.25),6.),"clear porch in rear apron")
+ check(await walk_to(Vector3(2.90,0,.25),6.),"actual rear-to-side passage")
+ check(await walk_to(Vector3(3.35,0,-1.22),4.),"side approach clear")
  await align_target(Vector3(-.4,.95,-3.3))
  await native_frame("04-booth-side")
  if sparse_capture:
   keep_rendering=true;table.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
   await RenderingServer.frame_post_draw
   print("DISTRICT_FILM_BEGIN ",Engine.get_process_frames())
- check(await walk_to(Vector3(2.45,0,-4.88),8.),"walk alongside cabin")
+ check(await walk_to(Vector3(3.35,0,-4.88),8.),"walk alongside cabin")
  check(await walk_to(Vector3(1.95,0,-6.75),5.),"connected front yard")
  await align_target(Vector3(0,.65,-10.65))
  await native_frame("05-front-yard")
@@ -194,9 +198,10 @@ func _test()->void:
     print("DISTRICT_FILM_"+row[0]+"_END ",Engine.get_process_frames())
     keep_rendering=false;table.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
    check(not table.night.finished,"shift still live in "+row[0]+" fixture")
- check(await walk_to(Vector3(2.45,0,-4.80),9.),"return along same authored route")
- check(await walk_to(Vector3(2.40,0,-1.22),8.),"return to rear")
- check(await walk_to(Vector3(1.83,0,-.52),4.),"around corner without clipping")
+ check(await walk_to(Vector3(3.35,0,-4.80),9.),"return along same authored route")
+ check(await walk_to(Vector3(3.35,0,-1.22),8.),"return to rear")
+ check(await walk_to(Vector3(2.90,0,.25),4.),"around corner without clipping")
+ check(await walk_to(Vector3(.10,0,.25),6.),"cross rear apron outside porch")
  check(await walk_to(Vector3(.09,0,-.48),6.),"find actual entrance")
  # The return waypoint must be beyond the real 43cm door safety zone.
  # At 60Hz the old -1.48 target stopped at -1.34158 (40.4cm), so
@@ -206,7 +211,7 @@ func _test()->void:
  await align_target(Props.DOOR_FACE+Vector3(0,0,.0))
  await button(head.primary);await wait(.73)
  check(not flow.props.walk_door_open and absf(flow.props.door.rotation.y)<.06,"can close rear door on safe side")
- check(await walk_to(Vector3(.90,0,-1.92)),"round chair on return")
+ check(await walk_to(Vector3(.05,0,-2.45)),"round chair on return")
  check(await walk_to(walker.STAND),"physically approach chair")
  await button(walker.button);await wait(1.42)
  check(not walker.active and table.is_at_table(),"seat aligns to actual desk")

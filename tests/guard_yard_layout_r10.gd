@@ -14,7 +14,7 @@ var capture:=""
 func _initialize()->void:_test.call_deferred()
 func ck(ok:bool,label:String)->void:
  total+=1
- if not ok:failed+=1;printerr("FAIL YARD R10: ",label)
+ if not ok:failed+=1;printerr("FAIL YARD R11: ",label)
 func ray(a:Vector3,b:Vector3)->Dictionary:
  var q:=PhysicsRayQueryParameters3D.create(a,b,Walk.MASK)
  return t.space.get_world_3d().direct_space_state.intersect_ray(q)
@@ -58,11 +58,18 @@ func _test()->void:
  props.rear_extensions.show()
  w.site.district.show()
  ck(w.collider_count>12 and w.gate.get_child_count()>0,"real authored gate and collision preloaded")
+ ck(absf(w.GATE_PIVOT.x-5.76)<.002,"reference-sized physical hinge")
+ t.yard.set_yard_wetness(0.)
+ ck(t.yard.wet_surfaces.size()>=2,"actual PBR hardstanding material binding")
+ t.yard.set_yard_wetness(1.)
+ for row:Dictionary in t.yard.wet_surfaces:
+  ck(row.material.roughness<row.rough and row.material.albedo_color.r<row.color.r,"actual wet pavement response")
+ t.yard.set_yard_wetness(0.)
  # Gate opens around the same hinge; physical leaf moves out of corridor.
  w.gate.rotation.y=1.48
  props.door.rotation.y=-1.63
  for i in 4:await physics_frame
- var footpath:=PackedVector3Array([Vector3(5.04,0,-19.63),Vector3(5.04,0,-17.24),Vector3(2.42,0,-15.35),Vector3(2.00,0,-12.40),Vector3(1.95,0,-6.75),Vector3(2.45,0,-4.80),Vector3(2.40,0,-1.22),Vector3(1.83,0,-.52),Vector3(.10,0,-.48)])
+ var footpath:=PackedVector3Array([Vector3(5.04,0,-19.63),Vector3(5.04,0,-17.24),Vector3(2.42,0,-15.35),Vector3(2.00,0,-12.40),Vector3(1.95,0,-8.5),Vector3(3.35,0,-6.75),Vector3(3.35,0,-4.80),Vector3(3.35,0,-1.22),Vector3(3.35,0,.25),Vector3(.10,0,.25),Vector3(.10,0,-.48)])
  corridor(footpath,.17,[.30,.72,1.30],"entry/exit footpath")
  for i in range(1,footpath.size()):
   for f in [0.,.33,.67,1.]:support(footpath[i-1].lerp(footpath[i],f),"entry/exit floor")
@@ -83,6 +90,7 @@ func _test()->void:
   for index in 6:
    var entry:Vector3=t.yard.visitor_entrance(index)
    var exit:Vector3=t.yard.visitor_exit(index)
+   corridor(PackedVector3Array([exit,t.yard.visitor_escape(exit,1.)]),.20,[.31,.80],"thief exterior escape")
    var facing:float=t.yard._sack_yaw(j)
    var toward:Vector3=sack+Basis(Vector3.UP,facing)*(t.yard.cast.ground_sack_grip_local()-t.yard.cast.pickup_grasp_local())
    toward.y=t.yard.HEAP_FLOOR
@@ -111,12 +119,13 @@ func _test()->void:
  props.court.show();props.court_detail_model.show();props.rear_extensions.show()
  await shot("01-yard-plan",Vector3(0,27,-7),Vector3(0,0,-7),59.)
  await shot("02-front-entrance",Vector3(5.04,1.56,-17.24),Vector3(-.25,.78,-8.40),74.)
- await shot("03-bag-view",t.window_transform.origin,t.window_transform.origin-t.window_transform.basis.z*10.,t.camera.fov)
+ await shot("03-bag-view",t.window_transform.origin,t.window_transform.origin-t.window_transform.basis.z*10.,63.)
  await shot("04-rear-delivery-apron",Vector3(.21,1.56,-.39),Vector3(2.75,.65,4.0),75.)
  await shot("05-west-workspace",Vector3(-1.85,1.56,.54),Vector3(-5.65,.85,1.99),68.)
  t.night.seconds=Watch.DURATION*.5;t._refresh_environment()
+ t.yard.set_yard_wetness(.96) # controlled rainy pavement fixture, same actual material
  await shot("06-front-night",Vector3(2.02,1.56,-7.10),Vector3(.05,.70,-13.6),69.)
  t.set_guard_power_available(false)
  await shot("07-front-blackout",Vector3(2.02,1.56,-7.10),Vector3(.05,.70,-13.6),69.)
- print("YARD R10 ",total-failed,"/",total," headless=",DisplayServer.get_name()=="headless"," colliders=",w.collider_count)
+ print("YARD R11 ",total-failed,"/",total," headless=",DisplayServer.get_name()=="headless"," colliders=",w.collider_count)
  quit(0 if failed==0 else 1)
