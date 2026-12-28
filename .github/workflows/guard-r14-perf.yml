@@ -1,0 +1,49 @@
+name: Guard R14 | native performance comparison
+on:
+  push:
+    branches: ['preview/guard-r14-sky-ab']
+permissions:
+  contents: read
+concurrency:
+  group: guard-r14-sky-ab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot engine and standard renderer
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri
+          work="$RUNNER_TEMP/guard-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip; mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Import normal game and compare full and lite on same runner
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/guard-perf"; mkdir -p "$out"
+          godot --headless --editor --import --quit 2>&1 | tee "$out/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$out/import.log"; then exit 1; fi
+          for variant in full lite; do
+            mkdir -p "$out/$variant/captures"
+            timeout 520 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tools/guard_r14/capture_performance.gd -- --guard-sky-$variant capture="$out/$variant/captures" 2>&1 | tee "$out/$variant/render.log"
+            grep -q '^R14_PERF_DONE' "$out/$variant/render.log"
+            if grep -Eq '^SCRIPT ERROR|Parse Error|capture failed|warmup timed out|SHADER ERROR' "$out/$variant/render.log"; then exit 1; fi
+            test "$(find "$out/$variant/captures" -name '*.jpg' | wc -l)" -eq 10
+          done
+          (cd "$out"; sha256sum full/captures/*.jpg lite/captures/*.jpg > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: guard-r14-sky-ab
+          path: ${{ runner.temp }}/guard-perf/
+          if-no-files-found: warn
+          retention-days: 7
