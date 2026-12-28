@@ -24,6 +24,53 @@ var splash_mat:ShaderMaterial
 var rain_mat:ShaderMaterial
 var wet_mat:ShaderMaterial
 var lightning:OmniLight3D
+var wind_profile:Dictionary={}
+var visual_sample:=0.
+var last_motion_sample:=-1.
+# The displayed drops sample the optically prominent diameter range, not all
+# drizzle particles. The terminal velocity relation is Atlas et al. (1973),
+# a fit to measured fall speeds of Gunn & Kinzer (1949).
+static func drop_diameter(sample:float)->float:
+ return lerpf(1.25,4.8,pow(clampf(sample,0.,1.),1.35))
+
+static func terminal_speed(diameter_mm:float)->float:
+ return 9.65-10.3*exp(-.6*diameter_mm)
+
+static func wind_for_seed(seed_value:int,storm:bool)->Dictionary:
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=hash(["guard/local_wind/v2",seed_value])
+ var heading:=rng.randf_range(-PI,PI)
+ var speed:float=(.12+pow(rng.randf(),2.3)*3.9)*(1.55 if storm else 1.)
+ return {"axis":Vector2.from_angle(heading),"speed":speed,"phase":rng.randf_range(0.,TAU),"cross_phase":rng.randf_range(0.,TAU)}
+
+# Analytic gust integration. The displacement derivative is exactly the wind
+# velocity, so particles do not jump sideways when the next gust arrives or
+# when the view changes. Local wind has no effect on the shift forecast.
+static func wind_sample(profile:Dictionary,t:float)->Vector4:
+ var axis:Vector2=profile.axis;var transverse:=Vector2(-axis.y,axis.x)
+ var strength:float=profile.speed
+ var w:=TAU/22.;var w2:=TAU/37.
+ var p:float=profile.phase;var p2:float=profile.cross_phase
+ var v:=axis*(strength*(1.+.42*sin(w*t+p)))+transverse*(strength*.46*sin(w2*t+p2))
+ var u:=axis*(strength*(t+.42*(cos(p)-cos(w*t+p))/w))+transverse*(strength*.46*(cos(p2)-cos(w2*t+p2))/w2)
+ return Vector4(v.x,v.y,u.x,u.y)
+
+func _rain_motion(seconds:float)->void:
+ if seconds==last_motion_sample:return
+ last_motion_sample=seconds
+ var airflow:=wind_sample(wind_profile,seconds)
+ rain_mat.set_shader_parameter("watch_seconds",seconds)
+ rain_mat.set_shader_parameter("wind_velocity",Vector2(airflow.x,airflow.y))
+ rain_mat.set_shader_parameter("wind_displacement",Vector2(airflow.z,airflow.w))
+
+func _process(_dt:float)->void:
+ if not is_instance_valid(drops) or not drops.visible:return
+ # Quarry exposure updates at 11 Hz, but its authoritative shift time updates
+ # every physics tick. Do not quantize rain motion to those exposure samples.
+ # Large differences are deliberate warm-preview/inspection snapshots.
+ var current:=float(state.get("seconds",visual_sample))
+ if absf(current-visual_sample)<.25:_rain_motion(current)
+
 
 static func forecast(seed_value:int,duration:float=Watch.DURATION)->Dictionary:
  var rng:=RandomNumberGenerator.new()
@@ -80,14 +127,17 @@ func setup(n:Dictionary,high:bool,quarry:=false)->void:
  guard_yard_surface=not quarry
  plan=forecast(int(n.get("seed",0)),clampf(float(n.get("checkin",{}).get("duration",Watch.DURATION)),720.,Watch.DURATION))
  if plan.kind=="clear":return
+ wind_profile=wind_for_seed(int(n.get("seed",0)),plan.kind=="storm")
  rain_mat=ShaderMaterial.new();rain_mat.shader=RAIN_SHADER
- var quad:=QuadMesh.new();quad.size=Vector2(.020,.45)
+ var quad:=QuadMesh.new();quad.size=Vector2(.008,1.)
  rain_mat.set_shader_parameter("quarry",quarry)
  var rng:=RandomNumberGenerator.new();rng.seed=70649
  var rain_points:Array[Transform3D]=[]
  for i in (520 if high else 252):
   var at:=Vector3(rng.randf_range(-16.,16.) if quarry else rng.randf_range(-10.6,10.6),rng.randf_range(.15,6.65),rng.randf_range(-27.,5.) if quarry else rng.randf_range(-23.,5.8))
-  var basis:=Basis(Vector3.BACK,rng.randf_range(-.27,-.14)).scaled(Vector3(rng.randf_range(.65,1.15),rng.randf_range(.57,1.5),1))
+  # Preserve the former random stream for the unchanged wetness/splash layout.
+  var _retired_tilt:=rng.randf_range(-.27,-.14)
+  var basis:=Basis.from_scale(Vector3(rng.randf_range(.65,1.15),rng.randf_range(.85,1.15),1))
   rain_points.append(Transform3D(basis,at))
  drops=_batch("YardRain",quad,rain_mat,rain_points,AABB(Vector3(-17.,-1.,-29.),Vector3(36.,8.,35.)) if quarry else AABB(Vector3(-13.,-1.,-25.),Vector3(26.,8.,32.)))
  wet_mat=ShaderMaterial.new();wet_mat.shader=GUARD_PUDDLE_SHADER if guard_yard_surface else PUDDLE_SHADER
@@ -140,10 +190,9 @@ func observe(seconds:float)->void:
  if not is_instance_valid(drops):return
  drops.visible=rain>.01
  if drops.visible:
-  rain_mat.set_shader_parameter("watch_seconds",seconds)
+  visual_sample=seconds;_rain_motion(seconds)
   rain_mat.set_shader_parameter("rain_amount",rain)
   rain_mat.set_shader_parameter("flash",flash)
-  rain_mat.set_shader_parameter("wind",lerpf(.85,3.8,rain))
  splash.visible=rain>.06
  if splash.visible:
   splash_mat.set_shader_parameter("time_seconds",seconds)

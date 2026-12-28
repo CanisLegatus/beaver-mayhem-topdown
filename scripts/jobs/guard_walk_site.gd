@@ -5,6 +5,7 @@ extends Node3D
 const CourierArt=preload("res://assets/jobs/guard/supply/courier_rebound.glb")
 const Motion=preload("res://scripts/jobs/guard_courier_motion.gd")
 const Finish=preload("res://scripts/jobs/guard_yard_finish_r12.gd")
+const Urban=preload("res://scripts/jobs/guard_urban_finish_r13.gd")
 const FIELD_STEPS=[preload("res://assets/audio/street/step_stone_d.ogg"),preload("res://assets/audio/street/step_stone_e.ogg")]
 var t
 var art:Node3D
@@ -21,13 +22,16 @@ func setup(table)->void:
  Finish.apply(art)
  if is_instance_valid(t.supply) and is_instance_valid(t.supply.props):
   Finish.rear(t.supply.props)
+  Urban.apply(t.supply.props.rear_extensions)
+  Urban.apply(t.supply.props.court_backdrop_model)
   t.yard.register_rear_lights(t.supply.props)
  # Beyond the physical perimeter only: static, independently culled
  # neighborhood batches. No shadow-caster cost or collision bake outside
  # the established walkable yard, and no new local lights or postprocess.
- district=preload("res://assets/jobs/guard/keeper-neighborhood.glb").instantiate()
+ district=load("res://assets/jobs/guard/r13/keeper-neighborhood-r13.glb").instantiate()
  district.name="LayeredNeighborhood";add_child(district)
  Finish.district(district)
+ Urban.apply(district)
  for mesh:MeshInstance3D in district.find_children("*","MeshInstance3D",true,false):
   mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  window_lights.attach_district(district)

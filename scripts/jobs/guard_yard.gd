@@ -33,6 +33,7 @@ var relight_at:=-1.0
 var visual_updates:=0
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Finish=preload("res://scripts/jobs/guard_yard_finish_r12.gd")
+const Urban=preload("res://scripts/jobs/guard_urban_finish_r13.gd")
 const GuardSky=preload("res://scripts/jobs/guard_sky.gd")
 const Windows=preload("res://scripts/jobs/guard_neighborhood_lights.gd")
 # Authored street spans z=-24.60..-18.70; asphalt/district sidewalk,
@@ -119,11 +120,11 @@ func setup(_high_quality:=true)->void:
  facility.add_child(foliage)
  add_child(facility)
  Finish.front(facility)
- var craft=preload("res://scripts/visual/interior_craft.gd")
+ Urban.apply(facility)
  # Place the wide block between the two baked workshops, not across the lane
  # or inside their envelopes. The smaller second block occupies the rear row.
- residential_blocks.append(craft.mount(self,"street_tenement",Vector3(-.60,0,-28.30),Vector3.ONE*.84,.025))
- residential_blocks.append(craft.mount(self,"street_tenement",Vector3(10.3,0,-34.2),Vector3(.68,1.08,.72),-.035))
+ residential_blocks.append(Urban.mount_near(self,0,Vector3(-.60,0,-28.30),Vector3.ONE*.84,.025))
+ residential_blocks.append(Urban.mount_near(self,1,Vector3(10.3,0,-34.2),Vector3(.68,1.08,.72),-.035))
  for i:int in residential_blocks.size():residential_windows.attach_tenement(residential_blocks[i],i)
  # Each curved pole and lens is authored in the yard GLB. Lights
  # sit in their actual heads; no duplicate proxy poles or floating lenses.

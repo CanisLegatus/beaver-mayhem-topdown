@@ -32,16 +32,22 @@ func attach_tenement(house:Node3D,id:int)->void:
  batch.mesh=pane
  batch.instance_count=36
  var m:=_material(true,Color("#4c4841"))
+ var centers:=PackedVector3Array()
  for row:int in 4:
   for col:int in 9:
    var i:int=row*9+col
    var parameters:=_settings(100000+id*36+i)
    windows.append(parameters)
    batch.set_instance_custom_data(i,parameters)
-   batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,Vector3((col-4)*1.48-.04,1.21+row*1.76,2.1555)))
+   var center:=Vector3((col-4)*1.48-.04,1.21+row*1.76,2.1555)
+   centers.append(center)
+   batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,center))
  var glow:=MultiMeshInstance3D.new()
  glow.name="OccupiedWindowPanes"
  glow.multimesh=batch
+ # Authoritative local aperture sockets, useful for geometry QA on the
+ # headless renderer where GPU MultiMesh transform readback returns zero.
+ glow.set_meta("pane_centers",centers)
  glow.material_override=m
  glow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  house.add_child(glow)
@@ -90,7 +96,7 @@ func attach_district(district:Node3D)->void:
   var mesh:=ArrayMesh.new()
   mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
   pane.mesh=mesh
-  var m:=_material(false,original.albedo_color)
+  var m:=_material(false,Color("#526873")) # daylight glazing, never amber emission
   pane.material_override=m
   materials.append(m)
 

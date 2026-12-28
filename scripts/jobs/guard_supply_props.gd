@@ -118,6 +118,7 @@ var walk_outside:=false
 var walk_door_open:=false
 var dog_door_open:=false
 var court_detail_model:Node3D
+var workshop_model:Node3D
 var court_backdrop_model:Node3D
 var court:Node3D
 var court_light:OmniLight3D
@@ -254,6 +255,15 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  _painted_wood(door,"rear_door_paint",.54645)
  court=_mount("court",self,COURT_AT)
  court_detail_model=_mount("court_detail",self,COURT_AT)
+ # Replace original coarse bicycle/rack/bench meshes BEFORE walk collision
+ # is built. Keep the actual concrete hardstanding and living vegetation.
+ for old:MeshInstance3D in court_detail_model.find_children("*","MeshInstance3D",true,false):
+  var title:=String(old.name).to_lower().replace("_"," ")
+  var bicycle_group:=title.contains("west tool and bicycle hardstanding") and not title.contains("concrete")
+  if bicycle_group or title.contains("west sheltered maintenance rack") or title.contains("west wall side workbench"):
+   old.free()
+ workshop_model=_mount("workshop-r13",court_detail_model)
+ workshop_model.name="AuthoredWorkshopEquipmentR13"
  court_backdrop_model=_mount("court_backdrop",self,COURT_AT)
  rear_extensions=_mount("rear_yard_extensions",self,COURT_AT)
  rear_extensions.name="RearServiceDistrict"

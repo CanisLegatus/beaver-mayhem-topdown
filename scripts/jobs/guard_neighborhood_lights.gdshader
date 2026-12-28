@@ -23,7 +23,10 @@ void fragment() {
  if (near_glass && lights < .002) { discard; }
  float curtain = near_glass ? mix(.66,1.0,smoothstep(.03,.63,UV.x)) * mix(.65,1.0,1.0-UV.y) : .90;
  vec3 tint = mix(vec3(1.,.51,.19),vec3(.86,.82,.59), program.b);
- ROUGHNESS = .47;
- ALBEDO = glass_color;
+ // Cool dielectric daylight sheen. No daytime amber self-illumination.
+ float fresnel=pow(1.0-clamp(abs(dot(normalize(NORMAL),normalize(VIEW))),0.0,1.0),4.0);
+ ROUGHNESS = .34;
+ SPECULAR = .64;
+ ALBEDO = mix(glass_color,vec3(.33,.42,.49),fresnel*.42);
  EMISSION = tint * lights * (.74 + program.a*.44) * curtain;
 }
