@@ -2,11 +2,7 @@ extends "res://scripts/atmosphere/renderer.gd"
 ## Guard watch adapter: weather types and shift timing stay scene-local.
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Summer=preload("res://scripts/jobs/guard_summer_ephemeris.gd")
-const SkySettings=preload("res://scripts/systems/guard_sky_settings.gd")
 const RenderBudget=preload("res://scripts/jobs/guard_render_budget.gd")
-const LiteCloud=preload("res://scripts/atmosphere/sky_integrator_lite.gdshader")
-const LiteLayersPath="res://assets/jobs/guard/r14/cloud_optical_layers.png"
-var lightweight_clouds:=false
 var cabin_profile:=true
 
 # Keep the atlas dimensions, shader steps and full sweep cadence. Divide
@@ -14,28 +10,11 @@ var cabin_profile:=true
 # quarter-atlas of raymarching arriving on a single render frame.
 func setup(low_quality:=false,cabin:=true)->void:
  cabin_profile=cabin
- var flags=OS.get_cmdline_user_args()
- # The desktop and other 3D activities retain the full optical integrator.
- # Mobile uses the baked vertical density columns unless explicitly comparing.
- lightweight_clouds=cabin_profile and ("--guard-sky-lite" in flags or (SkySettings.use_lite(OS.has_feature("mobile")) and not "--guard-sky-full" in flags))
  cache_columns=8
  cache_refresh=.085
  super.setup(low_quality)
  if cabin_profile:
   var budget:=RenderBudget.new();add_child(budget);budget.setup(get_viewport())
-
-func _configure_cloud_cache(low_quality:bool)->void:
- super._configure_cloud_cache(low_quality)
- if not lightweight_clouds:return
- var maps:=load(LiteLayersPath) as Texture2D
- if not maps:
-  lightweight_clouds=false
-  return
- cloud_bake.shader=LiteCloud
- cloud_bake.set_shader_parameter("radiance",atmosphere_texture)
- cloud_bake.set_shader_parameter("optical_layers",maps)
- cloud_bake.set_shader_parameter("atlas_size",Vector2(cloud_view.size))
-
 
 func _ephemeris()->Array:
  return Summer.EPHEMERIS

@@ -209,16 +209,10 @@ def check_atmosphere_pack(z, root):
     for script in ('scripts/jobs/guard_science_data.gd', 'scripts/jobs/guard_sky.gd', 'scripts/atmosphere/renderer.gd'):
         if not any(n == script + '.remap' or n.endswith('/' + script + '.remap') for n in entries):
             raise SystemExit('Missing atmosphere runtime: ' + script)
-    for shader in ('scripts/atmosphere/sky_composite.gdshader', 'scripts/atmosphere/sky_integrator.gdshader', 'scripts/atmosphere/sky_integrator_lite.gdshader', 'scripts/jobs/guard_splash.gdshader'):
+    for shader in ('scripts/atmosphere/sky_composite.gdshader', 'scripts/atmosphere/sky_integrator.gdshader', 'scripts/jobs/guard_splash.gdshader'):
         if not any(n == shader or n.endswith('/' + shader) or n == shader + '.remap' or n.endswith('/' + shader + '.remap') for n in entries):
             raise SystemExit('Missing atmosphere shader: ' + shader)
-    path = 'assets/jobs/guard/r14/cloud_optical_layers.png'
-    compiled = re.findall(r'"res://(\.godot/imported/[^"\n]+\.ctex)"',
-                          (root / (path + '.import')).read_text(encoding='utf-8'))
-    if not any(n == path + '.import' or n.endswith('/' + path + '.import') for n in entries) or not any(
-            n == c or n.endswith('/' + c) for c in compiled for n in entries):
-        raise SystemExit('Missing lightweight sky optical-depth texture')
-    print('ATMOSPHERE_CONTENTS_OK runtime=3 shaders=4 lite_map=present notice=exact')
+    print('ATMOSPHERE_CONTENTS_OK runtime=3 shaders=3 notice=exact')
 
 def check_fashion_pack(z, root):
     """Use actual imported authored meshes and audio, not script-only success."""

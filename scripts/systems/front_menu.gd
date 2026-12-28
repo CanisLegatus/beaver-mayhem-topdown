@@ -6,7 +6,6 @@ const VIEW=Vector2(960,540)
 const Save=preload("res://scripts/investigation/save_store.gd")
 const Graphics=preload("res://scripts/systems/graphics_settings.gd")
 const FurSettings=preload("res://scripts/systems/guard_fur_settings.gd")
-const SkySettings=preload("res://scripts/systems/guard_sky_settings.gd")
 const CREAM=Color("efe5ce")
 const LIGHT=Color("e8bc78")
 const DIM=Color("bdc7be")
@@ -260,7 +259,6 @@ func settings_content(tab:String):
   if compact:
    graphic_option("RoadHeadlights","Свет фар на дороге",["Выключен","Включён"],int(game.graphics.street_headlights_low),304,game.set_street_headlights_low,status)
   graphic_option("DogFur","Детализация шерсти Жучки",FurSettings.NAMES,FurSettings.read(),349 if compact else 338,func(index):return FurSettings.write(index),status)
-  graphic_option("GuardSky","Небо сторожки",SkySettings.NAMES,SkySettings.read(),394 if compact else 385,func(index):return SkySettings.write(index),status)
  elif tab=="audio":
   toggle_row("Sfx","Игровые звуки",_on(not game.sound.muted),177,func():game.sound.muted=not game.sound.muted;return OK,status)
   toggle_row("Music","Музыка",_on(not game.sound.music_muted),230,func():game.sound.toggle_music();return OK,status)
