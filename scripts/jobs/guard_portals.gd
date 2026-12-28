@@ -39,7 +39,18 @@ func setup(shell:Node3D, material:ShaderMaterial)->void:
   elif label.begins_with("WindowLeft"):parent=windows[WINDOW_LEFT]
   elif label.begins_with("WindowRight"):parent=windows[WINDOW_RIGHT]
   if is_instance_valid(parent):
-   mesh.reparent(parent,true);moving_meshes.append(mesh)
+   # Imported shell and hinges share the same ancestor even before the
+   # table enters SceneTree. Compose in shell space, not global space.
+   var shell_pose:=mesh.transform
+   var ancestor:=mesh.get_parent() as Node3D
+   while ancestor!=shell and is_instance_valid(ancestor):
+    shell_pose=ancestor.transform*shell_pose
+    ancestor=ancestor.get_parent() as Node3D
+   assert(ancestor==shell,"Authored portal mesh must descend from shell")
+   mesh.owner=null
+   mesh.reparent(parent,false)
+   mesh.transform=(transform*parent.transform).affine_inverse()*shell_pose
+   moving_meshes.append(mesh)
  # Same open position as the pre-R14 glass/free-view baseline.
  for side:int in [-1,1]:
   var key:=WINDOW_LEFT if side<0 else WINDOW_RIGHT

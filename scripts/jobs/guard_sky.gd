@@ -37,6 +37,7 @@ func update_sky(seconds:float,duration:float=Watch.DURATION)->Vector3:
 func apply_cloud_cover(value:float,flash:float=0.,mode:float=1.,seed_value:float=0.)->void:
  # Keep the actual light/ephemeris and weather running; only amortize cloud
  # atlas refresh when neither the doors nor window could be visible.
- var visible_sky:=not cabin_profile or RenderBudget.sky_could_be_visible(get_viewport().get_camera_3d())
+ var viewport:=get_viewport()
+ var visible_sky:=not cabin_profile or not is_instance_valid(viewport) or RenderBudget.sky_could_be_visible(viewport.get_camera_3d())
  cache_refresh=.085 if visible_sky else .34
  apply_atmosphere(value,flash,mode,seed_value)

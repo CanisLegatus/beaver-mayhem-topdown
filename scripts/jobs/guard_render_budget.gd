@@ -12,8 +12,9 @@ func setup(viewport:Viewport)->void:
  enabled=not "--guard-no-occlusion" in flags
  if not enabled:return
  name="GuardStaticOcclusion"
- viewport.use_occlusion_culling=true
- _tune_distant.call_deferred()
+ if is_instance_valid(viewport):
+  viewport.use_occlusion_culling=true
+  _tune_distant.call_deferred()
  # Inside the 90 mm timber shell; stay inset from the model's silhouette.
  _box("Left wall",Vector3(-2.695,1.225,-2.67),Vector3(THICK,2.36,3.38))
  _box("Right wall",Vector3(2.695,1.225,-2.67),Vector3(THICK,2.36,3.38))
@@ -39,6 +40,14 @@ func setup(viewport:Viewport)->void:
    _box("Fixed side fence",Vector3(flank*8.,1.005,(span[0]+span[1])*.5),Vector3(.007,1.55,span[1]-span[0]))
  _wall_z("Front fixed long fence",-18.68,-7.90,4.43,.23,1.78,.008)
  _wall_z("Front fixed short fence",-18.68,5.86,7.90,.23,1.78,.008)
+
+func _ready()->void:
+ # The table can be assembled off-tree (e.g. low/high dog fixture).
+ # Defer the viewport-only operation until it actually has a viewport.
+ if enabled:
+  var viewport:=get_viewport()
+  if is_instance_valid(viewport):viewport.use_occlusion_culling=true
+  _tune_distant.call_deferred()
 
 func _wall_z(label:String,z:float,x0:float,x1:float,y0:float,y1:float,depth:=THICK)->void:
  _box(label,Vector3((x0+x1)*.5,(y0+y1)*.5,z),Vector3(x1-x0,y1-y0,depth))

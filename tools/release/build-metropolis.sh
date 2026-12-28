@@ -115,6 +115,10 @@ for baker in bake_metropolis bake_frontier_transit; do
   timeout 300 godot --headless --path "$project" --script "res://tools/$baker.gd" 2>&1 | tee "$tmp/$baker.log"
   if grep -Eq 'SCRIPT ERROR|^ERROR:' "$tmp/$baker.log"; then exit 1; fi
 done
+# Fail early if off-tree cabin construction or the accepted dog face breaks.
+if [[ -f "$project/tests/zhuchka_release_face.gd" ]]; then
+  check zhuchka_release_face "$tmp/zhuchka-release-face.log" "${zhuchka_proof_args[@]}"
+fi
 if [[ "$qa_mode" == full ]]; then
 check metropolis_frontier_roads "$tmp/roads.log"
 DISTRICT_V7_METRICS="$tmp/district-identity-v7.csv" check district_identity "$tmp/district-identity-v7.log"
@@ -340,9 +344,6 @@ fi
 check foolfish_adapter "$tmp/foolfish-adapter.log"
 check foolfish_native "$tmp/foolfish-native.log"
 grep -Eq 'FoolFish native actual search: (28|29|30|31|32), fallbacks [0-4]' "$tmp/foolfish-native.log"
-if [[ -f "$project/tests/zhuchka_release_face.gd" ]]; then
-  check zhuchka_release_face "$tmp/zhuchka-release-face.log" "${zhuchka_proof_args[@]}"
-fi
 timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tests/jigota.gd 2>&1 | tee "$tmp/jigota.log"
 grep -Eq '^Jigota: [0-9]+ checks, 0 failures' "$tmp/jigota.log"
 # End Linux-only GDExtension proof. Never register or export it on Android.
