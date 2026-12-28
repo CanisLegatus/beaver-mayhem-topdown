@@ -416,12 +416,19 @@ def main():
             if path.endswith('.gd'):
                 denied.extend(find(path + 'c'))
                 continue
+            # A generated, previously imported GLB texture may no longer
+            # exist at all on a clean runner. Godot names compiled imports
+            # with MD5(res://source_path); deny those exact payloads even
+            # when no .import metadata exists, not other same-named assets.
+            source_hash = hashlib.md5(('res://' + path).encode('utf-8')).hexdigest()
+            prefix = Path(path).name + '-' + source_hash
+            denied.extend(n for n in entries
+                          if '/.godot/imported/' in '/' + n and Path(n).name.startswith(prefix + '.'))
             remap = root / (path + '.import')
-            if not remap.is_file():
-                raise SystemExit(f'Missing source import for retired resource {path}')
-            compiled = re.findall(r'"res://(\.godot/imported/[^"\n]+)"', remap.read_text(encoding='utf-8'))
-            for target in compiled:
-                denied.extend(find(target))
+            if remap.is_file():
+                compiled = re.findall(r'"res://([.]godot/imported/[^"]+)"', remap.read_text(encoding='utf-8'))
+                for target in compiled:
+                    denied.extend(find(target))
         # Imported audio may live under .godot/imported/<original-name>-<hash>.oggvorbisstr.
         excluded_names = ('music.wav-', 'crystal.ogg-', 'mysterious.ogg-', 'sirens.ogg-')
         denied += [n for n in entries if any(f'/{part}/' in '/' + n for part in ('tests', 'tools'))
