@@ -1,11 +1,10 @@
 extends RefCounted
 ## Active shift time, never an app-wide cooldown. State lives in the same saved watch as raids.
-## At full energy: 4:25 before the first yawn, 6:30 before unassisted sleep.
-const AWAKE_TIME:=390.0
+## At full energy: 3:58 before the first yawn, 5:50 before unassisted sleep.
+const AWAKE_TIME:=350.0
 const DROWSY_ENERGY:=.32
 const SLEEP_SKIP:=120.0
 const SLEEP_SECONDS:=4.0
-const KETTLE_STRESS:=.26
 const SEQUENCE_LENGTH:=5
 const PULSE:=.67
 const GAP:=.29
@@ -98,16 +97,11 @@ func coffee_sip(final:bool)->void:
  state.energy=1.0 if final else minf(1.0,state.energy+.34)
 
 func heat_started()->bool:
+ # Retained only as source-compatible counter for old fixtures. Electrical
+ # failure now belongs to the cumulative GuardPowerGrid, never a kettle roll.
  if not state.power:return false
  state.heats+=1
- state.stress=minf(1.0,state.stress+KETTLE_STRESS)
- var risk:=smoothstep(.42,.93,float(state.stress))*.57
- var chance:=float(posmod(hash([state.seed,"booth/power",state.heats]),10001))/10000.0
- if chance>=risk:return false
- state.power=false
- state.faults+=1
- state.attempt=0
- return true
+ return false
 
 static func generate(seed_value:int,fault:int,attempt:int)->PackedInt32Array:
  var rng:=RandomNumberGenerator.new()

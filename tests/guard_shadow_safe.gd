@@ -1,4 +1,5 @@
 extends SceneTree
+const PowerFixture=preload("res://tests/guard_power_fixture.gd")
 ## Native A/B of the exact gameplay scene. No A/B pair alters the clock, lens,
 ## actor transforms, shadow quality, or render resolution between frames.
 const Game=preload("res://scripts/game.gd")
@@ -100,6 +101,7 @@ func light_at(seconds:float,blackout:bool)->void:
  table.night.seconds=seconds
  table.quiet_paint=0.
  table.set_guard_power_available(not blackout)
+ if not blackout:PowerFixture.all_on(table)
  table._process(.01)
  flow.props.set_process(false)
 

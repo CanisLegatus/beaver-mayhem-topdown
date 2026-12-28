@@ -7,6 +7,10 @@ const DURATION=960.0
 const LEGACY_DURATION=720.0
 const SHIFT_MINUTES=13*60
 const START=20*60
+# New ordinary guard watches keep civil/astronomical time in lockstep but
+# compress the brightly lit ends. Mining and legacy saved watches stay linear.
+const CLOCK_PROFILE:=1
+const CLOCK_KNOTS=[Vector2(0.,0.),Vector2(.10,90.),Vector2(.18,180.),Vector2(.78,360.),Vector2(.90,480.),Vector2(1.,780.)]
 const PENALTY=20
 const COOLDOWN=65.0
 const APPROACH=12.0
@@ -20,6 +24,10 @@ const RELOAD_S:=.94
 const LEGACY_ARRIVALS=[55,106,269,418,470,648]
 const LENGTH={"approach":APPROACH,"carry":RETURN,"escaped":2.0,"flee":3.0}
 const LOT=6
+const MAX_VISITS:=20
+const BUSY_FIRST_MIN:=45
+const BUSY_FIRST_MAX:=80
+const RADIO_GAP_BONUS:=35
 
 # New shifts roll once. The plan is plain integers in the save, never a per-frame
 # random chance; suspending a shift or starting another card deal cannot reroll it.
@@ -28,22 +36,24 @@ const MIN_SPACING:=38 # max approach (18) + carry (13) + flee (3), then at least
 const LAST_START:=int(DURATION)-38
 const FIRST_RAID_MIN:=120 # 2 active minutes: time to settle into the shift
 const FIRST_RAID_MAX:=240 # no more empty first twelve minutes by design
-static func build_plan(seed_value:int)->Array:
+static func build_plan(seed_value:int,busy:=false)->Array:
  var rng:=RandomNumberGenerator.new()
- rng.seed=hash("guard/raids/v3:%d"%seed_value)
+ rng.seed=hash(("guard/raids/v4:%d" if busy else "guard/raids/v3:%d")%seed_value)
  var mood:=rng.randi_range(0,99)
  # Even an uneventful shift has two opportunities to actually guard the lot.
  # Existing saved plans remain authoritative (see _valid_plan).
  var count:=2
  if mood>=37 and mood<73:count=rng.randi_range(2,3)
  elif mood>=73:count=rng.randi_range(4,LOT)
- var first:=rng.randi_range(FIRST_RAID_MIN,FIRST_RAID_MAX)
+ if busy:count=rng.randi_range(6,MAX_VISITS)
+ var first:=rng.randi_range(BUSY_FIRST_MIN,BUSY_FIRST_MAX) if busy else rng.randi_range(FIRST_RAID_MIN,FIRST_RAID_MAX)
+ var radio_gap:=rng.randi_range(1,count-1) if busy else -1
  var rolls:Array[int]=[0]
  var raids:Array=[]
- var slack:=LAST_START-first-MIN_SPACING*(count-1)
+ var slack:=LAST_START-first-MIN_SPACING*(count-1)-(RADIO_GAP_BONUS if busy else 0)
  # A minority of heavy shifts cluster after the first visit, preserving
  # clear time for each actor. Radio attacks still own their parallel slots.
- var burst:=count>=4 and posmod(hash(["guard/raid-wave/v1",seed_value]),4)==0
+ var burst:=not busy and count>=4 and posmod(hash(["guard/raid-wave/v1",seed_value]),4)==0
  for i in range(1,count):
   rolls.append(rng.randi_range(0,mini(51,slack) if burst else slack))
  rolls.sort()
@@ -51,7 +61,7 @@ static func build_plan(seed_value:int)->Array:
   var kind:=rng.randi_range(0,99)
   var approach:=rng.randi_range(3,5) if kind<25 else rng.randi_range(8,13) if kind<72 else rng.randi_range(15,18)
   var escape:=rng.randi_range(4,5) if kind<25 else rng.randi_range(7,11) if kind<72 else rng.randi_range(10,13)
-  raids.append([first+rolls[i]+MIN_SPACING*i,approach,escape,
+  raids.append([first+rolls[i]+MIN_SPACING*i+(RADIO_GAP_BONUS if busy and i>=radio_gap else 0),approach,escape,
    rng.randi_range(0,5),rng.randi_range(0,5),rng.randi_range(-100,100),rng.randi_range(-80,80)])
  return raids
 
@@ -66,6 +76,8 @@ static func create_shift(variant:int,seed_value:int)->Dictionary:
  var state:=Rules.undealt(variant)
  var n:=create(seed_value)
  n[Ledger.KEY]=Ledger.create()
+ n.raids=build_plan(seed_value,true)
+ n.clock_profile=CLOCK_PROFILE
  n.checkin=preload("res://scripts/jobs/shift_check_in.gd").make(DURATION,0)
  state.night=n
  return state
@@ -169,7 +181,7 @@ static func interrupted_phase(n:Dictionary)->Dictionary:
  return phase
 
 static func _valid_plan(plan:Variant)->bool:
- if not plan is Array or plan.size()>LOT:return false
+ if not plan is Array or plan.size()>MAX_VISITS:return false
  var prev:=OPEN_GRACE-MIN_SPACING
  for row in plan:
   if not row is Array or row.size()!=7:return false
@@ -187,8 +199,24 @@ static func active(n:Dictionary)->bool:return n.stage in ["approach","carry"]
 static func _enter(n:Dictionary,stage:String)->void:
  n.stage=stage;n.progress=0.0;n.started=n.seconds
 
+static func civil_fraction(seconds:float,span:float,profile:int=0)->float:
+ var f:=clampf(seconds/span,0.,1.)
+ if profile!=CLOCK_PROFILE:return f
+ for i in range(1,CLOCK_KNOTS.size()):
+  var a:Vector2=CLOCK_KNOTS[i-1];var b:Vector2=CLOCK_KNOTS[i]
+  if f<=b.x:return lerpf(a.y,b.y,inverse_lerp(a.x,b.x,f))/SHIFT_MINUTES
+ return 1.
+
+static func active_seconds_at_minutes(minutes:float,span:float,profile:int=0)->float:
+ var m:=clampf(minutes,0.,SHIFT_MINUTES)
+ if profile!=CLOCK_PROFILE:return m*span/SHIFT_MINUTES
+ for i in range(1,CLOCK_KNOTS.size()):
+  var a:Vector2=CLOCK_KNOTS[i-1];var b:Vector2=CLOCK_KNOTS[i]
+  if m<=b.y:return lerpf(a.x,b.x,inverse_lerp(a.y,b.y,m))*span
+ return span
+
 static func clock(n:Dictionary)->String:
- var minutes:=posmod(START+floori(n.seconds*SHIFT_MINUTES/duration(n)),1440)
+ var minutes:=posmod(START+floori(civil_fraction(float(n.seconds),duration(n),int(n.get("clock_profile",0)))*SHIFT_MINUTES+.000001),1440)
  return "%02d:%02d"%[minutes/60,minutes%60]
 
 static func earned_cards(state:Dictionary)->int:

@@ -3,6 +3,9 @@ extends Node3D
 ## Keep pivots, visual geometry and collision in the same live 3D space.
 const FRONT_PIVOT:=Vector3(-2.39,0.,-4.40)
 const FRONT_TARGET:=Vector3(-1.97,1.10,-4.40)
+# True centers of the authored knobs in leaf-local metres.
+const FRONT_HANDLE_INSIDE:=Vector3(.665,1.04,.086)
+const FRONT_HANDLE_OUTSIDE:=Vector3(.665,1.04,-.139)
 const WINDOW_LEFT:="window_left"
 const WINDOW_RIGHT:="window_right"
 const OPEN_DEG:=78.
@@ -72,7 +75,13 @@ func open_amount()->float:
 func target_point(key:String)->Vector3:
  if not targets.has(key):return Vector3.ZERO
  var hinge:Node3D=targets[key]
- if key=="front_door":return hinge.to_global(Vector3(.56,1.06,0.))
+ if key=="front_door":
+  var inside:=hinge.to_global(FRONT_HANDLE_INSIDE)
+  var outside:=hinge.to_global(FRONT_HANDLE_OUTSIDE)
+  if is_instance_valid(table) and is_instance_valid(table.camera):
+   var eye:Vector3=table.camera.global_position
+   return inside if eye.distance_squared_to(inside)<eye.distance_squared_to(outside) else outside
+  return inside
  return hinge.to_global(Vector3(.55 if key==WINDOW_LEFT else -.55,0,0))
 
 func valid_key(key:String)->bool:return targets.has(key)
@@ -108,5 +117,10 @@ func toggle(key:String,player:Vector3)->bool:
  tweens[key]=tween
  tween.tween_property(targets[key],"rotation:y",goal,.52)
  if is_instance_valid(table) and is_instance_valid(table.supply):
-  table.supply.props._sound("door" if key=="front_door" else "latch",target_point(key),-10.)
+  var props=table.supply.props
+  # Positional one-shot swing now; a different impact exactly at closure.
+  props.hinge_start(key,new_open,props.to_local(target_point(key)),-9.)
+  if not new_open:
+   tween.tween_callback(func():
+    props.hinge_contact(key,props.to_local(target_point(key)),-7. if key=="front_door" else -11.))
  return true

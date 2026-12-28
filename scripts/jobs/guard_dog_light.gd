@@ -31,6 +31,7 @@ func setup(actor:Node3D,small_profile:bool,bed_mark:Vector3)->void:
  source.omni_range=1.13
  source.omni_attenuation=1.28
  source.light_specular=.22
+ source.light_cull_mask=1<<17
  add_child(source)
  contact=MeshInstance3D.new();contact.name="ZhuchkaContact"
  var quad:=QuadMesh.new();quad.size=Vector2(.44,.275)
@@ -45,7 +46,7 @@ func setup(actor:Node3D,small_profile:bool,bed_mark:Vector3)->void:
 func update_value(desk_enabled:bool,darkness:float,powered:=true)->void:
  if not is_instance_valid(source):return
  source.light_color=Color("#b7c8ce").lerp(Color("#87aad1"),darkness)
- source.light_energy=lerpf(.26,.185,darkness)*(1.12 if not desk_enabled else .92)
+ source.light_energy=lerpf(.26,.185,darkness)*(1.12 if not desk_enabled else .92) if powered else 0.
  source.visible=powered and not reduced
  _update_contact()
 

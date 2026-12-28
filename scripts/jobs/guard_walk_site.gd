@@ -106,7 +106,7 @@ func _process(dt:float)->void:
  if not is_instance_valid(t) or t.night.finished or not t.is_visible_in_tree() or t.has_meta("guard_warming") or not t.is_processing():return
  # Independent physical pane programs; update only the visible district.
  if is_instance_valid(district) and district.visible:
-  window_lights.observe(float(t.night.seconds)/t.yard.watch_duration,1.-t.yard.darkness(t.night.seconds))
+  window_lights.observe(t.yard.civil_fraction(float(t.night.seconds)),1.-t.yard.darkness(t.night.seconds))
  sync_district_visibility()
  age+=dt
  for row:Dictionary in actors:

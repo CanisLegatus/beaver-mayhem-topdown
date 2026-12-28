@@ -14,6 +14,8 @@ const GuardRadio=preload("res://scripts/jobs/guard_radio_wave.gd")
 const GuardRadioActors=preload("res://scripts/jobs/guard_radio_actors.gd")
 const GuardSupplyFlow=preload("res://scripts/jobs/guard_supply_flow.gd")
 const GuardAttention=preload("res://scripts/jobs/guard_attention.gd")
+const GuardGrid=preload("res://scripts/jobs/guard_power_grid.gd")
+const GuardBreakerBank=preload("res://scripts/jobs/guard_breaker_bank.gd")
 const GuardDiagnostic=preload("res://scripts/jobs/guard_diagnostic_panel.gd")
 ## FreeCell on the guard's actual felt table. Input is projected into the
 ## same viewport as the 3D cards; there is no second flat card layout.
@@ -128,6 +130,7 @@ var coffee_discard_view:=false
 var coffee_previous_hint:=""
 var cozy
 var dog_view:=false
+var dog_seat_foley_pending:=false
 var dog_transform:Transform3D
 var dog_button:Button
 var durak_button:Button
@@ -136,7 +139,10 @@ var zhuchka_pet_button:Button
 var zhuchka_link:Node
 var lab_durak_diagnostics:=false
 var title_label:Label
-var lamp_on:=true
+var lamp_on:=false
+var desk_lamp_on:=false
+var power_grid:GuardGrid
+var breaker_bank:GuardBreakerBank
 var power_available:=true
 var attention:GuardAttention
 var diagnostic:GuardDiagnostic
@@ -163,6 +169,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
  size=S
  if not night.is_empty():
   attention=GuardAttention.new();attention.setup(night)
+  power_grid=GuardGrid.new();power_grid.setup(night,attention.state)
  _build_scene()
  _build_controls()
  if night.has(Payroll.KEY):
@@ -216,11 +223,16 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    GuardRadio.attach(night)
    if not night.radio.is_empty():
     radio_cast=GuardRadioActors.new();radio_cast.setup(yard)
-  for room_node:Node in [board_space,booth_roof,tea,diagnostic]:cozy.mark_room(room_node)
+  for room_node:Node in [board_space,tea,diagnostic]:cozy.mark_room(room_node)
+  preload("res://scripts/jobs/guard_room_isolation.gd").split(booth_roof,true)
   if is_instance_valid(supply) and is_instance_valid(supply.props):
    for name:String in ["jug","cabinet","cabinet_door","tea_box","coffee_box","drawer","phone","radio","feeding","can_show","door"]:
     cozy.mark_room(supply.props.get(name))
   head_look=preload("res://scripts/jobs/guard_free_look.gd").new();add_child(head_look);head_look.setup(self)
+  # The wall provides player collision. Tiny panel hardware is not a walking
+  # obstacle and must not add dense bevel/label trimeshes to the aisle.
+  breaker_bank=GuardBreakerBank.new();booth.add_child(breaker_bank);breaker_bank.setup(self,power_grid)
+  _sync_breaker_bank(true)
   if is_instance_valid(head_look.walk):head_look.walk._mesh_collision(durak_tray.get_node("CardStand"))
   _set_view(night.get("outside",false),false)
   if night.has(Payroll.KEY):night.front_guard=false
@@ -271,6 +283,7 @@ func check_in()->bool:
  if not walker.active or walker.outdoor or walker.horizontal(walker.body.position,CHECKIN_TARGET)>1.16:return false
  if head_look.tool!="checkin":return false
  if not CheckIn.begin(night.checkin,func():return 0,func(_delta):return false):return false
+ if is_instance_valid(checkin_terminal):_guard_interaction_audio("terminal",checkin_terminal.global_position+Vector3.UP*.15,-9.)
  _set_notice("Смена началась · до 09:00 — %d минут."%int(GuardNight.duration(night)/60.),AQUA)
  _refresh_watch()
  return true
@@ -317,6 +330,7 @@ func check_out()->bool:
  if not checkout_waiting() or not guard_terminal_reached():return false
  if dispatch.is_valid():dispatch.call("checkout")
  if checkout_waiting():return false
+ if is_instance_valid(checkin_terminal):_guard_interaction_audio("terminal",checkin_terminal.global_position+Vector3.UP*.15,-9.)
  _set_notice("Отметка принята. Дождитесь звонка на рабочий телефон.",AQUA)
  _refresh_watch()
  return true
@@ -513,7 +527,7 @@ func _build_scene()->void:
  lamp.light_color=Color("#ffbc79");lamp.light_energy=.82;lamp.omni_range=7.9 if night.is_empty() else 1.65
  space.add_child(lamp);shed_light=lamp
  if not night.is_empty():
-  lamp.omni_range=1.35;lamp.light_color=Color("#ffb76d")
+  lamp.omni_range=1.35;lamp.light_color=Color("#ffb76d");lamp.light_cull_mask=GuardCozy.INTERIOR_LIGHT_LAYER|CARD_INK_LAYER
   # Use a private copy of the bundled font to avoid changing other UI.
   card_font=ThemeDB.fallback_font.duplicate() as FontFile
   if card_font:
@@ -630,7 +644,7 @@ func _build_controls()->void:
   coffee_lock.hide()
   coffee_exit=_button("Прервать",Rect2(745,488,199,48),_coffee_exit)
   coffee_exit.hide()
-  reset_button=_button("Та же раздача",Rect2(639,488,147,48),func():_command("restart"))
+  reset_button=_button("Та же раздача",Rect2(594,488,140,48),_confirm_same_guard_deal)
   new_button=_button("Новый расклад",Rect2(790,488,154,48),_new_deal)
   dogs_button=_button("Позвать Жучку",Rect2(16,488,229,48),func():_intercept("dogs"))
   durak_button=_button("Играть в дурака",Rect2(16,488,300,48),_ask_durak)
@@ -979,19 +993,52 @@ func guard_door_opened()->void:
  if is_instance_valid(zhuchka_link):zhuchka_link.door_opened()
 
 func _lamp_action()->void:
+ # Retain the old physical wall switch as furnishing, but prevent it from
+ # bypassing the required outdoor breaker operation.
  if night.is_empty() or night.finished or _guard_asleep():return
- lamp_on=not lamp_on
- _apply_booth_light()
+ _set_notice("Освещение — щиток с рубильниками справа снаружи.",GOLD)
+
+func toggle_guard_breaker(key:String)->bool:
+ if not is_instance_valid(breaker_bank) or not breaker_bank.valid_key(key):return false
+ if not power_available:
+  _set_notice("Нет питания. Сначала ремонт щитка в сторожке.",GOLD)
+  return false
+ if not breaker_bank.toggle(key):return false
+ _guard_interaction_audio("breaker",breaker_bank.target_point(key),-8.,true)
+ _sync_breaker_bank()
+ _set_notice("Рубильник переключён · %d Вт / %d Вт."%[roundi(_guard_load_watts()),roundi(GuardGrid.CAPACITY_W)],AQUA)
  _refresh_watch()
+ return true
+
+func _guard_load_watts()->float:
+ if power_grid==null or not power_available:return 0.
+ return GuardGrid.load_watts(is_instance_valid(tea) and tea.heating,power_grid.mask())
+
+func _sync_breaker_bank(immediate:=false)->void:
+ if power_grid==null:return
+ lamp_on=power_available and power_grid.is_on(GuardGrid.CEILING)
+ desk_lamp_on=power_available and power_grid.is_on(GuardGrid.DESK)
+ if is_instance_valid(yard):yard.set_breakers(power_grid.mask())
+ if is_instance_valid(breaker_bank):breaker_bank.sync(immediate)
+ _apply_booth_light()
 
 func _apply_booth_light()->void:
  var powered:bool=yard.power_available
- var enabled:bool=lamp_on and powered
+ var enabled:bool=desk_lamp_on and powered
+ var room_enabled:bool=lamp_on and powered
+ var door_enabled:bool=powered and power_grid!=null and power_grid.is_on(6)
+ shed_light.visible=enabled
  shed_light.light_energy=lerpf(.65,1.15,local_darkness) if enabled else 0.0
+ card_fill.visible=enabled
  card_fill.light_energy=TABLE_FILL_ENERGY if enabled else 0.0
- cozy.set_lamp(enabled,local_darkness,powered)
+ cozy.set_lamp(enabled,local_darkness,powered,room_enabled,door_enabled)
  tea.coffee.light(enabled and coffee_view)
- if is_instance_valid(supply):supply.lighting(powered,local_darkness)
+ if is_instance_valid(supply):
+  supply.lighting(powered,local_darkness)
+  if is_instance_valid(supply.props) and is_instance_valid(supply.props.court_light):
+   supply.props.court_light.light_cull_mask=1
+   supply.props.court_light.visible=door_enabled
+   supply.props.court_light.light_energy=1.09 if door_enabled else 0.
  if is_instance_valid(alarm_face):alarm_face.visible=powered
 
 func _tea_action()->void:
@@ -1003,7 +1050,10 @@ func _tea_action()->void:
  if supply_stock.is_empty() and tea.chosen=="coffee" and tea.amount<=.05 and tea.heat>=tea.POUR_HEAT and tea.cups_left>0 and not tea.coffee.spoiled() and not tea.coffee_affordable():
   _set_notice("На дрип-пакет нужно $%d. Чай по-прежнему бесплатный."%tea.coffee.PRICE,GOLD)
   return
- tea.act();tea.save_serving();_refresh_watch()
+ var was_heating:bool=tea.heating
+ tea.act()
+ if was_heating and not tea.heating:_guard_interaction_audio("kettle_switch",tea.to_global(GuardTea.KETTLE),-10.)
+ tea.save_serving();_refresh_watch()
 
 func _pick_drink()->void:
  if _checkin_required():return
@@ -1092,6 +1142,33 @@ func _choose_guard_deal(level:int)->bool:
  _refresh_watch()
  return true
 
+func can_repeat_guard_deal()->bool:
+ return night.has(Payroll.KEY) and not night.finished and not checkin_waiting() and not _guard_asleep() and not view_in_motion and is_at_table() and not guard_overlay_open() and state.get("deal_kind","")==Rules.SHUFFLED_DEAL_KIND and state.get("dealt",true) and not state.done and int(state.moves)>0
+
+func _confirm_same_guard_deal()->void:
+ if not night.has(Payroll.KEY):_command("restart");return
+ if not can_repeat_guard_deal():return
+ _make_guard_overlay("repeat",Rect2(267,161,426,228),GOLD)
+ _guard_overlay_label("ПОВТОРИТЬ ЭТОТ РАСКЛАД?",Rect2(20,12,386,46),22,GOLD)
+ _guard_overlay_label("Те же карты, без выплаты. Время смены не вернётся.",Rect2(20,65,386,60),17,PAPER)
+ _guard_overlay_button("Заново",Rect2(20,152,186,48),_repeat_guard_deal)
+ _guard_overlay_button("Продолжить",Rect2(216,152,190,48),close_guard_overlay)
+ _refresh_watch()
+
+func _repeat_guard_deal()->void:
+ if guard_overlay_kind!="repeat":return
+ close_guard_overlay()
+ if not can_repeat_guard_deal():return
+ var same:=Rules.same_guard_deal(state,int(night[Payroll.KEY].deal))
+ if same.is_empty():return
+ state.merge(same,true)
+ selected=Vector2i(-1,-1);hint_to=-1
+ deal_card_order=0;deal_animation_left=.94
+ _redraw_cards(true)
+ deal_card_order=-1
+ _set_notice("Тот же расклад. Часы и заработок не изменились.",GOLD)
+ _refresh_watch()
+
 func _pick_guard_deal(level:int)->void:
  if guard_overlay_kind!="deal":return
  close_guard_overlay()
@@ -1126,17 +1203,28 @@ func _alarm()->void:
 func _zhuchka_available()->bool:
  return is_instance_valid(cozy) and is_instance_valid(cozy.dog) and cozy.dog.has_method("_leg") and cozy.dog.get("skeleton")!=null
 
+func _guard_dog_in_motion()->bool:
+ return _zhuchka_available() and cozy.dog.has_meta("yard_driver")
+
+func _guard_dog_block_reason()->String:
+ if night.is_empty() or night.finished or _guard_asleep():return "Смена недоступна."
+ if not _zhuchka_available():return "Жучки нет рядом."
+ if night.dogs>0.0:return "Жучка отдыхает · %d с."%ceili(night.dogs)
+ if _guard_dog_in_motion():return "Жучка ещё во дворе."
+ if GuardNight.active(night) and int(night.get("dog_wait_visit",-1))==int(night.index):return "Жучка уже выходит…"
+ if GuardRadio.active(night) and float(night.radio.dog_due)>0.0:return "Жучка уже выходит…"
+ return ""
+
 func _guard_dog_action_ready()->bool:
- if night.is_empty() or night.finished or _guard_asleep() or not _zhuchka_available():return false
- if night.dogs>0.0:return false
- if GuardNight.active(night) and int(night.get("dog_wait_visit",-1))==int(night.index):return false
- return not (GuardRadio.active(night) and float(night.radio.dog_due)>0.0)
+ return _guard_dog_block_reason().is_empty()
 
 func _intercept(action:String)->void:
  if _checkin_required():return
  if _guard_asleep():return
  if action=="dogs":
-  if not _guard_dog_action_ready():return
+  var reason:=_guard_dog_block_reason()
+  if not reason.is_empty():
+   _set_notice(reason,GOLD);return
   if is_instance_valid(sound) and sound.has_method("call_zhuchka"):sound.call_zhuchka(float(supply_stock.get("satiety",100.)))
   if not supply_stock.is_empty():
    var appetite:=GuardSupply.dog_mode(supply_stock.satiety)
@@ -1195,12 +1283,12 @@ func _radio_events()->void:
  if "radio" in cues:
   if is_instance_valid(supply.props):supply.props.play_radio_warning(int(night.seed),float(night.radio.begin))
   if not _guard_asleep():_set_notice("Thrashers Radio · Соседи заметили налётчиков. Следи за двором.",GOLD)
- var scared:=GuardRadio.dog_step(night,supply_stock) if _zhuchka_available() else 0
+ var scared:=GuardRadio.dog_step(night,supply_stock) if _zhuchka_available() and not _guard_dog_in_motion() else 0
  if scared>0:_wave_dog_cue(scared)
  if "loss" in cues and not _guard_asleep():_set_notice("Налётчики унесли мешок · −⅙ заработка." if night.has(Payroll.KEY) else "Налётчики унесли мешок · −$%d."%GuardNight.PENALTY,GOLD)
 
 func _dog_supply()->void:
- if supply_stock.is_empty() or not _zhuchka_available() or not GuardNight.active(night) or night.dogs>0.:return
+ if supply_stock.is_empty() or not _zhuchka_available() or _guard_dog_in_motion() or not GuardNight.active(night) or night.dogs>0.:return
  if GuardSupply.dog_mode(supply_stock.satiety)=="auto":_send_zhuchka(true,false);return
  if int(night.get("dog_wait_visit",-1))!=int(night.index) or float(night.get("dog_wait_at",INF))>night.seconds:return
  var miss:=GuardSupply.slow_miss(night)
@@ -1246,7 +1334,7 @@ func _refresh_watch()->void:
  if durak_button.text!=play_caption:durak_button.text=play_caption
  durak_button.disabled=night.finished
  dog_button.disabled=night.finished
- var lamp_caption:="Выключить лампу" if lamp_on else "Включить лампу"
+ var lamp_caption:="Освещение со щита"
  if lamp_button.text!=lamp_caption:lamp_button.text=lamp_caption
  for b:Button in [undo_button,stack_button,reset_button,new_button]:b.visible=is_at_table()
  if night.has(Payroll.KEY) and not state.get("dealt",true):
@@ -1260,7 +1348,7 @@ func _refresh_watch()->void:
  if tea_button.text!=tea_status:tea_button.text=tea_status
  undo_button.disabled=state.undo.is_empty() or state.done or night.finished
  stack_button.disabled=selected.x<0 or selected.x>=8 or selected.y<=0 or state.done or night.finished or Rules.selection(state,selected.x,selected.y-1).is_empty()
- reset_button.disabled=state.done or night.finished or night.has(Payroll.KEY);new_button.disabled=not can_deal_guard() if night.has(Payroll.KEY) else night.finished
+ reset_button.disabled=not can_repeat_guard_deal() if night.has(Payroll.KEY) else state.done or night.finished;new_button.disabled=not can_deal_guard() if night.has(Payroll.KEY) else night.finished
  view_button.disabled=night.finished or coffee_discard_view;book_button.disabled=night.finished or coffee_view or coffee_discard_view;back_button.disabled=night.finished or coffee_view or coffee_discard_view
  dog_button.disabled=night.finished or coffee_discard_view
  _coffee_controls()
@@ -1318,6 +1406,7 @@ func open_durak_from_stand()->void:
  if _checkin_required() or night.finished or _guard_asleep():return
  # Opening the card activity is the explicit seat action. Release the
  # standing inspection bookmark; looking around now remains in this chair.
+ dog_seat_foley_pending=not dog_view
  if is_instance_valid(head_look.walk):
   var walker=head_look.walk
   walker.active=false;walker.suspended=false
@@ -1342,6 +1431,10 @@ func _open_durak()->void:
  durak_panel.set_shift_context(GuardNight.clock(night),_audible_watch_warning())
 
 func _shift_durak_camera(goal:Transform3D)->void:
+ var chair_sound:=dog_seat_foley_pending
+ dog_seat_foley_pending=false
+ var chair_point:=Vector3(goal.origin.x,.74,goal.origin.z)
+ if chair_sound:_guard_interaction_audio("cloth",chair_point,-18.)
  if is_instance_valid(camera_tween):camera_tween.kill()
  _set_guard_lens("dog")
  var goal_fov:=58.0 if goal==durak_transform else 60.0
@@ -1352,6 +1445,7 @@ func _shift_durak_camera(goal:Transform3D)->void:
  camera_tween.tween_property(camera,"transform",goal,.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  camera_tween.parallel().tween_property(camera,"fov",goal_fov,.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  camera_tween.tween_callback(func():
+    if chair_sound:_guard_interaction_audio("chair_sit",chair_point,-9.)
     view_in_motion=false
     _refresh_watch())
 
@@ -1403,20 +1497,31 @@ func guard_warm_diagnostic_view()->Transform3D:
  return diagnostic.look_pose() if is_instance_valid(diagnostic) else table_transform
 
 func _guard_heat_started()->void:
- if attention.heat_started():
+ if power_grid!=null:power_grid.note_heat()
+ if is_instance_valid(tea) and tea.is_inside_tree():_guard_interaction_audio("kettle_switch",tea.to_global(GuardTea.KETTLE),-10.)
+
+func _advance_guard_power(dt:float)->void:
+ if power_grid==null or not power_available:return
+ if power_grid.advance(dt,_guard_load_watts()):
   set_guard_power_available(false)
-  _set_notice("Свет погас. Щиток на левой стене.",GOLD)
+  _set_notice("Сеть перегружена. Щиток на левой стене.",GOLD)
   _refresh_watch()
 
 func set_guard_power_available(enabled:bool)->void:
+ var changed:=power_available!=enabled
  power_available=enabled
  if attention!=null:attention.state.power=enabled
+ if power_grid!=null and changed:power_grid.power_changed(enabled)
  if not is_instance_valid(tea):return
  tea.power_available=enabled
  if not enabled:tea.heating=false
  if is_instance_valid(yard) and yard.has_method("set_power_available"):yard.set_power_available(enabled)
- _apply_booth_light()
+ _sync_breaker_bank()
  guard_power_changed.emit(enabled)
+
+func _guard_interaction_audio(cue:String,global_at:Vector3,volume:float,exterior:=false)->void:
+ if is_instance_valid(supply) and is_instance_valid(supply.props) and supply.props.has_method("play_interaction"):
+  supply.props.play_interaction(cue,supply.props.to_local(global_at),volume,exterior)
 
 func _diagnostic_action()->void:
  if _guard_asleep() or night.finished or power_available or view_in_motion:return
@@ -1425,6 +1530,7 @@ func _diagnostic_action()->void:
   return
  if not diagnostic.open:
   diagnostic.set_open(true)
+  _guard_interaction_audio("repair_open",diagnostic.global_position,-8.)
   attention.retry=false;attention.retry_step=0
   attention.begin()
   _refresh_diagnostic()
@@ -1432,19 +1538,20 @@ func _diagnostic_action()->void:
 func _diagnostic_select(index:int)->void:
  if _guard_asleep() or not diagnostic_view or attention.reading or power_available:return
  attention.pick^=1<<index
+ _guard_interaction_audio("button",diagnostic.global_position,-12.)
  _refresh_diagnostic()
 
 func _diagnostic_enter()->void:
  if _guard_asleep() or not diagnostic_view or power_available:return
+ _guard_interaction_audio("button",diagnostic.global_position,-12.)
  var outcome:=attention.submit()
  if outcome==2:
-  # Restore the actual fixtures, not just the puzzle flag. The desk switch
-  # can have been left off; successful repair explicitly switches it on.
-  lamp_on=true
+  # Main feeder is repaired, individual lighting breakers stay down.
   set_guard_power_available(true)
   diagnostic.set_lamps(0);diagnostic.set_open(false)
+  _guard_interaction_audio("repair_close",diagnostic.global_position,-8.)
   _switch_guard_view("desk",true)
-  _set_notice("Диагностика пройдена. Питание восстановлено.",AQUA)
+  _set_notice("Питание восстановлено. Включите свет рубильниками снаружи.",AQUA)
  _refresh_diagnostic()
 
 func _refresh_diagnostic()->void:
@@ -1499,7 +1606,7 @@ func _begin_morning()->void:
    if lid_material!=null:lid_material.set_shader_parameter("closure",0.0)
   _close_durak()
   if coffee_view and tea.coffee.active():tea.coffee.spoil("Смена окончена.");tea.save_serving()
-  if guard_overlay_kind=="deal":close_guard_overlay()
+  if guard_overlay_kind in ["deal","repeat"]:close_guard_overlay()
   if not night.get("delivery",{}).is_empty():
    night.delivery={}
    if is_instance_valid(supply):supply._present_delivery()
@@ -1538,7 +1645,10 @@ func _process(dt:float)->void:
  # Sleeping still costs awareness, not real minutes of the 16-minute contract.
  var tick_time:=dt if night.has(Payroll.KEY) else adapted
  if not had_morning:
+  _advance_guard_power(tick_time)
+  var was_heating:bool=tea.heating
   tea.advance(dt)
+  if was_heating and not tea.heating and power_available:_guard_interaction_audio("kettle_switch",tea.to_global(GuardTea.KETTLE),-10.)
   if coffee_view:_coffee_controls()
   _guard_attention_visuals(was_asleep,dt)
  var cues:=GuardNight.tick(night,tick_time)
@@ -1577,7 +1687,7 @@ func _process(dt:float)->void:
 
 func _refresh_environment()->void:
  var transition:float=yard.darkness(night.seconds)
- var toward:Vector3=sky.update_sky(night.seconds,GuardNight.duration(night))
+ var toward:Vector3=sky.update_sky(night.seconds,GuardNight.duration(night),int(night.get("clock_profile",0)))
  sunlight.look_at_from_position(toward,Vector3.ZERO,Vector3.UP)
  var rain:float=weather.rain
  var outage:bool=not yard.power_available
@@ -1585,25 +1695,23 @@ func _refresh_environment()->void:
  var target_cloud:float=3. if weather.plan.kind=="storm" else 2.
  var blend_cloud:float=smoothstep(.015,.42,rain)
  var cloud_class:float=lerpf(base_cloud,target_cloud,blend_cloud)
- sky.apply_cloud_cover(rain,0. if outage and transition>.85 else weather.flash,cloud_class,float(posmod(int(night.seed),101)))
+ sky.apply_cloud_cover(rain,weather.flash,cloud_class,float(posmod(int(night.seed),101)))
  _apply_sky_exposure(transition,rain,cloud_class,outage)
- if outage and transition>.85 and is_instance_valid(weather.lightning):weather.lightning.hide()
  local_darkness=maxf(transition,rain*.38);_apply_booth_light()
 
 # Use the same cloud formation for sky opacity, the direct beam and diffuse ground
 # illumination. Diffuse fill remains while the optically thick deck occludes the sun.
-func _apply_sky_exposure(transition:float,rain:float,formation:float,outage:bool)->void:
+func _apply_sky_exposure(transition:float,rain:float,formation:float,_outage:bool)->void:
  var transmittance:float=sky.direct_transmittance(formation,rain)
  var cloud_shade:=1.-transmittance
  sunlight.light_color=sky.surface_light.lerp(Color("#9eb0c4"),cloud_shade*.36)
  var sun_ground:float=smoothstep(-.833,24.,sky.solar_elevation)
  var moon_ground:float=sky.lunar_fraction*maxf(0.,sin(deg_to_rad(sky.lunar_elevation)))
  sunlight.light_energy=(.93*sun_ground+.031*moon_ground)*transmittance
- if outage and transition>.85:sunlight.light_energy=minf(sunlight.light_energy,.022)
  ambient.environment.background_color=Color("#7e7670").lerp(Color("#09131f"),transition)
  var sky_fill:=Color("#b3c9b0").lerp(Color("#a8b8ce"),cloud_shade*.82)
  ambient.environment.ambient_light_color=sky_fill.lerp(Color("#768ca8"),transition)
- ambient.environment.ambient_light_energy=lerpf(lerpf(.67,.54,cloud_shade),.008 if outage else .023,transition)
+ ambient.environment.ambient_light_energy=lerpf(lerpf(.67,.54,cloud_shade),.008,transition)
  ambient.environment.fog_enabled=true
  ambient.environment.fog_sky_affect=0.
  ambient.environment.fog_density=.00065+rain*.0038+cloud_shade*.00065

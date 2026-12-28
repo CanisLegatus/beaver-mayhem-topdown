@@ -91,7 +91,7 @@ func _test()->void:
   await align_target(lever.global_position)
   ck(head.tool=="lever","normal contextual action detects physical switch")
   await button(head.primary);await wait(.18)
-  ck(table.lamp_on!=original and not lever.basis.is_equal_approx(start_basis),"contextual switch changes lamp and actual lever rotation")
+  ck(table.lamp_on==original and lever.basis.is_equal_approx(start_basis),"legacy switch cannot bypass outdoor breaker")
   ck(cozy.ceiling_fill.visible==table.lamp_on and cozy.console_tip!=null,"real lamp and indicator state follow")
   await button(head.primary);await wait(.18)
   ck(table.lamp_on==original and lever.basis.is_equal_approx(start_basis),"toggle back restores state")

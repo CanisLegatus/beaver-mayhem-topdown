@@ -7,7 +7,7 @@ const Lights=preload("res://scripts/jobs/guard_neighborhood_lights.gd")
 const Weather=preload("res://scripts/jobs/guard_weather.gd")
 
 func at_minutes(minutes:float)->float:
- return minutes*Watch.duration(table.night)/780.
+ return Watch.active_seconds_at_minutes(minutes,Watch.duration(table.night),int(table.night.get("clock_profile",0)))
 
 func sample(minutes:float,photo:String="")->void:
  var seconds:=at_minutes(minutes)
@@ -88,12 +88,31 @@ func _test()->void:
  check(table.sky.solar_elevation< -8. and table.yard.darkness(table.night.seconds)>.99,"deep night lit naturally, physical summer twilight floor retained")
  await sample(540.,"04-after-sunrise")
  check(Watch.clock(table.night)=="05:00" and table.sky.solar_elevation>7.,"real dawn on same in-game clock")
+ var profile:int=int(table.night.get("clock_profile",0))
+ check(profile==Watch.CLOCK_PROFILE,"ordinary paid guard uses night-weighted clock")
+ var first_light:=Watch.active_seconds_at_minutes(480.,Watch.duration(table.night),profile)
+ check(first_light>=.89*Watch.duration(table.night) and first_light<=.91*Watch.duration(table.night),"summer sunrise occurs near final 10 percent, civil clock agrees")
+ for phase:float in [0.,.10,.18,.50,.78,.90,1.]:
+  var active_seconds:float=phase*Watch.duration(table.night)
+  var civil_minutes:float=Watch.civil_fraction(active_seconds,Watch.duration(table.night),profile)*Watch.SHIFT_MINUTES
+  check(absf(Watch.active_seconds_at_minutes(civil_minutes,Watch.duration(table.night),profile)-active_seconds)<.001,"civil to active inverse")
+ check(is_equal_approx(Watch.civil_fraction(480.,960.,0),.5),"quarry and legacy clock remain linear")
+ var attention=preload("res://scripts/jobs/guard_attention.gd").new()
+ attention.setup(Watch.create(1))
+ var first_yawn:=-1.
+ for i in range(1,1405):
+  attention.advance(.25)
+  if attention.take_yawn() and first_yawn<0.:first_yawn=i*.25
+  if attention.sleeping():
+   check(absf(i*.25-350.)<.30,"unassisted sleep at 5:50")
+   break
+ check(absf(first_yawn-238.)<.30 and attention.sleeping(),"slightly faster fatigue, first yawn near 3:58")
  var duration:=Watch.duration(table.night)
- check(Sound.phase_mix(0.,duration,0.,12).x<.001,"no cricket bed at well-lit 20:00")
- check(Sound.phase_mix(at_minutes(62.),duration,0.,12).x>.4,"real insect bed fades in near warm sunset")
- check(Sound.phase_mix(at_minutes(62.),duration,.8,12).x<.001,"cold hard rain does not play insect bed")
- check(Sound.phase_mix(at_minutes(242.),duration,0.,12).x<.001,"insect loop does not persist in cold deepest night")
- check(Sound.phase_mix(at_minutes(540.),duration,0.,12).z>.4,"real birds at dawn")
+ check(Sound.phase_mix(0.,duration,0.,12,int(table.night.get("clock_profile",0))).x<.001,"no cricket bed at well-lit 20:00")
+ check(Sound.phase_mix(at_minutes(62.),duration,0.,12,int(table.night.get("clock_profile",0))).x>.4,"real insect bed fades in near warm sunset")
+ check(Sound.phase_mix(at_minutes(62.),duration,.8,12,int(table.night.get("clock_profile",0))).x<.001,"cold hard rain does not play insect bed")
+ check(Sound.phase_mix(at_minutes(242.),duration,0.,12,int(table.night.get("clock_profile",0))).x<.001,"insect loop does not persist in cold deepest night")
+ check(Sound.phase_mix(at_minutes(540.),duration,0.,12,int(table.night.get("clock_profile",0))).z>.4,"real birds at dawn")
  var seen_rain_late:=false
  for seed_value:int in 100:
   var classic:=Weather.forecast(seed_value,720.)
@@ -109,6 +128,14 @@ func _test()->void:
  table.night.stage="quiet";table.night.dogs=0.;table.supply_stock.satiety=70.
  table._intercept("dogs")
  check(sound.whistle_count==1 and sound.dog_reply_tier=="ready","valid actual call triggers recorded whistle before hunger debit")
+ var paid_satiety:float=table.supply_stock.satiety
+ check(table.head_look.dog_status.visible and table.head_look.dog_status.text.ends_with(" с"),"guard HUD shows remaining cooldown beside dog icon")
+ table._intercept("dogs")
+ check(table.supply_stock.satiety==paid_satiety and "отдыхает" in table._guard_dog_block_reason(),"second command during cooldown cannot silently consume food")
+ var cooldown:float=table.night.dogs
+ table.night.dogs=0.;table.cozy.dog.set_meta("yard_driver",123)
+ check(not table._guard_dog_action_ready() and "во дворе" in table._guard_dog_block_reason(),"route lock prevents re-dispatch while dog still outside")
+ table.cozy.dog.remove_meta("yard_driver");table.night.dogs=cooldown
  check(sound.player_whistle.global_position.distance_to(table.camera.global_position)>.15 and sound.player_whistle.global_position.distance_to(table.camera.global_position)<.30,"whistle emitted at player mouth")
  sound._update_spatial(1.3)
  check(sound.dog_reply_count==1 and sound.dog_reply.global_position.distance_to(table.cozy.dog.global_position)<.44,"dog reply is a distinct physical source")

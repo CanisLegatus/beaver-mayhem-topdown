@@ -1,4 +1,5 @@
 extends SceneTree
+const PowerFixture=preload("res://tests/guard_power_fixture.gd")
 const Context=preload("res://tests/guard_context_fixture.gd")
 # Cross-feature check over the real booth Control and actual input dispatch.
 const FreeCell=preload("res://scripts/jobs/freecell.gd")
@@ -84,10 +85,13 @@ func _run()->void:
   _check(t.camera.projection==Camera3D.PROJECTION_PERSPECTIVE and t.viewport.world_3d==original_world,"left view turns in the same live booth")
   await _capture("guard-cozy-look-left")
   if _focus(t,"lever") and await _tap(t.head_look.primary,"Turn off the light"):
-   _check(not t.lamp_on and t.shed_light.light_energy==0.,"room light actually goes out")
+   PowerFixture.circuit(t,7,false);PowerFixture.circuit(t,8,false)
+   _check(not t.lamp_on and t.shed_light.light_energy==0.,"room and desk breakers actually go out")
    await _capture("guard-cozy-lamp-off")
    if _focus(t,"lever") and await _tap(t.head_look.primary,"Turn the light back on"):
-    _check(t.lamp_on and t.shed_light.light_energy>.0,"room light actually comes back")
+    _check(not t.lamp_on and t.shed_light.light_energy==0.,"legacy switch cannot bypass outside panel")
+    PowerFixture.all_on(t)
+    _check(t.lamp_on and t.shed_light.light_energy>.0,"manual circuits restore desk and room")
   if _focus(t,"dog") and await _tap(t.head_look.primary,"Play with Жучка"):
    var panel:Control=t.durak_panel
    _check(is_instance_valid(panel) and panel.visible,"Durak opens inside the working booth")

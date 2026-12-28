@@ -32,8 +32,13 @@ func _test()->void:
  g.sound.muted=false;table.sound.set_focused(true)
  print("GUARD AUDIO QA ",table.sound.focused," ",table.can_process()," ",table.get_parent().get("page")," ",g.mode," ",g.sound.muted," ",table.sound._available())
  var portals=table.cozy.portals
- check(portals.moving_meshes.size()==10,"separate actual leaf/sashes, glass and handle")
+ check(portals.moving_meshes.size()==11,"separate actual leaf/sashes, glass and handle")
  var seated:Vector3=table.camera.position
+ var leaf:Node3D=portals.front_door
+ for h:float in [.30,1.04,1.78]:
+  var target:=leaf.to_global(Vector3(.34,h,0.))
+  var eye:=target+leaf.global_basis.z*.85
+  check(head._door_face_score(leaf,eye,(target-eye).normalized(),.78,2.06)<1.,"whole leaf remains targetable at height %.2f"%h)
  var body:Vector3=walker.body.position
  var before:Basis=table.camera.basis
  await swipe(Vector2(190.,-35.));await wait(.35)
@@ -65,12 +70,12 @@ func _test()->void:
  var release:=InputEventScreenTouch.new();release.index=12;release.position=Vector2(180,100);release.pressed=false
  root.push_input(release,true);await process_frame
  await wait(.3)
- check(table.camera.position.distance_to(dog_eye)<.001 and table.dog_view and walker.body.position==dog_body and panel.visible,"real panel remains open, eye stays at the Durak chair")
+ check(table.camera.position.distance_to(dog_eye)<.001 and table.dog_view and walker.body.position==dog_body and not panel.visible and head.durak_look_away,"looking aside hides cards; eye stays at the Durak chair")
  var current:Dictionary=table.night.get("durak_stake",{})
  # Native rendering may give the real async opponent time to commit a
  # legal move during the swipe. Preserve the same hand, stake, log prefix
  # and balance; a natural dog turn must not count as a reset.
- var same_hand:bool=current.get("seed")==saved_wager.get("seed") and current.get("amount")==saved_wager.get("amount") and current.get("away")==saved_wager.get("away") and current.get("checked")==saved_wager.get("checked")
+ var same_hand:bool=current.get("seed")==saved_wager.get("seed") and current.get("amount")==saved_wager.get("amount") and float(current.get("away",-1.))>=0. and current.get("checked")==saved_wager.get("checked")
  var history:Array=current.get("log",[])
  var before_log:Array=saved_wager.get("log",[])
  var appended_only:bool=history.size()>=before_log.size() and history.slice(0,before_log.size())==before_log
@@ -78,6 +83,8 @@ func _test()->void:
   appended_only=appended_only and row is Array and row.size()==4 and int(row[0])==1
  print("DURAK_HAND_QA seed=",saved_wager.get("seed")," same=",same_hand," moves=",before_log.size(),"->",history.size()," append_dog_only=",appended_only," wallet_same=",int(panel._stakes.balance.call())==saved_balance)
  check(same_hand and appended_only and int(panel._stakes.balance.call())==saved_balance and panel.has_live_deal(),"looking cannot reset live hand or card wager")
+ await swipe(Vector2(180.,0.));await wait(.25)
+ check(panel.visible and not head.durak_look_away and table.camera.position.distance_to(dog_eye)<.001 and panel.has_live_deal(),"look back resumes the same paid hand in the same chair")
  panel.close_game();await wait(.3)
  check(table.camera.position.distance_to(dog_eye)<.001,"closing panel cannot move to another camera origin")
  # An explicit stand button returns physical movement from the Durak chair.

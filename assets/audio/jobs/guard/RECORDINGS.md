@@ -67,3 +67,40 @@ the lifted receiver. No synthesized, musical, or TTS content.
 
 The insect-rich evening ambience bed is gated by solar elevation, a fictional
 summer temperature curve and rain, not simply the start of the watch.
+
+
+## R15 physical footsteps and hinged-object foley
+
+Every source below is an actual recording published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Public HQ previews downloaded directly from the recording pages, not login-only masters. Mono 24 kHz Vorbis cuts; 55–10000 Hz bandpass, 4 ms and 35 ms fades, gain matching only. No synthesis. Opening/moving and contact are independent one-shot events; the contact starts when the hinge/leaf reaches its actual closed pose. Outdoor footstep banks retain Fantozzi recordings, credited in ../../CREDITS.md.
+
+| Recording | Public HQ preview SHA-256 | Excerpts (seconds) |
+| --- | --- | --- |
+| [Breviceps 457042](https://freesound.org/people/Breviceps/sounds/457042/) · [HQ MP3](https://cdn.freesound.org/previews/457/457042_9159316-hq.mp3) | `a723d8c6393d6c493e5ea9425855fec480446655551794daca65862e582281c9` | `foley/front_open.ogg` 0.07–0.59; `foley/rear_latch.ogg` 1.49–2.04 |
+| [kobemano 745550](https://freesound.org/people/kobemano/sounds/745550/) · [HQ MP3](https://cdn.freesound.org/previews/745/745550_11610655-hq.mp3) | `2c637de58dc01d0cc37a079dc4f467917fca89c83edfc8e9c531303169700831` | `foley/front_close_move.ogg` 23.28–23.7; `foley/cabinet_open.ogg` 7.78–8.16; `foley/cabinet_close_move.ogg` 27.03–27.27; `foley/cabinet_latch.ogg` 12.23–12.67 |
+| [soundofsong 647649](https://freesound.org/people/soundofsong/sounds/647649/) · [HQ MP3](https://cdn.freesound.org/previews/647/647649_9782868-hq.mp3) | `88d27c857f807525a65b38ec76c58df39e1f18dc1b4f0a571aa74960484807d2` | `foley/front_latch.ogg` 0.052–0.65 |
+| [FOSSarts 740099](https://freesound.org/people/FOSSarts/sounds/740099/) · [HQ MP3](https://cdn.freesound.org/previews/740/740099_14631530-hq.mp3) | `90f3d53de26249afb827bd6c8e7c4d311534c618fcce98558caf7ff04ab9304e` | `foley/vehicle_close_move.ogg` 2.14–2.63; `foley/vehicle_latch.ogg` 3.91–4.42 |
+| [jessestephens 46919](https://freesound.org/people/jessestephens/sounds/46919/) · [HQ MP3](https://cdn.freesound.org/previews/46/46919_481069-hq.mp3) | `8e6df861cf7d7e9153474d095fb5c428237917389d367c4e887643a8d67923aa` | `foley/gate_open.ogg` 0.29–0.58; `foley/gate_close_move.ogg` 2.69–3.27; `foley/gate_latch.ogg` 3.29–3.81 |
+| [wolfmagpie 741230](https://freesound.org/people/wolfmagpie/sounds/741230/) · [HQ MP3](https://cdn.freesound.org/previews/741/741230_14428703-hq.mp3) | `b9bab8b37789327cc40cf5b05068fc1ba7a21fc65dacdf94250ff7ab9b86ad1b` | `foley/step_wood_1.ogg` 1.18–1.49; `foley/step_wood_2.ogg` 1.83–2.14; `foley/step_wood_3.ogg` 2.47–2.78; `foley/step_wood_4.ogg` 3.17–3.48; `foley/step_wood_5.ogg` 5.41–5.75; `foley/step_wood_6.ogg` 6.56–6.86 |
+| [ValentinPetiteau 563548](https://freesound.org/people/ValentinPetiteau/sounds/563548/) · [HQ MP3](https://cdn.freesound.org/previews/563/563548_10443988-hq.mp3) | `02e3abeba21add467c4d92cea43a08ea5725f5775b9a944bba678614f8118443` | `foley/window_open.ogg` 24.2–24.73; `foley/window_close_move.ogg` 26.95–27.28; `foley/window_latch.ogg` 37.04–37.4 |
+| [Sadiquecat 801839](https://freesound.org/people/Sadiquecat/sounds/801839/) · [HQ MP3](https://cdn.freesound.org/previews/801/801839_5287430-hq.mp3) | `b8391cea473f4eb39a74dd2b01c5925ad6bda71fc24138953c896ef7542a4ec8` | `foley/rear_open.ogg` 5.44–5.97; `foley/rear_close_move.ogg` 23.88–24.3 |
+| [conleec 148630](https://freesound.org/people/conleec/sounds/148630/) · [HQ MP3](https://cdn.freesound.org/previews/148/148630_221578-hq.mp3) | `483c599533fe90a73bb8fade603121fbf0892acdd2fd958c2a8e2afae58c3b1b` | `foley/vehicle_open.ogg` 0.59–0.94 |
+
+Reproduce with `python3 tools/edit_guard_r15_foley.py /path/to/recordings` (source keys in the script).
+
+## R15 physical prop interactions
+
+Actual field recordings from BigSoundBank (CC0 1.0) and Wikimedia Commons (author's public-domain dedication), trimmed and gain matched without synthesis. Chair cues are separate creaks from a real wooden chair recording, layered during actual sit/stand motion with the already credited CC0 Kenney RPG Audio cloth sample (not a recording of this particular character sitting). The kettle uses a real mechanical thermostat, breaker uses a circuit breaker, and phone uses a real Socotel S63 handset. Repair lid uses the sound of a real small metal-box lid, separate from gates. Jug movement excerpts come from an actual plastic bottle handling/water recording and are not an exact recording of a five-liter jug.
+
+| Source | SHA-256 | Excerpts (seconds) |
+| --- | --- | --- |
+| Joseph Sardin, [Metal box lid #0053](https://bigsoundbank.com/boite-en-metal-s0053.html), CC0 | `7092868b74e2219bd1e73cd16ecf4e2a48e01fc94a1b0f4c6c196eba5985b818` | repair_open .24–.45; repair_close 1.60–1.90 |
+| chocoholic, [Creaky wooden swivel chair.ogg](https://commons.wikimedia.org/wiki/File:Creaky_wooden_swivel_chair.ogg), PD | `4593efa9c75a66a66771a5ea4c8b706940cd43d653923cd342de48755b50d54a` | chair_sit 3.64–4.22; chair_stand 1.26–1.80 |
+| [Electric circuit breaker #1092](https://bigsoundbank.com/electric-circuit-breaker-s1092.html), CC0 | `0f0b09b546ccc57ecdcb79e0e00ae6f2f29f7b5eb4a55c0300b8cd5b74b85bbc` | breaker_1 .265–.49; breaker_2 4.005–4.24; breaker_3 9.345–9.58 |
+| DavidGreck, [Switch #5](https://bigsoundbank.com/switch-5-s0321.html), CC0 | `fa92881d360d0644c3225bb06df957bdd33e65276302aa8bc97111efd8204ce0` | button_1 .25–.44; button_2 1.25–1.42; terminal_1 .77–.97; terminal_2 2.33–2.52 |
+| Joseph Sardin, [Thermostat #1](https://bigsoundbank.com/thermostat-1-s2191.html), CC0 | `a3f181296f458e5a25f251cfbe8572d414d3742e2213dba31220fbe0138a09f1` | kettle_switch 0–.144 |
+| [Wooden drawer #1](https://bigsoundbank.com/tiroir-en-bois-1-s1267.html), CC0 | `82222fe18c2edeef255c92edc3b2f3ff70423342ee1b8bd125e0c177252a5bd5` | drawer_open .15–.67; drawer_close_move 2.08–2.40; drawer_contact 2.64–2.92 |
+| Joseph Sardin, [Dial phone #3](https://bigsoundbank.com/dial-phone-3-s2631.html), CC0 | `2407fab54e720adff6ffdb6f1ec35b81f086bac7dbb9cbbcaa082374ab2b32ca` | phone_dial 4.50–5.02 (short mechanical excerpt, not entire number) |
+| [Phone hung up #1](https://bigsoundbank.com/phone-hung-up-1-s3353.html), CC0 | `9e59de456610e919cd9937e2380476b7d9a71b3c273ec23f25ce371d55c9c7c9` | phone_hangup .11–.47 |
+| [Glass of water filling #2](https://bigsoundbank.com/glass-of-water-filling-2-s1243.html), CC0 | `5bc27a12435e71b20a7e5b1c656d9e94aaa1cc56b3c5df686343a7ef2bbf285f` | jug_move 2.50–2.79; jug_set 1.00–1.20 |
+
+Reproduce with `python3 tools/edit_guard_interaction_recordings.py /path/to/recordings`. Files in `foley/`; preloaded, non-looping one-shots. BigSoundBank public direct downloads use the numeric ID above, e.g. https://bigsoundbank.com/UPLOAD/mp3/1092.mp3.

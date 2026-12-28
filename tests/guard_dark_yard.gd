@@ -1,4 +1,5 @@
 extends SceneTree
+const PowerFixture=preload("res://tests/guard_power_fixture.gd")
 
 const Rule=preload("res://scripts/jobs/freecell.gd")
 const Guard=preload("res://scripts/jobs/freecell_table.gd")
@@ -39,6 +40,7 @@ func _run()->void:
  root.add_child(t)
  await process_frame
  t.set_process(false)
+ PowerFixture.all_on(t)
  t._set_view(true,false)
  var duration:float=Night.DURATION
  await _frame(t,"evening",0.)
@@ -54,7 +56,7 @@ func _run()->void:
  _ck(t.ambient.environment.ambient_light_energy<.030 and t.sunlight.light_energy<.055,"night no longer has bright global illumination")
  _ck(t.yard.yard_spots.size()==2 and t.yard.yard_spots.all(func(l):return l.visible and l.light_energy>0. and not l.shadow_enabled),"two localized no-shadow spotlights plus original lamp")
  _ck(t.yard.lamp.visible and t.yard.lamp.light_energy>1.3 and t.shed_light.light_energy>1.0,"yard and booth lit on power")
- t.yard.set_power_available(false)
+ t.set_guard_power_available(false)
  t._apply_booth_light()
  await _frame(t,"night-blackout",duration*.46)
  _ck(t.ambient.environment.ambient_light_energy<.009 and t.sunlight.light_energy<.024,"blackout has only faint natural night fill")
@@ -65,10 +67,12 @@ func _run()->void:
  _ck(float(t.cozy.glass.get_shader_parameter("blackout"))>.98,"glass glare off")
  t._set_view(false,false)
  await _frame(t,"booth-blackout",duration*.46)
- t.yard.set_power_available(true)
+ t.set_guard_power_available(true)
+ _ck(not t.yard.lamp.visible and not t.cozy.fill.visible,"mains repair leaves individual lighting off")
+ PowerFixture.all_on(t)
  t._apply_booth_light()
  await _frame(t,"booth-restored",duration*.46)
- _ck(t.yard.lamp.visible and t.yard.yard_spots.all(func(l):return l.visible) and t.cozy.fill.visible and t.shed_light.light_energy>1.0,"repair restores lighting promptly")
+ _ck(t.yard.lamp.visible and t.yard.yard_spots.all(func(l):return l.visible) and t.cozy.fill.visible and t.shed_light.light_energy>1.0,"manual lighting restores promptly")
  t._set_view(true,false)
  await _frame(t,"morning",duration*.98)
  _ck(t.ambient.environment.ambient_light_energy>.56 and t.sunlight.light_energy>.74,"morning restores natural lighting")

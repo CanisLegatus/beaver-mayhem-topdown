@@ -1,4 +1,5 @@
 extends SceneTree
+const PowerFixture=preload("res://tests/guard_power_fixture.gd")
 const Lab=preload("res://scripts/jobs/guard_shift_lab.gd")
 const Context=preload("res://tests/guard_context_fixture.gd")
 const Cozy=preload("res://scripts/jobs/guard_cozy_set.gd")
@@ -60,7 +61,7 @@ func _test()->void:
  check(Context.checked_in(t),"actual lab check-in")
  t.set_process(false)
  t.night.seconds=450.;t.local_darkness=1.
- t.set_guard_power_available(true);t._refresh_environment()
+ t.set_guard_power_available(true);PowerFixture.all_on(t);t._refresh_environment()
  var light:OmniLight3D=t.cozy.ceiling_fill
  check(is_instance_valid(t.cozy.ceiling_fixture) and is_instance_valid(t.cozy.ceiling_bulb),"authored plafon and distinct bulb material")
  check(light.visible and light.light_energy>0. and t.cozy.ceiling_bulb.emission_energy_multiplier>0.,"fixture visibly powered")
@@ -96,11 +97,15 @@ func _test()->void:
  check(t.yard.yard_spots.all(func(l):return not l.visible and l.light_energy==0.),"yard blackout unchanged")
  await _capture(t,"blackout-room")
  t.set_guard_power_available(true);t._refresh_environment()
- check(light.visible and light.light_energy>0. and t.cozy.ceiling_bulb.emission_energy_multiplier>0. and t.cozy.task_bulb.emission_energy_multiplier>0. and t.cozy.wall_bulb.emission_energy_multiplier>0. and t.cozy.porch_bulb.emission_energy_multiplier>0. and t.supply.props.court_light.light_energy>0.,"repair immediately restores all actual lamps")
+ check(light.light_energy==0. and t.shed_light.light_energy==0.,"repair leaves all breakered lighting off")
+ PowerFixture.all_on(t);t._refresh_environment()
+ check(light.visible and light.light_energy>0. and t.cozy.ceiling_bulb.emission_energy_multiplier>0. and t.cozy.task_bulb.emission_energy_multiplier>0. and t.cozy.wall_bulb.emission_energy_multiplier>0. and t.cozy.porch_bulb.emission_energy_multiplier>0. and t.supply.props.court_light.light_energy>0.,"each manual circuit restores all actual lamps")
  await _capture(t,"restored-room")
  t._lamp_action()
- check(not light.visible and light.light_energy==0.,"physical switch also extinguishes ceiling")
- t._lamp_action()
+ check(light.visible and light.light_energy>0.,"legacy wall switch cannot bypass external board")
+ PowerFixture.circuit(t,8,false)
+ check(not light.visible and light.light_energy==0. and t.shed_light.light_energy>0.,"room breaker independent of desk")
+ PowerFixture.circuit(t,8,true)
  # Audio event count through the real listener, no synthetic audio.
  var snd=t.sound
  check(snd._available(),"real guarded audio available")

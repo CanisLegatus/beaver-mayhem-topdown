@@ -4,6 +4,9 @@ const SHAPES=["♠","♥","♣","♦"]
 const RANKS=["A","2","3","4","5","6","7","8","9","10","J","Q","K"]
 const CAPACITIES=[7,7,7,7,6,6,6,6]
 const UNDO_MAX=96
+const SHUFFLED_BANK=preload("res://scripts/jobs/freecell_bank_r15.gd")
+const CARD_ALPHABET="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+const SHUFFLED_DEAL_KIND="shuffle_r15"
 
 static func rank(card:int)->int:return card%13+1
 static func suit(card:int)->int:return card/13
@@ -39,7 +42,25 @@ static func challenge_profile(s:Dictionary)->Vector2i:
    open+=int(behind==0);depth+=behind
  return Vector2i(open,depth)
 
+## New guard deals are actual random shuffles solved offline, not dealt out
+## of the completed foundations. Serial zero retains the legacy/day-job deal
+## so old callers and saved-state compatibility remain unchanged.
 static func certified_deal(variant:int, level:=0, serial:=0)->Dictionary:
+ if serial<=0:return _legacy_certified_deal(variant,level,serial)
+ return _guard_shuffled_deal(variant,clampi(level,0,2),serial)
+
+## Reconstruct the exact pre-move deal, without rolling a new serial or
+## touching the saved night/payroll. Old in-progress shifts had no marker.
+static func same_guard_deal(s:Dictionary,serial:int)->Dictionary:
+ if serial<=0 or not s.get("dealt",true) or s.get("done",false) or not valid(s):return {}
+ var level:=int(s.get("level",0))
+ if s.get("deal_kind","")==SHUFFLED_DEAL_KIND:
+  return _guard_shuffled_deal(int(s.variant),level,serial).state
+ return _legacy_certified_deal(int(s.variant),level,serial).state
+
+static func _legacy_certified_deal(variant:int,level:int,serial:int)->Dictionary:
+ # The old deterministic generator is retained only for old active boards
+ # and existing day-job callers. A retry of a pre-R15 deck must not reroll.
  var best:=_build_deal(variant,level,serial,0)
  if serial==0 or level==0:return best
  var opening:=challenge_profile(best.state)
@@ -50,6 +71,52 @@ static func certified_deal(variant:int, level:=0, serial:=0)->Dictionary:
   if shape.y-3*shape.x<=opening.y-3*opening.x:continue
   best=candidate;opening=shape
  return best
+
+static func _shuffle_with(rng:RandomNumberGenerator,values:Array)->void:
+ for i in range(values.size()-1,0,-1):
+  var j:=rng.randi_range(0,i)
+  var old:Variant=values[i]
+  values[i]=values[j];values[j]=old
+
+static func _guard_shuffled_deal(variant:int,level:int,serial:int)->Dictionary:
+ var bank:Array=SHUFFLED_BANK.LEVELS[level]
+ # Use each base deck once per bank cycle instead of drawing with replacement.
+ # Physical shifts get a deterministic rotation; suit/column permutations add
+ # variety without affecting the certified move graph or changing payout rules.
+ var row:Array=bank[posmod(hash(["guard-shuffle-bank-r15",variant,level])+serial-1,bank.size())]
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=hash(["guard-shuffle-symmetry-r15",variant,level,serial])
+ var first:Array=[0,1,2,3];var last:Array=[4,5,6,7]
+ _shuffle_with(rng,first);_shuffle_with(rng,last)
+ var columns:Array=first+last
+ var suits:Array=[0,1,2,3]
+ if level==2:
+  _shuffle_with(rng,suits)
+ else:
+  # Any color-preserving or color-swapping bijection preserves normal rules.
+  var black:Array=[0,2];var red_suits:Array=[1,3]
+  _shuffle_with(rng,black);_shuffle_with(rng,red_suits)
+  if rng.randi_range(0,1)==1:
+   var old:Array=black;black=red_suits;red_suits=old
+  suits=[black[0],red_suits[0],black[1],red_suits[1]]
+ var state:=empty_state(variant)
+ state.level=level;state.dealt=true;state.deal_kind=SHUFFLED_DEAL_KIND
+ var encoded:String=row[0]
+ var at:=0
+ for src in 8:
+  var dst:int=columns[src]
+  for i in CAPACITIES[src]:
+   var card:=CARD_ALPHABET.find(encoded[at])
+   state.cols[dst].append(int(suits[suit(card)])*13+rank(card)-1)
+   at+=1
+ var solution:Array=[]
+ var proof:String=row[1]
+ for i in range(0,proof.length(),3):
+  var src:=proof.unicode_at(i)-65
+  var index:=proof.unicode_at(i+1)-65
+  var dst:=proof.unicode_at(i+2)-65
+  solution.append([columns[src] if src<8 else src,index,columns[dst] if dst<8 else 12+int(suits[dst-12]) if dst>=12 else dst])
+ return {"state":state,"solution":solution,"exchanges":row[2],"peak_cells":row[3]}
 
 static func _build_deal(variant:int, level:int, serial:int, attempt:int)->Dictionary:
  # Start with the completed homes and make inverse legal moves. Recording
@@ -162,6 +229,7 @@ static func valid_board(s:Dictionary)->bool:
  if not s.get("cols") is Array or s.cols.size()!=8 or not s.get("free") is Array or s.free.size()!=4 or not s.get("home") is Array or s.home.size()!=4:return false
  if not s.get("moves") is int or s.moves<0 or not s.get("done") is bool:return false
  if s.has("level") and (not s.level is int or s.level not in [0,1,2]):return false
+ if s.has("deal_kind") and s.deal_kind!=SHUFFLED_DEAL_KIND:return false
  if s.has("dealt") and not s.dealt is bool:return false
  if not s.get("dealt",true):
   return s.moves==0 and not s.done and s.cols.all(func(col):return col is Array and col.is_empty()) and s.free==[-1,-1,-1,-1] and s.home==[0,0,0,0]
@@ -188,7 +256,7 @@ static func valid(s:Variant)->bool:
  var prior:int=s.moves
  for i in range(s.undo.size()-1,-1,-1):
   var before=s.undo[i]
-  if not before is Dictionary or not valid_board(before) or before.done or before.moves!=prior-1 or before.get("level",0)!=s.get("level",0) or before.get("dealt",true)!=s.get("dealt",true):return false
+  if not before is Dictionary or not valid_board(before) or before.done or before.moves!=prior-1 or before.get("level",0)!=s.get("level",0) or before.get("dealt",true)!=s.get("dealt",true) or before.get("deal_kind","")!=s.get("deal_kind",""):return false
   prior=before.moves
  return true
 
@@ -235,6 +303,7 @@ static func snapshot(s:Dictionary)->Dictionary:
  var before:={"cols":s.cols.duplicate(true),"free":s.free.duplicate(),"home":s.home.duplicate(),"moves":s.moves,"done":s.done}
  if s.has("level"):before.level=s.level
  if s.has("dealt"):before.dealt=s.dealt
+ if s.has("deal_kind"):before.deal_kind=s.deal_kind
  return before
 
 static func move(s:Dictionary,source:int,index:int,dst:int,record:=true)->Dictionary:

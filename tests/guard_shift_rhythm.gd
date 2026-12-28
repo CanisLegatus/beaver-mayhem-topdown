@@ -28,31 +28,31 @@ func _test()->void:
   Watch.tick(quiet,effective.advance(.25))
   if effective.take_yawn() and first_yawn<0.:first_yawn=wall
   if effective.sleeping() and first_sleep<0.:first_sleep=wall
- check(absf(first_yawn-265.2)<.3,"quiet window lasts ~4:25 before the first yawn")
- check(absf(first_sleep-390.)<.3,"unassisted sleep still arrives (6:30 without a drink)")
- check(quiet.lost==0 and quiet.seconds==720. and wall<720.,"a quiet shift has no theft and sleep still advances active watch")
+ check(absf(first_yawn-238.)<.3,"quiet window lasts ~3:58 before the first yawn")
+ check(absf(first_sleep-350.)<.3,"unassisted sleep still arrives (5:50 without a drink)")
+ check(quiet.lost==0 and quiet.seconds==Watch.duration(quiet) and wall<Watch.duration(quiet),"a quiet shift has no theft and sleep still advances active watch")
  var busy:=Watch.create(11)
  busy.raids=[[66,3,7,0,1,0,0],[180,9,7,0,1,0,0],[560,16,7,0,1,0,0]]
  effective.setup(busy)
- var stock:=Stock.fresh()
+ var stock:=Stock.fresh();stock.coffee=2
  var warning_at:=-1.
  var cups:=0
- for frame in 720*4:
+ for frame in 960*4:
   var t:=float(frame)*.25
   # One coffee right before the final minute of the unassisted window.
-  if frame==1440:
+  if frame in [1320,2640]:
    check(Stock.use_drink(stock,"coffee"),"one stocked coffee makes one physical serving")
    cups+=1
    effective.coffee_sip(false);effective.coffee_sip(false);effective.coffee_sip(true)
    check(is_equal_approx(effective.state.energy,1.0),"finished coffee restores 100%")
   var dt:=effective.advance(.25)
   Watch.tick(busy,dt);Stock.hunger(stock,dt)
-  if effective.take_yawn() and t>=360. and warning_at<0.:warning_at=t
- check(busy.finished and not effective.sleeping() and absf(warning_at-625.2)<.3,"one late coffee prevents sleep but another yawn happens before dawn")
- check(busy.lost==3 and cups==1 and stock.coffee==0 and stock.tea==4,"missed thieves still cost bags; no obligatory repeat serving")
+  if effective.take_yawn() and t>=330. and warning_at<0.:warning_at=t
+ check(busy.finished and not effective.sleeping() and absf(warning_at-568.)<.3,"two timely coffees avoid sleep over full 16 minutes")
+ check(busy.lost==3 and cups==2 and stock.coffee==0 and stock.tea==4,"missed thieves still cost bags; no obligatory repeat serving")
  effective.state.energy=.55
  effective.sip()
- check(absf((effective.state.energy-.55)*Attention.AWAKE_TIME-50.7)<.001,"one tea sip restores 50.7 active seconds")
+ check(absf((effective.state.energy-.55)*Attention.AWAKE_TIME-45.5)<.001,"one tea sip restores 45.5 active seconds")
  var saved:Dictionary=bytes_to_var(var_to_bytes(stock))
  check(Stock.restore(saved)==stock and Stock.use_drink(stock,"tea"),"supply persists with actual amounts and tea remains usable")
  var shift:=Cards.create(11)
@@ -64,7 +64,7 @@ func _test()->void:
  var clock:=float(table.night.seconds)
  var energy:=float(table.attention.state.energy)
  await create_timer(2.0).timeout
- check(float(table.night.seconds)-clock>=1.9 and absf(energy-float(table.attention.state.energy)-2./390.)<.002,"real SceneTree clock depletes attention at the new speed")
+ check(float(table.night.seconds)-clock>=1.9 and absf(energy-float(table.attention.state.energy)-2./Attention.AWAKE_TIME)<.002,"real SceneTree clock depletes attention at the new speed")
  table.set_process(false)
  check(not table.night.outside and table._guard_dog_action_ready(),"dogs can be sent from the table with no thief")
  var before:float=table.supply_stock.satiety
@@ -77,9 +77,10 @@ func _test()->void:
  table._intercept("dogs")
  check(is_equal_approx(table.supply_stock.satiety,before-Stock.CHASE_COST),"can't charge again during cooldown")
  var phases:Dictionary={}
- for i in 540:
+ for i in 1200:
   table._process(1./60.)
   phases[table.yard.cast.dog_mode]=true
+  if phases.has(3) and table.yard.cast.dog_mode==0:break
  check(phases.has(1) and phases.has(5) and phases.has(3),"same rig runs out, sniffs, and heads home")
  check(table.yard.cast.dog_mode==0 and dog.global_transform.is_equal_approx(home) and dog.is_processing(),"dog returns to original transform and normal animation")
  check(table.night.dogs>0. and table.night.lost==0 and table.night.index==0,"cooldown survives return and no raid result is created")

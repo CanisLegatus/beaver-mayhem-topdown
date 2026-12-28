@@ -17,14 +17,17 @@ const CHAIR:=Vector3(.02,.74,-3.28)
 # Same world-space stick convention as Копатель. A comfortable indoor
 # walking pace without making the much smaller booth hard to steer in.
 const WALK_SPEED:=2.05
+# One physical heel strike per step, not a 0.36m shuffled sound loop.
+# At full stick the 0.88m stride yields 2.33 steps/s, a brisk walk.
+const STEP_DISTANCE:=.88
 const EYE_HEIGHT:=1.56
 const STICK_RANGE:=52.
 const STICK_DEAD_ZONE:=5.
 const MOVEMENT_WIDTH:=.42
 const FOOT_BANKS={
- "wood":[preload("res://assets/audio/street/step_wood_a.ogg"),preload("res://assets/audio/street/step_wood_b.ogg"),preload("res://assets/audio/street/step_wood_c.ogg")],
- "stone":[preload("res://assets/audio/street/step_stone_a.ogg"),preload("res://assets/audio/street/step_stone_b.ogg"),preload("res://assets/audio/street/step_stone_c.ogg")],
- "earth":[preload("res://assets/audio/street/step_grass_a.ogg"),preload("res://assets/audio/street/step_grass_b.ogg"),preload("res://assets/audio/street/step_grass_c.ogg")]}
+ "wood":[preload("res://assets/audio/jobs/guard/foley/step_wood_1.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_2.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_3.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_4.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_5.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_6.ogg")],
+ "stone":[preload("res://assets/audio/street/step_stone_a.ogg"),preload("res://assets/audio/street/step_stone_b.ogg"),preload("res://assets/audio/street/step_stone_c.ogg"),preload("res://assets/audio/street/step_stone_d.ogg"),preload("res://assets/audio/street/step_stone_e.ogg"),preload("res://assets/audio/street/step_stone_f.ogg")],
+ "earth":[preload("res://assets/audio/street/step_grass_a.ogg"),preload("res://assets/audio/street/step_grass_b.ogg"),preload("res://assets/audio/street/step_grass_c.ogg"),preload("res://assets/audio/street/step_grass_d.ogg"),preload("res://assets/audio/street/step_grass_e.ogg"),preload("res://assets/audio/street/step_grass_f.ogg")]}
 var t
 var head
 var body:CharacterBody3D
@@ -51,7 +54,8 @@ var pace:=0.
 var total_distance:=0.
 var collider_count:=0
 var outdoor:=false
-var foot:=0
+var foot:=-1
+var physical_steps:=0
 var saved:=Transform3D.IDENTITY
 var saved_pos:=Vector3.ZERO
 var ignore_node:Node
@@ -156,9 +160,16 @@ func _mount_perimeter_gate()->void:
  # wire. Its stationary concrete shoes and the rest of the perimeter stay.
  for mesh:MeshInstance3D in site.art.find_children("*","MeshInstance3D",true,false):
   if not (String(mesh.name).begins_with("Walkable service perimeter") or String(mesh.name).begins_with("Guard gate leaf")) or mesh.mesh==null:continue
-  var bounds:=mesh.global_transform*mesh.get_aabb()
+  var pose:=mesh.transform
+  var ancestor:=mesh.get_parent() as Node3D
+  while ancestor!=t.space and is_instance_valid(ancestor):
+   pose=ancestor.transform*pose
+   ancestor=ancestor.get_parent() as Node3D
+  assert(ancestor==t.space)
+  var bounds:=pose*mesh.get_aabb()
   if bounds.position.x<4.43 or bounds.end.x>5.88 or absf(bounds.get_center().z-GATE_PIVOT.z)>.15 or bounds.end.y<.35:continue
-  mesh.reparent(gate,true)
+  mesh.owner=null;mesh.reparent(gate,false)
+  mesh.transform=gate.transform.affine_inverse()*pose
   _mesh_one(mesh,true)
 
 func _mesh_one(mesh:MeshInstance3D,movable:=false)->void:
@@ -222,6 +233,7 @@ func _reset_motion(at:Vector3)->void:
  support_y=at.y
  step_support_valid=false
  foot_bob=0.
+ pace=0.
 
 func arrive_for_shift()->void:
  if not _ready_collision:return
@@ -257,7 +269,10 @@ func stand_up()->void:
  var goal:=Transform3D(upright.basis,stand_at+Vector3.UP*EYE_HEIGHT)
  if is_instance_valid(t.camera_tween):t.camera_tween.kill()
  t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ var chair_source:Vector3=Vector3(start.origin.x,CHAIR.y,start.origin.z) if dog_seat else CHAIR
+ t.supply.props.play_interaction("cloth",chair_source,-18.)
  t.camera_tween.tween_property(t.camera,"transform",upright,.42)
+ t.camera_tween.parallel().tween_callback(t.supply.props.play_interaction.bind("chair_stand",chair_source,-10.)).set_delay(.08)
  t.camera_tween.tween_property(t.camera,"transform",goal,.58)
  t.camera_tween.parallel().tween_property(t.camera,"fov",65.,.58)
  t.camera_tween.tween_callback(func():
@@ -277,7 +292,9 @@ func sit()->void:
  t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  t.camera_tween.tween_property(t.camera,"transform",mid,.42)
  t.camera_tween.tween_property(t.camera,"transform",over,.5)
+ t.camera_tween.tween_callback(t.supply.props.play_interaction.bind("cloth",CHAIR,-18.))
  t.camera_tween.tween_property(t.camera,"transform",goal,.36)
+ t.camera_tween.parallel().tween_callback(t.supply.props.play_interaction.bind("chair_sit",CHAIR,-9.)).set_delay(.36)
  t.camera_tween.parallel().tween_property(t.camera,"fov",56.,.36)
  t.camera_tween.tween_callback(func():
   t.view_in_motion=false
@@ -338,10 +355,14 @@ func toggle_gate()->void:
  _animate_gate(not gate_open)
 
 func _animate_gate(open:bool)->void:
+ if gate_open==open:return
  gate_open=open
  if is_instance_valid(gate_tween):gate_tween.kill()
  gate_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ var props=t.supply.props
+ props.hinge_start("gate",open,GATE_TARGET,-9.)
  gate_tween.tween_property(gate,"rotation:y",1.48 if open else 0.,.68)
+ if not open:gate_tween.tween_callback(props.hinge_contact.bind("gate",GATE_TARGET,-8.))
 
 func _observe_front_and_gate(point:Vector3)->void:
  t.night.front_guard=active and FRONT_YARD.has_point(Vector2(point.x,point.z))
@@ -455,11 +476,15 @@ func _physics_process(dt:float)->void:
  current_position=body.position
  if dist>.0001:
   pace+=dist;total_distance+=dist
-  if pace>.36:
-   pace-=.36
-   if is_instance_valid(t.sound) and t.sound._available():
+  if pace>=STEP_DISTANCE:
+   pace=fposmod(pace,STEP_DISTANCE)
+   physical_steps+=1
+   # A single voice can never restart an audible step mid-tail.
+   if is_instance_valid(t.sound) and t.sound._available() and not step_audio.playing:
     var bank:Array=FOOT_BANKS.wood if _inside(body.position) else FOOT_BANKS.stone if body.position.z> -7.5 else FOOT_BANKS.earth
-    foot=rng.randi_range(0,bank.size()-1)
+    var next:=rng.randi_range(0,bank.size()-2) if foot>=0 else rng.randi_range(0,bank.size()-1)
+    if foot>=0 and next>=foot:next+=1
+    foot=next
     step_audio.stream=bank[foot];step_audio.play()
  var outside_now:=not _inside(body.position)
  if outside_now!=outdoor:_set_outdoor(outside_now)
@@ -474,7 +499,7 @@ func render(dt:float)->void:
  var traveled:=horizontal(previous_position,current_position)
  var motion:=traveled*Engine.physics_ticks_per_second
  var stride_at_eye:=total_distance-traveled*(1.-fraction)
- var bob:=.009*sin(stride_at_eye/.36*TAU) if motion>.06 else 0.
+ var bob:=.010*sin(stride_at_eye/STEP_DISTANCE*TAU) if motion>.06 else 0.
  foot_bob=lerpf(foot_bob,bob,1.-exp(-dt*18.))
  var target:=Transform3D(head.wanted.basis,eye+Vector3.UP*(EYE_HEIGHT+foot_bob))
  if not t.camera.transform.is_equal_approx(target):t.camera.transform=target

@@ -81,7 +81,7 @@ func _test()->void:
  check(n.radio.started and n.radio.done and n.radio.actors.is_empty(),"radio wave cannot enter occupied front yard")
  n.front_guard=false
  N.tick(n,N.DURATION-n.seconds-.5)
- check(not n.finished and N.clock(n)=="08:59","not complete half a second early")
+ check(not n.finished and N.clock(n)=="08:58","night-weighted clock: not complete half a second early")
  var morning:=N.tick(n,.5)
  check(n.finished and n.seconds==960. and N.clock(n)=="09:00" and morning==["morning"] and N.valid(n,true),"precise active 16 min boundary")
  check(N.tick(n,9.).is_empty() and n.seconds==960. and N.valid(n,true),"no work events after time")

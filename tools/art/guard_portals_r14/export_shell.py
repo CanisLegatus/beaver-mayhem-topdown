@@ -62,3 +62,7 @@ j=json.dumps(doc,separators=(',',':')).encode();j+=b' '*((-len(j))%4);blob=b[:8]
 # Atomic update, avoid modifying any hardlinked staging file in place.
 tmp.write_bytes(blob);tmp.replace(target)
 print('R14_SHELL',len(blob),[(n['name'],n.get('mesh')) for n in doc['nodes']])
+# The exterior handle is a reflected copy of the exact accepted brass mesh.
+# Apply after batching/export so the rest of the shell stays unchanged.
+import runpy
+runpy.run_path(str(root/'tools/art/guard_portals_r14/add_exterior_handle.py'))['add_handle'](target)

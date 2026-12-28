@@ -32,8 +32,8 @@ static func summer_sun_angle(fraction:float)->float:
 static func solar_darkness(fraction:float)->float:
  return 1.-smoothstep(-7.3,1.1,summer_sun_angle(fraction))
 
-func update_sky(seconds:float,duration:float=Watch.DURATION)->Vector3:
- return update_reference(seconds/duration,seconds)
+func update_sky(seconds:float,duration:float=Watch.DURATION,profile:int=0)->Vector3:
+ return update_reference(Watch.civil_fraction(seconds,duration,profile),seconds)
 func apply_cloud_cover(value:float,flash:float=0.,mode:float=1.,seed_value:float=0.)->void:
  # Keep the actual light/ephemeris and weather running; only amortize cloud
  # atlas refresh when neither the doors nor window could be visible.

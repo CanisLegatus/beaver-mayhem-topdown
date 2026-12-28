@@ -106,7 +106,7 @@ def check_guard_physical_pack(z, root):
                     'keeper-anglepoise-r11', 'keeper-caged-plafon-r11',
                     'keeper-tea-counter-r11', 'keeper-tea-utensils-r11',
                     'waste-yard', 'waste-yard-r11-foliage', 'yard-ground-sack', 'yard-raincoat',
-                    'r13/keeper-neighborhood-r13', 'keeper-perimeter-r14', 'r13/street-tenement-r13-a',
+                    'r13/keeper-neighborhood-r13', 'keeper-perimeter-r14', 'keeper-outdoor-breakers-r15', 'r13/street-tenement-r13-a',
                     'r13/street-tenement-r13-b')
     for model in cabin_models:
         require_scene(f'assets/jobs/guard/{model}.glb')
@@ -173,6 +173,18 @@ def check_guard_physical_pack(z, root):
         require_ogg(f'assets/audio/jobs/guard/{clip}.ogg')
     for clip in ('checkout_phone_ring', 'checkout_phone_voice'):
         require_ogg(f'assets/audio/jobs/guard/supply/{clip}.ogg')
+    foley = tuple(f'{door}_{kind}' for door in ('front', 'rear', 'window', 'gate', 'vehicle', 'cabinet')
+                  for kind in ('open', 'close_move', 'latch')) + tuple(f'step_wood_{i}' for i in range(1, 7))
+    foley += ('breaker_1', 'breaker_2', 'breaker_3', 'button_1', 'button_2',
+              'terminal_1', 'terminal_2', 'chair_sit', 'chair_stand',
+              'drawer_open', 'drawer_close_move', 'drawer_contact',
+              'jug_move', 'jug_set', 'kettle_switch', 'phone_hangup', 'phone_dial', 'repair_open', 'repair_close')
+    for clip in foley:
+        require_ogg(f'assets/audio/jobs/guard/foley/{clip}.ogg')
+    for source in ('freecell_bank_r15.gd', 'guard_breaker_bank.gd', 'guard_power_grid.gd', 'guard_room_isolation.gd'):
+        if len(find(f'scripts/jobs/{source}.remap')) != 1:
+            raise SystemExit(f'Missing R15 guard runtime: {source}')
+    print(f'GUARD_R15_FOLEY_OK recordings={len(foley)} shuffled_bank=present')
     for source in ('guard_shift_ledger.gd', 'guard_summer_ephemeris.gd', 'guard_neighborhood_lights.gd'):
         path = f'scripts/jobs/{source}'
         if len(find(path + '.remap')) != 1:

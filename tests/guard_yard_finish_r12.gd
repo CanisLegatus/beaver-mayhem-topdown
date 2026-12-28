@@ -1,4 +1,5 @@
 extends SceneTree
+const PowerFixture=preload("res://tests/guard_power_fixture.gd")
 # Actual integrated production Table, not an isolated graphics mock.
 # Headless checks material wiring / simulated rain / local fixture state;
 # native CI frames and physical phone frame time remain separate evidence.
@@ -47,6 +48,7 @@ func _test()->void:
     ck(mat.normal_enabled and mat.normal_texture!=null and mat.roughness_texture!=null and mat.texture_filter==BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC,"real PBR scan maps "+label)
  ck(foliage_count>=6 and total_leaf_indices>1000 and old_visible==0,"old polygon canopy hidden and new world clusters cover front/rear/district")
  ck(pbr_count>=12,"actual new material scan maps on yard mesh surfaces")
+ PowerFixture.all_on(t)
  t.night.seconds=float(f.start)+43.
  t.weather.observe(t.night.seconds);y.observe(t.night,.1);t._refresh_environment()
  ck(t.weather.rain>.55 and y.practical_dial>.80 and y.lamp.visible and y.lamp.light_energy>2.9 and y.sack_spot.light_energy>2.5,"warm physical rain-dusk pools")
@@ -62,7 +64,9 @@ func _test()->void:
  ck(y.workshop_spots.all(func(l):return not l.visible and is_zero_approx(l.light_energy)) and is_zero_approx(y.workshop_glass.emission_energy_multiplier) and is_zero_approx(y.lamp_glass.emission_energy_multiplier),"workshop and physical lenses off")
  ck(is_zero_approx(float(t.weather.wet_mat.get_shader_parameter("lamp_power"))),"wet approximate lamp reflection zero in blackout")
  print("R12 blackout dial=",y.practical_dial," omni=",y.lamp.light_energy," focused=",y.sack_spot.light_energy," reflected=",t.weather.wet_mat.get_shader_parameter("lamp_power"))
- t.set_guard_power_available(true);t.night.seconds=Watch.DURATION*.52;t.weather.observe(t.night.seconds);y.observe(t.night,.1);t._refresh_environment()
+ t.set_guard_power_available(true)
+ ck(not y.lamp.visible and not y.sack_spot.visible,"mains repair leaves individual yard lamps off")
+ PowerFixture.all_on(t);t.night.seconds=Watch.DURATION*.52;t.weather.observe(t.night.seconds);y.observe(t.night,.1);t._refresh_environment()
  ck(y.practical_dial>.85 and y.sack_spot.light_energy>2.8 and y.workshop_spots.all(func(l):return l.visible and l.light_energy>3.),"night restores powered practical pools")
  ck(t.viewport.size==original_size,"native resolution untouched")
  print("R12 night seconds=",t.night.seconds," darkness=",y.darkness(t.night.seconds)," dial=",y.practical_dial," omni=",y.lamp.light_energy," focused=",y.sack_spot.light_energy," vegetation meshes=",foliage_count," vegetation vertex count=",total_leaf_indices," PBR surfaces=",pbr_count)

@@ -415,8 +415,8 @@ static func perceived_temperature(fraction:float,rain:float,seed_value:int)->flo
  var after_dusk:=smoothstep(.05,.46,f)*(1.-smoothstep(.65,1.,f))
  return 20.5+.35*local_variation-6.0*after_dusk-4.5*rain
 
-static func phase_mix(shift_seconds:float,duration:float=GuardNight.DURATION,rain:float=0.,seed_value:int=0)->Vector3:
- var f:=clampf(shift_seconds/duration,0.,1.)
+static func phase_mix(shift_seconds:float,duration:float=GuardNight.DURATION,rain:float=0.,seed_value:int=0,profile:int=0)->Vector3:
+ var f:=GuardNight.civil_fraction(shift_seconds,duration,profile)
  var sun:=GuardSky.summer_sun_angle(f)
  var warm:=smoothstep(15.,20.,perceived_temperature(f,rain,seed_value))
  # Existing evening bed contains real crickets. Do not mix it early just
@@ -453,7 +453,7 @@ func _process(dt:float)->void:
  var weather:Variant=table.get("weather")
  var rain:float=weather.rain if is_instance_valid(weather) else 0.
  var duration:=clampf(float(night.get("checkin",{}).get("duration",GuardNight.DURATION)),720.,GuardNight.DURATION)
- var mix:=phase_mix(float(night.get("seconds",0.)),duration,rain,int(night.get("seed",0)))
+ var mix:=phase_mix(float(night.get("seconds",0.)),duration,rain,int(night.get("seed",0)),int(night.get("clock_profile",0)))
  # Preserve audible morning outdoors until the actual alarm/summary.
  for i in beds.size():
   var bed:=beds[i]

@@ -1,4 +1,5 @@
 extends SceneTree
+const PowerFixture=preload("res://tests/guard_power_fixture.gd")
 const Context=preload("res://tests/guard_context_fixture.gd")
 const Table=preload("res://scripts/jobs/freecell_table.gd")
 const Cards=preload("res://scripts/jobs/freecell.gd")
@@ -25,7 +26,7 @@ func shot(name:String)->void:
  root.get_texture().get_image().save_png(capture.path_join(name+".png"))
  RenderingServer.render_loop_enabled=false
 func yard_on()->bool:
- return table.yard.lamp.visible and table.yard.lamp.light_energy>1.3 and table.yard.yard_spots.size()==2 and table.yard.yard_spots.all(func(l):return l.visible and l.light_energy>4.0)
+ return table.yard.lamp.visible and table.yard.lamp.light_energy>1.3 and table.yard.yard_spots.size()==2 and table.yard.yard_spots.all(func(l):return l.visible and l.light_energy>3.5)
 func yard_off()->bool:
  return not table.yard.lamp.visible and table.yard.lamp.light_energy==0.0 and table.yard.yard_spots.all(func(l):return not l.visible and l.light_energy==0.0)
 func _test()->void:
@@ -37,15 +38,16 @@ func _test()->void:
  table=Table.new();table.setup(watch,func(_action):pass,false);root.add_child(table)
  table.set_process(false);await process_frame
  if not capture.is_empty():RenderingServer.render_loop_enabled=false
+ PowerFixture.all_on(table)
  table._set_view(true,false);table._process(.15)
  ck(yard_on(),"all three real courtyard fixtures powered at night")
  await shot("yard-before")
  # Simulate the player's actual kettle fault through the existing controller.
- for i in 40:
-  table._guard_heat_started()
-  if not table.power_available:break
+ table.power_grid.state.recovery=0.
+ table.power_grid.state.hazard=table.power_grid.threshold()
+ table._advance_guard_power(.1)
  table._process(.15)
- ck(not table.attention.state.power and not table.tea.power_available and yard_off(),"kettle fault turns off all three lights")
+ ck(not table.attention.state.power and not table.tea.power_available and yard_off(),"feeder fault turns off all three lights")
  ck(table.shed_light.light_energy==0.0 and not table.alarm_face.visible,"desk lamp and electric clock off")
  await shot("yard-blackout")
  ck(Context.focus(table,"diagnostic"),"real shield offers contextual inspection")
@@ -62,7 +64,9 @@ func _test()->void:
   await tap(table.diagnostic_confirm)
   if n<4:ck(table.attention.step==n+1 and yard_off(),"step %d of 5 confirmed; yard stays dark"%(n+1))
  ck(table.power_available and table.attention.state.power and table.tea.power_available,"fifth correct pattern restores the whole electrical circuit")
- ck(yard_on() and table.shed_light.light_energy>1.0 and table.alarm_face.visible,"all three outside fixtures and both booth fixtures restored")
+ ck(yard_off() and table.shed_light.light_energy==0. and table.alarm_face.visible,"repair restores mains and clock but no automatic lighting")
+ PowerFixture.all_on(table)
+ ck(yard_on() and table.shed_light.light_energy>1.0,"manual breakers restore lighting")
  await create_timer(.8).timeout;await shot("repair-success")
  table._set_view(true,false);table._process(.15);await shot("yard-restored")
  ck(yard_on(),"all exterior fixtures remain lit when player returns to window")

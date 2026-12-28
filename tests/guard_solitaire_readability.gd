@@ -1,4 +1,5 @@
 extends SceneTree
+const PowerFixture=preload("res://tests/guard_power_fixture.gd")
 const Context=preload("res://tests/guard_context_fixture.gd")
 # Drive the ordinary public test-shift menu. Use -- capture=/path in graphical builds.
 const Game=preload("res://scripts/game.gd")
@@ -134,6 +135,7 @@ func _run()->void:
  check(Rect2(Vector2.ZERO,Vector2(t.viewport.size)).has_point(t.camera.unproject_position(t.alarm_face.global_position)),"physical live clock display visible in ordinary card view")
  if post_change:check(min_height*921/540.>=20.,"smallest initial rank has at least 20 projected physical pixels")
  if post_change:check(t.card_font.generate_mipmaps and t.card_font.multichannel_signed_distance_field,"dedicated antialiased card font")
+ PowerFixture.all_on(t)
  if post_change:check(t.card_fill.light_energy>0. and t.card_fill.light_cull_mask==t.CARD_INK_LAYER,"warm fill is restricted to board art")
  var render_size:Vector2i=t.viewport.size
  await shot("solitaire")
@@ -158,10 +160,14 @@ func _run()->void:
  check(t.shed_light.light_energy==0. and (not post_change or t.card_fill.light_energy==0.) and not t.alarm_face.visible,"blackout turns off both lights and the clock")
  await shot("blackout")
  t.set_guard_power_available(true)
- if post_change:check(t.card_fill.light_energy>0.,"repair brings card fill back")
+ if post_change:check(t.card_fill.light_energy==0.,"repair leaves card fill off")
+ PowerFixture.circuit(t,7,true)
+ if post_change:check(t.card_fill.light_energy>0.,"manual desk breaker restores card fill")
  t._lamp_action()
- if post_change:check(t.card_fill.light_energy==0.,"manual desk lamp switch also turns off fill")
- t._lamp_action()
+ if post_change:check(t.card_fill.light_energy>0.,"old switch cannot bypass desk breaker")
+ PowerFixture.circuit(t,7,false)
+ if post_change:check(t.card_fill.light_energy==0.,"manual desk breaker turns off fill")
+ PowerFixture.circuit(t,7,true)
  check(Context.window(t),"lookout fixture")
  await create_timer(.8).timeout
  check(t.night.outside and not t.view_in_motion and t.camera.transform.is_equal_approx(t.window_transform),"window view keeps eye rig and finishes tween")

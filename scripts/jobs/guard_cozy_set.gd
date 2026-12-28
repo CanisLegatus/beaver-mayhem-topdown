@@ -37,7 +37,7 @@ var ceiling_powered:=true
 
 func mark_room(root:Node)->void:
  if not is_instance_valid(root):return
- if root is VisualInstance3D:root.layers|=INTERIOR_LIGHT_LAYER
+ if root is VisualInstance3D:root.layers=(root.layers&~1)|INTERIOR_LIGHT_LAYER
  for child:Node in root.get_children():mark_room(child)
 
 func setup_keeper_details(set_mesh:Node3D)->void:
@@ -148,19 +148,23 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  rear_fill.light_cull_mask=INTERIOR_LIGHT_LAYER
  rear_fill.light_specular=.15;rear_fill.shadow_enabled=false;add_child(rear_fill)
  setup_ceiling();setup_keeper_details(set_mesh)
- mark_room(set_mesh);mark_room(self)
+ preload("res://scripts/jobs/guard_room_isolation.gd").split(set_mesh)
+ mark_room(self)
+ # The dog can leave the booth; it still accepts outdoor illumination.
+ for mesh:MeshInstance3D in dog.find_children("*","MeshInstance3D",true,false):mesh.layers|=1
 
- set_lamp(true,0.35)
+ set_lamp(false,0.35,true,false,false)
 
-func set_lamp(enabled:bool,darkness:float,powered:=true)->void:
- ceiling_powered=enabled and powered
+func set_lamp(enabled:bool,darkness:float,powered:=true,room_enabled:=false,porch_enabled:=false)->void:
+ ceiling_powered=room_enabled and powered
+ enabled=enabled and powered
  if is_instance_valid(ceiling_fill):
   ceiling_fill.visible=ceiling_powered
   ceiling_fill.light_energy=lerpf(1.30,1.75,darkness) if ceiling_powered else 0.
  if ceiling_bulb:ceiling_bulb.emission_energy_multiplier=1.5 if ceiling_powered else 0.
- if task_bulb:task_bulb.emission_energy_multiplier=1.35 if ceiling_powered else 0.
+ if task_bulb:task_bulb.emission_energy_multiplier=1.35 if enabled else 0.
  if wall_bulb:wall_bulb.emission_energy_multiplier=1.6 if ceiling_powered else 0.
- if porch_bulb:porch_bulb.emission_energy_multiplier=lerpf(.45,1.6,darkness) if powered else 0.
+ if porch_bulb:porch_bulb.emission_energy_multiplier=1.6 if powered and porch_enabled else 0.
  if is_instance_valid(wall_lamp):
   wall_lamp.visible=ceiling_powered
   wall_lamp.light_energy=lerpf(.55,1.03,darkness) if ceiling_powered else 0.
@@ -168,14 +172,14 @@ func set_lamp(enabled:bool,darkness:float,powered:=true)->void:
   rear_fill.visible=ceiling_powered
   rear_fill.light_energy=lerpf(.27,.53,darkness) if ceiling_powered else 0.
  if bulb:bulb.emission_energy_multiplier=1.3 if enabled else 0.0
- if console_tip:console_tip.emission_energy_multiplier=.86 if enabled else 0.
- off_marker.rotation=Vector3(-.42 if enabled else .42,PI*.5,0.)
- fill.visible=enabled;fill.light_energy=lerpf(.40,.64,darkness) if ceiling_powered else 0.
- dog_light.update_value(enabled,darkness,powered)
+ if console_tip:console_tip.emission_energy_multiplier=.86 if ceiling_powered else 0.
+ off_marker.rotation=Vector3(-.42 if ceiling_powered else .42,PI*.5,0.)
+ fill.visible=enabled;fill.light_energy=lerpf(.40,.64,darkness) if enabled else 0.
+ dog_light.update_value(enabled,darkness,enabled or ceiling_powered)
  if is_instance_valid(release_face):release_face.update_lighting(enabled,darkness)
  glass.set_shader_parameter("desk_lamp",1.0 if enabled else 0.0)
  glass.set_shader_parameter("daylight",1.0-darkness)
- glass.set_shader_parameter("blackout",darkness if not powered else 0.0)
+ glass.set_shader_parameter("blackout",darkness if not (enabled or ceiling_powered) else 0.0)
 
 func cycle_fur()->void:
  fur_profile=posmod(fur_profile+1,FUR_NAMES.size())

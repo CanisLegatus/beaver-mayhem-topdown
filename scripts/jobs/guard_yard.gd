@@ -11,6 +11,9 @@ var street_lamp:OmniLight3D
 var sack_spot:SpotLight3D
 var workshop_spots:Array[SpotLight3D]=[]
 var workshop_glass:StandardMaterial3D
+var workshop_lens_materials:Array[StandardMaterial3D]=[]
+var front_lens_materials:Array[StandardMaterial3D]=[]
+var breaker_mask:=0
 var rain_strength:=0.
 var practical_dial:=0.
 var wet_surfaces:Array[Dictionary]=[]
@@ -43,6 +46,7 @@ const ROAD_NORTH_EDGE:=-24.60
 var residential_blocks:Array[Node3D]=[]
 var residential_windows:=Windows.new()
 var watch_duration:=Watch.DURATION
+var watch_clock_profile:=0
 const SACK_Z:=-10.3
 const MAX_BAGS:=6
 const OPEN_LINE:=-16.1
@@ -136,9 +140,7 @@ func setup(_high_quality:=true)->void:
  lamp.name="CourtyardWarmPool";lamp.omni_range=6.4;lamp.omni_attenuation=1.13;add_child(lamp)
  lamp_glass=_mat("#fed99a",.44)
  lamp_glass.emission_enabled=true;lamp_glass.emission=Color("#ffb062")
- for lens:MeshInstance3D in facility.find_children("*","MeshInstance3D",true,false):
-  if String(lens.name).to_lower().contains("fixture glass"):
-   lens.material_override=lamp_glass
+ _split_front_lenses(facility)
  # Street-left pool and the small actual gate head. The existing two SpotLight
  # budget is retained; the right street fixture is a single local omni.
  _yard_spot(Vector3(-7.21,3.70,-19.58),Vector3(-4.75,.10,-16.90),Color("#ffe0ae"),39.)
@@ -326,7 +328,9 @@ func register_rear_lights(props:Node)->void:
   # in the rear district and follow its own visibility/prewarm/culling.
   fixture.position=Vector3(side*6.37,2.50,.90 if side<0 else -.24)
   _lathe(fixture,[Vector2(.16,.045),Vector2(.10,.095),Vector2(.035,.18),Vector2(-.025,.205),Vector2(-.045,.18)],enamel,"SpunWorkshopShade")
-  _lathe(fixture,[Vector2(-.045,.177),Vector2(-.078,.12),Vector2(-.087,0.)],workshop_glass,"OpalWorkshopLens")
+  var lens_material:StandardMaterial3D=workshop_glass if side<0 else workshop_glass.duplicate()
+  workshop_lens_materials.append(lens_material)
+  _lathe(fixture,[Vector2(-.045,.177),Vector2(-.078,.12),Vector2(-.087,0.)],lens_material,"OpalWorkshopLens")
   var light:=SpotLight3D.new();fixture.add_child(light);light.position.y=-.088
   light.name="WorkshopWarmPool";light.light_color=Color("#ffd0a1");light.spot_range=5.2;light.spot_angle=48.;light.spot_attenuation=1.10
   light.shadow_enabled=false
@@ -336,35 +340,71 @@ func register_rear_lights(props:Node)->void:
   props.court_light.omni_range=4.4;props.court_light.omni_attenuation=1.05
  _refresh_yard_lights()
 
+func set_breakers(mask:int)->void:
+ if breaker_mask==mask:return
+ breaker_mask=mask
+ _refresh_yard_lights()
+
+func _circuit(index:int)->bool:
+ return power_available and (breaker_mask&(1<<index))!=0
+
+func _split_front_lenses(facility:Node3D)->void:
+ # Original GLB combined four physical fixture lenses in one mesh. Partition
+ # only its source triangles by actual pole sockets; each now has a material
+ # with independent emission and the same authored geometry/UVs.
+ var lens:=facility.find_child("Fixture Glass*",true,false) as MeshInstance3D
+ if not is_instance_valid(lens):return
+ var arrays:Array=lens.mesh.surface_get_arrays(0)
+ var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+ var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+ var sockets:Array[Vector3]=[Vector3(2.36,3.35,-9.55),Vector3(-7.21,3.70,-19.58),Vector3(5.18,2.31,-18.43),Vector3(7.21,3.70,-19.58)]
+ var groups:Array=[PackedInt32Array(),PackedInt32Array(),PackedInt32Array(),PackedInt32Array()]
+ for k in range(0,indices.size(),3):
+  var at:Vector3=(verts[indices[k]]+verts[indices[k+1]]+verts[indices[k+2]])/3.
+  var closest:=0;var dist:=INF
+  for i in sockets.size():
+   var score:=at.distance_squared_to(sockets[i])
+   if score<dist:dist=score;closest=i
+  groups[closest].append(indices[k]);groups[closest].append(indices[k+1]);groups[closest].append(indices[k+2])
+ for i in sockets.size():
+  var m:StandardMaterial3D=lamp_glass if i==0 else lamp_glass.duplicate()
+  front_lens_materials.append(m)
+  if groups[i].is_empty():continue
+  var source:=arrays.duplicate()
+  source[Mesh.ARRAY_INDEX]=groups[i]
+  var authored:=ArrayMesh.new();authored.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,source)
+  var node:=MeshInstance3D.new();node.name="IndividualFixtureLens_%d"%i
+  node.mesh=authored;node.material_override=m;lens.add_child(node)
+ lens.mesh=null
+
+func _set_practical(light:Light3D,live:bool,energy:float)->void:
+ if not is_instance_valid(light):return
+ light.light_cull_mask=1
+ light.visible=live
+ light.light_energy=energy if live else 0.
+
 func _refresh_yard_lights()->void:
  if not is_instance_valid(lamp):return
- # Photocell-like operation: warm practicals switch on during dim rain
- # and twilight; the scientifically computed sky remains untouched.
- var solar:=smoothstep(.015,.68,darkness(lighting_time))
- var gloomy:=smoothstep(.055,.48,rain_strength)*.92
- var dial:=maxf(solar,gloomy)
- var powered:=power_available and dial>.008
- practical_dial=dial if powered else 0.
- lamp.visible=powered
- lamp.light_energy=lerpf(.32,3.75,dial) if powered else 0.0
- lamp_glass.emission_energy_multiplier=lerpf(.18,2.15,dial) if powered else 0.0
- if is_instance_valid(sack_spot):
-  sack_spot.visible=powered;sack_spot.light_energy=3.35*dial if powered else 0.
- if is_instance_valid(street_lamp):
-  street_lamp.visible=powered;street_lamp.light_energy=2.15*dial if powered else 0.
- for i in yard_spots.size():
-  var spot:=yard_spots[i]
-  spot.visible=powered;spot.light_energy=(5.4 if i==0 else 3.8)*dial if powered else 0.
- for light:SpotLight3D in workshop_spots:
-  light.visible=powered;light.light_energy=4.2*dial if powered else 0.
- if is_instance_valid(workshop_glass):workshop_glass.emission_energy_multiplier=2.1*dial if powered else 0.
- if sack_moon_sheen:sack_moon_sheen.emission_energy_multiplier=.18*dial if not power_available else 0.
+ # No dusk automation: every energized breaker runs its actual fixture,
+ # even in daylight. Central omni and focused pool share one physical lamp.
+ practical_dial=1. if _circuit(0) else 0.
+ _set_practical(lamp,_circuit(0),3.75)
+ _set_practical(sack_spot,_circuit(0),3.35)
+ _set_practical(street_lamp,_circuit(3),2.15)
+ for i in yard_spots.size():_set_practical(yard_spots[i],_circuit(i+1),5.4 if i==0 else 3.8)
+ for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),4.2)
+ for i in front_lens_materials.size():front_lens_materials[i].emission_energy_multiplier=2.15 if _circuit(i) else 0.
+ for i in workshop_lens_materials.size():workshop_lens_materials[i].emission_energy_multiplier=2.1 if _circuit(i+4) else 0.
+ if sack_moon_sheen:sack_moon_sheen.emission_energy_multiplier=0.
+
+func civil_fraction(real_seconds:float)->float:
+ return Watch.civil_fraction(real_seconds,watch_duration,watch_clock_profile)
 
 func darkness(real_seconds:float)->float:
- return GuardSky.solar_darkness(real_seconds/watch_duration)
+ return GuardSky.solar_darkness(civil_fraction(real_seconds))
 
 func light_for(real_seconds:float)->Color:
- var f:=clampf(real_seconds/watch_duration,0.,1.)
+ var f:=civil_fraction(real_seconds)
  var twilight:=Color("#e2af7a") if f<.36 else Color("#e8bc83")
  return twilight.lerp(Color("#5685b3"),GuardSky.solar_darkness(f))
 
@@ -472,7 +512,8 @@ func _start_flee(n:Dictionary,id:int,toward:Vector3,exit:Vector3,exit_bend:float
 func observe(n:Dictionary,dt:float)->void:
  var seconds:float=n.get("seconds",0.0)
  watch_duration=clampf(float(n.get("checkin",{}).get("duration",Watch.DURATION)),720.,Watch.DURATION)
- residential_windows.observe(seconds/watch_duration,1.-darkness(seconds))
+ watch_clock_profile=int(n.get("clock_profile",0))
+ residential_windows.observe(civil_fraction(seconds),1.-darkness(seconds))
  update_traffic(seconds)
  var stage:=str(n.get("stage","quiet"))
  var index:=int(n.get("index",0))
@@ -502,7 +543,7 @@ func observe(n:Dictionary,dt:float)->void:
   lighting_time=seconds
   _refresh_yard_lights()
  flash=move_toward(flash,0.0,dt*1.6)
- if power_available and flash>0.01:lamp.light_energy=maxf(lamp.light_energy,1.0+flash*.58)
+ if _circuit(0) and flash>0.01:lamp.light_energy=maxf(lamp.light_energy,1.0+flash*.58)
  var key:=[stage,index,lost,holds,mask]
  if key!=render_key:
   if stage=="flee":

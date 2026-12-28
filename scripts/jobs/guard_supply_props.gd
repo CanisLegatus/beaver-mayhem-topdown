@@ -53,7 +53,7 @@ const POSE:={
  "delivery_approach":[Vector3(.13,1.44,-3.095)+REAR_OFFSET,Vector3(.47,1.16,-1.80)+REAR_OFFSET,65.0]
 }
 const SFX={
- "pickup":SONIC+"phone_pickup.ogg","dial":"res://assets/audio/sfx/latch.ogg","zip":SONIC+"bag_zip.ogg",
+ "pickup":SONIC+"phone_pickup.ogg","dial":"res://assets/audio/jobs/guard/foley/phone_dial.ogg","zip":SONIC+"bag_zip.ogg",
  "knock":SONIC+"door_knock.ogg","can":SONIC+"metal_can.ogg","drawer":"res://assets/audio/sfx/door.ogg",
  "latch":"res://assets/audio/sfx/latch.ogg","door":"res://assets/audio/sfx/door.ogg",
  "cloth":"res://assets/audio/sfx/cloth.ogg","packet":"res://assets/audio/sfx/page.ogg",
@@ -61,6 +61,34 @@ const SFX={
  "step_0":"res://assets/audio/street/step_stone_a.ogg","step_1":"res://assets/audio/street/step_stone_b.ogg",
  "step_2":"res://assets/audio/street/step_stone_c.ogg"
 }
+const FOLEY:="res://assets/audio/jobs/guard/foley/"
+const HINGE_CUES={
+ "front_door":"front","rear_door":"rear","window_left":"window","window_right":"window",
+ "gate":"gate","vehicle_gate":"vehicle","cabinet":"cabinet"
+}
+const INTERACTION_CUES={
+ "chair_sit":["chair_sit"],"chair_stand":["chair_stand"],"cloth":["res://assets/audio/sfx/cloth.ogg"],
+ "breaker":["breaker_1","breaker_2","breaker_3"],"button":["button_1","button_2"],"terminal":["terminal_1","terminal_2"],
+ "repair_open":["repair_open"],"repair_close":["repair_close"],"kettle_switch":["kettle_switch"],
+ "drawer_open":["drawer_open"],"drawer_close_move":["drawer_close_move"],"drawer_contact":["drawer_contact"],
+ "phone_hangup":["phone_hangup"],"jug_move":["jug_move"],"jug_set":["jug_set"]
+}
+const INTERACTION_FAMILIES={
+ "chair_sit":"chair","chair_stand":"chair","cloth":"cloth",
+ "breaker":"breaker","button":"button","terminal":"terminal","repair_open":"repair","repair_close":"repair",
+ "kettle_switch":"kettle","drawer_open":"drawer","drawer_close_move":"drawer","drawer_contact":"drawer",
+ "phone_hangup":"phone","jug_move":"jug","jug_set":"jug"
+}
+signal interaction_cue(key:String,index:int,at:Vector3)
+var interaction_voices:Dictionary={}
+var interaction_variant:Dictionary={}
+var drawer_foley_open:=false
+var jug_foley_raised:=false
+var phone_foley_raised:=false
+signal hinge_cue(key:String,phase:String)
+var hinge_voices:Dictionary={}
+var cabinet_foley_open:=false
+
 var stock:Dictionary={}
 var shelves:Dictionary={}
 var rendered_counts:Dictionary={}
@@ -110,7 +138,8 @@ var vehicle_gate_leaves:Array[MeshInstance3D]=[]
 var vehicle_gate_north:Node3D
 var vehicle_gate_south:Node3D
 var vehicle_gate_aperture:=0.
-var _gate_phase_open:=false
+var _gate_motion_direction:=0
+var _gate_contact_sent:=true
 var car_wheels:Array[Node3D]=[]
 var prior_car_pos:=Vector3.ZERO
 var gait_distance:=0.0
@@ -206,25 +235,43 @@ func _mount_vehicle_gate()->void:
  # diagonal bracing, lock hardware and no stationary dummy covering them.
  for part:MeshInstance3D in rear_perimeter.find_children("*","MeshInstance3D",true,false):
   var leaf_name:=String(part.name).to_lower()
-  if leaf_name.begins_with("r14 vehicle leaf north"):
-   part.reparent(vehicle_gate_north,true);vehicle_gate_leaves.append(part)
-  elif leaf_name.begins_with("r14 vehicle leaf south"):
-   part.reparent(vehicle_gate_south,true);vehicle_gate_leaves.append(part)
+  var hinge:Node3D
+  if leaf_name.begins_with("r14 vehicle leaf north"):hinge=vehicle_gate_north
+  elif leaf_name.begins_with("r14 vehicle leaf south"):hinge=vehicle_gate_south
+  if not is_instance_valid(hinge):continue
+  # The guard is sometimes constructed before its UI joins SceneTree.
+  # Preserve the authored local pose without querying an invalid global.
+  var pose:=part.transform
+  var ancestor:=part.get_parent() as Node3D
+  while ancestor!=self and is_instance_valid(ancestor):
+   pose=ancestor.transform*pose
+   ancestor=ancestor.get_parent() as Node3D
+  assert(ancestor==self)
+  part.owner=null;part.reparent(hinge,false)
+  part.transform=hinge.transform.affine_inverse()*pose
+  vehicle_gate_leaves.append(part)
  set_vehicle_gate_aperture(0.)
 
 func set_vehicle_gate_aperture(aperture:float)->void:
  if not is_instance_valid(vehicle_gate_north) or not is_instance_valid(vehicle_gate_south):return
  var amount:=clampf(aperture,0.,1.)
- if is_equal_approx(vehicle_gate_aperture,amount):return
+ var prior:=vehicle_gate_aperture
+ if is_equal_approx(prior,amount):return
  vehicle_gate_aperture=amount
  # North points +Z and swings toward +X; south points -Z and
  # swings to +X as well, both out of player and van interior lane.
  vehicle_gate_north.rotation.y=1.57*amount
  vehicle_gate_south.rotation.y=-1.57*amount
- var opening:=amount>.001
- if opening!=_gate_phase_open:
-  _gate_phase_open=opening
-  _sound("door",Vector3(7.75,1.,4.36),-19.)
+ var direction:=1 if amount>prior else -1
+ var gate_pos:=Vector3(7.75,1.,4.36)
+ if direction!=_gate_motion_direction:
+  _gate_motion_direction=direction
+  if direction>0:_gate_contact_sent=false
+  hinge_start("vehicle_gate",direction>0,gate_pos,-15.)
+ if direction<0 and amount<=.001 and not _gate_contact_sent:
+  # Emit once on actual panel contact, never on every aperture update.
+  _gate_contact_sent=true
+  hinge_contact("vehicle_gate",gate_pos,-11.)
 
 func _car_entry()->Vector3:return CAR_ENTRY if is_instance_valid(vehicle_gate_north) else QUARRY_CAR_ENTRY
 
@@ -356,9 +403,21 @@ func setup_quarry(parent:Node3D,at:Vector3,phone_world:Vector3,fuel:PackedScene,
  _bag_units({"diesel":1,"food":5})
  bag_items.hide();show_delivery("idle")
 
+func _lower_phone()->void:
+ if not is_instance_valid(handset):return
+ var moved:=phone_foley_raised or handset.position.distance_to(Vector3(0,.114,-.048))>.005
+ phone_foley_raised=false
+ var u:=_tween("phone")
+ u.tween_property(handset,"position",Vector3(0,.114,-.048),.32)
+ u.parallel().tween_property(handset,"rotation:z",0.,.32)
+ if is_instance_valid(dial):u.parallel().tween_property(dial,"rotation:y",0.,.32)
+ if moved:u.parallel().tween_callback(play_interaction.bind("phone_hangup",phone.position,-10.)).set_delay(.32)
+
 func depot_phone(lifted:bool)->void:
  if not is_instance_valid(handset):return
- if lifted:_sound("pickup",phone.position)
+ if not lifted:_lower_phone();return
+ if not phone_foley_raised:_sound("pickup",phone.position)
+ phone_foley_raised=true
  var u:=_tween("phone")
  u.tween_property(handset,"position",Vector3(-.034,.201,.015) if lifted else Vector3(0,.114,-.048),.37 if lifted else .32)
  u.parallel().tween_property(handset,"rotation:z",-.44 if lifted else 0.,.37 if lifted else .32)
@@ -371,6 +430,56 @@ func _load_delivery_audio()->void:
  for key:String in SFX:
   var path:String=SFX[key]
   if ResourceLoader.exists(path):sound_cache[key]=load(path)
+ for key:String in HINGE_CUES:
+  var stem:String=HINGE_CUES[key]
+  for phase:String in ["open","close_move","latch"]:
+   var id:=stem+"_"+phase
+   if not sound_cache.has(id):sound_cache[id]=load(FOLEY+id+".ogg")
+  # Dedicated finite voices prevent an unrelated courier footstep from
+  # interrupting the door swing. No loops or idle processing.
+  var voice:=AudioStreamPlayer3D.new();voice.name="HingeFoley_"+key
+  voice.unit_size=1.5;voice.max_distance=12.;add_child(voice);hinge_voices[key]=voice
+
+ for key:String in INTERACTION_CUES:
+  for id:String in INTERACTION_CUES[key]:
+   if not sound_cache.has(id):sound_cache[id]=load(id if id.begins_with("res://") else FOLEY+id+".ogg")
+  var family:String=INTERACTION_FAMILIES[key]
+  if not interaction_voices.has(family):
+   var voice:=AudioStreamPlayer3D.new();voice.name="InteractionFoley_"+family
+   voice.unit_size=1.5;voice.max_distance=9.;add_child(voice);interaction_voices[family]=voice
+
+## A physical one-shot at the prop location, separate from the pooled delivery
+## sounds. Variants rotate without immediate repetition; no idle loops.
+func play_interaction(key:String,p:Vector3,db:float=-10.,outdoors:=false)->void:
+ if not INTERACTION_CUES.has(key) or (mute.is_valid() and bool(mute.call())):return
+ var voice:AudioStreamPlayer3D=interaction_voices.get(INTERACTION_FAMILIES[key])
+ if not is_instance_valid(voice) or not voice.is_inside_tree():return
+ var clips:Array=INTERACTION_CUES[key]
+ var index:int=posmod(int(interaction_variant.get(key,-1))+1,clips.size())
+ var stream:AudioStream=sound_cache.get(clips[index])
+ if stream==null:return
+ interaction_variant[key]=index
+ voice.stop();voice.stream=stream;voice.position=p
+ voice.bus=outside_audio_bus if outdoors else &"SFX"
+ voice.volume_db=db;voice.pitch_scale=1.;voice.play()
+ interaction_cue.emit(key,index,p)
+
+func hinge_start(key:String,opening:bool,p:Vector3,db:float)->void:
+ _hinge_sound(key,"open" if opening else "close_move",p,db)
+
+func hinge_contact(key:String,p:Vector3,db:float)->void:
+ _hinge_sound(key,"latch",p,db)
+
+func _hinge_sound(key:String,phase:String,p:Vector3,db:float)->void:
+ if mute.is_valid() and bool(mute.call()):return
+ var voice:AudioStreamPlayer3D=hinge_voices.get(key)
+ if not is_instance_valid(voice) or not voice.is_inside_tree():return
+ var stream:AudioStream=sound_cache.get(String(HINGE_CUES[key])+"_"+phase)
+ if stream==null:return
+ voice.stop();voice.stream=stream;voice.position=p
+ voice.bus=outside_audio_bus if key in ["gate","vehicle_gate"] else &"SFX"
+ voice.volume_db=db;voice.pitch_scale=1.;voice.play()
+ hinge_cue.emit(key,phase)
 
 func _setup_courier()->void:
  courier=Node3D.new();courier.name="DepotCourierBody";add_child(courier)
@@ -604,31 +713,43 @@ func animate_action(action:String)->void:
   last_inspect=""
   _set_stock_visibility()
   if not running_refill:
+   var jug_moved:=jug_foley_raised or jug.position.distance_to(JUG_AT)>.005
+   jug_foley_raised=false
    var lowered:=_tween("jug")
    lowered.tween_property(jug,"position",JUG_AT,.42)
    lowered.parallel().tween_property(jug,"rotation",Vector3(0,-.22,0),.42)
+   if jug_moved:lowered.parallel().tween_callback(play_interaction.bind("jug_set",JUG_AT,-13.)).set_delay(.42)
+  var cabinet_was_open:=cabinet_foley_open
+  var cabinet_moving:=absf(cabinet_door.rotation.y)>.005
+  cabinet_foley_open=false
+  if cabinet_was_open:hinge_start("cabinet",false,CAB_AT,-13.)
   var cabinet_close:=_tween("cab")
   cabinet_close.tween_property(cabinet_door,"rotation:y",0.0,.38)
   cabinet_close.parallel().tween_property(tea_lid,"rotation:x",0.0,.36)
   cabinet_close.parallel().tween_property(coffee_lid,"rotation:x",0.0,.36)
   cabinet_close.parallel().tween_property(tea_box,"position:z",-.004,.40)
   cabinet_close.parallel().tween_property(coffee_box,"position:z",-.004,.40)
-  _tween("drawer").tween_property(drawer,"position",AMMO_AT,.35)
-  var h:=_tween("phone")
-  h.tween_property(handset,"position",Vector3(0,.114,-.048),.32)
-  h.parallel().tween_property(handset,"rotation:z",0.0,.32)
-  h.parallel().tween_property(dial,"rotation:y",0.0,.32)
+  if cabinet_moving or cabinet_was_open:cabinet_close.parallel().tween_callback(hinge_contact.bind("cabinet",CAB_AT,-12.)).set_delay(.38)
+  var drawer_moved:=drawer_foley_open or drawer.position.distance_to(AMMO_AT)>.005
+  drawer_foley_open=false
+  if drawer_moved:play_interaction("drawer_close_move",AMMO_AT,-12.)
+  var d:=_tween("drawer");d.tween_property(drawer,"position",AMMO_AT,.35)
+  if drawer_moved:d.parallel().tween_callback(play_interaction.bind("drawer_contact",AMMO_AT,-10.)).set_delay(.35)
+  _lower_phone()
   return
  last_inspect=action
  _set_stock_visibility()
  match action:
   "water":
    if running_refill:return
+   if not jug_foley_raised:play_interaction("jug_move",JUG_AT,-13.)
+   jug_foley_raised=true
    var u:=_tween("jug");u.tween_property(jug,"position",JUG_AT+Vector3(-.095,.272,.018),.72)
    u.parallel().tween_property(jug,"rotation",Vector3(.12,-.50,.17),.72)
   "refill":_refill()
   "tea","coffee":
-   _sound("drawer",CAB_AT)
+   if not cabinet_foley_open:
+    cabinet_foley_open=true;hinge_start("cabinet",true,CAB_AT,-12.)
    var u:=_tween("cab")
    u.tween_property(cabinet_door,"rotation:y",-1.60,.55)
    u.parallel().tween_property(tea_lid,"rotation:x",-1.02,.54)
@@ -637,9 +758,12 @@ func animate_action(action:String)->void:
    u.parallel().tween_property(selected_box,"position:z",.080,.52)
    u.tween_callback(func():_sound("packet",CAB_AT))
   "ammo":
-   _sound("drawer",AMMO_AT);_tween("drawer").tween_property(drawer,"position",AMMO_AT+Vector3(0,0,.404),.52)
+   if not drawer_foley_open:play_interaction("drawer_open",AMMO_AT,-11.)
+   drawer_foley_open=true
+   _tween("drawer").tween_property(drawer,"position",AMMO_AT+Vector3(0,0,.404),.52)
   "phone","phone_answer":
-   _sound("pickup",PHONE_AT)
+   if not phone_foley_raised:_sound("pickup",PHONE_AT)
+   phone_foley_raised=true
    var u:=_tween("phone")
    u.tween_property(handset,"position",Vector3(-.034,.201,.015),.37)
    u.parallel().tween_property(handset,"rotation:z",-.44,.37)
@@ -647,10 +771,7 @@ func animate_action(action:String)->void:
     u.tween_callback(func():_sound("dial",PHONE_AT))
     u.tween_property(dial,"rotation:y",-.93,.20)
     u.tween_property(dial,"rotation:y",0.0,.32)
-  "phone_hangup":
-   var u:=_tween("phone")
-   u.tween_property(handset,"position",Vector3(0,.114,-.048),.32)
-   u.parallel().tween_property(handset,"rotation:z",0.0,.32)
+  "phone_hangup":_lower_phone()
   "feed":
    _sound("can",FOOD_AT)
    can_show.position=FOOD_AT+Vector3(-.025,.26,.02);can_show.show()
@@ -667,7 +788,6 @@ func animate_action(action:String)->void:
    u.tween_callback(func():can_show.hide();can_show.rotation=Vector3.ZERO)
    u.tween_interval(3.0);u.tween_callback(func():feeding.hide())
   "door_open","bag":
-   if not prior_door:_sound("latch",DOOR_AT,-5.0)
    _door(true)
   "door_close":_door(false)
   "knock":_sound("knock",DOOR_AT,-4.)
@@ -675,6 +795,8 @@ func animate_action(action:String)->void:
 
 func _refill()->void:
  running_refill=true
+ if not jug_foley_raised:play_interaction("jug_move",JUG_AT,-13.)
+ jug_foley_raised=true
  var u:=_tween("jug")
  # Handless inspection: remove the molded cap, then aim into the now
  # inward-facing kettle spout (the lid is not a pretend open sink).
@@ -694,6 +816,7 @@ func _refill()->void:
  u.tween_callback(func():pour.hide())
  u.tween_property(jug,"position",JUG_AT,.60)
  u.parallel().tween_property(jug,"rotation",Vector3(0,-.22,0),.60)
+ u.parallel().tween_callback(func():jug_foley_raised=false;play_interaction("jug_set",JUG_AT,-13.)).set_delay(.60)
  if is_instance_valid(cap) and cap.get_parent()!=jug:
   var closed:=jug.transform*cap_rest
   closed.origin=JUG_AT
@@ -747,8 +870,10 @@ func _door(open:bool)->void:
  if is_equal_approx(door_goal,target):return
  door_goal=target
  _sync_rear_environment()
- _sound("door",DOOR_AT,-8.)
- _tween("door").tween_property(door,"rotation:y",target,.61)
+ hinge_start("rear_door",target<door.rotation.y,DOOR_AT+Vector3(.4,1.,0.),-9.)
+ var move:=_tween("door")
+ move.tween_property(door,"rotation:y",target,.61)
+ if is_zero_approx(target):move.tween_callback(hinge_contact.bind("rear_door",DOOR_AT+Vector3(.4,1.,0.),-7.))
 
 func _bag_units(items:Dictionary)->void:
  var sig:=""
