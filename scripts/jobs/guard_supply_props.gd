@@ -265,7 +265,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
   if "distant" in label or not ("brick" in label or "concrete" in label or "roof" in label or "bark" in label):
    part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  court_light=OmniLight3D.new();court_light.name="ServiceDoorEnamelLamp"
- court_light.position=Vector3(.536,1.864,-2.519)+REAR_OFFSET;court_light.omni_range=4.8
+ court_light.position=Vector3(0.,2.025,-.71);court_light.omni_range=2.9
  court_light.light_color=Color("#ffe0b0");court_light.light_energy=.78
  court_light.omni_attenuation=1.35;court_light.shadow_enabled=false
  add_child(court_light)

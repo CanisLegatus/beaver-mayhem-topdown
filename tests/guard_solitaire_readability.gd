@@ -36,6 +36,27 @@ func local_rect(t:Control,node:VisualInstance3D)->Rect2:
   var p:Vector2=t.camera.unproject_position(node.global_transform*node.get_aabb().get_endpoint(i))*t.table_hit.size/Vector2(t.viewport.size)
   lo=lo.min(p);hi=hi.max(p)
  return Rect2(lo,hi-lo)
+func world_bounds(node:Node3D)->AABB:
+ var result:=AABB()
+ var first:=true
+ for mesh:MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
+  if mesh.mesh==null:continue
+  var box:AABB=mesh.global_transform*mesh.get_aabb()
+  result=box if first else result.merge(box)
+  first=false
+ return result
+
+func all_cards_on_cloth(t:Control)->bool:
+ var mat:=Rect2(Vector2(-.55,-4.176),Vector2(1.10,.692))
+ for card:Dictionary in t.positions:
+  var p:Vector3=t.board_world(card.pos)
+  var half:Vector2=Vector2(t.CARD_W,t.CARD_D)*float(t.BOARD_SCALE)*.5
+  if not mat.encloses(Rect2(Vector2(p.x,p.z)-half,half*2.)):return false
+ for slot:MeshInstance3D in t.slots.values():
+  var bounds:AABB=slot.global_transform*slot.get_aabb()
+  if not mat.encloses(Rect2(Vector2(bounds.position.x,bounds.position.z),Vector2(bounds.size.x,bounds.size.z))):return false
+ return true
+
 func deal_with_deep_cascade()->Dictionary:
  var state:=Rules.empty_state(7)
  var descending:Array=[]
@@ -103,6 +124,14 @@ func _run()->void:
    check(t._pick(box.get_center())==Vector2i(col,row),"tap target is the matching 3D card: %d,%d"%[col,row])
  print("rank height at physical 2048x921 display: %.2f – %.2f physical px"%[min_height*921/540,max_height*921/540])
  check(shown==52,"all 52 ranks reachable")
+ check(all_cards_on_cloth(t),"all 52 cards and physical resting slots stay on the narrower mat")
+ var clock:Node3D=t.board_space.get_node("DeskClock")
+ var clock_box:=world_bounds(clock)
+ var phone_box:=world_bounds(t.supply.props.phone)
+ var radio_box:=world_bounds(t.supply.props.radio)
+ check(absf(clock_box.position.y-.800)<.001 and clock_box.size.x>=.15 and clock_box.size.x<=.19,"real clock body 15–19cm and base on desk, not submerged")
+ check(clock_box.end.x<-.55 and clock_box.position.z>=-4.33 and not clock_box.intersects(phone_box) and not clock_box.intersects(radio_box),"clock clear of felt, window edge, phone and radio")
+ check(Rect2(Vector2.ZERO,Vector2(t.viewport.size)).has_point(t.camera.unproject_position(t.alarm_face.global_position)),"physical live clock display visible in ordinary card view")
  if post_change:check(min_height*921/540.>=20.,"smallest initial rank has at least 20 projected physical pixels")
  if post_change:check(t.card_font.generate_mipmaps and t.card_font.multichannel_signed_distance_field,"dedicated antialiased card font")
  if post_change:check(t.card_fill.light_energy>0. and t.card_fill.light_cull_mask==t.CARD_INK_LAYER,"warm fill is restricted to board art")
@@ -149,6 +178,7 @@ func _run()->void:
  var deep:=deal_with_deep_cascade()
  check(Rules.valid(deep) and deep.cols[0].size()==19,"deepest legal cascade fixture")
  install_deal(t,deep)
+ check(all_cards_on_cloth(t),"all 52 cards including19-card cascade remain on cloth")
  t.low_quality=true
  root.size=Vector2i(960,540)
  for i in 4:await process_frame

@@ -150,7 +150,7 @@ func observe(seconds:float)->void:
   splash_mat.set_shader_parameter("rain_amount",rain)
   splash_mat.set_shader_parameter("flash",flash)
  var damp:=smoothstep(float(plan.start),float(plan.start)+30.,seconds)*(1.-smoothstep(float(plan.end),float(plan.end)+40.,seconds))
- if guard_yard_surface and get_parent().has_method("set_yard_wetness"):get_parent().set_yard_wetness(damp)
+ if guard_yard_surface and get_parent().has_method("set_yard_conditions"):get_parent().set_yard_conditions(damp,rain)
  wet.visible=damp>.01
  if wet.visible:
   for m:ShaderMaterial in [wet_mat,wet.get_child(0).material_override]:
@@ -158,5 +158,6 @@ func observe(seconds:float)->void:
    m.set_shader_parameter("wetness",damp)
    m.set_shader_parameter("rain_amount",rain)
    m.set_shader_parameter("flash",flash)
+   if guard_yard_surface:m.set_shader_parameter("lamp_power",get_parent().practical_dial if get_parent().power_available else 0.)
  lightning.visible=flash>.005
  if lightning.visible:lightning.light_energy=flash*1.10

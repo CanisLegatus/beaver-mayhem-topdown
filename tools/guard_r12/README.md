@@ -1,0 +1,5 @@
+# R12 — normal Keeper visual polish
+
+The approved R11 floor plan and all existing guard activity mechanics remain in the main game. R12 follows the user's visual critique of the actual R11 captures. The new 1.10 × 0.692 m fabric mat retains actual card dimensions and depth; the clock sits on the tabletop. The interior dressing is authored 3D geometry with legible fictional Russian printed paper and physically placed tools. Exterior materials use generated original albedo scans and derived normal/roughness maps, plus fixed 3D foliage clusters, not camera billboards. Existing route geometry is preserved. Rain/dusk photocell lighting and wet material response share the actual night and power state.
+
+Tested in Godot 4.7.2: solitaire readability 169/169; interior light/repair/dog sound 40/40; R12 yard finish 120/120; integrated yard route 6513/6513. Native screenshot job captures normal gameplay fixture, not a Blender render. Physical Android performance remains unmeasured; render resolution and established controls are unchanged.

@@ -27,12 +27,37 @@ var ceiling_bulb:StandardMaterial3D
 var ceiling_fixture:Node3D
 var task_fixture:Node3D
 var task_bulb:StandardMaterial3D
+var keeper_details:Node3D
+var wall_lamp:OmniLight3D
+var wall_bulb:StandardMaterial3D
+var porch_bulb:StandardMaterial3D
 var ceiling_powered:=true
 
 func mark_room(root:Node)->void:
  if not is_instance_valid(root):return
  if root is VisualInstance3D:root.layers|=INTERIOR_LIGHT_LAYER
  for child:Node in root.get_children():mark_room(child)
+
+func setup_keeper_details(set_mesh:Node3D)->void:
+ var asset:=load("res://assets/jobs/guard/keeper-dressing-r12.glb") as PackedScene
+ keeper_details=asset.instantiate() as Node3D
+ keeper_details.name="KeeperLivedInDetails";add_child(keeper_details)
+ var wall_glass:=keeper_details.find_child("WallLampGlass",true,false) as MeshInstance3D
+ if wall_glass:
+  wall_bulb=wall_glass.get_active_material(0).duplicate() as StandardMaterial3D
+  wall_bulb.emission_enabled=true;wall_bulb.emission=Color("#ffc47c")
+  wall_glass.set_surface_override_material(0,wall_bulb)
+ var porch_glass:=set_mesh.find_child("PorchLens",true,false) as MeshInstance3D
+ if porch_glass:
+  porch_bulb=porch_glass.get_active_material(0).duplicate() as StandardMaterial3D
+  porch_bulb.emission_enabled=true;porch_bulb.emission=Color("#ffc47a")
+  porch_glass.set_surface_override_material(0,porch_bulb)
+ wall_lamp=OmniLight3D.new();wall_lamp.name="FrontDoorWarmWallLamp"
+ wall_lamp.position=Vector3(-1.38,1.82,-4.08)
+ wall_lamp.omni_range=2.25;wall_lamp.omni_attenuation=1.15
+ wall_lamp.light_color=Color("#ffd39d");wall_lamp.light_specular=.24
+ wall_lamp.light_cull_mask=INTERIOR_LIGHT_LAYER;wall_lamp.shadow_enabled=false
+ add_child(wall_lamp)
 
 func setup_ceiling()->void:
  var asset:=load("res://assets/jobs/guard/keeper-caged-plafon-r11.glb") as PackedScene
@@ -127,7 +152,7 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  rear_fill.omni_attenuation=.9;rear_fill.light_color=Color("#ffdfbb");rear_fill.light_energy=.45
  rear_fill.light_cull_mask=INTERIOR_LIGHT_LAYER
  rear_fill.light_specular=.15;rear_fill.shadow_enabled=false;add_child(rear_fill)
- setup_ceiling()
+ setup_ceiling();setup_keeper_details(set_mesh)
  mark_room(set_mesh);mark_room(self)
 
  set_lamp(true,0.35)
@@ -136,12 +161,17 @@ func set_lamp(enabled:bool,darkness:float,powered:=true)->void:
  ceiling_powered=enabled and powered
  if is_instance_valid(ceiling_fill):
   ceiling_fill.visible=ceiling_powered
-  ceiling_fill.light_energy=lerpf(1.42,2.00,darkness) if ceiling_powered else 0.
+  ceiling_fill.light_energy=lerpf(1.30,1.75,darkness) if ceiling_powered else 0.
  if ceiling_bulb:ceiling_bulb.emission_energy_multiplier=1.5 if ceiling_powered else 0.
  if task_bulb:task_bulb.emission_energy_multiplier=1.35 if ceiling_powered else 0.
+ if wall_bulb:wall_bulb.emission_energy_multiplier=1.6 if ceiling_powered else 0.
+ if porch_bulb:porch_bulb.emission_energy_multiplier=lerpf(.45,1.6,darkness) if powered else 0.
+ if is_instance_valid(wall_lamp):
+  wall_lamp.visible=ceiling_powered
+  wall_lamp.light_energy=lerpf(.55,1.03,darkness) if ceiling_powered else 0.
  if is_instance_valid(rear_fill):
   rear_fill.visible=ceiling_powered
-  rear_fill.light_energy=lerpf(.28,.65,darkness) if ceiling_powered else 0.
+  rear_fill.light_energy=lerpf(.27,.53,darkness) if ceiling_powered else 0.
  if bulb:bulb.emission_energy_multiplier=1.3 if enabled else 0.0
  if console_tip:console_tip.emission_energy_multiplier=.86 if enabled else 0.
  off_marker.rotation.z=-.42 if enabled else .42

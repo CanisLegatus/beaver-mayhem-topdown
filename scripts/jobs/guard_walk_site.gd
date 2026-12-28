@@ -4,6 +4,7 @@ extends Node3D
 ## footsteps are actual planted-contact events. No impact on the raid RNG.
 const CourierArt=preload("res://assets/jobs/guard/supply/courier_rebound.glb")
 const Motion=preload("res://scripts/jobs/guard_courier_motion.gd")
+const Finish=preload("res://scripts/jobs/guard_yard_finish_r12.gd")
 const FIELD_STEPS=[preload("res://assets/audio/street/step_stone_d.ogg"),preload("res://assets/audio/street/step_stone_e.ogg")]
 var t
 var art:Node3D
@@ -17,11 +18,16 @@ var steps:=0
 func setup(table)->void:
  t=table;rng.seed=hash([t.night.seed,"pedestrian-ambience"])
  art=preload("res://assets/jobs/guard/keeper-walk-site.glb").instantiate();add_child(art)
+ Finish.apply(art)
+ if is_instance_valid(t.supply) and is_instance_valid(t.supply.props):
+  Finish.rear(t.supply.props)
+  t.yard.register_rear_lights(t.supply.props)
  # Beyond the physical perimeter only: static, independently culled
  # neighborhood batches. No shadow-caster cost or collision bake outside
  # the established walkable yard, and no new local lights or postprocess.
  district=preload("res://assets/jobs/guard/keeper-neighborhood.glb").instantiate()
  district.name="LayeredNeighborhood";add_child(district)
+ Finish.district(district)
  for mesh:MeshInstance3D in district.find_children("*","MeshInstance3D",true,false):
   mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  window_lights.attach_district(district)

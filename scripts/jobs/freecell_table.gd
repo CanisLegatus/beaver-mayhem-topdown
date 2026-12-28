@@ -41,6 +41,10 @@ const CARD_RANK_SCALE:=.0042
 const CARD_INK_LAYER:=2
 const TABLE_FILL_ENERGY:=.48
 const GAP:=1.29
+# Physical night-only mat is 1.10m wide. Preserve original card size and depth.
+const GUARD_GAP:=1.17
+const GUARD_CLOCK_AT:=Vector3(-.69,.84759,-4.19)
+const GUARD_CLOCK_SCALE:=1.65
 const GOLD=Color("#efc27f")
 const PAPER=Color("#f2e7ca")
 const AQUA=Color("#abd4ba")
@@ -525,7 +529,7 @@ func _build_scene()->void:
  card_mats={"card":_mat("#fff1cc"),"selected":_mat("#ffd37c"),"slot":off,"valid":_mat("#45916e")}
  for n in range(16):
   var col:=n if n<8 else n-8
-  var x:=(col-3.5)*GAP
+  var x:=(col-3.5)*(GAP if night.is_empty() else GUARD_GAP)
   var z:=-2.00 if n>=8 else -.43
   var pos:=Vector3(x,SURFACE,z)
   anchors.append(pos)
@@ -546,8 +550,10 @@ func _build_scene()->void:
   durak_tray.setup(keeper_card_stock)
  if not night.is_empty():
   var alarm:=Node3D.new()
-  alarm.name="DeskClock";alarm.position=Vector3(-2.01,.92,-3.28)
-  alarm.scale=Vector3.ONE*1.58
+  alarm.name="DeskClock";alarm.position=(GUARD_CLOCK_AT-BOARD_ORIGIN)/BOARD_SCALE
+  # The source mesh lowest point is -.2465. Its .19305m effective scale
+  # places the foot directly against the wooden surface, not inside it.
+  alarm.scale=Vector3.ONE*GUARD_CLOCK_SCALE
   alarm.rotation_degrees.y=5.0
   board_space.add_child(alarm)
   var clock_mesh:=preload("res://assets/jobs/guard/keeper-clock.glb").instantiate() as Node3D

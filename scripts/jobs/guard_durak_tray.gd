@@ -28,7 +28,21 @@ func setup(mesh:Mesh)->void:
  var felt_mesh:=ArrayMesh.new()
  for id in [1,4,5]:
   felt_mesh.add_surface_from_arrays(source_mesh.mesh.surface_get_primitive_type(id),source_mesh.mesh.surface_get_arrays(id))
-  felt_mesh.surface_set_material(felt_mesh.get_surface_count()-1,source_mesh.mesh.surface_get_material(id))
+  var finish:Material=source_mesh.mesh.surface_get_material(id)
+  if id==1:
+   var cloth:=StandardMaterial3D.new()
+   cloth.resource_name="Woven keeper cloth · Durak"
+   cloth.albedo_texture=load("res://assets/jobs/guard/keeper-felt-r11_albedo.png")
+   cloth.normal_enabled=true
+   cloth.normal_texture=load("res://assets/jobs/guard/keeper-felt-r11_normal.png")
+   cloth.normal_scale=.30
+   cloth.roughness=.95
+   cloth.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+   # The original tray UVs are not metre-based. Triplanar repeats the
+   # woven fibre over the real small surface regardless of UV packing.
+   cloth.uv1_triplanar=true;cloth.uv1_scale=Vector3.ONE*4.0
+   finish=cloth
+  felt_mesh.surface_set_material(felt_mesh.get_surface_count()-1,finish)
  source.free()
  var stand:=MeshInstance3D.new();stand.mesh=felt_mesh
  stand.name="CardStand"

@@ -7,6 +7,11 @@ var thief:Node3D
 var cast=preload("res://scripts/jobs/guard_chase_cast.gd").new()
 var lamp:OmniLight3D
 var street_lamp:OmniLight3D
+var sack_spot:SpotLight3D
+var workshop_spots:Array[SpotLight3D]=[]
+var workshop_glass:StandardMaterial3D
+var rain_strength:=0.
+var practical_dial:=0.
 var wet_surfaces:Array[Dictionary]=[]
 var last_wetness:=-1.
 var rear_wet_bound:=false
@@ -27,6 +32,7 @@ var render_key:=[]
 var relight_at:=-1.0
 var visual_updates:=0
 const Watch=preload("res://scripts/jobs/guard_night.gd")
+const Finish=preload("res://scripts/jobs/guard_yard_finish_r12.gd")
 const GuardSky=preload("res://scripts/jobs/guard_sky.gd")
 const Windows=preload("res://scripts/jobs/guard_neighborhood_lights.gd")
 # Authored street spans z=-24.60..-18.70; asphalt/district sidewalk,
@@ -112,6 +118,7 @@ func setup(_high_quality:=true)->void:
  foliage.name="R11Foliage"
  facility.add_child(foliage)
  add_child(facility)
+ Finish.front(facility)
  var craft=preload("res://scripts/visual/interior_craft.gd")
  # Place the wide block between the two baked workshops, not across the lane
  # or inside their envelopes. The smaller second block occupies the rear row.
@@ -121,7 +128,7 @@ func setup(_high_quality:=true)->void:
  # Each curved pole and lens is authored in the yard GLB. Lights
  # sit in their actual heads; no duplicate proxy poles or floating lenses.
  lamp=OmniLight3D.new();lamp.position=Vector3(2.36,3.35,-9.55);lamp.light_color=Color("#ffc984")
- lamp.name="CourtyardWarmPool";lamp.omni_range=5.1;lamp.omni_attenuation=1.44;add_child(lamp)
+ lamp.name="CourtyardWarmPool";lamp.omni_range=6.4;lamp.omni_attenuation=1.13;add_child(lamp)
  lamp_glass=_mat("#fed99a",.44)
  lamp_glass.emission_enabled=true;lamp_glass.emission=Color("#ffb062")
  for lens:MeshInstance3D in facility.find_children("*","MeshInstance3D",true,false):
@@ -134,6 +141,13 @@ func setup(_high_quality:=true)->void:
  street_lamp=OmniLight3D.new();street_lamp.name="RightStreetPole";street_lamp.position=Vector3(7.21,3.70,-19.58)
  street_lamp.light_color=Color("#ffcf90");street_lamp.omni_range=4.8;street_lamp.omni_attenuation=1.65;street_lamp.shadow_enabled=false
  add_child(street_lamp)
+ # Directional part of the central practical creates a warm pool at the
+ # actual six-sack pad, separate from the soft surrounding omnidirectional fill.
+ sack_spot=SpotLight3D.new();sack_spot.name="CentralPoleDownlight"
+ sack_spot.position=Vector3(2.36,3.35,-9.55)
+ sack_spot.basis=Basis.looking_at(Vector3(.0,.06,-10.65)-sack_spot.position)
+ sack_spot.light_color=Color("#ffd5a1");sack_spot.spot_range=6.2;sack_spot.spot_angle=40.;sack_spot.spot_attenuation=1.06
+ sack_spot.shadow_enabled=false;add_child(sack_spot)
  _bind_wet_surfaces(facility)
  _refresh_yard_lights()
  traffic=preload("res://assets/jobs/guard/passing-car.glb").instantiate();add_child(traffic);traffic.hide()
@@ -235,6 +249,7 @@ func _yard_spot(at:Vector3,target:Vector3,tint:Color,angle:float)->void:
 # physical wet-darkening/roughness on actual road and courtyard surfaces.
 # Existing packed materials shared by other scenes are never mutated.
 func _bind_wet_surfaces(root:Node)->void:
+ Finish.apply(root)
  for mesh:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
   var label:=String(mesh.name).to_lower()
   if not (label.contains("front station") or label.contains("rear continuous hardstand")):continue
@@ -243,7 +258,7 @@ func _bind_wet_surfaces(root:Node)->void:
    var original:=mesh.get_active_material(i) as StandardMaterial3D
    if original==null:continue
    var name:=original.resource_name.to_lower()
-   if not (name.contains("utility concrete") or name.contains("asphalt aggregate")):continue
+   if not (name.contains("utility concrete") or name.contains("asphalt aggregate") or name.contains("stained plinth")):continue
    var m:=original.duplicate() as StandardMaterial3D
    mesh.set_surface_override_material(i,m)
    wet_surfaces.append({"material":m,"rough":m.roughness,"color":m.albedo_color})
@@ -262,8 +277,8 @@ func set_yard_wetness(value:float)->void:
  last_wetness=damp
  for row:Dictionary in wet_surfaces:
   var m:StandardMaterial3D=row.material
-  m.roughness=lerpf(float(row.rough),.30,damp)
-  m.albedo_color=Color(row.color)*Color.WHITE.lerp(Color("#b5bac2"),damp*.65)
+  m.roughness=lerpf(float(row.rough),.27,damp)
+  m.albedo_color=Color(row.color)*Color.WHITE.lerp(Color("#aeb6bf"),damp*.48)
 
 func set_power_available(enabled:bool)->void:
  if enabled==power_available:return
@@ -271,18 +286,73 @@ func set_power_available(enabled:bool)->void:
  _refresh_yard_lights()
  if is_instance_valid(traffic):update_traffic(lighting_time)
 
+func set_yard_conditions(damp:float,rain:float)->void:
+ rain_strength=clampf(rain,0.,1.)
+ set_yard_wetness(damp)
+ _refresh_yard_lights()
+
+func _lathe(parent:Node3D,levels:Array[Vector2],mat:Material,label:String)->void:
+ # Small spun enamel shade / recessed diffuser on the actual workshop wall.
+ var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var n:=20
+ for row in range(levels.size()-1):
+  for i in n:
+   var a:=TAU*float(i)/n;var b:=TAU*float(i+1)/n
+   var lo:=levels[row];var hi:=levels[row+1]
+   var p:=Vector3(cos(a)*lo.y,lo.x,sin(a)*lo.y)
+   var q:=Vector3(cos(b)*lo.y,lo.x,sin(b)*lo.y)
+   var r:=Vector3(cos(b)*hi.y,hi.x,sin(b)*hi.y)
+   var u:=Vector3(cos(a)*hi.y,hi.x,sin(a)*hi.y)
+   for v:Vector3 in [p,q,r,p,r,u]:st.add_vertex(v)
+ st.generate_normals()
+ var mesh:=MeshInstance3D.new();mesh.name=label;mesh.mesh=st.commit();mesh.material_override=mat
+ mesh.set_meta("guard_walk_collider",true) # actual fixture above reach
+ parent.add_child(mesh)
+
+func register_rear_lights(props:Node)->void:
+ if not workshop_spots.is_empty() or not is_instance_valid(props.rear_extensions):return
+ var ext:=props.rear_extensions as Node3D
+ workshop_glass=_mat("#ffdfae",.45);workshop_glass.emission_enabled=true;workshop_glass.emission=Color("#ffb877")
+ var enamel:=_mat("#3a4843",.60);enamel.metallic=.24;enamel.cull_mode=BaseMaterial3D.CULL_DISABLED
+ workshop_glass.cull_mode=BaseMaterial3D.CULL_DISABLED
+ for side:int in [-1,1]:
+  var fixture:=Node3D.new();fixture.name="WorkshopEnamelFixture_"+str(side);ext.add_child(fixture)
+  # Local coordinates of the side workshop walls. The two fixtures remain
+  # in the rear district and follow its own visibility/prewarm/culling.
+  fixture.position=Vector3(side*6.37,2.50,.90 if side<0 else -.24)
+  _lathe(fixture,[Vector2(.16,.045),Vector2(.10,.095),Vector2(.035,.18),Vector2(-.025,.205),Vector2(-.045,.18)],enamel,"SpunWorkshopShade")
+  _lathe(fixture,[Vector2(-.045,.177),Vector2(-.078,.12),Vector2(-.087,0.)],workshop_glass,"OpalWorkshopLens")
+  var light:=SpotLight3D.new();fixture.add_child(light);light.position.y=-.088
+  light.name="WorkshopWarmPool";light.light_color=Color("#ffd0a1");light.spot_range=5.2;light.spot_angle=48.;light.spot_attenuation=1.10
+  light.shadow_enabled=false
+  var direction:=Vector3(-side*.65,-1.,.20);light.basis=Basis.looking_at(direction)
+  workshop_spots.append(light)
+ if is_instance_valid(props.court_light):
+  props.court_light.omni_range=4.4;props.court_light.omni_attenuation=1.05
+ _refresh_yard_lights()
+
 func _refresh_yard_lights()->void:
  if not is_instance_valid(lamp):return
- var dial:=smoothstep(.09,.83,darkness(lighting_time))
+ # Photocell-like operation: warm practicals switch on during dim rain
+ # and twilight; the scientifically computed sky remains untouched.
+ var solar:=smoothstep(.015,.68,darkness(lighting_time))
+ var gloomy:=smoothstep(.055,.48,rain_strength)*.92
+ var dial:=maxf(solar,gloomy)
  var powered:=power_available and dial>.008
- lamp.visible=power_available
- lamp.light_energy=lerpf(.16,1.75,dial) if power_available else 0.0
- lamp_glass.emission_energy_multiplier=lerpf(.12,1.22,dial) if power_available else 0.0
+ practical_dial=dial if powered else 0.
+ lamp.visible=powered
+ lamp.light_energy=lerpf(.32,3.75,dial) if powered else 0.0
+ lamp_glass.emission_energy_multiplier=lerpf(.18,2.15,dial) if powered else 0.0
+ if is_instance_valid(sack_spot):
+  sack_spot.visible=powered;sack_spot.light_energy=3.35*dial if powered else 0.
  if is_instance_valid(street_lamp):
-  street_lamp.visible=powered;street_lamp.light_energy=1.42*dial if powered else 0.
+  street_lamp.visible=powered;street_lamp.light_energy=2.15*dial if powered else 0.
  for i in yard_spots.size():
   var spot:=yard_spots[i]
-  spot.visible=powered;spot.light_energy=(5.4 if i==0 else 2.4)*dial if powered else 0.
+  spot.visible=powered;spot.light_energy=(5.4 if i==0 else 3.8)*dial if powered else 0.
+ for light:SpotLight3D in workshop_spots:
+  light.visible=powered;light.light_energy=4.2*dial if powered else 0.
+ if is_instance_valid(workshop_glass):workshop_glass.emission_energy_multiplier=2.1*dial if powered else 0.
  if sack_moon_sheen:sack_moon_sheen.emission_energy_multiplier=.18*dial if not power_available else 0.
 
 func darkness(real_seconds:float)->float:
