@@ -8,8 +8,10 @@ extends Node3D
 const SHIFT_CELLS:=1563
 const SHIFT_M3:=100.0
 const CELL:=.40
-const EXCAVATOR_CELLS:=15
-const EXCAVATOR_WORK:=38
+const EXCAVATOR_CELLS:=26
+const EXCAVATOR_WORK:=68
+const DRILL_CELLS:=12
+const DRILL_WORK:=36
 const CHUNK:=10
 const DIM:=Vector3i(90,78,90)
 const ORIGIN:=Vector3(-18.,-25.6,-32.)
@@ -39,6 +41,8 @@ var revisions:Dictionary={}
 var material:ShaderMaterial
 var last_hit:Dictionary={}
 var seed_value:=2000
+var landscape:=0
+var legacy_fixture:=false
 var ore:Dictionary={}
 var deposits:Array[Dictionary]=[]
 var ore_initial:=0
@@ -120,6 +124,25 @@ func volume()->float:return minf(SHIFT_M3,removed_total*CELL*CELL*CELL)
 func solid_volume()->float:return (initial_solid-removed_total)*CELL*CELL*CELL
 
 func _height(x:float,z:float)->float:
+ # Lease is an untouched, full body of soil. The entrance and hut apron
+ # remain level; only the natural positive relief varies with the lease seed.
+ if legacy_fixture:return _legacy_height(x,z)
+ if z>=-3.2:return 14.
+ var envelope:=smoothstep(3.2,8.5,-z)
+ var edge:=1.-smoothstep(14.5,17.4,absf(x))
+ var phase:=float(posmod(seed_value,997))*.037
+ var rough:=.11*sin(x*.52+phase)*cos(z*.41-phase)
+ if landscape==0:return 14.+envelope*rough
+ # The broad central route has gradual grades, not a pre-excavated ramp.
+ if landscape==1:
+  var hills:=1.55*(1.+sin(x*.23+phase)*cos(z*.21-phase))
+  return 14.+envelope*edge*(hills+rough)
+ var cx:=3.7*sin(phase);var cz:=-16.0+2.6*cos(phase)
+ var mound:=7.4*exp(-Vector2((x-cx)/6.7,(z-cz)/9.3).length_squared())
+ var shoulder:=1.4*exp(-Vector2((x+5.)/6.,(z+25.)/4.7).length_squared())
+ return 14.+envelope*edge*(mound+shoulder+rough)
+
+func _legacy_height(x:float,z:float)->float:
  # Starting scalar height interpolated over the whole quarry. The density
  # array remains truly three-dimensional; all subsequent cuts update it.
  if z>=-3.2:return 14.
@@ -136,8 +159,8 @@ func _height(x:float,z:float)->float:
  inner=lerpf(inner,rim,smoothstep(23.6,26.8,-z))
  return inner+.10*sin(x*1.4+z*.51)*smoothstep(4.0,12.,-z)
 
-func setup(seed_:int=2000)->void:
- seed_value=seed_
+func setup(seed_:int=2000,legacy_qa:=false)->void:
+ seed_value=seed_;landscape=posmod(seed_,3);legacy_fixture=legacy_qa
  var started:=Time.get_ticks_usec()
  occupancy.resize(DIM.x*DIM.y*DIM.z);occupancy.fill(0)
  field.resize(occupancy.size());field.fill(-1.)
@@ -333,9 +356,12 @@ func _under_player(c:Vector3i,feet:Vector3)->bool:
  var dx:=absf(p.x-feet.x);var dz:=absf(p.z-feet.z)
  return dx<.48 and dz<.48 and p.y<feet.y+.12 and p.y>feet.y-.85
 
-func dig(contact:Vector3,normal:Vector3,feet:Vector3,has_tool:bool,supported:bool,machine:=false)->Dictionary:
+func dig(contact:Vector3,normal:Vector3,feet:Vector3,has_tool:bool,supported:bool,machine:=false,drill_direction:=Vector3.ZERO)->Dictionary:
  if removed_total>=SHIFT_CELLS:return {"count":0,"reason":"Выработано 100 м³ по наряду."}
- if not has_tool or not supported:return {"count":0,"reason":"Нужна лопата и опора"}
+ if not has_tool or not supported:return {"count":0,"reason":"Нужен инструмент и опора"}
+ var drill:=drill_direction.length_squared()>.01
+ var inward:=drill_direction.normalized() if drill else -normal
+ if drill and inward.dot(normal)>-.10:return {"count":0,"reason":"Направьте бур в грунт"}
  var cell:=cell_at(contact-normal*.23)
  if get_cell(cell)==0:cell=cell_at(contact-normal*.45)
  var hit:=get_cell(cell)
@@ -344,22 +370,25 @@ func dig(contact:Vector3,normal:Vector3,feet:Vector3,has_tool:bool,supported:boo
  # Contact budget gives a small connected scoop, not a magic sphere or a
  # whole tunnel. Exposed material resistance spends discrete work units.
  var candidates:Array[Vector3i]=[]
- var reach_cells:=2 if machine else 1
+ var reach_cells:=3 if machine or drill else 1
+ var bite_depth:=1.10 if machine else .96 if drill else .41
+ var bite_radius:=.78 if machine else .42 if drill else .57
  for z in range(-reach_cells,reach_cells+1):
   for y in range(-reach_cells,reach_cells+1):
    for x in range(-reach_cells,reach_cells+1):
     var c:=cell+Vector3i(x,y,z)
     var delta:=center(c)-center(cell)
-    var depth:=-delta.dot(normal)
-    if depth<-.1 or depth>(.69 if machine else .41) or (delta+normal*depth).length()>(.56 if machine else .57):continue
-    if not in_bounds(c) or get_cell(c) in [0,4] or _under_player(c,feet):continue
+    var depth:=delta.dot(inward)
+    if depth<-.10 or depth>bite_depth or (delta-inward*depth).length()>bite_radius:continue
+    if not in_bounds(c) or get_cell(c) in [0,4] or (_under_player(c,feet) and not (drill and inward.y<-.80)):continue
     candidates.append(c)
  candidates.sort_custom(func(a:Vector3i,b:Vector3i)->bool:
+  if drill:return (center(a)-center(cell)).dot(inward)<(center(b)-center(cell)).dot(inward) or (is_equal_approx((center(a)-center(cell)).dot(inward),(center(b)-center(cell)).dot(inward)) and center(a).distance_squared_to(contact)<center(b).distance_squared_to(contact))
   return center(a).distance_squared_to(contact)<center(b).distance_squared_to(contact))
  var volume_before:=volume()
  var used:=0;var dug:Array[Vector3i]=[];var dirty:Dictionary={}
- var valuable:=0;var used_cells:=mini(SHIFT_CELLS-removed_total,EXCAVATOR_CELLS if machine else MAX_CELLS)
- var work_cap:=EXCAVATOR_WORK if machine else MAX_ENERGY
+ var valuable:=0;var used_cells:=mini(SHIFT_CELLS-removed_total,EXCAVATOR_CELLS if machine else DRILL_CELLS if drill else MAX_CELLS)
+ var work_cap:=EXCAVATOR_WORK if machine else DRILL_WORK if drill else MAX_ENERGY
  for c:Vector3i in candidates:
   if dug.size()>=used_cells:break
   var m:=get_cell(c)
@@ -374,7 +403,7 @@ func dig(contact:Vector3,normal:Vector3,feet:Vector3,has_tool:bool,supported:boo
      var around:=c+Vector3i(ax,ay,az)
      if in_bounds(around):dirty[chunk_of(around)]=true
 
- if dug.is_empty():return {"count":0,"reason":"Лопата не берёт этот участок"}
+ if dug.is_empty():return {"count":0,"reason":"Инструмент не берёт этот участок"}
  var started:=Time.get_ticks_usec()
  for ch:Vector3i in dirty.keys():_rebuild(ch)
  last_build_us=Time.get_ticks_usec()-started

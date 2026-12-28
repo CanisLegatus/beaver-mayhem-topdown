@@ -6,6 +6,7 @@ const C=preload("res://scripts/jobs/catalog.gd")
 const Worksites=preload("res://scripts/jobs/worksites.gd")
 const ResumePolicy=preload("res://scripts/jobs/resume_policy.gd")
 const Night=preload("res://scripts/jobs/guard_night.gd")
+const GuardPayroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
 const Freecell=preload("res://scripts/jobs/freecell.gd")
 const Courier=preload("res://scripts/jobs/courier.gd")
@@ -112,7 +113,8 @@ func restore(data:Variant)->void:
  if a.id=="courier":
   if not Courier.valid_save(a.shift,func(id):return address_key(game.building_portals.at(id))):return
  elif a.id=="guard":
-  if not Freecell.valid(a.shift) or a.shift.variant!=a.variant or not Night.valid(a.shift.get("night")):return
+  if not Freecell.valid(a.shift) or a.shift.variant!=a.variant or not Night.valid(a.shift.get("night"),a.shift.get("night",{}).has(GuardPayroll.KEY)):return
+  if a.shift.night.has(GuardPayroll.KEY) and not GuardPayroll.valid_deal(a.shift):return
   a=a.duplicate(true)
   a.shift.night.delivery=GuardSupply.restore_order(a.shift.night.get("delivery"),guard_stock,float(a.shift.night.seconds))
  elif a.id not in ["clerk","loader"] and (not ResumePolicy.accepts(a.id,a.shift) or a.shift.n!=a.variant):return
@@ -394,6 +396,11 @@ func leave()->void:
 func back()->void:
  if game.mode!="jobs" or not is_instance_valid(screen):return
  if is_instance_valid(screen.manual):screen.close_manual();return
+ if contract.get("id")=="guard" and screen.page=="shift" and contract.shift.night.has(GuardPayroll.KEY):
+  if is_instance_valid(screen.content.durak_panel) and screen.content.durak_panel.visible:screen.content.durak_panel.close_game()
+  elif screen.content.has_method("close_guard_overlay") and screen.content.close_guard_overlay():pass
+  else:screen.content._set_notice("Смена закрывается у терминала, затем выходите через калитку.",screen.content.GOLD)
+  return
  if _guard_morning():return
  if screen.page=="guard_reset":screen.shift();return
  if screen.page in ["shift","manifest"]:screen.summary()
@@ -432,8 +439,7 @@ func sign_up(id:String,site:String,level:int=-1)->void:
  var state={}
  match id:
   "guard":
-   state=Freecell.create(variant);state.night=Night.create(variant)
-   state.night.checkin=preload("res://scripts/jobs/shift_check_in.gd").make(Night.DURATION,0)
+   state=Night.create_shift(variant,variant)
   "loader":state=Depot.build(variant,last_level() if level<0 else mini(level,last_level()))
   "clerk":state=Market.create(variant,completed.has("clerk"),_store(site,variant))
   "courier":
@@ -563,6 +569,7 @@ func settle(result:String,bonus:=0)->void:
  if game.mode!="jobs" or contract.is_empty() or contract.number!=serial:return
  if not at_site(resolve(destination())):screen.summary();return
  var id=contract.id
+ if id=="guard" and contract.shift.night.has(GuardPayroll.KEY):return
  if id=="guard" and (not Freecell.valid(contract.shift) or not _guard_morning() or not Night.valid(contract.shift.night,true)):return
  if id=="clerk" and (contract.shift.phase!="done" or contract.shift.served<Market.TARGET):return
  if id=="loader":
@@ -596,8 +603,44 @@ func settle(result:String,bonus:=0)->void:
 func _guard_morning()->bool:
  return contract.get("id")=="guard" and contract.shift.night.finished
 
+func _settle_guard_terminal(hand:Dictionary)->void:
+ var n:Dictionary=hand.night
+ var ledger:Dictionary=n[GuardPayroll.KEY]
+ if not n.finished or ledger.checkout!="awaiting" or not Freecell.valid(hand) or not Night.valid(n,true) or not GuardPayroll.valid_deal(hand):return
+ if not at_site(resolve(destination())) or not screen.content.guard_terminal_reached():return
+ var debt:=mini(Night.pay(hand),int(guard_stock.debt))
+ if not preload("res://scripts/jobs/shift_check_in.gd").finish(n.checkin):return
+ ledger.withheld=debt
+ guard_stock.debt-=debt
+ ledger.checkout="dialing"
+ ledger.delay=float(1+posmod(hash([n.seed,"guard-checkout-ring-v1"]),10))
+ var cash:=Night.pay(hand)
+ if screen.disposable_shift:
+  screen.test_guard_wallet+=cash
+ else:
+  completed["guard"]=int(completed.get("guard",0))+1
+  last_receipt="%s • +$%d"%[C.title("guard"),cash]
+  game.money+=cash;game.update_hud()
+
 func guard_action(command:String)->void:
  if game.mode!="jobs" or contract.get("id")!="guard" or screen.page!="shift":return
+ var n:Dictionary=contract.shift.night
+ if n.has(GuardPayroll.KEY):
+  match command:
+   "checkout":_settle_guard_terminal(contract.shift)
+   "exit_shift":
+    if n[GuardPayroll.KEY].checkout!="receipt" or not screen.content.can_leave_shift():return
+    if not is_instance_valid(screen.content.head_look.walk) or not screen.content.head_look.walk.has_crossed_exit():return
+    if is_instance_valid(screen.content.tea):screen.content.tea.save_serving()
+    contract={}
+    leave()
+    # Leaving a job entered through the 2D shed must return to the
+    # exterior doorstep, not to the hidden duplicate interior.
+    if game.mode=="building":game._close_separate()
+   "manual":
+    if not n.finished:screen.open_manual("guard")
+   "back":back()
+  return
  if contract.shift.night.get("checkin",{}).get("phase","")=="waiting" and command not in ["manual","back"]:return
  if _guard_morning():
   if command=="morning":
@@ -620,7 +663,7 @@ func guard_action(command:String)->void:
    if not contract.shift.done:screen.confirm_deal(false)
 
 func guard_deal(fresh:bool)->void:
- if game.mode!="jobs" or contract.get("id")!="guard" or screen.page!="guard_reset":return
+ if game.mode!="jobs" or contract.get("id")!="guard" or screen.page!="guard_reset" or contract.shift.night.has(GuardPayroll.KEY):return
  if fresh:contract.variant=(contract.variant+1)%10000
  var night=contract.shift.night
  contract.shift=Freecell.create(contract.variant)

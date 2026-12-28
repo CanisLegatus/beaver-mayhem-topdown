@@ -83,11 +83,14 @@ func _run()->void:
   car.advance(1.,0.,0.,1./60.)
   if i%5==0:await process_frame
  check(car.position.y>enemy_car.position.y and car.hp==Car.HP and car.speed>200.,"crossed a real layer-4 vehicle collider without hesitation")
- check(car.position.distance_to(start_road)>80. and car.speed<Car.MAX_SPEED*.70,"gradual throttle from rest")
+ check(car.position.distance_to(start_road)>80. and car.speed<Car.HANDLING_REFERENCE_SPEED*.70,"gradual throttle from rest")
  enemy_car.queue_free()
- car.position=road;car.rotation=PI*.5;car.speed=Car.MAX_SPEED-12.
- for i in 18:car.advance(1.,0.,0.,1./60.)
- check(is_equal_approx(car.speed,Car.MAX_SPEED) and g.player.position==car.position,"bus-matched cap reached without camera/world separation")
+ car.position=road;car.rotation=PI*.5;car.speed=Car.HANDLING_REFERENCE_SPEED-1.
+ car._reset_dynamics();car.drive_effort=1.
+ # Already accelerating on a real road, before reaching the next junction.
+ for i in 14:car.advance(1.,0.,0.,1./60.)
+ print("ROAD_CAP_CROSSING ",car.speed," cap=",car.top_speed()," travelled=",car.position.distance_to(road))
+ check(car.speed>Car.HANDLING_REFERENCE_SPEED+5. and car.speed<car.top_speed() and g.player.position==car.position,"passed the old cap on a physical road without camera/world separation")
  car.position=road;car.speed=180.
  for i in 55:car.advance(0.,1.,0.,1./60.)
  check(absf(car.speed)<.5,"service brake stops before selecting reverse")
@@ -99,7 +102,7 @@ func _run()->void:
  check(car.rotation>previous_turn+.06,"steering tilts the real hull while in motion")
  var front:Vector2=preferred.rect.end-Vector2(preferred.rect.size.x*.5,0.)
  var contact_origin:=front+Vector2(0.,92.)
- car.position=contact_origin;car.rotation=-PI*.5;car.speed=Car.MAX_SPEED*.54
+ car.position=contact_origin;car.rotation=-PI*.5;car.speed=Car.HANDLING_REFERENCE_SPEED*.54
  for i in 13:car.advance(1.,0.,0.,1./60.)
  check(car.hp<Car.HP and car.hp>20. and car.position.y>=front.y+55.,"medium impact hits physical house and lowers chassis HP")
  var after_medium:=car.hp
@@ -116,7 +119,7 @@ func _run()->void:
  car=g.personal_car
  check(car.get_instance_id()!=before_load_id and car.driving and car.hp==after_medium and car.position.distance_squared_to(road)<1.,"F9 restores one parked-in-place occupied car, chassis and gameplay")
  car.set_physics_process(false)
- car.position=contact_origin;car.rotation=-PI*.5;car.speed=Car.MAX_SPEED
+ car.position=contact_origin;car.rotation=-PI*.5;car.speed=Car.HANDLING_REFERENCE_SPEED
  car.hp=45.;car.impact_lock=0.
  var had_fx:int=g.explosions.size()
  for i in 10:car.advance(1.,0.,0.,1./60.)

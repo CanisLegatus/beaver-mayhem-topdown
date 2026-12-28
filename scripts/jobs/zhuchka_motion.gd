@@ -10,7 +10,7 @@ const BoneCurves=preload("res://scripts/jobs/zhuchka_bone_curves.gd")
 const TIME = {
  &"blink":0.254, &"ear_left":0.44, &"ear_right":0.53, &"curious":1.85,
  &"yawn":2.55, &"lick":0.66, &"scratch":1.68, &"dream":1.25, &"stretch":2.45,
- &"wag":2.45, &"card_study":1.70, &"card_paw":1.38, &"card_sigh":1.24,
+ &"sniff":2.15, &"wag":2.45, &"card_study":1.70, &"card_paw":1.38, &"card_sigh":1.24,
  &"card_bark":0.67, &"card_away":2.10, &"card_rest":4.60, &"pet":2.90
 }
 const BASE = {
@@ -71,6 +71,17 @@ var _walk_origin:Transform3D
 var _walk_wait:=0.
 var _walk_duration:=WALK_SECONDS
 var _room_marks:Dictionary={}
+var _neutral_yaw:=0.
+var _walk_start_yaw:=0.
+var _walk_end_yaw:=0.
+var card_facing:=0.
+var footstep:AudioStreamPlayer3D
+var last_foot_phase:=-1
+var foot_clip:=0
+var grass:=false
+const WOOD_STEPS=[preload("res://assets/audio/street/step_wood_a.ogg"),preload("res://assets/audio/street/step_wood_b.ogg"),preload("res://assets/audio/street/step_wood_c.ogg")]
+const EARTH_STEPS=[preload("res://assets/audio/street/step_grass_a.ogg"),preload("res://assets/audio/street/step_grass_b.ogg"),preload("res://assets/audio/street/step_grass_c.ogg")]
+
 var _room_walk:=false
 const ROOM_FOOT_FIRST:=[.17,.57,.02,.40]
 var _arrived:StringName=&""
@@ -153,20 +164,34 @@ func play_cue(name:StringName,strength:=1.0)->void:
  _cue_slots[channel]=[name,0.,clampf(strength,0.,1.),false]
 
 func configure_room_route(bed:Vector3,table:Vector3)->void:
- # Both ends are authored fixture marks. No arbitrary walk commands through the booth.
- _room_marks={&"bed":bed,&"table":table}
+ configure_routes({&"bed":bed,&"table":table})
+
+func configure_routes(marks:Dictionary, outdoor:=false)->void:
+ _room_marks=marks.duplicate()
+ _neutral_yaw=global_rotation.y if is_inside_tree() else rotation.y
+ grass=outdoor
+ if is_instance_valid(footstep):return
+ footstep=AudioStreamPlayer3D.new();footstep.name="ZhuchkaPaws"
+ footstep.bus=&"SFX";footstep.volume_db=-27.;footstep.unit_size=.85;footstep.max_distance=5.
+ add_child(footstep)
+
+func steps_on(surface_is_earth:bool)->void:
+ if not is_instance_valid(footstep):return
+ var clips:=EARTH_STEPS if surface_is_earth else WOOD_STEPS
+ footstep.stream=clips[foot_clip%clips.size()];foot_clip+=1
+ footstep.play()
 
 func go_to_mark(destination:StringName, world_target:Vector3)->bool:
  if not is_instance_valid(skeleton) or not world_target.is_finite():return false
- if destination not in [&"bed",&"player",&"table"]:return false
  var offset:=to_local(world_target)
  var authored:bool=_room_marks.has(destination) and world_target.is_equal_approx(_room_marks[destination])
  if authored:
-  if absf(offset.y)>.025 or (not _room_marks.values().any(func(mark:Vector3):return global_position.distance_to(mark)<.025) and _walk_time<0.):return false
- elif absf(offset.y)>.025 or absf(offset.z)>.10 or absf(offset.x)>.28:return false
- if _walk_time>=0.:
+  if absf(offset.y)>.045 or offset.length()>3.8:return false
+ elif destination not in [&"bed",&"player",&"table"] or absf(offset.y)>.025 or absf(offset.z)>.10 or absf(offset.x)>.28:return false
+ if _walk_time>=0. and (destination!=&"table" or destination==_walk_goal):
   if destination!=_walk_goal:_queued_mark=[destination,world_target]
   return true
+ if destination==&"table":_queued_mark.clear()
  if offset.length()<.015:
   if destination==&"table":set_pose(&"sitting")
   mark_reached.emit(destination)
@@ -178,9 +203,13 @@ func go_to_mark(destination:StringName, world_target:Vector3)->bool:
  _walk_goal=destination
  _walk_time=0.
  _room_walk=authored
- _walk_duration=2.16 if authored else WALK_SECONDS
+ _walk_duration=clampf(offset.length()/1.05,.72,2.1) if authored else WALK_SECONDS
+ _walk_start_yaw=global_rotation.y
+ var move_yaw:=atan2(-(_walk_to.z-_walk_from.z),_walk_to.x-_walk_from.x)
+ _walk_end_yaw=card_facing if destination==&"table" else _neutral_yaw if destination==&"bed" else move_yaw
+ last_foot_phase=-1
  _walk_wait=0. if pose_name==&"standing" and _pose_time>=_pose_length else .93
- _settle_pose=&"lying" if destination==&"bed" else &"sitting"
+ _settle_pose=&"lying" if destination==&"bed" else &"sitting" if destination in [&"table",&"player",&"watch"] else &"standing"
  set_pose(&"standing")
  return true
 
@@ -189,17 +218,11 @@ func travel_active()->bool:
 
 func _room_walk_frame(progress:float)->Transform3D:
  var q:=smoothstep(0.,1.,progress)
- var u:=1.-q
- var a:=_walk_from
- var d:=_walk_to
- # Ease into the aisle and turn to face the table/bowl at both ends.
- # The return curve opens into the gap instead of backing up the whole route.
- var b:=a+Vector3(.17,0.,0.) if _walk_goal==&"table" else a+Vector3(-.26,0.,.21)
- var c:=d-Vector3(.16,0.,0.) if _walk_goal==&"table" else d+Vector3(-.10,0.,-.18)
- var at:=u*u*u*a+3.*u*u*q*b+3.*u*q*q*c+q*q*q*d
- var tangent:=3.*u*u*(b-a)+6.*u*q*(c-b)+3.*q*q*(d-c)
- var yaw:=lerp_angle(0.,atan2(-tangent.z,tangent.x),smoothstep(0.,.27,progress)*(1.-smoothstep(.72,1.,progress)))
- return Transform3D(Basis(Vector3.UP,yaw),at)
+ var delta:=_walk_to-_walk_from
+ var toward:=atan2(-delta.z,delta.x)
+ var yaw:=lerp_angle(_walk_start_yaw,toward,smoothstep(0.,.29,progress))
+ yaw=lerp_angle(yaw,_walk_end_yaw,smoothstep(.72,1.,progress))
+ return Transform3D(Basis(Vector3.UP,yaw),_walk_from.lerp(_walk_to,q))
 
 func _walk_step(dt:float)->void:
  if _walk_time<0.:return
@@ -207,7 +230,12 @@ func _walk_step(dt:float)->void:
   _walk_wait=maxf(0.,_walk_wait-dt)
   return
  _walk_time=minf(_walk_duration,_walk_time+dt)
- if _room_walk:global_transform=_room_walk_frame(_walk_time/_walk_duration)
+ if _room_walk:
+  global_transform=_room_walk_frame(_walk_time/_walk_duration)
+  var step_index:=floori(_walk_time*5.0)
+  if step_index!=last_foot_phase and _walk_time<_walk_duration-.11:
+   last_foot_phase=step_index;steps_on(grass)
+
  else:global_position=_walk_from.lerp(_walk_to,smoothstep(0.,1.,_walk_time/_walk_duration))
  if _walk_time>=_walk_duration:
   _walk_time=-1.
@@ -334,7 +362,10 @@ func _evaluate(dt:float)->void:
  var spine_anchor:=_r(&"lumbar").origin.lerp(hips.lerp(chest,.43),curl)
  _point(&"lumbar",&"thorax",spine_anchor,chest)
  _put_bone(&"thorax",chest,Basis(Vector3.BACK,_current_base.z)*_r(&"thorax").basis)
- _rotate(&"neck",Vector3.BACK,_current_base.w+.5*breathe)
+ var scent:=_pulse(_cue(&"sniff"),.22,.81)
+ _rotate(&"neck",Vector3.BACK,_current_base.w+.5*breathe-scent*(.28+.07*sin(_age*15.)))
+ _rotate(&"head",Vector3.UP,scent*.16*sin(_age*5.))
+
  _facial(dt,_eyes_asleep)
  for i in CHAINS.size():
   var local_t:=smoothstep(.10,.99,progress) if i>=2 else smoothstep(.29,.98,progress)

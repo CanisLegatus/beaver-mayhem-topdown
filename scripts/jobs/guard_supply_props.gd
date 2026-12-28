@@ -114,6 +114,7 @@ var rear_environment_enabled:=true
 var walk_present:=false
 var walk_outside:=false
 var walk_door_open:=false
+var dog_door_open:=false
 var court_detail_model:Node3D
 var court_backdrop_model:Node3D
 var court:Node3D
@@ -544,14 +545,19 @@ func animate_action(action:String)->void:
    u.tween_callback(func():_sound("packet",CAB_AT))
   "ammo":
    _sound("drawer",AMMO_AT);_tween("drawer").tween_property(drawer,"position",AMMO_AT+Vector3(0,0,.404),.52)
-  "phone":
+  "phone","phone_answer":
    _sound("pickup",PHONE_AT)
    var u:=_tween("phone")
    u.tween_property(handset,"position",Vector3(-.034,.201,.015),.37)
    u.parallel().tween_property(handset,"rotation:z",-.44,.37)
-   u.tween_callback(func():_sound("dial",PHONE_AT))
-   u.tween_property(dial,"rotation:y",-.93,.20)
-   u.tween_property(dial,"rotation:y",0.0,.32)
+   if action=="phone":
+    u.tween_callback(func():_sound("dial",PHONE_AT))
+    u.tween_property(dial,"rotation:y",-.93,.20)
+    u.tween_property(dial,"rotation:y",0.0,.32)
+  "phone_hangup":
+   var u:=_tween("phone")
+   u.tween_property(handset,"position",Vector3(0,.114,-.048),.32)
+   u.parallel().tween_property(handset,"rotation:z",0.0,.32)
   "feed":
    _sound("can",FOOD_AT)
    can_show.position=FOOD_AT+Vector3(-.025,.26,.02);can_show.show()
@@ -637,9 +643,14 @@ func set_walk_door(open:bool)->void:
  walk_door_open=open
  _door(prior_door)
 
+func set_dog_door(open:bool)->void:
+ if dog_door_open==open:return
+ dog_door_open=open
+ _door(prior_door)
+
 func _door(open:bool)->void:
  prior_door=open
- var target:=-1.73 if open or walk_door_open else -1.64 if door_peek else 0.
+ var target:=-1.73 if open or walk_door_open or dog_door_open else -1.64 if door_peek else 0.
  if is_equal_approx(door_goal,target):return
  door_goal=target
  _sync_rear_environment()

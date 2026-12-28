@@ -2,18 +2,27 @@ extends CharacterBody2D
 ## One owned vehicle in the metropolis prototype. It is not a fleet asset,
 ## never registers with traffic and the collision mask is only static world.
 const Lamps=preload("res://scripts/transit/street_lamps.gd")
-const Bus=preload("res://scripts/transit/bus_service.gd")
-const Route=preload("res://scripts/transit/bus_surface.gd")
 const Controls=preload("res://scripts/transit/personal_car_hud.gd")
 const PARK_LAYOUT=preload("res://scripts/home/residence_atlas.gd").ID
 const BODY_WIDTH:=56.0
 const BODY_LENGTH:=124.0
 const CAR_FRAME:=Rect2(103,14,177,354)
-const MAX_SPEED:=Bus.SPEED*Bus.EXPERIMENT_SPEED_FACTOR/(1.0-Route.RAMP)
+# R7 brake/tire/camera normalization speed, deliberately fixed so changing
+# a motor's terminal speed does not alter what the same corner feels like.
+const HANDLING_REFERENCE_SPEED:=831.8181818182
+# [tractive acceleration, rolling coefficient, aero coefficient]. Acceleration
+# units are world units/s²; resistance uses v/1000 to keep coefficients legible.
+# Ordered: owned pickup; ambient skins 0–4; service skins 5–7.
+const POWER_PROFILES:=[
+ Vector3(205.,36.,169.),
+ Vector3(184.,32.,182.), Vector3(195.,35.,167.),
+ Vector3(218.,31.,153.), Vector3(201.,34.,181.),
+ Vector3(179.,43.,169.),
+ Vector3(208.,40.,162.), Vector3(195.,41.,175.), Vector3(232.,30.,151.)
+]
 const DASH_KMH:=3.6*5.7/BODY_LENGTH # Relative visual scale of the 5.7 m pickup.
 const HP:=100.0
 const Motion=preload("res://scripts/transit/road_dynamics.gd")
-const ACCEL:=205.0
 const SERVICE_BRAKE:=208.0
 const COAST:=25.0
 const MAX_REVERSE:=110.0
@@ -57,6 +66,8 @@ var camera_lead:=Vector2.ZERO
 var last_heading:=0.
 var ride_dimensions:=Vector2(BODY_WIDTH,BODY_LENGTH)
 var drive_effort:=0.
+var _power_profile:=Vector3(205.,36.,169.)
+var _terminal_speed:=1000.0
 var power_slide:=0.
 var contact_drift:=Vector2.ZERO
 const MAX_CAMERA_LEAD:=90.
@@ -81,6 +92,15 @@ func setup(owner,snapshot:Variant={})->void:
   var loop=load("res://assets/audio/street/engine.ogg").duplicate()
   loop.loop=true
   engine=AudioStreamPlayer.new();engine.stream=loop;engine.bus="SFX";engine.volume_db=-20.;add_child(engine)
+
+func set_power_profile(index:int)->void:
+ _power_profile=POWER_PROFILES[clampi(index+1,0,POWER_PROFILES.size()-1)]
+ # Positive root of drive = a*v + b*v². Used for instrumentation only;
+ # the integrator below actually approaches it via the force balance.
+ var q:Vector3=_power_profile
+ _terminal_speed=1000.*(sqrt(q.y*q.y+4.*q.z*q.x)-q.y)/(2.*q.z)
+
+func top_speed()->float:return _terminal_speed
 
 func _configure_hull(dim:Vector2)->void:
  # Eight-point hull from the visible top-view silhouette, with bumper corners
@@ -296,13 +316,13 @@ func advance(gas:float,brake:float,steer:float,dt:float)->void:
   var v0:=speed
   var slide_target:=smoothstep(100.,230.,absf(v0))*absf(steer) if gas>.5 and brake>.5 and v0>0. else 0.
   power_slide=move_toward(power_slide,slide_target,h*(5. if slide_target>power_slide else 3.8))
-  var ratio:=clampf(absf(v0)/MAX_SPEED,0.,1.)
+  var ratio:=clampf(absf(v0)/HANDLING_REFERENCE_SPEED,0.,1.)
   drive_effort=move_toward(drive_effort,gas if brake<=0. else 0.,h*(6. if gas>=drive_effort else 10.))
   if brake>0.:
    if v0>0.:
     # Gas + brake deliberately unloads the rear axle, not reverse gear.
     # Strong automatic service brake retains the ordinary slow-speed stop.
-    var stopping:=lerpf(SERVICE_BRAKE,850.,pow(clampf(v0/MAX_SPEED,0.,1.),.67))
+    var stopping:=lerpf(SERVICE_BRAKE,850.,pow(clampf(v0/HANDLING_REFERENCE_SPEED,0.,1.),.67))
     if gas>.5:stopping=lerpf(175.,245.,ratio)
     speed=move_toward(v0,0.,stopping*brake*h)
     if speed==0.:reverse_delay=SWITCH_DELAY
@@ -313,7 +333,10 @@ func advance(gas:float,brake:float,steer:float,dt:float)->void:
   elif gas>0.:
    reverse_delay=0.
    if v0<0.:speed=move_toward(v0,0.,h*SERVICE_BRAKE*gas)
-   else:speed=move_toward(v0,MAX_SPEED,h*ACCEL*lerpf(1.,.58,ratio)*drive_effort)
+   else:
+    var scaled:=v0*.001
+    var resisting:=_power_profile.y*scaled+_power_profile.z*scaled*scaled
+    speed=maxf(0.,v0+h*(_power_profile.x*drive_effort-resisting))
   else:
    reverse_delay=0.
    speed=move_toward(v0,0.,h*(COAST+18.*ratio*ratio))
@@ -358,12 +381,12 @@ func advance(gas:float,brake:float,steer:float,dt:float)->void:
  last_speed=speed;last_heading=rotation
  game.player.position=position;game.player.velocity=velocity;game.player.motion_velocity=velocity
  game.player.z_index=int(position.y/64.)+20
- var movement:=clampf(absf(speed)/MAX_SPEED,0.,1.)
+ var movement:=clampf(absf(speed)/top_speed(),0.,1.)
  if is_instance_valid(engine):
   if not engine.playing and not game.sound.muted:engine.play()
   engine.pitch_scale=lerpf(.72,1.58,movement)+gas*.08
   engine.volume_db=lerpf(-24.,-12.,movement)
- var wanted:=velocity.limit_length(MAX_SPEED)*(.108)
+ var wanted:=velocity.limit_length(HANDLING_REFERENCE_SPEED)*(.108)
  camera_lead=camera_lead.lerp(wanted.limit_length(MAX_CAMERA_LEAD),1.-exp(-3.2*dt_safe))
  var shake:=Vector2.ZERO
  if impact_power>.05:

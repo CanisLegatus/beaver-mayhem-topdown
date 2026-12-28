@@ -1,6 +1,7 @@
 extends RefCounted
 ## Optional warning event; each concurrent visitor owns an independent watched route.
 const Watch=preload("res://scripts/jobs/guard_night.gd")
+const Ledger=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const Supply=preload("res://scripts/jobs/guard_supply.gd")
 const WINDOW:=27.0
 const LEAD_MIN:=16
@@ -12,7 +13,7 @@ static func plan(seed_value:int,raids:Array,force:=false)->Dictionary:
  rng.seed=hash(["guard-radio-thrashers-v1",seed_value])
  if rng.randi_range(0,99)>=RADIO_ROLL and not force:return {}
  var rooms:Array[int]=[]
- for at:int in range(84,655,4):
+ for at:int in range(84,int(Watch.DURATION)-65,4):
   var clear:=true
   for row:Array in raids:
    var tail:=float(row[0]+row[1]+row[2])+Watch.LENGTH.escaped+4.0
@@ -31,7 +32,7 @@ static func valid(raw:Variant,clock:float)->bool:
  if not raw is Dictionary or raw.get("schema")!=1 or raw.get("wanted") not in [1,2,3,5]:return false
  for k:String in ["begin","warn_at","dog_due"]:
   if not raw.get(k) is float or not is_finite(raw[k]) or raw[k]<0. or raw[k]>Watch.DURATION:return false
- if raw.begin<84. or raw.begin>656. or raw.begin-raw.warn_at<LEAD_MIN or raw.begin-raw.warn_at>LEAD_MAX:return false
+ if raw.begin<84. or raw.begin>Watch.DURATION-64. or raw.begin-raw.warn_at<LEAD_MIN or raw.begin-raw.warn_at>LEAD_MAX:return false
  for k:String in ["warned","started","done","dog_used"]:
   if not raw.get(k) is bool:return false
  if not raw.get("lost") is int or raw.lost<0 or raw.lost>raw.wanted:return false
@@ -95,6 +96,12 @@ static func shoot(n:Dictionary,actor:Dictionary,hit:bool)->bool:
  a.outside=true
  if not Watch.salt(a,hit):return false
  n.reload_until=float(n.seconds)+Watch.RELOAD_S
+ if hit:Ledger.note_interception(n,"rifle")
+ return true
+
+static func free_shot(n:Dictionary,actor:Dictionary,hit:bool)->bool:
+ if not active(n) or not Watch.free_shot(actor.watch,hit):return false
+ if hit:Ledger.note_interception(n,"rifle")
  return true
 
 static func step(n:Dictionary)->Array[String]:
@@ -104,6 +111,9 @@ static func step(n:Dictionary)->Array[String]:
  if not r.warned and n.seconds>=r.warn_at:
   r.warned=true;signals.append("radio")
  if not r.started and n.seconds>=r.begin:
+  if n.get("front_guard",false):
+   r.started=true;r.done=true
+   return signals
   _cast(n,r)
   if not r.done:signals.append("wave")
  if not r.started or r.done:return signals
@@ -112,6 +122,7 @@ static func step(n:Dictionary)->Array[String]:
   var a:Dictionary=actor.watch
   if a.index==0:
    var elapsed:=float(n.seconds)-float(a.seconds)
+   if n.get("front_guard",false):Watch.presence_retreat(a)
    var cues:=Watch.tick(a,elapsed)
    if cues.has("loss") and not actor.recorded:
     if Watch.register_loss(n,actor.bag):
@@ -151,6 +162,7 @@ static func send_dog(n:Dictionary,stock:Dictionary,automatic:bool,miss:=false)->
   if count>=limit:break
   var a:Dictionary=actor.watch
   if not Watch.intercept(a,"dogs",true,Supply.dog_cooldown(satiety),miss and count==0):continue
+  if not (miss and count==0):Ledger.note_interception(n,"dog")
   if count==0:r.dog_id=actor.id
   a.dog_slow=satiety<50.
   count+=1

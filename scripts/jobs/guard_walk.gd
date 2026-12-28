@@ -6,7 +6,14 @@ const Props=preload("res://scripts/jobs/guard_supply_props.gd")
 const Site=preload("res://scripts/jobs/guard_walk_site.gd")
 const MASK:=1<<25
 const STAND:=Vector3(1.02,0.,-3.34)
-const ARRIVAL:=Vector3(2.15,0.,-12.20)
+# The authored right leaf sits in the real depot perimeter, not at a
+# scene transition trigger hidden in the middle of the yard.
+const GATE_PIVOT:=Vector3(6.80,0.,-18.68)
+const GATE_TARGET:=Vector3(5.15,1.14,-18.68)
+const ARRIVAL:=Vector3(5.04,0.,-19.63)
+const CROSS_EXIT_Z:=-19.20
+const FRONT_YARD:=Rect2(-7.72,-18.67,15.44,12.85)
+const CHAIR:=Vector3(.02,.74,-3.39)
 # Same world-space stick convention as Копатель. A comfortable indoor
 # walking pace without making the much smaller booth hard to steer in.
 const WALK_SPEED:=2.05
@@ -54,6 +61,12 @@ var min_support:=INF
 var max_support:=-INF
 var vehicle_collider:CollisionShape3D
 var courier_collider:CollisionShape3D
+var gate:Node3D
+var gate_open:=false
+var gate_tween:Tween
+var gate_opened_for_exit:=false
+var crossed_exit:=false
+var crossed_entrance:=false
 
 func setup(table,controller)->void:
  t=table;head=controller
@@ -90,6 +103,7 @@ func setup(table,controller)->void:
  # Some glTF roots have importer-generated names. The first mesh-bearing child
  # of GuardYard is always the authored yard, preceding its decorative mounts.
  if t.yard.get_child_count()>0:_mesh_collision(t.yard.get_child(0))
+ _mount_perimeter_gate()
  _mesh_collision(site.art)
  # Moving game actors retain their real meshes and separate physical bounds.
  vehicle_collider=_dynamic_box(props.car,Vector3(3.35,1.27,1.57),.65)
@@ -123,7 +137,18 @@ func _mesh_collision(n:Node)->void:
  if n is MeshInstance3D:_mesh_one(n)
  for child:Node in n.find_children("*","MeshInstance3D",true,false):_mesh_one(child)
 
-func _mesh_one(mesh:MeshInstance3D)->void:
+func _mount_perimeter_gate()->void:
+ gate=Node3D.new();gate.name="GuardPerimeterRightGate";t.space.add_child(gate);gate.position=GATE_PIVOT
+ # Reuse the pre-existing authored metal gate, including latch, rails and
+ # wire. Its stationary concrete shoes and the rest of the perimeter stay.
+ for mesh:MeshInstance3D in site.art.find_children("*","MeshInstance3D",true,false):
+  if not String(mesh.name).begins_with("Walkable service perimeter") or mesh.mesh==null:continue
+  var bounds:=mesh.global_transform*mesh.get_aabb()
+  if bounds.position.x<2.6 or absf(bounds.get_center().z-GATE_PIVOT.z)>.15 or bounds.end.y<.35:continue
+  mesh.reparent(gate,true)
+  _mesh_one(mesh,true)
+
+func _mesh_one(mesh:MeshInstance3D,movable:=false)->void:
  if mesh.has_meta("guard_walk_collider") or mesh.mesh==null:return
  if mesh.is_inside_tree():
   var bounds:=mesh.global_transform*mesh.get_aabb()
@@ -132,8 +157,9 @@ func _mesh_one(mesh:MeshInstance3D)->void:
  var shape:=mesh.mesh.create_trimesh_shape()
  if not shape:return
  shape.backface_collision=true
- var solid:=StaticBody3D.new();solid.name="WalkCollision"
- solid.collision_layer=MASK;solid.collision_mask=0
+ var solid:PhysicsBody3D=AnimatableBody3D.new() if movable else StaticBody3D.new()
+ if movable:solid.set("sync_to_physics",false)
+ solid.name="WalkCollision";solid.collision_layer=MASK;solid.collision_mask=0
  var c:=CollisionShape3D.new();c.shape=shape;solid.add_child(c);mesh.add_child(solid)
  mesh.set_meta("guard_walk_collider",true);collider_count+=1
 
@@ -152,7 +178,7 @@ func _supervise_view()->void:
  if p.walk_present and not t.yard.visible:t.yard.show()
 
 func _can_move()->bool:
- return active and not input_paused and not t.view_in_motion and not t._guard_asleep() and not t.night.finished and t.is_visible_in_tree() and not t.supply.open_now() and not t.coffee_view and not t.coffee_discard_view and not t.diagnostic_view
+ return active and not input_paused and not t.view_in_motion and not t._guard_asleep() and t.is_visible_in_tree() and not t.supply.open_now() and not t.coffee_view and not t.coffee_discard_view and not t.diagnostic_view and (not t.has_method("guard_overlay_open") or not t.guard_overlay_open())
 
 func _release_stick()->void:
  axis=Vector2.ZERO
@@ -160,16 +186,14 @@ func _release_stick()->void:
  if is_instance_valid(pad) and pad.visible:pad.hide()
 
 func refresh(blocked:bool,can_look:bool)->void:
- var usable:bool=not t._guard_asleep() and not t.night.finished and not t.view_in_motion and not blocked
- var chair_ok:=active and can_sit()
- button.visible=usable and (chair_ok or (not standing() and (head.looking or t.is_at_table()) and can_look))
+ var usable:bool=not t._guard_asleep() and not t.view_in_motion and not blocked
+ button.hide() # the primary action owns standing and seated interaction
  var caption:="Сесть" if active else "Встать"
  if button.text!=caption:button.text=caption
  if not usable or not active:_release_stick()
  if active:
   for b:Button in [t.undo_button,t.stack_button,t.reset_button,t.new_button,t.book_button]:
    if b.visible:b.hide()
-  t.salt.toggle.disabled=true
   var heading:="ДВОР" if outdoor else "СТОРОЖКА"
   if t.title_label.text!=heading:t.title_label.text=heading
  _supervise_view()
@@ -188,16 +212,16 @@ func arrive_for_shift()->void:
  _reset_motion(ARRIVAL)
  active=true;suspended=false;head.looking=true;head.peeking=false
  var eye:=ARRIVAL+Vector3.UP*EYE_HEIGHT
- var goal:=Transform3D(Basis.looking_at(Vector3(0.,1.24,-.94)-eye,Vector3.UP),eye)
+ var goal:=Transform3D(Basis.looking_at(GATE_TARGET-eye,Vector3.UP),eye)
  head._angles(goal.basis);head.wanted=goal;t.camera.transform=goal;t.camera.fov=65.
  _set_outdoor(true)
  _supervise_view()
 
 func can_sit()->bool:
- return not outdoor and horizontal(body.position,STAND)<.80 and body.position.x>.56 and body.position.z< -2.72
+ return not outdoor and horizontal(body.position,CHAIR)<1.50 and body.position.x>-.15 and body.position.z< -2.53
 
 func _toggle()->void:
- if t.view_in_motion or t._guard_asleep() or t.night.finished:return
+ if t.view_in_motion or t._guard_asleep():return
  if active:sit()
  else:stand_up()
 
@@ -271,6 +295,39 @@ func _physically_near_door()->bool:
 
 func near_door()->bool:return _physically_near_door()
 
+func near_gate()->bool:
+ return active and outdoor and is_instance_valid(gate) and gate.get_child_count()>0 and horizontal(body.position,GATE_TARGET)<2.05
+
+func gate_action_visible()->bool:
+ return near_gate() and (t.checkin_waiting() or (t.has_method("can_leave_shift") and t.can_leave_shift()))
+
+func has_crossed_exit()->bool:return crossed_exit
+
+func _gate_corridor(pos:Vector3)->bool:return pos.x>3.1 and pos.x<6.45
+
+func toggle_gate()->void:
+ if not gate_action_visible() or is_instance_valid(gate_tween) and gate_tween.is_running():return
+ if gate_open and absf(body.position.z-GATE_PIVOT.z)<.43:return
+ gate_opened_for_exit=not gate_open and not t.checkin_waiting()
+ _animate_gate(not gate_open)
+
+func _animate_gate(open:bool)->void:
+ gate_open=open
+ if is_instance_valid(gate_tween):gate_tween.kill()
+ gate_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ gate_tween.tween_property(gate,"rotation:y",1.48 if open else 0.,.68)
+
+func _observe_front_and_gate(point:Vector3)->void:
+ t.night.front_guard=active and FRONT_YARD.has_point(Vector2(point.x,point.z))
+ if gate_open and not crossed_entrance and t.checkin_waiting() and point.z>-17.62:
+  crossed_entrance=true
+  _animate_gate(false)
+ if gate_open and not t.checkin_waiting() and not gate_opened_for_exit and point.z>-17.62:_animate_gate(false)
+ if gate_opened_for_exit and not crossed_exit and gate_open and _gate_corridor(point) and previous_position.z>=CROSS_EXIT_Z and point.z<CROSS_EXIT_Z:
+  crossed_exit=true
+  if t.has_method("leave_shift"):t.call_deferred("leave_shift")
+
+
 func toggle_door()->void:
  if not _physically_near_door():return
  var p=t.supply.props
@@ -330,6 +387,9 @@ func _physics_process(dt:float)->void:
  _sync_actor_collision()
  if not _can_move():
   _release_stick()
+  if is_instance_valid(t) and not t.night.is_empty():
+   var p:=body.position
+   t.night.front_guard=standing() and FRONT_YARD.has_point(Vector2(p.x,p.z))
   previous_position=current_position
   return
  previous_position=body.position
@@ -344,7 +404,13 @@ func _physics_process(dt:float)->void:
  if not control.is_zero_approx():body.move_and_slide()
  var point:=body.position
  point.x=clampf(point.x,-7.75,7.75)
- point.z=clampf(point.z,-18.48,5.35)
+ # Never clamp a walker standing on the other side into the yard. Only
+ # the right gate corridor can cross the perimeter, with the real leaf open.
+ var crossed_back:=previous_position.z>GATE_PIVOT.z
+ var allowable:bool=gate_open and (t.checkin_waiting() or gate_opened_for_exit) and gate.rotation.y>1.10 and _gate_corridor(point)
+ if not allowable:
+  point.z=clampf(point.z,-18.47,5.35) if crossed_back else minf(point.z,-18.89)
+ point.z=clampf(point.z,-19.94,5.35)
  var dist:=horizontal(previous_position,point)
  # Sample the original physically modeled timber thresholds and slabs.
  # Cache support while idle and do not allocate a new query every tick.
@@ -371,6 +437,7 @@ func _physics_process(dt:float)->void:
     step_audio.stream=bank[foot];step_audio.play()
  var outside_now:=not _inside(body.position)
  if outside_now!=outdoor:_set_outdoor(outside_now)
+ _observe_front_and_gate(body.position)
 
 func render(dt:float)->void:
  if not active:return
@@ -385,3 +452,4 @@ func render(dt:float)->void:
  foot_bob=lerpf(foot_bob,bob,1.-exp(-dt*18.))
  var target:=Transform3D(head.wanted.basis,eye+Vector3.UP*(EYE_HEIGHT+foot_bob))
  if not t.camera.transform.is_equal_approx(target):t.camera.transform=target
+ if is_instance_valid(t.salt) and t.salt.blend<=0.:t.camera.fov=65.

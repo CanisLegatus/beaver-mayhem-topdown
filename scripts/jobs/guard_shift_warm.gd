@@ -105,6 +105,16 @@ func _warm()->void:
  if is_instance_valid(skeleton):skeleton.force_update_all_bone_transforms()
  await _render_frame()
  _status(3,"Подготовка карт")
+ if table.night.has("payroll") and not table.state.get("dealt",true):
+  table.camera.transform=table.table_transform;table.camera.fov=56.
+  # Submit all genuine card faces without dealing them to the player. The
+  # loading veil stays opaque and undo restores every node and the blank table.
+  for id:int in table.card_nodes:
+   var card:Node3D=table.card_nodes[id]
+   _show(card)
+   card.position=table.anchors[id%8]+Vector3(0.,.026+float(id/8)*.010,float(id/8)*.25)
+  await _render_frame()
+  _undo_visuals()
  table.camera.transform=table.durak_transform;table.camera.fov=63.
  _show(table.durak_tray)
  _show(table.tea.fill)

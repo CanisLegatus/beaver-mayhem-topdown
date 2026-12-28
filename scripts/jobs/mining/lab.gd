@@ -4,11 +4,15 @@ const Terrain=preload("res://scripts/jobs/mining/voxel_quarry.gd")
 const FieldOps=preload("res://scripts/jobs/mining/field_ops.gd")
 const Terminal=preload("res://scripts/jobs/mining/terminal.gd")
 const Resolution=preload("res://scripts/systems/scene_resolution.gd")
+const RenderWarm=preload("res://scripts/systems/scene_render_warmup.gd")
 const Stick=preload("res://scripts/jobs/guard_walk_stick.gd")
 const HUT=preload("res://assets/jobs/mining/digger-hut.glb")
 const SITE=preload("res://assets/jobs/mining/digger-site.glb")
 const DOOR=preload("res://assets/jobs/mining/digger-door.glb")
 const SHOVEL=preload("res://assets/jobs/mining/digger-shovel.glb")
+const AUGER=preload("res://assets/jobs/mining/digger-auger.glb")
+const DRILL_MOTOR=preload("res://assets/audio/jobs/mining/drill_motor.ogg")
+const DRILL_LOAD=preload("res://assets/audio/jobs/mining/drill_load.ogg")
 const STEPS_WOOD=[preload("res://assets/audio/street/step_wood_a.ogg"),preload("res://assets/audio/street/step_wood_b.ogg"),preload("res://assets/audio/street/step_wood_c.ogg")]
 const STEPS_DIRT=[preload("res://assets/audio/street/step_grass_a.ogg"),preload("res://assets/audio/street/step_grass_b.ogg"),preload("res://assets/audio/street/step_grass_c.ogg")]
 const SOFT=[preload("res://assets/audio/jobs/mining/soft_a.ogg"),preload("res://assets/audio/jobs/mining/soft_b.ogg"),preload("res://assets/audio/jobs/mining/soft_c.ogg")]
@@ -16,6 +20,8 @@ const HARD=[preload("res://assets/audio/jobs/mining/hard_a.ogg"),preload("res://
 const WIND=preload("res://assets/audio/district/verge.ogg")
 const START:=Vector3(.1,.085,2.0)
 const RACK:=Vector3(1.70,.86,1.22)
+const DRILL_RACK:=Vector3(1.70,1.05,1.95)
+const DRILL_REACH:=2.40
 const CRT:=Vector3(-1.05,1.18,3.187)
 const HINGE:=Vector3(-.49,.08,.04)
 const REACH:=2.05
@@ -49,6 +55,17 @@ var rack:Node3D
 var carried:Node3D
 var carry_mount:Node3D
 var tool_taken:=false
+var drill_taken:=false
+var drill_rack:Node3D
+var drill_carry:Node3D
+var drill_bit:Node3D
+var drill_tip:Node3D
+var drill_motor:AudioStreamPlayer3D
+var drill_load:AudioStreamPlayer3D
+var drill_held:=false
+var drill_contact_error:=0.
+var drill_spin:=0.
+var drill_cycles:=0
 var door_open:=true
 var door_tween:Tween
 var yaw:=2.82
@@ -75,6 +92,11 @@ var crt_text:Label3D
 var terminal_open:=false
 var closing:=false
 var ready_play:=false
+var render_warm
+var load_us:=0
+var load_started_us:=0
+var warm_state:Array[Dictionary]=[]
+var warm_particles:GPUParticles3D
 var input_paused:=false
 var step_sound:AudioStreamPlayer3D
 var impact_sound:AudioStreamPlayer3D
@@ -129,7 +151,11 @@ func begin(owner:Node,host:Control,_job:="digger")->void:
  _build_ui()
  # Keep heavy density/geometry off the ordinary main menu. The loading
  # plate is shown before the one-time finite site construction.
- _build.call_deferred()
+ if DisplayServer.get_name()!="headless" and RenderingServer.render_loop_enabled:
+  # Let the loading plate draw before the one-time finite mesh build.
+  await get_tree().process_frame
+  if not closing:await get_tree().process_frame
+ if not closing and is_inside_tree():_build.call_deferred()
 
 func _btn(text:String,rect:Rect2,on_press:Callable)->Button:
  var b:=Button.new();b.text=text;b.position=rect.position;b.size=rect.size
@@ -147,13 +173,19 @@ func _build_ui()->void:
  action=_btn("Действие",Rect2(756,403,190,58),_context_action);action.hide()
  start_button=action
  dig_button=_btn("Копать",Rect2(756,470,190,58),request_dig);dig_button.hide()
+ dig_button.button_down.connect(func():
+  if drill_taken and is_instance_valid(ops) and not ops.machine.engaged:
+   drill_held=true;request_dig())
+ dig_button.button_up.connect(func():drill_held=false)
  joystick=Stick.new();joystick.size=Vector2(120,120);joystick.position=Vector2(18,380);joystick.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(joystick);joystick.hide()
  cross=_label("+",Vector2(470,251),18);cross.hide()
  terminal=Terminal.new();terminal.metrics=_terminal_status
  _terminal_ui()
 
 func _build()->void:
- viewport=SubViewport.new();viewport.own_world_3d=true;viewport.audio_listener_enable_3d=true;viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+ if closing:return
+ load_started_us=Time.get_ticks_usec()
+ viewport=SubViewport.new();viewport.own_world_3d=true;viewport.audio_listener_enable_3d=true;viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
  viewport.msaa_3d=Viewport.MSAA_2X;viewport.own_world_3d=true;viewport.gui_disable_input=true;add_child(viewport)
  surface=TextureRect.new();surface.texture=viewport.get_texture();surface.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  surface.size=Vector2(960,540);surface.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(surface);move_child(surface,0)
@@ -167,13 +199,14 @@ func _build()->void:
  env.environment.ambient_light_color=Color("#c4d2d7");env.environment.ambient_light_energy=.48;space.add_child(env)
  var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-48.,-33.,0.);sun.light_color=Color("#ffddae");sun.light_energy=1.04
  sun.shadow_enabled=not bool(game.low_quality);sun.directional_shadow_max_distance=36.;space.add_child(sun)
- terrain=Terrain.new();space.add_child(terrain);terrain.setup(seed_value)
+ terrain=Terrain.new();space.add_child(terrain);terrain.setup(seed_value,OS.is_debug_build() and OS.get_environment("BEAVER_DIGGER_LEGACY_QA")=="1")
  hut=HUT.instantiate();space.add_child(hut);_finish_model(hut,true);_collision_model(hut)
  if not ResourceLoader.exists("res://assets/jobs/mining/digger-site-upgrade.glb"):
   site=SITE.instantiate();space.add_child(site);_finish_model(site);_collision_model(site)
  door=DOOR.instantiate();door.position=HINGE;door.rotation.y=1.48;space.add_child(door);_finish_model(door)
  _collision_model(door,true)
  rack=SHOVEL.instantiate();rack.position=RACK;rack.rotation=Vector3(0.,-PI/2.,-.065);space.add_child(rack);_finish_model(rack)
+ drill_rack=AUGER.instantiate();drill_rack.position=DRILL_RACK;drill_rack.rotation.x=-PI/2.;space.add_child(drill_rack)
  var bulb:=OmniLight3D.new();bulb.position=Vector3(0,2.32,2.25);bulb.omni_range=4.;bulb.light_energy=.78;bulb.light_color=Color("#ffdeaa");space.add_child(bulb)
  _boundary()
  body=CharacterBody3D.new();body.name="PhysicalDigger";body.collision_layer=2;body.collision_mask=5;body.floor_snap_length=.35;body.floor_max_angle=deg_to_rad(52.)
@@ -183,7 +216,13 @@ func _build()->void:
  cam=Camera3D.new();cam.near=.04;cam.far=205.;cam.fov=65.;body.add_child(cam);cam.position=Vector3(0,EYE,0);cam.current=true
  var lamp:=SpotLight3D.new();lamp.name="DeepWorkLight";lamp.position=Vector3(.04,.04,0.);lamp.spot_range=9.;lamp.spot_angle=48.;lamp.light_color=Color("#ffe7c0");lamp.light_energy=0.;cam.add_child(lamp)
  _camera()
- carry_mount=Node3D.new();cam.add_child(carry_mount);carried=SHOVEL.instantiate();carry_mount.add_child(carried);_finish_model(carried);carry_mount.hide();_carry_rest()
+ carry_mount=Node3D.new();cam.add_child(carry_mount);carried=SHOVEL.instantiate();carry_mount.add_child(carried);_finish_model(carried);carry_mount.hide()
+ drill_carry=AUGER.instantiate();carry_mount.add_child(drill_carry);drill_carry.hide()
+ drill_bit=drill_carry.find_child("DrillBit",true,false) as Node3D
+ drill_tip=drill_carry.find_child("DrillTip",true,false) as Node3D
+ drill_motor=AudioStreamPlayer3D.new();drill_motor.stream=DRILL_MOTOR;drill_motor.bus=&"SFX";drill_motor.volume_db=-12.;carry_mount.add_child(drill_motor)
+ drill_load=AudioStreamPlayer3D.new();drill_load.stream=DRILL_LOAD;drill_load.bus=&"SFX";drill_load.volume_db=-13.;carry_mount.add_child(drill_load)
+ _carry_rest()
  step_sound=AudioStreamPlayer3D.new();step_sound.bus=&"SFX";step_sound.volume_db=-15.;step_sound.unit_size=1.;body.add_child(step_sound)
  impact_sound=AudioStreamPlayer3D.new();impact_sound.bus=&"SFX";impact_sound.volume_db=-4.;impact_sound.unit_size=2.;space.add_child(impact_sound)
  ambient=AudioStreamPlayer.new();ambient.bus=&"SFX";ambient.stream=WIND;ambient.volume_db=-24.;add_child(ambient);ambient.finished.connect(func():if is_instance_valid(ambient):ambient.play());ambient.play()
@@ -192,10 +231,90 @@ func _build()->void:
  ops=FieldOps.new();ops.name="QuarryOperations";add_child(ops)
  operations=ops.operations
  ops.initialize(self,env.environment,sun,seed_value,_wallet_balance if not practice_mode else Callable(),_wallet_change if not practice_mode else Callable())
+ _prepare_render_warmup()
+ while not render_warm.step():
+  await get_tree().process_frame
+  if closing or not is_inside_tree():return
+ viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+ load_us=Time.get_ticks_usec()-load_started_us
  joystick.show();cross.show()
  ready_play=true
  hint.text="WASD / левый стик · правый свайп — обзор"
  _refresh()
+
+func _prepare_render_warmup()->void:
+ var eye:=cam.global_position
+ var delivery=ops.delivery
+ var porter:Vector3=delivery.to_global(delivery._courier_doorstep())
+ var van:Vector3=delivery.to_global(delivery.CAR_STOP)
+ var rows:Array[Dictionary]=[
+  {"name":"arrive at hut","eye":eye,"toward":eye-cam.global_basis.z},
+  {"name":"first turn toward yard","eye":eye,"toward":Vector3(0.,1.4,-3.)},
+  {"name":"first look across excavation","eye":Vector3(0.,2.55,-4.),"toward":Vector3(0.,3.1,-19.)},
+  {"name":"excavator from cab and yard","eye":Vector3(-1.5,2.1,-.60),"toward":Vector3(-3.3,1.1,-2.05)},
+  {"name":"shovel and radar","eye":eye,"toward":eye+Vector3.FORWARD,"enter":_warm_tools.bind(false),"restore":_restore_warm_nodes},
+  {"name":"auger, clay chips and ore","eye":Vector3(0.,2.25,-3.4),"toward":Vector3(0.,.1,-6.),
+   "enter":_warm_tools.bind(true),"restore":_restore_warm_nodes},
+  {"name":"delivery contents and courier","eye":porter+Vector3(.38,1.47,-1.35),"toward":porter+Vector3(0.,.85,-.37),
+   "enter":_warm_delivery,"restore":_restore_warm_nodes},
+  {"name":"delivery van from side","eye":van+Vector3(3.0,1.45,-3.9),"toward":van+Vector3.UP,
+   "enter":_warm_delivery,"restore":_restore_warm_nodes},
+  {"name":"yard actors, water and rain","eye":Vector3(2.2,1.7,-.8),"toward":Vector3(5.2,.7,1.40),
+   "enter":_warm_yard,"restore":_restore_warm_yard},
+  {"name":"first presentation at native resolution","presentation":true},
+ ]
+ render_warm=RenderWarm.new()
+ render_warm.setup(self,viewport,cam,rows)
+
+func _warm_node(node:Node3D,shown:=true)->void:
+ if not is_instance_valid(node):return
+ warm_state.append({"node":node,"transform":node.transform,"visible":node.visible})
+ node.visible=shown
+
+func _warm_tools(auger:bool)->void:
+ _warm_node(cam);cam.global_transform=render_warm.eye.global_transform
+ _warm_node(carry_mount);_warm_node(carried,not auger);_warm_node(drill_carry,auger)
+ _warm_node(ops.hand_radar,not auger);_warm_node(ops.can_mount,auger)
+ if auger:
+  carry_mount.position=Vector3(.34,-.34,-.36);carry_mount.rotation=Vector3(-.10,-.18,.08)
+  warm_particles=dust.duplicate(0) as GPUParticles3D
+  space.add_child(warm_particles);warm_particles.global_position=render_warm.eye.global_position-render_warm.eye.global_basis.z*1.6
+  warm_particles.preprocess=.16;warm_particles.restart();warm_particles.emitting=true
+  _warm_node(ops.loose_ore)
+ else:
+  carry_mount.position=Vector3(.29,-.25,-.66);carry_mount.rotation=Vector3(1.16,-.11,-.16)
+
+func _warm_delivery()->void:
+ var delivery=ops.delivery
+ _warm_node(delivery.courier);delivery.courier.position=delivery._courier_doorstep()
+ _warm_node(delivery.car);delivery.car.position=delivery.CAR_STOP
+ _warm_node(delivery.bag);delivery.bag.position=delivery.CARRY_FRONT
+ _warm_node(delivery.bag_lid);delivery.bag_lid.rotation.x=-1.63
+ _warm_node(delivery.bag_items)
+ _warm_node(delivery.contact_shadow);_warm_node(delivery.vehicle_shadow)
+
+func _warm_yard()->void:
+ _warm_node(ops.dog);_warm_node(ops.thief)
+ ops.thief.global_position=Vector3(4.44,.05,1.24)
+ _warm_node(ops.feed_portion);_warm_node(ops.ore_pile);_warm_node(ops.thief_fuel)
+ var plan:Dictionary=ops.weather.plan
+ if plan.kind!="clear":ops.weather.observe(float(plan.start)+32.)
+
+func _restore_warm_yard()->void:
+ if is_instance_valid(ops):ops.weather.observe(float(ops.operations.watch.seconds))
+ _restore_warm_nodes()
+
+func _restore_warm_nodes()->void:
+ if is_instance_valid(warm_particles):warm_particles.queue_free()
+ warm_particles=null
+ for row:Dictionary in warm_state:
+  if is_instance_valid(row.node):
+   row.node.transform=row.transform
+   row.node.visible=row.visible
+ warm_state.clear()
+
+func _exit_tree()->void:
+ if render_warm!=null:render_warm.close()
 
 func fit_full_frame(rect:Rect2)->void:
  if is_instance_valid(surface):
@@ -260,7 +379,7 @@ func _terminal_ui()->void:
 
 func _terminal_status()->String:
  if not is_instance_valid(terrain):return "Карьер загружается…"
- return "Грунт: %.3f м³ извлечено / 100 м³\nУдалено %d ячеек плотности\nУдаров: %d; чанков обновлено: %d\nОстаток выработки: %.3f м³\nЛопата: %s"%[terrain.volume(),terrain.removed_total,terrain.stroke_count,terrain.last_dirty_count,terrain.remaining_volume(),"взята" if tool_taken else "на стойке"]
+ return "Грунт: %.3f м³ извлечено / 100 м³\nУдалено %d ячеек плотности\nУдаров: %d; чанков обновлено: %d\nОстаток выработки: %.3f м³\nИнструмент: %s"%[terrain.volume(),terrain.removed_total,terrain.stroke_count,terrain.last_dirty_count,terrain.remaining_volume(),"бур" if drill_taken else "взята" if tool_taken else "на стойке"]
 
 func _refresh_terminal_text()->void:
  terminal_text.text=terminal.output(30)
@@ -281,7 +400,7 @@ func _camera()->void:
 
 func _look(delta:Vector2)->void:
  if striking or _modal():return
- yaw=wrapf(yaw-delta.x*.005,-PI,PI);pitch=clampf(pitch-delta.y*.0048,-1.26,1.16);_camera()
+ yaw=wrapf(yaw-delta.x*.005,-PI,PI);pitch=clampf(pitch-delta.y*.0048,-1.54,1.35);_camera()
 
 func _surface_input(e:InputEvent)->void:
  if not ready_play or _modal() or input_paused:return
@@ -303,6 +422,7 @@ func _surface_input(e:InputEvent)->void:
  elif e is InputEventMouseMotion and mouse_look:_look(e.relative);accept_event()
 
 func _input(e:InputEvent)->void:
+ if e is InputEventScreenTouch and not e.pressed:drill_held=false
  if not ready_play or _modal() or input_paused:return
  if e is InputEventKey and e.pressed and not e.echo:
   if e.physical_keycode==KEY_E:_context_action();get_viewport().set_input_as_handled()
@@ -310,19 +430,22 @@ func _input(e:InputEvent)->void:
 
 func _notification(what:int)->void:
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
-  axis=Vector2.ZERO;mov_id=-1;look_id=-1;mouse_look=false;input_paused=true
+  axis=Vector2.ZERO;mov_id=-1;look_id=-1;mouse_look=false;drill_held=false;input_paused=true
  elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED,NOTIFICATION_WM_WINDOW_FOCUS_IN]:input_paused=false
 
 func _physics_process(dt:float)->void:
  if not ready_play or closing or input_paused:return
  active_frames+=1
+ if is_instance_valid(drill_bit):
+  drill_spin=move_toward(drill_spin,24. if striking and drill_taken else 0.,dt*90.)
+  drill_bit.rotation.z=wrapf(drill_bit.rotation.z+drill_spin*dt,-PI,PI)
  var blocked:bool=_modal() or striking or ops.pouring
  var move:=Vector2.ZERO if blocked else axis
  if not blocked:
   move+=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
   move=move.limit_length()
  ops.step(dt,move)
- if ops.machine.engaged or operations.watch.finished:
+ if ops.machine.engaged:
   joystick.axis=axis;joystick.queue_redraw()
   if active_frames%3==0:_refresh()
   return
@@ -355,7 +478,7 @@ func _physics_process(dt:float)->void:
   step_sound.stream=bank[int(total_distance/.64)%bank.size()];step_sound.play()
  var lamp:SpotLight3D=cam.get_node("DeepWorkLight")
  lamp.light_energy=move_toward(lamp.light_energy,0.65*(1.-smoothstep(-6.8,-3.6,body.position.y)),dt*2.)
- if not striking and tool_taken and not operations.carried_can:_carry_rest()
+ if not striking and has_hand_tool() and not operations.carried_can:_carry_rest()
  joystick.axis=axis;joystick.queue_redraw()
  if body.position.y< Terrain.ORIGIN.y-1.0:
   # Defensive fallback only if a corrupted scene drops outside the finite
@@ -367,11 +490,21 @@ func _inside()->bool:
  var p:=body.position
  return absf(p.x)<2.06 and p.z>.04 and p.z<4.08
 
-func _ray(max_distance:=REACH)->Dictionary:
+func _ray(max_distance:=REACH,allow_terrain_seam:=false)->Dictionary:
  var from:=cam.global_position;var dir:=-cam.global_basis.z
  var q:=PhysicsRayQueryParameters3D.create(from,from+dir*max_distance,1)
  q.exclude=[body.get_rid()]
- return space.get_world_3d().direct_space_state.intersect_ray(q)
+ var state:=space.get_world_3d().direct_space_state
+ var hit:=state.intersect_ray(q)
+ if not hit.is_empty() or not allow_terrain_seam:return hit
+ # The exact ray can fall numerically between independently meshed chunks.
+ # Require a real nearby hit on terrain; never extend reach or fake a contact.
+ var x:=cam.global_basis.x*.001;var y:=cam.global_basis.y*.001
+ for offset:Vector3 in [x+y,-x-y,x-y]:
+  q.from=from+offset;q.to=q.from+dir*max_distance
+  hit=state.intersect_ray(q)
+  if not hit.is_empty() and terrain.is_ancestor_of(hit.collider):return hit
+ return {}
 
 func _looking_at(point:Vector3,radius:float,max_distance:=2.1)->bool:
  var delta:=point-cam.global_position
@@ -387,7 +520,9 @@ func _kind()->String:
  if not is_instance_valid(ops):return ""
  var alternate:String=ops.aim_kind()
  if not alternate.is_empty():return alternate
- if _is_working() and not tool_taken and _looking_at(RACK+Vector3.UP*.15,.35):return "shovel"
+ if _is_working() and not operations.carried_can:
+  if not drill_taken and _looking_at(DRILL_RACK-Vector3.UP*.05,.32):return "drill"
+  if not tool_taken and _looking_at(RACK+Vector3.UP*.15,.35):return "shovel"
  if _looking_at(CRT,.37,2.15):return "terminal"
  # Door handle may be open on opposite face; target jamb or actual leaf.
  var point:=door.to_global(Vector3(.82,1.,.04))
@@ -397,28 +532,29 @@ func _kind()->String:
 func _refresh()->void:
  if not ready_play or _modal():return
  status.text="КОПАТЕЛЬ 2000   ·   "+ops.short_status()
- if operations.watch.finished:return
  var veh:bool=ops.machine.engaged
  context.text=("Дизель %.1f / 12 л · %s"%[operations.tank,"двигатель запущен" if ops.machine.running else "двигатель заглушён"]) if veh else (
-  ("Лопата в руках" if tool_taken else "Лопата на стойке")+" · дизель %d кан. · Жучка %d%%"%[operations.stock.diesel,roundi(operations.stock.satiety)] if _is_working() else "Карьер открыт для осмотра · начните смену у табельного терминала")
+  ("Электробур в руках" if drill_taken else "Лопата в руках" if tool_taken else "Инструменты на стойке")+" · дизель %d кан. · Жучка %d%%"%[operations.stock.diesel,roundi(operations.stock.satiety)] if _is_working() else ("Вернитесь в бытовку и отметьтесь у терминала" if operations.checkout_pending() else "Карьер открыт для осмотра · начните смену у табельного терминала"))
  action_kind=_kind()
  action.visible=not striking and not ops.pouring and not action_kind.is_empty()
  var label:String=ops.caption(action_kind)
  match action_kind:
   "shovel":label="Взять лопату"
+  "drill":label="Взять электробур"
   "terminal":label="Терминал"
   "door":label="Закрыть дверь" if door_open else "Открыть дверь"
  action.text=label
- last_ray=_ray(4.5 if veh else REACH)
+ last_ray=_ray(5.1 if veh else DRILL_REACH if drill_taken else REACH)
  var hittable:bool=not last_ray.is_empty() and terrain.is_ancestor_of(last_ray.collider)
- dig_button.visible=_is_working() and (veh or (tool_taken and not operations.carried_can))
- dig_button.text="Ковш" if veh else "Копать"
- dig_button.disabled=not hittable or striking or (not ops.machine.running or ops.machine.arm_busy or not ops.machine.target_valid(last_ray.position) if veh else not body.is_on_floor())
+ dig_button.visible=_is_working() and (veh or (has_hand_tool() and not operations.carried_can))
+ dig_button.text="Ковш" if veh else "Бурить" if drill_taken else "Копать"
+ dig_button.disabled=not hittable or (striking and not drill_held) or (not ops.machine.running or ops.machine.arm_busy or not ops.machine.target_valid(last_ray.position) if veh else not body.is_on_floor())
  if Time.get_ticks_msec()>notice_until:
-  if not _is_working():hint.text="Начните смену!  ·  Стик — ходьба, свайп — обзор"
+  if operations.checkout_pending():hint.text="Время вышло. Сделайте чек-аут у терминала в бытовке."
+  elif not _is_working():hint.text="Начните смену!  ·  Стик — ходьба, свайп — обзор"
   elif hittable and dig_button.visible:
    var cell:Vector3i=terrain.cell_at(last_ray.position-last_ray.normal*.23)
-   hint.text=Terrain.NAMES[terrain.get_cell(cell)]+(" · Ковш" if veh else " · Лопата")
+   hint.text=Terrain.NAMES[terrain.get_cell(cell)]+(" · Ковш" if veh else " · Бур" if drill_taken else " · Лопата")
   else:hint.text="WASD / левый стик · правый свайп — обзор"
 
 func _context_action()->void:
@@ -427,7 +563,12 @@ func _context_action()->void:
  match kind:
   "shovel":
    if not _is_working():return
-   tool_taken=true;rack.hide();carry_mount.visible=not operations.carried_can;_set_notice("Лопата взята.");action_hits+=1
+   _select_tool(false)
+   _set_notice("Лопата взята.");action_hits+=1
+  "drill":
+   if not _is_working():return
+   _select_tool(true)
+   _set_notice("Электробур взят. Направьте на грунт, удерживайте «Бурить».");action_hits+=1
   "terminal":_open_terminal()
   "door":
    if is_instance_valid(door_tween) and door_tween.is_running():return
@@ -473,23 +614,38 @@ func _finish_model(model:Node3D,authored:=false)->void:
    finish.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
    shared_materials[name]=finish;mesh.set_surface_override_material(i,finish)
 
+func has_hand_tool()->bool:return tool_taken or drill_taken
+
+func _select_tool(drill:bool)->void:
+ drill_taken=drill;tool_taken=not drill
+ rack.visible=not tool_taken;drill_rack.visible=not drill_taken
+ carried.visible=tool_taken;drill_carry.visible=drill_taken
+ carry_mount.visible=not operations.carried_can
+ _carry_rest()
+
 func _carry_rest()->void:
  if not is_instance_valid(carry_mount):return
  var sway:=sin(total_distance*8.)*.012
+ if drill_taken:
+  carry_mount.position=Vector3(.34,-.34+sway,-.36)
+  carry_mount.rotation=Vector3(-.10,-.18,.08+sway*.5)
+  return
  carry_mount.position=Vector3(.29,-.25+sway,-.66)
  carry_mount.rotation=Vector3(1.16,-.11,-.16+sway*.5)
 
 func request_dig()->void:
  if not ready_play or striking or _modal() or ops.pouring:return
- if not _is_working():_set_notice("Начните смену!");return
+ if not _is_working():_set_notice("Работы остановлены. Сделайте чек-аут." if operations.checkout_pending() else "Начните смену!");return
  if ops.machine.engaged:
-  var target:=_ray(4.5)
+  var target:=_ray(5.1,true)
   if not target.is_empty() and terrain.is_ancestor_of(target.collider) and ops.machine.scoop(target,_machine_contact):return
   _set_notice("Грунт вне досягаемости ковша или копалка не готова.")
   return
+ if drill_taken and not operations.carried_can and body.is_on_floor():
+  _request_drill();return
  if operations.carried_can or not tool_taken or not body.is_on_floor():
   rejected_count+=1;_set_notice("Нужна лопата и твёрдая опора.");return
- var hit:=_ray()
+ var hit:=_ray(REACH,true)
  if hit.is_empty() or not terrain.is_ancestor_of(hit.collider):
   rejected_count+=1;_set_notice("Нет грунта в пределах лопаты.");return
  striking=true;strike_count+=1;axis=Vector2.ZERO;stroke_contact=hit.position
@@ -511,6 +667,50 @@ func request_dig()->void:
  stroke.set_ease(Tween.EASE_IN_OUT);stroke.tween_property(carry_mount,"transform",from,.23)
  stroke.tween_callback(func():striking=false;_carry_rest();_refresh())
  _refresh()
+
+# Separate handheld drilling motion, actual helix spins about its authored
+# axle. Remove only material at the animated contact, not at an arbitrary ray.
+func _request_drill()->void:
+ var hit:=_ray(DRILL_REACH,true)
+ if hit.is_empty() or not terrain.is_ancestor_of(hit.collider):
+  _set_notice("Грунт вне досягаемости бура.");return
+ if not is_instance_valid(drill_tip):return
+ var forward:Vector3=-cam.global_basis.z
+ if forward.dot(hit.normal)>-.10:
+  _set_notice("Направьте бур в поверхность.");return
+ striking=true;axis=Vector2.ZERO;strike_count+=1
+ var rest:=carry_mount.transform
+ var local:Vector3=cam.to_local(hit.position)
+ var direction:=cam.global_basis.inverse()*forward
+ var orient:=Basis.looking_at(direction,Vector3.UP)
+ var tip_local:=Vector3(0.,0.,-.968)
+ var at:=Transform3D(orient,local-orient*tip_local)
+ # Gearbox moves forward, spins and feeds into real removed soil.
+ var feed:=at;feed.origin+=direction*.27
+ stroke=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ drill_motor.play(.24)
+ stroke.tween_property(carry_mount,"transform",at,.20)
+ stroke.tween_callback(func():_drill_contact(hit,forward))
+ stroke.tween_property(carry_mount,"transform",feed,.38)
+ stroke.tween_property(carry_mount,"transform",rest,.22)
+ stroke.tween_callback(func():
+  drill_motor.stop();drill_load.stop()
+  striking=false;_carry_rest();_refresh()
+  if drill_held and _is_working() and drill_taken and not _modal() and body.is_on_floor():request_dig.call_deferred())
+ _refresh()
+
+func _drill_contact(hit:Dictionary,direction:Vector3)->void:
+ if not _is_working() or not drill_taken:return
+ drill_contact_error=drill_tip.global_position.distance_to(hit.position)
+ if drill_contact_error>.09:
+  _set_notice("Бур не коснулся грунта.");return
+ last_result=terrain.dig(hit.position,hit.normal,body.position,true,body.is_on_floor(),false,direction)
+ if int(last_result.get("count",0))<=0:
+  _set_notice(String(last_result.get("reason","Бур не берёт грунт.")));return
+ drill_cycles+=1;drill_load.play(.07);ops.pop_ore(last_result)
+ dust.global_position=hit.position+hit.normal*.035;dust.restart();dust.emitting=true
+ _set_notice("Бур +%.3f м³ · руда +%.1f кг"%[last_result.volume,float(last_result.get("ore",0))*.1])
+ _refresh_terminal_text()
 
 func _contact(hit:Dictionary)->void:
  if not _is_working():return
@@ -551,4 +751,6 @@ func back()->void:
  if is_instance_valid(ops) and ops.mode not in ["","receipt"]:
   ops.close_panel();return
  if closing:return
+ if operations!=null and operations.checkout_pending():
+  _set_notice("Сначала отметьтесь у табельного терминала.");return
  closing=true;axis=Vector2.ZERO;closed.emit.call_deferred()

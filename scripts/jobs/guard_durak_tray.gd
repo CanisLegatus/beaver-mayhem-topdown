@@ -3,9 +3,13 @@ extends Node3D
 ## never either player's hidden hand, and never changes the game state.
 const Tray=preload("res://assets/jobs/guard/keeper-durak-tray.glb")
 const Rules=preload("res://scripts/minigames/guard_durak_rules.gd")
-const LOCATION:=Vector3(-.07,.398,-2.64)
-const DOG_SEAT:=LOCATION+Vector3(-.49,-.370,0.)
-const PLAYER_EYE:=Vector3(.89,1.10,-2.54)
+const LOCATION:=Vector3(-.96,.398,-2.83)
+const DOG_SEAT:=LOCATION+Vector3(.026,-.370,.50)
+const PLAYER_EYE:=Vector3(-.25,1.23,-3.14)
+const SURFACE:=LOCATION+Vector3(0.,.016,0.)
+const YAW:=PI*.5
+
+static func world_slot(offset:Vector3)->Vector3:return LOCATION+Basis(Vector3.UP,YAW)*offset
 const TRACK_Z:=[0.0,.049,-.049,.098,-.098,.147]
 var stock_mesh:Mesh
 var stock_material:StandardMaterial3D
@@ -14,7 +18,7 @@ var slots:Dictionary={}
 var pending_paw_card:=-1
 
 func setup(mesh:Mesh)->void:
- position=LOCATION
+ position=LOCATION;rotation.y=YAW
  stock_mesh=mesh
  stock_material=StandardMaterial3D.new()
  stock_material.albedo_color=Color("#e0cba3")

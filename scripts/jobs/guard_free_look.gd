@@ -1,7 +1,9 @@
 extends Node
 ## A seated head rig and a small set of contextual actions, using the existing
 ## live booth rather than switching scenes or restarting the activities.
+const DurakTray=preload("res://scripts/jobs/guard_durak_tray.gd")
 const Props=preload("res://scripts/jobs/guard_supply_props.gd")
+const Radial=preload("res://scripts/jobs/guard_radial_hud.gd")
 const Tea=preload("res://scripts/jobs/guard_tea.gd")
 const DEAD_ZONE:=8.0
 const SENSITIVITY:=0.0065
@@ -33,36 +35,62 @@ var anchor:=Vector2.ZERO
 var last:=Vector2.ZERO
 var moved:=false
 var mouse_button:=MOUSE_BUTTON_NONE
-var queued_aim:=false
+var action_caption:Label
+var rifle_icon:TextureRect
+var ammo_caption:Label
 var walk
+var dog_satiety:Label
 
 func setup(table)->void:
  t=table
- primary=t._button("",Rect2(374,488,212,48),_activate)
+ primary=t._button("",Radial.ACTION,_activate)
  primary.name="GuardContext"
- secondary=t._button("",Rect2(590,488,164,48),_alternate)
+ Radial.circle(primary,Radial.ACTION,"use",Color("#283d34"),Radial.GOLD)
+ secondary=t._button("",Radial.EXTRA,_alternate)
  secondary.name="GuardContextSecondary"
- back=t._button("‹  Обзор",Rect2(655,2,70,48),_leave_focus)
+ Radial.circle(secondary,Radial.EXTRA,"alt",Radial.INK,Radial.TEAL)
+ back=t._button("‹  Обзор",Radial.BACK,_leave_focus)
  back.name="GuardReturnLook"
- reticle=t._label("·",Rect2(0,0,20,20),22,Color("#eee9cb"))
+ reticle=t._label("·",Rect2(0,0,20,20),26,Color("#eee9cb"))
  reticle.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- t.dogs_button.position=Vector2(502,2)
- t.dogs_button.size=Vector2(147,48)
- t.dogs_button.add_theme_font_size_override("font_size",13)
- t.salt.toggle.position=Vector2(402,2)
- t.salt.toggle.size=Vector2(94,48)
- # The built-in raw-touch callback closes over the original action, so
- # provide a distinct compact button with the same mouse/touch path.
- var stock_toggle:Button=t.salt.toggle
- stock_toggle.hide()
- t.salt.toggle=t._button("Ружьё",stock_toggle.get_rect(),_draw_virtual_prop)
+ reticle.add_theme_color_override("font_shadow_color",Color(0,0,0,.7))
+ reticle.add_theme_constant_override("shadow_offset_y",1)
+ action_caption=t._label("",Radial.CAPTION,15,Radial.PAPER)
+ action_caption.add_theme_color_override("font_shadow_color",Color(0,0,0,.84))
+ action_caption.add_theme_constant_override("shadow_offset_y",1)
+ Radial.circle(t.dogs_button,Radial.DOG,"dog",Radial.INK,Radial.TEAL)
+ t.dogs_button.name="GuardCallZhuchka"
+ # The stock button and its direct callback are replaced rather than rebound,
+ # retaining the unified raw touch + mouse handling of the guard table.
+ var original:Button=t.salt.toggle
+ original.hide();original.queue_free()
+ t.salt.toggle=t._button("Ружьё",Radial.RIFLE,_draw_virtual_prop)
  t.salt.toggle.name="GuardVirtualShotgun"
- stock_toggle.queue_free()
+ rifle_icon=Radial.circle(t.salt.toggle,Radial.RIFLE,"rifle",Radial.INK,Radial.GOLD)
+ Radial.circle(t.salt.fire,Radial.FIRE,"fire",Color("#6c362b"),Color("#ffe09c"))
+ t.salt.fire.name="GuardBattleFire"
+ t.salt.fire.gui_input.connect(_fire_look)
+ ammo_caption=t._label("",Rect2(796,511,148,22),14,Radial.PAPER)
+ ammo_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ ammo_caption.add_theme_color_override("font_shadow_color",Color(0,0,0,.9))
+ ammo_caption.add_theme_constant_override("shadow_offset_y",1)
+ t.undo_button.position=Vector2(298,486)
+ t.stack_button.position=Vector2(444,486)
+ t.title_label.add_theme_font_size_override("font_size",19)
  t.status.position.x=293
- t.status.size.x=106
+ t.status.size.x=118
  t.status.add_theme_font_size_override("font_size",13)
+ t.notice.position=Vector2(16,54);t.notice.size=Vector2(630,32)
+ t.notice.add_theme_font_size_override("font_size",15)
+ t.notice.add_theme_color_override("font_shadow_color",Color(0,0,0,.9))
+ t.notice.add_theme_constant_override("shadow_offset_y",1)
  if is_instance_valid(t.supply) and is_instance_valid(t.supply.props):
   walk=preload("res://scripts/jobs/guard_walk.gd").new();add_child(walk);walk.setup(t,self)
+ if not t.supply_stock.is_empty():
+  dog_satiety=t._label("",Rect2(431,10,101,25),13,Color("#eee9cb"))
+  dog_satiety.name="GuardDogSatiety"
+  dog_satiety.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+  dog_satiety.mouse_filter=Control.MOUSE_FILTER_IGNORE
  t.shift_countdown.size.x=111
  t.shift_countdown.add_theme_font_size_override("font_size",13)
  refresh()
@@ -138,14 +166,13 @@ func reset_for_view(view:String)->void:
   wanted=t.supply.pose()
  else:peeking=false
  looking=false
- queued_aim=false
 
 func input(e:InputEvent)->bool:
+ if t.has_method("guard_overlay_open") and t.guard_overlay_open():return true
  var standing:bool=is_instance_valid(walk) and walk.active
  if standing and walk.input(e):return true
  if standing and walk.input_paused:return false
- if t._guard_asleep() or t.night.finished or t.view_in_motion or t.coffee_view or t.coffee_discard_view or t.diagnostic_view:return false
- if t.salt.aimed or t.salt.blend>0.001:return false
+ if t._guard_asleep() or t.view_in_motion or t.coffee_view or t.coffee_discard_view or t.diagnostic_view:return false
  if is_instance_valid(t.supply) and t.supply.open_now() and not peeking:return false
  var id:=-2
  var at:=Vector2.ZERO
@@ -181,10 +208,10 @@ func input(e:InputEvent)->bool:
  else:
   if not moved and at.distance_to(anchor)>=DEAD_ZONE:
    _on_drag(at-anchor);moved=true
-  if not moved and not looking and not peeking and t.is_at_table():
+  if not moved and not looking and not peeking and t.is_at_table() and not t.salt.aimed:
    t._activate(t._pick(at))
   # Quick observation does not add a window target to the interaction ray.
-  if moved and not peeking and not (is_instance_valid(walk) and walk.active):
+  if moved and not peeking and not t.salt.aimed and not t.night.finished and not (is_instance_valid(walk) and walk.active):
    var diff:=at-anchor
    if diff.y< -130. and absf(diff.x)<absf(diff.y)*.24 and absf(yaw)<.45:
     _remember();t._set_view(true)
@@ -199,7 +226,7 @@ func _remember()->void:
  has_history=true
 
 func _leave_focus()->void:
- if t.view_in_motion or t._guard_asleep() or t.night.finished:return
+ if t.view_in_motion or t._guard_asleep():return
  if is_instance_valid(walk) and walk.suspended:
   walk.resume();return
  var pose:Transform3D=t.camera.transform
@@ -216,15 +243,34 @@ func _leave_focus()->void:
  refresh()
 
 func _draw_virtual_prop()->void:
- if t._checkin_required():return
- if is_instance_valid(walk) and walk.active:return
- if t.view_in_motion or t._guard_asleep() or t.night.finished or t.coffee_discard_view:return
+ if t.salt.aimed:t.salt.leave();refresh();return
+ if t._checkin_required() or t.night.finished or t._guard_asleep() or t.coffee_discard_view:return
+ if t.has_method("guard_overlay_open") and t.guard_overlay_open():return
  if retract_peek(_draw_virtual_prop):return
- if t.salt.aimed or t.night.outside:
-  t.salt.switch_aim();return
- _remember()
- t._set_view(true)
- queued_aim=true
+ if is_instance_valid(t.supply) and t.supply.open_now():t.supply.close()
+ if t.view_in_motion:
+  var tween:Tween=t.camera_tween
+  if is_instance_valid(tween) and tween.is_running():tween.finished.connect(_draw_virtual_prop,CONNECT_ONE_SHOT)
+  return
+ # Keep the current position and free camera heading. Drawing from cards
+ # does not pan to the window or move the player through the chair.
+ if not looking and not (is_instance_valid(walk) and walk.active):
+  var view:Transform3D=t.camera.transform
+  var lens:float=t.camera.fov
+  if t.night.outside:
+   looking=true;peeking=false;wanted=view;_angles(view.basis)
+  else:
+   _start_look()
+   t.camera.transform=view;t.camera.fov=lens
+   wanted.origin=view.origin
+ t.salt.switch_aim()
+ refresh()
+
+func _fire_look(event:InputEvent)->void:
+ var delta:=Vector2.ZERO
+ if event is InputEventScreenDrag:delta=event.relative
+ elif event is InputEventMouseMotion and event.button_mask&MOUSE_BUTTON_MASK_LEFT:delta=event.relative
+ if t.salt.aimed and not delta.is_zero_approx():_on_drag(delta)
 
 func restore_from_focus()->void:
  _leave_focus()
@@ -232,13 +278,10 @@ func restore_from_focus()->void:
 func step(dt:float)->void:
  if is_instance_valid(walk) and walk.active:
   walk.render(dt);refresh();return
- if not t.view_in_motion and queued_aim:
-  queued_aim=false
-  t.salt.switch_aim()
  if (looking or peeking) and not t.view_in_motion and not t._guard_asleep():
   var amount:=1.-exp(-dt*21.)
   t.camera.transform=t.camera.transform.interpolate_with(wanted,amount)
-  if looking:t.camera.fov=lerpf(t.camera.fov,56.,amount)
+  if looking and t.salt.blend<=0.:t.camera.fov=lerpf(t.camera.fov,56.,amount)
  refresh()
 
 func _targets()->Dictionary:
@@ -246,11 +289,16 @@ func _targets()->Dictionary:
   "desk":[t.board_world(Vector3(0.,.85,0.)),.24],
   "kettle":[Tea.KETTLE+Vector3.UP*.15,.095],
   "cup":[Tea.CUP+Vector3.UP*.05,.075],
-  "dog":[t.cozy.dog.global_position+Vector3(0.,.29,-.10),.25],
+  "dog_cards":[DurakTray.SURFACE,.175],
+  "dog":[t.cozy.dog.global_position+Vector3(0.,.29,-.10),.24],
   "lever":[t.cozy.off_marker.global_position,.067],
   "clock":[t.alarm_face.global_position,.065],
  }
- if t.checkin_waiting():result["checkin"]=[t.CHECKIN_TARGET,.137]
+ if t.checkin_waiting() or (t.has_method("checkout_waiting") and t.checkout_waiting()):result["checkin"]=[t.CHECKIN_TARGET,.23]
+ if is_instance_valid(walk) and walk.active:
+  result.erase("desk")
+  if walk.can_sit():result["chair"]=[walk.CHAIR,.48]
+  if walk.gate_action_visible():result["gate"]=[walk.GATE_TARGET,.68]
  if not t.power_available:result["diagnostic"]=[t.diagnostic.global_position,.125]
  if is_instance_valid(t.supply):
   result.merge({
@@ -274,21 +322,46 @@ func _pick_prop()->String:
   var row:Array=targets[key]
   var toward:Vector3=row[0]-eye
   if is_instance_valid(walk) and walk.active:
-   if key=="door":
+   if key=="gate":
+    if not walk.gate_action_visible():continue
+   elif key=="chair":
+    if not walk.can_sit():continue
+   elif key=="door":
     if not walk.near_door():continue
    else:
     if walk.outdoor or walk.horizontal(row[0],walk.body.position)>1.16 or toward.length()>1.9:continue
     if key=="desk" and not walk.can_sit():continue
   var projected:=toward.dot(aim)
   if projected<=.05:continue
+  # The table stays selectable when Zhuchka sits behind it or is in the yard.
+  if key=="dog_cards" and walk and walk.outdoor:continue
   var err:=toward.cross(aim).length()/float(row[1])
   if err<best_score:
    best=key;best_score=err
  return best
 
 func _activate()->void:
+ if t.view_in_motion or t._guard_asleep():return
  if tool=="checkin":
-  t.check_in();return
+  if t.has_method("checkout_waiting") and t.checkout_waiting():t.check_out()
+  else:t.check_in()
+  return
+ if tool=="gate":
+  if is_instance_valid(walk):walk.toggle_gate()
+  return
+ if tool=="chair":
+  if is_instance_valid(walk):walk.sit()
+  return
+ if tool=="stand":
+  if is_instance_valid(walk):walk.stand_up()
+  return
+ if tool=="deal":
+  t._new_deal();return
+ if tool=="phone" and t.has_method("shift_phone_ringing") and t.shift_phone_ringing():
+  t.answer_shift_phone();return
+ if t.night.finished:
+  if tool=="door" and is_instance_valid(walk) and walk.active:walk.toggle_door()
+  return
  if t.checkin_waiting() and tool=="desk" and not (is_instance_valid(walk) and walk.active):
   t._checkin_required();return
  if t.checkin_waiting() and tool not in ["door","desk","lever","clock","dog","water","tea","ammo","food","radio"]:
@@ -299,14 +372,12 @@ func _activate()->void:
    "door":walk.toggle_door();return
    "desk":walk.sit();return
    "dog":t._pet_zhuchka();return
+   "dog_cards":walk.suspend()
    "phone","water","tea","ammo","food","radio","diagnostic":walk.suspend()
  _remember()
  match tool:
   "desk":t._set_view(false)
-  "dog":
-   if t._checkin_required():return
-   t.set_dog_view(true)
-   if not is_instance_valid(t.durak_panel) or not t.durak_panel.visible:t._ask_durak()
+  "dog","dog_cards":t.open_durak_from_stand()
   "lever":t._lamp_action()
   "clock":t._alarm()
   "diagnostic":t._diagnostic_action()
@@ -317,6 +388,7 @@ func _activate()->void:
   _:t.supply.show_mode(tool)
 
 func _alternate()->void:
+ if tool=="deal" and is_instance_valid(walk):walk.stand_up();return
  if t.checkin_waiting():
   if tool=="dog":t._pet_zhuchka()
   else:t._checkin_required()
@@ -342,62 +414,86 @@ func _alternate()->void:
 
 func refresh()->void:
  if not is_instance_valid(primary):return
- var active:bool=not t._guard_asleep() and not t.night.finished
+ var active:bool=not t._guard_asleep() and not t.night.finished and not t.checkin_waiting()
  var game_cards:bool=is_instance_valid(t.durak_panel) and t.durak_panel.visible
  var supply_focus:bool=is_instance_valid(t.supply) and t.supply.open_now()
- var blocked:bool=t.coffee_view or t.coffee_discard_view or t.diagnostic_view or supply_focus or game_cards
+ var modal:bool=t.has_method("guard_overlay_open") and t.guard_overlay_open()
+ var blocked:bool=t.coffee_view or t.coffee_discard_view or t.diagnostic_view or supply_focus or game_cards or modal
+ var battle:bool=t.salt.aimed
+ var moving:bool=is_instance_valid(walk) and walk.active
  t.view_button.hide();t.dog_button.hide();t.lamp_button.hide();t.durak_button.hide();t.zhuchka_pet_button.hide()
- t.tea_button.hide();t.drink_button.hide();t.clock_button.hide()
- t.book_button.visible=not looking and not blocked and t.is_at_table()
+ t.tea_button.hide();t.drink_button.hide();t.clock_button.hide();t.reset_button.hide()
+ t.book_button.visible=not looking and not blocked and not battle and t.is_at_table()
  if is_instance_valid(t.hint_button):t.hint_button.hide()
  if not t.diagnostic_view:t.diagnostic_button.hide()
- t.salt.toggle.visible=active and not t.coffee_discard_view
+ t.salt.toggle.visible=active and not modal and not t.coffee_discard_view
  t.salt.toggle.disabled=t.view_in_motion
- t.dogs_button.visible=active
- var can_look:bool=active and not blocked and not t.salt.aimed and t.salt.blend<=.001 and not t.view_in_motion
+ Radial.update_weapon_icon(rifle_icon,battle)
+ t.salt.fire.visible=battle and active and not blocked
+ ammo_caption.visible=t.salt.fire.visible
+ if ammo_caption.visible:
+  var live:="Патроны: %d"%t.salt.rounds_left()
+  if ammo_caption.text!=live:ammo_caption.text=live
+ var can_look:bool=not t._guard_asleep() and not blocked and not t.view_in_motion
  var looking_now:bool=can_look and looking
  reticle.visible=looking_now
  reticle.position=t.table_hit.position+t.table_hit.size*.5-Vector2(10,11)
  tool=_pick_prop() if looking_now else ""
- if not looking and not blocked and can_look and t.dog_view:tool="dog"
+ if not looking and not blocked and can_look and t.dog_view:tool="dog_cards"
+ if can_look and not moving and not t.dog_view and not t.night.outside and not battle:
+  if tool=="" or tool=="desk" and not active:
+   tool="stand" if is_instance_valid(walk) and not walk.standing() else tool
+  if active and not looking and t.is_at_table() and t.has_method("can_deal_guard") and t.can_deal_guard():tool="deal"
  var captions:Dictionary={
-  "checkin":"Начать смену",
-  "desk":"Разложить пасьянс","dog":"Продолжить партию" if t._has_live_deal() else "Играть с Жучкой",
+  "checkin":"Завершить смену" if t.night.finished else "Начать смену",
+  "gate":"Закрыть калитку" if moving and walk.gate_open else "Открыть калитку",
+  "chair":"Сесть","stand":"Встать","deal":"Новый расклад",
+  "desk":"К столу","dog":"Продолжить партию" if t._has_live_deal() else "Играть с Жучкой",
+  "dog_cards":"Продолжить партию" if t._has_live_deal() else "Играть с Жучкой",
   "cup":t.tea.caption(),"kettle":t.tea.caption(),"clock":"Посмотреть на часы",
   "lever":"Выключить лампу" if t.lamp_on else "Включить лампу",
   "diagnostic":"Осмотреть щиток","door":"Выглянуть","phone":"Заказать","water":"Проверить воду",
   "tea":"Проверить чай","food":"Проверить корм","ammo":"Проверить патроны","radio":"Осмотреть рацию"
  }
- var second:Dictionary={"dog":"Погладить","tea":"Проверить кофе","kettle":"Выбрать напиток","cup":"Выбрать напиток"}
+ var second:Dictionary={"dog":"Погладить","tea":"Проверить кофе","kettle":"Выбрать напиток","cup":"Выбрать напиток","deal":"Встать"}
  if is_instance_valid(t.supply) and t.night.get("delivery",{}).get("phase")=="knock":
   second["door"]="Принять заказ"
- if is_instance_valid(walk) and walk.active:
-  captions["desk"]="Сесть"
+ if moving:
   captions["dog"]="Погладить"
   captions["door"]="Закрыть дверь" if t.supply.props.walk_door_open else "Открыть дверь"
   if not walk.outdoor:second["door"]="Принять заказ" if t.night.get("delivery",{}).get("phase")=="knock" else "Выглянуть"
   else:second.erase("door")
   second.erase("dog")
  if t.checkin_waiting():
-  t.salt.toggle.hide();t.dogs_button.hide()
   second.clear()
-  for k:String in ["phone","diagnostic","cup","kettle"]:
-   captions[k]="Начните смену!"
-  if not (is_instance_valid(walk) and walk.active):
-   captions["desk"]="Начните смену!";captions["dog"]="Начните смену!"
+  for k:String in ["phone","diagnostic","cup","kettle","dog_cards","desk"]:captions[k]="Начните смену!"
+  if not moving:captions["dog"]="Начните смену!"
+ if t.night.finished:
+  second.clear()
+  var ringing:bool=t.has_method("shift_phone_ringing") and t.shift_phone_ringing()
+  if ringing:captions["phone"]="Снять трубку"
+  if tool not in ["checkin","gate","door","stand","chair"] and not (tool=="phone" and ringing):tool=""
  primary.visible=captions.has(tool)
  secondary.visible=second.has(tool)
  if primary.visible:
   var caption:String=captions[tool]
   if primary.text!=caption:primary.text=caption
- if secondary.visible and secondary.text!=second[tool]:secondary.text=second[tool]
- back.visible=active and not looking and not t.view_in_motion and not supply_focus and not t.coffee_view and not t.coffee_discard_view and not t.salt.aimed
+  primary.tooltip_text=caption
+ if secondary.visible and secondary.text!=second[tool]:
+  secondary.text=second[tool];secondary.tooltip_text=secondary.text
+ action_caption.visible=primary.visible
+ if primary.visible:
+  var line:=primary.text+"   /   "+secondary.text if secondary.visible else primary.text
+  if action_caption.text!=line:action_caption.text=line
+ back.visible=not t._guard_asleep() and not t.view_in_motion and not modal and not supply_focus and not t.coffee_view and not t.coffee_discard_view and not looking and not battle and not moving and not t.is_at_table()
+ t.dogs_button.visible=active and not blocked
  t.dogs_button.disabled=not t._guard_dog_action_ready()
- if looking:
-  for b:Button in [t.undo_button,t.stack_button,t.reset_button,t.new_button]:b.hide()
-  # The standing rig owns the heading, especially outdoors. Otherwise
-  # we invalidate and rebuild "СТОРОЖКА" and "ДВОР" twice per frame.
-  if not (is_instance_valid(walk) and walk.active) and t.title_label.text!="СТОРОЖКА":
-   t.title_label.text="СТОРОЖКА"
-
+ t.new_button.hide()
+ if looking or battle:
+  for b:Button in [t.undo_button,t.stack_button,t.reset_button]:b.hide()
+  if not moving and t.title_label.text!="СТОРОЖКА":t.title_label.text="СТОРОЖКА"
+ if is_instance_valid(dog_satiety):
+  dog_satiety.visible=active and not blocked
+  var percent:="Сытость %d%%"%floori(clampf(float(t.supply_stock.satiety),0.,100.))
+  if dog_satiety.text!=percent:dog_satiety.text=percent
  if is_instance_valid(walk):walk.refresh(blocked,can_look)

@@ -121,11 +121,15 @@ static func _apparent(v:Vector3)->Vector3:
  var horizontal:=Vector2(v.x,v.z).normalized()*cos(apparent)
  return Vector3(horizontal.x,sin(apparent),horizontal.y)
 
+func _ephemeris()->Array:
+ return Data.EPHEMERIS
+
 func update_reference(shift_fraction:float,seconds:float)->Vector3:
  var p:=clampf(shift_fraction,0.,1.)*156.
  var i:=mini(floori(p),155)
  var k:=clampf(p-float(i),0.,1.)
- var a:Array=Data.EPHEMERIS[i];var b:Array=Data.EPHEMERIS[i+1]
+ var ephemeris:=_ephemeris()
+ var a:Array=ephemeris[i];var b:Array=ephemeris[i+1]
  solar_vector=_apparent(_v(a[0]).lerp(_v(b[0]),k).normalized())
  lunar_vector=_apparent(_v(a[1]).lerp(_v(b[1]),k).normalized())
  var r:Array=a[2];var s:Array=b[2]

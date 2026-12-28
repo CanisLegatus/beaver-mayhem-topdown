@@ -46,3 +46,24 @@ Exact EQ, trim and level parameters: `RECORDINGS.json`. To reproduce, download t
 | [thaighaudio, 349688](https://freesound.org/people/thaighaudio/sounds/349688/) · [HQ MP3](https://cdn.freesound.org/previews/349/349688_2205380-hq.mp3) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `f94dfd00a86fa96c195c0e3db5dff8537f997c4e2eb87599aae7385fd733c9d5` | off 2–5.05s, on 7–10.2s |
 | [jessepash, 139970](https://freesound.org/people/jessepash/sounds/139970/) · [HQ MP3](https://cdn.freesound.org/previews/139/139970_968325-hq.mp3) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `0b191ed885c8fcd4aa738c632a1277bdf855fa5dbfa21ff802185139614da6b1` | on transient near 1.0s |
 | [alegemaate, 667277](https://freesound.org/people/alegemaate/sounds/667277/) · [HQ MP3](https://cdn.freesound.org/previews/667/667277_2531187-hq.mp3) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | `051789f19c1370cd69241e16930300c4ccbfe97393fd65e82cfd2b079ce326f1` | on acceleration 0.45–3.45s |
+
+## 16-minute watch: call, response, telephone
+
+All five cues are recordings, trimmed/downmixed/EQ'd to mono 32 kHz Vorbis.
+The call is positioned just in front of the player at the instant of whistling;
+the response follows the physical dog. Existing real bark and content sounds
+cover well-fed and normal responses. Hunger uses the real whine, not a pitch
+effect. The call and reply are sequential; automatic alerts still bark from
+the dog. The telephone bell plays at the base, and the incoming voice follows
+the lifted receiver. No synthesized, musical, or TTS content.
+
+| Game cue | Field source and license | Source SHA-256; edit |
+| --- | --- | --- |
+| `keeper_call_whistle.ogg` | mael46, [come_here_whistle.wav](https://freesound.org/people/mael46/sounds/551960/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `c3c0e984b25a4fc3c2b3350134097599072cc20ab43145ac55725fac3a34d045`, HQ preview; 2.39–3.42 s, HP 390/LP 6800 Hz, fades. |
+| `keeper_dog_whine.ogg` | Breviceps, [Whining Dog](https://freesound.org/people/Breviceps/sounds/462660/), CC0 1.0 | `83d3f3c41aaeb411c8ca76b5373d5214fa91e7f839f7e1590688d2280ec6e51f`, HQ preview; 3.60–5.01 s, HP 145/LP 6100 Hz, −6 dB, fades. |
+| `keeper_dog_refusal.ogg` | Breviceps, same CC0 recording as `keeper_dog_whine`. | Distinct 1.45–3.48 s phrase, same filters, −6 dB, fades. |
+| `supply/checkout_phone_ring.ogg` | mycompasstv, [Old Rotary Phone Ringing — Western Electric Bell 500](https://freesound.org/people/mycompasstv/sounds/456433/), CC0 1.0 | `aaae21f68247e10660ae08cf4579f3109119b33a334315922c2b80bdf501e2f5`, HQ preview; 31.10–35.08 s, HP 330/LP 5300 Hz, fades. |
+| `supply/checkout_phone_voice.ogg` | NASA Apollo 11 (1969), U.S. government archival communications; [NASA mission audio archive](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11MissionAudio.html) and source attribution under `thrashers_nasa_03` in the general audio credits. | 1.95–6.60 s of the existing edited archival excerpt, additional 350–1900 Hz telephone filtering, mild compression, fades. No claim of live or bespoke voice or NASA endorsement. |
+
+The insect-rich evening ambience bed is gated by solar elevation, a fictional
+summer temperature curve and rain, not simply the start of the watch.

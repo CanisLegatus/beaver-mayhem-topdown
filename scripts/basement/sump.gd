@@ -1,5 +1,7 @@
 extends Control
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
+const RenderWarm=preload("res://scripts/systems/scene_render_warmup.gd")
+const WARM_LAYER:=1<<18
 ## Preview level: underground hydraulic works. Local combat state never touches save slots.
 signal closed
 signal rewarded
@@ -83,11 +85,9 @@ var observed_resources:Dictionary={}
 var observed_requests:Dictionary={}
 var planned_owners:Array[String]=[]
 var load_error:=""
-var warm_view:SubViewport
-var warm_eye:Camera3D
-var warm_jobs:Array[Dictionary]=[]
-var warm_wait:=false
-var warm_actor:Node3D
+var render_warm
+var warm_fx:Node3D
+var ragdoll_shapes:Dictionary={}
 var warm_drawn:=0
 const SFX_TO_WARM=[
  "res://assets/audio/metro/escalator_loop.ogg","res://assets/audio/metro/annex_handle_open.ogg",
@@ -125,7 +125,7 @@ func _ready():
  stage=Node3D.new();vp.add_child(stage)
  var world:=WorldEnvironment.new();world.environment=Environment.new();var env:=world.environment
  env.background_mode=Environment.BG_COLOR;env.background_color=Color("#252c30");env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=Color("#91a3b4");env.ambient_light_energy=.215;env.fog_enabled=true;env.fog_density=.008;env.fog_light_color=Color("#151e21");env.fog_sky_affect=0.;stage.add_child(world)
- cam=Camera3D.new();cam.fov=65;cam.near=.04;cam.far=100;stage.add_child(cam);cam.current=true
+ cam=Camera3D.new();cam.fov=65;cam.near=.04;cam.far=100;cam.cull_mask&=~WARM_LAYER;stage.add_child(cam);cam.current=true
  var lift=Node3D.new();lift.name="LiftCab";stage.add_child(lift);lift_cab=lift;lift.position.y=CAB_HEIGHT
  _model("shell",Vector3(0,0,4),0,lift)
  for a in range(4):
@@ -277,35 +277,52 @@ func _arrive():
  _say("Найдите архивный тайник. Боезапас ∞.",4.)
 
 func _warm_scene_step()->bool:
- if DisplayServer.get_name()=="headless" or not RenderingServer.render_loop_enabled:return true
- if warm_wait:return false
- if not is_instance_valid(warm_view):
-  # Keep the player's viewport and camera untouched. A small offscreen pass
-  # shares the real world, geometry and MSAA pipeline before the doors open.
-  warm_view=SubViewport.new();warm_view.size=Vector2i(128,72)
-  warm_view.gui_disable_input=true;warm_view.world_3d=vp.find_world_3d();warm_view.msaa_3d=vp.msaa_3d
-  warm_view.render_target_update_mode=SubViewport.UPDATE_DISABLED;add_child(warm_view)
-  warm_eye=Camera3D.new();warm_eye.fov=cam.fov;warm_eye.near=cam.near;warm_eye.far=cam.far;warm_view.add_child(warm_eye);warm_eye.current=true
-  var maze_views:=[Vector3(0,1.48,.65),Vector3(-4,1.48,-17),Vector3(34,1.48,-17)]
-  for pos:Vector3 in maze_views:warm_jobs.append({"eye":pos,"toward":pos+Vector3(.1,0.,-1.)})
+ if render_warm==null:
+  var views:Array[Dictionary]=[]
+  var start:=Vector3(0.,1.48,.65)
+  views.append({"name":"opening","eye":start,"toward":start+Vector3(.1,0.,-1.)})
+  # Real generated branch and enemy, rather than cameras that may be inside rock.
+  var encounter:Vector2=SPAWNS[0]
+  var cell:=Vector2i((encounter/4.).round())
+  var pos:=Vector3(encounter.x+.9,1.36,encounter.y+1.15)
+  views.append({"name":"spider and branch %s"%cell,"eye":pos,"toward":Vector3(encounter.x,.4,encounter.y)})
+  var cache:=Vector3(end_at.x+1.2,1.55,end_at.y+1.1)
+  views.append({"name":"archive","eye":cache,"toward":Vector3(end_at.x,.55,end_at.y)})
+  views.append({"name":"launcher, muzzle, projectile and impact","eye":start,"toward":start+Vector3.FORWARD,
+   "mask":cam.cull_mask|WARM_LAYER,"enter":_warm_armament.bind(start),"restore":_clear_warm_armament})
   for owner:String in planned_owners:
-   warm_jobs.append({"eye":Vector3(24.85,1.6,15.),"toward":Vector3(22.,1.4,-30.),"train":rails.trains[owner].node})
- if warm_jobs.is_empty():
-  warm_view.queue_free();warm_view=null
-  return true
- var job:Dictionary=warm_jobs.pop_front()
- warm_eye.position=job.eye;warm_eye.look_at(job.toward)
- warm_actor=job.get("train")
- if is_instance_valid(warm_actor):
-  warm_actor.position=rails.MID+Vector3(0.,.91,0.);warm_actor.show()
- warm_wait=true;warm_view.render_target_update_mode=SubViewport.UPDATE_ONCE
- RenderingServer.frame_post_draw.connect(_warm_frame,CONNECT_ONE_SHOT)
- return false
+   var train:Node3D=rails.trains[owner].node
+   views.append({"name":"consist "+owner,"eye":Vector3(24.85,1.6,15.),"toward":Vector3(22.,1.4,-30.),
+    "enter":_warm_train.bind(train,true),"restore":_warm_train.bind(train,false)})
+  render_warm=RenderWarm.new()
+  render_warm.setup(self,vp,cam,views)
+ var complete:bool=render_warm.step()
+ warm_drawn=render_warm.drawn
+ return complete
 
-func _warm_frame()->void:
- if is_instance_valid(warm_actor):
-  warm_actor.hide();warm_actor.position=rails.MID+Vector3(0.,.91,-rails.RANGE)
- warm_actor=null;warm_wait=false;warm_drawn+=1
+func _warm_train(actor:Node3D,active:bool)->void:
+ if not is_instance_valid(actor):return
+ actor.position=rails.MID+Vector3(0.,.91,0. if active else -rails.RANGE)
+ actor.visible=active
+
+func _warm_armament(eye:Vector3)->void:
+ # Same imported meshes/materials, only in the staging camera's layer; never
+ # visible or interactive from the live lift, even while the player turns.
+ warm_fx=Node3D.new();stage.add_child(warm_fx);warm_fx.position=eye
+ var positions:=[Vector3(.09,-.225,-.625),Vector3(.09,-.225,-.845),Vector3(-.14,-.25,-1.23),Vector3(.21,-.25,-1.75)]
+ var meshes:=[CLASSIC_MODEL,SPARK_MODEL,LOG_MODEL,SPARK_MODEL]
+ var scales:=[.60,.60,1.,.85]
+ for i in meshes.size():
+  var probe:=MeshInstance3D.new()
+  probe.mesh=meshes[i];probe.position=positions[i];probe.scale=Vector3.ONE*scales[i]
+  probe.layers=WARM_LAYER;probe.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;warm_fx.add_child(probe)
+ var lamp:=OmniLight3D.new();lamp.light_cull_mask=WARM_LAYER;lamp.light_color=Color("#ffb67a")
+ lamp.light_energy=3.2;lamp.omni_range=3.8;lamp.position=positions.back();warm_fx.add_child(lamp)
+
+func _clear_warm_armament()->void:
+ if is_instance_valid(warm_fx):warm_fx.queue_free()
+ warm_fx=null
+
 func _spawn_bot(s:Vector2):
  var n:=_model("mite",Vector3(s.x,.45,s.y),-PI*.5 if bots.is_empty() else 0.)
  var legs:Array=[]
@@ -314,6 +331,12 @@ func _spawn_bot(s:Vector2):
    var leg:=_model("leg",Vector3(side*.29,.35,-.24+k*.22),0,n)
    leg.scale.x=side;legs.append(leg)
  n.scale=Vector3.ONE*.65
+ # The authored hulls and mirrored limbs are invariant at this physical scale.
+ # Keep the actual shapes, not a forced first-hit mesh readback and convex bake.
+ if ragdoll_shapes.is_empty():
+  ragdoll_shapes["core"]=_convex_part(n,legs)
+  ragdoll_shapes["left"]=_convex_part(legs[0])
+  ragdoll_shapes["right"]=_convex_part(legs[3])
  bots.append({"p":s,"node":n,"hp":2,"awake":false,"hit":0.0,"legs":legs,"age":0.0,"phase":"idle","phase_t":0.0,"lift":0.0,"tilt":0.0,"kick":Vector3.ZERO,"vy":0.0,"spin":Vector3.ZERO,"joint_w":PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]),"parts":n.find_children("*","MeshInstance3D",true,false),"falling":false,"wall_seen":false,"dash_seen":false})
 func _asset_path(id:String)->String:
  return "res://assets/interior_craft/"+id.trim_prefix("craft:")+".scn" if id.begins_with("craft:") else "res://assets/basement/sump_"+id+".scn"
@@ -603,33 +626,45 @@ func _physics_cell(cell:Vector2i):
   if not floor_set.has(cell+side) or not LayoutJob.linked(cell,cell+side,rail_gates):
    var d:=Vector3(side.x,0,side.y)
    _physics_box(stage,p+Vector3(0,1.55,0)+d*2.,Vector3(.17,3.1,4.) if side.x!=0 else Vector3(4.,3.1,.17))
-func _part_body(visual:Node3D,mass_:float)->RigidBody3D:
- # Generate independent convex collision from the actual optimized imported vertices.
- var rigid:=RigidBody3D.new();rigid.mass=mass_;rigid.collision_layer=2;rigid.collision_mask=3
- rigid.linear_damp=.75;rigid.angular_damp=1.6;rigid.continuous_cd=true;rigid.can_sleep=true
- var mat:=PhysicsMaterial.new();mat.friction=.86;mat.bounce=.14;rigid.physics_material_override=mat
+func _part_basis(visual:Node3D)->Basis:
  var rot:=visual.global_basis.orthonormalized()
  if rot.determinant()<0.:rot.x=-rot.x
- stage.add_child(rigid);rigid.global_transform=Transform3D(rot,visual.global_position)
- visual.reparent(rigid,true)
+ return rot
+
+func _convex_part(visual:Node3D,excluded:Array=[])->ConvexPolygonShape3D:
+ # Generate independent convex collision from the actual optimized imported vertices.
+ var frame:=Transform3D(_part_basis(visual),visual.global_position).affine_inverse()
  var points:=PackedVector3Array()
  for mesh:MeshInstance3D in visual.find_children("*","MeshInstance3D",true,false):
-  var rel:=rigid.global_transform.affine_inverse()*mesh.global_transform
+  var include:=true
+  for root:Node3D in excluded:
+   if mesh==root or root.is_ancestor_of(mesh):include=false;break
+  if not include:continue
+  var rel:=frame*mesh.global_transform
   for surface in mesh.mesh.get_surface_count():
    var vs:PackedVector3Array=mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
    for vertex:Vector3 in vs:points.append(rel*vertex)
  var hull:=ConvexPolygonShape3D.new();hull.points=points
+ return hull
+
+func _part_body(visual:Node3D,mass_:float,hull:ConvexPolygonShape3D)->RigidBody3D:
+ var rigid:=RigidBody3D.new();rigid.mass=mass_;rigid.collision_layer=2;rigid.collision_mask=3
+ rigid.linear_damp=.75;rigid.angular_damp=1.6;rigid.continuous_cd=true;rigid.can_sleep=true
+ var mat:=PhysicsMaterial.new();mat.friction=.86;mat.bounce=.14;rigid.physics_material_override=mat
+ stage.add_child(rigid);rigid.global_transform=Transform3D(_part_basis(visual),visual.global_position)
+ visual.reparent(rigid,true)
  var shape:=CollisionShape3D.new();shape.shape=hull;rigid.add_child(shape)
  return rigid
+
 func _start_ragdoll(b:Dictionary,dir:Vector3):
  var visuals:Array=b.legs
  var n:Node3D=b.node;var bodies:Array[RigidBody3D]=[]
  # Detach the leg visuals before building the hull collider, then bind 6 pin pivots.
  for leg:Node3D in visuals:leg.reparent(stage,true)
- var core:=_part_body(n,2.4);bodies.append(core)
+ var core:=_part_body(n,2.4,ragdoll_shapes.core);bodies.append(core)
  var joints:Array[HingeJoint3D]=[];var anchors:=PackedVector3Array()
  for j in visuals.size():
-  var leg:Node3D=visuals[j];var limb:=_part_body(leg,.20);bodies.append(limb)
+  var leg:Node3D=visuals[j];var limb:=_part_body(leg,.20,ragdoll_shapes.left if j<3 else ragdoll_shapes.right);bodies.append(limb)
   var hinge:=HingeJoint3D.new();stage.add_child(hinge);hinge.global_transform=Transform3D(limb.global_basis,limb.global_position)
   hinge.node_a=hinge.get_path_to(core);hinge.node_b=hinge.get_path_to(limb)
   hinge.exclude_nodes_from_collision=true
@@ -868,7 +903,10 @@ func _prepare_observed_owners():
    for entry:Dictionary in entries:
     var owner:=str(entry.get("operator_id",""))
     if not owner.is_empty() and not planned_owners.has(owner):planned_owners.append(owner)
- if planned_owners.is_empty():planned_owners.append("neutral")
+ # Prebuild every shipped operator, including service changes within this visit.
+ # This does not spawn trains or modify the live timetable.
+ for owner:String in OBSERVED_PREFIXES:
+  if not planned_owners.has(owner):planned_owners.append(owner)
  for owner:String in planned_owners:
   var prefix:=_observed_prefix(owner)
   for suffix in [".res","Pioneer.res","Service.res","Door.res"]:
@@ -879,6 +917,7 @@ func _rail_shader_path(owner:String)->String:
  return "res://assets/metro_consists/ossuary.gdshader" if owner=="outcast" else "res://assets/metro_consists/finish.gdshader"
 
 func _exit_tree():
+ if render_warm!=null:render_warm.close()
  if is_instance_valid(batch_source):batch_source.free();batch_source=null
  batch_nodes.clear()
  if build_thread!=null:build_thread.wait_to_finish();build_thread=null

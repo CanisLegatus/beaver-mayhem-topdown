@@ -87,10 +87,10 @@ func run()->void:
   while c.speed<361. and tick<hz*10:c.advance(1.,0.,0.,dt);tick+=1
   print("ACCEL ",hz," 0to60=",tick*dt," coast_1s=",coast)
   check(tick*dt>1.7 and tick*dt<2.4,"responsive 0–60 without instant throttle")
-  reset_at(Car.MAX_SPEED);tick=0
+  reset_at(Car.HANDLING_REFERENCE_SPEED);tick=0
   while c.speed>0. and tick<hz*5:c.advance(0.,1.,0.,dt);tick+=1
   print("TOP BRAKE ",hz," t=",tick*dt," dist_lengths=",c.position.length()/Car.BODY_LENGTH)
-  check(tick*dt<2.0 and c.position.length()/Car.BODY_LENGTH<5.5,"strong brake from top speed")
+  check(tick*dt<2.0 and c.position.length()/Car.BODY_LENGTH<5.5,"service braking at the R7 reference speed is unchanged")
   reset_at(500.)
   for i in roundi(hz*.65):c.advance(1.,0.,1.,dt)
   var first_yaw:float=c.rotation
@@ -107,6 +107,27 @@ func run()->void:
   rows[hz]=a
  var dr:=Vector2(rows[30].x,rows[30].y).distance_to(Vector2(rows[60].x,rows[60].y))
  check(dr<1. and absf(rows[30].yaw_deg-rows[60].yaw_deg)<1.,"30/60 equivalent")
+ # Do not set speed to the advertised number: integrate all profiles
+ # from rest then hold the throttle past equilibrium, with no artificial cap.
+ var terminals:Array[float]=[]
+ for skin in range(-1,8):
+  c.set_power_profile(skin);reset_at(0.)
+  for i in 30*50:c.advance(1.,0.,0.,1./30.)
+  var actual:float=c.speed
+  var target:float=c.top_speed()
+  var further:=0.
+  for i in 30*6:c.advance(1.,0.,0.,1./30.);further=maxf(further,absf(float(c.speed)-actual))
+  check(absf(actual-target)<.05 and further<.05 and actual>Car.HANDLING_REFERENCE_SPEED,"finite, independent terminal speed for model %d"%skin)
+  check(absf(c.position.x)>1000. and c.rotation==0. and c.position==f.player.position,"terminal speed reflects actual world motion for model %d"%skin)
+  terminals.append(actual)
+  print("ROAD TERMINAL skin=",skin," expected=",target," actual=",actual," km_h=",actual*Car.DASH_KMH)
+  reset_at(actual*1.1)
+  for i in 30:c.advance(1.,0.,0.,1./30.)
+  check(c.speed<actual*1.1 and c.speed>actual,"overspeed dissipates without an instantaneous clamp")
+ check(terminals.max()-terminals.min()>160.,"models differ materially")
+ c.set_power_profile(-1);reset_at(0.)
+ for i in 30*50:c.advance(.5,0.,0.,1./30.)
+ check(c.speed<c.top_speed()*.75 and c.speed>c.top_speed()*.60,"partial throttle has a lower continuous equilibrium")
  print("KINEMATICS ",checks," pass=",checks-bad," failures=",bad," delta_30_60=",dr)
  c.queue_free();f.queue_free();await process_frame
  quit(1 if bad>0 else 0)

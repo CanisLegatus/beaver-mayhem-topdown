@@ -12,9 +12,7 @@ func begin(owner:Node,host:Control,job:="guard")->void:
  var shift:Dictionary={}
  match job:
   "guard":
-   shift=Freecell.create(variant)
-   shift.night=Night.create(randi_range(1,0x7ffffffe));guard_room=SITE
-   shift.night.checkin=preload("res://scripts/jobs/shift_check_in.gd").make(Night.DURATION,0)
+   shift=Night.create_shift(variant,randi_range(1,0x7ffffffe));guard_room=SITE
   "clerk":shift=Market.create(variant,false,_store(SITE,variant))
   "loader":shift=Depot.build(variant,0)
   "baker":shift=Craft.create(job,variant)
@@ -36,7 +34,14 @@ func back()->void:
  if screen.page=="guard_reset":screen.shift();return
  if lab_kind=="guard" and screen.page=="shift" and is_instance_valid(screen.content.durak_panel) and screen.content.durak_panel.visible:
   screen.content.durak_panel.close_game();return
+ if lab_kind=="guard" and screen.page=="shift" and board_has_new_shift():
+  if screen.content.close_guard_overlay():return
+  screen.content._set_notice("Отметьтесь на терминале и выйдите через калитку.",screen.content.GOLD)
+  return
  leave()
+
+func board_has_new_shift()->bool:
+ return contract.get("shift",{}).get("night",{}).has(GuardPayroll.KEY)
 
 func leave()->void:
  if closing:return

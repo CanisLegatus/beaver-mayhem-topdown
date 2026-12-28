@@ -96,6 +96,8 @@ func _public_shift()->void:
  check(scared==2 and t.night.radio.actors.size()==5,"two chased while remaining three stay active")
  _at(t,127.)
  check(t.night.radio.done and t.night.lost==3 and Watch.valid(t.night),"other three independently escape, payroll remains valid")
+ _at(t,137.)
+ check(t.radio_cast.active_nodes.is_empty() and t.cozy.dog.is_processing() and not t.cozy.dog.has_meta("yard_driver") and not t.supply.props.dog_door_open,"finished wave releases real rig and shuts its separate door lease")
  g.queue_free();await process_frame
 
 func _test()->void:
@@ -158,8 +160,8 @@ func _test()->void:
  check(dogs==3 and stock.satiety<90. and n.dogs>0. and not Radio.dog_eligible(n),"healthy dog interrupts three actors once and consumes hunger/cooldown")
  check(clock_to(n,130.).has("end") and Radio.valid(n.radio,n.seconds) and Watch.valid(n),"short wave ends into valid ordinary watch")
  check(n.lost<=Watch.LOT and n.lost==Watch.LOT-Watch.spares(n).size(),"bag identities match physical count")
- for i:int in range(131,720,3):clock_to(n,float(i))
- clock_to(n,720.)
+ for i:int in range(131,int(Watch.DURATION),3):clock_to(n,float(i))
+ clock_to(n,Watch.DURATION)
  check(n.finished and Watch.valid(n,true) and n.lost<=Watch.LOT,"later ordinary raids don't mint extra sacks or invalidate payroll")
  n=setup_wave(3);clock_to(n,100.);stock=Stock.fresh();stock.satiety=62.
  check(Radio.dog_step(n,stock)==0 and Radio.send_dog(n,stock,false)==0,"hungry command dog never leaves on its own")

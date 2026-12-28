@@ -43,9 +43,10 @@ func run():
  await click(t.head_look.primary)
  await create_timer(.8).timeout
  check(t.is_at_table() and not t.salt.aimed and not t.salt.model.visible,"return to desk stays unarmed")
+ var origin:Vector3=t.camera.position
  await click(t.salt.toggle)
  await create_timer(1.5).timeout
- check(s.night.outside and t.salt.aimed and t.salt.model.visible,"global draw action from desk raises weapon only on explicit press")
+ check(not s.night.outside and t.salt.aimed and t.salt.model.visible and t.camera.position.distance_to(origin)<.02,"global draw action from desk does not translate to the window")
  await click(t.salt.toggle)
  await create_timer(.65).timeout
  check(Context.focus(t,"desk"),"real desk context after lowering")

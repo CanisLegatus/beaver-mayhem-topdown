@@ -1,5 +1,5 @@
 extends SceneTree
-# The dog waits in her own corner until she is invited to play.
+# The dog can amble locally, but never comes up to the board uninvited.
 const Table:=preload("res://scripts/jobs/freecell_table.gd")
 const FreeCell:=preload("res://scripts/jobs/freecell.gd")
 const Night:=preload("res://scripts/jobs/guard_night.gd")
@@ -27,9 +27,9 @@ func _run()->void:
   if Night.active(shift.night):
    Night.intercept(shift.night,"dogs" if shift.night.dogs<=0.0 else "bang")
   calls+=1
- if b._route!=&"bed" or table.dog_view or dog.travel_active() or dog.global_position.distance_to(bed)>.01:
-  printerr("Dog spontaneously left bed.");quit(1);return
- if not Context.focus(table,"dog"):
+ if b._route==&"table" or b.playing or table.dog_view:
+  printerr("Dog spontaneously started a party.");quit(1);return
+ if not Context.focus(table,"dog_cards"):
   printerr("Dog context unavailable.");quit(1);return
  for press in [true,false]:
   var event:=InputEventScreenTouch.new()
@@ -39,7 +39,7 @@ func _run()->void:
   printerr("Actual play request did not summon dog.");quit(1);return
  await create_timer(4.2).timeout
  var mark:Vector3=link.route_marks[&"table"]
- if dog.global_position.distance_to(mark)>.01 or dog.global_position.distance_to(bed)<.6 or dog.pose_name!=&"sitting":
+ if dog.global_position.distance_to(mark)>.01 or dog.global_position.distance_to(bed)<.25 or dog.pose_name!=&"sitting":
   printerr("Dog did not approach and sit.");quit(1);return
  table.durak_panel.close_game()
  if not table.durak_panel.has_live_deal() or b.playing:

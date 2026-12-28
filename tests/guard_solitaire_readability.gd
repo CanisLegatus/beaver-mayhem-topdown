@@ -51,6 +51,7 @@ func deal_with_deep_cascade()->Dictionary:
 func install_deal(t:Control,deal:Dictionary)->void:
  for key in deal:
   if key!="night":t.state[key]=deal[key]
+ t.state.dealt=true;t.state.level=0
  t._redraw_cards(false)
 
 func _run()->void:

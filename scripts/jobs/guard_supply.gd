@@ -1,4 +1,6 @@
 extends RefCounted
+const Payroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
+const SHIFT_ORDER_LIMIT:=1200.0
 ## Campaign stores survive shifts. Deliveries and in-progress chases belong to the saved watch.
 const UNITS := ["water", "tea", "coffee", "food", "ammo"]
 const TITLES := {"water":"Вода · 5 л","tea":"Чай","coffee":"Дрип-кофе","food":"Корм «Собачка»","ammo":"Патроны"}
@@ -103,9 +105,9 @@ static func restore_order(raw:Variant, stock:Dictionary, clock:float) -> Diction
  if not counts_valid(raw.get("asked"),stock) or not counts_valid(raw.get("packed"),stock) or is_empty(raw.asked):return {}
  if not _integer(raw.get("serial"),stock.serial) or raw.serial!=stock.serial:return {}
  for key:String in ["due","phase_at","until"]:
-  if not _number(raw.get(key),720.+240.):return {}
+  if not _number(raw.get(key),SHIFT_ORDER_LIMIT):return {}
  if raw.phase_at>clock or raw.until<raw.phase_at:return {}
- if not _number(raw.get("away",0.),720.+240.):return {}
+ if not _number(raw.get("away",0.),SHIFT_ORDER_LIMIT):return {}
  for id:String in order_units(stock):
   if raw.packed[id]>raw.asked[id]:return {}
   if raw.phase!="leave" and raw.asked[id]>limit(stock,id):return {}
@@ -115,7 +117,11 @@ static func place(stock:Dictionary, watch:Dictionary, items:Dictionary, express:
  if watch.get("finished",true) or not watch.get("delivery",{}).is_empty():return -1
  var charge:=quote(stock,items,express)
  if charge<0 or int(balance.call())<charge+stock.debt:return -1
- if not bool(change.call(-charge-int(stock.debt))):return -1
+ var held_debt:=int(stock.debt)
+ if not bool(change.call(-charge-held_debt)):return -1
+ var fee:=DELIVERY_FEE+(EXPRESS_FEE if express else 0)
+ if stock.discount:fee=roundi(float(fee)*.8)
+ Payroll.note_order(watch,charge-fee,fee,held_debt)
  stock.debt=0
  stock.discount=false
  stock.serial+=1
@@ -193,6 +199,7 @@ static func claim(stock:Dictionary,watch:Dictionary,report:Dictionary,balance:Ca
   if said>0 and said!=actual:
    var debit:=mini(FALSE_FINE,maxi(0,int(balance.call())))
    if debit>0 and not bool(change.call(-debit)):return "closed"
+   Payroll.note_wallet(watch,"claims",debit)
    stock.debt+=FALSE_FINE-debit
    _take(stock,order.packed)
    _stage(order,"leave",watch.seconds,LEAVE_SECONDS)

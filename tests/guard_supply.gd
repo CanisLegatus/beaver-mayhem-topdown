@@ -317,7 +317,9 @@ func _test()->void:
  await tap(t.salt.fire)
  check(flow.stock.ammo==rounds-2,"real touch can fire a second round before escape")
  step(Watch.ESCAPE_SPRINT+.2);t._refresh_watch()
- check(t.salt.fire.disabled and flow.stock.ammo==rounds-2,"no free extra round after escape")
+ check(not t.salt.fire.disabled and flow.stock.ammo==rounds-2 and not Watch.active(t.night),"free aiming remains available after escape, no unearned ammunition")
+ await tap(t.salt.fire)
+ check(flow.stock.ammo==rounds-3 and not Watch.active(t.night),"third real touch consumes one round without reviving escaped actor")
  g.queue_free();await process_frame
  print("GUARD SUPPLY: %d/%d"%[total-failed,total])
  quit(int(failed>0))

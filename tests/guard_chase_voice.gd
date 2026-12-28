@@ -38,11 +38,14 @@ func _test()->void:
   # Deliberately test the command-ready voice path, not hunger at a later raid.
   t.supply_stock.satiety=70.0
   await process_frame;check(not t.dogs_button.disabled,"actual call button enabled")
+  var expected:int=s.dog_reply_count+1
   await click(t.dogs_button)
-  check(t.night.last=="dogs" and t.night.stage=="flee" and s.one_shot.playing,"real dog chase and bark")
+  check(t.night.last=="dogs" and t.night.stage=="flee" and (s.player_whistle.playing or s.dog_reply_wait>=0.),"real dog chase and spatial whistle")
   await create_timer(.38).timeout
   check(s.chase_voice.playing and s.CHASE_CRIES.has(s.chase_voice.stream) and s.chase_voice.stream!=previous,"recorded separate cry plays, nonrepeat")
   previous=s.chase_voice.stream
+  await create_timer(.76).timeout
+  check(s.dog_reply_count==expected and s.dog_reply.global_position.distance_to(t.cozy.dog.global_position)<.45,"one dog answer from its actual position")
   check(t.night.lost==0,"bag saved")
  g.sound.muted=true;await process_frame;await process_frame
  check(not s.chase_voice.playing,"mute stops extra voice")

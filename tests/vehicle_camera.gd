@@ -34,8 +34,8 @@ func run():
  var base:float=g.camera_zoom()
  check(is_equal_approx(g.camera.zoom.x,base),"parked uses chosen preset")
  await capture("parked")
- c.speed=Car.MAX_SPEED
- g.player.velocity=Vector2.RIGHT*Car.MAX_SPEED
+ c.speed=c.top_speed()
+ g.player.velocity=Vector2.RIGHT*c.top_speed()
  g.level.stream_at(g.player.position,true)
  check(g.level.loaded.size()<=16 and g.level.loaded.size()>=4,"bounded streaming; total "+str(g.level.loaded.size()))
  step_camera(.4,60)

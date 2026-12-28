@@ -23,19 +23,22 @@ var rain_mat:ShaderMaterial
 var wet_mat:ShaderMaterial
 var lightning:OmniLight3D
 
-static func forecast(seed_value:int)->Dictionary:
+static func forecast(seed_value:int,duration:float=Watch.DURATION)->Dictionary:
  var rng:=RandomNumberGenerator.new()
  rng.seed=hash(["guard/weather/v1",seed_value])
  var mood:=rng.randi_range(0,99)
  if mood<38:return {"kind":"clear","start":0.0,"end":0.0,"strikes":[]}
- var start:=rng.randf_range(38.,308.)
- var end:=minf(699.,start+rng.randf_range(154.,330.))
+ # Preserve the forecast distribution and number of possible strikes across
+ # the same civil evening when shifting the wall-clock shift from 12 to 16 min.
+ var stretch:=duration/720.
+ var start:=rng.randf_range(38.,308.)*stretch
+ var end:=minf(699.*stretch,start+rng.randf_range(154.,330.)*stretch)
  var kind:="rain" if mood<73 else "storm"
  var strikes:Array[float]=[]
  if kind=="storm":
-  var t:=start+rng.randf_range(12.,27.)
-  while t<end-10.:
-   strikes.append(t);t+=rng.randf_range(29.,61.)
+  var t:=start+rng.randf_range(12.,27.)*stretch
+  while t<end-10.*stretch:
+   strikes.append(t);t+=rng.randf_range(29.,61.)*stretch
  return {"kind":kind,"start":start,"end":end,"strikes":strikes}
 
 static func snapshot(forecast_data:Dictionary,seconds:float)->Vector4:
@@ -71,7 +74,8 @@ static func step_mask_db(rain_amount:float,rumble_amount:float)->float:
  return rain_amount*12.+rumble_amount*21.
 
 func setup(n:Dictionary,high:bool,quarry:=false)->void:
- state=n;plan=forecast(int(n.get("seed",0)))
+ state=n
+ plan=forecast(int(n.get("seed",0)),clampf(float(n.get("checkin",{}).get("duration",Watch.DURATION)),720.,Watch.DURATION))
  if plan.kind=="clear":return
  rain_mat=ShaderMaterial.new();rain_mat.shader=RAIN_SHADER
  var quad:=QuadMesh.new();quad.size=Vector2(.020,.45)

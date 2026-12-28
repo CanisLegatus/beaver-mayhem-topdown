@@ -93,7 +93,11 @@ func _test()->void:
    check(g.money==173 and g.work_board.contract.is_empty(),"repair and stake never touch campaign")
   g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
   for i in 5:await process_frame
-  check(g.mode=="job_test_options" and not is_instance_valid(g.view.guard_lab),"native back closes "+job)
+  if job=="guard":
+   check(g.mode=="jobs" and is_instance_valid(g.view.guard_lab),"Back cannot bypass the physical gate")
+   lab.leave() # Cleanup of this independent activity fixture.
+   for i in 5:await process_frame
+  check(g.mode=="job_test_options" and not is_instance_valid(g.view.guard_lab),"returned to native test jobs "+job)
  # Both new disposable professions must share this real picker without
  # overlapping the old buttons or silently replacing one another.
  var digger_button:Button=g.view.panel.get_node_or_null("JobTest_digger")

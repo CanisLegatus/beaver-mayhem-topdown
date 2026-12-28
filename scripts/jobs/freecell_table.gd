@@ -3,10 +3,12 @@ const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 signal durak_requested
 signal guard_power_changed(available:bool)
 const CheckIn=preload("res://scripts/jobs/shift_check_in.gd")
+const Payroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const CHECKIN_ART=preload("res://assets/jobs/mining/check-in-terminal.glb")
 const CHECKIN_ORIGIN:=Vector3(1.34,1.16,-1.62)
 const CHECKIN_TARGET:=CHECKIN_ORIGIN+Vector3(-.11,.125,0.)
 var checkin_terminal:Node3D
+var checkin_clock:Label3D
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
 const GuardRadio=preload("res://scripts/jobs/guard_radio_wave.gd")
 const GuardRadioActors=preload("res://scripts/jobs/guard_radio_actors.gd")
@@ -86,6 +88,12 @@ var new_button:Button
 var hint_button:Button
 var morning_left:=-1.0
 var receipt_sent:=false
+var guard_overlay:Panel
+var guard_overlay_kind:=""
+var deal_animation_left:=0.0
+var deal_card_order:=-1
+var checkout_ring_repeat:=0.0
+var checkout_speech_started:=false
 var camera_tween:Tween
 var table_transform:Transform3D
 var window_transform:Transform3D
@@ -153,20 +161,25 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
   attention=GuardAttention.new();attention.setup(night)
  _build_scene()
  _build_controls()
+ if night.has(Payroll.KEY):
+  for id in 52:_ensure_card(id).hide() # Real assets exist before the first active deal.
  if not night.is_empty():
   durak_requested.connect(_open_durak)
   zhuchka_link=ZhuchkaLink.new()
   add_child(zhuchka_link)
   var marks:Dictionary[StringName,Vector3]={
-   &"player":GuardDurakTray.PLAYER_EYE,&"cards":GuardDurakTray.LOCATION+Vector3(-.015,.02,0.),
-   &"paw":GuardDurakTray.LOCATION+Vector3(-.113,.019,0.),
+   &"player":GuardDurakTray.PLAYER_EYE,&"cards":GuardDurakTray.world_slot(Vector3(-.015,.02,0.)),
+   &"paw":GuardDurakTray.world_slot(Vector3(-.113,.019,0.)),
+   &"paw_axis":Basis(Vector3.UP,GuardDurakTray.YAW)*Vector3.BACK,
    &"lamp":Vector3(-.635,1.118,-4.080),&"kettle":GuardTea.KETTLE,
    &"window":Vector3(0,1.5,-4.4),&"door":Vector3(.40,1.28,-.94)}
   var bed:Vector3=cozy.dog.global_position if cozy.dog.is_inside_tree() else cozy.dog.position
   # Separate work desk, game stand and dog bed; the short route is
   # entirely on the open left side, away from the door and the chair.
-  var routes:Dictionary[StringName,Vector3]={&"bed":bed,&"table":GuardDurakTray.DOG_SEAT}
-  cozy.dog.configure_room_route(bed,GuardDurakTray.DOG_SEAT)
+  var routes:Dictionary[StringName,Vector3]={&"bed":bed,&"table":GuardDurakTray.DOG_SEAT,
+   &"sniff":Vector3(-.39,bed.y,-2.14),&"watch":Vector3(-.37,bed.y,-2.57)}
+  cozy.dog.configure_routes(routes)
+  cozy.dog.card_facing=PI*.5
   zhuchka_link.setup(night,cozy.dog,marks,routes)
   if cozy.dog.has_signal(&"cue_contact"):
    cozy.dog.connect(&"cue_contact",_durak_paw_contact)
@@ -189,6 +202,9 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
   salt=SaltPlay.new();add_child(salt);salt.setup(self)
   if not supply_stock.is_empty():
    supply=GuardSupplyFlow.new();add_child(supply);supply.setup(self,supply_stock,night)
+   var cast_script=preload("res://scripts/jobs/guard_chase_cast.gd")
+   yard.cast.dog_route.assign(cast_script.BOOTH_DOG_ROUTE)
+   yard.cast.booth_exit=supply.props.set_dog_door
    tea.connect_supplies(supply_stock,night)
    tea.supplies_changed.connect(supply.sync)
    tea.refill_started.connect(supply.start_refill)
@@ -198,6 +214,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
   head_look=preload("res://scripts/jobs/guard_free_look.gd").new();add_child(head_look);head_look.setup(self)
   if is_instance_valid(head_look.walk):head_look.walk._mesh_collision(durak_tray.get_node("CardStand"))
   _set_view(night.get("outside",false),false)
+  if night.has(Payroll.KEY):night.front_guard=false
   if checkin_waiting():
    _mount_checkin()
    yard.observe(night,0.)
@@ -223,6 +240,20 @@ func _mount_checkin()->void:
  checkin_terminal.name="GuardCheckInTerminal"
  checkin_terminal.position=CHECKIN_ORIGIN;checkin_terminal.rotation.y=-PI*.5
  space.add_child(checkin_terminal)
+ if night.has(Payroll.KEY):
+  # Match the quarry's existing dynamic display on this exact authored GLB.
+  var face:=checkin_terminal.find_child("ShiftClock_body",true,false) as MeshInstance3D
+  if face:
+   for i in face.mesh.get_surface_count():
+    var material:=face.get_active_material(i) as StandardMaterial3D
+    if material and material.resource_name=="white retro":
+     var removed:=material.duplicate() as StandardMaterial3D
+     removed.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;removed.albedo_color=Color.TRANSPARENT
+     removed.emission_enabled=false;face.set_surface_override_material(i,removed)
+  checkin_clock=Label3D.new();checkin_clock.name="LocalShiftDisplay"
+  checkin_clock.font_size=42;checkin_clock.outline_size=0;checkin_clock.pixel_size=.00049
+  checkin_clock.modulate=Color("#b5e3a9");checkin_clock.text=GuardNight.clock(night)
+  checkin_terminal.add_child(checkin_clock);checkin_clock.position=Vector3(.007,.144,.091)
  if is_instance_valid(head_look.walk):head_look.walk._mesh_collision(checkin_terminal)
 
 func check_in()->bool:
@@ -231,9 +262,117 @@ func check_in()->bool:
  if not walker.active or walker.outdoor or walker.horizontal(walker.body.position,CHECKIN_TARGET)>1.16:return false
  if head_look.tool!="checkin":return false
  if not CheckIn.begin(night.checkin,func():return 0,func(_delta):return false):return false
- _set_notice("Смена началась · до 09:00 — 12 минут.",AQUA)
+ _set_notice("Смена началась · до 09:00 — %d минут."%int(GuardNight.duration(night)/60.),AQUA)
  _refresh_watch()
  return true
+
+func guard_overlay_open()->bool:return is_instance_valid(guard_overlay)
+
+func close_guard_overlay()->bool:
+ if not is_instance_valid(guard_overlay):return false
+ var was_receipt:=guard_overlay_kind=="receipt"
+ remove_child(guard_overlay);guard_overlay.queue_free();guard_overlay=null;guard_overlay_kind=""
+ if was_receipt:_set_notice("Расчёт получен. Выход через калитку.",AQUA)
+ _refresh_watch()
+ return true
+
+func _make_guard_overlay(kind:String,at:Rect2,tint:Color)->void:
+ guard_overlay=Panel.new();guard_overlay.name="Guard"+kind.capitalize()
+ guard_overlay.mouse_filter=MOUSE_FILTER_STOP
+ var style:=StyleBoxFlat.new();style.bg_color=Color("#17241e")
+ style.border_color=tint;style.set_border_width_all(1);style.set_corner_radius_all(16)
+ style.shadow_color=Color(0,0,0,.4);style.shadow_size=14;style.shadow_offset=Vector2(0,3)
+ guard_overlay.add_theme_stylebox_override("panel",style)
+ add_child(guard_overlay);guard_overlay.position=at.position;guard_overlay.size=at.size
+ guard_overlay_kind=kind
+
+func _guard_overlay_label(words:String,rect:Rect2,px:int,tint:Color)->Label:
+ var title:=_label(words,rect,px,tint)
+ title.reparent(guard_overlay,false)
+ return title
+
+func _guard_overlay_button(words:String,rect:Rect2,callback:Callable)->Button:
+ var b:=_button(words,rect,callback)
+ b.reparent(guard_overlay,false)
+ return b
+
+func checkout_waiting()->bool:
+ return night.get("finished",false) and night.get(Payroll.KEY,{}).get("checkout","")=="awaiting"
+
+func guard_terminal_reached()->bool:
+ if not is_instance_valid(head_look) or not is_instance_valid(head_look.walk):return false
+ var walker=head_look.walk
+ return walker.active and not walker.outdoor and walker.horizontal(walker.body.position,CHECKIN_TARGET)<=1.16 and head_look.tool=="checkin"
+
+func check_out()->bool:
+ if not checkout_waiting() or not guard_terminal_reached():return false
+ if dispatch.is_valid():dispatch.call("checkout")
+ if checkout_waiting():return false
+ _set_notice("Отметка принята. Дождитесь звонка на рабочий телефон.",AQUA)
+ _refresh_watch()
+ return true
+
+func shift_phone_ringing()->bool:
+ return night.get(Payroll.KEY,{}).get("checkout","")=="ringing"
+
+func answer_shift_phone()->bool:
+ if not shift_phone_ringing() or not is_instance_valid(head_look) or head_look.tool!="phone" or not is_instance_valid(supply) or not is_instance_valid(supply.props):return false
+ if camera.global_position.distance_to(supply.props.phone.global_position)>2.0:return false
+ var ledger:Dictionary=night[Payroll.KEY]
+ ledger.checkout="answered";ledger.delay=.37
+ checkout_speech_started=false
+ if is_instance_valid(sound) and sound.has_method("checkout_ring_stop"):sound.checkout_ring_stop()
+ supply.props.animate_action("phone_answer")
+ _set_notice("Начальство на линии…",AQUA)
+ _refresh_watch()
+ return true
+
+func can_leave_shift()->bool:
+ return night.get(Payroll.KEY,{}).get("checkout","")=="receipt" and not guard_overlay_open()
+
+func leave_shift()->bool:
+ if not can_leave_shift() or not is_instance_valid(head_look) or not is_instance_valid(head_look.walk):return false
+ if not head_look.walk.has_crossed_exit():return false
+ if not dispatch.is_valid():return false
+ dispatch.call("exit_shift")
+ return true
+
+func _show_guard_receipt()->void:
+ if guard_overlay_open():close_guard_overlay()
+ _make_guard_overlay("receipt",Rect2(210,38,540,464),GOLD)
+ _guard_overlay_label("РАСЧЁТ ЗА СМЕНУ",Rect2(24,12,492,36),26,GOLD)
+ var note:=_guard_overlay_label(Payroll.receipt(night),Rect2(24,54,492,340),18,PAPER)
+ note.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+ note.add_theme_constant_override("line_spacing",1)
+ _guard_overlay_button("Закрыть ведомость",Rect2(247,402,269,48),close_guard_overlay)
+ _set_notice("Утренний расчёт получен.",AQUA)
+ _refresh_watch()
+
+func _after_guard_shift(dt:float)->void:
+ var ledger:Dictionary=night[Payroll.KEY]
+ if ledger.checkout=="dialing":
+  ledger.delay=maxf(0.,float(ledger.delay)-dt)
+  if ledger.delay>0.:return
+  ledger.checkout="ringing"
+  checkout_ring_repeat=0.
+  _set_notice("Звонит рабочий телефон.",GOLD)
+  _refresh_watch()
+ if ledger.checkout=="ringing":
+  checkout_ring_repeat-=dt
+  if checkout_ring_repeat<=0.:
+   checkout_ring_repeat=5.
+   if is_instance_valid(sound) and sound.has_method("checkout_ring"):sound.checkout_ring()
+  return
+ if ledger.checkout=="answered":
+  ledger.delay=maxf(0.,float(ledger.delay)-dt)
+  if ledger.delay>0.:return
+  if not checkout_speech_started:
+   checkout_speech_started=true
+   ledger.delay=maxf(.45,float(sound.checkout_answer())) if is_instance_valid(sound) and sound.has_method("checkout_answer") else .45
+   return
+  ledger.checkout="receipt"
+  if is_instance_valid(supply.props):supply.props.animate_action("phone_hangup")
+  _show_guard_receipt()
 
 func _mat(c:String,roughness:=.88)->StandardMaterial3D:
  var m:=StandardMaterial3D.new();m.albedo_color=Color(c);m.roughness=roughness
@@ -247,9 +386,9 @@ func _box(parent:Node3D,pos:Vector3,dims:Vector3,mat:Material)->MeshInstance3D:
 
 func fit_full_frame(frame:Rect2)->void:
  if not frame.has_area() or not is_instance_valid(table_hit):return
- # The HUD bars retain their intentional 51/58 logical-pixel heights. Only
- # the side bands were accidental. Reflect the full angular aspect in Camera3D.
- var picture:=Rect2(Vector2(frame.position.x,TABLE.position.y),Vector2(frame.size.x,TABLE.size.y))
+ # Guard keeps its safe fixed HUD targets over the full native 3D image.
+ # Home solitaire still has its original tighter board composition.
+ var picture:=frame if not night.is_empty() else Rect2(Vector2(frame.position.x,TABLE.position.y),Vector2(frame.size.x,TABLE.size.y))
  if table_hit.get_rect().is_equal_approx(picture) and frame_plate.get_rect().is_equal_approx(frame):return
  frame_plate.position=frame.position;frame_plate.size=frame.size
  table_hit.position=picture.position;table_hit.size=picture.size
@@ -272,7 +411,7 @@ func _build_scene()->void:
  viewport.own_world_3d=true;viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
  viewport.msaa_3d=Viewport.MSAA_DISABLED if low_quality else Viewport.MSAA_2X
  add_child(viewport)
- table_hit=TextureRect.new();table_hit.position=TABLE.position;table_hit.size=TABLE.size
+ table_hit=TextureRect.new();table_hit.position=Vector2.ZERO if not night.is_empty() else TABLE.position;table_hit.size=S if not night.is_empty() else TABLE.size
  table_hit.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  if not night.is_empty():table_hit.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
  table_hit.texture=viewport.get_texture();table_hit.mouse_filter=MOUSE_FILTER_STOP
@@ -308,7 +447,7 @@ func _build_scene()->void:
  var bed_focus:=GuardCozy.BED_AT+Vector3(.19,.27,-.11)
  dog_transform=Transform3D(Basis.looking_at(bed_focus-eye_dog,Vector3.UP),eye_dog)
  var table_eye:=GuardDurakTray.PLAYER_EYE
- durak_transform=Transform3D(Basis.looking_at(Vector3(-.29,.43,-2.86)-table_eye,Vector3.UP),table_eye)
+ durak_transform=Transform3D(Basis.looking_at((GuardDurakTray.SURFACE+Vector3(0.,.04,.08))-table_eye,Vector3.UP),table_eye)
  var wood:=_mat("#4d3526")
  if ResourceLoader.exists("res://assets/jobs/guard/pine.png"):
   wood.albedo_color=Color("#b99c79")
@@ -389,6 +528,7 @@ func _build_scene()->void:
   slots[n]=_box(board_space,pos,Vector3(CARD_W+.07,.018,CARD_D+.07),off)
   var mark:String=str(n+1) if n<8 else "·" if n<12 else Rules.SHAPES[n-12]
   var stamp:=_text(board_space,pos+Vector3(0,.014,0),mark,Color("#87a996"),.0050)
+  slots[n].set_meta("stamp",stamp)
   if is_instance_valid(card_fill):
    slots[n].layers|=CARD_INK_LAYER;stamp.layers|=CARD_INK_LAYER
  cards=Node3D.new();board_space.add_child(cards)
@@ -448,6 +588,7 @@ func _build_controls()->void:
  status=_label("",Rect2(350,4,375,42) if night.is_empty() else Rect2(320,4,214,42),16,PAPER)
  book_button=_button("Правила",Rect2(728,2,101,48),func():_command("manual"))
  back_button=_button("К смене",Rect2(836,2,108,48),func():_command("back"))
+ if night.has(Payroll.KEY):back_button.hide() # R9 ends at the physical gate only.
  if not night.is_empty():
   view_button=_button("Во двор",Rect2(536,2,94,48),func():_set_view(not night.outside))
   dog_button=_button("К Жучке",Rect2(633,2,90,48),func():set_dog_view(not dog_view))
@@ -479,7 +620,7 @@ func _build_controls()->void:
   coffee_exit=_button("Прервать",Rect2(745,488,199,48),_coffee_exit)
   coffee_exit.hide()
   reset_button=_button("Та же раздача",Rect2(639,488,147,48),func():_command("restart"))
-  new_button=_button("Новая раздача",Rect2(790,488,154,48),_new_deal)
+  new_button=_button("Новый расклад",Rect2(790,488,154,48),_new_deal)
   dogs_button=_button("Позвать Жучку",Rect2(16,488,229,48),func():_intercept("dogs"))
   durak_button=_button("Играть в дурака",Rect2(16,488,300,48),_ask_durak)
   lamp_button=_button("Выключить лампу",Rect2(323,488,300,48),_lamp_action)
@@ -535,7 +676,14 @@ func _ensure_card(card:int)->MeshInstance3D:
 func _add_card(card:int,location:int,row:int,pos:Vector3,animate:bool,gap:=-1.0)->void:
  var n:=_ensure_card(card)
  var was_visible:=n.visible and n.has_meta("dealt")
- if not was_visible or not animate:n.position=pos
+ if deal_card_order>=0:
+  var order:=deal_card_order
+  deal_card_order+=1
+  n.position=Vector3(3.43,SURFACE+.045+float(51-order)*.001,-2.14)
+  var motion:=create_tween()
+  motion.tween_interval(float(order)*.012)
+  motion.tween_property(n,"position",pos,.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+ elif not was_visible or not animate:n.position=pos
  elif n.position.distance_to(pos)>.04:create_tween().tween_property(n,"position",pos,.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
  n.set_meta("dealt",true);n.show()
  n.material_override=card_mats.selected if location==selected.x and row>=selected.y else card_mats.card
@@ -557,7 +705,11 @@ func _redraw_cards(animate:bool)->void:
  for id in range(16):
   var slot:MeshInstance3D=slots[id]
   var valid:=selected.x>=0 and Rules.error(state,selected.x,selected.y,id).is_empty()
-  slot.material_override=card_mats.selected if hint_to==id else card_mats.valid if valid else card_mats.slot
+  var show_slot:bool=state.get("dealt",true) and (id!=11 or Rules.free_cells(state)==4)
+  slot.visible=show_slot
+  var stamp:Label3D=slot.get_meta("stamp")
+  stamp.visible=show_slot
+  slot.material_override=card_mats.selected if hint_to==id else card_mats.valid if valid and not night.has(Payroll.KEY) else card_mats.slot
  var active:Dictionary={}
  for i in range(8):
   var stack:Array=state.cols[i]
@@ -612,15 +764,9 @@ func _table_input(event:InputEvent)->void:
   table_hit.accept_event();return
  if is_instance_valid(supply) and supply.open_now():table_hit.accept_event();return
  if _guard_asleep() or coffee_view or coffee_discard_view:table_hit.accept_event();return
- if diagnostic_view:
-  if diagnostic.open and not view_in_motion and not attention.reading:
-   var tap:=false
-   if event is InputEventScreenTouch:tap=event.pressed and not event.canceled
-   elif event is InputEventMouseButton:tap=event.pressed and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION
-   if tap:
-    var key:=diagnostic.hit_key(camera,event.position*Vector2(viewport.size)/table_hit.size)
-    if key>=0:_diagnostic_select(key)
-  table_hit.accept_event();return
+ # Props and the electrical panel use explicit contextual controls.
+ # Picking cards on the tabletop remains an intentional local exception.
+ if diagnostic_view:table_hit.accept_event();return
  if salt!=null and salt.take_input(event):return
  var id:int=-2
  var pressed:bool=false
@@ -637,31 +783,9 @@ func _table_input(event:InputEvent)->void:
   var start:Vector2=down[id]
   down.erase(id)
   var delta:=at-start
-  if not night.is_empty() and not night.finished:
-   if dog_view:
-    if delta.x>64.0 and absf(delta.x)>absf(delta.y):
-     set_dog_view(false)
-    elif delta.y< -70.0 and absf(delta.y)>absf(delta.x):
-     _set_view(true)
-    elif delta.length()<22.0:
-     var spot:=at/table_hit.size*Vector2(viewport.size)
-     if is_instance_valid(supply) and supply.tap(spot):pass
-     elif cozy.hit_switch(camera,spot):_lamp_action()
-     elif cozy.hit_dog(camera,spot):_pet_zhuchka()
-    table_hit.accept_event();return
-   if night.outside:
-    if delta.y>70.0 and absf(delta.y)>absf(delta.x):_set_view(false)
-    table_hit.accept_event();return
-   if delta.x>64.0 and absf(delta.x)>absf(delta.y) and _pick(start).x<0 and is_instance_valid(supply):
-    supply.show_mode("door");table_hit.accept_event();return
-   if delta.x< -64.0 and absf(delta.x)>absf(delta.y) and _pick(start).x<0:
-    set_dog_view(true);table_hit.accept_event();return
-   if delta.y< -70.0 and absf(delta.y)>absf(delta.x) and _pick(start).x<0:
-    _set_view(true);table_hit.accept_event();return
-  if is_instance_valid(tea) and not night.finished and delta.length()<22.0 and _pick(at).x<0:
-   var uv:=at/table_hit.size*Vector2(viewport.size)
-   if is_instance_valid(supply) and supply.tap(uv):table_hit.accept_event();return
-   if tea.try_touch(camera,uv):tea.save_serving();_refresh_watch();table_hit.accept_event();return
+  # All world-object inspection is dispatched by the contextual HUD.
+  if not night.is_empty() and not is_at_table():
+   table_hit.accept_event();return
   if delta.length()>21.0:
    var from:=_pick(start)
    if not Rules.selection(state,from.x,from.y).is_empty():selected=from
@@ -670,7 +794,7 @@ func _table_input(event:InputEvent)->void:
 
 func _activate(pos:Vector2i)->void:
  if _checkin_required():return
- if busy or state.done or (not night.is_empty() and (not is_at_table() or night.finished)):return
+ if busy or state.done or deal_animation_left>0. or guard_overlay_open() or (not night.is_empty() and (not is_at_table() or night.finished)):return
  if pos.x<0:
   selected=Vector2i(-1,-1);hint_to=-1;_redraw_cards(false);return
  if selected.x>=0 and selected.x!=pos.x:
@@ -683,7 +807,10 @@ func _activate(pos:Vector2i)->void:
     if night.is_empty():
      busy=true;_set_notice("Все четыре масти на месте. Смена закрыта!",GOLD);_command("win")
     else:
-     _set_notice("Пасьянс собран. 100% сохранены — можно раздать ещё.",GOLD)
+     if night.has(Payroll.KEY):
+      var reward:=Payroll.book_deal(night,int(state.get("level",0)))
+      _set_notice("Пасьянс собран · +$%d к зарплате. Доступен новый расклад."%reward,GOLD)
+     else:_set_notice("Пасьянс собран. 100% сохранены — можно раздать ещё.",GOLD)
      _refresh_watch()
    return
   _set_notice(result.reason,Color("#ffcba1"))
@@ -695,7 +822,7 @@ func _activate(pos:Vector2i)->void:
  selected=Vector2i(pos.x,row);hint_to=-1;_redraw_cards(false)
  var count:=Rules.selection(state,selected.x,selected.y).size()
  var first:int=Rules.selection(state,selected.x,selected.y)[0]
- _set_notice("Выбрано: %s · карт %d. Зелёные места принимают ход."%[Rules.face(first),count],AQUA)
+ _set_notice(("Выбрано: %s · карт %d." if night.has(Payroll.KEY) else "Выбрано: %s · карт %d. Зелёные места принимают ход.")%[Rules.face(first),count],AQUA)
 
 func _extend()->void:
  if selected.x<0 or selected.y<=0:return
@@ -703,12 +830,12 @@ func _extend()->void:
 
 func _undo()->void:
  if _checkin_required():return
- if busy or (not night.is_empty() and (state.done or night.finished)):return
+ if busy or deal_animation_left>0. or guard_overlay_open() or (not night.is_empty() and (state.done or night.finished)):return
  if Rules.undo(state):
   selected=Vector2i(-1,-1);hint_to=-1;_redraw_cards(true);_set_notice("Предыдущий ход отменён.",AQUA)
 
 func _hint()->void:
- if _checkin_required():return
+ if night.has(Payroll.KEY) or _checkin_required():return
  if busy or (not night.is_empty() and (state.done or night.finished)):return
  var move:=Rules.hint(state)
  if move.is_empty():
@@ -929,7 +1056,50 @@ func _coffee_controls()->void:
   coffee_prompt.text="Кофе готов. Допей кружку, чтобы вернуть 100% бодрости."
   if notice.text=="Центр — точно. Серый — сойдёт.":_set_notice("",AQUA)
 
+func can_deal_guard()->bool:
+ return night.has(Payroll.KEY) and not night.finished and not checkin_waiting() and not _guard_asleep() and not view_in_motion and is_at_table() and not guard_overlay_open() and (not state.get("dealt",true) or state.done)
+
+func _choose_guard_deal(level:int)->bool:
+ if not can_deal_guard() or level not in [0,1,2]:return false
+ var ledger:Dictionary=night[Payroll.KEY]
+ var number:=int(ledger.deal)+1
+ var next:=Rules.certified_deal(state.variant,level,number)
+ # Replay every generated deal with the actual rules before exposing it.
+ var replay:Dictionary=next.state.duplicate(true)
+ for mv:Array in next.solution:
+  if not Rules.move(replay,mv[0],mv[1],mv[2],false).ok:
+   push_error("Generated guard deal is not certified.")
+   return false
+ if not replay.done or not Rules.valid(next.state):return false
+ ledger.deal=number
+ state.merge(next.state,true)
+ selected=Vector2i(-1,-1);hint_to=-1
+ deal_card_order=0;deal_animation_left=.94
+ _redraw_cards(true)
+ deal_card_order=-1
+ _set_notice(["Обычный расклад · 4 свободные ячейки.","Сложный расклад · 3 свободные ячейки.","Экспертный расклад · стопки только по масти."][level],GOLD)
+ _refresh_watch()
+ return true
+
+func _pick_guard_deal(level:int)->void:
+ if guard_overlay_kind!="deal":return
+ close_guard_overlay()
+ _choose_guard_deal(level)
+
 func _new_deal()->void:
+ if night.has(Payroll.KEY):
+  if _checkin_required():return
+  if not can_deal_guard():
+   if state.get("dealt",true) and not state.done and not night.finished:_set_notice("Сначала соберите текущий расклад.",GOLD)
+   return
+  _make_guard_overlay("deal",Rect2(267,117,426,308),GOLD)
+  _guard_overlay_label("НОВЫЙ РАСКЛАД",Rect2(20,12,386,42),24,GOLD)
+  var labels:=["Обычный · FreeCell (4 ячейки)","Сложный · FreeCell (3 ячейки)","Эксперт · по одной масти"]
+  for i in labels.size():
+   _guard_overlay_button("%s   +$%d"%[labels[i],Payroll.PRIZES[i]],Rect2(20,60+62*i,386,54),_pick_guard_deal.bind(i))
+  _guard_overlay_button("Отмена",Rect2(247,246,159,44),close_guard_overlay)
+  _refresh_watch()
+  return
  var solved:bool=state.done
  _command("new")
  if solved and not state.done:
@@ -940,7 +1110,7 @@ func _new_deal()->void:
 
 func _alarm()->void:
  if night.is_empty():return
- _set_notice("Будильник %s · %d/52 карт: $%d · штраф $%d · итог $%d."%[GuardNight.clock(night),GuardNight.earned_cards(state),GuardNight.gross(state),night.lost*GuardNight.PENALTY,GuardNight.pay(state)],GOLD)
+ _set_notice("Будильник %s · %d/52 карт: $%d · штраф $%d · итог $%d."%[GuardNight.clock(night),GuardNight.earned_cards(state),GuardNight.gross(state),GuardNight.penalty(state),GuardNight.pay(state)],GOLD)
 
 func _zhuchka_available()->bool:
  return is_instance_valid(cozy) and is_instance_valid(cozy.dog) and cozy.dog.has_method("_leg") and cozy.dog.get("skeleton")!=null
@@ -956,6 +1126,7 @@ func _intercept(action:String)->void:
  if _guard_asleep():return
  if action=="dogs":
   if not _guard_dog_action_ready():return
+  if is_instance_valid(sound) and sound.has_method("call_zhuchka"):sound.call_zhuchka(float(supply_stock.get("satiety",100.)))
   if not supply_stock.is_empty():
    var appetite:=GuardSupply.dog_mode(supply_stock.satiety)
    if appetite=="refuse":_set_notice("Жучка слишком голодна. Она не выйдет.",GOLD);return
@@ -1015,7 +1186,7 @@ func _radio_events()->void:
   if not _guard_asleep():_set_notice("Thrashers Radio · Соседи заметили налётчиков. Следи за двором.",GOLD)
  var scared:=GuardRadio.dog_step(night,supply_stock) if _zhuchka_available() else 0
  if scared>0:_wave_dog_cue(scared)
- if "loss" in cues and not _guard_asleep():_set_notice("Налётчики унесли мешок · −$%d."%GuardNight.PENALTY,GOLD)
+ if "loss" in cues and not _guard_asleep():_set_notice("Налётчики унесли мешок · −⅙ заработка." if night.has(Payroll.KEY) else "Налётчики унесли мешок · −$%d."%GuardNight.PENALTY,GOLD)
 
 func _dog_supply()->void:
  if supply_stock.is_empty() or not _zhuchka_available() or not GuardNight.active(night) or night.dogs>0.:return
@@ -1067,6 +1238,8 @@ func _refresh_watch()->void:
  var lamp_caption:="Выключить лампу" if lamp_on else "Включить лампу"
  if lamp_button.text!=lamp_caption:lamp_button.text=lamp_caption
  for b:Button in [undo_button,stack_button,reset_button,new_button]:b.visible=is_at_table()
+ if night.has(Payroll.KEY) and not state.get("dealt",true):
+  undo_button.hide();stack_button.hide()
  tea_button.visible=is_at_table()
  drink_button.visible=tea_button.visible
  drink_button.disabled=night.finished or not tea.can_choose()
@@ -1076,20 +1249,21 @@ func _refresh_watch()->void:
  if tea_button.text!=tea_status:tea_button.text=tea_status
  undo_button.disabled=state.undo.is_empty() or state.done or night.finished
  stack_button.disabled=selected.x<0 or selected.x>=8 or selected.y<=0 or state.done or night.finished or Rules.selection(state,selected.x,selected.y-1).is_empty()
- reset_button.disabled=state.done or night.finished;new_button.disabled=night.finished
+ reset_button.disabled=state.done or night.finished or night.has(Payroll.KEY);new_button.disabled=not can_deal_guard() if night.has(Payroll.KEY) else night.finished
  view_button.disabled=night.finished or coffee_discard_view;book_button.disabled=night.finished or coffee_view or coffee_discard_view;back_button.disabled=night.finished or coffee_view or coffee_discard_view
  dog_button.disabled=night.finished or coffee_discard_view
  _coffee_controls()
  clock_button.visible=is_at_table()
  _refresh_diagnostic()
  var clock:=GuardNight.clock(night)
+ if is_instance_valid(checkin_clock) and checkin_clock.text!=clock:checkin_clock.text=clock
  if is_instance_valid(durak_panel) and durak_panel.visible:
   durak_panel.set_shift_context(clock,_audible_watch_warning())
  if alarm_label!=clock:
   alarm_label=clock;alarm_face.text=clock
- var left:=maxi(0,ceili(GuardNight.DURATION-night.seconds))
+ var left:=maxi(0,ceili(GuardNight.duration(night)-night.seconds))
  var count:="До 09:00 · %02d:%02d"%[left/60,left%60]
- if checkin_waiting():count="До отметки · 12:00"
+ if checkin_waiting():count="До отметки · %02d:00"%int(GuardNight.duration(night)/60.)
  if shift_countdown.text!=count:shift_countdown.text=count
  var caption:="%s  ·  %d%%  ·  %d/%d  ·  $%d"%[clock,GuardNight.percent(state),GuardNight.LOT-night.lost,GuardNight.LOT,GuardNight.pay(state)]
  if is_instance_valid(head_look):
@@ -1115,7 +1289,11 @@ func prepare_durak_panel()->void:
  durak_panel=GuardDurak.new()
  durak_panel.lab_diagnostics=lab_durak_diagnostics
  host.add_child(durak_panel)
- if durak_wallet.size()==2:durak_panel.bind_wallet(night,durak_wallet[0],durak_wallet[1])
+ if durak_wallet.size()==2:
+  durak_panel.bind_wallet(night,durak_wallet[0],func(delta:int)->bool:
+   if not bool(durak_wallet[1].call(delta)):return false
+   Payroll.note_wallet(night,"durak",delta)
+   return true)
  durak_panel.suspicious_paw.connect(func():
   if is_instance_valid(cozy.dog) and cozy.dog.has_method("look_at_target"):
    cozy.dog.call("look_at_target",zhuchka_link.gaze_marks[&"cards"]))
@@ -1124,6 +1302,15 @@ func prepare_durak_panel()->void:
  durak_panel.closed.connect(_durak_view_closed)
  durak_panel.round_started.connect(_durak_sync_round)
  durak_panel.action_committed.connect(_durak_sync_action)
+
+func open_durak_from_stand()->void:
+ if _checkin_required() or night.finished or _guard_asleep():return
+ head_look.reset_for_view("dog")
+ if is_instance_valid(supply):supply.moved_to_other_view()
+ night.outside=false;dog_view=true
+ # An idle yard check can be recalled, without rewriting the raid/cooldown.
+ night.dog_search_until=-1.
+ _open_durak()
 
 func _open_durak()->void:
  if _checkin_required():return
@@ -1284,6 +1471,28 @@ func _guard_attention_visuals(was_asleep:bool,dt:float)->void:
   _refresh_watch()
 
 func _begin_morning()->void:
+ var ledger:Dictionary=night.get(Payroll.KEY,{})
+ if not ledger.is_empty():
+  if is_instance_valid(eyelids):
+   eyelids.color.a=0.0;eyelids.mouse_filter=Control.MOUSE_FILTER_IGNORE;sleep_notice.hide()
+   if lid_material!=null:lid_material.set_shader_parameter("closure",0.0)
+  _close_durak()
+  if coffee_view and tea.coffee.active():tea.coffee.spoil("Смена окончена.");tea.save_serving()
+  if guard_overlay_kind=="deal":close_guard_overlay()
+  if not night.get("delivery",{}).is_empty():
+   night.delivery={}
+   if is_instance_valid(supply):supply._present_delivery()
+  if is_instance_valid(head_look.walk) and head_look.walk.suspended:head_look.walk.resume()
+  elif coffee_view or coffee_discard_view or diagnostic_view:_switch_guard_view("desk",false)
+  if ledger.checkout=="active":
+   ledger.checkout="awaiting"
+  match String(ledger.checkout):
+   "awaiting":_set_notice("09:00 · Смена окончена. Отметьтесь на терминале.",GOLD)
+   "dialing":_set_notice("Отметка принята. Дождитесь звонка.",AQUA)
+   "ringing":_set_notice("Звонит рабочий телефон.",GOLD)
+   "receipt":_show_guard_receipt()
+  _refresh_watch()
+  return
  if night.has("checkin"):CheckIn.finish(night.checkin)
  if is_instance_valid(eyelids):
   eyelids.color.a=0.0;eyelids.mouse_filter=Control.MOUSE_FILTER_IGNORE;sleep_notice.hide()
@@ -1297,28 +1506,34 @@ func _begin_morning()->void:
 
 func _process(dt:float)->void:
  if night.is_empty() or receipt_sent or not is_visible_in_tree():return
+ deal_animation_left=maxf(0.,deal_animation_left-dt)
  if checkin_waiting():
+  if is_instance_valid(zhuchka_link):zhuchka_link.observe(night,false,lamp_on,dt)
   if is_instance_valid(head_look):head_look.step(dt)
   return
  var had_morning:bool=night.finished
  var was_asleep:=_guard_asleep()
- var tick_time:=attention.advance(dt) if not had_morning else dt
+ var adapted:=attention.advance(dt) if not had_morning else dt
+ # Sleeping still costs awareness, not real minutes of the 16-minute contract.
+ var tick_time:=dt if night.has(Payroll.KEY) else adapted
  if not had_morning:
   tea.advance(dt)
   if coffee_view:_coffee_controls()
   _guard_attention_visuals(was_asleep,dt)
  var cues:=GuardNight.tick(night,tick_time)
  if is_instance_valid(supply):
-  if not had_morning:GuardSupply.hunger(supply_stock,tick_time)
+  # Evaluate the dispatch against the opening-frame satiety. In particular
+  # an exact 90% is not eroded below the inclusive threshold before dispatch.
   _radio_events()
   if not GuardRadio.active(night):_dog_supply()
+  if not had_morning:GuardSupply.hunger(supply_stock,tick_time)
   supply.advance(dt,_guard_asleep())
  if is_instance_valid(weather):weather.observe(night.seconds)
  if is_instance_valid(zhuchka_link):zhuchka_link.observe(night,tea.heating,lamp_on and power_available,dt)
  for event in cues:
   if is_instance_valid(sound) and (event=="morning" or (not was_asleep and not _guard_asleep())):sound.cue(event)
   match event:
-   "loss":_set_notice("Мешок унесли · −$%d."%GuardNight.PENALTY,Color("#ffcba1"))
+   "loss":_set_notice("Мешок унесли · −⅙ заработка." if night.has(Payroll.KEY) else "Мешок унесли · −$%d."%GuardNight.PENALTY,Color("#ffcba1"))
    "morning":_begin_morning()
  if is_instance_valid(yard):
   yard.observe(night,dt)
@@ -1330,7 +1545,9 @@ func _process(dt:float)->void:
    _refresh_watch()
  if is_instance_valid(head_look):head_look.step(dt)
  if not cues.is_empty():_refresh_watch()
- if night.finished:
+ if night.finished and night.has(Payroll.KEY):
+  if had_morning:_after_guard_shift(dt)
+ elif night.finished:
   if morning_left<0.0:_begin_morning()
   if had_morning:morning_left-=dt
   if morning_left<=0.0:
@@ -1339,7 +1556,7 @@ func _process(dt:float)->void:
 
 func _refresh_environment()->void:
  var transition:float=yard.darkness(night.seconds)
- var toward:Vector3=sky.update_sky(night.seconds)
+ var toward:Vector3=sky.update_sky(night.seconds,GuardNight.duration(night))
  sunlight.look_at_from_position(toward,Vector3.ZERO,Vector3.UP)
  var rain:float=weather.rain
  var outage:bool=not yard.power_available

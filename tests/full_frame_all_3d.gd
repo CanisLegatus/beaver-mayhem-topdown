@@ -65,7 +65,7 @@ func run():
  await frames()
  check(not table.has_meta("guard_warming"),"guard scene genuinely warmed")
  var world_rect:=root.get_visible_rect();var picture:Rect2=table.table_hit.get_global_rect()
- check(absf(picture.position.x-world_rect.position.x)<1. and absf(picture.size.x-world_rect.size.x)<1.,"guard camera fills horizontal screen below intentional top toolbar")
+ check(picture.is_equal_approx(world_rect),"guard camera fills the entire screen without any bars")
  aspect(table.viewport,table.table_hit,"guard")
  render_px(table.viewport,table.table_hit,"guard 2048x921")
  check(table.viewport.msaa_3d==Viewport.MSAA_2X,"guard native has 2x edge AA")
@@ -86,7 +86,11 @@ func run():
  g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST);await frames(6)
  check(g.mode=="jobs" and not table.durak_panel.visible,"first Android Back closes the live card chooser")
  g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST);await frames(6)
- check(g.mode=="job_test_options" and g.view.panel.size.is_equal_approx(Vector2(960,540)),"2D job menu unchanged")
+ check(g.mode=="jobs" and table.notice.text.contains("калитку"),"Android Back cannot substitute for physical checkout and gate")
+ # Exit routing is exercised by guard_checkout_runtime_r9. Tear down this
+ # fixture only, to continue reading layouts of the other actual scenes.
+ g.view.guard_lab.leave();await frames(6)
+ check(g.mode=="job_test_options" and g.view.panel.size.is_equal_approx(Vector2(960,540)),"2D job menu unchanged after fixture teardown")
  g.start_level(42,1);g.resume();g.sound.muted=true
  g.player.position=g.level.home_site.door;g.level.stream_at(g.player.position,true)
  await physics_frame;await physics_frame;g.interact();await frames()

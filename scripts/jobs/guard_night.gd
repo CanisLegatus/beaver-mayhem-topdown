@@ -1,9 +1,10 @@
 extends RefCounted
 ## Active-play clock, independent from card undo and the real-world clock.
-## One solved deal locks in the full card score; only the morning pays.
+## Each completed deal contributes to the single physical checkout.
 const Rules=preload("res://scripts/jobs/freecell.gd")
-const Catalog=preload("res://scripts/jobs/catalog.gd")
-const DURATION=720.0
+const Ledger=preload("res://scripts/jobs/guard_shift_ledger.gd")
+const DURATION=960.0
+const LEGACY_DURATION=720.0
 const SHIFT_MINUTES=13*60
 const START=20*60
 const PENALTY=20
@@ -24,7 +25,7 @@ const LOT=6
 # random chance; suspending a shift or starting another card deal cannot reroll it.
 const OPEN_GRACE:=32
 const MIN_SPACING:=38 # max approach (18) + carry (13) + flee (3), then at least 4s quiet
-const LAST_START:=682
+const LAST_START:=int(DURATION)-38
 static func build_plan(seed_value:int)->Array:
  var rng:=RandomNumberGenerator.new()
  rng.seed=hash("guard/raids/v2:%d"%seed_value)
@@ -57,6 +58,17 @@ static func create(seed_value:int)->Dictionary:
  return {"schema":2,"raids":build_plan(seed_value),"seed":seed_value,"seconds":0.0,"lost":0,"dogs":0.0,"index":0,
   "outside":false,"stage":"quiet","progress":0.0,"last":"","finished":false,"started":0.0}
 
+static func duration(n:Dictionary)->float:
+ return LEGACY_DURATION if n.get("checkin",{}).get("duration")==LEGACY_DURATION else DURATION
+
+static func create_shift(variant:int,seed_value:int)->Dictionary:
+ var state:=Rules.undealt(variant)
+ var n:=create(seed_value)
+ n[Ledger.KEY]=Ledger.create()
+ n.checkin=preload("res://scripts/jobs/shift_check_in.gd").make(DURATION,0)
+ state.night=n
+ return state
+
 static func sack_mask(n:Dictionary)->int:
  return int(n.get("sack_mask",(1<<clampi(int(n.get("lost",0)),0,LOT))-1))
 
@@ -80,7 +92,7 @@ static func register_loss(n:Dictionary,id:int)->bool:
  return true
 
 static func _arrival(n:Dictionary)->float:
- if n.index>=visit_count(n):return DURATION
+ if n.index>=visit_count(n):return duration(n)
  if n.schema==2:return float(n.raids[n.index][0])
  # A suspended pre-update shift keeps its original appointments.
  return float(LEGACY_ARRIVALS[n.index]+posmod(hash([n.seed,n.index,"watch"]),11)-5)
@@ -175,16 +187,23 @@ static func _enter(n:Dictionary,stage:String)->void:
  n.stage=stage;n.progress=0.0;n.started=n.seconds
 
 static func clock(n:Dictionary)->String:
- var minutes:=posmod(START+floori(n.seconds*SHIFT_MINUTES/DURATION),1440)
+ var minutes:=posmod(START+floori(n.seconds*SHIFT_MINUTES/duration(n)),1440)
  return "%02d:%02d"%[minutes/60,minutes%60]
 
 static func earned_cards(state:Dictionary)->int:
  return 52 if state.night.get("solved_deal",false) else Rules.count_home(state)
 
 static func gross(state:Dictionary)->int:
- return roundi(Catalog.wage("guard")*earned_cards(state)/52.0)
+ if state.night.has(Ledger.KEY):return Ledger.breakdown(state.night).gross
+ return roundi(100*earned_cards(state)/52.0)
 
-static func pay(state:Dictionary)->int:return maxi(0,gross(state)-state.night.lost*PENALTY)
+static func pay(state:Dictionary)->int:
+ if state.night.has(Ledger.KEY):return Ledger.breakdown(state.night).paid
+ return maxi(0,gross(state)-state.night.lost*PENALTY)
+
+static func penalty(state:Dictionary)->int:
+ if state.night.has(Ledger.KEY):return Ledger.breakdown(state.night).penalty
+ return state.night.lost*PENALTY
 
 static func percent(state:Dictionary)->int:return roundi(earned_cards(state)*100.0/52.0)
 
@@ -195,6 +214,7 @@ static func intercept(n:Dictionary,command:String,automatic:=false,cooldown:=COO
  if n.schema==2:
   n["flee_leg"]=n.stage;n["flee_at"]=n.progress
  n.last="dogs_miss" if miss and command=="dogs" else command
+ if command=="dogs" and not miss:Ledger.note_interception(n,"dog")
  _enter(n,"flee")
  return true
 
@@ -214,6 +234,31 @@ static func salt(n:Dictionary,match_mark:bool)->bool:
   return true
  n["flee_leg"]=n.stage;n["flee_at"]=n.progress
  n.last="salt_hit"
+ Ledger.note_interception(n,"rifle")
+ _enter(n,"flee")
+ return true
+
+static func presence_retreat(n:Dictionary)->bool:
+ if not active(n):return false
+ if n.schema==2:
+  n.flee_leg=n.stage;n.flee_at=n.progress
+ n.last="bang"
+ _enter(n,"flee")
+ return true
+
+static func free_shot(n:Dictionary,hit:bool)->bool:
+ if n.get("finished",false) or not active(n):return false
+ if not hit:
+  if n.stage=="carry" and pickup_phase(n).get("has_contact",false):
+   if not n.has("sprint_at"):
+    n.sprint_at=float(n.seconds)
+    n.sprint_end=minf(float(n.started)+_normal_duration(n,"carry"),float(n.seconds)+ESCAPE_SPRINT)
+   return true
+  return presence_retreat(n)
+ if n.schema==2:
+  n.flee_leg=n.stage;n.flee_at=n.progress
+ n.last="salt_hit"
+ Ledger.note_interception(n,"rifle")
  _enter(n,"flee")
  return true
 
@@ -221,7 +266,9 @@ static func tick(n:Dictionary,dt:float)->Array:
  var cues=[]
  if not is_finite(dt) or dt<=0 or n.finished or n.get("checkin",{}).get("phase","")=="waiting":return cues
  if n.stage=="quiet" and n.lost>=LOT:n.index=visit_count(n)
- var until:=minf(DURATION,n.seconds+dt)
+ var end_time:=duration(n)
+ var until:=minf(end_time,n.seconds+dt)
+ if n.get("front_guard",false):presence_retreat(n)
  # Step on each boundary, not a random chance per frame. A dropped frame
  # cannot charge for the same bag twice or hide a phase from save/replay.
  while n.seconds<until:
@@ -235,8 +282,8 @@ static func tick(n:Dictionary,dt:float)->Array:
   n.seconds=sample
   if n.stage!="quiet":n.progress=(sample-n.started)/phase_seconds(n,n.stage)
   if sample<boundary:break
-  if sample>=DURATION:
-   n.finished=true;_enter(n,"end");cues.append("morning");break
+  if sample>=end_time:
+   n.finished=true;n.index=visit_count(n);_enter(n,"end");cues.append("morning");break
   if on_contact:
    if visitor_style(n)=="steady":cues.append("grab")
    continue
@@ -244,7 +291,11 @@ static func tick(n:Dictionary,dt:float)->Array:
    cues.append("warning")
    continue
   match n.stage:
-   "quiet":_enter(n,"approach");n.last="";n.current_bag=next_bag(n)
+   "quiet":
+    if n.get("front_guard",false):
+     n.index+=1
+     continue
+    _enter(n,"approach");n.last="";n.current_bag=next_bag(n)
    "approach":_enter(n,"carry")
    "carry":
     if register_loss(n,int(n.get("current_bag",next_bag(n)))):cues.append("loss")
@@ -264,13 +315,17 @@ static func valid(n:Variant,allow_end:=false)->bool:
  if n.index<0 or n.index>visit_count(n) or n.lost<0 or n.lost>LOT:return false
  for key in ["seconds","started","dogs","progress"]:
   if not n.get(key) is float or not is_finite(n[key]) or n[key]<0:return false
- if n.seconds>DURATION or n.started>n.seconds or n.dogs>COOLDOWN or n.progress>1:return false
+ var end_time:=duration(n)
+ if n.seconds>end_time or n.started>n.seconds or n.dogs>COOLDOWN or n.progress>1:return false
  if n.has("checkin"):
   var gate:Variant=n.checkin
-  if not gate is Dictionary or gate.get("phase") not in ["waiting","active","finished"] or gate.get("duration")!=DURATION or gate.get("cost")!=0:return false
+  if not gate is Dictionary or gate.get("phase") not in ["waiting","active","finished"] or gate.get("duration") not in [DURATION,LEGACY_DURATION] or gate.get("cost")!=0:return false
   if gate.phase=="waiting" and (n.seconds!=0. or n.index!=0 or n.lost!=0 or n.finished):return false
   if gate.phase=="finished" and not n.finished:return false
  if n.has("solved_deal") and not n.solved_deal is bool:return false
+ if n.has(Ledger.KEY):
+  if not n.has("checkin") or not Ledger.valid(n):return false
+  if (n.checkin.phase=="finished") != (n[Ledger.KEY].checkout in ["dialing","ringing","answered","receipt"]):return false
  if not n.get("outside") is bool or not n.get("finished") is bool:return false
  if n.get("last") not in ["","dogs","dogs_miss","bang","loss","salt_hit","salt_miss"] or not n.get("stage") is String:return false
  if n.has("sack_mask"):
@@ -280,16 +335,16 @@ static func valid(n:Variant,allow_end:=false)->bool:
  var radio_losses:Variant=radio.get("lost",0) if radio is Dictionary else -1
  if not radio_losses is int or radio_losses<0 or radio_losses>n.lost:return false
  if n.lost-radio_losses>n.index+int(n.stage=="escaped"):return false
- if n.has("reload_until") and (not n.reload_until is float or not is_finite(n.reload_until) or n.reload_until<0. or n.reload_until>minf(DURATION,n.seconds)+RELOAD_S):return false
+ if n.has("reload_until") and (not n.reload_until is float or not is_finite(n.reload_until) or n.reload_until<0. or n.reload_until>minf(end_time,n.seconds)+RELOAD_S):return false
  if n.has("sprint_at") or n.has("sprint_end"):
   if n.index>=visit_count(n) or n.stage not in ["carry","flee","escaped"]:return false
   if not n.get("sprint_at") is float or not n.get("sprint_end") is float:return false
   var carry_start:=_arrival(n)+phase_seconds(n,"approach")
   if not is_finite(n.sprint_at) or not is_finite(n.sprint_end) or n.sprint_at<carry_start+CONTACT_S or n.sprint_at>n.seconds or n.sprint_end<=n.sprint_at or n.sprint_end>minf(carry_start+_normal_duration(n,"carry"),n.sprint_at+ESCAPE_SPRINT):return false
  if n.has("dog_wait_visit") and (not n.dog_wait_visit is int or n.dog_wait_visit< -1 or n.dog_wait_visit>n.index):return false
- if n.has("dog_wait_at") and (not n.dog_wait_at is float or not is_finite(n.dog_wait_at) or n.dog_wait_at<0. or n.dog_wait_at>DURATION+2.):return false
- if n.finished:return allow_end and n.seconds==DURATION and n.index==visit_count(n) and n.stage=="end"
- if n.seconds>=DURATION:return false
+ if n.has("dog_wait_at") and (not n.dog_wait_at is float or not is_finite(n.dog_wait_at) or n.dog_wait_at<0. or n.dog_wait_at>end_time+2.):return false
+ if n.finished:return allow_end and n.seconds==end_time and n.index==visit_count(n) and n.stage=="end"
+ if n.seconds>=end_time:return false
  if n.stage=="quiet":return n.seconds<_arrival(n)
  if not LENGTH.has(n.stage) or n.index>=visit_count(n) or n.seconds>=n.started+phase_seconds(n,n.stage):return false
  if n.started<_arrival(n) or n.started>_arrival(n)+phase_seconds(n,"approach")+phase_seconds(n,"carry"):return false

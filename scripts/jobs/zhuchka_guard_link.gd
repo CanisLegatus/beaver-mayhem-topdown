@@ -34,6 +34,7 @@ func setup(night:Dictionary,rig:Node3D,marks:Dictionary[ StringName,Vector3 ],va
   if driver.has_signal("cue_finished"):driver.connect(&"cue_finished",behavior.cue_finished)
   if driver.has_signal("mark_reached"):driver.connect(&"mark_reached",_mark_reached)
  behavior.idle_approach=route_marks.has(&"player")
+ behavior.ambient_patrol=route_marks.has(&"sniff") and route_marks.has(&"watch")
  behavior.setup(int(night.get("seed",0)))
  _last_lamp=true
  behavior.event(&"player_near")
@@ -54,7 +55,8 @@ func door_opened()->void:behavior.event(&"door_open")
 
 func feeding(at:Vector3)->void:
  gaze_marks[&"bowl"]=at
- behavior.event(&"feeding")
+ var away:bool=route_marks.has(&"bed") and (not driver.is_processing() or driver.global_position.distance_to(route_marks[&"bed"])>.02 or driver.travel_active())
+ behavior.event(&"feeding",{"away":away})
 
 func observe(night:Dictionary,kettle_heating:bool,lamp_on:bool,dt:float)->void:
  if not behavior.live:return
@@ -71,6 +73,8 @@ func observe(night:Dictionary,kettle_heating:bool,lamp_on:bool,dt:float)->void:
  if cue_ready:stage="rush_cue"
  if not intruder and _last_intruder:behavior.event(&"yard_clear")
  _last_intruder=intruder;_last_stage=stage
+ if _route_in_progress==&"" and _queued_route!=&"" and driver.is_processing():
+  var next:=_queued_route;_queued_route=&"";_render_route(next)
  behavior.advance(dt)
 
 func _durak_action(by_dog:bool,action:StringName,slot:int,advantage:bool,result:StringName,waiting_on_player:bool)->void:
@@ -84,7 +88,7 @@ func _end_game()->void:behavior.event(&"durak_exit")
 func _point_paw(slot:int)->void:
  if is_instance_valid(driver) and driver.has_method("set_paw_target") and gaze_marks.has(&"paw"):
   # Six slots across a short fan directly across the edge of the tabletop.
-  driver.call("set_paw_target",gaze_marks[&"paw"]+Vector3.BACK*DurakTray.slot_offset(slot))
+  driver.call("set_paw_target",gaze_marks[&"paw"]+Vector3(gaze_marks.get(&"paw_axis",Vector3.BACK))*DurakTray.slot_offset(slot))
 
 func _render_cue(name:StringName,strength:float)->void:
  if is_instance_valid(driver) and driver.has_method("play_cue"):
@@ -108,8 +112,12 @@ func _render_gaze(name:StringName)->void:
 func _render_route(name:StringName)->void:
  # No unauthored movement through the solid desk or teleporting a static mesh.
  if not is_instance_valid(driver) or not driver.has_method("go_to_mark") or not route_marks.has(name):return
- if _route_in_progress!=&"":
+ if not driver.is_processing():
   _queued_route=name;return
+ if _route_in_progress!=&"" and not behavior.playing:
+  _queued_route=name;return
+ if behavior.playing:_queued_route=&""
+
  # go_to_mark may finish synchronously if the dog is already at the mark.
  _route_in_progress=name
  behavior.travel_started()

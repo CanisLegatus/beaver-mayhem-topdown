@@ -3,7 +3,7 @@
  */
 const A = require(process.argv[2] || "astronomy-engine");
 const observer = new A.Observer(55.8, 38.0, 140);
-const start = new Date("2026-05-02T17:00:00Z");
+const start = new Date(process.argv[3] || "2026-05-02T17:00:00Z");
 const vector = v => [-v.y,v.z,-v.x];
 const row = i => {
  const date = new Date(start.getTime()+i*300000);

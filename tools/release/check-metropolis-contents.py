@@ -80,6 +80,15 @@ def check_guard_physical_pack(z, root):
     supply_recordings = ('bag_zip', 'door_knock', 'metal_can', 'phone_pickup', 'thrashers_nasa_01', 'thrashers_nasa_02', 'thrashers_nasa_03')
     for clip in supply_recordings:
         require_ogg(f'assets/audio/jobs/guard/supply/{clip}.ogg')
+    for clip in ('keeper_call_whistle', 'keeper_dog_whine', 'keeper_dog_refusal'):
+        require_ogg(f'assets/audio/jobs/guard/{clip}.ogg')
+    for clip in ('checkout_phone_ring', 'checkout_phone_voice'):
+        require_ogg(f'assets/audio/jobs/guard/supply/{clip}.ogg')
+    for source in ('guard_shift_ledger.gd', 'guard_summer_ephemeris.gd', 'guard_neighborhood_lights.gd'):
+        path = f'scripts/jobs/{source}'
+        if len(find(path + '.remap')) != 1:
+            raise SystemExit(f'Missing R9 guard runtime {path}')
+    print('GUARD_R9_CONTENTS_OK five_recorded_calls_and_phone_cues')
     for bank, variants in (('wood', 'abc'), ('stone', 'abcde'), ('grass', 'abc')):
         for variant in variants:
             require_ogg(f'assets/audio/street/step_{bank}_{variant}.ogg')
@@ -166,7 +175,7 @@ def check_mining_pack(z, root):
     entries = z.namelist()
     def find(path):
         return [n for n in entries if n == path or n.endswith('/' + path)]
-    for model in ('digger-hut', 'digger-door', 'digger-shovel', 'digger-site', 'check-in-terminal', 'digger-diesel-stash', 'digger-excavator', 'digger-fuel-can', 'digger-ore-bin', 'digger-ore-pile', 'digger-radar', 'digger-site-upgrade'):
+    for model in ('digger-hut', 'digger-door', 'digger-shovel', 'digger-site', 'check-in-terminal', 'digger-diesel-stash', 'digger-excavator', 'digger-fuel-can', 'digger-ore-bin', 'digger-ore-pile', 'digger-radar', 'digger-site-upgrade', 'digger-auger'):
         path = f'assets/jobs/mining/{model}.glb'
         meta = find(path + '.import')
         scenes = [n for n in entries if Path(n).name.startswith(model + '.glb-') and n.endswith('.scn')]
@@ -178,7 +187,7 @@ def check_mining_pack(z, root):
         with z.open(scenes[0]) as actual, local.open('rb') as baked:
             if digest(actual) != digest(baked):
                 raise SystemExit(f'Digger model does not match verified stage: {path}')
-    for clip in ('soft_a','soft_b','soft_c','hard_a','hard_b','hard_c','excavator_idle','excavator_load'):
+    for clip in ('soft_a','soft_b','soft_c','hard_a','hard_b','hard_c','excavator_idle','excavator_load','drill_motor','drill_load'):
         path=f'assets/audio/jobs/mining/{clip}.ogg'
         audio=[n for n in entries if Path(n).name.startswith(clip+'.ogg-') and n.endswith('.oggvorbisstr')]
         if len(find(path+'.import'))!=1 or len(audio)!=1:
@@ -204,7 +213,7 @@ def check_mining_pack(z, root):
         with z.open(found[0]) as actual, (root / notice).open('rb') as expected:
             if digest(actual)!=digest(expected):
                 raise SystemExit(f'Digger credits differ from verified stage: {notice}')
-    print('DIGGER_CONTENTS_OK models=12 shared_oak_maps=3 hut_maps=6 recordings=8 credits=present')
+    print('DIGGER_CONTENTS_OK models=13 shared_oak_maps=3 hut_maps=6 recordings=10 credits=present')
 
 
 def check_port_redesign_pack(z, root):

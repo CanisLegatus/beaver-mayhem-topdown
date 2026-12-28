@@ -226,6 +226,7 @@ func play_activities()->void:
  await focus("desk")
  await button(head.primary);await wait(.72)
  check(table.is_at_table(),"solitaire context focuses physical board")
+ if not table.state.get("dealt",true):table._choose_guard_deal(0)
  var move:Array=Rules.hint(table.state)
  if move.size()!=3:check(false,"certified playable move");quit(1);return
  var from:=_card_screen(int(move[0]),int(move[1]))
@@ -242,7 +243,7 @@ func play_activities()->void:
  check(dog_before<=0. and table.night.dogs>0. and table.night.stage=="quiet","empty-yard call from cards spends cooldown")
  await button(table.salt.toggle)
  await wait(.96)
- check(table.salt.aimed and table.night.outside,"global virtual prop raises from cards without a window target")
+ check(table.salt.aimed and not table.night.outside,"global virtual prop raises from cards without jumping to the window")
  await frame("12-global-virtual-prop")
  await button(table.salt.toggle)
  await wait(.82)

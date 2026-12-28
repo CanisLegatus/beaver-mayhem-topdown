@@ -23,6 +23,14 @@ var render_key:=[]
 var relight_at:=-1.0
 var visual_updates:=0
 const Watch=preload("res://scripts/jobs/guard_night.gd")
+const GuardSky=preload("res://scripts/jobs/guard_sky.gd")
+const Windows=preload("res://scripts/jobs/guard_neighborhood_lights.gd")
+# Authored street spans z=-24.60..-18.70; asphalt/district sidewalk,
+# express lanes and pedestrian path cannot contain a building footprint.
+const ROAD_NORTH_EDGE:=-24.60
+var residential_blocks:Array[Node3D]=[]
+var residential_windows:=Windows.new()
+var watch_duration:=Watch.DURATION
 const SACK_Z:=-10.3
 const MAX_BAGS:=6
 const OPEN_LINE:=-16.1
@@ -94,8 +102,11 @@ func update_traffic(seconds:float)->void:
 func setup(_high_quality:=true)->void:
  add_child(preload("res://assets/jobs/guard/waste-yard.glb").instantiate())
  var craft=preload("res://scripts/visual/interior_craft.gd")
- craft.mount(self,"street_tenement",Vector3(-6.3,0,-23.9),Vector3.ONE*.84,.09)
- craft.mount(self,"street_tenement",Vector3(10.3,0,-29.4),Vector3(.68,1.08,.72),-.12)
+ # Place the wide block between the two baked workshops, not across the lane
+ # or inside their envelopes. The smaller second block occupies the rear row.
+ residential_blocks.append(craft.mount(self,"street_tenement",Vector3(-.60,0,-28.30),Vector3.ONE*.84,.025))
+ residential_blocks.append(craft.mount(self,"street_tenement",Vector3(10.3,0,-34.2),Vector3(.68,1.08,.72),-.035))
+ for i:int in residential_blocks.size():residential_windows.attach_tenement(residential_blocks[i],i)
  craft.mount(self,"yard_roadster",Vector3(-2.40,.01,-8.38),Vector3.ONE*1.16,.22)
  craft.mount(self,"yard_salvage",Vector3(3.43,0,-10.78),Vector3.ONE*.75,-.26)
  lamp=OmniLight3D.new();lamp.position=Vector3(2.36,3.37,-9.60);lamp.light_color=Color("#ffc984")
@@ -229,17 +240,12 @@ func _refresh_yard_lights()->void:
  if sack_moon_sheen:sack_moon_sheen.emission_energy_multiplier=.18*dial if not power_available else 0.
 
 func darkness(real_seconds:float)->float:
- # Express lighting in simulated minutes after 20:00. Squaring the
- # active-time scale would otherwise make the new 12-minute shift dawn early.
- var minutes:=780.0*clampf(real_seconds/Watch.DURATION,0.0,1.0)
- return smoothstep(25.0,169.0,minutes)*(1.0-smoothstep(535.0,755.0,minutes))
+ return GuardSky.solar_darkness(real_seconds/watch_duration)
 
 func light_for(real_seconds:float)->Color:
- var start:=Color("#e2af7a")
- var moon:=Color("#5685b3")
- var dawn:=Color("#e8bc83")
- var minutes:=780.0*clampf(real_seconds/Watch.DURATION,0.0,1.0)
- return start.lerp(moon,smoothstep(25.0,169.0,minutes)).lerp(dawn,smoothstep(535.0,755.0,minutes))
+ var f:=clampf(real_seconds/watch_duration,0.,1.)
+ var twilight:=Color("#e2af7a") if f<.36 else Color("#e8bc83")
+ return twilight.lerp(Color("#5685b3"),GuardSky.solar_darkness(f))
 
 func visitor_entrance(index:int)->Vector3:
  var side:float=-1.0 if index%2==0 else 1.0
@@ -312,6 +318,8 @@ func _start_flee(n:Dictionary,id:int,toward:Vector3,exit:Vector3,exit_bend:float
 
 func observe(n:Dictionary,dt:float)->void:
  var seconds:float=n.get("seconds",0.0)
+ watch_duration=clampf(float(n.get("checkin",{}).get("duration",Watch.DURATION)),720.,Watch.DURATION)
+ residential_windows.observe(seconds/watch_duration,1.-darkness(seconds))
  update_traffic(seconds)
  var stage:=str(n.get("stage","quiet"))
  var index:=int(n.get("index",0))

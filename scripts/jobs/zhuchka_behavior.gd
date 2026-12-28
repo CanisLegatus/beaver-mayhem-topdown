@@ -10,7 +10,7 @@ signal cue_cancelled(name:StringName)
 const STEP:=.10
 const IDLES: Array[StringName]=[&"curious",&"yawn",&"lick",&"scratch"]
 const CUE_LENGTH: Dictionary={
- &"curious":1.85,&"yawn":2.55,&"lick":.66,&"scratch":1.68,&"stretch":2.45,
+ &"sniff":2.15,&"curious":1.85,&"yawn":2.55,&"lick":.66,&"scratch":1.68,&"stretch":2.45,
  &"card_study":1.7,&"card_paw":1.38,&"card_sigh":1.24,&"card_bark":.67,
  &"card_away":2.1,&"card_rest":4.60,&"pet":2.9}
 var rng:=RandomNumberGenerator.new()
@@ -38,6 +38,10 @@ var alert:=false
 var playing:=false
 var idle_approach:=true
 var live:=true
+var ambient_patrol:=false
+var feeding_pending:=false
+var _next_patrol:=0.
+var _patrol_settle:=0.
 var ended_round:=false
 var _waiting_on_player:=true
 var _pet_next:=0.0
@@ -52,6 +56,7 @@ func setup(seed_value: int)->void:
  _next_idle=rng.randf_range(8.,13.)
  _next_attention=rng.randf_range(26.,51.)
  _settle=rng.randf_range(31.,63.)
+ _next_patrol=clock+rng.randf_range(10.,17.)
  _look_again=clock+4.
  pose_requested.emit(pose)
  gaze_requested.emit(gaze)
@@ -131,9 +136,14 @@ func event(kind:StringName,payload:Dictionary={})->void:
    _intent_age=clock+6.
   &"feeding":
    if not playing:
-    _wake();_pose(&"sitting");_gaze(&"bowl")
-    _cue(&"lick",.95,true)
-    _intent_age=clock+3.0
+    _wake()
+    feeding_pending=bool(payload.get("away",false)) or _route!=&"bed"
+    _next_patrol=maxf(_next_patrol,clock+9.)
+    if feeding_pending:
+     if _route!=&"bed":_destination(&"bed")
+     else:route_requested.emit(&"bed")
+    else:_eat()
+
   &"door_open":
    _sense(kind,&"door",&"ear_left",.72)
   &"kettle_on":
@@ -173,14 +183,24 @@ func event(kind:StringName,payload:Dictionary={})->void:
    _destination(&"bed");_pose(&"lying")
    _gaze(&"window" if alert else &"player")
    _settle=clock+rng.randf_range(27.,48.)
+   _next_patrol=maxf(_next_patrol,clock+9.)
   &"durak_round":
    ended_round=false;_waiting_on_player=true
    if playing:_card_wait=clock;_last_card_think=false;_gaze(&"cards")
   &"route_arrived":
+   if payload.get("mark")==&"bed" and feeding_pending:_eat()
    if payload.get("mark")==&"table" and playing and _pending_card.is_empty():_cue(&"card_study",.8)
+   if payload.get("mark")==&"sniff" and not playing:_cue(&"sniff",.9,true);_patrol_settle=clock+2.35
+   if payload.get("mark")==&"watch" and not playing:_patrol_settle=clock+5.0
    if payload.get("mark")==&"player" and not playing and _route==&"player":_pose(&"sitting")
   &"durak_action":
    _card_action(payload)
+
+func _eat()->void:
+ feeding_pending=false
+ _pose(&"sitting");_gaze(&"bowl");_cue(&"lick",.95,true)
+ _intent_age=clock+3.0
+ _next_patrol=maxf(_next_patrol,clock+8.)
 
 func _card_action(data:Dictionary)->void:
  # Only committed rule actions can enter here. Button focus and previews do not.
@@ -234,6 +254,15 @@ func _tick()->void:
    if _cue(&"card_rest",1.):_last_card_think=true
   return
  if alert:return
+ if ambient_patrol and not _transition and not feeding_pending:
+  if _route==&"bed" and clock>=_next_patrol and clock>=_intent_age:
+   _wake();_destination(&"sniff");_pose(&"standing")
+   _next_patrol=clock+rng.randf_range(19.,34.)
+   return
+  if _route==&"sniff" and clock>=_patrol_settle:
+   _destination(&"watch");_pose(&"sitting");return
+  if _route==&"watch" and clock>=_patrol_settle:
+   _destination(&"bed");_pose(&"lying");return
  if _route==&"player" and clock>=_intent_age:
   _destination(&"bed");_pose(&"lying")
  if pose==&"sleeping":

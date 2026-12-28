@@ -6,6 +6,7 @@ const OWN="owned"
 const FleetModels=preload("res://scripts/strategy/war_balance.gd").MODELS
 const SERVICE_MODELS=["beaver_infantry","redneck_infantry","spacex_infantry"]
 const MAX_PARKED=24
+const PURSUIT_SPEED:=806.86 # Existing NPC pursuit balance; not a player speed cap.
 var current_id:=OWN
 var skin:=-1
 var parked:Dictionary={}
@@ -73,6 +74,7 @@ func snapshot()->Dictionary:
 func _apply(id:String,row:Dictionary)->void:
  current_id=id;skin=int(row.skin);position=row.at;rotation=float(row.yaw);hp=float(row.hp);wrecked=hp<=0.
  speed=0.;velocity=Vector2.ZERO;impact_lock=0.;impact_power=0.;_boarding_ground=UNSET
+ set_power_profile(skin)
  var dim:=_dimensions(skin)
  if has_method("_configure_hull"):call("_configure_hull",dim)
  else:
@@ -347,7 +349,7 @@ func respond_vehicle(node,v:Dictionary,dt:float)->bool:
  var dest:Vector2=node.get_meta("pursuit_at")
  if node.position.distance_squared_to(dest)<65.*65.:dest=position;node.set_meta("pursuit_at",dest)
  var heading:Vector2=node.navigation.direction(node,dest,dt) if not node.navigation.clear(node,node.position,dest) else node.position.direction_to(dest)
- var max_v:=minf(MAX_SPEED*.97,absf(speed)*1.13+185.)
+ var max_v:=minf(PURSUIT_SPEED,absf(speed)*1.13+185.)
  node.drive_speed=move_toward(node.drive_speed,max_v if not heading.is_zero_approx() else 0.,dt*440.)
  node.velocity=heading*node.drive_speed
  if jurisdiction(node.position+node.velocity*dt)!=f:
@@ -383,12 +385,12 @@ func _apply_car_contact(other,normal:Vector2,dv:Vector2,closing:float)->void:
  ram_lock=1.5
  var heading:=Vector2.from_angle(rotation)
  var shove:=normal*dv.x
- speed=clampf(speed+shove.dot(heading),-MAX_REVERSE,MAX_SPEED)
+ speed=clampf(speed+shove.dot(heading),-MAX_REVERSE,top_speed()*1.25)
  contact_drift=(contact_drift+shove.slide(heading)).limit_length(230.)
  velocity+=shove
  last_speed=speed;last_heading=rotation
  other.velocity-=normal*dv.y
- other.drive_speed=clampf(other.velocity.dot(Vector2.from_angle(other.rotation-PI*.5)),0.,MAX_SPEED)
+ other.drive_speed=clampf(other.velocity.dot(Vector2.from_angle(other.rotation-PI*.5)),0.,PURSUIT_SPEED)
  var heft:=clampf(dv.x/240.,0.,1.)
  impact_normal=normal;impact_power=lerpf(3.,16.,heft);impact_lock=maxf(impact_lock,.26)
  hp=maxf(0.,hp-clampf(closing*.045,4.,27.))

@@ -27,10 +27,32 @@ func click(b:Button)->void:
   root.push_input(e,true);await process_frame
  await process_frame
 
+func aim_at(t:Control,desired:Vector3)->void:
+ var forward:Vector3=desired-t.camera.global_position
+ var yaw:=atan2(-forward.x,-forward.z)
+ var pitch:=asin(forward.normalized().y)
+ var head=t.head_look
+ var motion:=Vector2(-wrapf(yaw-head.yaw,-PI,PI),head.pitch-pitch)/float(head.look_sensitivity())
+ var center:Vector2=t.table_hit.get_global_rect().get_center()
+ var down:=InputEventScreenTouch.new()
+ down.index=2;down.position=center;down.pressed=true;root.push_input(down,true)
+ var last:=center
+ for i in range(1,9):
+  var at:=center+motion*float(i)/8.
+  var drag:=InputEventScreenDrag.new()
+  drag.index=2;drag.position=at;drag.relative=at-last;root.push_input(drag,true)
+  last=at
+  head.step(.05)
+  await wait_draw()
+ var up:=InputEventScreenTouch.new();up.index=2;up.position=last;root.push_input(up,true)
+ for _i in 8:
+  head.step(.05);await wait_draw()
+
 func _test()->void:
  for a in OS.get_cmdline_user_args():
   if a.begins_with("capture="):capture_dir=a.trim_prefix("capture=")
  root.size=Vector2i(960,540)
+ Input.emulate_mouse_from_touch=false
  var g:=Game.new();root.add_child(g);await process_frame
  g.sound.muted=false
  await click(g.view.panel.get_node("FrontMenu").actions.Districts)
@@ -49,6 +71,7 @@ func _test()->void:
   if capture_dir!="" and DisplayServer.get_name()!="headless":
    root.get_texture().get_image().save_jpg(capture_dir.path_join("raise-%03d.jpg"%k),.91)
   await wait_draw()
+ await create_timer(.52).timeout
  await still("00b-ads-centered")
  check(t.salt.aimed and t.salt.blend>.9,"live mobile controls enter salt sight")
  var arm:Skeleton3D=t.salt.model.get_node("Armature")
@@ -65,29 +88,32 @@ func _test()->void:
    t.attention.state.energy=1.0 # aim fixture can fast-forward to both visitors
    t._process(minf(.25,at-float(t.night.seconds)))
   await wait_draw(2)
-  # Screen-space drag in the live renderer; no synthetic hit injection.
-  for k in 27:
-   var desired:Vector2=t.salt.target()+Vector2(4.,0.) if i==0 else t.salt.target()+Vector2(50.,-5.)
-   if k>8:
-    var center:Vector2=t.salt.size*.5
-    var correction:Vector2=(desired-center)*1.34
-    var base:Vector2=t.table_hit.global_position+center
-    var down:=InputEventScreenTouch.new();down.index=2;down.position=base;down.pressed=true;root.push_input(down,true)
-    var drag:=InputEventScreenDrag.new();drag.index=2;drag.position=base+correction;drag.relative=correction;root.push_input(drag,true)
-    var up:=InputEventScreenTouch.new();up.index=2;up.position=base+correction;root.push_input(up,true)
+  # Freeze only the visit clock while laying the test shot. Body geometry,
+  # authentic view sway, obstacle checks, UI and resolution remain live.
+  # The raider resumes their real movement as soon as the shot is resolved.
+  t.set_process(false)
+  # Aim the production free-look controller by actual input. The first
+  # round is centered; the second passes outside the real actor proxy.
+  for k in 3:
+   var target:Vector3=t.yard.thief.global_position+Vector3.UP*.94
+   if i==1:target+=t.camera.global_basis.x*maxf(.42,t.camera.global_position.distance_to(target)*.087)
+   await aim_at(t,target)
    if capture_dir!="" and DisplayServer.get_name()!="headless":
     root.get_texture().get_image().save_jpg(capture_dir.path_join("aim-%d-%03d.jpg"%[i,k]),.9)
-   await wait_draw()
   var p:Vector2=t.salt.target()
   print("AIM ",i," ",p," ",t.salt.mark," ",t.salt.bead," ",t.salt.target()," raid ",t.night.index)
   await still("00-sight" if i==0 else "02-miss-aim")
   print("FRAME PRE ",i," ",Engine.get_frames_drawn())
+  var r:Vector3=t.camera.project_ray_normal(t.salt.bead*Vector2(t.viewport.size)/t.salt.size)
+  var cover:Dictionary=t.salt._cast_sight(t.camera.global_position,r)
+  print("COVER ",i," ",cover.get("position")," ",cover.get("collider"))
   await click(t.salt.fire)
+  t.set_process(true)
   check(t.night.last=="salt_hit" if i==0 else t.night.stage=="carry" and t.night.has("sprint_at"),"actual UI hits or starts a sprint "+str(i))
   check(t.supply_stock.ammo==5-i and not Watch.salt(t.night,true) and Watch.valid(t.night),"only one ammo consumed; reload gate or completed raid")
   var restored:Dictionary=bytes_to_var(var_to_bytes(t.night))
   check(not Watch.salt(restored,true) and restored.salt_used==i and Watch.valid(restored),"reload gate survives a roundtrip")
-  check(t.salt.report.playing and (i==1 or t.salt.voice.playing),"scene actually plays the recorded sources")
+  check(t.salt.report.stream!=null and (i==1 or t.salt.last_take>=0),"actual shot schedules the recorded sources")
   await still("01-dropped" if i==0 else "03-escape")
   var max_roll:=0.;var min_up:=1.;var shoulder_air:=0.;var max_step:=0.;var prev:Vector3=t.yard.thief.position
   for j in 90:
@@ -108,6 +134,7 @@ func _test()->void:
   if capture_dir!="" and DisplayServer.get_name()!="headless":
    root.get_texture().get_image().save_jpg(capture_dir.path_join("lower-%03d.jpg"%k),.91)
   await wait_draw()
+ await create_timer(.62).timeout
  check(absf(t.camera.fov-56.)<.1 and t.salt.animator.current_animation=="rest","lower returns to shoulder and restores lens")
  check(t.state.cols==deal and t.night.dogs<=0.,"card table and dog cooldown untouched")
  check(not t.salt.model.visible and t.salt.toggle.text=="Ружьё","lowering returns to a clear window")

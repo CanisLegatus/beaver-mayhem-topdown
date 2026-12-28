@@ -18,7 +18,17 @@ func push_stick(at:Vector2)->void:
  ev.position=at;ev.index=joy_index
  root.push_input(ev,true);await process_frame
 func joy_center()->Vector2:
- return table.table_hit.get_global_rect().position+Vector2(84.,table.table_hit.size.y-85.)
+ return table.table_hit.get_global_rect().position+Vector2(42.,table.table_hit.size.y-122.)
+func button(b:Button)->void:
+ # Old mechanism tests still ask to sit/stand through the old handle.
+ # Follow the same new context path as a real player; never click hidden UI.
+ if is_instance_valid(walker) and b==walker.button:
+  if walker.active:await align_target(walker.CHAIR)
+  elif head.tool not in ["stand","deal"]:
+   await align_target(table.camera.global_position+Vector3(.1,0.,1.))
+  await super.button(head.secondary if head.tool=="deal" else head.primary)
+  return
+ await super.button(b)
 func align_target(target:Vector3)->void:
  var ray:Vector3=(target-table.camera.position).normalized()
  var y:=atan2(-ray.x,-ray.z)
@@ -26,10 +36,10 @@ func align_target(target:Vector3)->void:
  await swipe(Vector2(-wrapf(y-head.yaw,-PI,PI),head.pitch-p)/head.look_sensitivity(),12)
  await wait(.22)
 func walk_to(target:Vector3,secs:=5.)->bool:
- var deadline:float=table.night.seconds+secs
+ var elapsed:=0.
  var p:=joy_center()
  await joy(p,true)
- while walker.horizontal(walker.body.position,target)>.15 and table.night.seconds<deadline:
+ while walker.horizontal(walker.body.position,target)>.15 and elapsed<secs:
   var offset:Vector3=(target-walker.body.position)
   offset.y=0.;offset=offset.limit_length()
   var basis:=Basis(Vector3.UP,head.yaw)
@@ -37,8 +47,8 @@ func walk_to(target:Vector3,secs:=5.)->bool:
   # Full thumb travel until final approach; no programmatic player teleport.
   var dist:float=walker.horizontal(walker.body.position,target)
   axis=axis.normalized()*clampf(dist*2.7,.32,1.)
-  await push_stick(p+axis*52.)
-  await process_frame
+  await push_stick(p+axis*52.);elapsed+=walker.get_process_delta_time()
+  await process_frame;elapsed+=walker.get_process_delta_time()
   received_path.append(walker.body.position)
  await joy(p,false)
  await wait(.14)

@@ -23,6 +23,7 @@ func warm_bodies()->Array[Node3D]:
 
 func _create(id:int)->Dictionary:
  var style:=Cast.new()
+ style.dog_route.assign(yard.cast.dog_route);style.booth_exit=yard.cast.booth_exit
  var thief:=style.make_thief(yard)
  thief.name="RaidVisitor_%d"%id
  return {"actor":thief,"cast":style,"has_contact":false,"held_at":Vector3.ZERO,"drop_age":0.0,"drop_from":Vector3.ZERO}
@@ -60,7 +61,10 @@ func sync(n:Dictionary,dt:float)->void:
   _present(row,active_nodes[id],dt,id==dog_and_actor_id)
  if not hot:
   release_left+=dt
-  if release_left>1.8:_clear()
+  # The raid can end earlier than the physical return route. Keep driving
+  # the same actor until process ownership is returned to the room rig.
+  var working:Dictionary=active_nodes.get(dog_and_actor_id,{})
+  if release_left>1.8 and (working.is_empty() or working.cast.dog_mode==0):_clear()
  else:release_left=0.
 
 func _clear()->void:

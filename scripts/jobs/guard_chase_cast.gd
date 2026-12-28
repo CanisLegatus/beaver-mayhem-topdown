@@ -14,6 +14,12 @@ const PAW_OFFSET := [.00,.105,.48,.59]
 const DOOR := Vector3(-.04,.028,-2.70)
 const TURN := Vector3(1.05,.028,-2.52)
 const OUTSIDE := Vector3(1.23,.028,-5.22)
+# The pane and both side walls are solid all the way to the floor. Use the
+# operable back door, then go around the building, rather than through it.
+const BOOTH_DOG_ROUTE:Array[Vector3]=[
+ Vector3(.03,.028,-1.34), Vector3(.03,.028,-.43), Vector3(1.84,.028,-.43),
+ Vector3(2.40,.028,-1.22), Vector3(2.45,.028,-4.88), Vector3(1.95,.028,-6.15)]
+
 var dog:Node3D
 var player:AnimationPlayer
 var thief_skin:Skeleton3D
@@ -40,6 +46,8 @@ var settle:=0.
 var leg_calls:=0
 var dog_route:Array[Vector3]=[]
 var external_payload:=false
+var booth_exit:Callable
+var chase_foley_distance:=0.
 
 func make_thief(yard:Node3D)->Node3D:
  var body:=Node3D.new();body.name="RaincoatVisitor";yard.add_child(body)
@@ -163,23 +171,30 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
  if not fleeing and not begin_search and dog_mode==0:return
  if not _bind(yard):return
  if (fleeing or begin_search) and dog_mode==0:
+  if dog.has_meta("yard_driver") and int(dog.get_meta("yard_driver"))!=get_instance_id():return
+  dog.set_meta("yard_driver",get_instance_id())
+  if booth_exit.is_valid():booth_exit.call(true)
   on_search=not fleeing and begin_search
   sniff_time=0.
   home=dog.global_transform
   pose=StringName(dog.get("pose_name"))
   original_process=dog.is_processing()
   dog.set_process(false)
-  dog_mode=1;waypoint=0;stride=0.;peak=0.;pursuit_age=0.;motion_dt=0.
- if not fleeing and not (on_search and search) and dog_mode in [1,2,5]:
-  # If interrupted while leaving the booth, retrace only points already passed.
-  waypoint=2 if dog_mode in [2,5] else maxi(-1,waypoint-1)
+  dog_mode=1;waypoint=0;stride=0.;peak=0.;pursuit_age=0.;motion_dt=0.;chase_foley_distance=0.
+ var points:Array[Vector3]=dog_route
+ if points.is_empty():points=[yard.to_global(DOOR),yard.to_global(TURN),yard.to_global(OUTSIDE)]
+ if fleeing and on_search:
+  on_search=false
+  if dog_mode==5:dog_mode=2
+ if on_search and not search and dog_mode==1:
+  waypoint-=1;dog_mode=3
+ if not fleeing and not (on_search and search) and dog_mode in [2,5]:
+  waypoint=points.size()-1
   dog_mode=3
  var step:=clampf(dt,0.,.20)
  var old:=dog.global_position
  var seek:=old
  var pace:=0.
- var points:Array[Vector3]=dog_route
- if points.size()!=3:points=[yard.to_global(DOOR),yard.to_global(TURN),yard.to_global(OUTSIDE)]
  if dog_mode==1:
   pace=2.8 if (on_search and slow_search) or last in ["dogs_miss","dogs_slow"] else 4.8;seek=points[waypoint]
  elif dog_mode==2:
@@ -189,10 +204,10 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
   pace=3.35 if last in ["dogs_miss","dogs_slow"] else 6.2
  elif dog_mode==5:
   sniff_time+=step
-  if sniff_time>=1.55:dog_mode=3;waypoint=2
+  if sniff_time>=1.55:dog_mode=3;waypoint=points.size()-1
  elif dog_mode==3:
   seek=points[waypoint] if waypoint>=0 else home.origin
-  pace=4.65
+  pace=2.65 if booth_exit.is_valid() else 4.65
  elif dog_mode==4:
   settle+=step
   # Restore unchanged card/bed behavior and saved transform. Let normal
@@ -208,17 +223,26 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
     dog.set_pose(&"standing")
     dog.set_pose(target if target!=&"standing" else pose)
    dog.set_process(original_process);dog_mode=0
+   dog.remove_meta("yard_driver")
+   if booth_exit.is_valid():booth_exit.call(false)
   return
  dog.global_position=old.move_toward(seek,step*pace)
  var delta:=dog.global_position-old
  var distance:=Vector2(delta.x,delta.z).length()
  if distance>.00005:
+  chase_foley_distance+=distance
+  if chase_foley_distance>=.48 and dog.has_method("steps_on"):
+   chase_foley_distance=fmod(chase_foley_distance,.48)
+   dog.steps_on(external_payload or booth_exit.is_valid() and dog.global_position.z>-.95 or dog.global_position.z< -4.8)
   var yaw:=atan2(-delta.z,delta.x)
   dog.global_rotation.y=lerp_angle(dog.global_rotation.y,yaw,1.-exp(-17.*step))
  if dog.global_position.distance_squared_to(seek)<.0016:
   if dog_mode==1:
    waypoint+=1
-   if waypoint>=3:dog_mode=5 if on_search else 2
+   if waypoint>=points.size():
+    if on_search and search:dog_mode=5
+    elif fleeing:dog_mode=2
+    else:dog_mode=3;waypoint=points.size()-2
   elif dog_mode==3:
    waypoint-=1
    if waypoint < -1:dog_mode=4;settle=0.
@@ -237,6 +261,9 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
   var scent:=smoothstep(0.,.26,sniff_time)*(1.-smoothstep(1.20,1.55,sniff_time))
   dog._rotate(&"neck",Vector3.BACK,-scent*(.30+.055*sin(sniff_time*TAU*3.1)))
   dog._rotate(&"head",Vector3.UP,scent*.16*sin(sniff_time*TAU*.9))
+  var face:Node3D=dog.get("visual_face")
+  if is_instance_valid(face):
+   face.drive(dog.skeleton.to_global(dog._w(&"head").origin+Vector3(.4,-.23,0.)),0.,sample_time)
 
 func _gallop(p:float,amp:float,reach:float,elapsed:float,stride_m:float)->void:
  var s:Skeleton3D=dog.get("skeleton")

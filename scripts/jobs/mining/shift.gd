@@ -41,6 +41,10 @@ func _change_practice(delta:int)->bool:
  return true
 
 func active()->bool:return state.phase=="active" and not watch.finished
+func checkout_pending()->bool:return state.phase=="active" and watch.finished
+func checkout()->bool:
+ # Work stops on the bell, but only the physical tabulator closes books.
+ return checkout_pending() and CheckIn.finish(state)
 func begin()->bool:
  if not CheckIn.begin(state,balance,change):return false
  expenses+=int(state.cost)
@@ -55,8 +59,10 @@ func advance(dt:float,present:bool)->Array:
   if stock.diesel>0:
    stock.diesel-=1;stolen+=1;raid_unit_taken=true
   else:cues.erase("loss")
- if "morning" in cues:CheckIn.finish(state)
- cues.append_array(Supply.step_delivery(watch,present))
+ if watch.finished:
+  watch.delivery={}
+  watch.dogs=0.;dog_sent=false;dog_due=-1.
+ else:cues.append_array(Supply.step_delivery(watch,present))
  return cues
 
 func _shopping(delta:int)->bool:

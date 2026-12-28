@@ -82,6 +82,7 @@ func _test()->void:
  var run=lab.operations
  print("QUARRY_STATE ",[lab.body.position,ops.check_target,ops.machine.actor,run.watch.seed,run.watch.seconds,run.practice,run.balance.call()])
  check(run.watch.seconds==0. and not run.active(),"physical entry does not begin a shift")
+ check(not lab.terrain.legacy_fixture and lab.terrain._height(0.,-23.)>=13.8 and lab.terrain.removed_total==0,"default lease is unexcavated positive terrain")
  var sun_direction:Vector3=ops.sky.solar_vector
  await wait(1.0)
  check(run.watch.seconds==0. and ops.sky.solar_vector==sun_direction and run.stock.satiety==70. and not run.watch.finished,"sky and shift paused before check-in")
@@ -115,7 +116,13 @@ func _test()->void:
  check(lab.action_kind=="shovel","real pick-up reticle")
  if lab.action_kind=="shovel":await button(lab.action)
  check(lab.tool_taken,"shovel picked up after paying")
+ await aim(lab.DRILL_RACK-Vector3.UP*.05)
+ check(lab.action_kind=="drill" and lab.drill_rack.visible,"physical modeled drill on the rack")
+ if lab.action_kind=="drill":await button(lab.action)
+ check(lab.drill_taken and not lab.tool_taken and lab.rack.visible and not lab.drill_rack.visible and is_instance_valid(lab.drill_tip),"real tool switch, shovel returned")
+ await shot("02b-auger-in-hut")
  check(ops.machine.actor and ops.machine.tip and ops.ore_bin and ops.desk_radar,"all imported game assets, not stand-ins")
+ check(is_instance_valid(ops.dog.visual_face) and ops.dog.visual_face.head.is_visible_in_tree() and ops.dog.visual_face.eyes.size()==2,"full actual dog head on quarry skeletal rig")
  await shot("02-in-hut")
  await aim(ops.desk_radar.global_position+Vector3.UP*.15)
  check(lab.action_kind=="radar","radar body is selectable from the hut")
@@ -123,6 +130,15 @@ func _test()->void:
  check(ops.pickup_ore and not ops.desk_radar.visible,"radar picked up into inventory")
  check(await walk_to(Vector3(0,0,.62),5.),"navigate work cabin freely")
  check(await walk_to(Vector3(0,0,-1.80),6.),"exit through door and reach the equipment level")
+ check(await walk_to(Vector3(0,0,-4.0),5.),"reach untouched work surface")
+ await aim(Vector3(.0,-.20,-4.55))
+ var bore_before:int=lab.terrain.removed_total
+ var before_drill:int=lab.drill_cycles
+ if lab.dig_button.is_visible_in_tree() and not lab.dig_button.disabled:await button(lab.dig_button)
+ await wait(1.05)
+ check(lab.drill_cycles>before_drill and lab.terrain.removed_total>bore_before and lab.drill_contact_error<.09,"animated auger drills real untouched ground")
+ await shot("03a-actual-drilled-hole")
+ check(await walk_to(Vector3(0,0,-1.80),5.),"return to equipment level")
  await aim(Vector3(-2.2,-.37,-5.7))
  if ops.probe.is_visible_in_tree():await button(ops.probe)
  check(ops.radar_until>run.watch.seconds and ops.hand_radar.visible,"physical radar screen held up")
@@ -136,7 +152,7 @@ func _test()->void:
   await button(ops.engine_button)
   check(ops.machine.running,"ignition starts engine")
   await shot("04a-default-seat-view")
-  await aim(Vector3(-3.32,-.38,-3.87))
+  await aim(Vector3(-3.32,-.05,-3.43))
   var h:Dictionary=lab._ray(4.5)
   print("QUARRY_CUT_AIM ",[h,lab.cam.global_position,ops.machine.actor.is_on_floor()])
   var material_before:int=lab.terrain.removed_total

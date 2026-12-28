@@ -76,6 +76,7 @@ func shot(name:String)->void:
  if sparse and not keep_rendering:lab.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
 func _test()->void:
+ OS.set_environment("BEAVER_DIGGER_LEGACY_QA","1") # historical deep-wall calibration fixture, not default lease
  for a:String in OS.get_cmdline_user_args():
   if a.begins_with("capture="):capture=a.trim_prefix("capture=")
   elif a=="early":early=true

@@ -191,7 +191,7 @@ func _draw()->void:
  draw_rect(strip,Color("243d48"))
  draw_rect(Rect2(strip.position,Vector2(strip.size.x*clampf(float(frame_health)/100.,0.,1.),strip.size.y)),color)
  _text("КУЗОВ  %d%%"%maxi(0,frame_health),strip.position-Vector2(0.,10.),13,color)
- var traced:=clampf(float(frame_speed)/maxf(1.,car.MAX_SPEED*car.DASH_KMH),0.,1.)
+ var traced:=clampf(float(frame_speed)/maxf(1.,car.top_speed()*car.DASH_KMH),0.,1.)
  for i in 23:
   var x:=deck.position.x+17.+float(i)*16.4
   var y:=deck.end.y-11.

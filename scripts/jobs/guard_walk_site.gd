@@ -8,8 +8,8 @@ const FIELD_STEPS=[preload("res://assets/audio/street/step_stone_d.ogg"),preload
 var t
 var art:Node3D
 var district:Node3D
-var glow_materials:Array[StandardMaterial3D]=[]
-var street_lit:=false
+const WindowLights=preload("res://scripts/jobs/guard_neighborhood_lights.gd")
+var window_lights:=WindowLights.new()
 var actors:Array[Dictionary]=[]
 var rng:=RandomNumberGenerator.new()
 var age:=0.
@@ -24,10 +24,7 @@ func setup(table)->void:
  district.name="LayeredNeighborhood";add_child(district)
  for mesh:MeshInstance3D in district.find_children("*","MeshInstance3D",true,false):
   mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  for j:int in mesh.mesh.get_surface_count():
-   var material:=mesh.get_active_material(j) as StandardMaterial3D
-   if material and material.resource_name.begins_with("Distant amber residential glass") and not glow_materials.has(material):
-    glow_materials.append(material)
+ window_lights.attach_district(district)
 
  # Two preloaded actors, each with a separate skeleton and animation state;
  # resources/geometry/textures are shared by both and the courier.
@@ -88,15 +85,9 @@ func sync_district_visibility()->void:
 
 func _process(dt:float)->void:
  if not is_instance_valid(t) or t.night.finished or not t.is_visible_in_tree() or t.has_meta("guard_warming") or not t.is_processing():return
- # Distant occupied apartment windows and street lanterns are readable
- # at night without illuminating the guarded bags or altering the blackout.
- var night_lit:bool=t.yard.darkness(t.night.seconds)>.62
- if street_lit!=night_lit:
-  street_lit=night_lit
-  for material:StandardMaterial3D in glow_materials:
-   material.emission_enabled=night_lit
-   material.emission=Color("#b28a52")
-   material.emission_energy_multiplier=.45 if night_lit else 0.
+ # Independent physical pane programs; update only the visible district.
+ if is_instance_valid(district) and district.visible:
+  window_lights.observe(float(t.night.seconds)/t.yard.watch_duration,1.-t.yard.darkness(t.night.seconds))
  sync_district_visibility()
  age+=dt
  for row:Dictionary in actors:

@@ -11,7 +11,7 @@ func check(ok:bool,what:String)->void:
 
 func _initialize():
  var counts:=[0,0,0,0,0,0,0]
- var routes:={};var approaches:={};var first_min:=720;var first_max:=0;var close_pairs:=0
+ var routes:={};var approaches:={};var first_min:=int(N.DURATION);var first_max:=0;var close_pairs:=0
  var fixture_seed:=-1
  for seed_id in 1000:
   var n:=N.create(seed_id)
@@ -27,11 +27,11 @@ func _initialize():
   if fixture_seed<0 and plan.size()>=4 and plan[0][0]<95 and plan[0][0]>45 and plan[1][0]-plan[0][0]<63 and plan[2][0]-plan[1][0]<180 and plan[3][0]-plan[2][0]<60:fixture_seed=seed_id
   var fast=n.duplicate(true);var fast_events:=N.tick(fast,9999.)
   check(fast.finished and fast.lost==plan.size() and fast_events.count("loss")==plan.size() and fast_events.count("morning")==1 and N.valid(fast,true),"single hitch, all and only actual raids paid")
-  N.tick(n,360.);check(N.clock(n)=="02:30","midpoint")
+  N.tick(n,N.DURATION*.5);check(N.clock(n)=="02:30","midpoint")
   var copy=bytes_to_var(var_to_bytes(n))
   check(N.valid(copy),"save in midshift")
-  N.tick(n,360.);N.tick(copy,359.)
-  check(not copy.finished and N.clock(copy)=="08:58","before dawn")
+  N.tick(n,N.DURATION*.5);N.tick(copy,N.DURATION*.5-1.)
+  check(not copy.finished and N.clock(copy)=="08:59","before dawn")
   N.tick(copy,1.)
   check(copy==n and copy==fast and N.tick(n,1.).is_empty(),"reload unchanged future, one morning")
   if seed_id<64:

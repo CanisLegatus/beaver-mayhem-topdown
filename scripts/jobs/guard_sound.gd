@@ -5,6 +5,12 @@ const ROOT := "res://assets/audio/jobs/guard/"
 const CHASE_CRIES=[preload("res://assets/jobs/guard/chase_cry_a.res"),preload("res://assets/jobs/guard/chase_cry_b.res"),preload("res://assets/jobs/guard/chase_cry_c.res")]
 const Weather=preload("res://scripts/jobs/guard_weather.gd")
 const GuardNight:=preload("res://scripts/jobs/guard_night.gd")
+const GuardSky:=preload("res://scripts/jobs/guard_sky.gd")
+const KeeperWhistle=preload("res://assets/audio/jobs/guard/keeper_call_whistle.ogg")
+const DogWhine=preload("res://assets/audio/jobs/guard/keeper_dog_whine.ogg")
+const DogRefusal=preload("res://assets/audio/jobs/guard/keeper_dog_refusal.ogg")
+const PhoneBell=preload("res://assets/audio/jobs/guard/supply/checkout_phone_ring.ogg")
+const PhoneVoice=preload("res://assets/audio/jobs/guard/supply/checkout_phone_voice.ogg")
 const EFFECTS:={
  "warning":[1,-14.5],"grab":[2,-12.0],
  "dogs":[3,-10.0],"bang":[3,-10.0],"morning":[4,-10.0],
@@ -22,6 +28,16 @@ var power_events:=0
 const POWER_ON=preload("res://assets/audio/jobs/guard/power_on.ogg")
 const POWER_OFF=preload("res://assets/audio/jobs/guard/power_off.ogg")
 var dog_voice:AudioStreamPlayer
+var player_whistle:AudioStreamPlayer3D
+var dog_reply:AudioStreamPlayer3D
+var checkout_bell:AudioStreamPlayer3D
+var checkout_voice:AudioStreamPlayer3D
+var dog_reply_wait:= -1.
+var dog_reply_tier:= ""
+var whistle_count:=0
+var dog_reply_count:=0
+var checkout_ring_count:=0
+var checkout_voice_count:=0
 var chase_voice:AudioStreamPlayer
 var chase_at:=-1.0
 var chase_index:=-1
@@ -76,6 +92,14 @@ func setup(owner:Control)->void:
   dog_voice=AudioStreamPlayer.new();dog_voice.bus=&"SFX";add_child(dog_voice)
   dog_voice_recordings[&"card_sigh"]=load(ROOT+"zhuchka_sigh.ogg")
   table.zhuchka_link.performance_cue.connect(_dog_performance)
+ # These are genuine mono voices in the native 3D viewport. The call stays
+ # where it originated; the response follows the physical dog's head.
+ table.viewport.audio_listener_enable_3d=true
+ player_whistle=_spatial("KeeperCallWhistle",KeeperWhistle,2.1,18.,-3.)
+ dog_reply=_spatial("ZhuchkaCallReply",null,2.3,25.,-7.)
+ checkout_bell=_spatial("CheckoutMechanicalBell",PhoneBell,2.0,12.,-4.)
+ checkout_voice=_spatial("CheckoutPhoneLine",PhoneVoice,.8,6.,-2.)
+
  var index:=AudioServer.get_bus_count()
  AudioServer.add_bus()
  bed_bus=StringName("GuardYard_%d"%get_instance_id())
@@ -116,6 +140,75 @@ func setup(owner:Control)->void:
   mixed_clips[bank]=entries
  for key in EFFECTS:
   recordings[key]=load(ROOT+str(key)+".ogg") as AudioStreamOggVorbis
+
+func _spatial(label:String,clip:AudioStream,radius:float,reach:float,db:float)->AudioStreamPlayer3D:
+ var player:=AudioStreamPlayer3D.new()
+ player.name=label
+ player.bus=&"SFX";player.stream=clip
+ player.unit_size=radius;player.max_distance=reach;player.volume_db=db
+ table.space.add_child(player)
+ return player
+
+static func reply_tier(satiety:float)->String:
+ if satiety>=90.:return "eager"
+ if satiety>=50.:return "ready"
+ if satiety>=20.:return "slow"
+ return "refuse"
+
+func call_zhuchka(satiety:float)->void:
+ if not _available() or not is_instance_valid(table.camera) or not is_instance_valid(table.cozy.dog):return
+ if player_whistle.playing or dog_reply_wait>=0.:return
+ player_whistle.global_position=table.camera.global_position-table.camera.global_basis.z*.16-Vector3.UP*.13
+ player_whistle.play();whistle_count+=1
+ dog_reply_tier=reply_tier(satiety)
+ dog_reply_wait=KeeperWhistle.get_length()+(.23 if dog_reply_tier in ["slow","refuse"] else .08)
+
+func _take_dog_reply(tier:String)->void:
+ var clip:AudioStream
+ match tier:
+  "eager":clip=_pick_clip("dog_bark")
+  "ready":clip=_pick_clip("dog_content")
+  "slow":clip=DogWhine
+  "refuse":clip=DogRefusal
+ if clip==null or not is_instance_valid(table.cozy.dog):return
+ dog_reply.global_position=table.cozy.dog.global_position+Vector3.UP*.43
+ dog_reply.volume_db=-5.0 if tier=="eager" else -9. if tier=="ready" else -13. if tier=="slow" else -8.
+ dog_reply.stream=clip
+ dog_reply.play();dog_reply_count+=1
+
+func _phone_anchor(receiver:bool)->Node3D:
+ var supply:Variant=table.get("supply")
+ if not is_instance_valid(supply) or not is_instance_valid(supply.props):return null
+ return supply.props.handset if receiver else supply.props.phone
+
+func checkout_ring()->void:
+ var anchor:=_phone_anchor(false)
+ if not is_instance_valid(anchor) or not _available():return
+ checkout_bell.global_position=anchor.global_position+Vector3.UP*.046
+ checkout_bell.play();checkout_ring_count+=1
+
+func checkout_ring_stop()->void:
+ if is_instance_valid(checkout_bell):checkout_bell.stop()
+
+func checkout_answer()->float:
+ checkout_ring_stop()
+ var anchor:=_phone_anchor(true)
+ if not is_instance_valid(anchor) or not _available():return .45
+ checkout_voice.global_position=anchor.global_position
+ checkout_voice.play();checkout_voice_count+=1
+ return PhoneVoice.get_length()
+
+func _update_spatial(dt:float)->void:
+ if dog_reply_wait>=0.:
+  dog_reply_wait-=dt
+  if dog_reply_wait<=0.:
+   dog_reply_wait=-1.
+   _take_dog_reply(dog_reply_tier)
+ if dog_reply.playing and is_instance_valid(table.cozy.dog):
+  dog_reply.global_position=table.cozy.dog.global_position+Vector3.UP*.43
+ if checkout_voice.playing:
+  var handset:=_phone_anchor(true)
+  if is_instance_valid(handset):checkout_voice.global_position=handset.global_position
 
 func _weather_voice(source:String,is_loop:bool)->AudioStreamPlayer:
  var voice:=AudioStreamPlayer.new();voice.bus=bed_bus;voice.volume_db=FLOOR_DB
@@ -163,7 +256,13 @@ func cue(event:String)->void:
  if clip==null:return
  if event=="morning":open_window=false
  # A chase bark owns Zhuchka’s voice; don’t layer an indoor growl over it.
- if event=="dogs" and is_instance_valid(dog_voice) and dog_voice.playing:dog_voice.stop()
+ if event=="dogs":
+  if is_instance_valid(dog_voice) and dog_voice.playing:dog_voice.stop()
+  # A manually called dog replies after the whistle. An automatic warning
+  # still barks from the actual dog, never an old screen-centered duplicate.
+  if dog_reply_wait<0. and not dog_reply.playing:_take_dog_reply("eager")
+  events+=1
+  return
  priority=rank
  current=event;events+=1
  one_shot.stream=clip
@@ -193,7 +292,7 @@ func _dog_performance(name:StringName,_strength:float)->void:
   if is_instance_valid(weather) and not Weather.step_heard(table.get("night"),weather.rain*.65,weather.rumble*.72,false):return
   clip=_pick_clip("dog_guard")
  elif name==&"card_bark":clip=_pick_clip("dog_bark")
- elif name==&"pet" or (name==&"wag" and is_instance_valid(table.get("durak_panel")) and table.durak_panel.visible):
+ elif name in [&"pet",&"sniff"] or (name==&"wag" and is_instance_valid(table.get("durak_panel")) and table.durak_panel.visible):
   clip=_pick_clip("dog_content")
  if not clip or (dog_voice.playing and name not in [&"stranger",&"card_bark"]):return
  dog_voice.pitch_scale=1.0
@@ -276,22 +375,34 @@ func _available()->bool:
  var sound:Variant=game.get("sound")
  return is_instance_valid(sound) and not bool(sound.get("muted"))
 
-static func phase_mix(shift_seconds:float)->Vector3:
- # Evening->night->dawn under the same active clock as gameplay. Only
- # adjacent phases may overlap. No clocks advance when the table is paused.
- var f:=clampf(shift_seconds/GuardNight.DURATION,0.,1.)
- var darkness:=smoothstep(.105,.32,f)
- var sunup:=smoothstep(.62,.85,f)
- return Vector3(sqrt(1.-darkness),sqrt(darkness*(1.-sunup)),sqrt(sunup))
+static func perceived_temperature(fraction:float,rain:float,seed_value:int)->float:
+ # Fictional June temperature envelope, not a reconstruction of actual
+ # weather. Sunset cooling and rain suppression correspond to the same sky.
+ var f:=clampf(fraction,0.,1.)
+ var local_variation:=float(posmod(hash(["yard-insects",seed_value]),9))
+ var after_dusk:=smoothstep(.05,.46,f)*(1.-smoothstep(.65,1.,f))
+ return 20.5+.35*local_variation-6.0*after_dusk-4.5*rain
+
+static func phase_mix(shift_seconds:float,duration:float=GuardNight.DURATION,rain:float=0.,seed_value:int=0)->Vector3:
+ var f:=clampf(shift_seconds/duration,0.,1.)
+ var sun:=GuardSky.summer_sun_angle(f)
+ var warm:=smoothstep(15.,20.,perceived_temperature(f,rain,seed_value))
+ # Existing evening bed contains real crickets. Do not mix it early just
+ # because the shift starts: it needs both dusk light and warm conditions.
+ var insects:=(1.-smoothstep(2.,5.,sun))*smoothstep(-10.,-3.,sun)*warm*(1.-smoothstep(.10,.62,rain))
+ if f>.37:insects*=1.-smoothstep(.37,.45,f)
+ var birds:=smoothstep(-6.,1.,sun)*smoothstep(.43,.58,f)
+ return Vector3(sqrt(insects),sqrt(maxf(0.,1.-insects-birds)),sqrt(birds))
 
 func _process(dt:float)->void:
  if not is_instance_valid(one_shot):return
  var night:Dictionary=table.get("night") if is_instance_valid(table) else {}
  if not _available() or night.is_empty():_stop();return
+ _update_spatial(dt)
  var window_target:=1.0 if open_window else 0.0
  aperture=move_toward(aperture,window_target,dt/0.47)
  wall_filter.cutoff_hz=exp(lerpf(log(1030.),log(8900.),aperture))
- var event_duck:=(-11.0 if current=="morning" else -7.5) if one_shot.playing else 0.0
+ var event_duck:=(-11.0 if current=="morning" else -7.5) if one_shot.playing or player_whistle.playing or dog_reply.playing else 0.0
  duck_db=move_toward(duck_db,event_duck,dt*(130. if event_duck<duck_db else 15.))
  _update_traffic(dt)
  _weather_audio(night,dt)
@@ -300,7 +411,10 @@ func _process(dt:float)->void:
  if foot_repeat_at>=0. and float(night.seconds)>=foot_repeat_at:
   foot_repeat_at=-1.
   if night.get("stage")=="approach" and int(night.get("index",-1))==foot_repeat_index:cue("warning")
- var mix:=phase_mix(float(night.get("seconds",0.)))
+ var weather:Variant=table.get("weather")
+ var rain:float=weather.rain if is_instance_valid(weather) else 0.
+ var duration:=clampf(float(night.get("checkin",{}).get("duration",GuardNight.DURATION)),720.,GuardNight.DURATION)
+ var mix:=phase_mix(float(night.get("seconds",0.)),duration,rain,int(night.get("seed",0)))
  # Preserve audible morning outdoors until the actual alarm/summary.
  for i in beds.size():
   var bed:=beds[i]
@@ -311,8 +425,6 @@ func _process(dt:float)->void:
    var offset:=resume_at[i] if resume_at[i]>=0. else fposmod(float(night.get("seconds",0.))+float(posmod(hash([night.get("seed",0),i]),709))/29.0,maxf(1.0,bed.stream.get_length()))
    bed.play(offset)
   var target:=FLOOR_DB
-  var weather:Variant=table.get("weather")
-  var rain:float=weather.rain if is_instance_valid(weather) else 0.
   if gain>.0001:target=float(BED_DB[i])+linear_to_db(gain)+duck_db+lerpf(WALL_DB,0.,aperture)-rain*7.
   bed.volume_db=move_toward(bed.volume_db,target,dt*(190. if gain>.0001 else 140.))
   if gain<=.0001 and bed.playing and bed.volume_db<=-67.0:_stop_bed(i)
@@ -348,6 +460,9 @@ func _stop_bed(i:int)->void:
  bed.volume_db=FLOOR_DB
 
 func _stop()->void:
+ dog_reply_wait=-1.
+ for player:AudioStreamPlayer3D in [player_whistle,dog_reply,checkout_bell,checkout_voice]:
+  if is_instance_valid(player) and player.playing:player.stop()
  chase_at=-1.
  if is_instance_valid(power_voice) and power_voice.playing:power_voice.stop()
  if is_instance_valid(yawn_voice) and yawn_voice.playing:yawn_voice.stop()

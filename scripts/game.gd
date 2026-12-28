@@ -507,7 +507,7 @@ func update_camera_zoom():
 # The zoom budget is independent of driving physics and of the indoor HUD.
 func drive_camera_target()->float:
  if mode!="playing" or not driving_personal_car():return 1.0
- var speed_ratio:=clampf(absf(personal_car.speed)/personal_car.MAX_SPEED,0.,1.)
+ var speed_ratio:=clampf(absf(personal_car.speed)/personal_car.HANDLING_REFERENCE_SPEED,0.,1.)
  return lerpf(1.0,DRIVE_CAMERA_MIN_SCALE,smoothstep(.08,.85,speed_ratio))
 
 func _step_drive_camera(dt:float)->void:
@@ -538,7 +538,8 @@ func drive_camera_stream_rect()->Rect2:
  var center:=camera.get_screen_center_position()
  # A teleport/respawn must never stream a rectangle between distant cities.
  if center.distance_squared_to(player.position)>320.*320.:center=player.position
- var future:Vector2=player.position+player.velocity.limit_length(PersonalCar.MAX_SPEED)*.40
+ var horizon_speed:=personal_car.top_speed()*1.25 if is_instance_valid(personal_car) else PersonalCar.HANDLING_REFERENCE_SPEED
+ var future:Vector2=player.position+player.velocity.limit_length(horizon_speed)*.40
  return Rect2(center-half,half*2.).merge(Rect2(future-half,half*2.)).grow(90.)
 
 func set_render_resolution(resolution:String)->Error:

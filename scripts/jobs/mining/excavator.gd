@@ -2,10 +2,10 @@ extends Node3D
 ## Grounded K008-class machine with independently transformed manufactured
 ## joints. Four projected track contact points determine ride slope; the
 ## calibrated bucket lip has to meet the actual density collision before work.
-const SPEED:=.55556
-const REACH:=3.02
+const SPEED:=1.42
+const REACH:=3.20
 const HEIGHT_LIMIT:=2.87
-const DIG_L:=.17
+const DIG_L:=.065
 const PARK:=Vector3(-3.30,.025,-2.05)
 const STOW_YAW:=-.22
 var model:Node3D
@@ -37,7 +37,7 @@ func configure(owner,asset:PackedScene)->bool:
  host=owner
  if asset==null:return false
  actor=CharacterBody3D.new();actor.name="TrackedChassis";add_child(actor)
- actor.collision_layer=4;actor.collision_mask=1;actor.floor_max_angle=deg_to_rad(46.);actor.floor_snap_length=.38
+ actor.collision_layer=4;actor.collision_mask=1;actor.floor_max_angle=deg_to_rad(56.);actor.floor_snap_length=.65;actor.floor_stop_on_slope=true;actor.floor_constant_speed=true
  var shape:=CollisionShape3D.new();var clearance:=BoxShape3D.new()
  clearance.size=Vector3(.78,.32,1.12);shape.shape=clearance;shape.position.y=.185;actor.add_child(shape)
  actor.position=PARK
@@ -92,12 +92,12 @@ func update_motion(dt:float,axis:Vector2)->void:
  last_input=axis
  moving=engaged and running and not arm_busy and axis.length_squared()>.025
  if running:
-  var burn:=dt*(.008+.017*axis.length() if moving else .005)
+  var burn:=dt*(.0028+.0047*axis.length() if moving else .0012)
   if not host.operations.burn(burn):
    running=false;host._set_notice("Дизель закончился. Закажите канистру по телефону.")
  if not running:moving=false
- nav_speed=move_toward(nav_speed,-axis.y*SPEED if moving else 0.,dt*1.35)
- if moving:course=wrapf(course-axis.x*dt*1.05,-PI,PI)
+ nav_speed=move_toward(nav_speed,-axis.y*SPEED if moving else 0.,dt*2.7)
+ if moving:course=wrapf(course-axis.x*dt*1.65,-PI,PI)
  actor.rotation.y=course
  var facing:Vector3=-actor.basis.z
  var velocity:=facing*nav_speed
@@ -105,6 +105,18 @@ func update_motion(dt:float,axis:Vector2)->void:
  var safe:=true if absf(nav_speed)<.001 else _safe_tracks(proposed,actor.global_basis)
  actor.velocity.x=velocity.x if safe else 0.;actor.velocity.z=velocity.z if safe else 0.
  actor.velocity.y=-.45 if actor.is_on_floor() else actor.velocity.y-9.81*dt
+ # Same swept step rule as the walking controller, with track-sized
+ # clearance. It climbs a real lip, never teleports through a steep wall.
+ var motion:=Vector3(actor.velocity.x,0.,actor.velocity.z)*dt
+ if safe and actor.is_on_floor() and motion.length_squared()>.00001 and actor.test_move(actor.global_transform,motion):
+  var lift:=Vector3.UP*.38
+  if not actor.test_move(actor.global_transform,lift):
+   var raised:=actor.global_transform;raised.origin+=lift
+   if not actor.test_move(raised,motion):
+    var ahead:=raised;ahead.origin+=motion
+    var down:=KinematicCollision3D.new()
+    if actor.test_move(ahead,Vector3.DOWN*.76,down) and down.get_normal().dot(Vector3.UP)>.53:
+     actor.global_position+=lift;actor.velocity.y=-.7
  actor.move_and_slide()
  if not safe:nav_speed=0.
  if actor.is_on_floor() and get_physics_process_delta_time()>0.:
@@ -116,17 +128,29 @@ func update_motion(dt:float,axis:Vector2)->void:
 
 func _safe_tracks(proposed:Vector3,b:Basis)->bool:
  var ws:=actor.get_world_3d().direct_space_state
+ var heights:Array[float]=[]
+ var good:=0
+ # Long track contacts are sampled in the actual swept direction. The
+ # previous .43m rays rejected the far track on even gentle descents.
  for xy:Vector2 in [Vector2(-.34,-.53),Vector2(.34,-.53),Vector2(-.34,.53),Vector2(.34,.53)]:
   var edge:=proposed+b*Vector3(xy.x,0.,xy.y)
-  var q:=PhysicsRayQueryParameters3D.create(edge+Vector3.UP*.43,edge+Vector3.DOWN*.43,1)
+  var q:=PhysicsRayQueryParameters3D.create(edge+Vector3.UP*.95,edge+Vector3.DOWN*1.18,1)
   var hit:=ws.intersect_ray(q)
-  if hit.is_empty() or Vector3(hit.normal).y<.66:return false
- return true
+  if hit.is_empty() or Vector3(hit.normal).y<.49:continue
+  var h:float=hit.position.y
+  if h>proposed.y+.72 or h<proposed.y-1.10:continue
+  heights.append(h);good+=1
+ if good<3:return false
+ # One corner can bridge a small cut, never a unsupported cliff.
+ return heights.max()-heights.min()<=1.24
 
 func target_valid(point:Vector3)->bool:
  if not actor:return false
  var delta:=actor.to_local(point)
- return Vector2(delta.x,delta.z).length()<=REACH and absf(delta.y)<HEIGHT_LIMIT and delta.y> -1.72 and delta.z<-.45
+ var radial:=Vector2(delta.x,delta.z).length()
+ # Slew is a full rotating upper carriage, not a forward-only blade.
+ # Exclude ground directly beneath the physical tracks.
+ return radial<=REACH and radial>=.54 and delta.y<HEIGHT_LIMIT and delta.y> -2.05
 
 func _set_pose(angles:Vector3)->void:
  boom.rotation.x=angles.x;stick.rotation.x=angles.y;bucket.rotation.x=angles.z
@@ -134,16 +158,16 @@ func _set_pose(angles:Vector3)->void:
 func _pose()->Vector3:return Vector3(boom.rotation.x,stick.rotation.x,bucket.rotation.x)
 
 func _limited(a:Vector3)->Vector3:
- return Vector3(clampf(a.x,-1.34,1.02),clampf(a.y,-1.78,1.68),clampf(a.z,-1.38,1.38))
+ return Vector3(clampf(a.x,-1.58,1.26),clampf(a.y,-2.16,1.96),clampf(a.z,-1.60,1.62))
 
 func _solve(point:Vector3,initial:Vector3)->Vector3:
  # Bounded deterministic CCD on the imported physical pivots. A failed
  # solve is blocked rather than casting a fake excavation at the reticle.
  var best:=initial;var error:=INF
- var seeds:Array[Vector3]=[initial,Vector3(-.44,.36,.41),Vector3(-.70,.93,-.62),Vector3(.52,-.72,.42)]
+ var seeds:Array[Vector3]=[initial,Vector3(-.44,.36,.41),Vector3(-.70,.93,-.62),Vector3(.52,-.72,.42),Vector3(-1.1,1.65,-.88),Vector3(.88,-1.64,.85),Vector3(-.25,1.7,-1.2)]
  for seed_:Vector3 in seeds:
   _set_pose(seed_)
-  for i in 22:
+  for i in 32:
    for j in [1,0,2]:
     var node:Node3D=[boom,stick,bucket][j]
     var axis:=node.global_basis.x.normalized()
@@ -165,13 +189,18 @@ func scoop(hit:Dictionary,commit:Callable)->bool:
  if arm_busy or not running or not engaged or nav_speed>.075 or nav_speed<-.075 or not target_valid(hit.position):return false
  var start:=_pose();var home:=slew.rotation.y
  var point:Vector3=hit.position
- var local:=actor.to_local(point)-slew.position
- var turn:=clampf(atan2(-local.x,-local.z),-.96,.96)
+ var local:=model.to_local(point)-slew.position
+ var turn:=atan2(-local.x,-local.z)
+ # Boom has a lateral .1m pivot offset in the authored chassis. Align
+ # its vertical plane to the target, including close-in folding.
+ var radius:=Vector2(local.x,local.z).length()
+ turn+=asin(clampf(.10/maxf(.25,radius),-.95,.95))
+ turn=home+wrapf(turn-home,-PI,PI)
  slew.rotation.y=turn;boom.rotation.y=0.
  var touch:=_solve(point,start)
  _set_pose(touch);cut_contact_error=tip.global_position.distance_to(point)
  _set_pose(start);slew.rotation.y=home;boom.rotation.y=STOW_YAW
- if cut_contact_error>.21 or host.operations.tank<DIG_L:return false
+ if cut_contact_error>.22 or host.operations.tank<DIG_L:return false
  arm_busy=true
  arm=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  arm.tween_property(slew,"rotation:y",turn,.25)

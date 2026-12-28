@@ -171,6 +171,12 @@ check_fixed() {
   if grep -Eq 'FAILED|^FAIL |SCRIPT ERROR' "$log"; then echo 'Game smoke did not pass.' >&2; return 1; fi
 }
 check_fixed guard_checkin_runtime "$tmp/guard-checkin-runtime.log" 60
+check_fixed guard_checkout_rules_r9 "$tmp/guard-checkout-rules-r9.log" 60
+check_fixed guard_checkout_runtime_r9 "$tmp/guard-checkout-runtime-r9.log" 60
+check_fixed guard_checkout_persistence_r9 "$tmp/guard-checkout-persistence-r9.log" 60 -- --world-30x-metropolis --seed=60
+check_fixed guard_hud_runtime_r9 "$tmp/guard-hud-runtime-r9.log" 60
+check_fixed guard_environment_r9 "$tmp/guard-environment-r9.log" 60
+check_fixed guard_dog_cards_r8 "$tmp/guard-dog-cards-r8.log" 30
 check_fixed guard_walk_runtime "$tmp/guard-walk-runtime-60.log" 60
 check_fixed guard_walk_runtime "$tmp/guard-walk-runtime-12.log" 12
 check guard_space_runtime "$tmp/guard-space-runtime.log"
@@ -185,8 +191,10 @@ check_fixed digger_runtime "$tmp/digger-runtime.log" 30
 check_fixed digger_deep_runtime "$tmp/digger-deep-runtime.log" 30
 check_fixed digger_descending_runtime "$tmp/digger-descending-runtime.log" 30
 check digger_quarry_economy "$tmp/digger-quarry-economy.log"
+check_fixed digger_excavator_r8 "$tmp/digger-excavator-r8.log" 60
 check_fixed digger_quarry_entry "$tmp/digger-quarry-entry.log" 30 -- digger_seed=24681
 check_fixed digger_quarry_service "$tmp/digger-quarry-service.log" 30 -- digger_seed=24681
+check_fixed digger_zhuchka_r8 "$tmp/digger-zhuchka-r8.log" 30 -- digger_seed=24681
 check_fixed fashion_model "$tmp/fashion-model.log" 30
 check_fixed fashion_runtime "$tmp/fashion-runtime.log" 30
 check_fixed fashion_walkthrough "$tmp/fashion-walkthrough.log" 30
@@ -305,7 +313,13 @@ else
   grep -q '49 checks, 0 failures' "$tmp/smoke-metro_authored_runtime/check.log"
   smoke_check road_dynamics_metrics 60
   smoke_check guard_checkin_runtime 60
+  smoke_check guard_checkout_rules_r9 60
+  smoke_check guard_checkout_runtime_r9 60
+  smoke_check guard_hud_runtime_r9 60
+  smoke_check guard_environment_r9 60
+  smoke_check guard_dog_cards_r8 30
   smoke_check guard_supply wall
+  smoke_check digger_excavator_r8 60
   smoke_check digger_quarry_entry 30 -- digger_seed=24681
   smoke_check digger_quarry_service 30 -- digger_seed=24681
   smoke_check fashion_touch_rounds 30

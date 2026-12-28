@@ -177,12 +177,20 @@ func _test()->void:
  check(ore_count>0 and run.carried_ore==0 and run.sold_ore==ore_count and run.balance.call()==before_sale+ore_count*run.RATE and ops.ore_pile.visible,"physical delivery to ore bin paid on contact exactly once")
  await shot("08-sale")
 
- # Set clock close to closing bell, then let production physics actually
- # tick it over. This probes the end card without a 12-minute wall wait.
- run.watch.raids.clear();run.watch.index=0;run.watch.stage="quiet";run.watch.started=719.70;run.watch.seconds=719.70
+ # Let production physics end the shift while we are still at the ore
+ # bin. The test only advances the fixture clock; checkout is real input.
+ run.watch.raids.clear();run.watch.index=0;run.watch.stage="quiet";run.watch.started=959.70;run.watch.seconds=959.70
+ var before_bell:Vector3=lab.body.position
+ var already_paid:=int(run.balance.call())
  await wait(.6)
- check(ops.mode=="receipt" and run.watch.seconds==720. and run.state.phase=="finished","real 12-minute clock triggers receipt UI")
- check(ops.paragraph.text.contains("Чистый итог") and not lab.dig_button.visible,"receipt includes net and blocks further excavation")
+ check(ops.mode.is_empty() and run.watch.seconds==960. and run.checkout_pending() and lab.body.position.distance_to(before_bell)<.15,"16-minute bell is nonmodal and does not teleport")
+ check(not lab.dig_button.visible and not lab._is_working(),"all earning and work stopped before checkout")
+ lab.back();if lab.closing:printerr("FAIL left without checkout");quit(1);return
+ check(await walk_to(Vector3(0,0,-1.80),6.) and await walk_to(Vector3(0,0,.62),6.) and await walk_to(Vector3(.85,0,2.52),6.),"actual steering returns through the hut door to the terminal after the bell")
+ await aim(ops.check_target)
+ if lab.action_kind=="checkout":await button(lab.action)
+ check(ops.mode=="receipt" and run.state.phase=="finished" and not run.checkout(),"physical checkout opens one receipt")
+ check(ops.paragraph.text.contains("Чистый итог") and not lab.dig_button.visible and run.balance.call()==already_paid,"receipt displays net without a duplicate payout")
  await shot("09-shift-receipt")
  print("QUARRY_SERVICES %d/%d"%[checks-failures,checks])
  quit(0 if failures==0 else 1)

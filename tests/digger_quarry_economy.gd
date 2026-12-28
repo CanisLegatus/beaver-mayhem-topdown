@@ -77,8 +77,11 @@ func _test()->void:
  var expected_lost:=int(run.stock.diesel)-1
  run.advance(40.2,false)
  check(run.stolen==1 and run.stock.diesel==expected_lost,"one unopposed thief really removes a diesel can")
- run.advance(720.,false)
- check(run.watch.seconds==720. and run.state.phase=="finished" and not run.take_can() and run.sell()==0,"hard 12 minute end stops work")
+ check(not run.checkout(),"manual checkout cannot close an active shift early")
+ run.advance(960.,false)
+ check(run.watch.seconds==960. and run.checkout_pending() and not run.take_can() and run.sell()==0,"16-minute bell stops work without marking checkout")
+ var cash_at_checkout:=int(run.balance.call())
+ check(run.checkout() and not run.checkout() and run.state.phase=="finished" and run.balance.call()==cash_at_checkout,"only one checkout; ore proceeds not paid again")
  check(run.net()==run.sales-run.expenses-run.stock.debt and run.net()<0,"honest loss includes lease and courier")
  print("DIGGER_QUARRY_ECONOMY %d/%d ore=%d deposits=%d sampled_payout=$%d net=$%d"%[checks-failures,checks,t.ore_initial,t.deposits.size(),run.sales,run.net()])
  quit(0 if failures==0 else 1)

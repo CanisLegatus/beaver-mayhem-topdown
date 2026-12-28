@@ -10,6 +10,9 @@ const GuardWeather=preload("res://scripts/jobs/guard_weather.gd")
 const Cast=preload("res://scripts/jobs/guard_chase_cast.gd")
 const Dog=preload("res://scripts/jobs/zhuchka_motion.gd")
 const DogLink=preload("res://scripts/jobs/zhuchka_guard_link.gd")
+const DogFace=preload("res://scripts/jobs/zhuchka_release_face.gd")
+const DOG_BARKS=[preload("res://assets/audio/jobs/guard/dog_bark_1.ogg"),preload("res://assets/audio/jobs/guard/dog_bark_2.ogg")]
+const DOG_FOLEY=preload("res://assets/audio/jobs/guard/dog_content_1.ogg")
 const Machine=preload("res://scripts/jobs/mining/excavator.gd")
 const ART:="res://assets/jobs/mining/"
 const PHONE:=Vector3(-1.66,.855,3.19)
@@ -35,6 +38,7 @@ var loose_ore:Node3D
 var dropping_ore:=false
 var feed_bowl:Node3D
 var feed_portion:Node3D
+var feed_timer:Tween
 var clock_key:Node3D
 var local_clock:Label3D
 var clock_led:StandardMaterial3D
@@ -197,11 +201,21 @@ func _setup_cast()->void:
  var dog_model:Node3D=(load(path) as PackedScene).instantiate()
  dog.add_child(dog_model)
  var sk:=dog_model.find_children("*","Skeleton3D",true,false).front() as Skeleton3D
- dog.configure(sk,bool(lab.game.low_quality));dog.set_pose(&"lying")
+ if dog.configure(sk,bool(lab.game.low_quality)):
+  dog.set_pose(&"lying")
+  # The body GLBs are not the complete release dog: anatomical head and
+  # eyes are attached to the live head bone by this separate scene.
+  var face:=DogFace.new();dog.add_child(face)
+  face.setup(sk,dog_model,bool(lab.game.low_quality),null,PHONE+Vector3.UP*.45)
+  dog.visual_face=face
+ var routes:Dictionary[StringName,Vector3]={&"bed":DOG_AT,
+  &"sniff":Vector3(3.43,DOG_AT.y,.55),&"watch":Vector3(3.69,DOG_AT.y,1.20)}
+ dog.configure_routes(routes,true)
  dog_link=DogLink.new();add_child(dog_link)
  var marks:Dictionary[StringName,Vector3]={&"player":DOG_AT+Vector3(-1.,1.,0),&"window":STASH+Vector3.UP}
- dog_link.setup(operations.watch,dog,marks)
+ dog_link.setup(operations.watch,dog,marks,routes)
  dog_audio=AudioStreamPlayer3D.new();dog_audio.bus=&"SFX";dog_audio.unit_size=3.;dog_audio.volume_db=-6.;dog.add_child(dog_audio)
+ dog_link.performance_cue.connect(_dog_room_voice)
  cast=Cast.new();cast.external_payload=true
  cast.dog_route.assign([Vector3(3.13,.05,.52),Vector3(3.84,.05,1.06),Vector3(4.38,.05,1.26)])
  thief=cast.make_thief(thief_yard)
@@ -269,16 +283,23 @@ func _sync_store()->void:
 
 func step(dt:float,axis:Vector2)->void:
  machine.update_motion(dt,axis)
- if not operations.active():return
+ if not operations.active():
+  if is_instance_valid(dog_link):dog_link.observe(operations.watch,false,true,dt)
+  return
  var w:=operations.watch
  var cues:=operations.advance(dt,_physical_bag())
  if w.finished:
-  machine.stop();_close_rain()
+  # No automatic results overlay or camera teleport: a seated operator
+  # must dismount normally and walk back to the same physical time clock.
+  var was_mounted:bool=machine.engaged
+  machine.stop();machine.engaged=was_mounted;_close_rain()
   if local_clock:local_clock.text=Watch.clock(w)
   if clock_led:clock_led.emission=Color("#d68f34");clock_led.albedo_color=Color("#ae7a44")
-  lab.axis=Vector2.ZERO;lab.dig_button.hide();lab.action.hide()
+  lab.axis=Vector2.ZERO;lab.drill_held=false;lab.dig_button.hide()
   thief.hide();if_hide(thief_fuel);delivery.show_delivery("idle")
-  _open("receipt")
+  if not mode.is_empty():close_panel()
+  _refresh_buttons()
+  lab._set_notice("Время вышло. Вернитесь к табельному терминалу.")
   return
  for cue in cues:
   match cue:
@@ -361,11 +382,22 @@ func _raid(dt:float)->void:
    for i in cans.size():cans[i].visible=i<last_fuel_count
  if not pursuing and cast.dog_mode==0:dog_link.observe(w,false,true,dt)
 
+func _dog_room_voice(cue:StringName,_strength:float)->void:
+ if cue==&"lick" and feed_portion.visible and not dog_link.behavior.feeding_pending:
+  # Leave food in the bowl throughout the approach, including a return
+  # from a pursuit. Remove only once the arriving dog actually eats.
+  if is_instance_valid(feed_timer):feed_timer.kill()
+  feed_timer=create_tween()
+  feed_timer.tween_interval(3.2);feed_timer.tween_callback(feed_portion.hide)
+  lab._set_notice("Жучка поела.")
+ if cue in [&"sniff",&"lick"] and not dog_audio.playing:
+  dog_audio.stream=DOG_FOLEY;dog_audio.play()
+
 func _send_dog(automatic:=false)->void:
  var mood:=operations.request_dog(automatic)
  if mood in ["auto","command","slow"]:
   if not dog_audio.playing:
-   dog_audio.stream=load("res://assets/audio/jobs/guard/dog_bark_%d.ogg"%[1+posmod(int(operations.watch.index),2)])
+   dog_audio.stream=DOG_BARKS[posmod(int(operations.watch.index),DOG_BARKS.size())]
    dog_audio.play()
   if mood=="slow":lab._set_notice("Голодная Жучка медлит…")
   elif not automatic:lab._set_notice("Жучка бежит к складу.")
@@ -460,7 +492,7 @@ func _fill_panel()->void:
  match mode:
   "lease":
    title.text="Табельный терминал · наряд"
-   paragraph.text="Аренда участка: $%d. Смена 12 минут. Расходы могут оказаться выше выручки."%Shift.RENT
+   paragraph.text="Аренда участка: $%d. Смена %d минут. Расходы могут оказаться выше выручки."%[Shift.RENT,ceili(Watch.DURATION/60.)]
    prices.text=("%s $%d"%["Учебный кошелёк:" if operations.practice else "В кошельке:",money]) if statement.is_empty() else statement
    confirm.text="Оплатить и начать"
    confirm.disabled=money<Shift.RENT
@@ -486,11 +518,11 @@ func _fill_panel()->void:
    confirm.text="Принять заказ"
    confirm.disabled=not _physical_bag() or operations.watch.get("delivery",{}).get("phase")!="open"
   "receipt":
-   title.text="Смена окончена"
+   title.text="Смена закрыта"
    paragraph.text="Сдано породы: %.1f кг · выручка $%d\nАренда $%d · расходы сверх аренды $%d\nЧистый итог: %s$%d\nУнесено канистр: %d · не сдано: %.1f кг"%[
     operations.sold_ore*.1,operations.sales,Shift.RENT,operations.expenses-Shift.RENT+int(operations.stock.debt),
     "−" if operations.net()<0 else "+",absi(operations.net()),operations.stolen,operations.carried_ore*.1]
-   confirm.text="Завершить смену"
+   confirm.text="Покинуть карьер"
  if mode!="bag":back_.text="Назад"
 
 func panel_back()->void:
@@ -510,7 +542,7 @@ func _submit()->void:
     var click:=create_tween()
     click.tween_property(clock_key,"position:z",key_at-.006,.07)
     click.tween_property(clock_key,"position:z",key_at,.12)
-   lab._set_notice("Аренда $%d оплачена. У вас ровно 12 минут."%Shift.RENT)
+   lab._set_notice("Аренда $%d оплачена. У вас ровно %d минут."%[Shift.RENT,ceili(Watch.DURATION/60.)])
   "order":
    var delay:=operations.order(counts,express)
    if delay<0:statement="Проверьте кошелёк, полку или текущий заказ.";_fill_panel();return
@@ -538,7 +570,8 @@ func _refresh_buttons()->void:
  engine_button.disabled=machine.arm_busy
 
 func short_status()->String:
- if not operations.active():return "Смена не начата · табельный терминал" if not operations.watch.finished else "Смена окончена"
+ if operations.checkout_pending():return "Время вышло · чек-аут у терминала"
+ if not operations.active():return "Смена закрыта" if operations.watch.finished else "Смена не начата · табельный терминал"
  var left:=ceili(Watch.DURATION-float(operations.watch.seconds))
  return "%02d:%02d · %.1f м³ из 100 · руда %.1f кг  ·  $%d"%[
   left/60,left%60,lab.terrain.volume(),operations.carried_ore*.1,int(operations.balance.call())]
@@ -546,7 +579,9 @@ func short_status()->String:
 func aim_kind()->String:
  if machine.engaged:return "dismount"
  if not operations.active():
-  return "checkin" if clock_press and lab._looking_at(check_target,.29,2.1) else ""
+  if not clock_press or not lab._looking_at(check_target,.29,2.1):return ""
+  if operations.checkout_pending():return "checkout"
+  return "checkin" if operations.state.phase=="waiting" else ""
  if clock_press and lab._looking_at(check_target,.24,1.9):return "check_status"
  if desk_radar and not pickup_ore and lab._looking_at(desk_radar.global_position+Vector3.UP*.15,.22):return "radar"
  if ore_bin and lab._looking_at(bin_target,.62,2.1):return "sell"
@@ -555,20 +590,28 @@ func aim_kind()->String:
   if operations.carried_can and lab._looking_at(machine.inlet.global_position,.26,1.9):return "refill"
   if not operations.carried_can and lab._looking_at(machine.seat.global_position-Vector3.UP*.42,.36,1.85):return "mount"
  if lab._looking_at(STASH+Vector3.UP*.32,.75,2.15):return "fuel_take"
- if dog.global_position.distance_to(DOG_AT)<.80 and (
-  lab._looking_at(DOG_AT+Vector3.UP*.25,.57,2.1) or lab._looking_at(DOG_AT+Vector3(.32,.08,0.),.33,2.1)):return "feed"
+ # The physical bowl, not the momentary location of the roaming dog,
+ # is the authoritative feeding target. Looking at the bed is a generous
+ # interaction hotspot; the portion is placed in the actual bowl.
+ if lab._looking_at(feed_portion.global_position,.34,2.1) or lab._looking_at(DOG_AT+Vector3.UP*.25,.57,2.1):return "feed"
  var d:=String(operations.watch.get("delivery",{}).get("phase",""))
  if d=="open" and _physical_bag() and lab._looking_at(delivery.bag.global_position+Vector3.UP*.10,.53,2.30):return "receive"
  if d=="knock" and lab._looking_at(delivery.door.to_global(Vector3(.43,1.05,.03)),.63,2.1):return "knock"
  return ""
 
 func caption(kind:String)->String:
- return String({"checkin":"Начать смену","check_status":"Наряд оплачен","radar":"Взять радар","sell":"Сдать руду",
+ return String({"checkin":"Начать смену","checkout":"Чек-аут","check_status":"Наряд оплачен","radar":"Взять радар","sell":"Сдать руду",
   "phone":"Заказать доставку","refill":"Залить 5 л","mount":"Сесть в кабину","dismount":"Слезть","fuel_take":"Взять канистру",
   "feed":"Кормить Жучку","receive":"Осмотреть сумку","knock":"Открыть курьеру"}.get(kind,""))
 
 func interact(kind:String)->void:
  if kind=="checkin":_open("lease");return
+ if kind=="checkout":
+  if clock_press and lab._looking_at(check_target,.29,2.1) and operations.checkout():
+   if clock_led:clock_led.emission=Color("#6ee68c");clock_led.albedo_color=Color("#6aca80")
+   _open("receipt")
+  return
+ if kind=="dismount":_dismount_machine();return
  if not operations.active():return
  match kind:
   "check_status":lab._set_notice("Смена уже идёт. Повторно платить не нужно.")
@@ -576,7 +619,6 @@ func interact(kind:String)->void:
   "sell":_sell()
   "phone":_open("order")
   "mount":_mount_machine()
-  "dismount":_dismount_machine()
   "refill":_refill()
   "fuel_take":
    if operations.take_can():lab.carry_mount.hide();lab._set_notice("Канистра взята. Поднесите к горловине копалки.");_sync_store()
@@ -584,10 +626,9 @@ func interact(kind:String)->void:
   "feed":
    if operations.feed():
     feed_portion.show()
+    if is_instance_valid(feed_timer):feed_timer.kill()
     dog_link.feeding(feed_portion.global_position)
-    var feed_timer:=create_tween()
-    feed_timer.tween_interval(3.2);feed_timer.tween_callback(feed_portion.hide)
-    _sync_store();lab._set_notice("Жучка поела.")
+    _sync_store();lab._set_notice("Жучка идёт к миске.")
    else:lab._set_notice("Жучка сыта или банки закончились.")
   "knock":
    if Supply.open_door(operations.watch):_present_delivery();lab._set_notice("Курьер открывает сумку, посмотрите внутрь.")
@@ -668,7 +709,7 @@ func _dismount_machine()->void:
  lab.body.global_position=spot;lab.body.velocity=Vector3.ZERO
  lab.cam.reparent(lab.body,false);lab.cam.position=Vector3.UP*lab.EYE
  lab.yaw=machine.course;lab.pitch=-.06;lab.axis=Vector2.ZERO;lab._camera()
- if lab.tool_taken:lab.carry_mount.show()
+ if lab.has_hand_tool():lab.carry_mount.show()
 
 func _ignition()->void:
  if not operations.active() or not machine.engaged or machine.arm_busy:return
@@ -691,4 +732,4 @@ func _refill()->void:
   if operations.refill():lab._set_notice("В баке +5 л дизеля.")
   can_mount.reparent(lab.cam,false);can_mount.position=Vector3(.32,-.47,-.63);can_mount.rotation=Vector3(0.,-.15,0.)
   pouring=false;_sync_store()
-  if lab.tool_taken:lab.carry_mount.show())
+  if lab.has_hand_tool():lab.carry_mount.show())
