@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [interior, yard, rain]
+        group: ${{ fromJSON(github.event.head_commit.message == 'Move noticeboard clear of attic ladder' && '["notice"]' || '["interior","yard","rain"]') }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -49,7 +49,7 @@ jobs:
           timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tools/guard_r13/capture.gd -- group=${{ matrix.group }} capture="$out/captures" 2>&1 | tee "$out/render.log"
           grep -Fq 'GUARD R13 CAPTURES DONE' "$out/render.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|CAPTURE FAILED|warmup timed out' "$out/render.log"; then exit 1; fi
-          expected=3; if [[ "${{ matrix.group }}" == "yard" ]]; then expected=5; elif [[ "${{ matrix.group }}" == "interior" ]]; then expected=4; fi
+          expected=3; if [[ "${{ matrix.group }}" == "yard" ]]; then expected=5; elif [[ "${{ matrix.group }}" == "interior" ]]; then expected=4; elif [[ "${{ matrix.group }}" == "notice" ]]; then expected=2; fi
           test "$(find "$out/captures" -maxdepth 1 -name '*.jpg' | wc -l)" -eq "$expected"
           (cd "$out"; sha256sum captures/*.jpg > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

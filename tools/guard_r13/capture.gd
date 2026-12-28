@@ -73,7 +73,10 @@ func run()->void:
   if not table.check_in():printerr("real checkin failed");quit(5);return
   table.night.raids=[];table.night.index=0;table.night.radio={}
   table.night.seconds=105. if group=="rain" else 420.;table.yard.observe(table.night,0.);table.weather.observe(table.night.seconds);table._refresh_environment()
-  if group=="interior":
+  if group=="notice":
+   at(Vector3(.58,.0,-2.91),Vector3(-2.24,1.42,-3.45));await shot("13-ladder-and-clear-noticeboard")
+   at(Vector3(-.25,.0,-3.40),Vector3(-2.56,1.40,-3.78));await shot("14-clear-noticeboard-close")
+  elif group=="interior":
    at(Vector3(-.2,.032,-2.5),Vector3(1.95,.36,-1.75));await shot("06-dog-area-floor")
    at(Vector3(.15,.032,-2.8),Vector3(-2.44,.45,-2.25));await shot("07-utility-floor")
    at(Vector3(-1.60,.032,-1.46),Vector3(.45,1.10,-4.10));await shot("08-cabin-overview")

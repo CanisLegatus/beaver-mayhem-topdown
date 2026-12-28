@@ -59,9 +59,9 @@ def wall_print(n,x,y,z,w,h,uv):
  # +X facing wall; on left wall horizontal screen-right is -Z.
  return quad(n,[(x,y-h/2,z+w/2),(x,y-h/2,z-w/2),(x,y+h/2,z-w/2),(x,y+h/2,z+w/2)],uv)
 # Existing three pinned sheets receive real print on top, not duplicate geometry.
-wall_print('Pinned site map',-2.5675,1.45,-2.98,.241,.391,(0,0,512,640))
-wall_print('Pinned duty roster',-2.5675,1.50,-2.70,.191,.281,(512,0,384,640))
-wall_print('Pinned incident memo',-2.5675,1.20,-2.70,.171,.131,(896,0,320,320))
+wall_print('Pinned site map',-2.5675,1.45,-3.92,.241,.391,(0,0,512,640))
+wall_print('Pinned duty roster',-2.5675,1.50,-3.64,.191,.281,(512,0,384,640))
+wall_print('Pinned incident memo',-2.5675,1.20,-3.64,.171,.131,(896,0,320,320))
 # The original shelf jars are now clearly marked hardware, not food stock.
 for i in range(4):
  z=-2.50+i*.125
