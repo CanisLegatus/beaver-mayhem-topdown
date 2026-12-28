@@ -1,6 +1,28 @@
 extends "res://tests/guard_walk_runtime.gd"
 const Grid=preload("res://scripts/jobs/guard_power_grid.gd")
 const Context=preload("res://tests/guard_context_fixture.gd")
+const RoomIsolation=preload("res://scripts/jobs/guard_room_isolation.gd")
+
+func panel_bounds()->AABB:
+ var board:Node3D=table.breaker_bank
+ var combined:=AABB()
+ var first:=true
+ for mesh:MeshInstance3D in board.find_children("*","MeshInstance3D",true,false):
+  var bounds:=RoomIsolation._relative(mesh,board)*mesh.get_aabb()
+  combined=bounds if first else combined.merge(bounds)
+  first=false
+ return combined
+
+func panel_in_frame(bounds:AABB)->bool:
+ var camera:Camera3D=table.camera
+ var board:Node3D=table.breaker_bank
+ for i in 8:
+  var p:=board.to_global(bounds.get_endpoint(i))
+  if camera.is_position_behind(p) or not Rect2(Vector2.ZERO,Vector2(table.viewport.size)).has_point(camera.unproject_position(p)):
+   print("OUT OF FRAME ",camera.unproject_position(p)," viewport ",table.viewport.size," camera ",camera.global_position," FOV ",camera.fov)
+   return false
+ return true
+
 
 func dark_fixtures()->bool:
  var y=table.yard
@@ -42,9 +64,22 @@ func _test()->void:
  check(table.power_grid.mask()==0 and dark_fixtures(),"all nine fixtures truly off by default, including desk and invisible bounce")
  var room_layer:=1<<17
  var inner_count:=0;var ext_count:=0
+ var joist_triangles:=0;var leaked_joists:=0
  for part:MeshInstance3D in table.booth_roof.find_children("*","MeshInstance3D",true,false):
   if (part.layers&room_layer)!=0 and (part.layers&1)==0:inner_count+=1
   if (part.layers&1)!=0:ext_count+=1
+  if part.mesh==null:continue
+  # The old partition only protected flat ceiling boards (y>=2.40);
+  # count real exposed joist polygons, not mesh AABBs or authored names.
+  var xform:=RoomIsolation._relative(part,table.booth_roof)
+  var faces:=part.mesh.get_faces()
+  for i in range(0,faces.size(),3):
+   var at:=xform*((faces[i]+faces[i+1]+faces[i+2])/3.)
+   if absf(at.x)<=2.625 and at.z>=-4.375 and at.z<=-.965 and at.y>=1.9 and at.y<2.4:
+    joist_triangles+=1
+    if (part.layers&1)!=0:leaked_joists+=1
+ print("JOIST PROOF ",joist_triangles," / leaked ",leaked_joists)
+ check(joist_triangles>0 and leaked_joists==0,"actual interior joist triangles also exclude outdoor practicals")
  check(inner_count>0 and ext_count>0 and table.yard.lamp.light_cull_mask==1,"actual ceiling faces excluded from outdoor illumination, roof exterior retained")
  check(table.yard.front_lens_materials.size()==4 and table.yard.workshop_lens_materials.size()==2 and table.breaker_bank.toggles.size()==9,"all actual outdoor lenses and nine physical levers")
  await align_target(walker.GATE_TARGET)
@@ -55,9 +90,17 @@ func _test()->void:
  check(await walk_to(Vector3(2.00,0.,-12.40),8.),"follow gap between dumpster and bags")
  check(await walk_to(Vector3(1.95,0.,-6.75),12.),"walk from gate to cabin")
  check(await walk_to(Vector3(3.35,0.,-4.80),8.),"walk to cabin side")
- check(await walk_to(Vector3(3.65,0.,-3.14),8.),"walk to actual breaker panel on right exterior")
+ check(await walk_to(Vector3(3.95,0.,-3.18),8.),"walk to actual breaker panel on right exterior")
  check(walker.outdoor and table.breaker_bank.near(walker.body.position),"panel accessible outside")
- await align_target(table.breaker_bank.global_position+Vector3(.15,0.,0.))
+ var bounds:=panel_bounds()
+ check(bounds.size.x>.72 and bounds.size.x<.80 and bounds.size.y>.80 and bounds.size.y<.89 and bounds.size.z>.16 and bounds.size.z<.24,"actual authored panel enclosure has metric proportions, not unit cubes")
+ var tiny_levers:=true
+ for lever:MeshInstance3D in table.breaker_bank.toggles:
+  tiny_levers=tiny_levers and lever.get_aabb().size.length()<.075 and lever.get_aabb().size.x>.025
+ check(tiny_levers,"all nine real individual lever meshes have centimetre dimensions")
+ check(not bounds.has_point(table.breaker_bank.to_local(table.camera.global_position)) and table.breaker_bank.to_local(table.camera.global_position).z>bounds.end.z+.30,"walking eye is physically outside all panel geometry")
+ await align_target(table.breaker_bank.to_global(bounds.get_center()))
+ check(panel_in_frame(bounds),"full authored board in actual gameplay camera")
  await native_frame("breaker-panel-all-off")
  for i in Grid.CIRCUITS.size():
   var k:="breaker_%d"%i
@@ -69,6 +112,8 @@ func _test()->void:
   for later in range(i+1,Grid.CIRCUITS.size()):check(not circuit_lit(later),"untouched later circuit remains off")
  check(table.checkin_waiting() and is_zero_approx(table.night.seconds),"precheck-in preparation does not consume shift time")
  check(table._guard_load_watts()==1160.,"all nine real loads measured without kettle")
+ await align_target(table.breaker_bank.to_global(bounds.get_center()))
+ check(panel_in_frame(bounds),"entire panel remains in frame after individual switch actions")
  await native_frame("breaker-panel-all-on")
  # Test-fixture enters the exact real paid shift without replaying check-in route.
  if not Context.checked_in(table):printerr("FAIL check in");quit(2);return

@@ -3,7 +3,9 @@
 import argparse
 import hashlib
 import importlib.util
+import json
 import re
+import struct
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -15,6 +17,23 @@ root = args.root
 spec = importlib.util.spec_from_file_location("metropolis_checker", root / "tools/release/check-metropolis-contents.py")
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
+
+# Independent source-meter bounds: a correct mesh import alone cannot
+# establish that the camera isn't inside a one-metre breaker toggle.
+board = (root / "assets/jobs/guard/keeper-outdoor-breakers-r15.glb").read_bytes()
+assert board[:4] == b"glTF"
+length, chunk = struct.unpack_from("<I4s", board, 12)
+assert chunk == b"JSON"
+glb = json.loads(board[20:20+length])
+def extent(node):
+    bounds = [glb["accessors"][p["attributes"]["POSITION"]]
+              for p in glb["meshes"][node["mesh"]]["primitives"]]
+    return [max(b["max"][i] for b in bounds)-min(b["min"][i] for b in bounds) for i in range(3)]
+shell = next(n for n in glb["nodes"] if n.get("name") == "AuthoredOutdoorElectricalEnclosure")
+assert all(lo <= val <= hi for val,lo,hi in zip(extent(shell), (.65,.65,.1), (.80,.90,.25))), "Switchboard dimensions exceed real metre envelope"
+levers = [n for n in glb["nodes"] if n.get("name","").startswith("Lever_")]
+assert len(levers) == 9
+assert all(max(extent(n)) < .07 and min(extent(n)) > .01 for n in levers), "Breaker toggles are not handheld-scale"
 
 with ZipFile(args.archive) as z:
     entries = z.namelist()

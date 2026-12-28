@@ -18,8 +18,13 @@ white=mat('Printed faded laminated ivory',(.77,.74,.56),0,.68);ink=mat('Printed 
 red=mat('Red open stripe',(.52,.06,.038),0,.50);orange=mat('High voltage warning yellow',(.8,.57,.07),0,.57)
 static=[]
 def box(name,loc,dimensions,m,b=.003,moving=False):
- bpy.ops.mesh.primitive_cube_add(size=1,location=xyz(loc));o=bpy.context.object;o.name=name;o.dimensions=xyz(dimensions);o.dimensions=[abs(v) for v in o.dimensions]
- bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+ bpy.ops.mesh.primitive_cube_add(size=1,location=xyz(loc));o=bpy.context.object;o.name=name
+ # Bake true metric dimensions directly in local mesh coordinates; Blender's
+ # evaluated dimensions can remain stale after two consecutive assignments.
+ metric=tuple(abs(v) for v in xyz(dimensions))
+ for vertex in o.data.vertices:
+  for axis in range(3):vertex.co[axis]*=metric[axis]
+ o.data.update();bpy.context.view_layer.update()
  o.data.materials.append(m)
  if b:
   be=o.modifiers.new('Radii pressed sheet / formed mould','BEVEL');be.width=b;be.segments=2

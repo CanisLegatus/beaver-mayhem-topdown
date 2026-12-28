@@ -15,7 +15,10 @@ static func _relative(node:Node3D,root:Node3D)->Transform3D:
 
 static func _interior(c:Vector3,roof:bool)->bool:
  if absf(c.x)>2.625 or c.z< -4.375 or c.z> -.965:return false
- if roof:return c.y>=2.40 and c.y<=2.485
+ # Visible structural joists and exposed conduits live BELOW the ceiling
+ # boards. Keep those genuine interior polygons on the same protected layer
+ # rather than allowing unshadowed yard practicals through the roof.
+ if roof:return c.y>=1.90 and c.y<=2.485
  return c.y>=-.025 and c.y<=2.485
 
 static func split(root:Node3D,roof:=false)->void:
