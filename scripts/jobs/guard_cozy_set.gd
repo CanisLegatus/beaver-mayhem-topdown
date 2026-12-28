@@ -21,6 +21,35 @@ const FurSettings=preload("res://scripts/systems/guard_fur_settings.gd")
 const FUR_NAMES:=["Шерсть: авто","Шерсть: низкая","Шерсть: высокая"]
 var fill:OmniLight3D
 var rear_fill:OmniLight3D
+const INTERIOR_LIGHT_LAYER:=1<<17
+var ceiling_fill:OmniLight3D
+var ceiling_bulb:StandardMaterial3D
+var ceiling_fixture:Node3D
+var ceiling_powered:=true
+
+func mark_room(root:Node)->void:
+ if not is_instance_valid(root):return
+ if root is VisualInstance3D:root.layers|=INTERIOR_LIGHT_LAYER
+ for child:Node in root.get_children():mark_room(child)
+
+func setup_ceiling()->void:
+ var asset:=load("res://assets/jobs/guard/keeper-ceiling-lamp.glb") as PackedScene
+ ceiling_fixture=asset.instantiate() as Node3D
+ ceiling_fixture.name="EnamelCeilingPlafon"
+ add_child(ceiling_fixture);ceiling_fixture.position=Vector3(-.05,2.046,-2.62)
+ var shade_bulb:=ceiling_fixture.find_child("MilkGlassBulb",true,false) as MeshInstance3D
+ if shade_bulb:
+  ceiling_bulb=shade_bulb.get_active_material(0).duplicate() as StandardMaterial3D
+  ceiling_bulb.emission_enabled=true;ceiling_bulb.emission=Color("#ffce88")
+  shade_bulb.set_surface_override_material(0,ceiling_bulb)
+ ceiling_fill=OmniLight3D.new();ceiling_fill.name="WarmPlafon"
+ ceiling_fill.position=Vector3(-.05,1.81,-2.62)
+ ceiling_fill.light_color=Color("#ffe0ac");ceiling_fill.omni_range=3.0
+ ceiling_fill.omni_attenuation=.72;ceiling_fill.light_specular=.22
+ ceiling_fill.shadow_enabled=false
+ ceiling_fill.light_cull_mask=INTERIOR_LIGHT_LAYER
+ add_child(ceiling_fill)
+
 var dog_light:Node3D
 var dog:Node3D
 var release_face:Node3D
@@ -99,13 +128,24 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  fill.light_energy=.45 if not low_quality else .37
  add_child(fill)
  rear_fill=OmniLight3D.new();rear_fill.name="TimberCeilingBounce"
- rear_fill.position=Vector3(.06,1.82,-2.31);rear_fill.omni_range=2.86
- rear_fill.light_color=Color("#ffce99");rear_fill.light_energy=0.17
- rear_fill.shadow_enabled=false;add_child(rear_fill)
+ rear_fill.position=Vector3(.02,1.67,-1.62);rear_fill.omni_range=2.3
+ rear_fill.omni_attenuation=.9;rear_fill.light_color=Color("#ffdfbb");rear_fill.light_energy=.45
+ rear_fill.light_cull_mask=INTERIOR_LIGHT_LAYER
+ rear_fill.light_specular=.15;rear_fill.shadow_enabled=false;add_child(rear_fill)
+ setup_ceiling()
+ mark_room(set_mesh);mark_room(self)
+
  set_lamp(true,0.35)
 
 func set_lamp(enabled:bool,darkness:float,powered:=true)->void:
- if is_instance_valid(rear_fill):rear_fill.light_energy=(.24 if enabled else .090) if powered else 0.
+ ceiling_powered=enabled and powered
+ if is_instance_valid(ceiling_fill):
+  ceiling_fill.visible=ceiling_powered
+  ceiling_fill.light_energy=lerpf(1.05,1.68,darkness) if ceiling_powered else 0.
+ if ceiling_bulb:ceiling_bulb.emission_energy_multiplier=1.5 if ceiling_powered else 0.
+ if is_instance_valid(rear_fill):
+  rear_fill.visible=ceiling_powered
+  rear_fill.light_energy=lerpf(.28,.65,darkness) if ceiling_powered else 0.
  if bulb:bulb.emission_energy_multiplier=1.3 if enabled else 0.0
  if console_tip:console_tip.emission_energy_multiplier=.86 if enabled else 0.
  off_marker.rotation.z=-.42 if enabled else .42

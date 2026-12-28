@@ -211,6 +211,13 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    GuardRadio.attach(night)
    if not night.radio.is_empty():
     radio_cast=GuardRadioActors.new();radio_cast.setup(yard)
+  for room_node:Node in [board_space,booth_roof,tea,diagnostic]:cozy.mark_room(room_node)
+  if is_instance_valid(supply) and is_instance_valid(supply.props):
+   for name:String in ["jug","cabinet","cabinet_door","tea_box","coffee_box","drawer","phone","radio","feeding","can_show","door"]:
+    cozy.mark_room(supply.props.get(name))
+  # The exterior shell must mount AFTER interior light-layer tagging,
+  # and BEFORE warmup/physical walking setup. It must not be lit by the ceiling.
+  preload("res://scripts/jobs/guard_hut_exterior_r10.gd").mount(self)
   head_look=preload("res://scripts/jobs/guard_free_look.gd").new();add_child(head_look);head_look.setup(self)
   if is_instance_valid(head_look.walk):head_look.walk._mesh_collision(durak_tray.get_node("CardStand"))
   _set_view(night.get("outside",false),false)

@@ -69,6 +69,18 @@ func run():
  aspect(table.viewport,table.table_hit,"guard")
  render_px(table.viewport,table.table_hit,"guard 2048x921")
  check(table.viewport.msaa_3d==Viewport.MSAA_2X,"guard native has 2x edge AA")
+ for ratio:Vector2i in [Vector2i(960,540),Vector2i(2712,1220)]:
+  root.size=ratio;await frames(6)
+  table.head_look.refresh()
+  var safe:=Rect2(table.get_global_rect())
+  var active:Array[Button]=[]
+  for b:Button in [table.head_look.primary,table.head_look.secondary,table.dogs_button,table.salt.toggle]:
+   if b.visible:active.append(b)
+  for i:int in active.size():
+   var rect:=active[i].get_global_rect()
+   check(rect.position.x>=safe.position.x+safe.size.x*.69 and safe.encloses(rect),"safe right-hand action "+str(ratio))
+   for j:int in range(i+1,active.size()):
+    check(not rect.intersects(active[j].get_global_rect()),"right arc controls independent "+str(ratio))
  root.size=Vector2i(2712,1220);await frames(6)
  for mode in ["native","720p","540p","native"]:
   check(g.set_render_resolution(mode)==OK,"live setting applied "+mode);await frames(5)

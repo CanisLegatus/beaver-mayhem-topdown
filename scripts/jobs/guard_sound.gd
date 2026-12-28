@@ -36,6 +36,8 @@ var dog_reply_wait:= -1.
 var dog_reply_tier:= ""
 var whistle_count:=0
 var dog_reply_count:=0
+var ambient_dog_cue_count:=0
+var last_dog_vocal_at:=-1000.0
 var checkout_ring_count:=0
 var checkout_voice_count:=0
 var chase_voice:AudioStreamPlayer
@@ -157,7 +159,8 @@ static func reply_tier(satiety:float)->String:
 
 func call_zhuchka(satiety:float)->void:
  if not _available() or not is_instance_valid(table.camera) or not is_instance_valid(table.cozy.dog):return
- if player_whistle.playing or dog_reply_wait>=0.:return
+ if player_whistle.playing or dog_reply_wait>=0. or dog_reply.playing:return
+ if is_instance_valid(dog_voice):dog_voice.stop()
  player_whistle.global_position=table.camera.global_position-table.camera.global_basis.z*.16-Vector3.UP*.13
  player_whistle.play();whistle_count+=1
  dog_reply_tier=reply_tier(satiety)
@@ -285,22 +288,27 @@ func _update_chase_voice(watch:Dictionary)->void:
 
 func _dog_performance(name:StringName,_strength:float)->void:
  if not is_instance_valid(dog_voice) or not _available():return
+ # Patrol sniff/wag is a physical behaviour, not a repeating vocal loop.
+ if name in [&"sniff",&"wag"]:return
+ if dog_reply_wait>=0. or dog_reply.playing or player_whistle.playing:return
  if current=="dogs" and one_shot.playing:return
+ var now:=float(table.night.get("seconds",0.))
+ if name not in [&"stranger",&"card_bark"] and now-last_dog_vocal_at<22.0:return
  var clip:=dog_voice_recordings.get(name) as AudioStreamOggVorbis
  if name==&"stranger":
   var weather:Variant=table.get("weather")
   if is_instance_valid(weather) and not Weather.step_heard(table.get("night"),weather.rain*.65,weather.rumble*.72,false):return
   clip=_pick_clip("dog_guard")
  elif name==&"card_bark":clip=_pick_clip("dog_bark")
- elif name in [&"pet",&"sniff"] or (name==&"wag" and is_instance_valid(table.get("durak_panel")) and table.durak_panel.visible):
+ elif name==&"pet":
   clip=_pick_clip("dog_content")
  if not clip or (dog_voice.playing and name not in [&"stranger",&"card_bark"]):return
  dog_voice.pitch_scale=1.0
  dog_voice.stream=clip
- dog_voice.volume_db=-17.0 if name==&"card_bark" else -5.0 if name==&"card_sigh" else -12.0
+ dog_voice.volume_db=-17.0 if name==&"card_bark" else -12.0 if name==&"card_sigh" else -12.0
  # The actual lookout warning always has audible priority.
  if one_shot.playing:dog_voice.volume_db-=7.0
- dog_voice.play()
+ dog_voice.play();last_dog_vocal_at=now;ambient_dog_cue_count+=1
 
 func _next_variant(key:String,count:int)->int:
  if count<=1:return 0

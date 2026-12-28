@@ -56,6 +56,7 @@ func setup(table)->void:
  reticle.add_theme_color_override("font_shadow_color",Color(0,0,0,.7))
  reticle.add_theme_constant_override("shadow_offset_y",1)
  action_caption=t._label("",Radial.CAPTION,15,Radial.PAPER)
+ action_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  action_caption.add_theme_color_override("font_shadow_color",Color(0,0,0,.84))
  action_caption.add_theme_constant_override("shadow_offset_y",1)
  Radial.circle(t.dogs_button,Radial.DOG,"dog",Radial.INK,Radial.TEAL)
@@ -266,16 +267,36 @@ func _draw_virtual_prop()->void:
  t.salt.switch_aim()
  refresh()
 
+# Hold the actual combat button and steer with the same finger. The second
+# finger remains owned by the independent left floating stick.
+var fire_pointer:=-2
+
+func _input(event:InputEvent)->void:
+ if event is InputEventScreenTouch and event.index==fire_pointer and (not event.pressed or event.canceled):fire_pointer=-2
+ elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and fire_pointer==-1 and not event.pressed:fire_pointer=-2
+
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:fire_pointer=-2
+
 func _fire_look(event:InputEvent)->void:
+ if not t.salt.aimed:return
+ if event is InputEventScreenTouch and event.pressed and not event.canceled:fire_pointer=event.index
+ elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION and event.pressed:fire_pointer=-1
  var delta:=Vector2.ZERO
- if event is InputEventScreenDrag:delta=event.relative
- elif event is InputEventMouseMotion and event.button_mask&MOUSE_BUTTON_MASK_LEFT:delta=event.relative
- if t.salt.aimed and not delta.is_zero_approx():_on_drag(delta)
+ if event is InputEventScreenDrag and event.index==fire_pointer:delta=event.relative
+ elif event is InputEventMouseMotion and fire_pointer==-1 and event.button_mask&MOUSE_BUTTON_MASK_LEFT:delta=event.relative
+ if not delta.is_zero_approx():_on_drag(delta)
+
+func _held_fire()->void:
+ if not t.salt.aimed or not t.salt.fire.visible or t.night.finished or t._guard_asleep():
+  fire_pointer=-2;return
+ if fire_pointer!=-2 and t.salt.ready_round() and not t.salt.fire.disabled:t.salt.shoot()
 
 func restore_from_focus()->void:
  _leave_focus()
 
 func step(dt:float)->void:
+ _held_fire()
  if is_instance_valid(walk) and walk.active:
   walk.render(dt);refresh();return
  if (looking or peeking) and not t.view_in_motion and not t._guard_asleep():
@@ -426,9 +447,16 @@ func refresh()->void:
  t.book_button.visible=not looking and not blocked and not battle and t.is_at_table()
  if is_instance_valid(t.hint_button):t.hint_button.hide()
  if not t.diagnostic_view:t.diagnostic_button.hide()
- t.salt.toggle.visible=active and not modal and not t.coffee_discard_view
+ # A rear-door peek remains a real free-look viewpoint. Its return and
+ # delivery buttons are below the rifle chip, so the draw stays reachable.
+ var peek_weapon:bool=supply_focus and peeking and not modal and not game_cards and not t.coffee_view and not t.coffee_discard_view and not t.diagnostic_view
+ t.salt.toggle.visible=active and (not blocked or peek_weapon)
  t.salt.toggle.disabled=t.view_in_motion
  Radial.update_weapon_icon(rifle_icon,battle)
+ Radial.position_circle(primary,Radial.BATTLE_ACTION if battle else Radial.ACTION)
+ var label_rect:Rect2=Radial.BATTLE_CAPTION if battle else Radial.CAPTION
+ if not action_caption.get_rect().is_equal_approx(label_rect):
+  action_caption.position=label_rect.position;action_caption.size=label_rect.size
  t.salt.fire.visible=battle and active and not blocked
  ammo_caption.visible=t.salt.fire.visible
  if ammo_caption.visible:
@@ -473,8 +501,8 @@ func refresh()->void:
   var ringing:bool=t.has_method("shift_phone_ringing") and t.shift_phone_ringing()
   if ringing:captions["phone"]="Снять трубку"
   if tool not in ["checkin","gate","door","stand","chair"] and not (tool=="phone" and ringing):tool=""
- primary.visible=captions.has(tool)
- secondary.visible=second.has(tool)
+ primary.visible=not blocked and captions.has(tool)
+ secondary.visible=not blocked and second.has(tool)
  if primary.visible:
   var caption:String=captions[tool]
   if primary.text!=caption:primary.text=caption

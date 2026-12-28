@@ -100,15 +100,15 @@ func update_traffic(seconds:float)->void:
  for beam in beams:beam.visible=light_up
 
 func setup(_high_quality:=true)->void:
- add_child(preload("res://assets/jobs/guard/waste-yard.glb").instantiate())
+ var facility:=preload("res://assets/jobs/guard/waste-yard.glb").instantiate()
+ facility.name="waste-yard"
+ add_child(facility)
  var craft=preload("res://scripts/visual/interior_craft.gd")
  # Place the wide block between the two baked workshops, not across the lane
  # or inside their envelopes. The smaller second block occupies the rear row.
  residential_blocks.append(craft.mount(self,"street_tenement",Vector3(-.60,0,-28.30),Vector3.ONE*.84,.025))
  residential_blocks.append(craft.mount(self,"street_tenement",Vector3(10.3,0,-34.2),Vector3(.68,1.08,.72),-.035))
  for i:int in residential_blocks.size():residential_windows.attach_tenement(residential_blocks[i],i)
- craft.mount(self,"yard_roadster",Vector3(-2.40,.01,-8.38),Vector3.ONE*1.16,.22)
- craft.mount(self,"yard_salvage",Vector3(3.43,0,-10.78),Vector3.ONE*.75,-.26)
  lamp=OmniLight3D.new();lamp.position=Vector3(2.36,3.37,-9.60);lamp.light_color=Color("#ffc984")
  lamp.name="CourtyardWarmPool";lamp.omni_range=5.1;lamp.omni_attenuation=1.44;add_child(lamp)
  lamp_glass=_mat("#fed99a",.44)

@@ -10,6 +10,25 @@ class LabOwner extends Node:
  var separated:Node
  var low_quality:=false
 
+func verify_arc(battle:bool)->void:
+ # Prove the control consumes the shipped raster, rather than a vector
+ # stand-in that merely resembles the approved atlas.
+ for key:String in ["use","dog","rifle","fire","alt","holster"]:
+  var source:Texture2D=preload("res://scripts/jobs/guard_radial_hud.gd").ART[key]
+  check(is_instance_valid(source) and source.resource_path.ends_with("/hud_r10/"+key+".png") and source.get_size().is_equal_approx(Vector2(256,256)),"actual generated raster "+key)
+ var active_buttons:Array[Button]=[]
+ for b:Button in [head.primary,head.secondary,table.dogs_button,table.salt.toggle,table.salt.fire]:
+  if b.visible:active_buttons.append(b)
+ var safe:=Rect2(table.get_global_rect())
+ for i:int in active_buttons.size():
+  var b:=active_buttons[i]
+  var rect:=b.get_global_rect()
+  check(rect.position.x>=safe.position.x+safe.size.x*.69 and safe.encloses(rect),"right arc control inside safe frame "+str(b.name))
+  for j:int in range(i+1,active_buttons.size()):
+   check(not rect.intersects(active_buttons[j].get_global_rect()),"no overlap between "+str(b.name)+" and "+str(active_buttons[j].name))
+ if battle and table.salt.fire.visible:
+  check(table.salt.fire.size.x>head.primary.size.x,"fire becomes dominant right button")
+
 func _test()->void:
  Input.emulate_mouse_from_touch=false
  root.size=Vector2i(960,540)
@@ -39,12 +58,14 @@ func _test()->void:
  var aimed_at:Vector2=table.table_hit.get_global_rect().get_center()
  await touch(aimed_at,true);await touch(aimed_at,false)
  check(not walker.gate_open,"direct tap on model has no action")
- check(head.primary.position.x<160. and is_equal_approx(head.primary.size.x,head.primary.size.y),"round explicit action on the left")
- await native_frame("guard-gate-r9")
+ check(head.primary.position.x>800. and is_equal_approx(head.primary.size.x,head.primary.size.y),"round explicit action in the right thumb corner")
+ verify_arc(false)
+ await native_frame("guard-gate-r10")
  if not Context.checked_in(table):printerr("FAIL check-in fixture");quit(2);return
  await process_frame
  check(head.primary.text=="Новый расклад" and head.primary.visible and table.positions.is_empty(),"clean desk and first deal as explicit circle")
  check(table.dogs_button.visible and table.salt.toggle.visible and not table.salt.fire.visible,"normal radial HUD")
+ verify_arc(false)
  var before:Vector3=table.camera.position
  await button(table.salt.toggle);await wait(.58)
  check(table.salt.aimed and table.salt.fire.visible and table.salt.model.visible and not walker.outdoor,"draw explicitly in booth, not only in window focus")
@@ -52,7 +73,8 @@ func _test()->void:
  await swipe(Vector2(84.,-20.))
  await wait(.25)
  check(absf(head.yaw)>.42 and table.salt.aimed,"raw right thumb still controls aim")
- await native_frame("guard-battle-hud-r9")
+ verify_arc(true)
+ await native_frame("guard-battle-hud-r10")
  if frames_only:
   print("Guard HUD R9 visual route: ",checks-failure,"/",checks)
   if is_instance_valid(owner):owner.queue_free()
@@ -66,6 +88,17 @@ func _test()->void:
  check(table.salt.effect_surface and not table.salt.effect_hit,"solid scenery receives impact, never reported as a raider")
  await wait(1.0)
  check(not table.salt.fire.disabled,"fire is enabled after reload")
+ var before_hold:int=table.supply_stock.ammo
+ var before_yaw:float=head.yaw
+ var fire_pos:Vector2=table.salt.fire.get_global_rect().get_center()
+ await touch(fire_pos,true)
+ var drag:=InputEventScreenDrag.new();drag.index=7;drag.position=fire_pos+Vector2(-44.,6.);drag.relative=Vector2(-44.,6.)
+ root.push_input(drag,true);await process_frame
+ await wait(1.12)
+ await touch(drag.position,false)
+ check(table.supply_stock.ammo==before_hold-2 and absf(wrapf(head.yaw-before_yaw,-PI,PI))>.12,"same thumb holds fire through reload and steers")
+ await wait(.95)
+ check(table.supply_stock.ammo==before_hold-2,"released pointer stops repeat fire")
  await button(table.salt.toggle);await wait(.60)
  check(not table.salt.aimed and not table.salt.fire.visible and not table.salt.model.visible,"holster restores normal HUD")
  if head.tool not in ["stand","deal"]:

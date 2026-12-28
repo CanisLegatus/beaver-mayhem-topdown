@@ -1,0 +1,14 @@
+# Guard yard R10 — manifest (43 source files)
+
+- Scope: normal production guard booth, front/rear facilities. Five original GLBs replaced atomically, each new inode nlink=1; original shared source PNG bytes verified unchanged (12).
+- Sources: real site planning references [EPA NSW transfer station handbook](https://www.epa.nsw.gov.au/sites/default/files/060362-transferstation3.pdf#page=43), [Ann Arbor municipal site layout](https://www.pittsfield-mi.gov/DocumentCenter/View/8398/Drop-Off-Station-Presentation-Sarah-Mason-City-of-Ann-Arbor#page=6), [Eastern Sanitation Yard municipal photos](https://s3.amazonaws.com/baltimorecity.gov.if-us-east-1/s3fs-public/2024-02/fy23_cip_slides_solid_waste.pdf#page=17), [Bardon facility](https://www.willmottdixon.co.uk/projects/bardon-waste-transfer-station1) and existing R10 REFERENCES.md. No copied reference images or models; licensed existing concrete/brick maps reused with derivative tint maps.
+- Purpose-oriented zoning: front concrete standing apron, two side refuse bays with folded steel container bodies, lid handles/hinges/wheel assemblies, central six-sack marked bed, closed vehicle gate and existing interactive staff gate, drainage, low stops, unblocked central paths; distant workshop frontage behind road. Rear hardstand, separate uninterrupted van arrival/stopping footprint, physical door lamp, marked parking, bike rack and tool station adjacent to west warehouse, standing water at curb. Removed old random Craft salvage/roadster and scattered pallet/plank props.
+- GLB complexity:
+- keeper-walk-site.glb: 40→27 material surfaces, 21,576→19,028 triangles; 3,334,516→3,161,912 bytes (source GLB).
+- court.glb: 12→9 material surfaces, 29,512→2,166 triangles; 2,113,364→2,359,132 bytes (source GLB).
+- court_detail.glb: 9→11 material surfaces, 21,258→7,974 triangles; 1,430,432→1,403,660 bytes (source GLB).
+- rear_yard_extensions.glb: 60→60 material surfaces, 38,758→37,678 triangles; 4,576,912→4,509,276 bytes (source GLB).
+- waste-yard.glb: 16→27 material surfaces, 34,480→26,550 triangles; 2,675,816→5,818,060 bytes (source GLB).
+- Combined original→new: 137→134 material surfaces; 145,584→93,396 triangles; 14,131,040→17,252,040 GLB bytes. This is geometry/storage evidence only, not mobile frame time.
+- Exact Godot 4.7.2 shared import completed; actual touch gate-to-terminal check-in runtime **32/32** (`route-checkin.log`), additional physics routes/visibility/ground/van sweeps **4515/4515** (`route-geometry.log`); 234 preloaded physical colliders. Closed gate during active shift and open gate during entry separately.
+- Native actual Godot diagnostic cameras are available by passing `-- capture=/absolute/path` to `res://tests/guard_yard_layout_r10.gd`; no local native renderer capture verified, no Android FPS/visual acceptance asserted. No root/main/release action.

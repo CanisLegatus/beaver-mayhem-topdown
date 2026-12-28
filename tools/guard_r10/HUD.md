@@ -1,0 +1,8 @@
+Normal v0.31 guard R10, right thumb arc based on provided Riot official gameplay reference. Dominant action and fire occupy identical lower-right position, smaller contextual action in battle; dog, weapon and alternate action use adjacent non-overlapping slots. Left movement controller unchanged; guard modal transaction and card panels hide arc, rear peek keeps separate rifle button reachable. Geometry, lights, resources, gameplay ledger unchanged. Raw touch held-trigger repeats only after existing reload, steers on drag and stops on release or focus loss.
+Files: .r10-work/hud/FILES. No main/release.
+Godot 4.7.2 real direct lab: run.log 48/48, exact raw touch checks. Native frame proof pending integrated scene agent. Android physical device untested.
+
+Exact 4.7.2 full_frame_all_3d: wide.log 148/148, including safe right-hand arc seen at 960x540 and 2712x1220, all native/MSAA checks unchanged; standard shutdown instance warning.
+ImageGen art update: one original six-icon transparent RGBA atlas (1536x1024, built-in image_gen), six 256x256 PNGs cropped from original alpha without synthetic replacement artwork. No Wild Rift icon copied. Godot code preloads textures; original hit rectangles preserved, art scaled to 78–88% inside circle. Original atlas for review: .r10-work/hud/imagegen-atlas-original.png.
+
+Final integrated R10 + ImageGen, exact Godot 4.7.2: 66/66, final-integrated.log. Real imported source paths and 256px dimensions verified, real front/rear/cabin route with final geometry passed, held fire/steering passed. 16 production/test/import paths in FILES. Art hash file imagegen-SHA256SUMS verified.

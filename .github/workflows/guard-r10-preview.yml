@@ -1,0 +1,54 @@
+name: Guard R10 | normal-version preview
+on:
+  push:
+    branches: ['preview/guard-r10']
+permissions:
+  contents: read
+concurrency:
+  group: guard-r10-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot engine and standard renderer
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri
+          work="$RUNNER_TEMP/guard-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip; mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Import normal game and run selected physical guard checks
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/guard-r10"; mkdir -p "$out/captures"
+          godot --headless --editor --import --quit 2>&1 | tee "$out/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$out/import.log"; then exit 1; fi
+          for file in tests/guard_checkout_rules_r9.gd tests/guard_hud_runtime_r9.gd tests/guard_ceiling_dog_r10.gd tests/guard_hut_exterior_r10.gd tests/guard_yard_layout_r10.gd tests/guard_checkin_runtime.gd; do
+            name="$(basename "$file" .gd)"
+            timeout 180 godot --headless --fixed-fps 30 --script "$file" -- lab_entry --guard-shift-lab-proof 2>&1 | tee "$out/$name.log"
+          done
+      - name: Capture actual production-renderer booth and yard
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/guard-r10"
+          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tools/guard_r10/capture.gd -- capture="$out/captures" 2>&1 | tee "$out/render.log"
+          grep -Fq 'GUARD R10 CAPTURES DONE' "$out/render.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|CAPTURE FAILED|warmup timed out' "$out/render.log"; then exit 1; fi
+          test "$(find "$out/captures" -maxdepth 1 -name '*.jpg' | wc -l)" -eq 8
+          (cd "$out"; sha256sum captures/*.jpg > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: guard-r10-native-and-tests
+          path: ${{ runner.temp }}/guard-r10/
+          if-no-files-found: warn
+          retention-days: 7
