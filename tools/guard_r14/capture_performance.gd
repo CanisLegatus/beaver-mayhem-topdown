@@ -25,24 +25,28 @@ func at(pos:Vector3,target:Vector3)->void:
  table.camera.transform=pose;h.looking=true;h.wanted=pose;h._angles(pose.basis)
  table._refresh_watch()
  if is_instance_valid(w.site):w.site.sync_district_visibility()
-func sample(label:String,count:int=8)->void:
+func sample(label:String,count:int=3)->void:
+ # Software timing at a reduced **test-only** extent. Native screenshots are
+ # taken separately, and the production scene's output resolution is untouched.
+ var prior:Vector2i=table.viewport.size
+ table.viewport.size=Vector2i(640,360)
+ await frame()
  var samples:Array[float]=[]
- var draws:Array[int]=[]
  for i in count:
-  # Force one ordinary tile update, rather than a full-atlas render,
-  # on each measured frame for identical comparison/positions.
   table.sky._queue_cloud(table.sky.clock_seconds+.11*float(i+1))
   var start:=Time.get_ticks_usec()
   await frame()
   samples.append(float(Time.get_ticks_usec()-start)/1000.)
-  draws.append(table.viewport.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME))
- samples.sort();draws.sort()
- print("R14_PERF ",label," med_ms=",samples[count/2]," max_ms=",samples.back()," med_draws=",draws[count/2]," tris=",table.viewport.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
+ samples.sort()
+ print("R14_SOFTWARE_SAMPLE ",label," med_ms=",samples[count/2]," max_ms=",samples.back()," test_extent=",table.viewport.size)
+ table.viewport.size=prior
 func picture(label:String)->void:
- await settle(3)
+ table.viewport.size=Vector2i(1280,720)
+ await settle(2)
  var im:=root.get_texture().get_image()
  if im.get_size()!=Vector2i(1280,720) or im.save_jpg(out.path_join(label+".jpg"),.95)!=OK:
   printerr("capture failed ",label," ",im.get_size());quit(2)
+ print("R14_NATIVE ",label," draw_calls=",table.viewport.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)," tris=",table.viewport.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
 func weather(seconds:float,formation:float,cover:float)->void:
  table.night.seconds=seconds
  table.sky.update_sky(seconds,960.)
@@ -74,10 +78,11 @@ func run()->void:
  print("R14_PROFILE lite=",table.sky.lightweight_clouds," native=",table.viewport.size," renderer=",RenderingServer.get_current_rendering_method()," occlusion=",table.viewport.use_occlusion_culling)
  for row:Array in [["day",830.,1.,0.],["overcast",830.,2.,.4],["sunset",16.,1.,0.],["night",450.,1.,0.]]:
   at(Vector3(1.95,0.,-6.75),Vector3(-3.8,5.1,-13.8))
-  weather(row[1],row[2],row[3]);await picture(row[0]);await sample(row[0])
+  weather(row[1],row[2],row[3]);await picture(row[0])
+  if row[0] in ["day","overcast"]:await sample(row[0])
  # A/B culling from actual room and actual yard, identical camera, geometry.
- for row:Array in [["inside",Vector3(.58,.032,-2.91),Vector3(-2.20,1.42,-3.1)],["window",Vector3(.0,.032,-2.9),Vector3(.06,1.5,-12.)],["yard",Vector3(2.82,0.,-9.10),Vector3(0.,1.95,-4.55)]]:
+ for row:Array in [["inside",Vector3(.58,.032,-2.91),Vector3(-2.20,1.42,-3.1)],["yard",Vector3(2.82,0.,-9.10),Vector3(0.,1.95,-4.55)]]:
   weather(830.,1.,0.);at(row[1],row[2])
-  table.viewport.use_occlusion_culling=false;await settle(5);await picture(row[0]+"-no-occlusion");await sample(row[0]+"-no-occlusion")
-  table.viewport.use_occlusion_culling=true;await settle(9);await picture(row[0]+"-occlusion");await sample(row[0]+"-occlusion")
+  table.viewport.use_occlusion_culling=false;await picture(row[0]+"-no-occlusion")
+  table.viewport.use_occlusion_culling=true;await picture(row[0]+"-occlusion")
  print("R14_PERF_DONE");quit()

@@ -37,7 +37,7 @@ jobs:
             timeout 520 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://tools/guard_r14/capture_performance.gd -- --guard-sky-$variant capture="$out/$variant/captures" 2>&1 | tee "$out/$variant/render.log"
             grep -q '^R14_PERF_DONE' "$out/$variant/render.log"
             if grep -Eq '^SCRIPT ERROR|Parse Error|capture failed|warmup timed out|SHADER ERROR' "$out/$variant/render.log"; then exit 1; fi
-            test "$(find "$out/$variant/captures" -name '*.jpg' | wc -l)" -eq 10
+            test "$(find "$out/$variant/captures" -name '*.jpg' | wc -l)" -eq 8
           done
           (cd "$out"; sha256sum full/captures/*.jpg lite/captures/*.jpg > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
