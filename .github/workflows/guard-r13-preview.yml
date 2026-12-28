@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(github.event.head_commit.message == 'Move noticeboard clear of attic ladder' && '["notice"]' || '["interior","yard","rain"]') }}
+        group: ${{ fromJSON(github.event.head_commit.message == 'Move noticeboard clear of attic ladder' && '["notice"]' || github.event.head_commit.message == 'Lower Zhuchka automatic interception threshold to 80 percent' && '["logic"]' || '["interior","yard","rain"]') }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -36,13 +36,20 @@ jobs:
           out="$RUNNER_TEMP/guard-r13"; mkdir -p "$out/captures"
           godot --headless --editor --import --quit 2>&1 | tee "$out/import.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$out/import.log"; then exit 1; fi
+          if [[ "${{ matrix.group }}" == "logic" ]]; then
+            for file in tests/guard_supply.gd tests/guard_dog_cards_r8.gd tests/guard_radio_wave.gd; do
+              name="$(basename "$file" .gd)"
+              timeout 180 godot --headless --fixed-fps 30 --script "$file" 2>&1 | tee "$out/$name.log"
+            done
+            exit 0
+          fi
           if [[ "${{ matrix.group }}" != "interior" ]]; then exit 0; fi
           for file in tests/guard_rain_motion.gd tests/guard_thief_sack.gd tests/guard_workshop_r13.gd tests/guard_yard_layout_r10.gd tests/guard_urban_r13.gd tests/guard_cabin_r13.gd; do
             name="$(basename "$file" .gd)"
             timeout 180 godot --headless --fixed-fps 30 --script "$file" -- lab_entry --guard-shift-lab-proof 2>&1 | tee "$out/$name.log"
           done
       - name: Capture actual production-renderer booth and yard
-        if: always()
+        if: ${{ always() && matrix.group != 'logic' }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/guard-r13"

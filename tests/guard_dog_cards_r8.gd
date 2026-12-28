@@ -42,10 +42,13 @@ func _test()->void:
  await wait(26.)
  sniffed=int(dog.has_meta("qa_sniff"))
  check(sniffed>0 and dog.foot_clip>clear_clock,"autonomous indoor movement uses actual paws, sniff pose and foley")
- table.night.dogs=0.;table.supply_stock.satiety=90.
+ table.night.dogs=0.;table.supply_stock.satiety=79.999
  table.night.index=0;table.night.stage="approach";table.night.progress=.30;table.night.started=table.night.seconds-1.0
  await wait(.10)
- check(table.night.stage=="flee" and table.night.last=="dogs" and table.night.dogs>11.5,"exactly 90% intercepts automatically without input and starts real cooldown")
+ check(table.night.stage=="approach" and table.night.dogs==0.,"below 80% does not automatically intercept")
+ table.supply_stock.satiety=80.
+ await wait(.10)
+ check(table.night.stage=="flee" and table.night.last=="dogs" and table.night.dogs>SupplyModel.dog_cooldown(80.)-.50,"exactly 80% intercepts automatically without input and starts hunger-dependent cooldown")
  var left:=false
  var door_open:=false
  var outside_count:=0
@@ -56,7 +59,7 @@ func _test()->void:
   if dog.global_position.z< -4.85:outside_count+=1
  check(left and door_open and outside_count>0,"same actual rig traverses open door and reaches front yard")
  check(not flow.props.dog_door_open and table.yard.cast.dog_mode==0 and dog.is_processing() and dog.global_position.z< -1.3,"yard chase returns ownership, physical rig and door")
- check(SupplyModel.dog_mode(89.999)=="command" and SupplyModel.dog_mode(50.)=="command" and SupplyModel.dog_mode(49.999)=="slow" and SupplyModel.dog_mode(20.)=="slow" and SupplyModel.dog_mode(19.999)=="refuse","unchanged satiety tiers")
+ check(SupplyModel.dog_mode(80.)=="auto" and SupplyModel.dog_mode(79.999)=="command" and SupplyModel.dog_mode(50.)=="command" and SupplyModel.dog_mode(49.999)=="slow" and SupplyModel.dog_mode(20.)=="slow" and SupplyModel.dog_mode(19.999)=="refuse","inclusive 80% threshold and unchanged lower satiety tiers")
  print("GUARD DOG CARDS R8 ",checks-failure,"/",checks)
  g.queue_free();await process_frame;await process_frame
  quit(0 if failure==0 else 1)

@@ -1533,7 +1533,7 @@ func _process(dt:float)->void:
  var cues:=GuardNight.tick(night,tick_time)
  if is_instance_valid(supply):
   # Evaluate the dispatch against the opening-frame satiety. In particular
-  # an exact 90% is not eroded below the inclusive threshold before dispatch.
+  # an exact 80% is not eroded below the inclusive threshold before dispatch.
   _radio_events()
   if not GuardRadio.active(night):_dog_supply()
   if not had_morning:GuardSupply.hunger(supply_stock,tick_time)

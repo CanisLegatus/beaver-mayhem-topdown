@@ -236,7 +236,8 @@ static func hunger(stock:Dictionary, seconds:float) -> void:
  stock.satiety=maxf(0.,float(stock.satiety)-maxf(0.,seconds)*HUNGER_PER_SECOND)
 
 static func dog_mode(satiety:float) -> String:
- if satiety>=90.:return "auto"
+ # Automatic interception starts at exactly 80%; recovery keeps the existing hunger curve.
+ if satiety>=80.:return "auto"
  if satiety>=50.:return "command"
  if satiety>=20.:return "slow"
  return "refuse"

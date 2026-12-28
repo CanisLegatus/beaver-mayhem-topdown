@@ -105,7 +105,7 @@ func core()->void:
  check(Stock.fill_kettle(s)==3 and s.water_ml==4250 and s.kettle==3,"jug transfers exact 750 ml into three cup kettle")
  check(Stock.use_drink(s,"coffee") and s.coffee==0 and s.kettle==2 and not Stock.use_drink(s,"coffee"),"one real packet and one cup of heated water")
  check(Stock.feed(s) and s.food==0 and is_equal_approx(s.satiety,100.) and not Stock.feed(s),"one physical can, satiety cap")
- check(Stock.dog_mode(90.)=="auto" and Stock.dog_mode(89.999)=="command" and Stock.dog_mode(50.)=="command" and Stock.dog_mode(49.999)=="slow" and Stock.dog_mode(20.)=="slow" and Stock.dog_mode(19.999)=="refuse","exact user thresholds")
+ check(Stock.dog_mode(100.)=="auto" and Stock.dog_mode(80.)=="auto" and Stock.dog_mode(79.999)=="command" and Stock.dog_mode(50.)=="command" and Stock.dog_mode(49.999)=="slow" and Stock.dog_mode(20.)=="slow" and Stock.dog_mode(19.999)=="refuse","exact user thresholds")
  check(Stock.dog_cooldown(50.)>Stock.dog_cooldown(89.) and Stock.dog_cooldown(20.)>Stock.dog_cooldown(50.),"hunger increases cooldown")
  s.water_ml=250;s.kettle=0
  check(Stock.limit(s,"water")==0 and Stock.fill_kettle(s)==1 and Stock.limit(s,"water")==1,"one sealed jug, no overflow or free water")
