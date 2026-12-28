@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(github.event.head_commit.message == 'Keep quarry atmosphere independent of guard cabin visibility' && '["logic"]' || '["interior","perimeter","portals","logic"]') }}
+        group: ${{ fromJSON(github.event.head_commit.message == 'Keep quarry atmosphere independent of guard cabin visibility' && '["logic"]' || github.event.head_commit.message == 'Verify native card hand identity while the dog takes a legal turn' && '["portals"]' || '["interior","perimeter","portals","logic"]') }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

@@ -53,7 +53,8 @@ func _test()->void:
  await button(_find_button(panel,"Играть за $5"))
  check(panel.has_live_deal(),"actual paid Durak hand begins")
  await native_frame("00-seated-durak")
- var saved_wager=table.night.get("durak_stake",{}).duplicate(true)
+ var saved_wager:Dictionary=table.night.get("durak_stake",{}).duplicate(true)
+ var saved_balance:int=panel._stakes.balance.call()
  # Touch on the unoccupied left view; no click inside the right-hand card UI.
  var press:=InputEventScreenTouch.new()
  press.index=12;press.position=Vector2(360,100);press.pressed=true
@@ -65,7 +66,18 @@ func _test()->void:
  root.push_input(release,true);await process_frame
  await wait(.3)
  check(table.camera.position.distance_to(dog_eye)<.001 and table.dog_view and walker.body.position==dog_body and panel.visible,"real panel remains open, eye stays at the Durak chair")
- check(table.night.get("durak_stake",{})==saved_wager and panel.has_live_deal(),"looking cannot reset live hand or card wager")
+ var current:Dictionary=table.night.get("durak_stake",{})
+ # Native rendering may give the real async opponent time to commit a
+ # legal move during the swipe. Preserve the same hand, stake, log prefix
+ # and balance; a natural dog turn must not count as a reset.
+ var same_hand:bool=current.get("seed")==saved_wager.get("seed") and current.get("amount")==saved_wager.get("amount") and current.get("away")==saved_wager.get("away") and current.get("checked")==saved_wager.get("checked")
+ var history:Array=current.get("log",[])
+ var before_log:Array=saved_wager.get("log",[])
+ var appended_only:bool=history.size()>=before_log.size() and history.slice(0,before_log.size())==before_log
+ for row:Variant in history.slice(before_log.size()):
+  appended_only=appended_only and row is Array and row.size()==4 and int(row[0])==1
+ print("DURAK_HAND_QA seed=",saved_wager.get("seed")," same=",same_hand," moves=",before_log.size(),"->",history.size()," append_dog_only=",appended_only," wallet_same=",int(panel._stakes.balance.call())==saved_balance)
+ check(same_hand and appended_only and int(panel._stakes.balance.call())==saved_balance and panel.has_live_deal(),"looking cannot reset live hand or card wager")
  panel.close_game();await wait(.3)
  check(table.camera.position.distance_to(dog_eye)<.001,"closing panel cannot move to another camera origin")
  # An explicit stand button returns physical movement from the Durak chair.
