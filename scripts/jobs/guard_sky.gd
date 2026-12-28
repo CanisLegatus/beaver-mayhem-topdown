@@ -7,19 +7,22 @@ const RenderBudget=preload("res://scripts/jobs/guard_render_budget.gd")
 const LiteCloud=preload("res://scripts/atmosphere/sky_integrator_lite.gdshader")
 const LiteLayersPath="res://assets/jobs/guard/r14/cloud_optical_layers.png"
 var lightweight_clouds:=false
+var cabin_profile:=true
 
 # Keep the atlas dimensions, shader steps and full sweep cadence. Divide
 # each runtime update in two so looking around does not contend with one
 # quarter-atlas of raymarching arriving on a single render frame.
-func setup(low_quality:=false)->void:
+func setup(low_quality:=false,cabin:=true)->void:
+ cabin_profile=cabin
  var flags=OS.get_cmdline_user_args()
  # The desktop and other 3D activities retain the full optical integrator.
  # Mobile uses the baked vertical density columns unless explicitly comparing.
- lightweight_clouds="--guard-sky-lite" in flags or (SkySettings.use_lite(OS.has_feature("mobile")) and not "--guard-sky-full" in flags)
+ lightweight_clouds=cabin_profile and ("--guard-sky-lite" in flags or (SkySettings.use_lite(OS.has_feature("mobile")) and not "--guard-sky-full" in flags))
  cache_columns=8
  cache_refresh=.085
  super.setup(low_quality)
- var budget:=RenderBudget.new();add_child(budget);budget.setup(get_viewport())
+ if cabin_profile:
+  var budget:=RenderBudget.new();add_child(budget);budget.setup(get_viewport())
 
 func _configure_cloud_cache(low_quality:bool)->void:
  super._configure_cloud_cache(low_quality)
@@ -55,6 +58,6 @@ func update_sky(seconds:float,duration:float=Watch.DURATION)->Vector3:
 func apply_cloud_cover(value:float,flash:float=0.,mode:float=1.,seed_value:float=0.)->void:
  # Keep the actual light/ephemeris and weather running; only amortize cloud
  # atlas refresh when neither the doors nor window could be visible.
- var visible_sky:=RenderBudget.sky_could_be_visible(get_viewport().get_camera_3d())
+ var visible_sky:=not cabin_profile or RenderBudget.sky_could_be_visible(get_viewport().get_camera_3d())
  cache_refresh=.085 if visible_sky else .34
  apply_atmosphere(value,flash,mode,seed_value)

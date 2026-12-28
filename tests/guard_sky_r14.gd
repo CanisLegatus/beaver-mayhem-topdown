@@ -36,5 +36,7 @@ func _test()->void:
  sky.apply_cloud_cover(.4,.1,2.,14.)
  ck(sky.solar_vector.is_equal_approx(sunrise_or_set) and sky.direct_transmittance(2.,.4)<.08,"same astronomical direction and cloud attenuation authority")
  ck(sky.lightweight_clouds==("--guard-sky-lite" in OS.get_cmdline_user_args()),"requested profile selected")
+ var quarry_sky:=GuardSky.new();scene.add_child(quarry_sky);quarry_sky.setup(false,false)
+ ck(not quarry_sky.lightweight_clouds and not quarry_sky.has_node("GuardStaticOcclusion"),"shared quarry atmosphere never gets cabin occluders/profile")
  print("Guard sky R14 ",checks-failures,"/",checks)
  quit(int(failures>0))

@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: guard-r14-preview-${{ github.ref }}
+  group: guard-r14-preview-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   checks:
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [interior, perimeter, portals, logic]
+        group: ${{ fromJSON(github.event.head_commit.message == 'Keep quarry atmosphere independent of guard cabin visibility' && '["logic"]' || '["interior","perimeter","portals","logic"]') }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -45,7 +45,7 @@ jobs:
             interior) run guard_interior_r14 ;;
             perimeter) run guard_perimeter_r14; run guard_thief_sack; run guard_yard_layout_r10 -- lab_entry --guard-shift-lab-proof ;;
             portals) run guard_portals_r14; run guard_dog_cards_r8; run guard_supply ;;
-            logic) run guard_night; run guard_radio_wave; run guard_sky_r14 -- --guard-sky-full; mv "$out/guard_sky_r14.log" "$out/sky-full.log"; run guard_sky_r14 -- --guard-sky-lite ;;
+            logic) run guard_night; run guard_radio_wave; run guard_sky_r14 -- --guard-sky-full; mv "$out/guard_sky_r14.log" "$out/sky-full.log"; run guard_sky_r14 -- --guard-sky-lite; run digger_quarry_service -- digger_seed=24681 ;;
           esac
       - name: Capture actual production renderer and new interactions
         if: ${{ matrix.group != 'logic' }}

@@ -96,7 +96,7 @@ func initialize(owner,env:Environment,sun:DirectionalLight3D,seed_:int,wallet:=C
  lab=owner
  operations.setup(seed_,wallet,debit)
  environment=env;solar=sun
- sky=GuardSky.new();lab.space.add_child(sky);sky.setup(bool(lab.game.low_quality))
+ sky=GuardSky.new();lab.space.add_child(sky);sky.setup(bool(lab.game.low_quality),false)
  weather=GuardWeather.new();lab.space.add_child(weather);weather.setup(operations.watch,not bool(lab.game.low_quality),true)
  rain_voice=_weather_voice("rain",true);thunder_voice=_weather_voice("thunder",false)
  _setup_art()
