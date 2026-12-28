@@ -41,22 +41,34 @@ def check_guard_physical_pack(z, root):
     if retired or (root / 'assets/jobs/guard/supply/booth_threshold.glb').exists():
         raise SystemExit(f'Obsolete compact booth threshold must not ship: {retired}')
 
-    for model in ('keeper-window', 'keeper-dressing', 'keeper-roof', 'keeper-walk-site', 'keeper-neighborhood'):
-        path = f'assets/jobs/guard/{model}.glb'
+    def require_scene(path):
+        model = Path(path).stem
         meta = find(path + '.import')
         scenes = [n for n in entries if Path(n).name.startswith(model + '.glb-')
                   and n.endswith('.scn')]
         if len(meta) != 1 or len(scenes) != 1:
-            raise SystemExit(f'Missing authored cabin geometry, embedded material or remap: {path}')
-        # Godot embeds palettes/textures in the GLB import's PackedScene. The
-        # chair is part of keeper-dressing, so no standalone chair file exists.
+            raise SystemExit(f'Missing authored guard geometry or remap: {path}')
         local = root / '.godot/imported' / Path(scenes[0]).name
         if not local.is_file():
-            raise SystemExit(f'Exact stage is missing compiled cabin scene: {local.name}')
+            raise SystemExit(f'Exact stage is missing compiled guard scene: {local.name}')
         with z.open(scenes[0]) as actual, local.open('rb') as baked:
             if digest(actual) != digest(baked):
-                raise SystemExit(f'Packed cabin geometry/material differs from this stage: {path}')
-    print('GUARD_CABIN_CONTENTS_OK models=5 materials=embedded old_threshold=absent')
+                raise SystemExit(f'Packed guard geometry/material differs from this stage: {path}')
+
+    # Retain the previously shipped checks and explicitly require the actual
+    # R11/R12/R13 ordinary-cabin and yard scene assets. A valid older compact
+    # booth alone is no longer sufficient evidence for this release.
+    cabin_models = ('keeper-window', 'keeper-dressing', 'keeper-roof', 'keeper-walk-site',
+                    'keeper-neighborhood', 'keeper-shell-r11', 'keeper-furnishings-r11',
+                    'keeper-roof-r11', 'keeper-dressing-r12', 'keeper-exterior-r10',
+                    'keeper-anglepoise-r11', 'keeper-caged-plafon-r11',
+                    'keeper-tea-counter-r11', 'keeper-tea-utensils-r11',
+                    'waste-yard', 'waste-yard-r11-foliage', 'yard-ground-sack', 'yard-raincoat',
+                    'r13/keeper-neighborhood-r13', 'r13/street-tenement-r13-a',
+                    'r13/street-tenement-r13-b')
+    for model in cabin_models:
+        require_scene(f'assets/jobs/guard/{model}.glb')
+    print(f'GUARD_CABIN_CONTENTS_OK models={len(cabin_models)} materials=embedded old_threshold=absent')
 
     def require_ogg(path):
         clip = Path(path).name
@@ -69,14 +81,44 @@ def check_guard_physical_pack(z, root):
     # The shipped delivery needs modeled items, courier, radio, and their
     # recorded sounds, not merely a working editor checkout.
     guard_models = sorted((root / 'assets/jobs/guard/supply').glob('*.glb'))
-    if len(guard_models) != 23 or not {'courier_rebound.glb', 'rear_yard_extensions.glb'} <= {p.name for p in guard_models}:
-        raise SystemExit(f'Expected the 23 approved supply models including rebound courier and rear yard, got {len(guard_models)}')
+    approved_supply = {name + '.glb' for name in (
+        'bag', 'cabinet', 'cabinet-r11', 'can', 'coffee_carton', 'coffee_packet',
+        'courier', 'courier_cap', 'courier_head', 'courier_rebound', 'court',
+        'court_backdrop', 'court_detail', 'door', 'drawer', 'drawer-r11', 'jug',
+        'phone', 'phone-r11', 'portion', 'radio', 'radio-r11', 'rear_yard_extensions',
+        'service_van', 'tea_carton', 'tea_packet', 'token', 'workshop-r13')}
+    actual_supply = {p.name for p in guard_models}
+    if actual_supply != approved_supply:
+        raise SystemExit(f'Approved guard supply set differs: missing={sorted(approved_supply-actual_supply)}, '
+                         f'unexpected={sorted(actual_supply-approved_supply)}')
     for path in guard_models:
-        remap = find(path.relative_to(root).as_posix() + '.import')
-        meshes = [n for n in entries if Path(n).name.startswith(path.name + '-')
-                  and n.endswith('.scn')]
-        if len(remap) != 1 or len(meshes) != 1:
-            raise SystemExit(f'Missing authored supply mesh or import remap: {path.name}')
+        require_scene(path.relative_to(root).as_posix())
+
+    # These are runtime-loaded materials, not merely authoring source files.
+    r12_maps = [f'{material}_{suffix}' for material in ('asphalt', 'concrete', 'green', 'red', 'teal')
+                for suffix in ('albedo.jpg', 'normal.png', 'rough.png')] + ['foliage_atlas.png']
+    r13_maps = [f'{material}_{suffix}' for material in ('brick', 'ochre', 'plaster', 'roof')
+                for suffix in ('albedo.jpg', 'normal.png', 'rough.png')]
+    material_paths = ([f'assets/jobs/guard/r12/{name}' for name in r12_maps]
+                      + [f'assets/jobs/guard/r13/{name}' for name in r13_maps]
+                      + ['assets/jobs/guard/keeper-felt-r11_albedo.png',
+                         'assets/jobs/guard/keeper-felt-r11_normal.png'])
+    # Duplicate basenames between R12/R13 direct assets are disambiguated by
+    # source .import remap and the imported hash named therein.
+    for path in material_paths:
+        remaps = find(path + '.import')
+        if len(remaps) != 1 or not (root / path).is_file():
+            raise SystemExit(f'Missing approved guard material or import remap: {path}')
+        local_import = root / (path + '.import')
+        if not local_import.is_file():
+            raise SystemExit(f'Missing exact-stage texture import: {path}')
+        compiled = re.findall(r'"res://(\.godot/imported/[^"\n]+\.ctex)"', local_import.read_text(encoding='utf-8'))
+        if not compiled or not any(find(name) for name in compiled):
+            raise SystemExit(f'Missing compiled approved guard material: {path}')
+    for script in ('scripts/jobs/guard_yard_finish_r12.gd', 'scripts/jobs/guard_urban_finish_r13.gd'):
+        if len(find(script + '.remap')) != 1:
+            raise SystemExit(f'Missing approved guard runtime: {script}')
+    print(f'GUARD_R13_MATERIALS_OK maps={len(material_paths)} runtime=2')
     supply_recordings = ('bag_zip', 'door_knock', 'metal_can', 'phone_pickup', 'thrashers_nasa_01', 'thrashers_nasa_02', 'thrashers_nasa_03')
     for clip in supply_recordings:
         require_ogg(f'assets/audio/jobs/guard/supply/{clip}.ogg')
@@ -104,7 +146,7 @@ def check_guard_physical_pack(z, root):
         images = [n for n in entries if Path(n).name.startswith(path.name + '-') and n.endswith('.ctex')]
         if len(find(path.relative_to(root).as_posix() + '.import')) != 1 or not images:
             raise SystemExit(f'Missing original courier material {path.name}')
-    print(f'GUARD_SUPPLY_CONTENTS_OK models=23 recordings={len(supply_recordings)} oak_maps=4 courier_maps=9')
+    print(f'GUARD_SUPPLY_CONTENTS_OK models={len(approved_supply)} recordings={len(supply_recordings)} oak_maps=4 courier_maps=9')
 
 
 def check_atmosphere_pack(z, root):
