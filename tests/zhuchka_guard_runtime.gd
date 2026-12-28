@@ -71,7 +71,7 @@ func _run()->void:
  var time:float=shift.night.seconds
  var alarm:bool=preload("res://tests/guard_raid_fixture.gd").advance_to_first_alarm(t,shift.night)
  _check(alarm and b.alert and b.playing and t.durak_panel.visible and shift.night.seconds>time,"real outside warning interrupts gaze without changing rules or watch")
- _check(Context.window(t),"quick context gesture looks into yard")
+ _check(Context.window(t),"lookout fixture looks into yard")
  _check(not b.playing and t.durak_tray.visible and not t.durak_panel.visible and shift.night.outside and t.durak_panel.has_live_deal(),"dog returns to bed when checking yard; deal stays intact")
  await _button(t.dogs_button)
  _step(.2)

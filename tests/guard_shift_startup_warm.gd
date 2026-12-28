@@ -61,7 +61,7 @@ func _test()->void:
  var panel:Control=t.durak_panel
  check(is_instance_valid(panel) and not panel.visible and not panel._started,"same card panel prepared but no game started")
  check(not t.night.outside and not t.dog_view and not t.salt.aimed,"opening camera/state restored")
- check(Context.window(t),"actual lookout gesture")
+ check(Context.window(t),"lookout fixture")
  check(t.night.outside,"first yard view works")
  await create_timer(.65).timeout
  check(Context.focus(t,"dog"),"first dog look works")

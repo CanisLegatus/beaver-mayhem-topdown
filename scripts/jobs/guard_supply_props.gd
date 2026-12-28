@@ -30,7 +30,10 @@ const PRESENT_BAG:=Vector3(.055,.715,-1.99)+REAR_OFFSET
 const CARRY_FRONT:=Vector3(0,.847,-.448)
 const CARRY_SIDE:=Vector3(-.386,.781,.093)
 const CAR_EXIT:=Vector3(2.29,.016,1.20)+REAR_OFFSET
-const CAR_ENTRY:=Vector3(7.10,.012,2.25)+REAR_OFFSET
+const CAR_ENTRY:=Vector3(10.25,.012,2.25)+REAR_OFFSET
+const QUARRY_CAR_ENTRY:=Vector3(7.10,.012,2.25)+REAR_OFFSET
+const VEHICLE_GATE_NORTH:=Vector3(7.75,0.,3.13)
+const VEHICLE_GATE_SOUTH:=Vector3(7.75,0.,5.60)
 const KETTLE_FILL:=Vector3(1.290,.940,-4.082)
 const POSE:={
  "water":[Vector3(1.76,.961,-3.08),Vector3(2.225,.481,-3.36),48.0],
@@ -66,6 +69,8 @@ var scene_cache:Dictionary={}
 var sound_cache:Dictionary={}
 var speakers:Array[AudioStreamPlayer3D]=[]
 var speaker_track:=0
+# Assigned only by the guard table: quarry and other clients keep plain SFX.
+var outside_audio_bus:StringName=&"SFX"
 var mute:Callable
 var jug:Node3D
 var cap:MeshInstance3D
@@ -100,6 +105,12 @@ var car:Node3D
 var car_door:Node3D
 var contact_shadow:MeshInstance3D
 var vehicle_shadow:MeshInstance3D
+var rear_perimeter:Node3D
+var vehicle_gate_leaves:Array[MeshInstance3D]=[]
+var vehicle_gate_north:Node3D
+var vehicle_gate_south:Node3D
+var vehicle_gate_aperture:=0.
+var _gate_phase_open:=false
 var car_wheels:Array[Node3D]=[]
 var prior_car_pos:=Vector3.ZERO
 var gait_distance:=0.0
@@ -179,6 +190,44 @@ func _painted_wood(root:Node3D,key:String,metre_uv:float)->void:
    if source!=null and source.resource_name=="Faded grey green lacquer":
     part.set_surface_override_material(surface,finish)
 
+# Rear central closure and two physical eastern gate leaves are authored in
+# guard-world metres, not courier-local synthetic rails. Static root stays
+# visible when rear peek temporarily culls the front yard.
+func _mount_vehicle_gate()->void:
+ rear_perimeter=_mount("vehicle-gate-r14",self)
+ rear_perimeter.name="R14ClosedRearPerimeter"
+ preload("res://scripts/jobs/guard_yard_finish_r12.gd").apply(rear_perimeter)
+ vehicle_gate_north=Node3D.new();vehicle_gate_north.name="VehicleGateNorthHinge"
+ vehicle_gate_south=Node3D.new();vehicle_gate_south.name="VehicleGateSouthHinge"
+ add_child(vehicle_gate_north);add_child(vehicle_gate_south)
+ vehicle_gate_north.position=VEHICLE_GATE_NORTH
+ vehicle_gate_south.position=VEHICLE_GATE_SOUTH
+ # Both leaves are independent hinged meshes, with actual corrugations,
+ # diagonal bracing, lock hardware and no stationary dummy covering them.
+ for part:MeshInstance3D in rear_perimeter.find_children("*","MeshInstance3D",true,false):
+  var leaf_name:=String(part.name).to_lower()
+  if leaf_name.begins_with("r14 vehicle leaf north"):
+   part.reparent(vehicle_gate_north,true);vehicle_gate_leaves.append(part)
+  elif leaf_name.begins_with("r14 vehicle leaf south"):
+   part.reparent(vehicle_gate_south,true);vehicle_gate_leaves.append(part)
+ set_vehicle_gate_aperture(0.)
+
+func set_vehicle_gate_aperture(aperture:float)->void:
+ if not is_instance_valid(vehicle_gate_north) or not is_instance_valid(vehicle_gate_south):return
+ var amount:=clampf(aperture,0.,1.)
+ if is_equal_approx(vehicle_gate_aperture,amount):return
+ vehicle_gate_aperture=amount
+ # North points +Z and swings toward +X; south points -Z and
+ # swings to +X as well, both out of player and van interior lane.
+ vehicle_gate_north.rotation.y=1.57*amount
+ vehicle_gate_south.rotation.y=-1.57*amount
+ var opening:=amount>.001
+ if opening!=_gate_phase_open:
+  _gate_phase_open=opening
+  _sound("door",Vector3(7.75,1.,4.36),-19.)
+
+func _car_entry()->Vector3:return CAR_ENTRY if is_instance_valid(vehicle_gate_north) else QUARRY_CAR_ENTRY
+
 func _mark_room(root:Node)->void:
  if root is VisualInstance3D:root.layers|=1<<17
  for child:Node in root.get_children():_mark_room(child)
@@ -255,6 +304,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  _painted_wood(door,"rear_door_paint",.54645)
  court=_mount("court",self,COURT_AT)
  court_detail_model=_mount("court_detail",self,COURT_AT)
+ _mount_vehicle_gate()
  # Replace original coarse bicycle/rack/bench meshes BEFORE walk collision
  # is built. Keep the actual concrete hardstanding and living vegetation.
  for old:MeshInstance3D in court_detail_model.find_children("*","MeshInstance3D",true,false):
@@ -518,6 +568,7 @@ func _sound(key:String,p:Vector3,db:float=-7.0)->void:
  var stream:AudioStream=sound_cache[key]
  if stream==null:return
  var a:=speakers[speaker_track%speakers.size()];speaker_track+=1
+ a.bus=outside_audio_bus if key in ["vehicle","knock"] or key.begins_with("step_") else &"SFX"
  a.global_position=to_global(p);a.stream=stream;a.volume_db=db;a.pitch_scale=1.0;a.play()
 
 ## A separate voice follows the physical radio, rather than a pooled player
@@ -767,23 +818,23 @@ func show_delivery(phase:String,items:Dictionary={},progress:float=-1.0)->void:
  last_step=-1
  match phase:
   "idle":
-   courier.hide();car.hide();bag_items.hide();_door(false)
+   courier.hide();car.hide();bag_items.hide();_door(false);set_vehicle_gate_aperture(0.)
   "approach":
    courier.hide();car.show();_carry_bag()
-   car.rotation.y=PI;car.position=CAR_ENTRY;prior_car_pos=car.position;courier.position=CAR_EXIT;courier.rotation.y=0.0
+   set_vehicle_gate_aperture(0.);car.rotation.y=PI;car.position=_car_entry();prior_car_pos=car.position;courier.position=CAR_EXIT;courier.rotation.y=0.0
    if car_door:car_door.rotation.y=0.
    if courier_motion:courier_motion.reset_stance()
    gait_distance=0.
    _sound("vehicle",CAR_STOP,-9.0)
   "knock":
-   car.show();car.position=CAR_STOP;courier.show();courier.position=_courier_doorstep();courier.rotation.y=0.0
+   set_vehicle_gate_aperture(0.);car.show();car.position=CAR_STOP;courier.show();courier.position=_courier_doorstep();courier.rotation.y=0.0
    _door(false)
    if courier_motion:courier_motion.reset_stance()
    bag_lid.rotation.x=0.;bag_lid.scale=Vector3.ONE;bag_items.hide();last_knock=-7.;threshold_breath=0.
    _carry_bag()
    bag.position=CARRY_SIDE;bag.rotation.y=PI/2
   "open":
-   car.show();car.position=CAR_STOP;courier.show();courier.rotation.y=0.0
+   set_vehicle_gate_aperture(0.);car.show();car.position=CAR_STOP;courier.show();courier.rotation.y=0.0
    _door(true)
    if courier_motion:courier_motion.reset_stance()
    _placed_bag()
@@ -830,22 +881,29 @@ func _process(dt:float)->void:
  match delivery_phase:
   "approach":
    var tick:=stage_progress*8.0 if stage_progress>=0.0 else e
-   var f:=clampf(tick/2.2,0.,1.)
-   car.position=CAR_ENTRY.lerp(CAR_STOP,smoothstep(0.,1.,f))
+   var gated:=is_instance_valid(vehicle_gate_north)
+   var stop_time:=2.77 if gated else 2.20
+   var walk_time:=3.70 if gated else 3.31
+   var f:=clampf((tick-.64)/(stop_time-.64),0.,1.) if gated else clampf(tick/2.2,0.,1.)
+   if gated:
+    # Gate visibly opens first and remains fully clear until entire van
+    # (including its bumper) has driven through the fixed jamb.
+    set_vehicle_gate_aperture(smoothstep(0.,.59,tick)*(1.-smoothstep(2.40,3.04,tick)))
+   car.position=_car_entry().lerp(CAR_STOP,smoothstep(0.,1.,f))
    _wheel_motion()
-   if car_door:car_door.rotation.y=1.05*sin(PI*clampf((tick-2.0)/1.50,0.,1.))
-   courier.visible=tick>=2.20
+   if car_door:car_door.rotation.y=1.05*sin(PI*clampf((tick-(stop_time-.20))/1.50,0.,1.))
+   courier.visible=tick>=stop_time
    var from_seat:=CAR_STOP+Vector3(-.30,.016,-.26)
-   var dismount:=clampf((tick-2.20)/1.11,0.,1.)
-   var a:=clampf((tick-3.31)/4.21,0.,1.)
+   var dismount:=clampf((tick-stop_time)/(walk_time-stop_time),0.,1.)
+   var a:=clampf((tick-walk_time)/(7.68-walk_time),0.,1.) if gated else clampf((tick-3.31)/4.21,0.,1.)
    var progress:=a*a*(3.-2.*a)
    var doorstep:=_courier_doorstep()
-   courier.position=from_seat.lerp(CAR_EXIT,dismount) if tick<3.31 else CAR_EXIT.lerp(doorstep,progress)
+   courier.position=from_seat.lerp(CAR_EXIT,dismount) if tick<walk_time else CAR_EXIT.lerp(doorstep,progress)
    var d:=doorstep-CAR_EXIT
    courier.rotation.y=atan2(-d.x,-d.z) if a<.94 else lerp_angle(atan2(-d.x,-d.z),0.0,(a-.94)/.06)
    if courier_motion:
     var side:=smoothstep(.72,.99,a)
-    if tick<3.31:courier_motion.dismount(dismount)
+    if tick<walk_time:courier_motion.dismount(dismount)
     else:
      gait_distance=progress*d.length()
      _step(courier_motion.walk(gait_distance,smoothstep(0.,.10,a)*(1.-smoothstep(.92,1.,a))))
@@ -907,8 +965,12 @@ func _process(dt:float)->void:
      courier_motion.dismount(q)
      bag.position.y=lerpf(.69,.847,q);bag.position.z=lerpf(.15,-.448,q)
      courier_motion.carry(bag)
+   var gated:=is_instance_valid(vehicle_gate_north)
+   if gated:
+    set_vehicle_gate_aperture(smoothstep(3.43,4.35,tick)*(1.-smoothstep(5.58,6.,tick)))
    if tick>=4.5:
-    car.position=CAR_STOP.lerp(CAR_ENTRY,smoothstep(0.,1.,clampf((tick-4.5)/1.5,0.,1.)));_wheel_motion()
+    var arrive_outside:=5.76 if gated else 6.
+    car.position=CAR_STOP.lerp(_car_entry(),smoothstep(0.,1.,clampf((tick-4.5)/(arrive_outside-4.5),0.,1.)));_wheel_motion()
     if tick>=6.0:car.hide()
 
  if courier_motion and courier.visible:

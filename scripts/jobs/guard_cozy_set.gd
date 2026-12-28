@@ -11,6 +11,8 @@ const BED_AT:=BEDDING_AT+Vector3.UP*.042
 const Bedding=preload("res://assets/jobs/guard/zhuchka-bed-bowl.glb")
 const Dressing=preload("res://assets/jobs/guard/keeper-furnishings-r11.glb")
 const SwitchLever=preload("res://assets/jobs/guard/keeper-switch-lever.glb")
+const Portals=preload("res://scripts/jobs/guard_portals.gd")
+var portals:Node3D
 var glass:ShaderMaterial
 var bulb:StandardMaterial3D
 var console_tip:StandardMaterial3D
@@ -98,20 +100,13 @@ func _plaque(text:String,at:Vector3,tint:Color,pixel:float)->Label3D:
 
 func setup(set_mesh:Node3D,low_quality:bool)->void:
  glass=ShaderMaterial.new();glass.shader=Glass
- for side:int in [-1,1]:
-  var pane:=MeshInstance3D.new()
-  pane.name="OpenGlassSash";var plane:=QuadMesh.new();plane.size=Vector2(.66,.53)
-  pane.mesh=plane;pane.material_override=glass
-  pane.position=Vector3(side*.746,1.52,-4.806)
-  pane.rotation.y=-signf(side)*deg_to_rad(78.)
-  pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  add_child(pane)
+ portals=Portals.new();portals.name="PhysicalCabinPortals";set_mesh.add_child(portals);portals.setup(set_mesh,glass)
  add_child(Dressing.instantiate())
  # New authored utility dressing already contains its fittings. Retain
  # actual interactable switch and existing functional dog/bed below.
  off_marker=SwitchLever.instantiate() as Node3D
  off_marker.name="SwitchLever"
- off_marker.position=Vector3(-2.51,1.103,-2.66)
+ off_marker.position=Vector3(-2.576,1.103,-2.66)
  off_marker.rotation.y=PI*.5
  add_child(off_marker)
  var lever:=off_marker.find_child("keeper-switch-lever",true,false) as MeshInstance3D
@@ -134,7 +129,7 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  if dog.configure(sk,low_quality):
   dog.set_pose(&"lying")
   release_face=ReleaseFace.new();dog.add_child(release_face)
-  var sash:=find_child("OpenGlassSash",true,false) as MeshInstance3D
+  var sash:MeshInstance3D=portals.panes[0]
   release_face.setup(sk,model,low_quality,sash,Vector3(.66,1.058,-4.10))
   dog.visual_face=release_face
  dog_light=GuardDogLight.new();add_child(dog_light);dog_light.setup(dog,low_quality,BED_AT)
@@ -174,7 +169,7 @@ func set_lamp(enabled:bool,darkness:float,powered:=true)->void:
   rear_fill.light_energy=lerpf(.27,.53,darkness) if ceiling_powered else 0.
  if bulb:bulb.emission_energy_multiplier=1.3 if enabled else 0.0
  if console_tip:console_tip.emission_energy_multiplier=.86 if enabled else 0.
- off_marker.rotation.z=-.42 if enabled else .42
+ off_marker.rotation=Vector3(-.42 if enabled else .42,PI*.5,0.)
  fill.visible=enabled;fill.light_energy=lerpf(.40,.64,darkness) if ceiling_powered else 0.
  dog_light.update_value(enabled,darkness,powered)
  if is_instance_valid(release_face):release_face.update_lighting(enabled,darkness)

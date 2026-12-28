@@ -100,28 +100,35 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
  var carry:bool=phase.get("has_contact",false)
  var presented:=stage
  var place:=entry
+ var route:Dictionary={}
+ var outgoing:=stage!="approach"
  match stage:
   "approach":
-   place=yard.visitor_route(entry,sack,p,approach_curve,align)
+   route=yard.visitor_route_sample(entry,sack,p,approach_curve,align)
    if Watch.visitor_style(a)=="rush" and p<.85:presented="jog"
   "carry":
    bone_phase=float(phase.carry_progress)
-   place=yard.visitor_route(exit,sack,1.-bone_phase,exit_curve,align)
+   route=yard.visitor_route_sample(exit,sack,1.-bone_phase,exit_curve,align)
    if phase.is_lifting:
     presented="pickup";bone_phase=float(phase.pickup_progress)
    if a.has("sprint_at"):presented="escaped"
   "flee":
    var old:=Watch.interrupted_phase(a)
    if old.get("leg")=="approach":
-    place=yard.visitor_route(entry,sack,float(old.approach_progress)*(1.-p),approach_curve,align)
+    route=yard.visitor_route_sample(entry,sack,float(old.approach_progress)*(1.-p),approach_curve,align)
    else:
-    place=yard.visitor_route(exit,sack,(1.-float(old.get("carry_progress",0.)))*(1.-p),exit_curve,align)
+    route=yard.visitor_route_sample(exit,sack,(1.-float(old.get("carry_progress",0.)))*(1.-p),exit_curve,align)
    if a.last in ["salt_miss","dogs_miss"]:presented="escaped"
   "escaped":
    place=yard.visitor_escape(exit,p)
+ var climb:=float(route.get("climb",-1.))
+ if not route.is_empty():place=route.position
  var delta:=place-thief.position
  thief.position=place
- if presented=="pickup":
+ if climb>=0.:
+  var travel:=Vector3(float(route.side)*(1. if outgoing else -1.),0.,0.)
+  thief.rotation.y=atan2(-travel.x,-travel.z)
+ elif presented=="pickup":
   thief.rotation.y=facing
  elif Vector2(delta.x,delta.z).length_squared()>.0001:
   var yaw:=atan2(-delta.x,-delta.z)
@@ -129,7 +136,9 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
  var label:=String(a.last)
  if label=="dogs" and a.get("dog_slow",false):label="dogs_slow"
  style.tick(presented,label,bone_phase,dt,thief,yard,float(phase.get("pickup_elapsed",-1.)),carry,-1.,leads_dog)
- if stage=="flee" and a.last=="salt_hit":
+ if climb>=0.:
+  style.pose_fence_climb(climb if not outgoing else 1.-climb,(yard.CLIMB_WALL_X*float(route.side)-place.x)*float(route.side)*(1. if outgoing else -1.),yard.CLIMB_TOP-place.y,carry or stage=="flee" and a.last in ["salt_miss","dogs_miss"])
+ elif stage=="flee" and a.last=="salt_hit":
   var age:=float(a.seconds)-float(a.started)
   if age<1.17:style.pose_salt_recovery(age)
  var bag:Node3D=yard.bags[id]

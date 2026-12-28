@@ -137,7 +137,7 @@ func _alert()->bool:
  return str(_night().get("stage","")) in ["approach","carry"]
 
 func _walk_out()->bool:
- if not _check(Context.window(b.screen.content),"quick lookout gesture recognized"):return false
+ if not _check(Context.window(b.screen.content),"lookout fixture recognized"):return false
  await create_timer(.65).timeout
  return _check(bool(_night().get("outside",false)),"yard view is active via player control")
 

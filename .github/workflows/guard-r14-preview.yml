@@ -1,0 +1,70 @@
+name: Guard R14 | integrated playtest preview
+on:
+  push:
+    branches: ['preview/guard-r14']
+permissions:
+  contents: read
+concurrency:
+  group: guard-r14-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [interior, perimeter, portals, logic]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot engine and standard renderer
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri
+          work="$RUNNER_TEMP/guard-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip; mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Import normal game and verify targeted R14 changes
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/guard-r14"; mkdir -p "$out/captures"
+          godot --headless --editor --import --quit 2>&1 | tee "$out/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$out/import.log"; then exit 1; fi
+          run() {
+            local name="$1"; shift
+            timeout 150 godot --headless --fixed-fps 30 --script "tests/$name.gd" "$@" 2>&1 | tee "$out/$name.log"
+            if grep -Eq '^SCRIPT ERROR|Parse Error|^FAIL ' "$out/$name.log"; then return 1; fi
+          }
+          case "${{ matrix.group }}" in
+            interior) run guard_interior_r14 ;;
+            perimeter) run guard_perimeter_r14; run guard_thief_sack; run guard_yard_layout_r10 -- lab_entry --guard-shift-lab-proof ;;
+            portals) run guard_portals_r14; run guard_dog_cards_r8; run guard_supply ;;
+            logic) run guard_night; run guard_radio_wave; run guard_sky_r14 -- --guard-sky-full; mv "$out/guard_sky_r14.log" "$out/sky-full.log"; run guard_sky_r14 -- --guard-sky-lite ;;
+          esac
+      - name: Capture actual production renderer and new interactions
+        if: ${{ matrix.group != 'logic' }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/guard-r14"
+          case "${{ matrix.group }}" in
+            interior) file=tools/guard_r14/interior_capture.gd ;;
+            perimeter) file=tests/guard_perimeter_r14.gd ;;
+            portals) file=tests/guard_portals_r14.gd ;;
+          esac
+          timeout 420 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --resolution 1280x720 --script "$file" -- capture="$out/captures" 2>&1 | tee "$out/render.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|CAPTURE FAILED|warmup timed out|^FAIL ' "$out/render.log"; then exit 1; fi
+          test "$(find "$out/captures" -maxdepth 1 -type f | wc -l)" -ge 3
+          (cd "$out"; sha256sum captures/* > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: guard-r14-${{ matrix.group }}
+          path: ${{ runner.temp }}/guard-r14/
+          if-no-files-found: warn
+          retention-days: 7

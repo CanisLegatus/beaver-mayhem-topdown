@@ -130,6 +130,7 @@ func _bind(yard:Node3D)->bool:
  return false
 
 func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Node3D,pickup_elapsed:float=-1.0,has_contact:bool=false,approach_remaining_m:float=-1.0,simulate_dog:=true,search:=false,slow_search:=false,pursuit:=false)->void:
+ climb_phase=-1.;climb_hand_contact_m=INF
  var moving:=stage in ["approach","jog","pickup","carry","flee","escaped"]
  var tr:=thief.position
  if moving and player:
@@ -201,6 +202,13 @@ func tick(stage:String,last:String,progress:float,dt:float,thief:Node3D,yard:Nod
   var direction:Vector3=-thief.global_basis.z.normalized()
   seek=thief.global_position-direction*.82
   seek.y=yard.to_global(Vector3(0,.028,0)).y
+  if not external_payload and is_instance_valid(yard.get("perimeter_infill")):
+   # Dog chases to the wall and returns; it cannot follow a thief through
+   # the sheet metal, whether they escaped with loot or were intercepted.
+   var local_seek:=yard.to_local(seek)
+   local_seek.x=clampf(local_seek.x,-7.35,7.35)
+   local_seek.z=maxf(local_seek.z,-18.22)
+   seek=yard.to_global(local_seek)
   pace=3.35 if last in ["dogs_miss","dogs_slow"] else 6.2
  elif dog_mode==5:
   sniff_time+=step
@@ -316,3 +324,103 @@ func pose_salt_recovery(sec:float)->void:
   if bone>=0:
    var base_q:=thief_skin.get_bone_pose_rotation(bone)
    thief_skin.set_bone_pose_rotation(bone,base_q*Quaternion.IDENTITY.slerp(Quaternion.from_euler(bends[i]),k))
+
+# Fence traversal uses the actual flat BoneDry raincoat skeleton. The torso
+# follows the root arc while two-joint limbs reach/plant/tuck/land; this
+# is the same skinned visitor and sack, not a floating whole-model tween.
+var climb_phase:=-1.
+var climb_hand_contact_m:=INF
+
+func _climb_bone(name:String,at:Vector3,q:Quaternion,w:float)->void:
+ var bone:=thief_skin.find_bone(name)
+ if bone<0:return
+ var pos:=thief_skin.get_bone_pose_position(bone).lerp(at,w)
+ var rot:=thief_skin.get_bone_pose_rotation(bone).slerp(q,w)
+ thief_skin.set_bone_pose_position(bone,pos)
+ thief_skin.set_bone_pose_rotation(bone,rot)
+
+func _climb_link(name:String,a:Vector3,b:Vector3,rest_a:Vector3,rest_b:Vector3,w:float)->void:
+ var i:=thief_skin.find_bone(name)
+ if i<0:return
+ var rest:=thief_skin.get_bone_global_rest(i).basis.get_rotation_quaternion()
+ var from:Vector3=(rest_b-rest_a).normalized()
+ var to:Vector3=(b-a).normalized()
+ _climb_bone(name,a,Quaternion(from,to)*rest,w)
+
+# Return the joint and reachable endpoint for a two-bone contact solve.
+func _climb_joint(start:Vector3,end:Vector3,l1:float,l2:float,bend:Vector3)->Array[Vector3]:
+ var axis:Vector3=end-start
+ var d:=clampf(axis.length(),absf(l1-l2)+.002,l1+l2-.003)
+ if axis.length_squared()<.000001:axis=Vector3.DOWN
+ var unit:=axis.normalized()
+ var flat:=bend-unit*bend.dot(unit)
+ if flat.length_squared()<.000001:flat=Vector3.RIGHT-unit*unit.x
+ var across:=flat.normalized()
+ var along:=(l1*l1-l2*l2+d*d)/(2.*d)
+ var offset:=sqrt(maxf(0.,l1*l1-along*along))
+ return [start+unit*along+across*offset,start+unit*d]
+
+func pose_fence_climb(p:float,rail_x:float,rail_y:float,carrying:bool)->void:
+ if not is_instance_valid(player) or not is_instance_valid(thief_skin):return
+ climb_phase=clampf(p,0.,1.);climb_hand_contact_m=INF
+ var w:=smoothstep(0.,.11,p)*(1.-smoothstep(.88,1.,p))
+ if w<=.00001:return
+ # Resample the unchanged active clip, so pose updates remain absolute even
+ # when root travel is only vertical and while the shift has low frame rate.
+ var payload_scale:=thief_skin.get_bone_pose_scale(sack_joint) if sack_joint>=0 else Vector3.ONE
+ player.seek(player.current_animation_position,true,true)
+ var crest:=sin(PI*p)
+ var tuck:=smoothstep(.16,.42,p)*(1.-smoothstep(.70,.94,p))
+ var lean:=Quaternion(Vector3.FORWARD,.42*crest)
+ var rest_pelvis:=Vector3(0,.88,0)
+ var pelvis:=Vector3(-.04*crest,.88-.11*tuck,0.)
+ for part:String in ["pelvis","spine","chest","head","tail_1","tail_2","bag_cloth"]:
+  var i:=thief_skin.find_bone(part)
+  if i<0:continue
+  var base:=thief_skin.get_bone_global_rest(i)
+  var q:=lean*base.basis.get_rotation_quaternion()
+  _climb_bone(part,pelvis+lean*(base.origin-rest_pelvis),q,w)
+ for side:String in ["L","R"]:
+  var sign_:= -1. if side=="L" else 1.
+  var thigh_name:="thigh_"+side;var shin_name:="shin_"+side;var foot_name:="foot_"+side
+  var rt:=thief_skin.get_bone_global_rest(thief_skin.find_bone(thigh_name))
+  var rs:=thief_skin.get_bone_global_rest(thief_skin.find_bone(shin_name))
+  var rf:=thief_skin.get_bone_global_rest(thief_skin.find_bone(foot_name))
+  var hip:=pelvis+Vector3(0.,0.,sign_*.11)
+  # One foot leads over the rail, then the second. Real limbs fold at both
+  # knees; a hanging leg is released late and both absorb the landing.
+  var split:=sin(PI*clampf(p+.10*sign_,0.,1.))
+  var foot_goal:=Vector3((.19+.23*sign_)*crest,.05+.61*tuck+.115*split,sign_*(.11+.045*tuck))
+  var pair:=_climb_joint(hip,foot_goal,rt.origin.distance_to(rs.origin),rs.origin.distance_to(rf.origin),Vector3(.93,0.,sign_*.09))
+  var foot:Vector3=pair[1]
+  _climb_link(thigh_name,hip,pair[0],rt.origin,rs.origin,w)
+  _climb_link(shin_name,pair[0],foot,rs.origin,rf.origin,w)
+  _climb_bone(foot_name,foot,Quaternion(Vector3.FORWARD,-.33*crest)*rf.basis.get_rotation_quaternion(),w)
+  var upper:="upper_arm_"+side;var fore:="forearm_"+side
+  var ru:=thief_skin.get_bone_global_rest(thief_skin.find_bone(upper))
+  var re:=thief_skin.get_bone_global_rest(thief_skin.find_bone(fore))
+  var rest_hand:=Vector3(HAND_GRIP_BIND.x,HAND_GRIP_BIND.y,sign_*HAND_GRIP_BIND.z)
+  var shoulder:=pelvis+lean*(ru.origin-rest_pelvis)
+  # Reach for the actual fence rail in local metres before and after the
+  # hip clears it. During the high tuck the palm releases to allow a
+  # comfortable arm length; the carrying hand secures the visible sack.
+  var rail:=Vector3(rail_x,rail_y+.025,sign_*.24)
+  var freehand:=Vector3(.30*crest,1.11+.12*crest,sign_*.34)
+  var contact:float=1.-smoothstep(.34,.47,p)*(1.-smoothstep(.58,.71,p))
+  var hand_goal:=freehand.lerp(rail,contact)
+  if carrying and side=="R":
+   hand_goal=Vector3(.34,1.16+.10*tuck,.43)
+  var arms:=_climb_joint(shoulder,hand_goal,ru.origin.distance_to(re.origin),re.origin.distance_to(rest_hand),Vector3(-.55,-.58,sign_*.23))
+  _climb_link(upper,shoulder,arms[0],ru.origin,re.origin,w)
+  _climb_link(fore,arms[0],arms[1],re.origin,rest_hand,w)
+  if contact>.98 and (not carrying or side=="L"):
+   climb_hand_contact_m=minf(climb_hand_contact_m,arms[1].distance_to(rail))
+ if sack_joint>=0:
+  if carrying:
+   var bind:=thief_skin.get_bone_global_rest(right_forearm)
+   var pose:=thief_skin.get_bone_global_pose(right_forearm)
+   var hand:=pose*(bind.affine_inverse()*HAND_GRIP_BIND)
+   thief_skin.set_bone_pose_position(sack_joint,thief_skin.get_bone_pose_position(sack_joint).lerp(hand,w))
+   thief_skin.set_bone_pose_rotation(sack_joint,thief_skin.get_bone_pose_rotation(sack_joint).slerp(Quaternion(Vector3.FORWARD,.20*crest),w))
+   thief_skin.set_bone_pose_scale(sack_joint,Vector3.ONE)
+  else:thief_skin.set_bone_pose_scale(sack_joint,payload_scale)

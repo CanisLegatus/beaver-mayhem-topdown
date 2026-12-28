@@ -160,12 +160,11 @@ func _run()->void:
  _check(g.mode=="jobs" and b.contract.id=="guard" and b.contract.site==p.id and b.screen.page=="shift","shift begins at the real desk")
  _check(room.avatar.is_equal_approx(seated) and not room.can_process(),"handoff freezes room pose")
  var head=table.head_look
+ var seated_eye:Vector3=table.camera.position
  await _swipe(table,Vector2(0.,-165.))
  await _settle_camera(table)
- _check(table.night.outside and not table.view_in_motion and table.camera.transform.is_equal_approx(table.window_transform),"actual upward swipe reaches the same live window")
- await Proof.frame(self,"guard-night-yard")
- await _tap(head.back)
- await _settle_camera(table)
+ _check(not table.night.outside and not table.view_in_motion and table.camera.position.distance_to(seated_eye)<.002,"actual upward swipe rotates head without changing physical seat")
+ await Proof.frame(self,"guard-night-look-up")
  var aim:Vector3=(head._targets()["desk"][0]-table.table_transform.origin).normalized()
  var y:=atan2(-aim.x,-aim.z)
  var pitch:=asin(aim.y)

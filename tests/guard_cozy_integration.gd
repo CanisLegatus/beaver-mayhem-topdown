@@ -105,7 +105,7 @@ func _run()->void:
    var alarm:bool=preload("res://tests/guard_raid_fixture.gd").advance_to_first_alarm(t,hand.night)
    _check(alarm and panel.visible and t.zhuchka_link.behavior.alert,"first scheduled alarm actually fired with Durak visible and Zhuchka alert")
    await _capture("guard-cozy-durak-alarm")
-   if _check(Context.window(t),"Check the yard with quick gesture after leaving Durak"):
+   if _check(Context.window(t),"Lookout fixture after leaving Durak"):
     await create_timer(.62).timeout
     _check(hand.night.outside and not panel.visible and t.viewport.world_3d==original_world,"one touch leaves cards to check real yard")
     await _capture("guard-cozy-window")

@@ -6,6 +6,7 @@ const VIEW=Vector2(960,540)
 const Save=preload("res://scripts/investigation/save_store.gd")
 const Graphics=preload("res://scripts/systems/graphics_settings.gd")
 const FurSettings=preload("res://scripts/systems/guard_fur_settings.gd")
+const SkySettings=preload("res://scripts/systems/guard_sky_settings.gd")
 const CREAM=Color("efe5ce")
 const LIGHT=Color("e8bc78")
 const DIM=Color("bdc7be")
@@ -251,13 +252,15 @@ func settings_content(tab:String):
   if i<tabs.size()-1:tabs[i].focus_neighbor_right=tabs[i].get_path_to(tabs[i+1])
  var status=label_line("",Rect2(313,445,386,36),15,reading,Color("#ffac89"))
  if tab=="graphics":
-  graphic_option("Resolution","Разрешение",["Исходное","720p","540p"],Graphics.RESOLUTIONS.find(game.graphics.resolution),177,func(index):return game.set_render_resolution(Graphics.RESOLUTIONS[index]),status)
-  label_line("Исходное — пиксель в пиксель. 720p и 540p снижают нагрузку.",Rect2(313,220,582,22),16,reading,DIM)
-  graphic_option("Camera","Масштаб камеры",["Обычный","Ближе","Крупный"],game.graphics.camera_index,244,game.set_camera_preset,status)
-  toggle_row("Quality","Эффекты",["Высокие","Низкие"][int(game.low_quality)],291,func():shell.toggle_quality(game.mode);return OK,status)
-  if game.low_quality:
-   graphic_option("RoadHeadlights","Свет фар на дороге",["Выключен","Включён"],int(game.graphics.street_headlights_low),338,game.set_street_headlights_low,status)
-  graphic_option("DogFur","Детализация шерсти Жучки",FurSettings.NAMES,FurSettings.read(),385 if game.low_quality else 338,func(index):return FurSettings.write(index),status)
+  var compact:bool=game.low_quality
+  graphic_option("Resolution","Разрешение",["Исходное","720p","540p"],Graphics.RESOLUTIONS.find(game.graphics.resolution),169 if compact else 177,func(index):return game.set_render_resolution(Graphics.RESOLUTIONS[index]),status)
+  if not compact:label_line("Исходное — пиксель в пиксель. 720p и 540p снижают нагрузку.",Rect2(313,220,582,22),16,reading,DIM)
+  graphic_option("Camera","Масштаб камеры",["Обычный","Ближе","Крупный"],game.graphics.camera_index,214 if compact else 244,game.set_camera_preset,status)
+  toggle_row("Quality","Эффекты",["Высокие","Низкие"][int(game.low_quality)],259 if compact else 291,func():shell.toggle_quality(game.mode);return OK,status)
+  if compact:
+   graphic_option("RoadHeadlights","Свет фар на дороге",["Выключен","Включён"],int(game.graphics.street_headlights_low),304,game.set_street_headlights_low,status)
+  graphic_option("DogFur","Детализация шерсти Жучки",FurSettings.NAMES,FurSettings.read(),349 if compact else 338,func(index):return FurSettings.write(index),status)
+  graphic_option("GuardSky","Небо сторожки",SkySettings.NAMES,SkySettings.read(),394 if compact else 385,func(index):return SkySettings.write(index),status)
  elif tab=="audio":
   toggle_row("Sfx","Игровые звуки",_on(not game.sound.muted),177,func():game.sound.muted=not game.sound.muted;return OK,status)
   toggle_row("Music","Музыка",_on(not game.sound.music_muted),230,func():game.sound.toggle_music();return OK,status)

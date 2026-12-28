@@ -96,8 +96,20 @@ func _test()->void:
    toward.y=t.yard.HEAP_FLOOR
    var alignment:float=t.yard.PICKUP_ALIGNMENT if j<3 else -t.yard.PICKUP_ALIGNMENT
    for bend in [-.35,.15]:
-    corridor(t.yard._approach_points(entry,toward,bend,alignment),.20,[.31,.80],"thief approach")
-    corridor(t.yard._approach_points(exit,toward,bend,alignment),.20,[.31,.80],"thief retreat")
+    for gate_pos:Vector3 in [entry,exit]:
+     var points:PackedVector3Array=t.yard._approach_points(gate_pos,toward,bend,alignment)
+     corridor(points.slice(0,t.yard.CLIMB_FIRST+1),.20,[.31,.80],"thief outside path")
+     corridor(points.slice(t.yard.CLIMB_LAST),.20,[.31,.80],"thief inside path")
+     var sign_:=signf(gate_pos.x)
+     var lane:float=points[t.yard.CLIMB_FIRST].z
+     ck(not ray(Vector3(8.5*sign_,.8,lane),Vector3(7.5*sign_,.8,lane)).is_empty(),"thief can no longer walk through fence")
+     var clear_crossing:=false
+     for segment:int in range(t.yard.CLIMB_FIRST+1,t.yard.CLIMB_LAST+1):
+      var u:Vector3=points[segment-1];var v:Vector3=points[segment]
+      if (absf(u.x)-8.)*(absf(v.x)-8.)<=0.:
+       var crossing:=u.lerp(v,(8.*sign_-u.x)/(v.x-u.x))
+       clear_crossing=crossing.y>1.3
+     ck(clear_crossing,"physical climbing path raises root over solid fence")
  var dog:=PackedVector3Array(preload("res://scripts/jobs/guard_chase_cast.gd").BOOTH_DOG_ROUTE)
  # Indoor segment includes dog-only threshold flap; external segments
  # are independent of any moving doorway and must be unobstructed.
@@ -108,11 +120,16 @@ func _test()->void:
  # empty region. Deactivate dynamic van/courier bodies while measuring.
  props.car.hide();props.courier.hide()
  w.vehicle_collider.disabled=true;w.courier_collider.disabled=true
+ props.set_vehicle_gate_aperture(1.)
  for i in 3:await physics_frame
  for z in [Props.CAR_STOP.z-.72,Props.CAR_STOP.z,Props.CAR_STOP.z+.72]:
   for y in [.27,.63,1.15]:
    ck(ray(Vector3(Props.CAR_STOP.x-1.6,y,z),Vector3(Props.CAR_ENTRY.x+1.6,y,z)).is_empty(),"courier vehicle sweep")
  corridor(PackedVector3Array([Props.CAR_EXIT,Props.MARK,Props.PRESENT_MARK]),.19,[.27,.72,1.20],"courier foot approach")
+ props.set_vehicle_gate_aperture(0.)
+ for i in 3:await physics_frame
+ ck(not ray(Vector3(9.,.8,Props.CAR_STOP.z),Vector3(6.,.8,Props.CAR_STOP.z)).is_empty(),"actual closed vehicle gate blocks road")
+ ck(not ray(Vector3(0.,.8,6.1),Vector3(0.,.8,5.2)).is_empty(),"old rear gap sealed")
  # Live engine frame fixtures show station zoning and real first-person
  # viewpoints without pretending to be uninterrupted walking gameplay.
  t.night.seconds=0.;t._refresh_environment();t.yard.show()

@@ -26,31 +26,32 @@ const LOT=6
 const OPEN_GRACE:=32
 const MIN_SPACING:=38 # max approach (18) + carry (13) + flee (3), then at least 4s quiet
 const LAST_START:=int(DURATION)-38
+const FIRST_RAID_MIN:=120 # 2 active minutes: time to settle into the shift
+const FIRST_RAID_MAX:=240 # no more empty first twelve minutes by design
 static func build_plan(seed_value:int)->Array:
  var rng:=RandomNumberGenerator.new()
- rng.seed=hash("guard/raids/v2:%d"%seed_value)
+ rng.seed=hash("guard/raids/v3:%d"%seed_value)
  var mood:=rng.randi_range(0,99)
- var count:=0
- if mood>=16 and mood<37:count=1
- elif mood>=37 and mood<73:count=rng.randi_range(2,3)
+ # Even an uneventful shift has two opportunities to actually guard the lot.
+ # Existing saved plans remain authoritative (see _valid_plan).
+ var count:=2
+ if mood>=37 and mood<73:count=rng.randi_range(2,3)
  elif mood>=73:count=rng.randi_range(4,LOT)
- var rolls:Array[int]=[]
+ var first:=rng.randi_range(FIRST_RAID_MIN,FIRST_RAID_MAX)
+ var rolls:Array[int]=[0]
  var raids:Array=[]
- var slack:=LAST_START-OPEN_GRACE-MIN_SPACING*(count-1)
- # A minority of busy shifts compress a group into one push, but still
- # leave the canonical clearance for a second visitor and interrupted chase.
+ var slack:=LAST_START-first-MIN_SPACING*(count-1)
+ # A minority of heavy shifts cluster after the first visit, preserving
+ # clear time for each actor. Radio attacks still own their parallel slots.
  var burst:=count>=4 and posmod(hash(["guard/raid-wave/v1",seed_value]),4)==0
- if burst:
-  var start:=rng.randi_range(0,maxi(0,slack-51))
-  for i in count:rolls.append(start+rng.randi_range(0,mini(51,slack-start)))
- else:
-  for i in count:rolls.append(rng.randi_range(0,slack))
+ for i in range(1,count):
+  rolls.append(rng.randi_range(0,mini(51,slack) if burst else slack))
  rolls.sort()
  for i in count:
   var kind:=rng.randi_range(0,99)
   var approach:=rng.randi_range(3,5) if kind<25 else rng.randi_range(8,13) if kind<72 else rng.randi_range(15,18)
   var escape:=rng.randi_range(4,5) if kind<25 else rng.randi_range(7,11) if kind<72 else rng.randi_range(10,13)
-  raids.append([OPEN_GRACE+rolls[i]+MIN_SPACING*i,approach,escape,
+  raids.append([first+rolls[i]+MIN_SPACING*i,approach,escape,
    rng.randi_range(0,5),rng.randi_range(0,5),rng.randi_range(-100,100),rng.randi_range(-80,80)])
  return raids
 

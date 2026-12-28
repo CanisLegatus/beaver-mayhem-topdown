@@ -28,6 +28,7 @@ var retracting_peek:=false
 var wanted:=Transform3D.IDENTITY
 var history:=Transform3D.IDENTITY
 var has_history:=false
+var history_dog:=false
 var yaw:=0.0
 var pitch:=0.0
 var pointer:=-2
@@ -148,15 +149,11 @@ func retract_peek(after:Callable)->bool:
  return true
 
 func _start_look()->void:
+ # Look is only a head rotation. Do not enter another camera mode or close
+ # a live Durak hand: the current seat/standing pose is authoritative.
  var pose:Transform3D=t.camera.transform
- t._switch_guard_view("desk",false)
- # _switch_guard_view runs a synchronous refresh; put the real current eye
- # back before draw so the head movement starts with no discontinuity.
- t.camera.transform=pose
- t.camera.fov=56.
  looking=true;peeking=false
  wanted=pose
- wanted.origin=t.table_transform.origin
  _angles(pose.basis)
  refresh()
 
@@ -211,23 +208,21 @@ func input(e:InputEvent)->bool:
    _on_drag(at-anchor);moved=true
   if not moved and not looking and not peeking and t.is_at_table() and not t.salt.aimed:
    t._activate(t._pick(at))
-  # Quick observation does not add a window target to the interaction ray.
-  if moved and not peeking and not t.salt.aimed and not t.night.finished and not (is_instance_valid(walk) and walk.active):
-   var diff:=at-anchor
-   if diff.y< -130. and absf(diff.x)<absf(diff.y)*.24 and absf(yaw)<.45:
-    _remember();t._set_view(true)
   pointer=-2
  return true
 
 func _remember()->void:
- if looking:
-  history=t.camera.transform
- else:
-  history=t.table_transform
+ history=t.camera.transform
+ history_dog=t.dog_view
  has_history=true
 
 func _leave_focus()->void:
  if t.view_in_motion or t._guard_asleep():return
+ if t.dog_view and is_instance_valid(t.durak_panel) and (not is_instance_valid(t.supply) or not t.supply.open_now()):
+  # Back leaves the card UI, never the physical chair.
+  t.durak_panel.close_game()
+  looking=true;peeking=false;wanted=t.camera.transform;_angles(wanted.basis)
+  refresh();return
  if is_instance_valid(walk) and walk.suspended:
   walk.resume();return
  var pose:Transform3D=t.camera.transform
@@ -236,7 +231,7 @@ func _leave_focus()->void:
  t.camera.transform=pose;t.camera.fov=lens
  looking=true;peeking=false
  wanted=history if has_history else t.table_transform
- wanted.origin=t.table_transform.origin
+ if has_history:t.dog_view=history_dog
  has_history=false
  _angles(wanted.basis)
  if pose.origin.z > -2.35 and pose.origin.distance_to(wanted.origin)>1.1:
@@ -302,7 +297,6 @@ func step(dt:float)->void:
  if (looking or peeking) and not t.view_in_motion and not t._guard_asleep():
   var amount:=1.-exp(-dt*21.)
   t.camera.transform=t.camera.transform.interpolate_with(wanted,amount)
-  if looking and t.salt.blend<=0.:t.camera.fov=lerpf(t.camera.fov,56.,amount)
  refresh()
 
 func _targets()->Dictionary:
@@ -315,11 +309,16 @@ func _targets()->Dictionary:
   "lever":[t.cozy.off_marker.global_position,.067],
   "clock":[t.alarm_face.global_position,.065],
  }
+ if t.dog_view:result.erase("desk")
  if t.checkin_waiting() or (t.has_method("checkout_waiting") and t.checkout_waiting()):result["checkin"]=[t.CHECKIN_TARGET,.23]
  if is_instance_valid(walk) and walk.active:
   result.erase("desk")
   if walk.can_sit():result["chair"]=[walk.CHAIR,.48]
   if walk.gate_action_visible():result["gate"]=[walk.GATE_TARGET,.68]
+  if is_instance_valid(t.cozy.portals):
+   for key:String in ["front_door","window_left","window_right"]:
+    if t.cozy.portals.near(key,walk.body.position):
+     result[key]=[t.cozy.portals.target_point(key),.22]
  if not t.power_available:result["diagnostic"]=[t.diagnostic.global_position,.125]
  if is_instance_valid(t.supply):
   result.merge({
@@ -349,6 +348,8 @@ func _pick_prop()->String:
     if not walk.can_sit():continue
    elif key=="door":
     if not walk.near_door():continue
+   elif is_instance_valid(t.cozy.portals) and t.cozy.portals.valid_key(key):
+    if not t.cozy.portals.near(key,walk.body.position):continue
    else:
     if walk.outdoor or walk.horizontal(row[0],walk.body.position)>1.16 or toward.length()>1.9:continue
     if key=="desk" and not walk.can_sit():continue
@@ -369,6 +370,11 @@ func _activate()->void:
   return
  if tool=="gate":
   if is_instance_valid(walk):walk.toggle_gate()
+  return
+ if is_instance_valid(t.cozy.portals) and t.cozy.portals.valid_key(tool):
+  if is_instance_valid(walk) and walk.active and t.cozy.portals.near(tool,walk.body.position):
+   t.cozy.portals.toggle(tool,walk.body.position)
+   refresh()
   return
  if tool=="chair":
   if is_instance_valid(walk):walk.sit()
@@ -409,7 +415,7 @@ func _activate()->void:
   _:t.supply.show_mode(tool)
 
 func _alternate()->void:
- if tool=="deal" and is_instance_valid(walk):walk.stand_up();return
+ if is_instance_valid(walk) and (tool=="deal" or (tool=="dog_cards" and t.dog_view and not walk.active)):walk.stand_up();return
  if t.checkin_waiting():
   if tool=="dog":t._pet_zhuchka()
   else:t._checkin_required()
@@ -468,6 +474,8 @@ func refresh()->void:
  reticle.position=t.table_hit.position+t.table_hit.size*.5-Vector2(10,11)
  tool=_pick_prop() if looking_now else ""
  if not looking and not blocked and can_look and t.dog_view:tool="dog_cards"
+ if can_look and not moving and not battle and t.dog_view and not game_cards:
+  if tool=="" or tool=="desk":tool="stand"
  if can_look and not moving and not t.dog_view and not t.night.outside and not battle:
   if tool=="" or tool=="desk" and not active:
    tool="stand" if is_instance_valid(walk) and not walk.standing() else tool
@@ -483,7 +491,10 @@ func refresh()->void:
   "diagnostic":"Осмотреть щиток","door":"Выглянуть","phone":"Заказать","water":"Проверить воду",
   "tea":"Проверить чай","food":"Проверить корм","ammo":"Проверить патроны","radio":"Осмотреть рацию"
  }
+ if is_instance_valid(t.cozy.portals):
+  for key:String in ["front_door","window_left","window_right"]:captions[key]=t.cozy.portals.caption(key)
  var second:Dictionary={"dog":"Погладить","tea":"Проверить кофе","kettle":"Выбрать напиток","cup":"Выбрать напиток","deal":"Встать"}
+ if t.dog_view and not game_cards and not moving:second["dog_cards"]="Встать"
  if is_instance_valid(t.supply) and t.night.get("delivery",{}).get("phase")=="knock":
   second["door"]="Принять заказ"
  if moving:
@@ -500,7 +511,7 @@ func refresh()->void:
   second.clear()
   var ringing:bool=t.has_method("shift_phone_ringing") and t.shift_phone_ringing()
   if ringing:captions["phone"]="Снять трубку"
-  if tool not in ["checkin","gate","door","stand","chair"] and not (tool=="phone" and ringing):tool=""
+  if tool not in ["checkin","gate","door","front_door","window_left","window_right","stand","chair"] and not (tool=="phone" and ringing):tool=""
  primary.visible=not blocked and captions.has(tool)
  secondary.visible=not blocked and second.has(tool)
  if primary.visible:
@@ -513,7 +524,7 @@ func refresh()->void:
  if primary.visible:
   var line:=primary.text+"   /   "+secondary.text if secondary.visible else primary.text
   if action_caption.text!=line:action_caption.text=line
- back.visible=not t._guard_asleep() and not t.view_in_motion and not modal and not supply_focus and not t.coffee_view and not t.coffee_discard_view and not looking and not battle and not moving and not t.is_at_table()
+ back.visible=not t._guard_asleep() and not t.view_in_motion and not modal and not supply_focus and not t.coffee_view and not t.coffee_discard_view and (game_cards or not looking) and not battle and not moving and not t.is_at_table()
  t.dogs_button.visible=active and not blocked
  t.dogs_button.disabled=not t._guard_dog_action_ready()
  t.new_button.hide()

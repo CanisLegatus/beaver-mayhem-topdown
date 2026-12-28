@@ -1,6 +1,7 @@
 extends Node3D
 ## Stage outside the same guard booth. Every bag and visible visitor is
 ## geometry keyed to the authoritative night state, not a random animation.
+var perimeter_infill:Node3D
 var bags:Array[Node3D]=[]
 var sack_spots:Array[Vector3]=[]
 var thief:Node3D
@@ -121,6 +122,9 @@ func setup(_high_quality:=true)->void:
  add_child(facility)
  Finish.front(facility)
  Urban.apply(facility)
+ perimeter_infill=load("res://assets/jobs/guard/keeper-perimeter-r14.glb").instantiate()
+ perimeter_infill.name="GuardR14SolidSideFence";add_child(perimeter_infill)
+ Finish.apply(perimeter_infill)
  # Place the wide block between the two baked workshops, not across the lane
  # or inside their envelopes. The smaller second block occupies the rear row.
  residential_blocks.append(Urban.mount_near(self,0,Vector3(-.60,0,-28.30),Vector3.ONE*.84,.025))
@@ -381,30 +385,58 @@ func visitor_escape(exit:Vector3,progress:float)->Vector3:
 # A safe aisle threads *between* the two steel hoppers, then skirts the sacks.
 # Distances, not equal waypoint durations, determine progression/speed. The
 # final straight aligns the planted feet to the captured grip at the same spot.
+# Same approach and retreat geometry serves the single visitor and radio
+# actors. Climb occupies a real arc over the solid corrugated top rail;
+# each side uses the original covered outside path, never a hidden gap.
+const CLIMB_FIRST:=1
+const CLIMB_LAST:=7
+const CLIMB_LINE:=-16.23
+const CLIMB_WALL_X:=8.0
+const CLIMB_TOP:=1.83
 func _approach_points(gate:Vector3,sack:Vector3,bend:float,alignment:float)->PackedVector3Array:
  var flank:=signf(gate.x)
+ var lane:=CLIMB_LINE+float(clampi(roundi((absf(gate.x)-8.515)/.035),-1,1))*.50
  var a:=Vector3(flank*(1.55+bend*.23),PAVING_FLOOR,-15.58)
  var b:=Vector3(flank*(1.44+bend*.22),PAVING_FLOOR,-11.65)
  var c:=Vector3(flank*1.54,PAVING_FLOOR,sack.z+alignment)
  var lead:=Vector3(sack.x,PAVING_FLOOR,sack.z+alignment)
- var outside_portal:=Vector3(flank*8.52,PAVING_FLOOR,-16.23)
- var inside_portal:=Vector3(flank*7.61,PAVING_FLOOR,-16.23)
- return PackedVector3Array([gate,outside_portal,inside_portal,a,b,c,lead,sack])
+ # Root is below the pelvis. Hands pull on top rail before pelvis moves
+ # across; tucked feet clear the crest before landing inside.
+ return PackedVector3Array([gate,
+  Vector3(flank*8.52,PAVING_FLOOR,lane),
+  Vector3(flank*8.43,.47,lane),
+  Vector3(flank*8.34,1.02,lane),
+  Vector3(flank*8.06,1.47,lane),
+  Vector3(flank*7.68,1.36,lane),
+  Vector3(flank*7.51,.59,lane),
+  Vector3(flank*7.40,PAVING_FLOOR,lane),
+  a,b,c,lead,sack])
 
 func _route_length(points:PackedVector3Array)->float:
  var total:=0.
  for i in range(1,points.size()):total+=points[i-1].distance_to(points[i])
  return total
 
-func visitor_route(gate:Vector3,sack:Vector3,p:float,bend:float,alignment:=0.0)->Vector3:
+func visitor_route_sample(gate:Vector3,sack:Vector3,p:float,bend:float,alignment:=0.0)->Dictionary:
  var points:=_approach_points(gate,sack,bend,alignment)
  var left:=clampf(p,0.,1.)*_route_length(points)
+ var climb_total:=0.
+ for i in range(CLIMB_FIRST+1,CLIMB_LAST+1):climb_total+=points[i-1].distance_to(points[i])
+ var climbed:=0.
  for i in range(1,points.size()):
   var segment:=points[i-1].distance_to(points[i])
   if segment<.0001:continue
-  if left<segment:return points[i-1].lerp(points[i],left/segment)
+  if left<segment:
+   var place:=points[i-1].lerp(points[i],left/segment)
+   var phase:=-1.
+   if i>CLIMB_FIRST and i<=CLIMB_LAST:phase=clampf((climbed+left)/climb_total,0.,1.)
+   return {"position":place,"climb":phase,"side":signf(gate.x)}
+  if i>CLIMB_FIRST and i<=CLIMB_LAST:climbed+=segment
   left-=segment
- return sack
+ return {"position":sack,"climb":-1.,"side":signf(gate.x)}
+
+func visitor_route(gate:Vector3,sack:Vector3,p:float,bend:float,alignment:=0.0)->Vector3:
+ return visitor_route_sample(gate,sack,p,bend,alignment).position
 
 func _begin_sack_recovery(id:int,at:Vector3,yaw:float)->void:
  var on_heap:=absf(at.x)<=1.20 and at.z>=-11.42 and at.z<=-9.91
@@ -496,23 +528,30 @@ func observe(n:Dictionary,dt:float)->void:
  thief.visible=moving
  var before:=thief.position
  var position_next:=from
+ var route:Dictionary={}
+ var outgoing:=stage!="approach"
  match stage:
-  "approach":position_next=visitor_route(from,toward,progress,approach_bend,alignment)
-  "carry":position_next=visitor_route(exit,toward,1.-carry_p,exit_bend,alignment)
+  "approach":route=visitor_route_sample(from,toward,progress,approach_bend,alignment)
+  "carry":route=visitor_route_sample(exit,toward,1.-carry_p,exit_bend,alignment)
   "flee":
    if flee_sample.get("leg")=="approach":
-    position_next=visitor_route(from,toward,float(flee_sample.approach_progress)*(1.-progress),approach_bend,alignment)
+    route=visitor_route_sample(from,toward,float(flee_sample.approach_progress)*(1.-progress),approach_bend,alignment)
    else:
-    position_next=visitor_route(exit,toward,(1.-float(flee_sample.get("carry_progress",0.)))*(1.-route_p),exit_bend,alignment)
+    route=visitor_route_sample(exit,toward,(1.-float(flee_sample.get("carry_progress",0.)))*(1.-route_p),exit_bend,alignment)
   "escaped":
    position_next=visitor_escape(exit,progress)
+ var climb:=float(route.get("climb",-1.))
+ if not route.is_empty():position_next=route.position
  if moving:
   thief.position=position_next
-  if salt_hit:
+  if salt_hit and climb<0.:
    thief.position.y+=.36*sin(PI*clampf(film_t/.43,0.,1.))+.047*sin(PI*clampf((film_t-.43)/.16,0.,1.))
-  if salt_miss:thief.position.y+=.21*sin(clampf(progress*7.,0.,1.)*PI)
+  if salt_miss and climb<0.:thief.position.y+=.21*sin(clampf(progress*7.,0.,1.)*PI)
   var direction:=Vector3(position_next.x-before.x,0,position_next.z-before.z)
-  if cast_stage=="pickup":thief.rotation.y=facing
+  if climb>=0.:
+   var travel:=Vector3(float(route.side)*(1. if outgoing else -1.),0.,0.)
+   thief.rotation.y=atan2(-travel.x,-travel.z)
+  elif cast_stage=="pickup":thief.rotation.y=facing
   elif direction.length_squared()>.0001:
    var target_yaw:=atan2(-direction.x,-direction.z)
    if stage=="approach":target_yaw=lerp_angle(facing,target_yaw,smoothstep(.15,.55,position_next.distance_to(toward)))
@@ -527,9 +566,11 @@ func observe(n:Dictionary,dt:float)->void:
  cast.tick("escaped" if salt_miss or sprinting or dog_miss else cast_stage,chase_label,cast_p,dt,thief,self,float(phase.get("pickup_elapsed",-1.)),holds,remaining,true,search,n.get("dog_search_slow",false)==true)
  # Rotate the existing skinned actor, not an impostor. No second actor or ragdoll spawn.
  var skin:Node3D=thief.get_child(0)
- var weight:float=smoothstep(.03,.41,film_t)*(1.-smoothstep(.59,1.11,film_t)) if salt_hit else 0.
+ var weight:float=smoothstep(.03,.41,film_t)*(1.-smoothstep(.59,1.11,film_t)) if salt_hit and climb<0. else 0.
  skin.basis=Basis(Vector3.FORWARD,-1.34*weight)*Basis(Vector3.RIGHT,-.21*weight)*Basis(Vector3.UP,PI*.5)
- if salt_hit and film_t<1.17:cast.pose_salt_recovery(film_t)
+ if climb>=0.:
+  cast.pose_fence_climb(climb if not outgoing else 1.-climb,(CLIMB_WALL_X*float(route.side)-position_next.x)*float(route.side)*(1. if outgoing else -1.),CLIMB_TOP-position_next.y,holds or salt_miss or dog_miss)
+ elif salt_hit and film_t<1.17:cast.pose_salt_recovery(film_t)
  if holds and lost<MAX_BAGS:
   # No double draw at contact. Keep the hidden ground prop's origin at the
   # actual hand pose so a live interruption drops it from the correct place.

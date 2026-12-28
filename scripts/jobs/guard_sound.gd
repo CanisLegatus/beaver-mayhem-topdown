@@ -65,6 +65,7 @@ var wall_filter:AudioEffectLowPassFilter
 var bed_bus:StringName
 var open_window:=false
 var aperture:=0.0
+var last_bus_aperture:=-1.
 var duck_db:=0.0
 var focused:=true
 var current:=""
@@ -107,9 +108,11 @@ func setup(owner:Control)->void:
  bed_bus=StringName("GuardYard_%d"%get_instance_id())
  AudioServer.set_bus_name(index,bed_bus)
  AudioServer.set_bus_send(index,&"Ambience")
+ AudioServer.set_bus_volume_db(index,WALL_DB)
  wall_filter=AudioEffectLowPassFilter.new()
  wall_filter.resonance=.55;wall_filter.cutoff_hz=1030.
  AudioServer.add_bus_effect(index,wall_filter)
+ chase_voice.bus=bed_bus
  if is_instance_valid(table.get("weather")):
   rain_voice=_weather_voice("watch_rain",true)
   thunder_voice=_weather_voice("watch_thunder",false)
@@ -175,6 +178,7 @@ func _take_dog_reply(tier:String)->void:
   "refuse":clip=DogRefusal
  if clip==null or not is_instance_valid(table.cozy.dog):return
  dog_reply.global_position=table.cozy.dog.global_position+Vector3.UP*.43
+ dog_reply.bus=bed_bus if _outside_source(dog_reply.global_position) else &"SFX"
  dog_reply.volume_db=-5.0 if tier=="eager" else -9. if tier=="ready" else -13. if tier=="slow" else -8.
  dog_reply.stream=clip
  dog_reply.play();dog_reply_count+=1
@@ -209,6 +213,8 @@ func _update_spatial(dt:float)->void:
    _take_dog_reply(dog_reply_tier)
  if dog_reply.playing and is_instance_valid(table.cozy.dog):
   dog_reply.global_position=table.cozy.dog.global_position+Vector3.UP*.43
+  var next_bus:=bed_bus if _outside_source(dog_reply.global_position) else &"SFX"
+  if dog_reply.bus!=next_bus:dog_reply.bus=next_bus
  if checkout_voice.playing:
   var handset:=_phone_anchor(true)
   if is_instance_valid(handset):checkout_voice.global_position=handset.global_position
@@ -222,8 +228,26 @@ func _weather_voice(source:String,is_loop:bool)->AudioStreamPlayer:
  voice.stream=recording;add_child(voice)
  return voice
 
-func outside(value:bool)->void:
- open_window=value
+func outside(_value:bool)->void:
+ # Kept for historical camera/stand callbacks. They never own the mix.
+ # Evaluate opening geometry and physical listener placement instead.
+ open_window=has_open_aperture()
+
+func aperture_target()->float:
+ if not is_instance_valid(table):return 0.
+ var head:Variant=table.get("head_look")
+ if is_instance_valid(head) and is_instance_valid(head.walk) and head.walk.standing() and head.walk.outdoor:return 1.
+ var amount:=0.
+ if is_instance_valid(table.cozy) and is_instance_valid(table.cozy.portals):
+  amount=table.cozy.portals.open_amount()
+ var supply:Variant=table.get("supply")
+ if is_instance_valid(supply) and is_instance_valid(supply.props) and is_instance_valid(supply.props.door):
+  amount=maxf(amount,clampf(absf(supply.props.door.rotation.y)/.32,0.,1.))
+ return amount
+
+func has_open_aperture()->bool:return aperture_target()>.02
+
+func _outside_source(p:Vector3)->bool:return absf(p.x)>2.65 or p.z< -4.40 or p.z>-.90
 
 func set_focused(value:bool)->void:
  focused=value
@@ -252,12 +276,12 @@ func cue(event:String)->void:
  if event in ["warning","grab"]:
   visitor=GuardNight.visitor_style(watch)
   if (event=="warning" and visitor!="rush") or (event=="grab" and visitor!="steady"):return
-  if event=="warning" and is_instance_valid(weather) and not Weather.step_heard(watch,weather.rain,weather.rumble,open_window):return
+  if event=="warning" and is_instance_valid(weather) and not Weather.step_heard(watch,weather.rain,weather.rumble,has_open_aperture()):return
  var rank:int=EFFECTS[event][0]
  if one_shot.playing and (rank<priority or current==event):return
  var clip:=recordings.get(event) as AudioStreamOggVorbis
  if clip==null:return
- if event=="morning":open_window=false
+ one_shot.bus=&"SFX" if event=="morning" else bed_bus
  # A chase bark owns Zhuchka’s voice; don’t layer an indoor growl over it.
  if event=="dogs":
   if is_instance_valid(dog_voice) and dog_voice.playing:dog_voice.stop()
@@ -283,7 +307,7 @@ func _update_chase_voice(watch:Dictionary)->void:
  if not is_instance_valid(chase_voice) or watch.get("stage")!="flee" or watch.get("last") not in ["dogs","dogs_miss"] or int(watch.get("index",-1))!=chase_index:return
  chase_voice.stream=CHASE_CRIES[_next_variant("chase_cry",CHASE_CRIES.size())]
  chase_voice.pitch_scale=1.
- chase_voice.volume_db=lerpf(-14.,-6.,aperture)
+ chase_voice.volume_db=-6.
  chase_voice.play()
 
 func _dog_performance(name:StringName,_strength:float)->void:
@@ -358,10 +382,10 @@ func _update_traffic(dt:float)->void:
  var gate:=maxf(.001,1.-smoothstep(.76,1.,distance_factor))
  # The field recording already contains Doppler and the proximity curve.
  # Do not loop, flatten or double-modulate a recording of a complete pass.
- traffic_voice.volume_db=-5.0+linear_to_db(gate)+lerpf(-12.,0.,aperture)+duck_db
+ traffic_voice.volume_db=-5.0+linear_to_db(gate)+duck_db
 
 func _cue_db(event:String)->float:
- var atten:=0. if event=="morning" else lerpf(-7.,0.,aperture)
+ var atten:=0.
  if event in ["warning","grab"]:
   var weather:Variant=table.get("weather")
   if is_instance_valid(weather):
@@ -405,17 +429,24 @@ static func phase_mix(shift_seconds:float,duration:float=GuardNight.DURATION,rai
 func _process(dt:float)->void:
  if not is_instance_valid(one_shot):return
  var night:Dictionary=table.get("night") if is_instance_valid(table) else {}
- if not _available() or night.is_empty():_stop();return
- _update_spatial(dt)
- var window_target:=1.0 if open_window else 0.0
+ if night.is_empty():_stop();return
+ # Keep actual physical acoustics initialized even while sound is muted or
+ # a backgrounded window has temporarily silenced the streams.
+ var window_target:=aperture_target()
+ open_window=window_target>.02
  aperture=move_toward(aperture,window_target,dt/0.47)
- wall_filter.cutoff_hz=exp(lerpf(log(1030.),log(8900.),aperture))
+ if not is_equal_approx(aperture,last_bus_aperture):
+  last_bus_aperture=aperture
+  wall_filter.cutoff_hz=exp(lerpf(log(1030.),log(8900.),aperture))
+  var bus:=AudioServer.get_bus_index(bed_bus)
+  if bus>=0:AudioServer.set_bus_volume_db(bus,lerpf(WALL_DB,0.,aperture))
+ if not _available():_stop();return
+ _update_spatial(dt)
  var event_duck:=(-11.0 if current=="morning" else -7.5) if one_shot.playing or player_whistle.playing or dog_reply.playing else 0.0
  duck_db=move_toward(duck_db,event_duck,dt*(130. if event_duck<duck_db else 15.))
  _update_traffic(dt)
  _weather_audio(night,dt)
  _update_chase_voice(night)
- if chase_voice.playing:chase_voice.volume_db=move_toward(chase_voice.volume_db,lerpf(-14.,-6.,aperture),dt*50.)
  if foot_repeat_at>=0. and float(night.seconds)>=foot_repeat_at:
   foot_repeat_at=-1.
   if night.get("stage")=="approach" and int(night.get("index",-1))==foot_repeat_index:cue("warning")
@@ -433,7 +464,7 @@ func _process(dt:float)->void:
    var offset:=resume_at[i] if resume_at[i]>=0. else fposmod(float(night.get("seconds",0.))+float(posmod(hash([night.get("seed",0),i]),709))/29.0,maxf(1.0,bed.stream.get_length()))
    bed.play(offset)
   var target:=FLOOR_DB
-  if gain>.0001:target=float(BED_DB[i])+linear_to_db(gain)+duck_db+lerpf(WALL_DB,0.,aperture)-rain*7.
+  if gain>.0001:target=float(BED_DB[i])+linear_to_db(gain)+duck_db-rain*7.
   bed.volume_db=move_toward(bed.volume_db,target,dt*(190. if gain>.0001 else 140.))
   if gain<=.0001 and bed.playing and bed.volume_db<=-67.0:_stop_bed(i)
  if one_shot.playing and current in EFFECTS:
@@ -446,14 +477,14 @@ func _weather_audio(n:Dictionary,dt:float)->void:
  var active:=rain>.01 and not bool(n.get("finished",false))
  if active and not rain_voice.playing and rain_voice.stream:
   rain_voice.play(fposmod(float(n.seconds)+posmod(int(n.seed),29)*.3,rain_voice.stream.get_length()))
- var target:=-8.0+linear_to_db(maxf(.01,rain))+lerpf(-9.,0.,aperture) if active else FLOOR_DB
+ var target:=-8.0+linear_to_db(maxf(.01,rain)) if active else FLOOR_DB
  rain_voice.volume_db=move_toward(rain_voice.volume_db,target,dt*38.)
  if not active and rain_voice.playing and rain_voice.volume_db< -62.:rain_voice.stop()
  if weather.strike<0 or weather.rumble<=.0 or weather.strike==thunder_played or not thunder_voice.stream:return
  thunder_played=weather.strike
  var offset:=maxf(0.,float(n.seconds)-float(weather.plan.strikes[weather.strike])-preload("res://scripts/jobs/guard_weather.gd").THUNDER_TRAVEL)
  if offset<thunder_voice.stream.get_length():
-  thunder_voice.volume_db=lerpf(-10.5,-4.5,aperture)
+  thunder_voice.volume_db=-4.5
   thunder_voice.play(offset)
 
 func _clear_cue()->void:

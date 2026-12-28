@@ -106,7 +106,7 @@ def check_guard_physical_pack(z, root):
                     'keeper-anglepoise-r11', 'keeper-caged-plafon-r11',
                     'keeper-tea-counter-r11', 'keeper-tea-utensils-r11',
                     'waste-yard', 'waste-yard-r11-foliage', 'yard-ground-sack', 'yard-raincoat',
-                    'r13/keeper-neighborhood-r13', 'r13/street-tenement-r13-a',
+                    'r13/keeper-neighborhood-r13', 'keeper-perimeter-r14', 'r13/street-tenement-r13-a',
                     'r13/street-tenement-r13-b')
     for model in cabin_models:
         require_scene(f'assets/jobs/guard/{model}.glb')
@@ -128,7 +128,7 @@ def check_guard_physical_pack(z, root):
         'courier', 'courier_cap', 'courier_head', 'courier_rebound', 'court',
         'court_backdrop', 'court_detail', 'door', 'drawer', 'drawer-r11', 'jug',
         'phone', 'phone-r11', 'portion', 'radio', 'radio-r11', 'rear_yard_extensions',
-        'service_van', 'tea_carton', 'tea_packet', 'token', 'workshop-r13')}
+        'service_van', 'tea_carton', 'tea_packet', 'token', 'workshop-r13', 'vehicle-gate-r14')}
     actual_supply = {p.name for p in guard_models}
     if actual_supply != approved_supply:
         raise SystemExit(f'Approved guard supply set differs: missing={sorted(approved_supply-actual_supply)}, '
@@ -145,7 +145,11 @@ def check_guard_physical_pack(z, root):
     material_paths = ([f'assets/jobs/guard/r12/{name}' for name in r12_maps]
                       + [f'assets/jobs/guard/r13/{name}' for name in r13_maps]
                       + ['assets/jobs/guard/keeper-felt-r11_albedo.png',
-                         'assets/jobs/guard/keeper-felt-r11_normal.png'])
+                         'assets/jobs/guard/keeper-felt-r11_normal.png',
+                         'assets/jobs/guard/keeper-furnishings-r11_hardware-labels-r14.png',
+                         'assets/jobs/guard/keeper-dressing-r12_keeper-wall-atlas-r14.png',
+                         'assets/jobs/guard/keeper-dressing-r12_keeper-coat-twill-r14.png',
+                         'assets/jobs/guard/keeper-dressing-r12_keeper-coat-normal-r14.png'])
     # Duplicate basenames between R12/R13 direct assets are disambiguated by
     # source .import remap and the imported hash named therein.
     for path in material_paths:
@@ -158,10 +162,10 @@ def check_guard_physical_pack(z, root):
         compiled = re.findall(r'"res://(\.godot/imported/[^"\n]+\.ctex)"', local_import.read_text(encoding='utf-8'))
         if not compiled or not any(find(name) for name in compiled):
             raise SystemExit(f'Missing compiled approved guard material: {path}')
-    for script in ('scripts/jobs/guard_yard_finish_r12.gd', 'scripts/jobs/guard_urban_finish_r13.gd'):
+    for script in ('scripts/jobs/guard_yard_finish_r12.gd', 'scripts/jobs/guard_urban_finish_r13.gd', 'scripts/jobs/guard_portals.gd', 'scripts/jobs/guard_render_budget.gd'):
         if len(find(script + '.remap')) != 1:
             raise SystemExit(f'Missing approved guard runtime: {script}')
-    print(f'GUARD_R13_MATERIALS_OK maps={len(material_paths)} runtime=2')
+    print(f'GUARD_R13_MATERIALS_OK maps={len(material_paths)} runtime=4')
     supply_recordings = ('bag_zip', 'door_knock', 'metal_can', 'phone_pickup', 'thrashers_nasa_01', 'thrashers_nasa_02', 'thrashers_nasa_03')
     for clip in supply_recordings:
         require_ogg(f'assets/audio/jobs/guard/supply/{clip}.ogg')
@@ -205,10 +209,16 @@ def check_atmosphere_pack(z, root):
     for script in ('scripts/jobs/guard_science_data.gd', 'scripts/jobs/guard_sky.gd', 'scripts/atmosphere/renderer.gd'):
         if not any(n == script + '.remap' or n.endswith('/' + script + '.remap') for n in entries):
             raise SystemExit('Missing atmosphere runtime: ' + script)
-    for shader in ('scripts/atmosphere/sky_composite.gdshader', 'scripts/atmosphere/sky_integrator.gdshader', 'scripts/jobs/guard_splash.gdshader'):
+    for shader in ('scripts/atmosphere/sky_composite.gdshader', 'scripts/atmosphere/sky_integrator.gdshader', 'scripts/atmosphere/sky_integrator_lite.gdshader', 'scripts/jobs/guard_splash.gdshader'):
         if not any(n == shader or n.endswith('/' + shader) or n == shader + '.remap' or n.endswith('/' + shader + '.remap') for n in entries):
             raise SystemExit('Missing atmosphere shader: ' + shader)
-    print('ATMOSPHERE_CONTENTS_OK runtime=3 shaders=3 notice=exact')
+    path = 'assets/jobs/guard/r14/cloud_optical_layers.png'
+    compiled = re.findall(r'"res://(\.godot/imported/[^"\n]+\.ctex)"',
+                          (root / (path + '.import')).read_text(encoding='utf-8'))
+    if not any(n == path + '.import' or n.endswith('/' + path + '.import') for n in entries) or not any(
+            n == c or n.endswith('/' + c) for c in compiled for n in entries):
+        raise SystemExit('Missing lightweight sky optical-depth texture')
+    print('ATMOSPHERE_CONTENTS_OK runtime=3 shaders=4 lite_map=present notice=exact')
 
 def check_fashion_pack(z, root):
     """Use actual imported authored meshes and audio, not script-only success."""

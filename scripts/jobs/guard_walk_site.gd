@@ -19,6 +19,10 @@ var steps:=0
 func setup(table)->void:
  t=table;rng.seed=hash([t.night.seed,"pedestrian-ambience"])
  art=preload("res://assets/jobs/guard/keeper-walk-site.glb").instantiate();add_child(art)
+ # Old static open-stop rear leaves no longer exist in a connected fence.
+ # Before collision bake, remove their real meshes and keep original jambs.
+ for old:MeshInstance3D in art.find_children("*","MeshInstance3D",true,false):
+  if String(old.name).begins_with("Rear double gate leaves open"):old.free()
  Finish.apply(art)
  if is_instance_valid(t.supply) and is_instance_valid(t.supply.props):
   Finish.rear(t.supply.props)
@@ -55,7 +59,7 @@ func setup(table)->void:
      if name.contains("embroidery") or name.contains("Reflective"):color=Color("#66645c")
      detail.albedo_color=detail.albedo_color*color
      mesh.set_surface_override_material(j,detail)
-  var voice:=AudioStreamPlayer3D.new();voice.unit_size=1.8;voice.max_distance=14.;voice.volume_db=-21.;voice.bus=&"SFX";holder.add_child(voice)
+  var voice:=AudioStreamPlayer3D.new();voice.unit_size=1.8;voice.max_distance=14.;voice.volume_db=-21.;voice.bus=t.sound.bed_bus if is_instance_valid(t.sound) else &"SFX";holder.add_child(voice)
   actors.append({"node":holder,"rig":motion,"audio":voice,"due":float(i)*7.+rng.randf_range(3.,7.),"travel":0.,"direction":1.,"speed":.9})
 # Conservative single portal culling. Only an eye fully inside the authored
 # closed booth can hide the *new* distant model. An open or moving door,
@@ -70,6 +74,11 @@ func district_in_view()->bool:
  if absf(eye.x)>2.58 or eye.y<.10 or eye.y>2.38 or eye.z< -4.28 or eye.z> -1.02:return true
  var props=t.supply.props
  if not is_instance_valid(props.door) or absf(props.door.rotation.y)>.003 or absf(props.door_goal)>.003:return true
+ # The new open front service door can reveal the neighborhood too.
+ var portals:Variant=t.cozy.get("portals") if is_instance_valid(t.cozy) else null
+ if is_instance_valid(portals):
+  var front:Variant=portals.get("front_door")
+  if is_instance_valid(front) and absf(front.rotation.y)>.003:return true
  if cam.projection!=Camera3D.PROJECTION_PERSPECTIVE:return true
  # Conservative expanded AABB around the complete physical casement
  # (true aperture x ±.825, y 1.20..1.84, wall z=-4.4).

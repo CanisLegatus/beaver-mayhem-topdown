@@ -15,22 +15,12 @@ static func focus(table:Control,key:String)->bool:
 static func drink_target(table:Control)->String:
  return "cup" if table.tea.amount>.05 else "kettle"
 
-# Same guard gesture recognizer; unlike a hidden old button, this really enters
-# the view via the quick vertical lookout gesture. Camera progression is not
-# overridden, and tests still inspect the real tween and projection.
+# Mechanic-specific tests use a deterministic lookout fixture for the
+# legacy view-state/weapon checks. R14 removes the old automatic swipe:
+# actual player input is tested in guard_portals_r14.gd with physical steps.
 static func window(table:Control)->bool:
- var look=table.head_look
  if table.view_in_motion:return false
- if not look.looking:look._start_look()
- look._angles(table.window_transform.basis)
- look._target()
- var start:=InputEventScreenTouch.new()
- start.position=Vector2(12.,200.);start.index=15;start.pressed=true
- var drag:=InputEventScreenDrag.new()
- drag.position=Vector2(12.,35.);drag.relative=drag.position-start.position;drag.index=15
- var end:=InputEventScreenTouch.new()
- end.position=drag.position;end.index=15;end.pressed=false
- look.input(start);look.input(drag);look.input(end)
+ table._set_view(true)
  return table.night.outside
 
 

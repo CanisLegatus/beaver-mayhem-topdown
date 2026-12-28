@@ -67,7 +67,7 @@ func _guard_check()->void:
  check(t.tea.amount>.55 and t.tea.amount<.75,"drinking a sip drains only some of the cup")
  await _capture("guard-at-table")
  Input.emulate_mouse_from_touch=false
- check(Context.window(t),"actual quick window touch gesture")
+ check(Context.window(t),"lookout fixture")
  check(s.night.outside,"real touch enters window view")
  await create_timer(.67).timeout
  check(t.viewport.world_3d==world and t.camera==camera and t.camera.projection==Camera3D.PROJECTION_PERSPECTIVE,"one live perspective camera and real yard during transition")

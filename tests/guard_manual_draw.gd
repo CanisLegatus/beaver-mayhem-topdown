@@ -27,7 +27,7 @@ func run():
  var t:=Table.new();t.setup(s,func(_a):pass,true);root.add_child(t)
  await process_frame
  check(t.salt.toggle.visible and not t.salt.model.visible and not t.salt.fire.visible and not t.salt.aimed,"desk offers the explicit global draw action without auto-drawing")
- check(Context.window(t),"actual upward lookout gesture")
+ check(Context.window(t),"lookout fixture")
  await create_timer(.8).timeout
  check(s.night.outside and t.salt.toggle.text=="Ружьё" and t.salt.toggle.visible,"window offers explicit weapon button")
  check(not t.salt.model.visible and not t.salt.fire.visible and not t.salt.aimed,"window never auto-draws")
@@ -52,7 +52,7 @@ func run():
  check(Context.focus(t,"desk"),"real desk context after lowering")
  await click(t.head_look.primary)
  await create_timer(.8).timeout
- check(Context.window(t),"actual lookout gesture again")
+ check(Context.window(t),"lookout fixture again")
  await create_timer(.8).timeout
  check(s.night.outside and not t.salt.aimed and not t.salt.model.visible,"leaving and looking out again never draws")
  print("MANUAL DRAW ",checks-errors,"/",checks)

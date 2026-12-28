@@ -62,10 +62,8 @@ def wall_print(n,x,y,z,w,h,uv):
 wall_print('Pinned site map',-2.5675,1.45,-3.92,.241,.391,(0,0,512,640))
 wall_print('Pinned duty roster',-2.5675,1.50,-3.64,.191,.281,(512,0,384,640))
 wall_print('Pinned incident memo',-2.5675,1.20,-3.64,.171,.131,(896,0,320,320))
-# The original shelf jars are now clearly marked hardware, not food stock.
-for i in range(4):
- z=-2.50+i*.125
- wall_print('Curved hardware jar label',-2.3035,.848,z,.056,.042,(i*240,672,232,140))
+# R14: genuine hardware labels are now directly UV-mapped onto the actual
+# original jar bodies in keeper-furnishings-r11.glb; no floating overlays.
 # Top shelf service cases, paint tins and actual fasteners.
 box('Old narrow tool case',(-2.342,.861,-1.92),(.21,.13,.245),olive,.014)
 box('Toolcase lid seam',(-2.342,.919,-1.92),(.218,.025,.253),dark,.008)
@@ -168,6 +166,9 @@ for h,r in [(-.004,.065),(-.055,.058),(-.093,.036)]:
 for i in range(8):
  a=math.tau*i/8
  tube('Wall lamp cage rib',[(at[0]+r*math.cos(a),at[1]+h,at[2]+r*math.sin(a)) for r,h in [(.065,0),(.063,-.027),(.058,-.055),(.045,-.080),(.029,-.10)]],.0032,bronze)
+# R14 wall furnishings and functional switch plate are authored independently
+# but packed with this existing dressing asset, preserving the runtime contract.
+exec(compile((root/'tools/art/guard_dressing_r14/rear_wall.py').read_text(),'rear_wall.py','exec'))
 # Material batching, independent glass retained for real power.
 groups=defaultdict(list)
 for o in bpy.context.scene.objects:

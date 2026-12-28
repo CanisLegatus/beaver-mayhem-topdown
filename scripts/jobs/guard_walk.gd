@@ -87,10 +87,16 @@ func setup(table,controller)->void:
  step_audio.volume_db=-18.;step_audio.bus=&"SFX";body.add_child(step_audio)
  rng.seed=hash([int(t.night.seed),"walk-foley"])
  # Build bounded static collision immediately, as part of the prewarm.
+ # Rebind the authored moving leaves before static shell collision.
+ var portals:Node3D=t.cozy.portals
+ if is_instance_valid(portals):
+  portals.table=t
+  for mesh:MeshInstance3D in portals.moving_meshes:_mesh_one(mesh,true)
  _mesh_collision(t.booth)
  for child in t.cozy.get_children():
   if child!=t.cozy.dog and child is Node3D:_mesh_collision(child)
  var props=t.supply.props
+ for mesh:MeshInstance3D in props.door.find_children("*","MeshInstance3D",true,false):_mesh_one(mesh,true)
  for n in [props.door,props.cabinet,props.jug,props.drawer,props.court,props.court_detail_model,props.court_backdrop_model,props.rear_extensions]:
   _mesh_collision(n)
  # This supplies the solid fence, garage walls and other layered environment.
@@ -105,6 +111,13 @@ func setup(table,controller)->void:
  if t.yard.get_child_count()>0:_mesh_collision(t.yard.get_child(0))
  _mount_perimeter_gate()
  _mesh_collision(site.art)
+ var infill:Variant=t.yard.get("perimeter_infill")
+ if is_instance_valid(infill):_mesh_collision(infill)
+ var gate_leaves:Variant=props.get("vehicle_gate_leaves")
+ if gate_leaves is Array:
+  for mesh:MeshInstance3D in gate_leaves:_mesh_one(mesh,true)
+ var rear_perimeter:Variant=props.get("rear_perimeter")
+ if is_instance_valid(rear_perimeter):_mesh_collision(rear_perimeter)
  # Moving game actors retain their real meshes and separate physical bounds.
  vehicle_collider=_dynamic_box(props.car,Vector3(3.35,1.27,1.57),.65)
  courier_collider=_dynamic_capsule(props.courier,.24,1.42,.74)
@@ -229,21 +242,26 @@ func _toggle()->void:
  else:stand_up()
 
 func stand_up()->void:
- if standing() or not _ready_collision:return
+ # Explicitly standing from Zhuchka's chair starts in that chair's aisle,
+ # not the main desk or the preinspection position.
+ var dog_seat:bool=t.dog_view and not active
+ if (standing() and not dog_seat) or not _ready_collision:return
  var start:Transform3D=t.camera.transform
+ var stand_at:=Vector3(start.origin.x,0.,start.origin.z) if dog_seat else STAND
+ if dog_seat:suspended=false
  t._switch_guard_view("desk",false)
  t.camera.transform=start
  head.looking=true;head.peeking=false;head.wanted=start
  t.view_in_motion=true
  var upright:=Transform3D(Basis(Vector3.UP,head.yaw),Vector3(start.origin.x,EYE_HEIGHT,start.origin.z))
- var goal:=Transform3D(upright.basis,STAND+Vector3.UP*EYE_HEIGHT)
+ var goal:=Transform3D(upright.basis,stand_at+Vector3.UP*EYE_HEIGHT)
  if is_instance_valid(t.camera_tween):t.camera_tween.kill()
  t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  t.camera_tween.tween_property(t.camera,"transform",upright,.42)
  t.camera_tween.tween_property(t.camera,"transform",goal,.58)
  t.camera_tween.parallel().tween_property(t.camera,"fov",65.,.58)
  t.camera_tween.tween_callback(func():
-  _reset_motion(STAND)
+  _reset_motion(stand_at)
   active=true;suspended=false;head.looking=true
   head._angles(goal.basis);head.wanted=goal
   t.view_in_motion=false;_set_outdoor(false);t._refresh_watch())

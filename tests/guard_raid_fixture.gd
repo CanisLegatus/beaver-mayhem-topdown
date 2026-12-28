@@ -2,7 +2,7 @@ extends RefCounted
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 
 # Real rolled shift, no injected stage/index/timestamp. Choose a first arrival
-# after the opening booth interactions; quiet seeds are valid in gameplay.
+# after the opening booth interactions; older saved quiet seeds still remain valid.
 static func with_visit_after_opening(first_seed:int)->Dictionary:
  for seed_value in range(first_seed,first_seed+512):
   var night:=Watch.create(seed_value)

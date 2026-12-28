@@ -162,7 +162,7 @@ func _run()->void:
  t._lamp_action()
  if post_change:check(t.card_fill.light_energy==0.,"manual desk lamp switch also turns off fill")
  t._lamp_action()
- check(Context.window(t),"actual window gesture")
+ check(Context.window(t),"lookout fixture")
  await create_timer(.8).timeout
  check(t.night.outside and not t.view_in_motion and t.camera.transform.is_equal_approx(t.window_transform),"window view keeps eye rig and finishes tween")
  await shot("window")

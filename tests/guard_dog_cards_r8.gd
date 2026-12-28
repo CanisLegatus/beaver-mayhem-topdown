@@ -32,6 +32,7 @@ func _test()->void:
  await button(head.back);await wait(.62)
  check(table.durak_panel.has_live_deal() and not table.durak_panel.visible,"exiting keeps real deal")
  await button(walker.button);await wait(1.09)
+ check(await walk_to(Vector3(1.10,0.,-3.36)),"leave the actual Durak chair via clear right aisle")
  check(await walk_to(Vector3(.05,0,-2.45)),"right side of chair remains passable")
  check(await walk_to(Vector3(-.48,0,-2.05)),"walk across clear aisle next to moved card stand")
  check(await walk_to(Vector3(.13,0,-1.47)),"walk to rear door without crossing table or dog")
@@ -58,7 +59,17 @@ func _test()->void:
   left=left or dog.global_position.z> -.65
   if dog.global_position.z< -4.85:outside_count+=1
  check(left and door_open and outside_count>0,"same actual rig traverses open door and reaches front yard")
- check(not flow.props.dog_door_open and table.yard.cast.dog_mode==0 and dog.is_processing() and dog.global_position.z< -1.3,"yard chase returns ownership, physical rig and door")
+ # The revised fenced yard is larger than the old scripted chase path.
+ # Verify the full physical return within a bounded 20s, not an arbitrary
+ # render-frame count. Record progress to distinguish distance from a hang.
+ var was_returned:=false
+ var return_started:float=table.night.seconds
+ while table.night.seconds-return_started<20.:
+  was_returned=not flow.props.dog_door_open and table.yard.cast.dog_mode==0 and dog.is_processing() and dog.global_position.z< -1.3
+  if was_returned:break
+  await process_frame
+ print("DOG RETURN ",was_returned," after initial 315 frames + ",table.night.seconds-return_started,"s; mode=",table.yard.cast.dog_mode," waypoint=",table.yard.cast.waypoint," position=",dog.global_position," door=",flow.props.dog_door_open," rig_process=",dog.is_processing())
+ check(was_returned,"yard chase returns ownership, physical rig and door within bounded time")
  check(SupplyModel.dog_mode(80.)=="auto" and SupplyModel.dog_mode(79.999)=="command" and SupplyModel.dog_mode(50.)=="command" and SupplyModel.dog_mode(49.999)=="slow" and SupplyModel.dog_mode(20.)=="slow" and SupplyModel.dog_mode(19.999)=="refuse","inclusive 80% threshold and unchanged lower satiety tiers")
  print("GUARD DOG CARDS R8 ",checks-failure,"/",checks)
  g.queue_free();await process_frame;await process_frame

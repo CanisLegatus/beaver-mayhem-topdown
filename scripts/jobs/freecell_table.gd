@@ -206,6 +206,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
   salt=SaltPlay.new();add_child(salt);salt.setup(self)
   if not supply_stock.is_empty():
    supply=GuardSupplyFlow.new();add_child(supply);supply.setup(self,supply_stock,night)
+   if is_instance_valid(sound):supply.props.outside_audio_bus=sound.bed_bus
    var cast_script=preload("res://scripts/jobs/guard_chase_cast.gd")
    yard.cast.dog_route.assign(cast_script.BOOTH_DOG_ROUTE)
    yard.cast.booth_exit=supply.props.set_dog_door
@@ -928,7 +929,7 @@ func _switch_guard_view(view:String,animate:bool)->void:
  _apply_booth_light()
  _redraw_cards(false)
  if not is_instance_valid(head_look):
-  _set_notice("У окна · свайп вниз вернёт к столу." if outside else "Коснись Жучки, чтобы погладить. Или предложи сыграть." if dog_view else "Диагностика отключившегося контура." if diagnostic_view else "Справа Жучка. Прямо окно во двор.",AQUA)
+  _set_notice("У окна." if outside else "Коснись Жучки, чтобы погладить. Или предложи сыграть." if dog_view else "Диагностика отключившегося контура." if diagnostic_view else "Справа Жучка. Прямо окно во двор.",AQUA)
  _refresh_watch()
 
 # Walking focus only for the rear service door. Stay within the room and
@@ -1209,7 +1210,7 @@ func _dog_supply()->void:
 func _audible_watch_warning()->bool:
  # No omniscient "thief" indicator while a real quiet visitor slips by or
  # thunder ate the approach cue. Zhuchka can still visibly prick her ears.
- return not _guard_asleep() and not diagnostic_view and night.stage=="approach" and night.seconds>=night.started+.65 and GuardWeather.step_heard(night,weather.rain,weather.rumble,night.outside)
+ return not _guard_asleep() and not diagnostic_view and night.stage=="approach" and night.seconds>=night.started+.65 and GuardWeather.step_heard(night,weather.rain,weather.rumble,sound.has_open_aperture() if is_instance_valid(sound) else false)
 
 func _refresh_watch()->void:
  if night.is_empty() or not is_instance_valid(view_button):return
@@ -1315,6 +1316,13 @@ func prepare_durak_panel()->void:
 
 func open_durak_from_stand()->void:
  if _checkin_required() or night.finished or _guard_asleep():return
+ # Opening the card activity is the explicit seat action. Release the
+ # standing inspection bookmark; looking around now remains in this chair.
+ if is_instance_valid(head_look.walk):
+  var walker=head_look.walk
+  walker.active=false;walker.suspended=false
+  var eye:=GuardDurakTray.PLAYER_EYE
+  walker._reset_motion(Vector3(eye.x,0.,eye.z));walker._set_outdoor(false)
  head_look.reset_for_view("dog")
  if is_instance_valid(supply):supply.moved_to_other_view()
  night.outside=false;dog_view=true
@@ -1350,8 +1358,11 @@ func _shift_durak_camera(goal:Transform3D)->void:
 func _durak_view_closed()->void:
  durak_move_ticket+=1
  durak_tray.release_paw(true)
- # Keep the physical stand and dealt cards in the same room.
- if dog_view and not night.finished:_shift_durak_camera(dog_transform)
+ # Closing the hand must not move the eyes or player to another chair.
+ # The saved hand remains available for an explicit resume.
+ if dog_view and not night.finished and is_instance_valid(head_look):
+  head_look.looking=true;head_look.wanted=camera.transform;head_look._angles(camera.basis)
+  _refresh_watch()
 
 func _durak_sync_round()->void:
  durak_tray.sync_table(durak_panel.rules.table)

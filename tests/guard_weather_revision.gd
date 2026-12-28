@@ -40,7 +40,7 @@ func _test()->void:
   check(plan==Weather.forecast(seed_value),"reproducible weather "+str(seed_value))
   for i in Watch.visit_count(n):
    n.index=i;styles[Watch.visitor_style(n)]=true
- check(counts.size()==7 and compressed>0,"quiet to six visitors, including dense runs of four or more")
+ check(counts.size()==5 and counts.has(2) and counts.has(6) and compressed>0,"two to six visitors, including dense runs of four or more")
  check(styles.size()==3 and weather.size()==3,"all three manners and three weather outcomes")
  var g:=Game.new();root.add_child(g);await process_frame
  g.sound.muted=false
@@ -92,7 +92,7 @@ func _test()->void:
  var step:=0.
  var elapsed:=0.
  var frame_idx:=0
- check(Context.window(t),"actual window gesture")
+ check(Context.window(t),"lookout fixture")
  while t.view_in_motion and elapsed<2.1:
   await wait_draw()
   step=maxf(step,prev.distance_to(t.camera.position));prev=t.camera.position

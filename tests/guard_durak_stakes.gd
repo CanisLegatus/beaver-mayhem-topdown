@@ -79,7 +79,7 @@ func _run() -> void:
 	p._start_paid(5)
 	_check(wallet == 40, "cannot buy a second deal while live")
 	await create_timer(.62).timeout
-	_check(Context.window(t),"actual window gesture")
+	_check(Context.window(t),"lookout fixture")
 	await create_timer(.65).timeout
 	_check(Context.focus(t,"dog"),"same physical Zhuchka context on return")
 	await _tap(t.head_look.primary)
