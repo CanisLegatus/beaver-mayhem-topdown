@@ -13,6 +13,50 @@ WORLD_PACKS = ('world.bmw', 'metropolis-frontage.bmc', 'frontier-transit.bmt', '
 DENIED = ('assets/world30/metropolis.bmc', 'assets/music.wav',
           'assets/audio/music/crystal.ogg', 'assets/audio/music/mysterious.ogg',
           'assets/audio/music/sirens.ogg')
+# These replaced models and orphaned material imports are preserved in source
+# but are not part of the current Metropolis runtime.
+RETIRED_RESOURCES = (
+    'assets/jobs/fashion/atelier.glb',
+    'assets/jobs/guard/keeper-ceiling-lamp.glb',
+    'assets/jobs/guard/keeper-cup.glb',
+    'assets/jobs/guard/keeper-dressing.glb',
+    'assets/jobs/guard/keeper-kettle.glb',
+    'assets/jobs/guard/keeper-neighborhood.glb',
+    'assets/jobs/guard/keeper-roof.glb',
+    'assets/jobs/guard/keeper-window.glb',
+    'assets/jobs/guard/supply/cabinet.glb',
+    'assets/jobs/guard/supply/cabinet_bluewood.png',
+    'assets/jobs/guard/supply/cabinet_pine.png',
+    'assets/jobs/guard/supply/courier.glb',
+    'assets/jobs/guard/supply/courier_cap.glb',
+    'assets/jobs/guard/supply/courier_depot-courier-workwear.png',
+    'assets/jobs/guard/supply/courier_head.glb',
+    'assets/jobs/guard/supply/courier_raincoat-wet-roughness.png',
+    'assets/jobs/guard/supply/court_R10 asphalt aggregate.png',
+    'assets/jobs/guard/supply/court_R10 darkcon aggregate.png',
+    'assets/jobs/guard/supply/court_asphalt.png',
+    'assets/jobs/guard/supply/court_bluewood.png',
+    'assets/jobs/guard/supply/court_detail_asphalt.png',
+    'assets/jobs/guard/supply/court_detail_pine.png',
+    'assets/jobs/guard/supply/court_pine.png',
+    'assets/jobs/guard/supply/drawer.glb',
+    'assets/jobs/guard/supply/drawer_bluewood.png',
+    'assets/jobs/guard/supply/drawer_pine.png',
+    'assets/jobs/guard/supply/radio.glb',
+    'assets/jobs/guard/supply/radio_bluewood.png',
+    'assets/jobs/guard/supply/radio_radio.png',
+    'assets/jobs/guard/supply/rear_cabinet_paint_color.png',
+    'assets/jobs/guard/tin.png',
+    'assets/jobs/guard/yard-ground-sack_raincoat-atlas.png',
+    'assets/jobs/guard/yard-ground-sack_raincoat-wet-roughness.png',
+    'assets/jobs/guard/keeper-exterior-r10.glb',
+    'assets/jobs/guard/keeper-exterior-r10_oak.png',
+    'assets/jobs/guard/keeper-exterior-r10_paint.png',
+    'assets/jobs/guard/keeper-exterior-r10_plinth.png',
+    'assets/jobs/guard/keeper-exterior-r10_roof.png',
+    'assets/jobs/guard/keeper-exterior-r10_trim.png',
+    'scripts/jobs/guard_hut_exterior_r10.gd',
+)
 ENGINES = ('lib/arm64-v8a/libdurak_foolfish.so', 'lib/arm64-v8a/libgo_katago.so', 'lib/arm64-v8a/libchess_stockfish.so')
 CONSISTS = ('zap', 'kedr', 'r3', 'neutral', 'oss')
 PARTS = ('', 'Pioneer', 'Service', 'Door', 'Gangway')
@@ -55,12 +99,10 @@ def check_guard_physical_pack(z, root):
             if digest(actual) != digest(baked):
                 raise SystemExit(f'Packed guard geometry/material differs from this stage: {path}')
 
-    # Retain the previously shipped checks and explicitly require the actual
-    # R11/R12/R13 ordinary-cabin and yard scene assets. A valid older compact
-    # booth alone is no longer sufficient evidence for this release.
-    cabin_models = ('keeper-window', 'keeper-dressing', 'keeper-roof', 'keeper-walk-site',
-                    'keeper-neighborhood', 'keeper-shell-r11', 'keeper-furnishings-r11',
-                    'keeper-roof-r11', 'keeper-dressing-r12', 'keeper-exterior-r10',
+    # Require the live cabin and yard assets; retired compact-cabin models
+    # must not be required by the release checker or shipped.
+    cabin_models = ('keeper-walk-site', 'keeper-shell-r11', 'keeper-furnishings-r11',
+                    'keeper-roof-r11', 'keeper-dressing-r12',
                     'keeper-anglepoise-r11', 'keeper-caged-plafon-r11',
                     'keeper-tea-counter-r11', 'keeper-tea-utensils-r11',
                     'waste-yard', 'waste-yard-r11-foliage', 'yard-ground-sack', 'yard-raincoat',
@@ -91,7 +133,8 @@ def check_guard_physical_pack(z, root):
     if actual_supply != approved_supply:
         raise SystemExit(f'Approved guard supply set differs: missing={sorted(approved_supply-actual_supply)}, '
                          f'unexpected={sorted(actual_supply-approved_supply)}')
-    for path in guard_models:
+    active_supply = [path for path in guard_models if path.relative_to(root).as_posix() not in RETIRED_RESOURCES]
+    for path in active_supply:
         require_scene(path.relative_to(root).as_posix())
 
     # These are runtime-loaded materials, not merely authoring source files.
@@ -134,7 +177,7 @@ def check_guard_physical_pack(z, root):
     for bank, variants in (('wood', 'abc'), ('stone', 'abcde'), ('grass', 'abc')):
         for variant in variants:
             require_ogg(f'assets/audio/street/step_{bank}_{variant}.ogg')
-    for texture in ('rear_cabinet_paint_color', 'rear_door_paint_color', 'rear_door_paint_normal', 'rear_door_paint_rough'):
+    for texture in ('rear_door_paint_color', 'rear_door_paint_normal', 'rear_door_paint_rough'):
         path = f'assets/jobs/guard/supply/{texture}.png'
         images = [n for n in entries if Path(n).name.startswith(texture + '.png-') and n.endswith('.ctex')]
         if len(find(path + '.import')) != 1 or not images:
@@ -146,7 +189,7 @@ def check_guard_physical_pack(z, root):
         images = [n for n in entries if Path(n).name.startswith(path.name + '-') and n.endswith('.ctex')]
         if len(find(path.relative_to(root).as_posix() + '.import')) != 1 or not images:
             raise SystemExit(f'Missing original courier material {path.name}')
-    print(f'GUARD_SUPPLY_CONTENTS_OK models={len(approved_supply)} recordings={len(supply_recordings)} oak_maps=4 courier_maps=9')
+    print(f'GUARD_SUPPLY_CONTENTS_OK models={len(active_supply)} recordings={len(supply_recordings)} oak_maps=3 courier_maps=9')
 
 
 def check_atmosphere_pack(z, root):
@@ -172,7 +215,7 @@ def check_fashion_pack(z, root):
     entries = z.namelist()
     def find(path):
         return [n for n in entries if n == path or n.endswith('/' + path)]
-    for model in ('atelier', 'wardrobe', 'beaver-runway', 'tailoring', 'wigs', 'atelier-nocturne', 'spectators-seated'):
+    for model in ('wardrobe', 'beaver-runway', 'tailoring', 'wigs', 'atelier-nocturne', 'spectators-seated'):
         path = f'assets/jobs/fashion/{model}.glb'
         imported = [n for n in entries if Path(n).name.startswith(model + '.glb-') and n.endswith('.scn')]
         if len(find(path + '.import')) != 1 or len(imported) != 1:
@@ -210,7 +253,7 @@ def check_fashion_pack(z, root):
     for script in ('lab','contest','model'):
         if len(find(f'scripts/jobs/fashion/{script}.gd.remap')) != 1:
             raise SystemExit(f'Missing fashion runtime: {script}')
-    print('FASHION_CONTENTS_OK models=7 maps=10 recordings=6 credits=exact runtime=3')
+    print('FASHION_CONTENTS_OK models=6 maps=10 recordings=6 credits=exact runtime=3')
 
 def check_mining_pack(z, root):
     """The test profession needs actual modeled assets and recorded shovel cues."""
@@ -362,6 +405,19 @@ def main():
                 raise SystemExit(f'indexed geography must use stored ZIP mode in Android APK: {p}')
             print(f'{h}  {p}')
         denied = [n for p in DENIED for n in find(p) + find(p + '.import')]
+        for path in RETIRED_RESOURCES:
+            denied.extend(find(path) + find(path + '.import') + find(path + '.remap'))
+            # No other asset in the project has the same retired import name
+            # and hash; assert neither metadata nor its imported payload ships.
+            if path.endswith('.gd'):
+                denied.extend(find(path + 'c'))
+                continue
+            remap = root / (path + '.import')
+            if not remap.is_file():
+                raise SystemExit(f'Missing source import for retired resource {path}')
+            compiled = re.findall(r'"res://(\.godot/imported/[^"\n]+)"', remap.read_text(encoding='utf-8'))
+            for target in compiled:
+                denied.extend(find(target))
         # Imported audio may live under .godot/imported/<original-name>-<hash>.oggvorbisstr.
         excluded_names = ('music.wav-', 'crystal.ogg-', 'mysterious.ogg-', 'sirens.ogg-')
         denied += [n for n in entries if any(f'/{part}/' in '/' + n for part in ('tests', 'tools'))
