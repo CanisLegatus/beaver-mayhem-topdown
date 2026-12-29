@@ -176,7 +176,14 @@ func show_view(v:Dictionary,animate:bool=false):
 				node.position=previous[id]
 				if game in ["hanoi","peg_solitaire"]:
 					var start:Vector3=previous[id]
-					create_tween().tween_method(func(t:float):node.position=start.lerp(end,t)+Vector3(0,sin(t*PI)*(.12 if game=="hanoi" else .032),0),0.,1.,.28)
+					create_tween().tween_method(func(t:float):
+						if game=="hanoi":
+							var top=maxf(.19,maxf(start.y,end.y)+.04)
+							if t<.25:node.position=Vector3(start.x,lerpf(start.y,top,t*4.),start.z)
+							elif t>.75:node.position=Vector3(end.x,lerpf(top,end.y,(t-.75)*4.),end.z)
+							else:node.position=Vector3(lerpf(start.x,end.x,(t-.25)*2.),top,lerpf(start.z,end.z,(t-.25)*2.))
+						else:node.position=start.lerp(end,t)+Vector3(0,sin(t*PI)*.032,0)
+					,0.,1.,.46 if game=="hanoi" else .28)
 				else:create_tween().tween_property(node,"position",end,.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		if not _clicks.is_empty():_foley.stream=_clicks[mini(1,_clicks.size()-1)] if game in ["peg_solitaire","hanoi"] else _clicks[0];_foley.volume_db=-18.;_foley.play()
 func _fifteen():
@@ -226,7 +233,7 @@ func _peg_deck(span:int,triangle:bool):
 func _peg():
 	var triangle=observation.variant=="triangle";var span=5 if triangle else 7
 	_board_cell=minf(extent.x,extent.y)*.8/span;_board(_board_cell*span,_board_cell*span,false,0.,false);_peg_deck(span,triangle)
-	var tray=_shape(_world,Vector3(_board_cell*span,.017,.041),Vector3(0,.009,_board_cell*span*.5+.027),Color("#956a3d"))
+	var tray=_shape(_world,Vector3(_board_cell*span,.017,.077),Vector3(0,.009,_board_cell*span*.5+.042),Color("#956a3d"))
 	for i in observation.holes.size():
 		var p=observation.holes[i];var x=float(p[0]);var y=float(p[1])
 		if triangle:x+=(4-y)*.5
@@ -243,7 +250,9 @@ func _peg():
 	var removed=observation.holes.size()-1-observation.pegs.count(true)
 	for i in mini(removed,37):
 		var x=(i%14-6.5)*_board_cell*.52
-		_cyl(_world,_board_cell*.12,.008,Vector3(x,.021,_board_cell*span*.5+.018+.012*(i/14)),Color("#b18a57"))
+		var discarded=Node3D.new();_world.add_child(discarded);discarded.position=Vector3(x,.025,_board_cell*span*.5+.013+.025*(i/14));discarded.rotation.x=PI*.5
+		_cyl(discarded,_board_cell*.105,.024,Vector3.ZERO,Color("#704921"))
+		_cyl(discarded,_board_cell*.16,.008,Vector3(0,.012,0),Color("#d4ae75"))
 func _hanoi():
 	var stride=extent.x*.27;var max_r=stride*.42
 	_board(extent.x*.91,extent.y*.53,false)
