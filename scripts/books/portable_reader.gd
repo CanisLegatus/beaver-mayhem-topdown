@@ -29,6 +29,8 @@ var _last:=Vector2.ZERO
 var _dragged=false
 var _open_button:Button
 var _put_button:Button
+var _contents_button:Button
+var _bookmark_button:Button
 var _caption:Label
 var _dock:HBoxContainer
 func setup(id:String,title:String,pages:Array,start_page:int,reading:Dictionary,style:Dictionary={})->void:
@@ -60,6 +62,8 @@ func _ready()->void:
  _dock.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
  _dock.offset_left=14;_dock.offset_right=-14;_dock.offset_top=-56;_dock.offset_bottom=-8
  _open_button=Button.new();_open_button.custom_minimum_size=Vector2(120,44);_dock.add_child(_open_button);_open_button.pressed.connect(_open_or_close)
+ _contents_button=Button.new();_contents_button.text="Оглавление";_contents_button.tooltip_text="Оглавление";_contents_button.custom_minimum_size=Vector2(45,44);_dock.add_child(_contents_button);_contents_button.pressed.connect(func():book.goto_page(0))
+ _bookmark_button=Button.new();_bookmark_button.text="К закладке";_bookmark_button.tooltip_text="К первой сохранённой закладке";_bookmark_button.custom_minimum_size=Vector2(45,44);_dock.add_child(_bookmark_button);_bookmark_button.pressed.connect(func():book.goto_bookmark())
  _caption=Label.new();_caption.size_flags_horizontal=SIZE_EXPAND_FILL;_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;_caption.add_theme_color_override("font_color",Color("#e7d9b4"));_dock.add_child(_caption)
  _put_button=Button.new();_put_button.text="Убрать";_put_button.custom_minimum_size=Vector2(102,44);_dock.add_child(_put_button);_put_button.pressed.connect(close_reader)
  book.begin_inspection();resized.connect(_fit);_fit.call_deferred()
@@ -70,16 +74,25 @@ func _fit()->void:
  # Enough clearance for the physical cover and bottom controls, in both orientations.
  var fit_height:=maxf(.49,.65/maxf(aspect,.4))
  camera.position.z=maxf(.68,fit_height/(2.*tan(deg_to_rad(camera.fov*.5))))
+ if is_instance_valid(_contents_button):
+  var narrow:=size.x<560
+  _contents_button.text="≡" if narrow else "Оглавление"
+  _bookmark_button.text="★→" if narrow else "К закладке"
+  _open_button.custom_minimum_size.x=65 if narrow else 120
+  _put_button.custom_minimum_size.x=67 if narrow else 102
 func _inspection(inspecting:bool)->void:
  _reading=not inspecting
  if is_instance_valid(_open_button):
   _open_button.text="Открыть" if inspecting else "Закрыть"
   _caption.text="Вращайте книгу" if inspecting else ""
+  _contents_button.visible=not inspecting
+  _bookmark_button.visible=not inspecting
  if _reading:revealed.emit()
 func _record()->void:
  if not is_instance_valid(book):return
  page_index=book.legacy_page()
  progress=book.reading.duplicate(true)
+ if is_instance_valid(_bookmark_button):_bookmark_button.disabled=book.reading.get("books",{}).get(book.book_id,{}).get("marks",[]).is_empty()
  progress_changed.emit(progress)
  changed.emit(page_index)
 func close_reader()->void:

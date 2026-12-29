@@ -36,9 +36,10 @@ func _test()->void:
  read.progress_changed.connect(restored.set_card_book_progress)
  await process_frame
  assert(is_instance_valid(read.book) and read.book.is_inspecting() and not read._reading)
+ assert(not read._contents_button.visible and not read._bookmark_button.visible)
  assert(read.book.open_from_inspection())
  await create_timer(.65).timeout
- assert(read._reading)
+ assert(read._reading and read._contents_button.visible and read._bookmark_button.visible)
  read.book.toggle_bookmark()
  assert(restored.card_book_progress().books.has("klondike"))
  read.queue_free();await process_frame
