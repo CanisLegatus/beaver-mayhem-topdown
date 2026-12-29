@@ -36,6 +36,7 @@ func _initialize():
 				if not zones.is_empty():ex=[{"title":"Перед ходом "+str(i+1),"zones":zones,"caption":"Доступный край показан последним; в длинных рядах видны последние восемь карт. Рубашка не раскрывает достоинство карты."}]
 			match a.type:
 				"deal":lines.append("%d. Раздайте по карте на десять занятых колонн."%(i+1))
+				"recycle":lines.append("%d. Переверните сброс: %d карт снова в талоне, порядок сохранён."%[i+1,a.count])
 				"draw":lines.append("%d. Откройте талон (%d) в сброс."%[i+1,a.count])
 				"move":
 					var c=P._name(s,a.card)

@@ -8,7 +8,9 @@ func check(cond:bool,message:String):
 func _initialize():
 	for info in P.games():
 		for v in info.variants:
-			for n in range(3):
+			var counts={"draw1":272,"draw3":128,"yukon":280}
+			var limit=int(counts.get(info.id,counts.get(v.id,128))) if "--full" in OS.get_cmdline_user_args() else 3
+			for n in range(limit):
 				var s=P.new_game(info.id,v.id,n)
 				check(P.validate(s),"invalid opening %s %s"%[info.id,n])
 				check(s==P.new_game(info.id,v.id,n),"nondeterministic")

@@ -29,11 +29,6 @@ static func _alt(s,a,b)->bool:return _s(s,a)%2!=_s(s,b)%2
 static func _name(s,c)->String:
 	var n=face_id(s.game,s.variant,c)
 	return ["Т","2","3","4","5","6","7","8","9","10","В","Д","К"][n%13]+["♠","♥","♣","♦"][int(n/13)]
-static func _shuffle(a:Array,rng:RandomNumberGenerator):
-	for i in range(a.size()-1,0,-1):
-		var j=rng.randi_range(0,i)
-		var t=a[i];a[i]=a[j];a[j]=t
-
 static func new_game(id:String,variant:String,seed:int,options:Dictionary={})->Dictionary:
 	var k=IDS.find(id)
 	if k<0 or not variant in VARIANTS[k]:return {}
@@ -61,7 +56,8 @@ static func new_game(id:String,variant:String,seed:int,options:Dictionary={})->D
 		for i in 4:z["c"+str(i)]=[]
 	if mode=="solvable":
 		if id=="freecell":return _bank_opening(base)
-		if id=="spider":rng.seed=posmod(seed,128)
+		if id!="spider":return _shuffled_certificate(base)
+		rng.seed=posmod(seed,128)
 		return CERT.construct(base,rng)
 	if legal_actions(base).is_empty():base.status="lost"
 	return base
@@ -181,7 +177,9 @@ static func apply_action(state:Dictionary,action:Dictionary)->Dictionary:
 
 static func validate(s:Dictionary)->bool:
 	if not IDS.has(s.get("game","")) or not VARIANTS[IDS.find(s.game)].has(s.get("variant","")):return false
-	if not s.has("zones") or not s.has("hidden"):return false
+	if not s.get("zones") is Dictionary or not s.get("hidden") is Dictionary:return false
+	if not s.get("status") in ["playing","lost","won"] or s.get("turn")!=0 or not s.get("moves") is int or s.moves<0:return false
+	if not s.get("score") is int or not s.get("seed") is int:return false
 	var seen={};var total=104 if s.game=="spider" else 52
 	var cols=10 if s.game=="spider" else (8 if s.game=="freecell" else 7)
 	var expected=[]
@@ -197,12 +195,15 @@ static func validate(s:Dictionary)->bool:
 		if not s.zones.has(key) or not s.zones[key] is Array:return false
 		var p=s.zones[key]
 		if key.begins_with("c") and p.size()>1:return false
+		if not s.hidden.get(key,0) is int:return false
 		var h=int(s.hidden.get(key,0))
+		if (key.begins_with("f") or key.begins_with("c") or key=="waste" or s.game=="freecell") and h!=0:return false
 		if h<0 or h>p.size() or (key.begins_with("t") and h>0 and h==p.size()):return false
 		if key=="stock" and (h!=p.size() or (s.game=="spider" and p.size()%10!=0)):return false
 		for j in p.size():
+			if not p[j] is int:return false
 			var c=int(p[j])
-			if c!=p[j] or c<0 or c>=total or seen.has(c):return false
+			if c<0 or c>=total or seen.has(c):return false
 			seen[c]=1
 			if key.begins_with("f"):
 				score+=1
@@ -303,6 +304,8 @@ static func _bounded(start:Dictionary,budget:int)->Dictionary:
 			if a.type=="move" and a.to.begins_with("t") and s.zones[a.to].is_empty() and a.from.begins_with("t") and s.zones[a.from].size()==a.count:continue
 			if a.from.begins_with("c") and a.to.begins_with("c"):continue
 			var child=s.duplicate(true);_advance(child,a)
+			if s.game=="spider" and child.hidden!=s.hidden:
+				uncertain=true;continue
 			var path=frame.path.duplicate();path.append(a)
 			if child.status=="won":return {"result":"won","actions":path}
 			if q.size()-pos<maxqueued:q.append({"s":child,"path":path})
@@ -315,3 +318,32 @@ static func deadlock(s:Dictionary,node_budget:int=32)->String:
 	if s.status=="won":return "won"
 	if s.status=="lost":return "deadlock"
 	return _bounded(s,node_budget).result
+
+# Original shuffled deals solved offline (35 Yukon, 34 draw-one, 16 draw-three).
+# Colour-preserving or colour-swapping suit relabels keep all legal moves valid.
+static func _shuffled_certificate(base:Dictionary)->Dictionary:
+	var bank=load("res://scripts/cards/classic/shuffle_bank.gd")
+	if bank==null:return {}
+	var group="yukon" if base.game=="yukon" else String(base.variant)
+	var rows=bank.ROWS[group];var n=posmod(int(base.seed),rows.size()*8)
+	var row=rows[n%rows.size()];var perm=int(n/rows.size())
+	var black=[0,2];var red=[1,3]
+	if perm&1:black.reverse()
+	if perm&2:red.reverse()
+	if perm&4:
+		var old=black;black=red;red=old
+	var suits=[black[0],red[0],black[1],red[1]]
+	var s=new_game(base.game,base.variant,int(row[0]),{"mode":"random"})
+	for key in s.zones:
+		var p=s.zones[key]
+		for i in p.size():p[i]=suits[int(p[i]/13)]*13+int(p[i])%13
+	s.seed=base.seed;s.mode="solvable"
+	var w=s.duplicate(true);var ids=[];var keys=["t0","t1","t2","t3","t4","t5","t6","f0","f1","f2","f3","stock","waste"]
+	for i in range(0,row[1].length(),3):
+		var src=keys[row[1].unicode_at(i)-65];var dst=keys[row[1].unicode_at(i+1)-65];var count=row[1].unicode_at(i+2)-65
+		if dst.begins_with("f"):dst="f"+str(suits[int(dst.substr(1))])
+		var kind="draw" if src=="stock" else ("recycle" if dst=="stock" else "move")
+		var c=-1 if kind!="move" else int(w.zones[src][w.zones[src].size()-count])
+		var a=_act(kind,src,dst,count,c,"");ids.append(a.id);_advance(w,a)
+	s.certificate={"algorithm":"offline-shuffle-bank-v1","steps":ids}
+	return s
