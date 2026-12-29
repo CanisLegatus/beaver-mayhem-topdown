@@ -43,22 +43,16 @@ rest=ps+read(coat['targets'][2]['POSITION'])
 x=rest[faces].mean(1);keep=(x[:,0]+x[:,1])>-.083
 faces=faces[keep];coat['indices']=add_indices(faces)
 low=copy.deepcopy(g['meshes'][0]);head=low['primitives'][0]
-# Asset-local geometric LOD: retain high vertices near the eyes (and the optical pieces always),
-# coalesce coarse distant skin while respecting existing material UV islands.
-fine=np.zeros(len(ps),dtype=bool)
-for sign,center in [(1,[.05419,.074,.0322]),(-1,[.05420,.074,-.0365])]:
- fine|=np.linalg.norm(rest-np.array(center),axis=1)<.0215
-fine|=((rest[:,0]>.090)&(rest[:,1]<-.015))
-def simplify(step):
- a=np.concatenate([np.floor(rest/step),np.floor(px/.019)],axis=1).astype(int);a=np.c_[a,np.where(fine,np.arange(len(ps))+1,0)]
- _,first,m=np.unique(a,axis=0,return_index=True,return_inverse=True)
- f=first[m[faces]];valid=(f[:,0]!=f[:,1])&(f[:,1]!=f[:,2])&(f[:,2]!=f[:,0]);f=f[valid]
- _,unique=np.unique(np.sort(f,axis=1),axis=0,return_index=True);return f[np.sort(unique)]
-lf=simplify(.0035)
-head['indices']=add_indices(lf);low['name']='Zhuchka approved head, lower triangle tier'
+# The previous grid/UV vertex clustering tore the coat across discontinuous
+# position/UV domains: 4062 welded boundary edges and 316 non-manifold edges.
+# Retain the approved continuous coat until a topology- and morph-safe LOD is authored.
+# High and low use the same index accessor, so the repair adds no duplicated buffer data.
+lf=faces
+head['indices']=coat['indices'];low['name']='Zhuchka approved head, lower quality accessories'
 # Maintain surface ordinals so both tiers use the same material mapping. Tiny brow hair is
 # explicitly skipped by the low-quality runtime shader override, no optical mesh is replaced.
 g['meshes'].append(low);nl=len(g['nodes']);g['nodes'].append(dict(name='QHeadLow',mesh=len(g['meshes'])-1));g['scenes'][0]['nodes'].append(nl)
 g['buffers'][0]['byteLength']=len(buf);js=json.dumps(g,separators=(',',':'),ensure_ascii=False).encode();js+=b' '*(-len(js)%4);bd=bytes(buf)+b'\0'*(-len(buf)%4)
 out.write_bytes(struct.pack('<III',0x46546c67,2,28+len(js)+len(bd))+struct.pack('<II',len(js),0x4e4f534a)+js+struct.pack('<II',len(bd),0x004e4942)+bd)
 print('face coat triangles',len(faces),len(lf),'bytes',out.stat().st_size)
+

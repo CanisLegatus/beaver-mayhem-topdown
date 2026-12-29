@@ -69,7 +69,7 @@ func body_face_replaced(dog: Node3D, face: Node3D, force_g3: bool) -> bool:
  if not force_g3 and not found_g3:
   return face.trimmed_triangle_count > 50
  if not found_g3 or old_features or bodies != 1: return false
- if FileAccess.get_sha256("res://assets/jobs/guard/zhuchka-release-face.glb") != "75879ae1a9831dc08ba00670bd5bf6e8beddd72ca03b507699948fca130f647b": return false
+ if FileAccess.get_sha256("res://assets/jobs/guard/zhuchka-release-face.glb") != "f41bdac8593b1b6669e5c0b33373a039eed7975fdd0cdb5bdf2983028e1a9406": return false
  if not face.head.is_visible_in_tree() or dog.find_children("AnatomicalFace","Node3D",true,false).size()!=1: return false
  var visible_heads := 0
  for n in face.find_children("*","MeshInstance3D",true,false):
@@ -97,7 +97,8 @@ func tier(low:bool)->void:
  check(face.low_mesh.visible==low and face.high_mesh.visible!=low,tier_name+" loaded exactly the intended mesh")
  var hs:int=face.high_mesh.mesh.surface_get_array_index_len(0)
  var ls:int=face.low_mesh.mesh.surface_get_array_index_len(0)
- check(ls<hs and ls>0,"mobile has less coat geometry")
+ check(ls==hs and hs==37324*3,"mobile preserves the continuous approved coat topology")
+ check(face.high_mesh.mesh.get_blend_shape_count()==face.low_mesh.mesh.get_blend_shape_count(),"both quality tiers retain the approved blink morph targets")
  cue_log.clear()
  table.zhuchka_link.performance_cue.connect(func(n:StringName,_s:float):cue_log.append(n))
  check(Context.focus(table,"dog"),"physical Zhuchka context")
@@ -165,3 +166,4 @@ func tier(low:bool)->void:
  print(tier_name," real hand: ",table.durak_panel.rules.table.size()," table entries, paw contacts ",action_contacts," pose ",dog.pose_name,", camera ",table.camera.global_position)
  await photo(tier_name+"-durak-native")
  table.queue_free();await frames()
+

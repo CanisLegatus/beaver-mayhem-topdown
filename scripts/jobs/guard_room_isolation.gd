@@ -21,12 +21,24 @@ static func _interior(c:Vector3,roof:bool)->bool:
  if roof:return c.y>=1.90 and c.y<=2.485
  return c.y>=-.025 and c.y<=2.485
 
+# Authored 88 mm pine siding has visible inner faces at x=±2.652,
+# front z=-4.402 and rear z=-.938. The old furniture-envelope test stops
+# about 27 mm before those faces. Test the actual timber half-thickness,
+# leaving the exterior faces and unrelated furnishings on their own layers.
+static func _timber_interior(c:Vector3)->bool:
+ return c.y>=.018 and c.y<=2.45 and absf(c.x)<=2.696 and c.z>=-4.446 and c.z<=-.894
+
 static func split(root:Node3D,roof:=false)->void:
  for mesh:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
   if not mesh.mesh is ArrayMesh:continue
   # The articulated leaves and panes have their own transforms/physics.
   if "DoorLeaf" in String(mesh.name) or "Window" in String(mesh.name) or "Sash" in String(mesh.name):continue
   if mesh.find_parent("*Hinge")!=null:continue
+  var timber:=not roof and ("Cabin pine" in String(mesh.name) or String(mesh.name)=="GuardTimberCore")
+  var core:=String(mesh.name)=="GuardTimberCore"
+  # The inset backing remains inside the existing walk collision envelope.
+  # It closes optical pinholes only; no extra microscopic physics contacts.
+  if core:mesh.set_meta("guard_walk_collider",true)
   var xform:=_relative(mesh,root)
   var inside:=ArrayMesh.new()
   var outside:=ArrayMesh.new()
@@ -40,7 +52,7 @@ static func split(root:Node3D,roof:=false)->void:
    var inner_indices:=PackedInt32Array();var outer_indices:=PackedInt32Array()
    for k in range(0,indices.size(),3):
     var at:=xform*((vertices[indices[k]]+vertices[indices[k+1]]+vertices[indices[k+2]])/3.)
-    if _interior(at,roof):
+    if _interior(at,roof) or (timber and _timber_interior(at)):
      inner_indices.append(indices[k]);inner_indices.append(indices[k+1]);inner_indices.append(indices[k+2])
     else:
      outer_indices.append(indices[k]);outer_indices.append(indices[k+1]);outer_indices.append(indices[k+2])
@@ -64,6 +76,8 @@ static func split(root:Node3D,roof:=false)->void:
   inner.mesh=inside
   inner.layers=(mesh.layers&~1)|ROOM_LAYER
   inner.cast_shadow=mesh.cast_shadow
+  if core:inner.set_meta("guard_walk_collider",true)
   mesh.mesh=outside
   mesh.layers=(mesh.layers&~ROOM_LAYER)|1
   mesh.add_child(inner)
+
