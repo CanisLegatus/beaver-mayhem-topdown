@@ -122,6 +122,9 @@ var card_spatial_restore:Dictionary={}
 var card_spatial_press:Dictionary={}
 var card_spatial_page:=""
 var card_spatial_lens:=56.0
+var card_spatial_table_pose:=Transform3D.IDENTITY
+var card_spatial_read_pose:=Transform3D.IDENTITY
+var card_spatial_offset:=0.0
 var deal_animation_left:=0.0
 var deal_card_order:=-1
 var checkout_ring_repeat:=0.0
@@ -1763,6 +1766,9 @@ func _process(dt:float)->void:
    var lens:=card_spatial_lens
    if card_spatial_page=="book":lens=32.0 if card_spatial_kind=="multi" else 39.0
    camera.fov=lens
+   camera.transform=card_spatial_read_pose if card_spatial_page=="book" else card_spatial_table_pose
+   camera.h_offset=0. if card_spatial_page=="book" else card_spatial_offset
+   head_look.wanted=camera.transform;head_look._angles(camera.basis)
  if night.is_empty() or receipt_sent or not is_visible_in_tree():return
  _flashlight_tick(dt)
  if guard_profile_enabled:guard_profile_mark=Time.get_ticks_usec()
@@ -1984,7 +1990,7 @@ func open_card_games(kind:String)->void:
 func _mount_cards_spatial(kind:String)->Array[Vector2]:
  card_spatial_kind=kind
  card_spatial_page=""
- card_spatial_restore={"pose":camera.transform,"fov":camera.fov,"wanted":head_look.wanted,"looking":head_look.looking,"peeking":head_look.peeking}
+ card_spatial_restore={"pose":camera.transform,"fov":camera.fov,"h_offset":camera.h_offset,"wanted":head_look.wanted,"looking":head_look.looking,"peeking":head_look.peeking}
  var held:bool=kind=="library" and (dog_view or (is_instance_valid(head_look.walk) and head_look.walk.active))
  var was_walking:bool=is_instance_valid(head_look.walk) and head_look.walk.active
  if held and was_walking:head_look.walk.suspend()
@@ -2039,9 +2045,12 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
  else:
   var eye:=durak_transform.origin if kind=="multi" else table_transform.origin
   var goal:=Transform3D(Basis.looking_at(center-eye,Vector3.UP),eye)
+  card_spatial_offset=.13 if kind=="multi" else .21
+  card_spatial_table_pose=goal
+  card_spatial_read_pose=Transform3D(Basis.looking_at(center-eye,Vector3.UP),eye)
   _set_guard_lens("dog" if kind=="multi" else "desk")
   # Optical focus only: maintain existing chair eye, fit the actual felt.
-  var lens:=44.0 if kind=="multi" else 61.0
+  var lens:=49.0 if kind=="multi" else 75.0
   card_spatial_lens=lens
   if is_instance_valid(camera_tween):camera_tween.kill()
   view_in_motion=true
@@ -2050,6 +2059,7 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
   camera_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
   camera_tween.tween_property(camera,"transform",goal,.34)
   camera_tween.parallel().tween_property(camera,"fov",lens,.34)
+  camera_tween.parallel().tween_property(camera,"h_offset",card_spatial_offset,.34)
   camera_tween.tween_callback(func():
    view_in_motion=false;head_look.wanted=camera.transform;head_look._angles(camera.basis)
    _refresh_watch())
@@ -2070,6 +2080,7 @@ func _release_cards_spatial()->void:
  view_in_motion=false
  camera.transform=card_spatial_restore.pose
  camera.fov=float(card_spatial_restore.fov)
+ camera.h_offset=float(card_spatial_restore.h_offset)
  head_look.wanted=card_spatial_restore.wanted
  head_look.looking=card_spatial_restore.looking
  head_look.peeking=card_spatial_restore.peeking

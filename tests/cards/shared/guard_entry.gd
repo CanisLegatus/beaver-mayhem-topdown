@@ -65,6 +65,11 @@ func _test()->void:
   clicked=table.card_spatial_surface.selected_zone!="" or host.session.data.moves>0
   if clicked:break
  check(clicked,"viewport camera ray selects a real physical card by touch")
+ var footprint:=Rect2(Vector2(0,0),Vector2(table.viewport.size)*Vector2(.725,1.))
+ for x:float in [-.528,.528]:
+  for z:float in [-.325,.325]:
+   var corner:Vector2=table.camera.unproject_position(table.card_spatial_surface.to_global(Vector3(x,0,z)))
+   check(footprint.has_point(corner),"full desk within touch viewport left of action dock")
  var a:Button=null
  for item:Node in host.panel.action_list.get_children():
   if item is Button:a=item;break
