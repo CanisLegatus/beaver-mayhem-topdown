@@ -12,13 +12,13 @@ func _initialize()->void:
   for p in pp:
    var i:int=p[1]*9+p[0];s.board[i]=P.piece(p[2],p[3]);s.board[i].uid=i
   var before:Array=P._threats(s,1).filter(func(x):return x.attacker==14 and x.victim==15)
-  assert(before.size()==1 and not before[0].forbidden)
+  assert(before.size()==1 and before[0].rooted)
   var did_move:=false
   for a in P.legal_actions(s,1):
    if a.from==(5 if num==42 else 13) and a.to==(13 if num==42 else 5):
     var r:=P.apply_action(s,a);assert(r.ok);s=r.state;did_move=true
   assert(did_move)
   var after:Array=P._threats(s,1).filter(func(x):return x.attacker==14 and x.victim==15)
-  assert(after.size()==1 and after[0].forbidden)
+  assert(after.size()==1 and not after[0].rooted and not after[0].forbidden)
   print("WXF protection figure ",num," verified")
  quit()

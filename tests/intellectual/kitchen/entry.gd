@@ -77,8 +77,33 @@ func _test()->void:
  await create_timer(.4).timeout
  ck(room.stage.player.global_position.distance_to(initial_pos)<.08,"camera lean never moves walking body")
  ck(room._int_viewing and room.intellectual.anchor.get_parent()==real_table,"same table physical anchor")
+ var extent_px:=Rect2()
+ var first_corner=true
+ for node in room.intellectual.host.surface.find_children("*","MeshInstance3D",true,false):
+  if node.mesh==null or not node.is_visible_in_tree():continue
+  var bound:AABB=node.global_transform*node.get_aabb()
+  for i in range(8):
+   var px:Vector2=room.stage.camera.unproject_position(bound.get_endpoint(i))
+   if first_corner:extent_px=Rect2(px,Vector2.ZERO);first_corner=false
+   else:extent_px=extent_px.expand(px)
+ var viewport_rect:=Rect2(Vector2.ZERO,Vector2(room.sub.size))
+ ck(viewport_rect.encloses(extent_px) and extent_px.size.x>viewport_rect.size.x*.73 and extent_px.size.y>viewport_rect.size.y*.42,"actual game field fills viewport without clipping")
  ck(room._int_point_blocked(room.intellectual.anchor.global_position,.13),"cooking placement refuses game footprint")
  ck(room.sim==sim,"same live cooking simulation")
+ # Compact setup menu must select the actual variant, actual participant count,
+ # difficulty and fictional stake before a new ordinary game is started.
+ room._actions()
+ ck(press_more(room,"Новая партия…") and press_more(room,"Классическое"),"new Domino variant menu")
+ ck(press_more(room,"Участников · 2") and press_more(room,"Участников · 3"),"participants selected through compact menu")
+ ck(press_more(room,"Сложность · Обычный") and has_more(room,"Сложность · Сильный"),"difficulty selected through compact menu")
+ ck(has_more(room,"Ставка · $0") and press_more(room,"Начать новую партию"),"explicit zero fictional stake and launch")
+ ready=await wait_host(room)
+ ck(ready and record.state.n==4 and record.state.difficulty==3 and record.state.variant=="classic" and int(record.get("escrow",0))==0,"actual new game uses selected player count and difficulty")
+ await create_timer(.40).timeout
+ # Ordinary team variants reject three players through the menu.
+ room._actions();ck(press_more(room,"Новая партия…") and press_more(room,"Козёл"),"team variant config")
+ ck(press_more(room,"Участников · 4") and has_more(room,"Участников · 2"),"team count cycles between two and four only")
+ room._int_setup_open=false;room._actions()
  var until=Time.get_ticks_msec()+6000
  while (room.intellectual.host.busy() or int(record.state.turn)!=0) and Time.get_ticks_msec()<until:await process_frame
  var surface=room.intellectual.host.surface

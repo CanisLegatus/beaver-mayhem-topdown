@@ -271,7 +271,8 @@ func show_view(v:Dictionary,animate:bool=false):
 		"peg_solitaire":_update_pegs(previous,animate)
 		"soma":_update_soma()
 	if animate and not _clicks.is_empty() and previous.get("moves",0)!=v.get("moves",0):
-		_foley.stream=_clicks[mini(1,_clicks.size()-1)] if game in ["peg_solitaire","hanoi"] else _clicks[0]
+		var cue:=2 if game=="peg_solitaire" and v.get("ball_material","wood")!="wood" else 0
+		_foley.stream=_clicks[mini(cue,_clicks.size()-1)]
 		_foley.volume_db=-18.;_foley.play()
 func _fifteen():
 	var n=int(observation.n);_board_cell=minf(extent.x,extent.y)*.86/n;_board(_board_cell*n,_board_cell*n)

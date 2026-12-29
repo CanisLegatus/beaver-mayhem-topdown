@@ -1,11 +1,8 @@
 extends RefCounted
 const VARIANTS=["classic","kozel","sea_kozel","osel","block","all_fives"]
-static func tiles()->Array:
-	var t=[]
-	for a in range(7):
-		for b in range(a,7):t.append([a,b])
-	return t
-static func pair(id:int)->Array:return tiles()[id]
+const TILE_PAIRS=[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,1],[1,2],[1,3],[1,4],[1,5],[1,6],[2,2],[2,3],[2,4],[2,5],[2,6],[3,3],[3,4],[3,5],[3,6],[4,4],[4,5],[4,6],[5,5],[5,6],[6,6]]
+static func tiles()->Array:return TILE_PAIRS.duplicate(true)
+static func pair(id:int)->Array:return TILE_PAIRS[id]
 static func pips(id:int)->int:
 	var t=pair(id);return t[0]+t[1]
 static func shuffle(seed_:int)->Array:
@@ -21,7 +18,7 @@ static func init(variant:String,seed_:int,o:Dictionary)->Dictionary:
 	var score=[];score.resize(2 if teams else n);score.fill(0)
 	var profiles=[]
 	for i in range(n):profiles.append("zhuchka" if i==1 and bool(o.get("zhuchka",false)) else ["player","calculating","aggressive","cautious"][i])
-	var s={"game":"domino","variant":variant,"seed":seed_,"status":"playing","turn":0,"n":n,"teams":teams,"scores":score,"hand_scores":score.duplicate(),"round":0,"limit":int(o.get("limit",101 if variant=="kozel" else 125 if variant=="sea_kozel" else 100)),"profiles":profiles,"points":0,"lead_next":-1,"on_hundred":-1,"remembered":score.duplicate(),"winning_seats":[]}
+	var s={"game":"domino","variant":variant,"seed":seed_,"difficulty":clampi(int(o.get("difficulty",2)),1,3),"status":"playing","turn":0,"n":n,"teams":teams,"scores":score,"hand_scores":score.duplicate(),"round":0,"limit":int(o.get("limit",101 if variant=="kozel" else 125 if variant=="sea_kozel" else 100)),"profiles":profiles,"points":0,"lead_next":-1,"on_hundred":-1,"remembered":score.duplicate(),"winning_seats":[]}
 	_deal(s)
 	# Printed exercises recreate a reachable position by replaying only legal
 	# moves from the original shuffled deal. No direct mutation of hidden cards.
@@ -214,9 +211,10 @@ static func view(s:Dictionary,i:int)->Dictionary:
 		if i==j:hands.append(s.hands[j].duplicate())
 		else:
 			var hidden=[];hidden.resize(s.hands[j].size());hidden.fill(-1);hands.append(hidden)
-	var data={"game":"domino","variant":s.variant,"status":s.status,"turn":s.turn,"seat":i,"hands":hands,"spinner":s.spinner,"winning_seats":s.winning_seats.duplicate(),"winner_team":team(s,int(s.winning_seats[0])) if not s.winning_seats.is_empty() else -1,"player_count":s.n,"bone_count":s.bone.size(),"ends":s.ends.duplicate(),"last":s.last.duplicate(),"chain":s.chain.duplicate(true),"scores":s.scores.duplicate(),"hand_scores":s.hand_scores.duplicate(),"teams":s.teams,"profile":s.profiles[i],"passed":s.passed.duplicate(true),"round":s.round,"phase":s.phase,"actions":legal_actions(s,i),"message":"Домино · сдача "+str(s.round)}
+	var data={"game":"domino","variant":s.variant,"status":s.status,"turn":s.turn,"seat":i,"hands":hands,"spinner":s.spinner,"spinner_pending":s.spinner_pending.duplicate(),"spinner_arms":s.spinner_arms,"difficulty":clampi(int(s.get("difficulty",2)),1,3),"winning_seats":s.winning_seats.duplicate(),"winner_team":team(s,int(s.winning_seats[0])) if not s.winning_seats.is_empty() else -1,"player_count":s.n,"bone_count":s.bone.size(),"ends":s.ends.duplicate(),"last":s.last.duplicate(),"chain":s.chain.duplicate(true),"scores":s.scores.duplicate(),"hand_scores":s.hand_scores.duplicate(),"teams":s.teams,"profile":s.profiles[i],"passed":s.passed.duplicate(true),"round":s.round,"phase":s.phase,"actions":legal_actions(s,i),"message":"Домино · сдача "+str(s.round)}
 	return data
 static func valid(s:Dictionary)->bool:
+	if s.has("difficulty") and int(s.difficulty) not in [1,2,3]:return false
 	var seen={}
 	for group in s.hands+[s.bone]:
 		for c in group:
@@ -230,6 +228,9 @@ static func ai(o:Dictionary,seed_:int)->Dictionary:
 	var actions:Array=o.actions
 	if actions.is_empty():return {}
 	var g=RandomNumberGenerator.new();g.seed=seed_
+	var difficulty:=clampi(int(o.get("difficulty",2)),1,3)
+	if difficulty==1:return actions[g.randi_range(0,actions.size()-1)]
+	if difficulty==3:return _advanced(o,g)
 	var own:Array=o.hands[o.seat];var known=own.duplicate()
 	for r in o.chain:known.append(r.tile)
 	var best=-INF;var pick=actions[0]
@@ -255,3 +256,72 @@ static func ai(o:Dictionary,seed_:int)->Dictionary:
 		if o.profile=="aggressive":v+=pips(a.tile)*.6
 		if v>best:best=v;pick=a
 	return pick
+
+# Expected chance of obtaining at least one playable domino from the unseen
+# population, conditional only on a public pass. No opponent tiles are read.
+static func _possible_chance(unseen:Array,absent:Array,ends:Array,count:int)->Dictionary:
+	var total=0;var hits=0;var total_pips=0
+	for tile:int in unseen:
+		var face=pair(tile)
+		if absent.has(face[0]) or absent.has(face[1]):continue
+		total+=1;total_pips+=face[0]+face[1]
+		if ends.has(face[0]) or ends.has(face[1]):hits+=1
+	if count<=0:return {"chance":0.0,"expected":0.0}
+	if total==0:return {"chance":0.0,"expected":0.0}
+	var no_hit:=1.0;var take:=mini(count,total)
+	for k in range(take):
+		no_hit*=maxf(0.,float(total-hits-k))/float(total-k)
+	return {"chance":1.-no_hit,"expected":float(total_pips)*take/float(total)}
+
+static func _advanced(o:Dictionary,g:RandomNumberGenerator)->Dictionary:
+	var seat:int=o.seat;var own:Array=o.hands[seat]
+	var known:=own.duplicate()
+	for row:Dictionary in o.chain:known.append(row.tile)
+	var unseen:Array=[]
+	for tile in range(28):
+		if not known.has(tile):unseen.append(tile)
+	var best:=-INF;var picked:Dictionary=o.actions[0]
+	for a:Dictionary in o.actions:
+		if a.type not in ["place","multi"]:return a
+		# The same public board transition as play, with only our own known hand.
+		# No sampling or reconstruction of individual hidden hands.
+		var b={"variant":o.variant,"hands":[own.duplicate()],"chain":o.chain.duplicate(true),
+			"ends":o.ends.duplicate(),"last":o.last.duplicate(),"pass_count":0,
+			"spinner":o.spinner,"spinner_pending":o.get("spinner_pending",[]).duplicate(),
+			"spinner_arms":bool(o.get("spinner_arms",false))}
+		for move:Dictionary in a.get("moves",[a]):_place(b,move,0)
+		var remaining:Array=b.hands[0]
+		if remaining.is_empty():return a
+		var discarded:=_sum(own)-_sum(remaining)
+		var ends:Array=b.ends.filter(func(x):return int(x)>=0)
+		var support=0;var next_release=0
+		for x:int in remaining:
+			var p=pair(x)
+			if ends.has(p[0]) or ends.has(p[1]):
+				support+=1;next_release=maxi(next_release,p[0]+p[1])
+		var value:=float(discarded)*(.8 if o.variant in ["kozel","osel"] else .6)
+		value+=float(support)*1.8+float(next_release)*.25
+		if support==0:value-=2.0+float(remaining.size())*.3
+		if o.variant=="all_fives":
+			var live:=_live_points(b)
+			if live%5==0:value+=float(live)*2.0
+		var own_pips:=_sum(remaining);var enemy_risk:=0.0
+		for offset in range(1,o.hands.size()):
+			var other:int=(seat+offset)%int(o.hands.size())
+			var count:int=o.hands[other].size() # public tile count only
+			var stats:=_possible_chance(unseen,o.passed[other],ends,count)
+			var partner:bool=bool(o.teams) and other%2==seat%2
+			var weight:=1.0 if offset==1 else .48
+			# With one tile, a playable hand is far more dangerous (or useful to a partner).
+			if count==1:weight*=2.0
+			if partner:value+=float(stats.chance)*weight*7.0
+			else:
+				value+=(1.0-float(stats.chance))*weight*7.0
+				enemy_risk+=float(stats.expected)
+		if ends.is_empty() and not o.teams and own_pips>enemy_risk:value-=15.0
+		if o.profile=="aggressive":value+=float(discarded)*.3
+		if o.profile=="cautious":value+=float(support)*.6
+		if o.profile=="zhuchka":value+=g.randf_range(-.8,.8)
+		value+=g.randf_range(0.,.0001)
+		if value>best:best=value;picked=a
+	return picked

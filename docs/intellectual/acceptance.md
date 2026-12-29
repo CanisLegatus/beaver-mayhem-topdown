@@ -15,8 +15,8 @@ tag, publicly published release, or signed APK was requested.
   remains reusable, and the exercise creates a separate fixed-seed instance.
 - Real guard: 30/30 on #52625987464, actual check-in, physical cabinet and
   reacquisition, same-world held book, glance/return without moving the body,
-  same identity and state after parking. New shift-end boundary test follows.
-- Real kitchen: 41/41, actual original cooking environment, clearance and
+  same identity and state after parking; actual graphical guard 35/35. New shift-end boundary test follows.
+- Real kitchen: 49/49, actual original cooking environment, clearance and
   physical placement, portable book, exact independent exercises, compact
   solution/hint controls, and legal Hanoi autoplay; cooking state persists.
 - Strategy native workflow #52622801478 Linux and AArch64 both green; real
@@ -45,7 +45,7 @@ tag, publicly published release, or signed APK was requested.
 ## Outstanding until final candidate QA
 Exact final merged source must pass current guard graphics/end-of-shift,
 all rule/lesson/solution tests and final unsigned Android export smoke.
-Physical Android performance/device execution not measured; Poco X7 Pro
+WXF rule edition: 46 independently transcribed official federation cycles passed, plus 19 targeted adjudication checks, 3 protection probes, and 461 legal teaching plies. 64 other official examples were not independently replayed. Physical Android performance/device execution not measured; Poco X7 Pro
 and Redmi A5 unavailable in cloud. WXF full federation certification is
 not inferred from a subset of official diagrams; document tested count and
 remaining cases. No public release until the owner's separate decision.

@@ -40,16 +40,30 @@ var _previous_chain=0
 var _previous_bone=0
 var _previous_round=0
 var _last_switches=[]
+var _last_grip:=-2
+var _recorded_pool:Array[AudioStreamPlayer3D]=[]
+var _recorded_bank:Dictionary={}
+var _recorded_next:=0
 var _grip_fingers=[]
 var _leds=[]
 func _sound(path:String,pos:Vector3):
-	if not ResourceLoader.exists(path):return
-	var node=AudioStreamPlayer3D.new();node.stream=load(path);node.unit_size=.45;node.max_distance=5.;node.volume_db=-12.;add_child(node);node.position=pos;node.finished.connect(node.queue_free);node.play()
+	if not _recorded_bank.has(path):
+		if not ResourceLoader.exists(path):return
+		_recorded_bank[path]=load(path)
+	if _recorded_pool.is_empty():
+		for i in 3:
+			var speaker:=AudioStreamPlayer3D.new();speaker.unit_size=.45;speaker.max_distance=5.;speaker.volume_db=-12.;add_child(speaker);_recorded_pool.append(speaker)
+	var speaker:=_recorded_pool[_recorded_next%_recorded_pool.size()];_recorded_next+=1
+	speaker.stop();speaker.stream=_recorded_bank[path];speaker.position=pos;speaker.play()
 
 func setup(g:String,v:String,e:Vector2,c:Camera3D)->void:
 	game=g;variant=v;extent=e;camera=c
 	stage=Node3D.new();add_child(stage);dynamic=Node3D.new();add_child(dynamic)
 	set_process_unhandled_key_input(true)
+	for path in ["res://assets/audio/jobs/guard/raccoon/pressure/wood_knock_a.ogg","res://assets/audio/jobs/guard/foley/drawer_contact.ogg","res://assets/audio/jobs/guard/foley/button_1.ogg","res://assets/audio/jobs/guard/foley/repair_close.ogg"]:
+		if ResourceLoader.exists(path):_recorded_bank[path]=load(path)
+	for i in 3:
+		var speaker:=AudioStreamPlayer3D.new();speaker.unit_size=.45;speaker.max_distance=5.;speaker.volume_db=-12.;add_child(speaker);_recorded_pool.append(speaker)
 func _mat(c:Color,metal:float=0.)->StandardMaterial3D:
 	var key=str(c)+str(metal)
 	if _mats.has(key):return _mats[key]
@@ -313,6 +327,9 @@ func _robot(o:Dictionary,animate:bool):
 	for i in range(4):switches.append(o.io["SWITCH"+str(i)])
 	if not _last_switches.is_empty() and switches!=_last_switches:_sound("res://assets/audio/jobs/guard/foley/button_1.ogg",target)
 	_last_switches=switches
+	var grip:=int(o.get("grip",-1))
+	if _last_grip!=-2 and grip!=_last_grip:_sound("res://assets/audio/jobs/guard/foley/repair_close.ogg",target)
+	_last_grip=grip
 	for obj in map.objects:
 		if objects.has(int(obj.id)):objects[int(obj.id)].position=origin+Vector3((float(obj.x)-map.w*.5)*u,u*(.35 if obj.held else .02),(float(obj.z)-map.h*.5)*u)
 	if is_instance_valid(readout):

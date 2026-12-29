@@ -288,14 +288,18 @@ func _ensure_native()->bool:
  if _native_failed or record.game not in ["shogi","xiangqi"]:return false
  if is_instance_valid(_native):return _native.available(record.game)
  var path:="res://scripts/intellectual/strategy/native_engine.gd"
- if not ResourceLoader.exists(path):return false
+ if not ResourceLoader.exists(path):
+  _native_failed=true;notice.emit("Встроенный соперник: внешняя шахматная машина не установлена.");return false
  var script:=load(path) as Script
- if script==null:return false
+ if script==null:
+  _native_failed=true;notice.emit("Встроенный соперник: внешняя шахматная машина не загрузилась.");return false
  _native=script.new();add_child(_native)
  _native.engine_ready.connect(func(identity):_native_identity=String(identity);notice.emit("Движок: "+_native_identity))
  _native.answered.connect(_native_answered)
  _native.failed.connect(_native_failure)
- return _native.available(record.game)
+ if not _native.available(record.game):
+  _native_failed=true;notice.emit("Встроенный соперник: внешний движок недоступен.");_native.queue_free();_native=null;return false
+ return true
 func _start_native(view:Dictionary,seat:int)->void:
  if not _ensure_native():_internal_ai(seat);return
  var tag:="%s:%d"%[record.id,record.revision]

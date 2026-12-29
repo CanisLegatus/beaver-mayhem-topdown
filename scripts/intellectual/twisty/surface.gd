@@ -24,6 +24,7 @@ var _scale:=1.0
 var projected:=false
 var _projection_angle:=0.
 var _sound:AudioStreamPlayer3D
+var _turn_sounds:Array[AudioStream]=[]
 var _status:Label3D
 var _status_plate:MeshInstance3D
 var _elapsed:=0.
@@ -48,9 +49,9 @@ func setup(id:String,v:String,e:Vector2,cam:Camera3D):
 	holder.rotation=Vector3(.62,0,0) if game=="hypercube4" else Vector3(.20,.35,0)
 	_scale=minf(e.x,e.y)*.51
 	if not is_instance_valid(_sound):
-		_sound=AudioStreamPlayer3D.new();add_child(_sound)
+		_sound=AudioStreamPlayer3D.new();add_child(_sound);_sound.unit_size=.45;_sound.max_distance=2.;_sound.volume_db=-17.
 		for p in ["res://assets/audio/jobs/guard/foley/button_1.ogg","res://assets/audio/jobs/guard/foley/button_2.ogg","res://assets/audio/jobs/guard/foley/drawer_contact.ogg"]:
-			if ResourceLoader.exists(p):_sound.stream=load(p);break
+			if ResourceLoader.exists(p):_turn_sounds.append(load(p))
 	_build_status()
 
 func _build_status():
@@ -403,13 +404,15 @@ func show_view(v:Dictionary,animate:=false):
 	if not is_instance_valid(holder) or v.is_empty():return
 	if is_instance_valid(active):active.custom_step(1.0);active.kill()
 	active=create_tween();active.set_parallel(true);active.tween_interval(.01)
-	if int(v.get("moves",0))!=_moves:_history_page=0
+	var moved:=int(v.get("moves",0))!=_moves
+	if moved:_history_page=0
 	shown=v.duplicate(true);_elapsed=maxf(_elapsed,float(v.get("elapsed_ms",0))/1000.);_moves=int(v.get("moves",0));_update_status()
 	match game:
 		"rubik","ghost_cube":_cubes(v,animate)
 		"square1":_square(v,animate)
 		"hypercube4":_four(v,animate)
-	if animate and is_instance_valid(_sound) and _sound.stream!=null:_sound.play()
+	if animate and moved and is_instance_valid(_sound) and not _turn_sounds.is_empty():
+		_sound.stream=_turn_sounds[(_moves%mini(2,_turn_sounds.size())) if game!="hypercube4" else mini(2,_turn_sounds.size()-1)];_sound.play()
 	if animate:
 		active.finished.connect(func():_calculate_bounds();_fit_floor(),CONNECT_ONE_SHOT)
 	else:_calculate_bounds();_fit_floor()
