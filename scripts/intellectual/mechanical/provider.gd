@@ -312,8 +312,45 @@ static func view(s:Dictionary,seat:int=0)->Dictionary:
 		obs.shapes=SHAPES;obs.orientations=[]
 		for i in 7:obs.orientations.append(orientations(i))
 	return obs
-static func suggest(s:Dictionary,_seat:int=0)->Dictionary:
+## Worker-only complete proof. Uses unit tile slides (slide_line counts all
+## its unit slides), individual jumps/disc transfers/block shifts/placements.
+## minimum=-1 means no optimum proof; a timeout is never an impossibility proof.
+static func solution(state:Dictionary,seat:int=0)->Dictionary:
+	var s:=restored(state)
+	var unknown:={"status":"unknown","path":[],"optimal":false,"nodes":0,"minimum":-1}
+	if seat!=0 or not validate(s):return unknown
+	if s.status=="won":return {"status":"solved","path":[],"optimal":true,"nodes":0,"minimum":0}
+	if s.status=="lost":return {"status":"unsolvable","path":[],"optimal":false,"nodes":0,"minimum":-1}
 	var solver=load("res://scripts/intellectual/mechanical/solver.gd")
-	var result=solver.solve(s,180000)
+	var result:Dictionary=solver.solve(s,200000)
+	# Exact cover initially treats existing placements as fixed. That is a
+	# useful hint, not proof this physical puzzle cannot be solved: removing
+	# pieces is legal. Recover with a constructive reset (no magical new deal).
+	if s.game=="soma" and result.get("status")!="solved":
+		var t=s;var prefix=[]
+		for i in 7:
+			if not t.pieces[i].placed:continue
+			var a=_action("remove",[i],"Вынуть деталь %d"%[i+1]);var r=apply_action(t,a)
+			if not r.ok:return unknown
+			prefix.append(a);t=r.state
+		if not prefix.is_empty():
+			var recovery:Dictionary=solver.solve(t,200000)
+			var nodes_used=int(result.get("nodes",0))+int(recovery.get("nodes",0))
+			if recovery.get("status")=="solved":
+				result={"status":"solved","path":prefix+recovery.path,"optimal":false,"nodes":nodes_used,"note":"Существующие детали можно вынуть; кратчайший путь не доказан."}
+			else:result={"status":"unknown","path":[],"optimal":false,"nodes":nodes_used}
+	# A complete certificate is checked through the very same public actions
+	# used by the physical surface, including actual terminal state.
+	var path:Array=result.get("path",[])
+	if result.get("status")=="solved":
+		var t=s
+		for a in path:
+			var r=apply_action(t,a)
+			if not r.ok:return unknown
+			t=r.state
+		if t.status!="won":return unknown
+	result.minimum=path.size() if result.get("status")=="solved" and result.get("optimal",false) else -1
+	return result
+static func suggest(s:Dictionary,seat:int=0)->Dictionary:
+	var result=solution(s,seat)
 	return {} if result.get("path",[]).is_empty() else result.path[0]
-
