@@ -11,6 +11,7 @@ var checkin_terminal:Node3D
 var checkin_clock:Label3D
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
 const GuardRadio=preload("res://scripts/jobs/guard_radio_wave.gd")
+const GuardRaccoons=preload("res://scripts/jobs/guard_raccoons.gd")
 const GuardChatter=preload("res://scripts/jobs/guard_radio_chatter.gd")
 const GuardRadioActors=preload("res://scripts/jobs/guard_radio_actors.gd")
 const GuardSupplyFlow=preload("res://scripts/jobs/guard_supply_flow.gd")
@@ -114,6 +115,7 @@ var booth:Node3D
 var supply_stock:Dictionary={}
 var supply:GuardSupplyFlow
 var radio_cast:GuardRadioActors
+var raccoons:GuardRaccoons
 var tea
 var sky
 var tea_button:Button
@@ -226,6 +228,8 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    if night.has(Payroll.KEY):GuardChatter.attach(night)
    if not night.radio.is_empty():
     radio_cast=GuardRadioActors.new();radio_cast.setup(yard)
+   if night.has(Payroll.KEY):
+    raccoons=GuardRaccoons.new();raccoons.setup(self)
   for room_node:Node in [board_space,tea,diagnostic]:cozy.mark_room(room_node)
   preload("res://scripts/jobs/guard_room_isolation.gd").split(booth_roof,true)
   if is_instance_valid(supply) and is_instance_valid(supply.props):
@@ -1221,6 +1225,7 @@ func _guard_dog_in_motion()->bool:
 func _guard_dog_block_reason()->String:
  if night.is_empty() or night.finished or _guard_asleep():return "Смена недоступна."
  if not _zhuchka_available():return "Жучки нет рядом."
+ if is_instance_valid(raccoons) and raccoons.busy():return "Жучка отбивается от енотов."
  if night.dogs>0.0:return "Жучка отдыхает · %d с."%ceili(night.dogs)
  if _guard_dog_in_motion():return "Жучка ещё во дворе."
  if GuardNight.active(night) and int(night.get("dog_wait_visit",-1))==int(night.index):return "Жучка уже выходит…"
@@ -1425,6 +1430,8 @@ func prepare_durak_panel()->void:
 
 func open_durak_from_stand()->void:
  if _checkin_required() or night.finished or _guard_asleep():return
+ if is_instance_valid(raccoons) and raccoons.busy():
+  _set_notice("Жучка занята енотами.",GOLD);return
  # Opening the card activity is the explicit seat action. Release the
  # standing inspection bookmark; looking around now remains in this chair.
  dog_seat_foley_pending=not dog_view
@@ -1442,6 +1449,8 @@ func open_durak_from_stand()->void:
 
 func _open_durak()->void:
  if _checkin_required():return
+ if is_instance_valid(raccoons) and raccoons.busy():
+  _set_notice("Жучка занята енотами.",GOLD);return
  if night.is_empty() or night.finished or night.outside or not dog_view or _guard_asleep():return
  prepare_durak_panel()
  _shift_durak_camera(durak_transform)
@@ -1678,6 +1687,7 @@ func _process(dt:float)->void:
  if is_instance_valid(supply):
   # Evaluate the dispatch against the opening-frame satiety. In particular
   # an exact 80% is not eroded below the inclusive threshold before dispatch.
+  if is_instance_valid(raccoons):raccoons.advance(dt)
   _radio_events()
   if not GuardRadio.active(night):_dog_supply()
   if not had_morning:GuardSupply.hunger(supply_stock,tick_time)

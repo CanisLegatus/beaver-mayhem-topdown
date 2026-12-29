@@ -185,6 +185,23 @@ def check_guard_physical_pack(z, root):
         if len(find(f'scripts/jobs/{source}.remap')) != 1:
             raise SystemExit(f'Missing R15 guard runtime: {source}')
     print(f'GUARD_R15_FOLEY_OK recordings={len(foley)} shuffled_bank=present')
+    for model in ('raccoon', 'raccoon-low'):
+        require_scene(f'assets/jobs/guard/raccoon/{model}.glb')
+    for clip in ('chitter_1', 'chitter_2', 'chitter_3', 'agitated_1', 'agitated_2'):
+        require_ogg(f'assets/audio/jobs/guard/raccoon/{clip}.ogg')
+    for source in ('guard_raccoon_state.gd', 'guard_raccoons.gd', 'guard_radio_chatter.gd'):
+        if len(find(f'scripts/jobs/{source}.remap')) != 1:
+            raise SystemExit(f'Missing guard encounter runtime: {source}')
+    coat = 'assets/jobs/guard/raccoon/raccoon_raccoon-fur-normal.png'
+    coat_import = root / (coat + '.import')
+    if not coat_import.is_file() or len(find(coat + '.import')) != 1:
+        raise SystemExit('Missing raccoon fur normal texture remap')
+    compiled_coat = re.findall(r'"res://(\.godot/imported/[^"\n]+\.ctex)"', coat_import.read_text(encoding='utf-8'))
+    if not compiled_coat or not any(find(name) for name in compiled_coat):
+        raise SystemExit('Missing compiled raccoon fur normal texture')
+    if len(find('assets/audio/jobs/guard/raccoon/RECORDINGS.md')) != 1:
+        raise SystemExit('Missing raccoon recordings attribution')
+    print('GUARD_RACCOON_CONTENTS_OK models=2 clips=5 runtime=3 fur_normal=present')
     for source in ('guard_shift_ledger.gd', 'guard_summer_ephemeris.gd', 'guard_neighborhood_lights.gd'):
         path = f'scripts/jobs/{source}'
         if len(find(path + '.remap')) != 1:

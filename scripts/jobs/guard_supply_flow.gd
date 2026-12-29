@@ -30,6 +30,8 @@ var rear:Button
 var inspect_left:Button
 var inspect_right:Button
 var watch_courier:Button
+var control_service:Button
+var control_status:Label
 var bag_look:=0
 var quick:Dictionary={}
 var last_order_phase:=""
@@ -80,6 +82,9 @@ func _controls()->void:
  inspect_left.tooltip_text="Посмотреть левее"
  inspect_right.tooltip_text="Посмотреть правее"
  watch_courier=_button("Двор за сторожкой",Rect2(755,430,189,47),func():show_mode("delivery_approach"),"WatchCourierApproach")
+ control_service=_button("Вызвать службу отлова",Rect2(478,381,250,47),_call_control,"RaccoonControl")
+ control_service.hide()
+ control_status=_label("",Rect2(478,333,278,45),15);control_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;control_status.hide()
  var near:=Vector2(17,107)
  for id:String in ["water","tea","coffee","food","ammo","phone"]:
   quick[id]=_button("Телефон" if id=="phone" else Ledger.TITLES[id],Rect2(near,Vector2(132,47)),show_mode.bind(id),"Supply_"+id)
@@ -214,6 +219,12 @@ func start_refill()->void:
 
 func play_prop(action_id:String)->void:
  if is_instance_valid(props):props.animate_action(action_id)
+
+func _call_control()->void:
+ if not is_instance_valid(table.raccoons):return
+ var delay:int=table.raccoons.call_service()
+ if delay>0:props.play_interaction("button",props.PHONE_AT,-8.)
+ _layout()
 
 func _toggle_speed()->void:
  express=not express;_layout()
@@ -366,6 +377,15 @@ func _layout()->void:
  action.disabled=table.checkin_waiting() or table.view_in_motion or (mode=="food" and (stock.food<=0 or stock.satiety>=100. or feeder>0.)) or (mode in ["door","peek"] and order.get("phase") not in ["knock","open"]) or (mode in ["bag","claim"] and order.get("phase")!="open")
  claim_button.visible=active and mode=="bag" and order.get("phase")=="open"
  panel.visible=active and mode in ["phone","claim"]
+ var rac=table.raccoons
+ var event_live:bool=is_instance_valid(rac) and rac.active() and active and mode=="phone"
+ control_service.visible=event_live;control_status.visible=event_live
+ if event_live:
+  var called:bool=rac.state.service_due>=0.
+  control_service.disabled=called or table.view_in_motion
+  control_service.text="Служба уже вызвана" if called else "Вызвать службу отлова"
+  var seconds:int=rac.service_remaining()
+  control_status.text="Отлов на месте" if rac.state.phase=="service" else ("Прибытие через %d:%02d"%[seconds/60,seconds%60] if called else "Еноты на участке")
  if not panel.visible:return
  var complaint:=mode=="claim"
  headline.text="Чего не хватает?" if complaint else "Телефон · заказ на смену"

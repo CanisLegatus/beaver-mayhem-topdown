@@ -595,6 +595,7 @@ func refresh()->void:
   var reason:String=t._guard_dog_block_reason()
   var compact:=""
   if t.night.dogs>0.:compact="%d с"%ceili(t.night.dogs)
+  elif "енотов" in reason:compact="Еноты"
   elif "во дворе" in reason:compact="Во дворе"
   elif "выходит" in reason:compact="Выходит…"
   elif float(t.supply_stock.get("satiety",100.))<20.:compact="Голодна"

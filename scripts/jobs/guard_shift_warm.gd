@@ -82,6 +82,12 @@ func _warm()->void:
    _show(body)
    body.position=Vector3(-1.9+.9*i,.02,-7.7)
    i+=1
+ if is_instance_valid(table.raccoons):
+  var r_index:=0
+  for body:Node3D in table.raccoons.warm_bodies():
+   _show(body);body.position=Vector3(-1.3+r_index*.8,.04,-7.2);r_index+=1
+  if is_instance_valid(table.raccoons.van):
+   _show(table.raccoons.van);table.raccoons.van.position=Vector3(5.,.04,-20.56)
  # Prime both real worker material/skin instances behind the loading HUD.
  var walker=table.head_look.get("walk") if is_instance_valid(table.head_look) else null
  if is_instance_valid(walker):

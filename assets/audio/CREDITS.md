@@ -155,3 +155,8 @@ All new sound files are excerpts from real recordings. No synthetic source, AI a
 Edited historical U.S. government recordings, generally not subject to U.S. copyright; not bespoke voice acting, contemporary operational communication, or evidence of any NASA association/endorsement. No music or generated voices. Russian notice contains fictional game information, rather than a translation of the archival atmosphere.
 
 The cabinet, drawers and rotary-dial mechanical accent reuse in-project Kenney CC0 wood door/latch recordings; packet rustle reuses Kenney recorded page foley; footsteps Fantozzi CC0; car ArttuSal CC0; water Moonlight Dancer CC0. Source details are recorded in the existing audio credits and guard recording manifest. The relatch sound is a fictional game cue, made from the existing cabinet latch recording, not an actual weapon operation.
+
+### Raccoon infestation
+- Bryan C. Smith, [Common Raccoon, iNaturalist #377963674](https://www.inaturalist.org/observations/377963674), sound 2055778, CC BY 4.0. Four edited short chitter/vocalization clips.
+- John Schmidt (“John”), [Common Raccoon, iNaturalist #234473075](https://www.inaturalist.org/observations/234473075), sound 1155835, CC BY 4.0. One edited vocalization clip.
+- Edits include trim, mono conversion, EQ, noise reduction, level and fades. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

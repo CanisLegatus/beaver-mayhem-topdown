@@ -181,6 +181,7 @@ func shoot()->void:
   effect_point=origin+direction*float(chosen.distance)
   _settle_shot(chosen,true)
  _warn_nearby_raiders(origin,effect_actor)
+ if is_instance_valid(t.raccoons):t.raccoons.frighten(origin)
  t.night.reload_until=float(t.night.seconds)+Watch.RELOAD_S
  if not t.supply_stock.is_empty():
   t.supply_stock.ammo-=1
