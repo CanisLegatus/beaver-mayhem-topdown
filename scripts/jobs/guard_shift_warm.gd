@@ -3,8 +3,18 @@ extends ColorRect
 ## accepting gameplay. No second SubViewport, no mock shift and no audio cues.
 var table
 const Watch=preload("res://scripts/jobs/guard_night.gd")
+const Style=preload("res://scripts/systems/service_menu_style.gd")
+const LoadingArt=preload("res://assets/jobs/guard/guard-loading-r30.webp")
+const LoadingMotion=preload("res://scripts/jobs/guard_loading_art_r30.gdshader")
+signal pass_completed(completed:int,total:int)
+var art:TextureRect
+var tag:Label
+var heading:Label
 var note:Label
+var percent:Label
 var bar:ProgressBar
+var planned_passes:=0
+var completed_passes:=0
 var stamps:Array=[]
 var restored:=false
 
@@ -24,27 +34,103 @@ func start(target:Control,exercise_without_graphics:=false)->void:
  table.process_mode=Node.PROCESS_MODE_DISABLED
  table.set_meta("guard_warming",true)
  size=table.size
- color=Color("#101813")
+ color=Color("#080707")
  mouse_filter=Control.MOUSE_FILTER_STOP
  z_index=100
- note=Label.new()
- note.position=Vector2(184,197);note.size=Vector2(592,58)
- note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- note.add_theme_font_size_override("font_size",24)
- note.add_theme_color_override("font_color",Color("#efc27f"))
- add_child(note)
+ # Fit the supplied panoramic composition across the whole logical screen.
+ # The footer extends beneath the art, without cropping characters/props.
+ art=TextureRect.new()
+ art.name="GuardLoadingArt"
+ art.texture=LoadingArt
+ art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+ art.stretch_mode=TextureRect.STRETCH_SCALE
+ art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ var motion:=ShaderMaterial.new()
+ motion.shader=LoadingMotion
+ art.material=motion
+ add_child(art)
+ tag=Style.label(self,"B E A V E R   M A Y H E M",Rect2(),18,Color("#f1a042"),true)
+ tag.name="GameTitle"
+ heading=Style.label(self,"НОЧНАЯ СМЕНА",Rect2(),40,Color("#ffe6b6"),true)
+ heading.name="ShiftTitle"
+ note=Style.label(self,"",Rect2(),18,Color("#f4e3bf"))
+ note.name="LoadingPhase"
+ note.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ percent=Style.label(self,"0%",Rect2(),23,Color("#fff0d1"),true)
+ percent.name="CompletedPercent"
+ percent.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  bar=ProgressBar.new()
- bar.position=Vector2(230,273);bar.size=Vector2(500,24)
- bar.max_value=8;bar.show_percentage=false;add_child(bar)
+ bar.name="CompletedPasses"
+ bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ var track:=StyleBoxFlat.new()
+ track.bg_color=Color("#413936");track.set_corner_radius_all(4)
+ var fill:=StyleBoxFlat.new()
+ fill.bg_color=Color("#f6ac36");fill.set_corner_radius_all(4)
+ bar.add_theme_stylebox_override("background",track)
+ bar.add_theme_stylebox_override("fill",fill)
+ bar.show_percentage=false
+ planned_passes=_count_passes()
+ bar.max_value=planned_passes
+ add_child(bar)
+ _layout_art()
+ table.frame_plate.item_rect_changed.connect(_layout_art)
  _status(0,"Подготовка ночной смены")
  _warm.call_deferred()
+
+func _layout_art()->void:
+ # The guard's native picture can extend past its fixed HUD coordinates on
+ # wide phones. Cover that true rectangle, not merely the 960x540 table;
+ # never expose warmup camera moves along the edges of an expanded viewport.
+ position=table.frame_plate.position
+ size=table.frame_plate.size
+ var art_width:=minf(size.x,size.y*float(LoadingArt.get_width())/float(LoadingArt.get_height()))
+ art.size=Vector2(art_width,art_width*float(LoadingArt.get_height())/float(LoadingArt.get_width()))
+ art.position=Vector2((size.x-art_width)*.5,0.)
+ var inset:=size.x*.032
+ var footer_y:=size.y-151.
+ tag.position=Vector2(inset,footer_y);tag.size=Vector2(size.x-2.*inset,26.)
+ heading.position=Vector2(inset,footer_y+25.);heading.size=Vector2(size.x*.45,57.)
+ note.position=Vector2(size.x*.46,size.y-65.);note.size=Vector2(size.x*.41,34.)
+ percent.position=Vector2(size.x*.88,size.y-65.);percent.size=Vector2(size.x*.088,34.)
+ bar.position=Vector2(inset,size.y-24.);bar.size=Vector2(size.x-2.*inset,8.)
 
 func _input(_event:InputEvent)->void:
  if is_visible_in_tree() and not restored:get_viewport().set_input_as_handled()
 
-func _status(progress:int,caption:String)->void:
- bar.value=progress
+func _status(_phase:int,caption:String)->void:
+ # Phase names indicate the actual work in flight, not a time estimate.
  note.text=caption
+
+func _count_passes()->int:
+ # Mirrors only conditional submissions in _warm and its helpers; every
+ # completed _render_frame increments once, after actual frame_post_draw.
+ var total:=9 # entry/yard/dog, 3 cards, kettle/coffee, restoration
+ if table.night.has("payroll") and not table.state.get("dealt",true):total+=1
+ if table.has_method("guard_warm_diagnostic_view"):
+  total+=1
+  var panel=table.get("diagnostic")
+  if is_instance_valid(panel) and panel.has_method("_set_open_preview"):total+=1
+ if is_instance_valid(table.supply) and is_instance_valid(table.supply.props):total+=11
+ var walker=table.head_look.get("walk") if is_instance_valid(table.head_look) else null
+ if is_instance_valid(walker):total+=9
+ var grid=table.get("power_grid")
+ var beam:=is_instance_valid(table.get("flashlight"))
+ if grid!=null:
+  total+=11 # all-powered bearings, 6 night bearings, refresh, restore
+  if beam:total+=2
+ var weather=table.weather
+ if is_instance_valid(weather) and is_instance_valid(weather.drops):
+  total+=6
+  if weather.plan.kind=="storm":total+=2
+  if grid!=null:total+=1
+  if beam:total+=1
+ var group=table.raccoons
+ if is_instance_valid(group) and not group.actors.is_empty():
+  total+=1
+  if is_instance_valid(group.team):
+   total+=1
+   if grid!=null:total+=1
+ return total
 
 func _show(node:Node3D)->void:
  if not is_instance_valid(node):return
@@ -63,6 +149,10 @@ func _render_frame()->void:
  # post_draw, not just process_frame: actually submit the active camera pass.
  await get_tree().process_frame
  if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
+ completed_passes+=1
+ bar.value=completed_passes
+ percent.text="%d%%" % floori(100.*float(completed_passes)/float(planned_passes))
+ pass_completed.emit(completed_passes,planned_passes)
 
 func _warm()->void:
  var saved:Transform3D=table.camera.transform
@@ -238,8 +328,9 @@ func _warm()->void:
    await _render_frame()
   _undo_visuals()
  table.camera.transform=saved;table.camera.fov=lens
- _status(8,"Готово")
+ _status(8,"Возвращаем исходное состояние")
  await _render_frame()
+ if completed_passes!=planned_passes:push_error("Guard loading pass plan mismatch")
  table.viewport.render_target_update_mode=update
  restored=true
  table.remove_meta("guard_warming")

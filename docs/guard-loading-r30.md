@@ -1,0 +1,11 @@
+# Guard loading screen R30
+
+The original user-supplied illustration was edited by ImageGen solely to remove baked text, percentage and progress bar. The real Godot screen uses a single CanvasItem shader with local glass droplets, mug vapour, ear twitch, raccoon peek and breaker light flicker. No second 3D scene, render target, animation timer or fixed minimum duration is added. The art is preloaded. A separate opaque Control covers the actual frame_plate rectangle including expanded Android aspect ratios. Godot labels, title, percent and bar remain separate.
+
+Every completed existing render submission increments progress after RenderingServer.frame_post_draw; headless test mode increments after process_frame and does not prove a GPU draw. Conditional forecast/incident paths determine the planned count. This is completion of pass units, not an estimate of wall-clock time; the synchronous scene construction precedes this existing warm-up veil.
+
+Before a cloud executor reset, the public menu-path focused headless test returned 504/504, with clear/no incident 45/45, rain/no incident 53/53, and storm/incident 58/58. It verified monotonic progress, blocked touch, widened native frame coverage, camera, charge/stock/grid/night and native quality restoration. The canvas shader independently compiled, linked and rendered on Mesa GLES3.2 surfaceless llvmpipe; its five local regions changed and the unaffected beaver region remained pixel-identical. Real Godot graphical capture was blocked by the X server's local socket failure.
+
+The files here were reconstructed from their recorded source-producing tool calls after the executor reset. No pre-reset content hashes were saved for comparison; 504/504 applies to the pre-reset source, not a fresh run of this reconstructed commit. A fresh exact-device visual/performance test remains required.
+
+The original cleaned WebP was also lost in that reset. The recovered edit was regenerated from the same user reference, preserving the aspect and intended mask positions. New art source SHA256 ec9aff78d95f64f4100d3e05853b818204ef4a8e9dc0f11d7f075958a4fe59e7 (683496 bytes); its visual animation still needs a fresh review with the recovered shader.
