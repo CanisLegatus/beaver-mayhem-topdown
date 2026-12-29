@@ -53,7 +53,7 @@ func _initialize():
 			if s.is_empty():continue
 			for i in 12:
 				var v=p.view(s,0)
-				for e in [Vector2(.6,.4),Vector2(.9,.6),Vector2(1.40,.75),Vector2(.45,.75)]:test(v,e)
+				for e in [Vector2(.6,.4),Vector2(.9,.6),Vector2(1.40,.75),Vector2(.45,.75),Vector2(1.02,.58),Vector2(.45,.36)]:test(v,e)
 				var a=p.legal_actions(s,int(s.turn))
 				if a.is_empty():break
 				var step=p.apply_action(s,a[i%a.size()])
