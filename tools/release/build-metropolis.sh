@@ -326,6 +326,7 @@ else
   smoke_check guard_portals_r14 30
   smoke_check guard_perimeter_r14 30
   smoke_check guard_sky_r14 30
+  # The scheduler includes radio waves in its 10,000-seed shared budget.
   smoke_check guard_schedule_r15 30
   smoke_check guard_power_runtime_r15 30
   smoke_check guard_freecell_retry_r15 30

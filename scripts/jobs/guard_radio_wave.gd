@@ -8,7 +8,7 @@ const LEAD_MIN:=16
 const LEAD_MAX:=28
 const RADIO_ROLL:=22
 
-static func plan(seed_value:int,raids:Array,force:=false)->Dictionary:
+static func plan(seed_value:int,raids:Array,force:=false,wanted_override:=0)->Dictionary:
  var rng:=RandomNumberGenerator.new()
  rng.seed=hash(["guard-radio-thrashers-v1",seed_value])
  if rng.randi_range(0,99)>=RADIO_ROLL and not force:return {}
@@ -22,7 +22,7 @@ static func plan(seed_value:int,raids:Array,force:=false)->Dictionary:
  if rooms.is_empty():return {}
  var begin:=rooms[rng.randi_range(0,rooms.size()-1)]
  var kind:=rng.randi_range(0,99)
- var wanted:=1 if kind<25 else 2 if kind<55 else 3 if kind<86 else 5
+ var wanted:=wanted_override if wanted_override in [1,2,3,5] else (1 if kind<25 else 2 if kind<55 else 3 if kind<86 else 5)
  return {"schema":1,"begin":float(begin),"warn_at":float(begin-rng.randi_range(LEAD_MIN,LEAD_MAX)),
   "wanted":wanted,"warned":false,"started":false,"done":false,"lost":0,"actors":[],
   "dog_id":-1,"dog_due":0.0,"dog_used":false}
@@ -56,7 +56,11 @@ static func valid(raw:Variant,clock:float)->bool:
 
 static func attach(n:Dictionary)->void:
  if not n.has("radio"):
-  n.radio=plan(n.seed,n.get("raids",[])) if n.schema==2 else {}
+  if n.has("radio_quota"):
+   var quota:int=int(n.radio_quota) if n.radio_quota is int else 0
+   n.radio=plan(n.seed,n.get("raids",[]),true,quota) if n.schema==2 and quota in [1,2,3,5] else {}
+  else:
+   n.radio=plan(n.seed,n.get("raids",[])) if n.schema==2 else {}
   if not n.radio.is_empty() and n.seconds>n.radio.warn_at:n.radio={}
  elif not valid(n.radio,n.seconds):
   # Leave a corrupted event inert, never reroll a new paid guard shift.

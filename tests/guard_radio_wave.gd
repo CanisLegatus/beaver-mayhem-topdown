@@ -59,6 +59,22 @@ func _public_shift()->void:
  while t.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
  if not preload("res://tests/guard_context_fixture.gd").checked_in(t):printerr("FAIL check-in fixture");quit(1);return
  t.set_process(false)
+ # Verify actual seated player's compact captions and spatial radio voice
+ # in the paid shift, before substituting the existing forced wave fixture.
+ t.night.chatter=[[100,0,false]]
+ t.night.radio={}
+ t.night.seconds=100.
+ t._radio_events()
+ var chatter_voice:AudioStreamPlayer3D=t.supply.props.radio_voice
+ check(is_instance_valid(chatter_voice) and chatter_voice.get_parent()==t.supply.props.radio,"ambient audio at physical radio")
+ check(t.radio_caption.visible and "койота" in t.radio_caption.text,"ambient question visible in actual UI")
+ t.night.seconds=103.2
+ t._radio_events()
+ check(t.radio_caption.visible and "медведя" in t.radio_caption.text,"ambient reply after three seconds")
+ check(t.supply.props.radio_voice==chatter_voice,"one localized transmission per conversation")
+ t.night.seconds=108.
+ t._radio_events()
+ check(not t.radio_caption.visible,"ambient subtitle clears")
  t.night.clear();t.night.merge(setup_wave(5))
  t.night.raids=[]
  t.attention.setup(t.night)

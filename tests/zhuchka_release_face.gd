@@ -125,13 +125,17 @@ func tier(low:bool)->void:
  check(shut and was_open,"legacy blink cue animates real eyelid geometry and then opens")
  await tap(table.head_look.back)
  await create_timer(.65).timeout
- check(Context.focus(table,"lever"),"physical lamp control")
- await tap(table.head_look.primary)
  var optics:ShaderMaterial=face.cap_materials[0]
- check(not table.lamp_on and is_zero_approx(float(optics.get_shader_parameter("practical_radiance"))),"in-booth lamp removes its actual reflected contribution")
- check(Context.focus(table,"lever"),"physical lamp control restores light")
+ check(not table.lamp_on and not table.desk_lamp_on and is_zero_approx(float(optics.get_shader_parameter("practical_radiance"))),"manual circuits start off with no false reflected contribution")
+ # The exterior board now owns all lighting. Its real walking/touch route
+ # is covered by guard_power_runtime_r15; this test isolates dog optics.
+ check(Context.focus(table,"lever"),"old interior lever remains inspectable")
  await tap(table.head_look.primary)
- check(table.lamp_on and float(optics.get_shader_parameter("practical_radiance"))>0.,"lamp restores reflected contribution")
+ check(not table.desk_lamp_on,"interior switch cannot bypass breaker")
+ check(table.toggle_guard_breaker("breaker_7"),"actual desk-light circuit enabled")
+ check(table.desk_lamp_on and float(optics.get_shader_parameter("practical_radiance"))>0.,"desk lamp restores reflected contribution")
+ check(table.toggle_guard_breaker("breaker_7") and not table.desk_lamp_on and is_zero_approx(float(optics.get_shader_parameter("practical_radiance"))),"manual desk breaker removes its reflected contribution")
+ check(table.toggle_guard_breaker("breaker_7") and float(optics.get_shader_parameter("practical_radiance"))>0.,"restore desk light for face presentation")
  check(Context.focus(table,"dog"),"return to physical Zhuchka context")
  await tap(table.head_look.primary)
  await create_timer(.65).timeout

@@ -11,6 +11,7 @@ var checkin_terminal:Node3D
 var checkin_clock:Label3D
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
 const GuardRadio=preload("res://scripts/jobs/guard_radio_wave.gd")
+const GuardChatter=preload("res://scripts/jobs/guard_radio_chatter.gd")
 const GuardRadioActors=preload("res://scripts/jobs/guard_radio_actors.gd")
 const GuardSupplyFlow=preload("res://scripts/jobs/guard_supply_flow.gd")
 const GuardAttention=preload("res://scripts/jobs/guard_attention.gd")
@@ -67,6 +68,7 @@ var keeper_card_stock:Mesh
 var selected:=Vector2i(-1,-1)
 var hint_to:=-1
 var notice:Label
+var radio_caption:Label
 var status:Label
 var undo_button:Button
 var stack_button:Button
@@ -221,6 +223,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    tea.supplies_changed.connect(supply.sync)
    tea.refill_started.connect(supply.start_refill)
    GuardRadio.attach(night)
+   if night.has(Payroll.KEY):GuardChatter.attach(night)
    if not night.radio.is_empty():
     radio_cast=GuardRadioActors.new();radio_cast.setup(yard)
   for room_node:Node in [board_space,tea,diagnostic]:cozy.mark_room(room_node)
@@ -620,6 +623,14 @@ func _build_controls()->void:
   view_button.tooltip_text="Посмотреть в окно и проверить двор"
   dog_button.tooltip_text="Повернуться налево к Жучке"
  notice=_label("",Rect2(17,448,927,31),17,Color.WHITE)
+ if not night.is_empty():
+  radio_caption=_label("",Rect2(16,87,650,40),15,Color("#d4e5be"))
+  radio_caption.name="ThrashersCaption"
+  radio_caption.clip_text=false
+  radio_caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  radio_caption.add_theme_color_override("font_shadow_color",Color(0,0,0,.95))
+  radio_caption.add_theme_constant_override("shadow_offset_y",2)
+  radio_caption.hide()
  if night.is_empty():
   undo_button=_button("Отменить ход",Rect2(16,488,143,48),_undo)
   hint_button=_button("Подсказка",Rect2(165,488,117,48),_hint)
@@ -1283,7 +1294,16 @@ func _radio_events()->void:
  var cues:=GuardRadio.step(night)
  if "radio" in cues:
   if is_instance_valid(supply.props):supply.props.play_radio_warning(int(night.seed),float(night.radio.begin))
-  if not _guard_asleep():_set_notice("Thrashers Radio · Соседи заметили налётчиков. Следи за двором.",GOLD)
+  if not _guard_asleep():_set_notice("Thrashers Radio · "+GuardChatter.warning_text(night),GOLD)
+ var ambient_radio:=GuardChatter.sample(night)
+ if is_instance_valid(radio_caption):
+  var near_radio:=is_instance_valid(supply.props.radio) and camera.global_position.distance_to(supply.props.radio.global_position)<9.
+  radio_caption.visible=not ambient_radio.is_empty() and not _guard_asleep() and near_radio and not night.finished
+  if radio_caption.visible:radio_caption.text="Thrashers Radio · "+str(ambient_radio.text)
+ if ambient_radio.get("start",false) and is_instance_valid(supply.props) and not _guard_asleep():
+  # Existing approved archival recording is intentionally generic mumble;
+  # fictional Russian captions are not literal translations.
+  supply.props.play_radio_warning(int(night.seed),float(ambient_radio.at))
  var scared:=GuardRadio.dog_step(night,supply_stock) if _zhuchka_available() and not _guard_dog_in_motion() else 0
  if scared>0:_wave_dog_cue(scared)
  if "loss" in cues and not _guard_asleep():_set_notice("Налётчики унесли мешок · −⅙ заработка." if night.has(Payroll.KEY) else "Налётчики унесли мешок · −$%d."%GuardNight.PENALTY,GOLD)

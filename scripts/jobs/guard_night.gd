@@ -36,21 +36,42 @@ const MIN_SPACING:=38 # max approach (18) + carry (13) + flee (3), then at least
 const LAST_START:=int(DURATION)-38
 const FIRST_RAID_MIN:=120 # 2 active minutes: time to settle into the shift
 const FIRST_RAID_MAX:=240 # no more empty first twelve minutes by design
+# Paid shifts draw a hidden intensity once, including all radio visitors.
+# The separate radio event is allocated out of this same headcount.
+static func shift_budget(seed_value:int)->Dictionary:
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=hash("guard/raids/mood/v5:%d"%seed_value)
+ var mood:=rng.randi_range(0,99)
+ var profile:=0 if mood<30 else 1 if mood<80 else 2 if mood<97 else 3
+ var total:=rng.randi_range([2,5,9,13][profile],[4,8,12,16][profile])
+ var quota:=0
+ if rng.randi_range(0,99)<[0,18,40,75][profile]:
+  quota=[1,2,3,5][rng.randi_range(0,2 if profile==1 else 3)]
+  if quota>total-2:quota=mini(3,total-2)
+ return {"profile":profile,"total":total,"radio":quota}
+
 static func build_plan(seed_value:int,busy:=false)->Array:
  var rng:=RandomNumberGenerator.new()
- rng.seed=hash(("guard/raids/v4:%d" if busy else "guard/raids/v3:%d")%seed_value)
+ rng.seed=hash(("guard/raids/v5:%d" if busy else "guard/raids/v3:%d")%seed_value)
  var mood:=rng.randi_range(0,99)
  # Even an uneventful shift has two opportunities to actually guard the lot.
  # Existing saved plans remain authoritative (see _valid_plan).
  var count:=2
  if mood>=37 and mood<73:count=rng.randi_range(2,3)
  elif mood>=73:count=rng.randi_range(4,LOT)
- if busy:count=rng.randi_range(6,MAX_VISITS)
- var first:=rng.randi_range(BUSY_FIRST_MIN,BUSY_FIRST_MAX) if busy else rng.randi_range(FIRST_RAID_MIN,FIRST_RAID_MAX)
- var radio_gap:=rng.randi_range(1,count-1) if busy else -1
+ var reserve:=false
+ var budget:=shift_budget(seed_value) if busy else {}
+ if busy:
+  count=int(budget.total)-int(budget.radio)
+  reserve=int(budget.radio)>0
+ var first:=rng.randi_range(FIRST_RAID_MIN,FIRST_RAID_MAX)
+ if busy:
+  var profile:int=budget.profile
+  first=rng.randi_range([90,75,60,45][profile],[210,160,120,80][profile])
+ var radio_gap:=rng.randi_range(1,count-1) if reserve else -1
  var rolls:Array[int]=[0]
  var raids:Array=[]
- var slack:=LAST_START-first-MIN_SPACING*(count-1)-(RADIO_GAP_BONUS if busy else 0)
+ var slack:=LAST_START-first-MIN_SPACING*(count-1)-(RADIO_GAP_BONUS if reserve else 0)
  # A minority of heavy shifts cluster after the first visit, preserving
  # clear time for each actor. Radio attacks still own their parallel slots.
  var burst:=not busy and count>=4 and posmod(hash(["guard/raid-wave/v1",seed_value]),4)==0
@@ -61,7 +82,7 @@ static func build_plan(seed_value:int,busy:=false)->Array:
   var kind:=rng.randi_range(0,99)
   var approach:=rng.randi_range(3,5) if kind<25 else rng.randi_range(8,13) if kind<72 else rng.randi_range(15,18)
   var escape:=rng.randi_range(4,5) if kind<25 else rng.randi_range(7,11) if kind<72 else rng.randi_range(10,13)
-  raids.append([first+rolls[i]+MIN_SPACING*i+(RADIO_GAP_BONUS if busy and i>=radio_gap else 0),approach,escape,
+  raids.append([first+rolls[i]+MIN_SPACING*i+(RADIO_GAP_BONUS if reserve and i>=radio_gap else 0),approach,escape,
    rng.randi_range(0,5),rng.randi_range(0,5),rng.randi_range(-100,100),rng.randi_range(-80,80)])
  return raids
 
@@ -77,6 +98,7 @@ static func create_shift(variant:int,seed_value:int)->Dictionary:
  var n:=create(seed_value)
  n[Ledger.KEY]=Ledger.create()
  n.raids=build_plan(seed_value,true)
+ n.radio_quota=shift_budget(seed_value).radio
  n.clock_profile=CLOCK_PROFILE
  n.checkin=preload("res://scripts/jobs/shift_check_in.gd").make(DURATION,0)
  state.night=n
