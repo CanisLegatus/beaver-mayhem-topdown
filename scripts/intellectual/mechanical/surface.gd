@@ -33,6 +33,7 @@ var _selected_disk=""
 var _number_view:SubViewport
 var _number_texture:Texture2D
 var _number_shader:Shader
+var _wood_shader:Shader
 var _layout_key=""
 var _destinations:Dictionary={}
 var _tweens:Dictionary={}
@@ -46,8 +47,9 @@ const COLORS=[Color("#ac5339"),Color("#e2af55"),Color("#527557"),Color("#6585a4"
 func setup(g:String,v:String,dim:Vector2,cam:Camera3D):
 	game=g;variant=v;extent=Vector2(maxf(.28,dim.x),maxf(.25,dim.y));camera=cam
 	_world=Node3D.new();add_child(_world)
-	_number_view=SubViewport.new();_number_view.size=Vector2i(640,640);_number_view.transparent_bg=true;_number_view.disable_3d=true;_number_view.render_target_update_mode=SubViewport.UPDATE_ONCE;add_child(_number_view)
-	var ink=NumberInk.new();_number_view.add_child(ink);ink.size=Vector2(640,640);_number_texture=_number_view.get_texture()
+	if g in ["fifteen","soma"]:
+		_number_view=SubViewport.new();_number_view.size=Vector2i(640,640);_number_view.transparent_bg=true;_number_view.disable_3d=true;_number_view.render_target_update_mode=SubViewport.UPDATE_ONCE;add_child(_number_view)
+		var ink=NumberInk.new();_number_view.add_child(ink);ink.size=Vector2(640,640);_number_texture=_number_view.get_texture()
 	_foley=AudioStreamPlayer3D.new();add_child(_foley);_foley.unit_size=.6;_foley.max_distance=2.
 	# Reuse licensed contact recording already shipped for physical wooden props.
 	for path in ["res://assets/audio/jobs/guard/foley/drawer_contact.ogg","res://assets/audio/jobs/guard/foley/button_1.ogg","res://assets/audio/jobs/guard/foley/repair_close.ogg"]:
@@ -56,7 +58,8 @@ func _material(kind:String,color:Color)->Material:
 	var key=kind+str(color)
 	if _materials.has(key):return _materials[key]
 	if kind=="wood":
-		var shader=Shader.new();shader.code="""shader_type spatial;
+		if _wood_shader==null:
+			_wood_shader=Shader.new();_wood_shader.code="""shader_type spatial;
 		uniform vec4 tone:source_color=vec4(.45,.24,.13,1.);
 		varying vec3 wood;
 		float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -69,7 +72,7 @@ func _material(kind:String,color:Color)->Material:
 			float fine=noise(vec2(p.x*970.+warp*4.,p.y*37.));
 			ALBEDO=tone.rgb*(.58+.22*band+.07*fine);ROUGHNESS=.78+.10*fine;
 		}"""
-		var m=ShaderMaterial.new();m.shader=shader;m.set_shader_parameter("tone",color);_materials[key]=m;return m
+		var m=ShaderMaterial.new();m.shader=_wood_shader;m.set_shader_parameter("tone",color);_materials[key]=m;return m
 	var mat=StandardMaterial3D.new();mat.albedo_color=color;mat.roughness=.37 if kind=="metal" else .85;mat.metallic=.63 if kind=="metal" else 0.
 	if kind=="ghost":mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	_materials[key]=mat;return mat
@@ -126,7 +129,8 @@ func _number(parent:Node3D,num:int,cell:float,_y:float):
 	if mesh==null:return
 	var key="%d/%f"%[num,cell]
 	if _numbers.has(key):mesh.material_override=_numbers[key];return
-	var shader=Shader.new();shader.code="""shader_type spatial;
+	if _number_shader==null:
+		_number_shader=Shader.new();_number_shader.code="""shader_type spatial;
 		uniform sampler2D ink : source_color, filter_linear;
 		uniform vec2 stamp;
 		uniform float width=.08;
@@ -145,7 +149,7 @@ func _number(parent:Node3D,num:int,cell:float,_y:float):
 			ALBEDO=mix(wood,vec3(.11,.065,.028),letter);
 			ROUGHNESS=.79;
 		}"""
-	var mat=ShaderMaterial.new();mat.shader=shader;mat.set_shader_parameter("ink",_number_texture)
+	var mat=ShaderMaterial.new();mat.shader=_number_shader;mat.set_shader_parameter("ink",_number_texture)
 	mat.set_shader_parameter("stamp",Vector2((num-1)%5,(num-1)/5));mat.set_shader_parameter("width",cell)
 	mat.set_shader_parameter("tone",Color("#cfb080") if num%2 else Color("#bc9966"));mesh.material_override=mat;_numbers[key]=mat
 func _node(id:String,at:Vector3)->Node3D:
