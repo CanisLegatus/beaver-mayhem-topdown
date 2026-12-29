@@ -13,7 +13,7 @@ func go():
 		var surface=S.new();sc.add_child(surface);surface.setup(game,id,Vector2(1.6,1.),cam)
 		var state=G.new_game(game,id,14)
 		if game=="domino":
-			for j in range(10):
+			for j in range(5):
 				if state.status!="playing":break
 				var a=G.ai_action(G.view(state,state.turn),j+4)
 				state=G.apply_action(state,a).state
@@ -22,6 +22,11 @@ func go():
 		if folder.is_empty():folder="/tmp"
 		var im=root.get_texture().get_image()
 		if im==null or im.is_empty() or im.save_png(folder.path_join(game+".png"))!=OK:quit(1);return
+		if game=="domino":
+			cam.position=Vector3(0,.52,.33);cam.look_at(Vector3(0,0,.2));cam.size=.57
+			await create_timer(.6).timeout;await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(folder.path_join("domino_close.png"))
+			cam.position=Vector3(.03,1.1,.62);cam.look_at(Vector3.ZERO);cam.size=1.12
 		if game=="programmable_robot":
 			var u=float(surface.robot.get_meta("unit"))
 			cam.position=surface.robot.global_position+Vector3(u*3.2,u*5,u*4);cam.look_at(surface.robot.global_position);cam.size=u*3.8

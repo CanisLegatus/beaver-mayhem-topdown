@@ -21,6 +21,11 @@ static func terrain(variant:String)->Dictionary:
 	return {"w":w,"h":h,"cells":cells,"objects":objects,"exit":[8,5] if variant=="line" else [8,6]}
 static func init(variant:String,seed_:int,o:Dictionary)->Dictionary:
 	if not variant in VARIANTS:return {}
+	var supplied_board:Variant=o.get("digital_board",{})
+	if not supplied_board is Dictionary:return {}
+	if not supplied_board.is_empty():
+		var path="res://scripts/intellectual/electronics/digital.gd"
+		if not ResourceLoader.exists(path) or not bool(load(path).validate(supplied_board)):return {}
 	var map=terrain(variant)
 	if variant=="custom" and o.has("terrain"):
 		var t=o.terrain
@@ -220,7 +225,7 @@ static func legal(s:Dictionary,i:int)->Array:
 		a.append({"id":"pause","type":"pause","label":"Пауза"} if s.running else {"id":"run","type":"run","label":"Запуск"})
 		if not s.running:a.append({"id":"step","type":"step","label":"Один такт"})
 		for j in range(4):a.append({"id":"switch"+str(j),"type":"switch","index":j,"label":"Переключатель "+str(j)})
-		if s.variant=="custom":a.append({"id":"edit_cell","type":"edit_cell","label":"Модуль полигона","parameters":["x","z","kind"]})
+		if s.variant=="custom" and not s.running:a.append({"id":"edit_cell","type":"edit_cell","label":"Модуль полигона","parameters":["x","z","kind"]})
 	return a
 static func apply(s0:Dictionary,req:Dictionary)->Dictionary:
 	var s=s0.duplicate(true);var id=str(req.get("id",""));var kind=str(req.get("type",""))

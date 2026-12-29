@@ -2088,6 +2088,7 @@ func _mount_book(script:GDScript,id:String,pages:Array[String])->void:
  var source_book=id if id.begins_with("b.") else "b."+id
  if not ReadingCatalog.is_rich(id):social_sources.reader_shown(source_book,pages.size(),inventory.book_page(id))
  book_reader.progress_changed.connect(work_board.book_write_reading)
+ book_reader.exercise_requested.connect(_intellectual_exercise)
  book_reader.changed.connect(func(page:int):
   inventory.mark_book(id,page)
   if not ReadingCatalog.is_rich(id) and is_instance_valid(book_reader) and book_reader._reading:social_sources.spread_committed(source_book,page))
@@ -2450,3 +2451,24 @@ func set_immortal(value:bool):
  update_hud()
 func grant_test_money():
  test_money=true;money=1000000;update_hud()
+
+func _intellectual_exercise(exercise:Dictionary)->void:
+ var registry=preload("res://scripts/intellectual/shared/registry.gd")
+ var store_api=preload("res://scripts/intellectual/shared/store.gd")
+ var game_id:=String(exercise.get("game",""))
+ var row:Dictionary=registry.row(game_id)
+ if row.is_empty() or not exercise.get("options",{}) is Dictionary:return
+ var data:Dictionary=inventory.intellectual_games
+ var record:Dictionary={}
+ var key:="exercise:"+game_id+":"+String(exercise.get("variant",""))+":"+str(int(exercise.get("seed",0)))+":"+str(hash(exercise.get("options",{})))
+ for r:Dictionary in data.instances.values():
+  if r.get("exercise_key","")==key:record=r;break
+ if record.is_empty():
+  record=store_api.create(data,"practice",key,game_id,int(exercise.get("seed",0)))
+  if record.is_empty():return
+  record.exercise_key=key;record.initial_variant=String(exercise.get("variant",""));record.initial_options=exercise.options.duplicate(true) if exercise.has("options") else {}
+  store_api.move(data,record.id,"inventory","")
+ if record.location!="inventory":
+  view.toast("Упражнение уже размещено на игровой поверхности.");return
+ inventory.intellectual_selected=String(record.id)
+ view.toast("Упражнение выбрано: "+String(row.title)+". Разместите на рабочей поверхности.")

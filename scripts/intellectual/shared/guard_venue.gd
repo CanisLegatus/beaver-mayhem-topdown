@@ -10,6 +10,8 @@ var data:Dictionary
 var cabinet:Node3D
 var host:Node
 var anchor:Node3D
+var parked_host:Node
+var parked_anchor:Node3D
 var held_id:=""
 var original:Dictionary={}
 var hidden:Array[Node3D]=[]
@@ -42,6 +44,31 @@ func setup(table,store:Dictionary)->void:
   cabinet.rotation.y=-PI*.5
   cabinet.setup(data,"guard")
   t.cozy.mark_room(cabinet)
+ var on_desk:=Store.at(data,"guard","workbench")
+ if not on_desk.is_empty():
+  held_id=String(on_desk.id)
+  _restore_parked.call_deferred()
+func _restore_parked()->void:
+ var r:=Store.at(data,"guard","workbench")
+ if r.is_empty() or is_instance_valid(parked_host) or is_instance_valid(host):return
+ var row:=Registry.row(r.game)
+ var size:=Vector2(float(row.extent[0]),float(row.extent[1]))
+ size*=minf(1.,minf(1.8/size.x,.78/size.y))
+ parked_anchor=Node3D.new();parked_anchor.name="ParkedIntellectualBoard";t.space.add_child(parked_anchor);parked_anchor.position=Vector3(0,.808,-3.865)
+ _hide_old_cards()
+ parked_host=Host.new();parked_host.setup(data,String(r.id),parked_anchor,t.camera,size)
+ parked_host.set_focus(false);add_child(parked_host)
+ parked_host.ready_for_play.connect(func():if is_instance_valid(parked_host.surface):t.cozy.mark_room(parked_host.surface))
+func _hide_old_cards()->void:
+ for mesh in t.board_space.get_children():
+  if mesh is Node3D and mesh.visible and not mesh in hidden:hidden.append(mesh);mesh.hide()
+func _clear_parked()->void:
+ if is_instance_valid(parked_host):parked_host.suspend();parked_host.queue_free()
+ if is_instance_valid(parked_anchor):parked_anchor.queue_free()
+ parked_host=null;parked_anchor=null
+ for n in hidden:
+  if is_instance_valid(n):n.show()
+ hidden.clear()
 func targets()->Dictionary:
  return cabinet.targets() if is_instance_valid(cabinet) else {}
 func _record(id:String)->Dictionary:return data.get("instances",{}).get(id,{})
@@ -66,7 +93,9 @@ func select_slot(key:String)->bool:
 func return_to_cabinet()->bool:
  if not has_carry():return false
  var r:=_record(held_id)
- if not Store.move(data,held_id,"guard","cabinet:"+r.game):return false
+ if not Store.move(data,held_id,"guard","cabinet:"+r.game):
+  if not r.has("exercise_key") or not Store.move(data,held_id,"inventory",""):return false
+ _clear_parked()
  held_id=""
  if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select("")
  if is_instance_valid(cabinet):cabinet.refresh()
@@ -76,7 +105,10 @@ func open_carried()->bool:
  var r:=_record(held_id)
  var row:=Registry.row(r.game)
  var is_held:bool=row.placement=="held"
- if not is_held and not t.is_at_table():return false
+ if not is_held:
+  if not t.is_at_table():return false
+  if r.location!="guard" or r.anchor!="workbench":
+   if not Store.move(data,held_id,"guard","workbench"):return false
  pos_before=t.camera.transform;fov_before=t.camera.fov;look_before=t.head_look.looking
  walking_before=is_instance_valid(t.head_look.walk) and t.head_look.walk.active
  if walking_before:t.head_look.walk.suspend()
@@ -92,9 +124,7 @@ func open_carried()->bool:
  else:
   t.space.add_child(anchor);anchor.position=Vector3(0,.808,-3.865)
   var scale_factor:=minf(1.,minf(1.8/size.x,.78/size.y));size*=scale_factor
-  for mesh in t.board_space.get_children():
-   if mesh is Node3D and mesh.visible:
-    hidden.append(mesh);mesh.hide()
+  _hide_old_cards()
   var aim:Vector3=anchor.position
   focus_fov=51.
   var height:=maxf(.60,size.y*.60/tan(deg_to_rad(focus_fov*.5)))
@@ -104,15 +134,20 @@ func open_carried()->bool:
   t.head_look.wanted=focus_pose
  glance_pose=pos_before;glancing=false
  if r.game=="domino" and r.get("state")==null and not r.has("initial_options"):r.initial_options={"zhuchka":true}
- host=Host.new();host.setup(data,held_id,anchor,t.camera,size)
+ if is_instance_valid(parked_host) and parked_host.instance_id==held_id:
+  anchor.queue_free();anchor=parked_anchor;host=parked_host;parked_host=null;parked_anchor=null;host.set_focus(true)
+ else:
+  host=Host.new();host.setup(data,held_id,anchor,t.camera,size)
  if t.durak_wallet.size()==2:host.wallet=[t.durak_wallet[0],func(delta:int)->bool:
   if not bool(t.durak_wallet[1].call(delta)):return false
   t.Payroll.note_wallet(t.night,"cards_cash",delta)
   return true]
- host.notice.connect(func(message):t._set_notice(message,t.AQUA))
- host.ready_for_play.connect(func():if is_instance_valid(host.surface):t.cozy.mark_room(host.surface))
- host.commands_requested.connect(_commands)
- add_child(host)
+ if not host.is_inside_tree():
+  host.notice.connect(func(message):t._set_notice(message,t.AQUA))
+  host.ready_for_play.connect(func():if is_instance_valid(host) and is_instance_valid(host.surface):t.cozy.mark_room(host.surface))
+  host.commands_requested.connect(_commands)
+  add_child(host)
+ elif not host.commands_requested.is_connected(_commands):host.commands_requested.connect(_commands)
  _button("К смене",Rect2(10,8,105,38),func():t.close_guard_overlay())
  _button("Учебник",Rect2(120,8,105,38),_open_book)
  _button("Убрать в шкаф",Rect2(230,8,145,38),func():
@@ -170,11 +205,13 @@ func _exercise(ex:Dictionary)->void:
  var game:=str(ex.get("game",""))
  if Registry.row(game).is_empty() or not ex.get("options",{}) is Dictionary:return
  var key:="exercise:"+game+":"+str(int(ex.get("seed",0)))+":"+str(ex.get("variant",""))
- var r:=Store.at(data,"guard",key)
+ var r:Dictionary={}
+ for candidate:Dictionary in data.instances.values():
+  if candidate.get("exercise_key","")==key:r=candidate;break
  if r.is_empty():
   r=Store.create(data,"guard",key,game,int(ex.get("seed",0)))
   if r.is_empty():return
-  r.initial_variant=str(ex.get("variant",""));r.initial_options=ex.get("options",{}).duplicate(true)
+  r.exercise_key=key;r.initial_variant=str(ex.get("variant",""));r.initial_options=ex.get("options",{}).duplicate(true)
  # Practice is another persistent instance; never overwrite a real party.
  t.close_guard_overlay()
  held_id=String(r.id)
@@ -214,13 +251,16 @@ func input(e:InputEvent)->void:
   pointer=-2;board_hit=false
 func close()->void:
  if is_instance_valid(book_reader):book_reader.queue_free();book_reader=null
- if is_instance_valid(host):host.suspend();host.queue_free()
- host=null
- if is_instance_valid(anchor):anchor.queue_free()
- anchor=null
- for n in hidden:
-  if is_instance_valid(n):n.show()
- hidden.clear()
+ if is_instance_valid(host) and is_instance_valid(anchor) and anchor.get_parent()==t.space:
+  host.set_focus(false)
+  parked_host=host;parked_anchor=anchor
+ else:
+  if is_instance_valid(host):host.suspend();host.queue_free()
+  if is_instance_valid(anchor):anchor.queue_free()
+  for n in hidden:
+   if is_instance_valid(n):n.show()
+  hidden.clear()
+ host=null;anchor=null
  t.camera.transform=glance_pose if glancing else pos_before;t.camera.fov=fov_before
  t.head_look.wanted=t.camera.transform;t.head_look.looking=look_before or glancing;t.head_look._angles(t.camera.basis)
  if walking_before and is_instance_valid(t.head_look.walk):t.head_look.walk.resume()

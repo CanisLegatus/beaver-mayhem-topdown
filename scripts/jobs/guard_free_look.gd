@@ -471,6 +471,8 @@ func _activate()->void:
   if t.checkin_waiting():t._checkin_required();return
   if t.intellectual_venue.has_carry():t.intellectual_venue.return_to_cabinet();refresh();return
   t.intellectual_venue.select_slot(tool);refresh();return
+ if tool=="int_workbench" and is_instance_valid(t.intellectual_venue):
+  t.intellectual_venue.open_carried();return
  if tool=="card_library":
   t.open_card_games("library");return
  if tool=="phone" and t.has_method("shift_phone_ringing") and t.shift_phone_ringing():
@@ -599,7 +601,9 @@ func refresh()->void:
  # Only the selected action can be displayed. Look up fixed captions and
  # resolve its live state rather than formatting every door and allocating
  # two complete per-refresh dictionaries on every camera drag.
+ if active and t.is_at_table() and is_instance_valid(t.intellectual_venue) and is_instance_valid(t.intellectual_venue.parked_host):tool="int_workbench"
  var caption:Variant=CONTEXT_TEXT.get(tool)
+ if tool=="int_workbench":caption="Продолжить игру"
  var alternate:Variant=null
  if tool.begins_with("int_slot_") and is_instance_valid(t.intellectual_venue):
   caption="Убрать игру" if t.intellectual_venue.has_carry() else "Взять: "+t.intellectual_venue.title_for(tool)
@@ -630,7 +634,7 @@ func refresh()->void:
     var knocking:bool=t.night.get("delivery",{}).get("phase")=="knock"
     if moving and not walk.outdoor:alternate="Принять заказ" if knocking else "Выглянуть"
     elif not moving and is_instance_valid(t.supply) and knocking:alternate="Принять заказ"
- if active and t.is_at_table() and is_instance_valid(t.intellectual_venue) and t.intellectual_venue.has_carry():alternate="Разложить игру"
+ if active and t.is_at_table() and tool!="int_workbench" and is_instance_valid(t.intellectual_venue) and t.intellectual_venue.has_carry():alternate="Разложить игру"
  # Preserve seated stand fallback even when a wider door target swallowed
  # the empty part of the view. This is decided before check-in overrides.
  if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing() and alternate==null and caption!=null and tool!="stand":

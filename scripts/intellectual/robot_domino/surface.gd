@@ -26,6 +26,12 @@ var editor:TextEdit
 var monitor:SubViewport
 var console_screen:MeshInstance3D
 var readout:TextEdit
+var _live_readout:Label
+var _last_mem_hash=-1
+var _robot_controls_key=-1
+var _pose_tween:Tween
+var _robot_static_builds=0
+var _robot_control_builds=0
 var focus_console=false
 var _terrain_hash=0
 var _mesh_cache={}
@@ -93,16 +99,16 @@ func _clear(node:Node):
 	for c in node.get_children():node.remove_child(c);c.queue_free()
 func _bevel()->ArrayMesh:
 	if _mesh_cache.has("domino"):return _mesh_cache.domino
-	var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);st.set_smooth_group(-1)
 	var rings=[]
-	for row in [[0.,.9],[.14,1.],[.86,1.],[1.,.9]]:
+	for row in [[0.,.96],[.12,1.],[.88,1.],[1.,.96]]:
 		var ring=[];var r=float(row[1])
-		for p in [Vector2(-.82,-.5),Vector2(.82,-.5),Vector2(1.,-.32),Vector2(1.,.32),Vector2(.82,.5),Vector2(-.82,.5),Vector2(-1.,.32),Vector2(-1.,-.32)]:ring.append(Vector3(p.x*r,float(row[0]),p.y*r))
+		for p in [Vector2(-.94,-.5),Vector2(.94,-.5),Vector2(1.,-.44),Vector2(1.,.44),Vector2(.94,.5),Vector2(-.94,.5),Vector2(-1.,.44),Vector2(-1.,-.44)]:ring.append(Vector3(p.x*r,float(row[0]),p.y*r))
 		rings.append(ring)
 	for j in range(3):
 		for i in range(8):
 			var k=(i+1)%8
-			for v in [rings[j][i],rings[j+1][i],rings[j+1][k],rings[j][i],rings[j+1][k],rings[j][k]]:st.add_vertex(v)
+			for v in [rings[j][i],rings[j+1][k],rings[j+1][i],rings[j][i],rings[j][k],rings[j+1][k]]:st.add_vertex(v)
 	for j in [0,3]:
 		for i in range(1,7):
 			var tri=[rings[j][0],rings[j][i],rings[j][i+1]]
@@ -119,7 +125,7 @@ func _tile(parent:Node3D,id:int,pos:Vector3,width:float,angle:float=0.,back:=fal
 		var p=D.pair(id)
 		for j in range(2):
 			for dot in PIP_POS[p[j]]:
-				_cyl(node,width*.046,width*.013,Vector3((-.25 if j==0 else .25)*width+float(dot[0])*width*.108,width*.132,float(dot[1])*width*.112),Color("#171a18"))
+				_cyl(node,width*.042,width*.004,Vector3((-.25 if j==0 else .25)*width+float(dot[0])*width*.108,width*.1305,float(dot[1])*width*.112),Color("#171a18"))
 	else:
 		_box(node,Vector3(width*.82,width*.01,width*.38),Vector3(0,width*.132,0),Color("#5b7c69"))
 	return node
@@ -130,16 +136,17 @@ func _command(text:String,pos:Vector3,action:Dictionary,r=.07):
 	_label(dynamic,text,pos+Vector3(0,.01,0),64,Color("#f0e2b9"));_target(pos,r,action)
 func show_view(o:Dictionary,animate:bool=false)->void:
 	if stage==null:return
-	observation=o.duplicate(true);targets.clear()
-	if game=="domino":_domino(o,animate)
+	if game=="domino":
+		observation=o.duplicate(true);targets.clear();_domino(o,animate)
 	else:_robot(o,animate)
 func _domino(o:Dictionary,animate:bool):
 	_clear(stage);_clear(dynamic)
-	var tray=_box(stage,Vector3(extent.x,.032,extent.y),Vector3(0,-.02,0),Color("#5a4434"));tray.material_override=_wood_mat()
+	var depth=float(extent.y)*(.83 if o.variant in ["classic","block","kozel","sea_kozel"] else 1.)
+	var tray=_box(stage,Vector3(extent.x,.032,depth),Vector3(0,-.02,0),Color("#5a4434"));tray.material_override=_wood_mat()
 	for side in [-1,1]:
-		_box(stage,Vector3(extent.x*.95,.014,.018),Vector3(0,.001,side*extent.y*.48),Color("#493323"))
-		_box(stage,Vector3(.018,.014,extent.y*.96),Vector3(side*extent.x*.48,.001,0),Color("#493323"))
-	var cloth=_box(stage,Vector3(extent.x*.92,.003,extent.y*.69),Vector3(0,.001,0),Color("#263b30"));cloth.material_override=_felt_mat()
+		_box(stage,Vector3(extent.x*.95,.014,.018),Vector3(0,.001,side*depth*.48),Color("#493323"))
+		_box(stage,Vector3(.018,.014,depth*.96),Vector3(side*extent.x*.48,.001,0),Color("#493323"))
+	var cloth=_box(stage,Vector3(extent.x*.92,.003,depth*.69),Vector3(0,.001,0),Color("#263b30"));cloth.material_override=_felt_mat()
 	var w=minf(extent.x/16.,extent.y/12.)
 	var center=Vector3(0,.005,0);var side_counts=[0,0,0,0]
 	var dirs=[Vector3(-1,0,0),Vector3(1,0,0),Vector3(0,0,-1),Vector3(0,0,1)]
@@ -152,7 +159,7 @@ func _domino(o:Dictionary,animate:bool):
 			if D.pair(row.tile)[0]!=row.match:angle+=PI
 			p=tips[side]+dir*w*.5;tips[side]+=dir*w*1.03;side_counts[side]+=1
 			# Physical chain turns inwards at limits, preserving the end contact.
-			if absf(tips[side].x)>extent.x*.40 or absf(tips[side].z)>extent.y*.31:
+			if absf(tips[side].x)>extent.x*.40 or absf(tips[side].z)>depth*.31:
 				dirs[side]=Vector3(-dir.z,0,dir.x)
 		if idx==int(o.get("spinner",-1)):
 			var along=Vector3(cos(angle),0,-sin(angle))
@@ -164,7 +171,10 @@ func _domino(o:Dictionary,animate:bool):
 			tile.position+=Vector3(0,.045,.02);create_tween().tween_property(tile,"position",p,.18)
 	for i in range(o.hands.size()):
 		var h:Array=o.hands[i];var span=minf(w*.83,extent.x*.77/maxi(1,h.size()))
-		var x0=-span*(h.size()-1)*.5;var z=extent.y*.42 if i==o.seat else -extent.y*.43+float(posmod(i-o.seat,o.hands.size())-1)*w*.55
+		var rel=posmod(i-o.seat,o.hands.size())
+		var x0=-span*(h.size()-1)*.5;var z=depth*.42 if i==o.seat else -depth*.43
+		if o.hands.size()>2 and rel>0:x0+=(-.31+float(rel-1)*.31)*extent.x
+		var rack=_box(stage,Vector3(maxf(.04,span*h.size()+w*.3),.007,w*1.03),Vector3(x0+span*(h.size()-1)*.5,.001,z),Color("#68462c"));rack.material_override=_wood_mat()
 		for j in range(h.size()):
 			var c=int(h[j]);var p=Vector3(x0+j*span,.006,z)
 			_tile(stage,c,p,w,PI/2,i!=o.seat)
@@ -172,10 +182,10 @@ func _domino(o:Dictionary,animate:bool):
 				if c==selected:_label(stage,"▲",p+Vector3(0,.018,w*.6),36,Color("#f0bf57"))
 				_target(p,w*.48,{"type":"select","tile":c})
 	var tray_x=extent.x*.44
-	_box(stage,Vector3(w*.67,.009,w*1.1),Vector3(tray_x,.003,-extent.y*.03),Color("#352a25"))
-	for side in [-1,1]:_box(stage,Vector3(.007,.03,w*1.11),Vector3(tray_x+float(side)*w*.35,.016,-extent.y*.03),Color("#654b35")).material_override=_wood_mat()
-	_label(stage,"Базар "+str(o.bone_count),Vector3(tray_x,.012,extent.y*.10),52)
-	for j in range(mini(12,int(o.bone_count))):_tile(stage,-1,Vector3(extent.x*.44,.005+j*w*.135,-extent.y*.03),w,PI/2,true)
+	_box(stage,Vector3(w*.67,.009,w*1.1),Vector3(tray_x,.003,-depth*.03),Color("#352a25"))
+	for side in [-1,1]:_box(stage,Vector3(.007,.03,w*1.11),Vector3(tray_x+float(side)*w*.35,.016,-depth*.03),Color("#654b35")).material_override=_wood_mat()
+	_label(stage,"Базар "+str(o.bone_count),Vector3(tray_x,.012,depth*.10),52)
+	for j in range(mini(12,int(o.bone_count))):_tile(stage,-1,Vector3(extent.x*.44,.005+j*w*.135,-depth*.03),w,PI/2,true)
 	var multis=[]
 	for a in o.actions:
 		if a.type=="place" and int(a.tile)==selected:
@@ -183,22 +193,25 @@ func _domino(o:Dictionary,animate:bool):
 			if a.get("closed",false):p+=Vector3(0,0,w*.7)
 			_label(dynamic,"×" if a.get("closed",false) else "↓",p+Vector3(0,.025,0),55,Color("#e4c15c"));_target(p,w*.42,a)
 		if a.type=="multi" and selected>=0 and a.moves.any(func(m):return int(m.tile)==selected):multis.append(a)
-		if a.type in ["draw","pass","next_round"]:_command(a.label,Vector3(extent.x*.39,.006,extent.y*.29),a,.09)
+		if a.type in ["draw","pass","next_round"]:_command(a.label,Vector3(extent.x*.39,.006,depth*.29),a,.09)
 	if not multis.is_empty():
 		_multi_page=posmod(_multi_page,multis.size());var m:Dictionary=multis[_multi_page]
 		var label="Дубли "+str(_multi_page+1)+"/"+str(multis.size())
-		_command(label,Vector3(-extent.x*.36,.006,extent.y*.29),m,.085)
-		if multis.size()>1:_command("Другие",Vector3(-extent.x*.36,.006,extent.y*.17),{"type":"multi_cycle"},.085)
+		_command(label,Vector3(-extent.x*.36,.006,depth*.29),m,.085)
+		if multis.size()>1:_command("Другие",Vector3(-extent.x*.36,.006,depth*.17),{"type":"multi_cycle"},.085)
 		var descr=[]
 		for move_ in m.moves:descr.append("%s-%s →%d%s"%[D.pair(move_.tile)[0],D.pair(move_.tile)[1],int(move_.side)+1,"×" if move_.get("closed",false) else ""])
-		_label(dynamic,", ".join(descr),Vector3(-extent.x*.25,.015,extent.y*.37),40)
+		_label(dynamic,", ".join(descr),Vector3(-extent.x*.25,.015,depth*.37),40)
 	if animate and (o.bone_count<_previous_bone or o.round>_previous_round):_sound("res://assets/audio/jobs/guard/foley/drawer_contact.ogg",Vector3(extent.x*.4,0,0))
 	_previous_chain=o.chain.size();_previous_bone=o.bone_count;_previous_round=o.round
-	_label(stage,"Сдача "+str(o.round)+"   Счёт "+str(o.scores),Vector3(-extent.x*.22,.012,-extent.y*.30),58)
+	_label(stage,"Сдача "+str(o.round)+"   Счёт "+str(o.scores),Vector3(-extent.x*.22,.012,-depth*.30),58)
 func _robot_build(o:Dictionary):
+	_robot_static_builds+=1;_robot_controls_key=-1;_last_mem_hash=-1;_last_debug_line=-1
+	if is_instance_valid(_pose_tween):_pose_tween.kill()
 	_clear(stage);_clear(dynamic);objects.clear();wheels.clear();_grip_fingers.clear();_leds.clear()
 	var map:Dictionary=o.map;var unit=minf(extent.x*.65/map.w,extent.y*.92/map.h);var origin=Vector3(-extent.x*.15,0,0)
 	_terrain_hash=hash(map.cells)
+	_box(stage,Vector3(map.w*unit,.025,map.h*unit),origin-Vector3(0,.026,0),Color("#35494a"),.24)
 	var cols={"floor":Color("#b4ad97"),"wall":Color("#626b68"),"line":Color("#272a29"),"red":Color("#a64b37"),"green":Color("#668d5f"),"blue":Color("#4a7898")}
 	for z in range(map.h):
 		for x in range(map.w):
@@ -268,7 +281,8 @@ func _robot_build(o:Dictionary):
 		for z in [-1,1]:_cyl(robot,unit*.027,unit*.017,Vector3(x*unit*.225,unit*.314,z*unit*.15),Color("#b9c1c4"))
 	for j in range(4):_leds.append(_cyl(robot,unit*.029,unit*.022,Vector3(-unit*.17+j*unit*.08,unit*.421,0),Color("#3b5147")))
 	robot.set_meta("unit",unit);robot.set_meta("origin",origin)
-	for obj in map.objects:objects[int(obj.id)]=_box(stage,Vector3.ONE*unit*.34,Vector3.ZERO,cols[["red","green","blue"][int(obj.color)-2]])
+	for obj in map.objects:
+		var cargo=_mesh(stage,_bevel(),Vector3.ZERO,cols[["red","green","blue"][int(obj.color)-2]]);cargo.scale=Vector3(unit*.17,unit*.34,unit*.34);objects[int(obj.id)]=cargo
 	_build_terminal(o)
 func _build_terminal(o:Dictionary):
 	var p=Vector3(extent.x*.34,.02,0)
@@ -277,40 +291,50 @@ func _build_terminal(o:Dictionary):
 	var ui=VBoxContainer.new();monitor.add_child(ui);ui.size=Vector2(640,760)
 	var lbl=Label.new();lbl.text="BEAVER ROBOT CONTROLLER / R16";lbl.add_theme_font_size_override("font_size",26);ui.add_child(lbl)
 	editor=TextEdit.new();editor.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;editor.text=str(o.program);editor.custom_minimum_size=Vector2(640,430);editor.add_theme_font_size_override("font_size",24);ui.add_child(editor)
-	readout=TextEdit.new();readout.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;readout.editable=false;readout.custom_minimum_size=Vector2(640,265);readout.add_theme_font_size_override("font_size",20);ui.add_child(readout)
+	_live_readout=Label.new();_live_readout.custom_minimum_size.y=95.;_live_readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;_live_readout.add_theme_font_size_override("font_size",20);ui.add_child(_live_readout)
+	readout=TextEdit.new();readout.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;readout.editable=false;readout.custom_minimum_size=Vector2(640,170);readout.add_theme_font_size_override("font_size",20);ui.add_child(readout)
 	var mesh=PlaneMesh.new();mesh.size=Vector2(extent.x*.24,extent.y*.66);console_screen=MeshInstance3D.new();stage.add_child(console_screen);console_screen.mesh=mesh;console_screen.position=p+Vector3(0,.018,-extent.y*.015)
 	var mat=StandardMaterial3D.new();mat.albedo_texture=monitor.get_texture();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;console_screen.material_override=mat
 func _robot(o:Dictionary,animate:bool):
 	if not is_instance_valid(robot) or _terrain_hash!=hash(o.map.cells):_robot_build(o)
-	_clear(dynamic)
 	var u=float(robot.get_meta("unit"));var origin:Vector3=robot.get_meta("origin");var map=o.map
 	var target=origin+Vector3((float(o.x)-map.w*.5)*u,.003,(float(o.z)-map.h*.5)*u)
-	if animate:
-		var tween=create_tween();tween.tween_property(robot,"position",target,.085);tween.parallel().tween_property(robot,"rotation:y",-float(o.angle),.085)
+	if is_instance_valid(_pose_tween):_pose_tween.kill()
+	if animate and (robot.position.distance_squared_to(target)>0.00000001 or absf(wrapf(-float(o.angle)-robot.rotation.y,-PI,PI))>.0005):
+		_pose_tween=create_tween();_pose_tween.tween_property(robot,"position",target,.085);_pose_tween.parallel().tween_property(robot,"rotation:y",robot.rotation.y+wrapf(-float(o.angle)-robot.rotation.y,-PI,PI),.085)
 	else:robot.position=target;robot.rotation.y=-float(o.angle)
 	for i in range(wheels.size()):wheels[i].rotation.z=float(o.left_odometer if i==0 else o.right_odometer)/.19
 	arm.rotation.z=float(o.arm)*.75-.25
 	for i in range(_grip_fingers.size()):_grip_fingers[i].position.z=(-1. if i==0 else 1.)*u*lerpf(.13,.054,float(o.io.GRIP)/100.)
-	for i in range(_leds.size()):_leds[i].material_override=_mat(Color("#7fff82") if int(o.io["LED"+str(i)]) else Color("#385344"))
+	for i in range(_leds.size()):
+		var desired=_mat(Color("#7fff82") if int(o.io["LED"+str(i)]) else Color("#385344"))
+		if _leds[i].material_override!=desired:_leds[i].material_override=desired
 	var switches=[]
 	for i in range(4):switches.append(o.io["SWITCH"+str(i)])
 	if not _last_switches.is_empty() and switches!=_last_switches:_sound("res://assets/audio/jobs/guard/foley/button_1.ogg",target)
 	_last_switches=switches
 	for obj in map.objects:
-		if objects.has(int(obj.id)):objects[int(obj.id)].position=origin+Vector3((float(obj.x)-map.w*.5)*u,u*(.35 if obj.held else .17),(float(obj.z)-map.h*.5)*u)
+		if objects.has(int(obj.id)):objects[int(obj.id)].position=origin+Vector3((float(obj.x)-map.w*.5)*u,u*(.35 if obj.held else .02),(float(obj.z)-map.h*.5)*u)
 	if is_instance_valid(readout):
 		var dbg=int(o.get("debug_line",-1))
-		if _last_debug_line>=0 and _last_debug_line<editor.get_line_count():editor.set_line_background_color(_last_debug_line,Color(0,0,0,0))
-		if dbg>=0 and dbg<editor.get_line_count() and editor.text==str(o.program):editor.set_line_background_color(dbg,Color("#4c715d"))
-		_last_debug_line=dbg
-		if not focus_console and editor.text!=str(o.program):editor.text=str(o.program)
+		if not focus_console and editor.text!=str(o.program):editor.text=str(o.program);_last_debug_line=-1
+		if dbg!=_last_debug_line:
+			if _last_debug_line>=0 and _last_debug_line<editor.get_line_count():editor.set_line_background_color(_last_debug_line,Color(0,0,0,0))
+			if dbg>=0 and dbg<editor.get_line_count() and editor.text==str(o.program):editor.set_line_background_color(dbg,Color("#4c715d"))
+			_last_debug_line=dbg
 		var registers=[]
 		for j in range(16):registers.append("R%d=%d"%[j,int(o.registers["R"+str(j)])])
-		var lines=[]
-		for j in range(0,256,8):lines.append("%03d: %s"%[j,str(o.memory.slice(j,j+8))])
-		var text="PC %s / CLK %s / I %s\nDIST %s COLOR %s BUMP %s\n%s\nSTACK %s\n%s\n%s"%[o.pc,o.clock,o.instructions,o.io.DIST,o.io.COLOR,o.io.BUMPER," ".join(registers),str(o.stack),"\n".join(lines),o.fault]
-		if readout.text!=text:
-			var scroll=readout.scroll_vertical;readout.text=text;readout.scroll_vertical=scroll
+		var text="PC %s / CLK %s / I %s\nDIST %s COLOR %s BUMP %s\n%s\nSTACK %s %s"%[o.pc,o.clock,o.instructions,o.io.DIST,o.io.COLOR,o.io.BUMPER," ".join(registers),str(o.stack),o.fault]
+		if _live_readout.text!=text:_live_readout.text=text
+		var ms=hash(o.memory)
+		if _last_mem_hash!=ms:
+			var lines=[]
+			for j in range(0,256,8):lines.append("%03d: %s"%[j,str(o.memory.slice(j,j+8))])
+			var scroll=readout.scroll_vertical;readout.text="RAM 0…255\n"+"\n".join(lines);readout.scroll_vertical=scroll;_last_mem_hash=ms
+	var key=hash([o.actions.map(func(a):return a.id),switches,_terrain_hash])
+	if key==_robot_controls_key:return
+	_robot_controls_key=key;_robot_control_builds+=1
+	_clear(dynamic);targets.clear()
 	var j=0
 	for a in o.actions:
 		if a.type=="edit_cell":
