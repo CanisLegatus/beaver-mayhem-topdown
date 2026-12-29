@@ -513,7 +513,7 @@ func _build_scene()->void:
   space.add_child(booth_roof);booth_roof.show()
   yard=GuardYard.new();space.add_child(yard);yard.setup(not low_quality)
   weather=GuardWeather.new();yard.add_child(weather);weather.setup(night,not low_quality)
-  tea=GuardTea.new();space.add_child(tea);tea.setup()
+  tea=GuardTea.new();space.add_child(tea);tea.setup();tea.drink_camera=camera
   diagnostic=GuardDiagnostic.new();space.add_child(diagnostic);diagnostic.setup()
   sky=GuardSky.new();space.add_child(sky);sky.setup(low_quality)
  if night.is_empty():
@@ -1051,6 +1051,7 @@ func _tea_action()->void:
   _set_notice("На дрип-пакет нужно $%d. Чай по-прежнему бесплатный."%tea.coffee.PRICE,GOLD)
   return
  var was_heating:bool=tea.heating
+ if tea.amount>.05 and is_instance_valid(salt) and salt.aimed:salt.leave()
  tea.act()
  if was_heating and not tea.heating:_guard_interaction_audio("kettle_switch",tea.to_global(GuardTea.KETTLE),-10.)
  tea.save_serving();_refresh_watch()
@@ -1599,6 +1600,7 @@ func _guard_attention_visuals(was_asleep:bool,dt:float)->void:
   _refresh_watch()
 
 func _begin_morning()->void:
+ tea.cancel_sip()
  var ledger:Dictionary=night.get(Payroll.KEY,{})
  if not ledger.is_empty():
   if is_instance_valid(eyelids):
@@ -1647,6 +1649,7 @@ func _process(dt:float)->void:
  if not had_morning:
   _advance_guard_power(tick_time)
   var was_heating:bool=tea.heating
+  if _guard_asleep():tea.cancel_sip()
   tea.advance(dt)
   if was_heating and not tea.heating and power_available:_guard_interaction_audio("kettle_switch",tea.to_global(GuardTea.KETTLE),-10.)
   if coffee_view:_coffee_controls()
@@ -1675,6 +1678,7 @@ func _process(dt:float)->void:
    _refresh_environment()
    _refresh_watch()
  if is_instance_valid(head_look):head_look.step(dt)
+ if not had_morning:tea.update_sip_pose()
  if not cues.is_empty():_refresh_watch()
  if night.finished and night.has(Payroll.KEY):
   if had_morning:_after_guard_shift(dt)

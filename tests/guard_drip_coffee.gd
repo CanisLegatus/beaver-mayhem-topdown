@@ -199,8 +199,8 @@ func _test()->void:
  t.attention.state.energy=.025
  for i in 3:
   await drink()
-  step(.93)
-  if i==0:check(t.attention.state.energy>.35 and t.attention.state.energy<.38,"first coffee sip is already stronger than tea")
+  step(3.70)
+  if i==0:check(t.attention.state.energy>.34 and t.attention.state.energy<.38,"first coffee sip is already stronger than tea")
  check(t.attention.state.energy>=.999 and t.tea.amount<.05 and brewed.phase=="idle","last sip reaches 100%, then the running clock resumes depletion")
  await begin_coffee()
  await create_timer(.61).timeout
@@ -232,8 +232,8 @@ func _test()->void:
  check(t.tea.served=="tea" and is_equal_approx(t.tea.amount,1.) and lab.screen.test_guard_wallet==50 and t.supply_stock.tea==3,"tea spends one existing packet without any coffee game")
  t.attention.state.energy=.30
  await drink()
- step(.86)
- check(t.attention.state.energy>.414 and t.attention.state.energy<.435,"tea still gives about 13 percentage points per sip")
+ step(3.70)
+ check(t.attention.state.energy>.405 and t.attention.state.energy<.435,"tea still gives about 13 percentage points per sip")
  g.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
  await process_frame
  if not capture.is_empty():

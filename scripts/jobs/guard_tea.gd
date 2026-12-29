@@ -28,6 +28,7 @@ const CUP:=Vector3(1.42,.790,-3.826)
 var kettle:Node3D
 var kettle_indicator:StandardMaterial3D
 var cup:Node3D
+var drink_camera:Camera3D
 var fill:MeshInstance3D
 var stream:MeshInstance3D
 var steam_nodes:Array[MeshInstance3D]=[]
@@ -53,8 +54,9 @@ func setup()->void:
  kettle=preload("res://assets/jobs/guard/keeper-enamel-kettle.glb").instantiate();add_child(kettle);kettle.position=KETTLE
  _bind_kettle_indicator()
  cup=preload("res://assets/jobs/guard/keeper-glazed-mug.glb").instantiate();add_child(cup);cup.position=CUP
- liquid=StandardMaterial3D.new();liquid.albedo_color=Color("#b96c2d");liquid.roughness=.29
+ liquid=StandardMaterial3D.new();liquid.albedo_color=Color("#935021");liquid.roughness=.17;liquid.metallic_specular=.53
  fill=_cylinder(cup,.037,.008,liquid)
+ (fill.mesh as CylinderMesh).radial_segments=48
  water=StandardMaterial3D.new();water.albedo_color=Color("#b9c9c7");water.roughness=.18
  water.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;water.albedo_color.a=.69
  stream=_cylinder(self,.006,1.,liquid)
@@ -107,7 +109,7 @@ func connect_supplies(store:Dictionary,watch:Dictionary)->void:
  served=String(drink_save.get("served","tea")) if drink_save.get("served") in ["tea","coffee"] else "tea"
  heat=_saved_number(drink_save,"heat",1.)
  amount=_saved_number(drink_save,"amount",1.)
- elapsed=_saved_number(drink_save,"elapsed",REFILL_TIME)
+ elapsed=_saved_number(drink_save,"elapsed",DrinkSound.SIP_TOTAL)
  heated_once=drink_save.get("heated_once",false)==true
  heating=drink_save.get("heating",false)==true and cups_left>0
  phase=String(drink_save.get("phase","")) if drink_save.get("phase","") in ["","refill","pour","sip"] else ""
@@ -199,7 +201,7 @@ func act()->void:
    coffee_view_requested.emit("coffee")
    return
   cups_left-=1 # One serving per pour, not per sip.
-  served="tea";liquid.albedo_color=Color("#b96c2d")
+  served="tea";liquid.albedo_color=Color("#935021")
   stream.material_override=liquid
   phase="pour";elapsed=0.
  else:
@@ -257,15 +259,14 @@ func advance(dt:float)->void:
    phase="";amount=1.
    if cups_left==0:heat=0.
  elif phase=="sip":
-  var motion:=smoothstep(0.,DrinkSound.SIP_CONTACT,elapsed)*(1.-smoothstep(DrinkSound.SIP_RELEASE,.85,elapsed))
-  cup.position=CUP+Vector3(-.09,.22,.07)*motion;cup.rotation.z=.67*motion
-  if elapsed>=.85:
+  if elapsed>=DrinkSound.SIP_TOTAL:
    phase="";amount=clampf(amount-.34,0.,1.)
    if served=="coffee":
     coffee_sipped.emit(amount<=.05)
     if amount<=.05:coffee._phase("idle")
    else:sipped.emit()
  fill.visible=amount>.05;fill.position.y=.019+.045*amount
+ update_sip_pose()
  for i in range(steam_nodes.size()):
   var progress:=fposmod(timer*.73+float(i)*.23,1.)
   var hot:=smoothstep(.81,.98,heat)
@@ -288,7 +289,39 @@ func advance(dt:float)->void:
   else:foley.advance(dt,heat,heating,phase,before,elapsed)
  if previous=="drain" and coffee.phase=="ready":amount=1.0
  if previous=="discard" and coffee.phase=="idle":coffee_view_requested.emit("yard")
- if coffee.active() or coffee.spoiled() or coffee.disposing() or (coffee.phase=="ready" and coffee.elapsed<.65):
+ if coffee.active() or coffee.spoiled() or coffee.disposing() or (coffee.phase=="ready" and coffee.elapsed<.65 and phase!="sip"):
   coffee.render(kettle,cup,fill,KETTLE,CUP,timer)
  elif coffee.bag.visible or coffee.clean.get_surface_count()>0 or coffee.extract.get_surface_count()>0:
   coffee.warm_preview(CUP,false)
+
+## Real mug geometry moves from the worktop into the current eye rig.
+## No second cup, camera cut, zoom or simulated hand. Head rotation remains
+## free; the same mug returns smoothly to its physical tabletop position.
+func update_sip_pose()->void:
+ if phase!="sip":return
+ var rise:=smoothstep(0.,DrinkSound.SIP_CONTACT,elapsed)
+ var lower:=smoothstep(DrinkSound.SIP_RELEASE,DrinkSound.SIP_TOTAL,elapsed)
+ var lift:=rise*(1.-lower)
+ var tilt:=smoothstep(.26,DrinkSound.SIP_CONTACT+.25,elapsed)*(1.-smoothstep(DrinkSound.SIP_RELEASE,DrinkSound.SIP_TOTAL,elapsed))
+ var resting:=Transform3D(Basis.IDENTITY,CUP)
+ if is_instance_valid(drink_camera) and is_inside_tree() and drink_camera.is_inside_tree():
+  var eye:=global_transform.affine_inverse()*drink_camera.global_transform
+  # The lip of the cup is below the eyes, not inside the near clip plane.
+  # Handle on the left, gently pitched toward the mouth as drinking begins.
+  var near_mouth:=eye*Transform3D(Basis(Vector3.RIGHT,.63*tilt),Vector3(.028,-.112,-.300))
+  var pose:=resting.interpolate_with(near_mouth,lift)
+  pose.origin+=Vector3.UP*.055*sin(PI*lift)
+  cup.transform=pose
+ else:
+  cup.position=CUP+Vector3(-.09,.22,.07)*lift;cup.rotation.x=.63*tilt
+ var visible_amount:=maxf(0.,amount-.34*smoothstep(DrinkSound.SIP_CONTACT,DrinkSound.SIP_RELEASE,elapsed))
+ fill.visible=visible_amount>.05
+ fill.position.y=.019+.045*visible_amount
+
+func cancel_sip()->void:
+ if phase!="sip":return
+ phase="";elapsed=0.
+ cup.position=CUP;cup.rotation=Vector3.ZERO
+ fill.visible=amount>.05;fill.position.y=.019+.045*amount
+ if is_instance_valid(foley):foley.cancel_sip()
+ save_serving()

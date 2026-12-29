@@ -86,7 +86,7 @@ func _test()->void:
  _check(not tea.heating and tea.heat>.99,"interactive heating ready after 18 seconds")
  table.attention.state.energy=.22
  await _drink();tea.advance(1.4);table._refresh_watch()
- await _drink();tea.advance(.9);table._refresh_watch()
+ await _drink();tea.advance(3.75);table._refresh_watch()
  _check(is_equal_approx(table.attention.state.energy,.35),"actual cup sip restores energy")
  table.attention.state.energy=.28
  table.attention.advance(.01)

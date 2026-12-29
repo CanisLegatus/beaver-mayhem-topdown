@@ -269,6 +269,7 @@ func _leave_focus()->void:
  refresh()
 
 func _draw_virtual_prop()->void:
+ if t.tea.phase=="sip":return
  if t.salt.aimed:t.salt.leave();refresh();return
  if t._checkin_required() or t.night.finished or t._guard_asleep() or t.coffee_discard_view:return
  if t.has_method("guard_overlay_open") and t.guard_overlay_open():return
@@ -414,6 +415,7 @@ func _pick_prop()->String:
  return best
 
 func _activate()->void:
+ if t.tea.phase=="sip":return
  if t.view_in_motion or t._guard_asleep():return
  if is_instance_valid(t.breaker_bank) and t.breaker_bank.valid_key(tool):
   if is_instance_valid(walk) and walk.active and walk.outdoor and t.breaker_bank.near(walk.body.position):t.toggle_guard_breaker(tool)
@@ -469,6 +471,7 @@ func _activate()->void:
   _:t.supply.show_mode(tool)
 
 func _alternate()->void:
+ if t.tea.phase=="sip":return
  if is_instance_valid(walk) and (tool=="deal" or (tool=="dog_cards" and t.dog_view and not walk.active)):walk.stand_up();return
  if t.checkin_waiting():
   if tool=="dog":t._pet_zhuchka()
@@ -512,7 +515,7 @@ func refresh()->void:
  # delivery buttons are below the rifle chip, so the draw stays reachable.
  var peek_weapon:bool=supply_focus and peeking and not modal and not game_cards and not t.coffee_view and not t.coffee_discard_view and not t.diagnostic_view
  t.salt.toggle.visible=active and (not blocked or peek_weapon)
- t.salt.toggle.disabled=t.view_in_motion
+ t.salt.toggle.disabled=t.view_in_motion or t.tea.phase=="sip"
  Radial.update_weapon_icon(rifle_icon,battle)
  Radial.position_circle(primary,Radial.BATTLE_ACTION if battle else Radial.ACTION)
  var label_rect:Rect2=Radial.BATTLE_CAPTION if battle else Radial.CAPTION
@@ -568,8 +571,8 @@ func refresh()->void:
   var ringing:bool=t.has_method("shift_phone_ringing") and t.shift_phone_ringing()
   if ringing:captions["phone"]="Снять трубку"
   if tool not in ["checkin","gate","door","front_door","window_left","window_right","stand","chair"] and not (tool=="phone" and ringing) and not (is_instance_valid(t.breaker_bank) and t.breaker_bank.valid_key(tool)):tool=""
- primary.visible=not blocked and captions.has(tool)
- secondary.visible=not blocked and second.has(tool)
+ primary.visible=not blocked and captions.has(tool) and t.tea.phase!="sip"
+ secondary.visible=not blocked and second.has(tool) and t.tea.phase!="sip"
  if primary.visible:
   var caption:String=captions[tool]
   if primary.text!=caption:primary.text=caption

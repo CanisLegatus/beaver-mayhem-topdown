@@ -1,19 +1,23 @@
 extends Node
-## Three short local Foley sounds follow the kettle/cup animation. The watch
+## Recorded Foley follows the kettle/cup animation. The watch
 ## makes all focus, mute and interruption decisions; no second soundscape bus.
 const BOIL:=preload("res://assets/audio/jobs/guard/kettle_boiling.ogg")
 const POUR:=preload("res://assets/audio/jobs/guard/kettle_pour.ogg")
 const SIP:=preload("res://assets/audio/jobs/guard/cup_sip.ogg")
+const SIP_TAKES:=[SIP,
+ preload("res://assets/audio/jobs/guard/cup_sip_2.ogg"),
+ preload("res://assets/audio/jobs/guard/cup_sip_3.ogg")]
+const SIP_LEVEL:=-5.
 const ALT:={
  &"boil":preload("res://assets/audio/jobs/guard/kettle_boiling_2.ogg"),
  &"pour":preload("res://assets/audio/jobs/guard/kettle_pour_2.ogg"),
- &"sip":preload("res://assets/audio/jobs/guard/cup_sip_2.ogg"),
 }
 const DEAD_GAIN:=.001
 const POUR_START:=.29
 const POUR_END:=1.05
-const SIP_CONTACT:=.23
-const SIP_RELEASE:=.59
+const SIP_CONTACT:=.62
+const SIP_RELEASE:=3.02
+const SIP_TOTAL:=3.68
 signal started(cue:StringName)
 var boil:AudioStreamPlayer
 var action:AudioStreamPlayer
@@ -86,11 +90,11 @@ func advance(dt:float,heat:float,powered:bool,phase:String,from:float,to:float)-
  if phase=="pour" and from<POUR_START and to>=POUR_START and to<POUR_END:
   _start(&"pour",POUR,-10.,to-POUR_START,atten)
  elif phase=="sip" and from<SIP_CONTACT and to>=SIP_CONTACT and to<SIP_RELEASE:
-  _start(&"sip",SIP,-10.,to-SIP_CONTACT,atten)
+  _start(&"sip",SIP,SIP_LEVEL,to-SIP_CONTACT,atten)
  if action.playing:
-  if (cue==&"pour" and (phase!="pour" or to>=POUR_END)) or (cue==&"sip" and (phase!="sip" or to>=SIP_RELEASE)):
+  if (cue==&"pour" and (phase!="pour" or to>=POUR_END)) or (cue==&"sip" and phase!="sip"):
    action.stop();cue=&""
-  else:action.volume_db=-10.+atten
+  else:action.volume_db=(SIP_LEVEL if cue==&"sip" else -10.)+atten
 
 func coffee_water(dt:float,elapsed:float,duration:float)->void:
  if not _audible():silence();return
@@ -110,7 +114,7 @@ func coffee_water(dt:float,elapsed:float,duration:float)->void:
 
 func _start(id:StringName,clip:AudioStreamOggVorbis,level:float,offset:float,atten:float)->void:
  action.pitch_scale=_variation(id)
- action.stream=clip if _alternate(id)==0 else ALT[id]
+ action.stream=SIP_TAKES[_alternate(id,SIP_TAKES.size())] if id==&"sip" else (clip if _alternate(id)==0 else ALT[id])
  action.volume_db=level+atten
  cue=id
  action.play(offset);started.emit(id)
@@ -123,7 +127,13 @@ func _variation(id:StringName)->float:
  last_voice[id]=index
  return [.975,1.0,1.035][index]
 
-func _alternate(id:StringName)->int:
- var index:=voice_rng.randi_range(0,1) if not last_take.has(id) else 1-int(last_take[id])
+func _alternate(id:StringName,count:=2)->int:
+ var prev:=int(last_take.get(id,-1))
+ var index:=voice_rng.randi_range(0,count-1 if prev<0 else count-2)
+ if prev>=0 and index>=prev:index+=1
  last_take[id]=index
  return index
+
+func cancel_sip()->void:
+ if cue==&"sip":
+  action.stop();cue=&""

@@ -205,7 +205,7 @@ func _supervise_view()->void:
  if p.walk_present and not t.yard.visible:t.yard.show()
 
 func _can_move()->bool:
- return active and not input_paused and not t.view_in_motion and not t._guard_asleep() and t.is_visible_in_tree() and not t.supply.open_now() and not t.coffee_view and not t.coffee_discard_view and not t.diagnostic_view and (not t.has_method("guard_overlay_open") or not t.guard_overlay_open())
+ return active and t.tea.phase!="sip" and not input_paused and not t.view_in_motion and not t._guard_asleep() and t.is_visible_in_tree() and not t.supply.open_now() and not t.coffee_view and not t.coffee_discard_view and not t.diagnostic_view and (not t.has_method("guard_overlay_open") or not t.guard_overlay_open())
 
 func _release_stick()->void:
  axis=Vector2.ZERO

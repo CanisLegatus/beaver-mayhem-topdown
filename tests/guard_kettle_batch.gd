@@ -34,7 +34,7 @@ func _test()->void:
   _check(tea.phase=="pour" and tea.cups_left==remaining,"one pour consumes one serving")
   tea.advance(1.4);table._refresh_watch()
   for _sip in 3:
-   await _drink();tea.advance(.9);table._refresh_watch()
+   await _drink();tea.advance(3.75);table._refresh_watch()
   _check(tea.amount<.05 and tea.cups_left==remaining and tea.served=="tea","three real sips empty the cup, not kettle")
  _check(tea.caption()=="Долить и греть" and not tea.heating,"explicit empty-kettle prompt")
  await _drink()

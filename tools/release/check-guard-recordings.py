@@ -19,7 +19,7 @@ LICENSES = {"CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
 
 BEDS = {"evening", "night", "dawn"}
 SHORT = set("""card_slap_1 card_slap_2 card_slap_3 kettle_boiling kettle_boiling_2
-kettle_pour kettle_pour_2 cup_sip cup_sip_2 dog_bark_1 dog_bark_2 dogs zhuchka_bark
+kettle_pour kettle_pour_2 cup_sip cup_sip_2 cup_sip_3 dog_bark_1 dog_bark_2 dogs zhuchka_bark
 dog_content_1 dog_content_2 dog_guard_1 dog_guard_2 zhuchka_sigh road_car_1 road_car_2
 warning grab loss bang morning""".split())
 RANGE = r"(?<![\d.])(\d+(?:\.\d+)?)\s*[–-]\s*(\d+(?:\.\d+)?)(?![\d.])"
@@ -52,7 +52,7 @@ def segments(manifest):
     cuts, beds = manifest["edits"], manifest["ambiences"]
     names = [e[0] for e in cuts]
     need(len(names) == len(SHORT) and set(names) == SHORT and set(beds) == BEDS,
-         "expected the 25 one-shots/loops and three guard ambience beds")
+         "expected the 26 one-shots/loops and three guard ambience beds")
     references = defaultdict(lambda: defaultdict(set))
 
     def credit(name, sid, lo, hi, start, end):
