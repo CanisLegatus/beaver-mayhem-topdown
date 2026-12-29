@@ -26,7 +26,14 @@ func _initialize()->void:
 			if n%41==0:
 				var re=JSON.parse_string(JSON.stringify(s))
 				ck(P.validate(re),"save")
-				ck(JSON.stringify(P.apply_action(re,a).state)==JSON.stringify(r.state),"roundtrip")
+				var result=P.apply_action(re,a)
+				var clean=JSON.parse_string(JSON.stringify(result.state))
+				var wanted=JSON.parse_string(JSON.stringify(r.state))
+				if clean!=wanted and failures.is_empty():
+					print("DELTA ",n," ",a," ",result.ok)
+					for key in wanted:
+						if clean.get(key)!=wanted[key]: print(key,": ",clean.get(key)," vs ",wanted[key])
+				ck(clean==wanted,"roundtrip")
 				var reject=P.apply_action(s,{"id":"not-legal"})
 				ck(not reject.ok and reject.state==s,"reject")
 			if s.phase=="between": counts[P._title(s.contract)]=int(counts.get(P._title(s.contract),0))+1
