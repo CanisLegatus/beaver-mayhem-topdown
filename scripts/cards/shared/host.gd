@@ -45,7 +45,32 @@ var fish_attempted:=-1
 func setup(data:Dictionary,location_id:String,kind:String,wallet_calls:Array=[],use_legacy_freecell:=false,use_legacy_durak:=false)->void:
  store=data;location=location_id;table_kind=kind;slot=location+":"+kind;wallet=wallet_calls
  legacy_freecell=use_legacy_freecell;legacy_durak=use_legacy_durak
+var _surface:Node3D
+var _book_anchor:Node3D
+var _camera:Camera3D
+var _book_extent:=Vector2.ONE
+var _physical_book:Node3D
+func attach_spatial(surface:Node3D,book_anchor:Node3D,camera:Camera3D,extent:Vector2,book_extent:Vector2)->void:
+ _surface=surface;_book_anchor=book_anchor;_camera=camera;_book_extent=book_extent
+ if is_instance_valid(_surface):_surface.setup(extent,camera);_surface.clear();_surface.hide()
+func spatial_click(viewport_px:Vector2)->bool:
+ if not is_visible_in_tree():return false
+ if _page=="book" and is_instance_valid(_physical_book):return bool(_physical_book.choose_screen(viewport_px))
+ if _page=="game" and is_instance_valid(_surface) and is_instance_valid(panel) and session!=null and session.playing() and session._human_turn() and not panel._busy:
+  return bool(_surface.choose_screen(viewport_px))
+ return false
+func _physical_cleanup()->void:
+ if is_instance_valid(_surface):_surface.clear();_surface.hide()
+ if is_instance_valid(_physical_book):
+  if _physical_book.get_parent()!=null:_physical_book.get_parent().remove_child(_physical_book)
+  _physical_book.queue_free()
+ _physical_book=null
+func _spatial_dock()->void:
+ if _page=="game" and is_instance_valid(_surface) and is_instance_valid(panel):
+  panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+  panel.offset_left=-minf(264.,size.x*.30);panel.offset_right=-8.;panel.offset_top=-minf(size.y*.39,205.);panel.offset_bottom=minf(size.y*.39,205.)
 func _ready()->void:
+ resized.connect(_spatial_dock)
  mouse_filter=Control.MOUSE_FILTER_STOP
  var rt:=get_tree().root
  broker=rt.get_node_or_null("BeaverCardWorker")
@@ -63,6 +88,7 @@ func _ready()->void:
   _show_session(false);return
  _show_catalog()
 func _clear_children()->void:
+ _physical_cleanup();mouse_filter=Control.MOUSE_FILTER_STOP
  for child:Node in get_children():remove_child(child);child.queue_free()
  catalog=null;panel=null;reader=null;_confirm=null;_notice=null
 func _show_error(message:String)->void:
@@ -149,7 +175,13 @@ func _worker_completed(ticket:int,kind:String,result:Variant)->void:
 var _auto_queue:Array=[]
 func _show_session(deal:bool)->void:
  _clear_children();_page="game"
- panel=GamePanel.new();add_child(panel);panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ panel=GamePanel.new()
+ if is_instance_valid(_surface):
+  mouse_filter=Control.MOUSE_FILTER_IGNORE;_surface.show();panel.attach_spatial(_surface)
+ add_child(panel)
+ if is_instance_valid(_surface):
+  _spatial_dock()
+ else:panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  panel.close_requested.connect(_close)
  panel.book_requested.connect(func(id:String):_show_book(id,"game"))
  panel.action_requested.connect(func(a:Dictionary):
@@ -240,21 +272,45 @@ func _process(dt:float)->void:
 func _show_book(id:String,return_page:String)->void:
  _invalidate_pending();_save();_return_page=return_page
  _clear_children();_page="book"
+ if is_instance_valid(_book_anchor) or is_instance_valid(_surface):
+  _show_spatial_book(id);return
  reader=Reader.new();reader.setup(store.reading,Face.make);add_child(reader);reader.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  reader.progress_changed.connect(func(p:Dictionary):store.reading=p;changed.emit())
  reader.close_requested.connect(func():
   if _return_page=="game":_show_session(false)
   else:_show_catalog())
  if not reader.open(id):_show_error("Книга не найдена.")
+func _return_book()->void:
+ if _return_page=="game":_show_session(false)
+ else:_show_catalog()
+func _show_spatial_book(id:String)->void:
+ if not is_instance_valid(_book_anchor) or not is_instance_valid(_camera):_show_error("Книга недоступна на этом столе.");return
+ var file:="res://scripts/cards/spatial/book_3d.gd"
+ if not ResourceLoader.exists(file):_show_error("Физическая книга не найдена.");return
+ _physical_book=load(file).new()
+ _book_anchor.add_child(_physical_book)
+ if not bool(_physical_book.setup(id,store.reading,_camera,_book_extent)):_show_error("Книга не найдена.");return
+ mouse_filter=Control.MOUSE_FILTER_IGNORE
+ var nav:=HBoxContainer.new();add_child(nav);nav.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM);nav.offset_top=-48.;nav.offset_left=-260.;nav.offset_right=260.;nav.offset_bottom=-8.
+ for row in [["←",func():_physical_book.prev_page()],["→",func():_physical_book.next_page()],["Закладка",func():_physical_book.toggle_bookmark()],["К закладке",func():_physical_book.goto_bookmark()],["А−",func():_physical_book.set_font_scale(maxf(.75,float(_physical_book.font_scale)-.1))],["А+",func():_physical_book.set_font_scale(minf(1.5,float(_physical_book.font_scale)+.1))],["Вернуться",_return_book]]:
+  var b:=Button.new();b.text=row[0];b.custom_minimum_size.y=36.;b.pressed.connect(row[1]);nav.add_child(b)
+ var index:=MenuButton.new();index.text="Главы";nav.add_child(index)
+ var chapters:Array=[]
+ for chapter:Dictionary in _physical_book._book.get("chapters",[]):
+  chapters.append(String(chapter.id));index.get_popup().add_item(String(chapter.title),chapters.size()-1)
+ index.get_popup().id_pressed.connect(func(i:int):if i>=0 and i<chapters.size():_physical_book.goto_chapter(chapters[i]))
+ _physical_book.changed.connect(func():changed.emit())
+ if _physical_book.has_method("begin_open"):_physical_book.begin_open()
 func _save()->void:
  if session!=null and not record.is_empty():record.session=session.data;store.slots[slot]=record;changed.emit()
 func _invalidate_pending()->void:
  view_epoch+=1;_auto_queue.clear();fish.cancel()
  if not pending.is_empty():broker.invalidate();pending={}
 func suspend()->void:
- _invalidate_pending();_save()
+ _invalidate_pending();_save();_physical_cleanup()
 func _close()->void:
  suspend();closed.emit()
 func _exit_tree()->void:
+ _physical_cleanup()
  if is_instance_valid(broker) and not pending.is_empty():_invalidate_pending()
  if session!=null and not record.is_empty():_save()
