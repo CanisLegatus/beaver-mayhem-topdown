@@ -120,6 +120,7 @@ func _mount_surface()->bool:
  if not surface.has_method("setup") or not surface.has_method("show_view") or not surface.has_signal("action_requested"):
   surface.queue_free();surface=null;notice.emit("Неполный интерфейс 3D-объекта.");return false
  surface.setup(record.game,record.variant,extent,camera)
+ if surface.has_method("set_held_view"):surface.set_held_view(anchor.get_parent()==camera)
  surface.action_requested.connect(action_requested)
  if surface.has_signal("commands_requested"):surface.commands_requested.connect(func(actions:Array):
   last_commands=actions.duplicate(true)

@@ -1441,6 +1441,9 @@ func _refresh_watch()->void:
   var walk=head_look.walk
   if is_instance_valid(walk) and walk.active:heading="ДВОР" if walk.outdoor else "СТОРОЖКА"
   elif head_look.looking or salt.aimed:heading="СТОРОЖКА"
+ if is_instance_valid(intellectual_venue):
+  if is_instance_valid(intellectual_venue.book_reader):heading="УЧЕБНИК"
+  elif is_instance_valid(intellectual_venue.host):heading="ИГРА"
  if title_label.text!=heading:title_label.text=heading
  view_button.disabled=night.finished or coffee_discard_view
  if not modern:
