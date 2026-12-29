@@ -327,12 +327,21 @@ func restore_from_focus()->void:
 var hud_refresh_age:=.1
 var hud_pose:=Transform3D.IDENTITY
 var hud_refresh_count:=0
+static func settled_look_transform(current:Transform3D,target:Transform3D,dt:float)->Transform3D:
+ if current.is_equal_approx(target):return target
+ return current.interpolate_with(target,1.-exp(-dt*21.))
+
 func step(dt:float)->void:
  _held_fire()
  if is_instance_valid(walk) and walk.active:walk.render(dt)
  elif (looking or peeking) and not t.view_in_motion and not t._guard_asleep():
-  var amount:=1.-exp(-dt*21.)
-  t.camera.transform=t.camera.transform.interpolate_with(wanted,amount)
+  var current:Transform3D=t.camera.transform
+  # The camera carries the real shadowed SpotLight3D and held model. A
+  # no-op set_transform still propagates transform notifications to visible
+  # children. Stop submitting them once the original interpolation settles,
+  # using the same tolerance as the standing walk-camera path.
+  var next:=settled_look_transform(current,wanted,dt)
+  if current!=next:t.camera.transform=next
   _update_durak_gaze()
  hud_refresh_age+=dt
  var pose:Transform3D=t.camera.global_transform

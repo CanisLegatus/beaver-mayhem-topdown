@@ -1747,7 +1747,7 @@ func _process(dt:float)->void:
  if guard_profile_enabled:_profile_slice("watch_clock")
  if is_instance_valid(supply):
   # Evaluate the dispatch against the opening-frame satiety. In particular
-  # an exact 80% is not eroded below the inclusive threshold before dispatch.
+  # an exact 90% is not eroded below the inclusive threshold before dispatch.
   if is_instance_valid(raccoons):raccoons.advance(dt)
   if guard_profile_enabled:_profile_slice("raccoons")
   _radio_events()
@@ -1873,13 +1873,17 @@ func toggle_flashlight()->void:
   salt.model.hide()
  flashlight_on=true;_set_flashlight_visual(true)
  supply.props.play_interaction("button",camera.global_position,-10.)
- _refresh_flashlight_button()
+ # head_look.refresh() already refreshes the flashlight HUD; avoid
+ # refreshing it twice (including UI state/style checks) on every toggle.
  if is_instance_valid(head_look):head_look.refresh()
+ else:_refresh_flashlight_button()
 
 func release_flashlight()->void:
  if not flashlight_on:return
  flashlight_on=false;_set_flashlight_visual(false)
- supply.sync()
+ # Charge lives in the authoritative supply_stock dictionary already shared
+ # with supply.stock. Toggling does not change any physical stock count or
+ # jug level; no redundant shelf rebuild/supply snapshot is needed here.
  _refresh_flashlight_button()
 
 func _flashlight_tick(dt:float)->void:

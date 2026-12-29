@@ -21,6 +21,12 @@ var clipped_frames:=0
 var unsafe_close_frames:=0
 var lean_frames:=0
 
+class TransformProbe extends Node3D:
+ var changes:=0
+ func _ready()->void:set_notify_transform(true)
+ func _notification(what:int)->void:
+  if what==NOTIFICATION_TRANSFORM_CHANGED:changes+=1
+
 func _initialize()->void:_test.call_deferred()
 
 func check(ok:bool,msg:String)->void:
@@ -116,6 +122,17 @@ func _test()->void:
  if play_take:
   await play_activities()
   return
+ # Real free-look drag, then observe transform notifications on a child
+ # mounted exactly where the flashlight follows the player camera.
+ var probe:=TransformProbe.new();table.camera.add_child(probe)
+ var initial_pose:Transform3D=table.camera.transform
+ await swipe(Vector2(50.,12.),8)
+ await wait(.75)
+ check(not table.camera.transform.is_equal_approx(initial_pose) and table.camera.transform.is_equal_approx(head.wanted),"real seated look still reaches requested heading")
+ var settled_count:=probe.changes
+ for i in 12:await process_frame
+ check(probe.changes==settled_count,"stationary seated camera submits no child-transform notifications")
+ probe.queue_free()
  var baseline:Array=table.state.cols.duplicate(true)
  var began_seconds:float=table.night.seconds
  for target:String in (["tea"] if short_capture else ["phone","tea","water","ammo","food","radio"]):

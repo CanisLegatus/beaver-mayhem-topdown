@@ -1,6 +1,20 @@
 extends "res://tests/guard_walk_runtime.gd"
 const Context=preload("res://tests/guard_context_fixture.gd")
 
+func model_geometry(model:Node3D)->Array[int]:
+ var nodes:Array[Node]=model.find_children("*","MeshInstance3D",true,false)
+ if model is MeshInstance3D:nodes.push_front(model)
+ var surfaces:=0
+ var triangles:=0
+ var blend:=0
+ for n:MeshInstance3D in nodes:
+  for i in n.mesh.get_surface_count():
+   surfaces+=1
+   triangles+=int(n.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX].size()/3)
+   var m=n.get_active_material(i) as StandardMaterial3D
+   if m!=null and m.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:blend+=1
+ return [nodes.size(),surfaces,triangles,blend]
+
 func _test()->void:
  Input.emulate_mouse_from_touch=false;root.size=Vector2i(960,540)
  g=Game.new();root.add_child(g);await process_frame
@@ -13,11 +27,18 @@ func _test()->void:
  check(not table.flashlight.visible and not table.flashlight_on and flow.stock.battery_seconds==60.,"prewarm leaves light off and installed cell untouched")
  check(Context.checked_in(table),"normal paid entry")
  check(is_instance_valid(table.flashlight) and is_instance_valid(table.flashlight_model) and is_instance_valid(flow.props.flashlight_shelf),"actual mounted authored hand model, shelf model and spot")
+ check(model_geometry(table.flashlight_model)==[2,8,23444,1] and model_geometry(flow.props.flashlight_shelf)==[2,8,23444,1],"identical batched authored geometry in hand and on shelf, separate blended lens")
+ check(table.flashlight.shadow_enabled and table.flashlight.spot_range==18. and table.flashlight.spot_angle==24. and is_equal_approx(table.flashlight.light_energy,2.4),"beam quality and real shadow caster settings unchanged")
  for count in [0,1,3]:
   flow.stock.battery=count;flow.stock.battery_seconds=60.;flow.sync();table._refresh_flashlight_button()
   check(flow.props.visible_stock_count("battery")==count and flow.props.shelves.battery.get_child_count()==3 and flow.props.shelves.battery.get_children().filter(func(node):return node.visible).size()==count,"bounded and exact shelf count "+str(count))
   check(not table.flashlight_button.disabled,"button state "+str(count))
  flow.stock.battery=3;flow.stock.battery_seconds=60.;flow.sync()
+ for i in 12:
+  var on:=i%2==0
+  await button(table.flashlight_button)
+  check(table.flashlight_on==on and table.flashlight.visible==on and table.flashlight_model.visible==on and flow.props.flashlight_shelf.visible!=on and flow.stock.battery==3,"repeated real toggle "+str(i))
+ flow.stock.battery_seconds=60.;table._refresh_flashlight_button()
  await button(table.flashlight_button)
  check(table.flashlight_on and table.flashlight.visible and table.flashlight_model.visible and not table.salt.aimed,"touch on, real spot and held model")
  var started:float=table.night.seconds
