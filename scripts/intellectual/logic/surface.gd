@@ -1,5 +1,6 @@
 extends Node3D
 const Craft=preload("res://scripts/intellectual/logic/craft.gd")
+const Models=preload("res://scripts/intellectual/logic/models.gd")
 signal action_requested(action:Dictionary)
 signal commands_requested(actions:Array)
 const COLORS=["#bb4138","#e8b742","#4185ab","#568447","#a86ca3","#f3e5ce","#c68140","#393b43"]
@@ -51,6 +52,10 @@ var ei_bg:Array=[]
 var ei_tiles:Array=[]
 var ei_labels:Array=[]
 var ei_palette:Array=[]
+var ei_icons:Array=[]
+var ei_tabs:Array=[]
+var ei_palette_icons:Array=[]
+var ei_label_centers:Array=[]
 var ei_clue_labels:Array=[]
 var ei_clue_header:Label3D
 var cached_audio:AudioStream
@@ -379,8 +384,14 @@ func _ricochet()->void:
 		_target(p,Vector2(sx,sy),{"type":"robot_cell","cell":i})
 	for j in 4:
 		var p=_rr_pos(observation,int(observation.robots[j]))
-		var robot=_peg(pieces,p,step*.28,step*.46,COLORS[j],board_height+.003,0.,"robot:"+str(j));robot.set_meta("robot",j);robot_nodes.append(robot)
+		var key="robot:%f:%d"%[step,j]
+		if not meshes.has(key):meshes[key]=Models.robot(step,COLORS[j])
+		var robot=_mesh(pieces,meshes[key],_pos(p,board_height+.003),null,"robot:"+str(j));robot.set_meta("robot",j);robot_nodes.append(robot)
 		robot_labels.append(_tag(pieces,str(j+1),p,minf(step*.21,.014),"#372d24",board_height+.003+step*.46+.001,"robot_label:"+str(j)))
+func _icon_mesh(category:int)->Mesh:
+	var key="ei_icon:"+str(category)
+	if not meshes.has(key):meshes[key]=Models.icon(category)
+	return meshes[key]
 func _ei_clue_text(v:Dictionary,i:int)->String:
 	var source=String(v.clues[i].text);var line="";var lines=""
 	for word in source.split(" "):
@@ -399,12 +410,14 @@ func _einstein_update(v:Dictionary)->void:
 			var text="";var modulate:Color;var meters:float;var y:float
 			if value>=0:
 				if not tile.visible:tile.show()
+				ei_icons[index].show();ei_tabs[index].show()
 				mat=_mat(COLORS[value],.78)
-				if tile.material_override!=mat:tile.material_override=mat
+				if ei_tabs[index].material_override!=mat:ei_tabs[index].material_override=mat
 				text=String(v.values[c][value]);meters=.013
-				modulate=Color("#f9edcf" if value!=1 else "#3d2e23");y=board_height+.006
+				modulate=Color("#3d2e23");y=board_height+.006
 			else:
 				if tile.visible:tile.hide()
+				ei_icons[index].hide();ei_tabs[index].hide()
 				for a in n:
 					if ((int(v.notes[c][h])>>a)&1)!=0:text+=str(a+1)+" "
 				text=text.strip_edges();meters=.014
@@ -413,10 +426,14 @@ func _einstein_update(v:Dictionary)->void:
 			if label.modulate!=modulate:label.modulate=modulate
 			if label.pixel_size!=meters/64.:label.pixel_size=meters/64.
 			if label.position.y!=y:label.position.y=y
+			var z:float=ei_label_centers[index]+(.58/k*.25*extent.y if value>=0 else 0.)
+			if label.position.z!=z:label.position.z=z
 	var category=selected_cell.x if selected_cell.x>=0 else 0
 	for i in n:
 		var text=String(v.values[category][i])
 		if ei_palette[i].text!=text:ei_palette[i].text=text
+		var model=_icon_mesh(category)
+		if ei_palette_icons[i].mesh!=model:ei_palette_icons[i].mesh=model
 	var clues:Array=v.clues;var per=3
 	clue_page=clampi(clue_page,0,maxi(0,ceili(clues.size()/float(per))-1))
 	var header="УЛИКИ  "+str(clue_page+1)+"/"+str(ceili(clues.size()/float(per)))
@@ -428,7 +445,7 @@ func _einstein_update(v:Dictionary)->void:
 			var text=_ei_clue_text(v,i)
 			if label.text!=text:label.text=text
 func _einstein()->void:
-	ei_bg.clear();ei_tiles.clear();ei_labels.clear();ei_palette.clear();ei_clue_labels.clear()
+	ei_bg.clear();ei_tiles.clear();ei_labels.clear();ei_palette.clear();ei_clue_labels.clear();ei_icons.clear();ei_tabs.clear();ei_palette_icons.clear();ei_label_centers.clear()
 	var n=int(observation.n);var k=int(observation.categories)
 	var left=.06;var width=.60;var top=.16;var dx=width/(n+1);var dy=.58/k
 	_label("ЗАГАДКА ЭЙНШТЕЙНА",Vector2(.34,.055),.043)
@@ -438,13 +455,20 @@ func _einstein()->void:
 		for h in n:
 			var p=Vector2(left+dx*(h+1.5),top+dy*(c+.5))
 			ei_bg.append(_plate(pieces,p,Vector2(dx*.95,dy*.92),.0014,"#e2d5b3",board_height))
-			ei_tiles.append(_plate(pieces,p,Vector2(dx*.87,dy*.77),.004,COLORS[0],board_height+.0015,.002))
+			ei_tiles.append(_plate(pieces,p,Vector2(dx*.87,dy*.77),.004,"#f0e2c3",board_height+.0015,.002))
+			var icon=_mesh(pieces,_icon_mesh(c),_pos(p+Vector2(0,-dy*.16),board_height+.0057),null,"ei_icon:%d:%d"%[c,h])
+			icon.scale=Vector3.ONE*minf(dx*extent.x,dy*extent.y)*.45;ei_icons.append(icon)
+			ei_tabs.append(_plate(pieces,p+Vector2(-dx*.36,0),Vector2(dx*.08,dy*.62),.0009,COLORS[0],board_height+.0056,.0004))
 			ei_labels.append(_tag(pieces,"",p,.014,"#52432b",board_height+.0025))
+			ei_label_centers.append(ei_labels[-1].position.z)
 			_target(p,Vector2(dx,dy),{"type":"select","category":c,"house":h})
 	for i in n:
 		var p=Vector2(left+width*(i+.5)/n,.83)
-		_plate(pieces,p,Vector2(width*.88/n,.08),.004,COLORS[i],board_height,.002)
-		ei_palette.append(_tag(pieces,"",p,.013,"#f9edcf" if i!=1 else "#3d2e23",board_height+.0045))
+		_plate(pieces,p,Vector2(width*.88/n,.08),.004,"#f0e2c3",board_height,.002)
+		_plate(pieces,p+Vector2(-width*.36/n,0),Vector2(width*.07/n,.068),.0009,COLORS[i],board_height+.004,.0004)
+		var icon=_mesh(pieces,_icon_mesh(0),_pos(p+Vector2(0,-.018),board_height+.0045),null,"ei_palette_icon:"+str(i))
+		icon.scale=Vector3.ONE*minf(width*.88/n*extent.x,.08*extent.y)*.47;ei_palette_icons.append(icon)
+		ei_palette.append(_tag(pieces,"",p+Vector2(0,.019),.013,"#3d2e23",board_height+.0045))
 		_target(p,Vector2(width/n,.10),{"type":"value","value":i})
 	_button(Vector2(.17,.94),Vector2(.22,.075),"СТЕРЕТЬ",{"type":"erase"})
 	_button(Vector2(.47,.94),Vector2(.31,.075),"ПРОВЕРИТЬ",{"type":"submit"})
