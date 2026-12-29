@@ -11,6 +11,7 @@ func play(a):
 	var n=P.apply_action(st,a)
 	if n.ok:st=n.state;board.show_view(P.view(st))
 func run():
+	root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
 	root.size=Vector2i(1050,760)
 	var back=ColorRect.new();back.color=Color("#234639");root.add_child(back);back.size=Vector2(1050,760)
 	title=Label.new();back.add_child(title);title.position=Vector2(20,12);title.add_theme_font_size_override("font_size",25)

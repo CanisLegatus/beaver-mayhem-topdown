@@ -24,6 +24,7 @@ var deadlock_button:Button
 var settle_button:Button
 var pool_button:Button
 var score_popup:Control
+var pool_sheet:Control
 var status:Array=[]
 var current:Dictionary={}
 var players:=1
@@ -32,15 +33,16 @@ func _ready()->void:
  var skin:=StyleBoxFlat.new();skin.bg_color=Color("#172720f5");skin.border_color=Color("#b9a16d");skin.set_border_width_all(1);skin.set_corner_radius_all(12);skin.content_margin_left=12.;skin.content_margin_right=12.;skin.content_margin_top=8.;skin.content_margin_bottom=8.
  add_theme_stylebox_override("panel",skin)
  var outer:=VBoxContainer.new();outer.add_theme_constant_override("separation",7);add_child(outer)
- var top:=HBoxContainer.new();top.add_theme_constant_override("separation",6);outer.add_child(top)
- title_label=Label.new();title_label.add_theme_font_size_override("font_size",22);title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;top.add_child(title_label)
+ var header_row:=HBoxContainer.new();header_row.add_theme_constant_override("separation",6);outer.add_child(header_row)
+ title_label=Label.new();title_label.add_theme_font_size_override("font_size",20);title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header_row.add_child(title_label)
+ header_row.add_child(_button("Книга",func():book_requested.emit(String(current.get("game","")))))
+ header_row.add_child(_button("К смене",func():close_requested.emit()))
+ var top:=HFlowContainer.new();top.add_theme_constant_override("h_separation",6);top.add_theme_constant_override("v_separation",4);outer.add_child(top)
  undo_button=_button("Отмена хода",func():undo_requested.emit());top.add_child(undo_button)
  hint_button=_button("Подсказка",func():hint_requested.emit());top.add_child(hint_button)
  auto_button=_button("Собрать авто",func():auto_requested.emit());top.add_child(auto_button)
  deadlock_button=_button("Тупик?",func():deadlock_requested.emit());top.add_child(deadlock_button)
  pool_button=_button("Пуля",_open_pool);pool_button.hide();top.add_child(pool_button)
- top.add_child(_button("Книга",func():book_requested.emit(String(current.get("game","")))))
- top.add_child(_button("К смене",func():close_requested.emit()))
  status_label=Label.new();status_label.add_theme_color_override("font_color",Color("#d9c894"));status_label.add_theme_font_size_override("font_size",15);status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;outer.add_child(status_label)
  var body:=HBoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",8);outer.add_child(body)
  board=Board.new();board.size_flags_horizontal=Control.SIZE_EXPAND_FILL;board.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(board)
@@ -53,13 +55,15 @@ func _ready()->void:
  score_label=Label.new();score_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;score_label.add_theme_font_size_override("font_size",12);side.add_child(score_label)
  settle_button=_button("Завершить",func():finish_requested.emit());settle_button.hide();side.add_child(settle_button)
 func _button(label:String,callback:Callable)->Button:
- var b:=Button.new();b.text=label;b.custom_minimum_size.y=36.;b.pressed.connect(callback);b.clip_text=true;return b
+ var b:=Button.new();b.text=label;b.custom_minimum_size.y=36.;b.add_theme_font_size_override("font_size",14);b.pressed.connect(callback);return b
 func update_view(view:Dictionary,descriptor:Dictionary,can_undo:bool,deal:=false,has_hint:=true,has_auto:=false,has_deadlock:=false)->void:
  current=view.duplicate(true);players=int(descriptor.get("players",1));title_label.text=String(descriptor.get("title",view.get("game","")))
  status_label.text=String(view.get("message",""));score_label.text=_score_text(view.get("score",{}))
  undo_button.visible=players==1;undo_button.disabled=not can_undo
  hint_button.visible=players==1 and has_hint;auto_button.visible=players==1 and has_auto;deadlock_button.visible=players==1 and has_deadlock
  pool_button.visible=view.get("game")=="preferans" and view.get("extra",{}).has("score_table")
+ pool_button.get_parent().visible=players==1 or pool_button.visible
+ if is_instance_valid(pool_sheet) and pool_button.visible:pool_sheet.set_table(view.extra.score_table)
  settle_button.visible=String(view.get("status","playing"))!="playing"
  board.show_view(view,deal);_actions()
 func set_busy(value:bool,message:="")->void:
@@ -103,7 +107,7 @@ func _open_pool()->void:
  if is_instance_valid(score_popup):score_popup.queue_free();score_popup=null;return
  var path:="res://scripts/cards/preferans/score_table.gd"
  if not ResourceLoader.exists(path):return
- var sheet:Control=load(path).new()
+ var sheet:Control=load(path).new();pool_sheet=sheet
  var popup:=Panel.new();score_popup=popup;add_child(popup);popup.z_index=80;popup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var outer:=VBoxContainer.new();popup.add_child(outer);outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);outer.add_child(_button("Закрыть пулю",func():popup.queue_free();score_popup=null))
  sheet.size_flags_vertical=Control.SIZE_EXPAND_FILL;outer.add_child(sheet);sheet.set_table(current.extra.score_table)

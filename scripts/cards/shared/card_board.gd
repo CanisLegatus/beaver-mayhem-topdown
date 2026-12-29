@@ -51,13 +51,13 @@ func _geometry(zones:Array)->Dictionary:
   # Seat 0 is human, seats rotate left/right/top. A row is horizontal,
   # retaining human card information while all opponent cards are backs.
   var me:=int(observation.get("seat",0));var n:=seats.size()
-  var w:=minf(57.,available/12.)
+  var w:=minf(57.,minf(available/12.,size.y/(7.0 if n==4 else 5.3)))
   var h:=w*1.40
   for z:Dictionary in seats:
    var rel:=posmod(int(z.seat)-me,n)
    var center:=Vector2(size.x*.5,size.y-h*.56-18.) if rel==0 else Vector2(size.x*.5,h*.55+16.)
    if n==3 and rel>0:center=Vector2(size.x*(.27 if rel==1 else .73),h*.55+16.)
-   elif n==4 and rel in [1,3]:center=Vector2(size.x*(.24 if rel==1 else .76),size.y*.27)
+   elif n==4 and rel in [1,3]:center=Vector2(size.x*(.24 if rel==1 else .76),h*1.65+22.)
    elif n>=5 and rel>0:center=Vector2(margin+available*(float(rel)-.5)/float(n-1),h*.55+16.+(h*.32 if rel%2==0 else 0.))
    var span:=available*.92 if rel==0 else available/float(n-1)*.92 if n>=5 else available*.40
    result[String(z.id)]={"rect":Rect2(Vector2(center.x-span*.5,center.y-h*.5),Vector2(span,h)),"card":Vector2(w,h),"horizontal":true,"stack":false}
@@ -67,8 +67,9 @@ func _geometry(zones:Array)->Dictionary:
    result[String(z.id)]={"rect":Rect2(Vector2(margin+i*span,size.y*.50-h*.45),Vector2(span,h)),"card":Vector2(w,h),"horizontal":true,"stack":z.get("layout")=="pile"}
   return result
  var max_cols:=maxi(1,maxi(fan.size(),trays.size()))
- var w:=clampf(available/max_cols-5.,25.,70.)
- if not grid.is_empty():w=minf(w,available/9.5)
+ var w:=clampf(available/max_cols-6.,16.,70.)
+ w=minf(w,maxf(16.,size.y*.22))
+ if not grid.is_empty():w=minf(w,minf(available/9.5,size.y*.21))
  var h:=w*1.40
  var top_span:=minf(available/maxi(1,trays.size()),w+10.)
  var top_x:=(size.x-top_span*trays.size())*.5
@@ -111,7 +112,7 @@ func _placeholder(id:String,label:String,box:Rect2)->Control:
   b.gui_input.connect(func(event:InputEvent):_gui_zone(event,id,-2,b))
   node=b;placeholders[id]=node
  node.position=box.position;node.size=box.size
- var l:Label=node.get_node("Caption");l.position=Vector2(0,-18);l.size=Vector2(box.size.x,17);l.text=label
+ var l:Label=node.get_node("Caption");l.position=Vector2(0,-18);l.size=Vector2(box.size.x,17);l.text=label;l.visible=not label.is_empty()
  return node
 func _layout()->void:
  if not is_inside_tree() or size.x<=0. or size.y<=0.:return
@@ -130,7 +131,7 @@ func _layout()->void:
    var count:=1
    if id=="waste" and list.size()>2 and int(list[list.size()-2])>=0:count=mini(3,list.size())
    indices=range(list.size()-count,list.size())
-  var label:=String(z.get("label",id))
+  var label:="" if _is_grid(z) else String(z.get("label",id))
   if pile and list.size()>1:label+=" · %d"%list.size()
   _placeholder(id,label,Rect2(rect.position,card_size if not horizontal else rect.size))
   var step:=0.
@@ -162,7 +163,7 @@ func _layout()->void:
     var tween:=create_tween();_motions[key]=tween
     if fresh and _new_deal:tween.tween_interval(minf(.45,sequence*.012))
     tween.tween_property(node,"position",pos,.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-   node.z_index=1+i;node.highlight(selected_zone==id and selected_card==card)
+   node.z_index=1+int(id.substr(1)) if _is_grid(z) else 1+i;node.highlight(selected_zone==id and selected_card==card)
    seen[key]=true;sequence+=1
  for key in cards.keys():
   if seen.has(key):continue
