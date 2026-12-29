@@ -140,7 +140,7 @@ func show_view(view:Dictionary,animate:=false)->void:
 		if not next.values().has(n):n.queue_free()
 	_nodes=next
 	_selected=-1;_via=-1;_drop="";_choices.clear()
-	commands_requested.emit([])
+	commands_requested.emit(view.get("actions",[]).filter(func(a):return int(a.get("from",-2))==-2))
 	for n in _stand_nodes:n.queue_free()
 	_stand_nodes.clear();_stands.clear()
 	if _game=="shogi":

@@ -28,7 +28,9 @@ static func new_game(game:String,variant:String,seed:int,options:Dictionary={})-
 			b[y*w+w-1-x]=piece(r,1)
 	for i in b.size():
 		if b[i]!=null:b[i].uid=i
-	var s={"game":game,"variant":variant,"seed":seed,"w":w,"h":h,"board":b,"hands":[{},{}],"turn":0,"status":"playing","winner":-1,"history":[],"positions":[],"difficulty":clampi(int(options.get("difficulty",2)),1,4),"message":"Ваш ход"}
+	var s={"game":game,"variant":variant,"seed":seed,"w":w,"h":h,"board":b,"hands":[{},{}],"turn":0,"status":"playing","winner":-1,"history":[],"positions":[],"difficulty":clampi(int(options.get("difficulty",2)),1,4),"impasse_offer":-1,"message":"Ваш ход"}
+	var problem:=String(options.get("problem",""))
+	if problem!="":_problem(s,problem)
 	s.positions.append(_key(s))
 	return s
 static func _key(s:Dictionary)->String:
@@ -283,20 +285,43 @@ static func _legal(s:Dictionary,side:int,pawn_mate:=true,first_only:=false)->Arr
 	return out
 static func legal_actions(s:Dictionary,seat:int=0)->Array:
 	if s.status!="playing" or int(s.turn)!=seat:return []
-	return _legal(s,seat)
+	var result:=_legal(s,seat)
+	if s.game=="shogi" and not s.has("problem") and _impasse_eligible(s):
+		if int(s.get("impasse_offer",-1))==1-seat:
+			return [{"id":"accept_impasse","type":"accept_impasse","label":"Согласиться на подсчёт","from":-2,"to":-2},{"id":"decline_impasse","type":"decline_impasse","label":"Продолжить игру","from":-2,"to":-2}]
+		else:result.append({"id":"offer_impasse","type":"offer_impasse","label":"Предложить дзисёги","from":-2,"to":-2})
+	return result
 static func apply_action(s:Dictionary,a:Dictionary)->Dictionary:
 	var chosen:Dictionary={}
 	for l in legal_actions(s,int(s.turn)):
 		if l.id==a.get("id",""):chosen=l;break
 	if chosen.is_empty():return {"ok":false,"state":s,"error":"Недопустимый ход"}
 	var side:=int(s.turn)
+	if chosen.type=="offer_impasse":
+		var proposal:=s.duplicate(true);proposal.impasse_offer=side;proposal.turn=1-side;proposal.message="Предложен подсчёт дзисёги"
+		return {"ok":true,"state":proposal,"error":""}
+	if chosen.type=="decline_impasse":
+		var declined:=s.duplicate(true);declined.turn=int(s.impasse_offer);declined.impasse_offer=-1;declined.message="Предложение отклонено"
+		return {"ok":true,"state":declined,"error":""}
+	if chosen.type=="accept_impasse":
+		var result:=s.duplicate(true)
+		var total:=_impasse_points(s)
+		result.winner=0 if total[0]>=24 and total[1]<24 else (1 if total[1]>=24 and total[0]<24 else -1)
+		result.status="draw" if result.winner<0 else ("won" if result.winner==0 else "lost")
+		result.message="Дзисёги: "+str(total[0])+":"+str(total[1])
+		return {"ok":true,"state":result,"error":""}
 	var q:=_put(s,chosen,side)
+	q.impasse_offer=-1
 	var check:bool=_check(q,1-side)
 	if s.game=="dai_shogi":check=_can_take_royals(q,side,1-side)
 	q.history=s.history.duplicate()
 	q.positions=s.positions.duplicate()
 	q.history.append({"action":chosen,"side":side,"check":check,"chase":_chases(s,q,chosen,side) if s.game=="xiangqi" else []})
 	q.positions.append(_key(q))
+	if s.has("problem"):
+		var correct:bool=chosen.id in s.problem.solutions
+		q.status="won" if correct else "lost";q.winner=0 if correct else 1;q.message="Задача решена" if correct else "Неверное решение. Попробуйте снова."
+		return {"ok":true,"state":q,"error":""}
 	if _royals(q,1-side).is_empty() or _legal(q,1-side,true,true).is_empty():
 		q.status="won" if side==0 else "lost";q.winner=side;q.message="Победа"
 	elif q.positions.count(q.positions.back())>=4:
@@ -323,10 +348,37 @@ static func apply_action(s:Dictionary,a:Dictionary)->Dictionary:
 static func view(s:Dictionary,seat:int=0)->Dictionary:
 	var v:=s.duplicate(true);v.erase("seed");v.seat=seat;v.actions=legal_actions(s,seat);return v
 static func validate(s:Dictionary)->bool:
-	if not s.has("board") or not s.has("w") or not s.has("h") or s.board.size()!=int(s.w)*int(s.h) or int(s.turn) not in [0,1]:return false
+	for k in ["game","variant","w","h","board","hands","turn","status","winner","history","positions","difficulty"]:
+		if not s.has(k):return false
+	if s.game not in ["shogi","dai_shogi","xiangqi"] or s.status not in ["playing","won","lost","draw"]:return false
+	var w:=15 if s.game=="dai_shogi" else 9
+	var h:=10 if s.game=="xiangqi" else w
+	if int(s.w)!=w or int(s.h)!=h or not s.board is Array or s.board.size()!=w*h or int(s.turn) not in [0,1]:return false
+	if not s.hands is Array or s.hands.size()!=2 or not s.history is Array or not s.positions is Array or s.positions.size()!=s.history.size()+1:return false
+	var used:={}
+	var total:=0
+	var roles:Array=["K","G","S","L","N","B","R","P","DH","DK"] if s.game=="shogi" else (["K","A","E","H","R","T","P"] if s.game=="xiangqi" else NAMES.keys())
 	for p in s.board:
-		if p!=null and (not p is Dictionary or not p.get("side") in [0,1] or not NAMES.has(p.get("role",""))):return false
+		if p==null:continue
+		if not p is Dictionary or int(p.get("side",-1)) not in [0,1] or not roles.has(p.get("role","")) or not p.get("promoted") is bool or not p.has("uid"):return false
+		var uid:=int(p.uid)
+		if uid<0 or used.has(uid):return false
+		used[uid]=true
+		if p.promoted:
+			var table:=SP if s.game=="shogi" else PROMO
+			if table.get(p.get("base",""),"")!=p.role:return false
+		elif p.get("base")!=p.role:return false
+		total+=1
+	for hand in s.hands:
+		if not hand is Dictionary:return false
+		for r in hand:
+			if s.game!="shogi" or r not in ["R","B","G","S","N","L","P"] or int(hand[r])<0 or int(hand[r])>18:return false
+			total+=int(hand[r])
+	var capacity:=130 if s.game=="dai_shogi" else (40 if s.game=="shogi" else 32)
+	if total>capacity or (s.game=="shogi" and not s.has("problem") and total!=40):return false
+	if int(s.get("impasse_offer",-1))<0 and s.positions.back()!=_key(s):return false
 	return true
+
 static func _value(r:String)->int:
 	return {"K":10000,"CP":5000,"FK":1200,"LN":1500,"HF":1100,"SE":1100,"DK":900,"DH":850,"R":700,"B":650,"T":550,"H":350,"G":320,"S":280,"N":230,"P":90}.get(r,210)
 static func _evaluate(s:Dictionary,side:int)->float:
@@ -347,13 +399,22 @@ static func ai_action(observation:Dictionary,seed:int)->Dictionary:
 	var rng:=RandomNumberGenerator.new();rng.seed=seed
 	var rated:Array=[]
 	for a in s.actions:
+		if a.type=="accept_impasse" and _impasse_points(s)[side]>=24:return a
+		if a.type not in ["move","drop"]:continue
 		var q:=_put(s,a,side)
-		rated.append({"action":a,"s":q,"value":_evaluate(q,side)+rng.randf()*6})
+		var tactical:=_evaluate(q,side)+rng.randf()*6
+		if _royals(q,1-side).is_empty():tactical+=100000.
+		if s.game!="dai_shogi" and _check(q,1-side):
+			tactical+=20.
+			if _legal(q,1-side,true,true).is_empty():tactical+=100000.
+		rated.append({"action":a,"s":q,"value":tactical})
 	rated.sort_custom(func(a,b):return a.value>b.value)
+	if rated.is_empty():return s.actions.back()
 	var best:Dictionary=rated[0].action
 	var val:=-INF
 	for x in rated.slice(0,mini(4+int(s.difficulty)*3,rated.size())):
 		var reply:=INF
+		if x.value>50000.:return x.action
 		if int(s.difficulty)>1:
 			for a in _legal(x.s,1-side):
 				reply=minf(reply,_evaluate(_put(x.s,a,1-side),side))
@@ -402,3 +463,48 @@ static func _chases(before:Dictionary,after:Dictionary,action:Dictionary,side:in
 			if protected:break
 		if not protected:ids.append(int(victim.get("uid",a.to)))
 	return ids
+
+
+static func _problem(s:Dictionary,id:String)->void:
+	var setup:Array=[]
+	var solution:Dictionary={}
+	var text:=""
+	if s.game=="shogi" and id=="promote":
+		setup=[[76,"K",0],[4,"K",1],[9,"P",0]]
+		solution={"from":9,"to":0,"via":-1,"promote":true}
+		text="Проведите пешку на последнюю горизонталь: переворот обязателен."
+	elif s.game=="dai_shogi" and id=="double_capture":
+		setup=[[224,"K",0],[0,"K",1],[112,"LN",0],[97,"P",1],[82,"P",1]]
+		solution={"from":112,"to":82,"via":97}
+		text="Лев должен взять обе пешки за один ход."
+	elif s.game=="xiangqi" and id=="screen":
+		setup=[[85,"K",0],[4,"K",1],[49,"P",0],[45,"T",0],[36,"P",0],[18,"R",1]]
+		solution={"from":45,"to":18,"via":-1}
+		text="Возьмите вражескую колесницу пушкой через один экран."
+	if setup.is_empty():return
+	s.board.fill(null)
+	s.hands=[{},{}]
+	for item in setup:
+		var p:=piece(item[1],item[2]);p.uid=item[0];s.board[item[0]]=p
+	s.problem={"id":id,"solutions":[_id(solution)]}
+	s.message=text
+
+
+static func _impasse_eligible(s:Dictionary)->bool:
+	for side in range(2):
+		var k:=_royals(s,side)
+		if k.size()!=1 or not _zone(s,k[0],side) or _check(s,side):return false
+	return true
+
+static func _impasse_points(s:Dictionary)->Array:
+	var total:=[0,0]
+	for p in s.board:
+		if p!=null and p.role!="K":total[int(p.side)]+=5 if p.base in ["R","B"] else 1
+	for side in range(2):
+		for r in s.hands[side]:
+			total[side]+=int(s.hands[side][r])*(5 if r in ["R","B"] else 1)
+	return total
+
+
+static func suggest(observation:Dictionary,seed:int=0)->Dictionary:
+	return ai_action(observation,seed)
