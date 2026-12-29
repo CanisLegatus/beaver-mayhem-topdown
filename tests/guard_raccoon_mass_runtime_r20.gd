@@ -3,6 +3,7 @@ const Table=preload("res://scripts/jobs/freecell_table.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Stock=preload("res://scripts/jobs/guard_supply.gd")
 const R=preload("res://scripts/jobs/guard_raccoon_state.gd")
+const Cast=preload("res://scripts/jobs/guard_raccoons.gd")
 const Context=preload("res://tests/guard_context_fixture.gd")
 class GameSoundState extends RefCounted:
  var muted:=false
@@ -28,6 +29,12 @@ func _test()->void:
  ck(Context.checked_in(t),"real paid guard entry");t.sound.set_focused(true)
  ck(t.sound._available(),"real sound gate")
  var c=t.raccoons;var p=t.cozy.portals
+ var glass_names:Array=[];var door_names:Array=[]
+ for i in 20:
+  glass_names.append(Cast.pressure_clip(true,i,.9,5.).resource_path.get_file())
+  door_names.append(Cast.pressure_clip(false,i,.9,5.).resource_path.get_file())
+ ck(glass_names.has("glass_a.ogg") and glass_names.has("glass_b.ogg") and glass_names.has("frame_a.ogg") and glass_names.has("frame_b.ogg") and not glass_names.has("door_knock.ogg"),"window pressure has independently varied pane and frame recordings")
+ ck(door_names.has("door_knock.ogg") and not door_names.any(func(item):return str(item).begins_with("glass_") or str(item).begins_with("frame_")),"door pressure has own heavy wood recording")
  for key in ["window_left","window_right"]:p.opened[key]=false;p.windows[key].rotation.y=0.
  c.state.phase="active";c.state.last=40.;t.night.seconds=40.
  for a:Dictionary in c.state.actors:

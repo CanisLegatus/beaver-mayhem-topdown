@@ -193,7 +193,7 @@ def check_guard_physical_pack(z, root):
         require_ogg(f'assets/audio/jobs/guard/raccoon/{clip}.ogg')
     for clip in ('shot_near', 'shot_far', 'burst_film', 'burst_range', 'flash_report', 'metal_clang', 'wood_crack', 'whip_whoosh', 'ricochet_field', 'shout_fire_in_hole', 'shout_help', 'shout_to_war', 'shout_whoo', 'shout_call_for_backup', 'shout_get_down', 'shout_everywhere'):
         require_ogg(f'assets/audio/jobs/guard/raccoon/response/{clip}.ogg')
-    for clip in ('scratch_a', 'scratch_b', 'metal_knock', 'wood_knock_a', 'wood_knock_b', 'snap'):
+    for clip in ('scratch_a', 'scratch_b', 'metal_knock', 'wood_knock_a', 'wood_knock_b', 'snap', 'glass_a', 'glass_b', 'frame_a', 'frame_b'):
         require_ogg(f'assets/audio/jobs/guard/raccoon/pressure/{clip}.ogg')
     for source in ('guard_raccoon_state.gd', 'guard_raccoons.gd', 'guard_radio_chatter.gd', 'guard_raccoon_fight.gd', 'guard_raccoon_service_team.gd', 'guard_raccoon_trophy_helmet.gd'):
         if len(find(f'scripts/jobs/{source}.remap')) != 1:

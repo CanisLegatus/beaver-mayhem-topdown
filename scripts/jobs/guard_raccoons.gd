@@ -9,9 +9,10 @@ const PRESSURE_AUDIO="res://assets/audio/jobs/guard/raccoon/pressure/"
 const SCRATCH=[preload(PRESSURE_AUDIO+"scratch_a.ogg"),preload(PRESSURE_AUDIO+"scratch_b.ogg")]
 const KNOCK=[preload(PRESSURE_AUDIO+"wood_knock_a.ogg"),preload(PRESSURE_AUDIO+"wood_knock_b.ogg")]
 const METAL_KNOCK=preload(PRESSURE_AUDIO+"metal_knock.ogg")
+const GLASS_KNOCK=[preload(PRESSURE_AUDIO+"glass_a.ogg"),preload(PRESSURE_AUDIO+"glass_b.ogg")]
+const FRAME_RATTLE=[preload(PRESSURE_AUDIO+"frame_a.ogg"),preload(PRESSURE_AUDIO+"frame_b.ogg")]
 const ANGRY_KNOCK=preload("res://assets/audio/jobs/guard/supply/door_knock.ogg")
 const SNAP=preload(PRESSURE_AUDIO+"snap.ogg")
-const WINDOW_LATCH=preload("res://assets/audio/jobs/guard/foley/window_latch.ogg")
 const DogCast=preload("res://scripts/jobs/guard_chase_cast.gd")
 const FightFX=preload("res://scripts/jobs/guard_raccoon_fight.gd")
 const ServiceTeam=preload("res://scripts/jobs/guard_raccoon_service_team.gd")
@@ -196,14 +197,25 @@ func _pressure_audio(clip:AudioStream,p:Vector3,db:float)->void:
  pressure_serial+=1;pressure_audio_count+=1
  voice.stop();voice.stream=clip;voice.position=p;voice.volume_db=db;voice.pitch_scale=1.;voice.play()
 
+static func pressure_clip(window:bool,serial:int,stage:float,since_heavy:float)->AudioStream:
+ # Glass/resonating frame never uses the heavy wooden door knock. The
+ # occasional claw scrape conveys animal activity on both surfaces.
+ if window:
+  match serial%5:
+   0:return SCRATCH[int(serial/5)%2]
+   1,3:return GLASS_KNOCK[int(serial/2)%2]
+   _:return FRAME_RATTLE[int(serial/2)%2]
+ if serial%4==0:return SCRATCH[int(serial/4)%2]
+ if stage>.70 and since_heavy>2.7:return ANGRY_KNOCK
+ return KNOCK[serial%2]
+
 func _portal_pressure(cue:Dictionary)->void:
  var key:String=cue.portal;var now:=float(table.night.seconds);var stage:float=cue.get("progress",0.)
  var window:bool=key in ["left","right"]
  press_actor[int(cue.actor)]=now
  # Surface contact conducts through the closed structure; unlike street
  # ambience, this recorded foley remains audible inside the booth.
- var take:int=pressure_serial%4
- var clip:AudioStream=SCRATCH[take%2] if take==0 else WINDOW_LATCH if window and take==1 else METAL_KNOCK if window and take==2 else ANGRY_KNOCK if stage>.70 and now-float(pressure_last.get(key,-100.))>2.7 else KNOCK[take%2]
+ var clip:AudioStream=pressure_clip(window,pressure_serial,stage,now-float(pressure_last.get(key,-100.)))
  _pressure_audio(clip,cue.pos,lerpf(-11.,-2.,stage))
  if clip==ANGRY_KNOCK:pressure_last[key]=now
  if not table._guard_asleep():table._set_notice("Еноты долбят %s. Они могут открыть створку!"%["окно" if window else "дверь"],table.GOLD)
