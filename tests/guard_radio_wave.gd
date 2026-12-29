@@ -179,10 +179,10 @@ func _test()->void:
  for i:int in range(131,int(Watch.DURATION),3):clock_to(n,float(i))
  clock_to(n,Watch.DURATION)
  check(n.finished and Watch.valid(n,true) and n.lost<=Watch.LOT,"later ordinary raids don't mint extra sacks or invalidate payroll")
- n=setup_wave(3);clock_to(n,100.);stock=Stock.fresh();stock.satiety=79.999
- check(Radio.dog_step(n,stock)==0,"wave dog waits below 80%")
- stock.satiety=80.
- check(Radio.dog_step(n,stock)>0 and n.dogs>0.,"wave dog automatically intercepts at exactly 80%")
+ n=setup_wave(3);clock_to(n,100.);stock=Stock.fresh();stock.satiety=89.999
+ check(Radio.dog_step(n,stock)==0,"wave dog waits below 90%")
+ stock.satiety=90.
+ check(Radio.dog_step(n,stock)>0 and n.dogs>0.,"wave dog automatically intercepts at exactly 90%")
  n=setup_wave(3);clock_to(n,100.);stock=Stock.fresh();stock.satiety=62.
  check(Radio.dog_step(n,stock)==0 and Radio.send_dog(n,stock,false)==0,"hungry command dog never leaves on its own")
  n.outside=true

@@ -43,13 +43,13 @@ func _test()->void:
  await wait(26.)
  sniffed=int(dog.has_meta("qa_sniff"))
  check(sniffed>0 and dog.foot_clip>clear_clock,"autonomous indoor movement uses actual paws, sniff pose and foley")
- table.night.dogs=0.;table.supply_stock.satiety=79.999
+ table.night.dogs=0.;table.supply_stock.satiety=89.999
  table.night.index=0;table.night.stage="approach";table.night.progress=.30;table.night.started=table.night.seconds-1.0
  await wait(.10)
- check(table.night.stage=="approach" and table.night.dogs==0.,"below 80% does not automatically intercept")
- table.supply_stock.satiety=80.
+ check(table.night.stage=="approach" and table.night.dogs==0.,"below 90% does not automatically intercept")
+ table.supply_stock.satiety=90.
  await wait(.10)
- check(table.night.stage=="flee" and table.night.last=="dogs" and table.night.dogs>SupplyModel.dog_cooldown(80.)-.50,"exactly 80% intercepts automatically without input and starts hunger-dependent cooldown")
+ check(table.night.stage=="flee" and table.night.last=="dogs" and table.night.dogs>SupplyModel.dog_cooldown(90.)-.50,"exactly 90% intercepts automatically without input and starts hunger-dependent cooldown")
  var left:=false
  var door_open:=false
  var outside_count:=0
@@ -70,7 +70,7 @@ func _test()->void:
   await process_frame
  print("DOG RETURN ",was_returned," after initial 315 frames + ",table.night.seconds-return_started,"s; mode=",table.yard.cast.dog_mode," waypoint=",table.yard.cast.waypoint," position=",dog.global_position," door=",flow.props.dog_door_open," rig_process=",dog.is_processing())
  check(was_returned,"yard chase returns ownership, physical rig and door within bounded time")
- check(SupplyModel.dog_mode(80.)=="auto" and SupplyModel.dog_mode(79.999)=="command" and SupplyModel.dog_mode(50.)=="command" and SupplyModel.dog_mode(49.999)=="slow" and SupplyModel.dog_mode(20.)=="slow" and SupplyModel.dog_mode(19.999)=="refuse","inclusive 80% threshold and unchanged lower satiety tiers")
+ check(SupplyModel.dog_mode(90.)=="auto" and SupplyModel.dog_mode(89.999)=="command" and SupplyModel.dog_mode(50.)=="command" and SupplyModel.dog_mode(49.999)=="slow" and SupplyModel.dog_mode(20.)=="slow" and SupplyModel.dog_mode(19.999)=="refuse","inclusive 90% threshold and unchanged lower satiety tiers")
  print("GUARD DOG CARDS R8 ",checks-failure,"/",checks)
  g.queue_free();await process_frame;await process_frame
  quit(0 if failure==0 else 1)
