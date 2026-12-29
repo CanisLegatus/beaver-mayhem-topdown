@@ -50,6 +50,9 @@ static func paginate(book:Dictionary,index:Array,px:int)->Array:
 						backs.append(int(c[i])<0 or zone.get("face_down",[]).any(func(n):return int(n)==i))
 					rows.append({"kind":"cards","cards":cards,"backs":backs,"height":108})
 			for line in _wrap(str(ex.caption),font,px-2,W-M*2):rows.append({"kind":"text","text":line,"px":px-2,"height":step})
+		var picture=str(record.content.get("illustration",""))
+		if not picture.is_empty() and ResourceLoader.exists(picture):
+			rows.append({"kind":"image","path":picture,"height":436})
 		var title_lines=_wrap(str(record.title),font,px+5,W-M*2)
 		var room=END-120-title_lines.size()*(px+11)
 		var used=0;var sub=0
@@ -86,6 +89,14 @@ func paint(p:Dictionary,n:int,total:int,book_title:String,px:int,has_mark:bool)-
 		if row.kind=="cards":
 			for i in row.cards.size():
 				var face=Face.make(row.cards[i],row.backs[i]);add_child(face);face.position=Vector2(M+i*77,y+2);face.size=Vector2(70,98);face.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		elif row.kind=="image":
+			# Only the pages which are actually being painted access the texture.
+			var tex=load(str(row.path)) as Texture2D
+			if tex!=null:
+				var picture=TextureRect.new();picture.texture=tex;picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+				picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				picture.position=Vector2(M,y+10);picture.size=Vector2(W-M*2,416);picture.modulate=Color("#f0e2bf");picture.mouse_filter=MOUSE_FILTER_IGNORE
+				add_child(picture)
 		elif row.kind=="link":links.append({"rect":Rect2(M,y,W-M*2,row.height),"target":row.target})
 		y+=row.height
 	queue_redraw()
@@ -96,13 +107,14 @@ func _draw():
 		draw_line(Vector2(0,i),Vector2(W,i),Color(0.35,0.24,0.14,.015))
 	draw_rect(Rect2(25,24,W-50,H-48),Color("#cdbb94"),false,1.3)
 	var f=ThemeDB.fallback_font
-	draw_string(f,Vector2(M,62),title.substr(0,42),HORIZONTAL_ALIGNMENT_LEFT,W-M*2,18,ACC)
+	draw_string(f,Vector2(M,62),"‹ Оглавление",HORIZONTAL_ALIGNMENT_LEFT,-1,22,ACC)
+	draw_string(f,Vector2(W-230,62),"К закладке ›",HORIZONTAL_ALIGNMENT_LEFT,-1,22,ACC)
 	if data.is_empty():return
 	var y=96
 	for line in _wrap(str(data.title),f,font_px+5,W-M*2):
 		draw_string(f,Vector2(M,y+font_px),line,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px+5,INK);y+=font_px+11
 	for row in data.rows:
-		if row.kind!="cards":
+		if row.kind not in ["cards","image"]:
 			var c=ACC if row.kind in ["link","heading"] else INK
 			draw_string(f,Vector2(M,y+int(row.px)),row.text,HORIZONTAL_ALIGNMENT_LEFT,-1,row.px,c)
 		y+=row.height
