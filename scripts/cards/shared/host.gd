@@ -50,13 +50,56 @@ var _book_anchor:Node3D
 var _camera:Camera3D
 var _book_extent:=Vector2.ONE
 var _physical_book:Node3D
+var _book_take:Callable
+var _book_owned:Callable
+var _read_progress:Callable
+var _write_progress:Callable
+var _inspect_bar:HBoxContainer
+var _read_bar:HBoxContainer
+func set_book_take(callback:Callable,owned:Callable=Callable(),read_progress:Callable=Callable(),write_progress:Callable=Callable())->void:
+ _book_take=callback;_book_owned=owned;_read_progress=read_progress;_write_progress=write_progress
+ _refresh_book_progress()
+func _refresh_book_progress()->void:
+ if _read_progress.is_valid():
+  var canonical:Variant=_read_progress.call()
+  if canonical is Dictionary:store.reading=canonical
+func _save_book_progress()->void:
+ if _write_progress.is_valid():_write_progress.call(store.reading)
+ changed.emit()
+func spatial_book_drag(delta:Vector2)->bool:
+ if _page!="book" or not is_instance_valid(_physical_book) or not _physical_book.has_method("is_inspecting") or not _physical_book.is_inspecting():return false
+ _physical_book.inspect_drag(delta);return true
+func spatial_book_release()->void:
+ if _page=="book" and is_instance_valid(_physical_book) and _physical_book.has_method("inspect_release"):_physical_book.inspect_release()
+func _book_reading_ui(opened:bool)->void:
+ if is_instance_valid(_inspect_bar):_inspect_bar.visible=not opened
+ if is_instance_valid(_read_bar):_read_bar.visible=opened
+func _open_book_from_inspection()->void:
+ if not is_instance_valid(_physical_book):return
+ if _physical_book.has_method("open_from_inspection"):
+  if not bool(_physical_book.open_from_inspection()):return
+ else:_physical_book.begin_open()
+ _book_reading_ui(true)
+func _close_book_to_inspection()->void:
+ if not is_instance_valid(_physical_book):return
+ if _physical_book.has_method("close_to_inspection"):
+  if not bool(_physical_book.close_to_inspection()):return
+ else:_physical_book.close_book()
+ _book_reading_ui(false)
+func open_owned_book(id:String)->void:
+ _show_book(id,"game" if _page=="game" else "catalog")
+
+var _looking_at_table:=true
+func set_spatial_look(looking_at_table:bool)->void:
+ _looking_at_table=looking_at_table
+ if _page=="game" and is_instance_valid(_surface) and is_instance_valid(panel):panel.spatial_look(looking_at_table)
 func attach_spatial(surface:Node3D,book_anchor:Node3D,camera:Camera3D,extent:Vector2,book_extent:Vector2)->void:
  _surface=surface;_book_anchor=book_anchor;_camera=camera;_book_extent=book_extent
  if is_instance_valid(_surface):_surface.setup(extent,camera);_surface.clear();_surface.hide()
 func spatial_click(viewport_px:Vector2)->bool:
  if not is_visible_in_tree():return false
  if _page=="book" and is_instance_valid(_physical_book):return bool(_physical_book.choose_screen(viewport_px))
- if _page=="game" and is_instance_valid(_surface) and is_instance_valid(panel) and session!=null and session.playing() and session._human_turn() and not panel._busy:
+ if _page=="game" and _looking_at_table and is_instance_valid(_surface) and is_instance_valid(panel) and session!=null and session.playing() and session._human_turn() and not panel._busy:
   return bool(_surface.choose_screen(viewport_px))
  return false
 func _physical_cleanup()->void:
@@ -64,11 +107,11 @@ func _physical_cleanup()->void:
  if is_instance_valid(_physical_book):
   if _physical_book.get_parent()!=null:_physical_book.get_parent().remove_child(_physical_book)
   _physical_book.queue_free()
- _physical_book=null
+ _physical_book=null;_inspect_bar=null;_read_bar=null
 func _spatial_dock()->void:
  if _page=="game" and is_instance_valid(_surface) and is_instance_valid(panel):
-  panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-  panel.offset_left=-minf(264.,size.x*.30);panel.offset_right=-8.;panel.offset_top=-minf(size.y*.39,205.);panel.offset_bottom=minf(size.y*.39,205.)
+  panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+  panel.spatial_look(_looking_at_table)
 func _ready()->void:
  resized.connect(_spatial_dock)
  mouse_filter=Control.MOUSE_FILTER_STOP
@@ -98,6 +141,7 @@ func _show_error(message:String)->void:
  var back:=Button.new();back.text="Вернуться";back.pressed.connect(_close);box.add_child(back)
 func _show_catalog()->void:
  _clear_children();_page="catalog"
+ _refresh_book_progress()
  var rows:Array=[]
  for row:Dictionary in Registry.descriptors():
   var one:bool=row.get("players",1) is int and int(row.get("players",1))==1
@@ -240,6 +284,7 @@ func _auto()->void:
  pending={"ticket":ticket,"kind":"auto","epoch":view_epoch,"revision":session.data.revision};panel.set_busy(true,"Проверяем завершение…")
 func _process(dt:float)->void:
  if _page!="game" or session==null or not is_visible_in_tree() or not session.playing():return
+ if is_instance_valid(_surface) and not _looking_at_table:return
  session.advance_visible(dt)
  if not _auto_queue.is_empty() and not broker.busy():
   _ai_delay=maxf(0.,_ai_delay-dt)
@@ -272,10 +317,11 @@ func _process(dt:float)->void:
 func _show_book(id:String,return_page:String)->void:
  _invalidate_pending();_save();_return_page=return_page
  _clear_children();_page="book"
+ _refresh_book_progress()
  if is_instance_valid(_book_anchor) or is_instance_valid(_surface):
   _show_spatial_book(id);return
  reader=Reader.new();reader.setup(store.reading,Face.make);add_child(reader);reader.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- reader.progress_changed.connect(func(p:Dictionary):store.reading=p;changed.emit())
+ reader.progress_changed.connect(func(p:Dictionary):store.reading=p;_save_book_progress())
  reader.close_requested.connect(func():
   if _return_page=="game":_show_session(false)
   else:_show_catalog())
@@ -291,16 +337,34 @@ func _show_spatial_book(id:String)->void:
  _book_anchor.add_child(_physical_book)
  if not bool(_physical_book.setup(id,store.reading,_camera,_book_extent)):_show_error("Книга не найдена.");return
  mouse_filter=Control.MOUSE_FILTER_IGNORE
- var nav:=HBoxContainer.new();add_child(nav);nav.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM);nav.offset_top=-48.;nav.offset_left=-260.;nav.offset_right=260.;nav.offset_bottom=-8.
- for row in [["←",func():_physical_book.prev_page()],["→",func():_physical_book.next_page()],["Закладка",func():_physical_book.toggle_bookmark()],["К закладке",func():_physical_book.goto_bookmark()],["А−",func():_physical_book.set_font_scale(maxf(.75,float(_physical_book.font_scale)-.1))],["А+",func():_physical_book.set_font_scale(minf(1.5,float(_physical_book.font_scale)+.1))],["Вернуться",_return_book]]:
-  var b:=Button.new();b.text=row[0];b.custom_minimum_size.y=36.;b.pressed.connect(row[1]);nav.add_child(b)
- var index:=MenuButton.new();index.text="Главы";nav.add_child(index)
+ _inspect_bar=_make_book_bar()
+ _book_bar_button(_inspect_bar,"Открыть книгу",_open_book_from_inspection)
+ if _book_take.is_valid():
+  var owned:bool=_book_owned.is_valid() and bool(_book_owned.call(id))
+  var take:=_book_bar_button(_inspect_bar,"В инвентаре" if owned else "Взять",func():
+   if _book_owned.is_valid() and bool(_book_owned.call(id)):return
+   if bool(_book_take.call(id)):changed.emit();_return_book())
+  take.disabled=owned
+ _book_bar_button(_inspect_bar,"Убрать",_return_book)
+ _read_bar=_make_book_bar()
+ for row in [["←",func():_physical_book.prev_page()],["→",func():_physical_book.next_page()],["Закладка",func():_physical_book.toggle_bookmark()],["К закладке",func():_physical_book.goto_bookmark()],["А−",func():_physical_book.set_font_scale(maxf(.75,float(_physical_book.font_scale)-.1))],["А+",func():_physical_book.set_font_scale(minf(1.35,float(_physical_book.font_scale)+.1))],["Закрыть",_close_book_to_inspection]]:
+  _book_bar_button(_read_bar,row[0],row[1])
+ var index:=MenuButton.new();index.text="Главы";_read_bar.add_child(index)
  var chapters:Array=[]
  for chapter:Dictionary in _physical_book._book.get("chapters",[]):
   chapters.append(String(chapter.id));index.get_popup().add_item(String(chapter.title),chapters.size()-1)
  index.get_popup().id_pressed.connect(func(i:int):if i>=0 and i<chapters.size():_physical_book.goto_chapter(chapters[i]))
- _physical_book.changed.connect(func():changed.emit())
- if _physical_book.has_method("begin_open"):_physical_book.begin_open()
+ _physical_book.changed.connect(_save_book_progress)
+ _save_book_progress()
+ if _physical_book.has_signal("inspection_changed"):_physical_book.inspection_changed.connect(func(inspecting:bool):_book_reading_ui(not inspecting))
+ if _physical_book.has_method("begin_inspection"):
+  _physical_book.begin_inspection();_book_reading_ui(false)
+ else:
+  _book_reading_ui(true)
+func _make_book_bar()->HBoxContainer:
+ var bar:=HBoxContainer.new();bar.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(bar);bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM);bar.offset_top=-48.;bar.offset_left=-260.;bar.offset_right=260.;bar.offset_bottom=-8.;bar.alignment=BoxContainer.ALIGNMENT_CENTER;return bar
+func _book_bar_button(bar:HBoxContainer,label:String,callback:Callable)->Button:
+ var b:=Button.new();b.text=label;b.custom_minimum_size.y=36.;b.pressed.connect(callback);bar.add_child(b);return b
 func _save()->void:
  if session!=null and not record.is_empty():record.session=session.data;store.slots[slot]=record;changed.emit()
 func _invalidate_pending()->void:
