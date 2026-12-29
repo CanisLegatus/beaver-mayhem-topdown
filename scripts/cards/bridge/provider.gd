@@ -259,9 +259,16 @@ static func view(s:Dictionary,seat:int=0)->Dictionary:
 static func validate(s:Dictionary)->bool:
 	for k in ["game","variant","seed","status","phase","turn","player","score","hands","trick","history","tricks","bid","declarer","dummy","dealer","deal","factor","passes","bidder","calls","trump","up","honor","exposed","message"]:
 		if not s.has(k): return false
+	for k in ["hands","trick","history","tricks","calls","honor"]:
+		if not s[k] is Array: return false
+	for k in ["turn","player","bid","declarer","dummy","dealer","deal","factor","passes","bidder","trump","up","seed"]:
+		if not (s[k] is int or (s[k] is float and s[k]==floor(s[k]))): return false
+	if not s.exposed is bool or int(s.deal)<1 or s.honor.size()!=2: return false
+	if s.variant!=("rubber" if s.game=="bridge" else "classic"): return false
 	if not s.game in ["bridge","whist"] or not s.status in ["playing","finished"] or not s.phase in ["auction","play","between"]: return false
 	if not s.hands is Array or s.hands.size()!=4 or int(s.turn) not in range(4) or int(s.dealer) not in range(4): return false
 	if int(s.factor) not in [1,2,4] or int(s.bid) not in range(-1,35) or s.history.size()>13 or s.trick.size()>3: return false
+	if not _valid_auction(s): return false
 	var seen:={}
 	for hand in s.hands:
 		if not hand is Array or hand.size()>13: return false
@@ -335,3 +342,44 @@ static func _normalize(x:Variant)->Variant:
 		for y in x: a.append(_normalize(y))
 		return a
 	return int(x) if x is float else x
+
+static func _valid_auction(s:Dictionary)->bool:
+	if s.game=="whist":
+		return s.calls.is_empty() and int(s.bid)==-1 and int(s.up) in range(52) and int(s.up)/13==int(s.trump) and not s.exposed and not s.phase=="auction"
+	var bid:=-1
+	var bidder:=-1
+	var passes:=0
+	var factor:=1
+	var seat:=int(s.dealer)
+	var first:=[{},{}]
+	var done:=false
+	for a in s.calls:
+		if done or not a is Dictionary or not a.get("type") is String or a.get("seat",-1)!=seat: return false
+		match str(a.type):
+			"pass": passes+=1
+			"bid":
+				var next:=int(a.get("bid",-1))
+				if next<=bid or next>=35: return false
+				bid=next
+				bidder=seat
+				passes=0
+				factor=1
+				if not first[seat%2].has(bid%5): first[seat%2][bid%5]=seat
+			"double":
+				if bid<0 or bidder%2==seat%2 or factor!=1: return false
+				factor=2
+				passes=0
+			"redouble":
+				if bid<0 or bidder%2!=seat%2 or factor!=2: return false
+				factor=4
+				passes=0
+			_: return false
+		done=passes>=(4 if bid<0 else 3)
+		seat=(seat+1)%4
+	if bid!=int(s.bid) or bidder!=int(s.bidder) or factor!=int(s.factor) or passes!=int(s.passes): return false
+	if not done:
+		return s.phase=="auction" and int(s.declarer)==-1 and not s.exposed and int(s.trump)==-1 and int(s.dummy)==-1
+	if bid<0:
+		return s.phase=="between" and s.history.is_empty() and s.trick.is_empty() and int(s.dummy)==-1 and int(s.declarer)==-1 and not s.exposed
+	var decl:=int(first[bidder%2].get(bid%5,-1))
+	return decl>=0 and int(s.declarer)==decl and int(s.dummy)==(decl+2)%4 and int(s.trump)==STRAINS[bid%5] and s.phase in ["play","between"] and bool(s.exposed)==(not s.history.is_empty() or not s.trick.is_empty())
