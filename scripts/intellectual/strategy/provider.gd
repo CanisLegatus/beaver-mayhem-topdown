@@ -478,16 +478,13 @@ static func _threats(s:Dictionary,side:int)->Array:
 			var continuation:=_put(s,a,side)
 			if _check(continuation,side):continue
 			var rooted:=false
-			# WXF protection uses original board occupancy for possible
-			# defenders, then checks whether the actual recapture is legal.
-			# Preserve the attacker's source square in the geometric probe.
-			var probe:=s.duplicate()
-			probe.board=s.board.duplicate()
-			probe.board[a.to]=p
-			for j in probe.board.size():
-				var defender=probe.board[j]
+			# A cancelled attacker's source square must not become a fictitious
+			# cannon screen. WXF diagrams 40/41 distinguish the remaining
+			# real advisor screen from a rook's blocked line of recapture.
+			for j in continuation.board.size():
+				var defender=continuation.board[j]
 				if defender==null or int(defender.side)==side:continue
-				var options:=raw(probe,j)
+				var options:=raw(continuation,j)
 				for defend in options:
 					if int(defend.to)==int(a.to) and not _check(_put(continuation,defend,1-side),1-side):
 						rooted=true;break
