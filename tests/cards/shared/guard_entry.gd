@@ -97,8 +97,8 @@ func _test()->void:
   var visible_count:=0
   for mesh:Node3D in table.card_spatial_surface._active.values():
    if not mesh.visible:continue
-   var left:=table.camera.unproject_position(mesh.to_global(Vector3(-.5,0,0)))
-   var right:=table.camera.unproject_position(mesh.to_global(Vector3(.5,0,0)))
+   var left:Vector2=table.camera.unproject_position(mesh.to_global(Vector3(-.5,0,0)))
+   var right:Vector2=table.camera.unproject_position(mesh.to_global(Vector3(.5,0,0)))
    min_card_width=minf(min_card_width,left.distance_to(right)*960./float(table.viewport.size.x))
    visible_count+=1
   card_footprint("10-column Spider")
@@ -178,8 +178,8 @@ func _test()->void:
  await wait(.35)
  var min_multi:=9999.
  for mesh:Node3D in table.card_spatial_surface._active.values():
-  var left:=table.camera.unproject_position(mesh.to_global(Vector3(-.5,0,0)))
-  var right:=table.camera.unproject_position(mesh.to_global(Vector3(.5,0,0)))
+  var left:Vector2=table.camera.unproject_position(mesh.to_global(Vector3(-.5,0,0)))
+  var right:Vector2=table.camera.unproject_position(mesh.to_global(Vector3(.5,0,0)))
   min_multi=minf(min_multi,left.distance_to(right)*960./float(table.viewport.size.x))
  card_footprint("Preferans multi")
  check(table.card_spatial_surface._active.size()>=30 and min_multi>=20.,"multi table real 30 cards readable")
