@@ -147,6 +147,7 @@ var _int_press_time:=0
 var _int_last:=Vector2.ZERO
 var _int_recipe_parked:=false
 var _int_stake:=0
+var _int_help_open:=false
 const INT_RECIPE_HOME:=Vector3(1.82,.88,.51)
 const INT_RECIPE_SPOTS=[Vector3(3.23,1.067,-1.34),Vector3(2.62,1.067,-.55),Vector3(3.25,1.067,-.97),Vector3(-.72,1.007,-2.16),Vector3(-1.48,1.007,-2.14)]
 
@@ -291,12 +292,14 @@ func _int_unlean()->void:
  _int_viewing=false
 
 func _int_focus_changed(value:bool)->void:
+ if not value:_int_help_open=false
  _int_cancel_pointer();_set_stick(Vector2.ZERO);look_delta=Vector2.ZERO
  if value:_int_view_table()
  elif not is_instance_valid(intellectual) or not is_instance_valid(intellectual.reading_node):_int_unlean()
  _actions()
 
 func _int_leave()->void:
+ _int_help_open=false
  if not is_instance_valid(intellectual):return
  if is_instance_valid(intellectual.reading_node):intellectual.close_book()
  elif is_instance_valid(intellectual.host):
@@ -338,6 +341,52 @@ func _int_table_actions()->void:
    _action("Играть · "+title,_int_play_spot.bind(spot),50)
    _button(more_list,"Забрать · "+title,_int_take_spot.bind(spot))
 
+func _int_help_capable(host:Node)->bool:
+ if not is_instance_valid(host) or host.provider==null:return false
+ # An assisted move must not participate in an unsettled wager.
+ if int(host.record.get("escrow",0))>0 and not bool(host.record.get("settled",true)):return false
+ var state:Variant=host.record.get("state")
+ return state is Dictionary and String(state.get("status","playing"))=="playing" and (host.provider.has_method("suggest") or host.provider.has_method("solution"))
+
+func _int_help_reply(host:Node,result:Dictionary,solution:bool)->void:
+ if not _int_captures() or not is_instance_valid(host) or intellectual.host!=host or is_instance_valid(intellectual.reading_node):return
+ _actions()
+ var msg:=""
+ if solution:
+  if String(result.get("status",""))=="solved":
+   msg="Найден путь: %d ходов"%result.get("path",[]).size()
+   msg+=" · минимум доказан" if bool(result.get("optimal",false)) else " · минимум не подтверждён"
+  else:msg="Решение за отведённый поиск не подтверждено."
+ else:msg=String(result.get("label",result.get("message",result.get("explanation","Подтверждён следующий ход"))))
+ _say(msg)
+
+func _int_help_invoke(host:Node,method:String)->void:
+ if not _int_captures() or intellectual.host!=host or not _int_help_capable(host) or not host.has_method(method):return
+ if not bool(host.call(method)):
+  _say("Действие пока недоступно. Дождитесь расчёта или запросите помощь заново.");return
+ _actions()
+ if method=="request_hint" or method=="request_solution":_say("Вычисляю…")
+ elif method=="toggle_solution_playback":_say("Автопоказ решения" if bool(host.get("_solution_auto")) else "Автопоказ приостановлен")
+
+func _int_help_menu(host:Node)->void:
+ if not host.has_meta("kitchen_help_connected"):
+  host.set_meta("kitchen_help_connected",true)
+  if host.has_signal("hint_ready"):host.hint_ready.connect(func(result:Dictionary):_int_help_reply(host,result,false))
+  if host.has_signal("solution_ready"):host.solution_ready.connect(func(result:Dictionary):_int_help_reply(host,result,true))
+ if not _int_help_open:
+  _button(more_list,"Помощь",func():_int_help_open=true;_actions();more_panel.show();_position_more())
+  return
+ _button(more_list,"Назад",func():_int_help_open=false;_actions();more_panel.show();_position_more())
+ if host.provider.has_method("suggest") and host.has_method("request_hint"):
+  _button(more_list,"Подсказка",_int_help_invoke.bind(host,"request_hint"))
+  if host.get("_current_hint") is Dictionary and int(host.get("_hint_revision"))==int(host.record.revision):
+   _button(more_list,"Применить подсказку",_int_help_invoke.bind(host,"apply_hint"))
+ if host.provider.has_method("solution") and host.has_method("request_solution"):
+  if host.has_method("has_solution") and host.has_solution():
+   _button(more_list,"Следующий ход решения",_int_help_invoke.bind(host,"next_solution_step"))
+   _button(more_list,"Пауза автопоказа" if bool(host.get("_solution_auto")) else "Показать решение",_int_help_invoke.bind(host,"toggle_solution_playback"))
+  else:_button(more_list,"Найти решение",_int_help_invoke.bind(host,"request_solution"))
+
 func _int_play_actions()->void:
  exact_row.hide()
  panel_rect.visible=not is_instance_valid(intellectual.reading_node)
@@ -358,6 +407,10 @@ func _int_play_actions()->void:
  if _int_inventory!=null and _int_inventory.has_method("owns_book"):
   var book_item:=String(IntellectualRegistry.row(intellectual.store.instances[intellectual.current_id].game).get("book_id",""))
   if _int_inventory.owns_book(book_item):_action("Книга",open_intellectual_book.bind(book_item),10)
+ if _int_help_capable(host):
+  _int_help_menu(host)
+  if _int_help_open:_pack_touch_actions();return
+ else:_int_help_open=false
  if not _int_commands.is_empty():
   var begin:=_int_command_page*5
   for a:Dictionary in _int_commands.slice(begin,begin+5):

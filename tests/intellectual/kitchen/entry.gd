@@ -23,6 +23,15 @@ func mount(sim,data:Dictionary,inv)->Control:
  var room:=Room.new();room.setup(null,Vector2.ZERO,sim);wrapper.add_child(room);room.size=wrapper.size
  room.setup_intellectual(data,VENUE,[],inv)
  return room
+func press_more(room:Control,label:String)->bool:
+ for b in room.more_list.get_children():
+  if b is Button and b.text==label:
+   b.pressed.emit();return true
+ return false
+func has_more(room:Control,label:String)->bool:
+ for b in room.more_list.get_children():
+  if b is Button and b.text==label:return true
+ return false
 func tap_scene(room:Control,pixel:Vector2)->void:
  var global_px:Vector2=room.scene.global_position+pixel*room.scene.size/Vector2(room.sub.size)
  var local_px:Vector2=room.get_global_transform_with_canvas().affine_inverse()*global_px
@@ -147,5 +156,29 @@ func _test()->void:
   ck(ready and practice.location==VENUE and practice.state.variant=="block" and practice.seed==3 and practice.state.ends==[2,4] and practice.state.pass_count==1 and practice.state.hands[0]==[9,18],"exact book seed and legal prefix mounted on physical table")
   var restored=Store.restore(data)
   ck(restored.instances.has(practice_id) and restored.instances[practice_id].exercise_key==practice.exercise_key and restored.instances[practice_id].state==practice.state,"practice persists through canonical save/restore")
+  room._actions();ck(press_more(room,"Помощь") and not has_more(room,"Найти решение"),"Domino has lawful hint only, no invented solver")
+  room._int_take_spot(practice.anchor);await process_frame
+  var hanoi:=Store.create(data,"inventory","test:hanoi","hanoi",19)
+  hanoi.initial_variant="3";hanoi.initial_options={}
+  Store.move(data,hanoi.id,"inventory","")
+  ck(room.select_intellectual_item(hanoi.id),"select mechanical game for solver test")
+  room._int_try_place();ready=await wait_host(room)
+  ck(ready and hanoi.location==VENUE and is_instance_valid(room.intellectual.host.surface),"physical Hanoi board in actual kitchen")
+  if ready:
+   room._actions();ck(press_more(room,"Помощь") and has_more(room,"Найти решение"),"capability gated solution button on real physical game")
+   ck(press_more(room,"Найти решение"),"solution requested by compact contextual button")
+   var until_solution:=Time.get_ticks_msec()+15000
+   var h=room.intellectual.host
+   while h.busy() and Time.get_ticks_msec()<until_solution:await process_frame
+   ck(h.has_solution() and hanoi.get("assisted",false),"worker returns verified path and marks assistance")
+   room._actions();ck(press_more(room,"Следующий ход решения"),"actual next solution step via compact menu")
+   var deadline_step:=Time.get_ticks_msec()+15000
+   while h.busy() and Time.get_ticks_msec()<deadline_step:await process_frame
+   ck(hanoi.moves==1 and hanoi.state.status=="playing" and h.has_solution(),"one actual legal 3D solution action committed")
+   room._actions();ck(press_more(room,"Показать решение"),"start actual autoplay from remaining path")
+   var deadline_finish:=Time.get_ticks_msec()+30000
+   while hanoi.state.status=="playing" and Time.get_ticks_msec()<deadline_finish:await process_frame
+   ck(hanoi.state.status=="won" and hanoi.moves==7 and not h.has_solution() and is_instance_valid(h.surface),"all seven authentic physical Hanoi actions replayed")
+
  room.cancel();room.get_parent().queue_free();await process_frame
  print("KITCHEN ENTRY ",checks-failures,"/",checks);quit(int(failures>0))
