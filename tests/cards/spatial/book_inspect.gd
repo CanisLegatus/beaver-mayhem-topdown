@@ -22,7 +22,7 @@ func run():
 		ck(book.inspect_drag(Vector2(350,100)) and book._orbit.basis!=before,"two-axis inspect")
 		book.inspect_release()
 		var old=book.page_index
-		ck(book.choose_screen(Vector2(100,100)) and book.is_inspecting() and book.page_index==old,"incidental tap cannot open")
+		ck(not book.choose_screen(Vector2(-1000,-1000)) and book.is_inspecting() and book.page_index==old,"outside tap cannot open")
 		if count==1:
 			ck(book.open_from_inspection(),"explicit read")
 			ck(not book.close_to_inspection(),"guards reentry")

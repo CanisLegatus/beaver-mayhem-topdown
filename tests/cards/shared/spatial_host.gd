@@ -8,6 +8,16 @@ func ck(value:bool,text:String):
  n+=1
  if not value:bad+=1;printerr("FAIL physical host ",text)
 func _initialize():run.call_deferred()
+func point(reader:Node3D,region:String)->Vector2:
+ for y in range(24,697,8):
+  for x in range(24,1257,8):
+   var px=Vector2(x,y)
+   if reader.book_hit(px)==region:return px
+ return Vector2(-1,-1)
+func tap(h:Control,px:Vector2,hold:int=30)->void:
+ h.spatial_book_press(px);h.spatial_book_release(Vector2.ZERO,hold,px)
+func swipe(h:Control,px:Vector2,delta:Vector2)->void:
+ h.spatial_book_press(px);h.spatial_book_drag(delta);h.spatial_book_release(delta,200,px+delta)
 func run():
  root.size=Vector2i(1280,720)
  var scene=Node3D.new();root.add_child(scene)
@@ -37,16 +47,26 @@ func run():
  await process_frame
  ck(h._page=="book" and is_instance_valid(h._physical_book) and not surface.visible,"3D book replaces board")
  if is_instance_valid(h._physical_book):
-  ck(h._physical_book.is_inspecting() and h._inspect_bar.visible and not h._read_bar.visible,"book initially closed, explicit open")
-  ck(h.spatial_book_drag(Vector2(24,12)),"closed cover allows inspection drag")
-  h._open_book_from_inspection()
-  await create_timer(.65).timeout
-  ck(not h._physical_book.is_inspecting() and h._read_bar.visible and not h.spatial_book_drag(Vector2(1,1)),"opened book no longer rotates")
-  h._physical_book.next_page();await create_timer(.8).timeout
-  ck(h._physical_book.page_index>0,"physical page turns")
-  h._close_book_to_inspection();await create_timer(.65).timeout
-  ck(h._physical_book.is_inspecting() and h._inspect_bar.visible,"close returns to inspecting cover")
- h._return_book();await process_frame
+  ck(h._physical_book.is_inspecting() and h.get_child_count()==0,"closed physical book with zero overlay controls")
+  var body=point(h._physical_book,"body")
+  ck(body.x>=0,"actual projected cover hit")
+  swipe(h,body,Vector2(12,110));await process_frame
+  ck(h._page=="book" and h._physical_book.is_inspecting(),"center vertical drag rotates without dismissing")
+  body=point(h._physical_book,"body")
+  h.spatial_book_press(body);h.spatial_book_cancel();await process_frame
+  ck(h._physical_book.is_inspecting(),"canceled touch does not open")
+  tap(h,body);await create_timer(.65).timeout
+  ck(not h._physical_book.is_inspecting() and h.get_child_count()==0,"physical cover tap opens without external HUD")
+  var page=int(h._physical_book.page_index)
+  swipe(h,point(h._physical_book,"body"),Vector2(-110,0));await create_timer(.8).timeout
+  ck(h._physical_book.page_index>page,"horizontal swipe flips physical page")
+  swipe(h,point(h._physical_book,"body"),Vector2(0,100))
+  ck(not h._physical_book.is_inspecting(),"open center downward swipe not dismiss")
+  var lower=point(h._physical_book,"lower_edge")
+  ck(lower.x>=0,"actual projected lower edge hit")
+  swipe(h,lower,Vector2(0,120));await create_timer(.65).timeout
+  ck(h._physical_book.is_inspecting(),"lower edge downward swipe closes")
+  swipe(h,Vector2(5,5),Vector2(0,120));await process_frame
  ck(h._page=="game" and h.session.data.moves==1 and surface.visible and not is_instance_valid(h._physical_book),"restored game and removed book")
  h.suspend();h.queue_free();await process_frame;ck(not surface.visible,"close removes cards")
  var library=Host.new();library.setup(data,"other_venue","library");library.attach_spatial(null,book,cam,Vector2.ONE,Vector2(.6,.4))
@@ -59,15 +79,17 @@ func run():
  library._show_book("freecell","catalog");await process_frame
  ck(library._page=="book" and is_instance_valid(library._physical_book),"library venue without a card surface")
  ck(absf(library._physical_book.font_scale-1.2)<.01 and not writes.is_empty(),"inventory reading progress canonical and written at setup")
- if is_instance_valid(library._inspect_bar):
-  for b in library._inspect_bar.get_children():
-   if b is Button and b.text=="Взять":b.pressed.emit();break
- ck(owned_books==["freecell"] and library._page=="catalog","explicit take invokes provided real-inventory callback once")
+ var away=Vector2(5,5);tap(library,away,700)
+ ck(owned_books.is_empty() and library._page=="book","outside long press does not take inventory")
+ var card_cover=point(library._physical_book,"body")
+ library.spatial_book_press(card_cover);library.spatial_book_drag(Vector2(50,0));library.spatial_book_drag(Vector2(-50,0));library.spatial_book_release(Vector2.ZERO,700,card_cover)
+ ck(owned_books.is_empty() and library._page=="book","long drag back to start does not become hold")
+ card_cover=point(library._physical_book,"body")
+ tap(library,card_cover,700)
+ ck(owned_books==["freecell"] and library._page=="catalog","physical long hold invokes inventory callback once")
  library._show_book("freecell","catalog");await process_frame
- var disabled_owned=false
- for b in library._inspect_bar.get_children():
-  if b is Button and b.text=="В инвентаре":disabled_owned=b.disabled
- ck(disabled_owned,"already owned volume cannot be retaken")
+ tap(library,point(library._physical_book,"body"),700)
+ ck(owned_books==["freecell"] and library._page=="book","already owned volume cannot be retaken")
  library.queue_free();await process_frame
  var poker=Host.new();poker.setup(data,"other_venue","multi");poker.attach_spatial(surface,book,cam,Vector2(1.6,1.1),Vector2(.6,.4))
  root.add_child(poker);poker.size=Vector2(1280,720);poker._start_async("holdem","standard","random",13,0)

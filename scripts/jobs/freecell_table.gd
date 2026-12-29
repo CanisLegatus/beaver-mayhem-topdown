@@ -117,6 +117,10 @@ var card_library:Node3D
 var card_spatial_surface:Node3D
 var card_spatial_book:Node3D
 var card_spatial_leaf:Node3D
+var card_spatial_mat_nodes:Array[MeshInstance3D]=[]
+var card_spatial_mat_restore:Dictionary={}
+var card_spatial_physical_extent:=Vector2.ZERO
+var card_spatial_book_down_ms:=0
 var card_spatial_hidden:Array[Node3D]=[]
 var card_spatial_kind:=""
 var card_spatial_restore:Dictionary={}
@@ -2008,25 +2012,32 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
  card_spatial_book=Node3D.new();card_spatial_book.name="GuardPhysicalBook"
  camera.add_child(card_spatial_book)
  card_spatial_book.transform=Transform3D(Basis(Vector3.RIGHT,PI*.5),Vector3(0.,-.015,-.44))
- var extent:=Vector2(1.056,.650)
+ var extent:=Vector2(1.056,.600)
  var book_extent:=Vector2(.53,.36)
- var center:=Vector3(0,.807,-3.830)
+ var center:=Vector3(0,.8035,-3.865)
  var angle:=0.
  if kind=="multi":
-  center=GuardDurakTray.SURFACE+Vector3.UP*.009
+  # The authored furnishing side table top is y=.406, x[1.33,1.97], z[-2.56,-1.94].
+  # The removable tray bottom is local y=-.031; seating it on timber gives
+  # base y=.437 and highest rim .4455. Cards rest just above actual cloth.
+  center=Vector3(1.65,.443,-2.25)
   angle=-PI*.5
-  extent=Vector2(.660,.500)
+  extent=Vector2(.525,.496)
   # Reuse the authored bevelled wood and wool tray mesh for a larger leaf
   # laid over this side table. During ordinary Durak the leaf is absent.
   var tray_top:=durak_tray.get_node_or_null("CardStand") as MeshInstance3D
   if tray_top:
    var leaf:=tray_top.duplicate() as MeshInstance3D
    leaf.name="GuardCardTableLeaf"
-   leaf.position=center-Vector3.UP*.009
+   leaf.position=Vector3(1.65,.437,-2.25)
    leaf.rotation.y=PI
-   leaf.scale=Vector3(1.78,1.,1.92)
+   # Authored outer bounds .310×.380 metres. The new leaf is .5704×.589;
+   # no green felt or rim hangs over the actual .64×.62 tabletop.
+   leaf.scale=Vector3(1.84,1.,1.55)
    space.add_child(leaf);cozy.mark_room(leaf)
    card_spatial_leaf=leaf
+   card_spatial_mat_nodes.append(leaf)
+   if tray_top.visible:card_spatial_hidden.append(tray_top);tray_top.hide()
   for old in durak_tray.card_pool:
    if old.visible:card_spatial_hidden.append(old);old.hide()
   # Entering was an explicit chair action. Preserve that chair on exit.
@@ -2035,6 +2046,7 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
   card_spatial_restore.wanted=durak_transform
   card_spatial_restore.looking=true
  elif not held:
+  _fit_shared_desk_mat()
   # Untouched legacy layout is only temporarily hidden, never reset.
   if cards.visible:card_spatial_hidden.append(cards);cards.hide()
   for slot in slots.values():
@@ -2043,6 +2055,7 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
    if stamp.visible:card_spatial_hidden.append(stamp);stamp.hide()
  card_spatial_surface.position=center
  card_spatial_surface.rotation.y=angle
+ card_spatial_physical_extent=extent
  if not held:
   card_spatial_home=durak_transform if kind=="multi" else table_transform
   card_spatial_glance=card_spatial_home
@@ -2050,7 +2063,7 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
   # The same chair supports two eye poses: natural world gaze and a short
   # forward lean above the felt. A slight tilt preserves the physical
   # orientation and shallow depth of the cards. The player's body stays put.
-  var lean:=Vector3(0.,.60 if kind=="multi" else .78,.035).rotated(Vector3.UP,angle)
+  var lean:=Vector3(0.,.60 if kind=="multi" else .75,.035).rotated(Vector3.UP,angle)
   var eye:=center+lean
   var goal:=Transform3D(Basis.looking_at(center-eye,Vector3.UP),eye)
   card_spatial_offset=0.
@@ -2072,12 +2085,34 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
    _refresh_watch())
  return [extent,book_extent]
 
+# The two authored wool meshes originally extend 6mm over the desk's
+# nearest bevel. Scale both about their shared world centre, then move them
+# 35mm inward. The old solitaire uses its unchanged original transforms on
+# close; no destructive GLB changes and no additional green plane.
+func _fit_shared_desk_mat()->void:
+ var pivot:=Vector3(0.,0.,-3.830)
+ var squish:=Basis.from_scale(Vector3(1.,1.,.91))
+ var transform_mat:=Transform3D(squish,pivot-squish*pivot+Vector3(0.,0.,-.035))
+ for node in cozy.find_children("*","MeshInstance3D",true,false):
+  var mesh:=node as MeshInstance3D
+  var bound:AABB=mesh.global_transform*mesh.get_aabb()
+  # Mesh names can be sanitized by GLTF import; identify the original
+  # cloth and rolled wool edging by their measured, unique world footprint.
+  if bound.size.x<1.05 or bound.size.x>1.15 or bound.size.y>.014 or bound.size.z<.66 or bound.size.z>.71:continue
+  if bound.get_center().distance_to(Vector3(0.,.801,-3.830))>.025:continue
+  card_spatial_mat_restore[mesh]=mesh.global_transform
+  mesh.global_transform=transform_mat*mesh.global_transform
+  card_spatial_mat_nodes.append(mesh)
+
 func _release_cards_spatial()->void:
  if card_spatial_kind.is_empty():return
  if card_spatial_kind=="multi" and is_instance_valid(zhuchka_link):zhuchka_link.behavior.event(&"durak_exit")
  for old:Node3D in card_spatial_hidden:
   if is_instance_valid(old):old.show()
  card_spatial_hidden.clear()
+ for mesh in card_spatial_mat_restore:
+  if is_instance_valid(mesh):mesh.global_transform=card_spatial_mat_restore[mesh]
+ card_spatial_mat_restore.clear();card_spatial_mat_nodes.clear();card_spatial_physical_extent=Vector2.ZERO
  if is_instance_valid(card_spatial_surface):card_spatial_surface.clear();card_spatial_surface.hide()
  for n:Node3D in [card_spatial_book,card_spatial_leaf]:
   if is_instance_valid(n):n.hide();n.queue_free()
@@ -2176,7 +2211,7 @@ func _cards_spatial_input(event:InputEvent)->void:
   id=event.index;at=event.position;press=event.pressed
   if event.canceled:
    if id==card_spatial_pointer:
-    if card_spatial_page=="book" and card_spatial_dragged and card_game_host.has_method("spatial_book_release"):card_game_host.spatial_book_release()
+    if card_spatial_page=="book" and card_game_host.has_method("spatial_book_cancel"):card_game_host.spatial_book_cancel()
     card_spatial_pointer=-2;card_spatial_dragged=false
    return
  elif event is InputEventScreenDrag:
@@ -2189,6 +2224,9 @@ func _cards_spatial_input(event:InputEvent)->void:
  if press:
   if card_spatial_pointer!=-2:return
   card_spatial_pointer=id;card_spatial_anchor=at;card_spatial_last=at;card_spatial_dragged=false
+  if card_spatial_page=="book":
+   card_spatial_book_down_ms=Time.get_ticks_msec()
+   card_game_host.spatial_book_press(at/table_hit.size*Vector2(viewport.size))
   return
  if card_spatial_pointer!=id:return
  if drag:
@@ -2204,10 +2242,13 @@ func _cards_spatial_input(event:InputEvent)->void:
  var traveled:=at.distance_to(card_spatial_anchor)
  if card_spatial_page=="game" and not card_spatial_dragged and traveled>=14.:
   _cards_spatial_drag(at-card_spatial_anchor);card_spatial_dragged=true
- if not card_spatial_dragged and traveled<14. and card_spatial_focused:
+ if card_spatial_page=="book":
+  # Classify once in the reader, based on the physical hit at gesture start.
+  # Long tap, normal tap, orbit and page swipe are mutually exclusive.
+  card_game_host.spatial_book_release(at-card_spatial_anchor,Time.get_ticks_msec()-card_spatial_book_down_ms,at/table_hit.size*Vector2(viewport.size))
+ elif not card_spatial_dragged and traveled<14. and card_spatial_focused:
   # Same TextureRect-to-live-viewport projection as original FreeCell.
   card_game_host.spatial_click(at/table_hit.size*Vector2(viewport.size))
- if card_spatial_page=="book" and card_spatial_dragged and card_game_host.has_method("spatial_book_release"):card_game_host.spatial_book_release()
  card_spatial_pointer=-2;card_spatial_dragged=false
  # A short look gesture never crossed the departure cone: resume when it
  # ends, without demanding an extra swipe from someone trying to play cards.

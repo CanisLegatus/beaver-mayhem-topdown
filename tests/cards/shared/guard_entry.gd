@@ -11,8 +11,7 @@ func find_button(from:Node,caption:String)->Button:
 func wait_page(host:Control,page:String)->void:
  var started:=Time.get_ticks_msec()
  while is_instance_valid(host) and host._page!=page and Time.get_ticks_msec()-started<12000:await process_frame
-func spatial_swipe(delta:Vector2)->void:
- var from:=Vector2(470.,260.)
+func spatial_swipe(delta:Vector2,from:=Vector2(470.,260.))->void:
  var start:=InputEventScreenTouch.new();start.index=8;start.position=from;start.pressed=true
  table._cards_spatial_input(start)
  for i in range(1,9):
@@ -29,11 +28,24 @@ func await_card_settled()->void:
   if not table.view_in_motion and table.card_spatial_surface._motion.is_empty():return
   await process_frame
  check(false,"physical card animation or camera did not settle")
+func physical_felt_check(multi:bool)->void:
+ # Exact authored table bounds measured in keeper-furnishings-r11.glb.
+ # Test transformed current geometry, not an asserted size constant alone.
+ var timber:=Rect2(Vector2(1.33,-2.56),Vector2(.64,.62)) if multi else Rect2(Vector2(-.995,-4.33),Vector2(1.99,.84))
+ check(table.card_spatial_mat_nodes.size()==(1 if multi else 2),"authored cloth and edge identified in real scene")
+ for mesh:MeshInstance3D in table.card_spatial_mat_nodes:
+  var bounds:AABB=mesh.global_transform*mesh.get_aabb()
+  var footprint:=Rect2(Vector2(bounds.position.x,bounds.position.z),Vector2(bounds.size.x,bounds.size.z))
+  print("Physical mat ",mesh.name,": ",footprint," on tabletop ",timber)
+  check(timber.grow(-.005).encloses(footprint),"no physical mat overhang; minimum 5 mm timber margin")
+  if multi:check(absf(bounds.position.y-.406)<.002,"removable leaf rests on actual side tabletop")
 func card_footprint(label:String)->void:
  var viewport_size:=Vector2(table.viewport.size)
  var scale:=viewport_size/Vector2(960.,540.)
  var bounds:=Rect2(Vector2(2.,2.)*scale,Vector2(956.,536.)*scale)
  var clipped:=0
+ var overhang:=0
+ var extent:Vector2=table.card_spatial_physical_extent
  var min_width:=INF
  var min_y:=INF
  var max_y:=-INF
@@ -44,10 +56,14 @@ func card_footprint(label:String)->void:
   min_width=minf(min_width,(left/scale-right/scale).length())
   for x:float in [-.5,.5]:
    for z:float in [-.70,.70]:
-    var at:Vector2=table.camera.unproject_position(node.to_global(Vector3(x,0,z)))
+    var world:Vector3=node.to_global(Vector3(x,0,z))
+    var physical:Vector3=table.card_spatial_surface.to_local(world)
+    if absf(physical.x)>extent.x*.5+.002 or absf(physical.z)>extent.y*.5+.002:overhang+=1
+    var at:Vector2=table.camera.unproject_position(world)
     if not bounds.has_point(at):clipped+=1
     min_y=minf(min_y,at.y/scale.y);max_y=maxf(max_y,at.y/scale.y)
  check(clipped==0 and min_width>=23.,label+": all physical cards inside viewport")
+ check(overhang==0,label+": all card corners inside physical felt")
  print("Card projection ",label,": clipped corners=",clipped,", min width=",min_width,"px, y range=",min_y,"..",max_y," at 960×540")
 func _test()->void:
  Input.emulate_mouse_from_touch=false;root.size=Vector2i(960,540)
@@ -91,6 +107,7 @@ func _test()->void:
  var clock_before:float=table.night.seconds
  await wait(.40)
  check(table.night.seconds-clock_before>.30,"watch continues beneath card overlay")
+ physical_felt_check(false)
  await native_frame("cards-guard-klondike")
  # The ten-column Spider provider is the real rule model, not an image.
  var p:Script=load("res://scripts/cards/classic/provider.gd")
@@ -155,13 +172,24 @@ func _test()->void:
  if is_instance_valid(host._physical_book):
   check(host._physical_book.is_inspecting(),"newly picked up book starts closed")
   await native_frame("cards-guard-book-cover")
-  host.spatial_book_drag(Vector2(82.,-29.))
-  host._physical_book.open_from_inspection();await wait(.82)
+  await spatial_swipe(Vector2(82.,-29.))
+  await wait(.22)
+  check(host._physical_book.is_inspecting(),"closed-cover drag rotates book, does not open it")
+  var hit:Vector2=table.camera.unproject_position(table.card_spatial_book.global_position)/Vector2(table.viewport.size)*table.table_hit.size
+  var book_press:=InputEventScreenTouch.new();book_press.index=9;book_press.position=hit;book_press.pressed=true
+  var book_release:=InputEventScreenTouch.new();book_release.index=9;book_release.position=hit;book_release.pressed=false
+  table._cards_spatial_input(book_press);table._cards_spatial_input(book_release);await wait(.82)
+  check(not host._physical_book.is_inspecting(),"physical tap opens book")
+  var before_page:int=host._physical_book.page_index
+  await spatial_swipe(Vector2(-170.,0.),hit);await wait(.85)
+  check(host._physical_book.page_index!=before_page,"horizontal book swipe flips actual pages")
   host._physical_book.goto_page(mini(6,host._physical_book.page_count()-1));await wait(.75)
  await native_frame("cards-guard-book")
  check(is_instance_valid(host._physical_book) and host._physical_book.get_parent()==table.card_spatial_book and table.card_spatial_book.get_parent()==table.camera and not table.card_spatial_surface.visible,"actual 3D book in player hands, card meshes hidden")
- host._return_book();await wait(.45)
- check(host._page=="game" and host.session.data.state==saved.state,"reader closes to same party")
+ await spatial_swipe(Vector2(0.,172.),Vector2(25.,260.));await wait(.82)
+ check(host._page=="book" and host._physical_book.is_inspecting(),"down-swipe from outside closes open book")
+ await spatial_swipe(Vector2(0.,172.),Vector2(25.,260.));await wait(.65)
+ check(host._page=="game" and host.session.data.state==saved.state,"second down-swipe returns to same party")
  await button(find_button(host.panel,"К смене"));await wait(.20)
  check(not table.guard_overlay_open() and table.card_games.slots["guard:solo"].session.state==saved.state and table.cards.visible and not table.card_spatial_surface.visible,"return restores live world, legacy mesh and session")
  table._new_deal();await wait(.18)
@@ -177,6 +205,7 @@ func _test()->void:
  host=table.card_game_host
  check(is_instance_valid(host) and host.catalog.games.size()==8,"seven multi titles plus original Zhuchka retained")
  check(is_instance_valid(table.card_spatial_leaf) and table.card_spatial_leaf.get_parent()==table.space and table.dog_view,"explicit dog chair mounts authored removable physical leaf")
+ physical_felt_check(true)
  await native_frame("cards-guard-multi")
  var prefer:Script=load("res://scripts/cards/preferans/provider.gd")
  var pref_state:Dictionary=prefer.new_game("preferans","sochi",42,{})
