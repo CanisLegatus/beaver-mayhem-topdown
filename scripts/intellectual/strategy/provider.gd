@@ -495,8 +495,17 @@ static func _threats(s:Dictionary,side:int)->Array:
 			var ranks:={"P":1,"A":2,"E":2,"H":4,"T":4,"R":9,"K":99}
 			var valuable:bool=int(ranks[victim.role])>int(ranks[p.role])
 			var forbidden:bool=p.role not in ["K","P"] and (not rooted or valuable)
-			if p.role==victim.role:forbidden=p.role not in ["K","P"] and not reciprocal
-			out.append({"attacker":int(p.get("uid",i)),"victim":int(victim.get("uid",a.to)),"forbidden":forbidden,"role":p.role,"target_role":victim.role})
+			if p.role==victim.role:forbidden=p.role not in ["K","P"] and not reciprocal and not rooted
+			# WXF Chapter 5 diagrams 39–41: a chariot occupying the leg
+			# of an opposing horse directed at its own general is pinned.
+			# Its potential capture of that same horse is not a chase.
+			if p.role=="R" and victim.role=="H":
+				for king in _royals(s,side):
+					var d:=_xy(s,king)-_xy(s,int(a.to))
+					if (absi(d.x)==2 and absi(d.y)==1) or (absi(d.x)==1 and absi(d.y)==2):
+						var leg:=_xy(s,int(a.to))+Vector2i(signi(d.x),0) if absi(d.x)==2 else _xy(s,int(a.to))+Vector2i(0,signi(d.y))
+						if _idx(s,leg)==i:forbidden=false
+			out.append({"attacker":int(p.get("uid",i)),"victim":int(victim.get("uid",a.to)),"forbidden":forbidden,"rooted":rooted,"role":p.role,"target_role":victim.role})
 	return out
 
 # Independently reconstruct only the reversible loop, using public piece
