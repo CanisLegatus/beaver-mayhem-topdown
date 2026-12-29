@@ -106,9 +106,10 @@ func _test()->void:
  check(table.supply_stock.ammo==before_hold-2,"released pointer stops repeat fire")
  await button(table.salt.toggle);await wait(.60)
  check(not table.salt.aimed and not table.salt.fire.visible and not table.salt.model.visible,"holster restores normal HUD")
- if head.tool not in ["stand","deal"]:
+ if head.primary.text!="Встать" and (not head.secondary.visible or head.secondary.text!="Встать"):
   await align_target(table.camera.global_position+Vector3(.1,0.,1.))
- await button(head.secondary if head.tool=="deal" else head.primary);await wait(1.08)
+ check(head.primary.text=="Встать" and head.primary.visible or head.secondary.text=="Встать" and head.secondary.visible,"stand remains available after holster even when looking at enlarged door")
+ await button(head.secondary if head.secondary.visible and head.secondary.text=="Встать" else head.primary);await wait(1.08)
  check(walker.active,"stand after holster via context")
  await button(table.salt.toggle);await wait(.58)
  var old:Vector3=walker.body.position

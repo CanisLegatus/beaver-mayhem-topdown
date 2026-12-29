@@ -472,7 +472,7 @@ func _activate()->void:
 
 func _alternate()->void:
  if t.tea.phase=="sip":return
- if is_instance_valid(walk) and (tool=="deal" or (tool=="dog_cards" and t.dog_view and not walk.active)):walk.stand_up();return
+ if is_instance_valid(walk) and not walk.active and secondary.text=="Встать":walk.stand_up();return
  if t.checkin_waiting():
   if tool=="dog":t._pet_zhuchka()
   else:t._checkin_required()
@@ -562,6 +562,11 @@ func refresh()->void:
   if not walk.outdoor:second["door"]="Принять заказ" if t.night.get("delivery",{}).get("phase")=="knock" else "Выглянуть"
   else:second.erase("door")
   second.erase("dog")
+ # With the larger door target an over-the-shoulder gaze may hit the
+ # door instead of empty space. A seated player must still be able to
+ # explicitly stand without hunting for an unoccupied pixel.
+ if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing() and not second.has(tool) and captions.has(tool) and tool!="stand":
+  second[tool]="Встать"
  if t.checkin_waiting():
   second.clear()
   for k:String in ["phone","diagnostic","cup","kettle","dog_cards","desk"]:captions[k]="Начните смену!"

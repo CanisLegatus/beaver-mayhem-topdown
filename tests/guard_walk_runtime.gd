@@ -24,9 +24,9 @@ func button(b:Button)->void:
  # Follow the same new context path as a real player; never click hidden UI.
  if is_instance_valid(walker) and b==walker.button:
   if walker.active:await align_target(walker.CHAIR)
-  elif head.tool not in ["stand","deal"]:
+  elif head.primary.text!="Встать" and (not head.secondary.visible or head.secondary.text!="Встать"):
    await align_target(table.camera.global_position+Vector3(.1,0.,1.))
-  await super.button(head.secondary if head.tool=="deal" else head.primary)
+  await super.button(head.secondary if not walker.active and head.secondary.visible and head.secondary.text=="Встать" else head.primary)
   return
  await super.button(b)
 func align_target(target:Vector3)->void:
