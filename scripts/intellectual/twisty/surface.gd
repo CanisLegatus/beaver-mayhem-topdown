@@ -24,12 +24,26 @@ var _scale:=1.0
 var projected:=false
 var _projection_angle:=0.
 var _sound:AudioStreamPlayer3D
+var _status:Label3D
+var _status_plate:MeshInstance3D
+var _elapsed:=0.
+var _moves:=0
+var _best:Variant={}
+var _held:=false
+var _bounds:=AABB()
+var _bounds_valid:=false
+var _project_materials:Dictionary={}
+var _timer_pressed:=false
+var _history_page:=0
+var _timer_width:=.22
+
 
 func setup(id:String,v:String,e:Vector2,cam:Camera3D):
 	game=id;variant=v;extent=e;camera=cam
 	if is_instance_valid(holder):holder.queue_free()
 	holder=Node3D.new();holder.name="PhysicalPuzzle";add_child(holder)
-	parts.clear();meshes.clear()
+	parts.clear();meshes.clear();_project_materials.clear();_bounds_valid=false
+	_held=get_parent()!=null and get_parent().get_parent() is Camera3D
 	holder.position.y=minf(e.x,e.y)*.50
 	holder.rotation=Vector3(.62,0,0) if game=="hypercube4" else Vector3(.20,.35,0)
 	_scale=minf(e.x,e.y)*.51
@@ -37,6 +51,65 @@ func setup(id:String,v:String,e:Vector2,cam:Camera3D):
 		_sound=AudioStreamPlayer3D.new();add_child(_sound)
 		for p in ["res://assets/audio/jobs/guard/foley/button_1.ogg","res://assets/audio/jobs/guard/foley/button_2.ogg","res://assets/audio/jobs/guard/foley/drawer_contact.ogg"]:
 			if ResourceLoader.exists(p):_sound.stream=load(p);break
+	_build_status()
+
+func _build_status():
+	if is_instance_valid(_status_plate):_status_plate.queue_free()
+	if is_instance_valid(_status):_status.queue_free()
+	var w:=minf(extent.x*.78,.31);var d:=minf(extent.y*.23,.064)
+	_timer_width=w
+	_status_plate=MeshInstance3D.new();_status_plate.name="PhysicalTimer";add_child(_status_plate)
+	_status_plate.mesh=Geo.hardware_box(Vector3(1.,.10,.36),.035,Color("#26383c"))
+	_status_plate.scale=Vector3(w,d*2.7,d/.36)
+	_status_plate.position=Vector3(0,.009,extent.y*.37)
+	_status=Label3D.new();_status.name="TimerLCD";add_child(_status)
+	_status.font_size=42;_status.pixel_size=w/570.;_status.outline_size=0
+	_status.modulate=Color("#b8e4d1");_status.no_depth_test=false;_status.rotation.x=-PI*.5
+	_status.position=_status_plate.position+Vector3(0,d*.15,0)
+	_update_status()
+func set_session_metrics(elapsed:float,moves:int,best:Variant={})->void:
+	_elapsed=maxf(0.,elapsed);_moves=maxi(0,moves);_best=best
+	_update_status()
+func _time_string(seconds:float)->String:
+	var tenths:=int(maxf(0.,seconds)*10.)
+	return "%02d:%02d.%d"%[tenths/600,(tenths/10)%60,tenths%10]
+func _update_status()->void:
+	if not is_instance_valid(_status):return
+	var notation:Array=shown.get("notation",[])
+	var pages:=maxi(1,ceili(float(notation.size())/3.))
+	_history_page=clampi(_history_page,0,pages-1)
+	var end:=maxi(0,notation.size()-_history_page*3)
+	var trail:String=" ".join(notation.slice(maxi(0,end-3),end))
+	var best_seconds:float=float(_best.get("best_seconds",-1.)) if _best is Dictionary else (float(_best) if _best is int or _best is float else -1.)
+	var outcome:=trail
+	if _history_page>0:outcome="H%d/%d "%[_history_page+1,pages]+outcome
+	elif shown.get("status","")=="won":outcome="СОБРАН · "+trail
+	elif best_seconds>=0.:outcome=trail+(" · " if not trail.is_empty() else "")+"B "+_time_string(best_seconds)
+	if outcome.is_empty():outcome="ГОТОВ"
+	_status.pixel_size=_timer_width/maxf(570.,float(outcome.length())*25.)
+	var text:="%s   ·   %03d
+%s"%[_time_string(_elapsed),_moves,outcome]
+	if _status.text!=text:_status.text=text
+func _calculate_bounds()->void:
+	_bounds_valid=false
+	for node:MeshInstance3D in parts.values():
+		var aabb:AABB=node.transform*node.get_aabb()
+		if not _bounds_valid:_bounds=aabb;_bounds_valid=true
+		else:_bounds=_bounds.merge(aabb)
+	if game=="hypercube4":
+		var casing:Node3D=holder.get_node_or_null("Instrument")
+		if is_instance_valid(casing):
+			for child in casing.get_children():
+				if child is MeshInstance3D and child.visible:
+					_bounds=_bounds.merge(casing.transform*child.transform*child.get_aabb())
+func _fit_floor()->void:
+	if _held or not _bounds_valid:return
+	# Maintain actual table contact even when player rotates the object.
+	var lower:=INF
+	for i in 8:
+		var v:=_bounds.position+Vector3(_bounds.size.x if i&1 else 0.,_bounds.size.y if i&2 else 0.,_bounds.size.z if i&4 else 0.)
+		lower=minf(lower,(holder.basis*v).y)
+	holder.position.y=-lower+.003
 
 func _basis(b:Array)->Basis:
 	var axes=[]
@@ -161,10 +234,16 @@ func _four(v:Dictionary,animate:=false):
 				var key:="q%d_%d"%[p.id,j];seen[key]=true
 				var col:=j*2+(1 if p.home[j]>0 else 0)
 				var node=_node(key,_dot_mesh(col),{"pos":p.pos,"piece":p.id,"cell":c,"layer":p.pos[c]})
-				var dest:=Vector3(xx,float(q[1]),float(q[2]))*unit*2.7*f
+				var dest:=Vector3(xx,float(q[1]),float(q[2]))*unit*2.05*f
 				if animate and node.has_meta("made"):active.parallel().tween_property(node,"position",dest,.24)
 				else:node.position=dest
 				node.scale=Vector3.ONE*unit*f*.47;node.set_meta("made",true)
+				if not _project_materials.has(col):
+					var m:=Geo.material(FACE_COLORS[col].lightened(.10),0.,.35)
+					m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;m.albedo_color.a=.77
+					m.emission_enabled=true;m.emission=FACE_COLORS[col];m.emission_energy_multiplier=.24
+					_project_materials[col]=m
+				node.material_override=_project_materials[col];node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	else:
 		# Eight cells separately visible; a cubie belongs to each boundary
@@ -185,11 +264,13 @@ func _four(v:Dictionary,animate:=false):
 				var dest:=offset+Vector3(coords[0],coords[1],coords[2])*unit*.88
 				if animate and node.has_meta("made"):active.parallel().tween_property(node,"position",dest,.24)
 				else:node.position=dest
-				node.scale=Vector3.ONE*unit*.86;node.set_meta("made",true)
+				node.scale=Vector3.ONE*unit*.86;node.set_meta("made",true);node.material_override=null;node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	_clear_unused(seen)
 	_labels(not projected,unit)
 	_projection_frame(unit,projected)
+	_instrument(unit,projected)
+	_calculate_bounds();_fit_floor()
 func _labels(visible_:bool,unit:float):
 	for cell in 8:
 		var key:="CellAxis%d"%cell
@@ -198,29 +279,64 @@ func _labels(visible_:bool,unit:float):
 			text=Label3D.new();text.name=key;holder.add_child(text);text.text="XYZW"[cell/2]+("+" if cell%2 else "−");text.font_size=40;text.pixel_size=.00055;text.modulate=FACE_COLORS[cell];text.billboard=BaseMaterial3D.BILLBOARD_ENABLED;text.outline_size=4
 		text.position=Vector3((float(cell%4)-1.5)*unit*3.4,unit*1.6,(float(cell/4)-.5)*unit*3.5)
 		text.visible=visible_
-	# Open instrument carriage: low chamfered supports keep the eight 3D
-	# cells readable, physically situated, without hiding their bottom stickers.
-	for j in 2:
-		var key:="Rail%d"%j
-		var rail:MeshInstance3D=holder.get_node_or_null(key)
-		if rail==null:
-			rail=MeshInstance3D.new();rail.name=key;holder.add_child(rail)
-			rail.mesh=Geo.cubie([0,0,0],3,false);rail.material_override=Geo.material(Color("#394752"),.7,.34)
-		rail.position=Vector3(0,-unit*1.72,(float(j)-.5)*unit*3.5)
-		rail.scale=Vector3(unit*13.4,unit*.24,unit*2.8)
-		rail.visible=visible_
+func _hardware(parent:Node3D,key:String,size:Vector3,pos:Vector3,color:Color,unit:float,metal:=0.)->MeshInstance3D:
+	var node:MeshInstance3D=parent.get_node_or_null(key)
+	if node==null:
+		node=MeshInstance3D.new();node.name=key;parent.add_child(node)
+		var signature:="hard"+str([size,color])
+		if not meshes.has(signature):meshes[signature]=Geo.hardware_box(size,minf(.085,minf(size.x,minf(size.y,size.z))*.24),color)
+		node.mesh=meshes[signature]
+		if metal>0.:
+			var m:=Geo.material(color,metal,.39);node.material_override=m
+	node.scale=Vector3.ONE*unit;node.position=pos*unit
+	return node
+func _instrument(unit:float,hologram:bool)->void:
+	var stand:Node3D=holder.get_node_or_null("Instrument")
+	if stand==null:stand=Node3D.new();stand.name="Instrument";holder.add_child(stand)
+	var y:=-4.85 if hologram else -1.86
+	_hardware(stand,"Chassis",Vector3(14.2,.65,7.8),Vector3(0,y-.20,0),Color("#28333a"),unit,.55)
+	_hardware(stand,"Inset",Vector3(13.8,.12,7.4),Vector3(0,y+.18,0),Color("#384d50"),unit,.10)
+	for side in [-1,1]:
+		_hardware(stand,"Side"+str(side),Vector3(.32,.43,7.65),Vector3(6.88*side,y+.03,0),Color("#899b9e"),unit,.82)
+		for z in [-3.35,3.35]:
+			var bolt:=_hardware(stand,"Bolt%d_%d"%[0 if side<0 else 1,0 if z<0 else 1],Vector3(.18,.15,.18),Vector3(6.85*side,y+.16,z),Color("#b5c3c4"),unit,.86)
+			bolt.visible=not hologram
+	for cell in 8:
+		var px:=(float(cell%4)-1.5)*3.4;var pz:=(float(cell/4)-.5)*3.5
+		var bay:=_hardware(stand,"CellBay"+str(cell),Vector3(3.12,.24,3.12),Vector3(px,-1.49,pz),Color("#202e33"),unit,.35)
+		bay.visible=not hologram
+		var rim:=_hardware(stand,"CellRim"+str(cell),Vector3(2.90,.12,.20),Vector3(px,-1.34,pz+1.40),FACE_COLORS[cell].darkened(.28),unit,.14)
+		rim.visible=not hologram
+	# Projector optical block, lens and amber state lights mounted to the
+	# same chassis. Each mathematical cell exists in the computation in
+	# either display mode; projection elements never become separate games.
+	var projector:=_hardware(stand,"OpticalHead",Vector3(3.42,.84,3.42),Vector3(0,y+.53,0),Color("#495e65"),unit,.65)
+	projector.visible=hologram
+	var aperture:=_hardware(stand,"OpticalGlass",Vector3(2.9,.12,2.9),Vector3(0,y+1.00,0),Color("#213b41"),unit,.45)
+	aperture.visible=hologram
+	for j in 5:
+		var indicator:=_hardware(stand,"Status"+str(j),Vector3(.24,.08,.23),Vector3(float(j)*.42- .84,y+.25,3.35),Color("#81bdab") if j<3 else Color("#bc7132"),unit)
+		indicator.visible=true
+	var label:Label3D=stand.get_node_or_null("Serial")
+	if label==null:
+		label=Label3D.new();label.name="Serial";stand.add_child(label);label.font_size=34;label.pixel_size=.0005;label.rotation.x=-PI*.5;label.modulate=Color("#dce8df");label.outline_size=1
+	label.position=Vector3(-4.3,y+.26,3.28)*unit
+	label.text="4D · OPTICAL" if hologram else "4D · CELL LAB"
 func _project_vertex(q:Array,unit:float)->Vector3:
 	var x:float=q[0];var w:float=q[3]
 	var xx:=cos(_projection_angle)*x-sin(_projection_angle)*w
 	var ww:=sin(_projection_angle)*x+cos(_projection_angle)*w
-	return Vector3(xx,float(q[1]),float(q[2]))*unit*2.7*5./(5.-ww)
+	return Vector3(xx,float(q[1]),float(q[2]))*unit*2.05*5./(5.-ww)
 func _projection_frame(unit:float,visible_:bool):
 	var frame:MeshInstance3D=holder.get_node_or_null("4DProjectionFrame")
 	if frame==null:
 		frame=MeshInstance3D.new();frame.name="4DProjectionFrame";holder.add_child(frame)
 		frame.material_override=Geo.material(Color("#a7c7c9"),.4,.4)
-	frame.visible=visible_
-	if not visible_:return
+	frame.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;frame.visible=visible_
+	if not visible_:
+		var old:MeshInstance3D=holder.get_node_or_null("4DCellLattice")
+		if old!=null:old.hide()
+		return
 	var mesh:=ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	var points=[]
@@ -234,21 +350,51 @@ func _projection_frame(unit:float,visible_:bool):
 			if other<i:continue
 			mesh.surface_add_vertex(_project_vertex(points[i],unit));mesh.surface_add_vertex(_project_vertex(points[other],unit))
 	mesh.surface_end();frame.mesh=mesh
+	var lattice:MeshInstance3D=holder.get_node_or_null("4DCellLattice")
+	if lattice==null:
+		lattice=MeshInstance3D.new();lattice.name="4DCellLattice";holder.add_child(lattice)
+		var grid_material:=Geo.material(Color(.4,.77,.80,.19),0.,.6)
+		grid_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;grid_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		lattice.material_override=grid_material
+	lattice.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;lattice.visible=visible_
+	var grid:=ImmediateMesh.new();grid.surface_begin(Mesh.PRIMITIVE_LINES)
+	# Exact projected 3×3×3 cell boundaries. Eight 3D lattices share
+	# geometric seams, so draw each unique 4D edge once.
+	var visited={}
+	for fixed in 4:
+		for sign_ in [-1,1]:
+			for axis in 4:
+				if axis==fixed:continue
+				var others=[]
+				for j in 4:
+					if j!=fixed and j!=axis:others.append(j)
+				for i in 4:
+					for j in 4:
+						var p=[0.,0.,0.,0.];p[fixed]=1.5*sign_;p[others[0]]=float(i)-1.5;p[others[1]]=float(j)-1.5
+						var q=p.duplicate();p[axis]=-1.5;q[axis]=1.5
+						var key:=str([p,q])
+						if visited.has(key):continue
+						visited[key]=true;grid.surface_add_vertex(_project_vertex(p,unit));grid.surface_add_vertex(_project_vertex(q,unit))
+	grid.surface_end();lattice.mesh=grid
 func _dot_mesh(index:int)->Mesh:
 	var key:="dot"+str(index%8)
 	if not meshes.has(key):
-		var box:=BoxMesh.new();box.size=Vector3(.88,.88,.88);box.material=Geo.material(FACE_COLORS[index%8]);meshes[key]=box
+		meshes[key]=Geo.hardware_box(Vector3(.88,.88,.88),.075,FACE_COLORS[index%8])
 	return meshes[key]
 func show_view(v:Dictionary,animate:=false):
 	if not is_instance_valid(holder) or v.is_empty():return
 	if is_instance_valid(active):active.custom_step(1.0);active.kill()
 	active=create_tween();active.set_parallel(true);active.tween_interval(.01)
-	shown=v.duplicate(true)
+	if int(v.get("moves",0))!=_moves:_history_page=0
+	shown=v.duplicate(true);_elapsed=maxf(_elapsed,float(v.get("elapsed_ms",0))/1000.);_moves=int(v.get("moves",0));_update_status()
 	match game:
 		"rubik","ghost_cube":_cubes(v,animate)
 		"square1":_square(v,animate)
 		"hypercube4":_four(v,animate)
 	if animate and is_instance_valid(_sound) and _sound.stream!=null:_sound.play()
+	if animate:
+		active.finished.connect(func():_calculate_bounds();_fit_floor(),CONNECT_ONE_SHOT)
+	else:_calculate_bounds();_fit_floor()
 func _pick(px:Vector2)->Dictionary:
 	if not is_instance_valid(camera):return {}
 	var near:=INF;var result={}
@@ -262,23 +408,34 @@ func _pick(px:Vector2)->Dictionary:
 		if distance>=near:continue
 		near=distance;result=node.get_meta("pick",{}).duplicate();result["point"]=holder.to_local(world)
 	return result
+func _hit_timer(px:Vector2)->bool:
+	if not is_instance_valid(_status_plate) or not is_instance_valid(camera):return false
+	var origin:=_status_plate.to_local(camera.project_ray_origin(px))
+	var direction:=_status_plate.global_basis.inverse()*camera.project_ray_normal(px)
+	return _status_plate.get_aabb().intersects_ray(origin,direction)!=null
 func pointer_press(px:Vector2)->bool:
 	if not is_instance_valid(holder) or shown.is_empty():return false
-	pressed=true;press_px=px;last_px=px;picked=_pick(px);orbit_only=picked.is_empty()
+	pressed=true;press_px=px;last_px=px;_timer_pressed=_hit_timer(px);picked=_pick(px) if not _timer_pressed else {};orbit_only=picked.is_empty() and not _timer_pressed
 	return true
 func pointer_drag(px:Vector2,delta:Vector2)->bool:
 	if not pressed:return false
 	last_px=px
+	if _timer_pressed:return true
 	if orbit_only:
 		if game=="hypercube4" and projected:
 			_projection_angle+=delta.x*.008;_four(shown)
 		else:
-			holder.rotate_y(delta.x*.009);holder.rotate_object_local(Vector3.RIGHT,delta.y*.008)
+			holder.rotate_y(delta.x*.009);holder.rotate_object_local(Vector3.RIGHT,delta.y*.008);_fit_floor()
 	return true
 func pointer_release(px:Vector2,duration_ms:int)->bool:
 	if not pressed:return false
 	pressed=false
 	var d:=px-press_px
+	if _timer_pressed:
+		_timer_pressed=false
+		var pages:=maxi(1,ceili(float(shown.get("notation",[]).size())/3.))
+		_history_page=posmod(_history_page+(-1 if d.x>25. else 1),pages)
+		_update_status();return true
 	if orbit_only:
 		if game=="hypercube4" and d.length()<8. and duration_ms>450:
 			projected=not projected;_four(shown)

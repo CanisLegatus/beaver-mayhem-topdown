@@ -78,9 +78,11 @@ static func _rot_basis(p:Array,a:int,b:int,q:int)->void:
 static func _advance(s:Dictionary,a:Dictionary)->void:
 	match a.type:
 		"turn":
+			var c:int=a.cell_axis;var layer:int=a.layer;var x:int=a.a;var y:int=a.b;var q:int=a.q
 			for p in s.pieces:
-				if p.pos[a.cell_axis]!=a.layer:continue
-				_rot(p.pos,a.a,a.b,a.q);_rot_basis(p.basis,a.a,a.b,a.q)
+				var pos:Array=p.pos
+				if pos[c]!=layer:continue
+				_rot(pos,x,y,q);_rot_basis(p.basis,x,y,q)
 		"rotate":s[a.row]=_roll(s[a.row],a.steps)
 		"slice":
 			var t=s.top.slice(0,6);var b=s.bottom.slice(0,6);t.reverse();b.reverse()
@@ -100,8 +102,11 @@ static func new_game(game:String,variant:String,seed:int,options:Dictionary={})-
 	var rng=RandomNumberGenerator.new();rng.seed=seed
 	var n=clampi(int(options.get("scramble_length",35 if game=="hypercube4" else (20 if game=="square1" else 15+int(s.n)*5))),1,120)
 	var prev=""
+	# Lattice turns are independent of puzzle state. Reuse immutable action
+	# dictionaries for one scramble, preserving exact old ordering and RNG.
+	var lattice_actions:=legal_actions(s) if game!="square1" else []
 	for i in n:
-		var actions=legal_actions(s).filter(func(x):return x.id!=prev)
+		var actions=(legal_actions(s) if game=="square1" else lattice_actions).filter(func(x):return x.id!=prev)
 		if actions.is_empty():break
 		var a=actions[rng.randi_range(0,actions.size()-1)]
 		if game=="square1":
@@ -139,23 +144,40 @@ static func solved(s:Dictionary)->bool:
 		if s.middle!=0:return false
 		var ref=_solved(s.game,s.variant,s.seed)
 		return s.top==ref.top and s.bottom==ref.bottom
+	var d:int=s.dim;var edge:int=s.n-1;var ghost:bool=s.game=="ghost_cube"
+	var identity:=range(1,d+1)
 	for p in s.pieces:
-		if s.game=="ghost_cube":
-			if p.pos!=p.home or p.basis!=range(1,s.dim+1):return false
+		if ghost:
+			if p.pos!=p.home or p.basis!=identity:return false
 		else:
 			# Face-colour equality, not identity of indistinguishable interior
 			# centre cubies (important for 4×4 and larger).
-			for j in s.dim:
-				if abs(int(p.home[j]))!=int(s.n)-1:continue
+			for j in d:
+				if absi(p.home[j])!=edge:continue
 				var norm:int=p.basis[j]*signi(p.home[j])
 				if norm!=signi(p.home[j])*(j+1):return false
 				if p.pos[j]!=p.home[j]:return false
 	return true
+static func _find_action(s:Dictionary,id:Variant)->Dictionary:
+	if not id is String or s.status!="playing":return {}
+	if s.game=="square1":
+		for a in legal_actions(s):
+			if a.id==id:return a
+		return {}
+	var bits:=str(id).split(":")
+	if bits.size()!=6 or bits[0]!="turn":return {}
+	for i in range(1,6):
+		if not bits[i].is_valid_int():return {}
+	var a:=int(bits[1]);var b:=int(bits[2]);var layer:=int(bits[3]);var q:=int(bits[4]);var c:=int(bits[5])
+	var d:int=s.dim;var edge:int=s.n-1
+	if a<0 or b<=a or b>=d or c<0 or c>=d or c==a or c==b:return {}
+	if absi(layer)>edge or (layer+edge)%2!=0 or absi(q)!=1:return {}
+	var action:=_move(a,b,layer,q,c)
+	return action if action.id==id else {}
+
 static func apply_action(state:Dictionary,action:Dictionary)->Dictionary:
 	if not validate(state):return {"ok":false,"state":state,"error":"Повреждённое состояние"}
-	var found={}
-	for a in legal_actions(state):
-		if a.id==action.get("id",""):found=a;break
+	var found:=_find_action(state,action.get("id",""))
 	if found.is_empty():return {"ok":false,"state":state,"error":"Недопустимый поворот"}
 	for k in ["type","a","b","layer","q","cell_axis","row","steps"]:
 		if action.has(k) and action[k]!=found.get(k):return {"ok":false,"state":state,"error":"Подмена параметров"}
@@ -171,7 +193,7 @@ static func suggest(s:Dictionary,seat:int=0)->Dictionary:
 	return s.inverse[0].duplicate(true)
 static func view(s:Dictionary,seat:int=0)->Dictionary:
 	if not validate(s):return {}
-	var v=s.duplicate(true);v.erase("inverse")
+	var v:=s.duplicate();v.erase("inverse");v=v.duplicate(true)
 	v["actions"]=legal_actions(s,seat);v["message"]="Повороты: "+str(s.moves)
 	v["score"]={"moves":s.moves,"elapsed_ms":s.elapsed_ms}
 	if s.game=="square1":v["shape"]=_square_info(s)
@@ -179,14 +201,18 @@ static func view(s:Dictionary,seat:int=0)->Dictionary:
 	return v
 static func _basis_ok(b:Array,d:int)->bool:
 	if b.size()!=d:return false
-	var seen={};var inversions=0;var negative=0
+	var seen:=0;var parity:=0
 	for i in d:
-		if not b[i] is int or absi(b[i]) not in range(1,d+1) or seen.has(absi(b[i])):return false
-		seen[absi(b[i])]=true
-		if b[i]<0:negative+=1
+		if not b[i] is int:return false
+		var v:int=b[i];var ax:=absi(v)
+		if ax<1 or ax>d:return false
+		var bit:=1<<(ax-1)
+		if seen&bit:return false
+		seen|=bit
+		if v<0:parity^=1
 		for j in range(i):
-			if absi(b[j])>absi(b[i]):inversions+=1
-	return (negative+inversions)%2==0
+			if absi(b[j])>ax:parity^=1
+	return parity==0
 static func validate(s:Dictionary)->bool:
 	if not s.get("game","") in GAMES:return false
 	var k=GAMES.find(s.game)
@@ -211,22 +237,31 @@ static func validate(s:Dictionary)->bool:
 		return s.get("middle") in [0,1] and (s.status!="won" or solved(s))
 	var n:=int(s.get("n",0));var d:=int(s.get("dim",0))
 	if d!=(4 if s.game=="hypercube4" else 3) or n!=(int(s.variant[0]) if s.game=="rubik" else 3):return false
-	var expected=int(pow(n,d)-pow(n-2,d));var pieces=s.get("pieces",[])
-	if pieces.size()!=expected:return false
-	var ids={};var occupied={}
+	var total:=int(pow(n,d));var expected:=total-int(pow(n-2,d))
+	var pieces:Variant=s.get("pieces",[])
+	if not pieces is Array or pieces.size()!=expected:return false
+	var ids:=PackedByteArray();ids.resize(total)
+	var occupied:=PackedByteArray();occupied.resize(total)
+	var edge:=n-1
 	for p in pieces:
-		if not p.id is int or p.id<0 or p.id>=int(pow(n,d)) or ids.has(p.id):return false
-		var home=_coords(p.id,n,d)
-		if p.home!=home or p.pos.size()!=d or not home.has(n-1) and not home.has(1-n):return false
-		if not _basis_ok(p.basis,d):return false
-		var pos=p.pos;var key=str(pos)
-		if occupied.has(key):return false
+		if not p is Dictionary:return false
+		var id:Variant=p.get("id")
+		if not id is int or id<0 or id>=total or ids[id]!=0:return false
+		var home:Variant=p.get("home");var pos:Variant=p.get("pos");var basis:Variant=p.get("basis")
+		if not home is Array or not pos is Array or not basis is Array or home.size()!=d or pos.size()!=d or not _basis_ok(basis,d):return false
+		var remainder:int=id;var position_id:=0;var stride:=1;var on_surface:=false
 		for j in d:
-			if not pos[j] is int or pos[j] not in range(1-n,n,2):return false
-			var ax=absi(p.basis[j])-1
-			if pos[ax]!=signi(p.basis[j])*home[j]:return false
-		occupied[key]=true;ids[p.id]=true
-	return true
+			var h:int=(remainder%n)*2-edge;remainder/=n
+			if not home[j] is int or home[j]!=h:return false
+			if absi(h)==edge:on_surface=true
+			var axis:int=basis[j];var dest:=absi(axis)-1
+			if not pos[dest] is int or pos[dest]!=signi(axis)*h:return false
+			# Compute the target's mixed-radix identity in fixed axis order.
+			if not pos[j] is int or absi(pos[j])>edge or (pos[j]+edge)%2!=0:return false
+			position_id+=int((pos[j]+edge)/2)*stride;stride*=n
+		if not on_surface or occupied[position_id]!=0:return false
+		ids[id]=1;occupied[position_id]=1
+	return s.status!="won" or solved(s)
 
 
 static func _pieces(row:Array)->Array:
