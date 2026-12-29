@@ -68,11 +68,12 @@ func _material(kind:String,color:Color)->Material:
 			_wood_shader=Shader.new();_wood_shader.code="""shader_type spatial;
 			uniform vec4 tone:source_color=vec4(.45,.24,.13,1.);
 			uniform sampler2D grain:source_color,repeat_enable,filter_linear_mipmap_anisotropic;
-			uniform sampler2D bump:hint_normal,repeat_enable,filter_linear_mipmap_anisotropic;
+			uniform sampler2D bump:hint_normal,repeat_enable,filter_linear_mipmap;
 			uniform bool has_grain=false;
 			varying vec3 model_pos;
 			varying vec3 model_normal;
-			void vertex(){model_pos=VERTEX;model_normal=NORMAL;}
+			varying vec3 vx;varying vec3 vy;varying vec3 vz;
+			void vertex(){model_pos=VERTEX;model_normal=NORMAL;vx=normalize(MODELVIEW_MATRIX[0].xyz);vy=normalize(MODELVIEW_MATRIX[1].xyz);vz=normalize(MODELVIEW_MATRIX[2].xyz);}
 			void fragment(){
 				vec3 n=abs(model_normal);vec2 uv=model_pos.xz*vec2(4.,4.)+vec2(.5);
 				if(n.x>n.y&&n.x>n.z)uv=model_pos.zy*4.+vec2(.5);
@@ -81,12 +82,11 @@ func _material(kind:String,color:Color)->Material:
 				if(has_grain){vec3 rgb=texture(grain,uv).rgb;l=dot(rgb,vec3(.299,.587,.114));sample_n=texture(bump,uv).xyz*2.-1.;}
 				ALBEDO=tone.rgb*clamp(.38+.85*l,.38,.91);
 				ROUGHNESS=clamp(.53+.24*(1.-l),.52,.79);
-				// Cotangent frame from true projected texture coordinates; does not require authored UV tangents.
-				vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);vec2 tx=dFdx(uv),ty=dFdy(uv);
-				vec3 tangent=cross(dy,NORMAL)*tx.x+cross(NORMAL,dx)*ty.x;
-				vec3 bitangent=cross(dy,NORMAL)*tx.y+cross(NORMAL,dx)*ty.y;
-				float norm_factor=max(max(dot(tangent,tangent),dot(bitangent,bitangent)),1.e-12);
-				NORMAL=normalize(NORMAL+.14*(tangent*sample_n.x+bitangent*sample_n.y)*inversesqrt(norm_factor));
+				// Face projection uses the already transformed local wood axes.
+				vec3 perturb=vx*sample_n.x+vz*sample_n.y;
+				if(n.x>n.y&&n.x>n.z)perturb=vz*sample_n.x+vy*sample_n.y;
+				else if(n.z>n.y)perturb=vx*sample_n.x+vy*sample_n.y;
+				NORMAL=normalize(NORMAL+.14*(perturb-NORMAL*dot(NORMAL,perturb)));
 			}"""
 		var m=ShaderMaterial.new();m.shader=_wood_shader;m.set_shader_parameter("tone",color)
 		m.set_shader_parameter("has_grain",_wood_color!=null and _wood_normal!=null)
@@ -158,9 +158,10 @@ func _number(parent:Node3D,num:int,cell:float,_y:float):
 		varying vec3 model_pos;
 		varying vec3 model_normal;
 		uniform sampler2D grain:source_color,repeat_enable,filter_linear_mipmap_anisotropic;
-		uniform sampler2D bump:hint_normal,repeat_enable,filter_linear_mipmap_anisotropic;
+		uniform sampler2D bump:hint_normal,repeat_enable,filter_linear_mipmap;
 		uniform bool has_grain=false;
-		void vertex(){model_pos=VERTEX;model_normal=NORMAL;}
+		varying vec3 vx;varying vec3 vy;varying vec3 vz;
+			void vertex(){model_pos=VERTEX;model_normal=NORMAL;vx=normalize(MODELVIEW_MATRIX[0].xyz);vy=normalize(MODELVIEW_MATRIX[1].xyz);vz=normalize(MODELVIEW_MATRIX[2].xyz);}
 		void fragment(){
 			vec2 local=model_pos.xz/width+vec2(.5);
 			vec2 uv=model_pos.xz*4.+vec2(.5)+stamp*.113;
@@ -173,11 +174,10 @@ func _number(parent:Node3D,num:int,cell:float,_y:float):
 			float letter=texture(ink,(stamp+local)/5.).a*smoothstep(.35,.8,model_normal.y);
 			ALBEDO=mix(wood,vec3(.11,.065,.028),letter);
 			ROUGHNESS=mix(clamp(.53+.24*(1.-l),.52,.79),.88,letter);
-			vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);vec2 tx=dFdx(uv),ty=dFdy(uv);
-			vec3 tangent=cross(dy,NORMAL)*tx.x+cross(NORMAL,dx)*ty.x;
-			vec3 bitangent=cross(dy,NORMAL)*tx.y+cross(NORMAL,dx)*ty.y;
-			float f=max(max(dot(tangent,tangent),dot(bitangent,bitangent)),1.e-12);
-			NORMAL=normalize(NORMAL+.14*(tangent*sample_n.x+bitangent*sample_n.y)*inversesqrt(f));
+			vec3 perturb=vx*sample_n.x+vz*sample_n.y;
+			if(n.x>n.y&&n.x>n.z)perturb=vz*sample_n.x+vy*sample_n.y;
+			else if(n.z>n.y)perturb=vx*sample_n.x+vy*sample_n.y;
+			NORMAL=normalize(NORMAL+.14*(perturb-NORMAL*dot(NORMAL,perturb)));
 		}"""
 	var mat=ShaderMaterial.new();mat.shader=_number_shader;mat.set_shader_parameter("ink",_number_texture)
 	mat.set_shader_parameter("stamp",Vector2((num-1)%5,(num-1)/5));mat.set_shader_parameter("width",cell)
