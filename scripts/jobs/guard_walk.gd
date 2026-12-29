@@ -234,7 +234,8 @@ func _mesh_one(mesh:MeshInstance3D,movable:=false)->void:
  if mesh.is_inside_tree():
   var bounds:=mesh.global_transform*mesh.get_aabb()
   if bounds.end.x< -8.4 or bounds.position.x>8.4 or bounds.end.z< -19.3 or bounds.position.z>6.1:return
- if mesh.mesh.get_faces().is_empty():return
+ # create_trimesh_shape already returns null for empty and non-triangle
+ # meshes. Do not copy every triangle to GDScript just to ask if any exist.
  var shape:=mesh.mesh.create_trimesh_shape()
  if not shape:return
  shape.backface_collision=true

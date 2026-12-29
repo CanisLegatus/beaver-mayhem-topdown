@@ -66,6 +66,12 @@ func _tune_distant()->void:
  for mesh:MeshInstance3D in district.find_children("*","MeshInstance3D",true,false):
   if mesh.mesh!=null:mesh.lod_bias=.85
 
+const PORTALS:=[
+ [Vector3(-2.46,.02,-4.51),Vector3(-1.54,2.13,-4.29)],
+ [Vector3(-.92,1.10,-4.51),Vector3(.92,1.94,-4.29)],
+ [Vector3(-.48,.02,-1.05),Vector3(.48,1.99,-.83)]
+]
+
 static func sky_could_be_visible(camera:Camera3D)->bool:
  if not is_instance_valid(camera) or camera.projection!=Camera3D.PROJECTION_PERSPECTIVE:return true
  var eye:=camera.global_position
@@ -74,17 +80,15 @@ static func sky_could_be_visible(camera:Camera3D)->bool:
  # a door or looking toward it must never trigger a stale full-atlas refresh.
  var planes:=camera.get_frustum()
  var inside:=eye-camera.global_basis.z*(camera.near+(camera.far-camera.near)*.5)
- for portal:Array in [[-2.46,-1.54,.02,2.13,-4.40],[-.92,.92,1.10,1.94,-4.40],[-.48,.48,.02,1.99,-.94]]:
-  var corners:Array[Vector3]=[]
-  for x:float in [portal[0],portal[1]]:
-   for y:float in [portal[2],portal[3]]:
-    for z:float in [portal[4]-.11,portal[4]+.11]:corners.append(Vector3(x,y,z))
+ # Support point of each AABB is the exact maximum signed plane distance
+ # over its eight corners. Keep bounds as authored float32 corner coordinates.
+ for bounds:Array in PORTALS:
+  var lo:Vector3=bounds[0];var hi:Vector3=bounds[1]
   var rejected:=false
   for plane:Plane in planes:
    var side:=1. if plane.distance_to(inside)>=0. else -1.
-   var outside:=true
-   for corner:Vector3 in corners:
-    if side*plane.distance_to(corner)>=-.025:outside=false;break
-   if outside:rejected=true;break
+   var n:=plane.normal*side
+   var corner:=Vector3(hi.x if n.x>=0. else lo.x,hi.y if n.y>=0. else lo.y,hi.z if n.z>=0. else lo.z)
+   if side*plane.distance_to(corner)<-.025:rejected=true;break
   if not rejected:return true
  return false

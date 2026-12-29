@@ -25,6 +25,11 @@ var rain_mat:ShaderMaterial
 var wet_mat:ShaderMaterial
 var lightning:OmniLight3D
 var wind_profile:Dictionary={}
+# In the booth only: last values actually submitted on each visible pass.
+# Keep separate caches because droplets/splashes/puddles have different thresholds.
+var last_drop_state:=Vector2(INF,INF)
+var last_splash_state:=Vector2(INF,INF)
+var last_wet_state:=Vector4(INF,INF,INF,INF)
 var visual_sample:=0.
 var last_motion_sample:=-1.
 # The displayed drops sample the optically prominent diameter range, not all
@@ -126,6 +131,7 @@ func setup(n:Dictionary,high:bool,quarry:=false)->void:
  state=n
  guard_yard_surface=not quarry
  plan=forecast(int(n.get("seed",0)),clampf(float(n.get("checkin",{}).get("duration",Watch.DURATION)),720.,Watch.DURATION))
+ if guard_yard_surface:set_process(false)
  if plan.kind=="clear":return
  wind_profile=wind_for_seed(int(n.get("seed",0)),plan.kind=="storm")
  rain_mat=ShaderMaterial.new();rain_mat.shader=RAIN_SHADER
@@ -189,25 +195,43 @@ func observe(seconds:float)->void:
  var sampled:=snapshot(plan,seconds);rain=sampled.x;rumble=sampled.y;flash=sampled.z;strike=int(sampled.w)
  if not is_instance_valid(drops):return
  drops.visible=rain>.01
+ if guard_yard_surface and is_processing()!=drops.visible:set_process(drops.visible)
+ var rf:=Vector2(rain,flash)
  if drops.visible:
   visual_sample=seconds;_rain_motion(seconds)
-  rain_mat.set_shader_parameter("rain_amount",rain)
-  rain_mat.set_shader_parameter("flash",flash)
+  if not guard_yard_surface or rf!=last_drop_state:
+   rain_mat.set_shader_parameter("rain_amount",rain)
+   rain_mat.set_shader_parameter("flash",flash)
+   last_drop_state=rf
  splash.visible=rain>.06
  if splash.visible:
   splash_mat.set_shader_parameter("time_seconds",seconds)
-  splash_mat.set_shader_parameter("rain_amount",rain)
-  splash_mat.set_shader_parameter("flash",flash)
+  if not guard_yard_surface or rf!=last_splash_state:
+   splash_mat.set_shader_parameter("rain_amount",rain)
+   splash_mat.set_shader_parameter("flash",flash)
+   last_splash_state=rf
  var damp:=smoothstep(float(plan.start),float(plan.start)+30.,seconds)*(1.-smoothstep(float(plan.end),float(plan.end)+40.,seconds))
  if guard_yard_surface and get_parent().has_method("set_yard_conditions"):get_parent().set_yard_conditions(damp,rain)
  wet.visible=damp>.01
  if wet.visible:
-  for m:ShaderMaterial in [wet_mat,wet.get_child(0).material_override]:
-   m.set_shader_parameter("watch_seconds",seconds)
-   m.set_shader_parameter("wetness",damp)
-   m.set_shader_parameter("rain_amount",rain)
-   m.set_shader_parameter("flash",flash)
-   if guard_yard_surface:m.set_shader_parameter("lamp_power",get_parent().practical_dial if get_parent().power_available else 0.)
+  if guard_yard_surface:
+   # The second broad material is permanently hidden in the guard yard;
+   # actual pavement already receives dampness via set_yard_conditions.
+   wet_mat.set_shader_parameter("watch_seconds",seconds)
+   var power:float=get_parent().practical_dial if get_parent().power_available else 0.
+   var frame:=Vector4(damp,rain,flash,power)
+   if frame!=last_wet_state:
+    wet_mat.set_shader_parameter("wetness",damp)
+    wet_mat.set_shader_parameter("rain_amount",rain)
+    wet_mat.set_shader_parameter("flash",flash)
+    wet_mat.set_shader_parameter("lamp_power",power)
+    last_wet_state=frame
+  else:
+   for m:ShaderMaterial in [wet_mat,wet.get_child(0).material_override]:
+    m.set_shader_parameter("watch_seconds",seconds)
+    m.set_shader_parameter("wetness",damp)
+    m.set_shader_parameter("rain_amount",rain)
+    m.set_shader_parameter("flash",flash)
  lightning.visible=flash>.005
  if lightning.visible:lightning.light_energy=flash*1.10
 

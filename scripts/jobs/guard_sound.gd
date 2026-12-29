@@ -68,6 +68,7 @@ var aperture:=0.0
 var last_bus_aperture:=-1.
 var duck_db:=0.0
 var focused:=true
+var stopped_clean:=false
 var current:=""
 var priority:=0
 var events:=0
@@ -405,7 +406,10 @@ func _available()->bool:
  var game:Variant=board.get("game")
  if not is_instance_valid(game) or game.get("mode")!="jobs":return false
  var sound:Variant=game.get("sound")
- return is_instance_valid(sound) and not bool(sound.get("muted"))
+ if not is_instance_valid(sound) or bool(sound.get("muted")):return false
+ # A cue can start between mixer frames, so invalidate the idle latch here too.
+ stopped_clean=false
+ return true
 
 static func perceived_temperature(fraction:float,rain:float,seed_value:int)->float:
  # Fictional June temperature envelope, not a reconstruction of actual
@@ -465,7 +469,7 @@ func _process(dt:float)->void:
    bed.play(offset)
   var target:=FLOOR_DB
   if gain>.0001:target=float(BED_DB[i])+linear_to_db(gain)+duck_db-rain*7.
-  bed.volume_db=move_toward(bed.volume_db,target,dt*(190. if gain>.0001 else 140.))
+  if bed.volume_db!=target:bed.volume_db=move_toward(bed.volume_db,target,dt*(190. if gain>.0001 else 140.))
   if gain<=.0001 and bed.playing and bed.volume_db<=-67.0:_stop_bed(i)
  if one_shot.playing and current in EFFECTS:
   one_shot.volume_db=move_toward(one_shot.volume_db,_cue_db(current),dt*55.)
@@ -478,7 +482,7 @@ func _weather_audio(n:Dictionary,dt:float)->void:
  if active and not rain_voice.playing and rain_voice.stream:
   rain_voice.play(fposmod(float(n.seconds)+posmod(int(n.seed),29)*.3,rain_voice.stream.get_length()))
  var target:=-8.0+linear_to_db(maxf(.01,rain)) if active else FLOOR_DB
- rain_voice.volume_db=move_toward(rain_voice.volume_db,target,dt*38.)
+ if rain_voice.volume_db!=target:rain_voice.volume_db=move_toward(rain_voice.volume_db,target,dt*38.)
  if not active and rain_voice.playing and rain_voice.volume_db< -62.:rain_voice.stop()
  if weather.strike<0 or weather.rumble<=.0 or weather.strike==thunder_played or not thunder_voice.stream:return
  thunder_played=weather.strike
@@ -499,6 +503,10 @@ func _stop_bed(i:int)->void:
  bed.volume_db=FLOOR_DB
 
 func _stop()->void:
+ # Mute, pause and menu states can last minutes. One transition suffices;
+ # do not interrogate all voices and reset three mixer volumes every idle frame.
+ if stopped_clean:return
+ stopped_clean=true
  dog_reply_wait=-1.
  for player:AudioStreamPlayer3D in [player_whistle,dog_reply,checkout_bell,checkout_voice]:
   if is_instance_valid(player) and player.playing:player.stop()
