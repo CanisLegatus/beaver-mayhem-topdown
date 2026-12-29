@@ -95,6 +95,231 @@ static func dog_route(start:Vector3,target:Vector3)->Array:
  for i in route.size():route[i].y=start.y
  return route
 
+
+# Exterior floor sample measured against the actual guard trimesh colliders at
+# two heights (0.18/0.34m), radius 0.125m. Used only on the rare escape event:
+# plan once, then the ordinary fixed-step path integrator moves the animals.
+const YARD_W:=51
+const YARD_H:=61
+const YARD_D:=.30
+const YARD_X:=-7.50
+const YARD_Z:=-18.30
+const YARD_GRID:=[
+ "##.##..#..##..#..##..#..##..#..##.###......##......",
+ "#................#................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "###.............................................###",
+ "#.##...........##.................##...........####",
+ "###.............................................###",
+ "#..######.######....................######.####...#",
+ "#..######.######....................######.####...#",
+ "#..######.######....................######.####...#",
+ "#..######.######....................######.####...#",
+ "#...#####......#.....................#............#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#....................#########....................#",
+ "#....................#########....................#",
+ "#....................#########....................#",
+ "#....................#########....................#",
+ "#..####..............#########....................#",
+ "#..####..............#########....................#",
+ "#..####...........................#...............#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "#.................................................#",
+ "...................................................",
+ "...........#...........................#...........",
+ "...........#...........................#...........",
+ "...........#...........................#...........",
+ "...................................................",
+ ".........###...........................###.........",
+ "..........##...........................##..........",
+ "..........##...........................##..........",
+ "..........##...........................##..........",
+ "..........##....###################....##..........",
+ ".........###....#.....##..###.....#....###.........",
+ ".........###....#.....##..###.....#....###.....#...",
+ ".........###....#.....##.####.....#....###.....#...",
+ ".........###....#.#.....###......##....###.....#...",
+ ".........###....#.#......#........#....###.....#...",
+ ".........##.....###...............#.....##.....#...",
+ ".......#.###....###.........####..#....###.#...#...",
+ ".........###....###.........####..#....###.....#...",
+ ".........#.#....###...............#....#.#.....#...",
+ ".........#......###.............#.#......#.....#...",
+ "########.#......###.............#.#......#.....#...",
+ "...#####.#......###################......#.....#...",
+ "...#####.#...............................#.....#...",
+ "...#####.#...............................#.....#..."]
+# The north fence rail is at z=-18.70, y=1.84; side rail x=±8.04.
+# Clear floor approaches and landings measured outside tree trunks and gate.
+const SIDE_LANES:=[-17.70,-17.10,-16.50,-15.90,-15.30]
+const NORTH_LANES:=[-5.70,-3.90,-1.20,.60,2.40,3.30]
+# Offline reverse cardinal BFS for each fence approach (left 5, right 5,
+# north 6). Per cell: 0 east, 1 south, 2 west, 3 north, 4 goal, 255 blocked.
+# Compressed lookup fields prevent a 25-animal route-planning frame hitch.
+# Generated exclusively from YARD_GRID above; decompress at most once/lane.
+const YARD_ROUTE_FIELDS:=[
+ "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"]
+static var yard_fields:Dictionary={}
+# Refined shortcut mask with the 12cm conservative margin precomputed.
+# Full lookup is 201×241 bytes, compressed here to avoid repeated 5-cell tests.
+const YARD_FINE_MASK:="eNrt3WFzgyAMgGH4/396t1vvdlbUBBIg8c2nerjAI9UC2q6Uv6jlP+pvNF67lZVj1FZIy2NDLpIFhpw2PtvNHY9lp/StvztsN8oeGY1csiJ5WOQYDSApIXU5wwqyQQABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgRICxKXU1qRBhKQUrJDdBZLfk+uch89eSyPrJUjNqTSI/tC0pzsOSCZPkcueLPsmjaoIefnct0kyjaoJWEgPUn2gLSuFUCAAAECBAgQIECAPELqXWNnzSqVE6vkEOXittc8vydvXkitijeP18JLR9rMkJgBBAgQIECA7AeR3nPZHaK4fQQECBAgQIAAAQIECJBBiFFVyyFWlQEBAgQIkDiQQRoQ65XG0bebD6S/IUBcBo3dLdlt9LseEjiAAAECBAgQIECAAAECBAgQIECAAAGyHFITRCZIfV/M7j6v6qLd/AECBAgQIECAAAk1JMoyaMwDSTOzX9EjHr9gu+hkt6sXCBCveneAOBya2BfLxZDNkwIBAgQIECDq/26g/pbPHEixDSAvg8gq84T4z9mnQbxniNkgj+fUU6PeDdHydoWoewpIOojgO8AhIAUIkAHI82+d3/9Mwi6QU1mXA4gjRDFeAjITIrqhCWQmRFjhLpASEKI/mSUTIEFyIKL1Jat5tXRe0wf57DbcI3fLLpoeaY/n5EfJcsnmarwiyf29DxAgqyHtk30dpPtkzwMxGqKYQVaPtYDsDNF8sntBXO9hDEyjN4Ecr4xzINVi0Kg4SHdIIIKlHHuIbK4iXKZNA5FVAgSIM8T4iS0gsSFPjQISCuL5cCaQPoh/AAECxAbyA6hfkpE="
+static var yard_fine:PackedByteArray=[]
+
+
+static func _yard_xy(p:Vector3)->Vector2i:
+ return Vector2i(clampi(roundi((p.x-YARD_X)/YARD_D),0,YARD_W-1),clampi(roundi((p.z-YARD_Z)/YARD_D),0,YARD_H-1))
+static func _yard_point(cell:Vector2i)->Vector3:
+ return Vector3(YARD_X+cell.x*YARD_D,FLOOR,YARD_Z+cell.y*YARD_D)
+static func _yard_clear(cell:Vector2i)->bool:
+ return cell.x>=0 and cell.x<YARD_W and cell.y>=0 and cell.y<YARD_H and YARD_GRID[cell.y][cell.x]=="."
+static func _yard_near(p:Vector3)->Vector2i:
+ var cell:=_yard_xy(p)
+ if _yard_clear(cell):return cell
+ var best:=Vector2i(-1,-1);var distance:=INF
+ for y in range(cell.y-4,cell.y+5):
+  for x in range(cell.x-4,cell.x+5):
+   var here:=Vector2i(x,y)
+   if not _yard_clear(here):continue
+   var d:=_yard_point(here).distance_squared_to(p)
+   if d<distance:best=here;distance=d
+ return best
+static func yard_segment_clear(a:Vector3,b:Vector3)->bool:
+ if yard_fine.is_empty():yard_fine=Marshalls.base64_to_raw(YARD_FINE_MASK).decompress(201*241,FileAccess.COMPRESSION_DEFLATE)
+ if yard_fine.size()!=201*241:return false
+ var steps:=maxi(1,ceili(a.distance_to(b)/.075))
+ for i in range(steps+1):
+  var p:=a.lerp(b,float(i)/float(steps))
+  var x:=clampi(roundi((p.x-YARD_X)/.075),0,200);var z:=clampi(roundi((p.z-YARD_Z)/.075),0,240)
+  if yard_fine[z*201+x]==0:return false
+ return true
+
+static func _yard_path(start:Vector3,goal:Vector3,field_id:int)->Array:
+ if yard_segment_clear(start,goal):return [goal]
+ var a:=_yard_near(start)
+ if a.x<0:return []
+ if not yard_fields.has(field_id):
+  yard_fields[field_id]=Marshalls.base64_to_raw(YARD_ROUTE_FIELDS[field_id]).decompress(YARD_W*YARD_H,FileAccess.COMPRESSION_DEFLATE)
+ var field:PackedByteArray=yard_fields[field_id]
+ if field.size()!=YARD_W*YARD_H:return []
+ var cell:=a;var raw:Array=[];var last_direction:= -1
+ var axes:=[Vector2i(1,0),Vector2i(0,1),Vector2i(-1,0),Vector2i(0,-1)]
+ # Follow the prevalidated distance gradient, bounded to this small map.
+ for _i in YARD_W*YARD_H:
+  var direction:int=field[cell.y*YARD_W+cell.x]
+  if direction!=last_direction:raw.append(_yard_point(cell));last_direction=direction
+  if direction==4:break
+  if direction>3:return []
+  cell+=axes[direction]
+  if not _yard_clear(cell):return []
+ if raw.is_empty() or raw.back().distance_to(goal)>.05:return []
+ var smoothed:Array=[];var here:=start;var i:=0
+ if not yard_segment_clear(start,raw[0]):smoothed.append(raw[0]);here=raw[0];i=1
+ while i<raw.size():
+  var far:=i
+  # Check furthest point first; typically only one or two tests when the
+  # actor is among the open spaces near the bins.
+  for j in range(raw.size()-1,i,-1):
+   if yard_segment_clear(here,raw[j]):far=j;break
+  if here.distance_squared_to(raw[far])>.001:smoothed.append(raw[far]);here=raw[far]
+  i=far+1
+ if here.distance_squared_to(goal)>.001:smoothed.append(goal)
+ return smoothed
+
+static func _panic_escape(a:Dictionary)->void:
+ # Independently assign left, right and north openings. The lane lattice is
+ # offset by actor ID, so a swarm does not converge into one file.
+ var direction:=posmod(int(a.id),3)
+ var lane:=int(a.id/3)
+ var points:Array=[]
+ var start:Vector3=a.pos
+ if absf(start.x)>8.06 or start.z< -18.76:
+  # Already outside on a completed/aborted crossing; continue outward.
+  _path(a,[start+Vector3(signf(start.x)*1.25,0.,-.65)],"escape");return
+ if direction==2:
+  var x:float=NORTH_LANES[lane%NORTH_LANES.size()]
+  var goal:=Vector3(x,FLOOR,-17.70)
+  points=_yard_path(start,goal,10+lane%NORTH_LANES.size())
+  if points.is_empty() and start.distance_to(goal)>.10:points.append(goal)
+  points.append_array([Vector3(x,FLOOR,-18.04),Vector3(x,.45,-18.35),Vector3(x,1.10,-18.48),Vector3(x,1.90,-18.60),Vector3(x,1.92,-18.80),Vector3(x,1.10,-18.98),Vector3(x,.18,-19.19),Vector3(x,FLOOR,-19.72)])
+ else:
+  var side:= -1. if direction==0 else 1.
+  var z:float=SIDE_LANES[lane%SIDE_LANES.size()]
+  var goal:=Vector3(side*7.20,FLOOR,z)
+  points=_yard_path(start,goal,direction*SIDE_LANES.size()+lane%SIDE_LANES.size())
+  if points.is_empty() and start.distance_to(goal)>.10:points.append(goal)
+  points.append_array([Vector3(side*7.42,.18,z),Vector3(side*7.60,.55,z),Vector3(side*7.77,1.20,z),Vector3(side*7.93,1.90,z),Vector3(side*8.15,1.91,z),Vector3(side*8.30,1.16,z),Vector3(side*8.48,.46,z),Vector3(side*8.75,FLOOR,z),Vector3(side*9.38,FLOOR,z-.32)])
+ a.panic_lane=direction
+ _path(a,points,"escape")
+
+static func _panic_prepare(a:Dictionary,now:float)->void:
+ a.panic=true
+ if a.phase in ["waiting","gone","escape","exit_room"]:return
+ # If on a physical obstacle, use the already-traversed ascent in reverse
+ # until grounded; if beyond a room portal, finish its inside descent.
+ # Never teleport or take a straight line through a desk, wall or hopper.
+ if a.phase=="enter_yard":
+  var back:Array=[]
+  for j in range(a.index-1,-1,-1):back.append(a.path[j])
+  back.append(Vector3(a.side*8.73,FLOOR,float(a.lane)-.5))
+  _path(a,back,"escape");return
+ if a.phase=="enter_room":
+  if a.inside:return
+  var back:Array=[]
+  for j in range(a.index-1,-1,-1):
+   back.append(a.path[j])
+   if a.path[j].y<=.20:break
+  _path(a,back,"yard");a.next=now;return
+ if not a.inside and a.pos.y>.20:
+  var back:Array=[]
+  for j in range(a.index-1,-1,-1):
+   back.append(a.path[j])
+   if a.path[j].y<=.20:break
+  # An elevated start at the first waypoint must finish at a real floor
+  # waypoint rather than invent a route through the hopper.
+  if back.is_empty() or back.back().y>.20:
+   back=[]
+   for j in range(a.index,a.path.size()):
+    back.append(a.path[j])
+    if a.path[j].y<=.20:break
+  if not back.is_empty():_path(a,back,"yard");a.next=now;return
+ if a.inside:
+  # The room's floor graph owns the actual exit; don't overwrite a perch.
+  if a.pos.y>.20 and not a.path.is_empty():return
+  _path(a,[],"inside");a.next=now
+ else:_panic_escape(a)
+
 static func seed_state(seed_value:int,forced_count:=0,forced_start:=-1.)->Dictionary:
  var rng:=RandomNumberGenerator.new()
  rng.seed=hash(["guard-raccoons-v1",seed_value])
@@ -141,6 +366,9 @@ static func valid(v:Variant)->bool:
   for k:String in ["serial","cross","loot_serial"]:
    if not a.get(k) is int:return false
   if not a.get("crossing_out") is bool:return false
+  if a.has("panic") and not a.panic is bool:return false
+  if a.has("panic_lane") and (not a.panic_lane is int or a.panic_lane<0 or a.panic_lane>2):return false
+  if a.has("panic_at") and (not (a.panic_at is float or a.panic_at is int) or not is_finite(float(a.panic_at))):return false
  var damage=v.get("damage")
  if not damage is Dictionary:return false
  for k in ITEMS:
@@ -284,6 +512,7 @@ static func _exit_room(a:Dictionary,key:String)->void:
  _path(a,path,"exit_room",key,cross,true)
 
 static func _escape(a:Dictionary)->void:
+ if a.get("panic",false):_panic_escape(a);return
  var side:float=a.side
  var points:Array=[]
  if a.pos.z>-4.7:
@@ -328,18 +557,19 @@ static func _finish_path(a:Dictionary,now:float)->void:
  a.path=[];a.index=0;a.portal="";a.cross=-1
  match old:
   "enter_yard":a.phase="yard";a.next=now+.4+float(a.id%7)*.29
-  "exit_room":a.phase="yard";a.next=now+.2
+  "exit_room":a.phase="yard";a.next=now if a.get("panic",false) else now+.2
   "enter_room":
    if a.get("scare_pending",false):a.phase="hide";a.wait_until=now+8.;a.scare_pending=false
    else:a.phase="inside";a.next=now+.2;a.loot_next=now+4.+float(a.id%4)*.5
   "escape":a.phase="gone"
-  "yard","inside":a.next=now+.9+float(a.serial%5)*.54
+  "yard","inside":a.next=now if a.get("panic",false) else now+.9+float(a.serial%5)*.54
 
 # Shared deterministic segment speed. Prediction uses precisely the same
 # piecewise integrator as the authoritative 8 Hz watch; no per-frame RNG.
 static func segment_speed(a:Dictionary,from:Vector3,to:Vector3)->float:
- var pace:float=a.pace*(1.9 if a.phase in ["escape","exit_room"] else 1.)
- if absf(to.y-from.y)>.20:pace*=.72
+ var panic:bool=a.get("panic",false)
+ var pace:float=a.pace*((2.6+float(a.id%4)*.17) if panic else 1.9 if a.phase in ["escape","exit_room"] else 1.)
+ if absf(to.y-from.y)>.20:pace*=.65 if panic else .72
  return pace
 
 static func render_position(a:Dictionary,last:float,now:float,open:Dictionary)->Vector3:
@@ -402,6 +632,15 @@ static func _open_keys(open:Dictionary)->Array:
   if open.get(key,false):list.append(key)
  return list
 
+static func _choose_escape_portal(a:Dictionary,openings:Array)->String:
+ if not a.get("panic",false):return openings[0]
+ var best:=INF;var choice:String=openings[0]
+ for key:String in openings:
+  var anchor:Vector3=_portal_route(key,int(a.get("entry_variant",a.id%3))).back()
+  var d:float=a.pos.distance_to(anchor)+float(posmod(PORTALS.find(key)+int(a.id),4))*.10
+  if d<best:best=d;choice=key
+ return choice
+
 static func _tick_actor(a:Dictionary,v:Dictionary,stock:Dictionary,seed_value:int,now:float,open:Dictionary,cues:Array)->void:
  if a.phase=="waiting":
   if now<a.at:return
@@ -409,13 +648,19 @@ static func _tick_actor(a:Dictionary,v:Dictionary,stock:Dictionary,seed_value:in
   _path(a,points,"enter_yard")
   cues.append({"kind":"rattle","pos":a.pos,"inside":false})
  if a.phase=="gone":return
+ if v.phase=="service" and v.get("service_started",false) and not a.get("panic",false):
+  # At most six new routes per 8Hz simulation tick and a natural half-second
+  # stagger as the animals react. Ordinary motion continues until start.
+  if now>=float(a.get("panic_at",now)):_panic_prepare(a,now)
+  elif not a.path.is_empty():_walk(a,now,open);return
+  else:return
  if a.id==int(v.dog_id) and now<float(v.dog_until):return
  if not a.path.is_empty():
   _walk(a,now,open)
   return
  if a.phase=="hide":
   var available:=_open_keys(open)
-  if not available.is_empty():_exit_room(a,available[0]);return
+  if not available.is_empty():_exit_room(a,_choose_escape_portal(a,available));return
   # Closed room: scared animal does not materialize outside; stays quiet
   # until an opening or municipal crew. After eight seconds it resumes.
   if v.phase!="service" and now>=a.wait_until:a.phase="inside";a.next=now
@@ -425,7 +670,7 @@ static func _tick_actor(a:Dictionary,v:Dictionary,stock:Dictionary,seed_value:in
    # Crew can recover a trapped animal without inventing a wall exit.
    var choices:=_open_keys(open)
    if choices.is_empty():_path(a,[],"hide");a.wait_until=now+30.
-   else:_exit_room(a,choices[0])
+   else:_exit_room(a,_choose_escape_portal(a,choices))
   else:_escape(a)
   return
  if a.phase=="inside":
@@ -462,9 +707,13 @@ static func tick(v:Dictionary,n:Dictionary,stock:Dictionary,open:Dictionary)->Ar
    # Crew has physically reached the yard. Only now initiate the retreat;
    # complete any sill/hopper descent already under way.
    v.service_started=true
+   v.dog_id=-1;v.dog_until=0.
+   var voices:=0
    for actor:Dictionary in v.actors:
-    if actor.phase not in ["waiting","gone","escape","exit_room"] and actor.portal=="" and actor.pos.y<=.20:
-     actor.path=[];actor.next=v.last
+    if actor.phase in ["waiting","gone"]:continue
+    actor.panic_at=float(v.last)+float(int(actor.id/6))*STEP
+    if voices<3:
+     cues.append({"kind":"agitated","pos":actor.pos,"inside":actor.inside});voices+=1
   if v.phase=="service" and v.last>=v.service_end:
    # Never erase a visible actor as a substitute for collection. A trapped
    # animal remains until a genuine opening exists and the exit is walked.
@@ -479,6 +728,8 @@ static func tick(v:Dictionary,n:Dictionary,stock:Dictionary,open:Dictionary)->Ar
 
 static func dog_contact(v:Dictionary,now:float,dog_pos:Vector3,can_start:bool)->int:
  if not active(v):return -1
+ if v.phase=="service" and v.get("service_started",false):
+  v.dog_id=-1;v.dog_until=0.;return -1
  var target:=int(v.dog_id)
  if target>=0:
   if target>=v.actors.size() or v.actors[target].phase in ["gone","escape","exit_room","hide"] or now>=v.dog_until:

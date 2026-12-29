@@ -338,6 +338,7 @@ else
   smoke_check guard_raccoon_runtime 30
   smoke_check guard_raccoon_persistence 30
   smoke_check guard_raccoon_motion 30
+  smoke_check guard_raccoon_panic 30
   smoke_check guard_raccoon_fight_runtime 30
   smoke_check guard_raccoon_service_team 30
   smoke_check digger_excavator_r8 60

@@ -4,6 +4,16 @@ const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Stock=preload("res://scripts/jobs/guard_supply.gd")
 const Logic=preload("res://scripts/jobs/guard_raccoon_state.gd")
 const Context=preload("res://tests/guard_context_fixture.gd")
+class SoundStub extends RefCounted:
+ var muted=false
+class GameStub extends RefCounted:
+ var mode="jobs"
+ var sound=SoundStub.new()
+class BoardStub extends RefCounted:
+ var game=GameStub.new()
+class FixturePage extends Control:
+ var page="shift"
+ var board=BoardStub.new()
 var checks:=0
 var bad:=0
 var capture:=""
@@ -23,9 +33,12 @@ func _test()->void:
  hand.night.raccoons=Logic.seed_state(int(hand.night.seed),2,2.)
  var t:=Table.new();t.supply_stock=Stock.fresh();t.supply_stock.satiety=90.
  t.durak_wallet.assign([func():return 100,func(_delta):return true])
- root.add_child(t);t.setup(hand,func(_action):pass,false);t.set_process(false)
+ var host:=FixturePage.new();root.add_child(host);host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ host.add_child(t);t.setup(hand,func(_action):pass,false);t.set_process(false)
  await process_frame
  if not Context.checked_in(t):printerr("FAIL check-in fixture");quit(2);return
+ t.sound.set_focused(true)
+ ck(t.sound._available(),"real guard sound gate available")
  var c=t.raccoons
  # Repro fixture for a real floor intruder that has already climbed through
  # an open window. No fake animals: use the same imported actors, state and
@@ -61,10 +74,16 @@ func _test()->void:
  var actor:Node3D=c.actors[0].node
  ck(actor.global_position.distance_to(t.cozy.dog.global_position)>.28,"separate actual animal roots inside cloud")
  ck(c.state.actors[0].inside,"fight uses actual intruder")
+ ck(c.fight_audio_count>=8 and c.fight_takes.all(func(n):return n>=2),"three independent recorded audio layers played more than once")
  t.night.seconds+=12.
  for j in 180:
   t.night.seconds+=1./60.;c.advance(1./60.)
  ck(not c.fight.active and not c.fight.visible,"dust and paired choreography clean up")
+ ck(c.fight_voices.all(func(a):return not a.playing),"fight audio stops on exit")
  print("RACCOON FIGHT RUNTIME %d/%d frames=%d motion=%.2f"%[checks-bad,checks,frame,motion_distance])
- t.queue_free();await process_frame;await process_frame
+ for v in c.voices:v.stop()
+ for v in c.fight_voices:v.stop()
+ t.sound.set_focused(false);host.queue_free()
+ for i in 4:
+  OS.delay_msec(30);await process_frame
  quit(int(bad>0))

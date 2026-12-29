@@ -23,3 +23,21 @@ Edited to mono, band-limited, mild noise reduction, levelled, tapered
 heads/tails, compressed in OGG Vorbis. No claim that either animal was
 actually fighting or in distress during the in-game events. Attribution
 belongs with the derived clips.
+
+## P.E.S.T. and scuffle additional recorded audio (R17)
+
+No generated sounds. All sources linked below are author-published [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Converted to mono OGG at 44.1 kHz; edits are only trim, level, short tail taper, and encoding. Recorded foley mimics fictional screen impacts; no actual animal combat recordings or harm.
+
+| Source | Author | Source preview SHA256 | Asset / edit |
+|---|---|---|---|
+| [Freesound 427596](https://freesound.org/s/427596/) · [HQ MP3](https://cdn.freesound.org/previews/427/427596_3094998-hq.mp3) | michorvath | `000843aa0f9909d0edadeb48d4107e6ecb00842689f339e27c38399b7290d211` | `response/shot_near.ogg` — Actual field recording, full clip, −5 dB |
+| [Freesound 427597](https://freesound.org/s/427597/) · [HQ MP3](https://cdn.freesound.org/previews/427/427597_3094998-hq.mp3) | michorvath | `1fc5baed2c7edd882d7557fb4645bef043447bc2aae8ee0c11f91ba4ee0c35d1` | `response/shot_far.ogg` — Separate actual field recording, full clip, −5 dB |
+| [Freesound 693421](https://freesound.org/s/693421/) · [HQ MP3](https://cdn.freesound.org/previews/693/693421_15072041-hq.mp3) | areniporgen | `b13ba6107efe58b36c3d8f73824c776329dfe7f35f8f2a528694b7a96d03c55b` | `response/flash_report.ogg` — Actual recorded flashbang, full clip, −5 dB |
+| [Freesound 201668](https://freesound.org/s/201668/) · [HQ MP3](https://cdn.freesound.org/previews/201/201668_3749344-hq.mp3) | Franki-01234 | `1c1f53bcfff5486430b20b2ccc23beafbf2ee001def6e9ed170c1b3ef2b33b8a` | `response/burst_film.ogg` — Recorded blank-firing film sound, 0.12–3.32 s, −9 dB |
+| [Freesound 834247](https://freesound.org/s/834247/) · [HQ MP3](https://cdn.freesound.org/previews/834/834247_14047045-hq.mp3) | barryshamir | `fd534497627ea3f040614c7c5494658219a3bc39095572792be7266d1775e448` | `response/burst_range.ogg` — Actual range recording, 0–1.18 s, +10 dB |
+| [Freesound 406557](https://freesound.org/s/406557/) · [HQ MP3](https://cdn.freesound.org/previews/406/406557_5923045-hq.mp3) | Anthousai | `21bd328a766e877a93a0525272620a2ac894c0eb40ddcd8ddb3e8adddb567bd0` | `response/metal_clang.ogg` — Actual metal gate being struck, 0–0.76 s, −5 dB; recorded foley, not actual bullet impact |
+| [Freesound 269717](https://freesound.org/s/269717/) · [HQ MP3](https://cdn.freesound.org/previews/269/269717_3094998-hq.mp3) | michorvath | `8788149f16a40c2435193c71555e17443e8682a4fa06377ef95a03c82ac3d6c8` | `response/wood_crack.ogg` — Actual wood impact foley, 0.27–1.07 s, +2 dB; not actual bullet impact |
+| [Freesound 789222](https://freesound.org/s/789222/) · [HQ MP3](https://cdn.freesound.org/previews/789/789222_15956618-hq.mp3) | modusmogulus | `3d63db596f172f7df101484c951c556fd249d7db224b3a27b5ba87a9f2170849` | `response/whip_whoosh.ogg` — Whip recorded as flyby foley, 0–0.7 s, −6 dB; not actual projectile |
+| [Freesound 148827](https://freesound.org/s/148827/) · [HQ MP3](https://cdn.freesound.org/previews/148/148827_2676248-hq.mp3) | cedarstudios | `6ee540b772ff5db30660a0ccaa06d9c50368a92951f60bb2b4f35f9933a231a9` | `response/ricochet_field.ogg` — Actual outdoor ricochet recording, 0.29–1.54 s, −4 dB |
+| [Freesound 270590](https://freesound.org/s/270590/) · [HQ MP3](https://cdn.freesound.org/previews/270/270590_3094998-hq.mp3) | michorvath | `72cca0ed83ab26d1a1ccb7b1b3acd5ac8c5235e8eb4de1837b397ad6263ebf7e` | `dog_snarl_1.ogg` — Dog bark and snarl, 0.26–1.56 s, −3 dB |
+| [Freesound 122183](https://freesound.org/s/122183/) · [HQ MP3](https://cdn.freesound.org/previews/122/122183_71257-hq.mp3) | qubodup | `cd49ef0f47cc5b487727c29863c994824fbbc66e1945d3e4fd3b0979fe2c4687` | `dog_growl_1.ogg and dog_growl_2.ogg` — Actual dog vocalizations, 0–1.7 and 4.32–7.47 s, no gain change |

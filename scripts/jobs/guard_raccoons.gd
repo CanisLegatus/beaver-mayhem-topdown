@@ -12,6 +12,8 @@ const VAN=preload("res://assets/jobs/guard/supply/service_van.glb")
 const RUSTLES=[preload("res://assets/audio/sfx/page.ogg"),preload("res://assets/audio/jobs/guard/supply/bag_zip.ogg"),preload("res://assets/audio/jobs/guard/foley/jug_move.ogg")]
 const RATTLES=[preload("res://assets/audio/jobs/guard/foley/gate_latch.ogg"),preload("res://assets/audio/jobs/guard/supply/metal_can.ogg")]
 const BARK=preload("res://assets/audio/jobs/guard/dog_bark_1.ogg")
+const FIGHT_DOG=[preload("res://assets/audio/jobs/guard/raccoon/dog_growl_1.ogg"),preload("res://assets/audio/jobs/guard/raccoon/dog_snarl_1.ogg"),preload("res://assets/audio/jobs/guard/raccoon/dog_growl_2.ogg"),preload("res://assets/audio/jobs/guard/dog_guard_2.ogg"),preload("res://assets/audio/jobs/guard/dog_bark_2.ogg")]
+const FIGHT_FOLEY=[preload("res://assets/audio/jobs/guard/foley/step_wood_2.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_5.ogg"),preload("res://assets/audio/jobs/guard/foley/chair_sit.ogg")]
 const ROAD=preload("res://assets/audio/jobs/guard/road_car_1.ogg")
 const SERVICE_POS:=Vector3(5.3,.04,-20.56)
 var table
@@ -20,6 +22,10 @@ var actors:Array[Dictionary]=[]
 var van:Node3D
 var voices:Array[AudioStreamPlayer3D]=[]
 var last_cue:=-1000.0
+var fight_voices:Array[AudioStreamPlayer3D]=[]
+var fight_next:Array[float]=[0.,0.,0.]
+var fight_takes:Array[int]=[0,0,0]
+var fight_audio_count:=0
 var voice_idx:=0
 var dog_gait:=DogCast.new()
 var fight:FightFX
@@ -96,6 +102,8 @@ func _prepare_cast(count:int)->void:
   van=VAN.instantiate() as Node3D;van.name="AnimalControlVan";add_child(van);van.hide()
   for i in 3:
    var a:=AudioStreamPlayer3D.new();a.unit_size=.85;a.max_distance=19.;a.bus=&"SFX";a.name="InfestationFoley%d"%i;add_child(a);voices.append(a)
+  for i in 3:
+   var a:=AudioStreamPlayer3D.new();a.unit_size=2.;a.max_distance=19.;a.bus=&"SFX";a.name="ScuffleLayer%d"%i;add_child(a);fight_voices.append(a)
 
 func warm_bodies()->Array[Node3D]:
  var result:Array[Node3D]=[]
@@ -146,6 +154,23 @@ func _sound(kind:String,p:Vector3,inside:bool)->void:
  a.stream=clip;a.position=p;a.bus=&"SFX" if inside else table.sound.bed_bus
  a.volume_db=-12. if inside else -8.;a.pitch_scale=1.;a.play()
 
+func _fight_audio(dog:Node3D,target:int,now:float)->void:
+ if fight_voices.size()!=3 or not is_instance_valid(table.sound) or not table.sound._available():return
+ var banks:Array=[FIGHT_DOG,agitated_bank if not agitated_bank.is_empty() else vocal_bank,FIGHT_FOLEY]
+ var p:Vector3=to_local(dog.global_position)
+ var a:Vector3=actors[target].node.position
+ for layer in 3:
+  if now<fight_next[layer]:continue
+  var bank:Array=banks[layer]
+  if bank.is_empty():continue
+  var clip:AudioStream=bank[fight_takes[layer]%bank.size()]
+  var voice:AudioStreamPlayer3D=fight_voices[layer]
+  voice.stream=clip;voice.position=p if layer==0 else a if layer==1 else p.lerp(a,.5)
+  voice.volume_db=[-1.,-3.,-9.][layer];voice.pitch_scale=1.;voice.play()
+  fight_takes[layer]+=1;fight_audio_count+=1
+  # Stagger the real recordings; each keeps its full tail, no looping.
+  fight_next[layer]=now+maxf(.40,clip.get_length())+[.09,.24,.14][layer]
+
 func _loot_message(key:String)->String:
  match key:
   "food":return "Еноты растащили корм."
@@ -162,6 +187,9 @@ func advance(dt:float)->void:
   if is_instance_valid(fight):fight.hide()
   if is_instance_valid(team):team.hide_all()
   return
+ if is_instance_valid(table.sound) and not table.sound._available():
+  for audio_voice in fight_voices:
+   if audio_voice.playing:audio_voice.stop()
  var openings:=apertures()
  var cues:=Logic.tick(state,table.night,table.supply_stock,openings)
  var stock_changed:=false
@@ -248,7 +276,7 @@ func _sync_cast(dt:float)->void:
   var motion:=aim-before
   var wanted_yaw:=float(source.yaw)
   if draw.seen and Vector2(motion.x,motion.z).length()>.0001:wanted_yaw=atan2(-motion.x,-motion.z)
-  node.rotation.y=wanted_yaw if not draw.seen else lerp_angle(node.rotation.y,wanted_yaw,1.-exp(-10.*clampf(dt,0.,.20)))
+  node.rotation.y=wanted_yaw if not draw.seen else lerp_angle(node.rotation.y,wanted_yaw,1.-exp((-18. if source.get("panic",false) else -10.)*clampf(dt,0.,.20)))
   draw.seen=true
   if draw.interior!=source.inside:
    draw.interior=source.inside
@@ -268,7 +296,7 @@ func _sync_cast(dt:float)->void:
     # Distance-driven phase keeps contact speed stable across render fps.
     var pace:float=Logic.segment_speed(source,source.pos,source.path[source.index]) if moving else 0.
     var nominal:=.39 if pose=="flee" else .14
-    var scale_rate:=clampf(pace/nominal,.8,4.5) if moving and not climb else 1.
+    var scale_rate:=clampf(pace/nominal,.8,6.5 if source.get("panic",false) and pose=="flee" else 4.5) if moving and not climb else 1.
     ap.advance(elapsed*scale_rate)
   # Climbing body pitch follows the actual trajectory. Root never floats
   # merely because a loop is playing; feet meet the measured waypoints.
@@ -312,6 +340,7 @@ func _release_dog()->void:
 func _stop_visual_fight()->void:
  if not is_instance_valid(fight) or not fight.active:return
  var prior:=fight.stop()
+ for audio_voice in fight_voices:audio_voice.stop()
  if prior>=0 and prior<actors.size():
   var row:Dictionary=actors[prior]
   row.skin.rotation.z=0.
@@ -355,6 +384,7 @@ func _choreograph_fight(dog:Node3D,target:int,dt:float)->bool:
   if not local_center.is_finite():return false
   var at:=to_global(local_center)
   fight.begin(target,at,dog.global_position,body.global_position,dog.global_rotation.y,body.global_rotation.y)
+  fight_next=[float(table.night.seconds),float(table.night.seconds)+.16,float(table.night.seconds)+.35]
  var pose:=fight.step(dt,table.camera,_fight_light())
  if pose.is_empty():return false
  dog.global_position=pose.dog_position
@@ -414,10 +444,7 @@ func _dog(dt:float)->void:
  if dog_release or (is_instance_valid(fight) and fight.active and fight.target_id!=target):
   _stop_visual_fight()
  if not dog_release and target>=0 and _choreograph_fight(dog,target,dt):
-  if now-bark_at>1.65:
-   bark_at=now
-   _sound("agitated",state.actors[target].pos,true)
-   _sound("bark",to_local(dog.global_position),true)
+  _fight_audio(dog,target,now)
   return
  if is_instance_valid(fight) and fight.active:_stop_visual_fight()
  if is_instance_valid(fight):fight.step(dt,table.camera,_fight_light())
