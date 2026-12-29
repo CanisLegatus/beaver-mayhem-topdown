@@ -11,6 +11,15 @@ func find_button(from:Node,caption:String)->Button:
 func wait_page(host:Control,page:String)->void:
  var started:=Time.get_ticks_msec()
  while is_instance_valid(host) and host._page!=page and Time.get_ticks_msec()-started<12000:await process_frame
+func swipe(delta:Vector2)->void:
+ var from:=Vector2(470.,260.)
+ var start:=InputEventScreenTouch.new();start.index=8;start.position=from;start.pressed=true
+ table._cards_spatial_input(start)
+ for i in range(1,9):
+  var drag:=InputEventScreenDrag.new();drag.index=8;drag.position=from+delta*float(i)/8.;drag.relative=delta/8.
+  table._cards_spatial_input(drag);await wait(.025)
+ var end:=InputEventScreenTouch.new();end.index=8;end.position=from+delta;end.pressed=false
+ table._cards_spatial_input(end)
 func _test()->void:
  Input.emulate_mouse_from_touch=false;root.size=Vector2i(960,540)
  for arg:String in OS.get_cmdline_user_args():
@@ -54,6 +63,25 @@ func _test()->void:
  await wait(.40)
  check(table.night.seconds-clock_before>.30,"watch continues beneath card overlay")
  await native_frame("cards-guard-klondike")
+ # The ten-column Spider provider is the real rule model, not an image.
+ var p:Script=load("res://scripts/cards/classic/provider.gd")
+ var spider:Dictionary=p.new_game("spider","1suit",827,{"mode":"random"})
+ var saved_view:Dictionary=host.session.observe(0)
+ if not spider.is_empty():
+  table.card_spatial_surface.show_view(p.view(spider,0),false)
+  await wait(.35)
+  var min_card_width:=9999.
+  var visible_count:=0
+  for mesh:Node3D in table.card_spatial_surface._active.values():
+   if not mesh.visible:continue
+   var left:=table.camera.unproject_position(mesh.to_global(Vector3(-.5,0,0)))
+   var right:=table.camera.unproject_position(mesh.to_global(Vector3(.5,0,0)))
+   min_card_width=minf(min_card_width,left.distance_to(right)*960./float(table.viewport.size.x))
+   visible_count+=1
+  check(visible_count>50 and min_card_width>=23.,"real 10-column Spider cards readable at 960 pixels")
+  print("Spider minimum card width at 960px ",min_card_width)
+ else:check(false,"real Spider rules fixture")
+ table.card_spatial_surface.show_view(saved_view,false);await wait(.35)
  var clicked:=false
  for node:Node3D in table.card_spatial_surface._active.values():
   if int(node.get_meta("id",-1))<0 or bool(node.get_meta("down",true)):continue
@@ -66,11 +94,11 @@ func _test()->void:
   clicked=table.card_spatial_surface.selected_zone!="" or host.session.data.moves>0
   if clicked:break
  check(clicked,"viewport camera ray selects a real physical card by touch")
- var footprint:=Rect2(Vector2(0,0),Vector2(table.viewport.size)*Vector2(.725,1.))
+ var footprint:=Rect2(Vector2(table.viewport.size)*Vector2(.025,.025),Vector2(table.viewport.size)*Vector2(.95,.90))
  for x:float in [-.528,.528]:
   for z:float in [-.325,.325]:
    var corner:Vector2=table.camera.unproject_position(table.card_spatial_surface.to_global(Vector3(x,0,z)))
-   check(footprint.has_point(corner),"full desk within touch viewport left of action dock")
+   check(footprint.has_point(corner),"full desk within readable view and clear of top/bottom edges")
  var a:Button=null
  for item:Node in host.panel.action_list.get_children():
   if item is Button:a=item;break
@@ -81,13 +109,27 @@ func _test()->void:
    if item is Button:await button(item);break
  check(host.session.data.moves==1,"actual action button commits one legal move")
  var saved:Dictionary=host.session.snapshot()
+ var seat_before:Vector3=table.card_spatial_home.origin
+ var look_clock:float=table.night.seconds
+ await swipe(Vector2(330.,0.));await wait(.38)
+ check(not table.card_spatial_focused and not host.panel.visible and not host.spatial_click(Vector2(table.viewport.size)*.5),"real swipe away hides contextual HUD and blocks physical click")
+ check(table.camera.position.distance_to(seat_before)<.045 and host.session.data.state==saved.state,"away returns to physical chair and preserves exact hand")
+ await native_frame("cards-guard-look-away")
+ await swipe(Vector2(-330.,0.));await wait(.65)
+ check(table.card_spatial_focused and host.panel.visible and table.camera.position.distance_to(table.card_spatial_table_pose.origin)<.025,"reverse swipe returns to overhead focus")
+ check(host.session.data.state==saved.state and table.night.seconds>look_clock,"look around neither pauses the watch nor changes cards")
+ await native_frame("cards-guard-look-return")
  await button(find_button(host.panel,"Книга"));await wait(.62)
  check(host._page=="book" and host.session.data.moves==1,"guide while playing preserves party")
  if is_instance_valid(host._physical_book):
+  check(host._physical_book.is_inspecting(),"newly picked up book starts closed")
+  await native_frame("cards-guard-book-cover")
+  host.spatial_book_drag(Vector2(82.,-29.))
+  host._physical_book.open_from_inspection();await wait(.55)
   host._physical_book.goto_page(mini(6,host._physical_book.page_count()-1));await wait(.75)
  await native_frame("cards-guard-book")
- check(is_instance_valid(host._physical_book) and host._physical_book.get_parent()==table.card_spatial_book and not table.card_spatial_surface.visible,"actual 3D book mounted on tabletop, card meshes hidden")
- host._return_book();await wait(.22)
+ check(is_instance_valid(host._physical_book) and host._physical_book.get_parent()==table.card_spatial_book and table.card_spatial_book.get_parent()==table.camera and not table.card_spatial_surface.visible,"actual 3D book in player hands, card meshes hidden")
+ host._return_book();await wait(.45)
  check(host._page=="game" and host.session.data.state==saved.state,"reader closes to same party")
  await button(find_button(host.panel,"К смене"));await wait(.20)
  check(not table.guard_overlay_open() and table.card_games.slots["guard:solo"].session.state==saved.state and table.cards.visible and not table.card_spatial_surface.visible,"return restores live world, legacy mesh and session")
@@ -105,6 +147,18 @@ func _test()->void:
  check(is_instance_valid(host) and host.catalog.games.size()==8,"seven multi titles plus original Zhuchka retained")
  check(is_instance_valid(table.card_spatial_leaf) and table.card_spatial_leaf.get_parent()==table.space and table.dog_view,"explicit dog chair mounts authored removable physical leaf")
  await native_frame("cards-guard-multi")
+ var prefer:Script=load("res://scripts/cards/preferans/provider.gd")
+ var pref_state:Dictionary=prefer.new_game("preferans","sochi",42,{})
+ table.card_spatial_surface.show()
+ table.card_spatial_surface.show_view(prefer.view(pref_state,0),false)
+ await wait(.35)
+ var min_multi:=9999.
+ for mesh:Node3D in table.card_spatial_surface._active.values():
+  var left:=table.camera.unproject_position(mesh.to_global(Vector3(-.5,0,0)))
+  var right:=table.camera.unproject_position(mesh.to_global(Vector3(.5,0,0)))
+  min_multi=minf(min_multi,left.distance_to(right)*960./float(table.viewport.size.x))
+ check(table.card_spatial_surface._active.size()>=30 and min_multi>=20.,"multi table real 30 cards readable")
+ print("Preferans minimum card width at 960px ",min_multi)
  table.close_guard_overlay();await wait(.20)
  check(table.night.seconds>clock_before and table.card_games.slots.has("guard:solo"),"world and persistent slot survived")
  # Show physical authored bookshelf from a real camera with fixed position.
