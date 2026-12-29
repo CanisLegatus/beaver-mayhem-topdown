@@ -58,18 +58,18 @@ func setup(id:String,var_id:String,dim:Vector2,cam:Camera3D)->void:
   if ResourceLoader.exists(path):sound.stream=load(path);break
  sound.volume_db=-18.
 func _materials()->void:
- var colors={"wood":"4d3927","rim":"65513c","pcb":"204b42","silk":"d4cfab","chip":"222a2b","brass":"b58b45","socket":"463e2b","key":"34464a","active":"987142","paper":"edddab","ink":"26383c","panel":"172829","0":"6c7d7a","1":"74ea94","X":"f1a94f","Z":"8970bb","red":"b64e42"}
+ var colors={"wood":"4d3927","rim":"65513c","pcb":"204b42","silk":"d4cfab","chip":"222a2b","brass":"b58b45","socket":"463e2b","key":"21353c","active":"79582f","paper":"d4c393","ink":"26383c","panel":"172829","0":"6c7d7a","1":"339951","X":"b36a2d","Z":"62558a","red":"b64e42","grid":"36564a","wire0":"385365","wire1":"419657","wireX":"b86c32","wireZ":"72608e","rail":"9b9583","steel":"535c58","belt":"ac916a"}
  for k in colors:
   var m=StandardMaterial3D.new();m.albedo_color=Color("#"+colors[k]);m.roughness=.82
-  if k=="brass":m.metallic=.67;m.roughness=.41
-  if k in ["1","X","Z"]:m.emission_enabled=true;m.emission=Color("#"+colors[k]);m.emission_energy_multiplier=.45
+  if k=="brass" or k=="rail" or k=="steel":m.metallic=.52;m.roughness=.48
+  if k in ["1","X","Z"]:m.emission_enabled=true;m.emission=Color("#"+colors[k]);m.emission_energy_multiplier=.20
   if k=="pcb" or k=="wood":
    var path="res://assets/intellectual/electronics/"+("substrate.svg" if k=="pcb" else "walnut.svg")
    if ResourceLoader.exists(path):m.albedo_color=Color.WHITE;m.albedo_texture=load(path);m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
   surface_mat[k]=m
 func _shape(w:float,h:float,d:float,r:float)->ArrayMesh:
  # Machined corner rounds and true beveled shell (not engine primitives).
- var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);var rings=[]
+ var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);st.set_smooth_group(-1);var rings=[]
  var chamfer=minf(minf(w,d)*.05,h*.25)
  for layer in [Vector2(0.,chamfer),Vector2(chamfer,0.),Vector2(h-chamfer,0.),Vector2(h,chamfer)]:
   var poly=[]
@@ -94,35 +94,63 @@ func _body(parent:Node3D,at:Vector3,w:float,h:float,d:float,mat:String)->MeshIns
  var key=Vector3(snappedf(w,.00001),snappedf(h,.00001),snappedf(d,.00001))
  if not _mesh_cache.has(key):_mesh_cache[key]=_shape(w,h,d,minf(w,d)*.09)
  var m=MeshInstance3D.new();m.mesh=_mesh_cache[key];m.material_override=surface_mat[mat];m.position=at;parent.add_child(m);return m
-func _label(parent:Node3D,at:Vector3,txt:String,width:float,ink:Color=Color("#e2d3ac"))->Label3D:
- # Flush silk-screen print on a physical surface, not a floating HUD.
- var l=Label3D.new();l.text=txt;l.position=at;l.rotation.x=-PI*.5;l.font_size=24;l.pixel_size=maxf(.00008,width/maxf(38.,txt.length()*13.));l.modulate=ink;l.outline_size=0;l.no_depth_test=false;l.double_sided=false;parent.add_child(l);return l
+func _label(parent:Node3D,at:Vector3,txt:String,width:float,ink:Color=Color("#e2d3ac"),height:float=-1.)->Label3D:
+ # Actual font metrics constrain both dimensions of engraved keycaps.
+ var l=Label3D.new();l.text=txt;l.position=at;l.rotation.x=-PI*.5;l.font_size=48
+ var font=ThemeDB.fallback_font
+ var measured=font.get_string_size(txt,HORIZONTAL_ALIGNMENT_LEFT,-1,48)
+ var allowed=extent.y*.023 if height<=0. else height
+ l.pixel_size=maxf(.000035,minf(width/maxf(10.,measured.x),allowed/maxf(1.,font.get_height(48))))
+ l.modulate=ink;l.outline_size=0;l.no_depth_test=false;l.double_sided=false;parent.add_child(l);return l
 func _world(uv:Vector2,height:float=.022)->Vector3:return Vector3((uv.x-.5)*extent.x,height,(uv.y-.5)*extent.y)
 func _uv(p:Vector3)->Vector2:return Vector2(p.x/extent.x+.5,p.z/extent.y+.5)
 func _rect(cx:float,cy:float,w:float,h:float)->Rect2:return Rect2(cx-w*.5,cy-h*.5,w,h)
 func _chassis()->void:
  _body(base,Vector3(0,-.02,0),extent.x,.028,extent.y,"wood")
  _body(base,Vector3(0,.008,0),extent.x*.973,.010,extent.y*.956,"rim")
- _body(base,_world(Vector2(.364,.43),.018),extent.x*.695,.009,extent.y*.795,"pcb")
+ _body(base,_world(Vector2(.364,.43),.018),extent.x*.695,.009,extent.y*.795,"pcb" if game=="digital_electronics" else "steel")
  _body(base,_world(Vector2(.846,.49),.018),extent.x*.245,.009,extent.y*.90,"panel")
- for uv in [Vector2(.026,.028),Vector2(.974,.028),Vector2(.026,.972),Vector2(.974,.972)]:
+ for uv in [Vector2(.058,.058),Vector2(.942,.058),Vector2(.058,.942),Vector2(.942,.942)]:
   _body(base,_world(uv,.03),extent.x*.019,.004,extent.y*.027,"brass")
   _body(base,_world(uv,.0341),extent.x*.012,.0007,extent.y*.003,"socket")
   _body(base,_world(uv,.0341),extent.x*.002,.0008,extent.y*.017,"socket")
- _label(base,_world(Vector2(.36,.035),.031),"BEAVER LAB  /  "+("DIGITAL LOGIC" if game=="digital_electronics" else "TURING / TAPE COMPUTER"),extent.x*.61)
+ _label(base,_world(Vector2(.36,.035),.031),"BEAVER LAB  /  "+("DIGITAL LOGIC" if game=="digital_electronics" else "TURING / TAPE COMPUTER"),extent.x*.61,Color("#e2d3ac"),extent.y*.032)
  # Printed grid coordinates on the circuit substrate.
  if game=="digital_electronics":
   for i in range(1,10):
-   _body(base,_world(Vector2(.03+i*.066,.43),.0275),extent.x*.0012,.0007,extent.y*.75,"silk")
+   _body(base,_world(Vector2(.03+i*.066,.43),.0275),extent.x*.0012,.0007,extent.y*.75,"grid")
   for i in range(1,9):
-   _body(base,_world(Vector2(.37,.055+i*.092),.0275),extent.x*.68,.0007,extent.y*.0015,"silk")
+   _body(base,_world(Vector2(.37,.055+i*.092),.0275),extent.x*.68,.0007,extent.y*.0015,"grid")
 func _clear(node:Node3D)->void:
  for c in node.get_children():node.remove_child(c);c.queue_free()
 func _button(parent:Node3D,rect:Rect2,title:String,action:Dictionary,active:bool=false)->void:
  var center=rect.get_center()
- _body(parent,_world(center,.029),extent.x*rect.size.x*.94,.008,extent.y*rect.size.y*.91,"active" if active else "key")
- _label(parent,_world(center,.038),title,extent.x*rect.size.x*.82)
+ _body(parent,_world(center,.0285),extent.x*rect.size.x*.97,.0055,extent.y*rect.size.y*.96,"socket")
+ _body(parent,_world(center,.033),extent.x*rect.size.x*.91,.010,extent.y*rect.size.y*.84,"active" if active else "key")
+ _label(parent,_world(center,.0445),title,extent.x*rect.size.x*.82,Color("#f0dfb8"),extent.y*rect.size.y*.61)
  panel_hits.append({"rect":rect,"action":action})
+func _lathe(parent:Node3D,at:Vector3,profile:Array,mat:String,axis:Vector3=Vector3.UP)->MeshInstance3D:
+ # Authored radial geometry for the mechanical tape feed reels and guide shafts.
+ var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);st.set_smooth_group(-1)
+ for i in range(profile.size()-1):
+  var a:Vector2=profile[i];var b:Vector2=profile[i+1]
+  for k in 24:
+   var u=TAU*float(k)/24.;var v=TAU*float(k+1)/24.
+   var p0=Vector3(cos(u)*a.x,a.y,sin(u)*a.x);var p1=Vector3(cos(u)*b.x,b.y,sin(u)*b.x)
+   var p2=Vector3(cos(v)*b.x,b.y,sin(v)*b.x);var p3=Vector3(cos(v)*a.x,a.y,sin(v)*a.x)
+   for pt in [p0,p1,p2,p0,p2,p3]:st.add_vertex(pt)
+ st.generate_normals()
+ var model=MeshInstance3D.new();model.mesh=st.commit();model.material_override=surface_mat[mat];model.position=at
+ if axis!=Vector3.UP:model.basis=Basis(Quaternion(Vector3.UP,axis))
+ parent.add_child(model);return model
+func _spool(parent:Node3D,uv:Vector2)->void:
+ var r=extent.y*.049;var y=.03
+ var profile=[Vector2(0,0),Vector2(r*.90,0),Vector2(r,.002),Vector2(r,.004),Vector2(r*.38,.005),Vector2(r*.38,.021),Vector2(r,.022),Vector2(r,.025),Vector2(r*.88,.028),Vector2(0,.028)]
+ _lathe(parent,_world(uv,y),profile,"rail")
+ var paper=[Vector2(r*.40,.006),Vector2(r*.75,.0065),Vector2(r*.75,.020),Vector2(r*.40,.0205),Vector2(r*.40,.006)]
+ _lathe(parent,_world(uv,y),paper,"belt")
+ var hub=[Vector2(0,0),Vector2(r*.24,0),Vector2(r*.29,.003),Vector2(r*.29,.007),Vector2(0,.008)]
+ _lathe(parent,_world(uv,y+.028),hub,"brass")
 func _text(parent:Node3D,uv:Vector2,title:String,width:float=.21)->Label3D:return _label(parent,_world(uv,.029),title,extent.x*width)
 func show_view(v:Dictionary,animate:bool=false)->void:
  observation=v.duplicate(true)
@@ -178,7 +206,9 @@ func _part(id:String,kind:String,at:Vector2,spec:Dictionary,params:Dictionary)->
  if observation.variant=="cpu_lab" and kind=="MUX":w=.045;h=.038
  var body=_body(holder,Vector3.ZERO,extent.x*w,.013,extent.y*h,"chip")
  var name=str(params.get("name",kind))
- labels[id]=_label(holder,Vector3(0,.014,0),name,extent.x*w*.78)
+ if observation.variant=="cpu_lab":
+  name=id.to_upper().replace("OPMUX","OP").replace("IMUX","IM").replace("MMUX","MM").replace("_PROBE"," OUT")
+ labels[id]=_label(holder,Vector3(0,.014,-extent.y*h*.13),name,extent.x*w*.78,Color("#d9d1ab"),extent.y*h*.36)
  hits.append({"rect":_rect(at.x,at.y,w+.009,h+.009),"node":id})
  for side in [0,1]:
   var side_pins:Array=spec.inputs if side==0 else spec.outputs
@@ -189,9 +219,9 @@ func _part(id:String,kind:String,at:Vector2,spec:Dictionary,params:Dictionary)->
    var pin=id+"."+str(side_pins[k]);pins[pin]=holder.position+m.position+Vector3(0,.004,0)
    if side_pins.size()<=4:hits.append({"rect":_rect(at.x+dx/extent.x,at.y+dz/extent.y,.019,maxf(.01,h/(side_pins.size()+1))),"pin":pin,"output":side==1})
  if kind in ["INPUT","POWER","BUTTON","CLOCK","LED","PROBE","OUTPUT"]:
-  var light=_body(holder,Vector3(0,.016,extent.y*h*.24),extent.x*.020,.006,extent.y*.012,"0")
+  var light=_body(holder,Vector3(0,.016,extent.y*h*.29),extent.x*.018,.005,extent.y*.012,"0")
   indicators[id]=[light]
-  if kind in ["INPUT","POWER","BUTTON"]:hits.append({"rect":_rect(at.x,at.y+h*.24,w*.42,h*.43),"switch":id})
+  if kind in ["INPUT","POWER","BUTTON"]:hits.append({"rect":_rect(at.x,at.y+h*.29,w*.42,h*.37),"switch":id})
  elif kind=="7SEG":
   var segments=[]
   var positions=[Vector2(0,-.3),Vector2(.20,-.16),Vector2(.20,.16),Vector2(0,.30),Vector2(-.20,.16),Vector2(-.20,-.16),Vector2.ZERO]
@@ -240,8 +270,8 @@ func _render_wires()->void:
    if a.distance_to(b)<.002:continue
    var mid=Vector3((a.x+b.x)*.5,maxf(a.y,b.y)+.009+(count%5)*.0004,(a.z+b.z)*.5)
    var ridge=Vector3(mid.x,mid.y,a.z)
-   _tube(st,a,ridge,.00075);_tube(st,ridge,mid,.00075);_tube(st,mid,b,.00075);count+=1
-  if count>0:st.generate_normals();st.commit(mesh);mesh.surface_set_material(mesh.get_surface_count()-1,surface_mat[value])
+   _tube(st,a,ridge,.00115);_tube(st,ridge,mid,.00115);_tube(st,mid,b,.00115);count+=1
+  if count>0:st.generate_normals();st.commit(mesh);mesh.surface_set_material(mesh.get_surface_count()-1,surface_mat["wire"+value])
  lines.mesh=mesh
 func _render_tape()->void:
  _clear(parts);hits.clear()
@@ -257,18 +287,24 @@ func _render_tape()->void:
  for i in 7:
   var cell=start_cell+i;var x=.083+float(i)*.090
   var m=_body(tape_group,_world(Vector2(x,.32),.040),extent.x*.086,.008,extent.y*.22,"paper")
-  _label(tape_group,_world(Vector2(x,.32),.049),str(observation.tape.get(str(cell),observation.blank)),extent.x*.052,Color("#26383c"))
+  _label(tape_group,_world(Vector2(x,.32),.049),str(observation.tape.get(str(cell),observation.blank)),extent.x*.052,Color("#26383c"),extent.y*.09)
   _label(tape_group,_world(Vector2(x,.445),.037),str(cell),extent.x*.074)
   hits.append({"rect":_rect(x,.32,.086,.22),"cell":cell})
   if cell in observation.break_cells:_body(tape_group,_world(Vector2(x,.21),.05),extent.x*.027,.006,extent.y*.014,"red")
   if cell==int(observation.head):
-   _body(parts,_world(Vector2(x,.17),.043),extent.x*.075,.020,extent.y*.045,"brass")
-   _body(parts,_world(Vector2(x,.20),.052),extent.x*.015,.016,extent.y*.060,"brass")
+   _body(parts,_world(Vector2(x,.17),.043),extent.x*.075,.023,extent.y*.045,"brass")
+   _body(parts,_world(Vector2(x,.224),.053),extent.x*.015,.025,extent.y*.088,"brass")
    _text(parts,Vector2(x,.11),"ГОЛОВКА",.1)
+ # Tape rides between two physical steel rails below a head carriage.
+ _spool(parts,Vector2(.065,.139));_spool(parts,Vector2(.640,.139))
+ for rail_z in [.202,.437]:
+  _body(parts,_world(Vector2(.352,rail_z),.033),extent.x*.65,.005,extent.y*.012,"rail")
+ for roller_x in [.037,.665]:
+  _body(parts,_world(Vector2(roller_x,.322),.033),extent.x*.013,.014,extent.y*.24,"brass")
  _body(parts,_world(Vector2(.35,.60),.033),extent.x*.59,.010,extent.y*.155,"panel")
- _text(parts,Vector2(.35,.55),"q = "+str(observation.state)+"   ·   "+str(observation.stopped),.54)
- _text(parts,Vector2(.35,.59),"СЧИТАНО: "+str(observation.read)+"    ШАГ: "+str(observation.steps),.53)
- _text(parts,Vector2(.35,.65),"Лента ∞    голова "+str(observation.head),.44)
+ _label(parts,_world(Vector2(.35,.55),.044),"q = "+str(observation.state)+"   ·   "+str(observation.stopped),extent.x*.54,Color("#baf2ae"),extent.y*.035)
+ _label(parts,_world(Vector2(.35,.60),.044),"СЧИТАНО: "+str(observation.read)+"    ШАГ: "+str(observation.steps),extent.x*.53,Color("#baf2ae"),extent.y*.031)
+ _label(parts,_world(Vector2(.35,.65),.044),"Лента ∞    голова "+str(observation.head),extent.x*.44,Color("#baf2ae"),extent.y*.027)
 func _row(y:float,label:String,action:Dictionary,active:bool=false)->void:
  _button(controls,_rect(.849,y,.226,.050),label,action,active)
 func _section(y:float,txt:String)->void:_text(controls,Vector2(.849,y),txt,.21)
@@ -354,9 +390,15 @@ func _digital_panel()->void:
   for i in mini(10,observation.probes.size()):
    var pin=observation.probes[i];var y=.17+i*.055
    _label(controls,_world(Vector2(.762,y),.038),pin,extent.x*.065)
+   var prev=0.
    for j in samples:
-    var item=traces[traces.size()-samples+j];var value=str(item.pins.get(pin,"Z"));var level=.012 if value=="1" else -.012 if value=="0" else 0.
-    _body(controls,_world(Vector2(.804+j*.0067,y+level),.035),extent.x*.0065,.002,extent.y*.005,value)
+    var total=mini(96,traces.size());var index=traces.size()-total+int(float(j)*float(total-1)/maxf(1.,samples-1))
+    var item=traces[index];var value=str(item.pins.get(pin,"Z"));var level=-.012 if value=="1" else .012 if value=="0" else 0.
+    var x=.804+j*.0067
+    _body(controls,_world(Vector2(x,y+level),.035),extent.x*.0068,.002,extent.y*.004,value)
+    if j>0 and absf(level-prev)>.001:
+     _body(controls,_world(Vector2(x-.00335,y+(level+prev)*.5),.035),extent.x*.0018,.002,extent.y*absf(level-prev),value)
+    prev=level
   _row(.79,"Очистить трассу",{"type":"clear_trace"})
  elif tab=="files":
   _section(.055,"СХЕМЫ / МИКРОСХЕМЫ")
