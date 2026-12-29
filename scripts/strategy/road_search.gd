@@ -2,35 +2,57 @@ extends RefCounted
 
 # These searches only touch the supplied topology and the caller's access policy.
 static func nearest(roads:Dictionary,pos:Vector2,zone:String="")->int:
- var best=-1
- var distance=INF
- var cell=Vector2i((pos/800.0).floor())
+ var best:=-1
+ var distance:=INF
+ var points:Dictionary=roads.points
+ var cells:Dictionary=roads.cells
+ var zone_ids:Dictionary=roads.zones
+ var filter:=not zone.is_empty()
+ var cell:=Vector2i((pos/800.0).floor())
  for y in range(cell.y-1,cell.y+2):
   for x in range(cell.x-1,cell.x+2):
-   for id in roads.cells.get(Vector2i(x,y),[]):
-    if zone!="" and roads.zones[id]!=zone:continue
-    var d=pos.distance_squared_to(roads.points[id])
+   var key:=Vector2i(x,y)
+   if not cells.has(key):continue
+   for id:int in cells[key]:
+    if filter and zone_ids[id]!=zone:continue
+    var d:=pos.distance_squared_to(points[id])
     if d<distance:distance=d;best=id
  if best>=0:return best
- var candidates=roads.by_zone.get(zone,[]) if zone!="" else roads.points.keys()
- for id in candidates:
-  if roads.links.get(id,[]).is_empty():continue
-  var d=pos.distance_squared_to(roads.points[id])
-  if d<distance:distance=d;best=id
+ # The zone index contains only linked points, already in the canonical
+ # insertion order. An unrestricted fallback uses the original point map
+ # order directly (no O(N) array copy solely for iterating its keys).
+ if filter:
+  for id:int in roads.by_zone.get(zone,[]):
+   var d:=pos.distance_squared_to(points[id])
+   if d<distance:distance=d;best=id
+ else:
+  var links:Dictionary=roads.links
+  for id:int in points:
+   var neighbors=links.get(id)
+   if neighbors==null or neighbors.is_empty():continue
+   var d:=pos.distance_squared_to(points[id])
+   if d<distance:distance=d;best=id
  return best
 
 static func reachable(roads:Dictionary,start:int,allowed:Dictionary,finish:int=-1,avoid:int=-1)->Dictionary:
  if start<0:return {}
- var queue=[start]
- var prev={start:-1}
- var cursor=0
+ # Keep one FIFO and the original neighbor ordering. Bind the read-only
+ # tables once per search, rather than looking them up at every edge.
+ var links:Dictionary=roads.links
+ var zones:Dictionary=roads.zones
+ var restricted:=not allowed.is_empty()
+ var queue:Array[int]=[start]
+ var prev:Dictionary[int,int]={start:-1}
+ var cursor:=0
  while cursor<queue.size():
-  var id=queue[cursor]
+  var id:int=queue[cursor]
   cursor+=1
   if id==finish:break
-  for other in roads.links.get(id,[]):
-   if prev.has(other) or other==avoid:continue
-   if not allowed.is_empty() and not allowed.has(roads.zones.get(other,"frontier")):continue
+  if not links.has(id):continue
+  var neighbors:Array=links[id]
+  for other:int in neighbors:
+   if other==avoid or prev.has(other):continue
+   if restricted and not allowed.has(zones.get(other,"frontier")):continue
    prev[other]=id
    queue.append(other)
  return prev
@@ -45,6 +67,9 @@ static func find_path(roads:Dictionary,from:Vector2,to:Vector2,from_zone:String,
  var start=nearest(roads,from,from_zone)
  var finish=nearest(roads,to,to_zone)
  if start<0 or finish<0:return PackedVector2Array()
+ # The origin itself is seeded even if it is in hostile territory. A
+ # different forbidden finish can never be enqueued by the search.
+ if start!=finish and not allowed.is_empty() and not allowed.has(roads.zones.get(finish,"frontier")):return PackedVector2Array()
  var avoid_id=nearest(roads,avoid) if avoid.is_finite() and avoid.distance_to(to)>150 else -1
  var previous=reachable(roads,start,allowed,finish,avoid_id)
  if not previous.has(finish) and avoid_id>=0:previous=reachable(roads,start,allowed,finish)

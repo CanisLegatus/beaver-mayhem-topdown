@@ -743,17 +743,21 @@ func resident_spawn(p,first_pass:bool,occupied:Array)->Vector2:
   var zone=state.key(p.get("home_cell",p.cell))
   if zone!="frontier":
    var tour=state.streets.tour(zone)
-   var offset=posmod(p.id.hash(),tour.size())
+   var route_size:int=tour.size()
+   var id_hash:int=p.id.hash()
+   var offset:=posmod(id_hash,route_size)
    for i in range(12):
-    var point=tour[(offset+i*7)%tour.size()]
-    candidates.append(point+Vector2(posmod(p.id.hash()+31*i,65)-32,posmod(p.id.hash()+17*i,63)-31))
+    var point=tour[(offset+i*7)%route_size]
+    candidates.append(point+Vector2(posmod(id_hash+31*i,65)-32,posmod(id_hash+17*i,63)-31))
  if not service or not working or first_pass or state.time-seen<24.0:candidates.append(p.position)
+ var needs_footprint:bool=city.citizen_record(p)
  for point in candidates:
-  if city.citizen_record(p) and city.is_residence(city.building_at(point).get("id","")):continue
   var cell=Vector2i(point/800)
   if not game.level.loaded.has(cell) or point.distance_squared_to(game.player.position)>W.MID_RADIUS*W.MID_RADIUS:continue
-  # Skip visible candidates before testing the more costly geometry fallback.
+  # Cheap reachability and concealment first. Footprint membership is a
+  # read-only rejection filter; the candidate order and last probes are unchanged.
   if not first_pass and not spawn_concealed(point):continue
+  if needs_footprint and city.is_residence(city.building_at(point).get("id","")):continue
   var usable=game.level.civilian_position(point)
   if not game.level.loaded.has(Vector2i(usable/800)) or game.level.blocked(usable,17):continue
   if service and working and not first_pass and state.time-seen>=24.0 and usable.distance_squared_to(point)>40.0*40.0:continue

@@ -136,7 +136,10 @@ var world:Node2D
 var shots:Node2D
 var camera:Camera2D
 var drive_camera_scale:=1.0
-const DRIVE_CAMERA_MIN_SCALE:=.76
+const DRIVE_CAMERA_MIN_SCALE:=.49
+# Absolute speed scale covers the fastest unlocked car, rather than a
+# percentage of an individual engine. Slow parking/reverse stays close.
+const DRIVE_CAMERA_SPEED_CEILING:=1145.0
 var sound
 var view
 var atmosphere
@@ -517,8 +520,8 @@ func update_camera_zoom():
 # The zoom budget is independent of driving physics and of the indoor HUD.
 func drive_camera_target()->float:
  if mode!="playing" or not driving_personal_car():return 1.0
- var speed_ratio:=clampf(absf(personal_car.speed)/personal_car.HANDLING_REFERENCE_SPEED,0.,1.)
- return lerpf(1.0,DRIVE_CAMERA_MIN_SCALE,smoothstep(.08,.85,speed_ratio))
+ var speed_ratio:=clampf(absf(personal_car.speed)/DRIVE_CAMERA_SPEED_CEILING,0.,1.)
+ return lerpf(1.0,DRIVE_CAMERA_MIN_SCALE,pow(smoothstep(.045,1.0,speed_ratio),.75))
 
 func _step_drive_camera(dt:float)->void:
  if not is_instance_valid(camera) or mode!="playing":return

@@ -397,6 +397,7 @@ func _fill_civic_wave(o,t)->int:
  if not door.is_finite() or not o.has("civic_wave_size"):return 0
  var available:int=t.militia.size()
  var count:=civic_law.invasion_defenders(o.civic_wave_size,available,o.defenders.size())
+ if count<=0:return 0
  var deployed:Array=[]
  # Invisible rosters start outside the door; don't move a live street patrol.
  for physical:bool in [false,true]:
@@ -751,10 +752,13 @@ func advance_defense(dt,defer_patrols=false):
    elif time-t.get("attack_last",time)<W.DEFENSE_QUIET:
     var losses=t.get("defense_losses",0)
     request_reserves(t,t.owner,t.militia.size(),1+losses*3,"",defer_patrols)
-  var active=false
+  # An operation scan matters only when the ledger is eligible to expire.
+  # Request-reserves above retains its order and can change the operation set.
+  if time-t.get("attack_last",time)<=W.DEFENSE_QUIET:continue
+  var active:=false
   for o in operations.values():
-   if o.target==t.id and o.status in ["Assaulting","Traveling"]:active=true
-  if time-t.get("attack_last",time)>W.DEFENSE_QUIET and not active:
+   if o.target==t.id and o.status in ["Assaulting","Traveling"]:active=true;break
+  if not active:
    clear_defense(t)
    if t.claimant=="" and t.status=="Contested":t.status="Secure"
 func reserve_shortfall(t,f:String,local:int,assault_id:String)->int:

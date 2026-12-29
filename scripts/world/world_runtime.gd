@@ -362,6 +362,23 @@ func civilian_position(pos:Vector2)->Vector2:
  if not loaded.has(cell):return pos
  var chunk=loaded[cell];var base=Vector2(cell)*800;var raster=Vector2i((pos-base)/40)
  if chunk.reachable.has(raster) and not blocked(pos,17):return pos
+ # Most fallback points have one uniquely nearest reachable center.
+ # Look for that result without allocating and sorting a whole chunk first.
+ # Keep the original sort for equal distances or a newly blocked center:
+ # its tie order and the full physical obstacle probe remain authoritative.
+ var center:Vector2=base+Vector2(raster)*40+Vector2(20,20)
+ var delta:Vector2=(center-pos).abs()
+ if delta.x<19.99 and delta.y<19.99 and chunk.reachable.has(raster) and not blocked(center,17):return center
+ var nearest:=Vector2.ZERO
+ var nearest_dist:=INF
+ var tied:=false
+ for index in chunk.reachable:
+  var point:Vector2=base+Vector2(index)*40+Vector2(20,20)
+  var distance:=point.distance_squared_to(pos)
+  if distance<nearest_dist:
+   nearest=point;nearest_dist=distance;tied=false
+  elif distance==nearest_dist:tied=true
+ if nearest_dist<INF and not tied and not blocked(nearest,17):return nearest
  var candidates=[]
  for index in chunk.reachable:candidates.append(base+Vector2(index)*40+Vector2(20,20))
  candidates.sort_custom(func(a,b):return a.distance_squared_to(pos)<b.distance_squared_to(pos))

@@ -626,9 +626,14 @@ static func render_position(a:Dictionary,last:float,now:float,open:Dictionary)->
  var at:Vector3=a.pos
  var budget:=clampf(now-last,0.,STEP)
  var index:int=a.index
- while budget>.00001 and index<a.path.size():
-  if a.portal!="" and index==a.cross and not open.get(a.portal,false):break
-  var p:Vector3=a.path[index]
+ var path:Array=a.path
+ var size:=path.size()
+ if budget<=.00001 or index>=size:return at
+ var portal:String=a.portal
+ var cross:int=a.cross
+ while budget>.00001 and index<size:
+  if portal!="" and index==cross and not open.get(portal,false):break
+  var p:Vector3=path[index]
   var pace:=segment_speed(a,at,p)
   var distance:=at.distance_to(p)
   if distance>pace*budget:return at.move_toward(p,pace*budget)

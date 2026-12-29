@@ -186,12 +186,17 @@ static func center(cell:Vector2i)->Vector2:return Grid.center(cell)
 func cell_at(pos:Vector2)->Vector2i:return Vector2i(pos/STEP)
 func free_cell(cell:Vector2i)->Vector2i:
  if grid.is_in_boundsv(cell) and not grid.is_point_solid(cell):return cell
+ # Earlier rings contained no free cell, so their interiors cannot win.
+ # Keep the same y/x tie order and the same first-viable radius.
  for radius in range(1,6):
-  var best=Vector2i(-999,-999);var distance=INF
+  var best:=Vector2i(-999,-999)
+  var distance:=2147483647
   for y in range(-radius,radius+1):
-   for x in range(-radius,radius+1):
-    var p=cell+Vector2i(x,y)
-    if grid.is_in_boundsv(p) and not grid.is_point_solid(p) and Vector2(p-cell).length_squared()<distance:distance=Vector2(p-cell).length_squared();best=p
+   for x in range(-radius,radius+1,1 if absi(y)==radius else radius*2):
+    var d:=x*x+y*y
+    if d>=distance:continue
+    var p:=cell+Vector2i(x,y)
+    if grid.is_in_boundsv(p) and not grid.is_point_solid(p):distance=d;best=p
   if best.x!=-999:return best
  return Vector2i(-999,-999)
 func path(level,pos:Vector2,target:Vector2,claimed=false)->PackedVector2Array:
@@ -211,16 +216,20 @@ func find_path(level,pos:Vector2,target:Vector2,claimed=false)->PackedVector2Arr
  return trim_path(Grid.search(grid,source,destination,target),pos)
 
 func source_cell(level,pos:Vector2)->Vector2i:
- var original=cell_at(pos);var source=free_cell(original)
- if source!=original:
-  var best=INF
-  for y in range(-5,6):
-   for x in range(-5,6):
-    var cell=original+Vector2i(x,y)
-    if not grid.is_in_boundsv(cell) or grid.is_point_solid(cell):continue
-    var distance=pos.distance_squared_to(Grid.center(cell))
-    if distance<best and clear_body(level,pos,Grid.center(cell)):source=cell;best=distance
-  if best==INF:return Vector2i(-999,-999)
+ var original:=cell_at(pos)
+ # Unlike the destination, an obstructed source must choose among all 121
+ # candidates according to actual body clearance, not free_cell's first
+ # ring. Don't do the discarded nearest-cell search first.
+ if grid.is_in_boundsv(original) and not grid.is_point_solid(original):return original
+ var source:=Vector2i(-999,-999)
+ var best:=INF
+ for y in range(-5,6):
+  for x in range(-5,6):
+   var cell:=original+Vector2i(x,y)
+   if not grid.is_in_boundsv(cell) or grid.is_point_solid(cell):continue
+   var center_at:=Grid.center(cell)
+   var distance:=pos.distance_squared_to(center_at)
+   if distance<best and clear_body(level,pos,center_at):source=cell;best=distance
  return source
 
 func trim_path(points:PackedVector2Array,pos:Vector2)->PackedVector2Array:

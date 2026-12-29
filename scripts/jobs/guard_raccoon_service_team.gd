@@ -161,7 +161,7 @@ func _actor(i:int)->void:
  var label:=Label3D.new();label.name="AnimalControlPatch";label.text="P.E.S.T.\n%02d"%(i+1);label.font_size=36;label.outline_size=4;label.pixel_size=.0022;label.modulate=Color("#e9c85d");label.position=Vector3(.244,-.06,0.);label.rotation.y=PI*.5;vest.add_child(label)
  if i>2:skin.scale=Vector3.ONE*(1.025 if i==3 else .96)
  var route:=_route(i);var returning:=route.duplicate();returning.reverse()
- body.hide();cast.append({"body":body,"skin":skin,"rig":rig,"motion":motion,"prop":prop,"helmet":helmet,"vest":vest,"distance":0.,"last_pos":Vector3.ZERO,"pose":"","last_sample":-100.,"roll":0.,"route":route,"return_route":returning,"route_length":_route_length(route),"ground_pos":Vector3.ZERO,"speed":0.,"roll_angle":0.,"yaw":0.})
+ body.hide();cast.append({"body":body,"skin":skin,"rig":rig,"motion":motion,"prop":prop,"helmet":helmet,"vest":vest,"distance":0.,"last_pos":Vector3.ZERO,"pose":"","last_sample":-100.,"roll":0.,"route":route,"return_route":returning,"route_length":_route_length(route),"panic_depart":-INF,"ground_pos":Vector3.ZERO,"speed":0.,"roll_angle":0.,"yaw":0.})
 
 func warm_bodies()->Array[Node3D]:
  var result:Array[Node3D]=[]
@@ -270,9 +270,12 @@ func _visual_pose(i:int,t:float,end:float,dt:float,retreat:=-1.)->void:
    # All five actors run back along the already measured arrival routes,
    # starting from the actual pose reached at defeat, not a teleported mark.
    local=t-depart-float(i)*.12
-   var panic_path:=_panic_return(i,depart,arrival,start,arrival_speed)
+   # Departure time is fixed for this event and route/crew identity is immutable.
+   if row.panic_depart!=depart:
+    row.panic_depart=depart
+    row.panic_path=_panic_return(i,depart,arrival,start,arrival_speed)
    var run_speed:=3.30+.16*float(i)
-   p=_path_point(panic_path,local,run_speed)
+   p=_path_point(row.panic_path,local,run_speed)
    if not p.moving and local>0.:body.hide();return
    speed=run_speed if local>0. else 0.
   else:
@@ -425,17 +428,25 @@ func _fire(e:Dictionary,t:float)->void:
    _sound(THUMP,point,0.,"report");_queue_recorded_cues(int(e.actor),t,BLAST_CUES,"blast",point);_sound(METAL,point,-9.,"accent")
 
 func _sync_fx(t:float)->void:
- flash_lamp.hide()
+ # Determine the final light once. Hiding then showing the same light
+ # on every frame invalidated visibility even when the light remained live.
+ var lit:=false;var light_at:=Vector3.ZERO;var energy:=0.
  for row:Dictionary in effects:
   var node:Sprite3D=row.sprite;var age:=t-float(row.at);var span:=float(row.duration)
   if age<0. or age>=span:node.hide();continue
   var q:=age/span;var kind:String=row.kind
-  node.show();node.texture=flash_texture if kind in ["flash","blast"] else smoke_texture
+  if not node.visible:node.show()
+  var texture:=flash_texture if kind in ["flash","blast"] else smoke_texture
+  if node.texture!=texture:node.texture=texture
   var scale_v:=lerpf(.28,.025,q) if kind=="flash" else lerpf(.55,1.65,q) if kind=="blast" else lerpf(.28,.86,q) if kind=="dust" else lerpf(.34,1.15,q)
   node.scale=Vector3.ONE*scale_v;node.position=row.pos+Vector3(.24*q,.47*q,0.) if kind=="smoke" else row.pos+Vector3(.05*q,.15*q,0.) if kind=="dust" else row.pos
   node.modulate=Color(.82,.76,.63,1.-smoothstep(.05,1.,q)) if kind=="dust" else Color(1.,1.,1.,1.-smoothstep(.15,1.,q))
   if kind in ["flash","blast"] and age<minf(span,.19):
-   flash_lamp.show();flash_lamp.position=row.pos;flash_lamp.light_energy=(2.0 if kind=="blast" else 1.15)*(1.-age/minf(span,.19))
+   # Same final light as the old traversal (last eligible slot wins).
+   lit=true;light_at=row.pos;energy=(2.0 if kind=="blast" else 1.15)*(1.-age/minf(span,.19))
+ if lit:
+  flash_lamp.position=light_at;flash_lamp.light_energy=energy
+ if flash_lamp.visible!=lit:flash_lamp.visible=lit
 
 func _gate(elapsed:float,end:float,retreat:=-1.)->void:
  var walker=table.head_look.get("walk") if is_instance_valid(table.head_look) else null

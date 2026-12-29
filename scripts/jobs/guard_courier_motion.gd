@@ -7,7 +7,11 @@ const KNOCK_BEATS: Array[float]=[.24,.49,.75]
 const CONTACT_SHIFT:=.040
 var rig:Skeleton3D
 var bones:Dictionary={}
-var rest:Dictionary={}
+var rest_at:Dictionary[String,Vector3]={}
+var rest_spin:Array[Quaternion]=[]
+var leg_geometry:Dictionary[String,Array]={}
+var arm_geometry:Dictionary[String,Array]={}
+var hinge_end:=Vector3.ZERO
 var left_below:=Vector3.ZERO
 var right_below:=Vector3.ZERO
 var shoulder_delta:=Vector3.ZERO
@@ -20,32 +24,54 @@ var knock_point:=Vector3.ZERO
 
 func setup(r:Skeleton3D)->void:
  rig=r
+ bones.clear();rest_at.clear();rest_spin.clear();leg_geometry.clear();arm_geometry.clear()
  for i in rig.get_bone_count():
   var id:String=String(rig.get_bone_name(i))
   bones[id]=i
-  rest[id]=rig.get_bone_global_rest(i)
+  var bind:=rig.get_bone_global_rest(i)
+  rest_at[id]=bind.origin
+  rest_spin.append(bind.basis.get_rotation_quaternion())
   assert(rig.get_bone_parent(i)<0,"courier bind must keep separate physical joint pivots")
+ for side in ["L","R"]:
+  var h:=_at("thigh_"+side)
+  var k:=_at("shin_"+side)
+  var f:=_at("foot_"+side)
+  leg_geometry[side]=[h.distance_to(k),k.distance_to(f),(k-h).normalized(),(f-k).normalized(),
+   int(bones["thigh_"+side]),int(bones["shin_"+side]),int(bones["foot_"+side])]
+  var shoulder:=_at("upper_arm_"+side)
+  var elbow:=_at("forearm_"+side)
+  var side_sign:float=-1. if side=="L" else 1.
+  # Inside paw grip, measured from finished geometry and unchanged in posed space.
+  var grip:=Vector3(.035,.705,side_sign*.322)
+  arm_geometry[side]=[shoulder,shoulder.distance_to(elbow),elbow.distance_to(grip),
+   (elbow-shoulder).normalized(),(grip-elbow).normalized(),Vector3(-.25,-.53,side_sign*.66),
+   int(bones["upper_arm_"+side]),int(bones["forearm_"+side])]
 
 func reset_stance()->void:
  old_foot.clear()
  old_phase.clear()
 
 func _at(which:String)->Vector3:
- return (rest[which] as Transform3D).origin
+ return rest_at[which]
 
 func _pose_joint(which:String,p:Vector3,q:=Quaternion.IDENTITY)->void:
- var i:int=bones[which]
- rig.set_bone_pose_position(i,p)
- rig.set_bone_pose_rotation(i,q*(rest[which] as Transform3D).basis.get_rotation_quaternion())
+ _pose_bone(bones[which],p,q)
 
-func _hinge(start:Vector3,target:Vector3,upper:float,lower:float,direction:Vector3)->Array[Vector3]:
+func _pose_bone(i:int,p:Vector3,q:Quaternion)->void:
+ rig.set_bone_pose_position(i,p)
+ rig.set_bone_pose_rotation(i,q*rest_spin[i])
+
+# The flat rig is solved serially. Avoid allocating an Array per IK solve;
+# the arm captures the endpoint before writing any transforms.
+func _hinge(start:Vector3,target:Vector3,upper:float,lower:float,direction:Vector3)->Vector3:
  var axis:Vector3=(target-start).normalized()
  if axis.length_squared()<.9:axis=Vector3.DOWN
  var span:=clampf(start.distance_to(target),absf(upper-lower)+.003,upper+lower-.002)
  var along:=(upper*upper-lower*lower+span*span)/(2.0*span)
  var guide:=(direction-axis*axis.dot(direction)).normalized()
  var mid:=start+axis*along+guide*sqrt(maxf(.0001,upper*upper-along*along))
- return [mid,start+axis*span]
+ hinge_end=start+axis*span
+ return mid
 
 func _body(d:Vector3,lean:float,turn:float,tail_motion:float)->void:
  shoulder_delta=d
@@ -57,28 +83,22 @@ func _body(d:Vector3,lean:float,turn:float,tail_motion:float)->void:
  _pose_joint("tail_2",_at("tail_2")+d,Quaternion(Vector3.UP,tail_motion*.65))
 
 func _leg(side:String,hip:Vector3,ankle:Vector3,pitch:float)->void:
- var h:Vector3=_at("thigh_"+side)
- var k:Vector3=_at("shin_"+side)
- var f:Vector3=_at("foot_"+side)
- var points:=_hinge(hip,ankle,h.distance_to(k),k.distance_to(f),Vector3.RIGHT)
- _pose_joint("thigh_"+side,hip,Quaternion((k-h).normalized(),(points[0]-hip).normalized()))
- _pose_joint("shin_"+side,points[0],Quaternion((f-k).normalized(),(ankle-points[0]).normalized()))
+ var bind:Array=leg_geometry[side]
+ var knee:=_hinge(hip,ankle,bind[0],bind[1],Vector3.RIGHT)
+ _pose_bone(bind[4],hip,Quaternion(bind[2],(knee-hip).normalized()))
+ _pose_bone(bind[5],knee,Quaternion(bind[3],(ankle-knee).normalized()))
  # Sole has a rigid full-weight boot; ground-locked horizontal throughout stance.
- _pose_joint("foot_"+side,ankle,Quaternion(Vector3.BACK,pitch))
+ _pose_bone(bind[6],ankle,Quaternion(Vector3.BACK,pitch))
 
 func _arm(side:String,goal:Vector3)->Vector3:
- var shoulder:=_at("upper_arm_"+side)
- var elbow:=_at("forearm_"+side)
- var side_sign:float=-1. if side=="L" else 1.
- # Inside paw grip, measured from finished geometry and unchanged in posed space.
- var grip:=Vector3(.035,.705,side_sign*.322)
- var from:=shoulder+shoulder_delta
- var fold:=Vector3(-.25,-.53,side_sign*.66)
- var reach:=_hinge(from,goal,shoulder.distance_to(elbow),elbow.distance_to(grip),fold)
- _pose_joint("upper_arm_"+side,from,Quaternion((elbow-shoulder).normalized(),(reach[0]-from).normalized()))
- _pose_joint("forearm_"+side,reach[0],Quaternion((grip-elbow).normalized(),(reach[1]-reach[0]).normalized()))
- max_wrist_goal_error=maxf(max_wrist_goal_error,reach[1].distance_to(goal))
- return reach[1]
+ var bind:Array=arm_geometry[side]
+ var from:Vector3=bind[0]+shoulder_delta
+ var elbow:=_hinge(from,goal,bind[1],bind[2],bind[5])
+ var endpoint:=hinge_end
+ _pose_bone(bind[6],from,Quaternion(bind[3],(elbow-from).normalized()))
+ _pose_bone(bind[7],elbow,Quaternion(bind[4],(endpoint-elbow).normalized()))
+ max_wrist_goal_error=maxf(max_wrist_goal_error,endpoint.distance_to(goal))
+ return endpoint
 
 func carry(bag:Node3D,from_tray:=0.0,side_share:=0.0)->void:
  # Grip points on the untouched production bag. Side carry leaves the

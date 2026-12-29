@@ -172,7 +172,7 @@ static func advance_frontier(s):
   var roster=by_camp.get(camp.id,[])
   if roster.size()<RAID_MIN+1 or occupied.has(camp.target):continue
   if not s.hostile(ID,s.territories[camp.target].owner):continue
-  var route=s.logistics.route(camp.position,s.territories[camp.target].control,ID,camp.target)
+  var route=s.logistics.frontier_raid_route(camp.position,s.territories[camp.target].control,ID,camp.target)
   if route.is_empty():continue
   var size=s.rng.randi_range(RAID_MIN,mini(RAID_MAX,roster.size()-1))
   var soldiers=roster.slice(0,size)

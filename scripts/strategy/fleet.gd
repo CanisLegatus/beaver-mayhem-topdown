@@ -129,7 +129,10 @@ func advance(dt,background=false,rules_current=false):
  var s=state.get_ref()
  if not rules_current:refresh_route_rules(s)
  for v in vehicles.values():
-  if v.status=="Destroyed" or (background and route_held(v)):continue
+  var status:String=v.status
+  if status=="Destroyed" or (background and route_held(v)):continue
+  # Same-owner parking needs no trip, boarding, route or movement work.
+  if status=="Parked" and s.territories[v.home].owner==v.faction:continue
   if travel_far(s,v,background):continue
   if v.status=="Disabled":
    v.wait-=dt
@@ -478,15 +481,27 @@ func damage(id,amount):
  v.passengers=[];v.cargo=0.0;s.event(v.faction+" "+model(v).name+" destroyed; shipment lost")
 func ai_tick():
  var s=state.get_ref()
+ # One inventory census for the economic tick, instead of scanning the
+ # entire fleet for each role/province. A purchase only changes the current
+ # province, which is visited once, and retains the original budget order.
+ var counts:Dictionary[String,Vector2i]={}
+ for v:Dictionary in vehicles.values():
+  if v.status=="Destroyed":continue
+  var role:String=v.role
+  if role!="infantry" and role!="supply":continue
+  var home:String=v.home
+  var count:Vector2i=counts.get(home,Vector2i.ZERO)
+  if role=="infantry":count.x+=1
+  else:count.y+=1
+  counts[home]=count
  for t in s.territories.values():
   if t.id=="frontier" or t.status=="Contested" or t.owner=="outcast":continue
   var budget=s.factions[t.owner]
   if budget.cash<500 or budget.wood<180 or budget.industry<80:continue
-  for role in ["infantry","supply"]:
-   var count=0
-   for v in vehicles.values():
-    if v.home==t.id and v.role==role and v.status!="Destroyed":count+=1
-   if count<(2 if role=="infantry" else 1):buy(t.id,role);break
+  var count:Vector2i=counts.get(str(t.id),Vector2i.ZERO)
+  if count.x<2:buy(t.id,"infantry")
+  elif count.y<1:buy(t.id,"supply")
+
 func migrate():
  # Bind each legacy in-flight operation to one vehicle; never duplicate its roster.
  var s=state.get_ref()

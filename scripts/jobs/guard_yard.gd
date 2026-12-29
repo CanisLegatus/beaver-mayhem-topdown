@@ -49,6 +49,8 @@ var residential_blocks:Array[Node3D]=[]
 var residential_windows:=Windows.new()
 var watch_duration:=Watch.DURATION
 var watch_clock_profile:=0
+var _last_solar_fraction:=-1.
+var _last_darkness:=0.
 const SACK_Z:=-10.3
 const MAX_BAGS:=6
 const OPEN_LINE:=-16.1
@@ -411,12 +413,20 @@ func civil_fraction(real_seconds:float)->float:
  return Watch.civil_fraction(real_seconds,watch_duration,watch_clock_profile)
 
 func darkness(real_seconds:float)->float:
- return GuardSky.solar_darkness(civil_fraction(real_seconds))
+ return darkness_at_fraction(civil_fraction(real_seconds))
+
+func darkness_at_fraction(fraction:float)->float:
+ # Yard windows, traffic and room lighting ask for the same ephemeris sample
+ # during one rendered update. Memoize the exact fraction, never a time bin.
+ if fraction!=_last_solar_fraction:
+  _last_solar_fraction=fraction
+  _last_darkness=GuardSky.solar_darkness(fraction)
+ return _last_darkness
 
 func light_for(real_seconds:float)->Color:
  var f:=civil_fraction(real_seconds)
  var twilight:=Color("#e2af7a") if f<.36 else Color("#e8bc83")
- return twilight.lerp(Color("#5685b3"),GuardSky.solar_darkness(f))
+ return twilight.lerp(Color("#5685b3"),darkness_at_fraction(f))
 
 func visitor_entrance(index:int)->Vector3:
  var side:float=-1.0 if index%2==0 else 1.0
@@ -462,28 +472,65 @@ func _approach_points(gate:Vector3,sack:Vector3,bend:float,alignment:float)->Pac
   Vector3(flank*7.40,PAVING_FLOOR,lane),
   a,b,c,lead,sack])
 
-func _route_length(points:PackedVector3Array)->float:
+# Static geometry for a gate/sack/steering combination is shared by the
+# animation's position, facing probes and radio wave. Limit the ring to
+# 16 shapes: neither a long shift nor debug routes grow memory indefinitely.
+class VisitorRouteShape:
+ var points:PackedVector3Array
+ var segments:=PackedFloat64Array()
  var total:=0.
- for i in range(1,points.size()):total+=points[i-1].distance_to(points[i])
- return total
-
-func visitor_route_sample(gate:Vector3,sack:Vector3,p:float,bend:float,alignment:=0.0)->Dictionary:
- var points:=_approach_points(gate,sack,bend,alignment)
- var left:=clampf(p,0.,1.)*_route_length(points)
  var climb_total:=0.
- for i in range(CLIMB_FIRST+1,CLIMB_LAST+1):climb_total+=points[i-1].distance_to(points[i])
- var climbed:=0.
+ var side:=0.
+
+const ROUTE_SHAPES_MAX:=16
+var _route_shapes:Dictionary={}
+var _route_keys:Array[Array]=[]
+var _route_replace:=0
+
+func _visitor_shape(gate:Vector3,sack:Vector3,bend:float,alignment:float)->VisitorRouteShape:
+ # Full precision values form the key. Never quantize alignments or time.
+ var key:=[gate,sack,bend,alignment]
+ var shape:VisitorRouteShape=_route_shapes.get(key)
+ if shape!=null:return shape
+ shape=VisitorRouteShape.new()
+ shape.side=signf(gate.x)
+ var points:=_approach_points(gate,sack,bend,alignment)
+ shape.points=points
+ var segments:=PackedFloat64Array()
+ segments.resize(points.size())
+ var total:=0.
+ var climb_total:=0.
  for i in range(1,points.size()):
   var segment:=points[i-1].distance_to(points[i])
+  segments[i]=segment
+  total+=segment
+  if i>CLIMB_FIRST and i<=CLIMB_LAST:climb_total+=segment
+ shape.segments=segments;shape.total=total;shape.climb_total=climb_total
+ if _route_keys.size()<ROUTE_SHAPES_MAX:_route_keys.append(key)
+ else:
+  _route_shapes.erase(_route_keys[_route_replace])
+  _route_keys[_route_replace]=key
+  _route_replace=(_route_replace+1)%ROUTE_SHAPES_MAX
+ _route_shapes[key]=shape
+ return shape
+
+func visitor_route_sample(gate:Vector3,sack:Vector3,p:float,bend:float,alignment:=0.0)->Dictionary:
+ var shape:=_visitor_shape(gate,sack,bend,alignment)
+ var left:=clampf(p,0.,1.)*shape.total
+ var points:=shape.points
+ var segments:=shape.segments
+ var climbed:=0.
+ for i in range(1,segments.size()):
+  var segment:=segments[i]
   if segment<.0001:continue
   if left<segment:
    var place:=points[i-1].lerp(points[i],left/segment)
    var phase:=-1.
-   if i>CLIMB_FIRST and i<=CLIMB_LAST:phase=clampf((climbed+left)/climb_total,0.,1.)
-   return {"position":place,"climb":phase,"side":signf(gate.x)}
+   if i>CLIMB_FIRST and i<=CLIMB_LAST:phase=clampf((climbed+left)/shape.climb_total,0.,1.)
+   return {"position":place,"climb":phase,"side":shape.side}
   if i>CLIMB_FIRST and i<=CLIMB_LAST:climbed+=segment
   left-=segment
- return {"position":sack,"climb":-1.,"side":signf(gate.x)}
+ return {"position":sack,"climb":-1.,"side":shape.side}
 
 func visitor_route(gate:Vector3,sack:Vector3,p:float,bend:float,alignment:=0.0)->Vector3:
  return visitor_route_sample(gate,sack,p,bend,alignment).position
@@ -515,7 +562,7 @@ func _start_flee(n:Dictionary,id:int,toward:Vector3,exit:Vector3,exit_bend:float
   var turn:=atan2(-direction.x,-direction.z)
   var w:=smoothstep(0.,.04,p)
   thief.rotation.y=lerp_angle(_sack_yaw(id),turn,w)
-  var traveled:=p*_route_length(_approach_points(exit,toward,exit_bend,alignment))
+  var traveled:=p*_visitor_shape(exit,toward,exit_bend,alignment).total
   _begin_sack_recovery(id,to_local(cast.sample_carry_drop_world(thief,traveled)),thief.rotation.y)
  thief.transform=previous
 
@@ -523,7 +570,8 @@ func observe(n:Dictionary,dt:float)->void:
  var seconds:float=n.get("seconds",0.0)
  watch_duration=clampf(float(n.get("checkin",{}).get("duration",Watch.DURATION)),720.,Watch.DURATION)
  watch_clock_profile=int(n.get("clock_profile",0))
- residential_windows.observe(civil_fraction(seconds),1.-darkness(seconds))
+ var sun_fraction:=civil_fraction(seconds)
+ residential_windows.observe(sun_fraction,1.-darkness_at_fraction(sun_fraction))
  update_traffic(seconds)
  var stage:=str(n.get("stage","quiet"))
  var index:=int(n.get("index",0))

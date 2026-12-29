@@ -39,6 +39,7 @@ var last_present:=false
 var rear_view_culling:=true
 var rear_shadow_culling:=true
 var _interior_caster_modes:Dictionary={}
+var _order_view_inputs:Array=[]
 var feeder:=0.0
 var safe_frame:=Rect2(0,0,960,540)
 
@@ -72,6 +73,7 @@ func _label(words:String,where:Rect2,fontsize:int)->Label:
  return l
 
 func _controls()->void:
+ _order_view_inputs.clear()
  launcher=_button("Запасы",Rect2(16,54,102,46),func():show_mode("stocks"),"InspectStock")
  rear=_button("К двери",Rect2(836,54,108,46),func():show_mode("door"),"RearDoor")
  return_button=_button("К столу",Rect2(17,489,135,47),_back,"SupplyBack")
@@ -388,6 +390,16 @@ func _layout()->void:
   control_status.text="Отлов на месте" if rac.state.phase=="service" else ("Прибытие через %d:%02d"%[seconds/60,seconds%60] if called else "Еноты на участке")
  if not panel.visible:return
  var complaint:=mode=="claim"
+ var wallet:=int(table.durak_wallet[0].call()) if table.durak_wallet.size()==2 else 0
+ # These are the exact inputs of the expensive row projection below. Read
+ # scalar values, not the mutable order/stock dictionaries themselves. The
+ # countdown above remains live and the camera/door still checks each refresh.
+ var source:Dictionary=order.get("asked",{}) if complaint else stock
+ var inputs:Array=[complaint,express,detail,wallet,stock.discount,stock.debt,order.is_empty(),stock.get("profile"),
+  counts.get("water"),counts.get("tea"),counts.get("coffee"),counts.get("food"),counts.get("ammo"),counts.size(),
+  source.get("water" if complaint else "water_ml"),source.get("tea"),source.get("coffee"),source.get("food"),source.get("ammo")]
+ if inputs==_order_view_inputs:return
+ _order_view_inputs=inputs
  headline.text="Чего не хватает?" if complaint else "Телефон · заказ на смену"
  for id:String in Ledger.UNITS:
   var lim:=Ledger.limit(stock,id) if not complaint else int(order.get("asked",{}).get(id,0))
@@ -396,7 +408,6 @@ func _layout()->void:
   plus[id].disabled=int(counts.get(id,0))>=lim or (not complaint and not order.is_empty())
   lines[id].text=Ledger.TITLES[id]+(" · заказано %d"%lim if complaint else " · $%d"%Ledger.PRICE[id])
  var quote:=Ledger.quote(stock,counts,express) if not complaint else -1
- var wallet:=int(table.durak_wallet[0].call()) if table.durak_wallet.size()==2 else 0
  speed.visible=not complaint
  speed.text="Экспресс · 15 с" if express else "Обычная · 90–180 с"
  price.text="Итого $%d · в кошельке $%d"%[quote,wallet] if quote>=0 else ""

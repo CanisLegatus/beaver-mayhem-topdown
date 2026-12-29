@@ -37,13 +37,19 @@ func run():
  c.speed=c.top_speed()
  g.player.velocity=Vector2.RIGHT*c.top_speed()
  g.level.stream_at(g.player.position,true)
- check(g.level.loaded.size()<=16 and g.level.loaded.size()>=4,"bounded streaming; total "+str(g.level.loaded.size()))
+ check(g.level.loaded.size()<=32 and g.level.loaded.size()>=4,"bounded streaming; total "+str(g.level.loaded.size()))
  step_camera(.4,60)
- check(g.drive_camera_scale<.90 and g.drive_camera_scale>.76,"zoom transitions, not instant")
+ check(g.drive_camera_scale<.80 and g.drive_camera_scale>.55,"zoom transitions, not instant")
  step_camera(2.,60)
  await capture("speed")
  var fast:float=g.camera.zoom.x
- check(absf(fast/base-.76)<.003,"full speed widens view ~32% per axis")
+ check(fast/base>=.49 and fast/base<.56,"full speed widens view at least 78% per axis")
+ var ratios:Array[float]=[]
+ for speed:float in [0.,110.,300.,500.,800.,1000.,1145.]:
+  c.speed=speed;ratios.append(g.drive_camera_target())
+ check(ratios[0]==1.0 and ratios[1]>.95 and ratios[-1]==.49,"stationary/slow reverse remain close; highway twice as wide")
+ check(ratios[2]<ratios[1] and ratios[3]<ratios[2] and ratios[4]<ratios[3] and ratios[5]<ratios[4] and ratios[6]<ratios[5],"strictly progressive speed-based zoom")
+ c.speed=c.top_speed()
  check(absf(g.view_world_half().x*2.*fast-g.get_viewport_rect().size.x)<.01,"actual visible area used by culling")
  var half:Vector2=g.view_world_half()
  check(g.level.camera_rect_ready(Rect2(g.camera.get_screen_center_position()-half,half*2.)),"expanded view has all chunks published")
@@ -63,7 +69,7 @@ func run():
  check(g.level.loaded.size()<=9,"stopped releases camera-only chunks")
  c.speed=-Car.MAX_REVERSE
  check(g.drive_camera_target()>.95,"slow reversing remains close")
- c.speed=0.;g.drive_camera_scale=.76;g.update_camera_zoom()
+ c.speed=0.;g.drive_camera_scale=.49;g.update_camera_zoom()
  c.leave();step_camera(2.,60)
  print("exit state ",c.driving," zoom ",g.drive_camera_scale," actual ",g.camera.zoom.x," base ",base)
  check(not c.driving and g.drive_camera_scale==1. and is_equal_approx(g.camera.zoom.x,base),"exit restores pedestrian scale")

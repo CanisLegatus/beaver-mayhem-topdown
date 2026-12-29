@@ -506,6 +506,16 @@ func _alternate()->void:
    _remember()
    t.supply.show_mode("door")
 
+const CONTEXT_TEXT:Dictionary[String,String]={
+ "chair":"Сесть","stand":"Встать","deal":"Новый расклад","desk":"К столу",
+ "clock":"Посмотреть на часы","lever":"Освещение со щита","diagnostic":"Осмотреть щиток",
+ "phone":"Заказать","water":"Проверить воду","tea":"Проверить чай","food":"Проверить корм",
+ "ammo":"Проверить патроны","radio":"Осмотреть рацию"
+}
+const PORTAL_CONTEXT:=["front_door","window_left","window_right"]
+const NO_CHECKIN_CONTEXT:=["phone","diagnostic","cup","kettle","dog_cards","desk"]
+const CHECKOUT_CONTEXT:=["checkin","gate","door","front_door","window_left","window_right","stand","chair"]
+
 func refresh()->void:
  if not is_instance_valid(primary):return
  hud_refresh_age=0.;hud_pose=t.camera.global_transform;hud_refresh_count+=1
@@ -551,54 +561,55 @@ func refresh()->void:
   if tool=="" or tool=="desk" and not active:
    tool="stand" if is_instance_valid(walk) and not walk.standing() else tool
   if active and not looking and t.is_at_table() and t.has_method("can_deal_guard") and t.can_deal_guard():tool="deal"
- var tea_caption:String=t.tea.caption() if tool in ["cup","kettle"] else ""
- var deal_caption:="Продолжить партию" if tool in ["dog","dog_cards"] and t._has_live_deal() else "Играть с Жучкой"
- var captions:Dictionary={
-  "checkin":"Завершить смену" if t.night.finished else "Начать смену",
-  "gate":"Закрыть калитку" if moving and walk.gate_open else "Открыть калитку",
-  "chair":"Сесть","stand":"Встать","deal":"Новый расклад",
-  "desk":"К столу","dog":deal_caption,
-  "dog_cards":deal_caption,
-  "cup":tea_caption,"kettle":tea_caption,"clock":"Посмотреть на часы",
-  "lever":"Освещение со щита",
-  "diagnostic":"Осмотреть щиток","door":"Выглянуть","phone":"Заказать","water":"Проверить воду",
-  "tea":"Проверить чай","food":"Проверить корм","ammo":"Проверить патроны","radio":"Осмотреть рацию"
- }
- if is_instance_valid(t.cozy.portals):
-  for key:String in ["front_door","window_left","window_right"]:captions[key]=t.cozy.portals.caption(key)
- if is_instance_valid(t.breaker_bank) and t.breaker_bank.valid_key(tool):captions[tool]=t.breaker_bank.caption(tool)
- var second:Dictionary={"dog":"Погладить","tea":"Проверить кофе","kettle":"Выбрать напиток","cup":"Выбрать напиток","deal":"Встать"}
- if t.dog_view and not game_cards and not moving:second["dog_cards"]="Встать"
- if is_instance_valid(t.supply) and t.night.get("delivery",{}).get("phase")=="knock":
-  second["door"]="Принять заказ"
- if moving:
-  captions["dog"]="Погладить"
-  captions["door"]="Закрыть дверь" if t.supply.props.walk_door_open else "Открыть дверь"
-  if not walk.outdoor:second["door"]="Принять заказ" if t.night.get("delivery",{}).get("phase")=="knock" else "Выглянуть"
-  else:second.erase("door")
-  second.erase("dog")
- # With the larger door target an over-the-shoulder gaze may hit the
- # door instead of empty space. A seated player must still be able to
- # explicitly stand without hunting for an unoccupied pixel.
- if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing() and not second.has(tool) and captions.has(tool) and tool!="stand":
-  second[tool]="Встать"
+ # Only the selected action can be displayed. Look up fixed captions and
+ # resolve its live state rather than formatting every door and allocating
+ # two complete per-refresh dictionaries on every camera drag.
+ var caption:Variant=CONTEXT_TEXT.get(tool)
+ var alternate:Variant=null
+ var breaker:bool=is_instance_valid(t.breaker_bank) and t.breaker_bank.valid_key(tool)
+ if breaker:
+  caption=t.breaker_bank.caption(tool)
+ elif tool in PORTAL_CONTEXT:
+  if is_instance_valid(t.cozy.portals):caption=t.cozy.portals.caption(tool)
+ else:
+  match tool:
+   "checkin":caption="Завершить смену" if t.night.finished else "Начать смену"
+   "gate":caption="Закрыть калитку" if moving and walk.gate_open else "Открыть калитку"
+   "dog","dog_cards":
+    caption="Погладить" if tool=="dog" and moving else ("Продолжить партию" if t._has_live_deal() else "Играть с Жучкой")
+    if not moving:
+     if tool=="dog":alternate="Погладить"
+     elif t.dog_view and not game_cards:alternate="Встать"
+   "cup","kettle":
+    caption=t.tea.caption()
+    alternate="Выбрать напиток"
+   "tea":alternate="Проверить кофе"
+   "deal":alternate="Встать"
+   "door":
+    caption=("Закрыть дверь" if t.supply.props.walk_door_open else "Открыть дверь") if moving else "Выглянуть"
+    var knocking:bool=t.night.get("delivery",{}).get("phase")=="knock"
+    if moving and not walk.outdoor:alternate="Принять заказ" if knocking else "Выглянуть"
+    elif not moving and is_instance_valid(t.supply) and knocking:alternate="Принять заказ"
+ # Preserve seated stand fallback even when a wider door target swallowed
+ # the empty part of the view. This is decided before check-in overrides.
+ if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing() and alternate==null and caption!=null and tool!="stand":
+  alternate="Встать"
  if waiting:
-  second.clear()
-  for k:String in ["phone","diagnostic","cup","kettle","dog_cards","desk"]:captions[k]="Начните смену!"
-  if not moving:captions["dog"]="Начните смену!"
+  alternate=null
+  if tool in NO_CHECKIN_CONTEXT or (tool=="dog" and not moving):caption="Начните смену!"
  if t.night.finished:
-  second.clear()
+  alternate=null
   var ringing:bool=t.has_method("shift_phone_ringing") and t.shift_phone_ringing()
-  if ringing:captions["phone"]="Снять трубку"
-  if tool not in ["checkin","gate","door","front_door","window_left","window_right","stand","chair"] and not (tool=="phone" and ringing) and not (is_instance_valid(t.breaker_bank) and t.breaker_bank.valid_key(tool)):tool=""
- primary.visible=not blocked and captions.has(tool) and t.tea.phase!="sip"
- secondary.visible=not blocked and second.has(tool) and t.tea.phase!="sip"
+  if ringing and tool=="phone":caption="Снять трубку"
+  if tool not in CHECKOUT_CONTEXT and not (tool=="phone" and ringing) and not breaker:
+   tool="";caption=null
+ primary.visible=not blocked and caption!=null and t.tea.phase!="sip"
+ secondary.visible=not blocked and alternate!=null and t.tea.phase!="sip"
  if primary.visible:
-  var caption:String=captions[tool]
   if primary.text!=caption:primary.text=caption
   if primary.tooltip_text!=caption:primary.tooltip_text=caption
- if secondary.visible and secondary.text!=second[tool]:
-  secondary.text=second[tool];secondary.tooltip_text=secondary.text
+ if secondary.visible and secondary.text!=alternate:
+  secondary.text=alternate;secondary.tooltip_text=secondary.text
  action_caption.visible=primary.visible
  if primary.visible:
   var line:=primary.text+"   /   "+secondary.text if secondary.visible else primary.text

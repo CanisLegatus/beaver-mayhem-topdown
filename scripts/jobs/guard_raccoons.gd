@@ -98,9 +98,12 @@ func _prepare_cast(count:int)->void:
     if not is_instance_valid(anim):
      var matches:=skin.find_children("*","AnimationPlayer",true,false)
      if not matches.is_empty():anim=matches[0]
+    var clips:Dictionary={}
     if is_instance_valid(anim):
      anim.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-     for clip in anim.get_animation_list():anim.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
+     for clip in anim.get_animation_list():
+      clips[StringName(clip)]=true
+      anim.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
     var helmet:=TrophyHelmet.attach(skin)
     var cover:Array[VisualInstance3D]=[]
     for visual in skin.find_children("*","VisualInstance3D",true,false):
@@ -118,7 +121,7 @@ func _prepare_cast(count:int)->void:
      if visual is GeometryInstance3D:
       visual.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i<8 and not table.low_quality else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     root.hide()
-    actors.append({"node":root,"skin":skin,"helmet":helmet,"anim":anim,"cover":cover,"interior":false,"pose":"","clock":float(i%5)*.014,"seen":false,"low":low})
+    actors.append({"node":root,"skin":skin,"helmet":helmet,"anim":anim,"clips":clips,"cover":cover,"interior":false,"pose":"","clock":float(i%5)*.014,"seen":false,"low":low})
  if count>0:
   van=VAN.instantiate() as Node3D;van.name="AnimalControlVan";add_child(van);van.hide()
   for i in 3:
@@ -351,7 +354,7 @@ func advance(dt:float)->void:
   if not idle or not team_visual_idle:team.advance(now,state,dt)
   team_visual_idle=idle
   if int(state.get("bill_count",0))>0:team.bill_pose(state,dt)
- _dog(dt)
+ _dog(dt,inside_count!=0)
 
 # NPC payment visit reuses the actual squad member and the existing hinged
 # portal. All of its progress is saved with the infestation, not wall time.
@@ -469,8 +472,13 @@ func _sync_cast(dt:float)->void:
  var camera_at:Vector3=table.camera.global_position
  var openings:=apertures()
  var watch_now:=float(table.night.seconds)
- if float(table.night.seconds)>=next_near:
-  next_near=float(table.night.seconds)+.3
+ var tick_at:=float(state.last)
+ var blend_dt:=clampf(dt,0.,.20)
+ var turn_weight:=1.-exp(-10.*blend_dt)
+ var panic_weight:=1.-exp(-18.*blend_dt)
+ var tilt_weight:=1.-exp(-14.*blend_dt)
+ if watch_now>=next_near:
+  next_near=watch_now+.3
   var ranked:Array=[]
   for i in mini(actors.size(),state.actors.size()):
    if state.actors[i].phase in ["gone","waiting"]:continue
@@ -489,7 +497,7 @@ func _sync_cast(dt:float)->void:
   # The brawl temporarily owns the paired rig. Do not overwrite its pose
   # with sniff/walk between frames; let it rejoin the path smoothly.
   if is_instance_valid(fight) and fight.active and fight.target_id==i:continue
-  var aim:=Logic.render_position(source,float(state.last),watch_now,openings)
+  var aim:=Logic.render_position(source,tick_at,watch_now,openings)
   if float(draw.get("fight_recover",0.))>0.:
    draw.fight_recover=maxf(0.,float(draw.fight_recover)-dt)
    aim+=Vector3(draw.get("fight_offset",Vector3.ZERO))*smoothstep(0.,.28,float(draw.fight_recover))
@@ -500,38 +508,43 @@ func _sync_cast(dt:float)->void:
   var motion:=aim-before
   var wanted_yaw:=float(source.yaw)
   if draw.seen and Vector2(motion.x,motion.z).length()>.0001:wanted_yaw=atan2(-motion.x,-motion.z)
-  node.rotation.y=wanted_yaw if not draw.seen else lerp_angle(node.rotation.y,wanted_yaw,1.-exp((-18. if source.get("panic",false) else -10.)*clampf(dt,0.,.20)))
+  var old_yaw:=node.rotation.y
+  var yaw:=wanted_yaw if not draw.seen else lerp_angle(old_yaw,wanted_yaw,panic_weight if source.get("panic",false) else turn_weight)
+  if old_yaw!=yaw:node.rotation.y=yaw
   draw.seen=true
   if draw.interior!=source.inside:
    draw.interior=source.inside
    for visual in draw.cover:visual.layers=table.cozy.INTERIOR_LIGHT_LAYER if source.inside else 1
-  var moving:bool=not source.path.is_empty() and source.index<source.path.size()
-  var climb:bool=moving and absf(float(source.path[source.index].y)-node.position.y)>.11
+  var path:Array=source.path
+  var index:int=source.index
+  var moving:bool=not path.is_empty() and index<path.size()
+  var climb:bool=moving and absf(float(path[index].y)-aim.y)>.11
   var pounding:bool=source.phase=="pressure" and not moving
-  var pose:="climb" if climb or pounding else "flee" if moving and source.phase in ["escape","exit_room"] else "walk" if moving else "sniff" if source.phase in ["yard","inside","sack"] else "idle"
+  var phase:String=source.phase
+  var pose:=&"climb" if climb or pounding else &"flee" if moving and (phase=="escape" or phase=="exit_room") else &"walk" if moving else &"sniff" if phase in ["yard","inside","sack"] else &"idle"
   var ap:AnimationPlayer=draw.anim
   draw.clock+=dt
   var cadence:=0. if source.inside or near_ids.has(i) else 1./15.
   if is_instance_valid(ap) and draw.clock>=cadence:
    var elapsed:float=draw.clock;draw.clock=0.
-   var clip:=StringName(pose)
-   if not ap.has_animation(clip):clip=&"walk" if moving and ap.has_animation(&"walk") else &"idle"
-   if ap.has_animation(clip):
-    if draw.pose!=str(clip):ap.play(clip,.08);draw.pose=str(clip)
+   var clips:Dictionary=draw.clips
+   var clip:=pose if clips.has(pose) else &"walk" if moving and clips.has(&"walk") else &"idle"
+   if clips.has(clip):
+    if draw.pose!=clip:ap.play(clip,.08);draw.pose=str(clip)
     # Distance-driven phase keeps contact speed stable across render fps.
-    var pace:float=Logic.segment_speed(source,source.pos,source.path[source.index]) if moving else 0.
+    var pace:float=Logic.segment_speed(source,source.pos,path[index]) if moving else 0.
     var nominal:=.39 if pose=="flee" else .14
     var scale_rate:=clampf(pace/nominal,.8,6.5 if source.get("panic",false) and pose=="flee" else 4.5) if moving and not climb else 1.
     ap.advance(elapsed*scale_rate)
   # Climbing body pitch follows the actual trajectory. Root never floats
   # merely because a loop is playing; feet meet the measured waypoints.
-  var delta:=node.position-before
+  var delta:=motion
   var pitch:=clampf(atan2(delta.y,maxf(.01,Vector2(delta.x,delta.z).length())),-1.2,1.2) if climb else 0.
   var press_age:float=watch_now-float(press_actor.get(i,-100.))
   var contact:float=sin(clampf(press_age/.28,0.,1.)*PI) if pounding or source.phase=="sack" else 0.
   var height:=.045*contact
   if skin.position.y!=height:skin.position.y=height
-  var tilted:=lerpf(skin.rotation.x,pitch-.20*contact,1.-exp(-14.*clampf(dt,0.,.20)))
+  var tilted:=lerpf(skin.rotation.x,pitch-.20*contact,tilt_weight)
   if skin.rotation.x!=tilted:skin.rotation.x=tilted
 
 func _sync_van()->void:
@@ -651,14 +664,14 @@ func _dog_route_step(dog:Node3D,destination:Vector3,dt:float,speed:float)->Vecto
    here=here.move_toward(goal,remaining)
  return to_global(here)
 
-func _dog(dt:float)->void:
+func _dog(dt:float,any_inside:=true)->void:
  var dog:Node3D=table.cozy.dog
  if not is_instance_valid(dog):return
  var now:=float(table.night.seconds)
  var owned_by_other:=dog.has_meta("yard_driver") and int(dog.get_meta("yard_driver"))!=get_instance_id()
  # The real animal can be busy on an existing thief pursuit; don't acquire
  # the same rig twice. Hunger can prevent a new fight.
- var target:=Logic.dog_contact(state,now,to_local(dog.global_position),not owned_by_other and (dog_bound or float(table.supply_stock.satiety)>=20.))
+ var target:=Logic.dog_contact(state,now,to_local(dog.global_position),any_inside and not owned_by_other and (dog_bound or float(table.supply_stock.satiety)>=20.))
  if target>=0 and not dog_bound:
   if not _bind_dog():return
   table._set_notice("Жучка дерётся с енотами, позвать её сейчас нельзя.",table.GOLD)

@@ -6,6 +6,11 @@ var batch_jobs=preload("res://scripts/world/background_jobs.gd").new()
 var supply_job_topology:Dictionary
 var supply_job_queries=[]
 var prepared_supply:Dictionary
+# At most a pair of route pages for the camp count, with a hard memory cap
+# even on very large graphs. Never serialize or serve a stale road policy.
+const FRONTIER_ROUTE_SLOTS:=24
+const FRONTIER_ROUTE_WAYPOINT_LIMIT:=2048
+var frontier_routes:Dictionary[Vector2,Dictionary]={}
 var graph=AStar2D.new()
 var state
 var points={}
@@ -31,6 +36,7 @@ func restore(data,s):
  build_index()
 func snapshot():return {"points":points,"links":links}
 func build_index():
+ frontier_routes.clear()
  point_cells={};point_zones={};zone_by_point={}
  var s=state.get_ref()
  for id in points:
@@ -88,8 +94,17 @@ func allowed_zones(faction:String,allow_target:String="",allow_origin:String="")
   allowed.make_read_only()
   return allowed
  var s=state.get_ref()
- for zone in s.territories:
-  if zone in [allow_target,allow_origin] or s.access(faction,s.territories[zone].owner):allowed[zone]=true
+ # Treaty lookup depends only on the owner (same faction and neutral remain
+ # automatic). Read each owner's current permission once per query; there is
+ # no cross-tick cache to invalidate on capture, treaty expiry or reload.
+ var by_owner:Dictionary[String,bool]={}
+ for zone:String in s.territories:
+  if zone==allow_target or zone==allow_origin:
+   allowed[zone]=true
+   continue
+  var owner:String=s.territories[zone].owner
+  if not by_owner.has(owner):by_owner[owner]=s.access(faction,owner)
+  if by_owner[owner]:allowed[zone]=true
  # A restricted policy with no allowed zones still blocks all zone IDs.
  if allowed.is_empty():allowed[""]=true
  allowed.make_read_only()
@@ -106,6 +121,62 @@ func request(from:Vector2,to:Vector2,f:String,allow_target:String="",allow_origi
 func route(from:Vector2,to:Vector2,f="",allow_target="",allow_origin="",avoid:Vector2=Vector2.INF)->PackedVector2Array:
  return Search.route(roads,request(from,to,f,allow_target,allow_origin,avoid))
 
+# The fixed world road pack installs every link bidirectionally. A raid HQ
+# is much narrower than the wilderness at its camp end: walk hop distances
+# from the HQ, then choose the first downhill edge in the original forward
+# list. This is the same earliest shortest path a forward FIFO would select.
+# Other generations, arbitrary avoid/fallback policies and normal requests
+# continue through the canonical search.
+func frontier_raid_route(from:Vector2,to:Vector2,faction:String,target:String)->PackedVector2Array:
+ var req:=request(from,to,faction,target)
+ if state.get_ref().generation!=12 or req.allowed.is_empty():return Search.route(roads,req)
+ var cached:Dictionary=frontier_routes.get(from,{})
+ if not cached.is_empty() and cached.request==req:return cached.path.duplicate()
+ var path:=frontier_raid_path(roads,req)
+ if path.size()<=FRONTIER_ROUTE_WAYPOINT_LIMIT:
+  if not frontier_routes.has(from) and frontier_routes.size()>=FRONTIER_ROUTE_SLOTS:
+   frontier_routes.erase(frontier_routes.keys()[0])
+  frontier_routes[from]={"request":req,"path":path.duplicate()}
+ return path
+
+static func frontier_raid_path(topology:Dictionary,req:Dictionary)->PackedVector2Array:
+ var start:int=Search.nearest(topology,req.from,req.from_zone)
+ var finish:int=Search.nearest(topology,req.to,req.to_zone)
+ if start<0 or finish<0:return PackedVector2Array()
+ var positions:Dictionary=topology.points
+ if start==finish:return PackedVector2Array([positions[start]])
+ var allowed:Dictionary=req.allowed
+ var zones:Dictionary=topology.zones
+ if not allowed.has(zones.get(finish,"frontier")):return PackedVector2Array()
+ var links_by_node:Dictionary=topology.links
+ var distance:Dictionary[int,int]={finish:0}
+ var queue:Array[int]=[finish]
+ var cursor:=0
+ while cursor<queue.size():
+  var at:int=queue[cursor]
+  cursor+=1
+  var depth:int=distance[at]+1
+  for neighbor:int in links_by_node[at]:
+   if distance.has(neighbor):continue
+   # The forward search can leave a forbidden origin, not enter one.
+   if neighbor!=start and not allowed.has(zones.get(neighbor,"frontier")):continue
+   distance[neighbor]=depth
+   if neighbor==start:break
+   queue.append(neighbor)
+  if distance.has(start):break
+ if not distance.has(start):return PackedVector2Array()
+ var node:=start
+ var remaining:int=distance[node]
+ var path:=PackedVector2Array([positions[node]])
+ while node!=finish:
+  remaining-=1
+  var previous_node:=node
+  for neighbor:int in links_by_node[node]:
+   if distance.get(neighbor,-1)!=remaining:continue
+   node=neighbor;path.append(positions[node]);break
+  if node==previous_node:return Search.route(topology,req) # Defensive topology fallback.
+ return path
+
 func batch_available()->bool:return batch_jobs.tasks.size()<BATCH_LIMIT
 
 func start_routes(key:String,queries:Array)->bool:
@@ -115,17 +186,22 @@ func start_routes(key:String,queries:Array)->bool:
 
 func supply_queries(s)->Array:
  var queries=[]
- for faction in s.FACTIONS:
-  var capital=""
-  var strength=-1
-  var zones={}
-  for t in s.territories.values():
-   if t.owner!=faction:continue
-   zones[t.id]=t.control
-   var score=t.garrison+s.level(t,"workshop")*5
-   if score>strength:capital=t.id;strength=score
-  if capital!="":
-   queries.append({"capital":capital,"position":zones[capital],"zones":zones,"allowed":allowed_zones(faction)})
+ var capitals:Dictionary[String,String]={}
+ var strength:Dictionary={}
+ var owner_zones:Dictionary[String,Dictionary]={}
+ for t:Dictionary in s.territories.values():
+  var owner:String=t.owner
+  if owner not in s.FACTIONS:continue
+  if not owner_zones.has(owner):owner_zones[owner]={}
+  owner_zones[owner][t.id]=t.control
+  var score=t.garrison+s.level(t,"workshop")*5
+  if score>strength.get(owner,-1):capitals[owner]=t.id;strength[owner]=score
+ # Preserve faction order, and first territory in canonical order on ties.
+ for faction:String in s.FACTIONS:
+  if not capitals.has(faction):continue
+  var capital:String=capitals[faction]
+  var zones:Dictionary=owner_zones[faction]
+  queries.append({"capital":capital,"position":zones[capital],"zones":zones,"allowed":allowed_zones(faction)})
  return queries
 
 func pump_supply(s,prepare=true,deadline:int=9223372036854775807)->bool:
@@ -170,6 +246,7 @@ func supply(s):
 
 func stop():
  batch_jobs.drain()
+ frontier_routes.clear()
  supply_job_topology={}
  supply_job_queries=[]
  prepared_supply.clear()

@@ -16,6 +16,8 @@ var actors:Array[Dictionary]=[]
 var rng:=RandomNumberGenerator.new()
 var age:=0.
 var steps:=0
+const DISTRICT_APERTURE_LO:=Vector3(-.92,1.10,-4.47)
+const DISTRICT_APERTURE_HI:=Vector3(.92,1.94,-4.29)
 func setup(table)->void:
  t=table;rng.seed=hash([t.night.seed,"pedestrian-ambience"])
  art=preload("res://assets/jobs/guard/keeper-walk-site.glb").instantiate();add_child(art)
@@ -85,28 +87,29 @@ func district_in_view()->bool:
  # Reject only when every portal corner lies strictly outside ONE actual
  # camera clipping plane. Thus an aperture containing the frustum, partly
  # crossing the screen, or touching the screen edge will remain visible.
- var corners:Array[Vector3]=[]
- for x in [-.92,.92]:
-  for y in [1.10,1.94]:
-   for z in [-4.47,-4.29]:corners.append(Vector3(x,y,z))
  var interior:=eye-cam.global_basis.z*(cam.near+(cam.far-cam.near)*.5)
  for plane:Plane in cam.get_frustum():
   var side:=1. if plane.distance_to(interior)>=0. else -1.
-  var outside:=true
-  for corner:Vector3 in corners:
-   if side*plane.distance_to(corner)>=-.025:
-    outside=false;break
-  if outside:return false
+  var n:=plane.normal*side
+  # The AABB support point maximizes the same signed distance as the
+  # exhaustive eight-corner test, with the original float32 coordinates.
+  var corner:=Vector3(DISTRICT_APERTURE_HI.x if n.x>=0. else DISTRICT_APERTURE_LO.x,
+   DISTRICT_APERTURE_HI.y if n.y>=0. else DISTRICT_APERTURE_LO.y,
+   DISTRICT_APERTURE_HI.z if n.z>=0. else DISTRICT_APERTURE_LO.z)
+  if side*plane.distance_to(corner)<-.025:return false
  return true
 
 func sync_district_visibility()->void:
- if is_instance_valid(district):district.visible=district_in_view()
+ if not is_instance_valid(district):return
+ var visible_now:=district_in_view()
+ if district.visible!=visible_now:district.visible=visible_now
 
 func _process(dt:float)->void:
  if not is_instance_valid(t) or t.night.finished or not t.is_visible_in_tree() or t.has_meta("guard_warming") or not t.is_processing():return
  # Independent physical pane programs; update only the visible district.
  if is_instance_valid(district) and district.visible:
-  window_lights.observe(t.yard.civil_fraction(float(t.night.seconds)),1.-t.yard.darkness(t.night.seconds))
+  var sun_fraction:float=t.yard.civil_fraction(float(t.night.seconds))
+  window_lights.observe(sun_fraction,1.-t.yard.darkness_at_fraction(sun_fraction))
  sync_district_visibility()
  age+=dt
  for row:Dictionary in actors:
