@@ -1609,7 +1609,13 @@ func _diagnostic_enter()->void:
   set_guard_power_available(true)
   diagnostic.set_lamps(0);diagnostic.set_open(false)
   _guard_interaction_audio("repair_close",diagnostic.global_position,-8.)
-  _switch_guard_view("desk",true)
+  # A walking inspection suspended the physical controller. Return through
+  # its normal focus exit, restoring the saved foot position and heading.
+  # The legacy seated view has no suspended walker and stays seated.
+  if is_instance_valid(head_look) and is_instance_valid(head_look.walk) and head_look.walk.suspended:
+   head_look.walk.resume()
+  else:
+   _switch_guard_view("desk",true)
   _set_notice("Питание восстановлено. Включите свет рубильниками снаружи.",AQUA)
  _refresh_diagnostic()
 

@@ -182,6 +182,8 @@ check_fixed guard_hud_runtime_r9 "$tmp/guard-hud-runtime-r9.log" 60
 check_fixed guard_environment_r9 "$tmp/guard-environment-r9.log" 60
 check_fixed guard_dog_cards_r8 "$tmp/guard-dog-cards-r8.log" 30
 check_fixed guard_walk_runtime "$tmp/guard-walk-runtime-60.log" 60
+check_fixed guard_repair_return_r29 "$tmp/guard-repair-return-r29-60.log" 60
+check_fixed guard_repair_return_r29 "$tmp/guard-repair-return-r29-30.log" 30
 check_fixed guard_walk_runtime "$tmp/guard-walk-runtime-12.log" 12
 check guard_space_runtime "$tmp/guard-space-runtime.log"
 check_fixed world_metro_economy_budget "$tmp/world-metro-economy-budget.log" 60 -- --world-30x-metropolis --seed=60
