@@ -34,6 +34,10 @@ var _number_view:SubViewport
 var _number_texture:Texture2D
 var _number_shader:Shader
 var _wood_shader:Shader
+var _wood_color:Texture2D
+var _wood_normal:Texture2D
+const WOOD_COLOR="res://assets/jobs/guard/keeper-furnishings-r11_wood.png"
+const WOOD_NORMAL="res://assets/jobs/guard/keeper-furnishings-r11_wood_normal.png"
 var _layout_key=""
 var _destinations:Dictionary={}
 var _tweens:Dictionary={}
@@ -47,6 +51,8 @@ const COLORS=[Color("#ac5339"),Color("#e2af55"),Color("#527557"),Color("#6585a4"
 func setup(g:String,v:String,dim:Vector2,cam:Camera3D):
 	game=g;variant=v;extent=Vector2(maxf(.28,dim.x),maxf(.25,dim.y));camera=cam
 	_world=Node3D.new();add_child(_world)
+	_wood_color=load(WOOD_COLOR) if ResourceLoader.exists(WOOD_COLOR) else null
+	_wood_normal=load(WOOD_NORMAL) if ResourceLoader.exists(WOOD_NORMAL) else null
 	if g in ["fifteen","soma"]:
 		_number_view=SubViewport.new();_number_view.size=Vector2i(640,640);_number_view.transparent_bg=true;_number_view.disable_3d=true;_number_view.render_target_update_mode=SubViewport.UPDATE_ONCE;add_child(_number_view)
 		var ink=NumberInk.new();_number_view.add_child(ink);ink.size=Vector2(640,640);_number_texture=_number_view.get_texture()
@@ -60,20 +66,34 @@ func _material(kind:String,color:Color)->Material:
 	if kind=="wood":
 		if _wood_shader==null:
 			_wood_shader=Shader.new();_wood_shader.code="""shader_type spatial;
-		uniform vec4 tone:source_color=vec4(.45,.24,.13,1.);
-		varying vec3 wood;
-		float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-		float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-		void vertex(){wood=VERTEX;}
-		void fragment(){
-			vec2 p=wood.xz;
-			float warp=noise(p*vec2(14.,8.));
-			float band=noise(vec2(p.x*220.+warp*2.7,p.y*11.));
-			float fine=noise(vec2(p.x*970.+warp*4.,p.y*37.));
-			ALBEDO=tone.rgb*(.58+.22*band+.07*fine);ROUGHNESS=.78+.10*fine;
-		}"""
-		var m=ShaderMaterial.new();m.shader=_wood_shader;m.set_shader_parameter("tone",color);_materials[key]=m;return m
-	var mat=StandardMaterial3D.new();mat.albedo_color=color;mat.roughness=.37 if kind=="metal" else .85;mat.metallic=.63 if kind=="metal" else 0.
+			uniform vec4 tone:source_color=vec4(.45,.24,.13,1.);
+			uniform sampler2D grain:source_color,repeat_enable,filter_linear_mipmap_anisotropic;
+			uniform sampler2D bump:hint_normal,repeat_enable,filter_linear_mipmap_anisotropic;
+			uniform bool has_grain=false;
+			varying vec3 model_pos;
+			varying vec3 model_normal;
+			void vertex(){model_pos=VERTEX;model_normal=NORMAL;}
+			void fragment(){
+				vec3 n=abs(model_normal);vec2 uv=model_pos.xz*vec2(4.,4.)+vec2(.5);
+				if(n.x>n.y&&n.x>n.z)uv=model_pos.zy*4.+vec2(.5);
+				else if(n.z>n.y)uv=model_pos.xy*4.+vec2(.5);
+				float l=.5;vec3 sample_n=vec3(0.,0.,1.);
+				if(has_grain){vec3 rgb=texture(grain,uv).rgb;l=dot(rgb,vec3(.299,.587,.114));sample_n=texture(bump,uv).xyz*2.-1.;}
+				ALBEDO=tone.rgb*clamp(.38+.85*l,.38,.91);
+				ROUGHNESS=clamp(.53+.24*(1.-l),.52,.79);
+				// Cotangent frame from true projected texture coordinates; does not require authored UV tangents.
+				vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);vec2 tx=dFdx(uv),ty=dFdy(uv);
+				vec3 tangent=cross(dy,NORMAL)*tx.x+cross(NORMAL,dx)*ty.x;
+				vec3 bitangent=cross(dy,NORMAL)*tx.y+cross(NORMAL,dx)*ty.y;
+				float norm_factor=max(max(dot(tangent,tangent),dot(bitangent,bitangent)),1.e-12);
+				NORMAL=normalize(NORMAL+.14*(tangent*sample_n.x+bitangent*sample_n.y)*inversesqrt(norm_factor));
+			}"""
+		var m=ShaderMaterial.new();m.shader=_wood_shader;m.set_shader_parameter("tone",color)
+		m.set_shader_parameter("has_grain",_wood_color!=null and _wood_normal!=null)
+		if _wood_color!=null:m.set_shader_parameter("grain",_wood_color)
+		if _wood_normal!=null:m.set_shader_parameter("bump",_wood_normal)
+		_materials[key]=m;return m
+	var mat=StandardMaterial3D.new();mat.albedo_color=color;mat.roughness=.29 if kind=="ball_metal" else (.37 if kind=="metal" else .85);mat.metallic=.82 if kind=="ball_metal" else (.63 if kind=="metal" else 0.)
 	if kind=="ghost":mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	_materials[key]=mat;return mat
 # Beveled rounded prism, actual 3D rail and tile geometry, not plane icons.
@@ -137,20 +157,33 @@ func _number(parent:Node3D,num:int,cell:float,_y:float):
 		uniform vec4 tone:source_color=vec4(.76,.60,.39,1.);
 		varying vec3 model_pos;
 		varying vec3 model_normal;
-		float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-		float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+		uniform sampler2D grain:source_color,repeat_enable,filter_linear_mipmap_anisotropic;
+		uniform sampler2D bump:hint_normal,repeat_enable,filter_linear_mipmap_anisotropic;
+		uniform bool has_grain=false;
 		void vertex(){model_pos=VERTEX;model_normal=NORMAL;}
 		void fragment(){
 			vec2 local=model_pos.xz/width+vec2(.5);
-			float warp=noise(model_pos.xz*vec2(15.,8.));
-			float a=noise(vec2(model_pos.x*220.+warp*3.,model_pos.z*15.));
-			vec3 wood=tone.rgb*(.59+.24*a);
+			vec2 uv=model_pos.xz*4.+vec2(.5)+stamp*.113;
+			vec3 n=abs(model_normal);
+			if(n.x>n.y&&n.x>n.z)uv=model_pos.zy*4.+vec2(.5)+stamp*.113;
+			else if(n.z>n.y)uv=model_pos.xy*4.+vec2(.5)+stamp*.113;
+			float l=.5;vec3 sample_n=vec3(0.,0.,1.);
+			if(has_grain){vec3 rgb=texture(grain,uv).rgb;l=dot(rgb,vec3(.299,.587,.114));sample_n=texture(bump,uv).xyz*2.-1.;}
+			vec3 wood=tone.rgb*clamp(.38+.85*l,.38,.91);
 			float letter=texture(ink,(stamp+local)/5.).a*smoothstep(.35,.8,model_normal.y);
 			ALBEDO=mix(wood,vec3(.11,.065,.028),letter);
-			ROUGHNESS=.79;
+			ROUGHNESS=mix(clamp(.53+.24*(1.-l),.52,.79),.88,letter);
+			vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);vec2 tx=dFdx(uv),ty=dFdy(uv);
+			vec3 tangent=cross(dy,NORMAL)*tx.x+cross(NORMAL,dx)*ty.x;
+			vec3 bitangent=cross(dy,NORMAL)*tx.y+cross(NORMAL,dx)*ty.y;
+			float f=max(max(dot(tangent,tangent),dot(bitangent,bitangent)),1.e-12);
+			NORMAL=normalize(NORMAL+.14*(tangent*sample_n.x+bitangent*sample_n.y)*inversesqrt(f));
 		}"""
 	var mat=ShaderMaterial.new();mat.shader=_number_shader;mat.set_shader_parameter("ink",_number_texture)
 	mat.set_shader_parameter("stamp",Vector2((num-1)%5,(num-1)/5));mat.set_shader_parameter("width",cell)
+	mat.set_shader_parameter("has_grain",_wood_color!=null and _wood_normal!=null)
+	if _wood_color!=null:mat.set_shader_parameter("grain",_wood_color)
+	if _wood_normal!=null:mat.set_shader_parameter("bump",_wood_normal)
 	mat.set_shader_parameter("tone",Color("#cfb080") if num%2 else Color("#bc9966"));mesh.material_override=mat;_numbers[key]=mat
 func _node(id:String,at:Vector3)->Node3D:
 	var n=Node3D.new();_world.add_child(n);n.position=at;n.set_meta("pick",id);_moving_parts[id]=n;return n
@@ -174,7 +207,7 @@ func _geometry_key(v:Dictionary)->String:
 		"klotski":
 			key.append([v.w,v.h,v.goal])
 			for b in v.blocks:key.append([b.w,b.h])
-		"peg_solitaire":key.append(v.holes)
+		"peg_solitaire":key.append([v.holes,v.get("ball_material","wood")])
 		"soma":key.append(v.target)
 	return str(key)
 func _cancel(id:String):
@@ -281,39 +314,64 @@ func _peg_deck(span:int,triangle:bool):
 				var outer_a=center+a*half/maxf(absf(a.x),absf(a.z))
 				var outer_b=center+b*half/maxf(absf(b.x),absf(b.z))
 				var inner_a=center+a*_board_cell*.16;var inner_b=center+b*_board_cell*.16
-				for v in [inner_a,outer_a,outer_b,inner_a,outer_b,inner_b,inner_a,inner_b,inner_b-Vector3(0,.01,0),inner_a,inner_b-Vector3(0,.01,0),inner_a-Vector3(0,.01,0)]:surf.add_vertex(v)
+				for v in [inner_a,outer_a,outer_b,inner_a,outer_b,inner_b]:surf.add_vertex(v)
 	surf.generate_normals()
 	var node=MeshInstance3D.new();node.mesh=surf.commit();node.material_override=_material("wood",Color("#a97c4a"));_world.add_child(node)
 func _peg_position(i:int)->Vector3:
-	var triangle=observation.variant=="triangle";var span=5 if triangle else 7
+	var triangle=Rules.peg_shape(observation.variant)=="triangle";var span=5 if triangle else 7
 	var p=observation.holes[i];var x=float(p[0]);var y=float(p[1])
 	if triangle:x+=(4-y)*.5
 	var at=_center(x,y,span,span);at.y=.011;return at
+func _ball_y()->float:return .014+_board_cell*.15
+func _ball(parent:Node3D):
+	var radius=_board_cell*.235
+	var key="ball/%f"%radius
+	if not _mesh_cache.has(key):
+		# Revolved smooth sphere: same shared lathed geometry for either finish.
+		var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for y in 14:
+			var a=PI*float(y)/14.;var b=PI*float(y+1)/14.
+			for x in 24:
+				var p=TAU*float(x)/24.;var q=TAU*float(x+1)/24.
+				var u=Vector3(sin(a)*cos(p),cos(a),sin(a)*sin(p));var v=Vector3(sin(a)*cos(q),cos(a),sin(a)*sin(q))
+				var w=Vector3(sin(b)*cos(q),cos(b),sin(b)*sin(q));var z=Vector3(sin(b)*cos(p),cos(b),sin(b)*sin(p))
+				for n in [u,w,v,u,z,w]:st.set_normal(n);st.add_vertex(n*radius)
+		_mesh_cache[key]=st.commit()
+	var piece=MeshInstance3D.new();piece.mesh=_mesh_cache[key]
+	var finish=str(observation.get("ball_material","brass" if str(observation.variant).ends_with("_metal") else "wood"))
+	piece.material_override=_material("wood",Color("#d2a475")) if finish=="wood" else _material("ball_metal",Color("#b8c2c6") if finish=="steel" else Color("#d9ac64"))
+	parent.add_child(piece)
 func _peg():
-	var triangle=observation.variant=="triangle";var span=5 if triangle else 7
+	var triangle=Rules.peg_shape(observation.variant)=="triangle";var span=5 if triangle else 7
 	_board_cell=minf(extent.x,extent.y)*.8/span;_board(_board_cell*span,_board_cell*span,false,0.,false);_peg_deck(span,triangle)
-	_shape(_world,Vector3(_board_cell*span,.017,.077),Vector3(0,.009,_board_cell*span*.5+.042),Color("#956a3d"))
+	# Recessed collection tray with rounded wooden lips, never floating pieces.
+	var width=_board_cell*span;var tray_depth=_board_cell*1.78
+	var tray_z=width*.5+tray_depth*.5+.006
+	_shape(_world,Vector3(width,.015,tray_depth),Vector3(0,-.001,tray_z),Color("#8b6340"))
+	_shape(_world,Vector3(width+.006,.021,.009),Vector3(0,.01,tray_z+tray_depth*.5),Color("#755034"))
+	for side in [-1,1]:
+		_shape(_world,Vector3(.009,.021,tray_depth+.009),Vector3(side*width*.5,.01,tray_z),Color("#755034"))
 	for i in observation.holes.size():
 		var at=_peg_position(i)
-		_ring(_world,_board_cell*.29,_board_cell*.16,.008,at,Color("#6a4b31"))
-		_cyl(_world,_board_cell*.155,.002,Vector3(at.x,.002,at.z),Color("#211b16"),"flat")
-		var peg=_node("peg:%d"%i,Vector3(at.x,.03,at.z))
-		_cyl(peg,_board_cell*.13,.034,Vector3.ZERO,Color("#704921"))
-		_cyl(peg,_board_cell*.20,.012,Vector3(0,.018,0),Color("#d4ae75"))
-		_pickbox(peg,"peg:%d"%i,Vector3(_board_cell*.42,.056,_board_cell*.42));peg.visible=bool(observation.pegs[i])
+		_ring(_world,_board_cell*.25,_board_cell*.16,.008,at-Vector3(0,.003,0),Color("#805a38"))
+		_cyl(_world,_board_cell*.164,.002,Vector3(at.x,.002,at.z),Color("#39271b"),"flat")
+		var peg=_node("peg:%d"%i,Vector3(at.x,_ball_y(),at.z))
+		_ball(peg)
+		peg.rotation.y=float(i)*2.399963
+		_pickbox(peg,"peg:%d"%i,Vector3.ONE*_board_cell*.48);peg.visible=bool(observation.pegs[i])
 		var spot=_node("hole:%d"%i,at);_pickbox(spot,"hole:%d"%i,Vector3(_board_cell*.64,.012,_board_cell*.64));spot.visible=not bool(observation.pegs[i])
+	# Discard objects are prewarmed as part of board build and reused.
+	var cols=span*2
+	for i in observation.holes.size()-2:
+		var x=(i%cols-(cols-1)*.5)*_board_cell*.48
+		var discarded=Node3D.new();_world.add_child(discarded)
+		discarded.position=Vector3(x,.007+_board_cell*.235,width*.5+.006+_board_cell*(.32+.49*(i/cols)))
+		_ball(discarded);_removed_pegs.append(discarded)
 	_discard_pegs()
 func _discard_pegs():
-	var span=5 if observation.variant=="triangle" else 7
 	var removed=observation.holes.size()-1-observation.pegs.count(true)
-	while _removed_pegs.size()<removed:
-		var i=_removed_pegs.size()
-		var x=(i%14-6.5)*_board_cell*.48
-		var discarded=Node3D.new();_world.add_child(discarded);discarded.position=Vector3(x,.025,_board_cell*span*.5+.013+.025*(i/14));discarded.rotation.x=PI*.5
-		_cyl(discarded,_board_cell*.105,.024,Vector3.ZERO,Color("#704921"))
-		_cyl(discarded,_board_cell*.16,.008,Vector3(0,.012,0),Color("#d4ae75"))
-		_removed_pegs.append(discarded)
 	for i in _removed_pegs.size():_removed_pegs[i].visible=i<removed
+
 func _update_pegs(previous:Dictionary,animate:bool):
 	var removed=[];var added=[]
 	for i in observation.pegs.size():
@@ -330,10 +388,10 @@ func _update_pegs(previous:Dictionary,animate:bool):
 		var id="peg:%d"%i;_cancel(id);_moving_parts[id].hide()
 		_moving_parts["hole:%d"%i].show()
 	for i in added:
-		var id="peg:%d"%i;var node:Node3D=_moving_parts[id];var at=_peg_position(i);at.y=.03
+		var id="peg:%d"%i;var node:Node3D=_moving_parts[id];var at=_peg_position(i);at.y=_ball_y()
 		_moving_parts["hole:%d"%i].hide();node.show()
 		if animate and src>=0:
-			var start=_peg_position(src);start.y=.03;node.position=start
+			var start=_peg_position(src);start.y=_ball_y();node.position=start
 			_destinations.erase(id);_move(id,at,true,.032)
 		else:_cancel(id);node.position=at;_destinations[id]=at
 	_discard_pegs()

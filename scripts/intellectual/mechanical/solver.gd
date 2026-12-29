@@ -132,7 +132,7 @@ func _klotski(s:Dictionary)->Dictionary:
 func _peg(s:Dictionary)->Dictionary:
 	# European 37-hole arrangement: verified complete 35-jump witness from
 	# top-left vacancy [2,0]. Replay any suffix only when the exact mask matches.
-	if s.variant=="european":
+	if P.peg_shape(s.variant)=="european":
 		var initial=P.new_game("peg_solitaire","european",0)
 		var proof=[[10,4,0],[12,11,10],[9,10,11],[14,13,12],[28,21,14],[12,11,10],[17,10,4],[30,24,17],[22,23,24],[0,4,10],[17,24,30],[25,18,11],[35,31,25],[29,30,31],[2,6,12],[19,12,6],[27,20,13],[14,13,12],[25,26,27],[36,32,26],[6,5,4],[3,4,5],[15,16,17],[11,10,9],[8,9,10],[17,10,4],[4,5,6],[7,6,5],[1,5,11],[11,12,13],[33,27,20],[13,20,27],[27,26,25],[25,31,35],[34,35,36]]
 		for i in proof.size():
@@ -147,7 +147,7 @@ func _peg(s:Dictionary)->Dictionary:
 	for i in s.pegs.size():
 		if s.pegs[i]:start|=1<<i
 	var dirs=P.DIRS.duplicate()
-	if s.variant=="triangle":dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1]]
+	if P.peg_shape(s.variant)=="triangle":dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1]]
 	for i in s.holes.size():
 		var p=s.holes[i]
 		for d in dirs:
