@@ -59,6 +59,15 @@ func run():
 		ck("\n".join(exact)=="\n".join(old),"unchanged old lore text")
 		if id!="b.navigation":
 			ck(b._index.any(func(p):return p.content.has("illustration")),"lazy image metadata survives missing file")
+			var path="res://assets/books/lore_illustrations/%s.webp"%id.replace(".","_")
+			if ResourceLoader.exists(path):
+				var folio=-1
+				for j in b._pages.size():
+					if b._pages[j].rows.any(func(row):return row.kind=="image"):folio=j;break
+				ck(folio>=0,"actual engraving folio")
+				if folio>=0:
+					b._paint(0,folio)
+					ck(b._slots[0].page.get_children().any(func(n):return n is TextureRect and n.texture!=null),"actual lazily painted engraving")
 	print("physical ink + gesture: ",checks," checks, ",failures," failures")
 	quit(1 if failures>0 else 0)
 
