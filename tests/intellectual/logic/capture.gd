@@ -15,9 +15,9 @@ func _initialize()->void:_run.call_deferred()
 func _setup()->void:
 	root.size=Vector2i(1280,720)
 	world=Node3D.new();root.add_child(world)
-	var env=WorldEnvironment.new();env.environment=Environment.new();env.environment.background_mode=Environment.BG_COLOR;env.environment.background_color=Color("#161d1b");env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.environment.ambient_light_color=Color("#e6d9bb");env.environment.ambient_light_energy=.55;world.add_child(env)
-	var light=DirectionalLight3D.new();world.add_child(light);light.rotation_degrees=Vector3(-65,-25,0);light.light_color=Color("#ffe3c3");light.light_energy=1.15;light.shadow_enabled=true
-	var rim=OmniLight3D.new();world.add_child(rim);rim.position=Vector3(.34,.7,.25);rim.light_energy=.45;rim.light_color=Color("#bdd3e0");rim.omni_range=2.
+	var env=WorldEnvironment.new();env.environment=Environment.new();env.environment.background_mode=Environment.BG_COLOR;env.environment.background_color=Color("#161d1b");env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.environment.ambient_light_color=Color("#e6d9bb");env.environment.ambient_light_energy=.40;world.add_child(env)
+	var light=DirectionalLight3D.new();world.add_child(light);light.rotation_degrees=Vector3(-65,-25,0);light.light_color=Color("#ffe3c3");light.light_energy=.78;light.shadow_enabled=true
+	var rim=OmniLight3D.new();world.add_child(rim);rim.position=Vector3(.34,.7,.25);rim.light_energy=.22;rim.light_color=Color("#bdd3e0");rim.omni_range=2.
 	cam=Camera3D.new();world.add_child(cam);cam.position=Vector3(0,.84,.075);cam.look_at(Vector3.ZERO);cam.fov=52;cam.current=true
 func _scene(game:String,v:String,seed:int,options:Dictionary={})->void:
 	if is_instance_valid(surf):world.remove_child(surf);surf.queue_free()
