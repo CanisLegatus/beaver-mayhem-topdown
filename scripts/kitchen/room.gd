@@ -213,6 +213,20 @@ func _int_restore_next()->void:
  _actions()
 
 func _int_ready(_id:String)->void:
+ # Shared physical surfaces model the tray thickness below local zero.
+ # Align the actual bottom of the placed mesh to the real kitchen support.
+ var a:Node3D=intellectual.anchor
+ if is_instance_valid(a) and not intellectual.current_spot.is_empty() and not a.has_meta("kitchen_contact"):
+  var bottom:=INF
+  for mesh_node in a.find_children("*","MeshInstance3D",true,false):
+   var mesh:=mesh_node as MeshInstance3D
+   if mesh.mesh!=null and mesh.is_visible_in_tree():
+    var bounds:AABB=mesh.global_transform*mesh.get_aabb()
+    bottom=minf(bottom,bounds.position.y)
+  if is_finite(bottom):
+   var clearance:float=stage.support_height("table")+.001-bottom
+   if absf(clearance)<.1:a.global_position.y+=clearance
+   a.set_meta("kitchen_contact",true)
  if _int_restore_running:
   _int_restore_running=false
   _int_restore_next.call_deferred()
@@ -298,6 +312,11 @@ func _int_table_actions()->void:
 
 func _int_play_actions()->void:
  exact_row.hide()
+ panel_rect.visible=not is_instance_valid(intellectual.reading_node)
+ panel_rect.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+ cross.hide()
+ if is_instance_valid(move_pad):move_pad.hide()
+ hint.text=""
  if is_instance_valid(object_card):object_card.hide()
  if is_instance_valid(intellectual.reading_node):
   # Physical book handles pages/gestures. No overlay navigation.
@@ -821,6 +840,10 @@ func _actions() -> void:
  primary_rank=-100
  primary_action=Callable()
  if _int_captures():_int_play_actions();return
+ panel_rect.visible=not book.visible
+ panel_rect.add_theme_stylebox_override("panel",StyleBoxEmpty.new() if touch_controls else _paper(true))
+ cross.visible=not book.visible
+ if is_instance_valid(move_pad):move_pad.visible=not book.visible
  var id:=focus_id
  var dest:=_data_id(id)
  var src:=_data_id(holding)
