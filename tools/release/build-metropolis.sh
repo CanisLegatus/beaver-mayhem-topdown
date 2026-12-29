@@ -304,6 +304,32 @@ XDG_DATA_HOME="$tmp/observation-data" XDG_CONFIG_HOME="$tmp/observation-config" 
   timeout 300 godot --headless --fixed-fps 60 --path "$project" -s tools/basement_study/metro_observation_proof.gd -- "$tmp" 10 2>&1 | tee "$tmp/observation.log"
 grep -Fq 'OBSERVATION PASS' "$tmp/observation.log"
 if grep -Eq 'SCRIPT ERROR|Parse Error|ObjectDB instances were leaked' "$tmp/observation.log"; then exit 1; fi
+# Preserve every previously mandatory extended smoke scenario in full QA.
+check_fixed guard_portals_r14 "$tmp/extended-guard_portals_r14.log" 30
+check_fixed guard_perimeter_r14 "$tmp/extended-guard_perimeter_r14.log" 30
+check_fixed guard_sky_r14 "$tmp/extended-guard_sky_r14.log" 30
+check_fixed guard_schedule_r15 "$tmp/extended-guard_schedule_r15.log" 30
+check_fixed guard_power_runtime_r15 "$tmp/extended-guard_power_runtime_r15.log" 30
+check_fixed guard_freecell_retry_r15 "$tmp/extended-guard_freecell_retry_r15.log" 30
+check_fixed guard_foley_r15 "$tmp/extended-guard_foley_r15.log" 30
+check_fixed guard_interaction_foley_r15 "$tmp/extended-guard_interaction_foley_r15.log" 30
+check_fixed guard_raccoon_logic "$tmp/extended-guard_raccoon_logic.log" 30
+check_fixed guard_raccoon_runtime "$tmp/extended-guard_raccoon_runtime.log" 30
+check_fixed guard_raccoon_persistence "$tmp/extended-guard_raccoon_persistence.log" 30
+check_fixed guard_raccoon_motion "$tmp/extended-guard_raccoon_motion.log" 30
+check_fixed guard_raccoon_panic "$tmp/extended-guard_raccoon_panic.log" 30
+check_fixed guard_raccoon_fight_runtime "$tmp/extended-guard_raccoon_fight_runtime.log" 30
+check_fixed guard_raccoon_service_team "$tmp/extended-guard_raccoon_service_team.log" 30
+check_fixed guard_raccoon_defeat "$tmp/extended-guard_raccoon_defeat.log" 30
+check_fixed guard_raccoon_defeat_visual "$tmp/extended-guard_raccoon_defeat_visual.log" 30
+check_fixed guard_raccoon_mass_runtime_r20 "$tmp/extended-guard_raccoon_mass_runtime_r20.log" 30
+check_fixed guard_pest_payment_r21 "$tmp/extended-guard_pest_payment_r21.log" 30
+check_fixed guard_world_isolation_r22 "$tmp/extended-guard_world_isolation_r22.log" 30
+check_fixed guard_shift_weather_warm_r22 "$tmp/extended-guard_shift_weather_warm_r22.log" 30
+check_fixed guard_cloud_transition_r26 "$tmp/extended-guard_cloud_transition_r26.log" 60
+check_fixed guard_schedule_resume_r25 "$tmp/extended-guard_schedule_resume_r25.log" 60
+check_fixed guard_loading_progress_r30 "$tmp/guard-loading-r30.log" 60
+
 else
   # Internal tester releases: short real-entry smoke and recent regression
   # routes. All exhaustive scenarios above remain available in full mode.
@@ -317,55 +343,17 @@ else
       timeout 180 godot --headless "${clock[@]}" --path "$project" -s "tests/$name.gd" "$@" 2>&1 | tee "$stage/check.log"
     if grep -Eq 'FAILED|^FAIL[: ]|SCRIPT ERROR|Parse Error' "$stage/check.log"; then return 1; fi
   }
+  # Focused internal-release smoke. The prior 42-scenario matrix remains
+  # available under full QA, including all unique extended guard checks.
   smoke_check metropolis_frontier_roads wall
   smoke_check metro_authored_runtime wall -- --world-30x-metropolis --seed=60 style=spacex
   grep -q '49 checks, 0 failures' "$tmp/smoke-metro_authored_runtime/check.log"
-  smoke_check road_dynamics_metrics 60
-  smoke_check guard_checkin_runtime 60
-  smoke_check guard_checkout_rules_r9 60
-  smoke_check guard_checkout_runtime_r9 60
-  smoke_check guard_hud_runtime_r9 60
-  smoke_check guard_environment_r9 60
-  smoke_check guard_dog_cards_r8 30
-  smoke_check guard_supply wall
-  smoke_check guard_portals_r14 30
-  smoke_check guard_perimeter_r14 30
-  smoke_check guard_sky_r14 30
-  # The scheduler includes radio waves in its 10,000-seed shared budget.
-  smoke_check guard_schedule_r15 30
-  smoke_check guard_radio_wave 30
-  smoke_check guard_power_runtime_r15 30
-  smoke_check guard_freecell_retry_r15 30
-  smoke_check guard_foley_r15 30
-  smoke_check guard_interaction_foley_r15 30
-  smoke_check guard_drink_sound 30 -- paid
-  smoke_check guard_raccoon_logic 30
-  smoke_check guard_raccoon_runtime 30
-  smoke_check guard_raccoon_persistence 30
-  smoke_check guard_raccoon_motion 30
-  smoke_check guard_raccoon_panic 30
-  smoke_check guard_raccoon_fight_runtime 30
-  smoke_check guard_raccoon_service_team 30
-  smoke_check guard_raccoon_defeat 30
-  smoke_check guard_raccoon_defeat_visual 30
-  smoke_check guard_raccoon_mass_runtime_r20 30
-  smoke_check guard_pest_payment_r21 30
-  smoke_check guard_world_isolation_r22 30
-  smoke_check guard_shift_weather_warm_r22 30
-  smoke_check guard_cloud_transition_r26 60
-  smoke_check guard_schedule_resume_r25 60
-  smoke_check digger_excavator_r8 60
   smoke_check digger_quarry_entry 30 -- digger_seed=24681
-  smoke_check digger_quarry_service 30 -- digger_seed=24681
-  smoke_check fashion_touch_rounds 30
-  smoke_check maritime_market_bridge wall
-  smoke_check basement_refresh_runtime 60 -- --world-30x-metropolis --seed=60
-  smoke_check full_frame_all_3d 60 -- --family-touch-qa
-  mkdir -p "$tmp/observation-data" "$tmp/observation-config" "$tmp/observation-cache"
-  XDG_DATA_HOME="$tmp/observation-data" XDG_CONFIG_HOME="$tmp/observation-config" XDG_CACHE_HOME="$tmp/observation-cache" \
-    timeout 180 godot --headless --fixed-fps 60 --path "$project" -s tools/basement_study/metro_observation_proof.gd -- "$tmp" 10 2>&1 | tee "$tmp/observation.log"
-  grep -Fq 'OBSERVATION PASS' "$tmp/observation.log"
-  if grep -Eq 'SCRIPT ERROR|Parse Error|ObjectDB instances were leaked' "$tmp/observation.log"; then exit 1; fi
+  smoke_check guard_loading_progress_r30 60
+  smoke_check guard_flashlight_r29 60
+  smoke_check guard_repair_return_r29 60
+  smoke_check guard_shift_weather_warm_r22 30
+  smoke_check guard_supply wall
 fi
 # Both profiles retain the native engine, actual packed boot/save, content,
 # signing, archive and architecture verification below.
