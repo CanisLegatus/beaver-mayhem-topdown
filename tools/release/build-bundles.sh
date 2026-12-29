@@ -10,6 +10,22 @@ umask 077
 package="org.canislegatus.beavermayhem"
 apk="beaver-mayhem-v$version-arm64.apk"
 channel="update"
+# Opt-in preview only. Never change the existing production bundle path.
+strategy_preview="${BEAVER_STRATEGY_NATIVE_PREVIEW:-0}"
+strategy_source=""
+if [[ "$strategy_preview" == 1 ]]; then
+  strategy_ref="${GITHUB_REF_NAME:-$(git -C "$repo" symbolic-ref --quiet --short HEAD || true)}"
+  [[ "$strategy_ref" == preview/* && "${GITHUB_REF_TYPE:-branch}" == branch ]] || {
+    echo "Strategy native packaging requires an explicit preview branch." >&2; exit 1;
+  }
+  strategy_source="strategy-native-source.zip"
+  [[ ! -e "$out/$strategy_source" ]] || {
+    echo "Use a fresh output directory for the matching strategy source companion." >&2; exit 1;
+  }
+elif [[ "$strategy_preview" != 0 ]]; then
+  echo "BEAVER_STRATEGY_NATIVE_PREVIEW must be 0 or 1." >&2; exit 1
+fi
+
 if [[ -n "${BEAVER_MAYHEM_SIGNING_BUNDLE:-}" ]]; then
   [[ -n "${ANDROID_HOME:-}" && -n "${JAVA_HOME:-}" ]]
   tool="$ANDROID_HOME/build-tools/35.0.1"
@@ -39,6 +55,7 @@ else
     -dname "CN=Beaver Mayhem World Edition $version"
 fi
 unset BEAVER_MAYHEM_SIGNING_BUNDLE
+
 
 mkdir -p "$tmp/project" "$tmp/config/godot" "$tmp/cache" "$tmp/data/godot"
 templates="${GODOT_TEMPLATES_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates}"
@@ -74,6 +91,16 @@ export KATAGO_DIR="$tmp/katago"
 bash "$project/tools/go/prepare-katago.sh" "$KATAGO_DIR"
 bash "$project/tools/go/prepare-katago-models.sh" "$KATAGO_DIR"
 bash "$project/tools/chess/stockfish-source.sh" "$out/$stockfish_source"
+if [[ "$strategy_preview" == 1 ]]; then
+  strategy_linux="${BEAVER_STRATEGY_NATIVE_LINUX_ARTIFACT:-$tmp/strategy-linux}"
+  if [[ -z "${BEAVER_STRATEGY_NATIVE_LINUX_ARTIFACT:-}" ]]; then
+    bash "$project/docs/intellectual/strategy_native_build.sh" linux "$strategy_linux"
+  fi
+  python3 "$project/tools/strategy/package-strategy-android.py" linux-stage "$strategy_linux" "$tmp" \
+    --source-output "$out/$strategy_source"
+  export BEAVER_YANEURAOU_BIN="$tmp/yaneuraou"
+  export BEAVER_FAIRY_STOCKFISH_BIN="$tmp/fairy_stockfish"
+fi
 # Use focused green regressions; historical pursuit/ambush checks have known baseline failures.
 qa_status=0
 CHECKS='go_engine go_home go_record chess_engine chess_record chess_home twenty_one_home jigota bell_motion jigota_home_ejection swan_wings player_home home_macro_strategy kitchen_sim kitchen_home kitchen_touch billiards_physics billiards_rules billiards_home billiards_touch family_life_home family_3d_presentation interior_layout interior_portals resident_occupancy actor_proportions civic_buildings generated_doors interior_pursuit interior_pursuit_room indoor_pursuit_playthrough civic_services_playthrough civic_law civic_law_world local_civic_crowd storefront_hours transit_network transit_route_stress metro_pavilion transit_capacity transit_view metro_ride metro_station_journey surface_bus_home street_traffic interiors_transit_home loading_overlay engine_loading book_pages books_home chess_impact family_roulette front_menu_playthrough far_resident_locality far_strategy_aggregation local_obstacle_index local_nav_reuse near_ai_budget runtime_budget runtime_loop near_miss_index projectile_draw panic_routes investigation_redraw living_physical living_traffic war_edges war_navigation strategy_physical campaign_streets_playthrough npc_region_playthrough' GODOT_BIN="$(command -v godot)" bash "$project/tools/check.sh" || qa_status=1
@@ -89,6 +116,9 @@ cp "$project/assets/billiards/audio/CREDITS.md" "$tmp/Billiards-Audio-Credits.md
 cp "$project/assets/audio/metro/ATTRIBUTION.md" "$tmp/Metro-Audio-Credits.md"
 zip -jq "$out/$linux" "$tmp/BeaverMayhem.x86_64" "$repo/LICENSE" "$repo/assets/audio/CREDITS.md" "$tmp/Billiards-Audio-Credits.md" "$tmp/Metro-Audio-Credits.md" "$STOCKFISH_BIN" "$tmp"/stockfish-linux/notices/Stockfish-*
 (cd "$tmp" && zip -qr "$out/$linux" katago)
+if [[ "$strategy_preview" == 1 ]]; then
+  (cd "$tmp" && zip -qr "$out/$linux" yaneuraou fairy_stockfish strategy-native-sources)
+fi
 unzip -tq "$out/$linux"
 
 assets=("$linux" "$stockfish_source")
@@ -100,7 +130,18 @@ if [[ -n "$apk" ]]; then
   python3 "$project/tools/chess/package-android-engine.py" "$tmp/unsigned.apk" "$tmp/chess.apk" "$tmp/stockfish-android"
   bash "$project/tools/go/build-katago-android.sh" "$tmp/katago-android" "${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
   python3 "$project/tools/go/package-katago-android.py" "$tmp/chess.apk" "$tmp/chess-and-go.apk" "$tmp/katago-android"
-  "$tool/zipalign" -P 16 -f 4 "$tmp/chess-and-go.apk" "$tmp/aligned.apk"
+  android_input="$tmp/chess-and-go.apk"
+  if [[ "$strategy_preview" == 1 ]]; then
+    strategy_android="${BEAVER_STRATEGY_NATIVE_ANDROID_ARTIFACT:-$tmp/strategy-android}"
+    if [[ -z "${BEAVER_STRATEGY_NATIVE_ANDROID_ARTIFACT:-}" ]]; then
+      ANDROID_NDK_ROOT="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}" \
+        bash "$project/docs/intellectual/strategy_native_build.sh" android "$strategy_android"
+    fi
+    python3 "$project/tools/strategy/package-strategy-android.py" "$android_input" "$tmp/strategy.apk" "$strategy_android" \
+      --source-output "$out/$strategy_source"
+    android_input="$tmp/strategy.apk"
+  fi
+  "$tool/zipalign" -P 16 -f 4 "$android_input" "$tmp/aligned.apk"
   "$tool/apksigner" sign --ks "$tmp/key.p12" --ks-key-alias "$(cat "$tmp/alias")" \
     --ks-pass "file:$tmp/password" --key-pass "file:$tmp/key_password" --v4-signing-enabled false \
     --out "$out/$apk" "$tmp/aligned.apk"
@@ -180,6 +221,35 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
         name: any(name in path for path in paths) for name in expected
     }
 PYAPK
+  if [[ "$strategy_preview" == 1 ]]; then
+    python3 - "$out/$apk" "$out/$linux" "$out/$strategy_source" <<'PYSTRATEGY'
+import hashlib, sys, zipfile
+for path, prefix, names in [
+    (sys.argv[1], "assets/strategy-native-sources/", ("lib/arm64-v8a/libstrategy_yaneuraou.so", "lib/arm64-v8a/libstrategy_fairy_stockfish.so")),
+    (sys.argv[2], "strategy-native-sources/", ("yaneuraou", "fairy_stockfish")),
+]:
+    with zipfile.ZipFile(path) as archive:
+        assert all(name in archive.namelist() for name in names)
+        assert not any((name.startswith(prefix) and name.endswith(".nnue")) or "libstrategy_pikafish.so" in name for name in archive.namelist())
+        assert not any(name.startswith(prefix) and name.endswith(".tar.gz") for name in archive.namelist())
+        assert "strategy-native-source.zip" in archive.read(prefix + "SOURCE-ACCOMPANIMENT.txt").decode()
+        for row in archive.read(prefix + "PACKAGE-SHA256SUMS").decode().splitlines():
+            sha, member = row.split("  ", 1)
+            with archive.open(member) as stream:
+                assert hashlib.file_digest(stream, "sha256").hexdigest() == sha, member
+        if path == sys.argv[2]:
+            assert all((archive.getinfo(name).external_attr >> 16) & 0o111 for name in names)
+with zipfile.ZipFile(sys.argv[3]) as source:
+    names = source.namelist()
+    assert sum(name.endswith(".tar.gz") for name in names) == 2
+    assert "YaneuraOu-android.patch" in names
+    assert "reproduce-build-linux.sh" in names and "reproduce-build-android.sh" in names
+    for row in source.read("SOURCE-SHA256SUMS").decode().splitlines():
+        sha, member = row.split("  ", 1)
+        with source.open(member) as stream:
+            assert hashlib.file_digest(stream, "sha256").hexdigest() == sha, member
+PYSTRATEGY
+  fi
   if [[ "$channel" == update ]]; then
     prior_url=https://github.com/CanisLegatus/beaver-mayhem-topdown/releases/download/v0.10.5/beaver-mayhem-v0.10.5-arm64.apk
     curl -fLsS --retry 3 "$prior_url" -o "$tmp/previous.apk"
@@ -191,7 +261,13 @@ PYAPK
   fi
   assets+=("$apk")
 fi
+if [[ "$strategy_preview" == 1 ]]; then
+  test -s "$out/$strategy_source"
+  assets+=("$strategy_source")
+fi
 (cd "$out" && sha256sum "${assets[@]}" > SHA256SUMS && sha256sum -c SHA256SUMS)
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   printf 'channel=%s\napk=%s\nlinux=%s\nstockfish_source=%s\n' "$channel" "$apk" "$linux" "$stockfish_source" >> "$GITHUB_OUTPUT"
+  if [[ "$strategy_preview" == 1 ]]; then printf 'strategy_source=%s\n' "$strategy_source" >> "$GITHUB_OUTPUT"; fi
 fi
+

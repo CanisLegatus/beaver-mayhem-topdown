@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="270" viewBox="0 0 700 270">
+<rect width="700" height="270" rx="8" fill="#efe4d0"/>
+<g font-family="DejaVu Sans,sans-serif" text-anchor="middle" fill="#332a23">
+<text x="119" y="32" font-size="21">y = 0</text>
+<rect x="43" y="64" width="48" height="48" rx="3" fill="#ae674d" stroke="#4e4339" stroke-width="1.5"/>
+<text x="67" y="97" font-size="25" font-weight="bold" fill="#332a23">1</text>
+<rect x="93" y="64" width="48" height="48" rx="3" fill="#ae674d" stroke="#4e4339" stroke-width="1.5"/>
+<text x="117" y="97" font-size="25" font-weight="bold" fill="#332a23">1</text>
+<rect x="143" y="64" width="48" height="48" rx="3" fill="#d5a35b" stroke="#4e4339" stroke-width="1.5"/>
+<text x="167" y="97" font-size="25" font-weight="bold" fill="#332a23">2</text>
+<rect x="43" y="114" width="48" height="48" rx="3" fill="#986b8c" stroke="#4e4339" stroke-width="1.5"/>
+<text x="67" y="147" font-size="25" font-weight="bold" fill="#332a23">5</text>
+<rect x="93" y="114" width="48" height="48" rx="3" fill="#6c7970" stroke="#4e4339" stroke-width="1.5"/>
+<text x="117" y="147" font-size="25" font-weight="bold" fill="#332a23">7</text>
+<rect x="143" y="114" width="48" height="48" rx="3" fill="#6c7970" stroke="#4e4339" stroke-width="1.5"/>
+<text x="167" y="147" font-size="25" font-weight="bold" fill="#332a23">7</text>
+<rect x="43" y="164" width="48" height="48" rx="3" fill="#986b8c" stroke="#4e4339" stroke-width="1.5"/>
+<text x="67" y="197" font-size="25" font-weight="bold" fill="#332a23">5</text>
+<rect x="93" y="164" width="48" height="48" rx="3" fill="#986b8c" stroke="#4e4339" stroke-width="1.5"/>
+<text x="117" y="197" font-size="25" font-weight="bold" fill="#332a23">5</text>
+<rect x="143" y="164" width="48" height="48" rx="3" fill="#6c7970" stroke="#4e4339" stroke-width="1.5"/>
+<text x="167" y="197" font-size="25" font-weight="bold" fill="#332a23">7</text>
+<text x="119" y="245" font-size="17">x → · z ↓</text>
+<text x="349" y="32" font-size="21">y = 1</text>
+<rect x="273" y="64" width="48" height="48" rx="3" fill="#7194aa" stroke="#4e4339" stroke-width="1.5"/>
+<text x="297" y="97" font-size="25" font-weight="bold" fill="#332a23">4</text>
+<rect x="323" y="64" width="48" height="48" rx="3" fill="#ae674d" stroke="#4e4339" stroke-width="1.5"/>
+<text x="347" y="97" font-size="25" font-weight="bold" fill="#332a23">1</text>
+<rect x="373" y="64" width="48" height="48" rx="3" fill="#d5a35b" stroke="#4e4339" stroke-width="1.5"/>
+<text x="397" y="97" font-size="25" font-weight="bold" fill="#332a23">2</text>
+<rect x="273" y="114" width="48" height="48" rx="3" fill="#7194aa" stroke="#4e4339" stroke-width="1.5"/>
+<text x="297" y="147" font-size="25" font-weight="bold" fill="#332a23">4</text>
+<rect x="323" y="114" width="48" height="48" rx="3" fill="#7194aa" stroke="#4e4339" stroke-width="1.5"/>
+<text x="347" y="147" font-size="25" font-weight="bold" fill="#332a23">4</text>
+<rect x="373" y="114" width="48" height="48" rx="3" fill="#ac3530" stroke="#4e4339" stroke-width="1.5"/>
+<text x="397" y="147" font-size="25" font-weight="bold" fill="#fff">×</text>
+<rect x="273" y="164" width="48" height="48" rx="3" fill="#986b8c" stroke="#4e4339" stroke-width="1.5"/>
+<text x="297" y="197" font-size="25" font-weight="bold" fill="#332a23">5</text>
+<rect x="323" y="164" width="48" height="48" rx="3" fill="#7194aa" stroke="#4e4339" stroke-width="1.5"/>
+<text x="347" y="197" font-size="25" font-weight="bold" fill="#332a23">4</text>
+<rect x="373" y="164" width="48" height="48" rx="3" fill="#6c7970" stroke="#4e4339" stroke-width="1.5"/>
+<text x="397" y="197" font-size="25" font-weight="bold" fill="#332a23">7</text>
+<text x="349" y="245" font-size="17">x → · z ↓</text>
+<text x="579" y="32" font-size="21">y = 2</text>
+<rect x="503" y="64" width="48" height="48" rx="3" fill="#648363" stroke="#4e4339" stroke-width="1.5"/>
+<text x="527" y="97" font-size="25" font-weight="bold" fill="#332a23">3</text>
+<rect x="553" y="64" width="48" height="48" rx="3" fill="#d5a35b" stroke="#4e4339" stroke-width="1.5"/>
+<text x="577" y="97" font-size="25" font-weight="bold" fill="#332a23">2</text>
+<rect x="603" y="64" width="48" height="48" rx="3" fill="#d5a35b" stroke="#4e4339" stroke-width="1.5"/>
+<text x="627" y="97" font-size="25" font-weight="bold" fill="#332a23">2</text>
+<rect x="503" y="114" width="48" height="48" rx="3" fill="#648363" stroke="#4e4339" stroke-width="1.5"/>
+<text x="527" y="147" font-size="25" font-weight="bold" fill="#332a23">3</text>
+<rect x="553" y="114" width="48" height="48" rx="3" fill="#648363" stroke="#4e4339" stroke-width="1.5"/>
+<text x="577" y="147" font-size="25" font-weight="bold" fill="#332a23">3</text>
+<rect x="603" y="114" width="48" height="48" rx="3" fill="#ded7ca" stroke="#4e4339" stroke-width="1.5"/>
+<text x="627" y="147" font-size="25" font-weight="bold" fill="#332a23">·</text>
+<rect x="503" y="164" width="48" height="48" rx="3" fill="#648363" stroke="#4e4339" stroke-width="1.5"/>
+<text x="527" y="197" font-size="25" font-weight="bold" fill="#332a23">3</text>
+<rect x="553" y="164" width="48" height="48" rx="3" fill="#ded7ca" stroke="#4e4339" stroke-width="1.5"/>
+<text x="577" y="197" font-size="25" font-weight="bold" fill="#332a23">·</text>
+<rect x="603" y="164" width="48" height="48" rx="3" fill="#ded7ca" stroke="#4e4339" stroke-width="1.5"/>
+<text x="627" y="197" font-size="25" font-weight="bold" fill="#332a23">·</text>
+<text x="579" y="245" font-size="17">x → · z ↓</text>
+</g></svg>

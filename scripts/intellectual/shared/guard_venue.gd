@@ -13,6 +13,7 @@ var anchor:Node3D
 var parked_host:Node
 var parked_anchor:Node3D
 var held_id:=""
+var pending_practice_id:=""
 var _target_cache:Dictionary={}
 var _targets_dirty:=true
 var hidden:Array[Node3D]=[]
@@ -51,6 +52,7 @@ func setup(table,store:Dictionary)->void:
   t.cozy.mark_room(cabinet)
  var on_desk:=Store.at(data,"guard","workbench")
  if not on_desk.is_empty():
+  if has_carry() and held_id!=String(on_desk.id):pending_practice_id=held_id
   held_id=String(on_desk.id)
   _restore_parked.call_deferred()
 func _restore_parked()->void:
@@ -109,10 +111,12 @@ func return_to_cabinet()->bool:
  if not has_carry():return false
  var r:=_record(held_id)
  if not Store.move(data,held_id,"guard","cabinet:"+r.game):
-  if not r.has("exercise_key") or not Store.move(data,held_id,"inventory",""):return false
+  if not Store.move(data,held_id,"inventory",""):return false
  _clear_parked()
  held_id="";_targets_dirty=true
- if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select("")
+ if not pending_practice_id.is_empty() and _record(pending_practice_id).get("location","")=="inventory":held_id=pending_practice_id
+ pending_practice_id=""
+ if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select(held_id)
  if is_instance_valid(cabinet):cabinet.refresh()
  return true
 func open_carried()->bool:
@@ -167,7 +171,7 @@ func open_carried()->bool:
  if is_instance_valid(host.surface):_reframe_table.call_deferred()
  _button("К смене",Rect2(10,8,105,38),func():t.close_guard_overlay())
  _button("Учебник",Rect2(120,8,105,38),_open_book)
- _button("Убрать в шкаф",Rect2(230,8,145,38),func():
+ _button("Убрать",Rect2(230,8,145,38),func():
   if is_instance_valid(host) and not host.busy():
    t.close_guard_overlay();return_to_cabinet())
  _button("Новая задача",Rect2(380,8,135,38),_variants)
@@ -288,7 +292,7 @@ func _process(_dt:float)->void:
 func _exercise(ex:Dictionary)->void:
  var game:=str(ex.get("game",""))
  if Registry.row(game).is_empty() or not ex.get("options",{}) is Dictionary:return
- var key:="exercise:"+game+":"+str(int(ex.get("seed",0)))+":"+str(ex.get("variant",""))
+ var key:="exercise:"+game+":"+str(int(ex.get("seed",0)))+":"+str(ex.get("variant",""))+":"+str(hash(ex.get("options",{})))
  var r:Dictionary={}
  for candidate:Dictionary in data.instances.values():
   if candidate.get("exercise_key","")==key:r=candidate;break
@@ -296,11 +300,18 @@ func _exercise(ex:Dictionary)->void:
   r=Store.create(data,"guard",key,game,int(ex.get("seed",0)))
   if r.is_empty():return
   r.exercise_key=key;r.initial_variant=str(ex.get("variant",""));r.initial_options=ex.get("options",{}).duplicate(true)
- # Practice is another persistent instance; never overwrite a real party.
+  Store.move(data,String(r.id),"inventory","")
+ elif r.location!="inventory":
+  t._set_notice("Это упражнение уже размещено на игровой поверхности.",t.AQUA);return
+ var exercise_id:=String(r.id)
+ # A printed laboratory opens a separate fixed-seed instance, not a reset
+ # of the live game or an unexplained teleport from another location.
  t.close_guard_overlay()
- held_id=String(r.id);_targets_dirty=true
- Store.move(data,held_id,"inventory","")
- if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select(held_id)
+ if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select(exercise_id)
+ if has_carry() and held_id!=exercise_id:
+  pending_practice_id=exercise_id
+  t._set_notice("Упражнение в сумке. Сначала уберите текущую игру.",t.AQUA);return
+ held_id=exercise_id;_targets_dirty=true
  if not open_carried():t._set_notice("Упражнение выбрано. Освободите стол и начните смену.",t.AQUA)
 func input(e:InputEvent)->void:
  if (not is_instance_valid(host) and not is_instance_valid(book_reader)) or t._guard_asleep() or t.view_in_motion:return

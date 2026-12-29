@@ -12,6 +12,15 @@ func await_host(venue)->void:
  while Time.get_ticks_msec()<until:
   if is_instance_valid(venue.host) and venue.host._ready_session:return
   await process_frame
+func await_camera_ready()->void:
+ var deadline:=Time.get_ticks_msec()+5000
+ while table.view_in_motion and Time.get_ticks_msec()<deadline:await process_frame
+ await wait(.10)
+func swipe_venue(venue,delta:Vector2,from:=Vector2(942.,505.))->void:
+ var touch:=InputEventScreenTouch.new();touch.index=11;touch.position=from;touch.pressed=true;venue.input(touch)
+ for i in range(1,7):
+  var drag:=InputEventScreenDrag.new();drag.index=11;drag.position=from+delta*float(i)/6.;drag.relative=delta/6.;venue.input(drag);await wait(.025)
+ var end:=InputEventScreenTouch.new();end.index=11;end.position=from+delta;end.pressed=false;venue.input(end)
 func _test()->void:
  Input.emulate_mouse_from_touch=false;root.size=Vector2i(960,540)
  for arg:String in OS.get_cmdline_user_args():
@@ -61,7 +70,7 @@ func _test()->void:
   venue._dismiss_book()
  await wait(.10)
  check(host.record.state==saved,"opening book did not destroy puzzle")
- table.close_guard_overlay();await wait(.7)
+ table.close_guard_overlay();await await_camera_ready()
  check(venue.data.instances[id].state==saved,"close preserves exact instance state")
  check(venue.return_to_cabinet(),"returned same instance to shelf")
  target_key(venue,key);await wait(.25);head.refresh()
@@ -69,10 +78,13 @@ func _test()->void:
  check(head.tool==key,"reacquire original physical case")
  await button(head.primary);await await_host(venue)
  check(is_instance_valid(venue.host) and venue.host.record.id==id and venue.host.record.state==saved,"same ID and state restored")
- table.close_guard_overlay();await wait(.2)
- venue.return_to_cabinet()
+ table.close_guard_overlay();await await_camera_ready()
+ check(venue.return_to_cabinet(),"returned held cube after second inspection")
  # A board case is transported to the existing guard desk, not a new room.
- target_key(venue,"int_slot_fifteen");await button(head.primary)
+ target_key(venue,"int_slot_fifteen");await wait(.25);head.refresh()
+ print("board target=",head.tool," active=",walker.active," looking=",head.looking," transition=",table.view_in_motion," modal=",table.guard_overlay_open())
+ check(head.tool=="int_slot_fifteen","real reticle selects Fifteen case")
+ await button(head.primary)
  check(venue.has_carry() and not is_instance_valid(venue.host),"board taken into canonical inventory")
  walker._reset_motion(Vector3(0,.032,-3.18));walker._set_outdoor(false)
  walker.sit();await wait(.7)
@@ -81,7 +93,22 @@ func _test()->void:
   check(venue.open_carried(),"real desk accepts carried board")
   await await_host(venue)
   check(is_instance_valid(venue.host) and is_instance_valid(venue.host.surface) and venue.anchor.get_parent()==table.space,"no duplicate viewport for tabletop")
+  if not is_instance_valid(venue.host) or not is_instance_valid(venue.host.surface):quit(1);return
+  await await_camera_ready()
+  var board_id:String=venue.held_id
+  var board_state:Dictionary=venue.host.record.state.duplicate(true)
+  var body_before:Vector3=walker.body.position
+  await swipe_venue(venue,Vector2(-120.,0.))
+  check(venue.glancing and not venue.host.focused and walker.body.position.is_equal_approx(body_before),"edge swipe turns freely without moving the body")
+  await swipe_venue(venue,Vector2(120.,0.),Vector2(810.,505.))
+  await wait(.4)
+  check(not venue.glancing and venue.host.focused and venue.host.record.state==board_state,"return gaze restores table and untouched state")
   await native_frame("intellectual-guard-fifteen")
+  table.close_guard_overlay();await await_camera_ready()
+  check(is_instance_valid(venue.parked_host) and is_instance_valid(venue.parked_host.surface) and venue.data.instances[board_id].anchor=="workbench","physical board remains on desk after game focus closes")
+  check(venue.open_carried(),"parked actual board can be resumed")
+  await await_host(venue)
+  check(venue.host.record.id==board_id and venue.host.record.state==board_state,"parked board same identity and state")
   table.close_guard_overlay()
  check(Store.restore(bytes_to_var(var_to_bytes(venue.data))).instances.has(id),"native save preserves exact instance")
  print("INTELLECTUAL GUARD ENTRY ",checks-failure,"/",checks)
