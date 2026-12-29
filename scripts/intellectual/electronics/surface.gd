@@ -426,7 +426,8 @@ func _digital_panel()->void:
   _row(.88,"Провода / удалить",{"ui":"tab","value":"links"})
  elif tab=="links":
   _section(.055,"ПРОВОДА · "+selected)
-  var linked=observation.wires.filter(func(w):return w[0].begins_with(selected+".") or w[1].begins_with(selected+"."))
+  var external_ports:Array=observation.instances.get(selected,{}).get("ports",{}).values()
+  var linked=observation.wires.filter(func(w):return w[0].begins_with(selected+".") or w[1].begins_with(selected+".") or (w[0] in external_ports and not w[1].begins_with(selected+"_")) or (w[1] in external_ports and not w[0].begins_with(selected+"_")))
   var pages=maxi(1,ceili(float(linked.size())/11.));links_page=clampi(links_page,0,pages-1)
   for i in 11:
    var k=links_page*11+i
@@ -457,10 +458,10 @@ func _digital_panel()->void:
  elif tab=="trace":
   _section(.055,"ЛОГИЧЕСКИЙ АНАЛИЗАТОР")
   if not source_pin.is_empty():_row(.105,"Щуп "+source_pin,{"type":"probe","pin":D.endpoint(observation,source_pin)})
-  for i in mini(10,observation.probes.size()):_label(controls,_world(Vector2(.762,.17+i*.055),.038),observation.probes[i],extent.x*.065)
+  for i in mini(12,observation.probes.size()):_label(controls,_world(Vector2(.762,.16+i*.049),.038),observation.probes[i],extent.x*.065)
   _trace_batch=MultiMeshInstance3D.new();_trace_batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;controls.add_child(_trace_batch)
-  var mesh=MultiMesh.new();mesh.transform_format=MultiMesh.TRANSFORM_3D;mesh.use_colors=true;mesh.mesh=_shape(1.,1.,1.,.09);mesh.instance_count=480;mesh.visible_instance_count=480
-  for k in 480:mesh.set_instance_transform(k,Transform3D(Basis.from_scale(Vector3.ZERO),Vector3.ZERO))
+  var mesh=MultiMesh.new();mesh.transform_format=MultiMesh.TRANSFORM_3D;mesh.use_colors=true;mesh.mesh=_shape(1.,1.,1.,.09);mesh.instance_count=576;mesh.visible_instance_count=576
+  for k in 576:mesh.set_instance_transform(k,Transform3D(Basis.from_scale(Vector3.ZERO),Vector3.ZERO))
   _trace_batch.multimesh=mesh;_trace_batch.material_override=_batch_material(false)
   _row(.79,"Очистить трассу",{"type":"clear_trace"})
  elif tab=="files":
@@ -468,8 +469,12 @@ func _digital_panel()->void:
   _row(.116,"Сохранить схему",{"ui":"name","kind":"save_circuit"})
   _row(.178,"Сделать микросхему",{"ui":"name","kind":"save_chip"})
   var names:Array=observation.saves.keys()
-  for i in mini(9,names.size()):
-   _row(.24+i*.055,"Откр. "+names[i],{"type":"load_circuit","name":names[i]})
+  var pages=maxi(1,ceili(float(names.size())/8.));file_page=clampi(file_page,0,pages-1)
+  for i in 8:
+   var k=file_page*8+i
+   if k>=names.size():break
+   _row(.24+i*.055,"Откр. "+names[k],{"type":"load_circuit","name":names[k]})
+  _row(.72,"Ещё "+str(file_page+1)+"/"+str(pages),{"ui":"file_page","pages":pages})
   _row(.80,"Очистить стенд",{"ui":"confirm","action":{"type":"clear"}})
  elif tab=="course":
   _section(.055,"УЧЕБНЫЕ СТЕНДЫ")
@@ -516,7 +521,12 @@ func _turing_panel()->void:
   _section(.055,"ПРОГРАММЫ")
   _row(.125,"Сохранить",{"ui":"name","kind":"save_program"})
   var names=observation.programs.keys()
-  for i in mini(10,names.size()):_row(.20+i*.055,names[i],{"type":"load_program","name":names[i]})
+  var pages=maxi(1,ceili(float(names.size())/10.));file_page=clampi(file_page,0,pages-1)
+  for i in 10:
+   var k=file_page*10+i
+   if k>=names.size():break
+   _row(.20+i*.055,names[k],{"type":"load_program","name":names[k]})
+  _row(.80,"Ещё "+str(file_page+1)+"/"+str(pages),{"ui":"file_page","pages":pages})
  elif tab=="course":
   _section(.055,"ЗАДАЧИ")
   var names=[["sandbox","Чистая машина"],["unary_add","Унарное сложение"],["binary_increment","Двоичный +1"],["erase","Очистка ленты"]]
@@ -553,8 +563,8 @@ func _update_dynamic_panel()->void:
  if stamp==_trace_stamp:return
  _trace_stamp=stamp;var mesh:MultiMesh=_trace_batch.multimesh
  var samples=mini(24,traces.size());var total=mini(96,traces.size())
- for i in mini(10,observation.probes.size()):
-  var pin=observation.probes[i];var y=.17+i*.055;var prev=0.
+ for i in mini(12,observation.probes.size()):
+  var pin=observation.probes[i];var y=.16+i*.049;var prev=0.
   for j in samples:
    var index=traces.size()-total+int(float(j)*float(total-1)/maxf(1.,samples-1))
    var item=traces[index];var value=str(item.pins.get(pin,"Z"));var level=-.012 if value=="1" else .012 if value=="0" else 0.
@@ -618,6 +628,7 @@ func _operate(a:Dictionary)->void:
   "bus":wire_bus=not wire_bus
   "pin_page":pin_page=(pin_page+1)%int(a.pages)
   "links_page":links_page=(links_page+1)%int(a.pages)
+  "file_page":file_page=(file_page+1)%int(a.pages)
   "tm_page":tm_page=(tm_page+1)%int(a.pages)
   "pin":_choose_pin(a.pin,a.out)
   "cancel_wire":source_pin=""

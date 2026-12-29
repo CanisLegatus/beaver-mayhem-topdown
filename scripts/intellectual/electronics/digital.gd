@@ -252,10 +252,82 @@ static func _tick(s:Dictionary)->void:
     sample[p]=s.nodes[a[0]].outputs.get(a[1],s.nodes[a[0]].inputs.get(a[1],"Z"))
   s.trace.append({"t":s.time,"pins":sample})
   if s.trace.size()>TRACE_LIMIT:s.trace.pop_front()
+## Batch-local graph: no hidden state in saves, no cross-worker mutable cache.
+## Build once from the immutable validated topology, then run only due events
+## and nodes whose inputs changed. A fresh batch evaluates all nodes once,
+## including edits between calls and restores from older versions.
 static func advance(state:Dictionary,ticks:int=1)->Dictionary:
  var s=state.duplicate(true)
- for _j in clampi(ticks,1,10000):_tick(s)
+ advance_owned(s,ticks)
  return s
+
+static func advance_owned(s:Dictionary,ticks:int=1)->void:
+ var nodes:Dictionary=s.nodes
+ var specs={};var input_links={};var fanout={};var timed={};var due={};var probes={}
+ for id in nodes:
+  var n:Dictionary=nodes[id]
+  if not specs.has(n.type):specs[n.type]=spec(n.type)
+  var links={}
+  for pin in specs[n.type].inputs:links[pin]=[]
+  input_links[id]=links
+  if n.type in ["CLOCK","BUTTON"]:timed[id]=true
+ for w in s.wires:
+  var src=split_pin(w[0]);var dst=split_pin(w[1])
+  input_links[dst[0]][dst[1]].append([nodes[src[0]].outputs,src[1]])
+  if not fanout.has(w[0]):fanout[w[0]]={}
+  fanout[w[0]][dst[0]]=true
+ for p in s.events:
+  var at=maxi(int(s.time)+1,int(s.events[p].at))
+  if not due.has(at):due[at]=[]
+  due[at].append(p)
+ for p in s.probes:
+  var a=split_pin(p)
+  if a.size()==2 and nodes.has(a[0]):probes[p]=[nodes[a[0]],a[1]]
+ var first=true
+ for _j in clampi(ticks,1,10000):
+  s.time+=1
+  var time:int=s.time
+  var dirty=timed.duplicate()
+  if first:
+   for id in nodes:dirty[id]=true
+   first=false
+  for p in due.get(time,[]):
+   # Inertial delays can replace/cancel pending transitions. Stale queue
+   # entries intentionally remain until their due time and are ignored.
+   if not s.events.has(p) or int(s.events[p].at)>time:continue
+   var a=split_pin(p);var val:String=s.events[p].value
+   if nodes.has(a[0]) and nodes[a[0]].outputs.get(a[1],"Z")!=val:
+    nodes[a[0]].outputs[a[1]]=val
+    for id in fanout.get(p,{}):dirty[id]=true
+   s.events.erase(p)
+  due.erase(time)
+  for id in dirty:
+   var n:Dictionary=nodes[id];var i={}
+   for pin in input_links[id]:
+    var result="Z"
+    for link in input_links[id][pin]:
+     var value:String=link[0].get(link[1],"Z")
+     if value=="Z":continue
+     if result=="Z":result=value
+     elif result!=value:result="X";break
+    i[pin]=result
+   n.inputs=i
+   var desired=eval_node(n,i,time)
+   for pin in desired:
+    var p=id+"."+pin;var val=bit(desired[pin])
+    if n.outputs.get(pin,"Z")==val:s.events.erase(p)
+    elif not s.events.has(p) or s.events[p].value!=val:
+     var at=time+int(n.delay)
+     s.events[p]={"at":at,"value":val}
+     if not due.has(at):due[at]=[]
+     due[at].append(p)
+  if not s.probes.is_empty():
+   var sample={}
+   for p in probes:
+    var link:Array=probes[p]
+    sample[p]=link[0].outputs.get(link[1],link[0].inputs.get(link[1],"Z"))
+   s.trace.append({"t":time,"pins":sample})
+   if s.trace.size()>TRACE_LIMIT:s.trace.pop_front()
 static func set_inputs(state:Dictionary,values:Dictionary)->Dictionary:
  var s=state.duplicate(true)
  for id in s.nodes:
@@ -285,7 +357,7 @@ static func place_chip(s:Dictionary,name:String,pos:Array)->String:
  var chip:Dictionary=s.chips[name]
  var needed=0
  for n in chip.nodes.values():needed+=8 if n.type in ["INPUT8","OUTPUT8"] else 1
- if s.nodes.size()+needed>MAX_NODES:return ""
+ if s.nodes.size()+needed>MAX_NODES or s.wires.size()+chip.wires.size()>MAX_WIRES:return ""
  var group="chip"+str(s.next_id);s.next_id+=1
  var aliases={};var con={}
  for id in chip.nodes:
@@ -329,20 +401,27 @@ static func validate(s:Dictionary)->bool:
  if not s.get("time") is int or int(s.time)<0 or not s.get("trace") is Array or s.trace.size()>TRACE_LIMIT:return false
  if not s.get("events") is Dictionary or s.events.size()>MAX_WIRES or not s.get("chips") is Dictionary or not s.get("instances") is Dictionary or not s.get("saves") is Dictionary or not s.get("probes") is Array or s.probes.size()>12:return false
  if not s.get("next_id") is int or s.next_id<1 or s.chips.size()>24 or s.saves.size()>12:return false
- for p in s.events:
-  var ev=s.events[p]
-  if not p is String or not pin_ok(s,p,true) or not ev is Dictionary or not ev.get("at") is int or int(ev.at)<int(s.time) or ev.get("value") not in ["0","1","X","Z"]:return false
+ var pin_specs={};var by_type={}
  for id in s.nodes:
   var n=s.nodes[id]
   if not n is Dictionary or n.get("type") not in TYPES or not n.get("outputs") is Dictionary or not n.get("params") is Dictionary or not n.get("memo") is Dictionary:return false
   if not n.get("pos") is Array or n.pos.size()!=2 or not n.get("delay") is int or n.delay<1 or n.delay>20 or not n.get("inputs") is Dictionary:return false
-  if n.outputs.size()!=spec(n.type).outputs.size():return false
+  if not by_type.has(n.type):by_type[n.type]=spec(n.type)
+  pin_specs[id]=by_type[n.type]
+  if n.outputs.size()!=pin_specs[id].outputs.size():return false
   for coord in n.pos:
    if not (coord is float or coord is int) or not is_finite(float(coord)) or float(coord)<0. or float(coord)>1.:return false
   for pin in n.outputs:
-   if pin not in spec(n.type).outputs or n.outputs[pin] not in ["0","1","X","Z"]:return false
+   if pin not in pin_specs[id].outputs or n.outputs[pin] not in ["0","1","X","Z"]:return false
+ for p in s.events:
+  var ev=s.events[p]
+  if not p is String or not ev is Dictionary or not ev.get("at") is int or int(ev.at)<int(s.time) or ev.get("value") not in ["0","1","X","Z"]:return false
+  var a=split_pin(p)
+  if a.size()!=2 or not pin_specs.has(a[0]) or a[1] not in pin_specs[a[0]].outputs:return false
  for w in s.wires:
-  if not w is Array or w.size()!=2 or not w[0] is String or not w[1] is String or not pin_ok(s,w[0],true) or not pin_ok(s,w[1],false):return false
+  if not w is Array or w.size()!=2 or not w[0] is String or not w[1] is String:return false
+  var a=split_pin(w[0]);var b=split_pin(w[1])
+  if a.size()!=2 or b.size()!=2 or not pin_specs.has(a[0]) or not pin_specs.has(b[0]) or a[1] not in pin_specs[a[0]].outputs or b[1] not in pin_specs[b[0]].inputs:return false
  return true
 
 ## This fixture is a real one-cycle datapath. Every bit is a wire. No instruction interpreter.
