@@ -1,0 +1,11 @@
+# R33 — recurring flashlight activation and dog balance
+
+The v0.38.0 Poco playtest reported a hitch on every activation, not only the first. R32 adds actual held-model and shadowed beam prewarm in powered/blackout, day/night and wet cases; that doesn't prove recurring GPU cost is eliminated.
+
+R33 retains exact flashlight light energy (2.4), range (18m), angle (24°), shadow settings and native rendering resolution. The original static model had 20 mesh instances and 20 surfaces. An exact triangle-record-preserving repack yields two mesh instances (opaque batch and separate blended lens), eight material surfaces and the same 23,444 triangles, material definitions, UVs/normals, texture bytes and transforms. The change removes repeated visibility updates for 18 instances per model and 12 draw surfaces, without lowering geometry quality. A standalone Godot 4.8 headless visibility microbenchmark reports P50 2.89→0.40µs, P95 7.24→2.84µs; that measures CPU-side submissions, not actual GPU frame time. The authoring script documents the exact input/output parity check.
+
+A settled seated camera no longer rewrites its transform each frame; original interpolation persists until the existing Godot approximate-equality tolerance. A Godot 4.8 headless notification harness shows 0 pose mismatches over 120 interpolation frames, then 60→0 child transform notifications for 60 settled frames. No unnecessary supply sync when toggling off or repeated HUD refresh when toggling on. The physical installed charge, sound, held/shelf exclusivity and light settings remain unchanged.
+
+Zhuchka auto-interception is restored at exactly 90% satiety; lower tiers remain unchanged. The shared quarry rule changes consistently. Dog QA run 52585527899: supply 161/161, radio 3943/3943, dog 18/18, quarry economy 28/28 (4150 total).
+
+Moving positional shadow maps still incur GPU cost; actual Android frame timing and the original hitch remain unverified. No FPS caps, shadow disabling, or resolution changes are introduced.
