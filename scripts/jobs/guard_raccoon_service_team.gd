@@ -12,7 +12,7 @@ const METAL=preload(AUDIO_DIR+"metal_clang.ogg")
 const WOOD=preload(AUDIO_DIR+"wood_crack.ogg")
 const WHOOSH=preload(AUDIO_DIR+"whip_whoosh.ogg")
 const RICOCHET=preload(AUDIO_DIR+"ricochet_field.ogg")
-const SHOUTS=[preload(AUDIO_DIR+"shout_fire_in_hole.ogg"),preload(AUDIO_DIR+"shout_help.ogg"),preload(AUDIO_DIR+"shout_to_war.ogg"),preload(AUDIO_DIR+"shout_whoo.ogg")]
+const SHOUTS=[preload(AUDIO_DIR+"shout_call_for_backup.ogg"),preload(AUDIO_DIR+"shout_get_down.ogg"),preload(AUDIO_DIR+"shout_everywhere.ogg"),preload(AUDIO_DIR+"shout_fire_in_hole.ogg"),preload(AUDIO_DIR+"shout_help.ogg"),preload(AUDIO_DIR+"shout_to_war.ogg"),preload(AUDIO_DIR+"shout_whoo.ogg")]
 # Visual cue annotations of the *recorded audio clips only*, in clip seconds.
 # Generic audiovisual editing markers: not a firing-rate or weapon model.
 const REPORT_CUES=[[.081],[.590]]
@@ -78,7 +78,7 @@ func setup(owner_table,vehicle:Node3D)->void:
  smoke_texture=_gradient([Color(.73,.71,.65,.78),Color(.66,.65,.60,.48),Color(.66,.65,.60,0.)])
  for i in CREW_COUNT:_actor(i)
  for i in 15:
-  var voice:=AudioStreamPlayer3D.new();voice.name="ResponseFoley%d"%i;voice.unit_size=3.0;voice.max_distance=38.;voice.bus=&"SFX";add_child(voice);players.append(voice)
+  var voice:=AudioStreamPlayer3D.new();voice.name="ResponseFoley%d"%i;voice.unit_size=5.0 if i>=13 else 3.0;voice.max_distance=38.;voice.bus=&"SFX";add_child(voice);players.append(voice)
  for i in 12:
   var sprite:=Sprite3D.new();sprite.name="PooledResponseEffect%02d"%i;sprite.texture=smoke_texture;sprite.billboard=BaseMaterial3D.BILLBOARD_ENABLED;sprite.pixel_size=.012;sprite.shaded=false;sprite.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(sprite);sprite.hide()
   effects.append({"sprite":sprite,"at":-100.,"duration":0.,"pos":Vector3.ZERO,"kind":"","i":i})
@@ -354,7 +354,7 @@ func _fire(e:Dictionary,t:float)->void:
   "shout":
    # One or two rare, human-recorded comedy interjections per incident.
    if int(e.get("optional",0))==0 or posmod(int(table.night.seed),3)==0:
-    var index:int=posmod(int(table.night.seed)+current_shouts,SHOUTS.size())
+    var index:int=posmod(int(table.night.seed),4) if current_shouts==0 else posmod(int(table.night.seed)+current_shouts,SHOUTS.size())
     _sound(SHOUTS[index],p+Vector3.UP*.8,-1.,"shout");current_shouts+=1
   "shot","burst":
    current_shots+=1
