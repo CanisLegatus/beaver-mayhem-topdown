@@ -132,7 +132,15 @@ func _test()->void:
  ck(max_step<1.6,"bounded motion frame delta (including tumble)")
  ck(team.cast.all(func(row):return not row.body.visible),"crew leaves and hides after boarding")
  ck(team.audio_by_type.get("report",0)>=20 and team.audio_by_type.get("radio",0)>=12 and team.audio_by_type.get("accent",0)>=20 and team.burst_serial>=4,"distinct recorded report/burst, radio and foley cues actually played")
- ck(team.players.size()==13 and team.players.all(func(a):return not a.playing),"bounded independent voices stopped after service")
+ ck(team.players.size()==15 and team.players.all(func(a):return not a.playing),"bounded independent voices stopped after service")
+ ck(team.planned_pulses==team.current_pulses and team.current_pulses>team.current_shots*2 and team.max_pulse_lag<=.126,"every annotated flash/boom played within simulation frame")
+ ck(team.current_shouts>=1 and team.current_shouts<=2 and team.audio_by_type.get("shout",0)==team.current_shouts,"rare actual recorded interjections")
+ # Replay generic presentation cue annotations with 60 Hz render steps.
+ team.current_pulses=0;team.planned_pulses=0;team.max_pulse_lag=0.
+ team._queue_recorded_cues(0,100.,Team.BURST_CUES[0],"flash",Vector3.ZERO)
+ team._queue_recorded_cues(1,100.,Team.BURST_CUES[1],"flash",Vector3.ZERO)
+ for i in range(133):team._sync_recorded_cues(100.+float(i)/60.)
+ ck(team.current_pulses==team.planned_pulses and team.max_pulse_lag<=1./60.+.00001,"visual cue timing error no greater than one 60Hz frame")
  print("SERVICE TEAM ",checks-bad,"/",checks," integrated=",integrated," shots=",team.current_shots," blasts=",team.current_blasts," radio=",team.current_radios," max frame distance=",max_step," moving_count=",moving_count," active_count=",active_count," rolls=",rolls," min rolling travel=",min_roll_displacement," stage samples=",clear_count," min lane spacing=",min_lane_dist)
  for v in c.voices:v.stop()
  for v in c.fight_voices:v.stop()

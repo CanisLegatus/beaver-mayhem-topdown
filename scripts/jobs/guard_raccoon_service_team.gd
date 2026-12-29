@@ -12,6 +12,12 @@ const METAL=preload(AUDIO_DIR+"metal_clang.ogg")
 const WOOD=preload(AUDIO_DIR+"wood_crack.ogg")
 const WHOOSH=preload(AUDIO_DIR+"whip_whoosh.ogg")
 const RICOCHET=preload(AUDIO_DIR+"ricochet_field.ogg")
+const SHOUTS=[preload(AUDIO_DIR+"shout_fire_in_hole.ogg"),preload(AUDIO_DIR+"shout_help.ogg"),preload(AUDIO_DIR+"shout_to_war.ogg"),preload(AUDIO_DIR+"shout_whoo.ogg")]
+# Visual cue annotations of the *recorded audio clips only*, in clip seconds.
+# Generic audiovisual editing markers: not a firing-rate or weapon model.
+const REPORT_CUES=[[.081],[.590]]
+const BURST_CUES=[[.056,.186,.281,.385,.470,.565,.655,.740,.830,.910,.995,1.070,1.160,1.245,1.335,1.420,1.505,1.590,1.675,1.755,1.835],[.006,.086,.216,.710]]
+const BLAST_CUES=[.010]
 const CLACK=preload("res://assets/audio/jobs/guard/foley/gate_latch.ogg")
 const RADIO=[preload("res://assets/audio/jobs/guard/supply/thrashers_nasa_01.ogg"),preload("res://assets/audio/jobs/guard/supply/thrashers_nasa_02.ogg"),preload("res://assets/audio/jobs/guard/supply/thrashers_nasa_03.ogg")]
 const SQUELCH=preload("res://assets/audio/jobs/guard/supply/radio_squelch.ogg")
@@ -50,6 +56,12 @@ var last_time:= -1.
 var audio_serial:=0
 var audio_by_type:Dictionary={}
 var burst_serial:=0
+var current_shouts:=0
+var current_pulses:=0
+var queued_pulses:Array[Dictionary]=[]
+var recent_pulse:Array[float]=[-100.,-100.,-100.,-100.,-100.]
+var max_pulse_lag:=0.
+var planned_pulses:=0
 var flash_texture:GradientTexture2D
 var smoke_texture:GradientTexture2D
 var flash_lamp:OmniLight3D
@@ -65,7 +77,7 @@ func setup(owner_table,vehicle:Node3D)->void:
  flash_texture=_gradient([Color(1.,.98,.65,1.),Color(1.,.54,.12,.92),Color(1.,.18,.025,0.)])
  smoke_texture=_gradient([Color(.73,.71,.65,.78),Color(.66,.65,.60,.48),Color(.66,.65,.60,0.)])
  for i in CREW_COUNT:_actor(i)
- for i in 13:
+ for i in 15:
   var voice:=AudioStreamPlayer3D.new();voice.name="ResponseFoley%d"%i;voice.unit_size=3.0;voice.max_distance=38.;voice.bus=&"SFX";add_child(voice);players.append(voice)
  for i in 12:
   var sprite:=Sprite3D.new();sprite.name="PooledResponseEffect%02d"%i;sprite.texture=smoke_texture;sprite.billboard=BaseMaterial3D.BILLBOARD_ENABLED;sprite.pixel_size=.012;sprite.shaded=false;sprite.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(sprite);sprite.hide()
@@ -73,12 +85,12 @@ func setup(owner_table,vehicle:Node3D)->void:
  events=[{"at":.25,"kind":"radio","actor":0},{"at":5.3,"kind":"clack","actor":1},
   {"at":8.4,"kind":"radio","actor":1},{"at":9.25,"kind":"shot","actor":0},{"at":10.15,"kind":"burst","actor":3},
   {"at":10.7,"kind":"shot","actor":0},{"at":11.1,"kind":"shot","actor":1},
-  {"at":11.7,"kind":"shot","actor":2},{"at":12.5,"kind":"blast","actor":1},
+  {"at":11.7,"kind":"shot","actor":2},{"at":12.15,"kind":"shout","actor":1},{"at":12.5,"kind":"blast","actor":1},
   {"at":13.2,"kind":"shot","actor":0},{"at":13.6,"kind":"shot","actor":2},{"at":13.95,"kind":"burst","actor":3},
   {"at":14.8,"kind":"radio","actor":4},{"at":15.35,"kind":"shot","actor":4},{"at":16.1,"kind":"burst","actor":1},
   {"at":17.4,"kind":"blast","actor":0},{"at":18.1,"kind":"shot","actor":2},{"at":18.65,"kind":"shot","actor":0},
   {"at":19.2,"kind":"shot","actor":4},{"at":19.75,"kind":"burst","actor":3},{"at":21.0,"kind":"radio","actor":0},
-  {"at":22.4,"kind":"burst","actor":1},{"at":23.85,"kind":"shot","actor":4},{"at":25.05,"kind":"blast","actor":0},
+  {"at":22.4,"kind":"burst","actor":1},{"at":23.0,"kind":"shout","actor":4,"optional":1},{"at":23.85,"kind":"shot","actor":4},{"at":25.05,"kind":"blast","actor":0},
   {"at":26.0,"kind":"clack","actor":2},{"at":26.65,"kind":"burst","actor":2},{"at":28.2,"kind":"shot","actor":3},
   {"at":29.5,"kind":"radio","actor":1},{"at":30.9,"kind":"shot","actor":0},{"at":32.1,"kind":"burst","actor":4},
   {"at":34.15,"kind":"shot","actor":2},{"at":35.5,"kind":"blast","actor":1},{"at":36.85,"kind":"burst","actor":3},
@@ -202,12 +214,8 @@ func _stage_sample(i:int,age:float,duration:float)->Dictionary:
 
 func _pop_pose(i:int,t:float)->float:
  # A brief cartoon wince tied to presentation cues, not a ballistic recoil.
- var result:=0.
- for e:Dictionary in events:
-  if int(e.actor)!=i or e.kind not in ["shot","burst"]:continue
-  var since:=t-float(e.at)
-  if since>=0. and since<.27:result=maxf(result,sin(PI*since/.27)*(1.-.6*since/.27))
- return result
+ var since:=t-recent_pulse[i]
+ return exp(-since*17.) if since>=0. and since<.18 else 0.
 
 func _tuck_pose(motion,phase:float)->void:
  # Pull knees and snout toward the body during the moving somersault; use
@@ -296,6 +304,7 @@ func _sound(stream:AudioStream,p:Vector3,db:float,kind:="foley")->void:
  if kind=="report":start=3;count=5
  elif kind=="radio":start=8;count=2
  elif kind=="accent":start=10;count=3
+ elif kind=="shout":start=13;count=2
  var pick:=start
  for i in range(start,start+count):
   if not players[i].playing:pick=i;break
@@ -310,20 +319,54 @@ func _fx(kind:String,pos:Vector3,now:float,span:float)->void:
   if float(row.at)+float(row.duration)<float(slot.at)+float(slot.duration):slot=row
  slot.at=now;slot.duration=span;slot.pos=pos;slot.kind=kind
 
+func _queue_recorded_cues(actor:int,t:float,marks:Array,kind:String,point:Vector3)->void:
+ for marker in marks:
+  queued_pulses.append({"at":t+float(marker),"actor":actor,"kind":kind,"point":point,"first":marker==marks[0]})
+  planned_pulses+=1
+
+func _sync_recorded_cues(t:float)->void:
+ # The audio clip starts once. Its individual visual annotations then follow
+ # its presentation clock; use the live animated prop point on every cue.
+ # No catch-up flashes when the game clock jumps past a whole event.
+ var pending:Array[Dictionary]=[]
+ for cue in queued_pulses:
+  var at:float=cue.at
+  if at>t:pending.append(cue);continue
+  if t-at>.30:continue
+  var actor:int=cue.actor;var row:Dictionary=cast[actor]
+  current_pulses+=1;max_pulse_lag=maxf(max_pulse_lag,t-at)
+  if cue.kind=="blast":
+   var point:Vector3=cue.point
+   _fx("blast",point,t,.45);_fx("smoke",point,t,3.8);_fx("smoke",point+Vector3(.3,0.,.15),t,3.2)
+  else:
+   recent_pulse[actor]=at
+   var point:Vector3=to_local(row.prop.get_node("CartoonFlashPoint").global_position)
+   _fx("flash",point,t,.064)
+   if cue.first:_fx("smoke",point,t,1.45)
+ queued_pulses=pending
+
 func _fire(e:Dictionary,t:float)->void:
  var row:Dictionary=cast[int(e.actor)];var p:Vector3=row.body.position
  match e.kind:
   "radio":
    current_radios+=1;_sound(SQUELCH,p,-12.,"radio");_sound(RADIO[(current_radios-1)%RADIO.size()],p,-6.,"radio")
   "clack":_sound(CLACK,p,-12.)
+  "shout":
+   # One or two rare, human-recorded comedy interjections per incident.
+   if int(e.get("optional",0))==0 or posmod(int(table.night.seed),3)==0:
+    var index:int=posmod(int(table.night.seed)+current_shouts,SHOUTS.size())
+    _sound(SHOUTS[index],p+Vector3.UP*.8,-1.,"shout");current_shouts+=1
   "shot","burst":
    current_shots+=1
    var muzzle:Vector3=to_local(row.prop.get_node("CartoonFlashPoint").global_position)
-   _fx("flash",muzzle,t,.17 if e.kind=="burst" else .13);_fx("smoke",muzzle,t,1.45)
    if e.kind=="burst":
-    _sound(BURST[burst_serial%BURST.size()],muzzle,-4.,"report");burst_serial+=1
-    _fx("smoke",muzzle+Vector3(.1,.06,-.12),t+.12,1.6)
-   else:_sound(REPORT[current_shots%REPORT.size()],muzzle,-4.,"report")
+    var variant:=burst_serial%BURST.size()
+    _sound(BURST[variant],muzzle,-4.,"report");burst_serial+=1
+    _queue_recorded_cues(int(e.actor),t,BURST_CUES[variant],"flash",muzzle)
+   else:
+    var variant:=current_shots%REPORT.size()
+    _sound(REPORT[variant],muzzle,-4.,"report")
+    _queue_recorded_cues(int(e.actor),t,REPORT_CUES[variant],"flash",muzzle)
    # These are inert soundstage marks, not collision/trajectory/target logic.
    # Foley recordings are used to suggest a clattering bin, wood and passing noise.
    match current_shots%4:
@@ -336,7 +379,7 @@ func _fire(e:Dictionary,t:float)->void:
    current_blasts+=1
    # Harmless theatrical fog pop from a clear stage mark; just COMEDY VFX.
    var point:=Vector3(1.5 if e.actor==1 else 3.2,.24,-15.2 if e.actor==1 else -12.6)
-   _fx("blast",point,t,.45);_fx("smoke",point,t,3.8);_fx("smoke",point+Vector3(.3,0.,.15),t,3.2);_sound(THUMP,point,0.,"report");_sound(METAL,point,-9.,"accent")
+   _sound(THUMP,point,0.,"report");_queue_recorded_cues(int(e.actor),t,BLAST_CUES,"blast",point);_sound(METAL,point,-9.,"accent")
 
 func _sync_fx(t:float)->void:
  flash_lamp.hide()
@@ -348,8 +391,8 @@ func _sync_fx(t:float)->void:
   var scale_v:=lerpf(.28,.025,q) if kind=="flash" else lerpf(.55,1.65,q) if kind=="blast" else lerpf(.28,.86,q) if kind=="dust" else lerpf(.34,1.15,q)
   node.scale=Vector3.ONE*scale_v;node.position=row.pos+Vector3(.24*q,.47*q,0.) if kind=="smoke" else row.pos+Vector3(.05*q,.15*q,0.) if kind=="dust" else row.pos
   node.modulate=Color(.82,.76,.63,1.-smoothstep(.05,1.,q)) if kind=="dust" else Color(1.,1.,1.,1.-smoothstep(.15,1.,q))
-  if kind in ["flash","blast"] and age<.19:
-   flash_lamp.show();flash_lamp.position=row.pos;flash_lamp.light_energy=(2.0 if kind=="blast" else 1.15)*(1.-age/.19)
+  if kind in ["flash","blast"] and age<minf(span,.19):
+   flash_lamp.show();flash_lamp.position=row.pos;flash_lamp.light_energy=(2.0 if kind=="blast" else 1.15)*(1.-age/minf(span,.19))
 
 func _gate(elapsed:float,end:float)->void:
  var walker=table.head_look.get("walk") if is_instance_valid(table.head_look) else null
@@ -367,6 +410,7 @@ func _gate(elapsed:float,end:float)->void:
   if wanted<=0.:gate_owned=false
 
 func hide_all()->void:
+ queued_pulses.clear()
  for voice in players:
   if voice.playing:voice.stop()
  for row:Dictionary in cast:row.body.hide()
@@ -382,7 +426,7 @@ func advance(now:float,state:Dictionary,dt:float)->void:
  if due<0. or end<0. or now<due or now>end+1. or table.night.finished:
   hide_all();return
  if due!=active_due:
-  active_due=due;prev=-.01;current_shots=0;current_blasts=0;current_radios=0;burst_serial=0;audio_by_type.clear()
+  active_due=due;prev=-.01;current_shots=0;current_blasts=0;current_radios=0;burst_serial=0;audio_by_type.clear();current_shouts=0;current_pulses=0;planned_pulses=0;max_pulse_lag=0.;queued_pulses.clear();recent_pulse=[-100.,-100.,-100.,-100.,-100.]
  var t:=now-due;var end_t:=end-due
  if is_instance_valid(table.sound) and not table.sound._available():
   for voice in players:
@@ -399,4 +443,5 @@ func advance(now:float,state:Dictionary,dt:float)->void:
  if t-prev<=1.:
   for e:Dictionary in events:
    if float(e.at)>prev and float(e.at)<=t:_fire(e,t)
+ _sync_recorded_cues(t)
  _sync_fx(t);prev=t;stage_elapsed=t

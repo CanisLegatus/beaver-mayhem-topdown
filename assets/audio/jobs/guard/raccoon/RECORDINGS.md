@@ -41,3 +41,14 @@ No generated sounds. All sources linked below are author-published [CC0](https:/
 | [Freesound 148827](https://freesound.org/s/148827/) · [HQ MP3](https://cdn.freesound.org/previews/148/148827_2676248-hq.mp3) | cedarstudios | `6ee540b772ff5db30660a0ccaa06d9c50368a92951f60bb2b4f35f9933a231a9` | `response/ricochet_field.ogg` — Actual outdoor ricochet recording, 0.29–1.54 s, −4 dB |
 | [Freesound 270590](https://freesound.org/s/270590/) · [HQ MP3](https://cdn.freesound.org/previews/270/270590_3094998-hq.mp3) | michorvath | `72cca0ed83ab26d1a1ccb7b1b3acd5ac8c5235e8eb4de1837b397ad6263ebf7e` | `dog_snarl_1.ogg` — Dog bark and snarl, 0.26–1.56 s, −3 dB |
 | [Freesound 122183](https://freesound.org/s/122183/) · [HQ MP3](https://cdn.freesound.org/previews/122/122183_71257-hq.mp3) | qubodup | `cd49ef0f47cc5b487727c29863c994824fbbc66e1945d3e4fd3b0979fe2c4687` | `dog_growl_1.ogg and dog_growl_2.ogg` — Actual dog vocalizations, 0–1.7 and 4.32–7.47 s, no gain change |
+
+## R18 recorded shouts
+
+Human voices only; all CC0, full source recordings, downmixed to mono; gain −4 dB for To war and Fire in the hole, −8 dB for Help, +3 dB for Whoo. Original phrases differ from requested script; no generated or game-ripped speech.
+
+| Source | Author | SHA256 preview | Actual phrase / asset |
+|---|---|---|---|
+| [Freesound 161967](https://freesound.org/s/161967/) · [HQ MP3](https://cdn.freesound.org/previews/161/161967_71257-hq.mp3) | qubodup | `20407dc3ae2b9a82de1575af03686ac1fc866856a26a4f3c95693a756101fd49` | To war! — `response/shout_to_war.ogg` |
+| [Freesound 457961](https://freesound.org/s/457961/) · [HQ MP3](https://cdn.freesound.org/previews/457/457961_2841496-hq.mp3) | Fabrizio84 | `6bdc948db04a250af305927e72788d6cf907d96af77c2dee81062d8d720961ae` | Help! — `response/shout_help.ogg` |
+| [Freesound 854510](https://freesound.org/s/854510/) · [HQ MP3](https://cdn.freesound.org/previews/854/854510_71257-hq.mp3) | qubodup | `68384bbb7d64fa1b18da77a5897524a2f65a43e2ab5fee467ac624d85848c773` | Fire in the hole! — `response/shout_fire_in_hole.ogg` |
+| [Freesound 161340](https://freesound.org/s/161340/) · [HQ MP3](https://cdn.freesound.org/previews/161/161340_71257-hq.mp3) | qubodup | `cb5bd529026ad37daf98b4a742f0970150d4ff252b7946aaded8a21cad6b6ccd` | Whoo! — `response/shout_whoo.ogg` |
