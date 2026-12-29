@@ -2,6 +2,11 @@ extends Control
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
+signal intellectual_changed(instance_id:String)
+const IntellectualVenue=preload("res://scripts/intellectual/shared/portable_venue.gd")
+const IntellectualStore=preload("res://scripts/intellectual/shared/store.gd")
+const IntellectualRegistry=preload("res://scripts/intellectual/shared/registry.gd")
+const IntellectualBookCatalog=preload("res://scripts/books/catalog.gd")
 
 const Stage = preload("res://scripts/kitchen/stage.gd")
 const Sim = preload("res://scripts/kitchen/simulation.gd")
@@ -122,6 +127,268 @@ var recover_button:Button
 var thrown_tools:Dictionary={}
 var audio: Dictionary = {}
 
+# Companion to the existing kitchen, not a second room. All instances live
+# in the canonical inventory store; this scene owns only a presentation.
+var intellectual
+var _int_inventory
+var _int_pending_setup:Dictionary={}
+var _int_selected:=""
+var _int_restore:Array=[]
+var _int_restore_running:=false
+var _int_restore_deadline:=0
+var _int_commands:Array=[]
+var _int_command_page:=0
+var _int_viewing:=false
+var _int_camera_home:=Transform3D.IDENTITY
+var _int_camera_tween:Tween
+var _int_touch:=-1
+var _int_mouse:=false
+var _int_press_time:=0
+var _int_last:=Vector2.ZERO
+var _int_recipe_parked:=false
+const INT_RECIPE_HOME:=Vector3(1.82,.88,.51)
+const INT_RECIPE_SPOTS=[Vector3(3.23,1.067,-1.34),Vector3(2.62,1.067,-.55),Vector3(3.25,1.067,-.97),Vector3(-.72,1.007,-2.16),Vector3(-1.48,1.007,-2.14)]
+
+func setup_intellectual(data:Dictionary,venue_id:String,account:Array=[],owner_inventory=null)->bool:
+ if not data.get("instances") is Dictionary or venue_id.is_empty():return false
+ if not is_instance_valid(stage):
+  _int_pending_setup={"data":data,"venue":venue_id,"account":account,"owner":owner_inventory}
+  return true
+ if is_instance_valid(intellectual):
+  intellectual.close();intellectual.queue_free();intellectual=null
+ _int_inventory=owner_inventory
+ intellectual=IntellectualVenue.new();add_child(intellectual)
+ if not intellectual.bind_kitchen(self,data,venue_id,account):
+  intellectual.queue_free();intellectual=null;return false
+ intellectual.changed.connect(func(id:String):intellectual_changed.emit(id))
+ intellectual.notice.connect(_say)
+ intellectual.ready_for_play.connect(_int_ready)
+ intellectual.focus_changed.connect(_int_focus_changed)
+ intellectual.commands_requested.connect(func(actions:Array):
+  _int_commands=actions.duplicate(true);_int_command_page=0;_actions())
+ intellectual.book_requested.connect(func(id:String):open_intellectual_book(id))
+ intellectual.exercise_requested.connect(_int_exercise)
+ _int_restore.clear()
+ for record:Dictionary in IntellectualStore.placed(data,venue_id):
+  if intellectual.surfaces.has(record.anchor):_int_restore.append(String(record.anchor))
+ _int_restore_next.call_deferred()
+ _actions()
+ return true
+
+func select_intellectual_item(instance_id:String)->bool:
+ if not is_instance_valid(intellectual):return false
+ if instance_id.is_empty():_int_selected="";_actions();return true
+ var record:Dictionary=intellectual.store.instances.get(instance_id,{})
+ if record.get("location")!="inventory":return false
+ if not holding.is_empty():_say("Сначала поставьте кухонную утварь.");return false
+ _int_selected=instance_id
+ _say("Выбрано: "+String(IntellectualRegistry.row(record.game).get("title","Игра"))+". Подойдите к свободному столу.")
+ _actions();return true
+
+func open_intellectual_book(item_id:String)->bool:
+ if not is_instance_valid(intellectual) or _int_inventory==null or not holding.is_empty() or book.visible:return false
+ if not intellectual.open_book(item_id,_int_inventory):_say("Книга недоступна в инвентаре.");return false
+ _int_commands=[];_actions();return true
+
+func _int_exercise(exercise:Dictionary)->void:
+ # A printed exercise never creates a free item, resets an unfinished game,
+ # or teleports to the table. Use the already-owned, matching physical instance.
+ if not is_instance_valid(intellectual) or intellectual.current_id.is_empty() or not is_instance_valid(intellectual.host):return
+ var rec:Dictionary=intellectual.store.instances.get(intellectual.current_id,{})
+ if String(rec.get("game",""))!=String(exercise.get("game","")):
+  _say("Сначала разместите соответствующую игру.");return
+ if rec.get("state") is Dictionary and rec.state.get("status","playing")=="playing" and int(rec.get("moves",0))>0:
+  _say("Текущая партия сохранена. Завершите её перед упражнением.");return
+ intellectual.close_book()
+ if not intellectual.host.begin(String(exercise.get("variant",rec.variant)),exercise.get("options",{})):_say("Упражнение сейчас недоступно.")
+ _actions()
+
+func _int_restore_next()->void:
+ if not is_instance_valid(intellectual) or _int_restore_running:return
+ while not _int_restore.is_empty():
+  var spot:String=_int_restore.pop_front()
+  _int_restore_running=true;_int_restore_deadline=Time.get_ticks_msec()+6000
+  if intellectual.mount_placed(spot,false):return
+  _int_restore_running=false
+ _actions()
+
+func _int_ready(_id:String)->void:
+ if _int_restore_running:
+  _int_restore_running=false
+  _int_restore_next.call_deferred()
+ _actions()
+
+func _int_captures()->bool:
+ return is_instance_valid(intellectual) and (is_instance_valid(intellectual.reading_node) or (is_instance_valid(intellectual.host) and not intellectual.glancing))
+
+func _int_near_table()->bool:
+ if not is_instance_valid(stage) or not is_instance_valid(stage.player):return false
+ var table:Node3D=stage.anchors.get("table")
+ if not is_instance_valid(table):return false
+ var d:Vector3=stage.player.global_position-table.global_position
+ return Vector2(d.x,d.z).length()<=1.35
+
+func _int_view_table()->void:
+ if _int_viewing or not is_instance_valid(intellectual.anchor) or intellectual.current_spot.is_empty() or not _int_near_table():return
+ # Only lean the existing camera. Never relocate the player body or modify
+ # its collision, yaw/pitch or FOV to play a placed object.
+ var cam:Camera3D=stage.camera;_int_camera_home=cam.transform;_int_viewing=true
+ var target:Vector3=intellectual.anchor.global_position
+ var spec:Dictionary=IntellectualRegistry.row(intellectual.store.instances[intellectual.current_id].game)
+ var extent:Array=spec.get("extent",[.55,.55])
+ var aspect=maxf(1.,float(sub.size.x)/maxf(1.,float(sub.size.y)))
+ var height=clampf(maxf(float(extent[1]),float(extent[0])/aspect)*.88+.20,.49,1.15)
+ var pose:=Transform3D(Basis.IDENTITY,target+Vector3(0,height,.46)).looking_at(target,Vector3.UP)
+ _int_camera_tween=create_tween()
+ _int_camera_tween.tween_property(cam,"global_transform",pose,.27).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func _int_unlean()->void:
+ if not _int_viewing:return
+ if is_instance_valid(_int_camera_tween):_int_camera_tween.kill()
+ if is_instance_valid(stage) and is_instance_valid(stage.camera):stage.camera.transform=_int_camera_home
+ _int_viewing=false
+
+func _int_focus_changed(value:bool)->void:
+ _int_cancel_pointer();_set_stick(Vector2.ZERO);look_delta=Vector2.ZERO
+ if value:_int_view_table()
+ elif not is_instance_valid(intellectual) or not is_instance_valid(intellectual.reading_node):_int_unlean()
+ _actions()
+
+func _int_leave()->void:
+ if not is_instance_valid(intellectual):return
+ if is_instance_valid(intellectual.reading_node):intellectual.close_book()
+ elif is_instance_valid(intellectual.host):
+  if not intellectual.current_spot.is_empty():intellectual.park()
+  else:intellectual.close()
+ _int_commands=[];_int_unlean();_actions()
+
+func _int_try_place()->void:
+ if not _int_near_table() or not is_instance_valid(intellectual) or _int_restore_running or not holding.is_empty():return
+ for spot in ["dining_table","dining_table_left","dining_table_right","dining_table_front"]:
+  if intellectual._surface_ok(spot,_int_selected) and IntellectualStore.at(intellectual.store,intellectual.location,spot).is_empty():
+   if intellectual.place_from_inventory(_int_selected,spot,true):_int_selected="";_actions();return
+ _say("Стол занят. Уберите посуду и ингредиенты; книгу рецептов можно отложить на сервант.")
+
+func _int_play_spot(spot:String)->void:
+ if not _int_near_table() or not holding.is_empty() or _int_restore_running:return
+ if not intellectual.mount_placed(spot,true):_say("Подойдите к столу и освободите место.")
+
+func _int_take_spot(spot:String)->void:
+ if not _int_near_table() or _int_restore_running or not holding.is_empty():return
+ if not intellectual.take(spot):_say("Дождитесь окончания текущего расчёта.")
+
+func _int_held()->void:
+ if not is_instance_valid(intellectual) or _int_restore_running or not holding.is_empty():return
+ if intellectual.mount_held(_int_selected):_int_selected="";_actions()
+
+func _int_table_actions()->void:
+ if not is_instance_valid(intellectual) or _int_restore_running or not holding.is_empty():return
+ if not _int_selected.is_empty():
+  var record:Dictionary=intellectual.store.instances.get(_int_selected,{})
+  if record.get("location")=="inventory":
+   var row:Dictionary=IntellectualRegistry.row(record.game)
+   if row.get("placement")=="held":_action("Взять · "+String(row.title),_int_held,40)
+   elif focus_id=="table" and _int_near_table():_action("Поставить · "+String(row.title),_int_try_place,40)
+ if focus_id=="table" and _int_near_table():
+  for r:Dictionary in IntellectualStore.placed(intellectual.store,intellectual.location):
+   if not intellectual.surfaces.has(r.anchor):continue
+   var spot:=String(r.anchor);var title:=String(IntellectualRegistry.row(r.game).title)
+   _action("Играть · "+title,_int_play_spot.bind(spot),50)
+   _button(more_list,"Забрать · "+title,_int_take_spot.bind(spot))
+
+func _int_play_actions()->void:
+ exact_row.hide()
+ if is_instance_valid(object_card):object_card.hide()
+ if is_instance_valid(intellectual.reading_node):
+  # Physical book handles pages/gestures. No overlay navigation.
+  readout.text="";return
+ if not is_instance_valid(intellectual.host):return
+ var host=intellectual.host
+ var title:=String(IntellectualRegistry.row(intellectual.store.instances[intellectual.current_id].game).get("title","Игра"))
+ readout.text=title
+ _action("Встать" if not intellectual.current_spot.is_empty() else "Убрать",_int_leave,80)
+ if not intellectual.current_spot.is_empty():_action("Забрать",_int_take_spot.bind(intellectual.current_spot),10)
+ if _int_inventory!=null and _int_inventory.has_method("owns_book"):
+  var book_item:=String(IntellectualRegistry.row(intellectual.store.instances[intellectual.current_id].game).get("book_id",""))
+  if _int_inventory.owns_book(book_item):_action("Книга",open_intellectual_book.bind(book_item),10)
+ if not _int_commands.is_empty():
+  var begin:=_int_command_page*5
+  for a:Dictionary in _int_commands.slice(begin,begin+5):
+   if not a.has("parameter") and not a.has("min"):_button(more_list,String(a.get("label","Ход")),host.action_requested.bind(a.duplicate(true)))
+  if _int_commands.size()>5:_button(more_list,"Следующие",func():_int_command_page=(_int_command_page+1)%ceili(_int_commands.size()/5.);_actions())
+ var rec:Dictionary=intellectual.store.instances.get(intellectual.current_id,{})
+ var state:Variant=rec.get("state")
+ if state is Dictionary and (state.get("status")!="playing" or int(rec.get("moves",0))==0):
+  for row:Dictionary in host.descriptor.get("variants",[]):
+   if row.id!=rec.get("variant","") or state.get("status")!="playing":
+    _button(more_list,"Новая · "+String(row.get("title","")),func():host.begin(String(row.id),{}))
+ _pack_touch_actions()
+
+func _int_point_blocked(point:Vector3,radius:float)->bool:
+ if not is_instance_valid(intellectual):return false
+ for r:Dictionary in IntellectualStore.placed(intellectual.store,intellectual.location):
+  var spec:Dictionary=intellectual.surfaces.get(r.anchor,{})
+  var row:Dictionary=IntellectualRegistry.row(r.game)
+  if spec.is_empty() or row.is_empty() or not is_instance_valid(spec.support):continue
+  var local:Vector3=(spec.support.global_transform*spec.pose).affine_inverse()*point
+  var dim:Array=row.extent
+  if absf(local.y)<.38 and absf(local.x)<float(dim[0])*.5+radius and absf(local.z)<float(dim[1])*.5+radius:return true
+ return false
+
+func _int_recipe_reachable()->bool:
+ if not is_instance_valid(stage) or not is_instance_valid(stage.player) or not is_instance_valid(stage.anchors.get("recipe")):return false
+ var d:Vector3=stage.player.global_position-stage.anchors.recipe.global_position
+ return Vector2(d.x,d.z).length()<=1.35
+func _int_move_recipe()->void:
+ if not is_instance_valid(intellectual) or not _int_recipe_reachable() or not holding.is_empty():return
+ var recipe:Node3D=stage.anchors.recipe
+ var choices:Array=[INT_RECIPE_HOME] if _int_recipe_parked else INT_RECIPE_SPOTS
+ for candidate:Vector3 in choices:
+  if _int_point_blocked(candidate,.19):continue
+  var vacant:=true
+  for prop:Node3D in stage.props.values():
+   if not is_instance_valid(prop) or not prop.is_visible_in_tree():continue
+   var q:Vector3=prop.global_position-candidate
+   var radius=maxf(.10,float(prop.get_meta("carry_radius",.13)))
+   if absf(q.y)<.32 and Vector2(q.x,q.z).length()<radius+.20:vacant=false;break
+  if vacant:
+   recipe.global_position=candidate;_int_recipe_parked=candidate!=INT_RECIPE_HOME
+   _say("Книга рецептов перемещена.");_actions();return
+ _say("На серванте нет свободного места для книги рецептов." if not _int_recipe_parked else "Стол занят.")
+
+func _int_cancel_pointer()->void:
+ _int_touch=-1;_int_mouse=false
+ if is_instance_valid(intellectual) and "_pointer" in intellectual:intellectual._pointer=false
+
+func _int_gui(event:InputEvent)->bool:
+ if not _int_captures():return false
+ if is_instance_valid(_int_camera_tween) and _int_camera_tween.is_running():return true
+ if event is InputEventScreenTouch:
+  var px:Vector2=get_global_transform_with_canvas()*event.position
+  if event.pressed and _int_touch<0 and event.index!=move_index:
+   _int_touch=event.index;_int_press_time=Time.get_ticks_msec();_int_last=px
+   if not intellectual.pointer_press(px):_int_touch=-1
+  elif not event.pressed and event.index==_int_touch:
+   _int_touch=-1
+   if event.canceled:_int_cancel_pointer()
+   else:intellectual.pointer_release(px,Time.get_ticks_msec()-_int_press_time)
+  return true
+ if event is InputEventScreenDrag and event.index==_int_touch:
+  var px:Vector2=get_global_transform_with_canvas()*event.position
+  intellectual.pointer_drag(px,px-_int_last);_int_last=px;return true
+ if event is InputEventMouseButton and event.device!=InputEvent.DEVICE_ID_EMULATION and event.button_index==MOUSE_BUTTON_LEFT and not touch_controls:
+  var px:Vector2=get_global_transform_with_canvas()*event.position
+  if event.pressed:
+   _int_mouse=true;_int_press_time=Time.get_ticks_msec();_int_last=px
+   if not intellectual.pointer_press(px):_int_mouse=false
+  elif _int_mouse:
+   _int_mouse=false;intellectual.pointer_release(px,Time.get_ticks_msec()-_int_press_time)
+  return true
+ if event is InputEventMouseMotion and event.device!=-1 and _int_mouse:
+  var px:Vector2=get_global_transform_with_canvas()*event.position
+  intellectual.pointer_drag(px,px-_int_last);_int_last=px;return true
+ return false
+
 func setup(owner, entry: Vector2, existing = null) -> void:
  game=owner
  view_entry=entry
@@ -160,6 +427,9 @@ func _ready() -> void:
  create_tween().tween_property(splash,"modulate:a",0.0,0.65)
  if not touch_controls:_say("WASD: идти · ПКМ: оглянуться · Клик / E: действие · Q: вернуть предмет")
  _actions()
+ if not _int_pending_setup.is_empty():
+  var pending:=_int_pending_setup;_int_pending_setup={}
+  setup_intellectual(pending.data,pending.venue,pending.account,pending.owner)
 
 func _make_hud() -> void:
  var header := HBoxContainer.new()
@@ -370,6 +640,7 @@ func _page(index:int) -> void:
  page_body.scroll_to_line(0)
 
 func _toggle_book() -> void:
+ if _int_captures():_say("Сначала уберите игру или книгу.");return
  book.visible=not book.visible
  panel_rect.visible=not book.visible
  if is_instance_valid(object_card):object_card.visible=not book.visible and _has_inspected_object()
@@ -449,6 +720,7 @@ func _drop(target:String, throw:=false) -> void:
   if not point.is_finite():
    _say("Нет места. Наведи на свободную поверхность.")
    return
+  if _int_point_blocked(point,maxf(.06,float(obj.get_meta("carry_radius",.13)))):_say("Здесь разложена игра. Выберите свободное место.");return
   obj.global_position=point
   obj.global_rotation=Vector3(0,yaw_angle,0)
   snap=anchor in ["scales","sink","burner_pan","burner_pot","pot"]
@@ -548,6 +820,7 @@ func _actions() -> void:
    group.remove_child(old);old.queue_free()
  primary_rank=-100
  primary_action=Callable()
+ if _int_captures():_int_play_actions();return
  var id:=focus_id
  var dest:=_data_id(id)
  var src:=_data_id(holding)
@@ -602,7 +875,9 @@ func _actions() -> void:
     var burning:=float(burners.get(slot,0.0))>0.0
     _action("Выключить конфорку" if burning else "Зажечь конфорку",func():_heat(slot,-1.0 if burning else .5);_actions(),40)
    _action("Пламя −",func():_heat(slot,-0.25));_action("Пламя +",func():_heat(slot,0.25))
-  if id=="recipe":_action("Читать",_toggle_book)
+  if id=="recipe":
+   _action("Читать",_toggle_book)
+   if is_instance_valid(intellectual) and _int_recipe_reachable():_action("Вернуть рецепт на стол" if _int_recipe_parked else "Убрать рецепт на сервант",_int_move_recipe,5)
   if _vessel(id):
    if id=="board" and sim.mass("board")>0.0:
     _action("С доски в суп",func():_transfer_all("board","pot"))
@@ -617,6 +892,7 @@ func _actions() -> void:
   # not a reason to litter the floor.
   var toss:=_button(more_list,"Бросить",func():_drop("",true))
   toss.pressed.connect(more_panel.hide)
+ _int_table_actions()
  _pack_touch_actions()
  _refresh()
 
@@ -876,6 +1152,7 @@ func _has_inspected_object()->bool:
  return not focus_id.is_empty() and focus_id not in ["counter","table","floor"]
 
 func _refresh() -> void:
+ if _int_captures():return
  var info:=""
  if _vessel(focus_id):
   var key:=_data_id(focus_id)
@@ -924,6 +1201,8 @@ func _process(delta:float) -> void:
  _fit_viewport()
  if inactive or closed_already:return
  age+=delta
+ if _int_restore_running and Time.get_ticks_msec()>_int_restore_deadline:
+  _int_restore_running=false;_int_restore_next.call_deferred()
  gesture_time=maxf(0.0,gesture_time-delta)
  if not book.visible:
   if not holding.is_empty():
@@ -988,6 +1267,9 @@ func _process(delta:float) -> void:
 
 func _physics_process(delta:float) -> void:
  if inactive or book==null or book.visible or stage==null or closed_already:return
+ if _int_captures():
+  if stick.length_squared()>.08:_int_leave()
+  else:return
  var direction:=stick
  if not work_id.is_empty():
   var target:Vector3=stage.position_of(work_id)
@@ -1023,6 +1305,7 @@ func _aim(point:Vector2, assisted:=false) -> String:
 
 func _gui_input(event:InputEvent) -> void:
  if inactive or book.visible or closed_already:return
+ if _int_gui(event):accept_event();return
  if event is InputEventMouseMotion and event.device!=-1:
   desktop_cursor_active=true
   last_aim_cursor=event.position
@@ -1053,6 +1336,8 @@ func _gui_input(event:InputEvent) -> void:
   if moved_touch:look_delta+=event.relative
 
 func _input(event:InputEvent) -> void:
+ if event is InputEventScreenTouch and not event.pressed and event.index==_int_touch:_int_cancel_after_release.call_deferred(event.index)
+ if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT and _int_mouse:_int_cancel_mouse_after_release.call_deferred()
  # Release is global; a thumb can lift over another control after dragging.
  if event is InputEventScreenTouch and not event.pressed:
   if event.index==move_index:
@@ -1064,6 +1349,10 @@ func _input(event:InputEvent) -> void:
  if event is InputEventMouseMotion and event.device!=-1 and not inactive and not closed_already:
   last_aim_cursor=get_global_transform_with_canvas().affine_inverse()*event.position
 
+func _int_cancel_after_release(index:int)->void:
+ if _int_touch==index:_int_cancel_pointer()
+func _int_cancel_mouse_after_release()->void:
+ if _int_mouse:_int_cancel_pointer()
 func _finish_world_touch(finger:int,origin:Vector2)->void:
  # A release over another HUD widget must cancel rather than interact behind it.
  if finger==look_index and origin==last_touch:look_index=-1
@@ -1073,6 +1362,9 @@ func _activate_primary()->void:
 
 func _unhandled_key_input(event:InputEvent) -> void:
  if inactive or book.visible or more_panel.visible or closed_already:return
+ if _int_captures():
+  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:_int_leave();get_viewport().set_input_as_handled()
+  return
  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_E:
   _activate_primary()
  elif event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_Q and not holding.is_empty():
@@ -1145,17 +1437,21 @@ func reset_controls(reset_dose:=true) -> void:
 
 func set_focused(value:bool) -> void:
  inactive=not value
+ if inactive and _int_captures():_int_leave()
  reset_controls()
  if inactive:
   for cue:AudioStreamPlayer3D in audio.values():cue.stop()
 
 func cancel() -> void:
+ if _int_captures():_int_leave();return
  if more_panel.visible:
   more_panel.hide();return
  if book.visible:
   _toggle_book();return
  if closed_already:return
  closed_already=true
+ if is_instance_valid(intellectual):intellectual.close()
+ _int_unlean()
  for cue:AudioStreamPlayer3D in audio.values():cue.stop()
  reset_controls()
  if not holding.is_empty():_drop("")
@@ -1168,11 +1464,14 @@ func _snapshot_room()->Dictionary:
   var prop:=_body(id)
   if prop!=null:placements[id]={"pose":prop.global_transform,"frozen":prop.freeze}
  return {"placements":placements,"burners":burners.duplicate(),"on_hob":on_hob.duplicate(),"lid":on_pot,"scale":scale_id,
-  "opened":opened.duplicate(),"doors":stage.opened.duplicate(),"washed":washed_props.duplicate(),"doses":dose_values.duplicate(),"tap":stream_on,"thrown":thrown_tools.duplicate(true)}
+  "opened":opened.duplicate(),"doors":stage.opened.duplicate(),"washed":washed_props.duplicate(),"doses":dose_values.duplicate(),"tap":stream_on,"thrown":thrown_tools.duplicate(true),"recipe_pose":stage.anchors.recipe.global_position if is_instance_valid(stage.anchors.get("recipe")) else INT_RECIPE_HOME}
 
 func _restore_room()->void:
  var data:Dictionary=sim.room_snapshot
  if data.is_empty():return
+ var saved_recipe:Variant=data.get("recipe_pose",INT_RECIPE_HOME)
+ if saved_recipe is Vector3 and (saved_recipe==INT_RECIPE_HOME or saved_recipe in INT_RECIPE_SPOTS) and is_instance_valid(stage.anchors.get("recipe")):
+  stage.anchors.recipe.global_position=saved_recipe;_int_recipe_parked=saved_recipe!=INT_RECIPE_HOME
  for id:String in data.get("placements",{}):
   var obj:=_body(id)
   if obj==null:continue
@@ -1202,3 +1501,4 @@ func _restore_room()->void:
  for id:String in on_hob:sim.flame(id,float(burners.get(on_hob[id],0.0)))
  for id:String in data.get("doors",{}):
   if data.doors[id]:stage.toggle_storage(id)
+
