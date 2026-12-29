@@ -1,0 +1,402 @@
+{
+  "all_fives": {
+    "seed": 1,
+    "players": 2,
+    "prefix": [
+      {
+        "id": "place:27:-1",
+        "type": "place"
+      },
+      {
+        "id": "place:24:0",
+        "type": "place"
+      },
+      {
+        "id": "place:26:1",
+        "type": "place"
+      },
+      {
+        "id": "place:22:0",
+        "type": "place"
+      }
+    ]
+  },
+  "block": {
+    "seed": 3,
+    "players": 2,
+    "prefix": [
+      {
+        "id": "place:27:-1",
+        "type": "place"
+      },
+      {
+        "id": "place:24:0",
+        "type": "place"
+      },
+      {
+        "id": "place:26:1",
+        "type": "place"
+      },
+      {
+        "id": "place:5:1",
+        "type": "place"
+      },
+      {
+        "id": "place:15:0",
+        "type": "place"
+      },
+      {
+        "id": "place:14:0",
+        "type": "place"
+      },
+      {
+        "id": "place:21:0",
+        "type": "place"
+      },
+      {
+        "id": "place:4:1",
+        "type": "place"
+      },
+      {
+        "id": "place:17:0",
+        "type": "place"
+      },
+      {
+        "id": "place:13:0",
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "type": "pass"
+      }
+    ]
+  },
+  "classic": {
+    "seed": 1,
+    "players": 2,
+    "prefix": [
+      {
+        "id": "place:27:-1",
+        "type": "place"
+      },
+      {
+        "id": "place:6:0",
+        "type": "place"
+      },
+      {
+        "id": "place:26:1",
+        "type": "place"
+      },
+      {
+        "id": "place:0:0",
+        "type": "place"
+      },
+      {
+        "id": "place:25:1",
+        "type": "place"
+      },
+      {
+        "id": "place:1:0",
+        "type": "place"
+      },
+      {
+        "id": "place:16:1",
+        "type": "place"
+      },
+      {
+        "id": "place:10:0",
+        "type": "place"
+      },
+      {
+        "id": "place:15:0",
+        "type": "place"
+      },
+      {
+        "id": "place:8:0",
+        "type": "place"
+      },
+      {
+        "id": "place:7:0",
+        "type": "place"
+      },
+      {
+        "id": "draw:-1:-1",
+        "type": "draw"
+      },
+      {
+        "id": "draw:-1:-1",
+        "type": "draw"
+      },
+      {
+        "id": "draw:-1:-1",
+        "type": "draw"
+      },
+      {
+        "id": "place:11:0",
+        "type": "place"
+      },
+      {
+        "id": "draw:-1:-1",
+        "type": "draw"
+      },
+      {
+        "id": "draw:-1:-1",
+        "type": "draw"
+      }
+    ]
+  },
+  "kozel": {
+    "seed": 3,
+    "players": 4,
+    "prefix": [
+      {
+        "id": "place:0:-1",
+        "type": "place"
+      },
+      {
+        "id": "place:3:0",
+        "type": "place"
+      },
+      {
+        "id": "place:18:0",
+        "type": "place"
+      },
+      {
+        "id": "place:21:0",
+        "type": "place"
+      },
+      {
+        "id": "place:12:0",
+        "type": "place"
+      },
+      {
+        "id": "place:1:0",
+        "type": "place"
+      },
+      {
+        "id": "place:4:0",
+        "type": "place"
+      },
+      {
+        "id": "place:15:0",
+        "type": "place"
+      },
+      {
+        "id": "place:8:0",
+        "type": "place"
+      },
+      {
+        "id": "place:2:1",
+        "type": "place"
+      },
+      {
+        "id": "place:14:1",
+        "type": "place"
+      },
+      {
+        "id": "place:20:1",
+        "type": "place"
+      },
+      {
+        "id": "place:11:1",
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "type": "pass"
+      },
+      {
+        "id": "place:9:0",
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "type": "pass"
+      },
+      {
+        "id": "place:7:1",
+        "type": "place"
+      },
+      {
+        "id": "place:19:0",
+        "type": "place"
+      },
+      {
+        "id": "place:24:0",
+        "type": "place"
+      },
+      {
+        "id": "place:27:0",
+        "type": "place"
+      },
+      {
+        "id": "place:10:1",
+        "type": "place"
+      },
+      {
+        "id": "place:23:1",
+        "type": "place"
+      },
+      {
+        "id": "place:5:1",
+        "type": "place"
+      },
+      {
+        "id": "place:26:0",
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "type": "pass"
+      },
+      {
+        "id": "place:16:0",
+        "type": "place"
+      }
+    ]
+  },
+  "osel": {
+    "seed": 1,
+    "players": 4,
+    "prefix": [
+      {
+        "id": "place:27:-1",
+        "type": "place"
+      },
+      {
+        "id": "place:6:0",
+        "type": "place"
+      },
+      {
+        "id": "place:24:1",
+        "type": "place"
+      },
+      {
+        "id": "place:21:2",
+        "type": "place"
+      },
+      {
+        "id": "place:26:3",
+        "type": "place"
+      },
+      {
+        "id": "place:4:1",
+        "type": "place"
+      },
+      {
+        "id": "place:19:2",
+        "type": "place"
+      },
+      {
+        "id": "place:23:2",
+        "type": "place"
+      }
+    ]
+  },
+  "sea_kozel": {
+    "seed": 27,
+    "players": 4,
+    "prefix": [
+      {
+        "id": "place:0:-1",
+        "type": "place"
+      },
+      {
+        "id": "place:1:0",
+        "type": "place"
+      },
+      {
+        "id": "place:4:1",
+        "type": "place"
+      },
+      {
+        "id": "place:9:0",
+        "type": "place"
+      },
+      {
+        "id": "multi:[22, 18]:[1, 0]",
+        "type": "multi"
+      },
+      {
+        "id": "place:15:1",
+        "type": "place"
+      },
+      {
+        "id": "place:19:0",
+        "type": "place"
+      },
+      {
+        "id": "place:14:1",
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "type": "pass"
+      },
+      {
+        "id": "place:10:0",
+        "type": "place"
+      },
+      {
+        "id": "place:3:1",
+        "type": "place"
+      },
+      {
+        "id": "place:7:0",
+        "type": "place"
+      },
+      {
+        "id": "place:11:0",
+        "type": "place"
+      },
+      {
+        "id": "place:16:0",
+        "type": "place"
+      },
+      {
+        "id": "place:13:0",
+        "type": "place"
+      },
+      {
+        "id": "place:2:0",
+        "type": "place"
+      },
+      {
+        "id": "place:6:0",
+        "type": "place"
+      },
+      {
+        "id": "place:17:0",
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "type": "pass"
+      },
+      {
+        "id": "pass:-1:-1",
+        "type": "pass"
+      },
+      {
+        "id": "place:8:0",
+        "type": "place"
+      },
+      {
+        "id": "place:12:0",
+        "type": "place"
+      },
+      {
+        "id": "place:24:0",
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "type": "pass"
+      },
+      {
+        "id": "pass:-1:-1",
+        "type": "pass"
+      }
+    ]
+  }
+}

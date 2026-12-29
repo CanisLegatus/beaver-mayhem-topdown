@@ -22,7 +22,21 @@ static func init(variant:String,seed_:int,o:Dictionary)->Dictionary:
 	var profiles=[]
 	for i in range(n):profiles.append("zhuchka" if i==1 and bool(o.get("zhuchka",false)) else ["player","calculating","aggressive","cautious"][i])
 	var s={"game":"domino","variant":variant,"seed":seed_,"status":"playing","turn":0,"n":n,"teams":teams,"scores":score,"hand_scores":score.duplicate(),"round":0,"limit":int(o.get("limit",101 if variant=="kozel" else 125 if variant=="sea_kozel" else 100)),"profiles":profiles,"points":0,"lead_next":-1,"on_hundred":-1,"remembered":score.duplicate(),"winning_seats":[]}
-	_deal(s);return s
+	_deal(s)
+	# Printed exercises recreate a reachable position by replaying only legal
+	# moves from the original shuffled deal. No direct mutation of hidden cards.
+	if o.has("lesson"):
+		if String(o.lesson)!=variant:return {}
+		var data=JSON.parse_string(FileAccess.get_file_as_string("res://assets/intellectual/robot_domino/domino_exercises.json"))
+		if not data is Dictionary or not data.has(variant):return {}
+		var lesson:Dictionary=data[variant]
+		if seed_!=int(lesson.seed) or n!=int(lesson.players):return {}
+		for move:Dictionary in lesson.prefix:
+			var res=apply(s,move)
+			if not res.ok:return {}
+			s=res.state
+		if s.turn!=0 or s.status!="playing" or s.phase!="play" or not valid(s):return {}
+	return s
 static func _deal(s:Dictionary):
 	s.round+=1;s.on_hundred=-1;s.hands=[];s.bone=shuffle(int(s.seed)+int(s.round)*8719);s.chain=[];s.ends=[];s.last=[];s.passed=[];s.spinner=-1;s.spinner_pending=[];s.spinner_arms=false;s.pass_count=0;s.phase="play";s.status="playing";s.hand_scores.fill(0)
 	for i in range(s.n):
