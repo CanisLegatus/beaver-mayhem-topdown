@@ -48,6 +48,7 @@ func run():
 	await create_timer(.65).timeout
 	ck(b.is_inspecting() and b.page_index==page,"closed without losing bookmark")
 	for id in Catalog.ORDER:
+		if Catalog.is_card(id):continue # rich books have their own dedicated physical-book suite
 		var old=Catalog.pages(id)
 		ck(b.setup_legacy(id,Catalog.ITEMS[id].title,old,mini(3,old.size()-1),progress,cam,Vector2(.58,.42),Catalog.ITEMS[id]),"lore "+id)
 		check_uv(b)
