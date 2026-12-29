@@ -1,5 +1,6 @@
 extends RefCounted
 ## Pure rules for clockwise N,E,S,W. turn is the DECISION MAKER, player is the physical hand.
+const Deck = preload("res://scripts/cards/shared/deck.gd")
 const AI = preload("res://scripts/cards/bridge/opponent.gd")
 const SUITS = ["♠","♥","♣","♦","БК"]
 const STRAINS = [2,3,1,0,4]
@@ -23,14 +24,7 @@ static func _deal(s:Dictionary)->void:
 	s.deal=int(s.deal)+1
 	s.dealer=(int(s.dealer)+1)%4
 	s.hands=[[],[],[],[]]
-	var deck:=range(52)
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=int(s.seed) ^ (int(s.deal)*2654435761)
-	for i in range(51,0,-1):
-		var j:=rng.randi_range(0,i)
-		var temp=deck[i]
-		deck[i]=deck[j]
-		deck[j]=temp
+	var deck:=Deck.shuffled(52,int(s.seed) ^ (int(s.deal)*2654435761))
 	for i in range(52): s.hands[(int(s.dealer)+1+i)%4].append(deck[i])
 	for h in s.hands: h.sort()
 	s.history=[]
@@ -222,6 +216,8 @@ static func _end_board(s:Dictionary,passed:bool)->void:
 	s.message=("Все спасовали. " if passed else "Сдача окончена. ")+"Север–Юг: %d; Восток–Запад: %d."%[ledger.points[0],ledger.points[1]]
 	if (s.game=="whist" and maxi(int(ledger.points[0]),int(ledger.points[1]))>=5) or ledger.games.has(2):
 		s.status="finished"
+		s.winner_team=-1 if ledger.points[0]==ledger.points[1] else (0 if ledger.points[0]>ledger.points[1] else 1)
+		ledger.winner_team=s.winner_team
 		s.message+=" Итог: "+("ничья" if ledger.points[0]==ledger.points[1] else ("Север–Юг победили" if ledger.points[0]>ledger.points[1] else "Восток–Запад победили"))
 
 static func view(s:Dictionary,seat:int=0)->Dictionary:
@@ -260,7 +256,48 @@ static func validate(s:Dictionary)->bool:
 			var c:=int(x.get("card",-1))
 			if c not in range(52) or seen.has(c): return false
 			seen[c]=true
-	return seen.size()==52
+	if seen.size()!=52: return false
+	var tally:=[0,0]
+	var suit_counts:=[{}, {}, {}, {}]
+	for p in range(4):
+		for c in s.hands[p]:
+			var suit:=int(c)/13
+			suit_counts[p][suit]=int(suit_counts[p].get(suit,0))+1
+	for t in piles:
+		for x in t.cards:
+			var p:=int(x.seat)
+			var suit:=int(x.card)/13
+			suit_counts[p][suit]=int(suit_counts[p].get(suit,0))+1
+	for counts in suit_counts:
+		var total:=0
+		for n in counts.values(): total+=int(n)
+		if total!=13: return false
+	var expected:=(int(s.dealer)+1)%4 if s.game=="whist" else (int(s.declarer)+1)%4
+	for ti in range(piles.size()):
+		var t:Dictionary=piles[ti]
+		if ti<s.history.size() and t.cards.size()!=4: return false
+		if t.cards.is_empty(): continue
+		var lead:=int(t.cards[0].card)/13
+		for x in t.cards:
+			var p:=int(x.seat)
+			var suit:=int(x.card)/13
+			if p!=expected or (suit!=lead and int(suit_counts[p].get(lead,0))>0): return false
+			suit_counts[p][suit]-=1
+			expected=(expected+1)%4
+		if ti<s.history.size():
+			expected=winner(t.cards,int(s.trump))
+			if expected!=int(t.get("winner",-1)): return false
+			tally[expected%2]+=1
+	if s.tricks.size()!=2 or tally[0]!=int(s.tricks[0]) or tally[1]!=int(s.tricks[1]): return false
+	if s.phase=="play":
+		if expected!=int(s.player): return false
+		if int(s.turn)!=(int(s.declarer) if int(s.dummy)==expected else expected): return false
+	if s.phase=="auction" and (s.game!="bridge" or s.exposed or s.history.size()>0 or s.trick.size()>0 or int(s.turn)!=(int(s.dealer)+s.calls.size())%4): return false
+	if not s.score is Dictionary: return false
+	for k in ["points","games","line","log"]:
+		if not s.score.get(k) is Array: return false
+		if k!="log" and s.score[k].size()!=2: return false
+	return true
 
 static func ai_action(observation:Dictionary,seed:int)->Dictionary:
 	return AI.choose(observation,seed)
