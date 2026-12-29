@@ -35,4 +35,9 @@ func run():
  h._return_book();await process_frame
  ck(h._page=="game" and h.session.data.moves==1 and surface.visible and not is_instance_valid(h._physical_book),"restored game and removed book")
  h.suspend();h.queue_free();await process_frame;ck(not surface.visible,"close removes cards")
+ var library=Host.new();library.setup(data,"other_venue","library");library.attach_spatial(null,book,cam,Vector2.ONE,Vector2(.6,.4))
+ root.add_child(library);library.size=Vector2(1280,720);await process_frame
+ library._show_book("freecell","catalog");await process_frame
+ ck(library._page=="book" and is_instance_valid(library._physical_book),"library venue without a card surface")
+ library.queue_free();await process_frame
  print("SPATIAL HOST ",n-bad,"/",n);quit(int(bad>0))

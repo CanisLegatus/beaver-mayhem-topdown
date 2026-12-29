@@ -55,9 +55,9 @@ func attach_spatial(surface:Node3D,book_anchor:Node3D,camera:Camera3D,extent:Vec
  _surface=surface;_book_anchor=book_anchor;_camera=camera;_book_extent=book_extent
  if is_instance_valid(_surface):_surface.setup(extent,camera);_surface.clear();_surface.hide()
 func spatial_click(viewport_px:Vector2)->bool:
- if not is_visible_in_tree() or not is_instance_valid(_surface):return false
+ if not is_visible_in_tree():return false
  if _page=="book" and is_instance_valid(_physical_book):return bool(_physical_book.choose_screen(viewport_px))
- if _page=="game" and is_instance_valid(panel) and session!=null and session.playing() and session._human_turn() and not panel._busy:
+ if _page=="game" and is_instance_valid(_surface) and is_instance_valid(panel) and session!=null and session.playing() and session._human_turn() and not panel._busy:
   return bool(_surface.choose_screen(viewport_px))
  return false
 func _physical_cleanup()->void:
@@ -273,7 +273,7 @@ func _process(dt:float)->void:
 func _show_book(id:String,return_page:String)->void:
  _invalidate_pending();_save();_return_page=return_page
  _clear_children();_page="book"
- if is_instance_valid(_surface):
+ if is_instance_valid(_book_anchor) or is_instance_valid(_surface):
   _show_spatial_book(id);return
  reader=Reader.new();reader.setup(store.reading,Face.make);add_child(reader);reader.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  reader.progress_changed.connect(func(p:Dictionary):store.reading=p;changed.emit())
