@@ -26,6 +26,12 @@ var editor:TextEdit
 var monitor:SubViewport
 var console_screen:MeshInstance3D
 var readout:TextEdit
+var _live_readout:Label
+var _last_mem_hash=-1
+var _robot_controls_key=-1
+var _pose_tween:Tween
+var _robot_static_builds=0
+var _robot_control_builds=0
 var focus_console=false
 var _terrain_hash=0
 var _mesh_cache={}
@@ -130,8 +136,8 @@ func _command(text:String,pos:Vector3,action:Dictionary,r=.07):
 	_label(dynamic,text,pos+Vector3(0,.01,0),64,Color("#f0e2b9"));_target(pos,r,action)
 func show_view(o:Dictionary,animate:bool=false)->void:
 	if stage==null:return
-	observation=o.duplicate(true);targets.clear()
-	if game=="domino":_domino(o,animate)
+	if game=="domino":
+		observation=o.duplicate(true);targets.clear();_domino(o,animate)
 	else:_robot(o,animate)
 func _domino(o:Dictionary,animate:bool):
 	_clear(stage);_clear(dynamic)
@@ -200,6 +206,8 @@ func _domino(o:Dictionary,animate:bool):
 	_previous_chain=o.chain.size();_previous_bone=o.bone_count;_previous_round=o.round
 	_label(stage,"Сдача "+str(o.round)+"   Счёт "+str(o.scores),Vector3(-extent.x*.22,.012,-depth*.30),58)
 func _robot_build(o:Dictionary):
+	_robot_static_builds+=1;_robot_controls_key=-1;_last_mem_hash=-1;_last_debug_line=-1
+	if is_instance_valid(_pose_tween):_pose_tween.kill()
 	_clear(stage);_clear(dynamic);objects.clear();wheels.clear();_grip_fingers.clear();_leds.clear()
 	var map:Dictionary=o.map;var unit=minf(extent.x*.65/map.w,extent.y*.92/map.h);var origin=Vector3(-extent.x*.15,0,0)
 	_terrain_hash=hash(map.cells)
@@ -283,21 +291,24 @@ func _build_terminal(o:Dictionary):
 	var ui=VBoxContainer.new();monitor.add_child(ui);ui.size=Vector2(640,760)
 	var lbl=Label.new();lbl.text="BEAVER ROBOT CONTROLLER / R16";lbl.add_theme_font_size_override("font_size",26);ui.add_child(lbl)
 	editor=TextEdit.new();editor.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;editor.text=str(o.program);editor.custom_minimum_size=Vector2(640,430);editor.add_theme_font_size_override("font_size",24);ui.add_child(editor)
-	readout=TextEdit.new();readout.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;readout.editable=false;readout.custom_minimum_size=Vector2(640,265);readout.add_theme_font_size_override("font_size",20);ui.add_child(readout)
+	_live_readout=Label.new();_live_readout.custom_minimum_size.y=95.;_live_readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;_live_readout.add_theme_font_size_override("font_size",20);ui.add_child(_live_readout)
+	readout=TextEdit.new();readout.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;readout.editable=false;readout.custom_minimum_size=Vector2(640,170);readout.add_theme_font_size_override("font_size",20);ui.add_child(readout)
 	var mesh=PlaneMesh.new();mesh.size=Vector2(extent.x*.24,extent.y*.66);console_screen=MeshInstance3D.new();stage.add_child(console_screen);console_screen.mesh=mesh;console_screen.position=p+Vector3(0,.018,-extent.y*.015)
 	var mat=StandardMaterial3D.new();mat.albedo_texture=monitor.get_texture();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;console_screen.material_override=mat
 func _robot(o:Dictionary,animate:bool):
 	if not is_instance_valid(robot) or _terrain_hash!=hash(o.map.cells):_robot_build(o)
-	_clear(dynamic)
 	var u=float(robot.get_meta("unit"));var origin:Vector3=robot.get_meta("origin");var map=o.map
 	var target=origin+Vector3((float(o.x)-map.w*.5)*u,.003,(float(o.z)-map.h*.5)*u)
-	if animate:
-		var tween=create_tween();tween.tween_property(robot,"position",target,.085);tween.parallel().tween_property(robot,"rotation:y",-float(o.angle),.085)
+	if is_instance_valid(_pose_tween):_pose_tween.kill()
+	if animate and (robot.position.distance_squared_to(target)>0.00000001 or absf(wrapf(-float(o.angle)-robot.rotation.y,-PI,PI))>.0005):
+		_pose_tween=create_tween();_pose_tween.tween_property(robot,"position",target,.085);_pose_tween.parallel().tween_property(robot,"rotation:y",robot.rotation.y+wrapf(-float(o.angle)-robot.rotation.y,-PI,PI),.085)
 	else:robot.position=target;robot.rotation.y=-float(o.angle)
 	for i in range(wheels.size()):wheels[i].rotation.z=float(o.left_odometer if i==0 else o.right_odometer)/.19
 	arm.rotation.z=float(o.arm)*.75-.25
 	for i in range(_grip_fingers.size()):_grip_fingers[i].position.z=(-1. if i==0 else 1.)*u*lerpf(.13,.054,float(o.io.GRIP)/100.)
-	for i in range(_leds.size()):_leds[i].material_override=_mat(Color("#7fff82") if int(o.io["LED"+str(i)]) else Color("#385344"))
+	for i in range(_leds.size()):
+		var desired=_mat(Color("#7fff82") if int(o.io["LED"+str(i)]) else Color("#385344"))
+		if _leds[i].material_override!=desired:_leds[i].material_override=desired
 	var switches=[]
 	for i in range(4):switches.append(o.io["SWITCH"+str(i)])
 	if not _last_switches.is_empty() and switches!=_last_switches:_sound("res://assets/audio/jobs/guard/foley/button_1.ogg",target)
@@ -306,17 +317,24 @@ func _robot(o:Dictionary,animate:bool):
 		if objects.has(int(obj.id)):objects[int(obj.id)].position=origin+Vector3((float(obj.x)-map.w*.5)*u,u*(.35 if obj.held else .02),(float(obj.z)-map.h*.5)*u)
 	if is_instance_valid(readout):
 		var dbg=int(o.get("debug_line",-1))
-		if _last_debug_line>=0 and _last_debug_line<editor.get_line_count():editor.set_line_background_color(_last_debug_line,Color(0,0,0,0))
-		if dbg>=0 and dbg<editor.get_line_count() and editor.text==str(o.program):editor.set_line_background_color(dbg,Color("#4c715d"))
-		_last_debug_line=dbg
-		if not focus_console and editor.text!=str(o.program):editor.text=str(o.program)
+		if not focus_console and editor.text!=str(o.program):editor.text=str(o.program);_last_debug_line=-1
+		if dbg!=_last_debug_line:
+			if _last_debug_line>=0 and _last_debug_line<editor.get_line_count():editor.set_line_background_color(_last_debug_line,Color(0,0,0,0))
+			if dbg>=0 and dbg<editor.get_line_count() and editor.text==str(o.program):editor.set_line_background_color(dbg,Color("#4c715d"))
+			_last_debug_line=dbg
 		var registers=[]
 		for j in range(16):registers.append("R%d=%d"%[j,int(o.registers["R"+str(j)])])
-		var lines=[]
-		for j in range(0,256,8):lines.append("%03d: %s"%[j,str(o.memory.slice(j,j+8))])
-		var text="PC %s / CLK %s / I %s\nDIST %s COLOR %s BUMP %s\n%s\nSTACK %s\n%s\n%s"%[o.pc,o.clock,o.instructions,o.io.DIST,o.io.COLOR,o.io.BUMPER," ".join(registers),str(o.stack),"\n".join(lines),o.fault]
-		if readout.text!=text:
-			var scroll=readout.scroll_vertical;readout.text=text;readout.scroll_vertical=scroll
+		var text="PC %s / CLK %s / I %s\nDIST %s COLOR %s BUMP %s\n%s\nSTACK %s %s"%[o.pc,o.clock,o.instructions,o.io.DIST,o.io.COLOR,o.io.BUMPER," ".join(registers),str(o.stack),o.fault]
+		if _live_readout.text!=text:_live_readout.text=text
+		var ms=hash(o.memory)
+		if _last_mem_hash!=ms:
+			var lines=[]
+			for j in range(0,256,8):lines.append("%03d: %s"%[j,str(o.memory.slice(j,j+8))])
+			var scroll=readout.scroll_vertical;readout.text="RAM 0…255\n"+"\n".join(lines);readout.scroll_vertical=scroll;_last_mem_hash=ms
+	var key=hash([o.actions.map(func(a):return a.id),switches,_terrain_hash])
+	if key==_robot_controls_key:return
+	_robot_controls_key=key;_robot_control_builds+=1
+	_clear(dynamic);targets.clear()
 	var j=0
 	for a in o.actions:
 		if a.type=="edit_cell":

@@ -225,7 +225,7 @@ static func legal(s:Dictionary,i:int)->Array:
 		a.append({"id":"pause","type":"pause","label":"Пауза"} if s.running else {"id":"run","type":"run","label":"Запуск"})
 		if not s.running:a.append({"id":"step","type":"step","label":"Один такт"})
 		for j in range(4):a.append({"id":"switch"+str(j),"type":"switch","index":j,"label":"Переключатель "+str(j)})
-		if s.variant=="custom":a.append({"id":"edit_cell","type":"edit_cell","label":"Модуль полигона","parameters":["x","z","kind"]})
+		if s.variant=="custom" and not s.running:a.append({"id":"edit_cell","type":"edit_cell","label":"Модуль полигона","parameters":["x","z","kind"]})
 	return a
 static func apply(s0:Dictionary,req:Dictionary)->Dictionary:
 	var s=s0.duplicate(true);var id=str(req.get("id",""));var kind=str(req.get("type",""))
