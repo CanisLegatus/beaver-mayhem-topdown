@@ -1,0 +1,1095 @@
+{
+  "all_fives": {
+    "expected_actions": [],
+    "expected_ends": [
+      4,
+      2,
+      6,
+      6
+    ],
+    "expected_hand": [
+      25,
+      15,
+      9,
+      7,
+      4,
+      1
+    ],
+    "expected_hand_scores": [
+      0,
+      0
+    ],
+    "expected_phase": "play",
+    "expected_scores": [
+      10,
+      0
+    ],
+    "expected_status": "playing",
+    "expected_winner": -1,
+    "expected_winning_seats": [],
+    "initial_bone_count": 10,
+    "initial_ends": [
+      4,
+      5,
+      6,
+      6
+    ],
+    "initial_hands": [
+      [
+        25,
+        15,
+        9,
+        7,
+        16,
+        4,
+        1
+      ],
+      [
+        8,
+        0,
+        6,
+        3,
+        10,
+        19,
+        11
+      ]
+    ],
+    "initial_last": [
+      true,
+      false,
+      false,
+      false
+    ],
+    "initial_pass": 0,
+    "initial_scores": [
+      0,
+      0
+    ],
+    "players": 2,
+    "prefix": [
+      {
+        "id": "place:27:-1",
+        "label": "Начать [6, 6]",
+        "side": -1,
+        "tile": 27,
+        "type": "place"
+      },
+      {
+        "id": "place:24:0",
+        "label": "Положить [4, 6] · край 1",
+        "side": 0,
+        "tile": 24,
+        "type": "place"
+      },
+      {
+        "id": "place:26:1",
+        "label": "Положить [5, 6] · край 2",
+        "side": 1,
+        "tile": 26,
+        "type": "place"
+      },
+      {
+        "id": "place:22:0",
+        "label": "Положить [4, 4] · край 1",
+        "side": 0,
+        "tile": 22,
+        "type": "place"
+      }
+    ],
+    "seed": 1,
+    "solution": {
+      "id": "place:16:1",
+      "label": "Положить [2, 5] · край 2",
+      "side": 1,
+      "tile": 16,
+      "type": "place"
+    }
+  },
+  "block": {
+    "expected_actions": [
+      {
+        "id": "next_round:-1:-1",
+        "label": "Следующая сдача",
+        "side": -1,
+        "tile": -1,
+        "type": "next_round"
+      }
+    ],
+    "expected_ends": [
+      2,
+      4
+    ],
+    "expected_hand": [
+      9,
+      18
+    ],
+    "expected_hand_scores": [
+      10,
+      18
+    ],
+    "expected_phase": "settled",
+    "expected_scores": [
+      8,
+      0
+    ],
+    "expected_status": "playing",
+    "expected_winner": 0,
+    "expected_winning_seats": [],
+    "initial_bone_count": 14,
+    "initial_ends": [
+      2,
+      4
+    ],
+    "initial_hands": [
+      [
+        9,
+        18
+      ],
+      [
+        20,
+        25
+      ]
+    ],
+    "initial_last": [
+      true,
+      false
+    ],
+    "initial_pass": 1,
+    "initial_scores": [
+      0,
+      0
+    ],
+    "players": 2,
+    "prefix": [
+      {
+        "id": "place:27:-1",
+        "label": "Начать [6, 6]",
+        "side": -1,
+        "tile": 27,
+        "type": "place"
+      },
+      {
+        "id": "place:24:0",
+        "label": "Положить [4, 6] · край 1",
+        "side": 0,
+        "tile": 24,
+        "type": "place"
+      },
+      {
+        "id": "place:26:1",
+        "label": "Положить [5, 6] · край 2",
+        "side": 1,
+        "tile": 26,
+        "type": "place"
+      },
+      {
+        "id": "place:5:1",
+        "label": "Положить [0, 5] · край 2",
+        "side": 1,
+        "tile": 5,
+        "type": "place"
+      },
+      {
+        "id": "place:15:0",
+        "label": "Положить [2, 4] · край 1",
+        "side": 0,
+        "tile": 15,
+        "type": "place"
+      },
+      {
+        "id": "place:14:0",
+        "label": "Положить [2, 3] · край 1",
+        "side": 0,
+        "tile": 14,
+        "type": "place"
+      },
+      {
+        "id": "place:21:0",
+        "label": "Положить [3, 6] · край 1",
+        "side": 0,
+        "tile": 21,
+        "type": "place"
+      },
+      {
+        "id": "place:4:1",
+        "label": "Положить [0, 4] · край 2",
+        "side": 1,
+        "tile": 4,
+        "type": "place"
+      },
+      {
+        "id": "place:17:0",
+        "label": "Положить [2, 6] · край 1",
+        "side": 0,
+        "tile": 17,
+        "type": "place"
+      },
+      {
+        "id": "place:13:0",
+        "label": "Положить [2, 2] · край 1",
+        "side": 0,
+        "tile": 13,
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "label": "Пропустить",
+        "side": -1,
+        "tile": -1,
+        "type": "pass"
+      }
+    ],
+    "seed": 3,
+    "solution": {
+      "id": "pass:-1:-1",
+      "label": "Пропустить",
+      "side": -1,
+      "tile": -1,
+      "type": "pass"
+    }
+  },
+  "classic": {
+    "expected_actions": [
+      {
+        "id": "place:2:1",
+        "label": "Положить [0, 2] · край 2",
+        "side": 1,
+        "tile": 2,
+        "type": "place"
+      }
+    ],
+    "expected_ends": [
+      5,
+      2
+    ],
+    "expected_hand": [
+      9,
+      22,
+      18,
+      2
+    ],
+    "expected_hand_scores": [
+      0,
+      0
+    ],
+    "expected_phase": "play",
+    "expected_scores": [
+      0,
+      0
+    ],
+    "expected_status": "playing",
+    "expected_winner": -1,
+    "expected_winning_seats": [],
+    "initial_bone_count": 9,
+    "initial_ends": [
+      5,
+      2
+    ],
+    "initial_hands": [
+      [
+        9,
+        22,
+        18
+      ],
+      [
+        4,
+        3,
+        19,
+        24
+      ]
+    ],
+    "initial_last": [
+      false,
+      false
+    ],
+    "initial_pass": 0,
+    "initial_scores": [
+      0,
+      0
+    ],
+    "players": 2,
+    "prefix": [
+      {
+        "id": "place:27:-1",
+        "label": "Начать [6, 6]",
+        "side": -1,
+        "tile": 27,
+        "type": "place"
+      },
+      {
+        "id": "place:6:0",
+        "label": "Положить [0, 6] · край 1",
+        "side": 0,
+        "tile": 6,
+        "type": "place"
+      },
+      {
+        "id": "place:26:1",
+        "label": "Положить [5, 6] · край 2",
+        "side": 1,
+        "tile": 26,
+        "type": "place"
+      },
+      {
+        "id": "place:0:0",
+        "label": "Положить [0, 0] · край 1",
+        "side": 0,
+        "tile": 0,
+        "type": "place"
+      },
+      {
+        "id": "place:25:1",
+        "label": "Положить [5, 5] · край 2",
+        "side": 1,
+        "tile": 25,
+        "type": "place"
+      },
+      {
+        "id": "place:1:0",
+        "label": "Положить [0, 1] · край 1",
+        "side": 0,
+        "tile": 1,
+        "type": "place"
+      },
+      {
+        "id": "place:16:1",
+        "label": "Положить [2, 5] · край 2",
+        "side": 1,
+        "tile": 16,
+        "type": "place"
+      },
+      {
+        "id": "place:10:0",
+        "label": "Положить [1, 4] · край 1",
+        "side": 0,
+        "tile": 10,
+        "type": "place"
+      },
+      {
+        "id": "place:15:0",
+        "label": "Положить [2, 4] · край 1",
+        "side": 0,
+        "tile": 15,
+        "type": "place"
+      },
+      {
+        "id": "place:8:0",
+        "label": "Положить [1, 2] · край 1",
+        "side": 0,
+        "tile": 8,
+        "type": "place"
+      },
+      {
+        "id": "place:7:0",
+        "label": "Положить [1, 1] · край 1",
+        "side": 0,
+        "tile": 7,
+        "type": "place"
+      },
+      {
+        "id": "draw:-1:-1",
+        "label": "Взять с базара",
+        "side": -1,
+        "tile": -1,
+        "type": "draw"
+      },
+      {
+        "id": "draw:-1:-1",
+        "label": "Взять с базара",
+        "side": -1,
+        "tile": -1,
+        "type": "draw"
+      },
+      {
+        "id": "draw:-1:-1",
+        "label": "Взять с базара",
+        "side": -1,
+        "tile": -1,
+        "type": "draw"
+      },
+      {
+        "id": "place:11:0",
+        "label": "Положить [1, 5] · край 1",
+        "side": 0,
+        "tile": 11,
+        "type": "place"
+      },
+      {
+        "id": "draw:-1:-1",
+        "label": "Взять с базара",
+        "side": -1,
+        "tile": -1,
+        "type": "draw"
+      },
+      {
+        "id": "draw:-1:-1",
+        "label": "Взять с базара",
+        "side": -1,
+        "tile": -1,
+        "type": "draw"
+      }
+    ],
+    "seed": 1,
+    "solution": {
+      "id": "draw:-1:-1",
+      "label": "Взять с базара",
+      "side": -1,
+      "tile": -1,
+      "type": "draw"
+    }
+  },
+  "kozel": {
+    "expected_actions": [
+      {
+        "id": "next_round:-1:-1",
+        "label": "Следующая сдача",
+        "side": -1,
+        "tile": -1,
+        "type": "next_round"
+      }
+    ],
+    "expected_ends": [
+      2,
+      0
+    ],
+    "expected_hand": [],
+    "expected_hand_scores": [
+      8,
+      24
+    ],
+    "expected_phase": "settled",
+    "expected_scores": [
+      0,
+      24
+    ],
+    "expected_status": "playing",
+    "expected_winner": 0,
+    "expected_winning_seats": [],
+    "initial_bone_count": 0,
+    "initial_ends": [
+      2,
+      0
+    ],
+    "initial_hands": [
+      [
+        13
+      ],
+      [
+        17,
+        25
+      ],
+      [
+        22
+      ],
+      [
+        6
+      ]
+    ],
+    "initial_last": [
+      false,
+      false
+    ],
+    "initial_pass": 0,
+    "initial_scores": [
+      0,
+      0
+    ],
+    "players": 4,
+    "prefix": [
+      {
+        "id": "place:0:-1",
+        "label": "Начать [0, 0]",
+        "side": -1,
+        "tile": 0,
+        "type": "place"
+      },
+      {
+        "id": "place:3:0",
+        "label": "Положить [0, 3] · край 1",
+        "side": 0,
+        "tile": 3,
+        "type": "place"
+      },
+      {
+        "id": "place:18:0",
+        "label": "Положить [3, 3] · край 1",
+        "side": 0,
+        "tile": 18,
+        "type": "place"
+      },
+      {
+        "id": "place:21:0",
+        "label": "Положить [3, 6] · край 1",
+        "side": 0,
+        "tile": 21,
+        "type": "place"
+      },
+      {
+        "id": "place:12:0",
+        "label": "Положить [1, 6] · край 1",
+        "side": 0,
+        "tile": 12,
+        "type": "place"
+      },
+      {
+        "id": "place:1:0",
+        "label": "Положить [0, 1] · край 1",
+        "side": 0,
+        "tile": 1,
+        "type": "place"
+      },
+      {
+        "id": "place:4:0",
+        "label": "Положить [0, 4] · край 1",
+        "side": 0,
+        "tile": 4,
+        "type": "place"
+      },
+      {
+        "id": "place:15:0",
+        "label": "Положить [2, 4] · край 1",
+        "side": 0,
+        "tile": 15,
+        "type": "place"
+      },
+      {
+        "id": "place:8:0",
+        "label": "Положить [1, 2] · край 1",
+        "side": 0,
+        "tile": 8,
+        "type": "place"
+      },
+      {
+        "id": "place:2:1",
+        "label": "Положить [0, 2] · край 2",
+        "side": 1,
+        "tile": 2,
+        "type": "place"
+      },
+      {
+        "id": "place:14:1",
+        "label": "Положить [2, 3] · край 2",
+        "side": 1,
+        "tile": 14,
+        "type": "place"
+      },
+      {
+        "id": "place:20:1",
+        "label": "Положить [3, 5] · край 2",
+        "side": 1,
+        "tile": 20,
+        "type": "place"
+      },
+      {
+        "id": "place:11:1",
+        "label": "Положить [1, 5] · край 2",
+        "side": 1,
+        "tile": 11,
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "label": "Пропустить",
+        "side": -1,
+        "tile": -1,
+        "type": "pass"
+      },
+      {
+        "id": "place:9:0",
+        "label": "Положить [1, 3] · край 1",
+        "side": 0,
+        "tile": 9,
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "label": "Пропустить",
+        "side": -1,
+        "tile": -1,
+        "type": "pass"
+      },
+      {
+        "id": "place:7:1",
+        "label": "Положить [1, 1] · край 2",
+        "side": 1,
+        "tile": 7,
+        "type": "place"
+      },
+      {
+        "id": "place:19:0",
+        "label": "Положить [3, 4] · край 1",
+        "side": 0,
+        "tile": 19,
+        "type": "place"
+      },
+      {
+        "id": "place:24:0",
+        "label": "Положить [4, 6] · край 1",
+        "side": 0,
+        "tile": 24,
+        "type": "place"
+      },
+      {
+        "id": "place:27:0",
+        "label": "Положить [6, 6] · край 1",
+        "side": 0,
+        "tile": 27,
+        "type": "place"
+      },
+      {
+        "id": "place:10:1",
+        "label": "Положить [1, 4] · край 2",
+        "side": 1,
+        "tile": 10,
+        "type": "place"
+      },
+      {
+        "id": "place:23:1",
+        "label": "Положить [4, 5] · край 2",
+        "side": 1,
+        "tile": 23,
+        "type": "place"
+      },
+      {
+        "id": "place:5:1",
+        "label": "Положить [0, 5] · край 2",
+        "side": 1,
+        "tile": 5,
+        "type": "place"
+      },
+      {
+        "id": "place:26:0",
+        "label": "Положить [5, 6] · край 1",
+        "side": 0,
+        "tile": 26,
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "label": "Пропустить",
+        "side": -1,
+        "tile": -1,
+        "type": "pass"
+      },
+      {
+        "id": "place:16:0",
+        "label": "Положить [2, 5] · край 1",
+        "side": 0,
+        "tile": 16,
+        "type": "place"
+      }
+    ],
+    "seed": 3,
+    "solution": {
+      "id": "place:13:0",
+      "label": "Положить [2, 2] · край 1",
+      "side": 0,
+      "tile": 13,
+      "type": "place"
+    }
+  },
+  "osel": {
+    "expected_actions": [],
+    "expected_ends": [
+      0,
+      0,
+      -1,
+      5
+    ],
+    "expected_hand": [
+      15,
+      9,
+      7,
+      16
+    ],
+    "expected_hand_scores": [
+      0,
+      0
+    ],
+    "expected_phase": "play",
+    "expected_scores": [
+      0,
+      0
+    ],
+    "expected_status": "playing",
+    "expected_winner": -1,
+    "expected_winning_seats": [],
+    "initial_bone_count": 0,
+    "initial_ends": [
+      0,
+      0,
+      5,
+      5
+    ],
+    "initial_hands": [
+      [
+        25,
+        15,
+        9,
+        7,
+        16
+      ],
+      [
+        1,
+        8,
+        0,
+        3,
+        10
+      ],
+      [
+        11,
+        22,
+        18,
+        2,
+        12
+      ],
+      [
+        14,
+        17,
+        20,
+        13,
+        5
+      ]
+    ],
+    "initial_last": [
+      false,
+      false,
+      false,
+      false
+    ],
+    "initial_pass": 0,
+    "initial_scores": [
+      0,
+      0
+    ],
+    "players": 4,
+    "prefix": [
+      {
+        "id": "place:27:-1",
+        "label": "Начать [6, 6]",
+        "side": -1,
+        "tile": 27,
+        "type": "place"
+      },
+      {
+        "id": "place:6:0",
+        "label": "Положить [0, 6] · край 1",
+        "side": 0,
+        "tile": 6,
+        "type": "place"
+      },
+      {
+        "id": "place:24:1",
+        "label": "Положить [4, 6] · край 2",
+        "side": 1,
+        "tile": 24,
+        "type": "place"
+      },
+      {
+        "id": "place:21:2",
+        "label": "Положить [3, 6] · край 3",
+        "side": 2,
+        "tile": 21,
+        "type": "place"
+      },
+      {
+        "id": "place:26:3",
+        "label": "Положить [5, 6] · край 4",
+        "side": 3,
+        "tile": 26,
+        "type": "place"
+      },
+      {
+        "id": "place:4:1",
+        "label": "Положить [0, 4] · край 2",
+        "side": 1,
+        "tile": 4,
+        "type": "place"
+      },
+      {
+        "id": "place:19:2",
+        "label": "Положить [3, 4] · край 3",
+        "side": 2,
+        "tile": 19,
+        "type": "place"
+      },
+      {
+        "id": "place:23:2",
+        "label": "Положить [4, 5] · край 3",
+        "side": 2,
+        "tile": 23,
+        "type": "place"
+      }
+    ],
+    "seed": 1,
+    "solution": {
+      "closed": true,
+      "id": "place:25:2:closed",
+      "label": "Положить [5, 5] · край 3 (закрыть)",
+      "side": 2,
+      "tile": 25,
+      "type": "place"
+    }
+  },
+  "sea_kozel": {
+    "expected_actions": [
+      {
+        "id": "next_round:-1:-1",
+        "label": "Следующая сдача",
+        "side": -1,
+        "tile": -1,
+        "type": "next_round"
+      }
+    ],
+    "expected_ends": [
+      4,
+      5
+    ],
+    "expected_hand": [],
+    "expected_hand_scores": [
+      29,
+      30
+    ],
+    "expected_phase": "settled",
+    "expected_scores": [
+      30,
+      0
+    ],
+    "expected_status": "playing",
+    "expected_winner": 0,
+    "expected_winning_seats": [],
+    "initial_bone_count": 0,
+    "initial_ends": [
+      4,
+      0
+    ],
+    "initial_hands": [
+      [
+        5
+      ],
+      [
+        23,
+        26
+      ],
+      [
+        27,
+        20,
+        21
+      ],
+      [
+        25
+      ]
+    ],
+    "initial_last": [
+      false,
+      false
+    ],
+    "initial_pass": 2,
+    "initial_scores": [
+      0,
+      0
+    ],
+    "players": 4,
+    "prefix": [
+      {
+        "id": "place:0:-1",
+        "label": "Начать [0, 0]",
+        "side": -1,
+        "tile": 0,
+        "type": "place"
+      },
+      {
+        "id": "place:1:0",
+        "label": "Положить [0, 1] · край 1",
+        "side": 0,
+        "tile": 1,
+        "type": "place"
+      },
+      {
+        "id": "place:4:1",
+        "label": "Положить [0, 4] · край 2",
+        "side": 1,
+        "tile": 4,
+        "type": "place"
+      },
+      {
+        "id": "place:9:0",
+        "label": "Положить [1, 3] · край 1",
+        "side": 0,
+        "tile": 9,
+        "type": "place"
+      },
+      {
+        "id": "multi:[22, 18]:[1, 0]",
+        "label": "Развесить дубли",
+        "moves": [
+          {
+            "id": "place:22:1",
+            "label": "Положить [4, 4] · край 2",
+            "side": 1,
+            "tile": 22,
+            "type": "place"
+          },
+          {
+            "id": "place:18:0",
+            "label": "Положить [3, 3] · край 1",
+            "side": 0,
+            "tile": 18,
+            "type": "place"
+          }
+        ],
+        "side": -1,
+        "tile": -1,
+        "type": "multi"
+      },
+      {
+        "id": "place:15:1",
+        "label": "Положить [2, 4] · край 2",
+        "side": 1,
+        "tile": 15,
+        "type": "place"
+      },
+      {
+        "id": "place:19:0",
+        "label": "Положить [3, 4] · край 1",
+        "side": 0,
+        "tile": 19,
+        "type": "place"
+      },
+      {
+        "id": "place:14:1",
+        "label": "Положить [2, 3] · край 2",
+        "side": 1,
+        "tile": 14,
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "label": "Пропустить",
+        "side": -1,
+        "tile": -1,
+        "type": "pass"
+      },
+      {
+        "id": "place:10:0",
+        "label": "Положить [1, 4] · край 1",
+        "side": 0,
+        "tile": 10,
+        "type": "place"
+      },
+      {
+        "id": "place:3:1",
+        "label": "Положить [0, 3] · край 2",
+        "side": 1,
+        "tile": 3,
+        "type": "place"
+      },
+      {
+        "id": "place:7:0",
+        "label": "Положить [1, 1] · край 1",
+        "side": 0,
+        "tile": 7,
+        "type": "place"
+      },
+      {
+        "id": "place:11:0",
+        "label": "Положить [1, 5] · край 1",
+        "side": 0,
+        "tile": 11,
+        "type": "place"
+      },
+      {
+        "id": "place:16:0",
+        "label": "Положить [2, 5] · край 1",
+        "side": 0,
+        "tile": 16,
+        "type": "place"
+      },
+      {
+        "id": "place:13:0",
+        "label": "Положить [2, 2] · край 1",
+        "side": 0,
+        "tile": 13,
+        "type": "place"
+      },
+      {
+        "id": "place:2:0",
+        "label": "Положить [0, 2] · край 1",
+        "side": 0,
+        "tile": 2,
+        "type": "place"
+      },
+      {
+        "id": "place:6:0",
+        "label": "Положить [0, 6] · край 1",
+        "side": 0,
+        "tile": 6,
+        "type": "place"
+      },
+      {
+        "id": "place:17:0",
+        "label": "Положить [2, 6] · край 1",
+        "side": 0,
+        "tile": 17,
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "label": "Пропустить",
+        "side": -1,
+        "tile": -1,
+        "type": "pass"
+      },
+      {
+        "id": "pass:-1:-1",
+        "label": "Пропустить",
+        "side": -1,
+        "tile": -1,
+        "type": "pass"
+      },
+      {
+        "id": "place:8:0",
+        "label": "Положить [1, 2] · край 1",
+        "side": 0,
+        "tile": 8,
+        "type": "place"
+      },
+      {
+        "id": "place:12:0",
+        "label": "Положить [1, 6] · край 1",
+        "side": 0,
+        "tile": 12,
+        "type": "place"
+      },
+      {
+        "id": "place:24:0",
+        "label": "Положить [4, 6] · край 1",
+        "side": 0,
+        "tile": 24,
+        "type": "place"
+      },
+      {
+        "id": "pass:-1:-1",
+        "label": "Пропустить",
+        "side": -1,
+        "tile": -1,
+        "type": "pass"
+      },
+      {
+        "id": "pass:-1:-1",
+        "label": "Пропустить",
+        "side": -1,
+        "tile": -1,
+        "type": "pass"
+      }
+    ],
+    "seed": 27,
+    "solution": {
+      "id": "place:5:1",
+      "label": "Положить [0, 5] · край 2",
+      "side": 1,
+      "tile": 5,
+      "type": "place"
+    }
+  }
+}

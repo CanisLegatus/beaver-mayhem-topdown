@@ -469,12 +469,11 @@ func _activate()->void:
   t._new_deal();return
  if tool.begins_with("int_slot_") and is_instance_valid(t.intellectual_venue):
   if t.checkin_waiting():t._checkin_required();return
-  if t.intellectual_venue.has_carry():
-   if t.intellectual_venue.can_return_at(tool):t.intellectual_venue.return_to_cabinet()
-   else:t._set_notice("Сначала уберите выбранную игру в её ячейку.",t.GOLD)
-   refresh();return
-  t.intellectual_venue.select_slot(tool);refresh();return
- if tool=="int_workbench" and is_instance_valid(t.intellectual_venue):
+  if t.intellectual_venue.has_carry() and t.intellectual_venue.can_return_at(tool):
+   t.intellectual_venue.return_to_cabinet();refresh();return
+  if not t.intellectual_venue.select_slot(tool):t._set_notice("Сначала уберите игру с рабочего стола.",t.GOLD)
+  refresh();return
+ if tool in ["int_workbench","int_place"] and is_instance_valid(t.intellectual_venue):
   t.intellectual_venue.open_carried();return
  if tool=="card_library":
   t.open_card_games("library");return
@@ -606,13 +605,14 @@ func refresh()->void:
  # Only the selected action can be displayed. Look up fixed captions and
  # resolve its live state rather than formatting every door and allocating
  # two complete per-refresh dictionaries on every camera drag.
- if active and t.is_at_table() and is_instance_valid(t.intellectual_venue) and is_instance_valid(t.intellectual_venue.parked_host):tool="int_workbench"
+ if active and t.is_at_table() and is_instance_valid(t.intellectual_venue) and (not looking or tool in ["desk","deal"]) and t.intellectual_venue.has_carry():tool="int_workbench" if is_instance_valid(t.intellectual_venue.parked_host) else "int_place"
  var caption:Variant=CONTEXT_TEXT.get(tool)
  if tool=="int_workbench":caption="Продолжить игру"
+ if tool=="int_place":caption="Разложить игру"
  var alternate:Variant=null
  if tool.begins_with("int_slot_") and is_instance_valid(t.intellectual_venue):
   caption="Убрать игру" if t.intellectual_venue.can_return_at(tool) else "Взять: "+t.intellectual_venue.title_for(tool)
-  alternate="Учебник"
+  if not t.intellectual_venue.title_for(tool).is_empty():alternate="Учебник"
  var breaker:bool=is_instance_valid(t.breaker_bank) and t.breaker_bank.valid_key(tool)
  if breaker:
   caption=t.breaker_bank.caption(tool)
@@ -640,7 +640,7 @@ func refresh()->void:
     var knocking:bool=t.night.get("delivery",{}).get("phase")=="knock"
     if moving and not walk.outdoor:alternate="Принять заказ" if knocking else "Выглянуть"
     elif not moving and is_instance_valid(t.supply) and knocking:alternate="Принять заказ"
- if active and t.is_at_table() and tool!="int_workbench" and is_instance_valid(t.intellectual_venue) and t.intellectual_venue.has_carry():alternate="Разложить игру"
+ if tool in ["int_workbench","int_place"]:alternate="Встать"
  # Preserve seated stand fallback even when a wider door target swallowed
  # the empty part of the view. This is decided before check-in overrides.
  if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing() and alternate==null and caption!=null and tool!="stand":

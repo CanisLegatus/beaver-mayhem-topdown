@@ -46,8 +46,7 @@ func setup(game,variant,extent,camera)->void:
 	_table=Node3D.new();add_child(_table)
 	_marks=Node3D.new();add_child(_marks)
 	_pieces=Node3D.new();add_child(_pieces)
-	var board_color:=Color("#ae7440") if game=="dai_shogi" else (Color("#d3a66d") if game=="xiangqi" else Color("#dcbb80"))
-	_block(_table,Vector3(0,-.013,0),Vector3(_step*_w+.015,.026,_step*_h+.015),board_color)
+	_wood_board(_table,Vector2(_step*_w+.015,_step*_h+.015),game)
 	var line_color:=Color("#472a1d")
 	if game=="xiangqi":
 		for x in _w:
@@ -60,7 +59,7 @@ func setup(game,variant,extent,camera)->void:
 		for y in [0,7]:
 			_line(_table,_pos(y*_w+3),_pos((y+2)*_w+5),line_color)
 			_line(_table,_pos(y*_w+5),_pos((y+2)*_w+3),line_color)
-		_print_quad(_table,"river",Vector3(0,.003,0),Vector2(_step*2.7,_step*.78))
+		# River text is printed directly into the wood albedo, not a raised quad.
 	else:
 		for x in range(_w+1):
 			var px:=(float(x)-float(_w)*.5)*_step
@@ -71,7 +70,7 @@ func setup(game,variant,extent,camera)->void:
 		if game=="shogi":
 			for side in [0,1]:
 				var sx:=(_w*.5+.65)*_step*(1 if side==0 else -1)
-				_block(_table,Vector3(sx,-.011,0),Vector3(_step*1.1,.022,_step*_h),Color("#8c5a33"))
+				var stand:=_wood_board(_table,Vector2(_step*1.1,_step*_h),"dai_shogi");stand.position=Vector3(sx,-.003,0)
 
 func _pos(i:int)->Vector3:
 	return Vector3((float(i%_w)-float(_w-1)*.5)*_step,.001,(float(i/_w)-float(_h-1)*.5)*_step)
@@ -82,8 +81,17 @@ func _block(parent:Node3D,p:Vector3,s:Vector3,c:Color)->MeshInstance3D:
 	var mesh:=BoxMesh.new();mesh.size=s
 	var node:=MeshInstance3D.new();node.mesh=mesh;node.material_override=_mat(c);parent.add_child(node);node.position=p;return node
 func _line(parent:Node3D,a:Vector3,b:Vector3,c:Color)->void:
-	var v:=b-a;var line:=_block(parent,(a+b)*.5+Vector3(0,.002,0),Vector3(.001,.001,v.length()),c)
-	line.rotation.y=atan2(v.x,v.z)
+	# Printed/engraved ink sits on board surface rather than thick floating rails.
+	var v:=b-a
+	var key:="ink:"+str(v.length())
+	var mesh:ArrayMesh=_mesh_cache.get(key)
+	if mesh==null:
+		var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for p in [Vector3(-.00055,0,-.5),Vector3(.00055,0,-.5),Vector3(.00055,0,.5),Vector3(-.00055,0,-.5),Vector3(.00055,0,.5),Vector3(-.00055,0,.5)]:
+			st.set_normal(Vector3.UP);st.add_vertex(p)
+		st.index();mesh=st.commit();mesh.surface_set_material(0,_material(c));_mesh_cache[key]=mesh
+	var n:=MeshInstance3D.new();n.mesh=mesh
+	parent.add_child(n);n.position=(a+b)*.5+Vector3(0,.00045,0);n.rotation.y=atan2(v.x,v.z);n.scale.z=v.length()
 func _label(parent:Node3D,caption:String,p:Vector3,size:float,c:Color)->Label3D:
 	var label:=Label3D.new();label.text=caption
 	if not _glyph_font:
@@ -139,6 +147,8 @@ static func _piece_mesh(game:String,p:Dictionary)->ArrayMesh:
 	_mesh_cache[cache_key]=mesh;return mesh
 
 static func warm()->void:
+	for game in ["shogi","dai_shogi","xiangqi"]:
+		_wood_material(game,false);_wood_material(game,true)
 	# Shared baked glyph atlas and geometry variants: no per-piece Label3D
 	# font upload or 130 separate glyph layouts during cold table mount.
 	for face in PRINT_MAP.data:
@@ -283,3 +293,79 @@ static func _print_quad(parent:Node3D,key:String,position:Vector3,size:Vector2)-
 		st.index();mesh=st.commit();mesh.surface_set_material(0,_print);_mesh_cache[cache_key]=mesh
 	var n:=MeshInstance3D.new();n.mesh=mesh
 	parent.add_child(n);n.position=position;n.scale=Vector3(size.x,1,size.y)
+
+
+# Source: original authored wood/wood_normal embedded in existing keeper
+# furnishings GLB. Three recolored albedo maps retain its measured grain.
+const BOARD_WOOD={
+ "shogi":preload("res://assets/intellectual/strategy/board_wood_shogi.jpg"),
+ "dai_shogi":preload("res://assets/intellectual/strategy/board_wood_dai.jpg"),
+ "xiangqi":preload("res://assets/intellectual/strategy/board_wood_xiangqi.jpg")}
+static var _wood_normal:Texture2D
+static var _wood_mats:Dictionary={}
+static func _guard_normal()->Texture2D:
+	if _wood_normal!=null:return _wood_normal
+	var path:="res://assets/jobs/guard/keeper-furnishings-r11.glb"
+	if not ResourceLoader.exists(path):return null
+	var packed:PackedScene=load(path)
+	var state:=packed.get_state()
+	for i in state.get_node_count():
+		for j in state.get_node_property_count(i):
+			var value=state.get_node_property_value(i,j)
+			if not value is Mesh:continue
+			for surface in value.get_surface_count():
+				var material=value.surface_get_material(surface)
+				if material is StandardMaterial3D and material.normal_enabled and material.normal_texture!=null:
+					_wood_normal=material.normal_texture
+					return _wood_normal
+	return null
+
+static func _wood_material(game:String,edge:bool)->StandardMaterial3D:
+	var key:=game+str(edge)
+	if _wood_mats.has(key):return _wood_mats[key]
+	var m:=StandardMaterial3D.new()
+	m.albedo_texture=BOARD_WOOD["dai_shogi" if edge else game]
+	m.albedo_color=Color("#b9a692") if edge else Color.WHITE
+	m.roughness=.58 if game=="xiangqi" else .76
+	m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.cull_mode=BaseMaterial3D.CULL_DISABLED
+	m.normal_texture=_guard_normal()
+	m.normal_enabled=m.normal_texture!=null
+	m.normal_scale=.26 if edge else .18
+	_wood_mats[key]=m
+	return m
+
+static func _ring_board(e:Vector2,inset:float,y:float)->Array[Vector3]:
+	var x:=e.x*.5-inset;var z:=e.y*.5-inset;var cut:=.006
+	return [Vector3(-x+cut,y,-z),Vector3(x-cut,y,-z),Vector3(x,y,-z+cut),Vector3(x,y,z-cut),Vector3(x-cut,y,z),Vector3(-x+cut,y,z),Vector3(-x,y,z-cut),Vector3(-x,y,-z+cut)]
+
+static func _board_tri(st:SurfaceTool,points:Array,e:Vector2,normal:Vector3)->void:
+	for p:Vector3 in points:
+		st.set_normal(normal)
+		st.set_uv(Vector2(p.x/e.x+.5,p.z/e.y+.5))
+		st.add_vertex(p)
+
+static func _board_mesh(e:Vector2,game:String)->ArrayMesh:
+	var key:="board:"+str(e)+":"+game
+	if _mesh_cache.has(key):return _mesh_cache[key]
+	var mesh:=ArrayMesh.new()
+	var inner:=_ring_board(e,.004,0.)
+	var top:=_ring_board(e,.001,0.)
+	var shoulder:=_ring_board(e,0.,-.003)
+	var lower:=_ring_board(e,.002,-.026)
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in inner.size():
+		var j:=(i+1)%inner.size()
+		_board_tri(st,[Vector3.ZERO,inner[i],inner[j]],e,Vector3.UP)
+	st.index();st.commit(mesh);mesh.surface_set_material(0,_wood_material(game,false))
+	st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in top.size():
+		var j:=(i+1)%top.size()
+		for t in [[inner[i],top[i],top[j]],[inner[i],top[j],inner[j]],[top[i],shoulder[i],top[j]],[top[j],shoulder[i],shoulder[j]],[shoulder[i],lower[i],shoulder[j]],[shoulder[j],lower[i],lower[j]],[Vector3(0,-.026,0),lower[j],lower[i]]]:
+			var normal:Vector3=(t[2]-t[0]).cross(t[1]-t[0]).normalized()
+			_board_tri(st,t,e,normal)
+	st.index();st.commit(mesh);mesh.surface_set_material(1,_wood_material(game,true))
+	_mesh_cache[key]=mesh;return mesh
+
+static func _wood_board(parent:Node3D,e:Vector2,game:String)->MeshInstance3D:
+	var n:=MeshInstance3D.new();n.mesh=_board_mesh(e,game);parent.add_child(n);return n

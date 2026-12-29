@@ -32,3 +32,9 @@ static func hint(p:Script,state:Dictionary,seat:int)->Variant:
  if not p.has_method("suggest") or not Store.valid_state(state):return {}
  var result:Variant=p.suggest(state,seat)
  return result if Values.valid(result) else {}
+
+static func solution(p:Script,state:Dictionary,seat:int)->Dictionary:
+ if not p.has_method("solution") or not Store.valid_state(state):return {"status":"unknown","path":[],"optimal":false}
+ var result:Variant=p.solution(state,seat)
+ if not result is Dictionary or not Values.valid(result) or not result.get("path",[]) is Array or result.path.size()>4096:return {"status":"unknown","path":[],"optimal":false}
+ return result

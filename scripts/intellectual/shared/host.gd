@@ -9,6 +9,7 @@ const Values=preload("res://scripts/intellectual/shared/value_guard.gd")
 signal changed(instance_id:String)
 signal ready_for_play
 signal hint_ready(result:Dictionary)
+signal solution_ready(result:Dictionary)
 signal notice(text:String)
 signal commands_requested(actions:Array)
 signal book_requested(book_id:String)
@@ -39,6 +40,12 @@ var _native:Node
 var _native_wait:Dictionary={}
 var _native_failed:=false
 var _native_identity:=""
+var last_commands:Array=[]
+var _solution_path:Array=[]
+var _solution_cursor:=0
+var _solution_revision:=-1
+var _solution_auto:=false
+var _solution_delay:=0.
 func setup(data:Dictionary,id:String,world_anchor:Node3D,world_camera:Camera3D,size:Vector2,wallet_callbacks:Array=[])->void:
  store=data;instance_id=id;anchor=world_anchor;camera=world_camera;extent=size;wallet=wallet_callbacks
 func _ready()->void:
@@ -90,16 +97,18 @@ func action_requested(action:Dictionary)->bool:
   if pending.get("kind")=="apply" and pending.get("action",{}).get("type")=="tick" and _queued_action.is_empty():
    _queued_action=action.duplicate(true);return true
   return false
- return _queue_action(action)
-func _queue_action(action:Dictionary)->bool:
+ return _queue_action(action,false,true)
+func _queue_action(action:Dictionary,solution_step:=false,human_tap:=false)->bool:
  if not Values.valid(action):return false
  _current_hint=null;_hint_revision=-1
+ if not solution_step:_clear_solution()
  var ticket:int=broker.launch(Work,"apply",[provider,record.state,action,int(record.get("seat",0))],"int.apply")
  if ticket<0:return false
- pending={"ticket":ticket,"revision":record.revision,"kind":"apply","action":action.duplicate(true)}
+ pending={"ticket":ticket,"revision":record.revision,"kind":"apply","action":action.duplicate(true),"solution_step":solution_step,"human_tap":human_tap}
  return true
 func _mount_surface()->bool:
  if is_instance_valid(surface):surface.queue_free();surface=null
+ last_commands.clear()
  var script:=Registry.surface_for(record.game)
  if script==null:notice.emit("Нет физической модели этой игры.");return false
  var n:Variant=script.new()
@@ -112,7 +121,9 @@ func _mount_surface()->bool:
   surface.queue_free();surface=null;notice.emit("Неполный интерфейс 3D-объекта.");return false
  surface.setup(record.game,record.variant,extent,camera)
  surface.action_requested.connect(action_requested)
- if surface.has_signal("commands_requested"):surface.commands_requested.connect(func(actions:Array):if focused:commands_requested.emit(actions))
+ if surface.has_signal("commands_requested"):surface.commands_requested.connect(func(actions:Array):
+  last_commands=actions.duplicate(true)
+  if focused:commands_requested.emit(last_commands))
  if surface.has_signal("book_requested"):surface.book_requested.connect(func(_id:String):book_requested.emit("b.int."+record.game))
  return true
 func _completed(ticket:int,kind:String,result:Variant)->void:
@@ -123,9 +134,27 @@ func _completed(ticket:int,kind:String,result:Variant)->void:
   _current_hint=result;_hint_revision=int(record.revision)
   if result is Dictionary and not result.is_empty():
    notice.emit(String(result.get("label",result.get("message",result.get("explanation","Подтверждён следующий ход")))))
+   record.assisted=true;changed.emit(instance_id)
    hint_ready.emit(result.duplicate(true))
    if is_instance_valid(surface) and surface.has_method("show_hint"):surface.show_hint(result)
   else:notice.emit("Для этого состояния ход не подтверждён.")
+  return
+ if job.kind=="solution":
+  _clear_solution()
+  if result is Dictionary and result.get("status","")=="solved" and result.get("path",[]) is Array:
+   _solution_path=result.path.duplicate(true);_solution_revision=int(record.revision)
+   if not _solution_path.is_empty():
+    record.assisted=true
+    var message:="Найден путь: %d ходов"%_solution_path.size()
+    if bool(result.get("optimal",false)):message+=" · минимум доказан"
+    else:message+=" · минимум не подтверждён"
+    notice.emit(message);changed.emit(instance_id)
+   if _solution_path.is_empty():notice.emit("Позиция уже решена.")
+   solution_ready.emit(result.duplicate(true))
+  else:
+   var status:String=String(result.get("status","unknown")) if result is Dictionary else "unknown"
+   notice.emit("Доказано: из этой позиции нет решения." if status=="unsolvable" else "Решатель не подтвердил решение за отведённый поиск.")
+   solution_ready.emit({"status":status,"path":[]})
   return
  if job.kind=="native_view":
   if focused and result is Dictionary and not result.is_empty():_start_native(result,int(job.seat))
@@ -136,16 +165,23 @@ func _completed(ticket:int,kind:String,result:Variant)->void:
   else:_ai_retry=2.;notice.emit("Сопернику требуется дополнительный расчёт.")
   return
  if not result is Dictionary or not bool(result.get("ok",false)):
+  if job.get("solution_step",false):_clear_solution()
   notice.emit(String(result.get("error","Действие отклонено.") if result is Dictionary else "Вычисление не завершилось."));return
  if job.kind=="create":
   var stake:int=int(job.get("stake",0))
   if stake>0 and (wallet.size()!=2 or not bool(wallet[1].call(-stake))):
    notice.emit("Не удалось внести игровую ставку.");return
   record.variant=job.variant;record.seed=job.seed;record.seat=int(job.options.get("human_seat",0));record.elapsed=0.;record.moves=0
-  record.recorded=false;record.escrow=stake;record.settled=stake==0
+  record.recorded=false;record.assisted=false;record.escrow=stake;record.settled=stake==0
+  _clear_solution()
  if job.kind!="resume":
   record.state=result.state;record.revision+=1
   if job.kind=="apply" and String(job.action.get("type",""))!="tick":record.moves+=1
+  if job.get("human_tap",false) and OS.has_feature("android"):Input.vibrate_handheld(12,.35)
+  if job.get("solution_step",false):
+   _solution_cursor+=1;_solution_revision=int(record.revision)
+   if _solution_cursor>=_solution_path.size():_solution_auto=false
+   _solution_delay=.48
  observation=result.view
  if job.kind in ["create","resume"] and not _mount_surface():return
  _ready_session=true
@@ -170,19 +206,43 @@ func _settle()->void:
  record.settled=true
  changed.emit(instance_id)
 func request_hint()->bool:
+ if int(record.get("escrow",0))>0 and not bool(record.get("settled",true)):return false
  if not focused or not _ready_session or busy() or not provider.has_method("suggest"):return false
  var ticket:int=broker.launch(Work,"hint",[provider,record.state,int(record.get("seat",0))],"int.hint")
  if ticket<0:return false
  pending={"ticket":ticket,"revision":record.revision,"kind":"hint"};return true
+func has_hint()->bool:
+ if not _current_hint is Dictionary or _hint_revision!=int(record.get("revision",-1)):return false
+ var action:Variant=_current_hint.get("action",_current_hint)
+ return action is Dictionary and action.has("type")
 func apply_hint()->bool:
- if not _current_hint is Dictionary or _hint_revision!=int(record.revision):return false
+ if not has_hint():return false
  var action:Variant=_current_hint.get("action",_current_hint)
  return action is Dictionary and action.has("type") and action_requested(action)
+func _clear_solution()->void:
+ _solution_path.clear();_solution_cursor=0;_solution_revision=-1;_solution_auto=false
+func request_solution()->bool:
+ if int(record.get("escrow",0))>0 and not bool(record.get("settled",true)):return false
+ if not focused or not _ready_session or busy() or not provider.has_method("solution"):return false
+ var ticket:int=broker.launch(Work,"solution",[provider,record.state,int(record.get("seat",0))],"int.solution")
+ if ticket<0:return false
+ pending={"ticket":ticket,"revision":record.revision,"kind":"solution"};notice.emit("Вычисляю решение…");return true
+func has_solution()->bool:
+ return _solution_revision==int(record.get("revision",-1)) and _solution_cursor<_solution_path.size()
+func next_solution_step()->bool:
+ if not focused or busy() or not has_solution():return false
+ var action:Variant=_solution_path[_solution_cursor]
+ if not action is Dictionary:return false
+ return _queue_action(action,true)
+func toggle_solution_playback()->bool:
+ if not has_solution():return false
+ _solution_auto=not _solution_auto;_solution_delay=0.;return true
 func _update_metrics()->void:
  if is_instance_valid(surface) and surface.has_method("set_session_metrics"):
   surface.set_session_metrics(float(record.get("elapsed",0.)),int(record.get("moves",0)),store.stats.get(record.game,{}))
 func _process(dt:float)->void:
  if _closed or not _ready_session:return
+ _solution_delay=maxf(0.,_solution_delay-dt)
  _metrics_age+=dt
  if focused and _metrics_age>=.25:
   _metrics_age=0.;_update_metrics()
@@ -201,7 +261,10 @@ func _process(dt:float)->void:
  if busy() or broker.busy() or not focused:return
  if not _queued_action.is_empty():
   var action:=_queued_action;_queued_action={}
-  _queue_action(action);return
+  _queue_action(action,false,true);return
+ if _solution_auto and _solution_delay<=0.:
+  if not next_solution_step():_solution_auto=false
+  return
  if running:
   if _tick_acc>=interval:
    var base_batch:=clampi(int(observation.get("tick_batch",1)),1,64)
@@ -252,10 +315,12 @@ func _native_failure(tag:String,_reason:String)->void:
   _internal_ai(int(req.seat))
 func set_focus(value:bool)->void:
  focused=value
+ if not focused:_solution_auto=false
  if not focused and not _native_wait.is_empty():
   _native_wait={}
   if is_instance_valid(_native):_native.stop()
  if is_instance_valid(surface) and surface.has_method("set_focus"):surface.set_focus(value)
+ if focused:commands_requested.emit(last_commands)
 func pointer_press(px:Vector2)->bool:
  return focused and (not busy() or (pending.get("kind")=="apply" and pending.get("action",{}).get("type")=="tick")) and is_instance_valid(surface) and surface.has_method("pointer_press") and bool(surface.pointer_press(px))
 func pointer_drag(px:Vector2,delta:Vector2)->bool:

@@ -58,3 +58,81 @@ static func suggest(s:Dictionary,seat:int=0)->Dictionary:
 	if p==null or not p.has_method("hint"):return {}
 	return p.hint(view(s,seat))
 
+
+## Full-path explanations only for fully observable one-player puzzles.
+## Worker callers must use an immutable snapshot. No hidden secrets,
+## generated answer state, or initial certificates are read.
+static func solution(s:Dictionary,seat:int=0)->Dictionary:
+	var out={"status":"unsupported","path":[],"optimal":false,"nodes":0,"minimum":-1}
+	var id=String(s.get("game",""))
+	if id not in ["lights_out","ricochet","einstein"] or seat!=0:return out
+	if not validate(s):
+		out.status="invalid";return out
+	if s.status=="won":
+		out.status="solved";out.optimal=id!="einstein";out.minimum=0 if out.optimal else -1;return out
+	if s.status!="playing" or int(s.turn)!=seat:
+		out.status="invalid";return out
+	var v=view(s,seat)
+	match id:
+		"lights_out":
+			var proof=LO.solve(int(v.n),int(v.board))
+			if not proof.solvable:
+				out.status="unreachable";return out
+			for i in proof.solution:
+				var pos="строка %d, столбец %d"%[floori(int(i)/float(v.n))+1,int(i)%int(v.n)+1]
+				out.path.append({"type":"press","id":"press:"+str(i),"cell":i,"label":"Нажать: "+pos,"explanation":"Кратчайшее решение GF(2): переключить "+pos+"."})
+			out.status="solved";out.optimal=true;out.minimum=int(proof.minimum)
+			out.nodes=1<<int(proof.nullity)
+		"ricochet":
+			var proof=RR.solve(int(v.n),v.walls,v.robots,int(v.target_robot),int(v.target))
+			out.status=proof.status;out.nodes=int(proof.get("visited",0))
+			if out.status=="solved":
+				out.optimal=true;out.minimum=int(proof.minimum)
+				for a in proof.actions:
+					var item:Dictionary=a.duplicate()
+					item.label="Робот %d %s"%[int(a.robot)+1,["↑","→","↓","←"][int(a.direction)]]
+					item.explanation="Один законный сдвиг на доказанном кратчайшем маршруте BFS."
+					out.path.append(item)
+		"einstein":
+			# Verify uniqueness from printed clues alone. If a player left
+			# wrong assignments, explicitly clear them, rather than silently
+			# applying a complete hidden answer table over the physical board.
+			var n=int(v.n);var k=int(v.categories)
+			var proof=EI.solve(n,k,v.clues,[],2)
+			out.nodes=int(proof.visited)
+			if proof.unknown:
+				out.status="unknown";return out
+			if int(proof.count)!=1:
+				out.status="unreachable" if proof.count==0 else "ambiguous";return out
+			var work=s.duplicate(true)
+			for c in k:
+				for h in n:
+					var value=int(work.grid[c][h])
+					if value>=0 and int(proof.solution[c*n+value])!=h:
+						var why="Снять «%s» с дома №%d: размещение несовместимо с единственным решением, доказанным напечатанными уликами."%[v.values[c][value],h+1]
+						var a={"type":"assign","id":"assign","category":c,"house":h,"value":-1,"label":why,"explanation":why}
+						var cleared=apply_action(work,a)
+						if not cleared.ok:
+							out.status="unknown";out.path=[];return out
+						work=cleared.state;out.path.append(a)
+			# Each subsequent assignment comes from the same public hint
+			# engine that exposes its concrete premises and refutations.
+			for i in n*k:
+				var complete=true
+				for row in work.grid:
+					if row.has(-1):complete=false
+				if complete:break
+				var a=EI.hint(view(work,seat))
+				if a.get("type","")!="assign" or not a.has("explanation_steps"):
+					out.status="unknown";out.path=[];return out
+				var r=apply_action(work,a)
+				if not r.ok or r.state.grid==work.grid:
+					out.status="unknown";out.path=[];return out
+				work=r.state;out.path.append(a)
+			var submit={"type":"submit","id":"submit","label":"Проверить все напечатанные улики","explanation":"Все значения расставлены. Проверяем каждое ограничение, а не угадываем."}
+			var final=apply_action(work,submit)
+			if not final.ok or final.state.status!="won":
+				out.status="unknown";out.path=[];return out
+			out.path.append(submit);out.status="solved"
+			out.explanation="Логические выводы и опровержения альтернатив. Минимум действий не обещан."
+	return out

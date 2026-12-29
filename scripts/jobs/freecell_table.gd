@@ -1742,7 +1742,7 @@ func _begin_morning()->void:
    if lid_material!=null:lid_material.set_shader_parameter("closure",0.0)
   _close_durak()
   if coffee_view and tea.coffee.active():tea.coffee.spoil("Смена окончена.");tea.save_serving()
-  if guard_overlay_kind in ["deal","repeat","cards"]:close_guard_overlay()
+  if guard_overlay_kind in ["deal","repeat","cards","intellectual","intellectual_book"]:close_guard_overlay()
   if not night.get("delivery",{}).is_empty():
    night.delivery={}
    if is_instance_valid(supply):supply._present_delivery()

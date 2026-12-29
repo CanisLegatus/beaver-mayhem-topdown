@@ -64,10 +64,23 @@ func _test()->void:
  check(table.night.seconds>clock+.25,"shift clock continues with manipulation")
  await native_frame("intellectual-guard-rubik")
  venue._open_book();await wait(.3)
- check(is_instance_valid(venue.book_reader) and venue.book_reader.get_parent()==venue.book_anchor and venue.book_anchor.get_parent()==table.camera,"same physical 3D reader for intellectual book")
+ check(is_instance_valid(venue.book_reader) and venue.book_reader.get_parent()==venue.book_anchor and venue.book_anchor.get_parent()==table.camera and not venue.anchor.visible,"same physical 3D reader, held cube not blocking book")
  if is_instance_valid(venue.book_reader):
   await native_frame("intellectual-guard-book")
-  venue._dismiss_book()
+  var point:Vector3=venue.book_reader._model.to_global(Vector3(.145,.012,0))
+  var px:Vector2=table.camera.unproject_position(point)/Vector2(table.viewport.size)*table.table_hit.size
+  var press:=InputEventScreenTouch.new();press.index=12;press.position=px;press.pressed=true;venue.input(press)
+  var release:=InputEventScreenTouch.new();release.index=12;release.position=px;release.pressed=false;venue.input(release)
+  var until:=Time.get_ticks_msec()+5000
+  while venue.book_reader.is_transitioning() and Time.get_ticks_msec()<until:await process_frame
+  check(not venue.book_reader.is_inspecting(),"tap physical book cover opens pages in same world")
+  await native_frame("intellectual-guard-book-open")
+  await swipe_venue(venue,Vector2(0,100),Vector2(18,400))
+  until=Time.get_ticks_msec()+5000
+  while is_instance_valid(venue.book_reader) and venue.book_reader.is_transitioning() and Time.get_ticks_msec()<until:await process_frame
+  check(is_instance_valid(venue.book_reader) and venue.book_reader.is_inspecting(),"downward gesture closes physical book")
+  await swipe_venue(venue,Vector2(0,100),Vector2(18,400))
+  check(not is_instance_valid(venue.book_reader),"second downward gesture puts book away")
  await wait(.10)
  check(host.record.state==saved,"opening book did not destroy puzzle")
  table.close_guard_overlay();await await_camera_ready()
@@ -87,11 +100,11 @@ func _test()->void:
  await button(head.primary)
  check(venue.has_carry() and not is_instance_valid(venue.host),"board taken into canonical inventory")
  walker._reset_motion(Vector3(0,.032,-3.18));walker._set_outdoor(false)
- walker.sit();await wait(.7)
+ walker.sit();await await_camera_ready()
  check(table.is_at_table(),"sat at actual existing desk")
  if table.is_at_table():
-  check(venue.open_carried(),"real desk accepts carried board")
-  await await_host(venue)
+  head.refresh();check(head.tool=="int_place" and head.primary.text=="Разложить игру","real desk context accepts carried board")
+  await button(head.primary);await await_host(venue)
   check(is_instance_valid(venue.host) and is_instance_valid(venue.host.surface) and venue.anchor.get_parent()==table.space,"no duplicate viewport for tabletop")
   if not is_instance_valid(venue.host) or not is_instance_valid(venue.host.surface):quit(1);return
   await await_camera_ready()
@@ -106,8 +119,8 @@ func _test()->void:
   await native_frame("intellectual-guard-fifteen")
   table.close_guard_overlay();await await_camera_ready()
   check(is_instance_valid(venue.parked_host) and is_instance_valid(venue.parked_host.surface) and venue.data.instances[board_id].anchor=="workbench","physical board remains on desk after game focus closes")
-  check(venue.open_carried(),"parked actual board can be resumed")
-  await await_host(venue)
+  head.refresh();check(head.tool=="int_workbench" and head.primary.text=="Продолжить игру","parked actual board has real resume context")
+  await button(head.primary);await await_host(venue)
   check(venue.host.record.id==board_id and venue.host.record.state==board_state,"parked board same identity and state")
   table.close_guard_overlay()
  check(Store.restore(bytes_to_var(var_to_bytes(venue.data))).instances.has(id),"native save preserves exact instance")

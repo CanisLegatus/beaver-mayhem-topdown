@@ -1,0 +1,1323 @@
+{
+	"difficulty": 1,
+	"final_board": [
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "金",
+			"promoted": true,
+			"role": "G",
+			"side": 0,
+			"uid": 227
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "G",
+			"label": "金",
+			"promoted": false,
+			"role": "G",
+			"side": 1,
+			"uid": 246
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "K",
+			"label": "王",
+			"promoted": false,
+			"role": "K",
+			"side": 0,
+			"uid": 76
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 54
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "R",
+			"label": "龍",
+			"promoted": true,
+			"role": "DK",
+			"side": 1,
+			"uid": 242
+		},
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 55
+		},
+		null,
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 59
+		},
+		null,
+		null,
+		{
+			"base": "B",
+			"label": "馬",
+			"promoted": true,
+			"role": "DH",
+			"side": 1,
+			"uid": 182
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "L",
+			"label": "香",
+			"promoted": false,
+			"role": "L",
+			"side": 0,
+			"uid": 72
+		},
+		null,
+		null,
+		{
+			"base": "K",
+			"label": "王",
+			"promoted": false,
+			"role": "K",
+			"side": 1,
+			"uid": 4
+		},
+		null,
+		null,
+		null,
+		null,
+		null
+	],
+	"records": [
+		{
+			"check": false,
+			"id": "80>71:-1::false",
+			"label": "L 1i → 1h",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "5>14:-1::false",
+			"label": "G 4a → 4b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "57>48:-1::false",
+			"label": "P 6g → 6f",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "6>15:-1::false",
+			"label": "S 3a → 3b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "76>67:-1::false",
+			"label": "K 5i → 5h",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "22>31:-1::false",
+			"label": "P 5c → 5d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "54>45:-1::false",
+			"label": "P 9g → 9f",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "24>33:-1::false",
+			"label": "P 3c → 3d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "73>54:-1::false",
+			"label": "N 8i → 9g",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "16>48:-1::false",
+			"label": "B 2b → 6f",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "54>37:-1::false",
+			"label": "N 9g → 8e",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "48>58:-1::true",
+			"label": "B 6f → 5g 成",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "67>58:-1::false",
+			"label": "K 5h → 5g",
+			"side": 0,
+			"victim": "DH"
+		},
+		{
+			"check": false,
+			"id": "25>34:-1::false",
+			"label": "P 2c → 2d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "37>18:-1::true",
+			"label": "N 8e → 9c 成",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "1>18:-1::false",
+			"label": "N 8a → 9c",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": true,
+			"id": "-1>13:-1:P:false",
+			"label": "P сброс → 5b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "14>13:-1::false",
+			"label": "G 4b → 5b",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>12:-1:B:false",
+			"label": "B сброс → 6b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "2>12:-1::false",
+			"label": "S 7a → 6b",
+			"side": 1,
+			"victim": "B"
+		},
+		{
+			"check": false,
+			"id": "58>49:-1::false",
+			"label": "K 5g → 5f",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "-1>73:-1:B:false",
+			"label": "B сброс → 8i",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "49>39:-1::false",
+			"label": "K 5f → 6e",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "73>49:-1::true",
+			"label": "B 8i → 5f 成",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "39>49:-1::false",
+			"label": "K 6e → 5f",
+			"side": 0,
+			"victim": "DH"
+		},
+		{
+			"check": true,
+			"id": "31>40:-1::false",
+			"label": "P 5d → 5e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "49>40:-1::false",
+			"label": "K 5f → 5e",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>31:-1:P:false",
+			"label": "P сброс → 5d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "40>31:-1::false",
+			"label": "K 5e → 5d",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>22:-1:P:false",
+			"label": "P сброс → 5c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "31>40:-1::false",
+			"label": "K 5d → 5e",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "22>31:-1::false",
+			"label": "P 5c → 5d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "40>31:-1::false",
+			"label": "K 5e → 5d",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>22:-1:P:false",
+			"label": "P сброс → 5c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "31>39:-1::false",
+			"label": "K 5d → 6e",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "21>30:-1::false",
+			"label": "P 6c → 6d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "39>30:-1::false",
+			"label": "K 6e → 6d",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>11:-1:N:false",
+			"label": "N сброс → 7b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "30>38:-1::false",
+			"label": "K 6d → 7e",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "20>29:-1::false",
+			"label": "P 7c → 7d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "38>29:-1::false",
+			"label": "K 7e → 7d",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "12>20:-1::false",
+			"label": "S 6b → 7c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "29>20:-1::false",
+			"label": "K 7d → 7c",
+			"side": 0,
+			"victim": "S"
+		},
+		{
+			"check": true,
+			"id": "3>12:-1::false",
+			"label": "G 6a → 6b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "20>10:-1::false",
+			"label": "K 7c → 8b",
+			"side": 0,
+			"victim": "R"
+		},
+		{
+			"check": false,
+			"id": "18>37:-1::false",
+			"label": "N 9c → 8e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "10>0:-1::false",
+			"label": "K 8b → 9a",
+			"side": 0,
+			"victim": "L"
+		},
+		{
+			"check": false,
+			"id": "37>56:-1::true",
+			"label": "N 8e → 7g 成",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "64>56:-1::false",
+			"label": "B 8h → 7g",
+			"side": 0,
+			"victim": "G"
+		},
+		{
+			"check": false,
+			"id": "-1>65:-1:P:false",
+			"label": "P сброс → 7h",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "56>8:-1::true",
+			"label": "B 7g → 1a 成",
+			"side": 0,
+			"victim": "L"
+		},
+		{
+			"check": false,
+			"id": "65>74:-1::true",
+			"label": "P 7h → 7i 成",
+			"side": 1,
+			"victim": "S"
+		},
+		{
+			"check": false,
+			"id": "8>7:-1::false",
+			"label": "DH 1a → 2a",
+			"side": 0,
+			"victim": "N"
+		},
+		{
+			"check": false,
+			"id": "15>7:-1::false",
+			"label": "S 3b → 2a",
+			"side": 1,
+			"victim": "DH"
+		},
+		{
+			"check": false,
+			"id": "75>74:-1::false",
+			"label": "G 6i → 7i",
+			"side": 0,
+			"victim": "G"
+		},
+		{
+			"check": true,
+			"id": "-1>40:-1:B:false",
+			"label": "B сброс → 5e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "-1>10:-1:B:false",
+			"label": "B сброс → 8b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "40>10:-1::false",
+			"label": "B 5e → 8b",
+			"side": 1,
+			"victim": "B"
+		},
+		{
+			"check": false,
+			"id": "0>10:-1::false",
+			"label": "K 9a → 8b",
+			"side": 0,
+			"victim": "B"
+		},
+		{
+			"check": true,
+			"id": "-1>30:-1:B:false",
+			"label": "B сброс → 6d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "10>19:-1::false",
+			"label": "K 8b → 8c",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "30>60:-1::true",
+			"label": "B 6d → 3g 成",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "79>60:-1::false",
+			"label": "N 2i → 3g",
+			"side": 0,
+			"victim": "DH"
+		},
+		{
+			"check": true,
+			"id": "-1>27:-1:S:false",
+			"label": "S сброс → 9d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "19>27:-1::false",
+			"label": "K 8c → 9d",
+			"side": 0,
+			"victim": "S"
+		},
+		{
+			"check": true,
+			"id": "-1>18:-1:P:false",
+			"label": "P сброс → 9c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "27>18:-1::false",
+			"label": "K 9d → 9c",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "11>28:-1::false",
+			"label": "N 7b → 8d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "18>28:-1::false",
+			"label": "K 9c → 8d",
+			"side": 0,
+			"victim": "N"
+		},
+		{
+			"check": true,
+			"id": "12>20:-1::false",
+			"label": "G 6b → 7c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "28>20:-1::false",
+			"label": "K 8d → 7c",
+			"side": 0,
+			"victim": "G"
+		},
+		{
+			"check": true,
+			"id": "13>12:-1::false",
+			"label": "G 5b → 6b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "20>10:-1::false",
+			"label": "K 7c → 8b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "12>11:-1::false",
+			"label": "G 6b → 7b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "10>11:-1::false",
+			"label": "K 8b → 7b",
+			"side": 0,
+			"victim": "G"
+		},
+		{
+			"check": false,
+			"id": "4>5:-1::false",
+			"label": "K 5a → 4a",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "-1>6:-1:R:false",
+			"label": "R сброс → 3a",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "5>6:-1::false",
+			"label": "K 4a → 3a",
+			"side": 1,
+			"victim": "R"
+		},
+		{
+			"check": true,
+			"id": "-1>5:-1:G:false",
+			"label": "G сброс → 4a",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "6>5:-1::false",
+			"label": "K 3a → 4a",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": true,
+			"id": "-1>14:-1:L:false",
+			"label": "L сброс → 4b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "5>14:-1::false",
+			"label": "K 4a → 4b",
+			"side": 1,
+			"victim": "L"
+		},
+		{
+			"check": true,
+			"id": "-1>15:-1:G:false",
+			"label": "G сброс → 3b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "14>15:-1::false",
+			"label": "K 4b → 3b",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": true,
+			"id": "-1>5:-1:S:false",
+			"label": "S сброс → 4a",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "15>5:-1::false",
+			"label": "K 3b → 4a",
+			"side": 1,
+			"victim": "S"
+		},
+		{
+			"check": true,
+			"id": "-1>15:-1:B:false",
+			"label": "B сброс → 3b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "5>15:-1::false",
+			"label": "K 4a → 3b",
+			"side": 1,
+			"victim": "B"
+		},
+		{
+			"check": true,
+			"id": "-1>5:-1:B:false",
+			"label": "B сброс → 4a",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "15>5:-1::false",
+			"label": "K 3b → 4a",
+			"side": 1,
+			"victim": "B"
+		},
+		{
+			"check": true,
+			"id": "-1>14:-1:S:false",
+			"label": "S сброс → 4b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "5>14:-1::false",
+			"label": "K 4a → 4b",
+			"side": 1,
+			"victim": "S"
+		},
+		{
+			"check": true,
+			"id": "-1>31:-1:N:false",
+			"label": "N сброс → 5d",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "22>31:-1::false",
+			"label": "P 5c → 5d",
+			"side": 1,
+			"victim": "N"
+		},
+		{
+			"check": false,
+			"id": "-1>17:-1:L:false",
+			"label": "L сброс → 1b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "7>17:-1::false",
+			"label": "S 2a → 1b",
+			"side": 1,
+			"victim": "L"
+		},
+		{
+			"check": false,
+			"id": "-1>12:-1:P:false",
+			"label": "P сброс → 6b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "-1>65:-1:R:false",
+			"label": "R сброс → 7h",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "74>65:-1::false",
+			"label": "G 7i → 7h",
+			"side": 0,
+			"victim": "R"
+		},
+		{
+			"check": true,
+			"id": "-1>21:-1:B:false",
+			"label": "B сброс → 6c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "11>21:-1::false",
+			"label": "K 7b → 6c",
+			"side": 0,
+			"victim": "B"
+		},
+		{
+			"check": true,
+			"id": "-1>37:-1:B:false",
+			"label": "B сброс → 8e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "21>31:-1::false",
+			"label": "K 6c → 5d",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "37>77:-1::true",
+			"label": "B 8e → 4i 成",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": false,
+			"id": "12>3:-1::true",
+			"label": "P 6b → 6a 成",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "77>78:-1::false",
+			"label": "DH 4i → 3i",
+			"side": 1,
+			"victim": "S"
+		},
+		{
+			"check": true,
+			"id": "-1>6:-1:B:false",
+			"label": "B сброс → 3a",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "14>6:-1::false",
+			"label": "K 4b → 3a",
+			"side": 1,
+			"victim": "B"
+		},
+		{
+			"check": false,
+			"id": "31>23:-1::false",
+			"label": "K 5d → 4c",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "78>70:-1::false",
+			"label": "DH 3i → 2h",
+			"side": 1,
+			"victim": "R"
+		},
+		{
+			"check": false,
+			"id": "23>33:-1::false",
+			"label": "K 4c → 3d",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "70>60:-1::false",
+			"label": "DH 2h → 3g",
+			"side": 1,
+			"victim": "N"
+		},
+		{
+			"check": false,
+			"id": "33>34:-1::false",
+			"label": "K 3d → 2d",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "60>61:-1::false",
+			"label": "DH 3g → 2g",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>8:-1:R:false",
+			"label": "R сброс → 1a",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "-1>7:-1:R:false",
+			"label": "R сброс → 2a",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "8>7:-1::true",
+			"label": "R 1a → 2a 成",
+			"side": 0,
+			"victim": "R"
+		},
+		{
+			"check": false,
+			"id": "6>7:-1::false",
+			"label": "K 3a → 2a",
+			"side": 1,
+			"victim": "DK"
+		},
+		{
+			"check": true,
+			"id": "-1>16:-1:P:false",
+			"label": "P сброс → 2b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "7>16:-1::false",
+			"label": "K 2a → 2b",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>15:-1:R:false",
+			"label": "R сброс → 3b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "16>15:-1::false",
+			"label": "K 2b → 3b",
+			"side": 1,
+			"victim": "R"
+		},
+		{
+			"check": true,
+			"id": "-1>32:-1:N:false",
+			"label": "N сброс → 4d",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "15>14:-1::false",
+			"label": "K 3b → 4b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "32>13:-1::true",
+			"label": "N 4d → 5b 成",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "14>13:-1::false",
+			"label": "K 4b → 5b",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": true,
+			"id": "-1>32:-1:N:false",
+			"label": "N сброс → 4d",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "13>3:-1::false",
+			"label": "K 5b → 6a",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": true,
+			"id": "32>13:-1::true",
+			"label": "N 4d → 5b 成",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "3>13:-1::false",
+			"label": "K 6a → 5b",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": true,
+			"id": "-1>22:-1:P:false",
+			"label": "P сброс → 5c",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "13>22:-1::false",
+			"label": "K 5b → 5c",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>31:-1:P:false",
+			"label": "P сброс → 5d",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "22>31:-1::false",
+			"label": "K 5c → 5d",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>40:-1:P:false",
+			"label": "P сброс → 5e",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "31>40:-1::false",
+			"label": "K 5d → 5e",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>49:-1:P:false",
+			"label": "P сброс → 5f",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "40>49:-1::false",
+			"label": "K 5e → 5f",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>58:-1:P:false",
+			"label": "P сброс → 5g",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "49>58:-1::false",
+			"label": "K 5f → 5g",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "65>57:-1::false",
+			"label": "G 7h → 6g",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "58>57:-1::false",
+			"label": "K 5g → 6g",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": true,
+			"id": "-1>66:-1:P:false",
+			"label": "P сброс → 6h",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "57>66:-1::false",
+			"label": "K 6g → 6h",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "-1>75:-1:P:false",
+			"label": "P сброс → 6i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "66>75:-1::false",
+			"label": "K 6h → 6i",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "-1>13:-1:P:false",
+			"label": "P сброс → 5b",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "61>71:-1::false",
+			"label": "DH 2g → 1h",
+			"side": 1,
+			"victim": "L"
+		},
+		{
+			"check": false,
+			"id": "13>4:-1::true",
+			"label": "P 5b → 5a 成",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "71>62:-1::false",
+			"label": "DH 1h → 1g",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "-1>25:-1:P:false",
+			"label": "P сброс → 2c",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "17>25:-1::false",
+			"label": "S 1b → 2c",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "34>25:-1::false",
+			"label": "K 2d → 2c",
+			"side": 0,
+			"victim": "S"
+		},
+		{
+			"check": true,
+			"id": "-1>79:-1:R:false",
+			"label": "R сброс → 2i",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "25>26:-1::false",
+			"label": "K 2c → 1c",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": true,
+			"id": "79>34:-1::true",
+			"label": "R 2i → 2d 成",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "26>34:-1::false",
+			"label": "K 1c → 2d",
+			"side": 0,
+			"victim": "DK"
+		},
+		{
+			"check": true,
+			"id": "-1>79:-1:R:false",
+			"label": "R сброс → 2i",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "-1>43:-1:R:false",
+			"label": "R сброс → 2e",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "79>43:-1::true",
+			"label": "R 2i → 2e 成",
+			"side": 1,
+			"victim": "R"
+		},
+		{
+			"check": false,
+			"id": "34>43:-1::false",
+			"label": "K 2d → 2e",
+			"side": 0,
+			"victim": "DK"
+		},
+		{
+			"check": true,
+			"id": "-1>79:-1:R:false",
+			"label": "R сброс → 2i",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "-1>52:-1:P:false",
+			"label": "P сброс → 2f",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "79>52:-1::true",
+			"label": "R 2i → 2f 成",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "43>35:-1::false",
+			"label": "K 2e → 1d",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "-1>25:-1:G:false",
+			"label": "G сброс → 2c",
+			"side": 1,
+			"victim": ""
+		}
+	],
+	"seed": 42,
+	"status": "lost",
+	"winner": 1
+}

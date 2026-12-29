@@ -79,6 +79,8 @@ static func record_finish(store:Dictionary,r:Dictionary,state:Dictionary)->void:
  var success:bool=status in ["won","solved","complete"] or (status=="finished" and winners is Array and int(r.get("seat",0)) in winners)
  if success:
   row.wins+=1
+  if bool(r.get("assisted",false)):
+   row.assisted=int(row.get("assisted",0))+1;store.stats[game]=row;return
   if row.best_seconds<0 or float(r.elapsed)<float(row.best_seconds):row.best_seconds=float(r.elapsed)
   if row.best_moves<0 or int(r.moves)<int(row.best_moves):row.best_moves=int(r.moves)
  store.stats[game]=row

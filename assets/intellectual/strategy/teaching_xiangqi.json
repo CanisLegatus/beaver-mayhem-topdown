@@ -1,0 +1,765 @@
+{
+	"difficulty": 1,
+	"final_board": [
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "H",
+			"label": "馬",
+			"promoted": false,
+			"role": "H",
+			"side": 0,
+			"uid": 82
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "K",
+			"label": "王",
+			"promoted": false,
+			"role": "K",
+			"side": 1,
+			"uid": 4
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 56
+		},
+		null,
+		null,
+		null,
+		{
+			"base": "E",
+			"label": "象",
+			"promoted": false,
+			"role": "E",
+			"side": 1,
+			"uid": 2
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 58
+		},
+		null,
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 62
+		},
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 54
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "R",
+			"label": "飛",
+			"promoted": false,
+			"role": "R",
+			"side": 0,
+			"uid": 81
+		},
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "A",
+			"label": "士",
+			"promoted": false,
+			"role": "A",
+			"side": 0,
+			"uid": 86
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "K",
+			"label": "王",
+			"promoted": false,
+			"role": "K",
+			"side": 0,
+			"uid": 85
+		},
+		null,
+		null,
+		null,
+		null,
+		null
+	],
+	"records": [
+		{
+			"check": false,
+			"id": "64>1:-1::false",
+			"label": "T b2 → b9",
+			"side": 0,
+			"victim": "H"
+		},
+		{
+			"check": false,
+			"id": "0>1:-1::false",
+			"label": "R a9 → b9",
+			"side": 1,
+			"victim": "T"
+		},
+		{
+			"check": false,
+			"id": "70>7:-1::false",
+			"label": "T h2 → h9",
+			"side": 0,
+			"victim": "H"
+		},
+		{
+			"check": false,
+			"id": "8>7:-1::false",
+			"label": "R i9 → h9",
+			"side": 1,
+			"victim": "T"
+		},
+		{
+			"check": false,
+			"id": "87>71:-1::false",
+			"label": "E g0 → i2",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "19>73:-1::false",
+			"label": "T b7 → b1",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "71>51:-1::false",
+			"label": "E i2 → g4",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "1>46:-1::false",
+			"label": "R b9 → b4",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "88>69:-1::false",
+			"label": "H h0 → g2",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "46>51:-1::false",
+			"label": "R b4 → g4",
+			"side": 1,
+			"victim": "E"
+		},
+		{
+			"check": false,
+			"id": "60>51:-1::false",
+			"label": "P g3 → g4",
+			"side": 0,
+			"victim": "R"
+		},
+		{
+			"check": true,
+			"id": "25>88:-1::false",
+			"label": "T h7 → h0",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "69>88:-1::false",
+			"label": "H g2 → h0",
+			"side": 0,
+			"victim": "T"
+		},
+		{
+			"check": false,
+			"id": "7>88:-1::false",
+			"label": "R h9 → h0",
+			"side": 1,
+			"victim": "H"
+		},
+		{
+			"check": false,
+			"id": "89>88:-1::false",
+			"label": "R i0 → h0",
+			"side": 0,
+			"victim": "R"
+		},
+		{
+			"check": false,
+			"id": "6>26:-1::false",
+			"label": "E g9 → i7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "88>7:-1::false",
+			"label": "R h0 → h9",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "4>13:-1::false",
+			"label": "K e9 → e8",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "7>5:-1::false",
+			"label": "R h9 → f9",
+			"side": 0,
+			"victim": "A"
+		},
+		{
+			"check": false,
+			"id": "2>22:-1::false",
+			"label": "E c9 → e7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "5>3:-1::false",
+			"label": "R f9 → d9",
+			"side": 0,
+			"victim": "A"
+		},
+		{
+			"check": false,
+			"id": "31>40:-1::false",
+			"label": "P e6 → e5",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "3>4:-1::false",
+			"label": "R d9 → e9",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "13>4:-1::false",
+			"label": "K e8 → e9",
+			"side": 1,
+			"victim": "R"
+		},
+		{
+			"check": false,
+			"id": "83>67:-1::false",
+			"label": "E c0 → e2",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "26>42:-1::false",
+			"label": "E i7 → g5",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "51>42:-1::false",
+			"label": "P g4 → g5",
+			"side": 0,
+			"victim": "E"
+		},
+		{
+			"check": false,
+			"id": "22>42:-1::false",
+			"label": "E e7 → g5",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "67>47:-1::false",
+			"label": "E e2 → c4",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "40>49:-1::false",
+			"label": "P e5 → e4",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "58>49:-1::false",
+			"label": "P e3 → e4",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "29>38:-1::false",
+			"label": "P c6 → c5",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "81>63:-1::false",
+			"label": "R a0 → a2",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "38>47:-1::false",
+			"label": "P c5 → c4",
+			"side": 1,
+			"victim": "E"
+		},
+		{
+			"check": false,
+			"id": "56>47:-1::false",
+			"label": "P c3 → c4",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "4>13:-1::false",
+			"label": "K e9 → e8",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "47>38:-1::false",
+			"label": "P c4 → c5",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "27>36:-1::false",
+			"label": "P a6 → a5",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "86>76:-1::false",
+			"label": "A f0 → e1",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "13>22:-1::false",
+			"label": "K e8 → e7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "76>68:-1::false",
+			"label": "A e1 → f2",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "73>78:-1::false",
+			"label": "T b1 → g1",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "82>65:-1::false",
+			"label": "H b0 → c2",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "35>44:-1::false",
+			"label": "P i6 → i5",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "65>48:-1::false",
+			"label": "H c2 → d4",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "44>53:-1::false",
+			"label": "P i5 → i4",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "62>53:-1::false",
+			"label": "P i3 → i4",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "78>87:-1::false",
+			"label": "T g1 → g0",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "48>29:-1::false",
+			"label": "H d4 → c6",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "22>23:-1::false",
+			"label": "K e7 → f7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "29>36:-1::false",
+			"label": "H c6 → a5",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "87>84:-1::false",
+			"label": "T g0 → d0",
+			"side": 1,
+			"victim": "A"
+		},
+		{
+			"check": false,
+			"id": "85>84:-1::false",
+			"label": "K e0 → d0",
+			"side": 0,
+			"victim": "T"
+		},
+		{
+			"check": false,
+			"id": "23>22:-1::false",
+			"label": "K f7 → e7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "36>29:-1::false",
+			"label": "H a5 → c6",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "22>23:-1::false",
+			"label": "K e7 → f7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "29>12:-1::false",
+			"label": "H c6 → d8",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "23>22:-1::false",
+			"label": "K f7 → e7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "12>5:-1::false",
+			"label": "H d8 → f9",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "22>23:-1::false",
+			"label": "K e7 → f7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "5>12:-1::false",
+			"label": "H f9 → d8",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "23>22:-1::false",
+			"label": "K f7 → e7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "12>5:-1::false",
+			"label": "H d8 → f9",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "22>23:-1::false",
+			"label": "K e7 → f7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "5>16:-1::false",
+			"label": "H f9 → h8",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "23>22:-1::false",
+			"label": "K f7 → e7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "16>33:-1::false",
+			"label": "H h8 → g6",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "22>23:-1::false",
+			"label": "K e7 → f7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "33>16:-1::false",
+			"label": "H g6 → h8",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "23>14:-1::false",
+			"label": "K f7 → f8",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "16>33:-1::false",
+			"label": "H h8 → g6",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "14>23:-1::false",
+			"label": "K f8 → f7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "33>16:-1::false",
+			"label": "H g6 → h8",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "23>22:-1::false",
+			"label": "K f7 → e7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "16>5:-1::false",
+			"label": "H h8 → f9",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "22>23:-1::false",
+			"label": "K e7 → f7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "5>12:-1::false",
+			"label": "H f9 → d8",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "23>22:-1::false",
+			"label": "K f7 → e7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "12>5:-1::false",
+			"label": "H d8 → f9",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "22>23:-1::false",
+			"label": "K e7 → f7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "5>16:-1::false",
+			"label": "H f9 → h8",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "23>14:-1::false",
+			"label": "K f7 → f8",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "16>33:-1::false",
+			"label": "H h8 → g6",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "14>23:-1::false",
+			"label": "K f8 → f7",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "33>16:-1::false",
+			"label": "H g6 → h8",
+			"side": 0,
+			"victim": ""
+		}
+	],
+	"seed": 42,
+	"status": "lost",
+	"winner": 1
+}

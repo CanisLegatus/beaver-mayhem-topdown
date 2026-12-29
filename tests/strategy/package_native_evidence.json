@@ -1,0 +1,19 @@
+{
+  "scope": "Native package fixture, not signed, not installed, not a game release",
+  "workflow_run": 52622801478,
+  "workflow_head": "c864fd0b2ff6c17e54f3af675168f1f3630b2bc1",
+  "linux_artifact": {"id": 18185524912, "zip_sha256": "1079234b391633ce52f31886dec1d07be0151f65c12c5ba25473e090eb5fdcfb"},
+  "android_artifact": {"id": 18188350756, "zip_sha256": "3bb25620ce66d904c46ba32ee9a2c499bfbd64d2ec6cb45e53418a494dcf9e3d"},
+  "native_sha256": {
+    "linux-x86_64/yaneuraou": "debe6c718be72dd67dd19f2199011b1473f580b61343d88023eb32c7ea870615",
+    "linux-x86_64/fairy_stockfish": "436ece7f404f5c74cd39ac56e92ee85af3aadf3f0f7db0d11a4924a788674066",
+    "android/arm64-v8a/libstrategy_yaneuraou.so": "30f376e4565a4263c48358b696ff2a654f9c48be3cceac5f9cfbfbe4499fbb3f",
+    "android/arm64-v8a/libstrategy_fairy_stockfish.so": "6ed99f1a306a5a94d2378b3657d1dbaa355e6acffebe8c9b3c343093f115c23e"
+  },
+  "source_sha256": {
+    "YaneuraOu-source-2ec59dbca662fe1ff37eff0935cbd53259f0e912.tar.gz": "e9216b69830360dde6fd5e831a12d133086c47bf1124a298f01cf58caa74e908",
+    "Fairy-Stockfish-source-76510e7209c9d37a31c74d69c6cb41c6eb50bd6e.tar.gz": "fbd90e834108aaddec32f912e991851341987c7b46d8b92fbe4d7cf95eac81ba"
+  },
+  "checks": ["both artifacts authenticated by published ZIP SHA256", "actual 64-bit AArch64 ET_DYN executable PIE /system/bin/linker64", "all four PT_LOAD segments each aligned 0x4000", "DT_NEEDED only Android libm.so libdl.so libc.so", "complete source archive and original GPL license byte matches", "both Linux executables returned readyok and usiok/uciok", "actual Android binary ELF bytes preserved in unsigned APK fixture", "manifest extraction enabled from actual Godot binary XML", "unrelated ZIP content/compression preserved", "legacy signature removed", "single source companion merges 2 archives only plus both build manifests and Android patch", "duplicate or wrong ABI rejected", "both output archives pass unzip CRC"],
+  "limitations": ["fixture uses binary manifest from a prior genuine Godot APK, not a production game export", "Android device execution not tested", "local zipalign/apksigner absent; build-bundles retains standard zipalign -P16 and apksigner flow", "no release or publication performed"]
+}

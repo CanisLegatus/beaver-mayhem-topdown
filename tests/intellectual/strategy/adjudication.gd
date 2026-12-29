@@ -45,6 +45,15 @@ func _initialize()->void:
  ck(s.status=="draw","WXF fourth nonviolating repeat draws")
  s=blank("xiangqi");setp(s,4,9,"K",0);setp(s,4,0,"K",1);setp(s,4,5,"P",0);commit_start(s);s.quiet_plies=99
  s=move(s,85,84);ck(s.status=="draw","WXF 50 moves each natural count")
+ # WXF official Diagram 10; factual placement transcribed from Tan and
+ # Watkinson Medina (2024), Fig.8, CC BY 4.0, arXiv:2412.17334.
+ s=blank("xiangqi")
+ for pp in [[5,0,"K",1],[2,1,"T",0],[3,1,"P",0],[4,1,"P",0],[0,7,"E",0],[4,7,"P",1],[0,8,"R",1],[4,9,"K",0]]:setp(s,pp[0],pp[1],pp[2],pp[3])
+ commit_start(s)
+ for i in range(3):
+  for pair in [[13,14],[5,4],[85,86],[67,68],[14,13],[4,5],[86,85],[68,67]]:
+   s=move(s,pair[0],pair[1])
+ ck(s.status=="draw","WXF official diagram 10 perpetual kill / unaccepted sacrifice is draw")
  s=blank("shogi")
  setp(s,4,0,"K",0);setp(s,4,8,"K",1)
  for x in range(9):setp(s,x,1,"P",0)
