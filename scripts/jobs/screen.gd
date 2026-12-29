@@ -285,6 +285,7 @@ func shift(message="")->void:
   if is_instance_valid(content):remove_child(content);content.queue_free()
   content=GuardTable.new();content.lab_durak_diagnostics=guard_lab_diagnostics;add_child(content)
   var shift_table:Control=content
+  if board.game.has_method("begin_guard_world_isolation"):board.game.begin_guard_world_isolation(content)
   var shift_night:Dictionary=a.shift.night
   content.durak_wallet.assign([
    func():return test_guard_wallet if disposable_shift else board.game.money,

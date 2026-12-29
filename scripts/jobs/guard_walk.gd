@@ -1,6 +1,7 @@
 extends Node
 ## One actual standing body in the same guard SubViewport. Colliders are
-## built once from the extant modeled geometry (no visual collision boxes).
+## built once from modeled geometry and purpose-built static furniture proxies.
+## Rendering meshes and interaction targets remain independent of walk collision.
 const Stick=preload("res://scripts/jobs/guard_walk_stick.gd")
 const Props=preload("res://scripts/jobs/guard_supply_props.gd")
 const Site=preload("res://scripts/jobs/guard_walk_site.gd")
@@ -151,8 +152,55 @@ func _actor_collision(target:Node3D,shape:Shape3D,y:float)->CollisionShape3D:
 
 func _mesh_collision(n:Node)->void:
  if not is_instance_valid(n):return
+ # The imported furniture batches contain dozens of unrelated objects by
+ # material. Their concave AABBs cover the whole room, despite a single
+ # player's contact with one piece. Use the authored geometry dimensions,
+ # not one AABB per material batch (which would block the whole room).
+ if String(n.name)=="keeper-furnishings-r11":
+  _furnishing_collision(n)
+  return
  if n is MeshInstance3D:_mesh_one(n)
  for child:Node in n.find_children("*","MeshInstance3D",true,false):_mesh_one(child)
+
+func _furniture_box(parent:Node3D,label:String,center:Vector3,size_:Vector3)->void:
+ var shape:=BoxShape3D.new()
+ shape.size=size_
+ _furniture_shape(parent,label,center,shape)
+
+func _furniture_shape(parent:Node3D,label:String,center:Vector3,shape:Shape3D)->void:
+ var solid:=StaticBody3D.new()
+ solid.name="WalkProxy_"+label
+ solid.position=center
+ solid.collision_layer=MASK;solid.collision_mask=0
+ var c:=CollisionShape3D.new()
+ c.shape=shape;solid.add_child(c);parent.add_child(solid)
+ collider_count+=1
+
+func _furnishing_collision(n:Node3D)->void:
+ if n.has_meta("guard_furniture_proxy"):return
+ n.set_meta("guard_furniture_proxy",true)
+ # Dimensions in metres from .r11-work/cabin/model_r11.py. The main
+ # desk keeps a knee opening; its tabletop and pedestals are independent.
+ _furniture_box(n,"DeskTop",Vector3(0,.762,-3.905),Vector3(2.014,.076,.85))
+ _furniture_box(n,"DeskLeft",Vector3(-.743,.380,-3.925),Vector3(.474,.710,.744))
+ _furniture_box(n,"DeskRight",Vector3(.641,.380,-3.925),Vector3(.650,.710,.744))
+ var chair:=CylinderShape3D.new()
+ chair.radius=.29;chair.height=.96
+ _furniture_shape(n,"WorkChair",Vector3(0,.492,-3.28),chair)
+ _furniture_box(n,"DogGameTop",Vector3(1.65,.377,-2.25),Vector3(.64,.058,.62))
+ for sx in [-1,1]:
+  for sz in [-1,1]:
+   _furniture_box(n,"DogTableLeg",Vector3(1.65+sx*.259,.183,-2.25+sz*.246),Vector3(.077,.335,.078))
+ _furniture_box(n,"DogPlayerSeat",Vector3(.94,.244,-2.25),Vector3(.37,.055,.40))
+ _furniture_box(n,"DogPlayerBack",Vector3(.751,.431,-2.25),Vector3(.067,.37,.378))
+ # The outer lips and vertical posts bound the shelf in the passage; a
+ # single body for the standing envelope doesn't affect storage actions.
+ _furniture_box(n,"UtilityShelf",Vector3(-2.328,.472,-1.935),Vector3(.463,.895,1.43))
+ # Preserve underfoot rug height, leave its decorative millimetre fringe
+ # and the similarly shallow dog cushion non-obstructive for walking.
+ for mesh:MeshInstance3D in n.find_children("*","MeshInstance3D",true,false):
+  if String(mesh.name).ends_with("Floor runner"):_mesh_one(mesh)
+  else:mesh.set_meta("guard_walk_collider",true)
 
 func _mount_perimeter_gate()->void:
  gate=Node3D.new();gate.name="GuardPerimeterRightGate";t.space.add_child(gate);gate.position=GATE_PIVOT
@@ -174,6 +222,12 @@ func _mount_perimeter_gate()->void:
 
 func _mesh_one(mesh:MeshInstance3D,movable:=false)->void:
  if mesh.has_meta("guard_walk_collider") or mesh.mesh==null:return
+ # Stock is inspected/collected through explicit interaction targets.
+ # Individual sealed packets and coins in the storage drawer do not block
+ # the player. Keep their cabinets, drawers and moving leaves physical.
+ if not movable and String(mesh.get_parent().name) in ["TeaPacket","DripPacket","Token"]:
+  mesh.set_meta("guard_walk_collider",true)
+  return
  var name_lower:=String(mesh.name).to_lower()
  for suffix:String in ["leaf2","leaf3","leaves","flower","yellowflower"]:
   if name_lower.ends_with(suffix):return

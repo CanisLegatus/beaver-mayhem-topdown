@@ -67,7 +67,7 @@ func _test()->void:
   var f:=Weather.forecast(seed_storm)
   if f.kind=="storm":
    for row in Watch.build_plan(seed_storm):
-    if row[0]>maxf(170.,f.start+13.) and row[0]<f.end-20.:
+    if row[0]>maxf(170.,float(f.strikes[0])+4.) and float(row[0])+float(row[1])+1.<f.end-18.:
      raid_at=float(row[0])+float(row[1])+.18
      break
   if raid_at==0.:seed_storm+=1
@@ -75,7 +75,11 @@ func _test()->void:
  # scripted schedule mutation; restore through the actual table constructor.
  var board:Node=g.view.guard_lab
  board.contract.shift.night=Watch.create(seed_storm)
+ board.contract.shift.night.radio={} # This is the single raid visibility case, not a radio-wave loss test.
  board.screen.shift();t=board.screen.content
+ # This fixture measures visibility of a thief during real rain; do not
+ # let a well-fed dog autonomously intercept the visitor before sampling.
+ t.supply_stock.satiety=55.
  await wait_draw(2)
  check(t.camera.projection==Camera3D.PROJECTION_PERSPECTIVE,"desk uses the same perspective camera")
  check(t.alarm_face.text==Watch.clock(t.night),"readable fallback clock prints the real time")
@@ -116,6 +120,7 @@ func _test()->void:
   while t.night.seconds<raid_at:
    t.attention.state.energy=1.0
    t._process(minf(.5,raid_at-float(t.night.seconds)))
+  print("STORM VISITOR fixture seconds=",t.night.seconds," expected=",raid_at," stage=",t.night.stage," index=",t.night.index," front=",t.night.get("front_guard",false)," lost=",t.night.lost," last=",t.night.last," raids=",t.night.raids)
   check(t.yard.thief.visible,"real thief approaches in the storm")
   await still("06-storm-visitor")
  check(Weather.step_mask_db(1.,.9)>28.,"thunder plus rain mask footsteps more than rain alone")

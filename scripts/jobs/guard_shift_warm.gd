@@ -51,7 +51,8 @@ func _show(node:Node3D)->void:
  node.show()
 
 func _undo_visuals()->void:
- for stamp in stamps:
+ for i in range(stamps.size()-1,-1,-1):
+  var stamp:Array=stamps[i]
   if is_instance_valid(stamp[0]):
    stamp[0].visible=stamp[1]
    stamp[0].transform=stamp[2]
@@ -71,7 +72,7 @@ func _warm()->void:
  _status(1,"Подготовка двора и патруля")
  table.camera.transform=table.window_transform;table.camera.fov=56.
  for node:Node3D in [table.yard.thief,table.yard.traffic,table.yard.road_spill,table.yard.headlamp_air,
-  table.weather.drops,table.weather.wet,table.salt.model]:
+  table.salt.model]:
   _show(node)
  for beam:Node3D in table.yard.beams:_show(beam)
  if not table.yard.torn_bags.is_empty():_show(table.yard.torn_bags[0])
@@ -83,12 +84,6 @@ func _warm()->void:
    _show(body)
    body.position=Vector3(-1.9+.9*i,.02,-7.7)
    i+=1
- if is_instance_valid(table.raccoons):
-  var r_index:=0
-  for body:Node3D in table.raccoons.warm_bodies():
-   _show(body);body.position=Vector3(-1.3+r_index*.8,.04,-7.2);r_index+=1
-  if is_instance_valid(table.raccoons.van):
-   _show(table.raccoons.van);table.raccoons.van.position=Vector3(5.,.04,-20.56)
  # Prime both real worker material/skin instances behind the loading HUD.
  var walker=table.head_look.get("walk") if is_instance_valid(table.head_look) else null
  if is_instance_valid(walker):
@@ -106,6 +101,8 @@ func _warm()->void:
  await _render_frame()
  if is_instance_valid(thief_anim):thief_anim.stop()
  _undo_visuals()
+ await _warm_weather()
+ await _warm_incident_fx()
  _status(2,"Подготовка Жучки")
  table.camera.transform=table.dog_transform;table.camera.fov=71.
  var skeleton:Skeleton3D=table.cozy.dog.get("skeleton")
@@ -231,3 +228,81 @@ func _warm()->void:
  table.remove_meta("guard_warming")
  table.process_mode=Node.PROCESS_MODE_INHERIT
  queue_free()
+
+# These bearings put the actual front and rear wet hardstanding in the frustum
+# while the veil is opaque. No forecast, clock, sound or event is advanced.
+func _warm_weather()->void:
+ var weather=table.weather
+ var saved:Dictionary=weather.begin_render_warmup()
+ if saved.is_empty():return
+ _status(1,"Подготовка дождя и грозы")
+ var sky=table.sky
+ var old_sky:Array=[]
+ if is_instance_valid(sky):
+  old_sky=[sky.cloud_cover,sky.gradient.get_shader_parameter("strike_flash"),sky.formation,sky.world_seed]
+  sky.apply_atmosphere(.85,.65 if weather.plan.kind=="storm" else 0.,3. if weather.plan.kind=="storm" else 2.,sky.world_seed)
+  sky.refresh_clouds_now()
+ for eye:Vector3 in [Vector3(0.,1.56,-6.0),Vector3(-2.2,1.56,1.4)]:
+  var direction:=Vector3(0.,-.24,-1.) if eye.z<0. else Vector3(.65,-.25,.75)
+  table.camera.transform=Transform3D(Basis.looking_at(direction),eye)
+  table.camera.fov=65.
+  await _render_frame()
+ if is_instance_valid(sky):
+  sky.apply_atmosphere(old_sky[0],float(old_sky[1]),old_sky[2],old_sky[3])
+  # Restore actual dry sky atlas before revealing gameplay.
+  sky.refresh_clouds_now()
+ weather.end_render_warmup(saved)
+ await _render_frame()
+
+# Only visuals already allocated for the current shift can be submitted. Two
+# compact passes avoid the former long line of mostly offscreen warm-up nodes.
+func _warm_incident_fx()->void:
+ var group=table.raccoons
+ if not is_instance_valid(group) or group.actors.is_empty():return
+ _status(1,"Подготовка животных и эффектов")
+ table.camera.transform=Transform3D(Basis.looking_at(Vector3(0.,-.20,-1.)),Vector3(0.,1.56,-6.0))
+ table.camera.fov=65.
+ var indices:Array[int]=[0]
+ if group.actors.size()>1:indices.append(1)
+ if group.actors.size()>8:indices.append(8)
+ for i in indices.size():
+  var row:Dictionary=group.actors[indices[i]]
+  _show(row.node);row.node.position=Vector3(-.8+.8*i,.04,-8.4)
+  _show(row.helmet)
+ if is_instance_valid(group.fight):
+  var fx=group.fight
+  _show(fx)
+  var params:Array=[]
+  for card:MeshInstance3D in [fx.puffs[0],fx.sparkles[0]]:
+   _show(card)
+   card.global_transform=Transform3D(table.camera.global_basis.scaled(Vector3.ONE*.45),Vector3(.1,.8,-7.7) if card==fx.puffs[0] else Vector3(.65,1.1,-7.7))
+   var m:=card.material_override as ShaderMaterial
+   params.append([m,m.get_shader_parameter("opacity")]);m.set_shader_parameter("opacity",.8)
+  await _render_frame()
+  for row:Array in params:row[0].set_shader_parameter("opacity",row[1])
+ else:await _render_frame()
+ _undo_visuals()
+ var team=group.team
+ if not is_instance_valid(team):return
+ for i in mini(3,team.cast.size()):
+  var body:Node3D=team.cast[i].body
+  _show(body);body.position=Vector3(-1.3+1.3*i,.04,-9.6)
+ if is_instance_valid(group.van):
+  _show(group.van);group.van.position=Vector3(0.,.04,-13.6)
+ var sprites:Array=[]
+ for i in mini(2,team.effects.size()):
+  var sprite:Sprite3D=team.effects[i].sprite
+  _show(sprite)
+  sprites.append([sprite,sprite.texture,sprite.modulate])
+  sprite.texture=team.flash_texture if i==0 else team.smoke_texture
+  sprite.modulate=Color.WHITE
+  sprite.position=Vector3(-.55+1.1*i,1.,-8.6)
+ var lamps:Array=[]
+ for lamp:OmniLight3D in [team.flash_lamp,team.beacon_a,team.beacon_b]:
+  if not is_instance_valid(lamp):continue
+  _show(lamp);lamps.append([lamp,lamp.light_energy]);lamp.light_energy=.7
+ team.flash_lamp.position=Vector3(0.,1.2,-8.6)
+ await _render_frame()
+ for row:Array in lamps:row[0].light_energy=row[1]
+ for row:Array in sprites:row[0].texture=row[1];row[0].modulate=row[2]
+ _undo_visuals()

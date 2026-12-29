@@ -218,7 +218,7 @@ func _test()->void:
  check(table.state.cols==initial_cards,"same FreeCell state after movement")
  check(table.night.seconds>initial_time+8. and walker.total_distance>12.,"shift and walking distance progress continuously")
  check(table.camera.position.distance_to(table.table_transform.origin)<.02,"returns to original seated eye")
- check(walker.support_samples>40 and walker.min_support<.035 and walker.max_support>.065,"physical ground rays measure paving and actual raised door threshold")
+ check(walker.support_samples>40 and walker.min_support<.035 and walker.max_support>.038,"physical ground rays measure authored timber and driveway height (R11 range up to 4.1 cm)")
  await native_frame("06-returned-deck")
  print("WALK_CAPTURE_END ",Engine.get_process_frames())
  print("WALK_RUNTIME ",checks-failure,"/",checks," stats=",native_stats," distance=",walker.total_distance," colliders=",walker.collider_count)

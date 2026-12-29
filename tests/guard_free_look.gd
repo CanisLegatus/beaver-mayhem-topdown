@@ -55,13 +55,17 @@ func swipe(diff:Vector2,amount:=8)->void:
  await touch(p+diff,false)
 
 func focus(key:String)->void:
+ # Let the real return animation from a focused physical inspection finish
+ # before sending the next touch. Inputs are intentionally blocked in motion.
+ var began:=Time.get_ticks_msec()
+ while table.view_in_motion and Time.get_ticks_msec()-began<5000:await process_frame
  if not head.looking:
   await swipe(Vector2(15.,10.))
   await wait(.22)
  var row:Array=head._targets().get(key,[])
  if row.is_empty():check(false,"real anchor "+key);return
  var target:Vector3=row[0]
- var ray:Vector3=(target-table.table_transform.origin).normalized()
+ var ray:Vector3=(target-head.wanted.origin).normalized()
  var y:=atan2(-ray.x,-ray.z)
  var p:=asin(ray.y)
  await swipe(Vector2(-wrapf(y-head.yaw,-PI,PI),head.pitch-p)/head.SENSITIVITY,7 if brief or play_take else 16)

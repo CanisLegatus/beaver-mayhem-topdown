@@ -300,7 +300,8 @@ func set_power_available(enabled:bool)->void:
 func set_yard_conditions(damp:float,rain:float)->void:
  rain_strength=clampf(rain,0.,1.)
  set_yard_wetness(damp)
- _refresh_yard_lights()
+ # Breakers, not rainfall, now own all practical light states. Avoid
+ # re-submitting identical light/material commands on every rain frame.
 
 func _lathe(parent:Node3D,levels:Array[Vector2],mat:Material,label:String)->void:
  # Small spun enamel shade / recessed diffuser on the actual workshop wall.
@@ -383,9 +384,10 @@ func _split_front_lenses(facility:Node3D)->void:
 
 func _set_practical(light:Light3D,live:bool,energy:float)->void:
  if not is_instance_valid(light):return
- light.light_cull_mask=1
- light.visible=live
- light.light_energy=energy if live else 0.
+ if light.light_cull_mask!=1:light.light_cull_mask=1
+ if light.visible!=live:light.visible=live
+ var target:=energy if live else 0.
+ if not is_equal_approx(light.light_energy,target):light.light_energy=target
 
 func _refresh_yard_lights()->void:
  if not is_instance_valid(lamp):return
@@ -397,9 +399,13 @@ func _refresh_yard_lights()->void:
  _set_practical(street_lamp,_circuit(3),2.15)
  for i in yard_spots.size():_set_practical(yard_spots[i],_circuit(i+1),5.4 if i==0 else 3.8)
  for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),4.2)
- for i in front_lens_materials.size():front_lens_materials[i].emission_energy_multiplier=2.15 if _circuit(i) else 0.
- for i in workshop_lens_materials.size():workshop_lens_materials[i].emission_energy_multiplier=2.1 if _circuit(i+4) else 0.
- if sack_moon_sheen:sack_moon_sheen.emission_energy_multiplier=0.
+ for i in front_lens_materials.size():
+  var energy:=2.15 if _circuit(i) else 0.
+  if front_lens_materials[i].emission_energy_multiplier!=energy:front_lens_materials[i].emission_energy_multiplier=energy
+ for i in workshop_lens_materials.size():
+  var energy:=2.1 if _circuit(i+4) else 0.
+  if workshop_lens_materials[i].emission_energy_multiplier!=energy:workshop_lens_materials[i].emission_energy_multiplier=energy
+ if sack_moon_sheen and sack_moon_sheen.emission_energy_multiplier!=0.:sack_moon_sheen.emission_energy_multiplier=0.
 
 func civil_fraction(real_seconds:float)->float:
  return Watch.civil_fraction(real_seconds,watch_duration,watch_clock_profile)

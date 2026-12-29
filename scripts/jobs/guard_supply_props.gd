@@ -518,9 +518,9 @@ func set_radio_active(active:bool)->void:
   radio_lamp.emission_enabled=active
   radio_lamp.emission_energy_multiplier=1.5 if active else 0.0
 
-func set_power(live:bool,night_darkness:float)->void:
+func set_power(live:bool,night_darkness:float,local_circuit:=false)->void:
  powered=live;darkness=clampf(night_darkness,0.0,1.0)
- if court_light:court_light.light_energy=(.27+darkness*.82) if powered else 0.0
+ if court_light and not local_circuit:court_light.light_energy=(.27+darkness*.82) if powered else 0.0
 
 func _rebuild(key:String,count:int)->void:
  if rendered_counts.get(key,-1)==count:return
@@ -846,7 +846,8 @@ func _stream()->void:
 
 func _sync_rear_environment()->void:
  if not is_instance_valid(rear_extensions) or not is_instance_valid(door):return
- rear_extensions.visible=rear_environment_enabled and (walk_outside or door_goal<-.001 or absf(door.rotation.y)>.012)
+ var wanted:bool=rear_environment_enabled and (walk_outside or door_goal<-.001 or absf(door.rotation.y)>.012)
+ if rear_extensions.visible!=wanted:rear_extensions.visible=wanted
 
 func set_door_peek(enabled:bool)->void:
  if door_peek==enabled:return
@@ -937,7 +938,7 @@ func _placed_bag()->void:
 func show_delivery(phase:String,items:Dictionary={},progress:float=-1.0)->void:
  if not is_instance_valid(courier):return
  stage_progress=progress
- if phase=="open":_bag_units(items)
+ if phase=="open" and (phase!=delivery_phase or items!=bag_stock):_bag_units(items)
  if phase==delivery_phase:return
  phase_from=courier.position;phase_start=clock;delivery_phase=phase
  last_step=-1
@@ -999,9 +1000,12 @@ func _process(dt:float)->void:
  _stream()
  _water_tick(dt)
  if contact_shadow:
-  contact_shadow.visible=courier.visible;contact_shadow.position=Vector3(courier.position.x,.032,courier.position.z)
+  if contact_shadow.visible!=courier.visible:contact_shadow.visible=courier.visible
+  if courier.visible:contact_shadow.position=Vector3(courier.position.x,.032,courier.position.z)
  if vehicle_shadow:
-  vehicle_shadow.visible=car.visible;vehicle_shadow.position=Vector3(car.position.x,.023,car.position.z);vehicle_shadow.rotation.y=car.rotation.y
+  if vehicle_shadow.visible!=car.visible:vehicle_shadow.visible=car.visible
+  if car.visible:
+   vehicle_shadow.position=Vector3(car.position.x,.023,car.position.z);vehicle_shadow.rotation.y=car.rotation.y
  if courier_motion:courier_motion.max_wrist_goal_error=0.
  match delivery_phase:
   "approach":

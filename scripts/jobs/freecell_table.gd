@@ -1049,11 +1049,13 @@ func _apply_booth_light()->void:
  cozy.set_lamp(enabled,local_darkness,powered,room_enabled,door_enabled)
  tea.coffee.light(enabled and coffee_view)
  if is_instance_valid(supply):
-  supply.lighting(powered,local_darkness)
+  supply.lighting(powered,local_darkness,true)
   if is_instance_valid(supply.props) and is_instance_valid(supply.props.court_light):
-   supply.props.court_light.light_cull_mask=1
-   supply.props.court_light.visible=door_enabled
-   supply.props.court_light.light_energy=1.09 if door_enabled else 0.
+   var light:Light3D=supply.props.court_light
+   if light.light_cull_mask!=1:light.light_cull_mask=1
+   if light.visible!=door_enabled:light.visible=door_enabled
+   var energy:=1.09 if door_enabled else 0.
+   if not is_equal_approx(light.light_energy,energy):light.light_energy=energy
  if is_instance_valid(alarm_face):alarm_face.visible=powered
 
 func _tea_action()->void:
@@ -1663,8 +1665,22 @@ func _begin_morning()->void:
  _set_notice("09:00 · Смена окончена. Собрано %d/52, за потерянный мешок −$%d."%[GuardNight.earned_cards(state),GuardNight.PENALTY],GOLD)
  _refresh_watch()
 
+# Opt-in microsecond instrumentation for the actual shift loop. Disabled in
+# gameplay by default; the regression profiler enables it on the live table.
+var guard_profile_enabled:=false
+var guard_profile_parts:Dictionary={}
+var guard_profile_mark:=0
+func guard_profile_reset()->void:
+ guard_profile_parts.clear();guard_profile_mark=0;guard_profile_enabled=true
+func _profile_slice(label:String)->void:
+ var now:=Time.get_ticks_usec()
+ if not guard_profile_parts.has(label):guard_profile_parts[label]=[]
+ guard_profile_parts[label].append(now-guard_profile_mark)
+ guard_profile_mark=now
+
 func _process(dt:float)->void:
  if night.is_empty() or receipt_sent or not is_visible_in_tree():return
+ if guard_profile_enabled:guard_profile_mark=Time.get_ticks_usec()
  deal_animation_left=maxf(0.,deal_animation_left-dt)
  if checkin_waiting():
   if is_instance_valid(zhuchka_link):zhuchka_link.observe(night,false,lamp_on,dt)
@@ -1683,17 +1699,23 @@ func _process(dt:float)->void:
   if was_heating and not tea.heating and power_available:_guard_interaction_audio("kettle_switch",tea.to_global(GuardTea.KETTLE),-10.)
   if coffee_view:_coffee_controls()
   _guard_attention_visuals(was_asleep,dt)
+ if guard_profile_enabled:_profile_slice("attention_power_tea")
  var cues:=GuardNight.tick(night,tick_time)
+ if guard_profile_enabled:_profile_slice("watch_clock")
  if is_instance_valid(supply):
   # Evaluate the dispatch against the opening-frame satiety. In particular
   # an exact 80% is not eroded below the inclusive threshold before dispatch.
   if is_instance_valid(raccoons):raccoons.advance(dt)
+  if guard_profile_enabled:_profile_slice("raccoons")
   _radio_events()
   if not GuardRadio.active(night):_dog_supply()
   if not had_morning:GuardSupply.hunger(supply_stock,tick_time)
   supply.advance(dt,_guard_asleep())
+ if guard_profile_enabled:_profile_slice("delivery_radio")
  if is_instance_valid(weather):weather.observe(night.seconds)
+ if guard_profile_enabled:_profile_slice("weather")
  if is_instance_valid(zhuchka_link):zhuchka_link.observe(night,tea.heating,lamp_on and power_available,dt)
+ if guard_profile_enabled:_profile_slice("dog")
  for event in cues:
   if is_instance_valid(sound) and (event=="morning" or (not was_asleep and not _guard_asleep())):sound.cue(event)
   match event:
@@ -1702,12 +1724,16 @@ func _process(dt:float)->void:
  if is_instance_valid(yard):
   yard.observe(night,dt)
   if is_instance_valid(radio_cast):radio_cast.sync(night,dt)
+  if guard_profile_enabled:_profile_slice("yard")
   quiet_paint-=dt
   if quiet_paint<=0.0:
    quiet_paint=.09
    _refresh_environment()
+   if guard_profile_enabled:_profile_slice("sky_lighting")
    _refresh_watch()
+   if guard_profile_enabled:_profile_slice("watch_hud")
  if is_instance_valid(head_look):head_look.step(dt)
+ if guard_profile_enabled:_profile_slice("first_person_hud")
  if not had_morning:tea.update_sip_pose()
  if not cues.is_empty():_refresh_watch()
  if night.finished and night.has(Payroll.KEY):

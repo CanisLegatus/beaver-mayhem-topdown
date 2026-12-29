@@ -64,6 +64,7 @@ var agitated_bank:Array[AudioStream]=[]
 var near_ids:Dictionary={}
 var next_near:=0.
 var low_count:=0
+var settled_visual_idle:=false
 
 func setup(owner_table)->void:
  table=owner_table
@@ -266,11 +267,21 @@ func advance(dt:float)->void:
   if is_instance_valid(fight):fight.hide()
   if is_instance_valid(team):team.hide_all()
   return
+ # The roster, rigs, sounds and squad stay resident. No hidden actor/door
+ # polling, sack allocations or audio roster scans before the event starts.
+ var now:=float(table.night.seconds)
+ if state.phase=="none":return
+ if state.phase=="waiting" and now<float(state.start):
+  state.last=now;return
+ var visual_finished:bool=state.phase=="done" and not dog_bound and (int(state.get("bill_count",0))<=0 or state.get("bill_stage","")=="returned") and (float(state.service_end)<0. or now>float(state.service_end)+10.)
+ if visual_finished and settled_visual_idle:return
+ settled_visual_idle=visual_finished
  if is_instance_valid(table.sound) and not table.sound._available():
   for audio_voice in fight_voices+pressure_voices:
    if audio_voice.playing:audio_voice.stop()
  var openings:=apertures()
- var cues:=Logic.tick(state,table.night,table.supply_stock,openings,_sack_items())
+ var sacks:Array=_sack_items() if state.phase in ["active","service"] and now-float(state.last)>=Logic.STEP-.000001 else []
+ var cues:=Logic.tick(state,table.night,table.supply_stock,openings,sacks)
  var stock_changed:=false
  var inside_count:=0
  for a in state.actors:inside_count+=int(a.inside and a.phase not in ["gone","waiting"])

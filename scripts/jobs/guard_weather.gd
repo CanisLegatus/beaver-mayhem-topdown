@@ -210,3 +210,43 @@ func observe(seconds:float)->void:
    if guard_yard_surface:m.set_shader_parameter("lamp_power",get_parent().practical_dial if get_parent().power_available else 0.)
  lightning.visible=flash>.005
  if lightning.visible:lightning.light_energy=flash*1.10
+
+# A loading-only projection. Use the actual mounted materials and MultiMeshes
+# with representative nonzero values: showing the dry nodes alone leaves the
+# transparent wet/splash passes and the storm light unused on first gameplay.
+func begin_render_warmup()->Dictionary:
+ if not is_instance_valid(drops):return {}
+ var saved:Dictionary={"nodes":[],"params":[],"energy":lightning.light_energy}
+ for n:Node3D in [drops,wet,splash,lightning]:saved.nodes.append([n,n.visible])
+ var sample_time:float=float(plan.start)+31.
+ var flow:=wind_sample(wind_profile,sample_time)
+ var pulse:=.65 if plan.kind=="storm" else 0.
+ var rain_sample:=.85
+ var yard=get_parent()
+ if guard_yard_surface and yard.has_method("set_yard_conditions"):
+  saved["yard"]=[yard.last_wetness,yard.rain_strength]
+  yard.set_yard_conditions(.8,rain_sample)
+ _warm_uniforms(saved.params,rain_mat,{"watch_seconds":sample_time,"rain_amount":rain_sample,"flash":pulse,
+  "wind_velocity":Vector2(flow.x,flow.y),"wind_displacement":Vector2(flow.z,flow.w)})
+ _warm_uniforms(saved.params,splash_mat,{"time_seconds":sample_time,"rain_amount":rain_sample,"flash":pulse})
+ for m:ShaderMaterial in [wet_mat,wet.get_child(0).material_override]:
+  _warm_uniforms(saved.params,m,{"watch_seconds":sample_time,"wetness":.8,"rain_amount":rain_sample,"flash":pulse})
+  if guard_yard_surface:_warm_uniforms(saved.params,m,{"lamp_power":1.})
+ drops.show();wet.show();splash.show()
+ lightning.visible=pulse>0.;lightning.light_energy=pulse*1.10
+ return saved
+
+func _warm_uniforms(saved:Array,material:ShaderMaterial,values:Dictionary)->void:
+ for parameter:String in values:
+  saved.append([material,parameter,material.get_shader_parameter(parameter)])
+  material.set_shader_parameter(parameter,values[parameter])
+
+func end_render_warmup(saved:Dictionary)->void:
+ if saved.is_empty():return
+ for row:Array in saved.params:row[0].set_shader_parameter(row[1],row[2])
+ for row:Array in saved.nodes:row[0].visible=row[1]
+ lightning.light_energy=saved.energy
+ if saved.has("yard"):
+  var yard=get_parent()
+  yard.set_yard_conditions(maxf(0.,float(saved.yard[0])),float(saved.yard[1]))
+  yard.last_wetness=saved.yard[0]

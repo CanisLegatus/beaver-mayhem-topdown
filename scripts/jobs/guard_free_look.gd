@@ -321,15 +321,23 @@ func _held_fire()->void:
 func restore_from_focus()->void:
  _leave_focus()
 
+# Refresh a moving reticle at up to 30 Hz; when stationary, the watch's
+# normal 11 Hz refresh handles changed state. Input handlers still refresh
+# immediately. The actual camera interpolation remains full render rate.
+var hud_refresh_age:=.1
+var hud_pose:=Transform3D.IDENTITY
+var hud_refresh_count:=0
 func step(dt:float)->void:
  _held_fire()
- if is_instance_valid(walk) and walk.active:
-  walk.render(dt);refresh();return
- if (looking or peeking) and not t.view_in_motion and not t._guard_asleep():
+ if is_instance_valid(walk) and walk.active:walk.render(dt)
+ elif (looking or peeking) and not t.view_in_motion and not t._guard_asleep():
   var amount:=1.-exp(-dt*21.)
   t.camera.transform=t.camera.transform.interpolate_with(wanted,amount)
   _update_durak_gaze()
- refresh()
+ hud_refresh_age+=dt
+ var pose:Transform3D=t.camera.global_transform
+ var moved:=hud_pose.origin.distance_squared_to(pose.origin)>.000009 or hud_pose.basis.z.dot(pose.basis.z)<.99999
+ if hud_refresh_age>=.09 or (moved and hud_refresh_age>=.030):refresh()
 
 func _targets()->Dictionary:
  var result:Dictionary={
@@ -498,6 +506,7 @@ func _alternate()->void:
 
 func refresh()->void:
  if not is_instance_valid(primary):return
+ hud_refresh_age=0.;hud_pose=t.camera.global_transform;hud_refresh_count+=1
  var active:bool=not t._guard_asleep() and not t.night.finished and not t.checkin_waiting()
  var game_cards:bool=is_instance_valid(t.durak_panel) and t.durak_panel.visible
  var supply_focus:bool=is_instance_valid(t.supply) and t.supply.open_now()
@@ -581,7 +590,7 @@ func refresh()->void:
  if primary.visible:
   var caption:String=captions[tool]
   if primary.text!=caption:primary.text=caption
-  primary.tooltip_text=caption
+  if primary.tooltip_text!=caption:primary.tooltip_text=caption
  if secondary.visible and secondary.text!=second[tool]:
   secondary.text=second[tool];secondary.tooltip_text=secondary.text
  action_caption.visible=primary.visible

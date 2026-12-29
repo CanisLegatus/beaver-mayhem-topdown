@@ -118,6 +118,15 @@ var home_shop:Control
 var home_state:RefCounted
 var world_process_before_home:=Node.PROCESS_MODE_INHERIT
 var render_before_home:=SubViewport.UPDATE_WHEN_VISIBLE
+# The guard has its own fully opaque native 3D viewport. Keep the existing
+# city scene and assets resident, but never render or step them behind the job.
+var guard_world_owner:WeakRef
+var guard_world_held:=false
+var guard_world_ref:WeakRef
+var guard_world_saved_process:=Node.PROCESS_MODE_INHERIT
+var guard_world_saved_render:=SubViewport.UPDATE_WHEN_VISIBLE
+var guard_world_saved_visible:=false
+var guard_picture_saved_visible:=false
 var pending_look_id:=0
 var world_seed=1
 var player
@@ -909,7 +918,54 @@ func _advance_home_macro()->void:
  state.security.player_position=outside
  separated_clock=0.0
 
+# Called synchronously by the public shift screen before building the 3D
+# booth, so even warm-up does not compete with the city viewport.
+func begin_guard_world_isolation(owner:Node)->void:
+ if not is_instance_valid(owner) or mode!="jobs" or not is_instance_valid(display):return
+ guard_world_owner=weakref(owner)
+ if guard_world_held:return
+ guard_world_held=true
+ guard_world_saved_render=display.viewport.render_target_update_mode
+ guard_picture_saved_visible=display.picture.visible
+ guard_world_ref=weakref(world) if is_instance_valid(world) else null
+ if is_instance_valid(world):
+  guard_world_saved_process=world.process_mode
+  guard_world_saved_visible=world.visible
+  world.process_mode=Node.PROCESS_MODE_DISABLED
+  world.hide()
+ display.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ display.picture.hide()
+
+func end_guard_world_isolation()->void:
+ if not guard_world_held:return
+ guard_world_held=false;guard_world_owner=null
+ var dormant=guard_world_ref.get_ref() if guard_world_ref!=null else null
+ guard_world_ref=null
+ if is_instance_valid(dormant) and dormant==world:
+  world.process_mode=guard_world_saved_process
+  world.visible=guard_world_saved_visible
+ if is_instance_valid(display):
+  display.viewport.render_target_update_mode=guard_world_saved_render
+  display.picture.visible=guard_picture_saved_visible
+
+func guard_world_isolated()->bool:
+ if not guard_world_held:return false
+ var owner=guard_world_owner.get_ref() if guard_world_owner!=null else null
+ return mode=="jobs" and is_instance_valid(owner) and owner.is_inside_tree() and not owner.is_queued_for_deletion()
+
+func _sync_guard_world_isolation()->bool:
+ if not guard_world_held:return false
+ if not guard_world_isolated():
+  end_guard_world_isolation();return false
+ # An ordinary screen/layout refresh cannot reactivate the city viewport.
+ if is_instance_valid(world) and world.visible:world.hide()
+ if is_instance_valid(display):
+  if display.viewport.render_target_update_mode!=SubViewport.UPDATE_DISABLED:display.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+  if display.picture.visible:display.picture.hide()
+ return true
+
 func _physics_process(dt):
+ if _sync_guard_world_isolation():return
  if frontier_arrival_left>0.0:
   if mode!="playing" or player.dead or player.position.distance_squared_to(frontier_arrival_at)>128.0*128.0:frontier_arrival_left=0.0
   else:frontier_arrival_left=maxf(0.0,frontier_arrival_left-dt)
@@ -940,6 +996,7 @@ func _physics_process(dt):
   if v.has("officers") or (op.get("purpose","")=="reinforce" and op.get("target","")==response_zone and s.territories[response_zone].get("reserve_alert",false)):node.drive(dt)
 
 func _process(dt):
+ if _sync_guard_world_isolation():return
  house_access.advance(self,dt)
  if death_presentation_active():
   _advance_impact_effects(dt);redraw_effects();return
@@ -2271,6 +2328,7 @@ func close_family_roulette()->void:
  show_screen("menu")
 
 func show_screen(next_mode):
+ if next_mode!="jobs":end_guard_world_isolation()
  _cancel_hud_gestures()
  mode=next_mode;controls.reset();view.screen(mode)
 func restart():
@@ -2298,6 +2356,7 @@ func field_menu(callback:Callable)->void:
 
 func resume():
  if death_presentation_active():return
+ end_guard_world_isolation()
  _cancel_hud_gestures()
  view._shell_claims_back=false
  if view._atlas_owns_back:view._restore_back_after_atlas.call_deferred()

@@ -210,8 +210,8 @@ func lens()->float:
  if not is_instance_valid(props) or view_key()=="desk":return 56.
  return props.camera_fov(view_key())
 
-func lighting(powered:bool,darkness:float)->void:
- if is_instance_valid(props):props.set_power(powered,darkness)
+func lighting(powered:bool,darkness:float,local_circuit:=false)->void:
+ if is_instance_valid(props):props.set_power(powered,darkness,local_circuit)
 
 func start_refill()->void:
  show_mode("refill")
