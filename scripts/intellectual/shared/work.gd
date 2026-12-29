@@ -2,10 +2,10 @@ extends RefCounted
 ## All heavy provider calls operate on copies inside the existing shared
 ## WorkerThreadPool broker. No Node or mutable world state enters the task.
 const Store=preload("res://scripts/intellectual/shared/store.gd")
-const Values=preload("res://scripts/cards/shared/value_guard.gd")
+const Values=preload("res://scripts/intellectual/shared/value_guard.gd")
 static func _result(p:Script,state:Dictionary,seat:int=0)->Dictionary:
  if not Store.valid_state(state) or not p.validate(state):return {"ok":false,"error":"Некорректное состояние игры."}
- var view:Variant=p.view(state,seat)
+ var view:Variant=p.view_validated(state,seat) if p.has_method("view_validated") else p.view(state,seat)
  if not view is Dictionary or not Values.valid(view):return {"ok":false,"error":"Некорректное представление игры."}
  return {"ok":true,"state":state,"view":view}
 static func create(p:Script,game:String,variant:String,seed:int,options:Dictionary)->Dictionary:
@@ -22,10 +22,12 @@ static func decide(p:Script,observation:Dictionary,seed:int)->Dictionary:
  if not p.has_method("ai_action") or not Values.valid(observation):return {}
  var a:Variant=p.ai_action(observation,seed)
  return a if a is Dictionary and Values.valid(a) else {}
-static func decide_for(p:Script,state:Dictionary,seat:int,seed:int)->Dictionary:
+static func ai_observation(p:Script,state:Dictionary,seat:int)->Dictionary:
  if not Store.valid_state(state):return {}
  var observation:Variant=p.view(state,seat)
- return decide(p,observation,seed) if observation is Dictionary else {}
+ return observation if observation is Dictionary and Values.valid(observation) else {}
+static func decide_for(p:Script,state:Dictionary,seat:int,seed:int)->Dictionary:
+ return decide(p,ai_observation(p,state,seat),seed)
 static func hint(p:Script,state:Dictionary,seat:int)->Variant:
  if not p.has_method("suggest") or not Store.valid_state(state):return {}
  var result:Variant=p.suggest(state,seat)

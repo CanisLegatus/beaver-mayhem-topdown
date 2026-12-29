@@ -2,7 +2,7 @@ extends RefCounted
 ## Canonical physical instances: state belongs to the item, never to the
 ## camera/room/host. Taking and placing move the same persistent record.
 const Registry=preload("res://scripts/intellectual/shared/registry.gd")
-const Values=preload("res://scripts/cards/shared/value_guard.gd")
+const Values=preload("res://scripts/intellectual/shared/value_guard.gd")
 const VERSION=1
 const MAX_INSTANCES=256
 const MAX_STATE_BYTES=8*1024*1024

@@ -5,7 +5,7 @@ const Registry=preload("res://scripts/intellectual/shared/registry.gd")
 const Store=preload("res://scripts/intellectual/shared/store.gd")
 const Worker=preload("res://scripts/cards/shared/async_jobs.gd")
 const Work=preload("res://scripts/intellectual/shared/work.gd")
-const Values=preload("res://scripts/cards/shared/value_guard.gd")
+const Values=preload("res://scripts/intellectual/shared/value_guard.gd")
 signal changed(instance_id:String)
 signal ready_for_play
 signal hint_ready(result:Dictionary)
@@ -35,6 +35,10 @@ var _current_hint:Variant=null
 var _queued_action:Dictionary={}
 var _hint_revision:=-1
 var _metrics_age:=0.
+var _native:Node
+var _native_wait:Dictionary={}
+var _native_failed:=false
+var _native_identity:=""
 func setup(data:Dictionary,id:String,world_anchor:Node3D,world_camera:Camera3D,size:Vector2,wallet_callbacks:Array=[])->void:
  store=data;instance_id=id;anchor=world_anchor;camera=world_camera;extent=size;wallet=wallet_callbacks
 func _ready()->void:
@@ -63,7 +67,7 @@ func _resume()->void:
   var ticket:int=broker.launch(Work,"resume",[provider,record.state,int(record.get("seat",0))],"int.resume")
   if ticket<0:notice.emit("Вычислитель занят. Закройте другую игру.");return
   pending={"ticket":ticket,"revision":record.revision,"kind":"resume"}
-func busy()->bool:return not pending.is_empty()
+func busy()->bool:return not pending.is_empty() or not _native_wait.is_empty()
 func begin(variant:String,options:Dictionary={},stake:int=0)->bool:
  if _closed or busy() or provider==null or not Values.valid(options):return false
  # An unfinished object may be retained indefinitely; explicit 'begin'
@@ -122,6 +126,10 @@ func _completed(ticket:int,kind:String,result:Variant)->void:
    hint_ready.emit(result.duplicate(true))
    if is_instance_valid(surface) and surface.has_method("show_hint"):surface.show_hint(result)
   else:notice.emit("Для этого состояния ход не подтверждён.")
+  return
+ if job.kind=="native_view":
+  if focused and result is Dictionary and not result.is_empty():_start_native(result,int(job.seat))
+  elif focused:_internal_ai(int(job.seat))
   return
  if job.kind=="ai":
   if result is Dictionary and not result.is_empty():_queue_action(result)
@@ -196,12 +204,50 @@ func _process(dt:float)->void:
  if _ai_retry>0. or int(descriptor.get("players",1))<2 or not provider.has_method("ai_action"):return
  var turn:Variant=observation.get("turn",record.get("seat",0))
  if not turn is int or int(turn)==int(record.get("seat",0)):return
- # Only the active virtual seat's sanctioned view enters the AI job.
- # The deal seed and underlying state are never passed to AI selection.
- var ticket:int=broker.launch(Work,"decide_for",[provider,record.state.duplicate(true),int(turn),hash([record.id,record.revision,turn])],"int.ai")
+ # The trusted worker creates an observation; the native or internal
+ # opponent receives only its sanctioned public view.
+ if _ensure_native():
+  var ticket:int=broker.launch(Work,"ai_observation",[provider,record.state,int(turn)],"int.native_view")
+  if ticket>=0:pending={"ticket":ticket,"revision":record.revision,"kind":"native_view","seat":int(turn)}
+ else:_internal_ai(int(turn))
+func _internal_ai(seat:int)->void:
+ var ticket:int=broker.launch(Work,"decide_for",[provider,record.state,seat,hash([record.id,record.revision,seat])],"int.ai")
  if ticket>=0:pending={"ticket":ticket,"revision":record.revision,"kind":"ai"}
+func _ensure_native()->bool:
+ if _native_failed or record.game not in ["shogi","xiangqi"]:return false
+ if is_instance_valid(_native):return _native.available(record.game)
+ var path:="res://scripts/intellectual/strategy/native_engine.gd"
+ if not ResourceLoader.exists(path):return false
+ var script:=load(path) as Script
+ if script==null:return false
+ _native=script.new();add_child(_native)
+ _native.engine_ready.connect(func(identity):_native_identity=String(identity);notice.emit("Движок: "+_native_identity))
+ _native.answered.connect(_native_answered)
+ _native.failed.connect(_native_failure)
+ return _native.available(record.game)
+func _start_native(view:Dictionary,seat:int)->void:
+ if not _ensure_native():_internal_ai(seat);return
+ var tag:="%s:%d"%[record.id,record.revision]
+ _native_wait={"tag":tag,"revision":record.revision,"seat":seat}
+ var difficulty:=clampi(int(record.state.get("difficulty",2)),1,4)
+ var budget:int=[100,250,650,1500][difficulty-1]
+ if not _native.request(view,tag,budget) and not _native_wait.is_empty():_native_failure(tag,"cannot start")
+func _native_answered(tag:String,action:Dictionary,_diagnostic:Dictionary)->void:
+ if _native_wait.get("tag","")!=tag:return
+ var req:=_native_wait;_native_wait={}
+ if _closed or int(record.revision)!=int(req.revision):return
+ if not _queue_action(action):_ai_retry=.15
+func _native_failure(tag:String,_reason:String)->void:
+ if _native_wait.get("tag","")!=tag:return
+ var req:=_native_wait;_native_wait={};_native_failed=true
+ if not _closed and focused and int(record.revision)==int(req.revision):
+  notice.emit("Специализированный движок недоступен. Встроенный соперник продолжает.")
+  _internal_ai(int(req.seat))
 func set_focus(value:bool)->void:
  focused=value
+ if not focused and not _native_wait.is_empty():
+  _native_wait={}
+  if is_instance_valid(_native):_native.stop()
  if is_instance_valid(surface) and surface.has_method("set_focus"):surface.set_focus(value)
 func pointer_press(px:Vector2)->bool:
  return focused and (not busy() or (pending.get("kind")=="apply" and pending.get("action",{}).get("type")=="tick")) and is_instance_valid(surface) and surface.has_method("pointer_press") and bool(surface.pointer_press(px))
@@ -218,6 +264,8 @@ func place(location:String,spot:String)->bool:
 func suspend()->void:
  if _closed:return
  _closed=true
+ _native_wait={}
+ if is_instance_valid(_native):_native.stop();_native.queue_free();_native=null
  if not pending.is_empty() and is_instance_valid(broker):broker.invalidate();pending={}
  if is_instance_valid(surface):surface.queue_free();surface=null
  changed.emit(instance_id)
