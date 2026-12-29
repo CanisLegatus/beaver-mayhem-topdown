@@ -32,6 +32,10 @@ var start:=Vector2.ZERO
 var started:=0
 var board_hit:=false
 var glancing:=false
+var _glance_departed:=false
+var _glance_started:=false
+var _glance_yaw:=0.
+var _glance_pitch:=0.
 var command_bar:HBoxContainer
 var _hint_button:Button
 var _solution_button:Button
@@ -162,7 +166,7 @@ func open_carried()->bool:
   var eye:=aim+Vector3(0,height,.23)
   focus_pose=Transform3D(Basis.looking_at(aim-eye,Vector3.UP),eye)
   _camera_focus(focus_pose,focus_fov)
- glance_pose=pos_before;glancing=false
+ glance_pose=pos_before;glancing=false;_glance_departed=false
  if r.game=="domino" and r.get("state")==null and not r.has("initial_options"):r.initial_options={"zhuchka":true}
  if is_instance_valid(parked_host) and parked_host.instance_id==held_id:
   anchor.queue_free();anchor=parked_anchor;host=parked_host;parked_host=null;parked_anchor=null;host.set_focus(true)
@@ -391,7 +395,7 @@ func input(e:InputEvent)->void:
   return
  if press:
   if pointer!=-2:return
-  pointer=id;start=at;last=at;started=Time.get_ticks_msec()
+  pointer=id;start=at;last=at;started=Time.get_ticks_msec();_glance_started=glancing
   var table_focus:bool=is_instance_valid(anchor) and anchor.get_parent()!=t.camera
   var glance_edge:bool=table_focus and (at.x<24. or at.x>float(t.table_hit.size.x)-24. or at.y>float(t.table_hit.size.y)-18.)
   board_hit=not glancing and not glance_edge and host.pointer_press(p)
@@ -400,17 +404,21 @@ func input(e:InputEvent)->void:
   if board_hit:host.pointer_drag(p,d/t.table_hit.size*Vector2(t.viewport.size))
   elif anchor.get_parent()!=t.camera and (glancing or start.distance_to(at)>14.):
    if not glancing:
-    glancing=true;host.set_focus(false);t.camera.transform=glance_pose;t.camera.fov=fov_before;t.head_look._angles(t.camera.basis)
+    glancing=true;_glance_departed=false;host.set_focus(false);t.camera.transform=glance_pose;t.camera.fov=fov_before;t.head_look._angles(t.camera.basis)
+    _glance_yaw=t.head_look.yaw;_glance_pitch=t.head_look.pitch
    t.head_look.yaw=wrapf(t.head_look.yaw-d.x*t.head_look.look_sensitivity(),-PI,PI)
    t.head_look.pitch=clampf(t.head_look.pitch-d.y*t.head_look.look_sensitivity(),-1.30,1.10)
    glance_pose.basis=Basis(Vector3.UP,t.head_look.yaw)*Basis(Vector3.RIGHT,t.head_look.pitch)
    t.camera.transform=glance_pose;t.head_look.wanted=glance_pose
+   if _gaze_delta()>deg_to_rad(20.):_glance_departed=true
   last=at
  elif pointer==id:
   if board_hit:host.pointer_release(p,Time.get_ticks_msec()-started)
-  elif glancing and -t.camera.global_basis.z.dot((anchor.global_position-t.camera.global_position).normalized())>.88:
-   glancing=false;host.set_focus(true);_camera_focus(focus_pose,focus_fov)
+  elif glancing and (_glance_departed or _glance_started) and _gaze_delta()<deg_to_rad(14.):
+   glancing=false;_glance_departed=false;host.set_focus(true);_camera_focus(focus_pose,focus_fov)
   pointer=-2;board_hit=false
+func _gaze_delta()->float:
+ return maxf(absf(wrapf(float(t.head_look.yaw)-_glance_yaw,-PI,PI)),absf(float(t.head_look.pitch)-_glance_pitch))
 func close()->void:
  if is_instance_valid(book_reader) and book_reader.is_inspecting():book_reader.inspect_release()
  pointer=-2;book_gesture_origin="outside"
