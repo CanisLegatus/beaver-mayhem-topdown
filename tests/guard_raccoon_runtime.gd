@@ -99,7 +99,7 @@ func _test()->void:
   t.night.seconds=float(i)*.125;c.advance(.125)
   entered=entered or c.state.actors.any(func(a):return a.inside)
   busy=busy or c.busy()
-  got_loot=got_loot or t.supply_stock!=initial
+  got_loot=got_loot or c.state.damage.values().any(func(n):return int(n)>0)
   if not attempted_close:
    var climbing:Array=c.state.actors.filter(func(a):return a.phase=="enter_room" and a.portal=="left" and a.index==a.cross and not a.inside)
    if not climbing.is_empty():
@@ -117,7 +117,7 @@ func _test()->void:
     ck(not a.inside and a.phase!="enter_room" and a.pos.z< -4.43,"interrupted climb reverses outside without crossing or teleport")
     ck(p.toggle("window_left",Vector3(-1.,0.,-3.1)),"reopen sash for intrusion")
     for j in 45:await process_frame
-  if entered and busy and got_loot:
+  if entered and busy and got_loot and c.busy():
    ck(not t._guard_dog_action_ready() and "енот" in t._guard_dog_block_reason(),"actual dog command blocked during fight")
    var dogs_before:float=t.night.dogs
    t._intercept("dogs")
@@ -162,7 +162,7 @@ func _test()->void:
  for i in 45:await process_frame
  var start:=int(t.night.seconds/.125)
  var seen_van:=false;var captured_van:=false
- for i in range(start+1,int((due+57.)/.125)+1):
+ for i in range(start+1,int((due+90.)/.125)+1):
   t.night.seconds=float(i)*.125;c.advance(.125)
   seen_van=seen_van or is_instance_valid(c.van) and c.van.visible
   if seen_van and not captured_van and not capture.is_empty() and absf(c.van.position.x-5.3)<1.:

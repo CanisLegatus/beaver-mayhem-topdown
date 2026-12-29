@@ -4,6 +4,8 @@ extends Node3D
 ## and a small shared real-recording audio pool. No gameplay physics bodies.
 const Logic=preload("res://scripts/jobs/guard_raccoon_state.gd")
 const DogCast=preload("res://scripts/jobs/guard_chase_cast.gd")
+const FightFX=preload("res://scripts/jobs/guard_raccoon_fight.gd")
+const ServiceTeam=preload("res://scripts/jobs/guard_raccoon_service_team.gd")
 const MODEL_PATH:="res://assets/jobs/guard/raccoon/raccoon.glb"
 const LOW_PATH:="res://assets/jobs/guard/raccoon/raccoon-low.glb"
 const VAN=preload("res://assets/jobs/guard/supply/service_van.glb")
@@ -20,6 +22,11 @@ var voices:Array[AudioStreamPlayer3D]=[]
 var last_cue:=-1000.0
 var voice_idx:=0
 var dog_gait:=DogCast.new()
+var fight:FightFX
+var team:ServiceTeam
+var dog_path:Array=[]
+var dog_path_index:=0
+var dog_path_goal:=Vector3(INF,INF,INF)
 var dog_bound:=false
 var dog_home:=Transform3D.IDENTITY
 var dog_pose:=&"lying"
@@ -44,6 +51,9 @@ func setup(owner_table)->void:
  for path in ["res://assets/audio/jobs/guard/raccoon/agitated_1.ogg","res://assets/audio/jobs/guard/raccoon/agitated_2.ogg"]:
   if ResourceLoader.exists(path):agitated_bank.append(load(path))
  _prepare_cast(int(state.count))
+ if int(state.count)>0:
+  fight=FightFX.new();add_child(fight);fight.setup(table.low_quality)
+  team=ServiceTeam.new();add_child(team);team.setup(table,van)
 
 func _prepare_cast(count:int)->void:
  # No silent fallback primitive: the actual rigged model is required for a
@@ -91,6 +101,8 @@ func warm_bodies()->Array[Node3D]:
  var result:Array[Node3D]=[]
  for i in mini(3,actors.size()):result.append(actors[i].node)
  if actors.size()>8:result.append(actors[8].node)
+ if is_instance_valid(fight):result.append(fight)
+ if is_instance_valid(team):result.append_array(team.warm_bodies())
  return result
 
 func active()->bool:return Logic.active(state)
@@ -147,6 +159,8 @@ func advance(dt:float)->void:
   for row in actors:row.node.hide()
   if is_instance_valid(van):van.hide()
   _release_dog()
+  if is_instance_valid(fight):fight.hide()
+  if is_instance_valid(team):team.hide_all()
   return
  var openings:=apertures()
  var cues:=Logic.tick(state,table.night,table.supply_stock,openings)
@@ -184,6 +198,7 @@ func advance(dt:float)->void:
  if stock_changed:table.supply.sync()
  _sync_cast(dt)
  _sync_van()
+ if is_instance_valid(team):team.advance(float(table.night.seconds),state,dt)
  _dog(dt)
 
 func _player_position()->Vector3:
@@ -201,6 +216,8 @@ func _open_service_door_once()->void:
 
 func _sync_cast(dt:float)->void:
  var camera_at:Vector3=table.camera.global_position
+ var openings:=apertures()
+ var watch_now:=float(table.night.seconds)
  if float(table.night.seconds)>=next_near:
   next_near=float(table.night.seconds)+.3
   var ranked:Array=[]
@@ -217,10 +234,21 @@ func _sync_cast(dt:float)->void:
   var visible_now:bool=source.phase not in ["waiting","gone"] and state.phase in ["active","service"]
   node.visible=visible_now
   if not visible_now:draw.seen=false;continue
-  var aim:Vector3=source.pos
+  # The brawl temporarily owns the paired rig. Do not overwrite its pose
+  # with sniff/walk between frames; let it rejoin the path smoothly.
+  if is_instance_valid(fight) and fight.active and fight.target_id==i:continue
+  var aim:=Logic.render_position(source,float(state.last),watch_now,openings)
+  if float(draw.get("fight_recover",0.))>0.:
+   draw.fight_recover=maxf(0.,float(draw.fight_recover)-dt)
+   aim+=Vector3(draw.get("fight_offset",Vector3.ZERO))*smoothstep(0.,.28,float(draw.fight_recover))
   var before:=node.position
-  node.position=aim if not draw.seen else node.position.lerp(aim,1.-exp(-22.*clampf(dt,0.,.20)))
-  node.rotation.y=lerp_angle(node.rotation.y,float(source.yaw),1.-exp(-15.*clampf(dt,0.,.20)))
+  # Prediction between fixed watch ticks prevents the stop-go appearance;
+  # only rotations ease, so distance is never lost to an exponential lag.
+  node.position=aim
+  var motion:=aim-before
+  var wanted_yaw:=float(source.yaw)
+  if draw.seen and Vector2(motion.x,motion.z).length()>.0001:wanted_yaw=atan2(-motion.x,-motion.z)
+  node.rotation.y=wanted_yaw if not draw.seen else lerp_angle(node.rotation.y,wanted_yaw,1.-exp(-10.*clampf(dt,0.,.20)))
   draw.seen=true
   if draw.interior!=source.inside:
    draw.interior=source.inside
@@ -230,14 +258,17 @@ func _sync_cast(dt:float)->void:
   var pose:="climb" if climb else "flee" if moving and source.phase in ["escape","exit_room"] else "walk" if moving else "sniff" if source.phase in ["yard","inside"] else "idle"
   var ap:AnimationPlayer=draw.anim
   draw.clock+=dt
-  var cadence:=.04 if near_ids.has(i) else .10
+  var cadence:=0. if source.inside or near_ids.has(i) else 1./15.
   if is_instance_valid(ap) and draw.clock>=cadence:
    var elapsed:float=draw.clock;draw.clock=0.
    var clip:=StringName(pose)
    if not ap.has_animation(clip):clip=&"walk" if moving and ap.has_animation(&"walk") else &"idle"
    if ap.has_animation(clip):
     if draw.pose!=str(clip):ap.play(clip,.08);draw.pose=str(clip)
-    var scale_rate:=clampf(float(source.pace)/(.39 if pose=="flee" else .14),.80,3.) if moving and not climb else 1.
+    # Distance-driven phase keeps contact speed stable across render fps.
+    var pace:float=Logic.segment_speed(source,source.pos,source.path[source.index]) if moving else 0.
+    var nominal:=.39 if pose=="flee" else .14
+    var scale_rate:=clampf(pace/nominal,.8,4.5) if moving and not climb else 1.
     ap.advance(elapsed*scale_rate)
   # Climbing body pitch follows the actual trajectory. Root never floats
   # merely because a loop is playing; feet meet the measured waypoints.
@@ -261,18 +292,104 @@ func _bind_dog()->bool:
  var dog:Node3D=table.cozy.dog
  if not is_instance_valid(dog) or dog.has_meta("yard_driver"):return false
  dog_bound=true;dog_release=false;dog_home=dog.global_transform
+ dog_path=[];dog_path_index=0;dog_path_goal=Vector3(INF,INF,INF)
  dog_pose=StringName(dog.get("pose_name"));dog_original_processing=dog.is_processing()
  dog.set_meta("yard_driver",get_instance_id());dog.set_process(false);dog_gait.dog=dog
  table._close_durak()
  return true
 
 func _release_dog()->void:
+ _stop_visual_fight()
  if not dog_bound:return
  var dog:Node3D=table.cozy.dog
  if is_instance_valid(dog) and dog.get_meta("yard_driver",-1)==get_instance_id():
+  dog.global_rotation.x=0.;dog.global_rotation.z=0.
   dog.remove_meta("yard_driver");dog.set_process(dog_original_processing);dog.set_pose(&"standing")
   dog.set_pose(dog_pose)
  dog_bound=false;dog_release=false;dog_gait.dog=null
+ dog_path=[];dog_path_index=0;dog_path_goal=Vector3(INF,INF,INF)
+
+func _stop_visual_fight()->void:
+ if not is_instance_valid(fight) or not fight.active:return
+ var prior:=fight.stop()
+ if prior>=0 and prior<actors.size():
+  var row:Dictionary=actors[prior]
+  row.skin.rotation.z=0.
+  var actual:Vector3=state.actors[prior].pos
+  row.fight_offset=row.node.position-actual
+  row.fight_recover=.28
+
+func _fight_light()->float:
+ return maxf(.28,1.-float(table.local_darkness)) if not table.desk_lamp_on and not table.lamp_on else .98
+
+func _fight_clearing(at:Vector3)->Vector3:
+ var best:=Vector3(INF,INF,INF)
+ var best_d:=INF
+ for ix in range(-3,4):
+  for iz in range(-3,4):
+   var p:=Vector3(at.x+float(ix)*.16,.035,at.z+float(iz)*.16)
+   var distance:=p.distance_squared_to(at)
+   if distance>=best_d or distance>.40 or not Logic.floor_segment_clear(Vector3(at.x,.04,at.z),p):continue
+   var clear:=true
+   for j in 16:
+    var angle:=float(j)*TAU/16.
+    if not Logic.floor_clear(p+Vector3(cos(angle)*.44,0,sin(angle)*.44)):
+     clear=false;break
+   if clear:best=p;best_d=distance
+ return best
+
+func _choreograph_fight(dog:Node3D,target:int,dt:float)->bool:
+ if not is_instance_valid(fight) or target<0 or target>=actors.size():return false
+ var animal:Dictionary=state.actors[target]
+ var row:Dictionary=actors[target]
+ var body:Node3D=row.node
+ if not body.visible or not animal.inside or float(animal.pos.y)>.23:return false
+ if fight.active and fight.target_id!=target:_stop_visual_fight()
+ if not fight.active:
+  var target_pos:=to_global(animal.pos)
+  var distance:=Vector2(dog.global_position.x-target_pos.x,dog.global_position.z-target_pos.z).length()
+  if distance>.58:return false
+  # Choose a nearby collision-sampled clearing wide enough for the
+  # bodies to tumble, not the obsolete single assumed aisle coordinate.
+  var local_center:=_fight_clearing(animal.pos)
+  if not local_center.is_finite():return false
+  var at:=to_global(local_center)
+  fight.begin(target,at,dog.global_position,body.global_position,dog.global_rotation.y,body.global_rotation.y)
+ var pose:=fight.step(dt,table.camera,_fight_light())
+ if pose.is_empty():return false
+ dog.global_position=pose.dog_position
+ dog.global_rotation=Vector3(pose.dog_lean.x,pose.dog_yaw,pose.dog_lean.y)
+ body.global_position=pose.raccoon_position
+ body.global_rotation.y=pose.raccoon_yaw
+ row.skin.rotation.x=pose.raccoon_lean.x
+ row.skin.rotation.z=pose.raccoon_lean.y
+ # The actual skeleton kicks and reaches while the actors whirl.
+ dog_stride=fposmod(dog_stride+dt*2.7,1.)
+ dog_gait._gallop(dog_stride,1.,.72,dt,.66)
+ var ap:AnimationPlayer=row.anim
+ if is_instance_valid(ap) and ap.has_animation(&"flee"):
+  if row.pose!="fight":ap.play(&"flee",.08);row.pose="fight"
+  ap.advance(dt*1.35)
+ return true
+
+func _dog_route_step(dog:Node3D,destination:Vector3,dt:float,speed:float)->Vector3:
+ var here:=to_local(dog.global_position)
+ var goal:=to_local(destination)
+ if not dog_path_goal.is_finite() or dog_path_goal.distance_to(goal)>.13:
+  dog_path=Logic.dog_route(here,goal)
+  dog_path_index=0;dog_path_goal=goal
+ var remaining:=clampf(dt,0.,.20)*speed
+ while dog_path_index<dog_path.size() and remaining>0.:
+  var point:Vector3=dog_path[dog_path_index]
+  var distance:=here.distance_to(point)
+  if distance<=remaining+.0001:
+   here=point;remaining-=distance;dog_path_index+=1
+  else:
+   here=here.move_toward(point,remaining);remaining=0.
+ if remaining>0. and dog_path_index>=dog_path.size():
+  if Logic.floor_segment_clear(here,goal) or here.distance_to(goal)<.28:
+   here=here.move_toward(goal,remaining)
+ return to_global(here)
 
 func _dog(dt:float)->void:
  var dog:Node3D=table.cozy.dog
@@ -288,9 +405,24 @@ func _dog(dt:float)->void:
   if int(state.get("dog_paid_serial",-1))!=int(state.get("dog_serial",0)):
    table.supply_stock.satiety=maxf(0.,float(table.supply_stock.satiety)-4.)
  if target>=0 and dog_bound:state.dog_paid_serial=int(state.get("dog_serial",0))
- if not dog_bound:return
+ if not dog_bound:
+  _stop_visual_fight()
+  if is_instance_valid(fight):fight.step(dt,table.camera,_fight_light())
+  return
  if target<0:dog_release=true
  else:dog_release=false
+ if dog_release or (is_instance_valid(fight) and fight.active and fight.target_id!=target):
+  _stop_visual_fight()
+ if not dog_release and target>=0 and _choreograph_fight(dog,target,dt):
+  if now-bark_at>1.65:
+   bark_at=now
+   _sound("agitated",state.actors[target].pos,true)
+   _sound("bark",to_local(dog.global_position),true)
+  return
+ if is_instance_valid(fight) and fight.active:_stop_visual_fight()
+ if is_instance_valid(fight):fight.step(dt,table.camera,_fight_light())
+ dog.global_rotation.x=lerpf(dog.global_rotation.x,0.,1.-exp(-12.*dt))
+ dog.global_rotation.z=lerpf(dog.global_rotation.z,0.,1.-exp(-12.*dt))
  var destination:Vector3=dog_home.origin
  var reach:=0.
  if not dog_release and target>=0:
@@ -298,20 +430,20 @@ func _dog(dt:float)->void:
   var target_pos:=to_global(animal.pos)
   # Maintain the physical central aisle; no pursuit across the desk,
   # external wall or over the windowsill.
-  destination=Vector3(clampf(target_pos.x,.92,1.87),dog.global_position.y,clampf(target_pos.z,-3.04,-1.47))
+  destination=Vector3(target_pos.x,dog.global_position.y,target_pos.z)
   if now-bark_at>2.8:
    bark_at=now
    _sound("agitated",animal.pos,true)
    _sound("bark",to_local(dog.global_position),true)
   reach=sin(fposmod(now,1.45)/1.45*PI)*.5
  var before:=dog.global_position
- var updated:=before.move_toward(destination,clampf(dt,0.,.2)*(1.4 if dog_release else 2.45))
+ var updated:=_dog_route_step(dog,destination,dt,1.4 if dog_release else 2.45)
  dog.global_position=updated
  var delta:=updated-before
  if delta.length_squared()>.00001:dog.global_rotation.y=lerp_angle(dog.global_rotation.y,atan2(-delta.z,delta.x),clampf(dt*14.,0.,1.))
  dog_stride=fposmod(dog_stride+delta.length()/.80,1.)
  dog_gait._gallop(dog_stride,clampf(delta.length()/maxf(dt,.001),0.,1.),reach,dt,.80)
- if dog_release and updated.distance_to(destination)<.035:
+ if dog_release and (updated.distance_to(destination)<.035 or (dog_path_index>=dog_path.size() and updated.distance_to(destination)<.22)):
   _release_dog()
 
 func _exit_tree()->void:
