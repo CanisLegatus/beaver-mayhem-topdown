@@ -22,42 +22,71 @@ static func _match(t:String,x:int,y:int)->bool:
 		"before":return x<y
 		"not":return x!=y
 	return false
-static func _propagate(d:Array,n:int,k:int,clues:Array)->bool:
+static func _houses(mask:int,n:int)->String:
+	var list=PackedStringArray()
+	for h in n:
+		if ((mask>>h)&1)!=0:list.append("№"+str(h+1))
+	return ", ".join(list) if not list.is_empty() else "ни одного"
+
+static func _trace(trace:Variant,index:int,before:int,after:int,kind:String,reason:String,related:Array=[],clue:int=-1)->void:
+	if trace is Array:
+		trace.append({"variable":index,"before":before,"after":after,"kind":kind,"reason":reason,"related":related.duplicate(),"clue":clue})
+
+static func _propagate(d:Array,n:int,k:int,clues:Array,trace:Variant=null)->bool:
 	var change=true
 	while change:
 		change=false
 		for c in k:
 			for i in n:
 				var a=c*n+i
-				if int(d[a])==0:return false
+				if int(d[a])==0:
+					_trace(trace,a,0,0,"contradiction","У признака «"+_name(a,n)+"» не осталось ни одного дома.")
+					return false
 				if _pop(d[a])!=1:continue
 				for j in n:
 					if i==j:continue
-					var b=c*n+j;var m=int(d[b])&~int(d[a])
-					if m==0:return false
-					if m!=int(d[b]):d[b]=m;change=true
+					var b=c*n+j;var old=int(d[b]);var m=old&~int(d[a])
+					if m!=old:
+						_trace(trace,b,old,m,"different","«"+_name(a,n)+"» уже занимает дом "+_houses(d[a],n)+". В категории «"+TITLES[c]+"» два признака не могут стоять в одном доме; вычёркиваем этот дом у «"+_name(b,n)+"»." ,[a])
+						if m==0:return false
+						d[b]=m;change=true
 			for h in n:
 				var avail=[]
 				for i in n:
 					if ((int(d[c*n+i])>>h)&1)!=0:avail.append(c*n+i)
-				if avail.is_empty():return false
-				if avail.size()==1 and int(d[int(avail[0])])!=(1<<h):d[int(avail[0])]=1<<h;change=true
-		for clue in clues:
-			var a=int(clue.a)
+				if avail.is_empty():
+					_trace(trace,-1,0,0,"contradiction","Для дома №"+str(h+1)+" не осталось ни одного признака категории «"+TITLES[c]+"».")
+					return false
+				if avail.size()==1 and int(d[int(avail[0])])!=(1<<h):
+					var idx=int(avail[0]);var related=[]
+					for i in n:
+						if c*n+i!=idx:related.append(c*n+i)
+					_trace(trace,idx,int(d[idx]),1<<h,"only_place","Дом №"+str(h+1)+" в категории «"+TITLES[c]+"» ещё свободен. Все остальные признаки уже исключены из этого дома; только «"+_name(idx,n)+"» может его занять.",related)
+					d[idx]=1<<h;change=true
+		for ci in clues.size():
+			var clue:Dictionary=clues[ci];var a=int(clue.a)
+			var line="Улика №"+str(ci+1)+": "+String(clue.get("text",_text(clue,n)))
 			if clue.type=="at":
 				var y=int(d[a])&(1<<int(clue.house))
-				if y==0:return false
-				if y!=int(d[a]):d[a]=y;change=true
+				if y!=int(d[a]):
+					_trace(trace,a,int(d[a]),y,"clue",line+" Поэтому допустим для «"+_name(a,n)+"» только дом "+str(int(clue.house)+1)+".",[],ci)
+					if y==0:return false
+					d[a]=y;change=true
 				continue
 			var b=int(clue.b)
-			var left=0;var right=0
+			var old_a=int(d[a]);var old_b=int(d[b]);var left=0;var right=0
 			for x in n:
-				if ((int(d[a])>>x)&1)==0:continue
+				if ((old_a>>x)&1)==0:continue
 				for y in n:
-					if ((int(d[b])>>y)&1)!=0 and _match(clue.type,x,y):left|=1<<x;right|=1<<y
+					if ((old_b>>y)&1)!=0 and _match(clue.type,x,y):left|=1<<x;right|=1<<y
+			if left!=old_a:
+				_trace(trace,a,old_a,left,"clue",line+" Для «"+_name(b,n)+"» остались дома "+_houses(old_b,n)+". Из вариантов для «"+_name(a,n)+"» убираем "+_houses(old_a&~left,n)+": ни один из этих домов не соответствует улике.",[b],ci)
+			if right!=old_b:
+				_trace(trace,b,old_b,right,"clue",line+" Для «"+_name(a,n)+"» остались дома "+_houses(old_a,n)+". Для «"+_name(b,n)+"» исключаем "+_houses(old_b&~right,n)+", поскольку они не образуют допустимую пару.",[a],ci)
 			if left==0 or right==0:return false
-			if left!=int(d[a]) or right!=int(d[b]):d[a]=left;d[b]=right;change=true
+			if left!=old_a or right!=old_b:d[a]=left;d[b]=right;change=true
 	return true
+
 static func _search(d:Array,n:int,k:int,clues:Array,acc:Dictionary,limit:int,budget:int)->void:
 	acc.visited=int(acc.visited)+1
 	if int(acc.count)>=limit:return
@@ -183,23 +212,68 @@ static func public_view(s:Dictionary,_seat:int)->Dictionary:
 	var vals=[]
 	for c in int(s.categories):vals.append(VALUES[c].slice(0,int(s.n)))
 	return {"n":s.n,"categories":s.categories,"category_titles":TITLES.slice(0,int(s.categories)),"values":vals,"grid":s.grid.duplicate(true),"notes":s.notes.duplicate(true),"clues":s.clues.duplicate(true),"message":"Разместите каждое свойство ровно один раз"}
+# User-visible proof, not merely an answer returned by the solver. Every
+# trace row records the actual domain modification and its concrete premise.
+# The shared host displays label/message; longer traces remain available to
+# a reader or training UI as explanation_steps.
+static func _hint_result(n:int,i:int,h:int,steps:Array,label:String)->Dictionary:
+	return {"id":"assign","type":"assign","category":floori(i/float(n)),"house":h,"value":i%n,"label":label,"message":label,"explanation":label,"explanation_steps":steps}
+
 static func hint(v:Dictionary)->Dictionary:
 	var n=int(v.n);var k=int(v.categories)
 	var d=[];d.resize(n*k);d.fill((1<<n)-1)
+	var trace=[]
+	var original=[]
 	for c in k:
 		for h in n:
 			var x=int(v.grid[c][h])
-			if x>=0:d[c*n+x]&=1<<h
-	if not _propagate(d,n,k,v.clues):return {"explanation":"Противоречие: проверьте ранее поставленные фишки."}
+			if x>=0:
+				d[c*n+x]&=1<<h
+				_trace(trace,c*n+x,(1<<n)-1,1<<h,"given","На столе вы уже поставили «"+_name(c*n+x,n)+"» в дом №"+str(h+1)+".")
+	original=d.duplicate()
+	if not _propagate(d,n,k,v.clues,trace):
+		var why="Выбранные фишки несовместимы с уликами."
+		if not trace.is_empty():why+=" "+String(trace.back().reason)+" Проверьте прежние фишки."
+		return {"id":"contradiction","label":why,"message":why,"explanation":why,"explanation_steps":trace}
+	# Earliest genuinely forced placement, with actual chronological premises.
+	for ti in trace.size():
+		var entry:Dictionary=trace[ti];var i=int(entry.variable);var h=_single(int(entry.after))
+		if i<0 or h<0 or entry.kind=="given":continue
+		if int(v.grid[floori(i/float(n))][h])>=0:continue
+		var why=String(entry.reason)+" Остался только дом №"+str(h+1)+" для «"+_name(i,n)+"»."
+		return _hint_result(n,i,h,trace.slice(0,ti+1),why)
 	var proof=solve(n,k,v.clues,v.grid)
-	if proof.unknown:return {"explanation":"Расчёт не завершён в пределах бюджета."}
-	if proof.count==0:return {"explanation":"Противоречие: ни один вариант не удовлетворяет всем уликам."}
+	if proof.unknown:
+		return {"id":"unknown","label":"Расчёт не завершён в пределах бюджета: подсказка не доказана.","message":"Расчёт не завершён в пределах бюджета: подсказка не доказана."}
+	if proof.count==0:return {"id":"contradiction","label":"Ни один вариант не удовлетворяет всем уликам. Проверьте расстановку.","message":"Ни один вариант не удовлетворяет всем уликам. Проверьте расстановку."}
+	if proof.count!=1:return {"id":"ambiguous","label":"Есть несколько согласованных вариантов. Однозначный ход из имеющихся условий не подтверждён."}
+	var best=-1;var weight=100
 	for i in d.size():
-		var c=floori(i/float(n));var h=_single(d[i])
-		if h>=0 and int(v.grid[c][h])<0:return {"id":"assign","type":"assign","category":c,"house":h,"value":i%n,"explanation":_name(i,n)+" может относиться только к дому "+str(h+1)+" после исключения вариантов."}
-	if proof.count==1:
-		for i in proof.solution.size():
-			var c=floori(i/float(n));var h=int(proof.solution[i])
-			if int(v.grid[c][h])<0:return {"id":"assign","type":"assign","category":c,"house":h,"value":i%n,"explanation":"Перебор согласованных вариантов доказывает единственность: другие позиции для "+_name(i,n)+" приводят к противоречию."}
-	return {}
-
+		var w=_pop(d[i])
+		if w>1 and w<weight and int(v.grid[floori(i/float(n))][int(proof.solution[i])])<0:best=i;weight=w
+	if best<0:return {}
+	var goal=int(proof.solution[best])
+	var branches=[]
+	var reason_lines=PackedStringArray()
+	# Refute each alternative separately, exposing actual contradictions
+	# produced by propagation or a complete bounded search of that premise.
+	for h in n:
+		if h==goal or ((int(d[best])>>h)&1)==0:continue
+		var branch=d.duplicate();branch[best]=1<<h
+		var branch_trace=[]
+		var premise="Допустим, «"+_name(best,n)+"» в доме №"+str(h+1)+"."
+		_trace(branch_trace,best,int(d[best]),1<<h,"assumption",premise)
+		if not _propagate(branch,n,k,v.clues,branch_trace):
+			var cause=String(branch_trace.back().reason)
+			branches.append({"variable":best,"assumption_house":h,"kind":"refuted","reason":premise+" "+cause+" Противоречие.","steps":branch_trace})
+			reason_lines.append(premise+" "+cause+" Противоречие.")
+		else:
+			var res={"count":0,"solution":[],"unknown":false,"visited":0}
+			_search(branch,n,k,v.clues,res,1,25000)
+			if res.unknown or int(res.count)>0:return {"id":"unknown","label":"Одна из альтернатив не опровергнута в пределах проверки; однозначный ход не показан."}
+			var cause=premise+" Полный поиск согласованных продолжений проверил "+str(res.visited)+" состояний; ни одного решения нет."
+			branches.append({"variable":best,"assumption_house":h,"kind":"refuted","reason":cause,"steps":branch_trace,"visited":res.visited})
+			reason_lines.append(cause)
+	trace.append_array(branches)
+	var why=" ".join(reason_lines)+" Остаётся дом №"+str(goal+1)+" для «"+_name(best,n)+"»."
+	return _hint_result(n,best,goal,trace,why)

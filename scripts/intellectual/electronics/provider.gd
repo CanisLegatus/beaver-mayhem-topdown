@@ -23,6 +23,8 @@ static func validate(s:Dictionary)->bool:
  return false
 static func legal_actions(s:Dictionary,seat:int=0)->Array:
  if seat!=0 or not validate(s):return []
+ return _legal_actions_valid(s)
+static func _legal_actions_valid(s:Dictionary)->Array:
  var names=["pause","frequency","tick"]+(["input","pulse"] if s.game=="digital_electronics" else []) if s.running else ["run","step","frequency"]
  if not s.running:
   names+=["place","remove","move","wire","bus","unwire","input","pulse","parameter","memory","probe","clear_trace","save_chip","place_chip","save_circuit","load_circuit","delete_circuit","clear","lab"] if s.game=="digital_electronics" else ["alphabet","states","rule","remove_rule","write","head","reset","undo","break_state","break_cell","save_program","load_program","delete_program","demo","set_state"]
@@ -33,7 +35,7 @@ static func _position(v:Variant)->bool:return v is Array and v.size()==2 and (v[
 static func _name(value:Variant)->String:return String(value).strip_edges().left(40) if value is String else ""
 static func apply_action(state:Dictionary,action:Dictionary)->Dictionary:
  if not validate(state):return _bad(state,"Повреждённое состояние")
- var type:String=str(action.get("type",""));var allowed=legal_actions(state).map(func(a):return a.type)
+ var type:String=str(action.get("type",""));var allowed=_legal_actions_valid(state).map(func(a):return a.type)
  if type not in allowed:return _bad(state,"Действие сейчас недоступно")
  var s=state.duplicate(true)
  match type:
@@ -44,7 +46,7 @@ static func apply_action(state:Dictionary,action:Dictionary)->Dictionary:
   "pause":s.running=false
   "step","tick":
    var count=clampi(int(action.get("count",1)),1,64)
-   if s.game=="digital_electronics":s=Digital.advance(s,count)
+   if s.game=="digital_electronics":Digital.advance_owned(s,count)
    else:s=Turing.advance(s,count,type=="tick")
   _:
    if s.game=="digital_electronics":
@@ -192,9 +194,13 @@ static func _turing(s:Dictionary,t:String,a:Dictionary)->bool:
 static func view(s:Dictionary,seat:int=0)->Dictionary:
  if seat!=0 or not validate(s):return {}
  var v=s.duplicate(true)
- v.actions=legal_actions(s,seat);v.tick_interval=1.0/float(s.frequency);v.tick_batch=1
+ v.actions=_legal_actions_valid(s);v.tick_interval=1.0/float(s.frequency);v.tick_batch=1
  if s.game=="digital_electronics":
   v.types=Digital.TYPES.duplicate();v.pin_specs={}
+  var shape=[]
+  for id in s.nodes:
+   var n:Dictionary=s.nodes[id];shape.append([id,n.type,n.pos,n.params.get("name","")])
+  v.topology_key=hash([shape,s.wires,s.instances])
   for t in Digital.TYPES:v.pin_specs[t]=Digital.spec(t)
  else:v.read=Turing.read(s)
  return v

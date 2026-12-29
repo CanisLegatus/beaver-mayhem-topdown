@@ -13,7 +13,8 @@ var anchor:Node3D
 var parked_host:Node
 var parked_anchor:Node3D
 var held_id:=""
-var original:Dictionary={}
+var _target_cache:Dictionary={}
+var _targets_dirty:=true
 var hidden:Array[Node3D]=[]
 var pos_before:Transform3D
 var fov_before:=56.
@@ -29,7 +30,11 @@ var started:=0
 var board_hit:=false
 var glancing:=false
 var command_bar:HBoxContainer
-var book_reader:Control
+var book_reader:Node3D
+var book_anchor:Node3D
+var book_only:=false
+var book_gesture_hit:=false
+var book_controls:Array[Control]=[]
 func setup(table,store:Dictionary)->void:
  t=table;data=store
  Store.ensure_collection(data,"guard")
@@ -70,7 +75,17 @@ func _clear_parked()->void:
   if is_instance_valid(n):n.show()
  hidden.clear()
 func targets()->Dictionary:
- return cabinet.targets() if is_instance_valid(cabinet) else {}
+ if not is_instance_valid(cabinet):return {}
+ if not _targets_dirty:return _target_cache
+ _target_cache={}
+ var source:Dictionary=cabinet.targets()
+ for key:String in source:
+  if not cabinet.instance_for(key).is_empty() or can_return_at(key):_target_cache[key]=source[key]
+ _targets_dirty=false
+ return _target_cache
+func can_return_at(key:String)->bool:
+ if not has_carry() or not is_instance_valid(cabinet):return false
+ return key=="int_slot_"+String(_record(held_id).game) and cabinet.instance_for(key).is_empty()
 func _record(id:String)->Dictionary:return data.get("instances",{}).get(id,{})
 func title_for(key:String)->String:
  if not is_instance_valid(cabinet):return ""
@@ -84,7 +99,7 @@ func select_slot(key:String)->bool:
  if r.is_empty():return false
  if has_carry():return false
  if not Store.move(data,id,"inventory",""):return false
- held_id=id;cabinet.refresh()
+ held_id=id;cabinet.refresh();_targets_dirty=true
  if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select(id)
  t._set_notice("Взято: "+String(Registry.row(r.game).title),t.AQUA)
  if Registry.row(r.game).placement=="held":return open_carried()
@@ -96,7 +111,7 @@ func return_to_cabinet()->bool:
  if not Store.move(data,held_id,"guard","cabinet:"+r.game):
   if not r.has("exercise_key") or not Store.move(data,held_id,"inventory",""):return false
  _clear_parked()
- held_id=""
+ held_id="";_targets_dirty=true
  if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select("")
  if is_instance_valid(cabinet):cabinet.refresh()
  return true
@@ -130,8 +145,7 @@ func open_carried()->bool:
   var height:=maxf(.60,size.y*.60/tan(deg_to_rad(focus_fov*.5)))
   var eye:=aim+Vector3(0,height,.23)
   focus_pose=Transform3D(Basis.looking_at(aim-eye,Vector3.UP),eye)
-  t.camera.fov=focus_fov;t.camera.transform=focus_pose
-  t.head_look.wanted=focus_pose
+  _camera_focus(focus_pose,focus_fov)
  glance_pose=pos_before;glancing=false
  if r.game=="domino" and r.get("state")==null and not r.has("initial_options"):r.initial_options={"zhuchka":true}
  if is_instance_valid(parked_host) and parked_host.instance_id==held_id:
@@ -144,19 +158,52 @@ func open_carried()->bool:
   return true]
  if not host.is_inside_tree():
   host.notice.connect(func(message):t._set_notice(message,t.AQUA))
-  host.ready_for_play.connect(func():if is_instance_valid(host) and is_instance_valid(host.surface):t.cozy.mark_room(host.surface))
+  host.ready_for_play.connect(func():
+   if is_instance_valid(host) and is_instance_valid(host.surface):
+    t.cozy.mark_room(host.surface);_reframe_table.call_deferred())
   host.commands_requested.connect(_commands)
   add_child(host)
  elif not host.commands_requested.is_connected(_commands):host.commands_requested.connect(_commands)
+ if is_instance_valid(host.surface):_reframe_table.call_deferred()
  _button("К смене",Rect2(10,8,105,38),func():t.close_guard_overlay())
  _button("Учебник",Rect2(120,8,105,38),_open_book)
  _button("Убрать в шкаф",Rect2(230,8,145,38),func():
   if is_instance_valid(host) and not host.busy():
    t.close_guard_overlay();return_to_cabinet())
  _button("Новая задача",Rect2(380,8,135,38),_variants)
+ _button("Подсказка",Rect2(520,8,115,38),func():if is_instance_valid(host):host.request_hint())
  command_bar=HBoxContainer.new();t.guard_overlay.add_child(command_bar)
  command_bar.position=Vector2(12,t.S.y-48);command_bar.size=Vector2(t.S.x-24,42)
  return true
+func _reframe_table()->void:
+ if not is_instance_valid(host) or not is_instance_valid(host.surface) or not is_instance_valid(anchor) or anchor.get_parent()!=t.space or glancing:return
+ var boxes:Array[AABB]=[]
+ for node in host.surface.find_children("*","VisualInstance3D",true,false):
+  if node is VisualInstance3D and node.is_visible_in_tree() and node.has_method("get_aabb"):
+   var raw:AABB=node.get_aabb()
+   if raw.size.length_squared()>.000001:boxes.append(node.global_transform*raw)
+ if boxes.is_empty():return
+ var bound:=boxes[0]
+ for box:AABB in boxes:bound=bound.merge(box)
+ var center:=bound.get_center()
+ var direction:=Vector3(0,1,.28).normalized()
+ var basis:=Basis.looking_at(-direction,Vector3.UP)
+ var tan_half:=tan(deg_to_rad(focus_fov*.5))
+ var aspect:=float(t.viewport.size.x)/maxf(1.,t.viewport.size.y)
+ var distance:=.25
+ for i in 8:
+  var p:=basis.inverse()*(bound.get_endpoint(i)-center)
+  distance=maxf(distance,p.z+maxf(absf(p.x)/(aspect*tan_half*.94),absf(p.y)/(tan_half*.82))+.035)
+ focus_pose=Transform3D(basis,center+direction*distance)
+ _camera_focus(focus_pose,focus_fov)
+func _camera_focus(pose:Transform3D,lens:float)->void:
+ if t.camera_tween:t.camera_tween.kill()
+ t.view_in_motion=true
+ t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ t.camera_tween.tween_property(t.camera,"transform",pose,.27)
+ t.camera_tween.parallel().tween_property(t.camera,"fov",lens,.27)
+ t.camera_tween.tween_callback(func():
+  t.view_in_motion=false;t.head_look.wanted=pose;t.head_look._angles(t.camera.basis))
 func _button(label:String,rect:Rect2,callback:Callable)->Button:
  return t._guard_overlay_button(label,rect,callback)
 func _commands(actions:Array)->void:
@@ -182,25 +229,62 @@ func _domino_stakes(variant:String)->void:
   b.pressed.connect(func():if is_instance_valid(host):host.begin(variant,{"zhuchka":true},amount))
 func _open_book()->void:
  if not is_instance_valid(host) or host.busy() or is_instance_valid(book_reader):return
- var item:=Catalog.item_for_intellectual(String(host.record.get("game","")))
+ _reader(String(host.record.get("game","")),false)
+func open_slot_book(key:String)->bool:
+ if not is_instance_valid(cabinet) or t.guard_overlay_open() or t._guard_asleep():return false
+ var r:=_record(cabinet.instance_for(key))
+ if r.is_empty():return false
+ t._make_guard_overlay("intellectual_book",Rect2(Vector2.ZERO,t.S),t.GOLD)
+ t.guard_overlay.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+ t.guard_overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ _reader(String(r.game),true)
+ return is_instance_valid(book_reader)
+func _reader(game:String,standalone:bool)->void:
+ var item:=Catalog.item_for_intellectual(game)
  if item.is_empty():return
  var progress:Dictionary={}
  if is_instance_valid(t.card_book_board):
   t.card_book_board.intellectual_book_take(item)
   progress=t.card_book_board.book_reading()
- var script=load("res://scripts/books/portable_reader.gd")
+ var script=load("res://scripts/cards/spatial/book_3d.gd")
  if script==null:return
- book_reader=script.new()
- book_reader.setup(item,Catalog.ITEMS[item].title,Catalog.pages(item),0,progress,Catalog.ITEMS[item])
- host.set_focus(false)
- book_reader.closed.connect(func(_page):
-  if is_instance_valid(book_reader):book_reader.queue_free();book_reader=null
-  if is_instance_valid(host):host.set_focus(not glancing))
- book_reader.progress_changed.connect(func(value):
-  if is_instance_valid(t.card_book_board):t.card_book_board.book_write_reading(value))
+ book_only=standalone
+ book_anchor=Node3D.new();book_anchor.name="GuardIntellectualBookAnchor";t.camera.add_child(book_anchor)
+ book_anchor.transform=Transform3D(Basis(Vector3.RIGHT,PI*.5),Vector3(0,0,-.70))
+ book_reader=script.new();book_anchor.add_child(book_reader)
+ if not book_reader.setup(Catalog.rich_id(item),progress,t.camera,Vector2(.58,.42)):
+  _dismiss_book();return
+ if is_instance_valid(host):host.set_focus(false)
+ book_reader.changed.connect(_save_book)
  book_reader.exercise_requested.connect(_exercise)
- t.guard_overlay.add_child(book_reader)
- book_reader.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ book_reader.begin_inspection();t.cozy.mark_room(book_reader)
+ book_controls.clear()
+ for n in t.guard_overlay.get_children():
+  if n is Control and n.visible:book_controls.append(n);n.hide()
+ _save_book()
+func _save_book()->void:
+ if is_instance_valid(book_reader) and is_instance_valid(t.card_book_board):
+  t.card_book_board.book_write_reading(book_reader.reading)
+  t.card_book_board.intellectual_book_mark(Catalog.item_for_intellectual(String(book_reader.book_id)),int(book_reader.legacy_page()))
+func _dismiss_book()->void:
+ _save_book()
+ if is_instance_valid(book_anchor):book_anchor.queue_free()
+ book_anchor=null;book_reader=null;pointer=-2;book_gesture_hit=false
+ for n in book_controls:
+  if is_instance_valid(n):n.show()
+ book_controls.clear()
+ if book_only:
+  book_only=false;t.close_guard_overlay()
+ elif is_instance_valid(host):host.set_focus(not glancing)
+func _process(_dt:float)->void:
+ if not is_instance_valid(book_reader) or not is_instance_valid(book_anchor):return
+ var pts:PackedVector3Array=book_reader.visual_fit_points()
+ var aspect:=float(t.viewport.size.x)/maxf(1.,t.viewport.size.y)
+ var tan_half:=tan(deg_to_rad(t.camera.fov*.5));var need:=.20
+ for point in pts:
+  var p:Vector3=t.camera.to_local(point)
+  need=maxf(need,p.z-book_anchor.position.z+maxf(absf(p.x)/(aspect*tan_half*.94),absf(p.y)/(tan_half*.92)))
+ book_anchor.position.z=-maxf(need,.25)
 func _exercise(ex:Dictionary)->void:
  var game:=str(ex.get("game",""))
  if Registry.row(game).is_empty() or not ex.get("options",{}) is Dictionary:return
@@ -214,12 +298,12 @@ func _exercise(ex:Dictionary)->void:
   r.exercise_key=key;r.initial_variant=str(ex.get("variant",""));r.initial_options=ex.get("options",{}).duplicate(true)
  # Practice is another persistent instance; never overwrite a real party.
  t.close_guard_overlay()
- held_id=String(r.id)
+ held_id=String(r.id);_targets_dirty=true
  Store.move(data,held_id,"inventory","")
  if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select(held_id)
- open_carried()
+ if not open_carried():t._set_notice("Упражнение выбрано. Освободите стол и начните смену.",t.AQUA)
 func input(e:InputEvent)->void:
- if not is_instance_valid(host) or t._guard_asleep():return
+ if (not is_instance_valid(host) and not is_instance_valid(book_reader)) or t._guard_asleep() or t.view_in_motion:return
  var id:=-2;var at:=Vector2.ZERO;var press:=false;var drag:=false
  if e is InputEventScreenTouch:
   id=e.index;at=e.position;press=e.pressed
@@ -229,6 +313,24 @@ func input(e:InputEvent)->void:
  elif e is InputEventMouseMotion and pointer==-1:id=-1;at=e.position;drag=true
  else:return
  var p:Vector2=at/t.table_hit.size*Vector2(t.viewport.size)
+ if is_instance_valid(book_reader):
+  if book_reader.is_transitioning():return
+  if press:
+   if pointer!=-2:return
+   pointer=id;start=at;last=at;started=Time.get_ticks_msec();book_gesture_hit=book_reader.hit_book(p)
+  elif pointer==id and drag:
+   if book_gesture_hit and book_reader.is_inspecting():book_reader.inspect_drag(at-last)
+   last=at
+  elif pointer==id:
+   var delta:=at-start
+   if book_reader.is_inspecting():book_reader.inspect_release()
+   if delta.y>45. and delta.y>absf(delta.x)*1.25:
+    if book_reader.is_inspecting():_dismiss_book()
+    else:book_reader.close_to_inspection()
+   elif book_gesture_hit and not book_reader.is_inspecting() and absf(delta.x)>40. and absf(delta.x)>absf(delta.y):book_reader.swipe_book(delta)
+   elif book_gesture_hit and delta.length()<12.:book_reader.choose_screen(p)
+   pointer=-2
+  return
  if press:
   if pointer!=-2:return
   pointer=id;start=at;last=at;started=Time.get_ticks_msec()
@@ -247,10 +349,16 @@ func input(e:InputEvent)->void:
  elif pointer==id:
   if board_hit:host.pointer_release(p,Time.get_ticks_msec()-started)
   elif glancing and -t.camera.global_basis.z.dot((anchor.global_position-t.camera.global_position).normalized())>.88:
-   glancing=false;host.set_focus(true);t.camera.transform=focus_pose;t.camera.fov=focus_fov;t.head_look.wanted=focus_pose
+   glancing=false;host.set_focus(true);_camera_focus(focus_pose,focus_fov)
   pointer=-2;board_hit=false
 func close()->void:
- if is_instance_valid(book_reader):book_reader.queue_free();book_reader=null
+ _save_book()
+ if is_instance_valid(book_anchor):book_anchor.queue_free()
+ book_anchor=null;book_reader=null;book_controls.clear()
+ if book_only:book_only=false;return
+ if not is_instance_valid(host):return
+ if t.camera_tween:t.camera_tween.kill()
+ t.view_in_motion=false
  if is_instance_valid(host) and is_instance_valid(anchor) and anchor.get_parent()==t.space:
   host.set_focus(false)
   parked_host=host;parked_anchor=anchor

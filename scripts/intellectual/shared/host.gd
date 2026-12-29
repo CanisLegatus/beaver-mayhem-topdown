@@ -8,6 +8,7 @@ const Work=preload("res://scripts/intellectual/shared/work.gd")
 const Values=preload("res://scripts/cards/shared/value_guard.gd")
 signal changed(instance_id:String)
 signal ready_for_play
+signal hint_ready(result:Dictionary)
 signal notice(text:String)
 signal commands_requested(actions:Array)
 signal book_requested(book_id:String)
@@ -32,6 +33,8 @@ var _tick_acc:=0.
 var _ai_retry:=0.
 var _current_hint:Variant=null
 var _queued_action:Dictionary={}
+var _hint_revision:=-1
+var _metrics_age:=0.
 func setup(data:Dictionary,id:String,world_anchor:Node3D,world_camera:Camera3D,size:Vector2,wallet_callbacks:Array=[])->void:
  store=data;instance_id=id;anchor=world_anchor;camera=world_camera;extent=size;wallet=wallet_callbacks
 func _ready()->void:
@@ -53,7 +56,9 @@ func _resume()->void:
  if record.get("state")==null:
   var variants:Array=descriptor.get("variants",[])
   if variants.is_empty():notice.emit("Нет доступных разновидностей.");return
-  begin(String(record.get("initial_variant",variants[0].get("id","default"))),record.get("initial_options",{}))
+  var default_variant:String={"rubik":"3x3","fifteen":"4x4"}.get(record.game,variants[0].get("id","default"))
+  var chosen:=String(record.get("initial_variant",default_variant))
+  begin(chosen,record.get("initial_options",{}))
  else:
   var ticket:int=broker.launch(Work,"resume",[provider,record.state,int(record.get("seat",0))],"int.resume")
   if ticket<0:notice.emit("Вычислитель занят. Закройте другую игру.");return
@@ -84,6 +89,7 @@ func action_requested(action:Dictionary)->bool:
  return _queue_action(action)
 func _queue_action(action:Dictionary)->bool:
  if not Values.valid(action):return false
+ _current_hint=null;_hint_revision=-1
  var ticket:int=broker.launch(Work,"apply",[provider,record.state,action,int(record.get("seat",0))],"int.apply")
  if ticket<0:return false
  pending={"ticket":ticket,"revision":record.revision,"kind":"apply","action":action.duplicate(true)}
@@ -110,8 +116,11 @@ func _completed(ticket:int,kind:String,result:Variant)->void:
  var job:=pending;pending={}
  if _closed or store.instances.get(instance_id,{})!=record or int(record.revision)!=int(job.revision):return
  if job.kind=="hint":
-  _current_hint=result
-  if result is Dictionary and not result.is_empty():notice.emit(String(result.get("label",result.get("message","Подсказка готова."))))
+  _current_hint=result;_hint_revision=int(record.revision)
+  if result is Dictionary and not result.is_empty():
+   notice.emit(String(result.get("label",result.get("message",result.get("explanation","Подтверждён следующий ход")))))
+   hint_ready.emit(result.duplicate(true))
+   if is_instance_valid(surface) and surface.has_method("show_hint"):surface.show_hint(result)
   else:notice.emit("Для этого состояния ход не подтверждён.")
   return
  if job.kind=="ai":
@@ -133,6 +142,7 @@ func _completed(ticket:int,kind:String,result:Variant)->void:
  if job.kind in ["create","resume"] and not _mount_surface():return
  _ready_session=true
  surface.show_view(observation,job.kind!="resume")
+ _update_metrics()
  var msg:=String(observation.get("message",""))
  if not msg.is_empty():notice.emit(msg)
  Store.record_finish(store,record,result.state)
@@ -156,8 +166,18 @@ func request_hint()->bool:
  var ticket:int=broker.launch(Work,"hint",[provider,record.state,int(record.get("seat",0))],"int.hint")
  if ticket<0:return false
  pending={"ticket":ticket,"revision":record.revision,"kind":"hint"};return true
+func apply_hint()->bool:
+ if not _current_hint is Dictionary or _hint_revision!=int(record.revision):return false
+ var action:Variant=_current_hint.get("action",_current_hint)
+ return action is Dictionary and action.has("type") and action_requested(action)
+func _update_metrics()->void:
+ if is_instance_valid(surface) and surface.has_method("set_session_metrics"):
+  surface.set_session_metrics(float(record.get("elapsed",0.)),int(record.get("moves",0)),store.stats.get(record.game,{}))
 func _process(dt:float)->void:
  if _closed or not _ready_session:return
+ _metrics_age+=dt
+ if focused and _metrics_age>=.25:
+  _metrics_age=0.;_update_metrics()
  _ai_retry=maxf(0.,_ai_retry-dt)
  if String(observation.get("status","playing")) in ["won","lost","draw","solved","finished","complete"]:return
  if focused:record.elapsed=float(record.get("elapsed",0.))+dt

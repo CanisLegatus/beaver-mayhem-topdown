@@ -730,3 +730,7 @@ func intellectual_selected()->String:
 func intellectual_select(id:String)->void:
  var bag=_book_bag()
  if bag!=null:bag.intellectual_selected=id
+
+func intellectual_book_mark(id:String,page:int)->void:
+ var bag=_book_bag()
+ if bag!=null:bag.mark_book(id,page)

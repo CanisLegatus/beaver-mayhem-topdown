@@ -347,7 +347,7 @@ func guard_overlay_open()->bool:return is_instance_valid(guard_overlay)
 
 func close_guard_overlay()->bool:
  if not is_instance_valid(guard_overlay):return false
- if is_instance_valid(intellectual_venue) and is_instance_valid(intellectual_venue.host):intellectual_venue.close()
+ if is_instance_valid(intellectual_venue) and (is_instance_valid(intellectual_venue.host) or is_instance_valid(intellectual_venue.book_reader) or intellectual_venue.book_only):intellectual_venue.close()
  if is_instance_valid(card_game_host):
   card_game_host.suspend();card_game_host=null
   _release_cards_spatial()
@@ -874,7 +874,7 @@ func _pick(screen_at:Vector2)->Vector2i:
  return row
 
 func _table_input(event:InputEvent)->void:
- if is_instance_valid(intellectual_venue) and is_instance_valid(intellectual_venue.host):
+ if is_instance_valid(intellectual_venue) and (is_instance_valid(intellectual_venue.host) or is_instance_valid(intellectual_venue.book_reader)):
   intellectual_venue.input(event);table_hit.accept_event();return
  if is_instance_valid(card_game_host):
   _cards_spatial_input(event);table_hit.accept_event();return

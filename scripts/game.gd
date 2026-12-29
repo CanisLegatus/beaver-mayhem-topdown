@@ -2016,6 +2016,13 @@ func _mount_kitchen(script:GDScript)->void:
  kitchen_sim=kitchen_room.sim
  kitchen_room.closed.connect(_return_from_kitchen,CONNECT_DEFERRED)
  view.panel.add_child(kitchen_room)
+ if kitchen_room.has_method("setup_intellectual"):
+  var venue_id:="home:kitchen:"+residence_id if not residence_id.is_empty() else "home:kitchen:"+str(hash(level.home_site))
+  var purse:Array=[func()->int:return money,func(delta:int)->bool:
+   if money+delta<0:return false
+   money+=delta;update_hud();return true]
+  kitchen_room.setup_intellectual(inventory.intellectual_games,venue_id,purse,inventory)
+  if not inventory.intellectual_selected.is_empty():kitchen_room.select_intellectual_item(inventory.intellectual_selected)
 
 func _return_from_kitchen()->void:
  if not is_instance_valid(kitchen_room):return

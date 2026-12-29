@@ -469,7 +469,10 @@ func _activate()->void:
   t._new_deal();return
  if tool.begins_with("int_slot_") and is_instance_valid(t.intellectual_venue):
   if t.checkin_waiting():t._checkin_required();return
-  if t.intellectual_venue.has_carry():t.intellectual_venue.return_to_cabinet();refresh();return
+  if t.intellectual_venue.has_carry():
+   if t.intellectual_venue.can_return_at(tool):t.intellectual_venue.return_to_cabinet()
+   else:t._set_notice("Сначала уберите выбранную игру в её ячейку.",t.GOLD)
+   refresh();return
   t.intellectual_venue.select_slot(tool);refresh();return
  if tool=="int_workbench" and is_instance_valid(t.intellectual_venue):
   t.intellectual_venue.open_carried();return
@@ -507,6 +510,8 @@ func _activate()->void:
 
 func _alternate()->void:
  if t.tea.phase=="sip":return
+ if tool.begins_with("int_slot_") and secondary.text=="Учебник" and is_instance_valid(t.intellectual_venue):
+  t.intellectual_venue.open_slot_book(tool);return
  if secondary.text=="Разложить игру" and is_instance_valid(t.intellectual_venue):
   t.intellectual_venue.open_carried();return
  if tool=="dog_cards" and secondary.text=="Другие игры":
@@ -606,7 +611,8 @@ func refresh()->void:
  if tool=="int_workbench":caption="Продолжить игру"
  var alternate:Variant=null
  if tool.begins_with("int_slot_") and is_instance_valid(t.intellectual_venue):
-  caption="Убрать игру" if t.intellectual_venue.has_carry() else "Взять: "+t.intellectual_venue.title_for(tool)
+  caption="Убрать игру" if t.intellectual_venue.can_return_at(tool) else "Взять: "+t.intellectual_venue.title_for(tool)
+  alternate="Учебник"
  var breaker:bool=is_instance_valid(t.breaker_bank) and t.breaker_bank.valid_key(tool)
  if breaker:
   caption=t.breaker_bank.caption(tool)
@@ -640,7 +646,7 @@ func refresh()->void:
  if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing() and alternate==null and caption!=null and tool!="stand":
   alternate="Встать"
  if waiting:
-  alternate=null
+  if not tool.begins_with("int_slot_"):alternate=null
   if tool in NO_CHECKIN_CONTEXT or (tool=="dog" and not moving):caption="Начните смену!"
  if t.night.finished:
   alternate=null
