@@ -195,6 +195,10 @@ static func view(s:Dictionary,seat:int=0)->Dictionary:
  v.actions=legal_actions(s,seat);v.tick_interval=1.0/float(s.frequency);v.tick_batch=1
  if s.game=="digital_electronics":
   v.types=Digital.TYPES.duplicate();v.pin_specs={}
+  var shape=[]
+  for id in s.nodes:
+   var n:Dictionary=s.nodes[id];shape.append([id,n.type,n.pos,n.params.get("name","")])
+  v.topology_key=hash([shape,s.wires,s.instances])
   for t in Digital.TYPES:v.pin_specs[t]=Digital.spec(t)
  else:v.read=Turing.read(s)
  return v
