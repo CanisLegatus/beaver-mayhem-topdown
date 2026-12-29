@@ -33,6 +33,15 @@ var _selected_disk=""
 var _number_view:SubViewport
 var _number_texture:Texture2D
 var _number_shader:Shader
+var _layout_key=""
+var _destinations:Dictionary={}
+var _tweens:Dictionary={}
+var _removed_pegs:Array=[]
+var _soma_meshes:Dictionary={}
+var _soma_picks:Dictionary={}
+var _goal_floor:Array=[]
+var _soma_cache=""
+var _soma_piece_cache:Dictionary={}
 const COLORS=[Color("#ac5339"),Color("#e2af55"),Color("#527557"),Color("#6585a4"),Color("#935b87"),Color("#c1a47d"),Color("#53645c")]
 func setup(g:String,v:String,dim:Vector2,cam:Camera3D):
 	game=g;variant=v;extent=Vector2(maxf(.28,dim.x),maxf(.25,dim.y));camera=cam
@@ -154,31 +163,79 @@ func _board(w:float,d:float,rails:bool=true,gate:float=0.,deck:bool=true):
 				for e in [-1,1]:_shape(_world,Vector3(lip,.023,.013),Vector3(e*(gate*.5+lip*.5),.012,d*.5+.006),Color("#5e3826"))
 			else:_shape(_world,Vector3(w,.023,.013),Vector3(0,.012,side*(d*.5+.006)),Color("#5e3826"))
 func _center(x:float,y:float,w:int,h:int)->Vector3:return Vector3((x-(w-1)*.5)*_board_cell,.015,(y-(h-1)*.5)*_board_cell)
+func _geometry_key(v:Dictionary)->String:
+	var key=[game,v.variant,extent.x,extent.y]
+	match game:
+		"fifteen","hanoi":key.append(v.n)
+		"klotski":
+			key.append([v.w,v.h,v.goal])
+			for b in v.blocks:key.append([b.w,b.h])
+		"peg_solitaire":key.append(v.holes)
+		"soma":key.append(v.target)
+	return str(key)
+func _cancel(id:String):
+	var tween=_tweens.get(id)
+	if tween!=null and tween.is_valid():tween.kill()
+	_tweens.erase(id)
+func _move(id:String,pos:Vector3,animate:bool,arc:float=0.):
+	var node:Node3D=_moving_parts.get(id)
+	if not is_instance_valid(node):return
+	if _destinations.get(id,Vector3.INF).distance_to(pos)<.00001:return
+	_cancel(id);_destinations[id]=pos
+	var start=node.position
+	if not animate or start.distance_to(pos)<.00001:node.position=pos;return
+	# Bound to actual node lifetime: a reset/free cannot leave a method
+	# running with a deleted capture. A fresh revision cancels any prior move.
+	var tween=node.create_tween();_tweens[id]=tween
+	if arc>0.:
+		tween.tween_method(func(t:float):
+			if not is_instance_valid(node):return
+			if game=="hanoi":
+				var top=maxf(.19,maxf(start.y,pos.y)+.04)
+				if t<.25:node.position=Vector3(start.x,lerpf(start.y,top,t*4.),start.z)
+				elif t>.75:node.position=Vector3(pos.x,lerpf(top,pos.y,(t-.75)*4.),pos.z)
+				else:node.position=Vector3(lerpf(start.x,pos.x,(t-.25)*2.),top,lerpf(start.z,pos.z,(t-.25)*2.))
+			else:node.position=start.lerp(pos,t)+Vector3(0,sin(t*PI)*arc,0)
+		,0.,1.,.46 if game=="hanoi" else .28)
+	else:tween.tween_property(node,"position",pos,.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 func show_view(v:Dictionary,animate:bool=false):
 	if _world==null:return
-	var previous={}
-	if animate:
-		for id in _moving_parts:previous[id]=_moving_parts[id].position
+	var previous=observation
 	observation=v.duplicate(true)
-	for c in _world.get_children():_world.remove_child(c);c.queue_free()
-	_moving_parts.clear();_preview=null
+	var key=_geometry_key(v)
+	if key!=_layout_key:
+		for id in _tweens.keys():_cancel(id)
+		for c in _world.get_children():_world.remove_child(c);c.queue_free()
+		_moving_parts.clear();_destinations.clear();_removed_pegs.clear();_soma_meshes.clear();_soma_picks.clear();_goal_floor.clear();_soma_cache="";_soma_piece_cache.clear()
+		_preview=null;_layout_key=key
+		match game:
+			"fifteen":_fifteen()
+			"klotski":_klotski()
+			"peg_solitaire":_peg()
+			"hanoi":_hanoi()
+			"soma":_soma()
+		for id in _moving_parts:_destinations[id]=_moving_parts[id].position
+		return
 	match game:
-		"fifteen":_fifteen()
-		"klotski":_klotski()
-		"peg_solitaire":_peg()
-		"hanoi":_hanoi()
-		"soma":_soma()
-	if animate:
-		for id in _moving_parts:
-			if not previous.has(id):continue
-			var node=_moving_parts[id];var end:Vector3=node.position
-			if end.distance_to(previous[id])>.0001:
-				node.position=previous[id]
-				if game in ["hanoi","peg_solitaire"]:
-					var start:Vector3=previous[id]
-					create_tween().tween_method(func(t:float):node.position=start.lerp(end,t)+Vector3(0,sin(t*PI)*(.12 if game=="hanoi" else .032),0),0.,1.,.28)
-				else:create_tween().tween_property(node,"position",end,.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		if not _clicks.is_empty():_foley.stream=_clicks[mini(1,_clicks.size()-1)] if game in ["peg_solitaire","hanoi"] else _clicks[0];_foley.volume_db=-18.;_foley.play()
+		"fifteen":
+			var n=int(v.n)
+			for i in v.tiles.size():
+				if int(v.tiles[i])!=0:_move("tile:%d"%int(v.tiles[i]),_center(i%n,i/n,n,n),animate)
+		"klotski":
+			for i in v.blocks.size():
+				var b=v.blocks[i];_move("block:%d"%i,_center(b.x+(b.w-1)*.5,b.y+(b.h-1)*.5,int(v.w),int(v.h)),animate)
+		"hanoi":
+			var stride=extent.x*.27
+			for r in 3:
+				var y=.015
+				for disk in v.rods[r]:
+					var id="disk:%d"%int(disk)
+					_moving_parts[id].set_meta("rod",r);_move(id,Vector3((r-1)*stride,y,0),animate,.19);y+=.016
+		"peg_solitaire":_update_pegs(previous,animate)
+		"soma":_update_soma()
+	if animate and not _clicks.is_empty() and previous.get("moves",0)!=v.get("moves",0):
+		_foley.stream=_clicks[mini(1,_clicks.size()-1)] if game in ["peg_solitaire","hanoi"] else _clicks[0]
+		_foley.volume_db=-18.;_foley.play()
 func _fifteen():
 	var n=int(observation.n);_board_cell=minf(extent.x,extent.y)*.86/n;_board(_board_cell*n,_board_cell*n)
 	for i in observation.tiles.size():
@@ -223,27 +280,59 @@ func _peg_deck(span:int,triangle:bool):
 				for v in [inner_a,outer_a,outer_b,inner_a,outer_b,inner_b,inner_a,inner_b,inner_b-Vector3(0,.01,0),inner_a,inner_b-Vector3(0,.01,0),inner_a-Vector3(0,.01,0)]:surf.add_vertex(v)
 	surf.generate_normals()
 	var node=MeshInstance3D.new();node.mesh=surf.commit();node.material_override=_material("wood",Color("#a97c4a"));_world.add_child(node)
+func _peg_position(i:int)->Vector3:
+	var triangle=observation.variant=="triangle";var span=5 if triangle else 7
+	var p=observation.holes[i];var x=float(p[0]);var y=float(p[1])
+	if triangle:x+=(4-y)*.5
+	var at=_center(x,y,span,span);at.y=.011;return at
 func _peg():
 	var triangle=observation.variant=="triangle";var span=5 if triangle else 7
 	_board_cell=minf(extent.x,extent.y)*.8/span;_board(_board_cell*span,_board_cell*span,false,0.,false);_peg_deck(span,triangle)
-	var tray=_shape(_world,Vector3(_board_cell*span,.017,.041),Vector3(0,.009,_board_cell*span*.5+.027),Color("#956a3d"))
+	_shape(_world,Vector3(_board_cell*span,.017,.077),Vector3(0,.009,_board_cell*span*.5+.042),Color("#956a3d"))
 	for i in observation.holes.size():
-		var p=observation.holes[i];var x=float(p[0]);var y=float(p[1])
-		if triangle:x+=(4-y)*.5
-		var at=_center(x,y,span,span);at.y=.011
+		var at=_peg_position(i)
 		_ring(_world,_board_cell*.29,_board_cell*.16,.008,at,Color("#6a4b31"))
 		_cyl(_world,_board_cell*.155,.002,Vector3(at.x,.002,at.z),Color("#211b16"),"flat")
-		if observation.pegs[i]:
-			var peg=_node("peg:%d"%i,Vector3(at.x,.03,at.z))
-			_cyl(peg,_board_cell*.13,.034,Vector3.ZERO,Color("#704921"))
-			_cyl(peg,_board_cell*.20,.012,Vector3(0,.018,0),Color("#d4ae75"))
-			_pickbox(peg,"peg:%d"%i,Vector3(_board_cell*.42,.056,_board_cell*.42))
-		else:
-			var spot=_node("hole:%d"%i,at);_pickbox(spot,"hole:%d"%i,Vector3(_board_cell*.64,.012,_board_cell*.64))
+		var peg=_node("peg:%d"%i,Vector3(at.x,.03,at.z))
+		_cyl(peg,_board_cell*.13,.034,Vector3.ZERO,Color("#704921"))
+		_cyl(peg,_board_cell*.20,.012,Vector3(0,.018,0),Color("#d4ae75"))
+		_pickbox(peg,"peg:%d"%i,Vector3(_board_cell*.42,.056,_board_cell*.42));peg.visible=bool(observation.pegs[i])
+		var spot=_node("hole:%d"%i,at);_pickbox(spot,"hole:%d"%i,Vector3(_board_cell*.64,.012,_board_cell*.64));spot.visible=not bool(observation.pegs[i])
+	_discard_pegs()
+func _discard_pegs():
+	var span=5 if observation.variant=="triangle" else 7
 	var removed=observation.holes.size()-1-observation.pegs.count(true)
-	for i in mini(removed,37):
-		var x=(i%14-6.5)*_board_cell*.52
-		_cyl(_world,_board_cell*.12,.008,Vector3(x,.021,_board_cell*span*.5+.018+.012*(i/14)),Color("#b18a57"))
+	while _removed_pegs.size()<removed:
+		var i=_removed_pegs.size()
+		var x=(i%14-6.5)*_board_cell*.48
+		var discarded=Node3D.new();_world.add_child(discarded);discarded.position=Vector3(x,.025,_board_cell*span*.5+.013+.025*(i/14));discarded.rotation.x=PI*.5
+		_cyl(discarded,_board_cell*.105,.024,Vector3.ZERO,Color("#704921"))
+		_cyl(discarded,_board_cell*.16,.008,Vector3(0,.012,0),Color("#d4ae75"))
+		_removed_pegs.append(discarded)
+	for i in _removed_pegs.size():_removed_pegs[i].visible=i<removed
+func _update_pegs(previous:Dictionary,animate:bool):
+	var removed=[];var added=[]
+	for i in observation.pegs.size():
+		var before=bool(previous.pegs[i]);var now=bool(observation.pegs[i])
+		if before and not now:removed.append(i)
+		elif now and not before:added.append(i)
+	var src=-1
+	if removed.size()==2 and added.size()==1:
+		var dst=observation.holes[added[0]]
+		for i in removed:
+			var a=observation.holes[i];var mid=observation.holes[removed[1] if i==removed[0] else removed[0]]
+			if a[0]+dst[0]==2*mid[0] and a[1]+dst[1]==2*mid[1]:src=i;break
+	for i in removed:
+		var id="peg:%d"%i;_cancel(id);_moving_parts[id].hide()
+		_moving_parts["hole:%d"%i].show()
+	for i in added:
+		var id="peg:%d"%i;var node:Node3D=_moving_parts[id];var at=_peg_position(i);at.y=.03
+		_moving_parts["hole:%d"%i].hide();node.show()
+		if animate and src>=0:
+			var start=_peg_position(src);start.y=.03;node.position=start
+			_destinations.erase(id);_move(id,at,true,.032)
+		else:_cancel(id);node.position=at;_destinations[id]=at
+	_discard_pegs()
 func _hanoi():
 	var stride=extent.x*.27;var max_r=stride*.42
 	_board(extent.x*.91,extent.y*.53,false)
@@ -279,26 +368,15 @@ func _soma():
 	if observation.variant=="stair":
 		_goal_wire(0,0,2);_goal_wire(1,2,1)
 	else:_goal_wire(0,0,3)
-	for q in observation.target:
-		if int(q[1])!=_selected_layer:continue
-		var at=_cell3(q,_board_cell);at.y=.007
-		_shape(_world,Vector3(_board_cell*.92,.003,_board_cell*.92),at,Color("#a3a68a"),"flat")
+	for j in 9:
+		_goal_floor.append(_shape(_world,Vector3(_board_cell*.92,.003,_board_cell*.92),Vector3.ZERO,Color("#a3a68a"),"flat"))
 	for i in 7:
-		var piece=observation.pieces[i]
-		var row=i/4;var col=i%4
-		var at=Vector3((float(col)-1.5 if row==0 else float(col)-1.)*extent.x*.233,.024,extent.y*(.11+float(row)*.235))
-		var node=_node("piece:%d"%i,Vector3.ZERO if piece.placed else at);var cs=[]
-		if piece.placed:cs=Rules.cells(i,int(piece.rot),piece.at)
-		else:cs=Rules.orientations(i)[_selected_rot if i==_selected else 0]
-		var scale=_board_cell
-		var xmax=0;var zmax=0
-		for q in cs:xmax=maxi(xmax,q[0]);zmax=maxi(zmax,q[2])
-		for q in cs:
-			var pos=_cell3(q,scale) if piece.placed else Vector3(q[0]*scale,q[1]*scale+scale*.5,q[2]*scale)-Vector3(scale*xmax*.5,0.,scale*zmax*.5)
-			_shape(node,Vector3.ONE*scale*.974,pos,COLORS[i])
-			# Actual per-piece bounding shape is the union of cube collision boxes.
-			var bit=_node("cell:%d:%s"%[i,str(q)],node.position+pos);_pickbox(bit,"piece:%d"%i,Vector3.ONE*scale)
-		
+		var node=_node("piece:%d"%i,Vector3.ZERO)
+		var meshes=[];var picks=[]
+		for j in Rules.SHAPES[i].size():
+			meshes.append(_shape(node,Vector3.ONE*_board_cell*.974,Vector3.ZERO,COLORS[i]))
+			var bit=_node("cell:%d:%d"%[i,j],Vector3.ZERO);_pickbox(bit,"piece:%d"%i,Vector3.ONE*_board_cell);picks.append(bit)
+		_soma_meshes[i]=meshes;_soma_picks[i]=picks
 	for layer in 3:
 		var at=Vector3(extent.x*.42,.013,_target_z+(-1+layer)*.06);var control=_node("layer:%d"%layer,at)
 		_shape(control,Vector3(.035,.015,.045),Vector3.ZERO,Color("#d8ad67") if layer==_selected_layer else Color("#825837"))
@@ -307,6 +385,41 @@ func _soma():
 		var at=Vector3(-extent.x*.43,.012,_target_z+(-1+axis)*.06);var control=_node("rotate:%d"%axis,at)
 		_ring(control,.018,.006,.007,Vector3.ZERO,Color("#a38347"),"metal")
 		_number(control,axis+1,.037,.005);_pickbox(control,"rotate:%d"%axis,Vector3(.048,.025,.048))
+	_update_soma()
+func _update_soma():
+	var key=str([observation.pieces,_selected,_selected_rot,_selected_layer])
+	if key==_soma_cache:return
+	_soma_cache=key
+	var j=0
+	for q in observation.target:
+		if int(q[1])!=_selected_layer:continue
+		var at=_cell3(q,_board_cell);at.y=.007
+		if j<_goal_floor.size():_goal_floor[j].position=at;_goal_floor[j].show();j+=1
+	for k in range(j,_goal_floor.size()):_goal_floor[k].hide()
+	for i in 7:
+		var piece=observation.pieces[i]
+		var piece_key=str([piece,_selected_rot if i==_selected else 0])
+		if _soma_piece_cache.get(i,"")==piece_key:continue
+		_soma_piece_cache[i]=piece_key
+		var row=i/4;var col=i%4
+		var at=Vector3((float(col)-1.5 if row==0 else float(col)-1.)*extent.x*.233,.024,extent.y*(.11+float(row)*.235))
+		var node:Node3D=_moving_parts["piece:%d"%i]
+		node.position=Vector3.ZERO if piece.placed else at
+		var rs=observation.get("orientations",[])[i] if observation.get("orientations",[]).size()==7 else Rules.orientations(i)
+		var rot=int(piece.rot) if piece.placed else (_selected_rot if i==_selected else 0)
+		var cs=rs[rot].duplicate(true)
+		if piece.placed:
+			for q in cs:
+				for axis in 3:q[axis]+=int(piece.at[axis])
+		var xmax=0;var zmax=0
+		for q in cs:xmax=maxi(xmax,q[0]);zmax=maxi(zmax,q[2])
+		var scale=_board_cell
+		for k in cs.size():
+			var q=cs[k]
+			var pos=_cell3(q,scale) if piece.placed else Vector3(q[0]*scale,q[1]*scale+scale*.5,q[2]*scale)-Vector3(scale*xmax*.5,0.,scale*zmax*.5)
+			_soma_meshes[i][k].position=pos;_soma_picks[i][k].position=node.position+pos
+	for layer in 3:
+		_moving_parts["layer:%d"%layer].scale=Vector3.ONE*(1.12 if layer==_selected_layer else 1.)
 func _ray(px:Vector2)->Array:
 	if not is_instance_valid(camera):return []
 	var a=to_local(camera.project_ray_origin(px));var b=to_local(camera.project_ray_origin(px)+camera.project_ray_normal(px)*20.)
@@ -317,7 +430,7 @@ func _hit(px:Vector2)->Dictionary:
 	var near=INF;var out={}
 	for id in _moving_parts:
 		var node=_moving_parts[id]
-		if not node.has_meta("box"):continue
+		if not node.visible or not node.has_meta("box"):continue
 		var start=node.to_local(to_global(ray[0]));var end=node.to_local(to_global(ray[1]));var box:AABB=node.get_meta("box")
 		var intersection=box.intersects_segment(start,end)
 		if intersection==null:continue
@@ -331,6 +444,9 @@ func _floor(px:Vector2,y:float=.02)->Vector3:
 	if absf(d.y)<.00001:return Vector3.INF
 	return r[0]+d*((y-r[0].y)/d.y)
 func pointer_press(px:Vector2)->bool:
+	for id in _tweens.keys():
+		_cancel(id)
+		if _moving_parts.has(id) and _destinations.has(id):_moving_parts[id].position=_destinations[id]
 	var hit=_hit(px);_pressed=str(hit.get("id",""));_press_pos=px;_dragging=false;_last_world=_floor(px)
 	_drag_positions.clear()
 	for id in _moving_parts:_drag_positions[id]=_moving_parts[id].position

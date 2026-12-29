@@ -73,44 +73,60 @@ func _hanoi_to(rods:Array,n:int,dst:int,path:Array):
 	path.append(P._action("lift",[src,dst],"Перенести диск %d"%n))
 	rods[dst].append(rods[src].pop_back())
 	_hanoi_to(rods,n-1,dst,path)
-func _key(pos:Array,shapes:Array)->String:
-	var groups={}
-	for i in pos.size():
-		var g=str(shapes[i]) if i>0 else "goal"
-		if not groups.has(g):groups[g]=[]
-		groups[g].append(pos[i])
-	for g in groups:groups[g].sort()
-	return JSON.stringify(groups)
+## Compact canonical BFS. Ten positions need 50 bits on the 20-cell
+## board. The queue retains original IDs for reconstructing legal moves;
+## only visited keys quotient identical shapes.
+func _packed_key(code:int,groups:Array)->int:
+	var key=0;var shift=0
+	for indices in groups:
+		var positions=[]
+		for i in indices:positions.append((code>>(5*int(i)))&31)
+		positions.sort()
+		for p in positions:key|=int(p)<<shift;shift+=5
+	return key
 func _klotski(s:Dictionary)->Dictionary:
-	var pos=[];var shapes=[]
-	for b in s.blocks:pos.append(int(b.y)*int(s.w)+int(b.x));shapes.append([int(b.w),int(b.h)])
-	var positions=[pos];var parents=[-1];var moves=[{}];var found={_key(pos,shapes):true};var head=0
-	while head<positions.size() and nodes<budget:
-		var row:Array=positions[head];nodes+=1
-		if row[0]==int(s.goal[1])*int(s.w)+int(s.goal[0]):
-			var path=[];var z=head
-			while parents[z]>=0:path.push_front(moves[z]);z=int(parents[z])
-			return _finish(path,true)
-		var w=int(s.w);var h=int(s.h);var occupied=0
-		for i in row.size():
-			var p=int(row[i]);var sh=shapes[i]
-			for dy in sh[1]:
-				for dx in sh[0]:occupied|=1<<(p+dy*w+dx)
-		for i in row.size():
-			var p=int(row[i]);var sh=shapes[i];var old_mask=0
-			for dy in sh[1]:
-				for dx in sh[0]:old_mask|=1<<(p+dy*w+dx)
-			for d in P.DIRS:
-				var x=p%w+d[0];var y=p/w+d[1]
-				if x<0 or y<0 or x+sh[0]>w or y+sh[1]>h:continue
-				var mask=0;var nextp=y*w+x
+	var w=int(s.w);var h=int(s.h);var code=0
+	var shapes=[];var groups=[[0]];var group_index={}
+	var masks:Array=[]
+	for i in s.blocks.size():
+		var b=s.blocks[i];var sh=[int(b.w),int(b.h)];shapes.append(sh)
+		code|=(int(b.y)*w+int(b.x))<<(5*i)
+		if i>0:
+			var label=int(sh[0])*8+int(sh[1])
+			if not group_index.has(label):group_index[label]=groups.size();groups.append([])
+			groups[group_index[label]].append(i)
+		var table=PackedInt32Array();table.resize(w*h)
+		for y in h:
+			for x in w:
+				if x+sh[0]>w or y+sh[1]>h:continue
+				var mask=0
 				for dy in sh[1]:
-					for dx in sh[0]:mask|=1<<(nextp+dy*w+dx)
-				if mask&(occupied^old_mask):continue
-				var next=row.duplicate();next[i]=nextp
-				var key=_key(next,shapes)
+					for dx in sh[0]:mask|=1<<((y+dy)*w+x+dx)
+				table[y*w+x]=mask
+		masks.append(table)
+	var positions=PackedInt64Array([code]);var parents=PackedInt32Array([-1]);var moves=PackedInt32Array([-1])
+	var found={_packed_key(code,groups):true};var head=0;var goal=int(s.goal[1])*w+int(s.goal[0])
+	while head<positions.size() and nodes<budget:
+		var row:int=positions[head];nodes+=1
+		if (row&31)==goal:
+			var path=[];var z=head
+			while parents[z]>=0:
+				var m=int(moves[z]);var d=P.DIRS[m%4]
+				path.push_front(P._action("slide",[m/4,d[0],d[1]],"Сдвинуть блок"));z=int(parents[z])
+			return _finish(path,true)
+		var occupied=0
+		for i in shapes.size():occupied|=int(masks[i][(row>>(5*i))&31])
+		for i in shapes.size():
+			var p=(row>>(5*i))&31;var old_mask=int(masks[i][p])
+			for di in 4:
+				var d=P.DIRS[di];var x=p%w+d[0];var y=p/w+d[1]
+				if x<0 or y<0 or x>=w or y>=h:continue
+				var nextp=y*w+x;var mask=int(masks[i][nextp])
+				if mask==0 or mask&(occupied^old_mask):continue
+				var next=(row&~(31<<(5*i)))|(nextp<<(5*i))
+				var key=_packed_key(next,groups)
 				if found.has(key):continue
-				found[key]=true;positions.append(next);parents.append(head);moves.append(P._action("slide",[i,d[0],d[1]],"Сдвинуть блок"))
+				found[key]=true;positions.append(next);parents.append(head);moves.append(i*4+di)
 		head+=1
 	return {"status":"unsolvable" if head==positions.size() else "unknown","path":[],"optimal":false,"nodes":nodes}
 func _peg(s:Dictionary)->Dictionary:
@@ -152,17 +168,31 @@ func _peg_dfs(mask:int)->bool:
 	return false
 func _soma(s:Dictionary)->Dictionary:
 	var occupied=0;var used=0
+	var orientations=[];var cell_index={}
+	for i in s.target.size():cell_index[str(s.target[i])]=i
 	for i in 7:
+		var rs=P.orientations(i);orientations.append(rs)
 		if not s.pieces[i].placed:continue
 		used|=1<<i
-		for cell in P.cells(i,int(s.pieces[i].rot),s.pieces[i].at):occupied|=1<<s.target.find(cell)
+		for delta in rs[int(s.pieces[i].rot)]:
+			var at=s.pieces[i].at;var c=[delta[0]+at[0],delta[1]+at[1],delta[2]+at[2]]
+			occupied|=1<<int(cell_index[str(c)])
 	target_mask=(1<<s.target.size())-1
 	candidates=[]
-	for a in P._soma(s):
-		if a.type!="place":continue
-		var q=a.args;var mask=0
-		for cell in P.cells(q[0],q[1],q.slice(2)):mask|=1<<s.target.find(cell)
-		candidates.append({"mask":mask,"piece":1<<int(q[0]),"a":a})
+	for i in 7:
+		if used&(1<<i):continue
+		var rs=orientations[i]
+		for rot in rs.size():
+			for at in s.target:
+				var mask=0;var ok=true
+				for d in rs[rot]:
+					var c=[d[0]+at[0],d[1]+at[1],d[2]+at[2]]
+					var idx=int(cell_index.get(str(c),-1))
+					if idx<0 or occupied&(1<<idx):ok=false;break
+					mask|=1<<idx
+				if ok:
+					var action=P._action("place",[i,rot,at[0],at[1],at[2]],"Установить деталь %d"%[i+1])
+					candidates.append({"mask":mask,"piece":1<<i,"a":action})
 	if _soma_dfs(occupied,used):return _finish(result,true)
 	return {"status":"unknown" if nodes>=budget else "unsolvable","path":[],"optimal":false,"nodes":nodes}
 func _soma_dfs(mask:int,used:int)->bool:
