@@ -54,8 +54,16 @@ var _book_take:Callable
 var _book_owned:Callable
 var _read_progress:Callable
 var _write_progress:Callable
-var _inspect_bar:HBoxContainer
-var _read_bar:HBoxContainer
+const BOOK_TAP_SLOP:=16.
+const BOOK_SWIPE:=64.
+const BOOK_HOLD_MS:=600
+var _book_press_active:=false
+var _book_press_hit:=false
+var _book_press_lower:=false
+var _book_press_inspect:=false
+var _book_travel:=0.
+var _book_delta:=Vector2.ZERO
+var _book_drag_sent:=false
 func set_book_take(callback:Callable,owned:Callable=Callable(),read_progress:Callable=Callable(),write_progress:Callable=Callable())->void:
  _book_take=callback;_book_owned=owned;_read_progress=read_progress;_write_progress=write_progress
  _refresh_book_progress()
@@ -66,26 +74,72 @@ func _refresh_book_progress()->void:
 func _save_book_progress()->void:
  if _write_progress.is_valid():_write_progress.call(store.reading)
  changed.emit()
+func _book_active()->bool:
+ return _page=="book" and is_instance_valid(_physical_book) and is_visible_in_tree()
+func spatial_book_press(viewport_px:Vector2)->bool:
+ if not _book_active():return false
+ _book_press_active=true
+ var region:String=_physical_book.book_hit(viewport_px)
+ _book_press_hit=region!="outside"
+ _book_press_lower=region!="body"
+ _book_press_inspect=bool(_physical_book.is_inspecting())
+ _book_delta=Vector2.ZERO;_book_travel=0.;_book_drag_sent=false
+ # Outside taps do nothing; outside down-swipes are deliberate put-away.
+ return true
 func spatial_book_drag(delta:Vector2)->bool:
- if _page!="book" or not is_instance_valid(_physical_book) or not _physical_book.has_method("is_inspecting") or not _physical_book.is_inspecting():return false
- _physical_book.inspect_drag(delta);return true
-func spatial_book_release()->void:
- if _page=="book" and is_instance_valid(_physical_book) and _physical_book.has_method("inspect_release"):_physical_book.inspect_release()
-func _book_reading_ui(opened:bool)->void:
- if is_instance_valid(_inspect_bar):_inspect_bar.visible=not opened
- if is_instance_valid(_read_bar):_read_bar.visible=opened
-func _open_book_from_inspection()->void:
- if not is_instance_valid(_physical_book):return
- if _physical_book.has_method("open_from_inspection"):
-  if not bool(_physical_book.open_from_inspection()):return
- else:_physical_book.begin_open()
- _book_reading_ui(true)
-func _close_book_to_inspection()->void:
- if not is_instance_valid(_physical_book):return
- if _physical_book.has_method("close_to_inspection"):
-  if not bool(_physical_book.close_to_inspection()):return
- else:_physical_book.close_book()
- _book_reading_ui(false)
+ if not _book_active() or not _book_press_active:return false
+ _book_travel+=delta.length();_book_delta+=delta
+ if _book_press_inspect and _book_press_hit and _book_travel>=BOOK_TAP_SLOP:
+  # Lower-edge down-swipe belongs to the dismiss gesture; the center of the
+  # closed cover always supports unconstrained pitch/yaw orbit.
+  if _book_press_lower and _book_delta.y>absf(_book_delta.x)*1.5:return true
+  _physical_book.inspect_drag(delta if _book_drag_sent else _book_delta)
+  _book_drag_sent=true
+ return true
+func spatial_book_cancel()->void:
+ _book_press_active=false
+ if _book_active() and _book_drag_sent and _physical_book.has_method("inspect_release"):_physical_book.inspect_release()
+ _book_drag_sent=false
+func spatial_book_release(total:Vector2=Vector2.ZERO,duration_ms:int=0,viewport_px:Vector2=Vector2(-1,-1))->bool:
+ if not _book_active() or not _book_press_active:return false
+ var hit:=_book_press_hit;var lower:=_book_press_lower;var was_inspecting:=_book_press_inspect
+ var travelled:=maxf(_book_travel,total.length());_book_press_active=false
+ if _book_drag_sent and _physical_book.has_method("inspect_release"):_physical_book.inspect_release()
+ if _physical_book.is_transitioning():return true
+ var down:=total.y>BOOK_SWIPE and total.y>absf(total.x)*1.5
+ if down and lower:
+  if was_inspecting:_return_book()
+  else:_physical_book.close_to_inspection()
+  return true
+ if travelled>=BOOK_TAP_SLOP:
+  if not was_inspecting and hit and absf(total.x)>BOOK_SWIPE and absf(total.x)>absf(total.y)*1.45:_physical_book.swipe_book(total)
+  return true
+ if not hit or not _physical_book.hit_book(viewport_px):return true
+ if was_inspecting and duration_ms>=BOOK_HOLD_MS:
+  var id:String=_physical_book.book_id
+  if _book_take.is_valid() and not (_book_owned.is_valid() and bool(_book_owned.call(id))) and bool(_book_take.call(id)):
+   changed.emit();_return_book()
+  return true
+ _physical_book.choose_screen(viewport_px)
+ return true
+func _unhandled_key_input(event:InputEvent)->void:
+ if not _book_active() or not event is InputEventKey or not event.pressed or event.echo:return
+ if _physical_book.is_transitioning():return
+ match event.keycode:
+  KEY_ESCAPE,KEY_DOWN:
+   if _physical_book.is_inspecting():_return_book()
+   else:_physical_book.close_to_inspection()
+  KEY_ENTER,KEY_KP_ENTER:
+   if _physical_book.is_inspecting():_physical_book.open_from_inspection()
+   else:return
+  KEY_LEFT:
+   if _physical_book.is_inspecting():return
+   _physical_book.prev_page()
+  KEY_RIGHT:
+   if _physical_book.is_inspecting():return
+   _physical_book.next_page()
+  _:return
+ get_viewport().set_input_as_handled()
 func open_owned_book(id:String)->void:
  _show_book(id,"game" if _page=="game" else "catalog")
 
@@ -107,7 +161,7 @@ func _physical_cleanup()->void:
  if is_instance_valid(_physical_book):
   if _physical_book.get_parent()!=null:_physical_book.get_parent().remove_child(_physical_book)
   _physical_book.queue_free()
- _physical_book=null;_inspect_bar=null;_read_bar=null
+ _physical_book=null;_book_press_active=false
 func _spatial_dock()->void:
  if _page=="game" and is_instance_valid(_surface) and is_instance_valid(panel):
   panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -337,34 +391,9 @@ func _show_spatial_book(id:String)->void:
  _book_anchor.add_child(_physical_book)
  if not bool(_physical_book.setup(id,store.reading,_camera,_book_extent)):_show_error("Книга не найдена.");return
  mouse_filter=Control.MOUSE_FILTER_IGNORE
- _inspect_bar=_make_book_bar()
- _book_bar_button(_inspect_bar,"Открыть книгу",_open_book_from_inspection)
- if _book_take.is_valid():
-  var owned:bool=_book_owned.is_valid() and bool(_book_owned.call(id))
-  var take:=_book_bar_button(_inspect_bar,"В инвентаре" if owned else "Взять",func():
-   if _book_owned.is_valid() and bool(_book_owned.call(id)):return
-   if bool(_book_take.call(id)):changed.emit();_return_book())
-  take.disabled=owned
- _book_bar_button(_inspect_bar,"Убрать",_return_book)
- _read_bar=_make_book_bar()
- for row in [["←",func():_physical_book.prev_page()],["→",func():_physical_book.next_page()],["Закладка",func():_physical_book.toggle_bookmark()],["К закладке",func():_physical_book.goto_bookmark()],["А−",func():_physical_book.set_font_scale(maxf(.75,float(_physical_book.font_scale)-.1))],["А+",func():_physical_book.set_font_scale(minf(1.35,float(_physical_book.font_scale)+.1))],["Закрыть",_close_book_to_inspection]]:
-  _book_bar_button(_read_bar,row[0],row[1])
- var index:=MenuButton.new();index.text="Главы";_read_bar.add_child(index)
- var chapters:Array=[]
- for chapter:Dictionary in _physical_book._book.get("chapters",[]):
-  chapters.append(String(chapter.id));index.get_popup().add_item(String(chapter.title),chapters.size()-1)
- index.get_popup().id_pressed.connect(func(i:int):if i>=0 and i<chapters.size():_physical_book.goto_chapter(chapters[i]))
  _physical_book.changed.connect(_save_book_progress)
  _save_book_progress()
- if _physical_book.has_signal("inspection_changed"):_physical_book.inspection_changed.connect(func(inspecting:bool):_book_reading_ui(not inspecting))
- if _physical_book.has_method("begin_inspection"):
-  _physical_book.begin_inspection();_book_reading_ui(false)
- else:
-  _book_reading_ui(true)
-func _make_book_bar()->HBoxContainer:
- var bar:=HBoxContainer.new();bar.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(bar);bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM);bar.offset_top=-48.;bar.offset_left=-260.;bar.offset_right=260.;bar.offset_bottom=-8.;bar.alignment=BoxContainer.ALIGNMENT_CENTER;return bar
-func _book_bar_button(bar:HBoxContainer,label:String,callback:Callable)->Button:
- var b:=Button.new();b.text=label;b.custom_minimum_size.y=36.;b.pressed.connect(callback);bar.add_child(b);return b
+ _physical_book.begin_inspection()
 func _save()->void:
  if session!=null and not record.is_empty():record.session=session.data;store.slots[slot]=record;changed.emit()
 func _invalidate_pending()->void:
