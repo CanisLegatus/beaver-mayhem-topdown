@@ -22,6 +22,7 @@ var _w:=9
 var _h:=9
 var _step:=.07
 var _pressed:=Vector2.ZERO
+var _glyph_font:SystemFont
 var _foley:AudioStreamPlayer3D
 
 func setup(game,variant,extent,camera)->void:
@@ -74,7 +75,7 @@ func _pos(i:int)->Vector3:
 	return Vector3((float(i%_w)-float(_w-1)*.5)*_step,.001,(float(i/_w)-float(_h-1)*.5)*_step)
 func _mat(c:Color)->StandardMaterial3D:
 	if _materials.has(c): return _materials[c]
-	var m:=StandardMaterial3D.new();m.albedo_color=c;m.roughness=.86;_materials[c]=m;return m
+	var m:=StandardMaterial3D.new();m.albedo_color=c;m.roughness=.86;m.cull_mode=BaseMaterial3D.CULL_DISABLED;_materials[c]=m;return m
 func _block(parent:Node3D,p:Vector3,s:Vector3,c:Color)->MeshInstance3D:
 	var mesh:=BoxMesh.new();mesh.size=s
 	var node:=MeshInstance3D.new();node.mesh=mesh;node.material_override=_mat(c);parent.add_child(node);node.position=p;return node
@@ -82,7 +83,10 @@ func _line(parent:Node3D,a:Vector3,b:Vector3,c:Color)->void:
 	var v:=b-a;var line:=_block(parent,(a+b)*.5+Vector3(0,.002,0),Vector3(.001,.001,v.length()),c)
 	line.rotation.y=atan2(v.x,v.z)
 func _label(parent:Node3D,caption:String,p:Vector3,size:float,c:Color)->Label3D:
-	var label:=Label3D.new();label.text=caption;label.position=p;label.rotation.x=-PI*.5;label.font_size=42;label.pixel_size=size/42.;label.outline_size=0;label.modulate=c
+	var label:=Label3D.new();label.text=caption
+	if not _glyph_font:
+		_glyph_font=SystemFont.new();_glyph_font.font_names=["Noto Sans CJK JP","Noto Sans CJK SC","Noto Sans","sans-serif"]
+	label.font=_glyph_font;label.position=p;label.rotation.x=-PI*.5;label.font_size=42;label.pixel_size=size/42.;label.outline_size=0;label.modulate=c
 	parent.add_child(label);return label
 func _piece_mesh(role:String)->ArrayMesh:
 	if _mesh_cache.has(role):return _mesh_cache[role]
@@ -93,6 +97,7 @@ func _piece_mesh(role:String)->ArrayMesh:
 	else:
 		var scale_piece:=.98 if role in ["K","CP","LN","FK"] else (.84 if role in ["P","GB"] else .91)
 		points=[Vector2(-.34,.40)*scale_piece,Vector2(.34,.40)*scale_piece,Vector2(.29,-.25)*scale_piece,Vector2(0,-.44)*scale_piece,Vector2(-.29,-.25)*scale_piece]
+		points.reverse()
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in points.size():
 		var a:=points[i]
@@ -101,14 +106,18 @@ func _piece_mesh(role:String)->ArrayMesh:
 		var v0:=Vector3(a.x,0,a.y);var v1:=Vector3(b.x,0,b.y)
 		var v2:=Vector3(a.x,.10,a.y);var v3:=Vector3(b.x,.10,b.y)
 		var v4:=Vector3(a.x*.90,.15,a.y*.90);var v5:=Vector3(b.x*.90,.15,b.y*.90)
-		for t in [[Vector3(0,.15,0),v5,v4],[v0,v2,v1],[v1,v2,v3],[v2,v4,v3],[v3,v4,v5],[Vector3.ZERO,v0,v1]]:
+		for t in [[Vector3(0,.15,0),v4,v5],[v0,v2,v1],[v1,v2,v3],[v2,v4,v3],[v3,v4,v5],[Vector3.ZERO,v1,v0]]:
 			for p in t:st.add_vertex(p)
 	st.generate_normals();var mesh:=st.commit();_mesh_cache[role]=mesh;return mesh
 func _make_piece(p:Dictionary)->Node3D:
 	var n:=Node3D.new()
 	var visual:=MeshInstance3D.new();visual.mesh=_piece_mesh(String(p.role));visual.material_override=_mat(Color("#c69056") if _game=="xiangqi" else Color("#edcd91"));n.add_child(visual);visual.scale=Vector3.ONE*_step
 	var red:=Color("#9a2521") if p.promoted or (_game=="xiangqi" and int(p.side)==0) else Color("#231b13")
-	_label(n,String(p.role),Vector3(0,_step*.16,0),_step*.48,red)
+	var glyph:=String(p.get("label",""))
+	if _game=="xiangqi":
+		glyph={"K":"帥" if int(p.side)==0 else "將","A":"仕" if int(p.side)==0 else "士","E":"相" if int(p.side)==0 else "象","H":"馬","R":"車","T":"炮","P":"兵" if int(p.side)==0 else "卒"}.get(p.role,String(p.role))
+	_label(n,glyph,Vector3(0,_step*.16,-_step*.14),_step*.34,red)
+	_label(n,String(p.role),Vector3(0,_step*.161,_step*.19),_step*.27,red)
 	n.rotation.y=PI if int(p.side)==1 and _game!="xiangqi" else 0
 	_pieces.add_child(n);return n
 func show_view(view:Dictionary,animate:=false)->void:
