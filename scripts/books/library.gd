@@ -81,8 +81,12 @@ func _refresh_detail(id:String)->void:
  var item:Dictionary=Books.ITEMS[id]
  var cover:=Panel.new();cover.position=Vector2(72,0);cover.size=Vector2(165,188);details.add_child(cover)
  cover.add_theme_stylebox_override("panel",Style.box(Color(item.leather),Color(item.accent),true))
- var medallion:=Style.label(cover,str(item.mark),Rect2(10,30,145,116),72,Color(item.accent),true)
- medallion.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ if item.has("cover") and ResourceLoader.exists(item.cover):
+  var graphic:=TextureRect.new();graphic.texture=load(item.cover);graphic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+  graphic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;graphic.position=Vector2(3,3);graphic.size=Vector2(159,182);cover.add_child(graphic)
+ else:
+  var medallion:=Style.label(cover,str(item.mark),Rect2(10,30,145,116),72,Color(item.accent),true)
+  medallion.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  var title:=Style.label(details,item.title,Rect2(0,202,309,68),21,Style.PAPER,true)
  title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  title.size=Vector2(309,68)

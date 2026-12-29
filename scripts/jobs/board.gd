@@ -23,6 +23,7 @@ var game
 var guard_room=""
 var guard_stock:=GuardSupply.fresh()
 var card_games:=CardStore.fresh()
+var _reading_migrated:=false
 var hiring:Array=C.HIRING
 var badge:Button
 var screen
@@ -57,6 +58,7 @@ func reset_state()->void:
  guard_room=""
  guard_stock=GuardSupply.fresh()
  card_games=CardStore.fresh()
+ _reading_migrated=false
  serial=0;completed={};records={};stores={};contract={};route="";offer="";last_receipt=""
  clear_view()
  badge.hide()
@@ -683,3 +685,32 @@ func guard_deal(fresh:bool)->void:
  contract.shift=Freecell.create(contract.variant)
  contract.shift.night=night
  screen.shift()
+
+# The city inventory owns books and the single rich reading record. The old
+# WorkBoard save field is imported lazily after both save subsystems restore.
+func _book_bag():
+ if not is_instance_valid(game):return null
+ var bag=game.get("inventory")
+ return bag if bag!=null and bag.has_method("card_book_progress") else null
+func book_take(id:String)->bool:
+ var bag=_book_bag()
+ return bag!=null and bag.take_card_book(id)
+func book_owned(id:String)->bool:
+ var bag=_book_bag()
+ return bag!=null and bag.owns_card_book(id)
+func book_reading()->Dictionary:
+ var bag=_book_bag()
+ if bag==null:return card_games.get("reading",{}).duplicate(true)
+ var canonical:Dictionary=bag.card_book_progress()
+ if not _reading_migrated:
+  bag.set_card_book_progress(card_games.get("reading",{}))
+  if not canonical.is_empty():bag.set_card_book_progress(canonical)
+  _reading_migrated=true
+ return bag.card_book_progress()
+func book_write_reading(value:Dictionary)->void:
+ var bag=_book_bag()
+ if bag==null:
+  card_games.reading=value.duplicate(true);return
+ bag.set_card_book_progress(value)
+ card_games.reading=bag.card_book_progress()
+ _reading_migrated=true
