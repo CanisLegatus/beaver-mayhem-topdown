@@ -10,6 +10,9 @@ var progress: Dictionary = {}
 var selected: Dictionary = {}
 var read_only := false
 var deal_number := 0
+var use_deal_number := false
+var replay_origin := "random"
+var origin_select: OptionButton
 var grid: GridContainer
 var mode_select: OptionButton
 var variant_select: OptionButton
@@ -137,6 +140,11 @@ func _detail(info: Dictionary) -> void:
 	mode_select.custom_minimum_size.y = 42
 	controls.add_child(mode_select)
 	mode_select.item_selected.connect(func(_i):_mode_changed())
+	origin_select = OptionButton.new()
+	origin_select.custom_minimum_size.y = 42
+	origin_select.add_item("Повтор: случайный расклад")
+	origin_select.add_item("Повтор: подтверждённое решение")
+	controls.add_child(origin_select)
 	number = LineEdit.new()
 	number.placeholder_text = "Номер: 0–2147483647"
 	number.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
@@ -162,13 +170,18 @@ func _pretty(value: Variant) -> String:
 		return "–".join(value.map(func(x):return str(x)))
 	return str(value)
 func _mode_changed() -> void:
-	number.visible = mode_select.selected>=0 and mode_select.get_selected_metadata()=="replay"
+	var mode: String = str(mode_select.get_selected_metadata()) if mode_select.selected>=0 else ""
+	number.visible = mode in ["replay","solvable"]
+	origin_select.visible = mode=="replay"
+	number.placeholder_text = "Номер из книги (необязательно)" if mode=="solvable" else "Номер расклада: 0–2147483647"
 	var s := number.text
 	var valid := s.is_valid_int() and s.length()<=10 and int(s)>=0 and int(s)<=2147483647
-	launch.disabled = mode_select.selected<0 or variant_select.selected<0 or (number.visible and not valid)
+	launch.disabled = mode_select.selected<0 or variant_select.selected<0 or (number.visible and not valid and not (mode=="solvable" and s.is_empty()))
 func _choose() -> void:
 	if launch.disabled:
 		return
-	deal_number = int(number.text) if number.visible else 0
+	use_deal_number = number.visible and not number.text.is_empty()
+	deal_number = int(number.text) if use_deal_number else 0
+	replay_origin = "solvable" if origin_select.visible and origin_select.selected==1 else "random"
 	chosen.emit(str(selected.id),str(variant_select.get_selected_metadata()),str(mode_select.get_selected_metadata()))
 

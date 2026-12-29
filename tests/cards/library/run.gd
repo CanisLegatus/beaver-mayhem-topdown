@@ -37,12 +37,24 @@ func _test() -> void:
 	catalog._mode_changed()
 	catalog.launch.pressed.emit()
 	check(launches==[["freecell","classic","replay"]] and catalog.deal_number==42,"replay start")
+	catalog.origin_select.select(1)
+	catalog.launch.pressed.emit()
+	check(catalog.use_deal_number and catalog.replay_origin=="solvable","replay certified source type")
+	catalog.mode_select.select(1)
+	catalog.number.text=""
+	catalog._mode_changed()
+	catalog.launch.pressed.emit()
+	check(not catalog.launch.disabled and not catalog.use_deal_number,"random verified bank entry")
+	catalog.number.text="17"
+	catalog._mode_changed()
+	catalog.launch.pressed.emit()
+	check(catalog.use_deal_number and catalog.deal_number==17 and launches.back()[2]=="solvable","exact verified teaching deal")
 	var alias=info.duplicate(true)
 	alias.id="guard_freecell"
 	alias.book_id="freecell"
 	catalog.setup([alias],{},true)
 	catalog.grid.get_child(1).pressed.emit()
-	check(books==["encyclopedia","freecell"] and launches.size()==1,"library only and legacy book alias")
+	check(books==["encyclopedia","freecell"] and launches.size()==4,"library only and legacy book alias")
 	catalog.queue_free()
 	await process_frame
 	var r := Reader.new()
