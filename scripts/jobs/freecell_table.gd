@@ -1330,17 +1330,21 @@ func _audible_watch_warning()->bool:
 
 func _refresh_watch()->void:
  if night.is_empty() or not is_instance_valid(view_button):return
+ # The radial HUD owns its controls. Do not transiently show legacy buttons
+ # then hide them again in the same frame (visibility/layout/redraw signals).
+ var modern:=is_instance_valid(head_look)
+ var at_table:=is_at_table()
  var wave:=GuardRadio.active(night)
  var available:bool=(GuardRadio.dog_eligible(night) if wave else GuardNight.active(night)) and night.outside and not night.finished
  if salt!=null:salt.refresh()
  var cooldown:=ceili(night.dogs)
  var caption_view:="К столу" if night.outside else "Во двор"
  if view_button.text!=caption_view:view_button.text=caption_view
- dogs_button.visible=night.outside
+ if not modern:dogs_button.visible=night.outside
  var zhuchka_present:=_zhuchka_available()
  var diet:=GuardSupply.dog_mode(supply_stock.get("satiety",100.)) if not supply_stock.is_empty() else ""
  var hungry_wait:bool=(night.radio.dog_due>0. and not night.radio.dog_used) if wave else int(night.get("dog_wait_visit",-1))==int(night.index) and GuardNight.active(night)
- dogs_button.disabled=not available or cooldown>0 or not zhuchka_present or hungry_wait or diet=="refuse"
+ if not modern:dogs_button.disabled=not available or cooldown>0 or not zhuchka_present or hungry_wait or diet=="refuse"
  var caption_dogs:="Жучка недоступна" if not zhuchka_present else ("Жучка · %d с"%cooldown if cooldown>0 else "Позвать Жучку")
  if diet=="refuse":caption_dogs="Жучка голодна"
  elif hungry_wait:caption_dogs="Жучка выходит…"
@@ -1350,13 +1354,18 @@ func _refresh_watch()->void:
  var heading:="КОФЕ" if coffee_view or coffee_discard_view else "ЖУЧКА" if dog_view else "ДВОР" if night.outside else "ЩИТОК" if diagnostic_view else "СОЛИТЕР"
  if is_instance_valid(supply) and supply.open_now():
   heading="У ДВЕРИ" if supply.mode in ["door","peek","delivery_approach"] else "ДОСТАВКА" if supply.mode in ["bag","claim"] else "ТЕЛЕФОН" if supply.mode=="phone" else "ЗАПАСЫ"
+ if modern:
+  var walk=head_look.walk
+  if is_instance_valid(walk) and walk.active:heading="ДВОР" if walk.outdoor else "СТОРОЖКА"
+  elif head_look.looking or salt.aimed:heading="СТОРОЖКА"
  if title_label.text!=heading:title_label.text=heading
  view_button.disabled=night.finished or coffee_discard_view
- dogs_button.visible=night.outside and not coffee_discard_view
- lamp_button.visible=dog_view
- durak_button.visible=dog_view and (not is_instance_valid(durak_panel) or not durak_panel.visible)
+ if not modern:
+  dogs_button.visible=night.outside and not coffee_discard_view
+  lamp_button.visible=dog_view
+  durak_button.visible=dog_view and (not is_instance_valid(durak_panel) or not durak_panel.visible)
+  zhuchka_pet_button.visible=dog_view and (not is_instance_valid(durak_panel) or not durak_panel.visible)
  lamp_button.disabled=night.finished
- zhuchka_pet_button.visible=dog_view and (not is_instance_valid(durak_panel) or not durak_panel.visible)
  zhuchka_pet_button.disabled=night.finished or (is_instance_valid(zhuchka_link) and zhuchka_link.behavior.alert)
  var play_caption:="Продолжить партию" if _has_live_deal() else "Играть в дурака"
  if durak_button.text!=play_caption:durak_button.text=play_caption
@@ -1364,13 +1373,15 @@ func _refresh_watch()->void:
  dog_button.disabled=night.finished
  var lamp_caption:="Освещение со щита"
  if lamp_button.text!=lamp_caption:lamp_button.text=lamp_caption
- for b:Button in [undo_button,stack_button,reset_button,new_button]:b.visible=is_at_table()
- if night.has(Payroll.KEY) and not state.get("dealt",true):
-  undo_button.hide();stack_button.hide()
- tea_button.visible=is_at_table()
- drink_button.visible=tea_button.visible
+ var card_controls:bool=at_table and (not night.has(Payroll.KEY) or state.get("dealt",true))
+ if modern:card_controls=card_controls and not head_look.looking and not salt.aimed
+ undo_button.visible=card_controls;stack_button.visible=card_controls
+ if not modern:
+  reset_button.visible=at_table;new_button.visible=at_table
+  tea_button.visible=at_table;drink_button.visible=at_table
  drink_button.disabled=night.finished or not tea.can_choose()
- if drink_button.text!=tea.drink_caption():drink_button.text=tea.drink_caption()
+ var drink_status:String=tea.drink_caption()
+ if drink_button.text!=drink_status:drink_button.text=drink_status
  tea_button.disabled=night.finished or tea.busy() or (not power_available and tea.amount<=.05 and tea.heat<tea.POUR_HEAT)
  var tea_status:String=tea.caption()
  if tea_button.text!=tea_status:tea_button.text=tea_status
@@ -1380,7 +1391,7 @@ func _refresh_watch()->void:
  view_button.disabled=night.finished or coffee_discard_view;book_button.disabled=night.finished or coffee_view or coffee_discard_view;back_button.disabled=night.finished or coffee_view or coffee_discard_view
  dog_button.disabled=night.finished or coffee_discard_view
  _coffee_controls()
- clock_button.visible=is_at_table()
+ if not modern:clock_button.visible=at_table
  _refresh_diagnostic()
  var clock:=GuardNight.clock(night)
  if is_instance_valid(checkin_clock) and checkin_clock.text!=clock:checkin_clock.text=clock
@@ -1393,8 +1404,8 @@ func _refresh_watch()->void:
  if checkin_waiting():count="До отметки · %02d:00"%int(GuardNight.duration(night)/60.)
  if shift_countdown.text!=count:shift_countdown.text=count
  var caption:="%s  ·  %d%%  ·  %d/%d  ·  $%d"%[clock,GuardNight.percent(state),GuardNight.LOT-night.lost,GuardNight.LOT,GuardNight.pay(state)]
- if is_instance_valid(head_look):
-  status.tooltip_text=caption
+ if modern:
+  if status.tooltip_text!=caption:status.tooltip_text=caption
   caption="%d/%d  ·  $%d"%[GuardNight.LOT-night.lost,GuardNight.LOT,GuardNight.pay(state)]
  if status.text!=caption:status.text=caption
  if clock_button.text!=clock:clock_button.text=clock
@@ -1589,8 +1600,9 @@ func _diagnostic_enter()->void:
 func _refresh_diagnostic()->void:
  if not is_instance_valid(diagnostic_button):return
  var available:bool=not power_available and not _guard_asleep() and not night.finished
- diagnostic_button.visible=available and (not diagnostic_view or not diagnostic.open)
- diagnostic_button.text="Начать ремонт" if diagnostic_view else "Щиток →"
+ diagnostic_button.visible=available and (not diagnostic_view or not diagnostic.open) and (diagnostic_view or not is_instance_valid(head_look))
+ var caption:="Начать ремонт" if diagnostic_view else "Щиток →"
+ if diagnostic_button.text!=caption:diagnostic_button.text=caption
  if diagnostic_view:
   diagnostic.set_lamps(attention.lamps() if diagnostic.open and available else 0)
   if diagnostic.open and available:

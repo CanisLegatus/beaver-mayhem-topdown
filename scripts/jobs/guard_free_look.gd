@@ -507,7 +507,9 @@ func _alternate()->void:
 func refresh()->void:
  if not is_instance_valid(primary):return
  hud_refresh_age=0.;hud_pose=t.camera.global_transform;hud_refresh_count+=1
- var active:bool=not t._guard_asleep() and not t.night.finished and not t.checkin_waiting()
+ var asleep:bool=t._guard_asleep()
+ var waiting:bool=t.checkin_waiting()
+ var active:bool=not asleep and not t.night.finished and not waiting
  var game_cards:bool=is_instance_valid(t.durak_panel) and t.durak_panel.visible
  var supply_focus:bool=is_instance_valid(t.supply) and t.supply.open_now()
  var modal:bool=t.has_method("guard_overlay_open") and t.guard_overlay_open()
@@ -535,7 +537,7 @@ func refresh()->void:
  if ammo_caption.visible:
   var live:="Патроны: %d"%t.salt.rounds_left()
   if ammo_caption.text!=live:ammo_caption.text=live
- var can_look:bool=not t._guard_asleep() and not blocked and not t.view_in_motion
+ var can_look:bool=not asleep and not blocked and not t.view_in_motion
  var looking_now:bool=can_look and looking
  reticle.visible=looking_now
  reticle.position=t.table_hit.position+t.table_hit.size*.5-Vector2(10,11)
@@ -547,13 +549,15 @@ func refresh()->void:
   if tool=="" or tool=="desk" and not active:
    tool="stand" if is_instance_valid(walk) and not walk.standing() else tool
   if active and not looking and t.is_at_table() and t.has_method("can_deal_guard") and t.can_deal_guard():tool="deal"
+ var tea_caption:String=t.tea.caption() if tool in ["cup","kettle"] else ""
+ var deal_caption:="Продолжить партию" if tool in ["dog","dog_cards"] and t._has_live_deal() else "Играть с Жучкой"
  var captions:Dictionary={
   "checkin":"Завершить смену" if t.night.finished else "Начать смену",
   "gate":"Закрыть калитку" if moving and walk.gate_open else "Открыть калитку",
   "chair":"Сесть","stand":"Встать","deal":"Новый расклад",
-  "desk":"К столу","dog":"Продолжить партию" if t._has_live_deal() else "Играть с Жучкой",
-  "dog_cards":"Продолжить партию" if t._has_live_deal() else "Играть с Жучкой",
-  "cup":t.tea.caption(),"kettle":t.tea.caption(),"clock":"Посмотреть на часы",
+  "desk":"К столу","dog":deal_caption,
+  "dog_cards":deal_caption,
+  "cup":tea_caption,"kettle":tea_caption,"clock":"Посмотреть на часы",
   "lever":"Освещение со щита",
   "diagnostic":"Осмотреть щиток","door":"Выглянуть","phone":"Заказать","water":"Проверить воду",
   "tea":"Проверить чай","food":"Проверить корм","ammo":"Проверить патроны","radio":"Осмотреть рацию"
@@ -576,7 +580,7 @@ func refresh()->void:
  # explicitly stand without hunting for an unoccupied pixel.
  if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing() and not second.has(tool) and captions.has(tool) and tool!="stand":
   second[tool]="Встать"
- if t.checkin_waiting():
+ if waiting:
   second.clear()
   for k:String in ["phone","diagnostic","cup","kettle","dog_cards","desk"]:captions[k]="Начните смену!"
   if not moving:captions["dog"]="Начните смену!"
@@ -597,11 +601,11 @@ func refresh()->void:
  if primary.visible:
   var line:=primary.text+"   /   "+secondary.text if secondary.visible else primary.text
   if action_caption.text!=line:action_caption.text=line
- back.visible=not t._guard_asleep() and not t.view_in_motion and not modal and not supply_focus and not t.coffee_view and not t.coffee_discard_view and (game_cards or not looking) and not battle and not moving and not t.is_at_table()
+ back.visible=not asleep and not t.view_in_motion and not modal and not supply_focus and not t.coffee_view and not t.coffee_discard_view and (game_cards or not looking) and not battle and not moving and not t.is_at_table()
  t.dogs_button.visible=active and not blocked
- t.dogs_button.disabled=not t._guard_dog_action_ready()
+ var reason:String=t._guard_dog_block_reason()
+ t.dogs_button.disabled=not reason.is_empty()
  if is_instance_valid(dog_status):
-  var reason:String=t._guard_dog_block_reason()
   var compact:=""
   if t.night.dogs>0.:compact="%d с"%ceili(t.night.dogs)
   elif "енотов" in reason:compact="Еноты"

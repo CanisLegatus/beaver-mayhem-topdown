@@ -4,6 +4,7 @@ extends Node3D
 const MODEL_DIR:="res://assets/jobs/guard/raccoon/response/"
 const COURIER=preload("res://assets/jobs/guard/supply/courier_rebound.glb")
 const MOTION=preload("res://scripts/jobs/guard_courier_motion.gd")
+const RigidBatches=preload("res://scripts/jobs/guard_rigid_batches.gd")
 const AUDIO_DIR="res://assets/audio/jobs/guard/raccoon/response/"
 const REPORT=[preload(AUDIO_DIR+"shot_near.ogg"),preload(AUDIO_DIR+"shot_far.ogg")]
 const BURST=[preload(AUDIO_DIR+"burst_film.ogg"),preload(AUDIO_DIR+"burst_range.ogg")]
@@ -121,6 +122,8 @@ func _authored(name_:String,parent:Node3D)->Node3D:
  var scene:PackedScene=load(MODEL_DIR+name_+".glb")
  var root:=scene.instantiate() as Node3D;parent.add_child(root)
  for node:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ # Only rigid costume trim under the existing bone attachments.
+ if name_ in ["response-helmet","response-vest"]:RigidBatches.install(root,RigidBatches.COSTUME_NAMES)
  return root
 
 func _prop(parent:Node3D)->Node3D:

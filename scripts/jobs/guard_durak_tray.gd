@@ -16,6 +16,10 @@ var stock_material:StandardMaterial3D
 var table_cards:Dictionary={}
 var slots:Dictionary={}
 var pending_paw_card:=-1
+# One complete face per card ID, mounted before gameplay. Hidden nodes never
+# reveal the player's/dealer's hand; sync_table alone owns actual visibility.
+var card_pool:Array[MeshInstance3D]=[]
+var card_tweens:Dictionary={}
 
 func setup(mesh:Mesh)->void:
  position=LOCATION;rotation.y=YAW
@@ -47,6 +51,9 @@ func setup(mesh:Mesh)->void:
  var stand:=MeshInstance3D.new();stand.mesh=felt_mesh
  stand.name="CardStand"
  add_child(stand)
+ for id in range(36):
+  var card:=_card(id)
+  card.hide();card_pool.append(card)
 
 func _slot(i:int,defending:bool)->Vector3:
  return Vector3(-.017 if defending else .041,.006,slot_offset(i))
@@ -82,9 +89,12 @@ func sync_table(pairs:Array,actor:int=-1,kind:StringName=&"",committed_card:int=
    var where:=_slot(i,side==1)
    next[id]=where
    if not table_cards.has(id):
-    var visual:=_card(id)
+    if id>=card_pool.size():continue
+    var visual:=card_pool[id]
+    _stop_slide(id)
     table_cards[id]=visual
     visual.position=where
+    visual.show()
     if id==committed_card and kind in [&"attack",&"defend"] and visible:
      visual.position.x=-.113 if actor==Rules.DOG else .117
      visual.position.y=.019
@@ -94,12 +104,23 @@ func sync_table(pairs:Array,actor:int=-1,kind:StringName=&"",committed_card:int=
     table_cards[id].position=where
  for id:int in table_cards.keys():
   if not next.has(id):
-   table_cards[id].queue_free()
+   _stop_slide(id)
+   table_cards[id].hide()
    table_cards.erase(id)
+   if pending_paw_card==id:pending_paw_card=-1
  slots=next
 
+func _stop_slide(id:int)->void:
+ var old:Tween=card_tweens.get(id)
+ if is_instance_valid(old):old.kill()
+ card_tweens.erase(id)
+
 func _slide(card:MeshInstance3D,where:Vector3,duration:float)->void:
- create_tween().tween_property(card,"position",where,duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+ var id:=int(String(card.name).trim_prefix("PlayedCard_"))
+ _stop_slide(id)
+ var move:=create_tween()
+ card_tweens[id]=move
+ move.tween_property(card,"position",where,duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func release_paw(immediate:=false)->void:
  var id:=pending_paw_card

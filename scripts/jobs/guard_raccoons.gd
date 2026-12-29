@@ -65,6 +65,8 @@ var near_ids:Dictionary={}
 var next_near:=0.
 var low_count:=0
 var settled_visual_idle:=false
+var terminal_visual_hidden:=false
+var team_visual_idle:=false
 
 func setup(owner_table)->void:
  table=owner_table
@@ -261,12 +263,15 @@ func _loot_message(key:String)->String:
 func advance(dt:float)->void:
  if state.is_empty():return
  if not table.night.has("raccoons") or not is_same(table.night.raccoons,state) or table.night.finished:
+  if terminal_visual_hidden:return
+  terminal_visual_hidden=true
   for row in actors:row.node.hide()
   if is_instance_valid(van):van.hide()
   _release_dog()
   if is_instance_valid(fight):fight.hide()
   if is_instance_valid(team):team.hide_all()
   return
+ terminal_visual_hidden=false
  # The roster, rigs, sounds and squad stay resident. No hidden actor/door
  # polling, sack allocations or audio roster scans before the event starts.
  var now:=float(table.night.seconds)
@@ -277,7 +282,9 @@ func advance(dt:float)->void:
  if visual_finished and settled_visual_idle:return
  settled_visual_idle=visual_finished
  if is_instance_valid(table.sound) and not table.sound._available():
-  for audio_voice in fight_voices+pressure_voices:
+  for audio_voice in fight_voices:
+   if audio_voice.playing:audio_voice.stop()
+  for audio_voice in pressure_voices:
    if audio_voice.playing:audio_voice.stop()
  var openings:=apertures()
  var sacks:Array=_sack_items() if state.phase in ["active","service"] and now-float(state.last)>=Logic.STEP-.000001 else []
@@ -335,7 +342,14 @@ func advance(dt:float)->void:
  _sync_cast(dt)
  _sync_van()
  if is_instance_valid(team):
-  team.advance(float(table.night.seconds),state,dt)
+  # The inactive service presentation already cleaned up on entry to idle.
+  # Avoid hiding every resident squad mesh, FX sprite and voice every frame
+  # before/after a visit. Billing keeps its original independent pose path.
+  var due:=float(state.get("service_due",-1.))
+  var end:=float(state.get("service_end",-1.))
+  var idle:=due<0. or end<0. or now<due or now>end+1.
+  if not idle or not team_visual_idle:team.advance(now,state,dt)
+  team_visual_idle=idle
   if int(state.get("bill_count",0))>0:team.bill_pose(state,dt)
  _dog(dt)
 
@@ -469,8 +483,8 @@ func _sync_cast(dt:float)->void:
   var source:Dictionary=state.actors[i];var draw:Dictionary=actors[i]
   var node:Node3D=draw.node;var skin:Node3D=draw.skin
   var visible_now:bool=source.phase not in ["waiting","gone"] and state.phase in ["active","service"]
-  node.visible=visible_now
-  if is_instance_valid(draw.helmet):draw.helmet.visible=source.get("trophy_helmet",false)
+  if node.visible!=visible_now:node.visible=visible_now
+  if is_instance_valid(draw.helmet) and draw.helmet.visible!=source.get("trophy_helmet",false):draw.helmet.visible=source.get("trophy_helmet",false)
   if not visible_now:draw.seen=false;continue
   # The brawl temporarily owns the paired rig. Do not overwrite its pose
   # with sniff/walk between frames; let it rejoin the path smoothly.
@@ -482,7 +496,7 @@ func _sync_cast(dt:float)->void:
   var before:=node.position
   # Prediction between fixed watch ticks prevents the stop-go appearance;
   # only rotations ease, so distance is never lost to an exponential lag.
-  node.position=aim
+  if before!=aim:node.position=aim
   var motion:=aim-before
   var wanted_yaw:=float(source.yaw)
   if draw.seen and Vector2(motion.x,motion.z).length()>.0001:wanted_yaw=atan2(-motion.x,-motion.z)
@@ -515,8 +529,10 @@ func _sync_cast(dt:float)->void:
   var pitch:=clampf(atan2(delta.y,maxf(.01,Vector2(delta.x,delta.z).length())),-1.2,1.2) if climb else 0.
   var press_age:float=watch_now-float(press_actor.get(i,-100.))
   var contact:float=sin(clampf(press_age/.28,0.,1.)*PI) if pounding or source.phase=="sack" else 0.
-  skin.position.y=.045*contact
-  skin.rotation.x=lerpf(skin.rotation.x,pitch-.20*contact,1.-exp(-14.*clampf(dt,0.,.20)))
+  var height:=.045*contact
+  if skin.position.y!=height:skin.position.y=height
+  var tilted:=lerpf(skin.rotation.x,pitch-.20*contact,1.-exp(-14.*clampf(dt,0.,.20)))
+  if skin.rotation.x!=tilted:skin.rotation.x=tilted
 
 func _sync_van()->void:
  if not is_instance_valid(van):return

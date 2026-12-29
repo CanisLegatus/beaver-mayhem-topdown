@@ -6,6 +6,7 @@ const ZHUCHKA_LOW:="res://assets/jobs/guard/zhuchka-rigged-low.glb"
 const ZhuchkaMotion=preload("res://scripts/jobs/zhuchka_motion.gd")
 const ReleaseFace=preload("res://scripts/jobs/zhuchka_release_face.gd")
 const GuardDogLight=preload("res://scripts/jobs/guard_dog_light.gd")
+const RigidBatches=preload("res://scripts/jobs/guard_rigid_batches.gd")
 const BEDDING_AT:=Vector3(2.10,-.014,-1.35)
 const BED_AT:=BEDDING_AT+Vector3.UP*.042
 const Bedding=preload("res://assets/jobs/guard/zhuchka-bed-bowl.glb")
@@ -37,6 +38,9 @@ var ceiling_powered:=true
 
 func mark_room(root:Node)->void:
  if not is_instance_valid(root):return
+ # Static radio grille and cabinet metal share the original rigid parent;
+ # the radio jewel and actual cabinet hinge/pull interactions stay separate.
+ if root.name in ["radio-r11","cabinet-r11"]:RigidBatches.install(root,RigidBatches.ROOM_NAMES)
  if root is VisualInstance3D:root.layers=(root.layers&~1)|INTERIOR_LIGHT_LAYER
  for child:Node in root.get_children():mark_room(child)
 

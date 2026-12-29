@@ -151,6 +151,16 @@ var water_prev:=Vector3.UP
 var water_slopes:=Vector3.ZERO
 var water_points:Array[Vector3]=[]
 var water_sides:Array[PackedVector3Array]=[]
+# The exact plane orientation, not a quantized approximation, determines
+# sorting/clipping. A stationary jug can reuse these projections as its
+# fill amount changes during the pour.
+var water_projection_normal:=Vector3.INF
+var water_levels:=PackedFloat32Array()
+var water_poly_dots:Array[PackedFloat64Array]=[]
+var water_poly_limits:Array[Vector2]=[]
+var water_projection_builds:=0
+var water_geometry_builds:=0
+var water_pending:=false
 var rear_extensions:Node3D
 var rear_environment_enabled:=true
 var walk_present:=false
@@ -336,6 +346,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  phone=_mount("phone-r11",self,PHONE_AT,-.15)
  handset=_node3d(phone,"Handset");dial=_node3d(phone,"NumberplateStage")
  radio=_mount("radio-r11",self,RADIO_AT,-.26)
+ _prepare_radio_voice()
  var bulb:=_node3d(radio,"RadioLamp")
  if bulb:
   var lenses:=bulb.find_children("*","MeshInstance3D",true,false)
@@ -595,27 +606,51 @@ func _set_water(amount:float)->void:
   water_mesh.scale=Vector3.ONE
   if water_mesh.visible:_render_water()
 
+func _project_water(n:Vector3)->void:
+ if water_projection_normal==n:return
+ water_projection_normal=n
+ water_projection_builds+=1
+ water_levels.resize(water_points.size())
+ for i in water_points.size():water_levels[i]=water_points[i].dot(n)
+ water_levels.sort()
+ water_poly_dots.clear()
+ water_poly_limits.clear()
+ for poly:PackedVector3Array in water_sides:
+  var dots:=PackedFloat64Array();dots.resize(poly.size())
+  var lo:=INF;var hi:=-INF
+  for i in poly.size():
+   var dot:=poly[i].dot(n);dots[i]=dot
+   lo=minf(lo,dot);hi=maxf(hi,dot)
+  water_poly_dots.append(dots)
+  water_poly_limits.append(Vector2(lo,hi))
+
 func _render_water()->void:
+ water_pending=false
  if water_points.is_empty() or not water_mesh or water_amount<=.01:return
  var n:=water_normal.normalized()
- var samples:=PackedFloat32Array()
- for q:Vector3 in water_points:samples.append(q.dot(n))
- samples.sort()
+ _project_water(n)
+ var samples:=water_levels
  var index:=clampf(water_amount/5000.,0.,1.)*float(samples.size()-1)
  var level:=lerpf(samples[int(index)],samples[mini(int(index)+1,samples.size()-1)],index-floorf(index))
  if water_amount>=4999.9:level=samples[-1]+.016
  var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
  var cut:=PackedVector3Array()
- for poly:PackedVector3Array in water_sides:
-  var clip:=PackedVector3Array()
-  for i in poly.size():
-   var a:=poly[i];var b:=poly[(i+1)%poly.size()]
-   var da:=a.dot(n)-level;var db:=b.dot(n)-level
-   if da<=0.:clip.append(a)
-   if (da<=0.)!=(db<=0.):
-    var x:=a.lerp(b,da/(da-db));clip.append(x);cut.append(x)
+ for k in water_sides.size():
+  var bounds:=water_poly_limits[k]
+  if bounds.x>level:continue
+  var poly:=water_sides[k]
+  var clip:=poly
+  if bounds.y>level:
+   clip=PackedVector3Array()
+   var dots:=water_poly_dots[k]
+   for i in poly.size():
+    var a:=poly[i];var b:=poly[(i+1)%poly.size()]
+    var da:=dots[i]-level;var db:=dots[(i+1)%poly.size()]-level
+    if da<=0.:clip.append(a)
+    if (da<=0.)!=(db<=0.):
+     var x:=a.lerp(b,da/(da-db));clip.append(x);cut.append(x)
   for j in range(1,clip.size()-1):
-   for v in [clip[0],clip[j],clip[j+1]]:st.add_vertex(v)
+   st.add_vertex(clip[0]);st.add_vertex(clip[j]);st.add_vertex(clip[j+1])
  if cut.size()>2:
   var center:=Vector3.ZERO
   for x in cut:center+=x
@@ -628,6 +663,7 @@ func _render_water()->void:
    for q in [center,ordered[(i+1)%ordered.size()],ordered[i]]:st.add_vertex(q)
  st.generate_normals();var m:=st.commit();if m==null:return
  water_mesh.mesh=m;water_mesh.material_override=water_material
+ water_geometry_builds+=1
 
 func _water_tick(dt:float)->void:
  if not water_mesh or not water_mesh.visible:return
@@ -637,7 +673,19 @@ func _water_tick(dt:float)->void:
  var next:Vector3=(up+water_slopes*.30).normalized()
  water_timer+=dt
  if water_timer>=.065 and next.distance_to(water_normal)>.003:
-  water_timer=0.;water_normal=next;_render_water()
+  water_timer=0.;water_normal=next
+  # The refill Tween changes the amount at the end of this same frame.
+  # Submit one final surface for that exact orientation and fill, not two
+  # meshes (the first is never displayed). If no amount update occurred,
+  # the deferred fallback still submits the slosh geometry before drawing.
+  if running_refill and pour.visible:
+   if not water_pending:
+    water_pending=true
+    _flush_water.call_deferred()
+  else:_render_water()
+
+func _flush_water()->void:
+ if water_pending:_render_water()
 
 func camera_pose(key:String)->Transform3D:
  var k:Array=POSE.get(key,POSE.door)
@@ -688,18 +736,24 @@ static func pick_radio(watch_seed:int,wave_begin:float,previous:int)->int:
  if previous>=0 and index>=previous:index+=1
  return index
 
+# Mount the physical dispatch voice together with the other foley nodes.
+# The stream is still selected per real dispatch; no audio starts while loading.
+func _prepare_radio_voice()->void:
+ if is_instance_valid(radio_voice) or not is_instance_valid(radio):return
+ radio_voice=AudioStreamPlayer3D.new()
+ radio_voice.name="ThrashersDispatch"
+ radio_voice.unit_size=1.5
+ radio_voice.max_distance=9.
+ radio_voice.volume_db=-5.
+ if AudioServer.get_bus_index(&"SFX")>=0:radio_voice.bus=&"SFX"
+ radio.add_child(radio_voice)
+
 func play_radio_warning(watch_seed:int,wave_begin:float)->void:
  var index:=pick_radio(watch_seed,wave_begin,last_radio_index)
  last_radio_index=index
  var stream:AudioStream=RADIO_DISPATCH[index]
- if not is_instance_valid(radio_voice):
-  radio_voice=AudioStreamPlayer3D.new()
-  radio_voice.name="ThrashersDispatch"
-  radio_voice.unit_size=1.5
-  radio_voice.max_distance=9.
-  radio_voice.volume_db=-5.
-  if AudioServer.get_bus_index(&"SFX")>=0:radio_voice.bus=&"SFX"
-  radio.add_child(radio_voice)
+ _prepare_radio_voice()
+ if not is_instance_valid(radio_voice):return
  radio_voice.stream=stream
  if not mute.is_valid() or not bool(mute.call()):radio_voice.play()
  set_radio_active(true)
@@ -837,11 +891,12 @@ func _stream()->void:
   var a:=float(i)/14.;var b:=float(i+1)/14.
   var s:=start.lerp(target,a)+Vector3(0,.028*sin(a*PI),.003*sin(a*7.+clock*8.))
   var q:=start.lerp(target,b)+Vector3(0,.028*sin(b*PI),.003*sin(b*7.+clock*8.))
+  var r:=lerpf(.0085,.0047,a)*(1.+.11*sin(clock*15.+a*14.))
   for j in range(7):
    var u:=TAU*float(j)/7.;var v:=TAU*float(j+1)/7.
-   var r:=lerpf(.0085,.0047,a)*(1.+.11*sin(clock*15.+a*14.))
    var l:=Vector3(cos(u)*r,0,sin(u)*r);var m:=Vector3(cos(v)*r,0,sin(v)*r)
-   for p in [s+l,s+m,q+l,q+l,s+m,q+m]:run.surface_add_vertex(p)
+   run.surface_add_vertex(s+l);run.surface_add_vertex(s+m);run.surface_add_vertex(q+l)
+   run.surface_add_vertex(q+l);run.surface_add_vertex(s+m);run.surface_add_vertex(q+m)
  run.surface_end()
 
 func _sync_rear_environment()->void:

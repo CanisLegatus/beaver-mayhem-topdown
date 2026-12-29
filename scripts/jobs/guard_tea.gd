@@ -33,6 +33,7 @@ var fill:MeshInstance3D
 var stream:MeshInstance3D
 var steam_nodes:Array[MeshInstance3D]=[]
 var steam_materials:Array[ShaderMaterial]=[]
+var steam_initialized:=false
 var liquid:StandardMaterial3D
 var water:StandardMaterial3D
 var chosen:="tea"
@@ -267,16 +268,20 @@ func advance(dt:float)->void:
    else:sipped.emit()
  fill.visible=amount>.05;fill.position.y=.019+.045*amount
  update_sip_pose()
+ var hot:=smoothstep(.81,.98,heat)
  for i in range(steam_nodes.size()):
   var progress:=fposmod(timer*.73+float(i)*.23,1.)
-  var hot:=smoothstep(.81,.98,heat)
   var alpha:=sin(progress*PI)*hot*.27
-  steam_nodes[i].visible=alpha>.015
+  var shown:=alpha>.015
+  steam_nodes[i].visible=shown
+  # Preserve true time and first visible sample. Once initially placed for
+  # startup prewarm, cold/transparent puffs need no transform or shader writes.
+  if not shown and steam_initialized:continue
   steam_nodes[i].position=kettle.position+kettle.basis*Vector3(.111,.139,0)+Vector3(sin(progress*3.2+float(i))*.027,progress*.145,.013*cos(progress*4.+float(i)))
   steam_nodes[i].scale=Vector3.ONE.lerp(Vector3(1.82,2.03,1.82),progress)
   steam_materials[i].set_shader_parameter("opacity",alpha*.65)
   steam_materials[i].set_shader_parameter("drift_time",timer)
-
+ steam_initialized=true
 
  var previous:=coffee.phase
  coffee.advance(dt)

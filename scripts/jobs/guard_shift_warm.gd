@@ -101,7 +101,7 @@ func _warm()->void:
  await _render_frame()
  if is_instance_valid(thief_anim):thief_anim.stop()
  _undo_visuals()
- await _warm_weather()
+ await _warm_practicals_and_weather()
  await _warm_incident_fx()
  _status(2,"Подготовка Жучки")
  table.camera.transform=table.dog_transform;table.camera.fov=71.
@@ -123,7 +123,19 @@ func _warm()->void:
  _show(table.durak_tray)
  _show(table.tea.fill)
  table.durak_panel.show()
- await _render_frame()
+ # The physical attack/defend card labels used to be created on the first
+ # actual move. Warm all 36 exact pooled faces, 12 at a time in real slots,
+ # without modifying the rules, wallet, hidden hands or table_cards.
+ for batch in range(3):
+  for i in range(12):
+   var card:MeshInstance3D=table.durak_tray.card_pool[batch*12+i]
+   _show(card)
+   card.position=table.durak_tray._slot(i/2,i%2==1)
+  await _render_frame()
+  # Keep the actual tray, liquid and UI warm across these passes.
+  for i in range(12):
+   var stamp:Array=stamps.pop_back()
+   stamp[0].visible=stamp[1];stamp[0].transform=stamp[2]
  table.durak_panel.hide()
  _undo_visuals()
  _status(4,"Подготовка чайника")
@@ -181,6 +193,10 @@ func _warm()->void:
    await _render_frame()
    _undo_visuals()
   p._set_water(old_water)
+  # The refill stream is an ImmediateMesh, initially empty even though its
+  # shader/material already exists. Submit the genuine stream, jug tilt
+  # and food portion under the veil; never run the gameplay Tweens/foley.
+  await _warm_supply_actions(p)
   _status(7,"Подготовка доставки")
   _show(p.car);p.car.position=p.CAR_STOP
   _show(p.courier);p.courier.position=p.PRESENT_MARK
@@ -228,6 +244,74 @@ func _warm()->void:
  table.remove_meta("guard_warming")
  table.process_mode=Node.PROCESS_MODE_INHERIT
  queue_free()
+
+# Submit real all-powered indoor and outdoor light variants before the player
+# ever operates a switch. Grid.state is a temporary view copy; the durable
+# attention.grid dictionary, power hazard, timers and audio never change.
+func _warm_practicals_and_weather()->void:
+ var grid=table.get("power_grid")
+ if grid==null:
+  await _warm_weather()
+  return
+ var state:Dictionary=grid.state
+ var old_power:bool=table.power_available
+ var old_yard:bool=table.yard.power_available
+ grid.state=state.duplicate(true)
+ grid.state.mask=grid.ALL_MASK
+ table.power_available=true
+ table.yard.power_available=true
+ table.yard.set_breakers(grid.ALL_MASK)
+ table.yard._refresh_yard_lights()
+ table._sync_breaker_bank(true)
+ _status(1,"Подготовка освещения")
+ table.camera.transform=table.table_transform;table.camera.fov=65.
+ await _render_frame()
+ for eye:Vector3 in [Vector3(0.,1.56,-6.0),Vector3(-2.2,1.56,1.4)]:
+  var direction:=Vector3(0.,-.24,-1.) if eye.z<0. else Vector3(.65,-.25,.75)
+  table.camera.transform=Transform3D(Basis.looking_at(direction),eye)
+  table.camera.fov=65.
+  await _render_frame()
+ await _warm_weather()
+ grid.state=state
+ table.power_available=old_power
+ table.yard.power_available=old_yard
+ table.yard.set_breakers(grid.mask())
+ table.yard._refresh_yard_lights()
+ table._sync_breaker_bank(true)
+ await _render_frame()
+
+func _warm_supply_actions(p)->void:
+ var old_amount:float=p.water_amount
+ var old_normal:Vector3=p.water_normal
+ var old_water_mesh:Mesh=p.water_mesh.mesh
+ _show(p.jug)
+ p.jug.position=p.KETTLE_FILL+Vector3(-.347,.243,0)
+ p.jug.rotation=Vector3(0.,0.,-1.77)
+ p.water_normal=(p.jug.global_basis.inverse()*Vector3.UP).normalized()
+ p._set_water(2500.)
+ p._render_water()
+ _show(p.water_mesh)
+ _show(p.pour)
+ p._stream()
+ table.camera.transform=p.camera_pose("refill");table.camera.fov=p.camera_fov("refill")
+ await _render_frame()
+ _undo_visuals()
+ p.water_amount=old_amount
+ p.water_normal=old_normal
+ p.water_mesh.mesh=old_water_mesh
+ p.water_mesh.visible=old_amount>.01
+ # The real stream's first-use geometry stays resident but hidden. Every
+ # active refill still updates it using the actual jug and authoritative time.
+ _show(p.feeding)
+ _show(p.can_show)
+ p.can_show.position=p.feeding.position+Vector3(0,.19,.01)
+ p.can_show.rotation.z=1.20
+ var lid:Node3D=p._node3d(p.can_show,"CanLid")
+ _show(lid)
+ if is_instance_valid(lid):lid.rotation.x=-1.65
+ table.camera.transform=p.camera_pose("feed");table.camera.fov=p.camera_fov("feed")
+ await _render_frame()
+ _undo_visuals()
 
 # These bearings put the actual front and rear wet hardstanding in the frustum
 # while the veil is opaque. No forecast, clock, sound or event is advanced.
