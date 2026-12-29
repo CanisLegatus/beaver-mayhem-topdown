@@ -7,6 +7,7 @@ var board:Control
 func _initialize():
 	call_deferred("_start")
 func _start():
+	root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
 	root.size=Vector2i(1050,670)
 	var backdrop=ColorRect.new();root.add_child(backdrop);backdrop.color=Color("#23423b");backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var title=Label.new();root.add_child(title);title.position=Vector2(22,10);title.add_theme_font_size_override("font_size",22)

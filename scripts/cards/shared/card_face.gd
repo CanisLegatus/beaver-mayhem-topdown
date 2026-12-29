@@ -14,7 +14,7 @@ var _font:Font
 var _flip_tween:Tween
 func _ready()->void:
  mouse_filter=Control.MOUSE_FILTER_IGNORE
- custom_minimum_size=Vector2(42,59)
+ custom_minimum_size=Vector2(1,1)
  _font=ThemeDB.fallback_font
  queue_redraw()
 func bind(id:int,face_down:bool=false,display_card_id:int=-2)->void:
@@ -44,7 +44,7 @@ func _draw()->void:
  var color:=RED if Deck.red(display_id) else INK
  var face:String=Deck.RANKS[Deck.rank(display_id)-1]
  var suit:String=Deck.SUITS[Deck.suit(display_id)]
- var corner:=maxi(10,int(size.x*.25))
+ var corner:=maxi(8,int(size.x*.25))
  draw_string(_font,Vector2(size.x*.08,size.y*.22),face+suit,HORIZONTAL_ALIGNMENT_LEFT,-1,corner,color)
  var rank_value:=Deck.rank(display_id)
  var pip_points:Array[Vector2]=[]

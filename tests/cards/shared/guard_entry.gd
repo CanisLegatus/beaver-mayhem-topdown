@@ -4,6 +4,7 @@ const Context=preload("res://tests/guard_context_fixture.gd")
 const Store=preload("res://scripts/cards/shared/store.gd")
 const Tray=preload("res://scripts/jobs/guard_durak_tray.gd")
 func find_button(from:Node,caption:String)->Button:
+ if not is_instance_valid(from):return null
  for node in from.find_children("*","Button",true,false):
   if node.text==caption and node.is_visible_in_tree() and not node.disabled:return node
  return null
@@ -19,18 +20,27 @@ func _test()->void:
  await button(g.view.panel.get_node("OpenTestJobs"))
  await button(g.view.panel.get_node("GuardShiftLab"))
  table=g.view.guard_lab.screen.content
+ # CI only: llvmpipe can take several seconds for each of the 83 GPU warm passes.
+ # Exercise every warm-state transition, then render the genuine scene only for
+ # screenshots; this is not GPU warmup or Android performance evidence.
+ var graphics:=DisplayServer.get_name()!="headless"
+ if graphics:table.viewport.disable_3d=true;sparse_capture=true
  var started:=Time.get_ticks_msec()
- while table.has_meta("guard_warming") and Time.get_ticks_msec()-started<120000:await process_frame
+ while table.has_meta("guard_warming") and Time.get_ticks_msec()-started<180000:await process_frame
+ if table.has_meta("guard_warming"):printerr("FAIL guard warm did not complete");quit(1);return
+ if graphics:table.viewport.disable_3d=false;table.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
  head=table.head_look;flow=table.supply;walker=head.walk
  check(is_instance_valid(table.card_library) and table.card_library.find_children("*","MeshInstance3D",true,false).size()==1,"authored real book shelf in scene")
  check(Context.checked_in(table),"paid check-in via original fixture")
  await wait(.22)
  check(head.primary.text=="Новый расклад","original desk context preserved")
  await button(head.primary)
- check(table.guard_overlay_kind=="deal" and table.guard_overlay.get_child_count()==6,"legacy three difficulties plus new games")
+ check(table.guard_overlay_kind=="deal" and is_instance_valid(table.guard_overlay) and table.guard_overlay.get_child_count()==6,"legacy three difficulties plus new games")
+ if not is_instance_valid(table.guard_overlay):quit(1);return
  await button(find_button(table.guard_overlay,"Другие пасьянсы"));await wait(.18)
  var host:Control=table.card_game_host
  check(is_instance_valid(host) and host.catalog.games.size()==10,"actual work desk opens all ten solo titles")
+ if not is_instance_valid(host):quit(1);return
  await native_frame("cards-guard-catalog")
  var tile:Button=host.catalog.grid.get_child(1)
  await button(tile);await wait(.15)
