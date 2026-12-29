@@ -327,21 +327,11 @@ static func apply_action(s:Dictionary,a:Dictionary)->Dictionary:
 	if s.game=="dai_shogi":check=_can_take_royals(q,side,1-side)
 	q.history=s.history.duplicate()
 	q.positions=s.positions.duplicate()
-	var chases:Array=[]
 	if s.game=="xiangqi":
-		# A chase must induce a defensive answer, not merely coexist with
-		# unrelated moves. Remove unaddressed previous targets after reply.
-		if not q.history.is_empty():
-			var prev:Dictionary=q.history.back().duplicate(true)
-			var active:=_threats(q,1-side)
-			var surviving:Array=[]
-			for victim in prev.get("chase",[]):
-				if not active.any(func(t):return t.victim==victim and t.forbidden):surviving.append(victim)
-			prev.chase=surviving
-			q.history[q.history.size()-1]=prev
-		if not check:chases=_chases(s,q,chosen,side)
+		# No attack simulation on ordinary moves. Record only the move/check;
+		# expensive chase adjudication is deferred until a repeat occurs.
 		q.quiet_plies=0 if s.board[chosen.to]!=null else int(s.get("quiet_plies",0))+1
-	q.history.append({"action":chosen,"side":side,"check":check,"chase":chases})
+	q.history.append({"action":chosen,"side":side,"check":check,"chase":[]})
 	q.positions.append(_key(q))
 	if s.has("problem"):
 		var correct:bool=chosen.id in s.problem.solutions
@@ -361,7 +351,8 @@ static func apply_action(s:Dictionary,a:Dictionary)->Dictionary:
 			if q.positions[ix]==q.positions.back():occurrences+=1
 			if occurrences==mini(n,4):break
 			ix-=1
-		var violation:=_cycle_class(q.history,ix,q.game)
+		var cycle_history:Array=_repeat_chases(q,ix) if q.game=="xiangqi" else q.history
+		var violation:=_cycle_class(cycle_history,ix,q.game)
 		var offender:=0 if violation[0]>violation[1] else (1 if violation[1]>violation[0] else -1)
 		if s.game=="xiangqi" and n==3:
 			q.message="Троекратный повтор. "+("Игрок %d должен изменить запрещённую последовательность."%(offender+1) if offender>=0 else "Измените последовательность или будет ничья.")
@@ -487,30 +478,62 @@ static func _threats(s:Dictionary,side:int)->Array:
 			var continuation:=_put(s,a,side)
 			if _check(continuation,side):continue
 			var rooted:=false
-			for j in continuation.board.size():
-				var defender=continuation.board[j]
+			# WXF protection uses original board occupancy for possible
+			# defenders, then checks whether the actual recapture is legal.
+			# Preserve the attacker's source square in the geometric probe.
+			var probe:=s.duplicate()
+			probe.board=s.board.duplicate()
+			probe.board[a.to]=p
+			for j in probe.board.size():
+				var defender=probe.board[j]
 				if defender==null or int(defender.side)==side:continue
-				if _can_capture(continuation,j,int(a.to),1-side):rooted=true;break
+				var options:=raw(probe,j)
+				for defend in options:
+					if int(defend.to)==int(a.to) and not _check(_put(continuation,defend,1-side),1-side):
+						rooted=true;break
+				if rooted:break
 			var reciprocal:=_can_capture(s,int(a.to),i,1-side) if p.role==victim.role else false
-			# WXF 20.6: horse/cannon vs protected chariot is still prohibited.
-			# 20.7 same role normally allowed, except pinned/choked opponent.
-			# 20.8 exchange label does not override chase classification.
-			var forbidden:bool= p.role not in ["K","P"] and (not rooted or (p.role in ["H","T"] and victim.role=="R"))
+			# More valuable victims are worth taking despite recapture;
+			# same-type legal reciprocal exchanges are not a chase.
+			var ranks:={"P":1,"A":2,"E":2,"H":4,"T":4,"R":9,"K":99}
+			var valuable:bool=int(ranks[victim.role])>int(ranks[p.role])
+			var forbidden:bool=p.role not in ["K","P"] and (not rooted or valuable)
 			if p.role==victim.role:forbidden=p.role not in ["K","P"] and not reciprocal
 			out.append({"attacker":int(p.get("uid",i)),"victim":int(victim.get("uid",a.to)),"forbidden":forbidden,"role":p.role,"target_role":victim.role})
 	return out
 
-static func _chases(before:Dictionary,after:Dictionary,action:Dictionary,side:int)->Array:
-	var ids:Array=[]
-	var previous:=_threats(before,side)
-	var attacker=after.board[action.to]
-	var moved_id:int=int(attacker.get("uid",action.to)) if attacker!=null else -1
-	for t in _threats(after,side):
-		if not t.forbidden:continue
-		# A moved attacker or newly created discovered attack is meaningful.
-		if int(t.attacker)!=moved_id and previous.any(func(other):return other.attacker==t.attacker and other.victim==t.victim and other.forbidden):continue
-		if not ids.has(t.victim):ids.append(t.victim)
-	return ids
+# Independently reconstruct only the reversible loop, using public piece
+# identity. A repeated position cannot span an irreversible capture or
+# forward soldier advance. Each chase requires a response that actually
+# removes the particular legal, profitable capture.
+static func _repeat_chases(s:Dictionary,start:int)->Array:
+	var history:Array=s.history.duplicate(true)
+	var snapshots:Array=[s]
+	var cursor:=s.duplicate()
+	cursor.board=s.board.duplicate()
+	for j in range(history.size()-1,start-1,-1):
+		var a:Dictionary=history[j].action
+		var prev:=cursor.duplicate()
+		prev.board=cursor.board.duplicate()
+		prev.board[int(a.from)]=prev.board[int(a.to)]
+		prev.board[int(a.to)]=null
+		prev.turn=int(history[j].side)
+		snapshots.push_front(prev)
+		cursor=prev
+	var next_round:=_put(s,history[start].action,int(s.turn))
+	for j in range(start,history.size()):
+		var e:Dictionary=history[j]
+		if e.check:continue
+		var after_move:Dictionary=snapshots[j-start+1]
+		var after_reply:Dictionary=snapshots[j-start+2] if j+1<history.size() else next_round
+		var replies:=_threats(after_reply,int(e.side))
+		var chased:Array=[]
+		for t in _threats(after_move,int(e.side)):
+			if not t.forbidden:continue
+			var still_available:=replies.any(func(other):return other.attacker==t.attacker and other.victim==t.victim and other.forbidden)
+			if not still_available and not chased.has(t.victim):chased.append(t.victim)
+		e.chase=chased
+	return history
 
 static func _cycle_class(history:Array,start:int,game:String)->Array[int]:
 	var all:=[true,true]
@@ -559,6 +582,22 @@ static func _problem(s:Dictionary,id:String)->void:
 		setup=[[224,"K",0],[0,"K",1],[112,"LN",0],[97,"P",1],[82,"P",1]]
 		solution={"from":112,"to":82,"via":97}
 		text="Лев должен взять обе пешки за один ход."
+	elif s.game=="dai_shogi" and id=="horned_falcon":
+		setup=[[224,"K",0],[0,"K",1],[112,"HF",0,"DH"],[97,"P",1],[82,"P",1]]
+		solution={"from":112,"to":82,"via":97}
+		text="Рогатый сокол: возьмите обе фигуры прямо вперёд."
+	elif s.game=="dai_shogi" and id=="soaring_eagle":
+		setup=[[224,"K",0],[0,"K",1],[112,"SE",0,"DK"],[96,"P",1],[80,"P",1]]
+		solution={"from":112,"to":80,"via":96}
+		text="Парящий орёл: двукратное взятие по передней диагонали."
+	elif s.game=="dai_shogi" and id=="prince":
+		setup=[[224,"K",0],[0,"K",1],[82,"DE",0]]
+		solution={"from":82,"to":67,"via":-1,"promote":true}
+		text="Войдите слоном в зону превращения и получите наследного принца."
+	elif s.game=="dai_shogi" and id=="royal_finish":
+		setup=[[224,"K",0],[0,"K",1],[16,"CP",1,"DE"],[32,"LN",0]]
+		solution={"from":32,"to":0,"via":16}
+		text="У противника два королевских лица: захватите обоих за один ход."
 	elif s.game=="xiangqi" and id=="screen":
 		setup=[[85,"K",0],[4,"K",1],[49,"P",0],[45,"T",0],[36,"P",0],[18,"R",1]]
 		solution={"from":45,"to":18,"via":-1}
@@ -567,7 +606,7 @@ static func _problem(s:Dictionary,id:String)->void:
 	s.board.fill(null)
 	s.hands=[{},{}]
 	for item in setup:
-		var p:=piece(item[1],item[2]);p.uid=item[0];s.board[item[0]]=p
+		var p:=piece(item[1],item[2],item.size()>3,item[3] if item.size()>3 else "");p.uid=item[0];s.board[item[0]]=p
 	s.problem={"id":id,"solutions":[_id(solution)]}
 	s.message=text
 
