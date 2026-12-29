@@ -16,6 +16,8 @@ const PHONE_AT:=Vector3(-.72,.811,-3.90)
 const RADIO_AT:=Vector3(.77,.809,-4.05)
 const RADIO_FACE:=RADIO_AT+Vector3(.04,.103,.08)
 const FOOD_AT:=Vector3(2.36,.028,-1.78)
+const BATTERY_AT:=CAB_AT+Vector3(.112,.482,0.)
+const FLASHLIGHT_AT:=CAB_AT+Vector3(-.102,.506,0.)
 const PORTION_AT:=Vector3(1.635,.029,-1.35)
 const REAR_OFFSET:=Vector3(0,0,2.0)
 const DOOR_AT:=Vector3(-.374,.103,-2.938)+REAR_OFFSET
@@ -42,6 +44,7 @@ const POSE:={
  "coffee":[Vector3(1.98,1.490,-3.42),Vector3(2.05,1.32,-4.11),45.0],
  "food":[Vector3(1.79,.76,-1.63),FOOD_AT+Vector3(.05,.07,.07),50.0],
  "feed":[Vector3(.97,1.08,-1.52),PORTION_AT+Vector3.UP*.12,53.0],
+ "battery":[Vector3(1.95,1.98,-3.69),BATTERY_AT+Vector3(-.075,.035,0.),38.0],
  "ammo":[Vector3(.55,1.195,-3.07),Vector3(.55,.710,-3.177),50.0],
  "phone":[Vector3(-.72,1.345,-3.25),Vector3(-.72,.886,-3.90),48.0],
  "radio":[Vector3(.75,1.29,-3.27),RADIO_FACE,46.0],
@@ -89,6 +92,8 @@ signal hinge_cue(key:String,phase:String)
 var hinge_voices:Dictionary={}
 var cabinet_foley_open:=false
 
+var flashlight_shelf:Node3D
+var battery_tray:Node3D
 var stock:Dictionary={}
 var shelves:Dictionary={}
 var rendered_counts:Dictionary={}
@@ -198,7 +203,7 @@ var threshold_breath:=0.0
 var depot_fuel:PackedScene
 
 func _mount(key:String,dest:Node3D,at:=Vector3.ZERO,turn:=0.0)->Node3D:
- if not scene_cache.has(key):scene_cache[key]=load(ART+key+".glb")
+ if not scene_cache.has(key):scene_cache[key]=load("res://assets/jobs/guard/"+key+".glb" if key in ["flashlight-r29","battery-r29","battery-tray-r29"] else ART+key+".glb")
  var p:PackedScene=scene_cache[key]
  var n:=p.instantiate() as Node3D
  dest.add_child(n);n.position=at;n.rotation.y=turn
@@ -338,6 +343,10 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  add_child(tea_utensils);tea_utensils.position=tea_counter.position;_mark_room(tea_utensils);_warm_cabinet(tea_utensils)
  cabinet=_mount("cabinet-r11",self,CAB_AT)
  _warm_cabinet(cabinet)
+ if ResourceLoader.exists("res://assets/jobs/guard/battery-tray-r29.glb"):
+  battery_tray=_mount("battery-tray-r29",self,BATTERY_AT);_mark_room(battery_tray)
+ if ResourceLoader.exists("res://assets/jobs/guard/flashlight-r29.glb"):
+  flashlight_shelf=_mount("flashlight-r29",self,FLASHLIGHT_AT,PI/2);_mark_room(flashlight_shelf)
  cabinet_door=_node3d(cabinet,"CabinetDoor")
  tea_box=_mount("tea_carton",cabinet,Vector3(0,.250,-.004))
  coffee_box=_mount("coffee_carton",cabinet,Vector3(0,.028,-.004))
@@ -395,7 +404,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  pour.material_override=liquid;pour.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  pour.hide();add_child(pour)
  _load_delivery_audio()
- _bag_units({"water":1,"tea":10,"coffee":5,"food":5,"ammo":20})
+ _bag_units({"water":1,"tea":10,"coffee":5,"food":5,"ammo":20,"battery":3})
  bag_items.hide()
  sync({});show_delivery("idle")
 
@@ -543,14 +552,18 @@ func _rebuild(key:String,count:int)->void:
    "tea":base=tea_box;model="tea_packet"
    "coffee":base=coffee_box;model="coffee_packet"
    "ammo":base=drawer;model="token"
+   "battery":
+    if not is_instance_valid(battery_tray) or not ResourceLoader.exists("res://assets/jobs/guard/battery-r29.glb"):return
+    base=battery_tray;model="battery-r29"
   var parent:=Node3D.new();parent.name=key.capitalize()+"Stock"
   base.add_child(parent);shelves[key]=parent
-  for i in {"tea":10,"coffee":5,"food":5,"ammo":20}[key]:
+  for i in {"tea":10,"coffee":5,"food":5,"ammo":20,"battery":3}[key]:
    var at:=Vector3.ZERO
    match key:
     "tea":at=Vector3(-.108+float(i%5)*.054,.009,-.035+.067*float(i/5))
     "coffee":at=Vector3(-.124+i*.062,.009,0)
     "food":at=FOOD_AT+Vector3((i%2)*.091,0,float(i/2)*.086)
+    "battery":at=Vector3(-.042+.042*i,.012,0.)
     "ammo":at=Vector3(-.113+float(i%5)*.049,.011,-.078+float(i/5)*.048)
    var unit:=_mount(model,parent,at)
    _mark_room(unit)
@@ -571,6 +584,7 @@ func sync(current:Dictionary)->void:
  _rebuild("coffee",clampi(int(stock.get("coffee",0)),0,5))
  _rebuild("food",clampi(int(stock.get("food",0)),0,5))
  _rebuild("ammo",clampi(int(stock.get("ammo",0)),0,20))
+ _rebuild("battery",clampi(int(stock.get("battery",0)),0,3))
 
 # Closed volume: explicit interior sections, triangulated only below a world-level plane.
 # Stratified samples give a stable approximate volume quantile; visible surface is a real polygon.
@@ -697,7 +711,7 @@ func camera_fov(key:String)->float:
 func hit(c:Camera3D,at:Vector2)->String:
  var points:Dictionary={"phone":PHONE_AT+Vector3.UP*.062,"water":JUG_AT+Vector3.UP*.160,
  "tea":CAB_AT+Vector3(0,.32,.11),"coffee":CAB_AT+Vector3(0,.10,.11),
- "ammo":AMMO_AT+Vector3(0,.046,.138),"food":FOOD_AT+Vector3(.05,.024,.052),
+ "battery":BATTERY_AT+Vector3.UP*.04,"ammo":AMMO_AT+Vector3(0,.046,.138),"food":FOOD_AT+Vector3(.05,.024,.052),
  "radio":RADIO_FACE,
  "door":DOOR_FACE}
  var best:=""
@@ -933,7 +947,7 @@ func _door(open:bool)->void:
 
 func _bag_units(items:Dictionary)->void:
  var sig:=""
- var ids:=["diesel","food"] if depot_fuel else ["water","tea","coffee","food","ammo"]
+ var ids:=["diesel","food"] if depot_fuel else ["water","tea","coffee","food","ammo","battery"]
  for key in ids:sig+="%s:%s;"%[key,items.get(key,items.get("water_ml",0) if key=="water" else 0)]
  if bag_sig==sig:return
  bag_sig=sig;bag_stock=items.duplicate()
@@ -943,7 +957,7 @@ func _bag_units(items:Dictionary)->void:
   return
  for key in ids:
   var count:=int(items.get(key,items.get("water_ml",0) if key=="water" else 0))
-  var cap_count:int={"diesel":1,"water":1,"tea":10,"coffee":5,"food":5,"ammo":20}[key]
+  var cap_count:int={"diesel":1,"water":1,"tea":10,"coffee":5,"food":5,"ammo":20,"battery":3}[key]
   for i in clampi(count,0,cap_count):
    var unit:Node3D
    match key:
@@ -955,6 +969,8 @@ func _bag_units(items:Dictionary)->void:
     "tea":unit=_mount("tea_packet",bag_items,Vector3(-.065+.090*float(i%5),.028,-.091+.060*float(i/5)))
     "coffee":unit=_mount("coffee_packet",bag_items,Vector3(-.076+.093*i,.028,-.206))
     "food":unit=_mount("can",bag_items,Vector3(-.063+.094*i,.027,.103))
+    "battery":
+     if ResourceLoader.exists("res://assets/jobs/guard/battery-r29.glb"):unit=_mount("battery-r29",bag_items,Vector3(.375,.027,-.145+.034*float(i)))
     "ammo":
      unit=_mount("token",bag_items,Vector3(-.088+.046*float(i%10),.038,.199+.041*float(i/10)));unit.rotation.x=-PI/2
    if unit:unit.name="%s_%02d"%[key,i+1]

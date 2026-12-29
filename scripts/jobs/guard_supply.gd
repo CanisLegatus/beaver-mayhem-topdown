@@ -2,10 +2,10 @@ extends RefCounted
 const Payroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const SHIFT_ORDER_LIMIT:=1200.0
 ## Campaign stores survive shifts. Deliveries and in-progress chases belong to the saved watch.
-const UNITS := ["water", "tea", "coffee", "food", "ammo"]
-const TITLES := {"water":"Вода · 5 л","tea":"Чай","coffee":"Дрип-кофе","food":"Корм «Собачка»","ammo":"Патроны"}
-const CAP := {"water_ml":5000,"tea":10,"coffee":5,"food":5,"ammo":20}
-const PRICE := {"water":6,"tea":1,"coffee":4,"food":5,"ammo":2}
+const UNITS := ["water", "tea", "coffee", "food", "ammo", "battery"]
+const TITLES := {"water":"Вода · 5 л","tea":"Чай","coffee":"Дрип-кофе","food":"Корм «Собачка»","ammo":"Патроны","battery":"Аккумулятор"}
+const CAP := {"water_ml":5000,"tea":10,"coffee":5,"food":5,"ammo":20,"battery":3}
+const PRICE := {"water":6,"tea":1,"coffee":4,"food":5,"ammo":2,"battery":3}
 const DELIVERY_FEE := 4
 const EXPRESS_FEE := 8
 const EXPRESS_SECONDS := 15
@@ -22,7 +22,7 @@ const HUNGER_PER_SECOND := 0.045
 const SLOW_RESPONSE := 1.65
 
 static func fresh() -> Dictionary:
- return {"schema":1,"water_ml":5000,"tea":4,"coffee":1,"food":1,"ammo":6,
+ return {"schema":1,"water_ml":5000,"tea":4,"coffee":1,"food":1,"ammo":6,"battery":1,"battery_seconds":60.0,
   "satiety":70.0,"kettle":3,"discount":false,"debt":0,"pest_debt":0,"serial":0}
 
 ## The courier takes the same order, wallet, clock, shortage and receipt
@@ -58,6 +58,7 @@ static func restore(raw:Variant) -> Dictionary:
  if not raw is Dictionary or raw.get("schema")!=1:return result
  for key:String in CAP:
   if _integer(raw.get(key),CAP[key]):result[key]=raw[key]
+ if _number(raw.get("battery_seconds"),60.):result.battery_seconds=float(raw.battery_seconds)
  if _number(raw.get("satiety"),100.0):result.satiety=float(raw.satiety)
  for p:Array in [["kettle",3],["debt",1000000],["pest_debt",1000000],["serial",1000000000]]:
   if _integer(raw.get(p[0]),p[1]):result[p[0]]=raw[p[0]]
@@ -76,14 +77,16 @@ static func limit(stock:Dictionary,id:String) -> int:
  if id=="water":
   # A sealed 5 L replacement fits only when the old jug is empty.
   return int(stock.water_ml==0)
- return _capacity(stock,id)-int(stock[id])
+ return _capacity(stock,id)-int(stock.get(id,0))
 
 static func counts_valid(items:Variant,stock:Dictionary={}) -> bool:
  var ids:=order_units(stock)
- if not items is Dictionary or items.size()!=ids.size():return false
+ if not items is Dictionary:return false
+ var legacy:bool=stock.get("profile")!="quarry" and not items.has("battery")
+ if items.size()!=ids.size()-int(legacy):return false
  for id:String in ids:
   var count_cap:=1 if id in ["water","diesel"] else _capacity(stock,id)
-  if not _integer(items.get(id),count_cap):return false
+  if not _integer(items.get(id,0 if legacy and id=="battery" else null),count_cap):return false
  return true
 
 static func is_empty(items:Dictionary) -> bool:
@@ -95,8 +98,8 @@ static func quote(stock:Dictionary,items:Dictionary,express:bool) -> int:
  if not counts_valid(items,stock) or is_empty(items):return -1
  var total:=DELIVERY_FEE+(EXPRESS_FEE if express else 0)
  for id:String in order_units(stock):
-  if items[id]>limit(stock,id):return -1
-  total+=unit_price(stock,id)*int(items[id])
+  if int(items.get(id,0))>limit(stock,id):return -1
+  total+=unit_price(stock,id)*int(items.get(id,0))
  return roundi(float(total)*.8) if stock.discount else total
 
 static func restore_order(raw:Variant, stock:Dictionary, clock:float) -> Dictionary:
@@ -109,8 +112,8 @@ static func restore_order(raw:Variant, stock:Dictionary, clock:float) -> Diction
  if raw.phase_at>clock or raw.until<raw.phase_at:return {}
  if not _number(raw.get("away",0.),SHIFT_ORDER_LIMIT):return {}
  for id:String in order_units(stock):
-  if raw.packed[id]>raw.asked[id]:return {}
-  if raw.phase!="leave" and raw.asked[id]>limit(stock,id):return {}
+  if int(raw.packed.get(id,0))>int(raw.asked.get(id,0)):return {}
+  if raw.phase!="leave" and int(raw.asked.get(id,0))>limit(stock,id):return {}
  return raw.duplicate(true)
 
 static func place(stock:Dictionary, watch:Dictionary, items:Dictionary, express:bool, balance:Callable, change:Callable) -> int:
@@ -133,11 +136,11 @@ static func place(stock:Dictionary, watch:Dictionary, items:Dictionary, express:
  var missing_share:=0. if missing_roll>=23 else .26 if missing_roll>=7 else .64
  if missing_share>0.:
   var total:=0
-  for id:String in order_units(stock):total+=int(packed[id])
+  for id:String in order_units(stock):total+=int(packed.get(id,0))
   for _i:int in maxi(1,roundi(total*missing_share)):
    var possible:Array[String]=[]
    for id:String in order_units(stock):
-    if packed[id]>0:possible.append(id)
+    if int(packed.get(id,0))>0:possible.append(id)
    if possible.is_empty():break
    packed[possible[rng.randi_range(0,possible.size()-1)]]-=1
  var now:=float(watch.seconds)
@@ -179,7 +182,9 @@ static func _take(stock:Dictionary, items:Dictionary) -> void:
  for id:String in order_units(stock):
   if id=="water":
    if items.water>0 and stock.water_ml==0:stock.water_ml=CAP.water_ml
-  else:stock[id]=mini(_capacity(stock,id),int(stock[id])+int(items[id]))
+  else:
+   var old:=int(stock.get(id,0))
+   stock[id]=mini(_capacity(stock,id),old+int(items.get(id,0)))
 
 static func accept(stock:Dictionary,watch:Dictionary) -> bool:
  var order:Dictionary=watch.get("delivery",{})
@@ -194,8 +199,8 @@ static func claim(stock:Dictionary,watch:Dictionary,report:Dictionary,balance:Ca
  if not counts_valid(report,stock) or is_empty(report):return "incomplete"
  var incomplete:=false
  for id:String in order_units(stock):
-  var actual:=int(order.asked[id])-int(order.packed[id])
-  var said:=int(report[id])
+  var actual:=int(order.asked.get(id,0))-int(order.packed.get(id,0))
+  var said:=int(report.get(id,0))
   if said>0 and said!=actual:
    var debit:=mini(FALSE_FINE,maxi(0,int(balance.call())))
    if debit>0 and not bool(change.call(-debit)):return "closed"
@@ -265,6 +270,9 @@ static func settle_pest(watch:Dictionary,stock:Dictionary,balance:Callable,chang
  if cash<fee:
   for key in ["tea","coffee","food","ammo"]:
    seized[key]=int(stock.get(key,0));credit+=int(seized[key])*PRICE[key];stock[key]=0
+  if int(stock.get("battery",0))>0:
+   seized.battery=int(stock.battery);credit+=int(seized.battery)*PRICE.battery
+   stock.battery=0
   seized.water_ml=int(stock.get("water_ml",0))+int(stock.get("kettle",0))*CUP_ML
   credit+=floori(float(seized.water_ml)*PRICE.water/5000.)
   stock.water_ml=0;stock.kettle=0
@@ -278,3 +286,15 @@ static func settle_pest(watch:Dictionary,stock:Dictionary,balance:Callable,chang
   ledger.pest_cash=int(ledger.get("pest_cash",0))+cash
   ledger.pest_credit=int(ledger.get("pest_credit",0))+credit
  return v.bill_result
+
+# Stored cells and the installed cell are independent. Changing a battery
+# discards any charge still in the old cell; nothing is charged from mains.
+static func draw_flashlight(stock:Dictionary,dt:float)->bool:
+ stock.battery_seconds=maxf(0.,float(stock.get("battery_seconds",60.))-maxf(0.,dt))
+ if stock.battery_seconds<.000001:stock.battery_seconds=0.
+ return stock.battery_seconds>0.
+
+static func replace_battery(stock:Dictionary)->bool:
+ if int(stock.get("battery",0))<=0:return false
+ stock.battery-=1;stock.battery_seconds=60.
+ return true

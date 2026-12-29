@@ -54,6 +54,10 @@ const PAPER=Color("#f2e7ca")
 const AQUA=Color("#abd4ba")
 var viewport:SubViewport
 var camera:Camera3D
+var flashlight:SpotLight3D
+var flashlight_model:Node3D
+var flashlight_button:Button
+var flashlight_on:=false
 var table_hit:TextureRect
 var frame_plate:ColorRect
 var space:Node3D
@@ -238,6 +242,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    for name:String in ["jug","cabinet","cabinet_door","tea_box","coffee_box","drawer","phone","radio","feeding","can_show","door"]:
     cozy.mark_room(supply.props.get(name))
   head_look=preload("res://scripts/jobs/guard_free_look.gd").new();add_child(head_look);head_look.setup(self)
+  _setup_flashlight()
   # The wall provides player collision. Tiny panel hardware is not a walking
   # obstacle and must not add dense bevel/label trimeshes to the aisle.
   breaker_bank=GuardBreakerBank.new();booth.add_child(breaker_bank);breaker_bank.setup(self,power_grid)
@@ -1428,6 +1433,7 @@ func _refresh_watch()->void:
  if clock_button.tooltip_text!=clock:clock_button.tooltip_text=clock
  if is_instance_valid(supply):supply.refresh()
  if is_instance_valid(head_look):head_look.refresh()
+ _refresh_flashlight_button()
  if checkin_waiting():
   status.text="Не начата"
   for b:Button in [undo_button,stack_button,reset_button,new_button,tea_button,drink_button,durak_button,dogs_button]:b.disabled=true
@@ -1714,6 +1720,7 @@ func _profile_slice(label:String)->void:
 
 func _process(dt:float)->void:
  if night.is_empty() or receipt_sent or not is_visible_in_tree():return
+ _flashlight_tick(dt)
  if guard_profile_enabled:guard_profile_mark=Time.get_ticks_usec()
  deal_animation_left=maxf(0.,deal_animation_left-dt)
  if checkin_waiting():
@@ -1810,3 +1817,60 @@ func _apply_sky_exposure(transition:float,rain:float,formation:float,_outage:boo
  ambient.environment.fog_sky_affect=0.
  ambient.environment.fog_density=.00065+rain*.0038+cloud_shade*.00065
  ambient.environment.fog_light_color=ambient.environment.ambient_light_color*lerpf(.66,.015,transition)
+
+func _setup_flashlight()->void:
+ if not is_instance_valid(supply):return
+ flashlight=SpotLight3D.new();flashlight.name="GuardHandFlashlight"
+ flashlight.position=Vector3(.195,-.160,-.450)
+ flashlight.light_color=Color("#fff4d8");flashlight.light_energy=2.4
+ flashlight.spot_range=18.;flashlight.spot_angle=24.;flashlight.spot_attenuation=1.1
+ flashlight.shadow_enabled=true
+ camera.add_child(flashlight);flashlight.hide()
+ var path:="res://assets/jobs/guard/flashlight-r29.glb"
+ if ResourceLoader.exists(path):
+  flashlight_model=(load(path) as PackedScene).instantiate()
+  camera.add_child(flashlight_model);flashlight_model.position=Vector3(.195,-.165,-.35);flashlight_model.rotation.x=-.055;flashlight_model.hide()
+ flashlight_button=_button("Фонарь",Rect2(795,282,141,39),toggle_flashlight)
+ flashlight_button.name="GuardFlashlight"
+ _refresh_flashlight_button()
+
+func _refresh_flashlight_button()->void:
+ if not is_instance_valid(flashlight_button):return
+ var active:bool=not night.finished and not checkin_waiting() and not _guard_asleep()
+ flashlight_button.visible=active and not guard_overlay_open() and not coffee_view and not coffee_discard_view and not (is_instance_valid(durak_panel) and durak_panel.visible)
+ flashlight_button.disabled=not active or view_in_motion or float(supply_stock.get("battery_seconds",60.))<=0.
+ var label:="%s · %d%%"%["Свет ВКЛ" if flashlight_on else "Фонарь",ceili(float(supply_stock.get("battery_seconds",0.))*100./60.)]
+ if flashlight_button.text!=label:flashlight_button.text=label
+
+func toggle_flashlight()->void:
+ if flashlight_on:
+  supply.props.play_interaction("button",camera.global_position,-10.)
+  release_flashlight();return
+ if not is_instance_valid(flashlight) or checkin_waiting() or night.finished or _guard_asleep() or view_in_motion or float(supply_stock.get("battery_seconds",60.))<=0.:return
+ if is_instance_valid(salt) and (salt.aimed or salt.blend>0. or salt.lower_left>0.):
+  salt.leave()
+  salt.blend=0.;salt.lower_left=0.;salt.animator.play("rest")
+  # Release the previous visible hand item immediately for exclusivity.
+  salt.model.hide()
+ flashlight_on=true;flashlight.show()
+ if is_instance_valid(flashlight_model):flashlight_model.show()
+ if is_instance_valid(supply.props.flashlight_shelf):supply.props.flashlight_shelf.hide()
+ supply.props.play_interaction("button",camera.global_position,-10.)
+ _refresh_flashlight_button()
+ if is_instance_valid(head_look):head_look.refresh()
+
+func release_flashlight()->void:
+ if not flashlight_on:return
+ flashlight_on=false;flashlight.hide()
+ if is_instance_valid(flashlight_model):flashlight_model.hide()
+ if is_instance_valid(supply.props.flashlight_shelf):supply.props.flashlight_shelf.show()
+ supply.sync()
+ _refresh_flashlight_button()
+
+func _flashlight_tick(dt:float)->void:
+ if not flashlight_on:return
+ if night.finished or _guard_asleep() or (is_instance_valid(salt) and salt.aimed):
+  release_flashlight();return
+ var alive:=GuardSupply.draw_flashlight(supply_stock,dt)
+ if not alive:release_flashlight()
+ _refresh_flashlight_button()

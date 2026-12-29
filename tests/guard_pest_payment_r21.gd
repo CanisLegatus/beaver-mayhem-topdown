@@ -26,7 +26,7 @@ func change(delta:int)->bool:
 func _initialize()->void:_test.call_deferred()
 func empty_stock()->Dictionary:
  var stock:=Stock.fresh()
- for key in ["water_ml","tea","coffee","food","ammo","kettle"]:stock[key]=0
+ for key in ["water_ml","tea","coffee","food","ammo","kettle","battery"]:stock[key]=0
  return stock
 func _test()->void:
  var h:=Watch.create_shift(0,23);var n:Dictionary=h.night

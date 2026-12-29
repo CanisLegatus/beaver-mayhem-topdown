@@ -2,6 +2,7 @@ extends ColorRect
 ## Render the actual already-mounted rig, meshes and material variants before
 ## accepting gameplay. No second SubViewport, no mock shift and no audio cues.
 var table
+const Watch=preload("res://scripts/jobs/guard_night.gd")
 var note:Label
 var bar:ProgressBar
 var stamps:Array=[]
@@ -179,7 +180,7 @@ func _warm()->void:
   _status(6,"Подготовка запасов")
   var old_water:float=p.water_amount
   p._set_water(2500.)
-  for key:String in ["water","tea","coffee","food","ammo","phone"]:
+  for key:String in ["water","tea","coffee","food","ammo","battery","phone"]:
    table.camera.transform=p.camera_pose(key);table.camera.fov=p.camera_fov(key)
    if p.shelves.has(key):
     _show(p.shelves[key])
@@ -263,6 +264,12 @@ func _warm_practicals_and_weather()->void:
  table.yard.set_breakers(grid.ALL_MASK)
  table.yard._refresh_yard_lights()
  table._sync_breaker_bank(true)
+ # Rear yard district ordinarily remains hidden behind the closed door.
+ # Render its actual fixtures during the powered/precipitation bearings,
+ # not just the unlit default exterior. Restore its normal portal state.
+ var rear:Node3D=table.supply.props.rear_extensions if is_instance_valid(table.supply) and is_instance_valid(table.supply.props) else null
+ var rear_visible:=rear.visible if is_instance_valid(rear) else false
+ if is_instance_valid(rear):rear.show()
  _status(1,"Подготовка освещения")
  table.camera.transform=table.table_transform;table.camera.fov=65.
  await _render_frame()
@@ -272,12 +279,63 @@ func _warm_practicals_and_weather()->void:
   table.camera.fov=65.
   await _render_frame()
  await _warm_weather()
+ await _warm_powered_night_walk()
+ if is_instance_valid(rear):rear.visible=rear_visible
  grid.state=state
  table.power_available=old_power
  table.yard.power_available=old_yard
  table.yard.set_breakers(grid.mask())
  table.yard._refresh_yard_lights()
  table._sync_breaker_bank(true)
+ await _render_frame()
+
+# The previous all-on warm pass covered the desk and yards only at entry
+# daylight. Warm the genuine sky/exposure and active local-light combinations
+# seen on the first *nighttime* turns, while the existing veil owns input.
+# The durable clock is always restored before a rendered frame is awaited.
+func _warm_powered_night_walk()->void:
+ var seconds:float=table.night.seconds
+ var span:float=Watch.duration(table.night)
+ var profile:int=int(table.night.get("clock_profile",0))
+ table.night.seconds=Watch.active_seconds_at_minutes(360.,span,profile)
+ table._refresh_environment()
+ table.night.seconds=seconds
+ var walker=table.head_look.get("walk") if is_instance_valid(table.head_look) else null
+ var eye:=Vector3(-1.05,1.56,-2.74)
+ if is_instance_valid(walker):eye=walker.STAND+Vector3.UP*walker.EYE_HEIGHT
+ for direction:Vector3 in [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]:
+  table.camera.transform=Transform3D(Basis.looking_at(direction+Vector3.DOWN*.11),eye)
+  table.camera.fov=65.
+  await _render_frame()
+ # Both actual exits expose different combinations of indoor and outdoor
+ # lighting in the same frustum. No hidden alternate scene is created.
+ for pair:Array in [[Vector3(-2.,1.56,-5.15),Vector3(.32,-.07,1.)],[Vector3(-.2,1.56,.10),Vector3(.31,-.10,-1.)]]:
+  table.camera.transform=Transform3D(Basis.looking_at(pair[1]),pair[0])
+  table.camera.fov=65.
+  await _render_frame()
+ # Compile the actual camera-mounted flashlight, including its shadow
+ # variant, against the same blackout room and street. Not a game toggle:
+ # no charge, inventory operation, switch sound or user mode is touched.
+ if is_instance_valid(table.get("flashlight")):
+  var flash:SpotLight3D=table.get("flashlight")
+  var held:Node3D=table.get("flashlight_model")
+  var old_visible:=flash.visible
+  var old_held:=held.visible if is_instance_valid(held) else false
+  var mask:int=table.power_grid.mask()
+  table.power_grid.state.mask=0
+  table._sync_breaker_bank(true)
+  flash.show()
+  if is_instance_valid(held):held.show()
+  for pair:Array in [[eye,Vector3(.3,-.12,-1.)],[Vector3(-.2,1.56,.10),Vector3(-.45,-.08,.88)]]:
+   table.camera.transform=Transform3D(Basis.looking_at(pair[1]),pair[0])
+   table.camera.fov=65.
+   await _render_frame()
+  flash.visible=old_visible
+  if is_instance_valid(held):held.visible=old_held
+  table.power_grid.state.mask=mask
+  table._sync_breaker_bank(true)
+ # Recreate the real current exposure/sky before restoring grid state.
+ table._refresh_environment()
  await _render_frame()
 
 func _warm_supply_actions(p)->void:
@@ -321,15 +379,32 @@ func _warm_weather()->void:
  if saved.is_empty():return
  _status(1,"Подготовка дождя и грозы")
  var sky=table.sky
- var old_sky:Array=[]
- if is_instance_valid(sky):
-  old_sky=[sky.cloud_cover,sky.gradient.get_shader_parameter("strike_flash"),sky.formation,sky.world_seed]
-  sky.apply_atmosphere(.85,.65 if weather.plan.kind=="storm" else 0.,3. if weather.plan.kind=="storm" else 2.,sky.world_seed)
-  sky.refresh_clouds_now()
+ # Sample the deepest part of this shift's actual wet interval. A clear
+ # forecast allocates no rain meshes and returns above. No live clock or
+ # weather value survives the synchronous exposure projection.
+ var old_seconds:float=table.night.seconds
+ var old_rain:float=weather.rain
+ var old_flash:float=weather.flash
+ var midnight:=Watch.active_seconds_at_minutes(360.,Watch.duration(table.night),int(table.night.get("clock_profile",0)))
+ table.night.seconds=clampf(midnight,float(weather.plan.start)+12.,float(weather.plan.end)-18.)
+ weather.rain=.85
+ weather.flash=.65 if weather.plan.kind=="storm" else 0.
+ table._refresh_environment()
+ table.night.seconds=old_seconds
+ weather.rain=old_rain
+ weather.flash=old_flash
+ if is_instance_valid(sky):sky.refresh_clouds_now()
  for eye:Vector3 in [Vector3(0.,1.56,-6.0),Vector3(-2.2,1.56,1.4)]:
   var direction:=Vector3(0.,-.24,-1.) if eye.z<0. else Vector3(.65,-.25,.75)
   table.camera.transform=Transform3D(Basis.looking_at(direction),eye)
   table.camera.fov=65.
+  await _render_frame()
+ if weather.plan.kind=="storm":
+  # Most of a storm has no flash. The additional powered pass must not
+  # first expose the ordinary rain+shadowed light combination in gameplay.
+  weather.lightning.hide();weather.lightning.light_energy=0.
+  for mat:ShaderMaterial in [weather.rain_mat,weather.splash_mat,weather.wet_mat]:mat.set_shader_parameter("flash",0.)
+  if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",0.)
   await _render_frame()
  # The ordinary weather transition does not necessarily coincide with a
  # flash or a live electrical grid. Exercise those real shader/light variants
@@ -358,6 +433,18 @@ func _warm_weather()->void:
   weather.wet_mat.set_shader_parameter("flash",.65)
   if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",.65)
   await _render_frame()
+ # The actual rechargeable beam can be used in rain during a blackout.
+ # The beam/held mesh remain off in gameplay; no battery or toggle is used.
+ if is_instance_valid(table.get("flashlight")):
+  var beam:SpotLight3D=table.get("flashlight")
+  var held:Node3D=table.get("flashlight_model")
+  _show(beam)
+  if is_instance_valid(held):_show(held)
+  weather.lightning.hide();weather.lightning.light_energy=0.
+  for mat:ShaderMaterial in [weather.rain_mat,weather.splash_mat,weather.wet_mat]:mat.set_shader_parameter("flash",0.)
+  if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",0.)
+  await _render_frame()
+  _undo_visuals()
  # Wet-only tail naturally occurs after the falling rain has stopped.
  weather.drops.hide();weather.splash.hide();weather.lightning.hide();weather.lightning.light_energy=0.
  weather.wet_mat.set_shader_parameter("rain_amount",0.)
@@ -368,11 +455,11 @@ func _warm_weather()->void:
  if grid!=null:
   grid.state.mask=old_mask
   table._sync_breaker_bank(true)
- if is_instance_valid(sky):
-  sky.apply_atmosphere(old_sky[0],float(old_sky[1]),old_sky[2],old_sky[3])
-  # Restore actual dry sky atlas before revealing gameplay.
-  sky.refresh_clouds_now()
+  weather.wet_mat.set_shader_parameter("lamp_power",1.)
+  await _render_frame()
  weather.end_render_warmup(saved)
+ table._refresh_environment()
+ if is_instance_valid(sky):sky.refresh_clouds_now()
  await _render_frame()
 
 # Only visuals already allocated for the current shift can be submitted. Two
@@ -427,3 +514,35 @@ func _warm_incident_fx()->void:
  for row:Array in lamps:row[0].light_energy=row[1]
  for row:Array in sprites:row[0].texture=row[1];row[0].modulate=row[2]
  _undo_visuals()
+ # The service billing collector and intruding animals move onto the room
+ # light layer in gameplay. Submit that real material/light variant too.
+ # No state-machine or movement/animation cue is fired to achieve it.
+ var grid=table.get("power_grid")
+ if grid==null:return
+ var state:Dictionary=grid.state
+ var old_power:bool=table.power_available
+ var old_yard:bool=table.yard.power_available
+ grid.state=state.duplicate(true);grid.state.mask=grid.ALL_MASK
+ table.power_available=true;table.yard.power_available=true
+ table._sync_breaker_bank(true)
+ var layers:Array=[]
+ for i in indices.size():
+  var row:Dictionary=group.actors[indices[i]]
+  _show(row.node);row.node.position=Vector3(-.75+.48*i,.04,-3.15)
+  for visual:VisualInstance3D in row.cover:
+   layers.append([visual,visual.layers])
+   visual.layers=table.cozy.INTERIOR_LIGHT_LAYER
+ if not team.cast.is_empty():
+  var row:Dictionary=team.cast[0]
+  _show(row.body);row.body.position=Vector3(.3,.04,-3.54)
+  for visual:MeshInstance3D in row.skin.find_children("*","MeshInstance3D",true,false):
+   layers.append([visual,visual.layers])
+   visual.layers=table.cozy.INTERIOR_LIGHT_LAYER
+ table.camera.transform=Transform3D(Basis.looking_at(Vector3(-.18,-.21,-1.)),Vector3(.3,1.56,-1.3))
+ table.camera.fov=65.
+ await _render_frame()
+ for row:Array in layers:row[0].layers=row[1]
+ _undo_visuals()
+ grid.state=state
+ table.power_available=old_power;table.yard.power_available=old_yard
+ table._sync_breaker_bank(true)

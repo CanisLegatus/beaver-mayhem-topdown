@@ -227,7 +227,7 @@ func _test()->void:
  check(t.night.delivery.phase=="open" and flow.mode=="bag","rear approach and touch command open genuine handover")
  if is_instance_valid(flow.props):
   var seen:=0
-  for id:String in Stock.UNITS:seen+=int(t.night.delivery.packed[id])
+  for id:String in Stock.UNITS:seen+=int(t.night.delivery.packed.get(id,0))
   check(flow.props.delivery_phase=="open" and flow.props.door.rotation.y< -1.60 and flow.props.bag_items.is_visible_in_tree() and flow.props.visible_bag_count()==seen,"actual hinge cleared and each delivered piece is present in SubViewport")
  await still("02-open-courier-bag")
  await tap(flow.claim_button)

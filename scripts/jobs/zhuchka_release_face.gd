@@ -28,6 +28,13 @@ var last_target:=Vector3.ZERO
 var eyes:Array[MeshInstance3D]=[]
 var axes:Array[Vector3]=[]
 var cap_materials:Array[ShaderMaterial]=[]
+var _optics_initialized:=false
+var _panel_pose:=Transform3D.IDENTITY
+var _panel_half:=Vector2(INF,INF)
+var _panel_submitted:=false
+var _practical_center:=Vector3.INF
+var _panel_radiance:=INF
+var _practical_radiance:=INF
 var face_materials:Array[ShaderMaterial]=[]
 var trimmed_triangle_count:=0
 var eye_error_deg:=0.
@@ -67,6 +74,7 @@ func setup(sk:Skeleton3D, old_model:Node3D, low:bool, sash:MeshInstance3D, lamp_
   var c:=ShaderMaterial.new();c.shader=Cornea;c.set_shader_parameter("side",side);c.set_shader_parameter("iris_limbus",LIMBUS_COLOR)
   cap.material_override=c;cap.lod_bias=8.
   cap_materials.append(c)
+  _optics_initialized=false;_panel_submitted=false;_practical_center=Vector3.INF;_panel_radiance=INF;_practical_radiance=INF
   var a:=eye.find_child("Iris"+suffix,true,false) as MeshInstance3D
   var m:=ShaderMaterial.new();m.shader=Iris;m.set_shader_parameter("soft_brown_limbus",LIMBUS_COLOR);a.material_override=m
   var pupil:=eye.find_child("PupilCavity"+suffix,true,false) as MeshInstance3D
@@ -182,12 +190,32 @@ func update_lighting(lamp_on:bool,darkness:float)->void:
  if not is_inside_tree():return
  var booth:=get_parent().get_parent() as Node3D
  var desk_world:=booth.to_global(desk) if is_instance_valid(booth) else desk
- for c in cap_materials:
-  if is_instance_valid(window):
-   c.set_shader_parameter("panel_center",window.global_position)
-   c.set_shader_parameter("panel_right",window.global_basis.x.normalized())
-   c.set_shader_parameter("panel_up",window.global_basis.y.normalized())
-   c.set_shader_parameter("panel_half",(window.mesh as QuadMesh).size*.5)
-  c.set_shader_parameter("panel_rgb",Vector3(.77,.85,1.));c.set_shader_parameter("panel_radiance",lerpf(5.,1.6,darkness))
-  c.set_shader_parameter("practical_center",desk_world);c.set_shader_parameter("practical_rgb",Vector3(1.,.72,.47))
-  c.set_shader_parameter("practical_radius",.055);c.set_shader_parameter("practical_radiance",10. if lamp_on else 0.)
+ if not _optics_initialized:
+  for c in cap_materials:
+   c.set_shader_parameter("panel_rgb",Vector3(.77,.85,1.))
+   c.set_shader_parameter("practical_rgb",Vector3(1.,.72,.47))
+   c.set_shader_parameter("practical_radius",.055)
+  _optics_initialized=true
+ if is_instance_valid(window):
+  var pose:=window.global_transform
+  var half:Vector2=(window.mesh as QuadMesh).size*.5
+  if not _panel_submitted or pose!=_panel_pose or half!=_panel_half:
+   var right:=pose.basis.x.normalized()
+   var up:=pose.basis.y.normalized()
+   for c in cap_materials:
+    c.set_shader_parameter("panel_center",pose.origin)
+    c.set_shader_parameter("panel_right",right)
+    c.set_shader_parameter("panel_up",up)
+    c.set_shader_parameter("panel_half",half)
+   _panel_pose=pose;_panel_half=half;_panel_submitted=true
+ var radiance:=lerpf(5.,1.6,darkness)
+ var practical:=10. if lamp_on else 0.
+ if desk_world!=_practical_center:
+  for c in cap_materials:c.set_shader_parameter("practical_center",desk_world)
+  _practical_center=desk_world
+ if radiance!=_panel_radiance:
+  for c in cap_materials:c.set_shader_parameter("panel_radiance",radiance)
+  _panel_radiance=radiance
+ if practical!=_practical_radiance:
+  for c in cap_materials:c.set_shader_parameter("practical_radiance",practical)
+  _practical_radiance=practical

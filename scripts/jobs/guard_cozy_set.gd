@@ -35,6 +35,9 @@ var wall_lamp:OmniLight3D
 var wall_bulb:StandardMaterial3D
 var porch_bulb:StandardMaterial3D
 var ceiling_powered:=true
+var _lamp_initialized:=false
+var _lamp_mask:=-1
+var _lamp_darkness:=INF
 
 func mark_room(root:Node)->void:
  if not is_instance_valid(root):return
@@ -103,6 +106,7 @@ func _plaque(text:String,at:Vector3,tint:Color,pixel:float)->Label3D:
  add_child(l);return l
 
 func setup(set_mesh:Node3D,low_quality:bool)->void:
+ _lamp_initialized=false
  glass=ShaderMaterial.new();glass.shader=Glass
  portals=Portals.new();portals.name="PhysicalCabinPortals";set_mesh.add_child(portals);portals.setup(set_mesh,glass)
  add_child(Dressing.instantiate())
@@ -162,28 +166,34 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
 func set_lamp(enabled:bool,darkness:float,powered:=true,room_enabled:=false,porch_enabled:=false)->void:
  ceiling_powered=room_enabled and powered
  enabled=enabled and powered
- if is_instance_valid(ceiling_fill):
-  ceiling_fill.visible=ceiling_powered
-  ceiling_fill.light_energy=lerpf(1.30,1.75,darkness) if ceiling_powered else 0.
- if ceiling_bulb:ceiling_bulb.emission_energy_multiplier=1.5 if ceiling_powered else 0.
- if task_bulb:task_bulb.emission_energy_multiplier=1.35 if enabled else 0.
- if wall_bulb:wall_bulb.emission_energy_multiplier=1.6 if ceiling_powered else 0.
- if porch_bulb:porch_bulb.emission_energy_multiplier=1.6 if powered and porch_enabled else 0.
- if is_instance_valid(wall_lamp):
-  wall_lamp.visible=ceiling_powered
-  wall_lamp.light_energy=lerpf(.55,1.03,darkness) if ceiling_powered else 0.
- if is_instance_valid(rear_fill):
-  rear_fill.visible=ceiling_powered
-  rear_fill.light_energy=lerpf(.27,.53,darkness) if ceiling_powered else 0.
- if bulb:bulb.emission_energy_multiplier=1.3 if enabled else 0.0
- if console_tip:console_tip.emission_energy_multiplier=.86 if ceiling_powered else 0.
- off_marker.rotation=Vector3(-.42 if ceiling_powered else .42,PI*.5,0.)
- fill.visible=enabled;fill.light_energy=lerpf(.40,.64,darkness) if enabled else 0.
+ var porch_on:=powered and porch_enabled
+ var mask:=int(enabled)|(int(ceiling_powered)<<1)|(int(porch_on)<<2)
+ var state_changed:=not _lamp_initialized or mask!=_lamp_mask
+ if state_changed:
+  if is_instance_valid(ceiling_fill):ceiling_fill.visible=ceiling_powered
+  if ceiling_bulb:ceiling_bulb.emission_energy_multiplier=1.5 if ceiling_powered else 0.
+  if task_bulb:task_bulb.emission_energy_multiplier=1.35 if enabled else 0.
+  if wall_bulb:wall_bulb.emission_energy_multiplier=1.6 if ceiling_powered else 0.
+  if porch_bulb:porch_bulb.emission_energy_multiplier=1.6 if porch_on else 0.
+  if is_instance_valid(wall_lamp):wall_lamp.visible=ceiling_powered
+  if is_instance_valid(rear_fill):rear_fill.visible=ceiling_powered
+  if bulb:bulb.emission_energy_multiplier=1.3 if enabled else 0.0
+  if console_tip:console_tip.emission_energy_multiplier=.86 if ceiling_powered else 0.
+  off_marker.rotation=Vector3(-.42 if ceiling_powered else .42,PI*.5,0.)
+  fill.visible=enabled
+  glass.set_shader_parameter("desk_lamp",1.0 if enabled else 0.0)
+ if state_changed or darkness!=_lamp_darkness:
+  if is_instance_valid(ceiling_fill):ceiling_fill.light_energy=lerpf(1.30,1.75,darkness) if ceiling_powered else 0.
+  if is_instance_valid(wall_lamp):wall_lamp.light_energy=lerpf(.55,1.03,darkness) if ceiling_powered else 0.
+  if is_instance_valid(rear_fill):rear_fill.light_energy=lerpf(.27,.53,darkness) if ceiling_powered else 0.
+  fill.light_energy=lerpf(.40,.64,darkness) if enabled else 0.
+  glass.set_shader_parameter("daylight",1.0-darkness)
+  glass.set_shader_parameter("blackout",darkness if not (enabled or ceiling_powered) else 0.0)
+ _lamp_mask=mask;_lamp_darkness=darkness;_lamp_initialized=true
+ # Pose/contact and moving sash/desk optical terms keep their own update
+ # authority, even when the electrical and astronomical inputs are static.
  dog_light.update_value(enabled,darkness,enabled or ceiling_powered)
  if is_instance_valid(release_face):release_face.update_lighting(enabled,darkness)
- glass.set_shader_parameter("desk_lamp",1.0 if enabled else 0.0)
- glass.set_shader_parameter("daylight",1.0-darkness)
- glass.set_shader_parameter("blackout",darkness if not (enabled or ceiling_powered) else 0.0)
 
 func cycle_fur()->void:
  fur_profile=posmod(fur_profile+1,FUR_NAMES.size())

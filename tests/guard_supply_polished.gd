@@ -6,7 +6,7 @@ const Ledger=preload("res://scripts/jobs/guard_supply.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Radio=preload("res://scripts/jobs/guard_radio_wave.gd")
 const Cast=preload("res://scripts/jobs/guard_radio_actors.gd")
-const MAX_ORDER:={"water":1,"tea":10,"coffee":5,"food":5,"ammo":20}
+const MAX_ORDER:={"water":1,"tea":10,"coffee":5,"food":5,"ammo":20,"battery":3}
 var g
 var table
 var lab
@@ -152,13 +152,13 @@ func _bounds()->void:
  table.night.delivery={"phase":"knock","due":now,"phase_at":now,"until":now+32.,
   "serial":flow.stock.serial,"asked":full.duplicate(true),"packed":full,"away":0.0}
  await tap(flow.rear,1.08);await tap(flow.action,1.30)
- check(flow.mode=="bag" and flow.props.visible_bag_count()==41,"full 41 physical units in organizer")
+ check(flow.mode=="bag" and flow.props.visible_bag_count()==44,"full 44 physical units in organizer")
  var unique:Dictionary={}
  for key:String in Ledger.UNITS:
   var items:Array=flow.props.bag_item_nodes(key)
   check(items.size()==MAX_ORDER[key],"full physical delivery row "+key)
   for unit:Node3D in items:unique[unit.global_position]=true
- check(unique.size()==41,"each piece has unique organizer placement")
+ check(unique.size()==44,"each piece has unique organizer placement")
  await snap("organizer_full_front")
  await tap(flow.inspect_right,.74);await snap("organizer_full_top")
  print("GUARD POLISH BOUNDS: %d/%d"%[checks-failed,checks])

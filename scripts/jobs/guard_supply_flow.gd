@@ -88,7 +88,7 @@ func _controls()->void:
  control_service.hide()
  control_status=_label("",Rect2(478,333,278,45),15);control_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;control_status.hide()
  var near:=Vector2(17,107)
- for id:String in ["water","tea","coffee","food","ammo","phone"]:
+ for id:String in ["water","tea","coffee","food","ammo","battery","phone"]:
   quick[id]=_button("Телефон" if id=="phone" else Ledger.TITLES[id],Rect2(near,Vector2(132,47)),show_mode.bind(id),"Supply_"+id)
   near.y+=51
  panel=Panel.new();panel.name="TradeSlip"
@@ -100,14 +100,14 @@ func _controls()->void:
  headline.reparent(panel,false)
  for i:int in Ledger.UNITS.size():
   var id:String=Ledger.UNITS[i]
-  var y:=47.+float(i)*46.
-  var line:=_label(Ledger.TITLES[id],Rect2(13,y,236,44),16)
+  var y:=45.+float(i)*38.
+  var line:=_label(Ledger.TITLES[id],Rect2(13,y,236,37),16)
   line.reparent(panel,false);lines[id]=line
-  var down:=_button("−",Rect2(246,y,47,44),_bump.bind(id,-1),"Minus_"+id)
+  var down:=_button("−",Rect2(246,y,47,37),_bump.bind(id,-1),"Minus_"+id)
   down.reparent(panel,false);minus[id]=down
-  var n:=_label("0",Rect2(296,y,54,44),17)
+  var n:=_label("0",Rect2(296,y,54,37),17)
   n.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;n.reparent(panel,false);quantity[id]=n
-  var up:=_button("+",Rect2(355,y,49,44),_bump.bind(id,1),"Plus_"+id)
+  var up:=_button("+",Rect2(355,y,49,37),_bump.bind(id,1),"Plus_"+id)
   up.reparent(panel,false);plus[id]=up
  status=_label("",Rect2(14,279,410,40),14)
  status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.reparent(panel,false)
@@ -144,7 +144,10 @@ func _rotate_bag(direction:int)->void:
  _layout()
 
 func show_mode(next:String)->void:
- if next not in ["door","peek","water","tea","coffee","food","ammo","radio","stocks"] and table._checkin_required():return
+ if next=="battery" and is_instance_valid(table.head_look):
+  var walk=table.head_look.walk
+  if not is_instance_valid(walk) or not (walk.active or walk.suspended) or walk.body.position.distance_squared_to(Vector3(props.BATTERY_AT.x,walk.body.position.y,props.BATTERY_AT.z))>1.16*1.16:return
+ if next not in ["door","peek","water","tea","coffee","food","ammo","battery","radio","stocks"] and table._checkin_required():return
  if watch.finished or table._guard_asleep():return
  if next!="peek" and mode=="peek" and is_instance_valid(table.head_look) and table.head_look.retract_peek(show_mode.bind(next)):return
  if next=="door" and mode=="door":return
@@ -162,7 +165,7 @@ func show_mode(next:String)->void:
  if walking_to_peek:
   get_tree().create_timer(.64).timeout.connect(func():
    if mode==next and not watch.finished and not table._guard_asleep():_sync_peek())
- if is_instance_valid(props) and next in ["water","tea","coffee","food","ammo","phone"]:
+ if is_instance_valid(props) and next in ["water","tea","coffee","food","ammo","battery","phone"]:
   props.animate_action(next)
  _layout()
 
@@ -198,7 +201,7 @@ func moved_to_other_view()->void:
 func tap(uv:Vector2)->bool:
  if not is_instance_valid(props) or not props.has_method("hit") or table._guard_asleep():return false
  var key:String=props.hit(table.camera,uv)
- if key in ["water","tea","coffee","food","ammo","phone","door"]:
+ if key in ["water","tea","coffee","food","ammo","battery","phone","door"]:
   show_mode(key)
   return true
  return false
@@ -270,6 +273,11 @@ func _action()->void:
   show_mode("feed")
   play_prop("feed")
   action.disabled=true
+ elif mode=="battery":
+  if Ledger.replace_battery(stock):
+   sync();props.play_interaction("button",props.BATTERY_AT,-10.)
+   table._set_notice("Аккумулятор заменён · 100%.",table.AQUA)
+   table._refresh_flashlight_button()
  elif mode in ["door","peek"]:
   if mode=="peek" and is_instance_valid(table.head_look) and table.head_look.retract_peek(_action):return
   var opened:=Ledger.open_door(watch)
@@ -373,10 +381,10 @@ func _layout()->void:
  inspect_left.visible=active and mode=="bag" and bag_look>-1
  inspect_right.visible=active and mode=="bag" and bag_look<1
  watch_courier.visible=not is_instance_valid(table.head_look) and active and mode=="door" and order.get("phase") in ["transit","approach","leave"]
- action.visible=active and (mode in ["food","bag","claim"] or (mode in ["door","peek"] and order.get("phase") in ["knock","open"]))
- action.text="Покормить" if mode=="food" else "К сумке" if mode=="door" and order.get("phase")=="open" else "Принять заказ" if mode in ["door","peek"] else "Принять"
+ action.visible=active and (mode in ["food","battery","bag","claim"] or (mode in ["door","peek"] and order.get("phase") in ["knock","open"]))
+ action.text="Заменить АКБ" if mode=="battery" else "Покормить" if mode=="food" else "К сумке" if mode=="door" and order.get("phase")=="open" else "Принять заказ" if mode in ["door","peek"] else "Принять"
  if table.checkin_waiting():action.visible=false
- action.disabled=table.checkin_waiting() or table.view_in_motion or (mode=="food" and (stock.food<=0 or stock.satiety>=100. or feeder>0.)) or (mode in ["door","peek"] and order.get("phase") not in ["knock","open"]) or (mode in ["bag","claim"] and order.get("phase")!="open")
+ action.disabled=table.checkin_waiting() or table.view_in_motion or (mode=="battery" and int(stock.get("battery",0))<=0) or (mode=="food" and (stock.food<=0 or stock.satiety>=100. or feeder>0.)) or (mode in ["door","peek"] and order.get("phase") not in ["knock","open"]) or (mode in ["bag","claim"] and order.get("phase")!="open")
  claim_button.visible=active and mode=="bag" and order.get("phase")=="open"
  panel.visible=active and mode in ["phone","claim"]
  var rac=table.raccoons
@@ -396,8 +404,8 @@ func _layout()->void:
  # countdown above remains live and the camera/door still checks each refresh.
  var source:Dictionary=order.get("asked",{}) if complaint else stock
  var inputs:Array=[complaint,express,detail,wallet,stock.discount,stock.debt,order.is_empty(),stock.get("profile"),
-  counts.get("water"),counts.get("tea"),counts.get("coffee"),counts.get("food"),counts.get("ammo"),counts.size(),
-  source.get("water" if complaint else "water_ml"),source.get("tea"),source.get("coffee"),source.get("food"),source.get("ammo")]
+  counts.get("water"),counts.get("tea"),counts.get("coffee"),counts.get("food"),counts.get("ammo"),counts.get("battery"),counts.size(),
+  source.get("water" if complaint else "water_ml"),source.get("tea"),source.get("coffee"),source.get("food"),source.get("ammo"),source.get("battery")]
  if inputs==_order_view_inputs:return
  _order_view_inputs=inputs
  headline.text="Чего не хватает?" if complaint else "Телефон · заказ на смену"

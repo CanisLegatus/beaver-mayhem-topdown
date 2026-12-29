@@ -347,6 +347,7 @@ const SUPPLY_TARGETS:={
  "ammo":[Props.AMMO_AT+Vector3(0,.044,.138),.16],
  "food":[Props.FOOD_AT+Vector3(.07,.063,.065),.091],
  "radio":[Props.RADIO_FACE,.095],
+ "battery":[Props.BATTERY_AT+Vector3.UP*.04,.12],
 }
 
 func _targets(picking:=false)->Dictionary:
@@ -377,6 +378,7 @@ func _targets(picking:=false)->Dictionary:
  if is_instance_valid(t.supply):
   if omit_interior:result["door"]=SUPPLY_TARGETS.door
   else:result.merge(SUPPLY_TARGETS)
+ if not moving:result.erase("battery")
  return result
 
 # Physical rectangle in the moving leaf's local coordinates. The extra margin
@@ -457,7 +459,7 @@ func _activate()->void:
   return
  if t.checkin_waiting() and tool=="desk" and not (is_instance_valid(walk) and walk.active):
   t._checkin_required();return
- if t.checkin_waiting() and tool not in ["door","desk","lever","clock","dog","water","tea","ammo","food","radio"]:
+ if t.checkin_waiting() and tool not in ["door","desk","lever","clock","dog","water","tea","ammo","battery","food","radio"]:
   t._checkin_required();return
  if t.view_in_motion or t._guard_asleep() or t.night.finished:return
  if is_instance_valid(walk) and walk.active:
@@ -466,7 +468,7 @@ func _activate()->void:
    "desk":walk.sit();return
    "dog":t._pet_zhuchka();return
    "dog_cards":walk.suspend()
-   "phone","water","tea","ammo","food","radio","diagnostic":walk.suspend()
+   "phone","water","tea","ammo","battery","food","radio","diagnostic":walk.suspend()
  _remember()
  match tool:
   "desk":t._set_view(false)
@@ -510,7 +512,7 @@ const CONTEXT_TEXT:Dictionary[String,String]={
  "chair":"Сесть","stand":"Встать","deal":"Новый расклад","desk":"К столу",
  "clock":"Посмотреть на часы","lever":"Освещение со щита","diagnostic":"Осмотреть щиток",
  "phone":"Заказать","water":"Проверить воду","tea":"Проверить чай","food":"Проверить корм",
- "ammo":"Проверить патроны","radio":"Осмотреть рацию"
+ "ammo":"Проверить патроны","battery":"Аккумуляторы","radio":"Осмотреть рацию"
 }
 const PORTAL_CONTEXT:=["front_door","window_left","window_right"]
 const NO_CHECKIN_CONTEXT:=["phone","diagnostic","cup","kettle","dog_cards","desk"]
@@ -637,3 +639,4 @@ func refresh()->void:
   var percent:="Сытость %d%%"%floori(clampf(float(t.supply_stock.satiety),0.,100.))
   if dog_satiety.text!=percent:dog_satiety.text=percent
  if is_instance_valid(walk):walk.refresh(blocked,can_look)
+ t._refresh_flashlight_button()

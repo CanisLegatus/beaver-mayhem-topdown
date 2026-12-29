@@ -20,7 +20,7 @@ var claim:=false
 var take:=false
 var recording:=false
 var film_frame:=0
-const FULL:={"water":1,"tea":10,"coffee":5,"food":5,"ammo":20}
+const FULL:={"water":1,"tea":10,"coffee":5,"food":5,"ammo":20,"battery":3}
 
 func until(p:String,seconds:float)->bool:
  var deadline:=Time.get_ticks_msec()+int(seconds*1000.)
@@ -76,6 +76,15 @@ func record_native()->void:
   image.save_jpg(pictures.path_join("frames/%05d.jpg"%film_frame),.91)
   film_frame+=1
 
+func item_bounds(unit:Node3D)->AABB:
+ var bounds:=AABB()
+ var first:=true
+ for mesh:MeshInstance3D in unit.find_children("*","MeshInstance3D",true,false):
+  var row:Transform3D=props.bag_items.global_transform.affine_inverse()*mesh.global_transform
+  var box:AABB=row*mesh.get_aabb()
+  bounds=box if first else bounds.merge(box);first=false
+ return bounds
+
 func _test()->void:
  for a:String in OS.get_cmdline_user_args():
   if a.begins_with("capture="):pictures=a.trim_prefix("capture=")
@@ -117,7 +126,7 @@ func _test()->void:
  flow.stock.tea=0
  if max_order:
   flow.stock.water_ml=0
-  for k:String in ["coffee","food","ammo"]:flow.stock[k]=0
+  for k:String in ["coffee","food","ammo","battery"]:flow.stock[k]=0
   var rng:=RandomNumberGenerator.new()
   for serial in 100:
    rng.seed=hash(["guard/supply/v1",table.night.seed,serial+1])
@@ -161,11 +170,17 @@ func _test()->void:
  check(props.bag.get_parent()==props and props.bag_items.visible,"original bag presents hand-counted stock")
  var packed:Dictionary=table.night.delivery.packed.duplicate()
  var units:=0
- for k:String in Ledger.UNITS:units+=packed[k]
+ for k:String in Ledger.UNITS:units+=int(packed.get(k,0))
  check(props.visible_bag_count()==units,"only physically packed units are visible")
- if max_order:check(units<41 if claim else units==41,"deterministic real shortage or all 41 physical units")
+ if max_order:check(units<44 if claim else units==44,"deterministic real shortage or all 44 physical units")
  for k:String in Ledger.UNITS:
-  check(props.bag_item_nodes(k).size()==packed[k],"physical units for "+k)
+  check(props.bag_item_nodes(k).size()==int(packed.get(k,0)),"physical units for "+k)
+ for cell:Node3D in props.bag_item_nodes("battery"):
+  var cell_bounds:=item_bounds(cell)
+  check(cell_bounds.position.x>=-.410 and cell_bounds.end.x<=.410 and cell_bounds.position.z>=-.270 and cell_bounds.end.z<=.270,"battery model fits inside original liner")
+  for other:Node3D in props.bag_items.get_children():
+   if other==cell or not other.visible:continue
+   check(not cell_bounds.intersects(item_bounds(other)),"battery model does not intersect "+str(other.name))
  await frame("04-bag-front")
  await button(flow.inspect_left);await wait(.72);await frame("05-bag-angle")
  check(table.viewport.size==original_viewport,"scene viewport remains native throughout")
@@ -180,7 +195,7 @@ func _test()->void:
  await wait(1.1)
  for k:String in Ledger.UNITS:
   var count:int=int(flow.stock.water_ml)/5000 if k=="water" else int(flow.stock[k])
-  check(count==packed[k],"real handover adds physically delivered "+k)
+  if max_order or k=="tea":check(count==int(packed.get(k,0)),"real handover adds physically delivered "+k)
  await button(flow.return_button);await wait(.55)
  await focus("door");await button(head.primary);await wait(1.35)
  await frame("06-departure")

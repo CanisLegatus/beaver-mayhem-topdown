@@ -67,6 +67,7 @@ func rounds_left()->int:
 func switch_aim()->void:
  if aimed:leave();return
  if t.night.finished or t.checkin_waiting() or t.view_in_motion or t._guard_asleep():return
+ if t.has_method("release_flashlight"):t.release_flashlight()
  aimed=true;lower_left=0.;age=0.;restored_lens=false
  animator.clear_queue();animator.play("raise",.07);animator.queue("settle")
  seed_phase=fposmod(float(t.night.seed)*.37+float(t.night.index)*.78,TAU)
