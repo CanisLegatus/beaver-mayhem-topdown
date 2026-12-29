@@ -35,12 +35,14 @@ var _door_refs:Dictionary={}
 var _door_cache:Dictionary={}
 const DOOR_CACHE_LIMIT:=36
 var _lot_refs:=PackedInt64Array()
+var _refs_in_order:=true
 var _special_refs:Dictionary={}
 var _special_entries:Dictionary={}
 const LOT_STRIDE:=65536
 
 func setup(model)->void:
  _eager.clear();_cells.clear();_door_refs.clear();_door_cache.clear();_lot_refs.clear();_special_refs.clear();_special_entries.clear()
+ _refs_in_order=true
  _fixed=model.get("world_pack")!=null
  _model_ref=weakref(model)
  var pinned_ids:Dictionary={}
@@ -56,6 +58,7 @@ func setup(model)->void:
     _register(_entry(model,cell,index,b))
     continue
    var ref:int=(cell.y*model.chunk_count+cell.x)*LOT_STRIDE+index
+   if index==0 and not _lot_refs.is_empty() and ref<_lot_refs[-1]:_refs_in_order=false
    _lot_refs.append(ref)
    var bucket:=Vector2i(((b.rect.position+_local_door(b))/CELL).floor())
    if not _door_refs.has(bucket):_door_refs[bucket]=PackedInt64Array()
@@ -138,7 +141,7 @@ func in_door_cell(cell:Vector2i)->Array:
 
 ## Indexed metadata query used by market/map/job UI. Distances are measured to
 ## the actual approach, not the lot's chunk centre or the nearest street.
-func query(kinds:Array=[],roles:Array=[],origin:=Vector2.INF,radius:=INF)->Array:
+func query(kinds:Array=[],roles:Array=[],origin:=Vector2.INF,radius:=INF,known_cells:Variant=null)->Array:
  var result:Array=[]
  var filtered:=not kinds.is_empty() or not roles.is_empty()
  var finite_range:=origin.is_finite() and is_finite(radius)
@@ -147,7 +150,22 @@ func query(kinds:Array=[],roles:Array=[],origin:=Vector2.INF,radius:=INF)->Array
  if _fixed:
   var model=_model_ref.get_ref()
   if model==null:return result
-  for ref:int in _lot_refs:
+  # Fixed release lots are encoded in ascending owner-cell order. At first
+  # street zoom, only resolve entries from discovered cells (not their door
+  # buckets: a door can physically fall across the owner's chunk border).
+  var refs:=_lot_refs
+  var use_subset:bool=known_cells!=null and _refs_in_order and known_cells.size()<=maxi(16,refs.size()/16)
+  if use_subset:
+   refs=PackedInt64Array()
+   for cell:Vector2i in known_cells:
+    if not known_cells[cell] or cell.x<0 or cell.y<0 or cell.x>=model.chunk_count or cell.y>=model.chunk_count:continue
+    var first:int=(cell.y*model.chunk_count+cell.x)*LOT_STRIDE
+    var i:=_lot_refs.bsearch(first)
+    while i<_lot_refs.size() and _lot_refs[i]<first+LOT_STRIDE:
+     refs.append(_lot_refs[i]);i+=1
+   refs.sort()
+  for ref:int in refs:
+   if known_cells!=null and not use_subset and not known_cells.get(_cell_of(ref,model.chunk_count),false):continue
    var entry:Dictionary=_special_entries.get(ref,{})
    if entry.is_empty():
     var cell:=_cell_of(ref,model.chunk_count)
@@ -165,6 +183,7 @@ func query(kinds:Array=[],roles:Array=[],origin:=Vector2.INF,radius:=INF)->Array
    result.append(entry)
  # On non-fixed maps this holds all entries; on World30 only the ~49 HQs.
  for entry:Dictionary in _eager.values():
+  if known_cells!=null and not known_cells.get(entry.cell,false):continue
   if filtered and entry.kind not in kinds and entry.role not in roles:continue
   if finite_range and Vector2(entry.approach).distance_squared_to(origin)>radius_sq:continue
   result.append(entry)

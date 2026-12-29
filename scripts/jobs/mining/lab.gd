@@ -7,7 +7,7 @@ const Resolution=preload("res://scripts/systems/scene_resolution.gd")
 const RenderWarm=preload("res://scripts/systems/scene_render_warmup.gd")
 const Stick=preload("res://scripts/jobs/guard_walk_stick.gd")
 const HUT=preload("res://assets/jobs/mining/digger-hut.glb")
-const SITE=preload("res://assets/jobs/mining/digger-site.glb")
+const LEGACY_SITE_PATH:="res://assets/jobs/mining/digger-site.glb"
 const DOOR=preload("res://assets/jobs/mining/digger-door.glb")
 const SHOVEL=preload("res://assets/jobs/mining/digger-shovel.glb")
 const AUGER=preload("res://assets/jobs/mining/digger-auger.glb")
@@ -96,6 +96,7 @@ var render_warm
 var load_us:=0
 var load_started_us:=0
 var warm_state:Array[Dictionary]=[]
+var warm_weather:Dictionary={}
 var warm_particles:GPUParticles3D
 var input_paused:=false
 var step_sound:AudioStreamPlayer3D
@@ -202,7 +203,8 @@ func _build()->void:
  terrain=Terrain.new();space.add_child(terrain);terrain.setup(seed_value,OS.is_debug_build() and OS.get_environment("BEAVER_DIGGER_LEGACY_QA")=="1")
  hut=HUT.instantiate();space.add_child(hut);_finish_model(hut,true);_collision_model(hut)
  if not ResourceLoader.exists("res://assets/jobs/mining/digger-site-upgrade.glb"):
-  site=SITE.instantiate();space.add_child(site);_finish_model(site);_collision_model(site)
+  var legacy_site:=load(LEGACY_SITE_PATH) as PackedScene
+  site=legacy_site.instantiate();space.add_child(site);_finish_model(site);_collision_model(site)
  door=DOOR.instantiate();door.position=HINGE;door.rotation.y=1.48;space.add_child(door);_finish_model(door)
  _collision_model(door,true)
  rack=SHOVEL.instantiate();rack.position=RACK;rack.rotation=Vector3(0.,-PI/2.,-.065);space.add_child(rack);_finish_model(rack)
@@ -251,7 +253,8 @@ func _prepare_render_warmup()->void:
   {"name":"arrive at hut","eye":eye,"toward":eye-cam.global_basis.z},
   {"name":"first turn toward yard","eye":eye,"toward":Vector3(0.,1.4,-3.)},
   {"name":"first look across excavation","eye":Vector3(0.,2.55,-4.),"toward":Vector3(0.,3.1,-19.)},
-  {"name":"excavator from cab and yard","eye":Vector3(-1.5,2.1,-.60),"toward":Vector3(-3.3,1.1,-2.05)},
+  {"name":"excavator from cab and yard","eye":Vector3(-1.5,2.1,-.60),"toward":Vector3(-3.3,1.1,-2.05),
+   "enter":_warm_cab,"restore":_restore_warm_nodes},
   {"name":"shovel and radar","eye":eye,"toward":eye+Vector3.FORWARD,"enter":_warm_tools.bind(false),"restore":_restore_warm_nodes},
   {"name":"auger, clay chips and ore","eye":Vector3(0.,2.25,-3.4),"toward":Vector3(0.,.1,-6.),
    "enter":_warm_tools.bind(true),"restore":_restore_warm_nodes},
@@ -293,15 +296,22 @@ func _warm_delivery()->void:
  _warm_node(delivery.bag_items)
  _warm_node(delivery.contact_shadow);_warm_node(delivery.vehicle_shadow)
 
+func _warm_cab()->void:
+ # Submit the real work beam and instrument light without starting the
+ # engine, consuming fuel, or playing the ignition sound in the loader.
+ _warm_node(ops.machine.lamp);_warm_node(ops.machine.cab_lamp)
+
 func _warm_yard()->void:
  _warm_node(ops.dog);_warm_node(ops.thief)
  ops.thief.global_position=Vector3(4.44,.05,1.24)
  _warm_node(ops.feed_portion);_warm_node(ops.ore_pile);_warm_node(ops.thief_fuel)
- var plan:Dictionary=ops.weather.plan
- if plan.kind!="clear":ops.weather.observe(float(plan.start)+32.)
+ # Use matching prepared shader parameters, including the first storm light.
+ # Sampling a fixed storm time almost always misses the short return stroke.
+ warm_weather=ops.weather.begin_render_warmup()
 
 func _restore_warm_yard()->void:
- if is_instance_valid(ops):ops.weather.observe(float(ops.operations.watch.seconds))
+ if is_instance_valid(ops):ops.weather.end_render_warmup(warm_weather)
+ warm_weather={}
  _restore_warm_nodes()
 
 func _restore_warm_nodes()->void:
@@ -327,8 +337,12 @@ func _collision_model(model:Node3D,dynamic:=false,self_only:=false)->void:
  if self_only:parts.append(model)
  else:parts=model.find_children("*","MeshInstance3D",true,false)
  for mesh:MeshInstance3D in parts:
-  if mesh.mesh==null or mesh.mesh.get_faces().is_empty():continue
-  var c:=CollisionShape3D.new();var tri:=mesh.mesh.create_trimesh_shape();tri.backface_collision=true;c.shape=tri
+  if mesh.mesh==null:continue
+  # create_trimesh_shape already consumes the mesh faces; no second
+  # unpack/allocation just to test whether that buffer would be empty.
+  var tri:=mesh.mesh.create_trimesh_shape()
+  if tri==null:continue
+  var c:=CollisionShape3D.new();tri.backface_collision=true;c.shape=tri
   var solid:PhysicsBody3D=AnimatableBody3D.new() if dynamic else StaticBody3D.new()
   solid.collision_layer=1;solid.collision_mask=0;mesh.add_child(solid);solid.add_child(c)
   raw_collision_meshes+=1
@@ -446,7 +460,7 @@ func _physics_process(dt:float)->void:
   move=move.limit_length()
  ops.step(dt,move)
  if ops.machine.engaged:
-  joystick.axis=axis;joystick.queue_redraw()
+  joystick.axis=axis
   if active_frames%3==0:_refresh()
   return
  var b:=Basis(Vector3.UP,yaw)
@@ -479,7 +493,7 @@ func _physics_process(dt:float)->void:
  var lamp:SpotLight3D=cam.get_node("DeepWorkLight")
  lamp.light_energy=move_toward(lamp.light_energy,0.65*(1.-smoothstep(-6.8,-3.6,body.position.y)),dt*2.)
  if not striking and has_hand_tool() and not operations.carried_can:_carry_rest()
- joystick.axis=axis;joystick.queue_redraw()
+ joystick.axis=axis
  if body.position.y< Terrain.ORIGIN.y-1.0:
   # Defensive fallback only if a corrupted scene drops outside the finite
   # bedrock; never used for ordinary excavation or movement.

@@ -35,6 +35,7 @@ var radar_until:=-1.
 var ore_bin:Node3D
 var ore_pile:Node3D
 var loose_ore:Node3D
+var sale_lump:Node3D
 var dropping_ore:=false
 var feed_bowl:Node3D
 var feed_portion:Node3D
@@ -161,6 +162,9 @@ func _setup_art()->void:
   if anchor:ore_pile=_mount("digger-ore-pile",anchor)
   else:ore_pile=_mount("digger-ore-pile",ore_bin,Vector3(0,.29,0))
  if ore_pile:ore_pile.hide()
+ # Single, non-overlapping sale animation; retain the exact authored mesh.
+ sale_lump=_mount("digger-ore-pile",lab.space)
+ if sale_lump:sale_lump.hide()
  loose_ore=_mount("digger-ore-pile",lab.carry_mount,Vector3(0.,-.64,.07))
  if loose_ore:loose_ore.scale=Vector3.ONE*.25;loose_ore.hide()
  var stash:=_mount("digger-diesel-stash",lab.space,STASH)
@@ -232,6 +236,10 @@ func _weather_voice(id:String,loop_:bool)->AudioStreamPlayer:
 func _exposure()->void:
  var t:=float(operations.watch.seconds)
  weather.observe(t)
+ # Rain motion needs a per-render-frame update only while drops are visible.
+ # The exposure clock remains authoritative and wakes it at the same sample.
+ var animate_drops:=is_instance_valid(weather.drops) and bool(weather.drops.visible)
+ if weather.is_processing()!=animate_drops:weather.set_process(animate_drops)
  var toward:Vector3=sky.update_sky(t)
  solar.look_at_from_position(toward,Vector3.ZERO,Vector3.UP)
  var rain:float=weather.rain
@@ -658,9 +666,10 @@ func _sell()->void:
  if dropping_ore:return
  if operations.carried_ore<=0 or not ore_bin:
   lab._set_notice("Нет добытой руды, которую можно сдать.");return
- var lump:=_mount("digger-ore-pile",lab.space)
+ var lump:=sale_lump
  if not lump:return
  dropping_ore=true
+ lump.rotation=Vector3.ZERO;lump.show()
  lump.global_position=lab.cam.to_global(Vector3(.26,-.37,-.42))
  lump.scale=Vector3.ONE*.37
  var goal:Vector3=ore_pile.global_position if is_instance_valid(ore_pile) else bin_target
@@ -671,7 +680,7 @@ func _sell()->void:
  t.tween_callback(_confirm_sale.bind(lump))
 
 func _confirm_sale(lump:Node3D)->void:
- lump.queue_free();dropping_ore=false
+ lump.hide();dropping_ore=false
  var pay:=operations.sell()
  if pay<=0:return
  lab._set_notice("Приёмка: +$%d за руду."%pay)

@@ -11,6 +11,8 @@ var resident_record_source={}
 var indexed_resident_count=-1
 var resident_seen_at={}
 var resident_guests={}
+var _candidate_inputs:Array=[]
+var _candidate_ids:Array=[]
 var civilian_primed=false
 var presence_primed=false
 var resident_cursor=0
@@ -684,13 +686,26 @@ func resident_candidates(data)->Array:
   resident_record_source=data.people;indexed_resident_count=data.people.size()
   resident_guests.clear()
   resident_home_buckets=data.resident_home_buckets()
- var ids={}
- for zone in state.local_simulation_zones:
-  for id in resident_home_buckets.get(zone,[]):ids[id]=true
-  for id in resident_guests.get(zone,{}):ids[id]=true
+  _candidate_inputs.clear()
+ # Most ticks retain the same roster. Compare exact ordered inputs, not a hash:
+ # body selection uses a cursor, so a change of zone/guest order also matters.
+ var zones:Array=state.local_simulation_zones.keys()
+ var guest_ids:Array=[]
+ for zone in zones:guest_ids.append(resident_guests[zone].keys() if resident_guests.has(zone) else [])
+ var displaced_ids:Array=[]
  for id in state.living.displaced:
-  if state.local_simulation_zones.has(state.living.displaced[id].destination):ids[id]=true
- return ids.keys()
+  if state.local_simulation_zones.has(state.living.displaced[id].destination):displaced_ids.append(id)
+ var inputs=[zones,guest_ids,displaced_ids]
+ if inputs!=_candidate_inputs:
+  var ids={}
+  for i in zones.size():
+   for id in resident_home_buckets.get(zones[i],[]):ids[id]=true
+   for id in guest_ids[i]:ids[id]=true
+  for id in displaced_ids:ids[id]=true
+  _candidate_inputs=inputs
+  _candidate_ids=ids.keys()
+ # Public caller previously owned its result. Don't expose the private cache.
+ return _candidate_ids.duplicate()
 
 func resident_spawn(p,first_pass:bool,occupied:Array)->Vector2:
  var city=game.level.model.civilians

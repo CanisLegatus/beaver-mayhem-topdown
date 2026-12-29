@@ -38,6 +38,16 @@ var initial_build_us:=0
 var nodes:Dictionary={}
 var counts:Dictionary={}
 var revisions:Dictionary={}
+# Parsed surface vertices are a pure function of their eight scalar/material
+# samples (including ore tint). Digs change a handful of samples, even if a
+# seam requires four complete collision meshes to be replaced. Retain one
+# packed copy per surfaced lattice cell, shared across seam owners; never
+# allocate a full-volume cache, and recycle slots released by cuts.
+var surface_slots:Dictionary[Vector3i,int]={}
+var surface_points:=PackedVector3Array()
+var surface_normals:=PackedVector3Array()
+var surface_colors:=PackedColorArray()
+var spare_slots:Array[int]=[]
 var material:ShaderMaterial
 var last_hit:Dictionary={}
 var seed_value:=2000
@@ -53,6 +63,7 @@ func remaining_volume()->float:return maxf(0.,SHIFT_M3-volume())
 func _generate_ore()->void:
  # Distinct bounded clusters, hidden at least one layer under actual rock.
  # Picks run once before play and are not changed by aiming, scanning or digging.
+ _clear_surface_cache()
  ore.clear();deposits.clear();ore_initial=0;ore_removed=0
  var rng:=RandomNumberGenerator.new()
  rng.seed=hash(["digger/ore/v1",seed_value])
@@ -168,16 +179,27 @@ func setup(seed_:int=2000,legacy_qa:=false)->void:
   for x in DIM.x:
    var p:=center(Vector3i(x,0,z))
    var cap:=_height(p.x,p.z)+EXTRA_LAYERS
-   for y in range(mini(DIM.y,ceili(cap)+1)):
-    var c:=Vector3i(x,y,z);var depth:=cap-y
-    var sig:=clampf((cap-float(y)-.5)*1.5,-1.,1.)
-    field[index(c)]=sig if absf(sig)>.0001 else -.001
-    if sig<=0.:continue
-    var m:=1 if depth<=3 else 2 if depth<=8 else 3
-    if y<=1 or x<=1 or z<=1 or x>=DIM.x-2 or z>=DIM.z-2 or p.z>-.40:m=4
-    elif y<6+EXTRA_LAYERS and (x*37+z*13+y*7)%11<4:m=3
-    occupancy[index(c)]=m;initial_solid+=1
-    var ch:=chunk_of(c);counts[ch]=int(counts.get(ch,0))+1
+   var end_y:=mini(DIM.y,ceili(cap)+1)
+   var edge:=x<=1 or z<=1 or x>=DIM.x-2 or z>=DIM.z-2 or p.z>-.40
+   var sample:=z*DIM.x+x
+   # Count each contiguous chunk column once. The sample order,
+   # float32 values, boundary materials and mass ledger are unchanged.
+   for cy in range((end_y+CHUNK-1)/CHUNK):
+    var solid_here:=0
+    for y in range(cy*CHUNK,mini(end_y,(cy+1)*CHUNK)):
+     var depth:=cap-y
+     var sig:=clampf((cap-float(y)-.5)*1.5,-1.,1.)
+     field[sample]=sig if absf(sig)>.0001 else -.001
+     if sig>0.:
+      var m:=1 if depth<=3 else 2 if depth<=8 else 3
+      if y<=1 or edge:m=4
+      elif y<6+EXTRA_LAYERS and (x*37+z*13+y*7)%11<4:m=3
+      occupancy[sample]=m;solid_here+=1
+     sample+=DIM.x*DIM.z
+    if solid_here:
+     var ch:=Vector3i(x/CHUNK,cy,z/CHUNK)
+     counts[ch]=int(counts.get(ch,0))+solid_here
+     initial_solid+=solid_here
  _generate_ore()
  material=ShaderMaterial.new()
  var shader:=Shader.new()
@@ -272,6 +294,33 @@ func _surface_vertex(c:Vector3i)->Array:
  tint/=float(positive);tint.a=1.
  return [ORIGIN+(Vector3(c)+Vector3.ONE*.5+mean)*CELL,normal,tint]
 
+func _clear_surface_cache()->void:
+ surface_slots.clear();surface_points.clear();surface_normals.clear();surface_colors.clear();spare_slots.clear()
+
+func _surface_slot(c:Vector3i)->int:
+ var slot:int=surface_slots.get(c,-1)
+ if slot>=0:return slot
+ var row:=_surface_vertex(c)
+ if row.is_empty():return -1
+ if spare_slots.is_empty():
+  slot=surface_points.size()
+  surface_points.append(row[0]);surface_normals.append(row[1]);surface_colors.append(row[2])
+ else:
+  slot=spare_slots.pop_back()
+  surface_points[slot]=row[0];surface_normals[slot]=row[1];surface_colors[slot]=row[2]
+ surface_slots[c]=slot
+ return slot
+
+func _invalidate_surface_sample(c:Vector3i)->void:
+ # The sample is corner i of the dual cell c - CORNERS[i]. This includes
+ # the one-cell exterior apron and both sides of any chunk boundary.
+ for offset:Vector3i in CORNERS:
+  var dual:=c-offset
+  var slot:int=surface_slots.get(dual,-1)
+  if slot>=0:
+   surface_slots.erase(dual)
+   spare_slots.append(slot)
+
 func _rebuild(ch:Vector3i)->void:
  var low:=ch*CHUNK
  if not in_bounds(low):return
@@ -288,7 +337,9 @@ func _rebuild(ch:Vector3i)->void:
  var normals:=PackedVector3Array()
  var colors:=PackedColorArray()
  var indices:=PackedInt32Array()
- var cache:Dictionary={}
+ var cache:Dictionary[Vector3i,int]={}
+ var quad:Array[Vector3i]=[Vector3i.ZERO,Vector3i.ZERO,Vector3i.ZERO,Vector3i.ZERO]
+ var ids:=PackedInt32Array([0,0,0,0])
  # The hot scan is almost all non-crossing edges. Compute occupancy
  # from the same x-fast data directly, allocating vectors only on a
  # crossing. Explicit bounds match get_cell()'s finite exterior air.
@@ -308,23 +359,25 @@ func _rebuild(ch:Vector3i)->void:
     var pz:bool=z_next and x>=0 and occupancy[at+Z_STRIDE]>0
     if solid==px and solid==py and solid==pz:continue
     var p:=Vector3i(x,y,z)
-    var sides:=[px,py,pz]
     for d in 3:
-     if solid==sides[d]:continue
+     if (d==0 and solid==px) or (d==1 and solid==py) or (d==2 and solid==pz):continue
      var u:Vector3i=AXES[(d+1)%3];var v:Vector3i=AXES[(d+2)%3]
-     var quad:=[p-u-v,p-v,p,p-u]
-     var ids:=PackedInt32Array()
-     for corner:Vector3i in quad:
-      if not cache.has(corner):
-       var row:=_surface_vertex(corner)
-       if row.is_empty():break
-       cache[corner]=vertices.size()
-       vertices.append(row[0]);normals.append(row[1]);colors.append(row[2])
-      ids.append(int(cache[corner]))
-     if ids.size()!=4:continue
-     # Vertex winding is clockwise in Godot (backfaces remain collision).
-     if solid:indices.append_array(PackedInt32Array([ids[0],ids[2],ids[1],ids[0],ids[3],ids[2]]))
-     else:indices.append_array(PackedInt32Array([ids[0],ids[1],ids[2],ids[0],ids[2],ids[3]]))
+     quad[0]=p-u-v;quad[1]=p-v;quad[2]=p;quad[3]=p-u
+     var complete:=true
+     for i in 4:
+      var corner:=quad[i]
+      var id:int=cache.get(corner,-1)
+      if id<0:
+       var slot:=_surface_slot(corner)
+       if slot<0:
+        complete=false;break
+       id=vertices.size();cache[corner]=id
+       vertices.append(surface_points[slot]);normals.append(surface_normals[slot]);colors.append(surface_colors[slot])
+      ids[i]=id
+     if not complete:continue
+     # Same clockwise indices, without one temporary packed array per quad.
+     indices.append(ids[0]);indices.append(ids[2] if solid else ids[1]);indices.append(ids[1] if solid else ids[2])
+     indices.append(ids[0]);indices.append(ids[3] if solid else ids[2]);indices.append(ids[2] if solid else ids[3])
  var tri:=indices.size()/3
  if previous.is_empty():
   if indices.is_empty():return
@@ -396,6 +449,7 @@ func dig(contact:Vector3,normal:Vector3,feet:Vector3,has_tool:bool,supported:boo
   if ore.has(c):
    valuable+=int(ore[c]);ore.erase(c)
   occupancy[index(c)]=0;field[index(c)]=-1.;used+=PRICES[m];dug.append(c)
+  _invalidate_surface_sample(c)
   var key:=chunk_of(c);counts[key]=int(counts.get(key,0))-1;dirty[key]=true
   for az in range(-1,2):
    for ay in range(-1,2):

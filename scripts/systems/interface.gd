@@ -143,6 +143,10 @@ func _open_guard_lab(job:="guard")->void:
  var lab_script=load(lab_path)
  guard_lab=lab_script.new();panel.add_child(guard_lab)
  guard_lab.closed.connect(_close_guard_lab,CONNECT_ONE_SHOT)
+ # The quarry has its own 3D viewport and clock, exactly like the guard shift.
+ # Keep the existing city resident but stop its hidden draw and physics work,
+ # including during site construction and shader warm-up. Exit restores it.
+ if job=="digger":game.begin_guard_world_isolation(guard_lab)
  guard_lab.begin(game,panel,job)
 
 func _close_guard_lab()->void:

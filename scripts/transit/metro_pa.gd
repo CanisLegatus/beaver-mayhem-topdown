@@ -7,6 +7,7 @@ const DOOR_WARNING:=3.05
 const RADIUS:=22.0
 const NAMES=preload("res://scripts/transit/metro_names.gd")
 
+var _recordings:Dictionary={} # Compressed streams; lives only as long as this station.
 var speaker:AudioStreamPlayer3D
 var stamp:=""
 var was_open:=false
@@ -20,7 +21,17 @@ var sequence:=0
 var last_duration:=0.0
 const FRONTIER_TEXT:="Здесь заканчивается территория. Конечная для этого поезда. Чтобы продолжить поездку, пересядьте на следующий состав."
 
-func setup(train:Node3D)->void:
+func setup(train:Node3D,stops:Array=[])->void:
+ # Only this world's voiced metro stops; no bus, unknown station, decoded PCM
+ # or persistent game-wide cache. The mixer still decodes Vorbis on playback.
+ if not stops.is_empty():
+  _recording("close")
+  _recording("frontier_terminal")
+  for stop:Dictionary in stops:
+   var key:=str(stop.get("pa_key",""))
+   if stop.get("mode","")!="metro" or not NAMES.NAMES.has(key):continue
+   _recording("arrival_"+key)
+   _recording("next_"+key)
  speaker=AudioStreamPlayer3D.new()
  speaker.bus=&"SFX"
  speaker.unit_size=3.5
@@ -62,15 +73,21 @@ func tick(dt:float,train_visible:bool,listener:Vector3,enabled:bool,service:Stri
  was_open=open;was_moving=moving
  return mix_db
 
+func _recording(clip:String)->AudioStreamOggVorbis:
+ if _recordings.has(clip):return _recordings[clip]
+ var path:=ROOT+clip+".ogg"
+ var recording:AudioStreamOggVorbis
+ if ResourceLoader.exists(path,"AudioStreamOggVorbis"):recording=load(path) as AudioStreamOggVorbis
+ elif clip=="frontier_terminal" and FileAccess.file_exists(path):recording=AudioStreamOggVorbis.load_from_file(path)
+ _recordings[clip]=recording
+ return recording
+
 func _play(kind:String,stop:Dictionary)->void:
  var key:=str(stop.get("pa_key",""))
  # Never substitute a different station for malformed or unvoiced data.
  if kind not in ["close","frontier_terminal"] and not NAMES.NAMES.has(key):return
  var clip:=kind if kind in ["close","frontier_terminal"] else kind+"_"+key
- var path:=ROOT+clip+".ogg"
- var recording:AudioStreamOggVorbis
- if ResourceLoader.exists(path,"AudioStreamOggVorbis"):recording=load(path) as AudioStreamOggVorbis
- elif kind=="frontier_terminal" and FileAccess.file_exists(path):recording=AudioStreamOggVorbis.load_from_file(path)
+ var recording:=_recording(clip)
  if recording==null:return
  if speaker.playing:speaker.stop()
  speaker.stream=recording

@@ -79,10 +79,25 @@ static func decks()->Array:
   result.append(Rect2(x-w*.5,y-l,w,l+90.))
  return result
 
+# Shoreline and building footprints are immutable authored data. Precompute only
+# rectangle values, never expose these shared arrays to callers or modify them
+# from chunk workers; ports()/landmarks() still return caller-owned dictionaries.
+static var _walk_decks:Array=decks()
+static var _solid_lots:Array[Rect2]=_build_solid_lots()
+
+static func _static_init()->void:
+ _walk_decks.make_read_only()
+ _solid_lots.make_read_only()
+
+static func _build_solid_lots()->Array[Rect2]:
+ var rects:Array[Rect2]=[]
+ for item:Dictionary in landmarks():rects.append(item.lot)
+ return rects
+
 static func water(pos:Vector2,padding:=0.)->bool:
  if pos.y<OPEN_WATER_END-padding:return true
  if pos.y>=0. or pos.y>=coast_y(pos.x)+padding:return false
- for deck:Rect2 in decks():
+ for deck:Rect2 in _walk_decks:
   var dry:=deck.grow(-padding)
   if dry.has_area() and dry.has_point(pos):return false
  return true
@@ -130,8 +145,8 @@ static func structure_blocked(p:Vector2,padding:=0.)->bool:
  for site:Dictionary in HARBOURS:
   if absf(p.x-float(site.x))<2000.:near=true;break
  if not near:return false
- for item:Dictionary in landmarks():
-  if item.lot.grow(padding).has_point(p):return true
+ for lot:Rect2 in _solid_lots:
+  if lot.grow(padding).has_point(p):return true
  return false
 
 static func place_landmark(canvas,item:Dictionary)->void:

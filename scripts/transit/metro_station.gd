@@ -491,6 +491,7 @@ func _ready()->void:
  var script:=load("res://scripts/transit/metro_audio.gd") as GDScript if ResourceLoader.exists("res://scripts/transit/metro_audio.gd") else null
  if script!=null and script.can_instantiate():
   audio=script.new();root_3d.add_child(audio)
+  audio.warm_station_cues()
   if audio.has_method("loop_at"):
    rolling=audio.loop_at("rolling",Vector3(1,-.28,0),-2.5,50.,train)
    motor=audio.loop_at("traction",Vector3(1,-.24,0),-6.5,38.,train)
@@ -512,7 +513,7 @@ func _ready()->void:
  if is_instance_valid(audio) and audio.has_method("loop_at"):
   neighbouring_roll=audio.loop_at("rolling",Vector3(0,-.24,0),-14.,58.,gallery.other)
   neighbouring_roll.unit_size=5.
- announcer.setup(train)
+ announcer.setup(train,game.transit_network.stops)
  _hud()
  feedback=preload("res://scripts/interiors/metro_feedback.gd").new();feedback.mount(self)
  station_resident.mount(self)

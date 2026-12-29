@@ -29,6 +29,9 @@ var lamp_ids:Array[int]=[]
 var last_eye:=Vector3.INF
 var last_forward:=Vector3.ZERO
 var last_lamp_pos:=Vector3.INF
+var _lamp_points:=PackedVector3Array()
+var _lamp_dist:=PackedFloat64Array()
+var _lamp_active:=PackedByteArray()
 var east:=false
 var west:=false
 var direct:=false
@@ -120,6 +123,12 @@ func _finish_family()->void:
  if FileAccess.file_exists(lamp_file):
   var data=JSON.parse_string(FileAccess.get_file_as_string(lamp_file))
   if data is Dictionary:light_marks=data.get("lights",[])
+ _lamp_points.resize(light_marks.size())
+ _lamp_dist.resize(light_marks.size())
+ _lamp_active.resize(light_marks.size());_lamp_active.fill(0)
+ for i in light_marks.size():
+  var xyz:Array=light_marks[i][0]
+  _lamp_points[i]=Vector3(xyz[0],xyz[1],xyz[2])
  for i in mini(6,light_marks.size()):
   var l:=OmniLight3D.new();l.shadow_enabled=false;l.omni_attenuation=1.36;add_child(l);lamps.append(l);lamp_ids.append(-1)
  last_lamp_pos=Vector3.INF
@@ -205,16 +214,25 @@ static func zp(z:float,x1:float,x2:float,y1:float,y2:float)->Array:
 func _lights(eye:Vector3)->void:
  if not last_lamp_pos.is_finite() or eye.distance_squared_to(last_lamp_pos)>.18*.18:
   last_lamp_pos=eye
+  # Most moves don't change the six selected sources. If no outsider
+  # beats the furthest selected source, all slots provably stay put. Ties
+  # still run the original sort to retain the engine's exact tie handling.
+  var furthest:=-1.0;var nearest_other:=INF
+  for i in _lamp_points.size():
+   var d:=eye.distance_squared_to(_lamp_points[i]);_lamp_dist[i]=d
+   if _lamp_active[i]:furthest=maxf(furthest,d)
+   else:nearest_other=minf(nearest_other,d)
+  if furthest>=0.0 and furthest<nearest_other:return
   var ids:=range(light_marks.size())
-  ids.sort_custom(func(i,j):
-   var ai:Array=light_marks[i][0];var aj:Array=light_marks[j][0]
-   return eye.distance_squared_to(Vector3(ai[0],ai[1],ai[2]))<eye.distance_squared_to(Vector3(aj[0],aj[1],aj[2])))
+  ids.sort_custom(func(i:int,j:int):return _lamp_dist[i]<_lamp_dist[j])
   var rem:=ids.slice(0,lamps.size());var free:Array[int]=[]
   for i in lamps.size():
    if lamp_ids[i] in rem:rem.erase(lamp_ids[i])
    else:free.append(i)
   for i in free.size():
    var slot:=free[i];var idx:int=rem[i];var m:Array=light_marks[idx];var p:Array=m[0];var lamp:=lamps[slot]
+   if lamp_ids[slot]>=0:_lamp_active[lamp_ids[slot]]=0
+   _lamp_active[idx]=1
    lamp.position=Vector3(p[0],p[1],p[2]);lamp.light_color=Color("#"+str(m[2]));lamp.light_energy=float(m[1])*.0105;lamp.omni_range=float(m[3]);lamp_ids[slot]=idx
 
 func update_camera(cam:Camera3D)->void:

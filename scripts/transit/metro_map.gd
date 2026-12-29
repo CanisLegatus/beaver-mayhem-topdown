@@ -17,6 +17,10 @@ var route_lines:Array[Dictionary]=[]
 var express_variants:Array[Dictionary]=[]
 var stop_by_id:Dictionary={}
 var connections:Dictionary={}
+# Built from the immutable route topology, not train/service state. A map
+# zoom or arriving train cannot invalidate these two small read indices.
+var route_by_id:Dictionary={}
+var corridor_counts:Dictionary={}
 var live:Dictionary={}
 var geometry:Dictionary={}
 var layout_area:=Rect2()
@@ -42,6 +46,7 @@ var selected_stop:=""
 func setup(network,poster:=false)->void:
  poster_mode=poster
  route_lines.clear();express_variants.clear();stop_by_id.clear();connections.clear();geometry.clear()
+ route_by_id.clear();corridor_counts.clear()
  city_ring=false
  if network==null:return
  for candidate:Dictionary in network.lines:
@@ -68,6 +73,14 @@ func setup(network,poster:=false)->void:
   for id:String in ids:
    if not connections.has(id):connections[id]=[]
    connections[id].append(str(row.id))
+ # Preserve the old first-match lookup order, including express variants.
+ for rows in [route_lines,express_variants]:
+  for row:Dictionary in rows:
+   if not route_by_id.has(row.id):route_by_id[row.id]=row
+ for id:String in connections:
+  var families:Dictionary={}
+  for route:String in connections[id]:families[line_info(route).get("base_line",route)]=true
+  corridor_counts[id]=families.size()
  queue_redraw()
 
 func _ready()->void:
@@ -171,6 +184,7 @@ func _build_explorer()->void:
  graph.express_variants=express_variants
  graph.stop_by_id=stop_by_id
  graph.connections=connections
+ graph.route_by_id=route_by_id;graph.corridor_counts=corridor_counts
  graph.live=live
  map_clip.add_child(graph)
  directory=ScrollContainer.new()
@@ -334,18 +348,10 @@ func transfer_stop(station:String,line_id:String,direction:int)->String:
  return ""
 
 func line_info(line_id:String)->Dictionary:
- for line:Dictionary in route_lines:
-  if line.id==line_id:return line
- for line:Dictionary in express_variants:
-  if line.id==line_id:return line
- return {}
+ return route_by_id.get(line_id,{})
 
 func corridor_count(id:String)->int:
- var families:Dictionary={}
- for row_id:String in connections.get(id,[]):
-  var row:=line_info(row_id)
-  families[row.get("base_line",row_id)]=true
- return families.size()
+ return int(corridor_counts.get(id,0))
 
 func name_of(id:String)->String:
  return str(stop_by_id.get(id,{}).get("name",""))
@@ -483,7 +489,12 @@ func _place_city(area:Rect2)->bool:
   if not schematic_only:width=minf(151.,width)
   for offset:Vector2 in [Vector2(16.,-8.),Vector2(-width-16.,-8.),Vector2(-width*.5,16.),Vector2(-width*.5,-34.),Vector2(14.,15.),Vector2(-width-14.,15.)]:
    var bounds:=Rect2(p+offset,Vector2(width,17.))
-   if not safe.encloses(bounds) or reserved.any(func(r):return r.intersects(bounds.grow(2.))):continue
+   if not safe.encloses(bounds):continue
+   var padded:=bounds.grow(2.)
+   var overlap:=false
+   for other:Rect2 in reserved:
+    if other.intersects(padded):overlap=true;break
+   if overlap:continue
    label_boxes[id]=bounds;reserved.append(bounds)
    break
  geometry={"points":rows,"city":true,"cross":false,"hub":"","label_boxes":label_boxes}

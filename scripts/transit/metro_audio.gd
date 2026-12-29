@@ -45,6 +45,13 @@ func _stream(cue: String, loop: bool) -> AudioStreamOggVorbis:
   _loaded[cache_key] = clip
  return _loaded[cache_key] as AudioStreamOggVorbis
 
+# Retain compressed resources for this visit only, before handing control to the
+# player. Loops start in _ready; do not silently start one-shots to "warm" them.
+func warm_station_cues() -> void:
+ for cue in ["approach","brake","departure","door_open","door_close","annex_open","annex_close","electric_brake"]:
+  _stream(cue, false)
+ _stream("creek", true)
+
 func style_descent(player: AudioStreamPlayer3D, creek: bool) -> void:
  if not is_instance_valid(player):return
  var cue := "creek" if creek else "escalator"

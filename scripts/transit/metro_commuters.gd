@@ -129,6 +129,9 @@ func _spawn(s,i:int,state:String,p:Vector2,parent:Node3D,side:=0)->void:
  var person:={"origin":origin,"id":serial,"gate":i,"node":node,"sprite":art,"state":state,"p":p,"route":PackedVector2Array(),
   "side":side,"carrier":parent if state=="ride" else null,"walks_world":state=="enter" and side==1,"cursor":0,"delay":0.,"speed":1.46+float(serial%5)*.084,"stride":float(serial),
   "hops":2 if i==(stops+1)%MARKS.size() else 1,"on_train":state=="ride","crossings":0,"start":s.current_stop.id}
+ # A physical commuter keeps this look throughout its route and reparenting.
+ var key:String=art.get_meta("octant_look","")
+ person.look_key=key;person.stride_m=Octants.stride_for(key,1.40);person.pose_count=Octants.moving_frames(key)
  flow.set_goal(s,person)
  people.append(person)
  high_water=maxi(high_water,people.size())
@@ -276,35 +279,45 @@ func arriving_track(s,old_side:int,new_side:int)->void:
 func _pose(s,person:Dictionary,dt:float)->void:
  var p:Vector2=person.p
  var walk:bool=person.state in ["enter","exit","in","out","panic"] and person.delay<=0.
- var previous:Vector3=person.node.global_position
+ var node:Node3D=person.node
+ var sprite:Sprite3D=person.sprite
  var lift:float=0.
  var bob:=.96 if person.state=="ride" else .70
  var place:Vector2=p if person.walks_world else Track.surface(p,person.side)
  var local:Vector3=Vector3(p.x,0.,p.y-TRACK_Z) if person.on_train else Vector3(place.x,s._floor(place),place.y)
- # Close to an oncoming player give way slightly to preserve the sight line.
  if not person.on_train and not s.moving and place.distance_squared_to(s.pose)<.85*.85 and p.y<26.:
   local.x+=(.85-place.distance_to(s.pose))*(1. if place.x>=s.pose.x else -1.)*.48
- person.node.position=local
- var delta:Vector3=person.node.global_position-previous
+ var delta:=Vector3.ZERO
+ if node.position!=local:
+  var previous:Vector3=node.global_position
+  node.position=local
+  delta=node.global_position-previous
  var moving:=walk and Vector2(delta.x,delta.z).length()>.0001 and delta.length()<.75
- var key:String=person.sprite.get_meta("octant_look","")
+ var key:String=person.look_key
  if moving:
-  person.stride+=delta.length()/Octants.stride_for(key,1.40)*TAU
+  person.stride+=delta.length()/person.stride_m*TAU
   person.heading=delta
   lift=absf(sin(person.stride))*.026
- if Octants.animated(key):
+ var count:int=person.pose_count
+ if count>=2:
   var heading:Vector3=person.get("heading",Vector3(0.,0.,1. if person.side==0 else -1.))
-  var sector:=Direction.sector(heading,s.camera.global_position-person.node.global_position,int(person.get("octant_sector",0)))
-  var pose:int=Octants.pose_at(key,float(person.stride)/TAU,moving)
+  var sector:=Direction.sector(heading,s.camera.global_position-node.global_position,int(person.get("octant_sector",0)))
+  var pose:int=Octants.pose_index(count,float(person.stride)/TAU,moving,key)
   lift=0.
-  person.sprite.texture=Octants.texture(key,sector,pose);person.sprite.flip_h=sector>4
-  person.octant_sector=sector
+  # The atlas tile is immutable. A stationary rider commonly keeps the
+  # same sector and pose for hundreds of frames, including aboard a train.
+  # The orientation calculation still uses the real camera every tick.
+  if sector!=person.get("octant_sector",-1) or pose!=person.get("draw_pose",-1):
+   sprite.texture=Octants.texture(key,sector,pose)
+   person.octant_sector=sector
+   person.draw_pose=pose
+  if sprite.flip_h!=(sector>4):sprite.flip_h=sector>4
  if person.has("panic_hit"):
   person.panic_hit=maxf(0.,person.panic_hit-dt)
   person.sprite.modulate=Color.WHITE.lerp(Color(1.,.49,.28),person.panic_hit/.28)
   if person.panic_hit<=0.:person.erase("panic_hit")
- person.sprite.position.y=bob+lift
- person.sprite.position.x=0.
+ var at:Vector3=sprite.position
+ if at.x!=0.0 or at.y!=bob+lift:sprite.position=Vector3(0.,bob+lift,at.z)
 
 func _live_side(s,side:int)->void:
  var focused:bool=side==s.track_side

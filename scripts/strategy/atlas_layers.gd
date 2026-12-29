@@ -101,8 +101,7 @@ func setup(g)->void:
 
 func refresh_services(g)->void:
  services.clear();bins.clear();last_explored=g.level.explored.size()
- for item in Signs.collect(g):
-  if not item.visible:continue
+ for item in Signs.collect(g,true):
   services[item.id]=item;bucket(item)
  for id in g.strategy.state.territories:last_owners[id]=g.strategy.state.territories[id].owner
  ready=true

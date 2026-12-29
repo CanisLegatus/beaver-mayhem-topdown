@@ -8,14 +8,14 @@ const KINDS:=["hospital","police","civil_admin","shop","home"]
 const PORTAL_KINDS:=["hospital","police","civil_admin","shop"]
 const CELL_SIZE:=800.0
 
-static func collect(game)->Array:
+static func collect(game,visible_only:=false)->Array:
  var result:Array=[]
  if game==null or not is_instance_valid(game.level):return result
  var level=game.level
  var state=game.strategy.state if is_instance_valid(game.strategy) else null
  var known:Dictionary=level.explored
  if game.building_portals!=null:
-  for entry:Dictionary in game.building_portals.query(PORTAL_KINDS):
+  for entry:Dictionary in game.building_portals.query(PORTAL_KINDS,[],Vector2.INF,INF,known if visible_only else null):
    var kind:String=entry.get("kind","")
    if kind not in PORTAL_KINDS:continue
    var building:Dictionary=entry.get("building",{})
@@ -34,9 +34,10 @@ static func collect(game)->Array:
  var door:Vector2=home.get("door",Vector2.INF)
  if not home.is_empty() and not home.get("destroyed",false) and door.is_finite():
   var cell:Vector2i=home.get("cell",Vector2i((door/CELL_SIZE).floor()))
-  var district:String=level.model.province(cell)
-  result.append(_record(HOME_ID,"home",door,known.get(cell,false),district,
-   _owner(state,district,level.model.owner_at(cell)),"Мой дом","player_home"))
+  if not visible_only or known.get(cell,false):
+   var district:String=level.model.province(cell)
+   result.append(_record(HOME_ID,"home",door,known.get(cell,false),district,
+    _owner(state,district,level.model.owner_at(cell)),"Мой дом","player_home"))
  result.sort_custom(func(a,b):return a.id<b.id)
  return result
 

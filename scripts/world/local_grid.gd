@@ -69,10 +69,18 @@ static func block_in(target:AStarGrid2D,rect:Rect2,bounds:Rect2i):
  var r=rect.grow(18)
  var a=Vector2i(((r.position-Vector2.ONE*STEP/2)/STEP).floor())
  var b=Vector2i(((r.end-Vector2.ONE*STEP/2)/STEP).floor())
- for y in range(maxi(a.y,bounds.position.y),mini(b.y,bounds.end.y-1)+1):
-  for x in range(maxi(a.x,bounds.position.x),mini(b.x,bounds.end.x-1)+1):
-   var cell=Vector2i(x,y)
-   if r.has_point(center(cell)):target.set_point_solid(cell,true)
+ # Raster centers form an axis-aligned lattice. Trim the same inclusive
+ # candidates to Rect2's half-open footprint, then fill them in native code.
+ var lo=a.max(bounds.position)
+ var hi=b.min(bounds.end-Vector2i.ONE)
+ if lo.x>hi.x or lo.y>hi.y:return
+ var low_center=center(lo)
+ var high_center=center(hi)
+ if low_center.x<r.position.x:lo.x+=1
+ if low_center.y<r.position.y:lo.y+=1
+ if high_center.x>=r.end.x:hi.x-=1
+ if high_center.y>=r.end.y:hi.y-=1
+ if hi.x>=lo.x and hi.y>=lo.y:target.fill_solid_region(Rect2i(lo,hi-lo+Vector2i.ONE),true)
 
 static func center(cell:Vector2i)->Vector2:return Vector2(cell)*STEP+Vector2.ONE*STEP/2
 
