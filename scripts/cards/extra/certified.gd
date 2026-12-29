@@ -9,22 +9,29 @@ static func _shuffle(a:Array,rng:RandomNumberGenerator):
 static func _id(r:int,s:int)->int:return 13*s+r-1
 static func opening(st:Dictionary,rng:RandomNumberGenerator)->Dictionary:
 	var g:String=st.game
+	var lesson=int(st.seed)==20270101
 	var z:Dictionary=st.z
 	for k in z:z[k]=[]
 	st.proof=[]
 	var suits=[0,1,2,3]
 	_shuffle(suits,rng)
 	if g=="scorpion":
+		var srcs=[0,1,2]
+		var dests=[4,5,6]
+		var spares=[10,9,8]
+		if not lesson:_shuffle(srcs,rng);_shuffle(dests,rng);_shuffle(spares,rng)
 		for i in 4:
-			for r in range(1,8):z[_t(i)].append(_id(r,suits[i]))
+			var src=srcs[i] if i<3 else 3
+			for r in range(1,8):z[_t(src)].append(_id(r,suits[i]))
 		for i in 3:
-			z[_t(4+i)].append(_id(10-i,suits[3]))
-			for r in range(13,7,-1):z[_t(4+i)].append(_id(r,suits[i]))
-			for j in 7:_emit(st,"move",_t(i),_t(4+i))
+			var dst=dests[i]
+			z[_t(dst)].append(_id(spares[i],suits[3]))
+			for r in range(13,7,-1):z[_t(dst)].append(_id(r,suits[i]))
+			for j in 7:_emit(st,"move",_t(srcs[i]),_t(dst))
 		z.stock=[_id(11,suits[3]),_id(12,suits[3]),_id(13,suits[3])]
 		_emit(st,"deal","stock","table",3)
 		_emit(st,"move","t1","t0");_emit(st,"move","t2","t0")
-		for i in 3:_emit(st,"move",_t(4+i),"t0")
+		for r in [10,9,8]:_emit(st,"move",_t(dests[spares.find(r)]),"t0")
 		for i in 7:_emit(st,"move","t3","t0")
 	elif g=="forty_thieves":
 		var slots=[]
@@ -46,7 +53,9 @@ static func opening(st:Dictionary,rng:RandomNumberGenerator)->Dictionary:
 		var sequence=[]
 		for i in 13:
 			var r=(int(st.base)+i-1)%13+1
-			for s in suits:sequence.append(_id(r,s))
+			var lane=suits.duplicate()
+			if not lesson and i>0:_shuffle(lane,rng)
+			for s in lane:sequence.append(_id(r,s))
 		z.f0=[sequence.pop_front()]
 		for n in 13:
 			var c=int(sequence.pop_front());z.reserve.push_front(c)
@@ -84,7 +93,22 @@ static func opening(st:Dictionary,rng:RandomNumberGenerator)->Dictionary:
 				for j in 5:order.append(i)
 			_shuffle(order,rng)
 		else:
-			for i in range(27,-1,-1):order.append(i)
+			if lesson:
+				for i in range(27,-1,-1):order.append(i)
+			else:
+				var available=range(28)
+				var removed={}
+				while not available.is_empty():
+					var free=[]
+					for i in available:
+						var blockers=[]
+						if i<3:blockers=[3+i*2,4+i*2]
+						elif i<9:
+							var b=9+(i-3)/2*3+(i-3)%2;blockers=[b,b+1]
+						elif i<18:blockers=[i+9,i+10]
+						if blockers.all(func(j):return removed.has(j)):free.append(i)
+					var choice=free[rng.randi_range(0,free.size()-1)]
+					available.erase(choice);removed[choice]=true;order.append(choice)
 		var draws=[]
 		for n in order.size():
 			var batch=n/12
