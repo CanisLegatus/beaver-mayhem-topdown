@@ -112,6 +112,7 @@ var guard_overlay:Panel
 var guard_overlay_kind:=""
 var card_games:Dictionary=CardStore.fresh()
 var card_game_host:Control
+var card_book_board:Node
 var card_library:Node3D
 var card_spatial_surface:Node3D
 var card_spatial_book:Node3D
@@ -125,6 +126,16 @@ var card_spatial_lens:=56.0
 var card_spatial_table_pose:=Transform3D.IDENTITY
 var card_spatial_read_pose:=Transform3D.IDENTITY
 var card_spatial_offset:=0.0
+var card_spatial_focused:=true
+var card_spatial_departed:=false
+var card_spatial_home:=Transform3D.IDENTITY
+var card_spatial_glance:=Transform3D.IDENTITY
+var card_spatial_free_lens:=56.0
+var card_spatial_pointer:=-2
+var card_spatial_dragged:=false
+var card_spatial_last:=Vector2.ZERO
+var card_spatial_anchor:=Vector2.ZERO
+var card_spatial_resume_delay:=0.0
 var deal_animation_left:=0.0
 var deal_card_order:=-1
 var checkout_ring_repeat:=0.0
@@ -1759,16 +1770,7 @@ func _profile_slice(label:String)->void:
  guard_profile_mark=now
 
 func _process(dt:float)->void:
- if is_instance_valid(card_game_host) and not view_in_motion and card_spatial_page!=String(card_game_host.get("_page")):
-  card_spatial_page=String(card_game_host.get("_page"))
-  if card_spatial_page=="book" and is_instance_valid(card_spatial_book):cozy.mark_room(card_spatial_book)
-  if not bool(card_spatial_restore.get("held",false)) and card_spatial_kind!="" and not (card_spatial_kind=="library" and dog_view):
-   var lens:=card_spatial_lens
-   if card_spatial_page=="book":lens=32.0 if card_spatial_kind=="multi" else 39.0
-   camera.fov=lens
-   camera.transform=card_spatial_read_pose if card_spatial_page=="book" else card_spatial_table_pose
-   camera.h_offset=0. if card_spatial_page=="book" else card_spatial_offset
-   head_look.wanted=camera.transform;head_look._angles(camera.basis)
+ if is_instance_valid(card_game_host):_cards_spatial_step(dt)
  if night.is_empty() or receipt_sent or not is_visible_in_tree():return
  _flashlight_tick(dt)
  if guard_profile_enabled:guard_profile_mark=Time.get_ticks_usec()
@@ -1944,6 +1946,10 @@ func _flashlight_tick(dt:float)->void:
 
 # Shared card host attaches only on demand; the physical booth clock, radios,
 # thieves, weather and all actors keep processing beneath the modal.
+# Bound by the actual game-owned WorkBoard; no singleton or secondary wallet.
+func bind_book_inventory(board:Node)->void:
+ card_book_board=board
+
 func open_card_games(kind:String)->void:
  if kind not in ["solo","multi","library"] or night.is_empty() or night.finished or _guard_asleep() or guard_overlay_open() or view_in_motion or salt.aimed:return
  if kind!="library" and _checkin_required():return
@@ -1975,6 +1981,7 @@ func open_card_games(kind:String)->void:
    Payroll.note_wallet(night,"cards_cash",delta)
    return true]
  card_game_host.setup(card_games,"guard",kind,funds,false,kind=="multi")
+ if is_instance_valid(card_book_board):card_game_host.set_book_take(Callable(card_book_board,"book_take"),Callable(card_book_board,"book_owned"),Callable(card_book_board,"book_reading"),Callable(card_book_board,"book_write_reading"))
  var extents:=_mount_cards_spatial(kind)
  card_game_host.attach_spatial(card_spatial_surface,card_spatial_book,camera,extents[0],extents[1])
  guard_overlay.add_child(card_game_host);card_game_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1990,6 +1997,7 @@ func open_card_games(kind:String)->void:
 func _mount_cards_spatial(kind:String)->Array[Vector2]:
  card_spatial_kind=kind
  card_spatial_page=""
+ card_spatial_focused=true;card_spatial_departed=false;card_spatial_pointer=-2;card_spatial_resume_delay=0.
  card_spatial_restore={"pose":camera.transform,"fov":camera.fov,"h_offset":camera.h_offset,"wanted":head_look.wanted,"looking":head_look.looking,"peeking":head_look.peeking}
  var held:bool=kind=="library" and (dog_view or (is_instance_valid(head_look.walk) and head_look.walk.active))
  var was_walking:bool=is_instance_valid(head_look.walk) and head_look.walk.active
@@ -1998,15 +2006,16 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
  if held:head_look.looking=false;head_look.peeking=false
  card_spatial_surface.clear();card_spatial_surface.hide()
  card_spatial_book=Node3D.new();card_spatial_book.name="GuardPhysicalBook"
- space.add_child(card_spatial_book)
+ camera.add_child(card_spatial_book)
+ card_spatial_book.transform=Transform3D(Basis(Vector3.RIGHT,PI*.5),Vector3(0.,-.015,-.44))
  var extent:=Vector2(1.056,.650)
- var book_extent:=Vector2(.60,.43)
+ var book_extent:=Vector2(.53,.36)
  var center:=Vector3(0,.807,-3.830)
  var angle:=0.
  if kind=="multi":
   center=GuardDurakTray.SURFACE+Vector3.UP*.009
   angle=-PI*.5
-  extent=Vector2(.660,.500);book_extent=Vector2(.50,.37)
+  extent=Vector2(.660,.500)
   # Reuse the authored bevelled wood and wool tray mesh for a larger leaf
   # laid over this side table. During ordinary Durak the leaf is absent.
   var tray_top:=durak_tray.get_node_or_null("CardStand") as MeshInstance3D
@@ -2034,23 +2043,21 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
    if stamp.visible:card_spatial_hidden.append(stamp);stamp.hide()
  card_spatial_surface.position=center
  card_spatial_surface.rotation.y=angle
- card_spatial_book.transform=card_spatial_surface.transform
- card_spatial_book.position.y+=.013
- if held:
-  # At the book shelf a standing reader holds the open book just in front of
-  # the eyes. No player-world movement or teleport to a separate room.
-  var focus:=camera.transform
-  card_spatial_book.global_transform=Transform3D(focus.basis*Basis(Vector3.RIGHT,PI*.5),focus.origin-focus.basis.z*.44-focus.basis.y*.055)
-  book_extent=Vector2(.35,.25)
- else:
-  var eye:=durak_transform.origin if kind=="multi" else table_transform.origin
+ if not held:
+  card_spatial_home=durak_transform if kind=="multi" else table_transform
+  card_spatial_glance=card_spatial_home
+  card_spatial_free_lens=58.0 if kind=="multi" else 56.0
+  # The same chair supports two eye poses: natural world gaze and a short
+  # forward lean above the felt. A slight tilt preserves the physical
+  # orientation and shallow depth of the cards. The player's body stays put.
+  var lean:=Vector3(0.,.60 if kind=="multi" else .78,.035).rotated(Vector3.UP,angle)
+  var eye:=center+lean
   var goal:=Transform3D(Basis.looking_at(center-eye,Vector3.UP),eye)
-  card_spatial_offset=.13 if kind=="multi" else .21
+  card_spatial_offset=0.
   card_spatial_table_pose=goal
-  card_spatial_read_pose=Transform3D(Basis.looking_at(center-eye,Vector3.UP),eye)
+  card_spatial_read_pose=card_spatial_home
   _set_guard_lens("dog" if kind=="multi" else "desk")
-  # Optical focus only: maintain existing chair eye, fit the actual felt.
-  var lens:=49.0 if kind=="multi" else 75.0
+  var lens:=51.0
   card_spatial_lens=lens
   if is_instance_valid(camera_tween):camera_tween.kill()
   view_in_motion=true
@@ -2059,7 +2066,7 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
   camera_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
   camera_tween.tween_property(camera,"transform",goal,.34)
   camera_tween.parallel().tween_property(camera,"fov",lens,.34)
-  camera_tween.parallel().tween_property(camera,"h_offset",card_spatial_offset,.34)
+  camera_tween.parallel().tween_property(camera,"h_offset",0.,.34)
   camera_tween.tween_callback(func():
    view_in_motion=false;head_look.wanted=camera.transform;head_look._angles(camera.basis)
    _refresh_watch())
@@ -2075,15 +2082,15 @@ func _release_cards_spatial()->void:
  for n:Node3D in [card_spatial_book,card_spatial_leaf]:
   if is_instance_valid(n):n.hide();n.queue_free()
  card_spatial_book=null;card_spatial_leaf=null
- card_spatial_press.clear()
+ card_spatial_press.clear();card_spatial_pointer=-2;card_spatial_dragged=false
  if is_instance_valid(camera_tween):camera_tween.kill()
  view_in_motion=false
- camera.transform=card_spatial_restore.pose
- camera.fov=float(card_spatial_restore.fov)
+ camera.transform=card_spatial_restore.pose if card_spatial_focused else card_spatial_glance
+ camera.fov=float(card_spatial_restore.fov) if card_spatial_focused else card_spatial_free_lens
  camera.h_offset=float(card_spatial_restore.h_offset)
- head_look.wanted=card_spatial_restore.wanted
- head_look.looking=card_spatial_restore.looking
- head_look.peeking=card_spatial_restore.peeking
+ head_look.wanted=card_spatial_restore.wanted if card_spatial_focused else card_spatial_glance
+ head_look.looking=bool(card_spatial_restore.looking) or not card_spatial_focused
+ head_look.peeking=bool(card_spatial_restore.peeking) and card_spatial_focused
  head_look._angles(camera.basis)
  if bool(card_spatial_restore.held) and is_instance_valid(head_look.walk):
   var walker=head_look.walk
@@ -2091,21 +2098,110 @@ func _release_cards_spatial()->void:
   head_look.wanted=camera.transform
  card_spatial_kind="";card_spatial_page="";card_spatial_restore.clear()
 
+# Smooth head movement, with a different threshold to enter and leave. A
+# return is allowed only after the player really looked away, so small card
+# swipes cannot accidentally steal the camera or snap back on release.
+func _cards_spatial_step(dt:float)->void:
+ var page:=String(card_game_host.get("_page"))
+ if not view_in_motion and card_spatial_page!=page:
+  card_spatial_page=page
+  if page=="book" and is_instance_valid(card_spatial_book):cozy.mark_room(card_spatial_book)
+  card_spatial_focused=true;card_spatial_departed=false
+  card_game_host.set_spatial_look(true)
+  if not bool(card_spatial_restore.get("held",false)) and card_spatial_kind!="" and not (card_spatial_kind=="library" and dog_view):
+   var lens:=card_spatial_lens
+   if page=="book":lens=card_spatial_free_lens
+   var goal:=card_spatial_read_pose if page=="book" else card_spatial_table_pose
+   if camera_tween:camera_tween.kill()
+   view_in_motion=true
+   camera_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+   camera_tween.tween_property(camera,"transform",goal,.27)
+   camera_tween.parallel().tween_property(camera,"fov",lens,.27)
+   camera_tween.parallel().tween_property(camera,"h_offset",0.,.27)
+   camera_tween.tween_callback(func():
+    view_in_motion=false
+    head_look.wanted=camera.transform;head_look._angles(camera.basis))
+ if page!="game" or view_in_motion or _guard_asleep():return
+ card_spatial_resume_delay=maxf(0.,card_spatial_resume_delay-dt)
+ if not card_spatial_focused:
+  var target:=card_spatial_glance
+  camera.transform= camera.transform.interpolate_with(target,1.-exp(-dt*13.))
+  camera.fov=lerpf(camera.fov,card_spatial_free_lens,1.-exp(-dt*12.))
+  camera.h_offset=lerpf(camera.h_offset,0.,1.-exp(-dt*12.))
+  var facing:=target.basis.z.dot(card_spatial_home.basis.z)
+  if facing<cos(deg_to_rad(38.)):card_spatial_departed=true
+  if card_spatial_departed and facing>cos(deg_to_rad(26.)) and card_spatial_pointer==-2 and card_spatial_resume_delay<=0.:
+   card_spatial_focused=true
+   card_spatial_departed=false
+   view_in_motion=true
+   camera_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+   camera_tween.tween_property(camera,"transform",card_spatial_table_pose,.30)
+   camera_tween.parallel().tween_property(camera,"fov",card_spatial_lens,.30)
+   camera_tween.tween_callback(func():
+    view_in_motion=false
+    if is_instance_valid(card_game_host):card_game_host.set_spatial_look(true)
+    head_look.wanted=camera.transform;head_look._angles(camera.basis))
+ elif card_spatial_pointer==-2 and not camera.transform.is_equal_approx(card_spatial_table_pose):
+  camera.transform=camera.transform.interpolate_with(card_spatial_table_pose,1.-exp(-dt*13.))
+
+func _cards_spatial_drag(delta:Vector2)->void:
+ if card_spatial_focused:
+  card_spatial_focused=false;card_spatial_departed=false
+  card_game_host.set_spatial_look(false)
+  card_spatial_glance=card_spatial_home
+  head_look._angles(card_spatial_glance.basis)
+ # Reuse the legacy seated sensitivity and clamp, not another controller.
+ var gain:float=head_look.look_sensitivity()
+ head_look.yaw=wrapf(head_look.yaw-delta.x*gain,-PI,PI)
+ head_look.pitch=clampf(head_look.pitch-delta.y*gain,-1.30,1.10)
+ card_spatial_glance.basis=Basis(Vector3.UP,head_look.yaw)*Basis(Vector3.RIGHT,head_look.pitch)
+ head_look.wanted=card_spatial_glance
+ card_spatial_resume_delay=.08
+
 func _cards_spatial_input(event:InputEvent)->void:
  if view_in_motion or _guard_asleep():return
  var id:=-2
  var at:=Vector2.ZERO
  var press:=false
+ var drag:=false
  if event is InputEventScreenTouch:
   id=event.index;at=event.position;press=event.pressed
-  if event.canceled:card_spatial_press.erase(id);return
+  if event.canceled:
+   if id==card_spatial_pointer:
+    if card_spatial_page=="book" and card_spatial_dragged and card_game_host.has_method("spatial_book_release"):card_game_host.spatial_book_release()
+    card_spatial_pointer=-2;card_spatial_dragged=false
+   return
+ elif event is InputEventScreenDrag:
+  id=event.index;at=event.position;drag=true
  elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION:
   id=-1;at=event.position;press=event.pressed
+ elif event is InputEventMouseMotion and card_spatial_pointer==-1:
+  id=-1;at=event.position;drag=true
  else:return
- if press:card_spatial_press[id]=at
- elif card_spatial_press.has(id):
-  var start:Vector2=card_spatial_press[id];card_spatial_press.erase(id)
-  if start.distance_to(at)>23.:return
-  # TextureRect input is already rect-local. Project to physical pixels
-  # of the live 3D viewport, exactly like original FreeCell's _pick().
+ if press:
+  if card_spatial_pointer!=-2:return
+  card_spatial_pointer=id;card_spatial_anchor=at;card_spatial_last=at;card_spatial_dragged=false
+  return
+ if card_spatial_pointer!=id:return
+ if drag:
+  if card_spatial_page not in ["game","book"]:return
+  if card_spatial_dragged or at.distance_to(card_spatial_anchor)>=14.:
+   var delta:=at-(card_spatial_last if card_spatial_dragged else card_spatial_anchor)
+   card_spatial_dragged=true
+   if card_spatial_page=="book":
+    if card_game_host.has_method("spatial_book_drag"):card_game_host.spatial_book_drag(delta)
+   else:_cards_spatial_drag(delta)
+  card_spatial_last=at
+  return
+ var traveled:=at.distance_to(card_spatial_anchor)
+ if card_spatial_page=="game" and not card_spatial_dragged and traveled>=14.:
+  _cards_spatial_drag(at-card_spatial_anchor);card_spatial_dragged=true
+ if not card_spatial_dragged and traveled<14. and card_spatial_focused:
+  # Same TextureRect-to-live-viewport projection as original FreeCell.
   card_game_host.spatial_click(at/table_hit.size*Vector2(viewport.size))
+ if card_spatial_page=="book" and card_spatial_dragged and card_game_host.has_method("spatial_book_release"):card_game_host.spatial_book_release()
+ card_spatial_pointer=-2;card_spatial_dragged=false
+ # A short look gesture never crossed the departure cone: resume when it
+ # ends, without demanding an extra swipe from someone trying to play cards.
+ if not card_spatial_focused and not card_spatial_departed:
+  card_spatial_departed=true

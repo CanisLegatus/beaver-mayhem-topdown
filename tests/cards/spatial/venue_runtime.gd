@@ -60,6 +60,10 @@ func _test()->void:
  if is_instance_valid(ui._physical_book):
   var book:Node3D=ui._physical_book
   ck(book.find_children("*","MeshInstance3D",true,false).size()>0,"book has physical mesh")
+  ck(book.is_inspecting(),"new physical book opens into closed inspection")
+  book.inspect_drag(Vector2(70.,-28.));await create_timer(.2).timeout
+  book.open_from_inspection();await create_timer(.8).timeout
+  ck(not book.is_inspecting(),"explicit open reveals the physical pages")
   var page:int=book.page_index
   book.next_page();await create_timer(.8).timeout
   ck(book.page_index!=page,"physical book turns a page")

@@ -2074,7 +2074,7 @@ func _open_book(id:String,from_library:bool=false)->void:
  book_return=mode
  book_return_to_library=from_library
  book_library_selected=id if from_library else ""
- _load_activity("res://scripts/books/reader.gd","Книга",_mount_book.bind(id,pages))
+ _load_activity("res://scripts/books/portable_reader.gd","Книга",_mount_book.bind(id,pages))
 
 func _mount_book(script:GDScript,id:String,pages:Array[String])->void:
  if book_return=="home":
@@ -2083,16 +2083,17 @@ func _mount_book(script:GDScript,id:String,pages:Array[String])->void:
  mode="reading"
  book_reader=script.new()
  book_reader.process_mode=Node.PROCESS_MODE_ALWAYS
- book_reader.setup(ReadingCatalog.ITEMS[id].title,pages,inventory.book_page(id),id)
+ book_reader.setup(id,ReadingCatalog.ITEMS[id].title,pages,inventory.book_page(id),work_board.book_reading())
  book_reader.effects_muted=sound.muted
  var source_book=id if id.begins_with("b.") else "b."+id
- social_sources.reader_shown(source_book,pages.size(),book_reader.page_index)
+ if not ReadingCatalog.is_card(id):social_sources.reader_shown(source_book,pages.size(),inventory.book_page(id))
+ book_reader.progress_changed.connect(work_board.book_write_reading)
  book_reader.changed.connect(func(page:int):
   inventory.mark_book(id,page)
-  if is_instance_valid(book_reader) and book_reader._reading:social_sources.spread_committed(source_book,page))
+  if not ReadingCatalog.is_card(id) and is_instance_valid(book_reader) and book_reader._reading:social_sources.spread_committed(source_book,page))
  book_reader.closed.connect(_close_book.bind(id),CONNECT_DEFERRED)
  view.panel.add_child(book_reader)
- if optional_social_quiz.by_book.has(source_book):
+ if not ReadingCatalog.is_card(id) and optional_social_quiz.by_book.has(source_book):
   var quiz_ui=preload("res://scripts/social_dialogue/quiz_control.gd").new()
   quiz_ui.name="OptionalQuestions";book_reader.add_child(quiz_ui)
   var revealed_last:=func()->bool:return is_instance_valid(book_reader) and book_reader._reading and social_sources.can_confirm_finished(source_book)

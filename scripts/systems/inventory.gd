@@ -24,6 +24,7 @@ func equip_weapon(index:int,slot:int)->bool:
  return ok
 var counts={"heal":0,"speed":0,"resurrection":0}
 var book_marks:Dictionary={}
+var _reading_progress:Dictionary={}
 var armor=0
 var boost=0.0
 var reviving=0.0
@@ -32,6 +33,7 @@ func setup(g):
  game=weakref(g);weapons.clear()
  for i in range(-1,Kit.ITEMS.size()):weapons[weapon_id(i)]=1
 func quantity(item)->int:
+ if Books.ITEMS.has(item):return 1 if owns_book(item) else 0
  var g=game.get_ref()
  return armor if item=="armor" else g.damage_level if item=="damage" else g.rate_level if item=="rate" else counts.get(item,weapons.get(item,0))
 func use(item)->bool:
@@ -71,17 +73,46 @@ func owns_book(id:String)->bool:return book_marks.has(id)
 func book_page(id:String)->int:return int(book_marks.get(id,0))
 func mark_book(id:String,page:int)->void:
  if owns_book(id):book_marks[id]=maxi(0,page)
-func snapshot():return {"counts":counts.duplicate(),"weapons":weapons.duplicate(),"books":book_marks.duplicate(),"armor":armor,"boost":boost,"reviving":reviving}
+func snapshot():return {"reading_progress":_reading_progress.duplicate(true),"counts":counts.duplicate(),"weapons":weapons.duplicate(),"books":book_marks.duplicate(),"armor":armor,"boost":boost,"reviving":reviving}
 func restore(data):
  var owned:Variant=data.get("weapons",null)
  if owned is Dictionary:
   for key in weapons:weapons[key]=clampi(int(owned.get(key,0)),0,1)
+ _reading_progress.clear()
+ set_card_book_progress(data.get("reading_progress",{}))
  book_marks.clear()
  var saved_books:Variant=data.get("books",{})
  if saved_books is Dictionary:
   for id:String in Books.ITEMS:
-   if saved_books.get(id) is int:book_marks[id]=clampi(int(saved_books[id]),0,10000)
+   if saved_books.get(id) is int or (saved_books.get(id) is float and int(saved_books[id])==saved_books[id]):book_marks[id]=clampi(int(saved_books[id]),0,10000)
  for item in counts:counts[item]=clampi(int(data.get("counts",{}).get(item,0)),0,ITEMS[item].limit)
  armor=clampi(data.get("armor",0),0,ITEMS.armor.limit);boost=clampf(data.get("boost",0),0,BOOST_DURATION);reviving=clampf(data.get("reviving",0),0,REVIVE_TIME)
  var g=game.get_ref();g.player.max_hp=preload("res://scripts/balance.gd").PLAYER_HP+armor*ARMOR_HP
  if reviving>0:g.player.collision_layer=0;g.player.collision_mask=0
+
+## These canonical item IDs live in the same inventory and save as all other books.
+func take_card_book(id:String)->bool:
+ var item:String=Books.item_for_card(id)
+ return not item.is_empty() and take_book(item)
+func owns_card_book(id:String)->bool:
+ var item:String=Books.item_for_card(id)
+ return not item.is_empty() and owns_book(item)
+## Rich reader positions belong to texts, not a particular physical copy or location.
+func card_book_progress()->Dictionary:return _reading_progress.duplicate(true)
+func set_card_book_progress(value:Variant)->void:
+ if not value is Dictionary or value.is_empty():return
+ var incoming:Variant=value.get("books",{})
+ if not incoming is Dictionary:return
+ var old:Dictionary=_reading_progress.get("books",{})
+ for id in incoming:
+  if not (id in Books.CARD_IDS or Books.ITEMS.has(id) or id in Books.JOB_READ_IDS):continue
+  var r:Variant=incoming[id]
+  if not r is Dictionary:continue
+  var chapter:=str(r.get("chapter","")).left(128)
+  var page:=clampi(int(r.get("page",0)),0,10000)
+  var marks:Array=[]
+  if r.get("marks",[]) is Array:
+   for mark in r.get("marks",[]):
+    if mark is String and mark.length()<=160 and not mark in marks and marks.size()<1000:marks.append(mark)
+  old[id]={"chapter":chapter,"page":page,"sub":clampi(int(r.get("sub",0)),0,10000),"marks":marks}
+ _reading_progress={"font_px":clampi(int(value.get("font_px",_reading_progress.get("font_px",20))),14,32),"books":old}

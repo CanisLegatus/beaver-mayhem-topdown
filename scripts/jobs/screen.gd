@@ -303,6 +303,7 @@ func shift(message="")->void:
   ])
   content.supply_stock=board.guard_stock
   content.card_games=board.card_games
+  if not disposable_shift:content.bind_book_inventory(board)
   content.setup(a.shift,board.guard_action,board.game.low_quality)
   if disposable_shift:content.back_button.text="К тестам"
   var room:Variant=board.game.separated
@@ -517,9 +518,10 @@ func confirm_deal(fresh:bool)->void:
 
 func open_manual(id:String)->void:
  if is_instance_valid(manual) or not is_visible_in_tree():return
- manual=Manuals.volume(id,bookmarks.get(id,0))
+ manual=Manuals.volume(id,bookmarks.get(id,0),board.book_reading() if not disposable_shift else {})
  if manual==null:return
  manual.effects_muted=board.game.sound.muted
+ if not disposable_shift:manual.progress_changed.connect(board.book_write_reading)
  manual.closed.connect(_unfold.bind(id))
  paused_players.clear()
  for audio in find_children("*","AudioStreamPlayer",true,false):
