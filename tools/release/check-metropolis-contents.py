@@ -72,6 +72,30 @@ def digest(stream):
     return sha.hexdigest()
 
 
+def require_recorded_ogg(z, root, path):
+    """Resolve the actual resource remap, not the basename of a recording."""
+    entries = z.namelist()
+    def exact(resource):
+        return [n for n in entries if n == resource or n.endswith('/' + resource)]
+    meta = exact(path + '.import')
+    if len(meta) != 1:
+        raise SystemExit(f'Missing or duplicate exported audio remap: {path}')
+    remap = z.read(meta[0]).decode('utf-8')
+    targets = re.findall(r'^path="res://(\.godot/imported/[^"\n]+\.oggvorbisstr)"$', remap, re.M)
+    if len(targets) != 1 or not Path(targets[0]).name.startswith(Path(path).name + '-'):
+        raise SystemExit(f'Invalid compiled audio remap: {path}')
+    local_meta = root / (path + '.import')
+    if not local_meta.is_file() or targets[0] not in local_meta.read_text(encoding='utf-8'):
+        raise SystemExit(f'Exported audio remap differs from exact stage: {path}')
+    audio = exact(targets[0])
+    local = root / targets[0]
+    if len(audio) != 1 or not local.is_file():
+        raise SystemExit(f'Missing compiled audio referenced by remap: {path}')
+    with z.open(audio[0]) as actual, local.open('rb') as baked:
+        if digest(actual) != digest(baked):
+            raise SystemExit(f'Packed recording differs from verified stage: {path}')
+
+
 def check_guard_physical_pack(z, root):
     """Check actual same-stage authored cabin, supply assets, and dispatch remaps."""
     entries = z.namelist()
@@ -113,12 +137,7 @@ def check_guard_physical_pack(z, root):
     print(f'GUARD_CABIN_CONTENTS_OK models={len(cabin_models)} materials=embedded old_threshold=absent')
 
     def require_ogg(path):
-        clip = Path(path).name
-        meta = find(path + '.import')
-        audio = [n for n in entries if Path(n).name.startswith(clip + '-')
-                 and n.endswith('.oggvorbisstr')]
-        if len(meta) != 1 or len(audio) != 1:
-            raise SystemExit(f'Missing exported audio or import remap: {path}')
+        require_recorded_ogg(z, root, path)
 
     # The shipped delivery needs modeled items, courier, radio, and their
     # recorded sounds, not merely a working editor checkout.
