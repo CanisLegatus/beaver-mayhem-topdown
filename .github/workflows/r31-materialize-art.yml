@@ -1,0 +1,71 @@
+name: Materialize and verify R31 art corrections
+on:
+  push:
+    branches: ['preview/qa-r31-materialize']
+permissions:
+  contents: write
+jobs:
+  verify:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/preview/qa-r31-materialize'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: preview/guard-r31
+          fetch-depth: 1
+      - name: Materialize deterministic existing-head repair on preview only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = c4eeb49467aa807fd1f2ba912912d0b61eeba011
+          test "$(git branch --show-current)" = preview/guard-r31
+          asset=assets/jobs/guard/zhuchka-release-face.glb
+          test "$(git hash-object "$asset")" = 4d035bb5d2471d5917d819bea880841199218d5b
+          python3 tools/repair_zhuchka_release_face_r31.py "$asset" "$asset"
+          test "$(git hash-object "$asset")" = 8b4daa92f247c4c3e8e9c2aab273f7438aa027f0
+          printf '%s  %s\n' f41bdac8593b1b6669e5c0b33373a039eed7975fdd0cdb5bdf2983028e1a9406 "$asset" | sha256sum -c
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$asset"
+          git commit -m 'R31 restore the continuous low head index (verified hash)'
+          git push origin HEAD:refs/heads/preview/guard-r31
+          echo "R31 materialized $(git rev-parse HEAD)"
+      - name: Install checked Godot engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/beaver-godot"
+          mkdir -p "$work"
+          cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Clean import of corrected production models
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/r31"/{data,config,cache}
+          export XDG_DATA_HOME="$RUNNER_TEMP/r31/data" XDG_CONFIG_HOME="$RUNNER_TEMP/r31/config" XDG_CACHE_HOME="$RUNNER_TEMP/r31/cache"
+          godot --headless --path . -e --import > "$RUNNER_TEMP/r31/import.log" 2>&1 || { cat "$RUNNER_TEMP/r31/import.log"; exit 1; }
+          if grep -Eq 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/r31/import.log"; then cat "$RUNNER_TEMP/r31/import.log"; exit 1; fi
+      - name: Actual game entry and head topology
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in zhuchka_release_face guard_wall_menu_r31; do
+            stage="$RUNNER_TEMP/r31/$name"
+            mkdir -p "$stage"/{data,config,cache}
+            XDG_DATA_HOME="$stage/data" XDG_CONFIG_HOME="$stage/config" XDG_CACHE_HOME="$stage/cache" timeout 180 godot --headless --fixed-fps 60 --path . --script "res://tests/$name.gd" 2>&1 | tee "$RUNNER_TEMP/r31/$name.log"
+            if grep -Eq '^FAIL|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/r31/$name.log"; then exit 1; fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r31-art-qa-evidence
+          path: ${{ runner.temp }}/r31/*.log
+          retention-days: 7
+          if-no-files-found: warn
