@@ -23,6 +23,16 @@ func setup(extent:Vector2,camera:Camera3D)->void:
 	_camera=camera
 	if not _view.is_empty(): show_view(_view,false)
 
+func warm(count:int=MAX_CARDS)->void:
+	# Explicit host prewarm: make all shared mesh variants and retain a bounded
+	# set of hidden card nodes before entering any interactive table.
+	CardVisual.warm()
+	var total:int=_pool.size()+_active.size()+_retiring.size()
+	for i in range(total,clampi(count,0,MAX_CARDS)):
+		var node:Node3D=CardVisual.make(-1,-1,true)
+		add_child(node)
+		_stash(node)
+
 func clear()->void:
 	_epoch+=1
 	for t:Tween in _motion.values():
