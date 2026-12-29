@@ -35,7 +35,7 @@ func setup(id:String,v:String,e:Vector2,cam:Camera3D):
 	_scale=minf(e.x,e.y)*.51
 	if not is_instance_valid(_sound):
 		_sound=AudioStreamPlayer3D.new();add_child(_sound)
-		for p in ["res://assets/audio/guard/interaction/breaker_snap.ogg","res://assets/audio/guard/foley/breaker_snap.ogg","res://assets/audio/guard/card_flip.ogg"]:
+		for p in ["res://assets/audio/jobs/guard/foley/button_1.ogg","res://assets/audio/jobs/guard/foley/button_2.ogg","res://assets/audio/jobs/guard/foley/drawer_contact.ogg"]:
 			if ResourceLoader.exists(p):_sound.stream=load(p);break
 
 func _basis(b:Array)->Basis:
@@ -110,8 +110,26 @@ func _square(v:Dictionary,animate:bool):
 			var basis:=Basis(Vector3.UP,ang)
 			if flipped:basis=Basis(Vector3.UP,ang)*Basis(Vector3.RIGHT,PI)
 			var target:=Transform3D(basis.scaled(Vector3.ONE*unit),Vector3(0,unit*(.42 if row=="top" else -.42),0))
-			if animate and node.has_meta("made"):active.parallel().tween_property(node,"transform",target,.22)
+			if animate and node.has_meta("made"):
+				var before:Transform3D=node.transform
+				var previous:Dictionary=node.get_meta("last_pick",{})
+				var hist:Array=v.get("history",[])
+				var cmd:String=str(hist.back()) if not hist.is_empty() else ""
+				if cmd=="slice" and previous.get("row","")==("bottom" if row=="top" else "top"):
+					var axis:=Vector3(cos(PI/12.),0,sin(PI/12.))
+					active.parallel().tween_method(func(t:float):
+						var rot:=Basis(axis,PI*t)
+						node.transform=Transform3D(rot*before.basis,rot*before.origin),0.,1.,.24)
+				elif cmd.begins_with(row+":"):
+					var steps:=int(cmd.get_slice(":",1))
+					active.parallel().tween_method(func(t:float):
+						var rot:=Basis(Vector3.UP,-float(steps)*PI/6.*t)
+						node.transform=Transform3D(rot*before.basis,rot*before.origin),0.,1.,.22)
+				else:node.transform=target
 			else:node.transform=target
+			node.set_meta("last_pick",{"row":row,"unit":i})
+			# Snap exact numerical orientation after the arc.
+			if animate:active.finished.connect(func():node.transform=target,CONNECT_ONE_SHOT)
 			node.set_meta("made",true)
 	# Two central half blocks, free to turn about the cut diameter.
 	for j in 2:
@@ -123,40 +141,73 @@ func _square(v:Dictionary,animate:bool):
 		node.rotation.x=PI*int(v.middle) if j==1 else 0.
 	_clear_unused(seen)
 
-func _four(v:Dictionary):
+func _four(v:Dictionary,animate:=false):
 	var seen={}
 	var unit:=_scale*.10
 	if projected:
-		# Perspective projection from four dimensions: rotate X–W first, then
-		# project from W=5 onto W=0, using perspective scale 5/(5-W).
+		# Apply actual 4D X-W rotation and perspective to every exposed
+		# sticker, not a random RGB assignment on a 3D cloud.
 		for p in v.pieces:
-			var q:Array=p.pos;var x:float=q[0]*.5;var w:float=q[3]*.5
-			var xx:=cos(_projection_angle)*x-sin(_projection_angle)*w
-			var ww:=sin(_projection_angle)*x+cos(_projection_angle)*w
-			var f:=5./(5.-ww)
-			var key:="q"+str(p.id);seen[key]=true
-			var node=_node(key,_dot_mesh(p.id),{"pos":q,"piece":p.id,"cell":3,"layer":q[3]})
-			node.position=Vector3(xx,float(q[1])*.5,float(q[2])*.5)*unit*2.7*f
-			node.scale=Vector3.ONE*unit*f*.66
+			for j in 4:
+				if absi(int(p.home[j]))!=2:continue
+				var norm:int=int(p.basis[j])*signi(p.home[j])
+				var c:=absi(norm)-1;var sg:=signi(norm)
+				var q:Array=p.pos.map(func(x):return float(x)*.5)
+				q[c]+=.46*sg
+				var x:float=q[0];var w:float=q[3]
+				var xx:=cos(_projection_angle)*x-sin(_projection_angle)*w
+				var ww:=sin(_projection_angle)*x+cos(_projection_angle)*w
+				var f:=5./(5.-ww)
+				var key:="q%d_%d"%[p.id,j];seen[key]=true
+				var col:=j*2+(1 if p.home[j]>0 else 0)
+				var node=_node(key,_dot_mesh(col),{"pos":p.pos,"piece":p.id,"cell":c,"layer":p.pos[c]})
+				var dest:=Vector3(xx,float(q[1]),float(q[2]))*unit*2.7*f
+				if animate and node.has_meta("made"):active.parallel().tween_property(node,"position",dest,.24)
+				else:node.position=dest
+				node.scale=Vector3.ONE*unit*f*.47;node.set_meta("made",true)
+
 	else:
 		# Eight cells separately visible; a cubie belongs to each boundary
 		# cell it touches, with the colour obtained from its oriented normal.
 		for p in v.pieces:
-			for c in 4:
-				if absi(int(p.pos[c]))!=2:continue
-				var sg:=signi(p.pos[c]);var cell:=c*2+(1 if sg>0 else 0)
-				var key:="q%d_%d"%[p.id,cell];seen[key]=true
-				var col:=0
-				for j in 4:
-					if abs(int(p.home[j]))==2 and int(p.basis[j])*signi(p.home[j])==(c+1)*sg:col=j*2+(1 if p.home[j]>0 else 0);break
+			for j in 4:
+				if absi(int(p.home[j]))!=2:continue
+				var norm:int=int(p.basis[j])*signi(p.home[j])
+				var c:=absi(norm)-1;var sg:=signi(norm)
+				var cell:=c*2+(1 if sg>0 else 0)
+				var key:="q%d_%d"%[p.id,j];seen[key]=true
+				var col:=j*2+(1 if p.home[j]>0 else 0)
 				var coords=[]
-				for j in 4:
-					if j!=c:coords.append(float(p.pos[j])*.5)
+				for axis in 4:
+					if axis!=c:coords.append(float(p.pos[axis])*.5)
 				var node=_node(key,_dot_mesh(col),{"pos":p.pos,"piece":p.id,"cell":c,"layer":p.pos[c]})
 				var offset:=Vector3((float(cell%4)-1.5)*unit*3.4,0,(float(cell/4)-.5)*unit*3.5)
-				node.position=offset+Vector3(coords[0],coords[1],coords[2])*unit*.88
-				node.scale=Vector3.ONE*unit*.86
+				var dest:=offset+Vector3(coords[0],coords[1],coords[2])*unit*.88
+				if animate and node.has_meta("made"):active.parallel().tween_property(node,"position",dest,.24)
+				else:node.position=dest
+				node.scale=Vector3.ONE*unit*.86;node.set_meta("made",true)
+
 	_clear_unused(seen)
+	_labels(not projected,unit)
+func _labels(visible_:bool,unit:float):
+	for cell in 8:
+		var key:="CellAxis%d"%cell
+		var text:Label3D=holder.get_node_or_null(key)
+		if text==null:
+			text=Label3D.new();text.name=key;holder.add_child(text);text.text="XYZW"[cell/2]+("+" if cell%2 else "−");text.font_size=32;text.pixel_size=.00035;text.modulate=FACE_COLORS[cell];text.rotation.x=-PI*.5;text.outline_size=3
+		text.position=Vector3((float(cell%4)-1.5)*unit*3.4,unit*1.6,(float(cell/4)-.5)*unit*3.5)
+		text.visible=visible_
+	# Open instrument carriage: low chamfered supports keep the eight 3D
+	# cells readable, physically situated, without hiding their bottom stickers.
+	for j in 2:
+		var key:="Rail%d"%j
+		var rail:MeshInstance3D=holder.get_node_or_null(key)
+		if rail==null:
+			rail=MeshInstance3D.new();rail.name=key;holder.add_child(rail)
+			rail.mesh=Geo.cubie([0,0,0],3,false);rail.material_override=Geo.material(Color("#394752"),.7,.34)
+		rail.position=Vector3(0,-unit*1.72,(float(j)-.5)*unit*3.5)
+		rail.scale=Vector3(unit*13.4,unit*.24,unit*2.8)
+		rail.visible=visible_
 func _dot_mesh(index:int)->Mesh:
 	var key:="dot"+str(index%8)
 	if not meshes.has(key):
@@ -170,7 +221,7 @@ func show_view(v:Dictionary,animate:=false):
 	match game:
 		"rubik","ghost_cube":_cubes(v,animate)
 		"square1":_square(v,animate)
-		"hypercube4":_four(v)
+		"hypercube4":_four(v,animate)
 	if animate and is_instance_valid(_sound) and _sound.stream!=null:_sound.play()
 func _pick(px:Vector2)->Dictionary:
 	if not is_instance_valid(camera):return {}
@@ -222,7 +273,7 @@ func pointer_release(px:Vector2,duration_ms:int)->bool:
 	var pos:Array=picked.get("pos",[])
 	for a in acts:
 		if a.type!="turn" or pos.size()<=a.cell_axis or pos[a.cell_axis]!=a.layer:continue
-		if game=="hypercube4" and a.cell_axis!=picked.get("cell",-1):continue
+		if game=="hypercube4" and not projected and a.cell_axis!=picked.get("cell",-1):continue
 		var local:Vector3=picked.point;var displacement:=Vector3.ZERO
 		if game=="hypercube4":
 			var axes=[]

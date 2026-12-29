@@ -53,7 +53,7 @@ static func legal_actions(s:Dictionary,seat:int=0)->Array:
 	else:
 		var d:int=s.dim;var edge:int=s.n-1
 		for c in d:
-			for layer in ([-edge,edge] if d==4 else range(-edge,edge+1,2)):
+			for layer in range(-edge,edge+1,2):
 				for a in d:
 					for b in range(a+1,d):
 						if c in [a,b]:continue
