@@ -1,0 +1,198 @@
+extends Node
+## A disposable presentation controller over one durable physical object.
+## Never pauses the tree, creates a duplicate room, or owns the player's purse.
+const Registry=preload("res://scripts/intellectual/shared/registry.gd")
+const Store=preload("res://scripts/intellectual/shared/store.gd")
+const Worker=preload("res://scripts/cards/shared/async_jobs.gd")
+const Work=preload("res://scripts/intellectual/shared/work.gd")
+const Values=preload("res://scripts/cards/shared/value_guard.gd")
+signal changed(instance_id:String)
+signal ready_for_play
+signal notice(text:String)
+signal commands_requested(actions:Array)
+signal book_requested(book_id:String)
+signal closed(instance_id:String)
+var store:Dictionary
+var record:Dictionary={}
+var instance_id:=""
+var anchor:Node3D
+var camera:Camera3D
+var extent:=Vector2.ONE
+var wallet:Array=[]
+var provider:Script
+var surface:Node3D
+var descriptor:Dictionary={}
+var broker:Node
+var pending:Dictionary={}
+var observation:Dictionary={}
+var focused:=true
+var _closed:=false
+var _ready_session:=false
+var _tick_acc:=0.
+var _ai_retry:=0.
+var _current_hint:Variant=null
+func setup(data:Dictionary,id:String,world_anchor:Node3D,world_camera:Camera3D,size:Vector2,wallet_callbacks:Array=[])->void:
+ store=data;instance_id=id;anchor=world_anchor;camera=world_camera;extent=size;wallet=wallet_callbacks
+func _ready()->void:
+ var root:=get_tree().root
+ broker=root.get_node_or_null("BeaverCardWorker")
+ if broker==null:
+  broker=Worker.new();broker.name="BeaverCardWorker";root.add_child.call_deferred(broker)
+ broker.completed.connect(_completed)
+ _resume.call_deferred()
+func _resume()->void:
+ if _closed:return
+ record=store.get("instances",{}).get(instance_id,{})
+ if record.is_empty() or not is_instance_valid(anchor) or not is_instance_valid(camera):
+  notice.emit("Этот экземпляр больше недоступен.");return
+ provider=Registry.provider_for(record.game)
+ descriptor=Registry.descriptor(record.game,provider)
+ if provider==null or descriptor.is_empty():
+  notice.emit("Не удалось загрузить правила игры; сохранение не изменено.");return
+ if record.get("state")==null:
+  var variants:Array=descriptor.get("variants",[])
+  if variants.is_empty():notice.emit("Нет доступных разновидностей.");return
+  begin(String(variants[0].get("id","default")))
+ else:
+  var ticket:int=broker.launch(Work,"resume",[provider,record.state,int(record.get("seat",0))],"int.resume")
+  if ticket<0:notice.emit("Вычислитель занят. Закройте другую игру.");return
+  pending={"ticket":ticket,"revision":record.revision,"kind":"resume"}
+func busy()->bool:return not pending.is_empty()
+func begin(variant:String,options:Dictionary={},stake:int=0)->bool:
+ if _closed or busy() or provider==null or not Values.valid(options):return false
+ # An unfinished object may be retained indefinitely; explicit 'begin'
+ # from a physical variant/reset control is required to overwrite it.
+ if int(record.get("escrow",0))>0 and not bool(record.get("settled",true)):return false
+ var known:=false
+ for row:Dictionary in descriptor.get("variants",[]):
+  if String(row.get("id",""))==variant:known=true;break
+ if not known:return false
+ if stake<0 or stake>1000 or (stake>0 and (record.game!="domino" or wallet.size()!=2 or int(wallet[0].call())<stake)):return false
+ var o:=options.duplicate(true);o.human_seat=int(o.get("human_seat",0))
+ var seed:int=int(record.seed) if record.get("state")==null else hash([record.seed,record.revision,variant])
+ var ticket:int=broker.launch(Work,"create",[provider,record.game,variant,seed,o],"int.create")
+ if ticket<0:return false
+ pending={"ticket":ticket,"revision":record.revision,"kind":"create","variant":variant,"seed":seed,"options":o,"stake":stake}
+ return true
+func action_requested(action:Dictionary)->bool:
+ if not focused or not _ready_session or busy() or _closed:return false
+ return _queue_action(action)
+func _queue_action(action:Dictionary)->bool:
+ if not Values.valid(action):return false
+ var ticket:int=broker.launch(Work,"apply",[provider,record.state,action,int(record.get("seat",0))],"int.apply")
+ if ticket<0:return false
+ pending={"ticket":ticket,"revision":record.revision,"kind":"apply","action":action.duplicate(true)}
+ return true
+func _mount_surface()->bool:
+ if is_instance_valid(surface):surface.queue_free();surface=null
+ var script:=Registry.surface_for(record.game)
+ if script==null:notice.emit("Нет физической модели этой игры.");return false
+ var n:Variant=script.new()
+ if not n is Node3D:
+  if n is Node:n.queue_free()
+  notice.emit("Физический объект не является 3D-моделью.");return false
+ surface=n
+ anchor.add_child(surface)
+ if not surface.has_method("setup") or not surface.has_method("show_view") or not surface.has_signal("action_requested"):
+  surface.queue_free();surface=null;notice.emit("Неполный интерфейс 3D-объекта.");return false
+ surface.setup(record.game,record.variant,extent,camera)
+ surface.action_requested.connect(action_requested)
+ if surface.has_signal("commands_requested"):surface.commands_requested.connect(func(actions:Array):if focused:commands_requested.emit(actions))
+ if surface.has_signal("book_requested"):surface.book_requested.connect(func(_id:String):book_requested.emit("b.int."+record.game))
+ return true
+func _completed(ticket:int,kind:String,result:Variant)->void:
+ if pending.is_empty() or ticket!=int(pending.ticket):return
+ var job:=pending;pending={}
+ if _closed or store.instances.get(instance_id,{})!=record or int(record.revision)!=int(job.revision):return
+ if job.kind=="hint":
+  _current_hint=result
+  if result is Dictionary and not result.is_empty():notice.emit(String(result.get("label",result.get("message","Подсказка готова."))))
+  else:notice.emit("Для этого состояния ход не подтверждён.")
+  return
+ if job.kind=="ai":
+  if result is Dictionary and not result.is_empty():_queue_action(result)
+  else:_ai_retry=2.;notice.emit("Сопернику требуется дополнительный расчёт.")
+  return
+ if not result is Dictionary or not bool(result.get("ok",false)):
+  notice.emit(String(result.get("error","Действие отклонено.") if result is Dictionary else "Вычисление не завершилось."));return
+ if job.kind=="create":
+  var stake:int=int(job.get("stake",0))
+  if stake>0 and (wallet.size()!=2 or not bool(wallet[1].call(-stake))):
+   notice.emit("Не удалось внести игровую ставку.");return
+  record.variant=job.variant;record.seed=job.seed;record.seat=int(job.options.get("human_seat",0));record.elapsed=0.;record.moves=0
+  record.recorded=false;record.escrow=stake;record.settled=stake==0
+ if job.kind!="resume":
+  record.state=result.state;record.revision+=1
+  if job.kind=="apply" and String(job.action.get("type",""))!="tick":record.moves+=1
+ observation=result.view
+ if job.kind in ["create","resume"] and not _mount_surface():return
+ _ready_session=true
+ surface.show_view(observation,job.kind!="resume")
+ var msg:=String(observation.get("message",""))
+ if not msg.is_empty():notice.emit(msg)
+ Store.record_finish(store,record,result.state)
+ _settle()
+ changed.emit(instance_id)
+ if job.kind in ["create","resume"]:ready_for_play.emit()
+func _settle()->void:
+ if bool(record.get("settled",true)) or wallet.size()!=2:return
+ var state:Dictionary=record.state
+ if String(state.get("status","playing")) not in ["finished","won","lost","draw","solved","complete"]:return
+ var winners:Variant=state.get("winning_seats",observation.get("winning_seats",[]))
+ if not winners is Array:return
+ var stake:=int(record.escrow)
+ var n:=clampi(int(state.get("n",observation.get("player_count",2))),2,9)
+ var payout:=stake if winners.is_empty() else (stake*n/int(winners.size()) if int(record.get("seat",0)) in winners else 0)
+ if payout>0 and not bool(wallet[1].call(payout)):return
+ record.settled=true
+ changed.emit(instance_id)
+func request_hint()->bool:
+ if not focused or not _ready_session or busy() or not provider.has_method("suggest"):return false
+ var ticket:int=broker.launch(Work,"hint",[provider,record.state,int(record.get("seat",0))],"int.hint")
+ if ticket<0:return false
+ pending={"ticket":ticket,"revision":record.revision,"kind":"hint"};return true
+func _process(dt:float)->void:
+ if _closed or not _ready_session:return
+ _ai_retry=maxf(0.,_ai_retry-dt)
+ if String(observation.get("status","playing")) in ["won","lost","draw","solved","finished","complete"]:return
+ if focused:record.elapsed=float(record.get("elapsed",0.))+dt
+ if busy() or broker.busy() or not focused:return
+ if bool(observation.get("running",false)):
+  _tick_acc+=dt
+  var interval:=clampf(float(observation.get("tick_interval",.1)),.025,5.)
+  if _tick_acc>=interval:
+   _tick_acc=fmod(_tick_acc,interval)
+   _queue_action({"type":"tick","count":clampi(int(observation.get("tick_batch",1)),1,64)})
+  return
+ _tick_acc=0.
+ if _ai_retry>0. or int(descriptor.get("players",1))<2 or not provider.has_method("ai_action"):return
+ var turn:Variant=observation.get("turn",record.get("seat",0))
+ if not turn is int or int(turn)==int(record.get("seat",0)):return
+ # Only the active virtual seat's sanctioned view enters the AI job.
+ # The deal seed and underlying state are never passed to AI selection.
+ var ticket:int=broker.launch(Work,"decide_for",[provider,record.state.duplicate(true),int(turn),hash([record.id,record.revision,turn])],"int.ai")
+ if ticket>=0:pending={"ticket":ticket,"revision":record.revision,"kind":"ai"}
+func set_focus(value:bool)->void:
+ focused=value
+ if is_instance_valid(surface) and surface.has_method("set_focus"):surface.set_focus(value)
+func pointer_press(px:Vector2)->bool:
+ return focused and not busy() and is_instance_valid(surface) and surface.has_method("pointer_press") and bool(surface.pointer_press(px))
+func pointer_drag(px:Vector2,delta:Vector2)->bool:
+ return focused and is_instance_valid(surface) and surface.has_method("pointer_drag") and bool(surface.pointer_drag(px,delta))
+func pointer_release(px:Vector2,duration_ms:int)->bool:
+ return focused and is_instance_valid(surface) and surface.has_method("pointer_release") and bool(surface.pointer_release(px,duration_ms))
+func take_into_inventory()->bool:
+ if busy() or record.is_empty() or not Store.move(store,instance_id,"inventory",""):return false
+ changed.emit(instance_id);suspend();return true
+func place(location:String,spot:String)->bool:
+ if busy() or record.is_empty() or not Store.move(store,instance_id,location,spot):return false
+ changed.emit(instance_id);suspend();return true
+func suspend()->void:
+ if _closed:return
+ _closed=true
+ if not pending.is_empty() and is_instance_valid(broker):broker.invalidate();pending={}
+ if is_instance_valid(surface):surface.queue_free();surface=null
+ changed.emit(instance_id)
+ closed.emit(instance_id)
+func _exit_tree()->void:
+ if not _closed:suspend()
