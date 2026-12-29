@@ -92,6 +92,16 @@ static func new_game(game:String,variant:String,seed:int,options:Dictionary={})-
 	var k=GAMES.find(game)
 	if not variant in VARIANTS[k]:return {}
 	var s=_solved(game,variant,seed)
+	# Exact authored exercise states from legal IDs, independent of any
+	# stored player history. Each step is revalidated by normal rules.
+	if options.has("setup_actions"):
+		var sequence:Variant=options.setup_actions
+		if not sequence is Array or sequence.is_empty() or sequence.size()>2048:return {}
+		for id in sequence:
+			var a:=_find_action(s,id)
+			if a.is_empty():return {}
+			_advance(s,a);s.scramble.append(a.id);s.inverse.push_front(_inverse(a))
+		return s
 	if options.has("setup_sequence"):
 		if not game in ["rubik","ghost_cube"] or not options.setup_sequence is String:return {}
 		var actions=parse_notation(s,options.setup_sequence)
@@ -312,21 +322,22 @@ static func notation(s:Dictionary)->Array:
 # Wide turns are exact commuting single-layer quarter turns in the model.
 static func parse_notation(s:Dictionary,sequence:String)->Array:
 	var out=[]
-	if sequence.length()>4096:return []
-	for token in sequence.replace("
-"," ").split(" ",false):
-		var name:=token
-		var double:=name.ends_with("2")
-		var rev:=name.ends_with("'")
-		if double or rev:name=name.substr(0,name.length()-1)
-		var wide:=1
-		if name.ends_with("w"):wide=2;name=name.substr(0,name.length()-1)
-		var axis:Dictionary={"R":[0,1],"L":[0,-1],"U":[1,1],"D":[1,-1],"F":[2,1],"B":[2,-1]}
-		if not axis.has(name) or wide>=s.n:return []
+	if sequence.length()>4096 or s.get("dim")!=3:return []
+	var lex:=RegEx.new()
+	if lex.compile("^([0-9]*)([RLUDFB])(w?)(2|')?$")!=OK:return []
+	var axis:Dictionary={"R":[0,1],"L":[0,-1],"U":[1,1],"D":[1,-1],"F":[2,1],"B":[2,-1]}
+	for token in sequence.replace("\n"," ").split(" ",false):
+		var match_=lex.search(token)
+		if match_==null:return []
+		var prefix:=match_.get_string(1);var name:=match_.get_string(2);var wide:=match_.get_string(3)=="w"
+		var suffix:=match_.get_string(4)
+		var count:=int(prefix) if not prefix.is_empty() else (2 if wide else 1)
+		if count<1 or count>=s.n:return []
 		var c:int=axis[name][0];var sg:int=axis[name][1];var ab=[]
 		for j in 3:
 			if j!=c:ab.append(j)
-		var q:int=-sg*(1 if ((ab[0]+1)%3==ab[1]) else -1)*(-1 if rev else 1)
-		for count in (2 if double else 1):
-			for i in wide:out.append(_move(ab[0],ab[1],sg*(s.n-1-2*i),q,c))
+		var q:int=-sg*(1 if ((ab[0]+1)%3==ab[1]) else -1)*(-1 if suffix=="'" else 1)
+		for _repeat in (2 if suffix=="2" else 1):
+			for i in (range(count) if wide else [count-1]):
+				out.append(_move(ab[0],ab[1],sg*(s.n-1-2*i),q,c))
 	return out
