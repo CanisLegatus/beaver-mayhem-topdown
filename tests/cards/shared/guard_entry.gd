@@ -20,6 +20,29 @@ func swipe(delta:Vector2)->void:
   table._cards_spatial_input(drag);await wait(.025)
  var end:=InputEventScreenTouch.new();end.index=8;end.position=from+delta;end.pressed=false
  table._cards_spatial_input(end)
+# Use actual card mesh-local corners after animating into position. This
+# intentionally checks the full usable viewport rather than preserving a
+# large strip of unused floor around the felt.
+func card_footprint(label:String)->void:
+ var viewport_size:=Vector2(table.viewport.size)
+ var scale:=viewport_size/Vector2(960.,540.)
+ var bounds:=Rect2(Vector2(2.,2.)*scale,Vector2(956.,536.)*scale)
+ var clipped:=0
+ var min_width:=INF
+ var min_y:=INF
+ var max_y:=-INF
+ for node:Node3D in table.card_spatial_surface._active.values():
+  if not node.visible:continue
+  var left:Vector2=table.camera.unproject_position(node.to_global(Vector3(-.5,0,0)))
+  var right:Vector2=table.camera.unproject_position(node.to_global(Vector3(.5,0,0)))
+  min_width=minf(min_width,(left/scale-right/scale).length())
+  for x:float in [-.5,.5]:
+   for z:float in [-.70,.70]:
+    var at:Vector2=table.camera.unproject_position(node.to_global(Vector3(x,0,z)))
+    if not bounds.has_point(at):clipped+=1
+    min_y=minf(min_y,at.y/scale.y);max_y=maxf(max_y,at.y/scale.y)
+ check(clipped==0 and min_width>=23.,label+": all physical cards inside viewport")
+ print("Card projection ",label,": clipped corners=",clipped,", min width=",min_width,"px, y range=",min_y,"..",max_y," at 960×540")
 func _test()->void:
  Input.emulate_mouse_from_touch=false;root.size=Vector2i(960,540)
  for arg:String in OS.get_cmdline_user_args():
@@ -78,6 +101,7 @@ func _test()->void:
    var right:=table.camera.unproject_position(mesh.to_global(Vector3(.5,0,0)))
    min_card_width=minf(min_card_width,left.distance_to(right)*960./float(table.viewport.size.x))
    visible_count+=1
+  card_footprint("10-column Spider")
   check(visible_count>50 and min_card_width>=23.,"real 10-column Spider cards readable at 960 pixels")
   print("Spider minimum card width at 960px ",min_card_width)
  else:check(false,"real Spider rules fixture")
@@ -94,11 +118,7 @@ func _test()->void:
   clicked=table.card_spatial_surface.selected_zone!="" or host.session.data.moves>0
   if clicked:break
  check(clicked,"viewport camera ray selects a real physical card by touch")
- var footprint:=Rect2(Vector2(table.viewport.size)*Vector2(.025,.025),Vector2(table.viewport.size)*Vector2(.95,.90))
- for x:float in [-.528,.528]:
-  for z:float in [-.325,.325]:
-   var corner:Vector2=table.camera.unproject_position(table.card_spatial_surface.to_global(Vector3(x,0,z)))
-   check(footprint.has_point(corner),"full desk within readable view and clear of top/bottom edges")
+ card_footprint("Klondike")
  var a:Button=null
  if host.session.data.moves==0 and is_instance_valid(host.panel._command_button) and host.panel._command_button.visible:
   await button(host.panel._command_button);await wait(.12)
@@ -161,6 +181,7 @@ func _test()->void:
   var left:=table.camera.unproject_position(mesh.to_global(Vector3(-.5,0,0)))
   var right:=table.camera.unproject_position(mesh.to_global(Vector3(.5,0,0)))
   min_multi=minf(min_multi,left.distance_to(right)*960./float(table.viewport.size.x))
+ card_footprint("Preferans multi")
  check(table.card_spatial_surface._active.size()>=30 and min_multi>=20.,"multi table real 30 cards readable")
  print("Preferans minimum card width at 960px ",min_multi)
  table.close_guard_overlay();await wait(.20)

@@ -2050,7 +2050,7 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
   # The same chair supports two eye poses: natural world gaze and a short
   # forward lean above the felt. A slight tilt preserves the physical
   # orientation and shallow depth of the cards. The player's body stays put.
-  var lean:=Vector3(0.,.67 if kind=="multi" else .86,.08).rotated(Vector3.UP,angle)
+  var lean:=Vector3(0.,.60 if kind=="multi" else .78,.035).rotated(Vector3.UP,angle)
   var eye:=center+lean
   var goal:=Transform3D(Basis.looking_at(center-eye,Vector3.UP),eye)
   card_spatial_offset=0.
