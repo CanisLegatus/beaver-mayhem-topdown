@@ -1,6 +1,6 @@
 extends RefCounted
 const TITLES={"fifteen":"Пятнашки","klotski":"Клоцки","peg_solitaire":"Пасьянс с колышками","hanoi":"Ханойская башня","soma":"Куб Сома"}
-const VARIANTS={"fifteen":[["3x3","3 × 3"],["4x4","4 × 4"],["5x5","5 × 5"]],"klotski":[["classic","Классический Хуа Жун Дао"],["garden","Сад камней"],["courtyard","Внутренний двор"]],"peg_solitaire":[["english","Английская, 33 лунки"],["european","Европейская, 37 лунок"],["triangle","Треугольная, 15 лунок"]],"hanoi":[["3","3 диска"],["4","4 диска"],["5","5 дисков"],["6","6 дисков"],["7","7 дисков"],["8","8 дисков"]],"soma":[["cube","Куб 3 × 3 × 3"],["stair","Ступенчатый монолит"]]}
+const VARIANTS={"fifteen":[["3x3","3 × 3"],["4x4","4 × 4"],["5x5","5 × 5"]],"klotski":[["classic","Классический Хуа Жун Дао"],["garden","Сад камней"],["courtyard","Внутренний двор"]],"peg_solitaire":[["english","Английская, 33 лунки · дерево"],["european","Европейская, 37 лунок · дерево"],["triangle","Треугольная, 15 лунок · дерево"],["english_metal","Английская, 33 лунки · латунь"],["european_metal","Европейская, 37 лунок · латунь"],["triangle_metal","Треугольная, 15 лунок · латунь"]],"hanoi":[["3","3 диска"],["4","4 диска"],["5","5 дисков"],["6","6 дисков"],["7","7 дисков"],["8","8 дисков"]],"soma":[["cube","Куб 3 × 3 × 3"],["stair","Ступенчатый монолит"]]}
 const SHAPES=[
 [[0,0,0],[1,0,0],[0,1,0]],[[0,0,0],[1,0,0],[2,0,0],[0,1,0]],[[0,0,0],[1,0,0],[2,0,0],[1,1,0]],[[0,0,0],[1,0,0],[1,1,0],[2,1,0]],[[0,0,0],[1,0,0],[0,1,0],[0,0,1]],[[0,0,0],[1,0,0],[1,1,0],[1,1,1]],[[0,0,0],[1,0,0],[1,1,0],[1,1,-1]]]
 const DIRS=[[1,0],[-1,0],[0,1],[0,-1]]
@@ -55,8 +55,10 @@ static func new_game(game:String,variant:String,seed:int,options:Dictionary={})-
 					var a=moves[rng.randi_range(0,moves.size()-1)].args
 					s.blocks[a[0]].x+=a[1];s.blocks[a[0]].y+=a[2]
 		"peg_solitaire":
-			s.holes=_holes(variant);s.pegs=[]
-			var start=[0,0] if variant=="triangle" else ([2,0] if variant=="european" else [3,3])
+			s.holes=_holes(variant);s.pegs=[];s.ball_material=str(options.get("ball_material","brass" if variant.ends_with("_metal") else "wood"))
+			if not s.ball_material in ["wood","brass","steel"]:s.ball_material="wood"
+			var shape=peg_shape(variant)
+			var start=[0,0] if shape=="triangle" else ([2,0] if shape=="european" else [3,3])
 			for p in s.holes:s.pegs.append(p!=start)
 		"hanoi":
 			s.n=int(variant);s.rods=[[],[],[]]
@@ -75,7 +77,9 @@ static func _neighbors(i:int,w:int,h:int)->Array:
 		var x=i%w+d[0];var y=i/w+d[1]
 		if x>=0 and x<w and y>=0 and y<h:out.append(y*w+x)
 	return out
+static func peg_shape(variant:String)->String:return variant.trim_suffix("_metal")
 static func _holes(variant:String)->Array:
+	variant=peg_shape(variant)
 	var out=[]
 	if variant=="triangle":
 		for y in 5:
@@ -101,7 +105,7 @@ static func _klotski(s:Dictionary)->Array:
 	return out
 static func _peg(s:Dictionary)->Array:
 	var out=[];var dirs=DIRS.duplicate()
-	if s.variant=="triangle":dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1]]
+	if peg_shape(s.variant)=="triangle":dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1]]
 	for i in s.holes.size():
 		if not s.pegs[i]:continue
 		var p=s.holes[i]
@@ -271,7 +275,7 @@ static func validate(s:Dictionary)->bool:
 						used[key]=true
 			return used.size()==18
 		"peg_solitaire":
-			return s.holes==_holes(s.variant) and s.pegs.size()==s.holes.size() and s.pegs.all(func(p):return p is bool) and s.pegs.count(true)>0
+			return s.get("ball_material","brass" if str(s.variant).ends_with("_metal") else "wood") in ["wood","brass","steel"] and s.holes==_holes(s.variant) and s.pegs.size()==s.holes.size() and s.pegs.all(func(p):return p is bool) and s.pegs.count(true)>0
 		"hanoi":
 			if s.rods.size()!=3 or int(s.n) not in range(3,9):return false
 			var all=[]

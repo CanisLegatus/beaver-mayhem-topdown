@@ -13,19 +13,20 @@ func run():
 	var out=OS.get_environment("CARD_CAPTURE_DIR")
 	if out.is_empty():out=OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
 	DirAccess.make_dir_recursive_absolute(out)
-	for g in P.games():
+	for g in P.games()+[{"id":"peg_solitaire","variants":[{"id":"english_metal"}]}]:
 		var v=g.variants[0].id
+		var capture_id=g.id+("_metal" if v.ends_with("_metal") else "")
 		if g.id=="fifteen":v="4x4"
 		var state=P.new_game(g.id,v,9027)
 		var surface=Surface.new();room.add_child(surface);surface.setup(g.id,v,Vector2(.74,.58),cam);surface.show_view(P.view(state))
 		await create_timer(.18).timeout;await RenderingServer.frame_post_draw
-		if root.get_texture().get_image().save_png(out+"/mechanical_"+g.id+".png")!=OK:quit(1);return
+		if root.get_texture().get_image().save_png(out+"/mechanical_"+capture_id+".png")!=OK:quit(1);return
 		var actions=P.legal_actions(state)
 		if not actions.is_empty():
 			state=P.apply_action(state,actions[0]).state;surface.show_view(P.view(state),true)
 			await create_timer(.32).timeout;await RenderingServer.frame_post_draw
-			if root.get_texture().get_image().save_png(out+"/mechanical_"+g.id+"_move.png")!=OK:quit(1);return
+			if root.get_texture().get_image().save_png(out+"/mechanical_"+capture_id+"_move.png")!=OK:quit(1);return
 		room.remove_child(surface);surface.queue_free()
-	print("captured ten real puzzle views")
+	print("captured twelve real puzzle views")
 	quit()
 
