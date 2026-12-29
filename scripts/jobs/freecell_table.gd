@@ -2161,7 +2161,9 @@ func _cards_spatial_input(event:InputEvent)->void:
  if event is InputEventScreenTouch:
   id=event.index;at=event.position;press=event.pressed
   if event.canceled:
-   if id==card_spatial_pointer:card_spatial_pointer=-2;card_spatial_dragged=false
+   if id==card_spatial_pointer:
+    if card_spatial_page=="book" and card_spatial_dragged and card_game_host.has_method("spatial_book_release"):card_game_host.spatial_book_release()
+    card_spatial_pointer=-2;card_spatial_dragged=false
    return
  elif event is InputEventScreenDrag:
   id=event.index;at=event.position;drag=true
@@ -2191,6 +2193,7 @@ func _cards_spatial_input(event:InputEvent)->void:
  if not card_spatial_dragged and traveled<14. and card_spatial_focused:
   # Same TextureRect-to-live-viewport projection as original FreeCell.
   card_game_host.spatial_click(at/table_hit.size*Vector2(viewport.size))
+ if card_spatial_page=="book" and card_spatial_dragged and card_game_host.has_method("spatial_book_release"):card_game_host.spatial_book_release()
  card_spatial_pointer=-2;card_spatial_dragged=false
  # A short look gesture never crossed the departure cone: resume when it
  # ends, without demanding an extra swipe from someone trying to play cards.
