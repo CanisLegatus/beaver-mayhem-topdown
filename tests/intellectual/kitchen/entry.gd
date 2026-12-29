@@ -107,6 +107,22 @@ func _test()->void:
   await capture("kitchen_book")
   room._int_leave();await process_frame
   ck(not is_instance_valid(room.intellectual.reading_node) and inv.card_book_progress().get("books",{}).has("domino"),"reading progress persisted in actual inventory")
+ # Selecting a printed exercise while the existing game is placed preserves
+ # that live game and its escrow, creates only a distinct exercise record.
+ var lesson={"game":"domino","variant":"block","seed":3,"options":{"players":2,"lesson":"block"}}
+ var saved_state=record.state.duplicate(true);var saved_rev:int=record.revision
+ var body_before:Vector3=room.stage.player.global_position
+ room._int_exercise(lesson)
+ var practice_id:String=room._int_selected
+ var practice:Dictionary=data.instances.get(practice_id,{})
+ ck(not practice.is_empty() and practice.id!=record.id and practice.seed==3 and practice.initial_variant=="block" and practice.practice and practice.state==null,"exact printed task separate canonical inventory record")
+ ck(record.state==saved_state and record.revision==saved_rev and record.location==VENUE,"printed task preserves live game state")
+ ck(room.stage.player.global_position.distance_to(body_before)<.08 and not room._int_captures(),"exercise selection does not teleport or enter modal")
+ var count=data.instances.size()
+ room._int_exercise(lesson)
+ ck(data.instances.size()==count and room._int_selected==practice_id,"repeat task finds same persistent record")
+ room._int_try_place()
+ ck(practice.location=="inventory" and record.location==VENUE,"exercise cannot erase or overlap occupied table")
  var r=record.revision
  room._int_leave();await process_frame
  ck(not room._int_captures() and record.location==VENUE and is_instance_valid(room.intellectual.anchor),"return to cooking leaves actual game on table")
@@ -124,5 +140,12 @@ func _test()->void:
   room.stage.player.global_position=Vector3(.82,.82,.65)
   room._int_take_spot(record.anchor);await process_frame
   ck(record.location=="inventory","take same physical instance back")
+  for prop:RigidBody3D in room.stage.props.values():
+   prop.freeze=true;prop.global_position=Vector3(-2.2,.1,1.9)
+  ck(room.select_intellectual_item(practice_id),"same practice instance selected after reopening")
+  room._int_try_place();ready=await wait_host(room)
+  ck(ready and practice.location==VENUE and practice.state.variant=="block" and practice.seed==3 and practice.state.ends==[2,4] and practice.state.pass_count==1 and practice.state.hands[0]==[9,18],"exact book seed and legal prefix mounted on physical table")
+  var restored=Store.restore(data)
+  ck(restored.instances.has(practice_id) and restored.instances[practice_id].exercise_key==practice.exercise_key and restored.instances[practice_id].state==practice.state,"practice persists through canonical save/restore")
  room.cancel();room.get_parent().queue_free();await process_frame
  print("KITCHEN ENTRY ",checks-failures,"/",checks);quit(int(failures>0))

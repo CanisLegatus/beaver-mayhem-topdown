@@ -146,6 +146,7 @@ var _int_mouse:=false
 var _int_press_time:=0
 var _int_last:=Vector2.ZERO
 var _int_recipe_parked:=false
+var _int_stake:=0
 const INT_RECIPE_HOME:=Vector3(1.82,.88,.51)
 const INT_RECIPE_SPOTS=[Vector3(3.23,1.067,-1.34),Vector3(2.62,1.067,-.55),Vector3(3.25,1.067,-.97),Vector3(-.72,1.007,-2.16),Vector3(-1.48,1.007,-2.14)]
 
@@ -191,16 +192,43 @@ func open_intellectual_book(item_id:String)->bool:
  _int_commands=[];_actions();return true
 
 func _int_exercise(exercise:Dictionary)->void:
- # A printed exercise never creates a free item, resets an unfinished game,
- # or teleports to the table. Use the already-owned, matching physical instance.
- if not is_instance_valid(intellectual) or intellectual.current_id.is_empty() or not is_instance_valid(intellectual.host):return
- var rec:Dictionary=intellectual.store.instances.get(intellectual.current_id,{})
- if String(rec.get("game",""))!=String(exercise.get("game","")):
-  _say("Сначала разместите соответствующую игру.");return
- if rec.get("state") is Dictionary and rec.state.get("status","playing")=="playing" and int(rec.get("moves",0))>0:
-  _say("Текущая партия сохранена. Завершите её перед упражнением.");return
+ # Practical lessons own a different canonical instance. Never reset a live
+ # game, escrow, or another physical object's coordinates to open a book task.
+ if not is_instance_valid(intellectual) or _int_inventory==null or not holding.is_empty():return
+ var game_id:=String(exercise.get("game",""))
+ var row:=IntellectualRegistry.row(game_id)
+ if row.is_empty() or not _int_inventory.owns_book(String(row.book_id)):return
+ var variant:=String(exercise.get("variant",""))
+ var descriptor:=IntellectualRegistry.descriptor(game_id)
+ if not descriptor.get("variants",[]).any(func(v):return String(v.id)==variant):return
+ var opt:Variant=exercise.get("options",{})
+ if not opt is Dictionary or not IntellectualStore.valid_state(opt):return
+ var seed_:int=int(exercise.get("seed",0))
+ var identity:=JSON.stringify([game_id,variant,seed_,opt], "", true).sha256_text()
+ var target:Dictionary={}
+ for rec:Dictionary in intellectual.store.instances.values():
+  if rec.get("exercise_key","")==identity:
+   target=rec;break
+ if target.is_empty():
+  target=IntellectualStore.create(intellectual.store,"inventory","exercise:"+identity,game_id,seed_)
+  if target.is_empty():_say("Нет места для новой учебной задачи.");return
+  target.exercise_key=identity;target.practice=true
+  target.initial_variant=variant;target.initial_options=opt.duplicate(true)
+  IntellectualStore.move(intellectual.store,target.id,"inventory","")
+  intellectual_changed.emit(target.id)
+ if target.location!="inventory" and target.location!=intellectual.location:
+  _say("Задача оставлена в другой комнате.");return
  intellectual.close_book()
- if not intellectual.host.begin(String(exercise.get("variant",rec.variant)),exercise.get("options",{})):_say("Упражнение сейчас недоступно.")
+ if is_instance_valid(intellectual.host):
+  if not intellectual.current_spot.is_empty():intellectual.park()
+  else:intellectual.close()
+ _int_commands=[];_int_unlean()
+ if target.location=="inventory":
+  _int_selected=String(target.id)
+  _say("Учебная задача выбрана. Подойдите к свободному столу. Если занят — освободите стол.")
+ else:
+  _int_selected=""
+  _say("Учебная задача уже на столе. Подойдите к ней, чтобы продолжить.")
  _actions()
 
 func _int_restore_next()->void:
@@ -337,10 +365,16 @@ func _int_play_actions()->void:
   if _int_commands.size()>5:_button(more_list,"Следующие",func():_int_command_page=(_int_command_page+1)%ceili(_int_commands.size()/5.);_actions())
  var rec:Dictionary=intellectual.store.instances.get(intellectual.current_id,{})
  var state:Variant=rec.get("state")
- if state is Dictionary and (state.get("status")!="playing" or int(rec.get("moves",0))==0):
+ if not rec.get("practice",false) and state is Dictionary and (state.get("status")!="playing" or int(rec.get("moves",0))==0) and (int(rec.get("escrow",0))==0 or bool(rec.get("settled",true))):
+  if rec.game=="domino":
+   _button(more_list,"Ставка · $"+str(_int_stake),func():
+    var stakes=[0,5,10,25,50]
+    _int_stake=stakes[(stakes.find(_int_stake)+1)%stakes.size()];_actions())
   for row:Dictionary in host.descriptor.get("variants",[]):
-   if row.id!=rec.get("variant","") or state.get("status")!="playing":
-    _button(more_list,"Новая · "+String(row.get("title","")),func():host.begin(String(row.id),{}))
+   if rec.game=="domino" or row.id!=rec.get("variant","") or state.get("status")!="playing":
+    _button(more_list,"Новая · "+String(row.get("title","")),func():
+     var stake:=_int_stake if rec.game=="domino" else 0
+     if not host.begin(String(row.id),{},stake):_say("Начать партию нельзя: проверьте средства или дождитесь расчёта."))
  _pack_touch_actions()
 
 func _int_point_blocked(point:Vector3,radius:float)->bool:
