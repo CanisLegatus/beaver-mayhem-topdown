@@ -233,6 +233,27 @@ static func view(s:Dictionary,seat:int=0)->Dictionary:
 	var t:=[]
 	for x in s.trick: t.append(x.card)
 	v.zones.append({"id":"trick","label":"На столе","cards":t,"layout":"row"})
+	if s.phase=="auction":
+		var auction:Array[String]=[]
+		for call in s.calls:
+			auction.append(SEATS[int(call.seat)].substr(0,1)+": "+str(call.label))
+		v.message="Торги · "+SEATS[int(s.player)]+" выбирает. "+("Начало торговли." if auction.is_empty() else " · ".join(auction.slice(maxi(0,auction.size()-12))))
+	elif s.phase=="play":
+		var heading:String
+		if s.game=="bridge":
+			heading="Контракт "+_bid_text(int(s.bid))+(" ×2" if int(s.factor)==2 else (" ×4" if int(s.factor)==4 else ""))+" · разыгрывает "+SEATS[int(s.declarer)]
+		else:
+			var up:=int(s.up)
+			heading="Козырь: "+SUITS[int(s.trump)]+" · открытая карта "+SEATS[int(s.dealer)]+": "+RANKS[up%13]+SUITS[up/13]
+		v.message=heading+" · взятки С–Ю %d : %d В–З · ход: %s"%[int(s.tricks[0]),int(s.tricks[1]),SEATS[int(s.player)]]
+		if s.player==s.dummy: v.message+=" (со стола)"
+		if not s.history.is_empty():
+			var last:Dictionary=s.history.back()
+			var trail:Array[String]=[]
+			for move in last.cards:
+				var c:=int(move.card)
+				trail.append(RANKS[c%13]+SUITS[c/13])
+			v.message+="\nПоследняя: "+" ".join(trail)+" → "+SEATS[int(last.winner)]
 	return v
 
 static func validate(s:Dictionary)->bool:

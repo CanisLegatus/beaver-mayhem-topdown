@@ -36,6 +36,65 @@ func _initialize()->void:
 	var t:=P.new_game("bridge","rubber",42)
 	for i in 4: t=action(t,"pass")
 	ck(t.phase=="between" and t.score.log.size()==1,"passed out")
+	# Case fixtures for the ledger, independent of the deal generator.
+	var rubber:=P.new_game("bridge","rubber",8)
+	rubber.bid=12 # 3 hearts, 9 required
+	rubber.declarer=0
+	rubber.factor=1
+	rubber.trump=1
+	rubber.tricks=[10,3]
+	P._end_board(rubber,false)
+	ck(rubber.score.line==[90,0] and rubber.score.points==[120,0],"partscore plus independent overtrick")
+	rubber.bid=0
+	rubber.trump=2
+	rubber.tricks=[7,6]
+	P._end_board(rubber,false)
+	ck(rubber.score.games==[1,0] and rubber.score.line==[0,0],"partscore carry and reset")
+	rubber.bid=17 # 4 hearts, 10 required
+	rubber.trump=1
+	rubber.tricks=[10,3]
+	P._end_board(rubber,false)
+	ck(rubber.status=="finished" and rubber.score.points==[960,0] and rubber.score.winner_team==0,"two-game shutout bonus")
+	var hand:=P.new_game("bridge","rubber",33)
+	hand.bid=4
+	hand.bidder=0
+	hand.calls=[{"type":"bid","bid":4,"seat":0}]
+	hand.hands=[[0,13,26,39],[],[],[]]
+	P._start_play(hand)
+	ck(hand.honor==[150,0],"four aces same hand in NT")
+	hand.hands=[[0,13],[26,39],[],[]]
+	P._start_play(hand)
+	# Reset comes with each new deal; test a fresh hand to avoid reusing award.
+	var other:=P.new_game("bridge","rubber",34)
+	other.bid=3
+	other.bidder=0
+	other.calls=[{"type":"bid","bid":3,"seat":0}]
+	other.hands=[[],[0,9,10,11,12],[],[]]
+	P._start_play(other)
+	ck(other.honor==[0,150],"honors can belong to defense")
+	var auction:=P.new_game("bridge","rubber",19)
+	for next in ["bid:2","pass","bid:12","pass","pass","pass"]: auction=action(auction,next)
+	ck(auction.declarer==0 and auction.dummy==2,"first bidder not final bidder declares")
+	var o1:=P.view(auction,1)
+	var varied:=auction.duplicate(true)
+	var temp=varied.hands[0][0]
+	varied.hands[0][0]=varied.hands[2][0]
+	varied.hands[2][0]=temp
+	var o2:=P.view(varied,1)
+	ck(o1==o2 and P.ai_action(o1,999)==P.ai_action(o2,999),"exchange of unseen hands cannot change AI")
+	var lead_state:=P.new_game("whist","classic",3)
+	var lead= P.legal_actions(lead_state,int(lead_state.turn))[0]
+	lead_state=action(lead_state,lead.id)
+	var lead_suit:=int(lead.card)/13
+	var wrong_card:=-1
+	var can_follow:=false
+	for c in lead_state.hands[int(lead_state.player)]:
+		if int(c)/13==lead_suit: can_follow=true
+		else: wrong_card=int(c)
+	ck(can_follow and wrong_card>=0 and not P.apply_action(lead_state,{"id":"play:"+str(wrong_card)}).ok,"revoke rejected")
+	var broken:=lead_state.duplicate(true)
+	broken.hands[0].append(broken.hands[1][0])
+	ck(not P.validate(broken),"duplicated physical card rejected")
 	for g in ["bridge","whist"]:
 		for n in range(5):
 			var q:=P.new_game(g,"",n)
