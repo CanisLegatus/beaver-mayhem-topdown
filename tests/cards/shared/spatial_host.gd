@@ -30,6 +30,7 @@ func run():
  await process_frame
  ck(h._page=="book" and is_instance_valid(h._physical_book) and not surface.visible,"3D book replaces board")
  if is_instance_valid(h._physical_book):
+  await create_timer(.55).timeout
   h._physical_book.next_page();await create_timer(.8).timeout
   ck(h._physical_book.page_index>0,"physical page turns")
  h._return_book();await process_frame

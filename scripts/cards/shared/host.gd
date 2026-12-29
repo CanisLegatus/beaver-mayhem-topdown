@@ -50,7 +50,6 @@ var _book_anchor:Node3D
 var _camera:Camera3D
 var _book_extent:=Vector2.ONE
 var _physical_book:Node3D
-var _book_chapter_menu:MenuButton
 func attach_spatial(surface:Node3D,book_anchor:Node3D,camera:Camera3D,extent:Vector2,book_extent:Vector2)->void:
  _surface=surface;_book_anchor=book_anchor;_camera=camera;_book_extent=book_extent
  if is_instance_valid(_surface):_surface.setup(extent,camera);_surface.clear();_surface.hide()
@@ -301,6 +300,7 @@ func _show_spatial_book(id:String)->void:
   chapters.append(String(chapter.id));index.get_popup().add_item(String(chapter.title),chapters.size()-1)
  index.get_popup().id_pressed.connect(func(i:int):if i>=0 and i<chapters.size():_physical_book.goto_chapter(chapters[i]))
  _physical_book.changed.connect(func():changed.emit())
+ if _physical_book.has_method("begin_open"):_physical_book.begin_open()
 func _save()->void:
  if session!=null and not record.is_empty():record.session=session.data;store.slots[slot]=record;changed.emit()
 func _invalidate_pending()->void:
