@@ -112,6 +112,7 @@ var guard_overlay:Panel
 var guard_overlay_kind:=""
 var card_games:Dictionary=CardStore.fresh()
 var card_game_host:Control
+var card_book_board:Node
 var card_library:Node3D
 var card_spatial_surface:Node3D
 var card_spatial_book:Node3D
@@ -1945,6 +1946,10 @@ func _flashlight_tick(dt:float)->void:
 
 # Shared card host attaches only on demand; the physical booth clock, radios,
 # thieves, weather and all actors keep processing beneath the modal.
+# Bound by the actual game-owned WorkBoard; no singleton or secondary wallet.
+func bind_book_inventory(board:Node)->void:
+ card_book_board=board
+
 func open_card_games(kind:String)->void:
  if kind not in ["solo","multi","library"] or night.is_empty() or night.finished or _guard_asleep() or guard_overlay_open() or view_in_motion or salt.aimed:return
  if kind!="library" and _checkin_required():return
@@ -1976,6 +1981,7 @@ func open_card_games(kind:String)->void:
    Payroll.note_wallet(night,"cards_cash",delta)
    return true]
  card_game_host.setup(card_games,"guard",kind,funds,false,kind=="multi")
+ if is_instance_valid(card_book_board):card_game_host.set_book_take(Callable(card_book_board,"book_take"),Callable(card_book_board,"book_owned"),Callable(card_book_board,"book_reading"),Callable(card_book_board,"book_write_reading"))
  var extents:=_mount_cards_spatial(kind)
  card_game_host.attach_spatial(card_spatial_surface,card_spatial_book,camera,extents[0],extents[1])
  guard_overlay.add_child(card_game_host);card_game_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2051,7 +2057,7 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
   card_spatial_table_pose=goal
   card_spatial_read_pose=card_spatial_home
   _set_guard_lens("dog" if kind=="multi" else "desk")
-  var lens:=57.0 if kind=="multi" else 55.0
+  var lens:=51.0
   card_spatial_lens=lens
   if is_instance_valid(camera_tween):camera_tween.kill()
   view_in_motion=true

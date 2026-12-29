@@ -100,13 +100,17 @@ func _test()->void:
    var corner:Vector2=table.camera.unproject_position(table.card_spatial_surface.to_global(Vector3(x,0,z)))
    check(footprint.has_point(corner),"full desk within readable view and clear of top/bottom edges")
  var a:Button=null
+ if host.session.data.moves==0 and is_instance_valid(host.panel._command_button) and host.panel._command_button.visible:
+  await button(host.panel._command_button);await wait(.12)
  for item:Node in host.panel.action_list.get_children():
-  if item is Button:a=item;break
+  if item is Button and item.is_visible_in_tree() and not item.disabled:a=item;break
  if is_instance_valid(a) and host.session.data.moves==0:await button(a)
  if host.session.data.moves==0:
   table.card_spatial_surface.choose_zone(table.card_spatial_surface.selected_zone,table.card_spatial_surface.selected_card)
+  if is_instance_valid(host.panel._command_button) and host.panel._command_button.visible and not host.panel.action_list.is_visible_in_tree():
+   await button(host.panel._command_button);await wait(.12)
   for item:Node in host.panel.action_list.get_children():
-   if item is Button:await button(item);break
+   if item is Button and item.is_visible_in_tree() and not item.disabled:await button(item);break
  check(host.session.data.moves==1,"actual action button commits one legal move")
  var saved:Dictionary=host.session.snapshot()
  var seat_before:Vector3=table.card_spatial_home.origin
@@ -125,7 +129,7 @@ func _test()->void:
   check(host._physical_book.is_inspecting(),"newly picked up book starts closed")
   await native_frame("cards-guard-book-cover")
   host.spatial_book_drag(Vector2(82.,-29.))
-  host._physical_book.open_from_inspection();await wait(.55)
+  host._physical_book.open_from_inspection();await wait(.82)
   host._physical_book.goto_page(mini(6,host._physical_book.page_count()-1));await wait(.75)
  await native_frame("cards-guard-book")
  check(is_instance_valid(host._physical_book) and host._physical_book.get_parent()==table.card_spatial_book and table.card_spatial_book.get_parent()==table.camera and not table.card_spatial_surface.visible,"actual 3D book in player hands, card meshes hidden")
