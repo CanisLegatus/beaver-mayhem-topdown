@@ -16,6 +16,7 @@ func await_camera_ready()->void:
  var deadline:=Time.get_ticks_msec()+5000
  while table.view_in_motion and Time.get_ticks_msec()<deadline:await process_frame
  await wait(.10)
+ while table.view_in_motion and Time.get_ticks_msec()<deadline:await process_frame
 func swipe_venue(venue,delta:Vector2,from:=Vector2(942.,505.))->void:
  var touch:=InputEventScreenTouch.new();touch.index=11;touch.position=from;touch.pressed=true;venue.input(touch)
  for i in range(1,7):
@@ -112,6 +113,7 @@ func _test()->void:
   var board_state:Dictionary=venue.host.record.state.duplicate(true)
   var body_before:Vector3=walker.body.position
   await swipe_venue(venue,Vector2(-120.,0.))
+  print("glance=",venue.glancing," focused=",venue.host.focused," body_delta=",walker.body.position-body_before," board_hit=",venue.board_hit," transition=",table.view_in_motion)
   check(venue.glancing and not venue.host.focused and walker.body.position.is_equal_approx(body_before),"edge swipe turns freely without moving the body")
   await swipe_venue(venue,Vector2(120.,0.),Vector2(810.,505.))
   await wait(.4)

@@ -172,7 +172,8 @@ func open_carried()->bool:
   if not bool(t.durak_wallet[1].call(delta)):return false
   t.Payroll.note_wallet(t.night,"cards_cash",delta)
   return true]
- if not host.is_inside_tree():
+ if not host.has_meta("guard_controls_connected"):
+  host.set_meta("guard_controls_connected",true)
   host.notice.connect(func(message):t._set_notice(message,t.AQUA))
   host.ready_for_play.connect(func():
    if is_instance_valid(host) and is_instance_valid(host.surface):
@@ -181,8 +182,8 @@ func open_carried()->bool:
   host.hint_ready.connect(func(_r):_update_solver_controls())
   host.solution_ready.connect(func(_r):_update_solver_controls())
   host.changed.connect(func(_id):_update_solver_controls())
-  add_child(host)
- elif not host.commands_requested.is_connected(_commands):host.commands_requested.connect(_commands)
+ if not host.is_inside_tree():add_child(host)
+ elif host._ready_session:host._settle()
  if is_instance_valid(host.surface):_reframe_table.call_deferred()
  _button("К смене",Rect2(10,8,105,38),func():t.close_guard_overlay())
  _button("Учебник",Rect2(120,8,105,38),_open_book)
@@ -391,7 +392,9 @@ func input(e:InputEvent)->void:
  if press:
   if pointer!=-2:return
   pointer=id;start=at;last=at;started=Time.get_ticks_msec()
-  board_hit=not glancing and host.pointer_press(p)
+  var table_focus:bool=is_instance_valid(anchor) and anchor.get_parent()!=t.camera
+  var glance_edge:bool=table_focus and (at.x<24. or at.x>float(t.table_hit.size.x)-24. or at.y>float(t.table_hit.size.y)-18.)
+  board_hit=not glancing and not glance_edge and host.pointer_press(p)
  elif pointer==id and drag:
   var d:=at-last
   if board_hit:host.pointer_drag(p,d/t.table_hit.size*Vector2(t.viewport.size))
