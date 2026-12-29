@@ -2121,6 +2121,14 @@ func _cards_spatial_step(dt:float)->void:
    camera_tween.tween_callback(func():
     view_in_motion=false
     head_look.wanted=camera.transform;head_look._angles(camera.basis))
+ if page=="book" and is_instance_valid(card_spatial_book):
+  var held_book=card_game_host.get("_physical_book")
+  if is_instance_valid(held_book):
+   # Inspect the complete rotated cover before bringing the open spread
+   # closer to read the type. Same book; no geometry scaling or clipping.
+   var book_target:=Vector3(0.,0.,-.50) if held_book.is_inspecting() else Vector3(0.,-.015,-.44)
+   if card_spatial_book.position.distance_to(book_target)>.0001:
+    card_spatial_book.position=card_spatial_book.position.lerp(book_target,1.-exp(-dt*15.))
  if page!="game" or view_in_motion or _guard_asleep():return
  card_spatial_resume_delay=maxf(0.,card_spatial_resume_delay-dt)
  if not card_spatial_focused:

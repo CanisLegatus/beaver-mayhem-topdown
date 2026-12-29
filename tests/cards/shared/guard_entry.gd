@@ -23,6 +23,12 @@ func spatial_swipe(delta:Vector2)->void:
 # Use actual card mesh-local corners after animating into position. This
 # intentionally checks the full usable viewport rather than preserving a
 # large strip of unused floor around the felt.
+func await_card_settled()->void:
+ var deadline:=Time.get_ticks_msec()+12000
+ while Time.get_ticks_msec()<deadline:
+  if not table.view_in_motion and table.card_spatial_surface._motion.is_empty():return
+  await process_frame
+ check(false,"physical card animation or camera did not settle")
 func card_footprint(label:String)->void:
  var viewport_size:=Vector2(table.viewport.size)
  var scale:=viewport_size/Vector2(960.,540.)
@@ -92,7 +98,7 @@ func _test()->void:
  var saved_view:Dictionary=host.session.observe(0)
  if not spider.is_empty():
   table.card_spatial_surface.show_view(p.view(spider,0),false)
-  await wait(.35)
+  await await_card_settled()
   var min_card_width:=9999.
   var visible_count:=0
   for mesh:Node3D in table.card_spatial_surface._active.values():
@@ -105,7 +111,7 @@ func _test()->void:
   check(visible_count>50 and min_card_width>=23.,"real 10-column Spider cards readable at 960 pixels")
   print("Spider minimum card width at 960px ",min_card_width)
  else:check(false,"real Spider rules fixture")
- table.card_spatial_surface.show_view(saved_view,false);await wait(.35)
+ table.card_spatial_surface.show_view(saved_view,false);await await_card_settled()
  var clicked:=false
  for node:Node3D in table.card_spatial_surface._active.values():
   if int(node.get_meta("id",-1))<0 or bool(node.get_meta("down",true)):continue
@@ -118,6 +124,7 @@ func _test()->void:
   clicked=table.card_spatial_surface.selected_zone!="" or host.session.data.moves>0
   if clicked:break
  check(clicked,"viewport camera ray selects a real physical card by touch")
+ await await_card_settled()
  card_footprint("Klondike")
  # The normal stock tap is now an unambiguous single action. Use the
  # actual projected physical deck, not a hidden control in the popup.
@@ -175,7 +182,7 @@ func _test()->void:
  var pref_state:Dictionary=prefer.new_game("preferans","sochi",42,{})
  table.card_spatial_surface.show()
  table.card_spatial_surface.show_view(prefer.view(pref_state,0),false)
- await wait(.35)
+ await await_card_settled()
  var min_multi:=9999.
  for mesh:Node3D in table.card_spatial_surface._active.values():
   var left:Vector2=table.camera.unproject_position(mesh.to_global(Vector3(-.5,0,0)))
