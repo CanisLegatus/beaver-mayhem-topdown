@@ -28,7 +28,7 @@ static func new_game(game:String,variant:String,seed:int,options:Dictionary={})-
 			b[y*w+w-1-x]=piece(r,1)
 	for i in b.size():
 		if b[i]!=null:b[i].uid=i
-	var s={"game":game,"variant":variant,"seed":seed,"w":w,"h":h,"board":b,"hands":[{},{}],"turn":0,"status":"playing","winner":-1,"history":[],"positions":[],"difficulty":clampi(int(options.get("difficulty",2)),1,4),"impasse_offer":-1,"message":"Ваш ход"}
+	var s={"game":game,"variant":variant,"seed":seed,"w":w,"h":h,"board":b,"hands":[{},{}],"turn":0,"status":"playing","winner":-1,"history":[],"positions":[],"difficulty":clampi(int(options.get("difficulty",2)),1,4),"impasse_offer":-1,"quiet_plies":0,"message":"Ваш ход"}
 	var problem:=String(options.get("problem",""))
 	if problem!="":_problem(s,problem)
 	s.positions.append(_key(s))
@@ -286,10 +286,15 @@ static func _legal(s:Dictionary,side:int,pawn_mate:=true,first_only:=false)->Arr
 static func legal_actions(s:Dictionary,seat:int=0)->Array:
 	if s.status!="playing" or int(s.turn)!=seat:return []
 	var result:=_legal(s,seat)
+	for a in result:
+		var role:=String(a.get("drop","")) if a.has("drop") else String(s.board[a.from].role)
+		a.label=role+" "+("сброс" if a.has("drop") else _coord(s,int(a.from)))+" → "+(_coord(s,int(a.via))+" → " if int(a.get("via",-1))>=0 else "")+_coord(s,int(a.to))+(" 成" if a.get("promote",false) else "")
 	if s.game=="shogi" and not s.has("problem") and _impasse_eligible(s):
 		if int(s.get("impasse_offer",-1))==1-seat:
 			return [{"id":"accept_impasse","type":"accept_impasse","label":"Согласиться на подсчёт","from":-2,"to":-2},{"id":"decline_impasse","type":"decline_impasse","label":"Продолжить игру","from":-2,"to":-2}]
 		else:result.append({"id":"offer_impasse","type":"offer_impasse","label":"Предложить дзисёги","from":-2,"to":-2})
+	if s.game=="shogi" and not s.has("problem") and _declaration(s,seat)>=24 and s.history.size()<500:
+		result.append({"id":"declare_impasse","type":"declare_impasse","label":"Декларация入玉","from":-2,"to":-2})
 	return result
 static func apply_action(s:Dictionary,a:Dictionary)->Dictionary:
 	var chosen:Dictionary={}
@@ -297,6 +302,12 @@ static func apply_action(s:Dictionary,a:Dictionary)->Dictionary:
 		if l.id==a.get("id",""):chosen=l;break
 	if chosen.is_empty():return {"ok":false,"state":s,"error":"Недопустимый ход"}
 	var side:=int(s.turn)
+	if chosen.type=="declare_impasse":
+		var declared:=s.duplicate(true);var points:=_declaration(s,side)
+		declared.winner=side if points>=31 else -1
+		declared.status="draw" if points<31 else ("won" if side==0 else "lost")
+		declared.message="Декларация входящего короля: %d очков"%points
+		return {"ok":true,"state":declared,"error":""}
 	if chosen.type=="offer_impasse":
 		var proposal:=s.duplicate(true);proposal.impasse_offer=side;proposal.turn=1-side;proposal.message="Предложен подсчёт дзисёги"
 		return {"ok":true,"state":proposal,"error":""}
@@ -316,7 +327,21 @@ static func apply_action(s:Dictionary,a:Dictionary)->Dictionary:
 	if s.game=="dai_shogi":check=_can_take_royals(q,side,1-side)
 	q.history=s.history.duplicate()
 	q.positions=s.positions.duplicate()
-	q.history.append({"action":chosen,"side":side,"check":check,"chase":_chases(s,q,chosen,side) if s.game=="xiangqi" else []})
+	var chases:Array=[]
+	if s.game=="xiangqi":
+		# A chase must induce a defensive answer, not merely coexist with
+		# unrelated moves. Remove unaddressed previous targets after reply.
+		if not q.history.is_empty():
+			var prev:Dictionary=q.history.back().duplicate(true)
+			var active:=_threats(q,1-side)
+			var surviving:Array=[]
+			for victim in prev.get("chase",[]):
+				if not active.any(func(t):return t.victim==victim and t.forbidden):surviving.append(victim)
+			prev.chase=surviving
+			q.history[q.history.size()-1]=prev
+		if not check:chases=_chases(s,q,chosen,side)
+		q.quiet_plies=0 if s.board[chosen.to]!=null else int(s.get("quiet_plies",0))+1
+	q.history.append({"action":chosen,"side":side,"check":check,"chase":chases})
 	q.positions.append(_key(q))
 	if s.has("problem"):
 		var correct:bool=chosen.id in s.problem.solutions
@@ -324,25 +349,27 @@ static func apply_action(s:Dictionary,a:Dictionary)->Dictionary:
 		return {"ok":true,"state":q,"error":""}
 	if _royals(q,1-side).is_empty() or _legal(q,1-side,true,true).is_empty():
 		q.status="won" if side==0 else "lost";q.winner=side;q.message="Победа"
-	elif q.positions.count(q.positions.back())>=4:
+	elif s.game=="shogi" and q.history.size()>=500 and not check:
+		q.status="draw";q.winner=-1;q.message="Дзисёги: 500 ходов"
+	elif s.game=="xiangqi" and int(q.quiet_plies)>=100:
+		q.status="draw";q.winner=-1;q.message="50 ходов каждой стороны без взятия"
+	elif q.positions.count(q.positions.back())>=(3 if s.game=="xiangqi" else 4):
+		var n:int=q.positions.count(q.positions.back())
 		var ix:int=q.positions.size()-2
-		while ix>=0 and q.positions[ix]!=q.positions.back():ix-=1
-		var all:=[true,true]
-		for n in range(ix,q.history.size()):
-			var turn=q.history[n];all[int(turn.side)]=all[int(turn.side)] and turn.check
-		var chase_targets:Array=[null,null]
-		if s.game=="xiangqi":
-			for n in range(ix,q.history.size()):
-				var entry=q.history[n]
-				var x:int=entry.side
-				var ids:Array=entry.chase
-				if chase_targets[x]==null:chase_targets[x]=ids.duplicate()
-				else:
-					chase_targets[x]=chase_targets[x].filter(func(id):return ids.has(id))
-		var violations:=[2 if all[0] else (1 if chase_targets[0]!=null and not chase_targets[0].is_empty() else 0),2 if all[1] else (1 if chase_targets[1]!=null and not chase_targets[1].is_empty() else 0)]
-		q.winner=1 if violations[0]>violations[1] else (0 if violations[1]>violations[0] else -1)
-		q.status="draw" if q.winner<0 else ("won" if q.winner==0 else "lost")
-		q.message="Повтор позиции"
+		var occurrences:=1
+		while ix>=0:
+			if q.positions[ix]==q.positions.back():occurrences+=1
+			if occurrences==mini(n,4):break
+			ix-=1
+		var violation:=_cycle_class(q.history,ix,q.game)
+		var offender:=0 if violation[0]>violation[1] else (1 if violation[1]>violation[0] else -1)
+		if s.game=="xiangqi" and n==3:
+			q.message="Троекратный повтор. "+("Игрок %d должен изменить запрещённую последовательность."%(offender+1) if offender>=0 else "Измените последовательность или будет ничья.")
+			q.repetition_warning=offender
+		else:
+			q.winner=1-offender if offender>=0 else -1
+			q.status="draw" if q.winner<0 else ("won" if q.winner==0 else "lost")
+			q.message="Повтор позиции"
 	else:q.message="Шах" if check else "Следующий ход"
 	return {"ok":true,"state":q,"error":""}
 static func view(s:Dictionary,seat:int=0)->Dictionary:
@@ -399,6 +426,7 @@ static func ai_action(observation:Dictionary,seed:int)->Dictionary:
 	var rng:=RandomNumberGenerator.new();rng.seed=seed
 	var rated:Array=[]
 	for a in s.actions:
+		if a.type=="declare_impasse" and _declaration(s,side)>=31:return a
 		if a.type=="accept_impasse" and _impasse_points(s)[side]>=24:return a
 		if a.type not in ["move","drop"]:continue
 		var q:=_put(s,a,side)
@@ -441,30 +469,84 @@ static func _can_take_royals(s:Dictionary,attacker:int,victim:int)->bool:
 # that lose the attacking piece to an immediate lawful recapture are treated
 # as exchanges; kings and pawns cannot create forbidden chase; never crossed
 # enemy pawns are exempt. Check is tracked independently with higher priority.
+static func _can_capture(s:Dictionary,src:int,dst:int,side:int)->bool:
+	for a in raw(s,src):
+		if int(a.to)==dst and not _check(_put(s,a,side),side):return true
+	return false
+
+static func _threats(s:Dictionary,side:int)->Array:
+	var out:Array=[]
+	for i in s.board.size():
+		var p=s.board[i]
+		if p==null or int(p.side)!=side:continue
+		for a in raw(s,i):
+			var victim=s.board[a.to]
+			if victim==null or int(victim.side)==side or victim.role=="K":continue
+			var y:=_xy(s,int(a.to)).y
+			if victim.role=="P" and (y>=5 if int(victim.side)==0 else y<=4):continue
+			var continuation:=_put(s,a,side)
+			if _check(continuation,side):continue
+			var rooted:=false
+			for j in continuation.board.size():
+				var defender=continuation.board[j]
+				if defender==null or int(defender.side)==side:continue
+				if _can_capture(continuation,j,int(a.to),1-side):rooted=true;break
+			var reciprocal:=_can_capture(s,int(a.to),i,1-side) if p.role==victim.role else false
+			# WXF 20.6: horse/cannon vs protected chariot is still prohibited.
+			# 20.7 same role normally allowed, except pinned/choked opponent.
+			# 20.8 exchange label does not override chase classification.
+			var forbidden:bool= p.role not in ["K","P"] and (not rooted or (p.role in ["H","T"] and victim.role=="R"))
+			if p.role==victim.role:forbidden=p.role not in ["K","P"] and not reciprocal
+			out.append({"attacker":int(p.get("uid",i)),"victim":int(victim.get("uid",a.to)),"forbidden":forbidden,"role":p.role,"target_role":victim.role})
+	return out
+
 static func _chases(before:Dictionary,after:Dictionary,action:Dictionary,side:int)->Array:
 	var ids:Array=[]
-	var i:=int(action.to)
-	var p=after.board[i]
-	if p==null or p.role in ["K","P"]:return ids
-	for a in raw(after,i):
-		var victim=after.board[a.to]
-		if victim==null or victim.side==side or victim.role=="K" or victim.role==p.role:continue
-		var y:=_xy(after,int(a.to)).y
-		if victim.role=="P" and (y>=5 if int(victim.side)==0 else y<=4):continue
-		var q:=_put(after,a,side)
-		if _check(q,side):continue
-		var protected:=false
-		for j in q.board.size():
-			var defender=q.board[j]
-			if defender==null or defender.side==side:continue
-			for b in raw(q,j):
-				if int(b.to)==int(a.to) and not _check(_put(q,b,1-side),1-side):
-					protected=true;break
-			if protected:break
-		if not protected:ids.append(int(victim.get("uid",a.to)))
+	var previous:=_threats(before,side)
+	var attacker=after.board[action.to]
+	var moved_id:int=int(attacker.get("uid",action.to)) if attacker!=null else -1
+	for t in _threats(after,side):
+		if not t.forbidden:continue
+		# A moved attacker or newly created discovered attack is meaningful.
+		if int(t.attacker)!=moved_id and previous.any(func(other):return other.attacker==t.attacker and other.victim==t.victim and other.forbidden):continue
+		if not ids.has(t.victim):ids.append(t.victim)
 	return ids
 
+static func _cycle_class(history:Array,start:int,game:String)->Array[int]:
+	var all:=[true,true]
+	var targets:Array=[null,null]
+	for n in range(start,history.size()):
+		var e:Dictionary=history[n];var seat:=int(e.side)
+		all[seat]=all[seat] and bool(e.check)
+		if game!="xiangqi":continue
+		var ids:Array=e.get("chase",[])
+		if targets[seat]==null:targets[seat]=ids.duplicate()
+		else:targets[seat]=targets[seat].filter(func(id):return ids.has(id))
+	# All-check > all-chase; alternation, different victims, king/pawn,
+	# equal violations and purely idle repeats are allowed/drawn.
+	return [2 if all[0] else (1 if targets[0]!=null and not targets[0].is_empty() else 0),2 if all[1] else (1 if targets[1]!=null and not targets[1].is_empty() else 0)]
 
+static func suggest(state:Dictionary,seat:int=0)->Dictionary:
+	# Common Work.hint accepts canonical state and seat. The trusted adapter
+	# derives the same public observation used by opponent search.
+	return ai_action(view(state,seat),int(state.history.size())+137)
+
+
+# Japan Shogi Association rules article 9, current 31-point declaration:
+# king inside enemy camp, no check, >=10 other pieces inside camp;
+# only camp pieces + pieces in hand count.
+static func _declaration(s:Dictionary,side:int)->int:
+	var king:=_royals(s,side)
+	if king.size()!=1 or not _zone(s,king[0],side) or _check(s,side):return -1
+	var count:=0
+	var points:=0
+	for i in s.board.size():
+		var p=s.board[i]
+		if p==null or int(p.side)!=side or p.role=="K" or not _zone(s,i,side):continue
+		count+=1;points+=5 if p.base in ["R","B"] else 1
+	if count<10:return -1
+	for r in s.hands[side]:points+=int(s.hands[side][r])*(5 if r in ["R","B"] else 1)
+	return points
 static func _problem(s:Dictionary,id:String)->void:
 	var setup:Array=[]
 	var solution:Dictionary={}
@@ -491,10 +573,12 @@ static func _problem(s:Dictionary,id:String)->void:
 
 
 static func _impasse_eligible(s:Dictionary)->bool:
+	var entered:=false
 	for side in range(2):
 		var k:=_royals(s,side)
-		if k.size()!=1 or not _zone(s,k[0],side) or _check(s,side):return false
-	return true
+		if k.size()!=1 or _check(s,side):return false
+		if _zone(s,k[0],side):entered=true
+	return entered
 
 static func _impasse_points(s:Dictionary)->Array:
 	var total:=[0,0]
@@ -506,5 +590,10 @@ static func _impasse_points(s:Dictionary)->Array:
 	return total
 
 
-static func suggest(observation:Dictionary,seed:int=0)->Dictionary:
-	return ai_action(observation,seed)
+
+
+
+static func _coord(s:Dictionary,index:int)->String:
+	var p:=_xy(s,index)
+	if s.game=="xiangqi":return char(97+p.x)+str(int(s.h)-1-p.y)
+	return str(int(s.w)-p.x)+char(97+p.y)

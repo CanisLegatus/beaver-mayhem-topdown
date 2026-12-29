@@ -16,8 +16,11 @@ var _nodes:Dictionary={}
 var _table:Node3D
 var _marks:Node3D
 var _pieces:Node3D
-var _materials:Dictionary={}
-var _mesh_cache:Dictionary={}
+static var _materials:Dictionary={}
+static var _mesh_cache:Dictionary={}
+static var _print:StandardMaterial3D
+const PRINT_ATLAS=preload("res://assets/intellectual/strategy/piece_print_atlas.jpg")
+const PRINT_MAP=preload("res://assets/intellectual/strategy/piece_print_map.json")
 var _w:=9
 var _h:=9
 var _step:=.07
@@ -39,7 +42,6 @@ func setup(game,variant,extent,camera)->void:
 	_nodes.clear()
 	_stands.clear()
 	_stand_nodes.clear()
-	_mesh_cache.clear()
 	_choices.clear()
 	_table=Node3D.new();add_child(_table)
 	_marks=Node3D.new();add_child(_marks)
@@ -58,7 +60,7 @@ func setup(game,variant,extent,camera)->void:
 		for y in [0,7]:
 			_line(_table,_pos(y*_w+3),_pos((y+2)*_w+5),line_color)
 			_line(_table,_pos(y*_w+5),_pos((y+2)*_w+3),line_color)
-		_label(_table,"楚 河     漢 界",Vector3(0,.002,0),_step*.28,Color("#543025"))
+		_print_quad(_table,"river",Vector3(0,.003,0),Vector2(_step*2.7,_step*.78))
 	else:
 		for x in range(_w+1):
 			var px:=(float(x)-float(_w)*.5)*_step
@@ -88,36 +90,74 @@ func _label(parent:Node3D,caption:String,p:Vector3,size:float,c:Color)->Label3D:
 		_glyph_font=SystemFont.new();_glyph_font.font_names=["Noto Sans CJK JP","Noto Sans CJK SC","Noto Sans","sans-serif"]
 	label.font=_glyph_font;label.position=p;label.rotation.x=-PI*.5;label.font_size=42;label.pixel_size=size/42.;label.outline_size=0;label.modulate=c
 	parent.add_child(label);return label
-func _piece_mesh(role:String)->ArrayMesh:
-	if _mesh_cache.has(role):return _mesh_cache[role]
+static func _face_key(game:String,p:Dictionary)->String:
+	if game=="xiangqi":return "x:"+String(p.role)+str(int(p.side))
+	if game=="shogi" and p.promoted:return "p:"+String(p.base)
+	return ("d:" if p.promoted else "j:")+String(p.role)
+
+static func _material(color:Color)->StandardMaterial3D:
+	if _materials.has(color):return _materials[color]
+	var m:=StandardMaterial3D.new();m.albedo_color=color;m.roughness=.83;m.cull_mode=BaseMaterial3D.CULL_DISABLED
+	_materials[color]=m;return m
+
+static func _piece_mesh(game:String,p:Dictionary)->ArrayMesh:
+	var role:=String(p.role)
+	var face:=_face_key(game,p)
+	var cache_key:=game+"|"+face
+	if _mesh_cache.has(cache_key):return _mesh_cache[cache_key]
+	_ensure_print()
+	var cell:int=int(PRINT_MAP.data.get(face,0))
 	var points:Array[Vector2]=[]
-	if _game=="xiangqi":
+	if game=="xiangqi":
 		for i in 32:
 			var a:=TAU*float(i)/32.;points.append(Vector2(cos(a),sin(a))*.39)
 	else:
 		var scale_piece:=.98 if role in ["K","CP","LN","FK"] else (.84 if role in ["P","GB"] else .91)
 		points=[Vector2(-.34,.40)*scale_piece,Vector2(.34,.40)*scale_piece,Vector2(.29,-.25)*scale_piece,Vector2(0,-.44)*scale_piece,Vector2(-.29,-.25)*scale_piece]
 		points.reverse()
+	var mesh:=ArrayMesh.new()
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in points.size():
-		var a:=points[i]
-		var b:=points[(i+1)%points.size()]
-		# Three-dimensional chamfered rim between upper/lower ring.
+		var a:=points[i]*.90;var b:=points[(i+1)%points.size()]*.90
+		for point in [Vector3(0,.15,0),Vector3(a.x,.15,a.y),Vector3(b.x,.15,b.y)]:
+			st.set_normal(Vector3.UP)
+			# Face print occupies center 92% of tile; map local wood top.
+			var uv:=Vector2(point.x/.8+.5,point.z/.8+.5).clamp(Vector2(.025,.025),Vector2(.975,.975))
+			st.set_uv((Vector2(cell%12,cell/12)+uv)/Vector2(12.,10.))
+			st.add_vertex(point)
+	st.index();st.commit(mesh);mesh.surface_set_material(0,_print)
+	st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in points.size():
+		var a:=points[i];var b:=points[(i+1)%points.size()]
 		var v0:=Vector3(a.x,0,a.y);var v1:=Vector3(b.x,0,b.y)
 		var v2:=Vector3(a.x,.10,a.y);var v3:=Vector3(b.x,.10,b.y)
 		var v4:=Vector3(a.x*.90,.15,a.y*.90);var v5:=Vector3(b.x*.90,.15,b.y*.90)
-		for t in [[Vector3(0,.15,0),v4,v5],[v0,v2,v1],[v1,v2,v3],[v2,v4,v3],[v3,v4,v5],[Vector3.ZERO,v1,v0]]:
-			for p in t:st.add_vertex(p)
-	st.generate_normals();var mesh:=st.commit();_mesh_cache[role]=mesh;return mesh
+		for t in [[v0,v2,v1],[v1,v2,v3],[v2,v4,v3],[v3,v4,v5],[Vector3.ZERO,v1,v0]]:
+			for point in t:st.add_vertex(point)
+	st.generate_normals();st.index();st.commit(mesh)
+	mesh.surface_set_material(1,_material(Color("#b98b51") if game=="xiangqi" else Color("#c9aa72")))
+	_mesh_cache[cache_key]=mesh;return mesh
+
+static func warm()->void:
+	# Shared baked glyph atlas and geometry variants: no per-piece Label3D
+	# font upload or 130 separate glyph layouts during cold table mount.
+	for face in PRINT_MAP.data:
+		if face=="river" or String(face).begins_with("n:"):continue
+		var parts:PackedStringArray=String(face).split(":")
+		if parts[0]=="x":
+			var token:=parts[1];_piece_mesh("xiangqi",{"role":token.left(token.length()-1),"side":int(token.right(1)),"promoted":false})
+		elif parts[0]=="p":
+			var base:String=parts[1]
+			var role:="DH" if base=="B" else ("DK" if base=="R" else "G")
+			_piece_mesh("shogi",{"role":role,"base":base,"promoted":true,"side":0})
+		else:
+			var role:String=parts[1]
+			_piece_mesh("dai_shogi",{"role":role,"base":role,"promoted":parts[0]=="d","side":0})
+			if parts[0]=="j":_piece_mesh("shogi",{"role":role,"base":role,"promoted":false,"side":0})
+
 func _make_piece(p:Dictionary)->Node3D:
 	var n:=Node3D.new()
-	var visual:=MeshInstance3D.new();visual.mesh=_piece_mesh(String(p.role));visual.material_override=_mat(Color("#c69056") if _game=="xiangqi" else Color("#edcd91"));n.add_child(visual);visual.scale=Vector3.ONE*_step
-	var red:=Color("#9a2521") if p.promoted or (_game=="xiangqi" and int(p.side)==0) else Color("#231b13")
-	var glyph:=String(p.get("label",""))
-	if _game=="xiangqi":
-		glyph={"K":"帥" if int(p.side)==0 else "將","A":"仕" if int(p.side)==0 else "士","E":"相" if int(p.side)==0 else "象","H":"馬","R":"車","T":"炮","P":"兵" if int(p.side)==0 else "卒"}.get(p.role,String(p.role))
-	_label(n,glyph,Vector3(0,_step*.16,-_step*.14),_step*.34,red)
-	_label(n,String(p.role),Vector3(0,_step*.161,_step*.19),_step*.27,red)
+	var visual:=MeshInstance3D.new();visual.mesh=_piece_mesh(_game,p);n.add_child(visual);visual.scale=Vector3.ONE*_step
 	n.rotation.y=PI if int(p.side)==1 and _game!="xiangqi" else 0
 	_pieces.add_child(n);return n
 func show_view(view:Dictionary,animate:=false)->void:
@@ -160,7 +200,7 @@ func show_view(view:Dictionary,animate:=false)->void:
 				if amt<=0:continue
 				var node:=_make_piece({"role":r,"side":side,"promoted":false})
 				node.position=Vector3((_w*.5+.65)*_step*(1 if side==0 else -1),.001,(float(k)-3.)*_step*1.12)
-				_label(node,str(amt),Vector3(_step*.35,_step*.17,_step*.34),_step*.24,Color("#6e251e"))
+				_print_quad(node,"n:"+str(amt),Vector3(_step*.30,_step*.17,_step*.32),Vector2.ONE*_step*.28)
 				_stand_nodes.append(node)
 				if side==view.seat:_stands[r]=node.position
 				k+=1
@@ -221,3 +261,25 @@ func pointer_release(px:Vector2,_duration_ms:int)->bool:
 func _contact(at:Vector3)->void:
 	if is_instance_valid(_foley) and _foley.stream!=null:
 		_foley.position=at;_foley.play()
+
+
+static func _ensure_print()->void:
+	if _print==null:
+		_print=StandardMaterial3D.new();_print.albedo_texture=PRINT_ATLAS;_print.roughness=.86
+		_print.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_print.cull_mode=BaseMaterial3D.CULL_DISABLED
+
+static func _print_quad(parent:Node3D,key:String,position:Vector3,size:Vector2)->void:
+	_ensure_print()
+	var cache_key:="quad:"+key
+	var mesh:ArrayMesh=_mesh_cache.get(cache_key)
+	if mesh==null:
+		var cell:int=int(PRINT_MAP.data.get(key,0))
+		var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for p in [Vector3(-.5,0,-.5),Vector3(.5,0,-.5),Vector3(.5,0,.5),Vector3(-.5,0,-.5),Vector3(.5,0,.5),Vector3(-.5,0,.5)]:
+			st.set_normal(Vector3.UP)
+			st.set_uv((Vector2(cell%12,cell/12)+Vector2(p.x+.5,p.z+.5)*.95+Vector2(.025,.025))/Vector2(12.,10.))
+			st.add_vertex(p)
+		st.index();mesh=st.commit();mesh.surface_set_material(0,_print);_mesh_cache[cache_key]=mesh
+	var n:=MeshInstance3D.new();n.mesh=mesh
+	parent.add_child(n);n.position=position;n.scale=Vector3(size.x,1,size.y)
