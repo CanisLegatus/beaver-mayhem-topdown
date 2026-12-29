@@ -58,7 +58,8 @@ func _geometry(zones:Array)->Dictionary:
    var center:=Vector2(size.x*.5,size.y-h*.56-18.) if rel==0 else Vector2(size.x*.5,h*.55+16.)
    if n==3 and rel>0:center=Vector2(size.x*(.27 if rel==1 else .73),h*.55+16.)
    elif n==4 and rel in [1,3]:center=Vector2(size.x*(.24 if rel==1 else .76),size.y*.27)
-   var span:=available*.92 if rel==0 else available*.40
+   elif n>=5 and rel>0:center=Vector2(margin+available*(float(rel)-.5)/float(n-1),h*.55+16.+(h*.32 if rel%2==0 else 0.))
+   var span:=available*.92 if rel==0 else available/float(n-1)*.92 if n>=5 else available*.40
    result[String(z.id)]={"rect":Rect2(Vector2(center.x-span*.5,center.y-h*.5),Vector2(span,h)),"card":Vector2(w,h),"horizontal":true,"stack":false}
   var rest:=trays+middle
   for i in rest.size():
@@ -96,8 +97,8 @@ func _geometry(zones:Array)->Dictionary:
      idx-=count;row+=1
    var x:=(size.x-(total-1)*w*.78)*.5+col*w*.78-w*.5
    if mode=="tripeaks":
-    var columns:Array=[[1.,4.,7.],[.5,1.5,3.5,4.5,6.5,7.5],[0.,1.,2.,3.,4.,5.,6.,7.,8.],[-.5,.5,1.5,2.5,3.5,4.5,5.5,6.5,7.5,8.5]]
-    x=size.x*.5+(float(columns[row][col])-4.)*w*.88-w*.5
+    var columns:Array=[[1.5,4.5,7.5],[1.,2.,4.,5.,7.,8.],[.5,1.5,2.5,3.5,4.5,5.5,6.5,7.5,8.5],[0.,1.,2.,3.,4.,5.,6.,7.,8.,9.]]
+    x=size.x*.5+(float(columns[row][col])-4.5)*w*.88-w*.5
    result[String(z.id)]={"rect":Rect2(x,y0+row*d,w,h),"card":Vector2(w,h),"horizontal":false,"stack":true}
  return result
 func _placeholder(id:String,label:String,box:Rect2)->Control:
@@ -141,7 +142,14 @@ func _layout()->void:
    var i:int=indices[j];var card:int=int(list[i]);var display:int=int(visible_cards[i]) if i<visible_cards.size() else card
    var key:="c%d"%card if card>=0 else "h:%s:%d"%[id,i]
    var pos:=rect.position+Vector2(x0+step*j if horizontal or pile else 0.,0. if horizontal or pile else step*j)
-   var node:Control=cards.get(key);var fresh:=node==null
+   var node:Control=cards.get(key)
+   var previous_hidden:="h:%s:%d"%[id,i]
+   if node==null and card>=0 and cards.has(previous_hidden):
+    node=cards[previous_hidden];cards.erase(previous_hidden);cards[key]=node
+    var prior_motion:Tween=_motions.get(previous_hidden)
+    if is_instance_valid(prior_motion):prior_motion.kill()
+    _motions.erase(previous_hidden)
+   var fresh:=node==null
    if fresh:
     node=Face.make(card,card<0,display);node.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(node);node.size=card_size;node.position=Vector2(size.x*.5,-card_size.y) if _new_deal else pos
     node.gui_input.connect(func(event:InputEvent):_gui_card(event,node))
@@ -184,7 +192,7 @@ func choose_zone(id:String,card:int)->void:
  var source:Array=[]
  for a:Dictionary in actions:
   if String(a.get("from",""))==id and (card<0 or int(a.get("card",card))==card):source.append(a)
- if source.size()==1 and String(source[0].get("to","")).is_empty():action_requested.emit(source[0]);return
+ if source.size()==1 and (String(source[0].get("to","")).is_empty() or source[0].get("type") in ["draw","deal","recycle","take"]):action_requested.emit(source[0]);return
  if selected_zone==id and selected_card==card:selected_zone="";selected_card=-2
  else:selected_zone=id;selected_card=card
  for node:Control in cards.values():node.highlight(node.get_meta("zone","")==selected_zone and int(node.get_meta("card",-2))==selected_card)

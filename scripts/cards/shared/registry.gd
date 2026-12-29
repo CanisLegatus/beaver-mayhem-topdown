@@ -18,7 +18,7 @@ static func provider_for(id:String)->Script:
  for method:String in REQUIRED:
   if not provider.has_method(method):return null
  return provider
-static func descriptors()->Array:
+static func scan_descriptors()->Array:
  var out:Array=[]
  var seen:Dictionary={}
  for group:String in PROVIDERS:
@@ -35,3 +35,18 @@ static func descriptor(id:String,p:Script)->Dictionary:
  for row in p.call("games"):
   if row is Dictionary and row.get("id")==id:return row.duplicate(true)
  return {}
+
+# Export catalog is generated from provider metadata in development. The game
+# lists all 17 choices without loading all five rule/solver scripts at once.
+static func descriptors()->Array:
+ var f:=FileAccess.open("res://assets/cards/catalog.json",FileAccess.READ)
+ if f==null:return scan_descriptors()
+ var parsed:Variant=JSON.parse_string(f.get_as_text())
+ if not parsed is Array or parsed.size()!=PATHS.size():return scan_descriptors()
+ var seen:Dictionary={}
+ for row in parsed:
+  if not row is Dictionary or not row.get("id") is String or not PATHS.has(row.id) or seen.has(row.id):return scan_descriptors()
+  seen[row.id]=true
+  for field in ["players","players_min","players_max","difficulty","minutes","luck"]:
+   if row.get(field) is float:row[field]=int(row[field])
+ return parsed

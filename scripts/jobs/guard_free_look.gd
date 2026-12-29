@@ -371,6 +371,7 @@ func _targets(picking:=false)->Dictionary:
   result["kettle"]=[Tea.KETTLE+Vector3.UP*.15,.095]
   result["cup"]=[Tea.CUP+Vector3.UP*.05,.075]
   result["dog_cards"]=[DurakTray.SURFACE,.175]
+  if is_instance_valid(t.card_library):result["card_library"]=[t.CARD_LIBRARY_TARGET,.27]
   result["dog"]=[t.cozy.dog.global_position+Vector3(0.,.29,-.10),.24]
   result["lever"]=[t.cozy.off_marker.global_position,.13]
   result["clock"]=[t.alarm_face.global_position,.065]
@@ -461,6 +462,8 @@ func _activate()->void:
   return
  if tool=="deal":
   t._new_deal();return
+ if tool=="card_library":
+  t.open_card_games("library");return
  if tool=="phone" and t.has_method("shift_phone_ringing") and t.shift_phone_ringing():
   t.answer_shift_phone();return
  if t.night.finished:
@@ -493,6 +496,8 @@ func _activate()->void:
 
 func _alternate()->void:
  if t.tea.phase=="sip":return
+ if tool=="dog_cards" and secondary.text=="Другие игры":
+  t.open_card_games("multi");return
  if is_instance_valid(walk) and not walk.active and secondary.text=="Встать":walk.stand_up();return
  if t.checkin_waiting():
   if tool=="dog":t._pet_zhuchka()
@@ -518,7 +523,7 @@ func _alternate()->void:
    t.supply.show_mode("door")
 
 const CONTEXT_TEXT:Dictionary[String,String]={
- "chair":"Сесть","stand":"Встать","deal":"Новый расклад","desk":"К столу",
+ "chair":"Сесть","stand":"Встать","deal":"Новый расклад","desk":"К столу","card_library":"Карточная библиотека",
  "clock":"Посмотреть на часы","lever":"Освещение со щита","diagnostic":"Осмотреть щиток",
  "phone":"Заказать","water":"Проверить воду","tea":"Проверить чай","food":"Проверить корм",
  "ammo":"Проверить патроны","battery":"Аккумуляторы","radio":"Осмотреть рацию"
@@ -597,11 +602,14 @@ func refresh()->void:
     if not moving:
      if tool=="dog":alternate="Погладить"
      elif t.dog_view and not game_cards:alternate="Встать"
+    if tool=="dog_cards" and moving and active:alternate="Другие игры"
    "cup","kettle":
     caption=t.tea.caption()
     alternate="Выбрать напиток"
    "tea":alternate="Проверить кофе"
-   "deal":alternate="Встать"
+   "deal":
+    if t.card_games.slots.has("guard:solo"):caption="Продолжить пасьянс"
+    alternate="Встать"
    "door":
     caption=("Закрыть дверь" if t.supply.props.walk_door_open else "Открыть дверь") if moving else "Выглянуть"
     var knocking:bool=t.night.get("delivery",{}).get("phase")=="knock"

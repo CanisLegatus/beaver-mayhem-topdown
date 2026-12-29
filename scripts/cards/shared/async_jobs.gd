@@ -9,7 +9,7 @@ var request_kind:=""
 var box:Array=[]
 var mutex:=Mutex.new()
 var invalidated:=false
-func _ready()->void:set_process(false)
+func _ready()->void:set_process(busy())
 func busy()->bool:return task_id>=0
 func launch(provider:Script,method:String,args:Array,kind:String)->int:
  if busy() or provider==null or not provider.has_method(method):return -1

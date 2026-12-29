@@ -23,9 +23,14 @@ func start(game:String,variant:String,seed_value:int,options:Dictionary,session_
  var chosen:=options.duplicate(true)
  if mode=="daily":seed_value=Deck.daily_seed(game,variant,String(chosen.get("date",Deck.today_utc())))
  var made:Variant=use.call("new_game",game,variant,seed_value,chosen)
- if not _valid_state(use,made,game,variant):return _fail("Правила не создали допустимую партию.")
+ return adopt(game,variant,seed_value,chosen,session_id,made,use)
+
+func adopt(game:String,variant:String,seed_value:int,options:Dictionary,session_id:int,made:Variant,use:Script)->bool:
+ var row:=Registry.descriptor(game,use)
+ var mode:=String(options.get("mode","random"))
+ if use==null or row.is_empty() or session_id<1 or mode not in ["random","daily","solvable","replay"] or not _valid_state(use,made,game,variant):return _fail("Правила не создали допустимую партию.")
  provider=use;desc=row
- data={"version":1,"id":session_id,"game":game,"variant":variant,"mode":mode,"seed":seed_value,"options":chosen,"state":made,"history":[],"moves":0,"elapsed":0.,"revision":0,"human_seat":int(chosen.get("human_seat",0)),"recorded":false}
+ data={"version":1,"id":session_id,"game":game,"variant":variant,"mode":mode,"seed":seed_value,"options":options.duplicate(true),"state":made,"history":[],"moves":0,"elapsed":0.,"revision":0,"human_seat":int(options.get("human_seat",0)),"recorded":false}
  failure="";return true
 
 func _valid_state(use:Script,state:Variant,game:String,variant:String)->bool:
@@ -45,12 +50,19 @@ func restore(saved:Variant,override:Script=null)->bool:
  if use==null or not _valid_state(use,saved.get("state"),saved.game,saved.variant):return _fail("Правила не принимают сохранение.")
  var row:=Registry.descriptor(saved.game,use)
  if row.is_empty():return _fail("Неизвестная игра.")
- var players:=int(row.get("players",1))
+ var players:=_players_for(row,saved.state)
  if saved.human_seat<0 or saved.human_seat>=players or (players>1 and not saved.history.is_empty()):return _fail("Неверный участник/история.")
  for old in saved.history:
   if not old is Dictionary or not old.get("moves") is int or old.moves<0 or not _valid_state(use,old.get("state"),saved.game,saved.variant):return _fail("Повреждённая история ходов.")
  provider=use;desc=row;data=saved.duplicate(true);failure="";return true
 
+static func _players_for(row:Dictionary,state:Dictionary)->int:
+ var advertised:Variant=row.get("players",1)
+ if state.get("n") is int:return state.n
+ if advertised is int:return advertised
+ if state.get("hands") is Array:return state.hands.size()
+ return 2
+func player_count()->int:return _players_for(desc,data.get("state",{}))
 func playing()->bool:return not data.is_empty() and data.state.status=="playing"
 func active_seat()->int:return int(data.state.get("turn",-1)) if not data.is_empty() else -1
 func observe(seat:int)->Dictionary:
@@ -84,7 +96,7 @@ func _apply(action:Dictionary)->bool:
  if not result is Dictionary or not result.get("ok",false):return _fail(String(result.get("error","Недопустимый ход.")) if result is Dictionary else "Недопустимый ход.")
  var next:Variant=result.get("state")
  if not _valid_state(provider,next,data.game,data.variant):return _fail("Правила вернули недопустимое состояние.")
- if int(desc.get("players",1))==1:
+ if player_count()==1:
   data.history.append({"state":previous,"moves":data.moves})
   while data.history.size()>MAX_HISTORY:data.history.pop_front()
  data.state=next;data.moves+=1;data.revision+=1;failure=""
@@ -95,7 +107,7 @@ func _apply(action:Dictionary)->bool:
 func undo()->bool:
  # Never undo after declaring the result or after learning hidden cards from
  # AI play. Solitaire may undo legally, timer is not rewound.
- if not playing() or data.recorded or data.history.is_empty() or int(desc.get("players",1))!=1:return false
+ if not playing() or data.recorded or data.history.is_empty() or player_count()!=1:return false
  var old:Dictionary=data.history.pop_back()
  data.state=old.state;data.moves=old.moves;data.revision+=1;return true
 

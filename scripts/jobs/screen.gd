@@ -302,6 +302,7 @@ func shift(message="")->void:
     return true
   ])
   content.supply_stock=board.guard_stock
+  content.card_games=board.card_games
   content.setup(a.shift,board.guard_action,board.game.low_quality)
   if disposable_shift:content.back_button.text="К тестам"
   var room:Variant=board.game.separated

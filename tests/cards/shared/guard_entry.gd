@@ -1,0 +1,78 @@
+extends "res://tests/guard_walk_runtime.gd"
+## Real public test-job entry, original physical table and new host.
+const Context=preload("res://tests/guard_context_fixture.gd")
+const Store=preload("res://scripts/cards/shared/store.gd")
+const Tray=preload("res://scripts/jobs/guard_durak_tray.gd")
+func find_button(from:Node,caption:String)->Button:
+ for node in from.find_children("*","Button",true,false):
+  if node.text==caption and node.is_visible_in_tree() and not node.disabled:return node
+ return null
+func wait_page(host:Control,page:String)->void:
+ var started:=Time.get_ticks_msec()
+ while is_instance_valid(host) and host._page!=page and Time.get_ticks_msec()-started<12000:await process_frame
+func _test()->void:
+ Input.emulate_mouse_from_touch=false;root.size=Vector2i(960,540)
+ for arg:String in OS.get_cmdline_user_args():
+  if arg.begins_with("capture="):pictures=arg.trim_prefix("capture=")
+ g=Game.new();root.add_child(g);await process_frame
+ await button(g.view.panel.get_node("FrontMenu").actions.Districts)
+ await button(g.view.panel.get_node("OpenTestJobs"))
+ await button(g.view.panel.get_node("GuardShiftLab"))
+ table=g.view.guard_lab.screen.content
+ var started:=Time.get_ticks_msec()
+ while table.has_meta("guard_warming") and Time.get_ticks_msec()-started<120000:await process_frame
+ head=table.head_look;flow=table.supply;walker=head.walk
+ check(is_instance_valid(table.card_library) and table.card_library.find_children("*","MeshInstance3D",true,false).size()==1,"authored real book shelf in scene")
+ check(Context.checked_in(table),"paid check-in via original fixture")
+ await wait(.22)
+ check(head.primary.text=="Новый расклад","original desk context preserved")
+ await button(head.primary)
+ check(table.guard_overlay_kind=="deal" and table.guard_overlay.get_child_count()==6,"legacy three difficulties plus new games")
+ await button(find_button(table.guard_overlay,"Другие пасьянсы"));await wait(.18)
+ var host:Control=table.card_game_host
+ check(is_instance_valid(host) and host.catalog.games.size()==10,"actual work desk opens all ten solo titles")
+ await native_frame("cards-guard-catalog")
+ var tile:Button=host.catalog.grid.get_child(1)
+ await button(tile);await wait(.15)
+ check(host.catalog.selected.id=="klondike","actual catalog selects Klondike")
+ await button(host.catalog.launch);await wait_page(host,"game");await wait(.6)
+ check(host._page=="game" and host.session.data.game=="klondike","actual seeded rules and view at work desk")
+ if host._page!="game":quit(1);return
+ var clock_before:float=table.night.seconds
+ await wait(.40)
+ check(table.night.seconds-clock_before>.30,"watch continues beneath card overlay")
+ await native_frame("cards-guard-klondike")
+ var a:Button=null
+ for item:Node in host.panel.action_list.get_children():
+  if item is Button:a=item;break
+ if is_instance_valid(a):await button(a)
+ check(host.session.data.moves==1,"actual action button commits one legal move")
+ var saved:Dictionary=host.session.snapshot()
+ await button(find_button(host.panel,"Книга"));await wait(.20)
+ check(host._page=="book" and host.session.data.moves==1,"guide while playing preserves party")
+ await native_frame("cards-guard-book")
+ host.reader.close_requested.emit();await wait(.22)
+ check(host._page=="game" and host.session.data.state==saved.state,"reader closes to same party")
+ await button(find_button(host.panel,"К смене"));await wait(.20)
+ check(not table.guard_overlay_open() and table.card_games.slots["guard:solo"].session.state==saved.state,"return to live world preserves exact session")
+ table._new_deal();await wait(.18)
+ check(table.card_game_host.session.data.state==saved.state,"work desk resumes same saved session")
+ table.close_guard_overlay();await wait(.18)
+ # Actual side table entry: reposition only test fixture, then use reticle.
+ walker.active=true;walker.suspended=false;walker._reset_motion(Vector3(.92,.032,-2.25));walker._set_outdoor(false)
+ var eye:Vector3=walker.body.position+Vector3.UP*walker.EYE_HEIGHT
+ var pose:=Transform3D(Basis.looking_at(Tray.SURFACE-eye,Vector3.UP),eye)
+ table.camera.transform=pose;head.looking=true;head.wanted=pose;head._angles(pose.basis);head.refresh()
+ check(head.tool=="dog_cards" and head.secondary.text=="Другие игры","physical dog table alternate context")
+ await button(head.secondary);await wait(.65)
+ host=table.card_game_host
+ check(is_instance_valid(host) and host.catalog.games.size()==8,"seven multi titles plus original Zhuchka retained")
+ await native_frame("cards-guard-multi")
+ table.close_guard_overlay();await wait(.20)
+ check(table.night.seconds>clock_before and table.card_games.slots.has("guard:solo"),"world and persistent slot survived")
+ # Show physical authored bookshelf from a real camera with fixed position.
+ if not pictures.is_empty():
+  var from:=Vector3(1.,1.62,-2.2);table.camera.transform=Transform3D(Basis.looking_at(table.CARD_LIBRARY_TARGET-from,Vector3.UP),from)
+  await native_frame("cards-guard-bookshelf")
+ check(Store.restore(bytes_to_var(var_to_bytes(g.view.guard_lab.card_games))).slots.has("guard:solo"),"native save preserves active card session")
+ print("CARDS GUARD ENTRY ",checks-failure,"/",checks);g.queue_free();await process_frame;await process_frame;quit(int(failure>0))

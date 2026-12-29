@@ -32,6 +32,9 @@ const GuardWeather=preload("res://scripts/jobs/guard_weather.gd")
 const GuardSky=preload("res://scripts/jobs/guard_sky.gd")
 const GuardDurak=preload("res://scripts/minigames/guard_durak_panel.gd")
 const GuardCard=preload("res://assets/jobs/guard/keeper-card.glb")
+const CardStore=preload("res://scripts/cards/shared/store.gd")
+const CARD_LIBRARY_AT:=Vector3(1.89,1.72,-1.035)
+const CARD_LIBRARY_TARGET:=Vector3(1.89,1.88,-1.135)
 const GuardDurakTray=preload("res://scripts/jobs/guard_durak_tray.gd")
 const ZhuchkaLink=preload("res://scripts/jobs/zhuchka_guard_link.gd")
 const BOARD_SCALE:=.117
@@ -107,6 +110,9 @@ var guard_receipt_panel:Panel
 var guard_receipt_note:Label
 var guard_overlay:Panel
 var guard_overlay_kind:=""
+var card_games:Dictionary=CardStore.fresh()
+var card_game_host:Control
+var card_library:Node3D
 var deal_animation_left:=0.0
 var deal_card_order:=-1
 var checkout_ring_repeat:=0.0
@@ -309,6 +315,7 @@ func guard_overlay_open()->bool:return is_instance_valid(guard_overlay)
 
 func close_guard_overlay()->bool:
  if not is_instance_valid(guard_overlay):return false
+ if is_instance_valid(card_game_host):card_game_host.suspend();card_game_host=null
  var was_receipt:=guard_overlay_kind=="receipt"
  if was_receipt and guard_overlay==guard_receipt_panel:guard_overlay.hide()
  else:remove_child(guard_overlay);guard_overlay.queue_free()
@@ -539,6 +546,10 @@ func _build_scene()->void:
   booth=preload("res://assets/jobs/guard/keeper-shell-r11.glb").instantiate() as Node3D
   space.add_child(booth)
   cozy=GuardCozy.new();space.add_child(cozy);cozy.setup(booth,low_quality)
+  var library_asset:PackedScene=preload("res://assets/cards/book_covers/card_library.glb")
+  card_library=library_asset.instantiate() as Node3D
+  card_library.name="GuardCardLibrary";card_library.position=CARD_LIBRARY_AT;card_library.rotation.y=PI
+  space.add_child(card_library);cozy.mark_room(card_library)
   booth_roof=preload("res://assets/jobs/guard/keeper-roof-r11.glb").instantiate()
   space.add_child(booth_roof);booth_roof.show()
   yard=GuardYard.new();space.add_child(yard);yard.setup(not low_quality)
@@ -641,7 +652,9 @@ func _build_controls()->void:
  if night.is_empty():_label("БУДКА ОХРАНЫ",Rect2(170,5,170,39),15,AQUA)
  else:shift_countdown=_label("",Rect2(167,5,161,39),15,AQUA)
  status=_label("",Rect2(350,4,375,42) if night.is_empty() else Rect2(320,4,214,42),16,PAPER)
- book_button=_button("Правила",Rect2(728,2,101,48),func():_command("manual"))
+ book_button=_button("Правила" if night.is_empty() else "Книги",Rect2(728,2,101,48),func():
+  if night.is_empty():_command("manual")
+  else:open_card_games("library"))
  back_button=_button("К смене",Rect2(836,2,108,48),func():_command("back"))
  if night.has(Payroll.KEY):back_button.hide() # R9 ends at the physical gate only.
  if not night.is_empty():
@@ -1216,6 +1229,8 @@ func _pick_guard_deal(level:int)->void:
  _choose_guard_deal(level)
 
 func _new_deal()->void:
+ if night.has(Payroll.KEY) and card_games.slots.has("guard:solo"):
+  open_card_games("solo");return
  if night.has(Payroll.KEY):
   if _checkin_required():return
   if not can_deal_guard():
@@ -1226,6 +1241,7 @@ func _new_deal()->void:
   var labels:=["Обычный · FreeCell (4 ячейки)","Сложный · FreeCell (3 ячейки)","Эксперт · по одной масти"]
   for i in labels.size():
    _guard_overlay_button("%s   +$%d"%[labels[i],Payroll.PRIZES[i]],Rect2(20,60+62*i,386,54),_pick_guard_deal.bind(i))
+  _guard_overlay_button("Другие пасьянсы",Rect2(20,246,216,44),func():close_guard_overlay();open_card_games("solo"))
   _guard_overlay_button("Отмена",Rect2(247,246,159,44),close_guard_overlay)
   _refresh_watch()
   return
@@ -1652,6 +1668,7 @@ func _refresh_diagnostic()->void:
 func _guard_attention_visuals(was_asleep:bool,dt:float)->void:
  var asleep:=_guard_asleep()
  if asleep and not was_asleep:
+  if guard_overlay_kind=="cards":close_guard_overlay()
   _close_durak()
   if is_instance_valid(supply) and supply.open_now():supply.moved_to_other_view()
   if coffee_view and tea.coffee.active():tea.coffee.spoil("Ты задремал. Кофе испорчен.")
@@ -1681,7 +1698,7 @@ func _begin_morning()->void:
    if lid_material!=null:lid_material.set_shader_parameter("closure",0.0)
   _close_durak()
   if coffee_view and tea.coffee.active():tea.coffee.spoil("Смена окончена.");tea.save_serving()
-  if guard_overlay_kind in ["deal","repeat"]:close_guard_overlay()
+  if guard_overlay_kind in ["deal","repeat","cards"]:close_guard_overlay()
   if not night.get("delivery",{}).is_empty():
    night.delivery={}
    if is_instance_valid(supply):supply._present_delivery()
@@ -1893,3 +1910,40 @@ func _flashlight_tick(dt:float)->void:
  var alive:=GuardSupply.draw_flashlight(supply_stock,dt)
  if not alive:release_flashlight()
  _refresh_flashlight_button()
+
+# Shared card host attaches only on demand; the physical booth clock, radios,
+# thieves, weather and all actors keep processing beneath the modal.
+func open_card_games(kind:String)->void:
+ if kind not in ["solo","multi","library"] or night.is_empty() or night.finished or _guard_asleep() or guard_overlay_open():return
+ if kind!="library" and _checkin_required():return
+ if kind=="solo" and not is_at_table():return
+ if kind=="multi":
+  if is_instance_valid(raccoons) and raccoons.busy():
+   _set_notice("Жучка занята енотами.",GOLD);return
+  if is_instance_valid(durak_panel) and durak_panel.visible:return
+  dog_seat_foley_pending=not dog_view
+  if is_instance_valid(head_look.walk):
+   var walker=head_look.walk
+   walker.active=false;walker.suspended=false
+   var eye:=GuardDurakTray.PLAYER_EYE
+   walker._reset_motion(Vector3(eye.x,0.,eye.z));walker._set_outdoor(false)
+  head_look.reset_for_view("dog")
+  if is_instance_valid(supply):supply.moved_to_other_view()
+  night.outside=false;dog_view=true
+  _shift_durak_camera(durak_transform)
+ var scene:Script=load("res://scripts/cards/shared/host.gd")
+ _make_guard_overlay("cards",Rect2(20,28,920,482),GOLD)
+ card_game_host=scene.new() as Control
+ var funds:Array=[]
+ if durak_wallet.size()==2:
+  funds=[durak_wallet[0],func(delta:int)->bool:
+   if not bool(durak_wallet[1].call(delta)):return false
+   Payroll.note_wallet(night,"cards_cash",delta)
+   return true]
+ card_game_host.setup(card_games,"guard",kind,funds,false,kind=="multi")
+ guard_overlay.add_child(card_game_host);card_game_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ card_game_host.closed.connect(close_guard_overlay)
+ card_game_host.legacy_durak_requested.connect(func():close_guard_overlay();open_durak_from_stand())
+ card_game_host.solo_win.connect(func(_game:String,_variant:String,_mode:String,_id:int):
+  if night.has(Payroll.KEY) and not night.finished:Payroll.note_wallet(night,"extra_cards",1))
+ _refresh_watch()

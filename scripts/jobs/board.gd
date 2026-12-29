@@ -8,6 +8,7 @@ const ResumePolicy=preload("res://scripts/jobs/resume_policy.gd")
 const Night=preload("res://scripts/jobs/guard_night.gd")
 const GuardPayroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
+const CardStore=preload("res://scripts/cards/shared/store.gd")
 const Freecell=preload("res://scripts/jobs/freecell.gd")
 const Courier=preload("res://scripts/jobs/courier.gd")
 const CourierGuidance=preload("res://scripts/jobs/courier_guidance.gd")
@@ -21,6 +22,7 @@ const Screen=preload("res://scripts/jobs/screen.gd")
 var game
 var guard_room=""
 var guard_stock:=GuardSupply.fresh()
+var card_games:=CardStore.fresh()
 var hiring:Array=C.HIRING
 var badge:Button
 var screen
@@ -54,6 +56,7 @@ func hires_at(id:String,p:Dictionary)->bool:
 func reset_state()->void:
  guard_room=""
  guard_stock=GuardSupply.fresh()
+ card_games=CardStore.fresh()
  serial=0;completed={};records={};stores={};contract={};route="";offer="";last_receipt=""
  clear_view()
  badge.hide()
@@ -62,7 +65,7 @@ func snapshot()->Dictionary:
  var active=contract.duplicate(true)
  if active.get("id")=="clerk":
   for key in ["stock","reserve","ledger"]:active.shift.erase(key)
- return {"schema":1,"stores":stores.duplicate(true),"guard_stock":guard_stock.duplicate(true),"records":records.duplicate(true),"serial":serial,"active":active,"completed":completed.duplicate(true),"offer":offer,"route":route}
+ return {"schema":1,"stores":stores.duplicate(true),"guard_stock":guard_stock.duplicate(true),"card_games":card_games.duplicate(true),"records":records.duplicate(true),"serial":serial,"active":active,"completed":completed.duplicate(true),"offer":offer,"route":route}
 
 func interrupt_shift(reason:String)->void:
  if contract.is_empty():return
@@ -78,6 +81,7 @@ func restore(data:Variant)->void:
  reset_state()
  if not data is Dictionary or data.get("schema")!=1:return
  guard_stock=GuardSupply.restore(data.get("guard_stock"))
+ card_games=CardStore.restore(data.get("card_games"))
  if data.get("serial") is int and data.serial>=0 and data.serial<1000000000:serial=data.serial
  if data.get("completed") is Dictionary:
   for id in C.LIST:

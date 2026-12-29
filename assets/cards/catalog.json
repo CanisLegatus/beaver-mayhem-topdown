@@ -1,0 +1,332 @@
+[
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Раскройте семь колонн и разберите талон.",
+    "difficulty": 2,
+    "id": "klondike",
+    "luck": 3,
+    "minutes": 10,
+    "players": 1,
+    "title": "Косынка",
+    "variants": [
+      {
+        "id": "draw1",
+        "title": "По одной"
+      },
+      {
+        "id": "draw3",
+        "title": "По три"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Все карты известны. Планируйте перенос через четыре свободных места.",
+    "difficulty": 3,
+    "id": "freecell",
+    "luck": 1,
+    "minutes": 14,
+    "players": 1,
+    "title": "Свободная ячейка",
+    "variants": [
+      {
+        "id": "classic",
+        "title": "Классика"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      104
+    ],
+    "description": "Соберите восемь одномастных серий от короля до туза.",
+    "difficulty": 4,
+    "id": "spider",
+    "luck": 3,
+    "minutes": 24,
+    "players": 1,
+    "title": "Паук",
+    "variants": [
+      {
+        "id": "1suit",
+        "title": "Одна масть"
+      },
+      {
+        "id": "2suit",
+        "title": "Две масти"
+      },
+      {
+        "id": "4suit",
+        "title": "Четыре масти"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Перемещайте открытый хвост колонки, даже если его карты не упорядочены.",
+    "difficulty": 4,
+    "id": "yukon",
+    "luck": 3,
+    "minutes": 16,
+    "players": 1,
+    "title": "Юкон",
+    "variants": [
+      {
+        "id": "classic",
+        "title": "Классика"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Снимайте свободные карты парами на тринадцать.",
+    "difficulty": 2,
+    "id": "pyramid",
+    "luck": 3,
+    "minutes": 7,
+    "players": 1,
+    "title": "Пирамида",
+    "variants": [
+      {
+        "id": "classic",
+        "title": "Один проход, до вершины"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Разберите три перекрывающихся пика соседними рангами.",
+    "difficulty": 2,
+    "id": "tripeaks",
+    "luck": 3,
+    "minutes": 7,
+    "players": 1,
+    "title": "Три пика",
+    "variants": [
+      {
+        "id": "classic",
+        "title": "Классический"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Переносите даже неупорядоченные хвосты, чтобы собрать масти.",
+    "difficulty": 4,
+    "id": "scorpion",
+    "luck": 3,
+    "minutes": 20,
+    "players": 1,
+    "title": "Скорпион",
+    "variants": [
+      {
+        "id": "classic",
+        "title": "Классический"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      104
+    ],
+    "description": "Две колоды, десять столбцов, только одиночные ходы.",
+    "difficulty": 4,
+    "id": "forty_thieves",
+    "luck": 3,
+    "minutes": 20,
+    "players": 1,
+    "title": "Сорок разбойников",
+    "variants": [
+      {
+        "id": "classic",
+        "title": "Классический"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Освободите резерв и выстройте четыре масти от случайной стартовой карты.",
+    "difficulty": 4,
+    "id": "canfield",
+    "luck": 3,
+    "minutes": 20,
+    "players": 1,
+    "title": "Кэнфилд",
+    "variants": [
+      {
+        "id": "classic",
+        "title": "Классический"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Сыграйте лунку: каждая оставшаяся карта стоит одно очко.",
+    "difficulty": 2,
+    "id": "golf",
+    "luck": 3,
+    "minutes": 7,
+    "players": 1,
+    "title": "Гольф",
+    "variants": [
+      {
+        "id": "classic",
+        "title": "Король завершает цепь"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Две пары, открытый козырь и тринадцать взяток.",
+    "difficulty": 3,
+    "id": "whist",
+    "luck": 3,
+    "minutes": 12,
+    "players": 4,
+    "title": "Вист",
+    "variants": [
+      {
+        "id": "classic",
+        "title": "Короткий вист до пяти"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Торговля, открытый стол и запись роббера.",
+    "difficulty": 5,
+    "id": "bridge",
+    "luck": 2,
+    "minutes": 35,
+    "players": 4,
+    "title": "Контрактный бридж",
+    "variants": [
+      {
+        "id": "rubber",
+        "title": "Роббер"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      32
+    ],
+    "description": "Торговля, десять взяток и сочинская пуля",
+    "difficulty": 5,
+    "id": "preferans",
+    "luck": 2,
+    "minutes": 45,
+    "players": 3,
+    "title": "Преферанс",
+    "variants": [
+      {
+        "id": "sochi",
+        "title": "Сочинка втроём"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Две закрытые карты, пять общих и четыре круга торговли.",
+    "difficulty": 4,
+    "id": "holdem",
+    "luck": 4,
+    "minutes": 5,
+    "player_range": "2–9",
+    "players": 4,
+    "players_max": 9,
+    "players_min": 2,
+    "title": "Техасский холдем",
+    "variants": [
+      {
+        "id": "standard",
+        "title": "Безлимитный"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      52
+    ],
+    "description": "Закрытая пятёрка и один обмен между двумя кругами торговли.",
+    "difficulty": 3,
+    "id": "five_card_draw",
+    "luck": 4,
+    "minutes": 4,
+    "player_range": "2–5",
+    "players": 4,
+    "players_max": 5,
+    "players_min": 2,
+    "title": "Пятикарточный покер",
+    "variants": [
+      {
+        "id": "standard",
+        "title": "С обменом"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      36
+    ],
+    "description": "Атакуй, отбивайся и подкидывай достоинства со стола.",
+    "difficulty": 2,
+    "id": "durak",
+    "luck": 3,
+    "minutes": 12,
+    "player_range": "2–6",
+    "players": 3,
+    "players_max": 6,
+    "players_min": 2,
+    "title": "Подкидной дурак",
+    "variants": [
+      {
+        "id": "standard",
+        "title": "Подкидной"
+      }
+    ]
+  },
+  {
+    "deck_sizes": [
+      36
+    ],
+    "description": "Переведи непокрытую атаку следующему игроку.",
+    "difficulty": 3,
+    "id": "transfer_durak",
+    "luck": 3,
+    "minutes": 12,
+    "player_range": "2–6",
+    "players": 3,
+    "players_max": 6,
+    "players_min": 2,
+    "title": "Переводной дурак",
+    "variants": [
+      {
+        "id": "standard",
+        "title": "Переводной"
+      }
+    ]
+  }
+]

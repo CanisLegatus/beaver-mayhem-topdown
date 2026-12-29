@@ -10,7 +10,7 @@ const LIMIT:=1_000_000_000
 
 static func create()->Dictionary:
  return {"schema":1,"wins":[0,0,0],"deal":0,"credited":0,"rifle":0,"dog":0,
-  "goods":0,"delivery":0,"claims":0,"durak":0,"checkout":"active","delay":0.0,"withheld":0,"pest_cash":0,"pest_credit":0,"pest_withheld":0}
+  "goods":0,"delivery":0,"claims":0,"durak":0,"extra_cards":0,"cards_cash":0,"checkout":"active","delay":0.0,"withheld":0,"pest_cash":0,"pest_credit":0,"pest_withheld":0}
 
 static func valid(n:Dictionary)->bool:
  var ledger:Variant=n.get(KEY)
@@ -20,6 +20,8 @@ static func valid(n:Dictionary)->bool:
  for field in ["pest_cash","pest_credit","pest_withheld"]:
   if ledger.has(field) and (not ledger[field] is int or ledger[field]<0 or ledger[field]>LIMIT):return false
  if not ledger.get("durak") is int or absi(ledger.durak)>LIMIT:return false
+ if not ledger.get("extra_cards",0) is int or ledger.get("extra_cards",0)<0 or ledger.get("extra_cards",0)>LIMIT:return false
+ if not ledger.get("cards_cash",0) is int or absi(ledger.get("cards_cash",0))>LIMIT:return false
  if not ledger.get("wins") is Array or ledger.wins.size()!=PRIZES.size():return false
  var wins:=0
  for value in ledger.wins:
@@ -69,7 +71,7 @@ static func breakdown(n:Dictionary)->Dictionary:
  var ledger:Dictionary=n[KEY]
  var rifle_cash:=int(ledger.rifle)*RIFLE
  var dog_cash:=int(ledger.dog)*DOG
- var cards:=wins_cash(ledger)
+ var cards:=wins_cash(ledger)+15*int(ledger.get("extra_cards",0))
  var gross:=BASE+rifle_cash+dog_cash+cards
  var sacks:=clampi(int(n.lost),0,6)
  # Calculate using the full gross before rounding. Six sacks always erase
@@ -77,11 +79,11 @@ static func breakdown(n:Dictionary)->Dictionary:
  var penalty:=roundi(float(gross*sacks)/6.)
  var paid:=maxi(0,gross-penalty-int(ledger.withheld))
  return {"gross":gross,"penalty":penalty,"paid":paid,"rifle_cash":rifle_cash,"dog_cash":dog_cash,
-  "cards":cards,"net":paid+int(ledger.durak)-int(ledger.goods)-int(ledger.delivery)-int(ledger.claims)-int(ledger.get("pest_cash",0))}
+  "cards":cards,"net":paid+int(ledger.durak)+int(ledger.get("cards_cash",0))-int(ledger.goods)-int(ledger.delivery)-int(ledger.claims)-int(ledger.get("pest_cash",0))}
 
 static func note_wallet(n:Dictionary,field:String,delta:int)->void:
  var ledger:Dictionary=n.get(KEY,{})
- if not ledger.is_empty():ledger[field]+=delta
+ if not ledger.is_empty():ledger[field]=int(ledger.get(field,0))+delta
 
 static func note_order(n:Dictionary,goods:int,delivery:int,debt:int)->void:
  note_wallet(n,"goods",goods)
@@ -91,6 +93,7 @@ static func note_order(n:Dictionary,goods:int,delivery:int,debt:int)->void:
 static func receipt(n:Dictionary)->String:
  var ledger:Dictionary=n[KEY]
  var p:=breakdown(n)
+ var extra:="\nДругие пасьянсы: %d · +$%d\nПокер: %s$%d (уже в кошельке)"%[int(ledger.get("extra_cards",0)),15*int(ledger.get("extra_cards",0)),"+" if int(ledger.get("cards_cash",0))>=0 else "−",absi(int(ledger.get("cards_cash",0)))] if int(ledger.get("extra_cards",0))!=0 or int(ledger.get("cards_cash",0))!=0 else ""
  return ("Ставка: +$%d
 "
   +"Остановлено ружьём: %d · +$%d
@@ -115,6 +118,6 @@ static func receipt(n:Dictionary)->String:
 "
   +"P.E.S.T.: наличные −$%d, запасы $%d, из зарплаты −$%d\n"
   +"Чистый итог смены: %s$%d")%[BASE,ledger.rifle,p.rifle_cash,ledger.dog,p.dog_cash,
-   ledger.wins[0],ledger.wins[1],ledger.wins[2],p.cards,p.gross,n.lost,p.penalty,ledger.withheld,p.paid,
+   ledger.wins[0],ledger.wins[1],ledger.wins[2],wins_cash(ledger),p.gross,n.lost,p.penalty,ledger.withheld,p.paid,
    "+" if ledger.durak>=0 else "−",absi(ledger.durak),ledger.goods,ledger.delivery,ledger.claims,ledger.get("pest_cash",0),ledger.get("pest_credit",0),ledger.get("pest_withheld",0),
-   "+" if p.net>=0 else "−",absi(p.net)]
+   "+" if p.net>=0 else "−",absi(p.net)]+extra

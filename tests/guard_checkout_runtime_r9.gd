@@ -37,7 +37,7 @@ func _test()->void:
  check(head.primary.text=="Новый расклад" and head.primary.visible,"contextual new deal on the blank table")
  await native_frame("guard-r9-empty-table")
  await button(head.primary)
- check(table.guard_overlay_kind=="deal" and table.guard_overlay.get_child_count()==5,"actual three-option difficulty chooser")
+ check(table.guard_overlay_kind=="deal" and table.guard_overlay.get_child_count()==6,"actual three-option difficulty chooser plus other solitaire games")
  await native_frame("guard-r9-new-deal")
  var expert:Button=table.guard_overlay.get_child(3)
  await button(expert)
