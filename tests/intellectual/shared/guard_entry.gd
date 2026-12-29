@@ -124,7 +124,11 @@ func _test()->void:
   head.refresh();check(head.tool=="int_workbench" and head.primary.text=="Продолжить игру","parked actual board has real resume context")
   await button(head.primary);await await_host(venue)
   check(venue.host.record.id==board_id and venue.host.record.state==board_state,"parked board same identity and state")
-  table.close_guard_overlay()
+  table.night.finished=true
+  table._begin_morning()
+  await await_camera_ready()
+  check(not table.guard_overlay_open() and is_instance_valid(venue.parked_host) and venue.data.instances[board_id].state==board_state,"morning leaves no modal or lost unfinished party")
+  check(table.checkout_waiting() and not venue.open_carried(),"manual checkout remains required; finished shift cannot reopen game")
  check(Store.restore(bytes_to_var(var_to_bytes(venue.data))).instances.has(id),"native save preserves exact instance")
  print("INTELLECTUAL GUARD ENTRY ",checks-failure,"/",checks)
  g.queue_free();await process_frame;await process_frame;quit(int(failure>0))

@@ -37,6 +37,7 @@ var _glance_started:=false
 var _glance_yaw:=0.
 var _glance_pitch:=0.
 var command_bar:HBoxContainer
+var _command_scroll:ScrollContainer
 var _hint_button:Button
 var _solution_button:Button
 var _step_button:Button
@@ -202,8 +203,10 @@ func open_carried()->bool:
  _auto_button=_button("Авто",Rect2(855,8,95,38),func():
   if is_instance_valid(host):host.toggle_solution_playback();_update_solver_controls())
  _update_solver_controls()
- command_bar=HBoxContainer.new();t.guard_overlay.add_child(command_bar)
- command_bar.position=Vector2(12,t.S.y-48);command_bar.size=Vector2(t.S.x-24,42)
+ _command_scroll=ScrollContainer.new();t.guard_overlay.add_child(_command_scroll)
+ _command_scroll.position=Vector2(12,t.S.y-52);_command_scroll.size=Vector2(t.S.x-24,48)
+ _command_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO;_command_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ command_bar=HBoxContainer.new();_command_scroll.add_child(command_bar);command_bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  if is_instance_valid(host):_commands(host.last_commands)
  return true
 func take_current()->void:
@@ -258,25 +261,48 @@ func _button(label:String,rect:Rect2,callback:Callable)->Button:
  return t._guard_overlay_button(label,rect,callback)
 func _commands(actions:Array)->void:
  if not is_instance_valid(command_bar):return
+ if is_instance_valid(_command_scroll):_command_scroll.visible=not actions.is_empty()
  for n in command_bar.get_children():command_bar.remove_child(n);n.queue_free()
- for a in actions.slice(0,6):
+ for a in actions:
   var b=Button.new();b.text=str(a.get("label",a.get("title",a.get("type","Действие"))));command_bar.add_child(b)
   b.pressed.connect(func():if is_instance_valid(host):host.action_requested(a))
 func _variants()->void:
  if not is_instance_valid(host) or host.busy():return
  var actions:Array=host.descriptor.get("variants",[])
+ if is_instance_valid(_command_scroll):_command_scroll.visible=not actions.is_empty()
  for n in command_bar.get_children():command_bar.remove_child(n);n.queue_free()
  for a in actions:
   var b=Button.new();b.text=str(a.get("title",a.get("label",a.id)));command_bar.add_child(b)
   b.pressed.connect(func():
    if not is_instance_valid(host):return
-   if host.record.game=="domino":_domino_stakes(str(a.id))
+   if host.record.game=="domino":_domino_players(str(a.id))
+   elif host.record.game in ["shogi","dai_shogi","xiangqi"]:_strategy_difficulty(str(a.id))
    else:host.begin(str(a.id)))
-func _domino_stakes(variant:String)->void:
+func _clear_commands()->void:
+ if not is_instance_valid(command_bar):return
  for n in command_bar.get_children():command_bar.remove_child(n);n.queue_free()
+func _choice(label:String,callback:Callable)->void:
+ if is_instance_valid(_command_scroll):_command_scroll.show()
+ var b:=Button.new();b.text=label;command_bar.add_child(b);b.pressed.connect(callback)
+func _strategy_difficulty(variant:String)->void:
+ _clear_commands()
+ for level in [1,2,3,4]:
+  _choice(["Новичок","Любитель","Сильный","Эксперт"][level-1],func():
+   if is_instance_valid(host):host.begin(variant,{"difficulty":level}))
+func _domino_players(variant:String)->void:
+ _clear_commands()
+ var counts:=[2,4] if variant in ["kozel","sea_kozel","osel"] else [2,3,4]
+ for count in counts:
+  _choice("%d игрока"%count,func():_domino_difficulty(variant,count))
+func _domino_difficulty(variant:String,players:int)->void:
+ _clear_commands()
+ for difficulty in [1,2,3]:
+  _choice(["Новичок","Обычный","Сильный"][difficulty-1],func():_domino_stakes(variant,players,difficulty))
+func _domino_stakes(variant:String,players:int,difficulty:int)->void:
+ _clear_commands()
  for amount in [0,2,5,10,20]:
-  var b=Button.new();b.text="Без ставки" if amount==0 else "$%d"%amount;command_bar.add_child(b)
-  b.pressed.connect(func():if is_instance_valid(host):host.begin(variant,{"zhuchka":true},amount))
+  _choice("Без ставки" if amount==0 else "$%d"%amount,func():
+   if is_instance_valid(host):host.begin(variant,{"zhuchka":true,"players":players,"difficulty":difficulty},amount))
 func _open_book()->void:
  if not is_instance_valid(host) or host.busy() or is_instance_valid(book_reader):return
  if not _reader(String(host.record.get("game","")),false):t._set_notice("Учебник пока недоступен.",t.GOLD)
@@ -440,4 +466,4 @@ func close()->void:
  t.camera.transform=glance_pose if glancing else pos_before;t.camera.fov=fov_before
  t.head_look.wanted=t.camera.transform;t.head_look.looking=look_before or glancing;t.head_look._angles(t.camera.basis)
  if walking_before and is_instance_valid(t.head_look.walk):t.head_look.walk.resume()
- glancing=false;pointer=-2;command_bar=null
+ glancing=false;pointer=-2;command_bar=null;_command_scroll=null

@@ -66,7 +66,25 @@ func _build_status():
 	_status.font_size=42;_status.pixel_size=w/570.;_status.outline_size=0
 	_status.modulate=Color("#b8e4d1");_status.no_depth_test=false;_status.rotation.x=-PI*.5
 	_status.position=_status_plate.position+Vector3(0,d*.15,0)
+	set_held_view(_held)
 	_update_status()
+
+func set_held_view(held:bool)->void:
+	_held=held
+	if not is_instance_valid(holder) or not is_instance_valid(_status_plate) or not is_instance_valid(_status):return
+	var d:=minf(extent.y*.23,.064)
+	# In the camera-local +90 degree pose, local +Z projects downward.
+	# Keep LCD physically below the object and slightly towards the eye;
+	# elevate the hand-held body to reserve separate touchable space.
+	if held:
+		holder.position=Vector3(0,minf(extent.x,extent.y)*.36,-extent.y*.14)
+		_status_plate.position=Vector3(0,extent.y*.18,extent.y*.65)
+	else:
+		holder.position=Vector3(0,minf(extent.x,extent.y)*.50,0)
+		_status_plate.position=Vector3(0,.009,extent.y*.37)
+		_fit_floor()
+	_status.position=_status_plate.position+Vector3(0,d*.15,0)
+
 func set_session_metrics(elapsed:float,moves:int,best:Variant={})->void:
 	_elapsed=maxf(0.,elapsed);_moves=maxi(0,moves);_best=best
 	_update_status()
