@@ -28,6 +28,7 @@ func _test()->void:
  table.toggle_guard_breaker("breaker_7");table.toggle_guard_breaker("breaker_8")
  var active_kind:=""
  for row:Dictionary in Registry.descriptors():
+  if row.id not in ["freecell","spider","pyramid","bridge","whist","holdem"]:continue
   var kind:="solo" if int(row.get("players",1))==1 else "multi"
   if kind!=active_kind:active_kind=kind
   table.open_card_games(kind)

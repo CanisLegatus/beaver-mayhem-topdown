@@ -1,0 +1,94 @@
+name: Cards 3D camera preview QA
+on:
+  push:
+    branches: ['preview/qa-cards-camera']
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [gallery]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/beaver-godot"
+          mkdir -p "$work"
+          cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Clean import
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cards"/{data,config,cache,shots}
+          export XDG_DATA_HOME="$RUNNER_TEMP/cards/data" XDG_CONFIG_HOME="$RUNNER_TEMP/cards/config" XDG_CACHE_HOME="$RUNNER_TEMP/cards/cache"
+          godot --headless --path . -e --import > "$RUNNER_TEMP/cards/import.log" 2>&1 || { cat "$RUNNER_TEMP/cards/import.log"; exit 1; }
+          if grep -Eq 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/cards/import.log"; then cat "$RUNNER_TEMP/cards/import.log"; exit 1; fi
+          grep -E 'path\.(etc2|astc)|imported_formats' assets/cards/spatial/playing_cards.jpg.import
+          test -n "$(find .godot/imported -name 'playing_cards.jpg-*.etc2.ctex' -o -name 'playing_cards.jpg-*.astc.ctex')"
+      - name: Execute the suite (all failures retained)
+        env:
+          SUITE: ${{ matrix.suite }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          base="$RUNNER_TEMP/cards"
+          overall=0
+          test_run() {
+            local name="$1" script="$2"; shift 2
+            local location="$base/$name"
+            mkdir -p "$location"/{data,config,cache}
+            XDG_DATA_HOME="$location/data" XDG_CONFIG_HOME="$location/config" XDG_CACHE_HOME="$location/cache" timeout 360 godot --headless --fixed-fps 60 --path . --script "$script" "$@" 2>&1 | tee "$base/$name.log"
+            code=$?
+            if [[ "$code" != 0 ]] || grep -Eq '^FAIL|SCRIPT ERROR|Parse Error' "$base/$name.log"; then echo "$name FAIL"; overall=1; else echo "$name PASS"; fi
+          }
+          case "$SUITE" in
+            rules)
+              for path in shared/core shared/host_runtime classic/run classic/edges classic/book_replay extra/run extra/edges extra/books extra/certificate_audit bridge/smoke bridge/walkthrough preferans/run preferans/edges preferans/teaching poker_durak/suite poker_durak/edges poker_durak/tutorial_replay library/run library/all_volumes shared/spatial_host spatial/layout_test spatial/layout_layers spatial/surface_smoke spatial/visual_3d spatial/book_3d spatial/venue_runtime; do
+                test_run "${path//\//-}" "res://tests/cards/$path.gd"
+              done
+              ;;
+            guard)
+              test_run guard-entry res://tests/cards/shared/guard_entry.gd
+              for name in guard_checkout_runtime_r9 guard_flashlight_ui_r32 guard_flashlight_r29 guard_dog_cards_r8 guard_loading_progress_r30 guard_shift_duration_r34 guard_supply guard_shift_weather_warm_r22; do test_run "$name" "res://tests/$name.gd"; done
+              ;;
+            gallery|guard_graphics)
+              command -v xvfb-run >/dev/null || { sudo apt-get update && sudo apt-get install -y xvfb xauth; } || exit 1
+              export LIBGL_ALWAYS_SOFTWARE=1 CARD_CAPTURE_DIR="$base/shots" CARD_SCREENSHOTS="$base/shots" XDG_DATA_HOME="$base/data" XDG_CONFIG_HOME="$base/config" XDG_CACHE_HOME="$base/cache"
+              capture() {
+                local name="$1" script="$2"; shift 2
+                timeout 720 xvfb-run -a --server-args="-screen 0 1280x800x24" godot --rendering-method gl_compatibility --resolution 1152x648 --path . --script "$script" "$@" 2>&1 | tee "$base/$name.log"
+                code=$?
+                if [[ "$code" != 0 ]] || grep -Eq '^FAIL|SCRIPT ERROR|Parse Error' "$base/$name.log"; then echo "$name FAIL"; overall=1; else echo "$name PASS"; fi
+              }
+              if [[ "$SUITE" == gallery ]]; then
+                capture gallery res://tests/cards/spatial/gallery_runtime.gd -- "capture=$base/shots"
+                find "$base/shots" -type f -name '*.png' -printf '%f %s\n'
+              else
+                capture guard-entry res://tests/cards/shared/guard_entry.gd -- "capture=$base/shots"
+                capture book-object res://tests/cards/spatial/book_capture.gd
+              fi
+              ;;
+          esac
+          exit "$overall"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: cards-${{ matrix.suite }}
+          path: |
+            ${{ runner.temp }}/cards/*.log
+            ${{ runner.temp }}/cards/shots/*.png
+          retention-days: 7
+          if-no-files-found: warn

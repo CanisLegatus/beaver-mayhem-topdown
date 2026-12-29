@@ -186,7 +186,7 @@ func available_actions()->Array:
 	var out:Array=[]
 	for a in _view.get("actions",[]):
 		if not a is Dictionary:continue
-		if selected_zone.is_empty() or not a.has("from") or (String(a.get("from",""))==selected_zone and (selected_card<0 or int(a.get("card",selected_card))==selected_card)):out.append(a)
+		if selected_zone.is_empty() or String(a.get("from","")).is_empty() or (String(a.get("from",""))==selected_zone and (selected_card<0 or int(a.get("card",selected_card))==selected_card)):out.append(a)
 	return out
 
 func choose_zone(id:String,card:int)->void:
@@ -198,7 +198,14 @@ func choose_zone(id:String,card:int)->void:
 	var source:Array=[]
 	for a:Dictionary in _view.get("actions",[]):
 		if String(a.get("from",""))==id and (card<0 or int(a.get("card",card))==card):source.append(a)
-	if source.size()==1 and String(source[0].get("to","")).is_empty():action_requested.emit(source[0]);return
+	# One tap for unambiguous actions that naturally play/draw a card.
+	# Two taps remain necessary for a move between multiple possible
+	# solitaire destinations and ambiguous Durak defense targets.
+	if source.size()==1:
+		var action:Dictionary=source[0]
+		var kind:=String(action.get("type",""))
+		if String(action.get("to","")).is_empty() or kind in ["draw","deal","recycle","take","play","discard","attack","transfer","defend"] or String(action.get("id","")).begins_with("play:"):
+			action_requested.emit(action);return
 	if selected_zone==id and selected_card==card:
 		selected_zone=""
 		selected_card=-2

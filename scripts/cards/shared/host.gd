@@ -50,13 +50,17 @@ var _book_anchor:Node3D
 var _camera:Camera3D
 var _book_extent:=Vector2.ONE
 var _physical_book:Node3D
+var _looking_at_table:=true
+func set_spatial_look(looking_at_table:bool)->void:
+ _looking_at_table=looking_at_table
+ if _page=="game" and is_instance_valid(_surface) and is_instance_valid(panel):panel.spatial_look(looking_at_table)
 func attach_spatial(surface:Node3D,book_anchor:Node3D,camera:Camera3D,extent:Vector2,book_extent:Vector2)->void:
  _surface=surface;_book_anchor=book_anchor;_camera=camera;_book_extent=book_extent
  if is_instance_valid(_surface):_surface.setup(extent,camera);_surface.clear();_surface.hide()
 func spatial_click(viewport_px:Vector2)->bool:
  if not is_visible_in_tree():return false
  if _page=="book" and is_instance_valid(_physical_book):return bool(_physical_book.choose_screen(viewport_px))
- if _page=="game" and is_instance_valid(_surface) and is_instance_valid(panel) and session!=null and session.playing() and session._human_turn() and not panel._busy:
+ if _page=="game" and _looking_at_table and is_instance_valid(_surface) and is_instance_valid(panel) and session!=null and session.playing() and session._human_turn() and not panel._busy:
   return bool(_surface.choose_screen(viewport_px))
  return false
 func _physical_cleanup()->void:
@@ -67,8 +71,8 @@ func _physical_cleanup()->void:
  _physical_book=null
 func _spatial_dock()->void:
  if _page=="game" and is_instance_valid(_surface) and is_instance_valid(panel):
-  panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-  panel.offset_left=-minf(264.,size.x*.30);panel.offset_right=-8.;panel.offset_top=-minf(size.y*.39,205.);panel.offset_bottom=minf(size.y*.39,205.)
+  panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+  panel.spatial_look(_looking_at_table)
 func _ready()->void:
  resized.connect(_spatial_dock)
  mouse_filter=Control.MOUSE_FILTER_STOP
@@ -240,6 +244,7 @@ func _auto()->void:
  pending={"ticket":ticket,"kind":"auto","epoch":view_epoch,"revision":session.data.revision};panel.set_busy(true,"Проверяем завершение…")
 func _process(dt:float)->void:
  if _page!="game" or session==null or not is_visible_in_tree() or not session.playing():return
+ if is_instance_valid(_surface) and not _looking_at_table:return
  session.advance_visible(dt)
  if not _auto_queue.is_empty() and not broker.busy():
   _ai_delay=maxf(0.,_ai_delay-dt)

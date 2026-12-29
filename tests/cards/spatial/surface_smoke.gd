@@ -24,10 +24,10 @@ func _run()->void:
  var best:Node3D=surface._active["h:stock:51"]
  var pixel:=cam.unproject_position(best.global_position)
  check(surface.choose_screen(pixel),"hit moving cards")
- check(surface.selected_zone=="stock" and surface.selected_card==-1,"frontmost hidden physical card")
+ check(requests.size()==1 and requests[0].id=="draw","tap stock draws directly")
  var zone:Dictionary=surface._zones[1]
  check(surface.choose_screen(cam.unproject_position(surface.to_global(zone.position))),"hit empty destination")
- check(requests.size()==1 and requests[0].id=="draw","valid table selection emitted")
+ check(requests.size()==1,"empty destination does not duplicate draw")
  var next=input.duplicate(true)
  next.zones[0].cards.pop_back();next.zones[1].cards=[51];next.actions=[]
  surface.show_view(next)
@@ -50,5 +50,11 @@ func _run()->void:
  surface.show_view(input)
  await create_timer(.4).timeout
  check(surface._active.size()+surface._pool.size()+surface._retiring.size()==104 and surface._active.size()==52,"reuse after reopening")
+ # A genuine table action with a physical card and no actual pair slot
+ # (e.g. first attack/lead) must not require a separate huge action menu.
+ surface.show_view({"game":"whist","zones":[{"id":"hand0","cards":[0,1],"layout":"row","seat":0},{"id":"trick","cards":[],"layout":"row"}],"actions":[{"type":"play","id":"play:0","card":0,"from":"hand0","to":"trick"}]})
+ await create_timer(.5).timeout
+ check(surface.choose_screen(cam.unproject_position(surface._active["c0"].global_position)),"physical card is clickable")
+ check(requests.back().id=="play:0","unambiguous play emits once on card tap")
  print("Spatial checks: ",checks," errors: ",errors)
  quit(0 if errors==0 else 1)

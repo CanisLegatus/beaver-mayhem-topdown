@@ -247,6 +247,7 @@ func _remember()->void:
  has_history=true
 
 func _leave_focus()->void:
+ if is_instance_valid(t.card_game_host):t.close_guard_overlay();return
  if t.view_in_motion or t._guard_asleep():return
  if t.dog_view and is_instance_valid(t.durak_panel) and (not is_instance_valid(t.supply) or not t.supply.open_now()):
   # Back leaves the card UI, never the physical chair.
@@ -643,7 +644,10 @@ func refresh()->void:
  if primary.visible:
   var line:=primary.text+"   /   "+secondary.text if secondary.visible else primary.text
   if action_caption.text!=line:action_caption.text=line
- back.visible=not asleep and not t.view_in_motion and not modal and not supply_focus and not t.coffee_view and not t.coffee_discard_view and (game_cards or not looking) and not battle and not moving and not t.is_at_table()
+ var glancing:bool=is_instance_valid(t.card_game_host) and not t.card_spatial_focused
+ if glancing:back.text="К смене"
+ elif back.text!="‹  Обзор":back.text="‹  Обзор"
+ back.visible=glancing or (not asleep and not t.view_in_motion and not modal and not supply_focus and not t.coffee_view and not t.coffee_discard_view and (game_cards or not looking) and not battle and not moving and not t.is_at_table())
  t.dogs_button.visible=active and not blocked
  var reason:String=t._guard_dog_block_reason()
  t.dogs_button.disabled=not reason.is_empty()
