@@ -120,5 +120,7 @@ func _draw():
 		y+=row.height
 	draw_line(Vector2(M,958),Vector2(W-M,958),Color("#b09e7c"))
 	draw_string(f,Vector2(M,984),"%d / %d"%[number+1,count],HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
-	draw_string(f,Vector2(W-310,984),"А−     А+     ☆" if not marked else "А−     А+     ★",HORIZONTAL_ALIGNMENT_LEFT,-1,25,ACC)
+	draw_string(f,Vector2(W-290,984),"А−",HORIZONTAL_ALIGNMENT_LEFT,-1,28,ACC)
+	draw_string(f,Vector2(W-174,984),"А+",HORIZONTAL_ALIGNMENT_LEFT,-1,28,ACC)
+	draw_string(f,Vector2(W-72,984),"★" if marked else "☆",HORIZONTAL_ALIGNMENT_LEFT,-1,28,ACC)
 
