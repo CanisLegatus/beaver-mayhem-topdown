@@ -1,0 +1,45 @@
+extends SceneTree
+const P=preload("res://scripts/intellectual/electronics/provider.gd")
+const S=preload("res://scripts/intellectual/electronics/surface.gd")
+var state:Dictionary
+var actions:Array=[]
+func _initialize()->void:call_deferred("_test")
+func _apply(a:Dictionary)->void:
+ actions.append(a)
+ var r=P.apply_action(state,a)
+ if r.ok:state=r.state
+func _pixel(bench:Node3D,uv:Vector2)->Vector2:return bench.camera.unproject_position(bench.to_global(bench._world(uv,.041)))
+func _tap(bench:Node3D,uv:Vector2,ms:int=100)->void:
+ var px=_pixel(bench,uv)
+ assert(bench.pointer_press(px))
+ assert(bench.pointer_release(px,ms))
+ bench.show_view(P.view(state))
+func _test()->void:
+ root.size=Vector2i(1280,720)
+ var scene=Node3D.new();root.add_child(scene)
+ var cam=Camera3D.new();scene.add_child(cam);cam.position=Vector3(0,1.05,.48);cam.look_at(Vector3.ZERO);cam.current=true
+ var bench=S.new();scene.add_child(bench);bench.setup("digital_electronics","sandbox",Vector2(.94,.63),cam)
+ bench.action_requested.connect(_apply)
+ state=P.new_game("digital_electronics","sandbox",1)
+ bench.show_view(P.view(state))
+ await process_frame
+ _tap(bench,Vector2(.849,.105));_tap(bench,Vector2(.23,.36))
+ assert(state.nodes.size()==1)
+ _tap(bench,Vector2(.849,.105+5*.055));_tap(bench,Vector2(.58,.42))
+ assert(state.nodes.size()==2)
+ # Direct signal sockets from the actual board model.
+ var ids=state.nodes.keys()
+ var output=bench.pins[ids[0]+".q"];var input=bench.pins[ids[1]+".a"]
+ _tap(bench,bench._uv(output));_tap(bench,bench._uv(input))
+ assert(state.wires.size()==1)
+ var r=P.apply_action(state,{"type":"input","id":ids[0],"value":1});assert(r.ok)
+ state=P.apply_action(r.state,{"type":"step","count":8}).state;bench.show_view(P.view(state))
+ assert(state.nodes[ids[1]].inputs.a=="1")
+ assert(bench.indicators[ids[1]][0].material_override==bench.surface_mat["1"])
+ bench.queue_free();await process_frame
+ bench=S.new();scene.add_child(bench);bench.setup("turing_machine","binary_increment",Vector2(.94,.63),cam);bench.action_requested.connect(_apply)
+ state=P.new_game("turing_machine","binary_increment",2);bench.show_view(P.view(state));await process_frame
+ _tap(bench,Vector2(.256,.92));assert(state.steps==1 and state.head==1)
+ var prior=state.tape.duplicate();_tap(bench,Vector2(.083,.32));assert(prior!=state.tape)
+ print("Physical surface: pointer placement, wire sockets, LED signal, tape write and real step controls passed")
+ quit()

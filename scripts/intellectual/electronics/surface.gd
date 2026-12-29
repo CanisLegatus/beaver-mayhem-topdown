@@ -1,0 +1,566 @@
+extends Node3D
+## Physical bench: chamfered components, brass sockets, wired nets and paper tape.
+## Clicks/touches always become checked provider actions; this presentation
+## neither owns the simulation clock nor calculates a CPU result.
+signal action_requested(action:Dictionary)
+const D=preload("res://scripts/intellectual/electronics/digital.gd")
+const P=preload("res://scripts/intellectual/electronics/provider.gd")
+var game=""
+var variant=""
+var extent:=Vector2(.94,.63)
+var camera:Camera3D
+var observation:Dictionary={}
+var base:Node3D
+var parts:Node3D
+var controls:Node3D
+var lines:MeshInstance3D
+var hits:Array=[]
+var panel_hits:Array=[]
+var pins:Dictionary={}
+var indicators:Dictionary={}
+var labels:Dictionary={}
+var node_roots:Dictionary={}
+var surface_mat:Dictionary={}
+var _mesh_cache:Dictionary={}
+var _tape_motion:Tween
+var _shown_center=0
+var _had_tape=false
+var links_page=0
+var selected=""
+var source_pin=""
+var pending_kind=""
+var tab="parts"
+var palette_page=0
+var pin_page=0
+var file_page=0
+var pressed={}
+var start:=Vector2.ZERO
+var dragged=false
+var topology=""
+var last_panel=""
+var last_wire=""
+var edit:Dictionary={}
+var draft_rule:Dictionary={}
+var tape_center=0
+var tape_follow=true
+var turing_tab="table"
+var tm_page=0
+var sound:AudioStreamPlayer3D
+var wire_bus=false
+var _return_tab=""
+func setup(id:String,var_id:String,dim:Vector2,cam:Camera3D)->void:
+ game=id;variant=var_id;extent=Vector2(maxf(.35,dim.x),maxf(.25,dim.y));camera=cam
+ base=Node3D.new();add_child(base);parts=Node3D.new();add_child(parts);controls=Node3D.new();add_child(controls)
+ _materials();_chassis()
+ lines=MeshInstance3D.new();lines.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parts.add_child(lines)
+ sound=AudioStreamPlayer3D.new();sound.unit_size=.4;sound.max_distance=2.;add_child(sound)
+ for path in ["res://assets/audio/jobs/guard/foley/button_1.ogg","res://assets/audio/jobs/guard/foley/button_2.ogg"]:
+  if ResourceLoader.exists(path):sound.stream=load(path);break
+ sound.volume_db=-18.
+func _materials()->void:
+ var colors={"wood":"4d3927","rim":"65513c","pcb":"204b42","silk":"d4cfab","chip":"222a2b","brass":"b58b45","socket":"463e2b","key":"34464a","active":"987142","paper":"edddab","ink":"26383c","panel":"172829","0":"6c7d7a","1":"74ea94","X":"f1a94f","Z":"8970bb","red":"b64e42"}
+ for k in colors:
+  var m=StandardMaterial3D.new();m.albedo_color=Color("#"+colors[k]);m.roughness=.82
+  if k=="brass":m.metallic=.67;m.roughness=.41
+  if k in ["1","X","Z"]:m.emission_enabled=true;m.emission=Color("#"+colors[k]);m.emission_energy_multiplier=.45
+  if k=="pcb" or k=="wood":
+   var path="res://assets/intellectual/electronics/"+("substrate.svg" if k=="pcb" else "walnut.svg")
+   if ResourceLoader.exists(path):m.albedo_color=Color.WHITE;m.albedo_texture=load(path);m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+  surface_mat[k]=m
+func _shape(w:float,h:float,d:float,r:float)->ArrayMesh:
+ # Machined corner rounds and true beveled shell (not engine primitives).
+ var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);var rings=[]
+ var chamfer=minf(minf(w,d)*.05,h*.25)
+ for layer in [Vector2(0.,chamfer),Vector2(chamfer,0.),Vector2(h-chamfer,0.),Vector2(h,chamfer)]:
+  var poly=[]
+  for k in 4:
+   var sx=1. if k in [0,1] else -1.;var sz=1. if k in [1,2] else -1.
+   var hub=Vector2(sx*(w*.5-r),sz*(d*.5-r))
+   for j in 4:
+    var angle=(-90.+k*90.+30.*j)*PI/180.
+    var p=hub+Vector2(cos(angle),sin(angle))*(r-layer.y)
+    poly.append(Vector3(p.x,layer.x,p.y))
+  rings.append(poly)
+ for i in 16:
+  var j=(i+1)%16
+  for k in 3:
+   var quad=[rings[k][i],rings[k+1][i],rings[k+1][j],rings[k][j]]
+   for idx in [0,1,2,0,2,3]:
+    var pt:Vector3=quad[idx];st.set_uv(Vector2(pt.x/w+.5,pt.z/d+.5));st.add_vertex(pt)
+  for p in [Vector3(0,h,0),rings[3][i],rings[3][j],Vector3.ZERO,rings[0][j],rings[0][i]]:
+   st.set_uv(Vector2(p.x/w+.5,p.z/d+.5));st.add_vertex(p)
+ st.generate_normals();return st.commit()
+func _body(parent:Node3D,at:Vector3,w:float,h:float,d:float,mat:String)->MeshInstance3D:
+ var key=Vector3(snappedf(w,.00001),snappedf(h,.00001),snappedf(d,.00001))
+ if not _mesh_cache.has(key):_mesh_cache[key]=_shape(w,h,d,minf(w,d)*.09)
+ var m=MeshInstance3D.new();m.mesh=_mesh_cache[key];m.material_override=surface_mat[mat];m.position=at;parent.add_child(m);return m
+func _label(parent:Node3D,at:Vector3,txt:String,width:float,ink:Color=Color("#e2d3ac"))->Label3D:
+ # Flush silk-screen print on a physical surface, not a floating HUD.
+ var l=Label3D.new();l.text=txt;l.position=at;l.rotation.x=-PI*.5;l.font_size=24;l.pixel_size=maxf(.00008,width/maxf(38.,txt.length()*13.));l.modulate=ink;l.outline_size=0;l.no_depth_test=false;l.double_sided=false;parent.add_child(l);return l
+func _world(uv:Vector2,height:float=.022)->Vector3:return Vector3((uv.x-.5)*extent.x,height,(uv.y-.5)*extent.y)
+func _uv(p:Vector3)->Vector2:return Vector2(p.x/extent.x+.5,p.z/extent.y+.5)
+func _rect(cx:float,cy:float,w:float,h:float)->Rect2:return Rect2(cx-w*.5,cy-h*.5,w,h)
+func _chassis()->void:
+ _body(base,Vector3(0,-.02,0),extent.x,.028,extent.y,"wood")
+ _body(base,Vector3(0,.008,0),extent.x*.973,.010,extent.y*.956,"rim")
+ _body(base,_world(Vector2(.364,.43),.018),extent.x*.695,.009,extent.y*.795,"pcb")
+ _body(base,_world(Vector2(.846,.49),.018),extent.x*.245,.009,extent.y*.90,"panel")
+ for uv in [Vector2(.026,.028),Vector2(.974,.028),Vector2(.026,.972),Vector2(.974,.972)]:
+  _body(base,_world(uv,.03),extent.x*.019,.004,extent.y*.027,"brass")
+  _body(base,_world(uv,.0341),extent.x*.012,.0007,extent.y*.003,"socket")
+  _body(base,_world(uv,.0341),extent.x*.002,.0008,extent.y*.017,"socket")
+ _label(base,_world(Vector2(.36,.035),.031),"BEAVER LAB  /  "+("DIGITAL LOGIC" if game=="digital_electronics" else "TURING / TAPE COMPUTER"),extent.x*.61)
+ # Printed grid coordinates on the circuit substrate.
+ if game=="digital_electronics":
+  for i in range(1,10):
+   _body(base,_world(Vector2(.03+i*.066,.43),.0275),extent.x*.0012,.0007,extent.y*.75,"silk")
+  for i in range(1,9):
+   _body(base,_world(Vector2(.37,.055+i*.092),.0275),extent.x*.68,.0007,extent.y*.0015,"silk")
+func _clear(node:Node3D)->void:
+ for c in node.get_children():node.remove_child(c);c.queue_free()
+func _button(parent:Node3D,rect:Rect2,title:String,action:Dictionary,active:bool=false)->void:
+ var center=rect.get_center()
+ _body(parent,_world(center,.029),extent.x*rect.size.x*.94,.008,extent.y*rect.size.y*.91,"active" if active else "key")
+ _label(parent,_world(center,.038),title,extent.x*rect.size.x*.82)
+ panel_hits.append({"rect":rect,"action":action})
+func _text(parent:Node3D,uv:Vector2,title:String,width:float=.21)->Label3D:return _label(parent,_world(uv,.029),title,extent.x*width)
+func show_view(v:Dictionary,animate:bool=false)->void:
+ observation=v.duplicate(true)
+ if base==null:return
+ if game=="digital_electronics":
+  var shape={}
+  for id in v.get("nodes",{}):shape[id]=[v.nodes[id].type,v.nodes[id].pos]
+  var key=str(shape)+str(v.wires)+str(v.instances)
+  if key!=topology:
+   topology=key;_render_parts()
+  _refresh_indicators()
+  var wire_key=""
+  for w in v.wires:wire_key+=_signal(w[0])
+  if key+wire_key!=last_wire:last_wire=key+wire_key;_render_wires()
+ else:
+  var key=str(v.get("head",0))+str(v.get("tape",{}))+str(tape_center)+str(tape_follow)
+  if key!=topology:topology=key;_render_tape()
+ var panel_key=str([tab,palette_page,pin_page,links_page,selected,source_pin,pending_kind,wire_bus,edit,turing_tab,tm_page,draft_rule,v.get("running"),v.get("frequency"),v.get("chips",{}).keys(),v.get("saves",{}).keys(),v.get("programs",{}).keys(),file_page])
+ if game=="digital_electronics":
+  if tab=="trace":panel_key+=str(v.get("trace",[]).back() if not v.trace.is_empty() else {})
+  elif tab in ["pins","param","links"]:panel_key+=str(v.get("nodes",{}).get(selected,{}))
+ else:panel_key+=str([v.get("state"),v.get("steps"),v.get("rules"),v.get("alphabet"),v.get("break_states"),v.get("break_cells"),v.get("stopped")])
+ if panel_key!=last_panel:last_panel=panel_key;_render_panel()
+func _board_position(pos:Array)->Vector2:return Vector2(.045+float(pos[0])*.65,.075+float(pos[1])*.70)
+func _board_normal(p:Vector2)->Array:return [clampf((p.x-.045)/.65,0.,1.),clampf((p.y-.075)/.70,0.,1.)]
+func _inside_board(p:Vector2)->bool:return Rect2(.032,.065,.675,.735).has_point(p)
+func _signal(p:String)->String:
+ var arr=p.rsplit(".",true,1)
+ if arr.size()!=2:return "Z"
+ var n:Dictionary=observation.get("nodes",{}).get(arr[0],{})
+ return str(n.get("outputs",{}).get(arr[1],n.get("inputs",{}).get(arr[1],"Z")))
+func _render_parts()->void:
+ _clear(parts);pins.clear();node_roots.clear();indicators.clear();labels.clear();hits.clear()
+ lines=MeshInstance3D.new();lines.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parts.add_child(lines)
+ var internal={}
+ for group in observation.instances:
+  for id in observation.nodes:
+   if id.begins_with(group+"_"):internal[id]=group
+ for id in observation.nodes:
+  if internal.has(id):continue
+  var n:Dictionary=observation.nodes[id];_part(id,n.type,_board_position(n.pos),D.spec(n.type),n.params)
+ for group in observation.instances:
+  var entry:Dictionary=observation.instances[group];var ins=[];var outs=[]
+  for p in entry.ports:
+   if D.pin_ok(observation,entry.ports[p],true):outs.append(p)
+   else:ins.append(p)
+  _part(group,"CHIP",_board_position(entry.pos),{"inputs":ins,"outputs":outs},{"name":entry.chip})
+  for p in entry.ports:pins[entry.ports[p]]=pins.get(group+"."+p,_world(_board_position(entry.pos),.06))
+func _part(id:String,kind:String,at:Vector2,spec:Dictionary,params:Dictionary)->void:
+ var holder=Node3D.new();parts.add_child(holder);holder.position=_world(at,.029);node_roots[id]=holder
+ var w=.062;var h=.054
+ if kind in ["INPUT8","OUTPUT8","REGISTER8","COUNTER8","PC","ALU8","RAM","ROM","CPU_DECODE","REGFILE","MATRIX8"]:w=.090;h=.080
+ if observation.variant=="cpu_lab" and kind=="MUX":w=.045;h=.038
+ var body=_body(holder,Vector3.ZERO,extent.x*w,.013,extent.y*h,"chip")
+ var name=str(params.get("name",kind))
+ labels[id]=_label(holder,Vector3(0,.014,0),name,extent.x*w*.78)
+ hits.append({"rect":_rect(at.x,at.y,w+.009,h+.009),"node":id})
+ for side in [0,1]:
+  var side_pins:Array=spec.inputs if side==0 else spec.outputs
+  for k in side_pins.size():
+   var dx=(-1. if side==0 else 1.)*extent.x*w*.58
+   var dz=extent.y*h*(float(k+1)/float(side_pins.size()+1)-.5)
+   var m=_body(holder,Vector3(dx,.003,dz),extent.x*.014,.003,maxf(.0008,extent.y*h/(side_pins.size()+1)*.68),"brass")
+   var pin=id+"."+str(side_pins[k]);pins[pin]=holder.position+m.position+Vector3(0,.004,0)
+   if side_pins.size()<=4:hits.append({"rect":_rect(at.x+dx/extent.x,at.y+dz/extent.y,.019,maxf(.01,h/(side_pins.size()+1))),"pin":pin,"output":side==1})
+ if kind in ["INPUT","POWER","BUTTON","CLOCK","LED","PROBE","OUTPUT"]:
+  var light=_body(holder,Vector3(0,.016,extent.y*h*.24),extent.x*.020,.006,extent.y*.012,"0")
+  indicators[id]=[light]
+  if kind in ["INPUT","POWER","BUTTON"]:hits.append({"rect":_rect(at.x,at.y+h*.24,w*.42,h*.43),"switch":id})
+ elif kind=="7SEG":
+  var segments=[]
+  var positions=[Vector2(0,-.3),Vector2(.20,-.16),Vector2(.20,.16),Vector2(0,.30),Vector2(-.20,.16),Vector2(-.20,-.16),Vector2.ZERO]
+  for k in 7:
+   var p:Vector2=positions[k]
+   var horizontal=k in [0,3,6]
+   var seg=_body(holder,Vector3(extent.x*w*p.x,.015,extent.y*h*p.y),extent.x*w*(.30 if horizontal else .06),.0025,extent.y*h*(.06 if horizontal else .26),"0");segments.append(seg)
+  indicators[id]=segments
+ elif kind=="MATRIX8":
+  var dots=[]
+  for row in 8:
+   for col in 8:dots.append(_body(holder,Vector3((col-3.5)*extent.x*w*.09,.015,(row-3.5)*extent.y*h*.09),extent.x*w*.065,.002,extent.y*h*.065,"0"))
+  indicators[id]=dots
+ elif kind in ["INPUT8","OUTPUT8","REGISTER8","PC","COUNTER8","SHIFT8","ROM","RAM","ALU8"]:
+  var lamps=[]
+  for k in 8:lamps.append(_body(holder,Vector3((k-3.5)*extent.x*w*.095,.015,extent.y*h*.27),extent.x*w*.065,.0025,extent.y*h*.10,"0"))
+  indicators[id]=lamps
+func _refresh_indicators()->void:
+ for id in indicators:
+  if not observation.nodes.has(id):continue
+  var n:Dictionary=observation.nodes[id];var lamps:Array=indicators[id]
+  for k in lamps.size():
+   var sig="Z"
+   if n.type=="MATRIX8":sig=D.gate("AND",n.inputs.get("row"+str(k/8),"Z"),n.inputs.get("col"+str(k%8),"Z"))
+   elif n.type=="7SEG":sig=n.outputs.get("seg"+str(k),"Z")
+   elif lamps.size()==8:sig=n.inputs.get("a"+str(k),"Z") if n.type=="OUTPUT8" else n.outputs.get("q"+str(k),"Z")
+   else:sig=n.outputs.get("q",n.inputs.get("a","Z"))
+   lamps[k].material_override=surface_mat.get(sig,surface_mat["Z"])
+func _tube(st:SurfaceTool,a:Vector3,b:Vector3,r:float)->void:
+ var direction=(b-a).normalized()
+ if a.distance_to(b)<.00001:return
+ var u=direction.cross(Vector3.UP).normalized()
+ if u.length()<.1:u=Vector3.RIGHT
+ var v=direction.cross(u).normalized()
+ for k in 5:
+  var alpha=TAU*k/5.;var beta=TAU*(k+1)/5.
+  var off1=(u*cos(alpha)+v*sin(alpha))*r;var off2=(u*cos(beta)+v*sin(beta))*r
+  for p in [a+off1,b+off1,b+off2,a+off1,b+off2,a+off2]:st.add_vertex(p)
+func _render_wires()->void:
+ var mesh=ArrayMesh.new()
+ for value in ["0","1","X","Z"]:
+  var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES);var count=0
+  for w in observation.wires:
+   if not pins.has(w[0]) or not pins.has(w[1]) or _signal(w[0])!=value:continue
+   var a:Vector3=pins[w[0]];var b:Vector3=pins[w[1]]
+   if a.distance_to(b)<.002:continue
+   var mid=Vector3((a.x+b.x)*.5,maxf(a.y,b.y)+.009+(count%5)*.0004,(a.z+b.z)*.5)
+   var ridge=Vector3(mid.x,mid.y,a.z)
+   _tube(st,a,ridge,.00075);_tube(st,ridge,mid,.00075);_tube(st,mid,b,.00075);count+=1
+  if count>0:st.generate_normals();st.commit(mesh);mesh.surface_set_material(mesh.get_surface_count()-1,surface_mat[value])
+ lines.mesh=mesh
+func _render_tape()->void:
+ _clear(parts);hits.clear()
+ if tape_follow:tape_center=int(observation.head)
+ var motion=tape_center-_shown_center
+ var tape_group=Node3D.new();parts.add_child(tape_group)
+ if is_instance_valid(_tape_motion):_tape_motion.kill()
+ if _had_tape and abs(motion)==1:
+  tape_group.position.x=motion*extent.x*.09
+  _tape_motion=create_tween();_tape_motion.tween_property(tape_group,"position:x",0.,.17).set_trans(Tween.TRANS_SINE)
+ _shown_center=tape_center;_had_tape=true
+ var start_cell=tape_center-3
+ for i in 7:
+  var cell=start_cell+i;var x=.083+float(i)*.090
+  var m=_body(tape_group,_world(Vector2(x,.32),.040),extent.x*.086,.008,extent.y*.22,"paper")
+  _label(tape_group,_world(Vector2(x,.32),.049),str(observation.tape.get(str(cell),observation.blank)),extent.x*.052,Color("#26383c"))
+  _label(tape_group,_world(Vector2(x,.445),.037),str(cell),extent.x*.074)
+  hits.append({"rect":_rect(x,.32,.086,.22),"cell":cell})
+  if cell in observation.break_cells:_body(tape_group,_world(Vector2(x,.21),.05),extent.x*.027,.006,extent.y*.014,"red")
+  if cell==int(observation.head):
+   _body(parts,_world(Vector2(x,.17),.043),extent.x*.075,.020,extent.y*.045,"brass")
+   _body(parts,_world(Vector2(x,.20),.052),extent.x*.015,.016,extent.y*.060,"brass")
+   _text(parts,Vector2(x,.11),"ГОЛОВКА",.1)
+ _body(parts,_world(Vector2(.35,.60),.033),extent.x*.59,.010,extent.y*.155,"panel")
+ _text(parts,Vector2(.35,.55),"q = "+str(observation.state)+"   ·   "+str(observation.stopped),.54)
+ _text(parts,Vector2(.35,.59),"СЧИТАНО: "+str(observation.read)+"    ШАГ: "+str(observation.steps),.53)
+ _text(parts,Vector2(.35,.65),"Лента ∞    голова "+str(observation.head),.44)
+func _row(y:float,label:String,action:Dictionary,active:bool=false)->void:
+ _button(controls,_rect(.849,y,.226,.050),label,action,active)
+func _section(y:float,txt:String)->void:_text(controls,Vector2(.849,y),txt,.21)
+func _tabs()->void:
+ var names=["parts","pins","param","trace","files","course"] if game=="digital_electronics" else ["table","tape","states","files","course","history"]
+ var captions=["Детали","Выводы","Настр.","Сигнал","Файл","Курс"] if game=="digital_electronics" else ["Табл.","Лента","Сост.","Файл","Курс","Ист."]
+ for i in names.size():
+  _button(controls,_rect(.075+float(i)*.108,.82,.102,.049),captions[i],{"ui":"tab","value":names[i]},tab==names[i])
+ _button(controls,_rect(.093,.92,.16,.075),"ПАУЗА" if observation.running else "ПУСК",{"type":"pause" if observation.running else "run"},observation.running)
+ _button(controls,_rect(.256,.92,.15,.075),"ШАГ",{"type":"step","count":1})
+ _button(controls,_rect(.414,.92,.145,.075),"СКОР. "+str(observation.frequency),{"ui":"freq"})
+ _button(controls,_rect(.575,.92,.145,.075),"× 16",{"type":"step","count":16})
+func _render_panel()->void:
+ _clear(controls);panel_hits.clear();_tabs()
+ if not edit.is_empty():
+  _editor_panel();return
+ if game=="digital_electronics":_digital_panel()
+ else:_turing_panel()
+func _digital_panel()->void:
+ if tab=="parts":
+  var all=D.TYPES.duplicate()
+  for name in observation.chips:all.append("CHIP:"+name)
+  var pages=maxi(1,ceili(float(all.size())/12.));palette_page=clampi(palette_page,0,pages-1)
+  _section(.052,"КОМПОНЕНТЫ "+str(palette_page+1)+"/"+str(pages))
+  for i in 12:
+   var k=palette_page*12+i
+   if k>=all.size():break
+   var name=all[k]
+   _row(.105+i*.055,name,{"ui":"part","kind":name},pending_kind==name)
+  _row(.79,"◀ / ▶",{"ui":"palette"})
+  _row(.861,"Поставьте на поле",{"ui":"noop"})
+ elif tab=="pins":
+  _section(.055,"ВЫВОДЫ · "+selected)
+  _row(.105,"ШИНА "+("8" if wire_bus else "1"),{"ui":"bus"},wire_bus)
+  if observation.nodes.has(selected) or observation.instances.has(selected):
+   var spec=D.spec(observation.nodes[selected].type) if observation.nodes.has(selected) else _instance_spec(selected)
+   var all=[]
+   for name in spec.outputs:all.append({"pin":selected+"."+name,"out":true})
+   for name in spec.inputs:all.append({"pin":selected+"."+name,"out":false})
+   var pages=maxi(1,ceili(float(all.size())/11.));pin_page=clampi(pin_page,0,pages-1)
+   for i in 11:
+    var k=pin_page*11+i
+    if k>=all.size():break
+    var e=all[k];_row(.163+i*.052,("→ " if e.out else "← ")+e.pin.get_slice(".",1)+"  "+_signal(D.endpoint(observation,e.pin)),{"ui":"pin","pin":e.pin,"out":e.out},source_pin==e.pin)
+   _row(.75,"Ещё "+str(pin_page+1)+"/"+str(pages),{"ui":"pin_page","pages":pages})
+  _row(.82,"Источник: "+source_pin,{"ui":"cancel_wire"})
+  _row(.88,"Провода / удалить",{"ui":"tab","value":"links"})
+ elif tab=="links":
+  _section(.055,"ПРОВОДА · "+selected)
+  var linked=observation.wires.filter(func(w):return w[0].begins_with(selected+".") or w[1].begins_with(selected+"."))
+  var pages=maxi(1,ceili(float(linked.size())/11.));links_page=clampi(links_page,0,pages-1)
+  for i in 11:
+   var k=links_page*11+i
+   if k>=linked.size():break
+   var w=linked[k];_row(.12+i*.055,"× "+w[0]+"→"+w[1],{"type":"unwire","from":w[0],"to":w[1]})
+  _row(.76,"Ещё "+str(links_page+1)+"/"+str(pages),{"ui":"links_page","pages":pages})
+  _row(.83,"К выводам",{"ui":"tab","value":"pins"})
+ elif tab=="param":
+  _section(.055,"НАСТРОЙКА "+selected)
+  if observation.nodes.has(selected):
+   var n:Dictionary=observation.nodes[selected]
+   var y=.12
+   for entry in [["Имя","name",n.params.get("name",selected)],["Задержка","delay",n.delay]]:
+    _row(y,entry[0]+" "+str(entry[2]),{"ui":"param_edit","key":entry[1],"value":entry[2]});y+=.061
+   if n.type in ["INPUT","POWER","BUTTON","INPUT8"]:
+    _row(y,"Значение "+str(n.params.get("value",0)),{"ui":"input_edit","value":n.params.get("value",0)});y+=.061
+   if n.type=="CLOCK":
+    _row(y,"Полупериод "+str(n.params.get("half_period",12)),{"ui":"param_edit","key":"half_period","value":n.params.get("half_period",12)});y+=.061
+    _row(y,"Генератор",{"type":"parameter","id":selected,"key":"enabled","value":not bool(n.params.get("enabled",true))});y+=.061
+   if n.type in ["RAM","ROM"]:
+    _row(y,"Память addr:value",{"ui":"memory_edit"});y+=.061
+    var memory:Dictionary=n.memo.get("memory",n.params.get("memory",{}))
+    for k in mini(5,memory.size()):
+     var addr=memory.keys()[k];_section(y,str(addr)+" : "+str(memory[addr]));y+=.048
+  if not selected.is_empty():
+   _row(.74,"УДАЛИТЬ",{"type":"remove","id":selected})
+   _row(.80,"К выводам",{"ui":"tab","value":"pins"})
+ elif tab=="trace":
+  _section(.055,"ЛОГИЧЕСКИЙ АНАЛИЗАТОР")
+  if not source_pin.is_empty():_row(.105,"Щуп "+source_pin,{"type":"probe","pin":D.endpoint(observation,source_pin)})
+  var traces:Array=observation.trace
+  var samples=mini(24,traces.size())
+  for i in mini(10,observation.probes.size()):
+   var pin=observation.probes[i];var y=.17+i*.055
+   _label(controls,_world(Vector2(.762,y),.038),pin,extent.x*.065)
+   for j in samples:
+    var item=traces[traces.size()-samples+j];var value=str(item.pins.get(pin,"Z"));var level=.012 if value=="1" else -.012 if value=="0" else 0.
+    _body(controls,_world(Vector2(.804+j*.0067,y+level),.035),extent.x*.0065,.002,extent.y*.005,value)
+  _row(.79,"Очистить трассу",{"type":"clear_trace"})
+ elif tab=="files":
+  _section(.055,"СХЕМЫ / МИКРОСХЕМЫ")
+  _row(.116,"Сохранить схему",{"ui":"name","kind":"save_circuit"})
+  _row(.178,"Сделать микросхему",{"ui":"name","kind":"save_chip"})
+  var names:Array=observation.saves.keys()
+  for i in mini(9,names.size()):
+   _row(.24+i*.055,"Откр. "+names[i],{"type":"load_circuit","name":names[i]})
+  _row(.80,"Очистить стенд",{"ui":"confirm","action":{"type":"clear"}})
+ elif tab=="course":
+  _section(.055,"УЧЕБНЫЕ СТЕНДЫ")
+  var titles=["Питание / лампа","Сумматор","Триггер","АЛУ","Регистр","Реальная CPU"]
+  for i in 6:_row(.12+i*.079,titles[i],{"type":"lab","index":i})
+func _instance_spec(id:String)->Dictionary:
+ var ins=[];var outs=[]
+ for p in observation.instances[id].ports:
+  if D.pin_ok(observation,observation.instances[id].ports[p],true):outs.append(p)
+  else:ins.append(p)
+ return {"inputs":ins,"outputs":outs}
+func _turing_panel()->void:
+ if tab=="parts":tab="table"
+ if tab=="table":
+  _section(.055,"ТАБЛИЦА ПЕРЕХОДОВ")
+  var keys:Array=observation.rules.keys();keys.sort()
+  var pages=maxi(1,ceili(float(keys.size())/10.));tm_page=clampi(tm_page,0,pages-1)
+  for i in 10:
+   var k=tm_page*10+i
+   if k>=keys.size():break
+   var key=keys[k];var r=observation.rules[key];var row=key.split("|")
+   _row(.115+i*.056,row[0]+":"+row[1]+"→"+r.next+":"+r.write+["L","S","R"][int(r.move)+1],{"ui":"rule_pick","key":key})
+  _row(.70,"Далее "+str(tm_page+1)+"/"+str(pages),{"ui":"tm_page","pages":pages})
+  _row(.77,"Новый переход",{"ui":"rule_new"})
+  _row(.84,"Правило q,a→q,b,L",{"ui":"noop"})
+ elif tab=="tape":
+  _section(.055,"ЛЕНТА / ГОЛОВКА")
+  _row(.125,"← Сдвиг ленты",{"ui":"tape_scroll","value":-4})
+  _row(.19,"Сдвиг ленты →",{"ui":"tape_scroll","value":4})
+  _row(.255,"Следить за головой",{"ui":"follow"})
+  _row(.32,"Головка: адрес",{"ui":"head_edit"})
+  _row(.385,"Стоп-ячейка",{"ui":"break_cell"})
+  _row(.45,"Сброс, ленту оставить",{"type":"reset","keep_tape":true})
+  _row(.515,"Очистить ленту",{"ui":"confirm","action":{"type":"reset","keep_tape":false}})
+ elif tab=="states":
+  _section(.055,"АЛФАВИТ И СОСТОЯНИЯ")
+  _row(.125,"Алфавит "+str(observation.alphabet),{"ui":"alphabet"})
+  _row(.19,"Список состояний",{"ui":"states"})
+  _row(.255,"Текущее состояние",{"ui":"set_state"})
+  _row(.32,"Стоп-состояние",{"ui":"break_state"})
+  _section(.41,"q: "+str(observation.state))
+  _section(.48,"Символы: "+str(observation.alphabet))
+ elif tab=="files":
+  _section(.055,"ПРОГРАММЫ")
+  _row(.125,"Сохранить",{"ui":"name","kind":"save_program"})
+  var names=observation.programs.keys()
+  for i in mini(10,names.size()):_row(.20+i*.055,names[i],{"type":"load_program","name":names[i]})
+ elif tab=="course":
+  _section(.055,"ЗАДАЧИ")
+  var names=[["sandbox","Чистая машина"],["unary_add","Унарное сложение"],["binary_increment","Двоичный +1"],["erase","Очистка ленты"]]
+  for i in names.size():_row(.13+i*.08,names[i][1],{"type":"demo","name":names[i][0]})
+ elif tab=="history":
+  _section(.055,"ИСТОРИЯ")
+  _row(.12,"Отменить шаг",{"type":"undo"})
+  var h:Array=observation.history
+  for i in mini(9,h.size()):
+   var e=h[h.size()-1-i];_section(.19+i*.054,str(e.steps)+" : "+str(e.state)+" ["+str(e.head)+"] "+str(e.symbol))
+func _begin_editor(action:Dictionary,buffer:String="",label:String="")->void:
+ edit={"action":action,"buffer":buffer,"label":label};last_panel="";show_view(observation)
+func _editor_panel()->void:
+ # A physical operator keyboard. All additions use the visible buffer and
+ # the same action path; no Android text-only substitute is needed.
+ _section(.055,edit.label)
+ _section(.112,edit.buffer.right(25))
+ var chars="1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_+-,|:."
+ for i in chars.length():
+  var row=i/6;var col=i%6
+  _button(controls,_rect(.751+float(col)*.039,.155+float(row)*.050,.037,.046),chars[i],{"ui":"char","value":chars[i]})
+ if edit.action.has("old_key"):_row(.735,"Удалить переход",{"ui":"delete_rule","key":edit.action.old_key})
+ _row(.79,"⌫ / стереть",{"ui":"erase_char"})
+ _row(.85,"ВВОД",{"ui":"commit_edit"})
+ _row(.91,"Отмена",{"ui":"cancel_edit"})
+func _parse_edit()->void:
+ var a:Dictionary=edit.action.duplicate(true);var strbuf:String=edit.buffer
+ match a.get("ui",""):
+  "memory":
+   var items=strbuf.split(":")
+   if items.size()==2 and items[0].is_valid_int() and items[1].is_valid_int():_emit({"type":"memory","id":selected,"address":int(items[0]),"value":int(items[1])})
+  "alphabet":
+   var symbols=Array(strbuf.split(",",false))
+   _emit({"type":"alphabet","symbols":symbols,"blank":"_"})
+  "states":
+   var states=Array(strbuf.split(",",false))
+   if states.size()>=2:_emit({"type":"states","states":states,"start":states[0],"halts":[states.back()]})
+  "rule":
+   var tokens=strbuf.split(",")
+   if tokens.size()==5:_emit({"type":"rule","state":tokens[0],"read":tokens[1],"next":tokens[2],"write":tokens[3],"move":{"L":-1,"S":0,"R":1}.get(tokens[4].to_upper(),2)})
+  "head":_emit({"type":"head","cell":int(strbuf)})
+  "break_cell":_emit({"type":"break_cell","cell":int(strbuf)})
+  "break_state":_emit({"type":"break_state","state":strbuf})
+  "set_state":_emit({"type":"set_state","state":strbuf})
+  "input":_emit({"type":"input","id":selected,"value":int(strbuf)})
+  "parameter":_emit({"type":"parameter","id":selected,"key":a.key,"value":strbuf if a.key=="name" else int(strbuf)})
+  "name":_emit({"type":a.kind,"name":strbuf})
+  "confirm":
+   if strbuf.to_upper()=="YES":_emit(a.action)
+  _:pass
+ edit={}
+func _emit(a:Dictionary)->void:
+ if sound.stream!=null:sound.play()
+ action_requested.emit(a)
+func _operate(a:Dictionary)->void:
+ if not a.has("ui"):_emit(a);return
+ match a.ui:
+  "tab":tab=a.value;pin_page=0;tm_page=0
+  "part":pending_kind=a.kind
+  "palette":palette_page=(palette_page+1)%maxi(1,ceili(float(D.TYPES.size()+observation.chips.size())/12.))
+  "bus":wire_bus=not wire_bus
+  "pin_page":pin_page=(pin_page+1)%int(a.pages)
+  "links_page":links_page=(links_page+1)%int(a.pages)
+  "tm_page":tm_page=(tm_page+1)%int(a.pages)
+  "pin":_choose_pin(a.pin,a.out)
+  "cancel_wire":source_pin=""
+  "freq":_emit({"type":"frequency","value":1 if observation.frequency>=40 else mini(40,int(observation.frequency)*2)})
+  "param_edit":_begin_editor({"ui":"parameter","key":a.key},str(a.value),a.key)
+  "input_edit":_begin_editor({"ui":"input"},str(a.value),"Уровень / байт")
+  "memory_edit":_begin_editor({"ui":"memory"},"0:0","Адрес:значение")
+  "name":_begin_editor({"ui":"name","kind":a.kind},"","Имя файла")
+  "confirm":_begin_editor({"ui":"confirm","action":a.action},"","YES = подтвердить")
+  "char":if edit.buffer.length()<120:edit.buffer+=a.value
+  "erase_char":edit.buffer=edit.buffer.left(maxi(0,edit.buffer.length()-1))
+  "commit_edit":_parse_edit()
+  "cancel_edit":edit={}
+  "delete_rule":
+   var tokens=a.key.split("|");edit={};_emit({"type":"remove_rule","state":tokens[0],"read":tokens[1]})
+  "head_edit":_begin_editor({"ui":"head"},str(observation.head),"Адрес головки")
+  "break_cell":_begin_editor({"ui":"break_cell"},str(observation.head),"Адрес остановки")
+  "break_state":_begin_editor({"ui":"break_state"},str(observation.state),"Состояние стоп")
+  "alphabet":_begin_editor({"ui":"alphabet"},",".join(observation.alphabet),"Символы через запятую")
+  "states":_begin_editor({"ui":"states"},",".join(observation.states),"Первое→последнее HALT")
+  "set_state":_begin_editor({"ui":"set_state"},str(observation.state),"Состояние")
+  "rule_new":_begin_editor({"ui":"rule"},"start,_,halt,_,S","q,a,q',b,L/S/R")
+  "rule_pick":
+   var k=a.key;var parts=k.split("|");var r=observation.rules[k]
+   _begin_editor({"ui":"rule","old_key":k},parts[0]+","+parts[1]+","+r.next+","+r.write+","+["L","S","R"][int(r.move)+1],"q,a,q',b,L/S/R")
+  "tape_scroll":tape_follow=false;tape_center+=int(a.value);topology=""
+  "follow":tape_follow=true;topology=""
+  _:pass
+ last_panel="";show_view(observation)
+func _choose_pin(pin:String,out:bool)->void:
+ if out:source_pin=pin
+ elif not source_pin.is_empty():
+  if wire_bus:
+   var a=source_pin.rsplit(".",true,1);var b=pin.rsplit(".",true,1)
+   var sp=a[1].left(a[1].length()-1);var tp=b[1].left(b[1].length()-1)
+   _emit({"type":"bus","source":a[0],"out":sp,"target":b[0],"in":tp,"count":8})
+  else:_emit({"type":"wire","from":source_pin,"to":pin})
+  source_pin=""
+ last_panel=""
+func _project(px:Vector2)->Vector2:
+ if not is_instance_valid(camera):return Vector2(-1,-1)
+ var from=to_local(camera.project_ray_origin(px));var other=to_local(camera.project_ray_origin(px)+camera.project_ray_normal(px)*20.)
+ var delta=other-from
+ if absf(delta.y)<.000001:return Vector2(-1,-1)
+ var t=(.041-from.y)/delta.y
+ return _uv(from+t*delta) if t>=0. else Vector2(-1,-1)
+func _hit(p:Vector2)->Dictionary:
+ for h in panel_hits:
+  if h.rect.has_point(p):return h
+ for i in range(hits.size()-1,-1,-1):
+  if hits[i].rect.has_point(p):return hits[i]
+ if _inside_board(p):return {"board":true}
+ return {}
+func pointer_press(px:Vector2)->bool:
+ var p=_project(px);pressed=_hit(p);start=p;dragged=false;return not pressed.is_empty()
+func pointer_drag(px:Vector2,delta:Vector2)->bool:
+ if pressed.is_empty():return false
+ var p=_project(px);dragged=p.distance_to(start)>.025
+ return true
+func pointer_release(px:Vector2,duration_ms:int)->bool:
+ if pressed.is_empty():return false
+ var hit=pressed;pressed={};var p=_project(px)
+ if hit.has("action"):
+  if not dragged:_operate(hit.action)
+ elif hit.has("pin"):
+  if not dragged:_choose_pin(hit.pin,hit.output)
+ elif hit.has("switch"):
+  var id:String=hit.switch
+  var n:Dictionary=observation.nodes[id]
+  if n.type=="BUTTON":_emit({"type":"pulse","id":id,"count":maxi(2,ceili(float(observation.frequency)*maxf(.10,float(duration_ms)*.001)))})
+  else:_emit({"type":"input","id":id,"value":0 if D.bit(n.params.get("value",1 if n.type=="POWER" else 0))=="1" else 1})
+ elif hit.has("node"):
+  selected=hit.node;pin_page=0;tab="pins"
+  if dragged and _inside_board(p):_emit({"type":"move","id":selected,"pos":_board_normal(p)})
+  elif observation.nodes.has(selected) and observation.nodes[selected].type in ["INPUT","POWER","BUTTON"] and duration_ms>=450:
+   var v=observation.nodes[selected].params.get("value",0);_emit({"type":"input","id":selected,"value":0 if D.bit(v)=="1" else 1})
+  last_panel="";show_view(observation)
+ elif hit.has("cell"):
+  var cell=int(hit.cell)
+  if duration_ms>=450:_emit({"type":"head","cell":cell})
+  else:
+   var old=str(observation.tape.get(str(cell),observation.blank))
+   var index=observation.alphabet.find(old)
+   _emit({"type":"write","cell":cell,"symbol":observation.alphabet[(index+1)%observation.alphabet.size()]})
+ elif hit.has("board") and not pending_kind.is_empty() and _inside_board(p):
+  if pending_kind.begins_with("CHIP:"):_emit({"type":"place_chip","name":pending_kind.substr(5),"pos":_board_normal(p)})
+  else:_emit({"type":"place","kind":pending_kind,"pos":_board_normal(p)})
+  pending_kind="";last_panel=""
+ return true

@@ -1,0 +1,51 @@
+extends SceneTree
+const P=preload("res://scripts/intellectual/electronics/provider.gd")
+const D=preload("res://scripts/intellectual/electronics/digital.gd")
+const T=preload("res://scripts/intellectual/electronics/turing.gd")
+func _initialize()->void:
+ call_deferred("_test")
+func check(ok:bool,what:String)->void:
+ if not ok:
+  printerr("FAIL ",what)
+  quit(1)
+  assert(ok,what)
+func _test()->void:
+ var g=D.cpu()
+ check(D.validate(g),"CPU valid")
+ g=D.advance(g,350)
+ print("CPU ",g.nodes.pc.memo," acc ",g.nodes.acc.memo," RAM ",g.nodes.ram.memo," decode ",g.nodes.decode.outputs)
+ check(g.nodes.pc.memo.value==5,"PC halts on 5")
+ check(g.nodes.acc.memo.value==12,"real ALU and acc =12")
+ check(g.nodes.ram.memo.memory.get("5",-1)==12,"real RAM write")
+ check(g.nodes.halt_led.inputs.a=="1","physical HALT LED")
+ for i in [0,1,2,3]:
+  var x=D.lab(i)
+  check(D.validate(x),"lab valid")
+  x=D.advance(x,40)
+  check(D.validate(x),"lab simulated")
+ for a in ["0","1"]:
+  for b in ["0","1"]:
+   check(D.gate("XOR",a,b)==str(int(a!=b)),"XOR truth")
+ check(D.resolve(["1","Z"])=="1" and D.resolve(["1","0"])=="X" and D.resolve(["Z","Z"])=="Z","four valued resolve")
+ var s=D.fresh()
+ D.add(s,"INPUT",[.1,.1],{"name":"in"},"a");D.add(s,"NOT",[.5,.4],{},"inv");D.add(s,"OUTPUT",[.8,.7],{"name":"out"},"o")
+ D.connect_pin(s,"a.q","inv.a");D.connect_pin(s,"inv.q","o.a")
+ check(D.define_chip(s,"not1"),"save chip")
+ var group=D.place_chip(s,"not1",[.5,.5])
+ check(group!="","place chip")
+ check(D.connect_pin(s,"a.q",group+".in"),"wire user chip input")
+ D.add(s,"PROBE",[.7,.7],{},"pr");check(D.connect_pin(s,group+".out","pr.a"),"wire user chip output")
+ s=D.advance(s,10);check(s.nodes.pr.inputs.a=="1","real hierarchical circuit")
+ s=D.set_inputs(s,{"in":1});s=D.advance(s,10);check(s.nodes.pr.inputs.a=="0","external signal")
+ for name in ["unary_add","binary_increment","erase"]:
+  var tm=T.demo(name);check(T.validate(tm),"machine valid")
+  tm=T.advance(tm,64);check(tm.state=="halt","halts "+name)
+  if name=="unary_add":check(tm.tape.size()==5,"3+2")
+  elif name=="binary_increment":check(tm.tape.get("0")=="1" and tm.tape.get("1")=="0" and tm.tape.get("2")=="0" and tm.tape.get("3")=="0","0111+1")
+  else:check(tm.tape.is_empty(),"erase")
+  check(T.undo(tm),"reverse transition");check(tm.state!="halt","reverse halt")
+ var x=P.new_game("digital_electronics","sandbox",7)
+ var action=P.apply_action(x,{"type":"place","kind":"INPUT","pos":[.2,.3]});check(action.ok,"UI place")
+ check(not P.apply_action(action.state,{"type":"wire","from":"no.q","to":"no.a"}).ok,"invalid wire")
+ print("Electrical actual CPU, propagation, reusable wired chip, binary/unary Turing programs passed")
+ quit()
