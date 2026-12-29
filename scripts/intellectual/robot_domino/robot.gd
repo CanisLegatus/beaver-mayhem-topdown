@@ -21,6 +21,11 @@ static func terrain(variant:String)->Dictionary:
 	return {"w":w,"h":h,"cells":cells,"objects":objects,"exit":[8,5] if variant=="line" else [8,6]}
 static func init(variant:String,seed_:int,o:Dictionary)->Dictionary:
 	if not variant in VARIANTS:return {}
+	var supplied_board:Variant=o.get("digital_board",{})
+	if not supplied_board is Dictionary:return {}
+	if not supplied_board.is_empty():
+		var path="res://scripts/intellectual/electronics/digital.gd"
+		if not ResourceLoader.exists(path) or not bool(load(path).validate(supplied_board)):return {}
 	var map=terrain(variant)
 	if variant=="custom" and o.has("terrain"):
 		var t=o.terrain
@@ -255,7 +260,7 @@ static func apply(s0:Dictionary,req:Dictionary)->Dictionary:
 	if not ok:return {"ok":false,"state":s0,"error":s.fault if not s.fault.is_empty() else "Недопустимая команда"}
 	return {"ok":true,"state":s,"error":""}
 static func view(s:Dictionary)->Dictionary:
-	var o=s.duplicate(true);o.erase("seed");o.erase("code");o.erase("labels");o.erase("initial_map");o.erase("digital_board");o.actions=legal(s,0);o.tick_interval=.10;o.tick_batch=1;o.message="PC "+str(s.pc)+" · "+("Остановка" if s.halted else s.fault if not s.fault.is_empty() else "Такт "+str(s.clock));return o
+	var o=s.duplicate(true);o.debug_line=int(s.code[s.pc].line)-1 if s.pc>=0 and s.pc<s.code.size() else -1;o.erase("seed");o.erase("code");o.erase("labels");o.erase("initial_map");o.erase("digital_board");o.actions=legal(s,0);o.tick_interval=.10;o.tick_batch=1;o.message="PC "+str(s.pc)+" · "+("Остановка" if s.halted else s.fault if not s.fault.is_empty() else "Такт "+str(s.clock));return o
 static func valid(s:Dictionary)->bool:
 	return s.get("variant") in VARIANTS and s.memory.size()==256 and s.registers.size()==16 and _map_valid(s.map) and s.pc>=0 and s.clock>=0 and s.grip>=-1 and s.grip<s.map.objects.size() and not _blocked(s,s.x,s.z)
 # Optional public circuit co-simulation. Every robot tick corresponds to one
