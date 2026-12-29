@@ -14,6 +14,7 @@ var progress:Dictionary={}
 var item_id:=""
 var manuscript:Array=[]
 var title_text:=""
+var _legacy_style:Dictionary={}
 var mark:int=0
 var page_index:int=0
 var _reading=false
@@ -30,8 +31,8 @@ var _open_button:Button
 var _put_button:Button
 var _caption:Label
 var _dock:HBoxContainer
-func setup(id:String,title:String,pages:Array,start_page:int,reading:Dictionary)->void:
- item_id=id;title_text=title;manuscript=pages;mark=start_page;page_index=mark;progress=reading.duplicate(true)
+func setup(id:String,title:String,pages:Array,start_page:int,reading:Dictionary,style:Dictionary={})->void:
+ item_id=id;title_text=title;manuscript=pages;mark=start_page;page_index=mark;progress=reading.duplicate(true);_legacy_style=style.duplicate()
 func _ready()->void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  process_mode=Node.PROCESS_MODE_ALWAYS
@@ -49,7 +50,7 @@ func _ready()->void:
   var light:=DirectionalLight3D.new();light.rotation_degrees=setting[0];light.light_color=setting[1];light.light_energy=setting[2];space.add_child(light)
  camera=Camera3D.new();camera.position=Vector3(0,0,.68);camera.current=true;camera.fov=49.;space.add_child(camera)
  book=BookModel.new();space.add_child(book);book.rotation.x=PI*.5;book.effects_muted=effects_muted
- var ok:bool=book.setup(Catalog.card_id(item_id),progress,camera,Vector2(.58,.42)) if Catalog.is_card(item_id) else book.setup_legacy(item_id,title_text,manuscript,mark,progress,camera,Vector2(.58,.42),Catalog.ITEMS.get(item_id,{}))
+ var ok:bool=book.setup(Catalog.card_id(item_id),progress,camera,Vector2(.58,.42)) if Catalog.is_card(item_id) else book.setup_legacy(item_id,title_text,manuscript,mark,progress,camera,Vector2(.58,.42),Catalog.ITEMS.get(item_id,_legacy_style))
  if not ok:
   close_reader.call_deferred()
   return

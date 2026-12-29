@@ -105,7 +105,7 @@ func set_card_book_progress(value:Variant)->void:
  if not incoming is Dictionary:return
  var old:Dictionary=_reading_progress.get("books",{})
  for id in incoming:
-  if not (id in Books.CARD_IDS or Books.ITEMS.has(id)):continue
+  if not (id in Books.CARD_IDS or Books.ITEMS.has(id) or id in Books.JOB_READ_IDS):continue
   var r:Variant=incoming[id]
   if not r is Dictionary:continue
   var chapter:=str(r.get("chapter","")).left(128)

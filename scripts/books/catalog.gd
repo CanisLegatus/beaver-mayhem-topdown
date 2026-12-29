@@ -35,6 +35,7 @@ const ITEMS:={
  "censer":{"title":"Сказ о великой кадильнице","file":"res://assets/books/censer.txt","short":"Кадильница","accent":"#e6ab60","leather":"#59313e","mark":"♦"},
  "thimble":{"title":"Фукорийский разоблачитель змей и пропавший напалечник","file":"res://assets/books/thimble.txt","short":"Напалечник","accent":"#e2af77","leather":"#365473","mark":"⬡"},
 }
+const JOB_READ_IDS:=["job_guard","job_courier","job_clerk","job_loader","job_picker","job_sorter","job_saw","job_dispatch","job_fish","job_baker","job_surveyor","job_cleaner","job_farmer","job_plumber","job_radio","job_electrician"]
 const PAGE_LIMIT:=360
 
 static func pages(id:String)->Array[String]:

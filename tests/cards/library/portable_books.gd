@@ -1,6 +1,7 @@
 extends SceneTree
 const Bag=preload("res://scripts/systems/inventory.gd")
 const Cat=preload("res://scripts/books/catalog.gd")
+const Manuals=preload("res://scripts/jobs/manual.gd")
 const Reader=preload("res://scripts/books/portable_reader.gd")
 class Owner extends RefCounted:
  var player:Node=Node.new()
@@ -53,5 +54,13 @@ func _test()->void:
  lore.book.toggle_bookmark()
  assert(restored.card_book_progress().books.has("b.ledger"))
  assert(restored.card_book_progress().books.has("klondike"))
+ lore.queue_free();await process_frame
+ var job=Manuals.volume("guard",3,restored.card_book_progress())
+ assert(job!=null)
+ job.progress_changed.connect(restored.set_card_book_progress)
+ root.add_child(job);await process_frame
+ assert(job.book.is_inspecting() and job.page_index==3)
+ assert(job.book.open_from_inspection());await create_timer(.65).timeout
+ assert(job._reading and restored.card_book_progress().books.has("job_guard"))
  print("18 inventory items; unique acquisition; card & lore same physical reader; old page preserved; canonical bookmarks survive snapshot")
  owner.player.free();quit()
