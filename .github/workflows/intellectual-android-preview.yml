@@ -1,0 +1,134 @@
+name: Intellectual Android export smoke (unsigned preview only)
+on:
+  push:
+    branches: ['preview/qa-intellectual-android']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: intellectual-android-preview
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-topdown' && github.ref == 'refs/heads/preview/qa-intellectual-android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Confirm exact preview base, with no release actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^1)" = e7a0f6dd545ba83aca238b39819bdf2edb176f47
+          test "$(git rev-parse HEAD^1^{tree})" = d3ee5e48b9fb3f6a1e72d542859315db6847c00f
+          git diff-tree --no-commit-id --name-only -r HEAD | sort > "$RUNNER_TEMP/qa-delta.txt"
+          printf '%s\n' '.github/workflows/intellectual-android-preview.yml' 'tests/intellectual/shared/android_export_manifest.py' | sort | diff -u - "$RUNNER_TEMP/qa-delta.txt"
+          mkdir -p "$RUNNER_TEMP/intellectual-smoke/project" "$RUNNER_TEMP/intellectual-smoke/reports" "$RUNNER_TEMP/intellectual-smoke/config/godot" "$RUNNER_TEMP/intellectual-smoke/data/godot" "$RUNNER_TEMP/intellectual-smoke/cache"
+          git archive HEAD | tar -xf - -C "$RUNNER_TEMP/intellectual-smoke/project"
+      - name: Confirm exact integrated audited packaging helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          helper="$RUNNER_TEMP/intellectual-smoke/project/tools/strategy/package-strategy-android.py"
+          test "$(git hash-object "$helper")" = 7c7e5d9f6a805c08c19113012f3a4a9a2d25dfbe
+      - name: Get native ARM64 artifacts from successful native CI
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: strategy-native-android
+          run-id: 52622801478
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/intellectual-smoke/strategy-native-android
+      - name: Install same checked Godot 4.7.2 engine and release Android template
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/beaver-godot"
+          templates="$work/export_templates/4.7.2.stable"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          mkdir -p "$templates"
+          cd "$work"
+          curl -fLsS --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o engine.zip
+          curl -fLsS --retry 3 "$base/Godot_v4.7.2-stable_export_templates.tpz" -o templates.tpz
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011 templates.tpz | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          unzip -jq templates.tpz templates/android_release.apk templates/version.txt -d "$templates"
+          ln -s "$work/export_templates" "$RUNNER_TEMP/intellectual-smoke/data/godot/export_templates"
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Prepare Java 17 and Android SDK build-tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_X64:?}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if ! test -x "$manager"; then manager="$(command -v sdkmanager)"; fi
+          "$manager" --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.1'
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          cat > "$RUNNER_TEMP/intellectual-smoke/config/godot/editor_settings-4.7.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          SETTINGS
+      - name: Clean import of full source and unsigned ARM64 export (no production key)
+        shell: bash
+        run: |
+          set -euo pipefail
+          qa="$RUNNER_TEMP/intellectual-smoke"
+          project="$qa/project"
+          export XDG_DATA_HOME="$qa/data" XDG_CONFIG_HOME="$qa/config" XDG_CACHE_HOME="$qa/cache"
+          test ! -e "$project/.godot"
+          # Only modify signing and separate package identity in the disposable export snapshot.
+          sed -i 's|^package/signed=.*|package/signed=false|; s|^package/unique_name=.*|package/unique_name="org.canislegatus.beavermayhem.intellectualqa"|; s|^package/name=.*|package/name="Beaver Mayhem Intellectual QA"|' "$project/export_presets.cfg"
+          grep -Fxq 'architectures/arm64-v8a=true' "$project/export_presets.cfg"
+          test "$(grep -c '^custom_features="district_world_preview"$' "$project/export_presets.cfg")" = 2
+          godot --version | tee "$qa/reports/godot-version.txt"
+          grep -Fq '4.7.2' "$qa/reports/godot-version.txt"
+          godot --headless --path "$project" --editor --import --quit 2>&1 | tee "$qa/reports/clean-import.log"
+          if grep -Eq 'SCRIPT ERROR: Parse Error|Failed to load script.*Parse error|ERROR: Failed to import' "$qa/reports/clean-import.log"; then exit 1; fi
+          godot --headless --path "$project" --export-release Android "$qa/base-unsigned.apk" 2>&1 | tee "$qa/reports/export.log"
+          test -s "$qa/base-unsigned.apk"
+      - name: Stage actual native executables and companion matching source, verify unsigned package
+        shell: bash
+        run: |
+          set -euo pipefail
+          qa="$RUNNER_TEMP/intellectual-smoke"
+          project="$qa/project"
+          native="$qa/strategy-native-android"
+          # Artifacts may have a wrapper directory; locate a unique SHA256 manifest.
+          mapfile -t roots < <(find "$native" -name SHA256SUMS -type f -print)
+          test "${#roots[@]}" = 1
+          native="$(dirname "${roots[0]}")"
+          (cd "$native" && sha256sum -c SHA256SUMS) | tee "$qa/reports/native-sha256.log"
+          python3 "$project/tools/strategy/package-strategy-android.py" "$qa/base-unsigned.apk" "$qa/native-unsigned.apk" "$native" --source-output "$qa/strategy-native-source.zip"
+          tool="$ANDROID_HOME/build-tools/35.0.1"
+          "$tool/zipalign" -P 16 -f 4 "$qa/native-unsigned.apk" "$qa/aligned-unsigned.apk"
+          "$tool/zipalign" -c -v -P 16 4 "$qa/aligned-unsigned.apk" > "$qa/reports/zipalign.log"
+          unzip -tq "$qa/aligned-unsigned.apk" | tee "$qa/reports/zip-check.log"
+          "$tool/aapt2" dump badging "$qa/aligned-unsigned.apk" > "$qa/reports/badging.txt"
+          grep -Fq "package: name='org.canislegatus.beavermayhem.intellectualqa'" "$qa/reports/badging.txt"
+          grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" "$qa/reports/badging.txt"
+          ! grep -Fq 'android.permission.INTERNET' "$qa/reports/badging.txt"
+          grep -Fq 'android.permission.VIBRATE' "$qa/reports/badging.txt"
+          python3 "$project/tests/intellectual/shared/android_export_manifest.py" "$qa/aligned-unsigned.apk" "$project" "$native" "$qa/strategy-native-source.zip" | tee "$qa/reports/manifest.json"
+          sha256sum "$qa/aligned-unsigned.apk" "$qa/strategy-native-source.zip" | tee "$qa/reports/SHA256SUMS"
+          printf '%s\n' 'Exact candidate e7a0f6dd545ba83aca238b39819bdf2edb176f47; Export/native smoke only. No signing, APK distribution, Stockfish or KataGo Android binary additions, Android device execution or FPS claims.' > "$qa/reports/SCOPE.txt"
+      - name: Preserve verification report (no APK publication)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: intellectual-android-preview-verification
+          path: ${{ runner.temp }}/intellectual-smoke/reports/
+          if-no-files-found: warn
+          retention-days: 7
