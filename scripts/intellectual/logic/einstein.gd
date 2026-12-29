@@ -89,14 +89,14 @@ static func solve(n:int,k:int,clues:Array,assign:Array=[],limit:int=2,budget:int
 	return result
 static func _name(i:int,n:int)->String:return VALUES[floori(i/float(n))][i%n]
 static func _text(c:Dictionary,n:int)->String:
-	var x=_name(c.a,n)
+	var x="«"+_name(c.a,n)+"»"
 	match c.type:
-		"at":return x+" относится к дому №"+str(int(c.house)+1)+"."
-		"same":return x+" и "+_name(c.b,n)+" — в одном доме."
-		"next":return x+" живёт по соседству с "+_name(c.b,n)+"."
-		"left":return x+" непосредственно слева от "+_name(c.b,n)+"."
-		"before":return x+" левее "+_name(c.b,n)+"."
-		"not":return x+" не в одном доме с "+_name(c.b,n)+"."
+		"at":return "Признак "+x+" относится к дому №"+str(int(c.house)+1)+"."
+		"same":return x+" и «"+_name(c.b,n)+"» — в одном доме."
+		"next":return x+" — сосед дома с признаком «"+_name(c.b,n)+"»."
+		"left":return x+" непосредственно слева от дома «"+_name(c.b,n)+"»."
+		"before":return x+" левее дома «"+_name(c.b,n)+"»."
+		"not":return x+" не в доме с признаком «"+_name(c.b,n)+"»."
 	return ""
 static func start(v:String,seed:int,o:Dictionary)->Dictionary:
 	var n=4 if v=="easy" else 5

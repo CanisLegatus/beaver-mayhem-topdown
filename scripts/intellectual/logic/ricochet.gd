@@ -12,7 +12,7 @@ static func _slide(n:int,w:Array,r:Array,i:int,d:int)->int:
 	var p=int(r[i])
 	while ((int(w[p])>>d)&1)==0:
 		var q=_step(n,p,d)
-		if q<0 or r.has(q):break
+		if q<0 or r.any(func(value):return int(value)==q):break
 		p=q
 	return p
 static func _pack(r:Array)->int:

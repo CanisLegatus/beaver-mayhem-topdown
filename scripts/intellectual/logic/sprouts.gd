@@ -55,6 +55,7 @@ static func _curve(s:Dictionary,a:int,b:int,raw:Array)->Array:
 	var permitted=[_v(s.spots[a]),_v(s.spots[b])]
 	for i in range(p.size()-1):
 		if p[i].distance_to(p[i+1])<EPS:return []
+		if i>0 and _intersects(p[i-1],p[i],p[i],p[i+1],[p[i]]):return []
 		for j in range(i+2,p.size()-1):
 			var allow=permitted if a==b and i==0 and j==p.size()-2 else []
 			if _intersects(p[i],p[i+1],p[j],p[j+1],allow):return []
@@ -183,7 +184,20 @@ static func valid(s:Dictionary)->bool:
 		deg[ed.a]+=1;deg[ed.b]+=1
 	for i in deg.size():
 		if int(deg[i])!=int(s.degree[i]) or int(deg[i])>3:return false
-	return true
+	# Replay ordered split edges to verify legality, including crossings,
+	# loop topology and derived new points, instead of trusting saved degrees.
+	var replay=start(s.variant,int(s.seed),{"spots":int(s.initial)})
+	for i in int(s.initial):
+		if not _same(_v(replay.spots[i]),_v(s.spots[i])):return false
+	for i in int(s.moves):
+		var first:Dictionary=s.edges[2*i];var second:Dictionary=s.edges[2*i+1]
+		if int(first.b)!=int(s.initial)+i or int(second.a)!=int(first.b):return false
+		if replay.status!="playing":return false
+		var path:Array=first.points.duplicate(true);path.append_array(second.points.slice(1))
+		var next=play(replay,{"type":"curve","a":first.a,"b":second.b,"points":path})
+		if next.is_empty() or not _same(_v(next.spots.back()),_v(s.spots[int(first.b)])):return false
+		replay=next
+	return replay.status==s.status and int(replay.turn)==int(s.turn)
 static func public_view(s:Dictionary,_seat:int)->Dictionary:
 	return {"spots":s.spots.duplicate(true),"degree":s.degree.duplicate(),"edges":s.edges.duplicate(true),"initial":s.initial,"message":"Соедините две доступные точки. Линии не пересекаются; на новой линии появляется росток."}
 static func _proposal(v:Dictionary,a:int,b:int,p:Array)->Dictionary:

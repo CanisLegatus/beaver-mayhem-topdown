@@ -84,7 +84,7 @@ static func play(s:Dictionary,a:Dictionary)->Dictionary:
 static func valid(s:Dictionary)->bool:
 	if s.get("game")!="lights_out" or int(s.get("n",0)) not in [4,5,6,7]:return false
 	var limit=1<<(int(s.n)*int(s.n))
-	return int(s.board)>=0 and int(s.board)<limit and ((s.status=="won")== (int(s.board)==0))
+	return int(s.board)>=0 and int(s.board)<limit and int(s.initial)>0 and int(s.initial)<limit and int(s.moves)>=0 and ((s.status=="won")== (int(s.board)==0)) and bool(solve(s.n,s.board).solvable)
 static func public_view(s:Dictionary,_seat:int)->Dictionary:
 	var lit=[]
 	for i in int(s.n)*int(s.n):lit.append(((int(s.board)>>i)&1)!=0)

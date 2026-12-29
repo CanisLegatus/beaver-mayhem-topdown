@@ -6,7 +6,7 @@ const RR=preload("res://scripts/intellectual/logic/ricochet.gd")
 const EI=preload("res://scripts/intellectual/logic/einstein.gd")
 static func games()->Array:
 	return [
-		{"id":"mastermind","title":"Мастермайнд","variants":[{"id":"code4","title":"4 места · 6 цветов"},{"id":"code5","title":"5 мест · 7 цветов"},{"id":"code6","title":"6 мест · 8 цветов"},{"id":"setter","title":"Загадывает игрок"}],"players":2,"difficulty":3,"minutes":10,"luck":1,"description":"Расшифруй цветовой код по ответам."},
+		{"id":"mastermind","title":"Мастермайнд","variants":[{"id":"code4","title":"4 места · 6 цветов"},{"id":"code5","title":"5 мест · 7 цветов"},{"id":"code6","title":"6 мест · 8 цветов"},{"id":"setter","title":"Загадывает игрок · 4"},{"id":"setter5","title":"Загадывает игрок · 5"},{"id":"setter6","title":"Загадывает игрок · 6"}],"players":2,"difficulty":3,"minutes":10,"luck":1,"description":"Расшифруй цветовой код по ответам."},
 		{"id":"lights_out","title":"Погаси свет","variants":[{"id":"5x5","title":"5 × 5"},{"id":"4x4","title":"4 × 4"},{"id":"6x6","title":"6 × 6"},{"id":"7x7","title":"7 × 7"}],"players":1,"difficulty":3,"minutes":8,"luck":0,"description":"Кнопка переключает соседние лампы."},
 		{"id":"sprouts","title":"Ростки","variants":[{"id":"normal","title":"Обычные"},{"id":"misere","title":"Мизер"}],"players":2,"difficulty":4,"minutes":15,"luck":0,"description":"Рисуй линии между точками, не пересекая другие."},
 		{"id":"ricochet","title":"Рикошетные роботы","variants":[{"id":"8x8","title":"8 × 8"},{"id":"10x10","title":"10 × 10"},{"id":"12x12","title":"12 × 12"}],"players":1,"difficulty":4,"minutes":12,"luck":0,"description":"Роботы скользят до препятствия. Найди кратчайший маршрут."},
