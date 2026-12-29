@@ -179,7 +179,7 @@ func _paint() -> void:
 			illustration.add_child(cards)
 			for i in range(z.cards.size()):
 				if factory.is_valid():
-					var face_down: bool = int(z.cards[i]) < 0 or i in z.get("face_down",[])
+					var face_down: bool = int(z.cards[i]) < 0 or z.get("face_down",[]).any(func(pos):return int(pos)==i)
 					var visual: Control = factory.call(int(z.cards[i]),face_down)
 					visual.mouse_filter = MOUSE_FILTER_IGNORE
 					cards.add_child(visual)
@@ -195,12 +195,13 @@ func _paint() -> void:
 	scroll.scroll_vertical = 0
 	_save()
 
-func _gui_input(event: InputEvent) -> void:
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or book.is_empty(): return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE: close_requested.emit()
 			KEY_PAGEUP: goto_page(cursor-1)
 			KEY_PAGEDOWN: goto_page(cursor+1)
 			_: return
-		accept_event()
+		get_viewport().set_input_as_handled()
 

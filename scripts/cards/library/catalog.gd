@@ -4,10 +4,11 @@ signal book_requested(game:String)
 signal close_requested
 const Style = preload("res://scripts/cards/library/library_style.gd")
 const COVERS := "res://assets/cards/book_covers/"
-const MODES := {"random":"Случайная партия","solvable":"С подтверждённым решением","daily":"Испытание дня","numbered":"По номеру расклада"}
+const MODES := {"random":"Случайная партия","solvable":"С подтверждённым решением","daily":"Испытание дня","replay":"По номеру расклада"}
 var games: Array = []
 var progress: Dictionary = {}
 var selected: Dictionary = {}
+var read_only := false
 var deal_number := 0
 var grid: GridContainer
 var mode_select: OptionButton
@@ -23,7 +24,8 @@ func _ready() -> void:
 		resized.connect(_layout)
 	if get_child_count() == 0:
 		_shelf()
-func setup(descriptors:Array, saved:Dictionary = {}) -> void:
+func setup(descriptors:Array, saved:Dictionary = {}, shelf_only:bool=false) -> void:
+	read_only = shelf_only
 	games = descriptors.duplicate(true)
 	progress = saved
 	if is_node_ready():
@@ -43,7 +45,7 @@ func _top(root: VBoxContainer, title: String, back: Callable) -> void:
 	line.add_child(title_label)
 func _shelf() -> void:
 	var root := _column()
-	_top(root,"Книжная полка",func():close_requested.emit())
+	_top(root,"Книжная полка" if read_only else "Карточный стол",func():close_requested.emit())
 	var query_field := LineEdit.new()
 	query_field.placeholder_text = "Найти игру или книгу…"
 	query_field.text = query
@@ -84,7 +86,7 @@ func _populate() -> void:
 		row.offset_bottom = -7
 		row.mouse_filter = MOUSE_FILTER_IGNORE
 		b.add_child(row)
-		_cover(row,str(info.id),Vector2(54,73))
+		_cover(row,str(info.get("book_id",info.id)),Vector2(54,73))
 		var l := Style.label(str(info.title),16)
 		l.size_flags_horizontal = SIZE_EXPAND_FILL
 		row.add_child(l)
@@ -103,8 +105,8 @@ func _cover(parent: Control,id: String,dim: Vector2) -> void:
 	parent.add_child(t)
 func _detail(info: Dictionary) -> void:
 	selected = info
-	if info.id == "encyclopedia":
-		book_requested.emit("encyclopedia")
+	if read_only or info.id == "encyclopedia":
+		book_requested.emit(str(info.get("book_id",info.id)))
 		return
 	var root := _column()
 	_top(root,str(info.title),_shelf)
@@ -117,13 +119,13 @@ func _detail(info: Dictionary) -> void:
 	sc.add_child(controls)
 	var hero := HBoxContainer.new()
 	controls.add_child(hero)
-	_cover(hero,str(info.id),Vector2(84,108))
+	_cover(hero,str(info.get("book_id",info.id)),Vector2(84,108))
 	var desc := VBoxContainer.new()
 	desc.size_flags_horizontal = SIZE_EXPAND_FILL
 	hero.add_child(desc)
 	desc.add_child(Style.label(str(info.description),17))
-	desc.add_child(Style.label("Игроки: %s   ·   Сложность: %s\nПартия: %s мин   ·   Удача: %s" % [_pretty(info.players),_pretty(info.difficulty),_pretty(info.minutes),_pretty(info.luck)],15,Style.MUTED))
-	controls.add_child(Style.button("Открыть руководство",func():book_requested.emit(str(selected.id))))
+	desc.add_child(Style.label("Игроки: %s   ·   Сложность: %s\nОколо %s мин   ·   Влияние удачи: %s" % [_pretty(info.players),_rating(info.difficulty),_pretty(info.minutes),_rating(info.luck)],15,Style.MUTED))
+	controls.add_child(Style.button("Открыть руководство",func():book_requested.emit(str(selected.get("book_id",selected.id)))))
 	controls.add_child(Style.label("Правила и режим",16,Style.GOLD))
 	variant_select = OptionButton.new()
 	variant_select.custom_minimum_size.y = 42
@@ -148,17 +150,19 @@ func _fill_modes() -> void:
 	mode_select.clear()
 	if variant_select.selected >= 0:
 		var variant: Dictionary = selected.variants[variant_select.selected]
-		var available: Array = variant.get("modes", selected.get("modes",["random","solvable","daily","numbered"] if int(str(selected.players))==1 else ["random"]))
+		var available: Array = variant.get("modes", selected.get("modes",["random","solvable","daily","replay"] if int(str(selected.players))==1 else ["random"]))
 		for id in available:
 			mode_select.add_item(MODES.get(id,str(id)))
 			mode_select.set_item_metadata(mode_select.item_count-1,id)
 	_mode_changed()
+func _rating(value: Variant) -> String:
+	return ("%d/5" % int(value)) if value is int or value is float else str(value)
 func _pretty(value: Variant) -> String:
 	if value is Array:
 		return "–".join(value.map(func(x):return str(x)))
 	return str(value)
 func _mode_changed() -> void:
-	number.visible = mode_select.selected>=0 and mode_select.get_selected_metadata()=="numbered"
+	number.visible = mode_select.selected>=0 and mode_select.get_selected_metadata()=="replay"
 	var s := number.text
 	var valid := s.is_valid_int() and s.length()<=10 and int(s)>=0 and int(s)<=2147483647
 	launch.disabled = mode_select.selected<0 or variant_select.selected<0 or (number.visible and not valid)

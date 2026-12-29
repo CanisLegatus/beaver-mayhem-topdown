@@ -36,7 +36,13 @@ func _test() -> void:
 	catalog.number.text = "42"
 	catalog._mode_changed()
 	catalog.launch.pressed.emit()
-	check(launches==[["freecell","classic","numbered"]] and catalog.deal_number==42,"numbered start")
+	check(launches==[["freecell","classic","replay"]] and catalog.deal_number==42,"replay start")
+	var alias=info.duplicate(true)
+	alias.id="guard_freecell"
+	alias.book_id="freecell"
+	catalog.setup([alias],{},true)
+	catalog.grid.get_child(1).pressed.emit()
+	check(books==["encyclopedia","freecell"] and launches.size()==1,"library only and legacy book alias")
 	catalog.queue_free()
 	await process_frame
 	var r := Reader.new()
