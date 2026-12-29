@@ -1,0 +1,2083 @@
+{
+	"difficulty": 1,
+	"final_board": [
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "C",
+			"label": "銅",
+			"promoted": false,
+			"role": "C",
+			"side": 1,
+			"uid": 4
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "C",
+			"label": "銅",
+			"promoted": false,
+			"role": "C",
+			"side": 1,
+			"uid": 10
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "FL",
+			"label": "豹",
+			"promoted": false,
+			"role": "FL",
+			"side": 1,
+			"uid": 19
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "G",
+			"label": "金",
+			"promoted": false,
+			"role": "G",
+			"side": 1,
+			"uid": 8
+		},
+		null,
+		{
+			"base": "ST",
+			"label": "石",
+			"promoted": false,
+			"role": "ST",
+			"side": 1,
+			"uid": 12
+		},
+		{
+			"base": "CS",
+			"label": "猫",
+			"promoted": false,
+			"role": "CS",
+			"side": 1,
+			"uid": 27
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "CS",
+			"label": "猫",
+			"promoted": false,
+			"role": "CS",
+			"side": 1,
+			"uid": 17
+		},
+		{
+			"base": "S",
+			"label": "銀",
+			"promoted": false,
+			"role": "S",
+			"side": 1,
+			"uid": 5
+		},
+		null,
+		{
+			"base": "G",
+			"label": "金",
+			"promoted": false,
+			"role": "G",
+			"side": 1,
+			"uid": 6
+		},
+		{
+			"base": "K",
+			"label": "王",
+			"promoted": false,
+			"role": "K",
+			"side": 1,
+			"uid": 7
+		},
+		null,
+		{
+			"base": "I",
+			"label": "鉄",
+			"promoted": false,
+			"role": "I",
+			"side": 1,
+			"uid": 11
+		},
+		{
+			"base": "S",
+			"label": "銀",
+			"promoted": false,
+			"role": "S",
+			"side": 1,
+			"uid": 9
+		},
+		null,
+		null,
+		{
+			"base": "VO",
+			"label": "牛",
+			"promoted": false,
+			"role": "VO",
+			"side": 1,
+			"uid": 43
+		},
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "AB",
+			"label": "猪",
+			"promoted": false,
+			"role": "AB",
+			"side": 1,
+			"uid": 33
+		},
+		{
+			"base": "EW",
+			"label": "狼",
+			"promoted": false,
+			"role": "EW",
+			"side": 1,
+			"uid": 35
+		},
+		null,
+		{
+			"base": "BT",
+			"label": "虎",
+			"promoted": false,
+			"role": "BT",
+			"side": 1,
+			"uid": 21
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "SM",
+			"label": "横",
+			"promoted": false,
+			"role": "SM",
+			"side": 1,
+			"uid": 57
+		},
+		{
+			"base": "FD",
+			"label": "飛龍",
+			"promoted": false,
+			"role": "FD",
+			"side": 1,
+			"uid": 58
+		},
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 1,
+			"uid": 61
+		},
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 1,
+			"uid": 63
+		},
+		{
+			"base": "ST",
+			"label": "石",
+			"promoted": false,
+			"role": "ST",
+			"side": 1,
+			"uid": 2
+		},
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "FL",
+			"label": "豹",
+			"promoted": false,
+			"role": "FL",
+			"side": 1,
+			"uid": 25
+		},
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 1,
+			"uid": 72
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 1,
+			"uid": 69
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "DE",
+			"label": "象",
+			"promoted": false,
+			"role": "DE",
+			"side": 1,
+			"uid": 22
+		},
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 1,
+			"uid": 68
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 156
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 153
+		},
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 155
+		},
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 158
+		},
+		{
+			"base": "FL",
+			"label": "豹",
+			"promoted": false,
+			"role": "FL",
+			"side": 0,
+			"uid": 205
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "SM",
+			"label": "横",
+			"promoted": false,
+			"role": "SM",
+			"side": 0,
+			"uid": 167
+		},
+		{
+			"base": "VM",
+			"label": "竪",
+			"promoted": false,
+			"role": "VM",
+			"side": 0,
+			"uid": 168
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "I",
+			"label": "鉄",
+			"promoted": false,
+			"role": "I",
+			"side": 0,
+			"uid": 221
+		},
+		null,
+		null,
+		{
+			"base": "P",
+			"label": "歩",
+			"promoted": false,
+			"role": "P",
+			"side": 0,
+			"uid": 162
+		},
+		{
+			"base": "S",
+			"label": "銀",
+			"promoted": false,
+			"role": "S",
+			"side": 0,
+			"uid": 219
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "EW",
+			"label": "狼",
+			"promoted": false,
+			"role": "EW",
+			"side": 0,
+			"uid": 185
+		},
+		{
+			"base": "FL",
+			"label": "豹",
+			"promoted": false,
+			"role": "FL",
+			"side": 0,
+			"uid": 199
+		},
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "EW",
+			"label": "狼",
+			"promoted": false,
+			"role": "EW",
+			"side": 0,
+			"uid": 189
+		},
+		null,
+		{
+			"base": "CS",
+			"label": "猫",
+			"promoted": false,
+			"role": "CS",
+			"side": 0,
+			"uid": 207
+		},
+		null,
+		null,
+		null,
+		{
+			"base": "CS",
+			"label": "猫",
+			"promoted": false,
+			"role": "CS",
+			"side": 0,
+			"uid": 197
+		},
+		null,
+		{
+			"base": "AB",
+			"label": "猪",
+			"promoted": false,
+			"role": "AB",
+			"side": 0,
+			"uid": 183
+		},
+		{
+			"base": "S",
+			"label": "銀",
+			"promoted": false,
+			"role": "S",
+			"side": 0,
+			"uid": 215
+		},
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "BT",
+			"label": "虎",
+			"promoted": false,
+			"role": "BT",
+			"side": 0,
+			"uid": 203
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "ST",
+			"label": "石",
+			"promoted": false,
+			"role": "ST",
+			"side": 0,
+			"uid": 212
+		},
+		{
+			"base": "I",
+			"label": "鉄",
+			"promoted": false,
+			"role": "I",
+			"side": 0,
+			"uid": 213
+		},
+		{
+			"base": "C",
+			"label": "銅",
+			"promoted": false,
+			"role": "C",
+			"side": 0,
+			"uid": 214
+		},
+		null,
+		null,
+		{
+			"base": "BT",
+			"label": "虎",
+			"promoted": false,
+			"role": "BT",
+			"side": 0,
+			"uid": 201
+		},
+		{
+			"base": "DK",
+			"label": "鷲",
+			"promoted": true,
+			"role": "SE",
+			"side": 1,
+			"uid": 51
+		},
+		null,
+		{
+			"base": "C",
+			"label": "銅",
+			"promoted": false,
+			"role": "C",
+			"side": 0,
+			"uid": 220
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		{
+			"base": "G",
+			"label": "金",
+			"promoted": false,
+			"role": "G",
+			"side": 0,
+			"uid": 216
+		},
+		null,
+		{
+			"base": "G",
+			"label": "金",
+			"promoted": false,
+			"role": "G",
+			"side": 0,
+			"uid": 218
+		},
+		null,
+		null,
+		null,
+		{
+			"base": "ST",
+			"label": "石",
+			"promoted": false,
+			"role": "ST",
+			"side": 0,
+			"uid": 222
+		},
+		null,
+		{
+			"base": "L",
+			"label": "香",
+			"promoted": false,
+			"role": "L",
+			"side": 1,
+			"uid": 14
+		}
+	],
+	"records": [
+		{
+			"check": false,
+			"id": "211>182:-1::false",
+			"label": "N 14o → 13m",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "13>42:-1::false",
+			"label": "N 2a → 3c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "223>192:-1::false",
+			"label": "N 2o → 3m",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "71>86:-1::false",
+			"label": "P 4e → 4f",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "221>206:-1::false",
+			"label": "I 4o → 4n",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "55>103:-1::false",
+			"label": "B 5d → 2g",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "220>204:-1::false",
+			"label": "C 5o → 6n",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "103>145:-1::false",
+			"label": "B 2g → 5j",
+			"side": 1,
+			"victim": "GB"
+		},
+		{
+			"check": false,
+			"id": "160>145:-1::false",
+			"label": "P 5k → 5j",
+			"side": 0,
+			"victim": "B"
+		},
+		{
+			"check": false,
+			"id": "1>30:-1::false",
+			"label": "N 14a → 15c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "174>118:-1::false",
+			"label": "DH 6l → 2h",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "67>82:-1::false",
+			"label": "P 8e → 8f",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "118>86:-1::false",
+			"label": "DH 2h → 4f",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "56>86:-1::false",
+			"label": "VM 4d → 4f",
+			"side": 1,
+			"victim": "DH"
+		},
+		{
+			"check": false,
+			"id": "139>124:-1::false",
+			"label": "GB 11j → 11i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "86>161:-1::true",
+			"label": "VM 4f → 4k 成",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "176>161:-1::false",
+			"label": "VM 4l → 4k",
+			"side": 0,
+			"victim": "FO"
+		},
+		{
+			"check": false,
+			"id": "73>88:-1::false",
+			"label": "P 2e → 2f",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "161>41:-1::false",
+			"label": "VM 4k → 4c",
+			"side": 0,
+			"victim": "AB"
+		},
+		{
+			"check": false,
+			"id": "25>41:-1::false",
+			"label": "FL 5b → 4c",
+			"side": 1,
+			"victim": "VM"
+		},
+		{
+			"check": false,
+			"id": "175>119:-1::false",
+			"label": "B 5l → 1h",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "37>67:-1::false",
+			"label": "LN 8c → 8e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "119>39:-1::true",
+			"label": "B 1h → 6c 成",
+			"side": 0,
+			"victim": "EW"
+		},
+		{
+			"check": false,
+			"id": "23>39:-1::false",
+			"label": "BT 7b → 6c",
+			"side": 1,
+			"victim": "DH"
+		},
+		{
+			"check": false,
+			"id": "188>160:-1::false",
+			"label": "PH 7m → 5k",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "67>97:81::false",
+			"label": "LN 8e → 9f → 8g",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "160>128:-1::false",
+			"label": "PH 5k → 7i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "97>128:113::false",
+			"label": "LN 8g → 7h → 7i",
+			"side": 1,
+			"victim": "PH"
+		},
+		{
+			"check": false,
+			"id": "154>139:-1::false",
+			"label": "P 11k → 11j",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "128>159:144::false",
+			"label": "LN 7i → 6j → 6k",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "187>159:-1::false",
+			"label": "LN 8m → 6k",
+			"side": 0,
+			"victim": "LN"
+		},
+		{
+			"check": false,
+			"id": "2>18:-1::false",
+			"label": "ST 13a → 12b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "170>90:-1::false",
+			"label": "DH 10l → 15g",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "42>73:-1::false",
+			"label": "N 3c → 2e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "90>62:-1::true",
+			"label": "DH 15g → 13e 成",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "47>62:-1::false",
+			"label": "SM 13d → 13e",
+			"side": 1,
+			"victim": "HF"
+		},
+		{
+			"check": false,
+			"id": "159>128:144::false",
+			"label": "LN 6k → 6j → 7i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "52>67:-1::false",
+			"label": "FK 8d → 8e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "128>100:-1::false",
+			"label": "LN 7i → 5g",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "85>100:-1::false",
+			"label": "GB 5f → 5g",
+			"side": 1,
+			"victim": "LN"
+		},
+		{
+			"check": false,
+			"id": "205>190:-1::false",
+			"label": "FL 5n → 5m",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "67>151:-1::false",
+			"label": "FK 8e → 14k",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "182>151:-1::false",
+			"label": "N 13m → 14k",
+			"side": 0,
+			"victim": "FK"
+		},
+		{
+			"check": false,
+			"id": "39>55:-1::false",
+			"label": "BT 6c → 5d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "199>184:-1::false",
+			"label": "FL 11n → 11m",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "73>104:-1::false",
+			"label": "N 2e → 1g",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "151>122:-1::false",
+			"label": "N 14k → 13i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "104>133:-1::false",
+			"label": "N 1g → 2i",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "122>93:-1::false",
+			"label": "N 13i → 12g",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "133>164:-1::true",
+			"label": "N 2i → 1k 成",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "178>164:-1::false",
+			"label": "FD 2l → 1k",
+			"side": 0,
+			"victim": "G"
+		},
+		{
+			"check": false,
+			"id": "68>83:-1::false",
+			"label": "P 7e → 7f",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "93>62:-1::true",
+			"label": "N 12g → 13e 成",
+			"side": 0,
+			"victim": "SM"
+		},
+		{
+			"check": false,
+			"id": "46>62:-1::false",
+			"label": "FD 14d → 13e",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": false,
+			"id": "190>174:-1::false",
+			"label": "FL 5m → 6l",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "62>90:-1::false",
+			"label": "FD 13e → 15g",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "189>175:-1::false",
+			"label": "EW 6m → 5l",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "36>68:-1::false",
+			"label": "PH 9c → 7e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "215>200:-1::false",
+			"label": "S 10o → 10n",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "68>96:-1::false",
+			"label": "PH 7e → 9g",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "153>138:-1::false",
+			"label": "P 12k → 12j",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "96>124:-1::false",
+			"label": "PH 9g → 11i",
+			"side": 1,
+			"victim": "GB"
+		},
+		{
+			"check": false,
+			"id": "139>124:-1::false",
+			"label": "P 11j → 11i",
+			"side": 0,
+			"victim": "PH"
+		},
+		{
+			"check": false,
+			"id": "54>68:-1::false",
+			"label": "DH 6d → 7e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "169>121:-1::false",
+			"label": "B 11l → 14i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "100>115:-1::false",
+			"label": "GB 5g → 5h",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "121>79:-1::false",
+			"label": "B 14i → 11f",
+			"side": 0,
+			"victim": "GB"
+		},
+		{
+			"check": false,
+			"id": "64>79:-1::false",
+			"label": "P 11e → 11f",
+			"side": 1,
+			"victim": "B"
+		},
+		{
+			"check": false,
+			"id": "192>161:-1::false",
+			"label": "N 3m → 4k",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "68>164:-1::true",
+			"label": "DH 7e → 1k 成",
+			"side": 1,
+			"victim": "FD"
+		},
+		{
+			"check": false,
+			"id": "179>164:-1::false",
+			"label": "R 1l → 1k",
+			"side": 0,
+			"victim": "HF"
+		},
+		{
+			"check": false,
+			"id": "50>120:-1::false",
+			"label": "DH 10d → 15i",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "164>74:-1::true",
+			"label": "R 1k → 1e 成",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "59>74:-1::false",
+			"label": "R 1d → 1e",
+			"side": 1,
+			"victim": "DK"
+		},
+		{
+			"check": false,
+			"id": "209>74:-1::false",
+			"label": "RC 1n → 1e",
+			"side": 0,
+			"victim": "R"
+		},
+		{
+			"check": false,
+			"id": "120>152:-1::true",
+			"label": "DH 15i → 13k 成",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "166>152:-1::false",
+			"label": "FD 14l → 13k",
+			"side": 0,
+			"victim": "HF"
+		},
+		{
+			"check": false,
+			"id": "29>74:-1::false",
+			"label": "RC 1b → 1e",
+			"side": 1,
+			"victim": "RC"
+		},
+		{
+			"check": false,
+			"id": "224>74:-1::false",
+			"label": "L 1o → 1e",
+			"side": 0,
+			"victim": "RC"
+		},
+		{
+			"check": false,
+			"id": "14>74:-1::false",
+			"label": "L 1a → 1e",
+			"side": 1,
+			"victim": "L"
+		},
+		{
+			"check": false,
+			"id": "181>151:-1::false",
+			"label": "VO 14m → 14k",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "74>224:-1::false",
+			"label": "L 1e → 1o",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "161>132:-1::false",
+			"label": "N 4k → 3i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "38>68:-1::false",
+			"label": "KR 7c → 7e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "151>121:-1::false",
+			"label": "VO 14k → 14i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "83>98:-1::false",
+			"label": "P 7f → 7g",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "152>120:-1::false",
+			"label": "FD 13k → 15i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "90>122:-1::false",
+			"label": "FD 15g → 13i",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "121>122:-1::false",
+			"label": "VO 14i → 13i",
+			"side": 0,
+			"victim": "FD"
+		},
+		{
+			"check": false,
+			"id": "11>25:-1::false",
+			"label": "I 4a → 5b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "157>142:-1::false",
+			"label": "P 8k → 8j",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "68>84:-1::false",
+			"label": "KR 7e → 6f",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "173>157:-1::false",
+			"label": "DK 7l → 8k",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "51>67:-1::false",
+			"label": "DK 9d → 8e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "202>187:-1::false",
+			"label": "DE 8n → 8m",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "21>37:-1::false",
+			"label": "BT 9b → 8c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "184>170:-1::false",
+			"label": "FL 11m → 10l",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "53>83:-1::false",
+			"label": "DK 7d → 7f",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "120>92:-1::false",
+			"label": "FD 15i → 13g",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "115>130:-1::false",
+			"label": "GB 5h → 5i",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "145>130:-1::false",
+			"label": "P 5j → 5i",
+			"side": 0,
+			"victim": "GB"
+		},
+		{
+			"check": false,
+			"id": "84>114:-1::false",
+			"label": "KR 6f → 6h",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "92>60:-1::true",
+			"label": "FD 13g → 15e 成",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "45>60:-1::false",
+			"label": "R 15d → 15e",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": false,
+			"id": "132>101:-1::false",
+			"label": "N 3i → 4g",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "60>150:-1::true",
+			"label": "R 15e → 15k 成",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "165>150:-1::false",
+			"label": "R 15l → 15k",
+			"side": 0,
+			"victim": "DK"
+		},
+		{
+			"check": false,
+			"id": "114>130:-1::false",
+			"label": "KR 6h → 5i",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "150>30:-1::true",
+			"label": "R 15k → 15c 成",
+			"side": 0,
+			"victim": "N"
+		},
+		{
+			"check": false,
+			"id": "130>160:-1::true",
+			"label": "KR 5i → 5k 成",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "174>160:-1::false",
+			"label": "FL 6l → 5k",
+			"side": 0,
+			"victim": "LN"
+		},
+		{
+			"check": false,
+			"id": "15>30:-1::false",
+			"label": "RC 15b → 15c",
+			"side": 1,
+			"victim": "DK"
+		},
+		{
+			"check": false,
+			"id": "195>30:-1::true",
+			"label": "RC 15n → 15c 成",
+			"side": 0,
+			"victim": "RC"
+		},
+		{
+			"check": false,
+			"id": "0>30:-1::false",
+			"label": "L 15a → 15c",
+			"side": 1,
+			"victim": "W"
+		},
+		{
+			"check": false,
+			"id": "210>30:-1::false",
+			"label": "L 15o → 15c",
+			"side": 0,
+			"victim": "L"
+		},
+		{
+			"check": false,
+			"id": "31>30:-1::false",
+			"label": "VO 14c → 15c",
+			"side": 1,
+			"victim": "L"
+		},
+		{
+			"check": false,
+			"id": "101>70:-1::true",
+			"label": "N 4g → 5e 成",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "22>36:-1::false",
+			"label": "DE 8b → 9c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "70>55:-1::false",
+			"label": "G 5e → 5d",
+			"side": 0,
+			"victim": "BT"
+		},
+		{
+			"check": false,
+			"id": "41>55:-1::false",
+			"label": "FL 4c → 5d",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": false,
+			"id": "214>198:-1::false",
+			"label": "C 11o → 12n",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "6>20:-1::false",
+			"label": "G 9a → 10b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "197>181:-1::false",
+			"label": "CS 13n → 14m",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "7>22:-1::false",
+			"label": "K 8a → 8b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "206>190:-1::false",
+			"label": "I 4n → 5m",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "36>50:-1::false",
+			"label": "DE 9c → 10d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "122>92:-1::false",
+			"label": "VO 13i → 13g",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "12>26:-1::false",
+			"label": "ST 3a → 4b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "92>62:-1::true",
+			"label": "VO 13g → 13e 成",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "37>51:-1::false",
+			"label": "BT 8c → 9d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "62>48:-1::false",
+			"label": "G 13e → 12d",
+			"side": 0,
+			"victim": "VM"
+		},
+		{
+			"check": false,
+			"id": "33>48:-1::false",
+			"label": "AB 12c → 12d",
+			"side": 1,
+			"victim": "G"
+		},
+		{
+			"check": false,
+			"id": "203>189:-1::false",
+			"label": "BT 7n → 6m",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "30>45:-1::false",
+			"label": "VO 15c → 15d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "155>140:-1::false",
+			"label": "P 10k → 10j",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "22>37:-1::false",
+			"label": "K 8b → 8c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "124>109:-1::false",
+			"label": "P 11i → 11h",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "45>75:-1::false",
+			"label": "VO 15d → 15f",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "158>143:-1::false",
+			"label": "P 7k → 7j",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "65>80:-1::false",
+			"label": "P 10e → 10f",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "172>88:-1::false",
+			"label": "FK 8l → 2f",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "83>88:-1::false",
+			"label": "DK 7f → 2f",
+			"side": 1,
+			"victim": "FK"
+		},
+		{
+			"check": false,
+			"id": "219>205:-1::false",
+			"label": "S 6o → 5n",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "49>177:-1::true",
+			"label": "B 11d → 3l 成",
+			"side": 1,
+			"victim": "SM"
+		},
+		{
+			"check": false,
+			"id": "157>141:-1::false",
+			"label": "DK 8k → 9j",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "88>163:-1::true",
+			"label": "DK 2f → 2k 成",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "193>163:-1::false",
+			"label": "VO 2m → 2k",
+			"side": 0,
+			"victim": "SE"
+		},
+		{
+			"check": false,
+			"id": "177>163:-1::false",
+			"label": "DH 3l → 2k",
+			"side": 1,
+			"victim": "VO"
+		},
+		{
+			"check": false,
+			"id": "141>66:-1::true",
+			"label": "DK 9j → 9e 成",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "50>66:-1::false",
+			"label": "DE 10d → 9e",
+			"side": 1,
+			"victim": "SE"
+		},
+		{
+			"check": false,
+			"id": "160>144:-1::false",
+			"label": "FL 5k → 6j",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "163>191:-1::false",
+			"label": "DH 2k → 4m",
+			"side": 1,
+			"victim": "AB"
+		},
+		{
+			"check": false,
+			"id": "205>191:-1::false",
+			"label": "S 5n → 4m",
+			"side": 0,
+			"victim": "DH"
+		},
+		{
+			"check": false,
+			"id": "18>34:-1::false",
+			"label": "ST 12b → 11c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "156>141:-1::false",
+			"label": "P 9k → 9j",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "80>95:-1::false",
+			"label": "P 10f → 10g",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "200>184:-1::false",
+			"label": "S 10n → 11m",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "75>105:-1::false",
+			"label": "VO 15f → 15h",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "171>156:-1::false",
+			"label": "DK 9l → 9k",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "105>135:-1::false",
+			"label": "VO 15h → 15j",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "213>197:-1::false",
+			"label": "I 12o → 13n",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "135>150:-1::true",
+			"label": "VO 15j → 15k 成",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "156>150:-1::false",
+			"label": "DK 9k → 15k",
+			"side": 0,
+			"victim": "G"
+		},
+		{
+			"check": false,
+			"id": "17>33:-1::false",
+			"label": "CS 13b → 12c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "150>0:-1::true",
+			"label": "DK 15k → 15a 成",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "8>24:-1::false",
+			"label": "G 7a → 6b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "0>3:-1::false",
+			"label": "SE 15a → 12a",
+			"side": 0,
+			"victim": "I"
+		},
+		{
+			"check": false,
+			"id": "19>3:-1::false",
+			"label": "FL 11b → 12a",
+			"side": 1,
+			"victim": "SE"
+		},
+		{
+			"check": false,
+			"id": "191>177:-1::false",
+			"label": "S 4m → 3l",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "34>50:-1::false",
+			"label": "ST 11c → 10d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "186>156:-1::false",
+			"label": "KR 9m → 9k",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "82>97:-1::false",
+			"label": "P 8f → 8g",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "217>202:-1::false",
+			"label": "K 8o → 8n",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "95>110:-1::false",
+			"label": "P 10g → 10h",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "207>191:-1::false",
+			"label": "CS 3n → 4m",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "5>19:-1::false",
+			"label": "S 10a → 11b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "167>152:-1::false",
+			"label": "SM 13l → 13k",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "19>34:-1::false",
+			"label": "S 11b → 11c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "109>94:-1::false",
+			"label": "P 11h → 11g",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "79>94:-1::false",
+			"label": "P 11f → 11g",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "156>126:-1::false",
+			"label": "KR 9k → 9i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "25>39:-1::false",
+			"label": "I 5b → 6c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "126>110:-1::false",
+			"label": "KR 9i → 10h",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "3>17:-1::false",
+			"label": "FL 12a → 13b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "110>94:-1::false",
+			"label": "KR 10h → 11g",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "9>25:-1::false",
+			"label": "S 6a → 5b",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "94>64:-1::true",
+			"label": "KR 11g → 11e 成",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "50>64:-1::false",
+			"label": "ST 10d → 11e",
+			"side": 1,
+			"victim": "LN"
+		},
+		{
+			"check": false,
+			"id": "177>163:-1::false",
+			"label": "S 3l → 2k",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "20>36:-1::false",
+			"label": "G 10b → 9c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "190>174:-1::false",
+			"label": "I 5m → 6l",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "25>40:-1::false",
+			"label": "S 5b → 5c",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "191>177:-1::false",
+			"label": "CS 4m → 3l",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "69>84:-1::false",
+			"label": "P 6e → 6f",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "187>172:-1::false",
+			"label": "DE 8m → 8l",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "35>49:-1::false",
+			"label": "EW 10c → 11d",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "142>127:-1::false",
+			"label": "P 8j → 8i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "66>81:-1::false",
+			"label": "DE 9e → 9f",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "212>196:-1::false",
+			"label": "ST 13o → 14n",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "81>95:-1::false",
+			"label": "DE 9f → 10g",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "141>126:-1::false",
+			"label": "P 9j → 9i",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "55>69:-1::false",
+			"label": "FL 5d → 6e",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "168>153:-1::false",
+			"label": "VM 12l → 12k",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "97>112:-1::false",
+			"label": "P 8g → 8h",
+			"side": 1,
+			"victim": ""
+		},
+		{
+			"check": false,
+			"id": "127>112:-1::false",
+			"label": "P 8i → 8h",
+			"side": 0,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "67>112:-1::false",
+			"label": "DK 8e → 8h",
+			"side": 1,
+			"victim": "P"
+		},
+		{
+			"check": false,
+			"id": "174>159:-1::false",
+			"label": "I 6l → 6k",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "112>172:-1::true",
+			"label": "DK 8h → 8l 成",
+			"side": 1,
+			"victim": "DE"
+		},
+		{
+			"check": false,
+			"id": "185>169:-1::false",
+			"label": "EW 10m → 11l",
+			"side": 0,
+			"victim": ""
+		},
+		{
+			"check": true,
+			"id": "172>202:-1::false",
+			"label": "SE 8l → 8n",
+			"side": 1,
+			"victim": "K"
+		}
+	],
+	"seed": 42,
+	"status": "lost",
+	"winner": 1
+}

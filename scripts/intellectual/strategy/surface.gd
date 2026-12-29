@@ -59,7 +59,7 @@ func setup(game,variant,extent,camera)->void:
 		for y in [0,7]:
 			_line(_table,_pos(y*_w+3),_pos((y+2)*_w+5),line_color)
 			_line(_table,_pos(y*_w+5),_pos((y+2)*_w+3),line_color)
-		_print_quad(_table,"river",Vector3(0,.003,0),Vector2(_step*2.7,_step*.78))
+		# River text is printed directly into the wood albedo, not a raised quad.
 	else:
 		for x in range(_w+1):
 			var px:=(float(x)-float(_w)*.5)*_step
