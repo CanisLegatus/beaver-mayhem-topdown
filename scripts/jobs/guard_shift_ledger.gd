@@ -10,13 +10,15 @@ const LIMIT:=1_000_000_000
 
 static func create()->Dictionary:
  return {"schema":1,"wins":[0,0,0],"deal":0,"credited":0,"rifle":0,"dog":0,
-  "goods":0,"delivery":0,"claims":0,"durak":0,"checkout":"active","delay":0.0,"withheld":0}
+  "goods":0,"delivery":0,"claims":0,"durak":0,"checkout":"active","delay":0.0,"withheld":0,"pest_cash":0,"pest_credit":0,"pest_withheld":0}
 
 static func valid(n:Dictionary)->bool:
  var ledger:Variant=n.get(KEY)
  if not ledger is Dictionary or ledger.get("schema")!=1:return false
  for field in ["deal","credited","rifle","dog","goods","delivery","claims","withheld"]:
   if not ledger.get(field) is int or ledger[field]<0 or ledger[field]>LIMIT:return false
+ for field in ["pest_cash","pest_credit","pest_withheld"]:
+  if ledger.has(field) and (not ledger[field] is int or ledger[field]<0 or ledger[field]>LIMIT):return false
  if not ledger.get("durak") is int or absi(ledger.durak)>LIMIT:return false
  if not ledger.get("wins") is Array or ledger.wins.size()!=PRIZES.size():return false
  var wins:=0
@@ -71,7 +73,7 @@ static func breakdown(n:Dictionary)->Dictionary:
  var penalty:=roundi(float(gross*sacks)/6.)
  var paid:=maxi(0,gross-penalty-int(ledger.withheld))
  return {"gross":gross,"penalty":penalty,"paid":paid,"rifle_cash":rifle_cash,"dog_cash":dog_cash,
-  "cards":cards,"net":paid+int(ledger.durak)-int(ledger.goods)-int(ledger.delivery)-int(ledger.claims)}
+  "cards":cards,"net":paid+int(ledger.durak)-int(ledger.goods)-int(ledger.delivery)-int(ledger.claims)-int(ledger.get("pest_cash",0))}
 
 static func note_wallet(n:Dictionary,field:String,delta:int)->void:
  var ledger:Dictionary=n.get(KEY,{})
@@ -107,7 +109,8 @@ static func receipt(n:Dictionary)->String:
 "
   +"Оплаченные претензии: −$%d
 "
+  +"P.E.S.T.: наличные −$%d, запасы $%d, из зарплаты −$%d\n"
   +"Чистый итог смены: %s$%d")%[BASE,ledger.rifle,p.rifle_cash,ledger.dog,p.dog_cash,
    ledger.wins[0],ledger.wins[1],ledger.wins[2],p.cards,p.gross,n.lost,p.penalty,ledger.withheld,p.paid,
-   "+" if ledger.durak>=0 else "−",absi(ledger.durak),ledger.goods,ledger.delivery,ledger.claims,
+   "+" if ledger.durak>=0 else "−",absi(ledger.durak),ledger.goods,ledger.delivery,ledger.claims,ledger.get("pest_cash",0),ledger.get("pest_credit",0),ledger.get("pest_withheld",0),
    "+" if p.net>=0 else "−",absi(p.net)]

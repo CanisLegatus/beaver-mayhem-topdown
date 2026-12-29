@@ -383,7 +383,7 @@ func _layout()->void:
  if event_live:
   var called:bool=rac.state.service_due>=0.
   control_service.disabled=called or table.view_in_motion
-  control_service.text="Служба уже вызвана" if called else "Вызвать службу отлова"
+  control_service.text="Служба уже вызвана" if called else "P.E.S.T. · $2 / енот"
   var seconds:int=rac.service_remaining()
   control_status.text="Отлов на месте" if rac.state.phase=="service" else ("Прибытие через %d:%02d"%[seconds/60,seconds%60] if called else "Еноты на участке")
  if not panel.visible:return

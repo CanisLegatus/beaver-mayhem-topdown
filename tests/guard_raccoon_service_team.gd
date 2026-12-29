@@ -86,7 +86,7 @@ func _test()->void:
  stock_before=c.state.damage.duplicate()
  var had_five:=false;var had_entrance:=false;var had_flash:=false;var all_gone:=false;var max_step:=0.;var prevpos:Dictionary={}
  var active_count:Dictionary={};var moving_count:Dictionary={};var rolls:Dictionary={};var roll_start:Dictionary={};var roll_finish:Dictionary={};var min_roll_displacement:=INF;var max_ground_velocity:=0.;var min_roll_displacement_actor:Dictionary={};var observed_dust:=false
- for i in range(240,800):
+ for i in range(240,1440):
   t.night.seconds=i*.125;c.advance(.125)
   if not integrated:team.advance(t.night.seconds,c.state,.125)
   var elapsed:float=t.night.seconds-30.
@@ -119,6 +119,8 @@ func _test()->void:
   if is_equal_approx(elapsed,3.0):await snap(t,"service-van-exit",Vector3(1.7,1.98,-21.6),Vector3(5.1,.8,-20.3))
   if is_equal_approx(elapsed,11.125):await snap(t,"service-comedy-action",Vector3(2.4,1.96,-11.3),Vector3(4.4,.75,-15.7))
   if is_equal_approx(elapsed,12.5):await snap(t,"service-comedy-smoke",Vector3(-.25,2.0,-11.1),Vector3(3.2,.7,-15.8))
+  if i%2==0:await process_frame
+  if c.state.get("bill_stage","")=="returned" and t.night.seconds>float(c.state.service_end)+11.:break
  ck(had_five and had_entrance,"crew walks in and spreads out")
  ck(had_flash and team.current_shots>=20 and team.current_blasts==4 and team.current_radios>=6,"ongoing cosmetic FX/audio timeline")
  var stationary:=[];var short_rolls:=[]

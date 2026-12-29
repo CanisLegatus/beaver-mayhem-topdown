@@ -3,6 +3,7 @@ extends Node3D
 ## One shared imported model/mesh, manual animation sampling at near/far rates,
 ## and a small shared real-recording audio pool. No gameplay physics bodies.
 const Logic=preload("res://scripts/jobs/guard_raccoon_state.gd")
+const Stock=preload("res://scripts/jobs/guard_supply.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const TrophyHelmet=preload("res://scripts/jobs/guard_raccoon_trophy_helmet.gd")
 const PRESSURE_AUDIO="res://assets/audio/jobs/guard/raccoon/pressure/"
@@ -12,6 +13,7 @@ const METAL_KNOCK=preload(PRESSURE_AUDIO+"metal_knock.ogg")
 const GLASS_KNOCK=[preload(PRESSURE_AUDIO+"glass_a.ogg"),preload(PRESSURE_AUDIO+"glass_b.ogg")]
 const FRAME_RATTLE=[preload(PRESSURE_AUDIO+"frame_a.ogg"),preload(PRESSURE_AUDIO+"frame_b.ogg")]
 const ANGRY_KNOCK=preload("res://assets/audio/jobs/guard/supply/door_knock.ogg")
+const CLACK_BILL=preload("res://assets/audio/sfx/page.ogg")
 const SNAP=preload(PRESSURE_AUDIO+"snap.ogg")
 const DogCast=preload("res://scripts/jobs/guard_chase_cast.gd")
 const FightFX=preload("res://scripts/jobs/guard_raccoon_fight.gd")
@@ -300,10 +302,13 @@ func advance(dt:float)->void:
   elif kind=="service_wait":
    if not table._guard_asleep():table._set_notice("Откройте дверь службе отлова: енот заперт внутри.",table.GOLD)
   elif kind=="clear":
-   if state.get("service_door_owned",false) and table.cozy.portals.front_open():
+   if int(state.get("bill_count",0))>0:
+    table._set_notice("Еноты ушли. Ожидается расчёт с P.E.S.T.: $%d."%(int(state.bill_count)*Stock.PEST_PER_ANIMAL),table.GOLD)
+   elif state.get("service_door_owned",false) and table.cozy.portals.front_open():
     table.cozy.portals.toggle("front_door",_player_position())
-   state.service_door_owned=false
-   if not table._guard_asleep():table._set_notice("Еноты ушли. Запасы снова в безопасности.",table.AQUA)
+   if int(state.get("bill_count",0))==0:
+    state.service_door_owned=false
+    if not table._guard_asleep():table._set_notice("Еноты ушли. Запасы снова в безопасности.",table.AQUA)
   elif kind=="loot":
    stock_changed=true
    _sound(kind,cue.pos,true)
@@ -315,10 +320,112 @@ func advance(dt:float)->void:
  if inside_count>0 and previous_inside==0 and not table._guard_asleep():table._set_notice("Енот пробрался внутрь! Закройте двери и окна.",table.GOLD)
  previous_inside=inside_count
  if stock_changed:table.supply.sync()
+ _billing_tick(dt)
  _sync_cast(dt)
  _sync_van()
- if is_instance_valid(team):team.advance(float(table.night.seconds),state,dt)
+ if is_instance_valid(team):
+  team.advance(float(table.night.seconds),state,dt)
+  if int(state.get("bill_count",0))>0:team.bill_pose(state,dt)
  _dog(dt)
+
+# NPC payment visit reuses the actual squad member and the existing hinged
+# portal. All of its progress is saved with the infestation, not wall time.
+func _bill_yard_route(start:Vector3,goal:Vector3)->Array:
+ if Logic.yard_segment_clear(start,goal):return [goal]
+ var a:=Logic._yard_near(start);var b:=Logic._yard_near(goal)
+ if a.x<0 or b.x<0:return []
+ var queue:Array=[a];var parents:Dictionary={a:a};var i:=0
+ while i<queue.size() and not parents.has(b):
+  var cell:Vector2i=queue[i];i+=1
+  for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+   var next:Vector2i=cell+d
+   if parents.has(next) or not Logic._yard_clear(next):continue
+   parents[next]=cell;queue.append(next)
+ if not parents.has(b):return []
+ var raw:Array=[goal];var cell:=b
+ while cell!=a:raw.push_front(Logic._yard_point(cell));cell=parents[cell]
+ var result:Array=[];var here:=start;var j:=0
+ while j<raw.size():
+  var far:=j
+  for k in range(raw.size()-1,j,-1):
+   if Logic.yard_segment_clear(here,raw[k]):far=k;break
+  result.append(raw[far]);here=raw[far];j=far+1
+ return result
+
+func _start_bill()->void:
+ if state.has("bill_path"):return
+ var origin:Vector3=team.cast[2].ground_pos if is_instance_valid(team) and team.cast[2].body.visible else ServiceTeam.ENTRY[0]
+ origin.y=Logic.FLOOR
+ var path:Array=[origin]
+ if origin.z< -18.:
+  path=ServiceTeam.ENTRY.duplicate();origin=path.back()
+ path.append_array(_bill_yard_route(origin,Logic.FRONT_APPROACH))
+ if path.back().distance_to(Logic.FRONT_APPROACH)>.01:path.append(Logic.FRONT_APPROACH)
+ state.bill_path=path
+ var returning:Array=[Logic.FRONT_APPROACH]
+ returning.append_array(_bill_yard_route(Logic.FRONT_APPROACH,ServiceTeam.ENTRY.back()))
+ var alley:Array=ServiceTeam.ENTRY.duplicate();alley.reverse();returning.append_array(alley)
+ state.bill_return=returning
+ state.bill_crew_end=state.service_end
+ state.bill_last=float(table.night.seconds)
+ state.service_end=maxf(float(state.service_end),float(table.night.seconds)+60.)
+ table._set_notice("Еноты ушли. P.E.S.T. идёт за оплатой: $%d."%(int(state.bill_count)*Stock.PEST_PER_ANIMAL),table.GOLD)
+
+func _bill_next(stage:String)->void:
+ state.bill_stage=stage;state.bill_clock=0.
+
+func _billing_tick(_dt:float)->void:
+ if int(state.get("bill_count",0))<=0 or state.get("bill_stage","")=="returned" or not is_instance_valid(team):return
+ var now:=float(table.night.seconds)
+ if state.get("bill_stage","")=="pending":
+  if now<float(state.service_due)+46.:return
+  _start_bill();_bill_next("approach")
+ else:_start_bill()
+ var elapsed:=clampf(now-float(state.get("bill_last",now)),0.,.5)
+ state.bill_last=now
+ # Keep the municipal van and its collector physically present while the
+ # player obstructs the door. Departure starts only after the actual visit.
+ state.service_end=maxf(float(state.service_end),now+22.)
+ var stage:String=state.get("bill_stage","approach")
+ var path:Array=team.bill_route(state,stage)
+ var is_crossing:=stage in ["enter","exit"]
+ if is_crossing and not apertures().front:
+  if not table.cozy.portals.front_open():
+   if table.cozy.portals.toggle("front_door",_player_position()):state.service_door_owned=true
+  return
+ if stage=="wait":
+  if not table.cozy.portals.front_open():
+   if table.cozy.portals.toggle("front_door",_player_position()):state.service_door_owned=true
+  if apertures().front:_bill_next("enter")
+  return
+ if stage=="collect":
+  state.bill_clock=float(state.bill_clock)+elapsed
+  if float(state.bill_clock)<1.25:return
+  if table.durak_wallet.size()!=2:return
+  var result:=Stock.settle_pest(table.night,table.supply_stock,table.durak_wallet[0],table.durak_wallet[1])
+  if result.is_empty() and not state.get("bill_settled",false):return
+  if not result.is_empty():
+   table.supply.sync();table.tea.cups_left=int(table.supply_stock.kettle)
+   _pressure_audio(CLACK_BILL,Vector3(-1.35,1.,-3.66),-7.)
+   var message:="P.E.S.T. · %d × $%d = $%d. Оплачено."%[state.bill_count,Stock.PEST_PER_ANIMAL,result.fee]
+   if not result.seized.is_empty():message="P.E.S.T. · −$%d, все припасы конфискованы. Остаток долга $%d."%[result.cash,result.debt]
+   table._set_notice(message,table.GOLD)
+  _bill_next("exit");return
+ if path.is_empty():return
+ var next_clock:=float(state.bill_clock)+elapsed
+ var next_pos:Vector3=team._path_point(path,next_clock,team.BILL_SPEED).pos
+ var player:=_player_position();player.y=next_pos.y
+ if player.distance_to(next_pos)<.43:return
+ state.bill_clock=next_clock
+ if float(state.bill_clock)*team.BILL_SPEED+0.001<team._route_length(path):return
+ match stage:
+  "approach":_bill_next("wait")
+  "enter":_bill_next("collect")
+  "exit":
+   if state.get("service_door_owned",false) and table.cozy.portals.front_open():table.cozy.portals.toggle("front_door",_player_position())
+   state.service_door_owned=false;_bill_next("return")
+  "return":
+   _bill_next("returned");state.service_end=now+1.
 
 func _player_position()->Vector3:
  return table.head_look.walk.body.position if is_instance_valid(table.head_look) and is_instance_valid(table.head_look.walk) else table.camera.position

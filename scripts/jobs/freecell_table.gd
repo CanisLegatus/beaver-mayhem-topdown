@@ -371,7 +371,7 @@ func _show_guard_receipt()->void:
  if guard_overlay_open():close_guard_overlay()
  _make_guard_overlay("receipt",Rect2(210,38,540,464),GOLD)
  _guard_overlay_label("РАСЧЁТ ЗА СМЕНУ",Rect2(24,12,492,36),26,GOLD)
- var note:=_guard_overlay_label(Payroll.receipt(night),Rect2(24,54,492,340),18,PAPER)
+ var note:=_guard_overlay_label(Payroll.receipt(night),Rect2(24,54,492,340),17,PAPER)
  note.vertical_alignment=VERTICAL_ALIGNMENT_TOP
  note.add_theme_constant_override("line_spacing",1)
  _guard_overlay_button("Закрыть ведомость",Rect2(247,402,269,48),close_guard_overlay)

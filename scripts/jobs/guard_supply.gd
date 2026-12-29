@@ -23,7 +23,7 @@ const SLOW_RESPONSE := 1.65
 
 static func fresh() -> Dictionary:
  return {"schema":1,"water_ml":5000,"tea":4,"coffee":1,"food":1,"ammo":6,
-  "satiety":70.0,"kettle":3,"discount":false,"debt":0,"serial":0}
+  "satiety":70.0,"kettle":3,"discount":false,"debt":0,"pest_debt":0,"serial":0}
 
 ## The courier takes the same order, wallet, clock, shortage and receipt
 ## through either doorway. Only the product catalogue differs by depot.
@@ -59,7 +59,7 @@ static func restore(raw:Variant) -> Dictionary:
  for key:String in CAP:
   if _integer(raw.get(key),CAP[key]):result[key]=raw[key]
  if _number(raw.get("satiety"),100.0):result.satiety=float(raw.satiety)
- for p:Array in [["kettle",3],["debt",1000000],["serial",1000000000]]:
+ for p:Array in [["kettle",3],["debt",1000000],["pest_debt",1000000],["serial",1000000000]]:
   if _integer(raw.get(p[0]),p[1]):result[p[0]]=raw[p[0]]
  if raw.get("discount") is bool:result.discount=raw.discount
  return result
@@ -248,3 +248,33 @@ static func dog_cooldown(satiety:float) -> float:
 
 static func slow_miss(watch:Dictionary) -> bool:
  return posmod(hash(["guard/hungry-chase",watch.seed,watch.index]),2)==0
+
+
+const PEST_PER_ANIMAL:=2
+
+# A successful service bill is collected once, even after save/resume. Wallet
+# cash is debited immediately; all stored consumables are seized on default.
+static func settle_pest(watch:Dictionary,stock:Dictionary,balance:Callable,change:Callable)->Dictionary:
+ var v:Dictionary=watch.get("raccoons",{})
+ var count:=int(v.get("bill_count",0))
+ if count<=0 or v.get("bill_settled",false):return {}
+ var fee:=count*PEST_PER_ANIMAL
+ var cash:=mini(fee,maxi(0,int(balance.call())))
+ if cash>0 and not bool(change.call(-cash)):return {}
+ var seized:={};var credit:=0
+ if cash<fee:
+  for key in ["tea","coffee","food","ammo"]:
+   seized[key]=int(stock.get(key,0));credit+=int(seized[key])*PRICE[key];stock[key]=0
+  seized.water_ml=int(stock.get("water_ml",0))+int(stock.get("kettle",0))*CUP_ML
+  credit+=floori(float(seized.water_ml)*PRICE.water/5000.)
+  stock.water_ml=0;stock.kettle=0
+  credit=mini(fee-cash,credit)
+ var remainder:=maxi(0,fee-cash-credit)
+ stock.pest_debt=int(stock.get("pest_debt",0))+remainder
+ v.bill_settled=true
+ v.bill_result={"fee":fee,"cash":cash,"credit":credit,"debt":remainder,"seized":seized}
+ var ledger:Dictionary=watch.get(Payroll.KEY,{})
+ if not ledger.is_empty():
+  ledger.pest_cash=int(ledger.get("pest_cash",0))+cash
+  ledger.pest_credit=int(ledger.get("pest_credit",0))+credit
+ return v.bill_result

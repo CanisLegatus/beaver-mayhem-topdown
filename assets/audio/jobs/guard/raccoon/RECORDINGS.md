@@ -69,3 +69,6 @@ Human voices only; all CC0, full source recordings, downmixed to mono; gain −4
 ### R20 distinct window pressure
 - RutgerMuller, [Glass Window Knocking 1](https://freesound.org/people/RutgerMuller/sounds/104339/) and [Glass Windows Knocking 2](https://freesound.org/people/RutgerMuller/sounds/104340/), CC0. Real glass plate in basement. HQ preview SHA256 `0dc1868369e7ce2e29965ebb265b5f5f6c938f2851c14e810c87c352f37255d9`, `c3a4f46a9b28383b2f3a5d26e10ca25d8e4fec01dd739f4b7f74cbfc6b02a465`; excerpts 0–1.75, 0–2.08s, mono gain +3 dB and short tail fade, `pressure/glass_a.ogg`, `pressure/glass_b.ogg`.
 - kyles, [Door wood old with inlaid glass impact hit rattle from inside](https://freesound.org/people/kyles/sounds/452610/), CC0. HQ preview SHA256 `91b1e87b3b053dfe737b70caa38f5023f4da695da28584636cd093e014c95141`; excerpts 4.00–4.86, 12.57–13.51s, mono gain -3 dB and tail fade, `pressure/frame_a.ogg`, `pressure/frame_b.ogg`. Distinct bank for rattling window frame, no synthesized material.
+
+## R21 collector visit
+The collector reuses the already credited Fantozzi CC0 stone steps (street/step_stone_a,c,e), wolfmagpie CC0 wooden floor steps (guard/foley/step_wood_2,5; source in guard/RECORDINGS.md), Kenney CC0 recorded page foley (sfx/page.ogg; audio/CREDITS.md), and the actual recorded front door hinge and contact events. No generated sound is added.

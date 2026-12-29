@@ -608,9 +608,19 @@ func _settle_guard_terminal(hand:Dictionary)->void:
  var ledger:Dictionary=n[GuardPayroll.KEY]
  if not n.finished or ledger.checkout!="awaiting" or not Freecell.valid(hand) or not Night.valid(n,true) or not GuardPayroll.valid_deal(hand):return
  if not at_site(resolve(destination())) or not screen.content.guard_terminal_reached():return
- var debt:=mini(Night.pay(hand),int(guard_stock.debt))
+ # If the service finished just before dawn, close the pending invoice here
+ # so ending a shift cannot skip payment. No double charge on a restored save.
+ GuardSupply.settle_pest(n,guard_stock,func():return screen.test_guard_wallet if screen.disposable_shift else game.money,func(delta:int)->bool:
+  if screen.disposable_shift:screen.test_guard_wallet+=delta
+  else:game.money+=delta;game.update_hud()
+  return true)
+ var payout:=Night.pay(hand)
+ var pest_debt:=mini(payout,int(guard_stock.get("pest_debt",0)))
+ var debt:=mini(payout-pest_debt,int(guard_stock.debt))
  if not preload("res://scripts/jobs/shift_check_in.gd").finish(n.checkin):return
- ledger.withheld=debt
+ ledger.withheld=debt+pest_debt
+ ledger.pest_withheld=pest_debt
+ guard_stock.pest_debt=int(guard_stock.get("pest_debt",0))-pest_debt
  guard_stock.debt-=debt
  ledger.checkout="dialing"
  ledger.delay=float(1+posmod(hash([n.seed,"guard-checkout-ring-v1"]),10))

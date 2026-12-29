@@ -21,6 +21,7 @@ const BLAST_CUES=[.010]
 const CLACK=preload("res://assets/audio/jobs/guard/foley/gate_latch.ogg")
 const RADIO=[preload("res://assets/audio/jobs/guard/supply/thrashers_nasa_01.ogg"),preload("res://assets/audio/jobs/guard/supply/thrashers_nasa_02.ogg"),preload("res://assets/audio/jobs/guard/supply/thrashers_nasa_03.ogg")]
 const SQUELCH=preload("res://assets/audio/jobs/guard/supply/radio_squelch.ogg")
+const INDOOR_BOOT=[preload("res://assets/audio/jobs/guard/foley/step_wood_2.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_5.ogg")]
 const BOOT=[preload("res://assets/audio/street/step_stone_a.ogg"),preload("res://assets/audio/street/step_stone_c.ogg"),preload("res://assets/audio/street/step_stone_e.ogg")]
 const ORIGIN:=Vector3(5.3,.04,-20.56)
 const CREW_COUNT:=5
@@ -36,6 +37,8 @@ const STAGE_OFFSET=[.45,1.8,2.7,.95,3.8]
 # vehicle, fence, cabin wall or dumpsters. These are comedy stage marks only.
 const ENTRY=[Vector3(4.66,.04,-21.42),Vector3(3.1,.04,-21.50),Vector3(3.0,.04,-20.10),Vector3(5.12,.04,-19.55),Vector3(5.12,.04,-18.04),Vector3(5.12,.04,-17.35)]
 const START:=0.75
+const BILL_SPEED:=1.6
+const BILL_ENTRY=[Vector3(-1.97,.04,-4.88),Vector3(-1.97,.04,-4.19),Vector3(-1.41,.04,-3.82),Vector3(-1.35,.04,-3.66)]
 var table
 var van:Node3D
 var van_door:Node3D
@@ -458,6 +461,48 @@ func hide_all()->void:
  if is_instance_valid(flash_lamp):flash_lamp.hide()
  if is_instance_valid(beacon_a):beacon_a.light_energy=0.;beacon_b.light_energy=0.
 
+func bill_route(state:Dictionary,stage:String)->Array:
+ match stage:
+  "approach":return state.get("bill_path",[])
+  "enter":return BILL_ENTRY.duplicate()
+  "exit":
+   var route:=BILL_ENTRY.duplicate();route.reverse();return route
+  "return":return state.get("bill_return",[])
+ return []
+
+func bill_pose(state:Dictionary,dt:float)->void:
+ var stage:String=state.get("bill_stage","")
+ var row:Dictionary=cast[2];var body:Node3D=row.body
+ if stage=="returned":body.hide();return
+ if not state.has("bill_path"):return
+ var sample:Dictionary={}
+ var path:=bill_route(state,stage)
+ if not path.is_empty():sample=_path_point(path,float(state.get("bill_clock",0.)),BILL_SPEED)
+ else:
+  var anchor:Vector3=BILL_ENTRY.back() if stage=="collect" else BILL_ENTRY.front()
+  sample={"pos":anchor,"dir":Vector3.BACK,"moving":false,"distance":0.}
+ body.show();row.prop.hide();row.helmet.show()
+ var location:Vector3=sample.pos
+ var walking:bool=sample.moving and location.distance_to(body.position)>.0005
+ var distance:float=float(row.distance)+(body.position.distance_to(location) if walking else 0.)
+ var direction:Vector3=sample.dir
+ if stage=="collect":
+  direction=table.camera.global_position-to_global(location);direction.y=0.
+ var target_yaw:=atan2(-direction.x,-direction.z)
+ var yaw:=lerp_angle(float(row.yaw),target_yaw,1.-exp(-12.*clampf(dt,0.,.2)))
+ body.position=location;body.rotation=Vector3(0.,yaw,0.)
+ if walking:
+  row.motion.walk(distance,.9,1.,0.)
+  if floori(distance/.39)!=floori(float(row.distance)/.39):
+   var steps:Array=INDOOR_BOOT if location.z> -4.40 else BOOT
+   _sound(steps[int(distance/.39)%steps.size()],location,-19.)
+ else:row.motion.stand(float(state.get("bill_clock",0.)),.0,.22 if stage=="collect" else 0.)
+ row.distance=distance;row.yaw=yaw;row.ground_pos=location;row.pose="billing_"+stage;row.speed=BILL_SPEED if walking else 0.;row.roll=0.
+ var indoors:=location.z> -4.40
+ if row.get("bill_indoors",false)!=indoors:
+  row.bill_indoors=indoors
+  for visual in row.skin.find_children("*","MeshInstance3D",true,false):visual.layers=table.cozy.INTERIOR_LIGHT_LAYER if indoors else 1
+
 func advance(now:float,state:Dictionary,dt:float)->void:
  var due:=float(state.get("service_due",-1.));var end:=float(state.get("service_end",-1.))
  if due<0. or end<0. or now<due or now>end+1. or table.night.finished:
@@ -472,8 +517,11 @@ func advance(now:float,state:Dictionary,dt:float)->void:
   beacon_a.light_energy=.75*(.5+.5*cos(t*8.)) if t<end_t else 0.
   beacon_b.light_energy=.75*(.5-.5*cos(t*8.)) if t<end_t else 0.
  var retreat:float=float(state.get("service_retreat_due",-1.))-due if bool(state.get("service_failed",false)) else -1.
- for i in cast.size():_visual_pose(i,t,end_t,dt,retreat)
- _gate(t,end_t,retreat)
+ var crew_end:float=float(state.get("bill_crew_end",end))-due
+ for i in cast.size():
+  if i==2 and int(state.get("bill_count",0))>0 and state.get("bill_stage","")!="pending":continue
+  _visual_pose(i,t,crew_end,dt,retreat)
+ _gate(t,t+10. if state.get("bill_stage","")=="return" and cast[2].body.position.z< -15.5 else crew_end,retreat)
  if is_instance_valid(van_door):
   van_door.rotation.y=1.04*smoothstep(.15,.65,t)*(1.-smoothstep(5.65,6.1,t))
   van_door.rotation.y=maxf(van_door.rotation.y,1.04*smoothstep(end_t-13.,end_t-12.,t)*(1.-smoothstep(end_t-1.,end_t,t)))

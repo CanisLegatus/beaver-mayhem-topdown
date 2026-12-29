@@ -64,6 +64,7 @@ func _test()->void:
  # Reposition only the test fixture, then use actual authored interaction
  # controls, physically walk through the gate, and see the public test menu.
  at_fixture(Vector3(-1.55,.032,-3.18),table.CHECKIN_TARGET)
+ lab.guard_stock.pest_debt=8 # Unpaid P.E.S.T. remainder from the successful service.
  night.raids=[];night.index=0;night.radio={}
  Watch.tick(night,Watch.DURATION-night.seconds-.35)
  await wait(.5)
@@ -71,9 +72,9 @@ func _test()->void:
  check(head.primary.text=="Завершить смену" and head.tool=="checkin" and head.primary.visible,"same terminal now offers checkout")
  await native_frame("guard-r9-checkout")
  await button(head.primary)
- check(l.checkout=="dialing" and l.delay<=10. and lab.screen.test_guard_wallet==starting_wallet+105 and night.checkin.phase=="finished","physical checkout settles once and queues phone")
+ check(l.checkout=="dialing" and l.delay<=10. and lab.screen.test_guard_wallet==starting_wallet+97 and night.checkin.phase=="finished" and l.pest_withheld==8 and lab.guard_stock.pest_debt==0,"physical checkout settles once and queues phone")
  lab.guard_action("checkout")
- check(lab.screen.test_guard_wallet==starting_wallet+105 and not table.leave_shift(),"no duplicate credit and no bypassing phone/gate")
+ check(lab.screen.test_guard_wallet==starting_wallet+97 and not table.leave_shift(),"no duplicate credit and no bypassing phone/gate")
  var ringer_delay:float=l.delay
  at_fixture(Vector3(-1.27,.03,-3.12),Props.PHONE_AT+Vector3.UP*.08)
  await wait(ringer_delay+.20)
@@ -83,7 +84,7 @@ func _test()->void:
  await wait(.55)
  check(l.checkout=="answered" and table.checkout_speech_started and not table.guard_overlay_open(),"receiver animation and voice precede the statement")
  await wait(5.2)
- check(l.checkout=="receipt" and table.guard_overlay_kind=="receipt" and table.guard_overlay.get_child(1).text.contains("Чистый итог смены: +$105"),"real statement view shows correct net")
+ check(l.checkout=="receipt" and table.guard_overlay_kind=="receipt" and table.guard_overlay.get_child(1).text.contains("Чистый итог смены: +$97"),"real statement view shows correct net")
  await native_frame("guard-r9-receipt")
  await button(table.guard_overlay.get_child(2))
  check(table.can_leave_shift() and not table.leave_shift() and is_instance_valid(lab),"receipt acknowledged but cannot remotely leave")

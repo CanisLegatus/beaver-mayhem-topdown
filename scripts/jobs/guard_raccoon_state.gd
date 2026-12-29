@@ -382,6 +382,17 @@ static func valid(v:Variant)->bool:
   if not v.destroyed_sacks is Array or v.destroyed_sacks.size()>6:return false
   for index in v.destroyed_sacks:
    if not index is int or index<0 or index>5:return false
+ if v.has("bill_count"):
+  if not v.bill_count is int or v.bill_count<0 or v.bill_count>MAX_CAST:return false
+  if v.bill_count>0:
+   if v.get("bill_stage") not in ["pending","approach","wait","enter","collect","exit","return","returned"] or not v.get("bill_settled") is bool:return false
+   for key in ["bill_started","bill_clock","bill_last","bill_crew_end"]:
+    if v.has(key) and (not (v[key] is int or v[key] is float) or not is_finite(float(v[key])) or v[key]<0 or v[key]>MAX_TIME):return false
+   for key in ["bill_path","bill_return"]:
+    if v.has(key):
+     if not v[key] is Array or v[key].size()>256:return false
+     for point in v[key]:
+      if not point is Vector3 or not point.is_finite() or point.length()>40.:return false
  var damage=v.get("damage")
  if not damage is Dictionary:return false
  for k in ITEMS:
@@ -929,6 +940,7 @@ static func tick(v:Dictionary,n:Dictionary,stock:Dictionary,open:Dictionary,sack
    var voices:=0
    for actor:Dictionary in v.actors:
     if actor.phase in ["waiting","gone"]:continue
+    actor.pest_target=actor.phase not in ["escape","exit_room"] and not actor.get("permanent_retreat",false)
     actor.panic_at=float(v.last)+float(int(actor.id/6))*STEP
     if voices<3:
      cues.append({"kind":"agitated","pos":actor.pos,"inside":actor.inside});voices+=1
@@ -948,6 +960,10 @@ static func tick(v:Dictionary,n:Dictionary,stock:Dictionary,open:Dictionary,sack
   for key in v.get("pressures",{}).keys():
    if open.get(key,false) or (not v.pressures[key].done and not v.actors.any(func(a):return a.phase=="pressure" and a.get("pressure_portal","")==key and a.path.is_empty())):v.pressures.erase(key)
   if v.actors.all(func(a):return a.phase=="gone"):
+   if v.phase=="service" and v.get("service_started",false) and not v.get("service_failed",false) and not v.get("service_failure_selected",false):
+    v.bill_count=v.actors.filter(func(actor):return actor.get("pest_target",false)).size()
+    if v.bill_count>0:
+     v.bill_started=float(v.last);v.bill_settled=false;v.bill_stage="pending";v.bill_clock=0.
    v.phase="done";v.dog_id=-1;v.dog_until=0.
    cues.append({"kind":"clear","pos":Vector3.ZERO,"inside":true});return cues
  return cues
