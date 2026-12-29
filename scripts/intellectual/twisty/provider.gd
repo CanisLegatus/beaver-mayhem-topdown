@@ -90,6 +90,12 @@ static func new_game(game:String,variant:String,seed:int,options:Dictionary={})-
 	var k=GAMES.find(game)
 	if not variant in VARIANTS[k]:return {}
 	var s=_solved(game,variant,seed)
+	if options.has("setup_sequence"):
+		if not game in ["rubik","ghost_cube"] or not options.setup_sequence is String:return {}
+		var actions=parse_notation(s,options.setup_sequence)
+		if actions.is_empty():return {}
+		for a in actions:_advance(s,a);s.scramble.append(a.id);s.inverse.push_front(_inverse(a))
+		return s
 	if options.get("mode","random")=="solved":return s
 	var rng=RandomNumberGenerator.new();rng.seed=seed
 	var n=clampi(int(options.get("scramble_length",35 if game=="hypercube4" else (20 if game=="square1" else 15+int(s.n)*5))),1,120)
@@ -98,6 +104,17 @@ static func new_game(game:String,variant:String,seed:int,options:Dictionary={})-
 		var actions=legal_actions(s).filter(func(x):return x.id!=prev)
 		if actions.is_empty():break
 		var a=actions[rng.randi_range(0,actions.size()-1)]
+		if game=="square1":
+			# Uniformly picking among 22 ring turns and one slash would
+			# overwhelmingly produce superficial rotations. Scramble with
+			# actual aligned seams and repeated exchanges of angular sectors.
+			var preferred=[]
+			for candidate in actions:
+				if candidate.type=="slice" and (i%3==2 or i==n-1):preferred=[candidate];break
+				if candidate.type=="rotate" and candidate.row==("top" if i%3==0 else "bottom"):
+					var row=_roll(s[candidate.row],candidate.steps)
+					if row[11]!=row[0] and row[5]!=row[6]:preferred.append(candidate)
+			if not preferred.is_empty():a=preferred[rng.randi_range(0,preferred.size()-1)]
 		_advance(s,a);s.scramble.append(a.id);var rev=_inverse(a);s.inverse.push_front(rev);prev=rev.id
 	if solved(s):
 		var a=legal_actions(s)[0]
@@ -174,7 +191,11 @@ static func validate(s:Dictionary)->bool:
 	if not s.get("game","") in GAMES:return false
 	var k=GAMES.find(s.game)
 	if not s.get("variant","") in VARIANTS[k] or not s.get("status","") in ["playing","won"]:return false
-	if not s.get("move",0) is int or not s.get("moves",null) is int or s.moves<0 or s.get("turn")!=0:return false
+	if not s.get("moves",null) is int or s.moves<0 or s.get("turn")!=0:return false
+	if not s.get("seed",null) is int or not s.get("elapsed_ms",null) is int or s.elapsed_ms<0:return false
+	for field in ["history","inverse","scramble"]:
+		if not s.get(field) is Array:return false
+	if s.history.size()!=s.moves:return false
 	if s.game=="square1":
 		var seen={}
 		for row in ["top","bottom"]:
@@ -187,7 +208,7 @@ static func validate(s:Dictionary)->bool:
 				if x%2==0 and p[posmod(i-1,12)]!=x and p[(i+1)%12]!=x:return false
 		for i in 16:
 			if seen.get(i,0)!=(2 if i%2==0 else 1):return false
-		return s.get("middle") in [0,1]
+		return s.get("middle") in [0,1] and (s.status!="won" or solved(s))
 	var n:=int(s.get("n",0));var d:=int(s.get("dim",0))
 	if d!=(4 if s.game=="hypercube4" else 3) or n!=(int(s.variant[0]) if s.game=="rubik" else 3):return false
 	var expected=int(pow(n,d)-pow(n-2,d));var pieces=s.get("pieces",[])
@@ -243,10 +264,34 @@ static func notation(s:Dictionary)->Array:
 		elif b[0] in ["top","bottom"]:out.append("(%s,%s)"%[b[1] if b[0]=="top" else "0",b[1] if b[0]=="bottom" else "0"])
 		elif b.size()==6:
 			var a=int(b[1]);var x=int(b[2]);var layer=int(b[3]);var q=int(b[4]);var c=int(b[5])
-			if s.dim==4:out.append("%s%s:%s%s%s"%["XYZW"[c],"+" if layer>0 else "−","XYZW"[a],"XYZW"[x],"+" if q>0 else "−"])
+			if s.dim==4:out.append("%s%s:%s%s%s"%["XYZW"[c],"+" if layer>0 else ("−" if layer<0 else "0"),"XYZW"[a],"XYZW"[x],"+" if q>0 else "−"])
 			elif abs(layer)==s.n-1:
 				var name=[["L","R"],["D","U"],["B","F"]][c][1 if layer>0 else 0]
 				var clockwise=signi(layer)*q*(1 if ((a+1)%3==x) else -1)<0
 				out.append(name if clockwise else name+"'")
 			else:out.append("%s[%d]%s"%["XYZ"[c],(layer+s.n-1)/2+1,"+" if q>0 else "−"])
+	return out
+
+
+# Standard outer-face notation and Rw-style multi-slice turns for exercises.
+# Wide turns are exact commuting single-layer quarter turns in the model.
+static func parse_notation(s:Dictionary,sequence:String)->Array:
+	var out=[]
+	if sequence.length()>4096:return []
+	for token in sequence.replace("
+"," ").split(" ",false):
+		var name:=token
+		var double:=name.ends_with("2")
+		var rev:=name.ends_with("'")
+		if double or rev:name=name.substr(0,name.length()-1)
+		var wide:=1
+		if name.ends_with("w"):wide=2;name=name.substr(0,name.length()-1)
+		var axis:Dictionary={"R":[0,1],"L":[0,-1],"U":[1,1],"D":[1,-1],"F":[2,1],"B":[2,-1]}
+		if not axis.has(name) or wide>=s.n:return []
+		var c:int=axis[name][0];var sg:int=axis[name][1];var ab=[]
+		for j in 3:
+			if j!=c:ab.append(j)
+		var q:int=-sg*(1 if ((ab[0]+1)%3==ab[1]) else -1)*(-1 if rev else 1)
+		for count in (2 if double else 1):
+			for i in wide:out.append(_move(ab[0],ab[1],sg*(s.n-1-2*i),q,c))
 	return out

@@ -31,7 +31,7 @@ func setup(id:String,v:String,e:Vector2,cam:Camera3D):
 	holder=Node3D.new();holder.name="PhysicalPuzzle";add_child(holder)
 	parts.clear();meshes.clear()
 	holder.position.y=minf(e.x,e.y)*.50
-	holder.rotation=Vector3(-.2,.35,0)
+	holder.rotation=Vector3(.62,0,0) if game=="hypercube4" else Vector3(.20,.35,0)
 	_scale=minf(e.x,e.y)*.51
 	if not is_instance_valid(_sound):
 		_sound=AudioStreamPlayer3D.new();add_child(_sound)
@@ -135,10 +135,10 @@ func _square(v:Dictionary,animate:bool):
 	for j in 2:
 		var key:="middle"+str(j);seen[key]=true
 		if not meshes.has(key):
-			var box:=BoxMesh.new();box.size=Vector3(1.0,.13,2.0);box.material=Geo.material(Color("#343a40"));meshes[key]=box
+			meshes[key]=Geo.square_middle(j)
 		var node=_node(key,meshes[key],{"row":"middle"})
-		node.scale=Vector3.ONE*unit;node.position=Vector3((-.5 if j==0 else .5)*unit,0,0)
-		node.rotation.x=PI*int(v.middle) if j==1 else 0.
+		node.scale=Vector3.ONE*unit;node.position=Vector3.ZERO
+		node.basis=Basis(Vector3(cos(PI/12.),0,sin(PI/12.)),PI*int(v.middle) if j==0 else 0.).scaled(Vector3.ONE*unit)
 	_clear_unused(seen)
 
 func _four(v:Dictionary,animate:=false):
@@ -189,12 +189,13 @@ func _four(v:Dictionary,animate:=false):
 
 	_clear_unused(seen)
 	_labels(not projected,unit)
+	_projection_frame(unit,projected)
 func _labels(visible_:bool,unit:float):
 	for cell in 8:
 		var key:="CellAxis%d"%cell
 		var text:Label3D=holder.get_node_or_null(key)
 		if text==null:
-			text=Label3D.new();text.name=key;holder.add_child(text);text.text="XYZW"[cell/2]+("+" if cell%2 else "−");text.font_size=32;text.pixel_size=.00035;text.modulate=FACE_COLORS[cell];text.rotation.x=-PI*.5;text.outline_size=3
+			text=Label3D.new();text.name=key;holder.add_child(text);text.text="XYZW"[cell/2]+("+" if cell%2 else "−");text.font_size=40;text.pixel_size=.00055;text.modulate=FACE_COLORS[cell];text.billboard=BaseMaterial3D.BILLBOARD_ENABLED;text.outline_size=4
 		text.position=Vector3((float(cell%4)-1.5)*unit*3.4,unit*1.6,(float(cell/4)-.5)*unit*3.5)
 		text.visible=visible_
 	# Open instrument carriage: low chamfered supports keep the eight 3D
@@ -208,6 +209,31 @@ func _labels(visible_:bool,unit:float):
 		rail.position=Vector3(0,-unit*1.72,(float(j)-.5)*unit*3.5)
 		rail.scale=Vector3(unit*13.4,unit*.24,unit*2.8)
 		rail.visible=visible_
+func _project_vertex(q:Array,unit:float)->Vector3:
+	var x:float=q[0];var w:float=q[3]
+	var xx:=cos(_projection_angle)*x-sin(_projection_angle)*w
+	var ww:=sin(_projection_angle)*x+cos(_projection_angle)*w
+	return Vector3(xx,float(q[1]),float(q[2]))*unit*2.7*5./(5.-ww)
+func _projection_frame(unit:float,visible_:bool):
+	var frame:MeshInstance3D=holder.get_node_or_null("4DProjectionFrame")
+	if frame==null:
+		frame=MeshInstance3D.new();frame.name="4DProjectionFrame";holder.add_child(frame)
+		frame.material_override=Geo.material(Color("#a7c7c9"),.4,.4)
+	frame.visible=visible_
+	if not visible_:return
+	var mesh:=ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	var points=[]
+	for i in 16:
+		var q=[]
+		for j in 4:q.append((1.5 if i&(1<<j) else -1.5))
+		points.append(q)
+	for i in 16:
+		for j in 4:
+			var other:=i^(1<<j)
+			if other<i:continue
+			mesh.surface_add_vertex(_project_vertex(points[i],unit));mesh.surface_add_vertex(_project_vertex(points[other],unit))
+	mesh.surface_end();frame.mesh=mesh
 func _dot_mesh(index:int)->Mesh:
 	var key:="dot"+str(index%8)
 	if not meshes.has(key):

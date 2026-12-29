@@ -56,7 +56,7 @@ static func cubie(home:Array,n:int,ghost:=false)->ArrayMesh:
 		for ax in 3:
 			for sg in [-1,1]:
 				var normal:Vector3=rot[ax]*sg
-				planes.append(Plane(normal,1.31+normal.dot(shifted)));colors.append(Color("#e8e1cf"))
+				planes.append(Plane(normal,1.31+normal.dot(shifted)));colors.append(Color("#bdb9ac"))
 	else:
 		# Small bevels on coloured plastic corners; no plain box prims.
 		for a in 3:
@@ -72,11 +72,14 @@ static func wedge(units:int,is_top:bool,home_angle:float)->ArrayMesh:
 	# angular segments, an edge one. The perimeter hits the square's edges.
 	var rad:=PI/6.;var begin:=home_angle;var end:=begin+units*rad
 	var points:Array=[Vector3.ZERO]
+	# Only actual polygon corners and boundary intersections. Sampling
+	# points along a straight edge produced artificial strips in lighting.
 	var angles=[begin]
-	for i in range(1,units*8):
-		var a=begin+(end-begin)*float(i)/float(units*8)
-		angles.append(a)
-	angles.append(end)
+	for i in range(-8,9):
+		var a:=PI*.25+float(i)*PI*.5
+		if a>begin+.0001 and a<end-.0001:angles.append(a)
+	angles.append(end);angles.sort()
+
 	for a in angles:
 		var v:=Vector2(cos(a),sin(a));v=v/maxf(absf(v.x),absf(v.y))
 		points.append(Vector3(v.x,0,v.y))
@@ -93,7 +96,18 @@ static func wedge(units:int,is_top:bool,home_angle:float)->ArrayMesh:
 	for i in poly.size():
 		var a:Vector3=poly[i];var b:Vector3=poly[(i+1)%poly.size()]
 		var mid:Vector3=(a+b)*.5
-		var normal:=Vector3(mid.x,0,mid.z).normalized()
-		var color:Color=Color("#292d2e") if i==0 or i==poly.size()-1 else [Color("#da493b"),Color("#2572b8"),Color("#ef9638"),Color("#239255")][posmod(roundi(atan2(mid.z,mid.x)/(PI/2.)),4)]
+		var edge:=b-a
+		var normal:=Vector3(edge.z,0,-edge.x).normalized()
+		if normal.dot(mid-center)<0.:normal=-normal
+		var color:Color=Color("#292d2e") if i==0 or i==poly.size()-1 else [Color("#da493b"),Color("#2572b8"),Color("#ef9638"),Color("#239255")][posmod(roundi(atan2(normal.z,normal.x)/(PI/2.)),4)]
 		_add_face(st,[a+Vector3.UP*y0,b+Vector3.UP*y0,b+Vector3.UP*y1,a+Vector3.UP*y1],normal,color)
 	var m=material(Color.WHITE);m.vertex_color_use_as_albedo=true;st.set_material(m);return st.commit()
+
+
+static func square_middle(half:int)->Mesh:
+	var planes:Array=[Plane(Vector3.RIGHT,1.),Plane(Vector3.LEFT,1.),Plane(Vector3.FORWARD,1.),Plane(Vector3.BACK,1.),Plane(Vector3.UP,.065),Plane(Vector3.DOWN,.065)]
+	var cut:=Vector3(cos(PI/12.),0,sin(PI/12.))
+	planes.append(Plane(cut*(-1 if half==0 else 1),0.))
+	var colors=[]
+	for i in planes.size():colors.append(Color("#3a4045") if i!=6 else Color("#222629"))
+	return solid(planes,Vector3.ZERO,colors,.978)
