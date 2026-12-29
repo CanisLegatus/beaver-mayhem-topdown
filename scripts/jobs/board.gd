@@ -723,3 +723,10 @@ func intellectual_store()->Dictionary:
 func intellectual_book_take(id:String)->bool:
  var bag=_book_bag()
  return bag!=null and bag.take_book(id)
+
+func intellectual_selected()->String:
+ var bag=_book_bag()
+ return "" if bag==null else bag.intellectual_selected
+func intellectual_select(id:String)->void:
+ var bag=_book_bag()
+ if bag!=null:bag.intellectual_selected=id

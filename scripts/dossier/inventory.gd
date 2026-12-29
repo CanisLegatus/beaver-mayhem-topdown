@@ -2,6 +2,8 @@ extends RefCounted
 ## Owned objects, not a catalog. Item actions delegate to the existing inventory,
 ## quick-slot and book systems; the dossier never mutates their state directly.
 const Books=preload("res://scripts/books/catalog.gd")
+const Registry=preload("res://scripts/intellectual/shared/registry.gd")
+const Store=preload("res://scripts/intellectual/shared/store.gd")
 const Inv=preload("res://scripts/systems/inventory.gd")
 const FONT=preload("res://assets/ui/front_menu/menu-text.ttf")
 const BOLD=preload("res://assets/ui/front_menu/menu-bold.ttf")
@@ -11,7 +13,7 @@ const MUTED=Color("#aebbb3")
 const GOLD=Color("#e8bc78")
 const TEAL=Color("#78c5b0")
 const EDGE=Color("#394c4b")
-const TABS={"weapons":"Оружие","supplies":"Припасы","books":"Книги"}
+const TABS={"weapons":"Оружие","supplies":"Припасы","books":"Книги","games":"Игры"}
 const SUPPLIES={
  "heal":["Аптечка","Полностью восстанавливает здоровье. Используйте после ранения."],
  "speed":["Беговой тоник","На 20 секунд увеличивает скорость бега на 45%."],
@@ -45,7 +47,7 @@ static func build(view,body:Control)->void:
  for i in TABS.size():
   var key:String=TABS.keys()[i]
   var count:int=data[key].size()
-  var b:=_button(body,TABS[key]+"   %02d"%count,Rect2(12+i*165,6,155,44),key==category)
+  var b:=_button(body,TABS[key]+"   %02d"%count,Rect2(12+i*145,6,138,44),key==category)
   b.name="InventoryTab_"+key
   b.pressed.connect(func():
    state["inventory.category"]=key
@@ -57,8 +59,8 @@ static func build(view,body:Control)->void:
  _plate(body,Rect2(339,56,553,285),INK,EDGE,3)
  if rows.is_empty():
   _label(body,"Пока пусто",Rect2(27,65,278,44),19,MUTED)
-  var empty_title:String={"books":"В сумке нет книг","supplies":"В сумке нет припасов","weapons":"В сумке нет оружия"}[category]
-  var empty_note:String={"books":"Возьмите книги на полке дома. Здесь можно продолжить чтение с закладки.","supplies":"Припасы и улучшения продаются в тавернах, мастерских и оружейных.","weapons":"Найденное и купленное оружие появится здесь."}[category]
+  var empty_title:String={"games":"В сумке нет игр","books":"В сумке нет книг","supplies":"В сумке нет припасов","weapons":"В сумке нет оружия"}[category]
+  var empty_note:String={"games":"Возьмите футляр со шкафа интеллектуальных игр в сторожке.","books":"Возьмите книги на полке дома. Здесь можно продолжить чтение с закладки.","supplies":"Припасы и улучшения продаются в тавернах, мастерских и оружейных.","weapons":"Найденное и купленное оружие появится здесь."}[category]
   _label(body,empty_title,Rect2(358,88,510,48),22,PAPER,true)
   _label(body,empty_note,Rect2(360,144,504,100),17,MUTED,false,true)
   return
@@ -111,6 +113,13 @@ static func build(view,body:Control)->void:
  note_label.name="InventoryDetailNote"
  if category=="weapons":
   _slots(view,body,item)
+ elif category=="games":
+  var selected:bool=g.inventory.intellectual_selected==item.id
+  _label(body,"Выбрано для размещения" if selected else "Сохранённый экземпляр",Rect2(352,255,262,60),17,TEAL)
+  var choose:=_button(body,"Выбрать предмет",Rect2(624,263,253,56),true)
+  choose.pressed.connect(func():
+   g.inventory.intellectual_selected=item.id
+   view.open_dossier("inventory"))
  elif category=="books":
   var page:int=g.inventory.book_page(item.id)
   _label(body,"Закладка: стр. %d"%(page+1) if page>0 else "Не начата",Rect2(352,255,262,60),17,TEAL)
@@ -154,7 +163,7 @@ static func _use_blocked(g,id:String)->String:
  return ""
 
 static func owned(g)->Dictionary:
- var items:={"weapons":[],"supplies":[],"books":[]}
+ var items:={"weapons":[],"supplies":[],"books":[],"games":[]}
  var k=g.equipment
  var order:Array=[k.quick[k.active_slot]]
  for i in range(-1,k.ITEMS.size()):
@@ -178,12 +187,17 @@ static func owned(g)->Dictionary:
   if n<=0:continue
   var path:String="res://assets/ui/medkit.png" if id=="heal" else "res://assets/ui/tonic.png" if id=="speed" else "res://assets/item_"+id+".png"
   items.supplies.append({"id":id,"title":SUPPLIES[id][0],"note":SUPPLIES[id][1],"kind":"Постоянное улучшение" if id in ["armor","damage","rate"] else "Предмет","tag":"× %d"%n,"art":load(path) if ResourceLoader.exists(path) else null})
- for id:String in Books.ORDER:
+ for id:String in Books.ORDER+Books.intellectual_order():
   if not g.inventory.owns_book(id):continue
   var data:Dictionary=Books.ITEMS[id]
   var first_page:int=g.inventory.book_page(id)
   items.books.append({"id":id,"title":data.title,"note":"Читать можно с сохранённой страницы." if first_page>0 else "Откройте книгу, чтобы начать чтение. Страница сохранится при выходе.",
    "kind":"Книга","tag":"стр. %d"%(first_page+1) if first_page>0 else "","cover":data})
+ for record:Dictionary in Store.held(g.inventory.intellectual_games):
+  var game:=Registry.row(record.game)
+  if game.is_empty():continue
+  var cover_path:="res://assets/books/intellectual/covers/%s.svg"%record.game
+  items.games.append({"id":record.id,"title":game.title,"note":"Состояние и результат сохраняются за этим экземпляром. Разместите на подходящей рабочей поверхности.","kind":"Физическая игра","tag":"✓" if g.inventory.intellectual_selected==record.id else "","art":load(cover_path) if ResourceLoader.exists(cover_path) else null})
  return items
 
 static func _slots(view,body:Control,item:Dictionary)->void:

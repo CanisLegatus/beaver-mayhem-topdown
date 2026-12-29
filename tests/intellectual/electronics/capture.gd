@@ -13,8 +13,8 @@ func shot(name:String)->void:
 func _capture()->void:
  root.size=Vector2i(1280,720)
  var scene=Node3D.new();root.add_child(scene)
- var env=WorldEnvironment.new();env.environment=Environment.new();env.environment.background_mode=Environment.BG_COLOR;env.environment.background_color=Color("#142620");env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.environment.ambient_light_color=Color("#eddbc0");env.environment.ambient_light_energy=.7;scene.add_child(env)
- var light=DirectionalLight3D.new();scene.add_child(light);light.rotation_degrees=Vector3(-65,-25,0);light.light_energy=1.5;light.shadow_enabled=true
+ var env=WorldEnvironment.new();env.environment=Environment.new();env.environment.background_mode=Environment.BG_COLOR;env.environment.background_color=Color("#142620");env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.environment.ambient_light_color=Color("#eddbc0");env.environment.ambient_light_energy=.45;scene.add_child(env)
+ var light=DirectionalLight3D.new();scene.add_child(light);light.rotation_degrees=Vector3(-65,-25,0);light.light_energy=1.03;light.shadow_enabled=true
  var camera=Camera3D.new();scene.add_child(camera);camera.position=Vector3(0,1.10,.50);camera.fov=39.;camera.look_at(Vector3.ZERO);camera.current=true
  var bench=S.new();scene.add_child(bench);bench.setup("digital_electronics","course",Vector2(1.12,.70),camera)
  var state=P.new_game("digital_electronics","course",1,{"lesson":1})

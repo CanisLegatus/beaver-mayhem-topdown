@@ -31,11 +31,14 @@ var book_reader:Control
 func setup(table,store:Dictionary)->void:
  t=table;data=store
  Store.ensure_collection(data,"guard")
+ if is_instance_valid(t.card_book_board):
+  var selected:String=t.card_book_board.intellectual_selected()
+  if data.instances.has(selected) and data.instances[selected].location=="inventory":held_id=selected
  var resource="res://scripts/intellectual/shared/cabinet.gd"
  if ResourceLoader.exists(resource):
   cabinet=load(resource).new()
   t.space.add_child(cabinet)
-  cabinet.position=Vector3(2.55,.82,-3.75)
+  cabinet.position=Vector3(2.60,.82,-3.75)
   cabinet.rotation.y=-PI*.5
   cabinet.setup(data,"guard")
   t.cozy.mark_room(cabinet)
@@ -55,6 +58,7 @@ func select_slot(key:String)->bool:
  if has_carry():return false
  if not Store.move(data,id,"inventory",""):return false
  held_id=id;cabinet.refresh()
+ if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select(id)
  t._set_notice("Взято: "+String(Registry.row(r.game).title),t.AQUA)
  if Registry.row(r.game).placement=="held":return open_carried()
  t._set_notice("Подойдите к рабочему столу, чтобы разложить игру.",t.AQUA)
@@ -64,6 +68,7 @@ func return_to_cabinet()->bool:
  var r:=_record(held_id)
  if not Store.move(data,held_id,"guard","cabinet:"+r.game):return false
  held_id=""
+ if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select("")
  if is_instance_valid(cabinet):cabinet.refresh()
  return true
 func open_carried()->bool:
@@ -86,7 +91,7 @@ func open_carried()->bool:
   focus_pose=pos_before;focus_fov=fov_before
  else:
   t.space.add_child(anchor);anchor.position=Vector3(0,.808,-3.865)
-  var scale_factor:=minf(1.,minf(1.02/size.x,.57/size.y));size*=scale_factor
+  var scale_factor:=minf(1.,minf(1.8/size.x,.78/size.y));size*=scale_factor
   for mesh in t.board_space.get_children():
    if mesh is Node3D and mesh.visible:
     hidden.append(mesh);mesh.hide()
@@ -98,8 +103,12 @@ func open_carried()->bool:
   t.camera.fov=focus_fov;t.camera.transform=focus_pose
   t.head_look.wanted=focus_pose
  glance_pose=pos_before;glancing=false
+ if r.game=="domino" and r.get("state")==null and not r.has("initial_options"):r.initial_options={"zhuchka":true}
  host=Host.new();host.setup(data,held_id,anchor,t.camera,size)
- if t.durak_wallet.size()==2:host.wallet=[t.durak_wallet[0],t.durak_wallet[1]]
+ if t.durak_wallet.size()==2:host.wallet=[t.durak_wallet[0],func(delta:int)->bool:
+  if not bool(t.durak_wallet[1].call(delta)):return false
+  t.Payroll.note_wallet(t.night,"cards_cash",delta)
+  return true]
  host.notice.connect(func(message):t._set_notice(message,t.AQUA))
  host.ready_for_play.connect(func():if is_instance_valid(host.surface):t.cozy.mark_room(host.surface))
  host.commands_requested.connect(_commands)
@@ -127,7 +136,15 @@ func _variants()->void:
  for n in command_bar.get_children():command_bar.remove_child(n);n.queue_free()
  for a in actions:
   var b=Button.new();b.text=str(a.get("title",a.get("label",a.id)));command_bar.add_child(b)
-  b.pressed.connect(func():if is_instance_valid(host):host.begin(str(a.id)))
+  b.pressed.connect(func():
+   if not is_instance_valid(host):return
+   if host.record.game=="domino":_domino_stakes(str(a.id))
+   else:host.begin(str(a.id)))
+func _domino_stakes(variant:String)->void:
+ for n in command_bar.get_children():command_bar.remove_child(n);n.queue_free()
+ for amount in [0,2,5,10,20]:
+  var b=Button.new();b.text="Без ставки" if amount==0 else "$%d"%amount;command_bar.add_child(b)
+  b.pressed.connect(func():if is_instance_valid(host):host.begin(variant,{"zhuchka":true},amount))
 func _open_book()->void:
  if not is_instance_valid(host) or host.busy() or is_instance_valid(book_reader):return
  var item:=Catalog.item_for_intellectual(String(host.record.get("game","")))
@@ -161,6 +178,8 @@ func _exercise(ex:Dictionary)->void:
  # Practice is another persistent instance; never overwrite a real party.
  t.close_guard_overlay()
  held_id=String(r.id)
+ Store.move(data,held_id,"inventory","")
+ if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select(held_id)
  open_carried()
 func input(e:InputEvent)->void:
  if not is_instance_valid(host) or t._guard_asleep():return

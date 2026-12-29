@@ -26,6 +26,7 @@ func equip_weapon(index:int,slot:int)->bool:
 var counts={"heal":0,"speed":0,"resurrection":0}
 var book_marks:Dictionary={}
 var intellectual_games:Dictionary=IntellectualStore.fresh()
+var intellectual_selected:String=""
 var _reading_progress:Dictionary={}
 var armor=0
 var boost=0.0
@@ -75,9 +76,11 @@ func owns_book(id:String)->bool:return book_marks.has(id)
 func book_page(id:String)->int:return int(book_marks.get(id,0))
 func mark_book(id:String,page:int)->void:
  if owns_book(id):book_marks[id]=maxi(0,page)
-func snapshot():return {"intellectual_games":intellectual_games.duplicate(true),"reading_progress":_reading_progress.duplicate(true),"counts":counts.duplicate(),"weapons":weapons.duplicate(),"books":book_marks.duplicate(),"armor":armor,"boost":boost,"reviving":reviving}
+func snapshot():return {"intellectual_selected":intellectual_selected,"intellectual_games":intellectual_games.duplicate(true),"reading_progress":_reading_progress.duplicate(true),"counts":counts.duplicate(),"weapons":weapons.duplicate(),"books":book_marks.duplicate(),"armor":armor,"boost":boost,"reviving":reviving}
 func restore(data):
  intellectual_games=IntellectualStore.restore(data.get("intellectual_games",{}))
+ intellectual_selected=str(data.get("intellectual_selected",""))
+ if not intellectual_games.instances.has(intellectual_selected):intellectual_selected=""
  var owned:Variant=data.get("weapons",null)
  if owned is Dictionary:
   for key in weapons:weapons[key]=clampi(int(owned.get(key,0)),0,1)

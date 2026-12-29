@@ -101,3 +101,8 @@ static func item_for_intellectual(id:String)->String:
 static func is_rich(id:String)->bool:return is_card(id) or is_intellectual(id)
 static func rich_id(id:String)->String:
  return id.substr(INT_PREFIX.length()) if is_intellectual(id) else card_id(id)
+
+static func intellectual_order()->Array[String]:
+ var out:Array[String]=[]
+ for id:String in INTELLECTUAL_IDS:out.append(INT_PREFIX+id)
+ return out

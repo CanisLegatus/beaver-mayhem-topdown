@@ -35,7 +35,7 @@ func _ready()->void:
  list.follow_focus=true;list.scroll_deadzone=12;add_child(list)
  row=VBoxContainer.new();row.size_flags_horizontal=SIZE_EXPAND_FILL;row.add_theme_constant_override("separation",7);list.add_child(row)
  details=Control.new();details.position=Vector2(619,144);details.size=Vector2(309,355);add_child(details)
- for id:String in Books.ORDER:
+ for id:String in Books.ORDER+Books.intellectual_order():
   if (at_shelf and not Books.ITEMS[id].get("purchase_only",false)) or inventory.owns_book(id):_add_volume(id)
  if actions.is_empty():
   Style.label(self,"В рюкзаке ещё нет книг.",Rect2(52,180,520,45),23,Style.MUTED,true)

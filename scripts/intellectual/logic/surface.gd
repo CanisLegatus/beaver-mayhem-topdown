@@ -63,16 +63,16 @@ func _button(p:Vector2,sz:Vector2,text:String,a:Dictionary)->void:
 	_tag(pieces,text,p,minf(extent.y*.041,.016),"#f3e2be",board_height+.0075)
 	_target(p,sz,a)
 func _build_base()->void:
-	var wood="res://assets/jobs/guard/pine.png"
+	var wood="res://assets/intellectual/logic/wood.webp"
 	if game=="sprouts" or game=="einstein":
-		_plate(base,Vector2(.5,.5),Vector2(.985,.985),.012,"#796044",0.,.004,wood)
+		_plate(base,Vector2(.5,.5),Vector2(.985,.985),.012,"#e8d2ac",0.,.004,wood)
 		_plate(base,Vector2(.5,.5),Vector2(.954,.937),.003,"#e2d6b3",.012,.003)
-		board_height=.015
+		board_height=.0153
 	else:
-		var color="#4d3628" if game=="mastermind" else "#333c3d" if game=="lights_out" else "#665742"
+		var color="#cdb797" if game=="mastermind" else "#333c3d" if game=="lights_out" else "#665742"
 		_plate(base,Vector2(.5,.5),Vector2(.99,.99),.02,color,0.,.005,wood if game!="lights_out" else "")
-		_plate(base,Vector2(.5,.5),Vector2(.96,.95),.003,"#9f7750" if game=="mastermind" else "#273332" if game=="lights_out" else "#b8a685",.020,.003,wood if game=="mastermind" else "")
-		board_height=.023
+		_plate(base,Vector2(.5,.5),Vector2(.96,.95),.003,"#eedbbe" if game=="mastermind" else "#273332" if game=="lights_out" else "#b8a685",.020,.003,wood if game=="mastermind" else "")
+		board_height=.0233
 		for x in [.034,.966]:
 			for z in [.036,.964]:
 				_peg(base,Vector2(x,z),.004,.003,"#b7a074",board_height,.75)
@@ -114,17 +114,18 @@ func _mastermind()->void:
 	var hist:Array=observation.history
 	var top=.12;var step=.68/float(limit)
 	var r=minf(extent.x*.037,extent.y*step*.32)
-	_label("MASTER MIND  •  "+str(n)+" × "+str(k),Vector2(.5,.055),.042)
+	_label("MASTER MIND  •  "+str(n)+" × "+str(k),Vector2(.5,.055),.042,"#f7e1b5")
 	for row in limit:
 		var y=top+step*(row+.5)
-		_label(str(row+1),Vector2(.10,y),.026)
+		_label(str(row+1),Vector2(.10,y),.026,"#e8cda3")
 		for j in n:
 			var p=Vector2(.22+float(j)*.48/float(maxi(1,n-1)),y)
-			_peg(pieces,p,r*1.04,.0025,"#5b402c",board_height)
+			_peg(pieces,p,r*1.07,.0025,"#33271d",board_height)
+			_peg(pieces,p,r*.80,.0015,"#624a35",board_height+.0025)
 			var color=-1
 			if row<hist.size():color=int(hist[row].code[j])
 			elif row==hist.size() and j<observation.draft.size():color=int(observation.draft[j])
-			if color>=0:_peg(pieces,p,r*.87,.009,COLORS[color],board_height+.0025)
+			if color>=0:_peg(pieces,p,r*.87,.009,COLORS[color],board_height+.004)
 		for j in n:
 			var p=Vector2(.79+float(j%3)*.035,y+(.016 if j>=3 else -.016))
 			var c="#5b402c"
@@ -134,7 +135,8 @@ func _mastermind()->void:
 			_peg(pieces,p,r*.32,.005,c,board_height)
 	# Secret is hidden behind a real bevelled lid: the renderer never gets
 	# concealed code values. A revealed result uses physical colored pegs.
-	_plate(pieces,Vector2(.50,.825),Vector2(.57,.050),.008,"#483326",board_height)
+	_plate(pieces,Vector2(.50,.825),Vector2(.57,.050),.008,"#42352a",board_height)
+	for x in [.255,.745]:_plate(pieces,Vector2(x,.804),Vector2(.032,.016),.009,"#ac8651",board_height,.0008)
 	if observation.secret.is_empty():_tag(pieces,"КОД ЗАКРЫТ",Vector2(.50,.825),.012,"#d1b995",board_height+.0085)
 	else:
 		for j in n:_peg(pieces,Vector2(.28+j*.44/maxi(n-1,1),.825),r*.75,.009,COLORS[int(observation.secret[j])],board_height+.008)
@@ -149,6 +151,12 @@ func _lights()->void:
 	var step=minf(extent.x*.83/n,extent.y*.75/n)
 	var sx=step/extent.x;var sy=step/extent.y
 	_label("LIGHTS OUT",Vector2(.5,.068),.042,"#c0c6a4")
+	_plate(pieces,Vector2(.135,.28),Vector2(.17,.13),.002,"#2b3633",board_height,.001)
+	_tag(pieces,"BM • 05",Vector2(.135,.258),.014,"#c5c6a8",board_height+.0025)
+	_tag(pieces,"LOGIC UNIT",Vector2(.135,.306),.009,"#b7bda0",board_height+.0025)
+	_peg(pieces,Vector2(.865,.265),.008,.004,"#79ae57",board_height)
+	_label("СЕТЬ",Vector2(.865,.308),.022,"#c0c6a4")
+	_label("GF(2)",Vector2(.865,.48),.032,"#b7bda0")
 	for i in n*n:
 		var p=Vector2(.5+((i%n)-(n-1)*.5)*sx,.48+(floori(i/float(n))-(n-1)*.5)*sy)
 		_plate(pieces,p,Vector2(sx*.94,sy*.94),.005,"#424b49",board_height,.002)
@@ -160,6 +168,8 @@ func _lights()->void:
 	_label("ХОДЫ %03d   ·   МИНИМУМ %02d"%[int(observation.moves),int(observation.optimal)],Vector2(.5,.93),.034,"#c1d4b8")
 func _sprouts()->void:
 	_label("РОСТКИ   •   НЕ ПЕРЕСЕКАЙ ЛИНИИ",Vector2(.5,.052),.028)
+	_line(pieces,[[.085,.11],[.085,.91]],"#b97c75",.00065,board_height+.0008)
+	_label("Ход "+str(observation.get("moves",0)),Vector2(.11,.955),.024,"#53624c")
 	for i in 12:_line(pieces,[[.045,.09+i*.07],[.955,.09+i*.07]],"#b8b8a0",.00048,board_height+.0001)
 	for e in observation.edges:
 		_line(pieces,e.points,"#343c39",.0022,board_height+.001)

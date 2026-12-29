@@ -41,8 +41,8 @@ static func lathe(profile:Array,segments:int=24)->ArrayMesh:
 			var dr=r1-r0;var dy=h1-h0
 			var na=Vector3(cos(a)*dy,-dr,sin(a)*dy).normalized()
 			var nb=Vector3(cos(b)*dy,-dr,sin(b)*dy).normalized()
-			_vertex(st,p,na,1.,1.);_vertex(st,r,na,1.,1.);_vertex(st,q,nb,1.,1.)
-			_vertex(st,q,nb,1.,1.);_vertex(st,r,na,1.,1.);_vertex(st,s,nb,1.,1.)
+			_vertex(st,p,na,1.,1.);_vertex(st,q,nb,1.,1.);_vertex(st,r,na,1.,1.)
+			_vertex(st,q,nb,1.,1.);_vertex(st,s,nb,1.,1.);_vertex(st,r,na,1.,1.)
 	return st.commit()
 static func ink(path:Array,width:float,y:float)->ArrayMesh:
 	var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -63,6 +63,9 @@ static func material(color:Color,rough:=.65,metal:=0.,texture:="")->StandardMate
 	var m=StandardMaterial3D.new();m.albedo_color=color;m.roughness=rough;m.metallic=metal
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	if texture!="" and ResourceLoader.exists(texture):
-		m.albedo_texture=load(texture);m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		m.albedo_texture=load(texture);m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		if texture.ends_with("wood.webp") and ResourceLoader.exists("res://assets/intellectual/logic/wood_normal.webp"):
+			m.normal_enabled=true;m.normal_texture=load("res://assets/intellectual/logic/wood_normal.webp")
+			m.normal_scale=.28;m.uv1_triplanar=true;m.uv1_scale=Vector3(1.45,1.45,1.45)
 	return m
 
