@@ -37,7 +37,7 @@ func _test()->void:
  await button(head.primary)
  check(table.guard_overlay_kind=="deal" and is_instance_valid(table.guard_overlay) and table.guard_overlay.get_child_count()==6,"legacy three difficulties plus new games")
  if not is_instance_valid(table.guard_overlay):quit(1);return
- await button(find_button(table.guard_overlay,"Другие пасьянсы"));await wait(.18)
+ await button(find_button(table.guard_overlay,"Другие пасьянсы"));await wait(.45)
  var host:Control=table.card_game_host
  check(is_instance_valid(host) and host.catalog.games.size()==10,"actual work desk opens all ten solo titles")
  if not is_instance_valid(host):quit(1);return
@@ -47,24 +47,44 @@ func _test()->void:
  check(host.catalog.selected.id=="klondike","actual catalog selects Klondike")
  await button(host.catalog.launch);await wait_page(host,"game");await wait(.6)
  check(host._page=="game" and host.session.data.game=="klondike","actual seeded rules and view at work desk")
+ check(is_instance_valid(table.card_spatial_surface) and table.card_spatial_surface.get_parent()==table.space and host.panel.board==table.card_spatial_surface and table.card_spatial_surface.visible and not table.cards.visible,"physical live same-world desk, no duplicate legacy cards or 2D board")
  if host._page!="game":quit(1);return
  var clock_before:float=table.night.seconds
  await wait(.40)
  check(table.night.seconds-clock_before>.30,"watch continues beneath card overlay")
  await native_frame("cards-guard-klondike")
+ var clicked:=false
+ for node:Node3D in table.card_spatial_surface._active.values():
+  if int(node.get_meta("id",-1))<0 or bool(node.get_meta("down",true)):continue
+  var projected:Vector2=table.camera.unproject_position(node.global_position)
+  if not Rect2(Vector2.ZERO,Vector2(table.viewport.size)).has_point(projected):continue
+  var pt:Vector2=projected/Vector2(table.viewport.size)*table.table_hit.size
+  var start_touch:=InputEventScreenTouch.new();start_touch.index=7;start_touch.position=pt;start_touch.pressed=true
+  var end_touch:=InputEventScreenTouch.new();end_touch.index=7;end_touch.position=pt;end_touch.pressed=false
+  table._cards_spatial_input(start_touch);table._cards_spatial_input(end_touch)
+  clicked=table.card_spatial_surface.selected_zone!="" or host.session.data.moves>0
+  if clicked:break
+ check(clicked,"viewport camera ray selects a real physical card by touch")
  var a:Button=null
  for item:Node in host.panel.action_list.get_children():
   if item is Button:a=item;break
- if is_instance_valid(a):await button(a)
+ if is_instance_valid(a) and host.session.data.moves==0:await button(a)
+ if host.session.data.moves==0:
+  table.card_spatial_surface.choose_zone(table.card_spatial_surface.selected_zone,table.card_spatial_surface.selected_card)
+  for item:Node in host.panel.action_list.get_children():
+   if item is Button:await button(item);break
  check(host.session.data.moves==1,"actual action button commits one legal move")
  var saved:Dictionary=host.session.snapshot()
  await button(find_button(host.panel,"Книга"));await wait(.20)
  check(host._page=="book" and host.session.data.moves==1,"guide while playing preserves party")
+ if is_instance_valid(host._physical_book):
+  host._physical_book.goto_page(mini(6,host._physical_book.page_count()-1));await wait(.55)
  await native_frame("cards-guard-book")
- host.reader.close_requested.emit();await wait(.22)
+ check(is_instance_valid(host._physical_book) and host._physical_book.get_parent()==table.card_spatial_book and not table.card_spatial_surface.visible,"actual 3D book mounted on tabletop, card meshes hidden")
+ host._return_book();await wait(.22)
  check(host._page=="game" and host.session.data.state==saved.state,"reader closes to same party")
  await button(find_button(host.panel,"К смене"));await wait(.20)
- check(not table.guard_overlay_open() and table.card_games.slots["guard:solo"].session.state==saved.state,"return to live world preserves exact session")
+ check(not table.guard_overlay_open() and table.card_games.slots["guard:solo"].session.state==saved.state and table.cards.visible and not table.card_spatial_surface.visible,"return restores live world, legacy mesh and session")
  table._new_deal();await wait(.18)
  check(table.card_game_host.session.data.state==saved.state,"work desk resumes same saved session")
  table.close_guard_overlay();await wait(.18)
@@ -77,6 +97,7 @@ func _test()->void:
  await button(head.secondary);await wait(.65)
  host=table.card_game_host
  check(is_instance_valid(host) and host.catalog.games.size()==8,"seven multi titles plus original Zhuchka retained")
+ check(is_instance_valid(table.card_spatial_leaf) and table.card_spatial_leaf.get_parent()==table.space and table.dog_view,"explicit dog chair mounts authored removable physical leaf")
  await native_frame("cards-guard-multi")
  table.close_guard_overlay();await wait(.20)
  check(table.night.seconds>clock_before and table.card_games.slots.has("guard:solo"),"world and persistent slot survived")

@@ -332,6 +332,9 @@ static func settled_look_transform(current:Transform3D,target:Transform3D,dt:flo
  return current.interpolate_with(target,1.-exp(-dt*21.))
 
 func step(dt:float)->void:
+ # The shared spatial host owns the seated camera until dismissed.
+ # Weather, night clock and NPC updates belong to the table and continue.
+ if is_instance_valid(t.card_game_host):return
  _held_fire()
  if is_instance_valid(walk) and walk.active:walk.render(dt)
  elif (looking or peeking) and not t.view_in_motion and not t._guard_asleep():
@@ -533,6 +536,7 @@ const NO_CHECKIN_CONTEXT:=["phone","diagnostic","cup","kettle","dog_cards","desk
 const CHECKOUT_CONTEXT:=["checkin","gate","door","front_door","window_left","window_right","stand","chair"]
 
 func flashlight_card_focus()->bool:
+ if is_instance_valid(t.card_game_host):return true
  if is_instance_valid(t.durak_panel) and t.durak_panel.visible:return true
  # A running FreeCell deal uses the physical card surface. Leave the HUD
  # out of its touch region until the player turns their head away or stands.

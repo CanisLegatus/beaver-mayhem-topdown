@@ -113,6 +113,15 @@ var guard_overlay_kind:=""
 var card_games:Dictionary=CardStore.fresh()
 var card_game_host:Control
 var card_library:Node3D
+var card_spatial_surface:Node3D
+var card_spatial_book:Node3D
+var card_spatial_leaf:Node3D
+var card_spatial_hidden:Array[Node3D]=[]
+var card_spatial_kind:=""
+var card_spatial_restore:Dictionary={}
+var card_spatial_press:Dictionary={}
+var card_spatial_page:=""
+var card_spatial_lens:=56.0
 var deal_animation_left:=0.0
 var deal_card_order:=-1
 var checkout_ring_repeat:=0.0
@@ -315,7 +324,9 @@ func guard_overlay_open()->bool:return is_instance_valid(guard_overlay)
 
 func close_guard_overlay()->bool:
  if not is_instance_valid(guard_overlay):return false
- if is_instance_valid(card_game_host):card_game_host.suspend();card_game_host=null
+ if is_instance_valid(card_game_host):
+  card_game_host.suspend();card_game_host=null
+  _release_cards_spatial()
  var was_receipt:=guard_overlay_kind=="receipt"
  if was_receipt and guard_overlay==guard_receipt_panel:guard_overlay.hide()
  else:remove_child(guard_overlay);guard_overlay.queue_free()
@@ -546,6 +557,11 @@ func _build_scene()->void:
   booth=preload("res://assets/jobs/guard/keeper-shell-r11.glb").instantiate() as Node3D
   space.add_child(booth)
   cozy=GuardCozy.new();space.add_child(cozy);cozy.setup(booth,low_quality)
+  # One common physical card pool, shared by every desk/side-table session.
+  # Warm before the shift and reuse; no second 104-card pool for dog games.
+  card_spatial_surface=load("res://scripts/cards/spatial/surface_3d.gd").new()
+  card_spatial_surface.name="GuardPhysicalCards";space.add_child(card_spatial_surface)
+  card_spatial_surface.warm(104);cozy.mark_room(card_spatial_surface);card_spatial_surface.hide()
   var library_asset:PackedScene=preload("res://assets/cards/book_covers/card_library.glb")
   card_library=library_asset.instantiate() as Node3D
   card_library.name="GuardCardLibrary";card_library.position=CARD_LIBRARY_AT;card_library.rotation.y=PI
@@ -834,6 +850,8 @@ func _pick(screen_at:Vector2)->Vector2i:
  return row
 
 func _table_input(event:InputEvent)->void:
+ if is_instance_valid(card_game_host):
+  _cards_spatial_input(event);table_hit.accept_event();return
  if is_instance_valid(head_look) and head_look.input(event):table_hit.accept_event();return
  if checkin_waiting():
   if event is InputEventScreenTouch and event.pressed or event is InputEventMouseButton and event.pressed:_checkin_required()
@@ -1412,7 +1430,7 @@ func _refresh_watch()->void:
  dog_button.disabled=night.finished
  var lamp_caption:="Освещение со щита"
  if lamp_button.text!=lamp_caption:lamp_button.text=lamp_caption
- var card_controls:bool=at_table and (not night.has(Payroll.KEY) or state.get("dealt",true))
+ var card_controls:bool=not guard_overlay_open() and at_table and (not night.has(Payroll.KEY) or state.get("dealt",true))
  if modern:card_controls=card_controls and not head_look.looking and not salt.aimed
  undo_button.visible=card_controls;stack_button.visible=card_controls
  if not modern:
@@ -1738,6 +1756,13 @@ func _profile_slice(label:String)->void:
  guard_profile_mark=now
 
 func _process(dt:float)->void:
+ if is_instance_valid(card_game_host) and not view_in_motion and card_spatial_page!=String(card_game_host.get("_page")):
+  card_spatial_page=String(card_game_host.get("_page"))
+  if card_spatial_page=="book" and is_instance_valid(card_spatial_book):cozy.mark_room(card_spatial_book)
+  if not bool(card_spatial_restore.get("held",false)) and card_spatial_kind!="" and not (card_spatial_kind=="library" and dog_view):
+   var lens:=card_spatial_lens
+   if card_spatial_page=="book":lens=32.0 if card_spatial_kind=="multi" else 39.0
+   camera.fov=lens
  if night.is_empty() or receipt_sent or not is_visible_in_tree():return
  _flashlight_tick(dt)
  if guard_profile_enabled:guard_profile_mark=Time.get_ticks_usec()
@@ -1914,7 +1939,7 @@ func _flashlight_tick(dt:float)->void:
 # Shared card host attaches only on demand; the physical booth clock, radios,
 # thieves, weather and all actors keep processing beneath the modal.
 func open_card_games(kind:String)->void:
- if kind not in ["solo","multi","library"] or night.is_empty() or night.finished or _guard_asleep() or guard_overlay_open():return
+ if kind not in ["solo","multi","library"] or night.is_empty() or night.finished or _guard_asleep() or guard_overlay_open() or view_in_motion or salt.aimed:return
  if kind!="library" and _checkin_required():return
  if kind=="solo" and not is_at_table():return
  if kind=="multi":
@@ -1930,9 +1955,12 @@ func open_card_games(kind:String)->void:
   head_look.reset_for_view("dog")
   if is_instance_valid(supply):supply.moved_to_other_view()
   night.outside=false;dog_view=true
-  _shift_durak_camera(durak_transform)
+  night.dog_search_until=-1.
+  if is_instance_valid(zhuchka_link):zhuchka_link.enter_durak()
  var scene:Script=load("res://scripts/cards/shared/host.gd")
- _make_guard_overlay("cards",Rect2(20,28,920,482),GOLD)
+ _make_guard_overlay("cards",Rect2(0,0,S.x,S.y),GOLD)
+ guard_overlay.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+ guard_overlay.mouse_filter=MOUSE_FILTER_IGNORE
  card_game_host=scene.new() as Control
  var funds:Array=[]
  if durak_wallet.size()==2:
@@ -1941,9 +1969,132 @@ func open_card_games(kind:String)->void:
    Payroll.note_wallet(night,"cards_cash",delta)
    return true]
  card_game_host.setup(card_games,"guard",kind,funds,false,kind=="multi")
+ var extents:=_mount_cards_spatial(kind)
+ card_game_host.attach_spatial(card_spatial_surface,card_spatial_book,camera,extents[0],extents[1])
  guard_overlay.add_child(card_game_host);card_game_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  card_game_host.closed.connect(close_guard_overlay)
  card_game_host.legacy_durak_requested.connect(func():close_guard_overlay();open_durak_from_stand())
  card_game_host.solo_win.connect(func(_game:String,_variant:String,_mode:String,_id:int):
   if night.has(Payroll.KEY) and not night.finished:Payroll.note_wallet(night,"extra_cards",1))
  _refresh_watch()
+
+# Shared world presentation: the original desk felt and the real side-board
+# stay in the native booth SubViewport. Neither uses a second camera or a
+# green 2D board. Host supplies the rule observations, not the guard world.
+func _mount_cards_spatial(kind:String)->Array[Vector2]:
+ card_spatial_kind=kind
+ card_spatial_page=""
+ card_spatial_restore={"pose":camera.transform,"fov":camera.fov,"wanted":head_look.wanted,"looking":head_look.looking,"peeking":head_look.peeking}
+ var held:bool=kind=="library" and (dog_view or (is_instance_valid(head_look.walk) and head_look.walk.active))
+ var was_walking:bool=is_instance_valid(head_look.walk) and head_look.walk.active
+ if held and was_walking:head_look.walk.suspend()
+ card_spatial_restore.held=held and was_walking
+ if held:head_look.looking=false;head_look.peeking=false
+ card_spatial_surface.clear();card_spatial_surface.hide()
+ card_spatial_book=Node3D.new();card_spatial_book.name="GuardPhysicalBook"
+ space.add_child(card_spatial_book)
+ var extent:=Vector2(1.056,.650)
+ var book_extent:=Vector2(.60,.43)
+ var center:=Vector3(0,.807,-3.830)
+ var angle:=0.
+ if kind=="multi":
+  center=GuardDurakTray.SURFACE+Vector3.UP*.009
+  angle=-PI*.5
+  extent=Vector2(.660,.500);book_extent=Vector2(.50,.37)
+  # Reuse the authored bevelled wood and wool tray mesh for a larger leaf
+  # laid over this side table. During ordinary Durak the leaf is absent.
+  var tray_top:=durak_tray.get_node_or_null("CardStand") as MeshInstance3D
+  if tray_top:
+   var leaf:=tray_top.duplicate() as MeshInstance3D
+   leaf.name="GuardCardTableLeaf"
+   leaf.position=center-Vector3.UP*.009
+   leaf.rotation.y=PI
+   leaf.scale=Vector3(1.78,1.,1.92)
+   space.add_child(leaf);cozy.mark_room(leaf)
+   card_spatial_leaf=leaf
+  for old in durak_tray.card_pool:
+   if old.visible:card_spatial_hidden.append(old);old.hide()
+  # Entering was an explicit chair action. Preserve that chair on exit.
+  card_spatial_restore.pose=durak_transform
+  card_spatial_restore.fov=58.
+  card_spatial_restore.wanted=durak_transform
+  card_spatial_restore.looking=true
+ elif not held:
+  # Untouched legacy layout is only temporarily hidden, never reset.
+  if cards.visible:card_spatial_hidden.append(cards);cards.hide()
+  for slot in slots.values():
+   if slot.visible:card_spatial_hidden.append(slot);slot.hide()
+   var stamp:Node3D=slot.get_meta("stamp")
+   if stamp.visible:card_spatial_hidden.append(stamp);stamp.hide()
+ card_spatial_surface.position=center
+ card_spatial_surface.rotation.y=angle
+ card_spatial_book.transform=card_spatial_surface.transform
+ card_spatial_book.position.y+=.013
+ if held:
+  # At the book shelf a standing reader holds the open book just in front of
+  # the eyes. No player-world movement or teleport to a separate room.
+  var focus:=camera.transform
+  card_spatial_book.global_transform=Transform3D(focus.basis*Basis(Vector3.RIGHT,PI*.5),focus.origin-focus.basis.z*.44-focus.basis.y*.055)
+  book_extent=Vector2(.35,.25)
+ else:
+  var eye:=durak_transform.origin if kind=="multi" else table_transform.origin
+  var goal:=Transform3D(Basis.looking_at(center-eye,Vector3.UP),eye)
+  _set_guard_lens("dog" if kind=="multi" else "desk")
+  # Optical focus only: maintain existing chair eye, fit the actual felt.
+  var lens:=44.0 if kind=="multi" else 61.0
+  card_spatial_lens=lens
+  if is_instance_valid(camera_tween):camera_tween.kill()
+  view_in_motion=true
+  head_look.looking=false
+  head_look.peeking=false
+  camera_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+  camera_tween.tween_property(camera,"transform",goal,.34)
+  camera_tween.parallel().tween_property(camera,"fov",lens,.34)
+  camera_tween.tween_callback(func():
+   view_in_motion=false;head_look.wanted=camera.transform;head_look._angles(camera.basis)
+   _refresh_watch())
+ return [extent,book_extent]
+
+func _release_cards_spatial()->void:
+ if card_spatial_kind.is_empty():return
+ if card_spatial_kind=="multi" and is_instance_valid(zhuchka_link):zhuchka_link.behavior.event(&"durak_exit")
+ for old:Node3D in card_spatial_hidden:
+  if is_instance_valid(old):old.show()
+ card_spatial_hidden.clear()
+ if is_instance_valid(card_spatial_surface):card_spatial_surface.clear();card_spatial_surface.hide()
+ for n:Node3D in [card_spatial_book,card_spatial_leaf]:
+  if is_instance_valid(n):n.hide();n.queue_free()
+ card_spatial_book=null;card_spatial_leaf=null
+ card_spatial_press.clear()
+ if is_instance_valid(camera_tween):camera_tween.kill()
+ view_in_motion=false
+ camera.transform=card_spatial_restore.pose
+ camera.fov=float(card_spatial_restore.fov)
+ head_look.wanted=card_spatial_restore.wanted
+ head_look.looking=card_spatial_restore.looking
+ head_look.peeking=card_spatial_restore.peeking
+ head_look._angles(camera.basis)
+ if bool(card_spatial_restore.held) and is_instance_valid(head_look.walk):
+  var walker=head_look.walk
+  walker.suspended=false;walker.active=true
+  head_look.wanted=camera.transform
+ card_spatial_kind="";card_spatial_page="";card_spatial_restore.clear()
+
+func _cards_spatial_input(event:InputEvent)->void:
+ if view_in_motion or _guard_asleep():return
+ var id:=-2
+ var at:=Vector2.ZERO
+ var press:=false
+ if event is InputEventScreenTouch:
+  id=event.index;at=event.position;press=event.pressed
+  if event.canceled:card_spatial_press.erase(id);return
+ elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION:
+  id=-1;at=event.position;press=event.pressed
+ else:return
+ if press:card_spatial_press[id]=at
+ elif card_spatial_press.has(id):
+  var start:Vector2=card_spatial_press[id];card_spatial_press.erase(id)
+  if start.distance_to(at)>23.:return
+  # TextureRect input is already rect-local. Project to physical pixels
+  # of the live 3D viewport, exactly like original FreeCell's _pick().
+  card_game_host.spatial_click(at/table_hit.size*Vector2(viewport.size))
