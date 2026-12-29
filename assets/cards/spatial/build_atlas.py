@@ -62,8 +62,8 @@ for i in range(53):
   d.rounded_rectangle((3,3,176,240),radius=8,outline=(196,175,141),width=1)
   def corner():
    c=Image.new('RGBA',(180,244));q=ImageDraw.Draw(c)
-   q.text((14,19),ranks[r-1],font=font(23),fill=col,anchor='mm')
-   pip(q,14,41,20,su,col)
+   q.text((23,20),ranks[r-1],font=font(32),fill=col,anchor='mm')
+   pip(q,23,48,29,su,col)
    return c
   c=corner();tile.paste(c,(0,0),c);rev=c.rotate(180);tile.paste(rev,(0,0),rev)
   if r==1:pip(d,90,122,86,su,col)
@@ -73,7 +73,7 @@ for i in range(53):
      mark=Image.new('RGBA',(50,50));md=ImageDraw.Draw(mark);pip(md,25,25,33,su,col);mark=mark.rotate(180);tile.paste(mark,(int(x-25),int(y-25)),mark)
     else:pip(d,x,y,33,su,col)
   else:
-   d.rounded_rectangle((32,18,148,226),radius=3,outline=gold,width=1)
+   d.rounded_rectangle((40,18,140,226),radius=3,outline=gold,width=1)
    court(d,r,col,su)
  x=(i%8)*W;y=(i//8)*H
  # Six-pixel extruded margins prevent neighbor-color aliasing at ordinary zoom-out mip levels.

@@ -109,7 +109,10 @@ func _test()->void:
  check(table.night.seconds>clock_before and table.card_games.slots.has("guard:solo"),"world and persistent slot survived")
  # Show physical authored bookshelf from a real camera with fixed position.
  if not pictures.is_empty():
-  var from:=Vector3(1.,1.62,-2.2);table.camera.transform=Transform3D(Basis.looking_at(table.CARD_LIBRARY_TARGET-from,Vector3.UP),from)
+  var from:=Vector3(1.,1.62,-2.2)
+  var shelf_pose:=Transform3D(Basis.looking_at(table.CARD_LIBRARY_TARGET-from,Vector3.UP),from)
+  table.camera.transform=shelf_pose;head.looking=true;head.wanted=shelf_pose;head._angles(shelf_pose.basis);table.camera.fov=56.
+  await wait(.10)
   await native_frame("cards-guard-bookshelf")
  check(Store.restore(bytes_to_var(var_to_bytes(g.view.guard_lab.card_games))).slots.has("guard:solo"),"native save preserves active card session")
  print("CARDS GUARD ENTRY ",checks-failure,"/",checks);g.queue_free();await process_frame;await process_frame;quit(int(failure>0))

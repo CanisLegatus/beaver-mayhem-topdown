@@ -20,7 +20,7 @@ func _run()->void:
  var input:={"game":"klondike","zones":[{"id":"stock","label":"Колода","cards":deck.duplicate(),"face_down":range(52),"layout":"pile"},{"id":"waste","label":"Сброс","cards":[],"layout":"pile"}],"actions":[{"type":"draw","id":"draw","from":"stock","to":"waste","label":"Сдать"}]}
  surface.show_view(input,true)
  await create_timer(1.).timeout
- check(surface.get_child_count()==52,"cards physical count")
+ check(surface._active.size()==52 and surface._slot_mesh.get_surface_count()==1,"cards physical count")
  var best:Node3D=surface._active["h:stock:51"]
  var pixel:=cam.unproject_position(best.global_position)
  check(surface.choose_screen(pixel),"hit moving cards")
@@ -32,7 +32,7 @@ func _run()->void:
  next.zones[0].cards.pop_back();next.zones[1].cards=[51];next.actions=[]
  surface.show_view(next)
  await create_timer(.6).timeout
- check(surface.get_child_count()<=52+1,"physical reuse during move")
+ check(surface._active.size()+surface._pool.size()+surface._retiring.size()<=52+1,"physical reuse during move")
  check(surface._active.has("c51"),"face card at destination")
  # Rapidly deal a double deck followed by a full replacement.
  var full={"game":"spider","zones":[{"id":"stock","label":"Колода","cards":range(104),"layout":"pile","face_down":range(104)}],"actions":[]}
@@ -40,7 +40,7 @@ func _run()->void:
  full.zones[0].face_down=[]
  surface.show_view(full,true)
  await create_timer(1.25).timeout
- check(surface.get_child_count()==104 and surface._active.size()==104 and surface._retiring.is_empty(),"bounded 104 card pool through complete replacement")
+ check(surface._active.size()+surface._pool.size()+surface._retiring.size()==104 and surface._active.size()==104 and surface._retiring.is_empty(),"bounded 104 card pool through complete replacement")
  var front:Node3D=surface._active["c103"]
  check(surface.choose_screen(cam.unproject_position(front.global_position)) and surface.selected_card==103,"stack top detected")
  surface.position=Vector3(.1,.05,-.05);surface.rotation.y=.6
@@ -49,6 +49,6 @@ func _run()->void:
  check(surface._active.is_empty() and surface._pool.size()==104,"clear releases every mesh into pool")
  surface.show_view(input)
  await create_timer(.4).timeout
- check(surface.get_child_count()==104 and surface._active.size()==52,"reuse after reopening")
+ check(surface._active.size()+surface._pool.size()+surface._retiring.size()==104 and surface._active.size()==52,"reuse after reopening")
  print("Spatial checks: ",checks," errors: ",errors)
  quit(0 if errors==0 else 1)

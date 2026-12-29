@@ -17,6 +17,9 @@ var _pool:Array[Node3D]=[]
 var _motion:Dictionary={}
 var _zones:Array=[]
 var _epoch:=0
+var _slot_mark:MeshInstance3D
+var _slot_mesh:ImmediateMesh
+var _slot_stamp:=""
 
 func setup(extent:Vector2,camera:Camera3D)->void:
 	_extent=Vector2(maxf(extent.x,.1),maxf(extent.y,.1))
@@ -27,6 +30,7 @@ func warm(count:int=MAX_CARDS)->void:
 	# Explicit host prewarm: make all shared mesh variants and retain a bounded
 	# set of hidden card nodes before entering any interactive table.
 	CardVisual.warm()
+	_ensure_slot_marker()
 	var total:int=_pool.size()+_active.size()+_retiring.size()
 	for i in range(total,clampi(count,0,MAX_CARDS)):
 		var node:Node3D=CardVisual.make(-1,-1,true)
@@ -44,6 +48,8 @@ func clear()->void:
 	_retiring.clear()
 	_view.clear()
 	_zones.clear()
+	_slot_stamp=""
+	if is_instance_valid(_slot_mesh):_slot_mesh.clear_surfaces()
 	selected_zone=""
 	selected_card=-2
 
@@ -80,6 +86,7 @@ func show_view(view:Dictionary,deal:=false)->void:
 	selected_card=-2
 	var composition:Dictionary=Layout.compose(_view,_extent)
 	_zones=composition.get("zones",[])
+	_refresh_slot_marks()
 	var desired:Dictionary={}
 	for data:Dictionary in composition.get("cards",[]):
 		var key:=str(data.key)
@@ -248,3 +255,51 @@ func _bind_card(node:Node3D,id:int,display:int,down:bool)->void:
 	node.set_meta("bound_down",down)
 	node.set_meta("bound_id",id)
 	node.set_meta("bound_display",display)
+
+# Empty stock/foundation/freecell/column locations are subtle physical
+# markings on the felt, not screen-space controls or floating labels.
+# One pooled mesh, only changed when emptiness or table geometry changes.
+func _ensure_slot_marker()->void:
+	if is_instance_valid(_slot_mark):return
+	_slot_mesh=ImmediateMesh.new()
+	_slot_mark=MeshInstance3D.new();_slot_mark.name="Empty card places"
+	_slot_mark.mesh=_slot_mesh;_slot_mark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material:=StandardMaterial3D.new()
+	material.albedo_color=Color("#b2ad7c");material.roughness=1.
+	material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	_slot_mark.material_override=material
+	add_child(_slot_mark)
+func _refresh_slot_marks()->void:
+	var empty:Dictionary={}
+	for zone:Dictionary in _view.get("zones",[]):
+		if zone.has("seat") or zone.get("layout")=="grid":continue
+		if zone.get("cards",[]).is_empty():empty[String(zone.id)]=true
+	var marks:Array=[]
+	for zone:Dictionary in _zones:
+		if empty.has(String(zone.id)):marks.append(zone)
+	var stamp:=str(marks)
+	if stamp==_slot_stamp:return
+	_slot_stamp=stamp;_ensure_slot_marker();_slot_mesh.clear_surfaces()
+	if marks.is_empty():return
+	_slot_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for zone:Dictionary in marks:
+		var half:Vector2=zone.size*.474
+		var thick:=maxf(.0009,half.x*.055)
+		var short:=half.x*.50
+		var long:=half.y*.38
+		# Four L-shaped corner stitches; empty missing pyramid cards are
+		# deliberately NOT outlined to avoid making removed cards look present.
+		for x:float in [-1.,1.]:
+			for z:float in [-1.,1.]:
+				var c:=Vector2(x*half.x,z*half.y)
+				_slot_strip(zone,c,c-Vector2(x*short,0),thick)
+				_slot_strip(zone,c,c-Vector2(0,z*long),thick)
+	_slot_mesh.surface_end()
+func _slot_strip(zone:Dictionary,a:Vector2,b:Vector2,thick:float)->void:
+	var side:=(b-a).normalized().orthogonal()*thick*.5
+	var yaw:=float(zone.rotation_y)
+	var origin:Vector3=zone.position
+	origin.y=.0012
+	for p:Vector2 in [a-side,a+side,b+side,a-side,b+side,b-side]:
+		_slot_mesh.surface_set_normal(Vector3.UP)
+		_slot_mesh.surface_add_vertex(origin+Vector3(p.x,0.,p.y).rotated(Vector3.UP,yaw))
