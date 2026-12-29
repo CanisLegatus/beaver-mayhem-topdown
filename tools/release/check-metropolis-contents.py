@@ -187,13 +187,15 @@ def check_guard_physical_pack(z, root):
     print(f'GUARD_R15_FOLEY_OK recordings={len(foley)} shuffled_bank=present')
     for model in ('raccoon', 'raccoon-low'):
         require_scene(f'assets/jobs/guard/raccoon/{model}.glb')
-    for model in ('response-comic-prop', 'response-helmet', 'response-vest'):
+    for model in ('response-comic-prop', 'response-helmet', 'response-vest', 'torn-refuse'):
         require_scene(f'assets/jobs/guard/raccoon/response/{model}.glb')
     for clip in ('chitter_1', 'chitter_2', 'chitter_3', 'agitated_1', 'agitated_2', 'dog_growl_1', 'dog_growl_2', 'dog_snarl_1'):
         require_ogg(f'assets/audio/jobs/guard/raccoon/{clip}.ogg')
     for clip in ('shot_near', 'shot_far', 'burst_film', 'burst_range', 'flash_report', 'metal_clang', 'wood_crack', 'whip_whoosh', 'ricochet_field', 'shout_fire_in_hole', 'shout_help', 'shout_to_war', 'shout_whoo', 'shout_call_for_backup', 'shout_get_down', 'shout_everywhere'):
         require_ogg(f'assets/audio/jobs/guard/raccoon/response/{clip}.ogg')
-    for source in ('guard_raccoon_state.gd', 'guard_raccoons.gd', 'guard_radio_chatter.gd', 'guard_raccoon_fight.gd', 'guard_raccoon_service_team.gd'):
+    for clip in ('scratch_a', 'scratch_b', 'metal_knock', 'wood_knock_a', 'wood_knock_b', 'snap'):
+        require_ogg(f'assets/audio/jobs/guard/raccoon/pressure/{clip}.ogg')
+    for source in ('guard_raccoon_state.gd', 'guard_raccoons.gd', 'guard_radio_chatter.gd', 'guard_raccoon_fight.gd', 'guard_raccoon_service_team.gd', 'guard_raccoon_trophy_helmet.gd'):
         if len(find(f'scripts/jobs/{source}.remap')) != 1:
             raise SystemExit(f'Missing guard encounter runtime: {source}')
     coat = 'assets/jobs/guard/raccoon/raccoon_raccoon-fur-normal.png'
@@ -205,7 +207,7 @@ def check_guard_physical_pack(z, root):
         raise SystemExit('Missing compiled raccoon fur normal texture')
     if len(find('assets/audio/jobs/guard/raccoon/RECORDINGS.md')) != 1:
         raise SystemExit('Missing raccoon recordings attribution')
-    print('GUARD_RACCOON_CONTENTS_OK models=5 clips=24 runtime=5 fur_normal=present')
+    print('GUARD_RACCOON_CONTENTS_OK models=6 clips=30 runtime=6 fur_normal=present')
     for source in ('guard_shift_ledger.gd', 'guard_summer_ephemeris.gd', 'guard_neighborhood_lights.gd'):
         path = f'scripts/jobs/{source}'
         if len(find(path + '.remap')) != 1:

@@ -8,6 +8,9 @@ const LARGE_CHANCE:=10 # conditional: ~1.8% of all shifts
 const MAX_CAST:=25
 const STEP:=.125
 const SERVICE_ENGAGE_DELAY:=8.
+const SERVICE_DEFEAT_DELAY:=18.
+const SERVICE_RETREAT_TIME:=16.
+const SERVICE_CLEAR_TIME:=10.
 const FLOOR:=.04
 const ITEMS:=["food","tea","coffee","ammo"]
 const PORTALS:=["front","left","right","rear"]
@@ -285,6 +288,9 @@ static func _panic_escape(a:Dictionary)->void:
 
 static func _panic_prepare(a:Dictionary,now:float)->void:
  a.panic=true
+ if a.phase=="roof" or a.phase=="roof_exit":_roof_descend(a,true);return
+ if a.phase=="sack":_sack_cancel(a,now,true);return
+ if a.phase=="pressure":_pressure_cancel(a,now,true);return
  if a.phase in ["waiting","gone","escape","exit_room"]:return
  # If on a physical obstacle, use the already-traversed ascent in reverse
  # until grounded; if beyond a room portal, finish its inside descent.
@@ -339,7 +345,7 @@ static func seed_state(seed_value:int,forced_count:=0,forced_start:=-1.)->Dictio
     "inside":false,"portal":"","cross":-1,"crossing_out":false,"path":[],"index":0,"serial":0,"next":0.,"wait_until":0.,
     "pace":rng.randf_range(.62,1.10),"side":side,"lane":lane,"entry_portal":"","loot_next":0.,"loot_serial":0})
  return {"schema":VERSION,"phase":"waiting" if has_event else "none","start":start,"last":0.0,
-  "count":rows.size(),"actors":rows,"service_due":-1.,"service_at":-1.,"service_end":-1.,"service_started":false,"service_door_attempted":false,"service_door_owned":false,"dog_until":0.,"dog_id":-1,"dog_serial":0,"dog_paid_serial":-1,
+  "count":rows.size(),"actors":rows,"service_due":-1.,"service_at":-1.,"service_end":-1.,"service_started":false,"service_attempt":0,"service_failed":false,"service_failure_selected":false,"service_retreat_due":-1.,"service_defeats":0,"pressures":{},"destroyed_sacks":[],"service_door_attempted":false,"service_door_owned":false,"dog_until":0.,"dog_id":-1,"dog_serial":0,"dog_paid_serial":-1,
   "damage":{"food":0,"tea":0,"coffee":0,"ammo":0},"scared":0}
 
 static func valid(v:Variant)->bool:
@@ -352,7 +358,7 @@ static func valid(v:Variant)->bool:
  for i in actors.size():
   var a=actors[i]
   if not a is Dictionary or a.get("id")!=i:return false
-  if a.get("phase") not in ["waiting","enter_yard","yard","enter_room","inside","exit_room","escape","hide","gone"]:return false
+  if a.get("phase") not in ["waiting","enter_yard","yard","enter_room","inside","exit_room","escape","hide","gone","pressure","roof","roof_exit","sack","sack_exit","pressure_exit"]:return false
   if not a.get("pos") is Vector3 or not a.pos.is_finite() or a.pos.length()>40.:return false
   if not a.get("path") is Array or a.path.size()>24:return false
   for p in a.path:
@@ -369,6 +375,13 @@ static func valid(v:Variant)->bool:
   if a.has("panic") and not a.panic is bool:return false
   if a.has("panic_lane") and (not a.panic_lane is int or a.panic_lane<0 or a.panic_lane>2):return false
   if a.has("panic_at") and (not (a.panic_at is float or a.panic_at is int) or not is_finite(float(a.panic_at))):return false
+ if v.has("service_failed") and not v.service_failed is bool:return false
+ if v.has("service_attempt") and (not v.service_attempt is int or v.service_attempt<0):return false
+ if v.has("pressures") and not v.pressures is Dictionary:return false
+ if v.has("destroyed_sacks"):
+  if not v.destroyed_sacks is Array or v.destroyed_sacks.size()>6:return false
+  for index in v.destroyed_sacks:
+   if not index is int or index<0 or index>5:return false
  var damage=v.get("damage")
  if not damage is Dictionary:return false
  for k in ITEMS:
@@ -386,9 +399,10 @@ static func attach(n:Dictionary)->Dictionary:
 
 static func call_service(v:Dictionary,seed_value:int,now:float)->int:
  if v.phase!="active" or v.service_due>=0.:return -1
- var rng:=RandomNumberGenerator.new();rng.seed=hash(["guard-control-v1",seed_value])
+ var rng:=RandomNumberGenerator.new();rng.seed=hash(["guard-control-v1",seed_value]) if int(v.get("service_attempt",0))==0 else hash(["guard-control-v1",seed_value,v.service_attempt])
  var delay:=rng.randi_range(180,300)
  v.service_due=now+float(delay)
+ v.service_attempt=int(v.get("service_attempt",0))+1
  return delay
 
 static func active(v:Dictionary)->bool:return v.get("phase") in ["active","service"]
@@ -526,9 +540,12 @@ static func scare(v:Dictionary,origin:Vector3,radius:=24.0)->int:
  if not active(v):return 0
  var count:=0
  for a:Dictionary in v.actors:
-  if a.phase in ["waiting","gone","escape","exit_room","hide"]:continue
+  if a.phase in ["waiting","gone","escape","exit_room","hide"] or a.get("permanent_retreat",false):continue
   if origin.distance_squared_to(a.pos)>radius*radius:continue
-  if a.inside:
+  if a.phase in ["roof","roof_exit"]:_roof_descend(a,true)
+  elif a.phase=="sack":_sack_cancel(a,float(v.last),true)
+  elif a.phase=="pressure":_pressure_cancel(a,float(v.last),true)
+  elif a.inside:
    # Finish the physical desk descent before hiding or turning for an exit.
    # Otherwise a scared animal can hang in the air above the table.
    if a.phase=="enter_room" and a.pos.y>.22:a.scare_pending=true
@@ -552,6 +569,17 @@ static func scare(v:Dictionary,origin:Vector3,radius:=24.0)->int:
   v.scared+=1;count+=1
  return count
 
+static func hit(v:Dictionary,id:int)->bool:
+ if not active(v) or id<0 or id>=v.actors.size():return false
+ var a:Dictionary=v.actors[id]
+ if a.phase in ["waiting","gone"] or a.get("permanent_retreat",false):return false
+ a.permanent_retreat=true
+ if int(v.dog_id)==id:v.dog_id=-1;v.dog_until=0.
+ if a.phase not in ["escape","exit_room"]:
+  if a.phase=="hide":a.wait_until=MAX_TIME
+  else:_panic_prepare(a,float(v.last))
+ return true
+
 static func _finish_path(a:Dictionary,now:float)->void:
  var old:String=a.phase
  a.path=[];a.index=0;a.portal="";a.cross=-1
@@ -562,6 +590,17 @@ static func _finish_path(a:Dictionary,now:float)->void:
    if a.get("scare_pending",false):a.phase="hide";a.wait_until=now+8.;a.scare_pending=false
    else:a.phase="inside";a.next=now+.2;a.loot_next=now+4.+float(a.id%4)*.5
   "escape":a.phase="gone"
+  "pressure","sack":a.next=now
+  "roof":a.next=now+3.+float(a.id%4)
+  "roof_exit":
+   a.phase="yard";a.next=now
+   if a.get("roof_flee",false):_escape(a)
+  "pressure_exit":
+   a.phase="yard";a.next=now
+   if a.get("pressure_flee",false):_escape(a)
+  "sack_exit":
+   a.phase="yard";a.next=now
+   if a.get("sack_flee",false):_escape(a)
   "yard","inside":a.next=now if a.get("panic",false) else now+.9+float(a.serial%5)*.54
 
 # Shared deterministic segment speed. Prediction uses precisely the same
@@ -612,7 +651,7 @@ static func _walk(a:Dictionary,now:float,open:Dictionary)->void:
  if Vector2(heading.x,heading.z).length()>.0001:a.yaw=atan2(-heading.x,-heading.z)
 
 static func _loot(a:Dictionary,stock:Dictionary,v:Dictionary,seed_value:int,now:float,cues:Array)->void:
- if v.phase=="service" or a.phase!="inside" or not a.inside or a.loot_next>now or not a.path.is_empty():return
+ if (v.phase=="service" and not v.get("service_failed",false)) or a.phase!="inside" or not a.inside or a.loot_next>now or not a.path.is_empty():return
  var choices:Array=[]
  var wanted:String=str(a.get("forage","legacy"))
  if wanted=="":return
@@ -641,20 +680,172 @@ static func _choose_escape_portal(a:Dictionary,openings:Array)->String:
   if d<best:best=d;choice=key
  return choice
 
-static func _tick_actor(a:Dictionary,v:Dictionary,stock:Dictionary,seed_value:int,now:float,open:Dictionary,cues:Array)->void:
+static func service_will_fail(seed_value:int,attempt:int,count:int)->bool:
+ return count>=15 and posmod(hash(["pest-defeat-v1",seed_value,attempt]),100)<15
+
+static func _exterior_path(a:Dictionary,target:Vector3)->Array:
+ var points:Array=[]
+ if a.pos.z>-4.7 and target.z< -4.7:
+  var side:float=a.side
+  points.append(Vector3(side*3.42,FLOOR,-.18));points.append(Vector3(side*3.42,FLOOR,-4.88))
+ if target.z>-4.7:
+  var side:float=signf(target.x) if absf(target.x)>1. else a.side
+  if a.pos.z< -4.7:points.append(_front_hub(a));points.append(Vector3(side*3.42,FLOOR,-4.88))
+  points.append(Vector3(side*3.42,FLOOR,target.z))
+ if a.pos.z< -11.9 and target.z> -11.9:points.push_front(Vector3(a.side*1.72,FLOOR,-11.65))
+ if a.pos.z< -4.7 and target.z< -4.7 and target.z> -6.0:points.append(_front_hub(a))
+ points.append(target)
+ return points
+
+static func _pressure_assign(a:Dictionary,v:Dictionary,open:Dictionary,seed_value:int,now:float)->bool:
+ if int(v.count)<15 or int(a.id)%3!=0 or v.actors.filter(func(other):return other.phase not in ["gone","escape","waiting"]).size()<15 or now<30. or now<float(a.get("pressure_retry",0.)):return false
+ var key:String=PORTALS[posmod(int(a.id)+int(a.serial),PORTALS.size())]
+ if open.get(key,false):return false
+ var anchor:Vector3=_portal_route(key)[0]
+ var points:=_exterior_path(a,anchor)
+ if key in ["left","right"]:points.append_array(_portal_route(key).slice(1,3))
+ _path(a,points,"pressure")
+ a.pressure_portal=key;a.pressure_retry=now+50.
+ return true
+
+static func _pressure_cancel(a:Dictionary,now:float,flee:bool)->void:
+ var key:String=a.get("pressure_portal","")
+ var points:Array=[]
+ if key in ["left","right"] and a.pos.y>.15:
+  var route:=_portal_route(key)
+  if a.pos.y>.56:points.append(route[1])
+  points.append(route[0])
+ if not points.is_empty():
+  if flee:
+   a.panic=true
+   a.pressure_flee=true;_path(a,points,"pressure_exit");a.next=now
+  else:_path(a,points,"yard");a.next=now+.2
+ else:
+  _path(a,[],"yard");a.next=now+.2
+  if flee:_escape(a)
+
+static func _pressure_tick(a:Dictionary,v:Dictionary,open:Dictionary,seed_value:int,now:float,cues:Array)->void:
+ var key:String=a.get("pressure_portal","")
+ if key not in PORTALS:
+  _pressure_cancel(a,now,false);return
+ if open.get(key,false):
+  var route:=_portal_route(key,int(a.id+a.serial)%3)
+  a.entry_portal=key;a.entry_variant=int(a.id+a.serial)%3
+  var start:int=3 if key in ["left","right"] else 1
+  _path(a,route.slice(start),"enter_room",key,_cross_idx(key)-start)
+  return
+ if not v.has("pressures"):v.pressures={}
+ var group:Dictionary=v.pressures.get(key,{})
+ if group.is_empty() or now>=float(group.get("until",0.))+15.:
+  var length:=float(10+posmod(hash(["raccoon-pressure",seed_value,key,int(now)]),21))
+  group={"start":now,"until":now+length,"next":now,"done":false}
+  v.pressures[key]=group
+ if group.done:
+  if now>float(group.until)+1.:_pressure_cancel(a,now,false)
+  return
+ if now>=group.until:
+  group.done=true
+  cues.append({"kind":"breach","portal":key,"actor":a.id,"pos":a.pos,"inside":false,"progress":1.})
+ elif now>=group.next:
+  group.next=now+.8+float(posmod(int(now*8.)+a.id,7))*.12
+  cues.append({"kind":"pressure","portal":key,"actor":a.id,"pos":a.pos,"inside":false,"progress":clampf((now-group.start)/(group.until-group.start),0.,1.)})
+
+static func _roof_start(a:Dictionary)->void:
+ var side:float=a.side
+ var z:float=-3.45+float(a.id%4)*.68
+ var points:=_exterior_path(a,Vector3(side*2.15,FLOOR,z))
+ points.append_array([Vector3(side*1.98,.5,z),Vector3(side*1.98,1.3,z),Vector3(side*1.98,2.1,z),Vector3(side*1.83,2.34,z),Vector3(side*.85,2.80,z),Vector3(side*.10,3.16,z)])
+ a.roof_z=z;a.roof_flee=false;a.roof_requested=false
+ _path(a,points,"roof")
+
+static func _roof_descend(a:Dictionary,flee:bool)->void:
+ if a.phase=="roof_exit":
+  a.roof_flee=a.get("roof_flee",false) or flee;return
+ var side:float=a.side
+ var z:float=a.get("roof_z",a.pos.z)
+ var points:Array=[]
+ if a.pos.y>2.65:points.append(Vector3(side*.85,2.80,z))
+ if a.pos.y>2.25:points.append(Vector3(side*1.83,2.34,z))
+ if a.pos.y>1.3:points.append(Vector3(side*1.98,1.3,z))
+ if a.pos.y>.5:points.append(Vector3(side*1.98,.5,z))
+ points.append(Vector3(side*2.15,FLOOR,z))
+ a.roof_flee=flee
+ _path(a,points,"roof_exit")
+
+static func _defeat(v:Dictionary,now:float,cues:Array)->void:
+ v.service_failed=true;v.service_retreat_due=now;v.service_end=now+SERVICE_RETREAT_TIME
+ v.service_defeats=int(v.get("service_defeats",0))+1
+ var rooftops:=0;var helmets:=0
+ for a:Dictionary in v.actors:
+  if a.phase in ["gone","waiting","escape"] or a.get("permanent_retreat",false):continue
+  if helmets<5 and (int(a.id)+int(v.service_attempt))%3==0:
+   a.trophy_pending=true;helmets+=1
+  if rooftops<4 and not a.inside and int(a.id)%3==1:
+   a.roof_requested=true;rooftops+=1
+ cues.append({"kind":"service_defeat","pos":Vector3(5.,FLOOR,-16.),"inside":false})
+
+static func _sack_available(v:Dictionary,sacks:Array,index:int)->Dictionary:
+ if index in v.get("destroyed_sacks",[]):return {}
+ for item:Dictionary in sacks:
+  if int(item.get("index",-1))==index and item.get("intact",false):return item
+ return {}
+
+static func _sack_assign(a:Dictionary,v:Dictionary,sacks:Array,seed_value:int,now:float)->bool:
+ if sacks.is_empty() or now<40. or now<float(v.get("sack_check_at",0.)):return false
+ v.sack_check_at=now+40.+float(posmod(hash(["raccoon-sack-clock",seed_value,int(now)]),31))
+ if posmod(hash(["raccoon-sack-v1",seed_value,int(now)]),100)>=4:return false
+ for item:Dictionary in sacks:
+  var id:int=item.get("index",-1)
+  if id<0 or id>5 or _sack_available(v,sacks,id).is_empty():continue
+  if v.actors.any(func(other):return other.phase=="sack" and other.get("sack_index",-1)==id):continue
+  var target:Vector3=item.pos
+  var anchor:=Vector3(target.x,FLOOR,target.z-.40)
+  var points:=_exterior_path(a,anchor)
+  points.append(target+Vector3(0.,.26,-.20));points.append(Vector3(target.x,.66,target.z))
+  a.sack_index=id;a.sack_anchor=anchor;a.sack_start=-1.;a.sack_next=0.
+  _path(a,points,"sack")
+  return true
+ return false
+
+static func _sack_cancel(a:Dictionary,now:float,flee:bool)->void:
+ var anchor:Vector3=a.get("sack_anchor",Vector3(a.pos.x,FLOOR,a.pos.z))
+ var points:Array=[]
+ if a.pos.y>.42:points.append(anchor+Vector3(0.,.28,.2))
+ if a.pos.y>.15:points.append(anchor)
+ a.sack_index=-1;a.sack_start=-1.;a.sack_flee=flee
+ if points.is_empty():
+  a.phase="yard";a.path=[];a.index=0;a.next=now
+  if flee:_escape(a)
+ else:_path(a,points,"sack_exit")
+
+static func _sack_tick(a:Dictionary,v:Dictionary,sacks:Array,now:float,cues:Array)->void:
+ var id:int=a.get("sack_index",-1)
+ if _sack_available(v,sacks,id).is_empty():_sack_cancel(a,now,false);return
+ if a.sack_start<0.:a.sack_start=now
+ if now>=float(a.sack_start)+30.:
+  if not v.has("destroyed_sacks"):v.destroyed_sacks=[]
+  v.destroyed_sacks.append(id)
+  cues.append({"kind":"sack_destroy","sack_index":id,"actor":a.id,"pos":a.pos,"inside":false})
+  _sack_cancel(a,now,false)
+ elif now>=a.sack_next:
+  a.sack_next=now+2.6+float(a.id%3)*.4
+  cues.append({"kind":"sack_rummage","sack_index":id,"actor":a.id,"pos":a.pos,"inside":false})
+
+static func _tick_actor(a:Dictionary,v:Dictionary,stock:Dictionary,seed_value:int,now:float,open:Dictionary,cues:Array,sacks:Array)->void:
  if a.phase=="waiting":
   if now<a.at:return
   var points:=_entry_fence(a);points.append(Vector3(a.side*(1.55+float(a.id%5)*.51),FLOOR,-15.65-float(a.id%4)*.48))
   _path(a,points,"enter_yard")
   cues.append({"kind":"rattle","pos":a.pos,"inside":false})
  if a.phase=="gone":return
- if v.phase=="service" and v.get("service_started",false) and not a.get("panic",false):
+ if v.phase=="service" and v.get("service_started",false) and not v.get("service_failure_selected",false) and not a.get("panic",false):
   # At most six new routes per 8Hz simulation tick and a natural half-second
   # stagger as the animals react. Ordinary motion continues until start.
   if now>=float(a.get("panic_at",now)):_panic_prepare(a,now)
   elif not a.path.is_empty():_walk(a,now,open);return
   else:return
  if a.id==int(v.dog_id) and now<float(v.dog_until):return
+ if a.phase=="sack" and _sack_available(v,sacks,int(a.get("sack_index",-1))).is_empty():_sack_cancel(a,now,false)
  if not a.path.is_empty():
   _walk(a,now,open)
   return
@@ -663,9 +854,9 @@ static func _tick_actor(a:Dictionary,v:Dictionary,stock:Dictionary,seed_value:in
   if not available.is_empty():_exit_room(a,_choose_escape_portal(a,available));return
   # Closed room: scared animal does not materialize outside; stays quiet
   # until an opening or municipal crew. After eight seconds it resumes.
-  if v.phase!="service" and now>=a.wait_until:a.phase="inside";a.next=now
+  if v.phase!="service" and not a.get("permanent_retreat",false) and now>=a.wait_until:a.phase="inside";a.next=now
   return
- if v.phase=="service" and v.get("service_started",true):
+ if v.phase=="service" and v.get("service_started",true) and not v.get("service_failure_selected",false):
   if a.inside:
    # Crew can recover a trapped animal without inventing a wall exit.
    var choices:=_open_keys(open)
@@ -673,10 +864,31 @@ static func _tick_actor(a:Dictionary,v:Dictionary,stock:Dictionary,seed_value:in
    else:_exit_room(a,_choose_escape_portal(a,choices))
   else:_escape(a)
   return
+ if a.get("permanent_retreat",false):
+  if a.inside:
+   var exits:=_open_keys(open)
+   if exits.is_empty():_path(a,[],"hide");a.wait_until=MAX_TIME
+   else:_exit_room(a,_choose_escape_portal(a,exits))
+  else:_panic_escape(a)
+  return
+ if a.phase=="pressure":
+  _pressure_tick(a,v,open,seed_value,now,cues);return
+ if a.phase=="sack":
+  _sack_tick(a,v,sacks,now,cues);return
+ if a.phase=="roof":
+  if now>=a.next and int(a.serial)%7==6:_roof_descend(a,false)
+  elif now>=a.next:
+   a.serial+=1
+   var z:=clampf(float(a.roof_z)+(.23 if a.serial%2==0 else -.23),-4.45,-.85)
+   _path(a,[Vector3(a.side*.10,3.16,z)],"roof")
+  return
  if a.phase=="inside":
   _loot(a,stock,v,seed_value,now,cues)
   if now>=a.next:_interior_wander(a,seed_value)
  elif a.phase=="yard" and now>=a.next:
+  if a.get("roof_requested",false):_roof_start(a);return
+  if _sack_assign(a,v,sacks,seed_value,now):return
+  if _pressure_assign(a,v,open,seed_value,now):return
   var r:=_rng(seed_value,a)
   var openings:=_open_keys(open)
   # Individual animals investigate doors at different times; avoid 25
@@ -687,7 +899,7 @@ static func _tick_actor(a:Dictionary,v:Dictionary,stock:Dictionary,seed_value:in
    _yard_wander(a,seed_value)
    if r.randi_range(0,99)<45:cues.append({"kind":"rustle","pos":a.pos,"inside":false})
 
-static func tick(v:Dictionary,n:Dictionary,stock:Dictionary,open:Dictionary)->Array:
+static func tick(v:Dictionary,n:Dictionary,stock:Dictionary,open:Dictionary,sacks:Array=[])->Array:
  var cues:Array=[]
  var now:=float(n.seconds)
  if v.phase in ["none","done"] or n.finished:return cues
@@ -695,10 +907,16 @@ static func tick(v:Dictionary,n:Dictionary,stock:Dictionary,open:Dictionary)->Ar
  if v.phase=="waiting" and now>=v.start:
   v.phase="active";cues.append({"kind":"begin","pos":Vector3(0.,FLOOR,-15.),"inside":false})
  if v.phase=="waiting":v.last=now;return cues
- if v.service_due>=0. and v.phase=="active" and now>=v.service_due:
+ if v.phase=="active" and v.get("service_failed",false) and now>=float(v.service_end)+SERVICE_CLEAR_TIME:
+  v.service_due=-1.;v.service_at=-1.;v.service_end=-1.;v.service_started=false;v.service_failed=false;v.service_failure_selected=false;v.service_retreat_due=-1.
+  v.service_door_attempted=false;v.service_door_owned=false
+ if v.service_due>=0. and v.phase=="active" and not v.get("service_failed",false) and now>=v.service_due:
   v.phase="service";v.service_at=float(v.service_due);v.service_end=float(v.service_due)+SERVICE_ENGAGE_DELAY+55.;v.service_started=false
   for actor:Dictionary in v.actors:
    if actor.phase=="waiting":actor.phase="gone"
+  if int(v.get("service_attempt",0))==0:v.service_attempt=1
+  v.service_failure_selected=service_will_fail(int(n.seed),int(v.service_attempt),v.actors.filter(func(a):return a.phase not in ["gone","waiting","escape","exit_room"] and not a.get("permanent_retreat",false)).size())
+  v.service_failed=false;v.service_retreat_due=-1.
   cues.append({"kind":"service","pos":Vector3(5.,FLOOR,-20.56),"inside":false})
  var simulated:int=0
  while float(v.last)+STEP<=now+.000001 and simulated<240:
@@ -714,13 +932,21 @@ static func tick(v:Dictionary,n:Dictionary,stock:Dictionary,open:Dictionary)->Ar
     actor.panic_at=float(v.last)+float(int(actor.id/6))*STEP
     if voices<3:
      cues.append({"kind":"agitated","pos":actor.pos,"inside":actor.inside});voices+=1
+  if v.phase=="service" and v.get("service_failure_selected",false) and not v.get("service_failed",false) and v.last>=float(v.service_at)+SERVICE_DEFEAT_DELAY:_defeat(v,float(v.last),cues)
+  if v.phase=="service" and v.get("service_failed",false) and v.last>=v.service_end:
+   v.phase="active"
+   for actor:Dictionary in v.actors:
+    if actor.get("trophy_pending",false):
+     actor.trophy_helmet=actor.phase!="gone";actor.trophy_pending=false
   if v.phase=="service" and v.last>=v.service_end:
    # Never erase a visible actor as a substitute for collection. A trapped
    # animal remains until a genuine opening exists and the exit is walked.
    v.service_end=v.last+15.
    if v.actors.any(func(a):return a.inside and a.phase!="gone") and _open_keys(open).is_empty():
     cues.append({"kind":"service_wait","pos":Vector3.ZERO,"inside":true})
-  for a:Dictionary in v.actors:_tick_actor(a,v,stock,int(n.seed),float(v.last),open,cues)
+  for a:Dictionary in v.actors:_tick_actor(a,v,stock,int(n.seed),float(v.last),open,cues,sacks)
+  for key in v.get("pressures",{}).keys():
+   if open.get(key,false) or (not v.pressures[key].done and not v.actors.any(func(a):return a.phase=="pressure" and a.get("pressure_portal","")==key and a.path.is_empty())):v.pressures.erase(key)
   if v.actors.all(func(a):return a.phase=="gone"):
    v.phase="done";v.dog_id=-1;v.dog_until=0.
    cues.append({"kind":"clear","pos":Vector3.ZERO,"inside":true});return cues
@@ -742,7 +968,7 @@ static func dog_contact(v:Dictionary,now:float,dog_pos:Vector3,can_start:bool)->
  if not can_start:return -1
  var dist:=INF
  for a:Dictionary in v.actors:
-  if not a.inside or a.phase not in ["inside","enter_room"]:continue
+  if not a.inside or a.get("permanent_retreat",false) or a.phase not in ["inside","enter_room"]:continue
   # Dog is grounded: never start a fight through the tabletop or a wall.
   if a.pos.y>.22 or absf(a.pos.x)>1.5 or a.pos.z< -3.30 or a.pos.z> -1.35 or not floor_clear(a.pos):continue
   var d:float=dog_pos.distance_squared_to(a.pos)

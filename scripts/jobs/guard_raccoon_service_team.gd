@@ -227,11 +227,31 @@ func _tuck_pose(motion,phase:float)->void:
   var ankle:Vector3=motion._at("foot_"+side)+Vector3(.09*tuck,.24*tuck,0.)
   motion._leg(side,motion._at("thigh_"+side)+d,ankle,-.33*tuck)
 
-func _visual_pose(i:int,t:float,end:float,dt:float)->void:
+func _panic_return(i:int,depart:float,arrival:float,start:float,arrival_speed:float)->Array:
+ var route:Array=cast[i].route
+ var result:Array=[]
+ if depart>=arrival:
+  result.append(_stage_position(i,depart-arrival,48.-arrival))
+  result.append(ESCAPE_MARKS[i])
+  for j in range(route.size()-2,-1,-1):result.append(route[j])
+ else:
+  var point:=_path_point(route,depart-start-.55,arrival_speed)
+  result.append(point.pos)
+  var distance:=float(point.distance)
+  for j in range(1,route.size()):
+   var length:float=route[j-1].distance_to(route[j])
+   if distance<=length:
+    for k in range(j-1,-1,-1):result.append(route[k])
+    break
+   distance-=length
+ return result
+
+func _visual_pose(i:int,t:float,end:float,dt:float,retreat:=-1.)->void:
  var row:Dictionary=cast[i];var body:Node3D=row.body;var motion=row.motion
  var start:=START+float(i)*.78
  if t<start or t>end-1.:body.hide();return
- var depart:=maxf(28.,end-15.)
+ var failed:=retreat>=0.
+ var depart:=retreat if failed else maxf(28.,end-15.)
  var arrival_speed:=2.04+.095*float(i)
  var arrival:=start+.55+float(row.route_length)/arrival_speed
  var reversed:=t>=depart
@@ -240,12 +260,22 @@ func _visual_pose(i:int,t:float,end:float,dt:float)->void:
  var theatre:=t>=arrival and not reversed
  var roll_phase:=0.;var speed:=0.;var ground:Vector3
  if reversed:
-  local=t-depart-float(CREW_COUNT-1-i)*.60
-  p=_path_point(row.return_route,local,2.05+.075*float(i))
-  if not p.moving and local>0.:body.hide();return
-  speed=2.05+.075*float(i) if local>0. else 0.
+  if failed:
+   # All five actors run back along the already measured arrival routes,
+   # starting from the actual pose reached at defeat, not a teleported mark.
+   local=t-depart-float(i)*.12
+   var panic_path:=_panic_return(i,depart,arrival,start,arrival_speed)
+   var run_speed:=3.30+.16*float(i)
+   p=_path_point(panic_path,local,run_speed)
+   if not p.moving and local>0.:body.hide();return
+   speed=run_speed if local>0. else 0.
+  else:
+   local=t-depart-float(CREW_COUNT-1-i)*.60
+   p=_path_point(row.return_route,local,2.05+.075*float(i))
+   if not p.moving and local>0.:body.hide();return
+   speed=2.05+.075*float(i) if local>0. else 0.
  elif theatre:
-  p=_stage_sample(i,t-arrival,depart-arrival)
+  p=_stage_sample(i,t-arrival,(48. if failed else depart)-arrival)
   roll_phase=p.phase;speed=p.speed
  else:
   p=_path_point(row.route,local,arrival_speed)
@@ -259,11 +289,14 @@ func _visual_pose(i:int,t:float,end:float,dt:float)->void:
  var delta_dist:=ground.distance_to(row.ground_pos) if sequential else 0.
  var distance:float=float(row.distance)+delta_dist
  var pop:=_pop_pose(i,t)
+ var panicking:=failed and reversed
+ row.helmet.visible=not (panicking and i in [1,3,4])
+ row.prop.visible=not panicking
  if t<start+.55:motion.dismount(smoothstep(start,start+.55,t))
  elif roll_phase>0.:
   _tuck_pose(motion,roll_phase)
  elif speed>.12:
-  motion.walk(distance,clampf(speed/1.45,.38,1.),1.,.34*pop)
+  motion.walk(distance,clampf(speed/1.45,.38,1.),1.,.74 if panicking else .34*pop)
   if not table.low_quality and floori(distance/.36)!=floori(float(row.distance)/.36) and t-stage_elapsed<.3:
    _sound(BOOT[(i+int(distance))%3],ground,-24.)
  else:
@@ -293,9 +326,13 @@ func _visual_pose(i:int,t:float,end:float,dt:float)->void:
   if i==4:gesture=smoothstep(14.1,14.55,t)*(1.-smoothstep(16.1,16.55,t))
   elif i==3:gesture=smoothstep(15.,15.4,t)*(1.-smoothstep(16.3,16.8,t))
   arm_goal=arm_goal.lerp(Vector3(.11,1.32,.19),gesture*(1.-pop))
+ if panicking:
+  var arms:=sin(distance*TAU/.72)
+  motion._arm("L",Vector3(.32+.12*arms,1.30+.16*arms,-.19))
+  arm_goal=Vector3(.23-.18*arms,1.26-.16*arms,.23)
  motion._arm("R",arm_goal)
  row.distance=distance;row.last_sample=t;row.ground_pos=ground;row.roll=roll_phase;row.roll_angle=roll_angle;row.speed=speed;row.yaw=yaw
- row.pose="dismount" if t<start+.55 else "stunt" if roll_phase>0. else "walk" if speed>.12 else "stand"
+ row.pose="dismount" if t<start+.55 else "panic" if panicking else "stunt" if roll_phase>0. else "walk" if speed>.12 else "stand"
 
 func _sound(stream:AudioStream,p:Vector3,db:float,kind:="foley")->void:
  if players.is_empty() or not is_instance_valid(table.sound) or not table.sound._available():return
@@ -394,11 +431,11 @@ func _sync_fx(t:float)->void:
   if kind in ["flash","blast"] and age<minf(span,.19):
    flash_lamp.show();flash_lamp.position=row.pos;flash_lamp.light_energy=(2.0 if kind=="blast" else 1.15)*(1.-age/minf(span,.19))
 
-func _gate(elapsed:float,end:float)->void:
+func _gate(elapsed:float,end:float,retreat:=-1.)->void:
  var walker=table.head_look.get("walk") if is_instance_valid(table.head_look) else null
  if not is_instance_valid(walker) or not is_instance_valid(walker.gate):return
  var gate:Node3D=walker.gate
- var depart:=maxf(28.,end-15.)
+ var depart:=retreat-2. if retreat>=0. else maxf(28.,end-15.)
  var wanted:=smoothstep(3.,4.,elapsed)*(1.-smoothstep(12.,13.,elapsed))
  wanted=maxf(wanted,smoothstep(depart+2.,depart+3.,elapsed)*(1.-smoothstep(end-2.,end-1.,elapsed)))
  if wanted>0. and not gate_owned and not walker.gate_open:
@@ -434,14 +471,25 @@ func advance(now:float,state:Dictionary,dt:float)->void:
  if is_instance_valid(beacon_a):
   beacon_a.light_energy=.75*(.5+.5*cos(t*8.)) if t<end_t else 0.
   beacon_b.light_energy=.75*(.5-.5*cos(t*8.)) if t<end_t else 0.
- for i in cast.size():_visual_pose(i,t,end_t,dt)
- _gate(t,end_t)
+ var retreat:float=float(state.get("service_retreat_due",-1.))-due if bool(state.get("service_failed",false)) else -1.
+ for i in cast.size():_visual_pose(i,t,end_t,dt,retreat)
+ _gate(t,end_t,retreat)
  if is_instance_valid(van_door):
   van_door.rotation.y=1.04*smoothstep(.15,.65,t)*(1.-smoothstep(5.65,6.1,t))
   van_door.rotation.y=maxf(van_door.rotation.y,1.04*smoothstep(end_t-13.,end_t-12.,t)*(1.-smoothstep(end_t-1.,end_t,t)))
  # If resuming at a later clock, show current pose but do not replay old SFX.
  if t-prev<=1.:
   for e:Dictionary in events:
-   if float(e.at)>prev and float(e.at)<=t:_fire(e,t)
+   if float(e.at)>prev and float(e.at)<=t and (retreat<0. or float(e.at)<retreat):_fire(e,t)
+  if retreat>=0.:
+   # Recorded, licensed panic calls follow the runner who is actually present.
+   # Clear theatrical presentation cues as the defeat begins.
+   if prev<retreat and t>=retreat:
+    queued_pulses.clear()
+    for voice in range(3,8):players[voice].stop()
+   for cue in [[0.,1,2],[.85,3,4],[2.25,4,0],[4.4,0,1]]:
+    var at:float=retreat+float(cue[0])
+    if prev<at and t>=at:
+     _sound(SHOUTS[int(cue[2])],cast[int(cue[1])].body.position+Vector3.UP*.8,-1.,"shout");current_shouts+=1
  _sync_recorded_cues(t)
  _sync_fx(t);prev=t;stage_elapsed=t

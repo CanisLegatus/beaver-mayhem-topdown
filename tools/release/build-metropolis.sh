@@ -341,6 +341,9 @@ else
   smoke_check guard_raccoon_panic 30
   smoke_check guard_raccoon_fight_runtime 30
   smoke_check guard_raccoon_service_team 30
+  smoke_check guard_raccoon_defeat 30
+  smoke_check guard_raccoon_defeat_visual 30
+  smoke_check guard_raccoon_mass_runtime_r20 30
   smoke_check digger_excavator_r8 60
   smoke_check digger_quarry_entry 30 -- digger_seed=24681
   smoke_check digger_quarry_service 30 -- digger_seed=24681

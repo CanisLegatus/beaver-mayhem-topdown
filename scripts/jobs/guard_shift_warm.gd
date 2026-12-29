@@ -74,6 +74,7 @@ func _warm()->void:
   table.weather.drops,table.weather.wet,table.salt.model]:
   _show(node)
  for beam:Node3D in table.yard.beams:_show(beam)
+ if not table.yard.torn_bags.is_empty():_show(table.yard.torn_bags[0])
  table.yard.thief.position=Vector3(-.6,.02,-8.4)
  table.yard.traffic.position=Vector3(.0,.08,-20.56)
  if is_instance_valid(table.radio_cast):

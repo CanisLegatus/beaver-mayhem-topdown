@@ -3,6 +3,8 @@ extends Node3D
 ## geometry keyed to the authoritative night state, not a random animation.
 var perimeter_infill:Node3D
 var bags:Array[Node3D]=[]
+var torn_bags:Array[Node3D]=[]
+const TornRefuse=preload("res://assets/jobs/guard/raccoon/response/torn-refuse.glb")
 var sack_spots:Array[Vector3]=[]
 var thief:Node3D
 var cast=preload("res://scripts/jobs/guard_chase_cast.gd").new()
@@ -241,6 +243,8 @@ void fragment(){
   var grip:=Marker3D.new();grip.name="PickupGrip";obj.add_child(grip)
   grip.position=cast.ground_sack_grip_local()
   bags.append(obj);_reset_sack(i)
+  var heap:=TornRefuse.instantiate() as Node3D;heap.name="TornRefuse%02d"%i;add_child(heap)
+  heap.position=at;heap.rotation.y=float(i)*.83;heap.hide();torn_bags.append(heap)
  thief=cast.make_thief(self);thief.hide()
 
 # Two fixtures and the existing yard lamp; all non-shadowed and localized.
@@ -544,7 +548,8 @@ func observe(n:Dictionary,dt:float)->void:
   _refresh_yard_lights()
  flash=move_toward(flash,0.0,dt*1.6)
  if _circuit(0) and flash>0.01:lamp.light_energy=maxf(lamp.light_energy,1.0+flash*.58)
- var key:=[stage,index,lost,holds,mask]
+ var destroyed:Array=n.get("raccoons",{}).get("destroyed_sacks",[])
+ var key:=[stage,index,lost,holds,mask,destroyed.duplicate()]
  if key!=render_key:
   if stage=="flee":
    _start_flee(n,bag_id,toward,exit,exit_bend,alignment)
@@ -553,6 +558,7 @@ func observe(n:Dictionary,dt:float)->void:
   render_key=key;visual_updates+=1
   for i in range(MAX_BAGS):
    bags[i].visible=(mask&(1<<i))==0 and not (holds and i==bag_id)
+   torn_bags[i].visible=i in destroyed and (mask&(1<<i))!=0
    if i!=int(recovery.get("id",-1)):_reset_sack(i)
  var salt_hit:bool=stage=="flee" and n.last=="salt_hit"
  var film_t:=maxf(0.,seconds-float(n.started)) if salt_hit else 0.

@@ -96,11 +96,11 @@ func take_input(_event:InputEvent)->bool:
  # Movement and aiming share the same two-finger head/body controller.
  return false
 
-static func _ray_distance(origin:Vector3,direction:Vector3,node:Node3D)->float:
+static func _ray_distance(origin:Vector3,direction:Vector3,node:Node3D,small:=false)->float:
  # Fictional gameplay body proxy, no real-world ballistic parameters.
  # The narrow hull follows the actual animated visitor, including crouching.
- var radii:=Vector3(.34,.58,.34)
- var center:=node.global_position+Vector3.UP*.94
+ var radii:=Vector3(.28,.25,.28) if small else Vector3(.34,.58,.34)
+ var center:=node.global_position+Vector3.UP*(.20 if small else .94)
  var d:=direction/radii
  var rel:=(origin-center)/radii
  var bb:=rel.dot(d)
@@ -135,16 +135,22 @@ func _possible_targets()->Array[Dictionary]:
    if not Watch.active(row.watch):continue
    var actor:Node3D=t.radio_cast.body(row.id)
    if is_instance_valid(actor) and actor.is_visible_in_tree():actors.append({"actor":actor,"row":row})
+ if is_instance_valid(t.raccoons):
+  for i in t.raccoons.actors.size():
+   var source:Dictionary=t.raccoons.state.actors[i];var node:Node3D=t.raccoons.actors[i].node
+   if node.is_visible_in_tree() and source.phase not in ["gone","waiting"] and not source.get("permanent_retreat",false):
+    actors.append({"actor":node,"raccoon":i})
  return actors
 
 func _target_in_sight(origin:Vector3,direction:Vector3,distance:float)->Dictionary:
  var best:Dictionary={}
  for row:Dictionary in _possible_targets():
   var actor:Node3D=row.actor
-  var reach:=_ray_distance(origin,direction,actor)
+  var reach:=_ray_distance(origin,direction,actor,row.has("raccoon"))
   if reach<distance:
    distance=reach
    best={"actor":actor,"distance":reach,"row":row.get("row",{})}
+   if row.has("raccoon"):best.raccoon=row.raccoon
  return best
 
 func wave_target()->Dictionary:
@@ -163,7 +169,7 @@ func _warn_nearby_raiders(origin:Vector3,hit_actor:Node3D)->void:
  # actors already carrying sprint, approaching ones flee if startled.
  for row:Dictionary in _possible_targets():
   var actor:Node3D=row.actor
-  if actor!=hit_actor and origin.distance_squared_to(actor.global_position)<24.*24.:
+  if not row.has("raccoon") and actor!=hit_actor and origin.distance_squared_to(actor.global_position)<24.*24.:
    _settle_shot(row,false)
 
 func shoot()->void:
@@ -195,17 +201,20 @@ func shoot()->void:
  if is_instance_valid(t.supply):t.supply.play_prop("reload")
  if is_instance_valid(t.sound) and t.sound._available():
   report.play()
-  if effect_hit and is_instance_valid(effect_actor):
+  if effect_hit and is_instance_valid(effect_actor) and not chosen.has("raccoon"):
    var take:=posmod(int(t.night.seed)+int(t.night.index),REACTIONS.size())
    if take==last_take:take=(take+1)%REACTIONS.size()
    last_take=take;voice.stream=REACTIONS[take];voice.global_position=effect_actor.global_position+Vector3.UP*1.14;voice.play()
- if effect_hit:t._set_notice("Попадание. Мешок остался во дворе.",t.AQUA)
+ if effect_hit:t._set_notice("Енот испугался попадания и покидает двор." if chosen.has("raccoon") else "Попадание. Мешок остался во дворе.",t.AQUA)
  t.yard.observe(t.night,0.)
  if is_instance_valid(t.radio_cast):t.radio_cast.sync(t.night,0.)
  refresh()
  if is_instance_valid(t.head_look):t.head_look.refresh()
 
 func _settle_shot(chosen:Dictionary,hit:bool)->void:
+ if chosen.has("raccoon"):
+  if hit and is_instance_valid(t.raccoons):t.raccoons.hit_raccoon(int(chosen.raccoon))
+  return
  var wave:Dictionary=chosen.get("row",{})
  if not wave.is_empty():Radio.free_shot(t.night,wave,hit)
  elif Watch.free_shot(t.night,hit):t.night["salt_used"]=t.night.index

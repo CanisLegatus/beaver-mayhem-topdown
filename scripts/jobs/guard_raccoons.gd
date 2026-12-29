@@ -3,6 +3,15 @@ extends Node3D
 ## One shared imported model/mesh, manual animation sampling at near/far rates,
 ## and a small shared real-recording audio pool. No gameplay physics bodies.
 const Logic=preload("res://scripts/jobs/guard_raccoon_state.gd")
+const Watch=preload("res://scripts/jobs/guard_night.gd")
+const TrophyHelmet=preload("res://scripts/jobs/guard_raccoon_trophy_helmet.gd")
+const PRESSURE_AUDIO="res://assets/audio/jobs/guard/raccoon/pressure/"
+const SCRATCH=[preload(PRESSURE_AUDIO+"scratch_a.ogg"),preload(PRESSURE_AUDIO+"scratch_b.ogg")]
+const KNOCK=[preload(PRESSURE_AUDIO+"wood_knock_a.ogg"),preload(PRESSURE_AUDIO+"wood_knock_b.ogg")]
+const METAL_KNOCK=preload(PRESSURE_AUDIO+"metal_knock.ogg")
+const ANGRY_KNOCK=preload("res://assets/audio/jobs/guard/supply/door_knock.ogg")
+const SNAP=preload(PRESSURE_AUDIO+"snap.ogg")
+const WINDOW_LATCH=preload("res://assets/audio/jobs/guard/foley/window_latch.ogg")
 const DogCast=preload("res://scripts/jobs/guard_chase_cast.gd")
 const FightFX=preload("res://scripts/jobs/guard_raccoon_fight.gd")
 const ServiceTeam=preload("res://scripts/jobs/guard_raccoon_service_team.gd")
@@ -26,6 +35,11 @@ var fight_voices:Array[AudioStreamPlayer3D]=[]
 var fight_next:Array[float]=[0.,0.,0.]
 var fight_takes:Array[int]=[0,0,0]
 var fight_audio_count:=0
+var pressure_voices:Array[AudioStreamPlayer3D]=[]
+var pressure_serial:=0
+var pressure_last:Dictionary={}
+var press_actor:Dictionary={}
+var pressure_audio_count:=0
 var voice_idx:=0
 var dog_gait:=DogCast.new()
 var fight:FightFX
@@ -81,6 +95,7 @@ func _prepare_cast(count:int)->void:
     if is_instance_valid(anim):
      anim.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
      for clip in anim.get_animation_list():anim.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
+    var helmet:=TrophyHelmet.attach(skin)
     var cover:Array[VisualInstance3D]=[]
     for visual in skin.find_children("*","VisualInstance3D",true,false):
      cover.append(visual)
@@ -97,13 +112,15 @@ func _prepare_cast(count:int)->void:
      if visual is GeometryInstance3D:
       visual.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i<8 and not table.low_quality else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     root.hide()
-    actors.append({"node":root,"skin":skin,"anim":anim,"cover":cover,"interior":false,"pose":"","clock":float(i%5)*.014,"seen":false,"low":low})
+    actors.append({"node":root,"skin":skin,"helmet":helmet,"anim":anim,"cover":cover,"interior":false,"pose":"","clock":float(i%5)*.014,"seen":false,"low":low})
  if count>0:
   van=VAN.instantiate() as Node3D;van.name="AnimalControlVan";add_child(van);van.hide()
   for i in 3:
    var a:=AudioStreamPlayer3D.new();a.unit_size=.85;a.max_distance=19.;a.bus=&"SFX";a.name="InfestationFoley%d"%i;add_child(a);voices.append(a)
   for i in 3:
    var a:=AudioStreamPlayer3D.new();a.unit_size=2.;a.max_distance=19.;a.bus=&"SFX";a.name="ScuffleLayer%d"%i;add_child(a);fight_voices.append(a)
+  for i in 4:
+   var a:=AudioStreamPlayer3D.new();a.unit_size=2.2;a.max_distance=25.;a.bus=&"SFX";a.name="RaccoonPressure%d"%i;add_child(a);pressure_voices.append(a)
 
 func warm_bodies()->Array[Node3D]:
  var result:Array[Node3D]=[]
@@ -171,6 +188,54 @@ func _fight_audio(dog:Node3D,target:int,now:float)->void:
   # Stagger the real recordings; each keeps its full tail, no looping.
   fight_next[layer]=now+maxf(.40,clip.get_length())+[.09,.24,.14][layer]
 
+func _pressure_audio(clip:AudioStream,p:Vector3,db:float)->void:
+ if pressure_voices.is_empty() or not is_instance_valid(table.sound) or not table.sound._available():return
+ var voice:AudioStreamPlayer3D=pressure_voices[pressure_serial%pressure_voices.size()]
+ for choice in pressure_voices:
+  if not choice.playing:voice=choice;break
+ pressure_serial+=1;pressure_audio_count+=1
+ voice.stop();voice.stream=clip;voice.position=p;voice.volume_db=db;voice.pitch_scale=1.;voice.play()
+
+func _portal_pressure(cue:Dictionary)->void:
+ var key:String=cue.portal;var now:=float(table.night.seconds);var stage:float=cue.get("progress",0.)
+ var window:bool=key in ["left","right"]
+ press_actor[int(cue.actor)]=now
+ # Surface contact conducts through the closed structure; unlike street
+ # ambience, this recorded foley remains audible inside the booth.
+ var take:int=pressure_serial%4
+ var clip:AudioStream=SCRATCH[take%2] if take==0 else WINDOW_LATCH if window and take==1 else METAL_KNOCK if window and take==2 else ANGRY_KNOCK if stage>.70 and now-float(pressure_last.get(key,-100.))>2.7 else KNOCK[take%2]
+ _pressure_audio(clip,cue.pos,lerpf(-11.,-2.,stage))
+ if clip==ANGRY_KNOCK:pressure_last[key]=now
+ if not table._guard_asleep():table._set_notice("Еноты долбят %s. Они могут открыть створку!"%["окно" if window else "дверь"],table.GOLD)
+
+func _portal_breach(cue:Dictionary)->bool:
+ var key:String=cue.portal;var p=table.cozy.portals
+ var name_:String={"front":"front_door","left":"window_left","right":"window_right"}.get(key,"")
+ var opened:=false
+ if key=="rear":
+  var props=table.supply.props
+  if absf(props.door_goal)<.68:props.set_walk_door(true);opened=true
+ elif not name_.is_empty() and not p.opened.get(name_,false):
+  opened=p.toggle(name_,_player_position())
+  if opened and key=="front":state.service_door_owned=false
+ if opened:
+  _pressure_audio(SNAP,cue.pos,0.)
+  if not table._guard_asleep():table._set_notice("Еноты распахнули %s!"%["окно" if key in ["left","right"] else "дверь"],table.GOLD)
+ return opened
+
+func _sack_items()->Array:
+ var result:Array=[]
+ var intact:=Watch.spares(table.night)
+ var protected_id:int=table.night.get("current_bag",-1) if Watch.active(table.night) else -1
+ for i in table.yard.sack_spots.size():
+  result.append({"index":i,"pos":to_local(table.yard.to_global(table.yard.sack_spots[i])),"intact":i in intact and i!=protected_id})
+ return result
+
+func hit_raccoon(id:int)->bool:
+ if not Logic.hit(state,id):return false
+ if id>=0 and id<actors.size():_sound("agitated",state.actors[id].pos,state.actors[id].inside)
+ return true
+
 func _loot_message(key:String)->String:
  match key:
   "food":return "Еноты растащили корм."
@@ -188,10 +253,10 @@ func advance(dt:float)->void:
   if is_instance_valid(team):team.hide_all()
   return
  if is_instance_valid(table.sound) and not table.sound._available():
-  for audio_voice in fight_voices:
+  for audio_voice in fight_voices+pressure_voices:
    if audio_voice.playing:audio_voice.stop()
  var openings:=apertures()
- var cues:=Logic.tick(state,table.night,table.supply_stock,openings)
+ var cues:=Logic.tick(state,table.night,table.supply_stock,openings,_sack_items())
  var stock_changed:=false
  var inside_count:=0
  for a in state.actors:inside_count+=int(a.inside and a.phase not in ["gone","waiting"])
@@ -206,6 +271,20 @@ func advance(dt:float)->void:
    _open_service_door_once()
    if not table._guard_asleep():table._set_notice("Служба отлова прибыла. Ждите, пока двор очистят.",table.AQUA)
    _sound("service",cue.pos,false)
+  elif kind=="service_defeat":
+   if not table._guard_asleep():table._set_notice("P.E.S.T. терпит поражение! Инфестация продолжается.",table.GOLD)
+   _sound("agitated",cue.pos,false)
+  elif kind=="pressure":_portal_pressure(cue)
+  elif kind=="breach":_portal_breach(cue)
+  elif kind=="sack_rummage":
+   press_actor[int(cue.actor)]=float(table.night.seconds)
+   _pressure_audio(RUSTLES[pressure_serial%RUSTLES.size()],cue.pos,-5.)
+   if not table._guard_asleep():table._set_notice("Енот копается в мусорном мешке!",table.GOLD)
+  elif kind=="sack_destroy":
+   if Watch.register_loss(table.night,int(cue.sack_index)):
+    _pressure_audio(SNAP,cue.pos,0.);_pressure_audio(RUSTLES[0],cue.pos,-2.)
+    table.yard.observe(table.night,0.)
+    if not table._guard_asleep():table._set_notice("Енот разорвал мешок. Мешок потерян!",table.GOLD)
   elif kind=="service_wait":
    if not table._guard_asleep():table._set_notice("Откройте дверь службе отлова: енот заперт внутри.",table.GOLD)
   elif kind=="clear":
@@ -218,7 +297,7 @@ func advance(dt:float)->void:
    _sound(kind,cue.pos,true)
    if not table._guard_asleep():table._set_notice(_loot_message(cue.id),table.GOLD)
   else:_sound(kind,cue.pos,cue.inside)
- if state.phase=="service":
+ if state.phase=="service" and not state.get("service_failed",false):
   if not state.get("service_door_attempted",false):_open_service_door_once()
   elif state.get("service_door_owned",false) and not table.cozy.portals.front_open():state.service_door_owned=false
  if inside_count>0 and previous_inside==0 and not table._guard_asleep():table._set_notice("Енот пробрался внутрь! Закройте двери и окна.",table.GOLD)
@@ -261,6 +340,7 @@ func _sync_cast(dt:float)->void:
   var node:Node3D=draw.node;var skin:Node3D=draw.skin
   var visible_now:bool=source.phase not in ["waiting","gone"] and state.phase in ["active","service"]
   node.visible=visible_now
+  if is_instance_valid(draw.helmet):draw.helmet.visible=source.get("trophy_helmet",false)
   if not visible_now:draw.seen=false;continue
   # The brawl temporarily owns the paired rig. Do not overwrite its pose
   # with sniff/walk between frames; let it rejoin the path smoothly.
@@ -283,7 +363,8 @@ func _sync_cast(dt:float)->void:
    for visual in draw.cover:visual.layers=table.cozy.INTERIOR_LIGHT_LAYER if source.inside else 1
   var moving:bool=not source.path.is_empty() and source.index<source.path.size()
   var climb:bool=moving and absf(float(source.path[source.index].y)-node.position.y)>.11
-  var pose:="climb" if climb else "flee" if moving and source.phase in ["escape","exit_room"] else "walk" if moving else "sniff" if source.phase in ["yard","inside"] else "idle"
+  var pounding:bool=source.phase=="pressure" and not moving
+  var pose:="climb" if climb or pounding else "flee" if moving and source.phase in ["escape","exit_room"] else "walk" if moving else "sniff" if source.phase in ["yard","inside","sack"] else "idle"
   var ap:AnimationPlayer=draw.anim
   draw.clock+=dt
   var cadence:=0. if source.inside or near_ids.has(i) else 1./15.
@@ -302,7 +383,10 @@ func _sync_cast(dt:float)->void:
   # merely because a loop is playing; feet meet the measured waypoints.
   var delta:=node.position-before
   var pitch:=clampf(atan2(delta.y,maxf(.01,Vector2(delta.x,delta.z).length())),-1.2,1.2) if climb else 0.
-  skin.rotation.x=lerpf(skin.rotation.x,pitch,1.-exp(-14.*clampf(dt,0.,.20)))
+  var press_age:float=watch_now-float(press_actor.get(i,-100.))
+  var contact:float=sin(clampf(press_age/.28,0.,1.)*PI) if pounding or source.phase=="sack" else 0.
+  skin.position.y=.045*contact
+  skin.rotation.x=lerpf(skin.rotation.x,pitch-.20*contact,1.-exp(-14.*clampf(dt,0.,.20)))
 
 func _sync_van()->void:
  if not is_instance_valid(van):return
