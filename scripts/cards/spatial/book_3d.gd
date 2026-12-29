@@ -1,6 +1,7 @@
 extends Node3D
 ## A real opened book. +Y up, +Z toward reader. Only four page textures exist.
 signal changed
+signal inspection_changed(inspecting:bool)
 const Book=preload("res://scripts/cards/library/book_data.gd")
 const Page=preload("res://scripts/cards/spatial/book_page.gd")
 var page_index:int=0
@@ -24,9 +25,31 @@ var _curl_shader:Shader
 var _cover_hinge:Node3D
 var _left_parts:Array=[]
 var _closed=false
+var _orbit:Node3D
+var _model:Node3D
+var _inspection=false
+var _yaw=.56
+var _pitch=-.15
+var _velocity=Vector2.ZERO
+var _held=false
+var _last_drag_ms=0
+var _legacy=false
+var _legacy_style:Dictionary={}
+var _legacy_geometry=false
+var _rear_cover:MeshInstance3D
+var _spine_mesh:MeshInstance3D
+var effects_muted=false
+var _rustle:AudioStreamPlayer3D
+var _landing:AudioStreamPlayer3D
+const LEGACY_BINDINGS={"zamshel":["#245448","#d4a959"],"censer":["#4b2734","#c18a57"],"thimble":["#344f6b","#dfa275"],"b.navigation":["#284a5a","#d6b77d"],"b.ledger":["#304e48","#e6bb79"],"b.bell":["#553739","#b6d5aa"],"b.map":["#394963","#e3bdb9"],"b.rest":["#304e48","#e6bb79"],"b.binding":["#553739","#b6d5aa"],"b.ovenbook":["#394963","#e3bdb9"]}
+
 func setup(id:String,progress:Dictionary,cam:Camera3D,dim:Vector2)->bool:
 	var found=Book.read(id)
 	if found.is_empty():return false
+	_legacy=false;_legacy_style={}
+	return _setup_content(id,found,progress,cam,dim)
+
+func _setup_content(id:String,found:Dictionary,progress:Dictionary,cam:Camera3D,dim:Vector2)->bool:
 	book_id=id;reading=progress;camera=cam;extent=Vector2(maxf(.12,dim.x),maxf(.10,dim.y))
 	_book=found;_index=Book.make_index(found)
 	font_scale=clampf(float(reading.get("font_px",20))/20.,.75,1.35)
@@ -35,6 +58,24 @@ func setup(id:String,progress:Dictionary,cam:Camera3D,dim:Vector2)->bool:
 	page_index=_locate(str(record.get("chapter","__toc")),int(record.get("page",0)),int(record.get("sub",0)))
 	_build();_display(page_index);_save()
 	return true
+## Keep every original page verbatim; original folio IDs retain save compatibility.
+func setup_legacy(id:String,title:String,manuscript:Array,legacy_mark:int,progress:Dictionary,cam:Camera3D,dim:Vector2,style:Dictionary={})->bool:
+	if manuscript.is_empty():return false
+	_legacy=true;_legacy_style=style.duplicate()
+	var pages=[]
+	for text in manuscript:
+		pages.append({"text":str(text),"examples":[]})
+	var book={"id":id,"title":title,"chapters":[{"id":"legacy","title":title,"pages":pages}]}
+	var records:Dictionary=progress.get("books",{})
+	if not records.has(id):
+		records[id]={"chapter":"legacy","page":clampi(legacy_mark,0,pages.size()-1),"sub":0}
+		progress.books=records
+	return _setup_content(id,book,progress,cam,dim)
+func legacy_page()->int:
+	if _pages.is_empty():return 0
+	if _legacy:return int(_pages[page_index].local) if _pages[page_index].chapter=="legacy" else 0
+	return page_index
+
 func _font_px()->int:return roundi(28.*font_scale)
 func page_count()->int:return _pages.size()
 func _record()->Dictionary:
@@ -103,36 +144,42 @@ func _build():
 	"""
 	if is_instance_valid(_turn):_turn.kill()
 	for c in get_children():remove_child(c);c.queue_free()
-	_slots.clear();_surfaces.clear();_left_parts.clear();_moving=false;_closed=false
+	_slots.clear();_surfaces.clear();_left_parts.clear();_moving=false;_closed=false;_inspection=false;_velocity=Vector2.ZERO
+	_orbit=Node3D.new();add_child(_orbit)
+	_model=Node3D.new();_orbit.add_child(_model)
+	var colors:Array=LEGACY_BINDINGS.get(book_id,["#69342b","#e0bc79"])
+	var leather=Color(str(_legacy_style.get("leather",colors[0])))
+	var gold=Color(str(_legacy_style.get("accent",colors[1])))
 	var x=extent.x*.5;var z=extent.y;var thickness=z*.064
 	_base_y=thickness
 	_size_half=Vector2(x*.94,z*.94)
 	for side in [-1,1]:
-		var base_count=get_child_count()
-		_block(self,Vector3(x,.007,z),Vector3(x*.5*side,.0035,0),Color("#69342b"))
-		_block(self,Vector3(x*.96,thickness-.007,z*.965),Vector3(side*x*.49,(thickness+.007)*.5,0),Color("#d4c39f"))
+		var base_count=_model.get_child_count()
+		var cover_base=_block(_model,Vector3(x,.007,z),Vector3(x*.5*side,.0035,0),leather)
+		if side>0:_rear_cover=cover_base
+		_block(_model,Vector3(x*.96,thickness-.007,z*.965),Vector3(side*x*.49,(thickness+.007)*.5,0),Color("#d4c39f"))
 		# Distinct paper layers, visible on the fore-edge and head/tail.
 		for j in 9:
 			var height=.008+(thickness-.009)*float(j)/9.
-			_block(self,Vector3(x*.96,.00035,z*.967),Vector3(side*x*.49,height,0),Color("#a99b80"))
+			_block(_model,Vector3(x*.96,.00035,z*.967),Vector3(side*x*.49,height,0),Color("#a99b80"))
 		if side<0:
-			for k in range(base_count,get_child_count()):_left_parts.append(get_child(k))
+			for k in range(base_count,_model.get_child_count()):_left_parts.append(_model.get_child(k))
 	var spine=CylinderMesh.new();spine.top_radius=thickness*.43;spine.bottom_radius=spine.top_radius;spine.height=z;spine.radial_segments=24
-	var binding=MeshInstance3D.new();binding.mesh=spine;binding.material_override=_mat(Color("#59332c"));add_child(binding);binding.rotation.x=PI*.5;binding.position.y=thickness*.42
+	var binding=MeshInstance3D.new();_spine_mesh=binding;binding.mesh=spine;binding.material_override=_mat(leather.darkened(.16));_model.add_child(binding);binding.rotation.x=PI*.5;binding.position.y=thickness*.42
 	for i in 4:
 		var vp=SubViewport.new();vp.size=Vector2i(Page.W,Page.H);vp.disable_3d=true;vp.render_target_update_mode=SubViewport.UPDATE_DISABLED;add_child(vp)
 		var painter=Page.new();vp.add_child(painter);painter.size=Vector2(Page.W,Page.H)
 		_slots.append({"viewport":vp,"page":painter})
 	# Each leaf is physically a separate surface from the page block.
-	_surfaces.append(_plane(self,Vector3(-x*.49,thickness+.0007,0),0))
-	_surfaces.append(_plane(self,Vector3(x*.49,thickness+.0007,0),0))
-	_leaf=Node3D.new();add_child(_leaf);_leaf.position.y=thickness+.002
+	_surfaces.append(_plane(_model,Vector3(-x*.49,thickness+.0007,0),0))
+	_surfaces.append(_plane(_model,Vector3(x*.49,thickness+.0007,0),0))
+	_leaf=Node3D.new();_model.add_child(_leaf);_leaf.position.y=thickness+.002
 	_surfaces.append(_plane(_leaf,Vector3(x*.49,0,0),0))
 	_surfaces.append(_plane(_leaf,Vector3(x*.49,-.0006,0),PI))
 	_leaf.hide()
 	_left_parts.append(_surfaces[0])
-	_cover_hinge=Node3D.new();add_child(_cover_hinge);_cover_hinge.position.y=thickness+.004
-	_block(_cover_hinge,Vector3(x,.007,z),Vector3(x*.5,.0035,0),Color("#69342b"))
+	_cover_hinge=Node3D.new();_model.add_child(_cover_hinge);_cover_hinge.position.y=thickness+.004
+	_block(_cover_hinge,Vector3(x,.007,z),Vector3(x*.5,.0035,0),leather)
 	var cover=PlaneMesh.new();cover.size=Vector2(x*.99,z*.99)
 	var cover_node=MeshInstance3D.new();cover_node.mesh=cover;_cover_hinge.add_child(cover_node);cover_node.position=Vector3(x*.5,.0072,0)
 	var cover_mat=_mat(Color("#8e5344"))
@@ -140,8 +187,68 @@ func _build():
 	if ResourceLoader.exists(path):
 		cover_mat.albedo_color=Color.WHITE;cover_mat.albedo_texture=load(path)
 	cover_node.material_override=cover_mat
+	# Reuse the original legacy bindings' actual embossed geometry, not only their colors.
+	var legacy_shell=_legacy and _copy_legacy_binding(x,z)
+	_legacy_geometry=legacy_shell
+	if not legacy_shell:
+		if _legacy:
+			_stamp(_cover_hinge,Vector3(x*.5,.0074,-z*.12),Vector3(-PI*.5,0,0),str(_book.title),gold,44,x*.78)
+			_stamp(_cover_hinge,Vector3(x*.5,.0074,z*.25),Vector3(-PI*.5,0,0),str(_legacy_style.get("mark","◆")),gold,40,x*.18)
+			for edge in [-1,1]:
+				_block(_cover_hinge,Vector3(x*.84,.0007,.0012),Vector3(x*.5,.0074,edge*z*.41),gold)
+		# Blind stamped imprint on rear and engraved spine are physical parts visible from every angle.
+		_stamp(_model,Vector3(x*.5,-.001,z*.04),Vector3(PI*.5,0,PI),str(_book.title),gold,31,x*.66)
+		_stamp(_model,Vector3(x*.5,-.001,-z*.32),Vector3(PI*.5,0,PI),"BEAVER MAYHEM",gold,20,x*.65)
+		_stamp(_model,Vector3(-thickness*.44,thickness*.44,0),Vector3(0,-PI*.5,PI*.5),str(_book.title),gold,24,z*.66)
+		# Raised gilt ribs across spine, as in the original hardback binding.
+		for at in [-.39,-.27,.27,.39]:
+			var rib=CylinderMesh.new();rib.top_radius=thickness*.445;rib.bottom_radius=rib.top_radius;rib.height=.003;rib.radial_segments=24
+			var m=MeshInstance3D.new();m.mesh=rib;m.material_override=_mat(gold.darkened(.15));_model.add_child(m);m.rotation.x=PI*.5;m.position=Vector3(0,thickness*.42,z*at)
 	_cover_hinge.hide()
-	_ribbon=_block(self,Vector3(.013,.0015,z*.13),Vector3(x*.86,thickness+.003,-z*.43),Color("#982e29"))
+	_ribbon=_block(_model,Vector3(.013,.0015,z*.13),Vector3(x*.86,thickness+.003,-z*.43),Color("#982e29"))
+	var audio_path="res://assets/audio/sfx/page.ogg"
+	if ResourceLoader.exists(audio_path):
+		var stream=load(audio_path)
+		for j in 2:
+			var player=AudioStreamPlayer3D.new();player.stream=stream;player.unit_size=.45;player.max_distance=2.2
+			player.bus="SFX" if AudioServer.get_bus_index("SFX")>=0 else "Master"
+			add_child(player)
+			if j==0:_rustle=player
+			else:_landing=player
+func _paper_sound(landing:bool=false):
+	if effects_muted:return
+	var p=_landing if landing else _rustle
+	if is_instance_valid(p):
+		p.volume_db=-23. if landing else -13.
+		p.play(.322 if landing else .065)
+func _copy_legacy_binding(x:float,z:float)->bool:
+	var script:Script=load("res://scripts/books/cover.gd") if ResourceLoader.exists("res://scripts/books/cover.gd") else null
+	if script==null:return false
+	# Original Cover's _ready builds geometry off-tree; no temporary camera,
+	# environment or lights are ever mounted in gameplay.
+	var original=script.new()
+	original.binding_id=book_id
+	original._ready()
+	original.set_binding(str(_book.title),book_id)
+	if not is_instance_valid(original.front_cover) or not is_instance_valid(original.rear_cover) or not is_instance_valid(original.spine):
+		original.free();return false
+	for c in _cover_hinge.get_children():_cover_hinge.remove_child(c);c.free()
+	_rear_cover.hide();_spine_mesh.hide()
+	var scale_factor=Vector3(x/1.88,z/2.46,.11)
+	var pos=[Vector3(x*.5,.0035,0),Vector3(x*.5,.0035,0),Vector3(0,_base_y*.5,0)]
+	var pieces=[original.front_cover,original.rear_cover,original.spine]
+	for i in 3:
+		var part=pieces[i].duplicate(0) as Node3D
+		var pivot=Node3D.new()
+		var parent=_cover_hinge if i==0 else _model
+		parent.add_child(pivot);pivot.position=pos[i];pivot.rotation.x=-PI*.5;pivot.scale=scale_factor
+		pivot.add_child(part);part.position=Vector3.ZERO
+	original.free()
+	return true
+
+func _stamp(parent:Node3D,at:Vector3,angle:Vector3,caption:String,tone:Color,px:int,width:float):
+	var l=Label3D.new();l.text=caption;l.font_size=px;l.pixel_size=maxf(.00012,width/220.);l.outline_size=0;l.modulate=tone;l.width=220;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;l.position=at;l.rotation=angle;parent.add_child(l)
+
 func _plane(parent:Node3D,pos:Vector3,angle:float)->MeshInstance3D:
 	var p=PlaneMesh.new();p.size=_size_half;p.subdivide_width=32;p.subdivide_depth=2
 	var arrays=p.get_mesh_arrays()
@@ -175,7 +282,7 @@ func _display(i:int):
 	_ribbon.visible=_mark_key(i) in _record().get("marks",[])
 	_ribbon.position.x=extent.x*(.43 if i%2 else -.43)
 func goto_page(n:int):
-	if _moving or n<0 or n>=page_count() or n==page_index:return
+	if _inspection or _moving or n<0 or n>=page_count() or n==page_index:return
 	var old=page_index-page_index%2
 	var target=n-n%2
 	if old==target:
@@ -188,7 +295,7 @@ func goto_page(n:int):
 		_bind(2,1);_bind(3,2);_bind(1,3)
 	else:
 		_bind(2,3);_bind(3,0);_bind(0,2)
-	_leaf.show();_ribbon.hide()
+	_leaf.show();_ribbon.hide();_paper_sound()
 	# Wait until the two pending SubViewports have rendered before moving the physical leaf.
 	_turn=create_tween()
 	_turn.tween_interval(.055)
@@ -198,7 +305,7 @@ func goto_page(n:int):
 			_surfaces[j].material_override.set_shader_parameter("curl",sin(p*PI)*extent.x*.075)
 	,0.,1.,.54).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_turn.finished.connect(func():
-		_leaf.hide();_moving=false;_display(page_index);_save())
+		_leaf.hide();_moving=false;_display(page_index);_save();_paper_sound(true))
 func next_page():goto_page(mini(page_count()-1,page_index-page_index%2+2))
 func prev_page():goto_page(maxi(0,page_index-page_index%2-2))
 func goto_chapter(chapter:String)->bool:
@@ -212,7 +319,7 @@ func goto_bookmark(index:int=0)->bool:
 		if _mark_key(i)==marks[index]:goto_page(i);return true
 	return false
 func toggle_bookmark():
-	if _moving or _pages.is_empty():return
+	if _inspection or _moving or _pages.is_empty():return
 	var rec=_record().duplicate(true);var marks:Array=rec.get("marks",[])
 	var key=_mark_key(page_index)
 	if key in marks:marks.erase(key)
@@ -221,10 +328,11 @@ func toggle_bookmark():
 	var records:Dictionary=reading.get("books",{});records[book_id]=rec;reading.books=records
 	_display(page_index);_save()
 func set_font_scale(factor:float):
-	if _moving or _pages.is_empty():return
+	if _inspection or _moving or _pages.is_empty():return
 	var old=_pages[page_index];font_scale=clampf(factor,.75,1.35)
 	_repaginate();page_index=_locate(old.chapter,old.local,old.sub);_display(page_index);_save()
 func choose_screen(screen:Vector2)->bool:
+	if _inspection or _moving:return true
 	if not is_instance_valid(camera) or _pages.is_empty():return false
 	var a=to_local(camera.project_ray_origin(screen));var b=to_local(camera.project_ray_origin(screen)+camera.project_ray_normal(screen)*100.)
 	var d=b-a
@@ -234,7 +342,7 @@ func choose_screen(screen:Vector2)->bool:
 	var p=a+t*d
 	if absf(p.x)>extent.x*.5 or absf(p.z)>extent.y*.5:return false
 	if _moving:return true
-	if _closed:begin_open();return true
+	if _closed:return true
 	var i=page_index-page_index%2+int(p.x>0)
 	var u=(p.x+extent.x*.5) / (extent.x*.5) if p.x<0 else p.x/(extent.x*.5)
 	var v=p.z/extent.y+.5
@@ -258,21 +366,75 @@ func choose_screen(screen:Vector2)->bool:
 	return true
 
 
-## Optional host transition: the actual printed front cover swings from the right.
-func begin_open():
-	if _moving:return
-	_moving=true;_closed=false;_cover_hinge.show();_cover_hinge.rotation.z=0.
+# Same tactile orbit tuning as scripts/books/cover.gd (yaw .56, pitch -.15,
+# 0.009 rad/pixel, +/-0.85 pitch, 7.3/sec inertial damping).
+# The old cover's separate WorldEnvironment and Camera must not be parented
+# into gameplay; here these controls operate on the visible in-world binder.
+func _pose(yaw:float,pitch:float):
+	_yaw=wrapf(yaw,-PI,PI);_pitch=clampf(pitch,-.85,.85)
+	_orbit.rotation=Vector3(_pitch,0.,-_yaw)
+func is_inspecting()->bool:return _inspection
+func is_transitioning()->bool:return _moving
+func begin_inspection()->bool:
+	if _moving or _pages.is_empty():return false
+	_inspection=true;_closed=true;_held=false;_velocity=Vector2.ZERO
+	_cover_hinge.show();_cover_hinge.rotation.z=0.
 	for c in _left_parts:c.hide()
+	_ribbon.hide();_model.position=Vector3(-extent.x*.25,-_base_y*.5,0)
+	_pose(.56,-.15);inspection_changed.emit(true);return true
+func inspect_drag(delta:Vector2)->bool:
+	if not _inspection or _moving:return false
+	_held=true
+	var t=Time.get_ticks_msec()
+	var elapsed=clampf(float(t-_last_drag_ms)*.001,.012,.25)
+	if _last_drag_ms==0:elapsed=.016
+	_last_drag_ms=t
+	var shift=delta*.009
+	_pose(_yaw+shift.x,_pitch+shift.y)
+	_velocity=(shift/elapsed).limit_length(6.)
+	return true
+func inspect_release():
+	_held=false
+	if Time.get_ticks_msec()-_last_drag_ms>130:_velocity=Vector2.ZERO
+	_last_drag_ms=0
+func _process(delta:float):
+	if _inspection and not _moving and not _held and _velocity.length_squared()>.0005:
+		_pose(_yaw+_velocity.x*delta,_pitch+_velocity.y*delta)
+		_velocity*=exp(-7.3*delta)
+func open_from_inspection()->bool:
+	if not _inspection or _moving:return false
+	_moving=true;_velocity=Vector2.ZERO;_held=false
+	_cover_hinge.show();_paper_sound()
+	var y=_yaw;var p=_pitch
 	_turn=create_tween()
-	_turn.tween_property(_cover_hinge,"rotation:z",PI,.46).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_turn.tween_method(func(t:float):
+		var align=smoothstep(0.,.54,t)
+		_pose(lerp_angle(y,0.,align),lerpf(p,0.,align))
+		_model.position=Vector3(-extent.x*.25,-_base_y*.5,0)*(1.-smoothstep(.15,.98,t))
+		_cover_hinge.rotation.z=PI*smoothstep(.14,.98,t)
+	,0.,1.,.55)
 	_turn.finished.connect(func():
 		for c in _left_parts:c.show()
-		_cover_hinge.hide();_moving=false)
-func close_book():
-	if _moving or _closed:return
-	_moving=true;_cover_hinge.rotation.z=PI;_cover_hinge.show();_ribbon.hide()
+		_cover_hinge.hide();_model.position=Vector3.ZERO;_pose(0.,0.)
+		_moving=false;_inspection=false;_closed=false;_display(page_index);_save();inspection_changed.emit(false))
+	return true
+func close_to_inspection()->bool:
+	if _moving or _inspection:return false
+	_moving=true;_ribbon.hide();_cover_hinge.rotation.z=PI;_cover_hinge.show();_paper_sound()
 	_turn=create_tween()
-	_turn.tween_property(_cover_hinge,"rotation:z",0.,.46).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_turn.tween_method(func(t:float):
+		var bend=smoothstep(0.,.88,t)
+		_cover_hinge.rotation.z=PI*(1.-bend)
+		_model.position=Vector3(-extent.x*.25,-_base_y*.5,0)*bend
+		_pose(.56*smoothstep(.5,1.,t),-.15*smoothstep(.5,1.,t))
+		if bend>.35:
+			for c in _left_parts:c.hide()
+	,0.,1.,.55)
 	_turn.finished.connect(func():
-		for c in _left_parts:c.hide()
-		_moving=false;_closed=true;_save())
+		_moving=false;_inspection=true;_closed=true;_save();inspection_changed.emit(true))
+	return true
+# Backward-compatible explicit calls; no incidental tap opens a closed book.
+func begin_open():
+	if not _inspection:begin_inspection()
+	open_from_inspection()
+func close_book():close_to_inspection()
