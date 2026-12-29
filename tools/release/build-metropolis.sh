@@ -347,6 +347,8 @@ else
   smoke_check guard_pest_payment_r21 30
   smoke_check guard_world_isolation_r22 30
   smoke_check guard_shift_weather_warm_r22 30
+  smoke_check guard_cloud_transition_r26 60
+  smoke_check guard_schedule_resume_r25 60
   smoke_check digger_excavator_r8 60
   smoke_check digger_quarry_entry 30 -- digger_seed=24681
   smoke_check digger_quarry_service 30 -- digger_seed=24681

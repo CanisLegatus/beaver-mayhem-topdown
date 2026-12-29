@@ -39,5 +39,10 @@ func apply_cloud_cover(value:float,flash:float=0.,mode:float=1.,seed_value:float
  # atlas refresh when neither the doors nor window could be visible.
  var viewport:=get_viewport()
  var visible_sky:=not cabin_profile or not is_instance_valid(viewport) or RenderBudget.sky_could_be_visible(viewport.get_camera_3d())
- cache_refresh=.085 if visible_sky else .34
+ # Retain slow hidden cadence in stable weather, but submit the next
+ # tile before the rapidly morphing formation can hit the full-atlas
+ # threshold (.30), or cover can hit .14. This is a conservative
+ # headroom check against the actual last submitted atmosphere.
+ var near_full:=absf(clampf(mode,0.,3.)-cached_formation)>=.18 or absf(clampf(value,0.,1.)-cached_cover)>=.09
+ cache_refresh=.085 if visible_sky or near_full else .34
  apply_atmosphere(value,flash,mode,seed_value)

@@ -47,10 +47,14 @@ func _test()->void:
  var orig_weather:Dictionary={"rain":w.rain,"flash":w.flash,"rumble":w.rumble,"last_motion":w.last_motion_sample,"sample":w.visual_sample}
  var orig_params:Array=[w.rain_mat.get_shader_parameter("rain_amount"),w.wet_mat.get_shader_parameter("wetness"),w.splash_mat.get_shader_parameter("rain_amount"),w.lightning.light_energy]
  var orig_sky:Array=[t.sky.cloud_cover,t.sky.formation,t.sky.gradient.get_shader_parameter("strike_flash")]
+ var original_grid:Dictionary=t.power_grid.state.duplicate(true)
  var orig_actor:Array=[animals.actors[0].node.transform,animals.actors[0].helmet.visible,animals.actors[8].node.transform]
  if DisplayServer.get_name()=="headless":
   var warm:=Warm.new();t.add_child(warm);warm.start(t,true)
  var weather_frames:=0
+ var blackout_rain_frames:=0
+ var blackout_flash_frames:=0
+ var wet_tail_frames:=0
  var animal_frames:=0
  var team_frames:=0
  var deadline:=Time.get_ticks_msec()+150000
@@ -65,6 +69,10 @@ func _test()->void:
    check(float(w.rain_mat.get_shader_parameter("rain_amount"))>.5 and float(w.wet_mat.get_shader_parameter("wetness"))>.5 and float(w.splash_mat.get_shader_parameter("rain_amount"))>.5,"real nonzero visible weather shader samples")
    check(w.lightning.light_energy>0.,"storm light submits")
    check(t.sky.cloud_cover>.5 and t.sky.formation==3.,"authentic storm cloud atlas requested")
+  if t.power_grid.mask()==0 and w.drops.visible and w.splash.visible and w.wet.visible:
+   if not w.lightning.visible and float(w.rain_mat.get_shader_parameter("rain_amount"))>.5:blackout_rain_frames+=1
+   elif w.lightning.visible and float(w.rain_mat.get_shader_parameter("flash"))>.5:blackout_flash_frames+=1
+  if t.power_grid.mask()==0 and w.wet.visible and not w.drops.visible and not w.splash.visible and float(w.wet_mat.get_shader_parameter("wetness"))>.5:wet_tail_frames+=1
   if animals.fight.visible:
    animal_frames+=1
    check(float(animals.fight.puffs[0].material_override.get_shader_parameter("opacity"))>.5 and float(animals.fight.sparkles[0].material_override.get_shader_parameter("opacity"))>.5,"dust and spark actual visible materials")
@@ -73,12 +81,15 @@ func _test()->void:
    check(animals.team.effects[0].sprite.texture==animals.team.flash_texture and animals.team.effects[1].sprite.texture==animals.team.smoke_texture,"both effect textures submitted")
  check(weather_frames>=2 and animal_frames>=1 and team_frames>=1,"weather and incident passes actually completed")
  check(not t.has_meta("guard_warming"),"loading completes")
+ check(blackout_rain_frames>=2 and blackout_flash_frames>=1 and wet_tail_frames>=1,"blackout rain, first flash and wet tail actually submitted")
+ check(t.power_grid.state==original_grid,"real breaker state restored after weather variants")
  check(not w.drops.visible and not w.wet.visible and not w.splash.visible and not w.lightning.visible,"dry forecast restored")
  check([w.rain_mat.get_shader_parameter("rain_amount"),w.wet_mat.get_shader_parameter("wetness"),w.splash_mat.get_shader_parameter("rain_amount"),w.lightning.light_energy]==orig_params,"weather uniforms restored")
  check({"rain":w.rain,"flash":w.flash,"rumble":w.rumble,"last_motion":w.last_motion_sample,"sample":w.visual_sample}==orig_weather,"weather simulation untouched")
  check([animals.actors[0].node.transform,animals.actors[0].helmet.visible,animals.actors[8].node.transform]==orig_actor,"actual animal visual states restored")
  check([t.sky.cloud_cover,t.sky.formation,t.sky.gradient.get_shader_parameter("strike_flash")]==orig_sky,"actual sky state restored")
  check(not animals.fight.visible and not animals.team.effects[0].sprite.visible and animals.team.effects[0].sprite.texture==animals.team.smoke_texture,"incident visual states restored")
+ print("WEATHER WARM blackout rain=",blackout_rain_frames," blackout flash=",blackout_flash_frames," wet tail=",wet_tail_frames)
  print("WEATHER WARM passes=",weather_frames," animal=",animal_frames," service=",team_frames," seed=",seed_value)
  g.queue_free();await process_frame;await process_frame
  print("GUARD WEATHER WARM R22: ",checks-failures,"/",checks)

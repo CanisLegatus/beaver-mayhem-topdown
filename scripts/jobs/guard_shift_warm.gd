@@ -331,6 +331,43 @@ func _warm_weather()->void:
   table.camera.transform=Transform3D(Basis.looking_at(direction),eye)
   table.camera.fov=65.
   await _render_frame()
+ # The ordinary weather transition does not necessarily coincide with a
+ # flash or a live electrical grid. Exercise those real shader/light variants
+ # before entry too, using the same actual mounted scene and opaque veil.
+ var grid=table.get("power_grid")
+ var old_mask:int=grid.mask() if grid!=null else 0
+ if grid!=null:
+  grid.state.mask=0
+  table._sync_breaker_bank(true)
+ weather.lightning.hide()
+ weather.lightning.light_energy=0.
+ weather.rain_mat.set_shader_parameter("flash",0.)
+ weather.splash_mat.set_shader_parameter("flash",0.)
+ weather.wet_mat.set_shader_parameter("flash",0.)
+ weather.wet_mat.set_shader_parameter("lamp_power",0.)
+ if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",0.)
+ table.camera.transform=table.window_transform;table.camera.fov=65.
+ await _render_frame()
+ table.camera.transform=Transform3D(Basis.looking_at(Vector3(0.,-.24,-1.)),Vector3(0.,1.56,-6.0))
+ await _render_frame()
+ if weather.plan.kind=="storm":
+  # First flash while the ordinary rain and blackout are already visible.
+  weather.lightning.show();weather.lightning.light_energy=.65*1.10
+  weather.rain_mat.set_shader_parameter("flash",.65)
+  weather.splash_mat.set_shader_parameter("flash",.65)
+  weather.wet_mat.set_shader_parameter("flash",.65)
+  if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",.65)
+  await _render_frame()
+ # Wet-only tail naturally occurs after the falling rain has stopped.
+ weather.drops.hide();weather.splash.hide();weather.lightning.hide();weather.lightning.light_energy=0.
+ weather.wet_mat.set_shader_parameter("rain_amount",0.)
+ weather.wet_mat.set_shader_parameter("flash",0.)
+ if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",0.)
+ table.camera.transform=Transform3D(Basis.looking_at(Vector3(.65,-.25,.75)),Vector3(-2.2,1.56,1.4))
+ await _render_frame()
+ if grid!=null:
+  grid.state.mask=old_mask
+  table._sync_breaker_bank(true)
  if is_instance_valid(sky):
   sky.apply_atmosphere(old_sky[0],float(old_sky[1]),old_sky[2],old_sky[3])
   # Restore actual dry sky atlas before revealing gameplay.
