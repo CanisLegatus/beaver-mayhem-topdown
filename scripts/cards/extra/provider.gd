@@ -43,7 +43,7 @@ static func new_game(id:String,variant:String,seed:int,options:Dictionary={})->D
 	if not TITLES.has(id) or variant not in ["classic",""]: return {}
 	var mode=options.get("mode","random")
 	if mode=="replay":mode=options.get("original_mode","random")
-	var st={"game":id,"variant":"classic","seed":seed,"mode":mode,"turn":0,"status":"playing","v":1,"moves":0,"base":1,"z":{"stock":[],"waste":[],"out":[]},"h":{},"undo":[]}
+	var st={"game":id,"variant":"classic","seed":seed,"mode":mode,"turn":0,"status":"playing","v":1,"host_undo":bool(options.get("host_undo",false)),"moves":0,"base":1,"z":{"stock":[],"waste":[],"out":[]},"h":{},"undo":[]}
 	var rng=RandomNumberGenerator.new()
 	rng.seed=seed
 	var deck:Array=Deck.shuffled(104 if id=="forty_thieves" else 52,seed)
@@ -221,11 +221,12 @@ static func apply_action(state:Dictionary,action:Dictionary)->Dictionary:
 				while not z.waste.is_empty():z.stock.append(z.waste.pop_back())
 			"pair":z.out.append(z[move.from].pop_back());z.out.append(z[move.to].pop_back())
 		_settle(st)
-		var delta={"z":{},"h":state.h,"status":state.status,"moves":state.moves}
-		for k in z:
-			if z[k]!=state.z[k]:delta.z[k]=state.z[k]
-		st.undo.append(delta)
-		if st.undo.size()>256:st.undo.pop_front()
+		if not st.get("host_undo",false):
+			var delta={"z":{},"h":state.h,"status":state.status,"moves":state.moves}
+			for k in z:
+				if z[k]!=state.z[k]:delta.z[k]=state.z[k]
+			st.undo.append(delta)
+			if st.undo.size()>256:st.undo.pop_front()
 		st.moves=int(st.moves)+1
 	return {"ok":true,"state":st,"error":""}
 static func validate(state:Dictionary)->bool:
