@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           export LIBGL_ALWAYS_SOFTWARE=1 XDG_DATA_HOME="$RUNNER_TEMP/flash/data" XDG_CONFIG_HOME="$RUNNER_TEMP/flash/config" XDG_CACHE_HOME="$RUNNER_TEMP/flash/cache"
-          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --rendering-method gl_compatibility --fixed-fps 30 --script res://tests/guard_flashlight_capture_r30.gd -- "capture=$RUNNER_TEMP/flash/capture" 2>&1 | tee "$RUNNER_TEMP/flash/capture.log"
+          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --path . --audio-driver Dummy --rendering-method gl_compatibility --fixed-fps 30 --script res://tests/guard_flashlight_capture_r30.gd -- "capture=$RUNNER_TEMP/flash/capture" 2>&1 | tee "$RUNNER_TEMP/flash/capture.log"
           if grep -Eq '^FAIL|SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/flash/capture.log"; then exit 1; fi
           test -s "$RUNNER_TEMP/flash/capture/01-flashlight-blackout.png"
           test -s "$RUNNER_TEMP/flash/capture/02-three-spares.png"
