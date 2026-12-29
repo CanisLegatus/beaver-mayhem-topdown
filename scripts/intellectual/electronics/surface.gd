@@ -36,6 +36,7 @@ var hits:Array=[]
 var panel_hits:Array=[]
 var pins:Dictionary={}
 var indicators:Dictionary={}
+var _indicator_signals:Dictionary={}
 var labels:Dictionary={}
 var node_roots:Dictionary={}
 var surface_mat:Dictionary={}
@@ -207,7 +208,7 @@ func _signal(p:String)->String:
  var n:Dictionary=observation.get("nodes",{}).get(arr[0],{})
  return str(n.get("outputs",{}).get(arr[1],n.get("inputs",{}).get(arr[1],"Z")))
 func _render_parts()->void:
- _clear(parts);pins.clear();node_roots.clear();indicators.clear();labels.clear();hits.clear()
+ _clear(parts);pins.clear();node_roots.clear();indicators.clear();_indicator_signals.clear();labels.clear();hits.clear()
  lines=MultiMeshInstance3D.new();lines.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parts.add_child(lines)
  var internal={}
  for group in observation.instances:
@@ -267,6 +268,9 @@ func _refresh_indicators()->void:
  for id in indicators:
   if not observation.nodes.has(id):continue
   var n:Dictionary=observation.nodes[id];var lamps:Array=indicators[id]
+  var signature:Array=[n.inputs,n.outputs]
+  if _indicator_signals.get(id,[])==signature:continue
+  _indicator_signals[id]=signature
   for k in lamps.size():
    var sig="Z"
    if n.type=="MATRIX8":sig=D.gate("AND",n.inputs.get("row"+str(k/8),"Z"),n.inputs.get("col"+str(k%8),"Z"))
@@ -354,7 +358,8 @@ func _refit_label(label:Label3D,caption:String,width:float,height:float)->void:
  var font=ThemeDB.fallback_font;var measured=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,label.font_size)
  label.pixel_size=maxf(.000035,minf(width/maxf(10.,measured.x),height/maxf(1.,font.get_height(label.font_size))))
 func _update_tape()->void:
- if tape_follow:tape_center=int(observation.head)
+ tape_follow=not observation.has("tape_view_center")
+ tape_center=int(observation.get("tape_view_center",observation.head))
  var motion=tape_center-_shown_center
  if _had_tape and motion!=0:
   if is_instance_valid(_tape_motion):_tape_motion.kill()
@@ -654,8 +659,8 @@ func _operate(a:Dictionary)->void:
   "rule_pick":
    var k=a.key;var parts=k.split("|");var r=observation.rules[k]
    _begin_editor({"ui":"rule","old_key":k},parts[0]+","+parts[1]+","+r.next+","+r.write+","+["L","S","R"][int(r.move)+1],"q,a,q',b,L/S/R")
-  "tape_scroll":tape_follow=false;tape_center+=int(a.value);topology=""
-  "follow":tape_follow=true;topology=""
+  "tape_scroll":_emit({"type":"inspect_tape","center":tape_center+int(a.value)})
+  "follow":_emit({"type":"inspect_tape","follow":true})
   _:pass
  last_panel="";show_view(observation)
 func _choose_pin(pin:String,out:bool)->void:

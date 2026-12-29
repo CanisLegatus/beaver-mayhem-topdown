@@ -56,6 +56,8 @@ func _test()->void:
  var tape_id=bench._tape_group.get_instance_id();var head_id=bench._tape_head.get_instance_id()
  _tap(bench,Vector2(.256,.92));assert(bench._tape_group.get_instance_id()==tape_id and bench._tape_head.get_instance_id()==head_id)
  var prior=state.tape.duplicate();_tap(bench,Vector2(.083,.32));assert(prior!=state.tape)
+ bench.tab="tape";bench.show_view(P.view(state));_tap(bench,Vector2(.849,.19));assert(state.tape_view_center==state.head+4 and bench.tape_center==state.tape_view_center)
+ _tap(bench,Vector2(.849,.255));assert(not state.has("tape_view_center") and bench.tape_center==state.head)
  for i in 24:state.programs[str(i)]={}
  bench.tab="files";bench.show_view(P.view(state));_tap(bench,Vector2(.849,.80));_tap(bench,Vector2(.849,.80))
  assert(bench.file_page==2 and bench.panel_hits.any(func(h):return h.action.get("name")=="23"))

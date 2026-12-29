@@ -32,9 +32,11 @@ static func _step(s:Dictionary,breakpoints:bool)->bool:
  return true
 static func advance(state:Dictionary,count:int=1,respect_breaks:bool=false)->Dictionary:
  var s=state.duplicate(true)
+ advance_owned(s,count,respect_breaks)
+ return s
+static func advance_owned(s:Dictionary,count:int=1,respect_breaks:bool=false)->void:
  for _j in clampi(count,1,64):
   if not _step(s,respect_breaks):break
- return s
 static func undo(s:Dictionary)->bool:
  if s.history.is_empty():return false
  var old:Dictionary=s.history.pop_back()
@@ -55,13 +57,16 @@ static func validate(s:Dictionary)->bool:
  if not s.get("steps") is int or s.steps<0 or s.programs.size()>24:return false
  for h in s.history:
   if not h is Dictionary or h.get("state") not in s.states or h.get("symbol") not in s.alphabet or not h.get("head") is int or not h.get("steps") is int or not h.get("stopped") is String:return false
- if s.alphabet.size()!=s.alphabet.duplicate().size():return false
+ if s.has("tape_view_center") and (not s.tape_view_center is int or absi(s.tape_view_center)>1000001):return false
  for sym in s.alphabet:
   if not sym is String or sym.length()!=1 or "|" in sym:return false
  for q in s.states:
   if not q is String or q.is_empty() or q.length()>20 or "|" in q:return false
+ var symbols={}
+ for sym in s.alphabet:symbols[sym]=true
+ if symbols.size()!=s.alphabet.size():return false
  for at in s.tape:
-  if not str(at).is_valid_int() or abs(int(at))>1000000 or s.tape[at] not in s.alphabet or s.tape[at]==s.blank:return false
+  if not at is String or not at.is_valid_int() or absi(int(at))>1000000 or not symbols.has(s.tape[at]) or s.tape[at]==s.blank:return false
  for q in s.halts:
   if q not in s.states:return false
  for k in s.rules:
