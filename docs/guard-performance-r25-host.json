@@ -1,0 +1,468 @@
+{
+  "before": {
+    "frames": [
+      {
+        "calling_thread_scheduled_ms": 4424.519785,
+        "contact_ticks_observed": 0,
+        "elapsed_ms": 8510.506,
+        "end_pos": "(-1.05, 0.018, -2.74)",
+        "engine_periodic_physics_us": {
+          "max": 5829.0,
+          "n": 20,
+          "p50": 2949.0,
+          "p95": 5829.0,
+          "p99": 5829.0,
+          "p99.9": null
+        },
+        "engine_periodic_process_us": {
+          "max": 4046469.0,
+          "n": 20,
+          "p50": 14712.0,
+          "p95": 4046469.0,
+          "p99": 4046469.0,
+          "p99.9": null
+        },
+        "frames_gt_16_67_33_33_50_ms": [
+          7,
+          2,
+          1
+        ],
+        "godot_static_bytes": 714827820.0,
+        "godot_static_delta_bytes": 47852.0,
+        "node_add_remove": null,
+        "phase": "idle",
+        "registered_timer_nodes": null,
+        "render_cpu_ms": {},
+        "render_gpu_ms": {},
+        "reported_vram_bytes": null,
+        "rss_kib": 809668,
+        "script_slices_wall_us": {},
+        "timer_node_timeouts": null,
+        "wall_us": {
+          "max": 159596,
+          "n": 1200,
+          "p50": 6915,
+          "p95": 8671,
+          "p99": 11382,
+          "p99.9": 39237
+        }
+      },
+      {
+        "calling_thread_scheduled_ms": 5550.808243,
+        "contact_ticks_observed": 0,
+        "elapsed_ms": 8680.374,
+        "end_pos": "(-1.05, 0.018, -2.261668)",
+        "engine_periodic_physics_us": {
+          "max": 61061.0,
+          "n": 20,
+          "p50": 7442.0,
+          "p95": 61061.0,
+          "p99": 61061.0,
+          "p99.9": null
+        },
+        "engine_periodic_process_us": {
+          "max": 120661.0,
+          "n": 20,
+          "p50": 11482.0,
+          "p95": 120661.0,
+          "p99": 120661.0,
+          "p99.9": null
+        },
+        "frames_gt_16_67_33_33_50_ms": [
+          16,
+          2,
+          2
+        ],
+        "godot_static_bytes": 714849644.0,
+        "godot_static_delta_bytes": 64064.0,
+        "node_add_remove": null,
+        "phase": "aisle_walk",
+        "registered_timer_nodes": null,
+        "render_cpu_ms": {},
+        "render_gpu_ms": {},
+        "reported_vram_bytes": null,
+        "rss_kib": 809756,
+        "script_slices_wall_us": {},
+        "timer_node_timeouts": null,
+        "wall_us": {
+          "max": 125982,
+          "n": 1200,
+          "p50": 6898,
+          "p95": 10285,
+          "p99": 19080,
+          "p99.9": 103135
+        }
+      },
+      {
+        "calling_thread_scheduled_ms": 4912.872841,
+        "contact_ticks_observed": 496,
+        "elapsed_ms": 8376.413,
+        "end_pos": "(-0.72, 0.018, -3.319996)",
+        "engine_periodic_physics_us": {
+          "max": 16886.0,
+          "n": 20,
+          "p50": 7211.0,
+          "p95": 16886.0,
+          "p99": 16886.0,
+          "p99.9": null
+        },
+        "engine_periodic_process_us": {
+          "max": 20191.0,
+          "n": 20,
+          "p50": 10146.0,
+          "p95": 20191.0,
+          "p99": 20191.0,
+          "p99.9": null
+        },
+        "frames_gt_16_67_33_33_50_ms": [
+          8,
+          0,
+          0
+        ],
+        "godot_static_bytes": 714859036.0,
+        "godot_static_delta_bytes": 47904.0,
+        "node_add_remove": null,
+        "phase": "desk_contact",
+        "registered_timer_nodes": null,
+        "render_cpu_ms": {},
+        "render_gpu_ms": {},
+        "reported_vram_bytes": null,
+        "rss_kib": 809772,
+        "script_slices_wall_us": {},
+        "timer_node_timeouts": null,
+        "wall_us": {
+          "max": 26119,
+          "n": 1200,
+          "p50": 6878,
+          "p95": 10207,
+          "p99": 15637,
+          "p99.9": 24030
+        }
+      },
+      {
+        "calling_thread_scheduled_ms": 6922.565808,
+        "contact_ticks_observed": 511,
+        "elapsed_ms": 8684.124,
+        "end_pos": "(2.42, 0.0395, -8.2)",
+        "engine_periodic_physics_us": {
+          "max": 60532.0,
+          "n": 20,
+          "p50": 1517.0,
+          "p95": 60532.0,
+          "p99": 60532.0,
+          "p99.9": null
+        },
+        "engine_periodic_process_us": {
+          "max": 137461.0,
+          "n": 20,
+          "p50": 16668.0,
+          "p95": 137461.0,
+          "p99": 137461.0,
+          "p99.9": null
+        },
+        "frames_gt_16_67_33_33_50_ms": [
+          13,
+          2,
+          2
+        ],
+        "godot_static_bytes": 715641050.0,
+        "godot_static_delta_bytes": 182962.0,
+        "node_add_remove": null,
+        "phase": "service_weather",
+        "registered_timer_nodes": null,
+        "render_cpu_ms": {},
+        "render_gpu_ms": {},
+        "reported_vram_bytes": null,
+        "rss_kib": 810368,
+        "script_slices_wall_us": {},
+        "timer_node_timeouts": null,
+        "wall_us": {
+          "max": 141787,
+          "n": 1200,
+          "p50": 6910,
+          "p95": 9706,
+          "p99": 16987,
+          "p99.9": 97801
+        }
+      }
+    ],
+    "entry": {
+      "backend": "headless",
+      "engine": "4.7.2-stable (official)",
+      "low_processor": false,
+      "max_fps": 0,
+      "msaa": 1,
+      "physics_separate_thread_setting": false,
+      "physics_tps": 60,
+      "renderer": "gl_compatibility",
+      "us": 4074082,
+      "viewport": "(960, 540)",
+      "vsync": 1
+    },
+    "first_dispatch": [
+      {
+        "feature": "checkin_fixture_including_alignment_us",
+        "us": 4876
+      },
+      {
+        "feature": "breaker:first_sync_dispatch",
+        "ok": true,
+        "us": 2299
+      },
+      {
+        "feature": "rain:first_sync_dispatch",
+        "us": 258,
+        "weather_plan": {
+          "end": 486.083475748698,
+          "kind": "storm",
+          "start": 185.020833333333,
+          "strikes": [
+            211.714340209961,
+            292.446095784505,
+            356.722249348958,
+            397.99570719401,
+            444.955093383789
+          ]
+        }
+      }
+    ],
+    "service": {
+      "actual_shots": 7,
+      "crew_seconds": 22.6623845926009,
+      "rain": 1.0
+    }
+  },
+  "after": {
+    "frames": [
+      {
+        "calling_thread_scheduled_ms": 4261.768141,
+        "contact_ticks_observed": 0,
+        "elapsed_ms": 8782.093,
+        "end_pos": "(-1.05, 0.018, -2.74)",
+        "engine_periodic_physics_us": {
+          "max": 18807.0,
+          "n": 20,
+          "p50": 2830.0,
+          "p95": 18807.0,
+          "p99": 18807.0,
+          "p99.9": null
+        },
+        "engine_periodic_process_us": {
+          "max": 3671611.0,
+          "n": 20,
+          "p50": 10711.0,
+          "p95": 155671.0,
+          "p99": 3671611.0,
+          "p99.9": null
+        },
+        "frames_gt_16_67_33_33_50_ms": [
+          9,
+          5,
+          4
+        ],
+        "godot_static_bytes": 717123858.0,
+        "godot_static_delta_bytes": 78472.0,
+        "node_add_remove": null,
+        "phase": "idle",
+        "registered_timer_nodes": null,
+        "render_cpu_ms": {},
+        "render_gpu_ms": {},
+        "reported_vram_bytes": null,
+        "rss_kib": 812360,
+        "script_slices_wall_us": {},
+        "timer_node_timeouts": null,
+        "wall_us": {
+          "max": 171388,
+          "n": 1200,
+          "p50": 6896,
+          "p95": 8264,
+          "p99": 13103,
+          "p99.9": 160115
+        }
+      },
+      {
+        "calling_thread_scheduled_ms": 5059.899643,
+        "contact_ticks_observed": 0,
+        "elapsed_ms": 8578.272,
+        "end_pos": "(-1.05, 0.018, -2.8425)",
+        "engine_periodic_physics_us": {
+          "max": 30439.0,
+          "n": 20,
+          "p50": 7264.0,
+          "p95": 30439.0,
+          "p99": 30439.0,
+          "p99.9": null
+        },
+        "engine_periodic_process_us": {
+          "max": 69468.0,
+          "n": 20,
+          "p50": 11580.0,
+          "p95": 69468.0,
+          "p99": 69468.0,
+          "p99.9": null
+        },
+        "frames_gt_16_67_33_33_50_ms": [
+          15,
+          2,
+          1
+        ],
+        "godot_static_bytes": 717146338.0,
+        "godot_static_delta_bytes": 64720.0,
+        "node_add_remove": null,
+        "phase": "aisle_walk",
+        "registered_timer_nodes": null,
+        "render_cpu_ms": {},
+        "render_gpu_ms": {},
+        "reported_vram_bytes": null,
+        "rss_kib": 812448,
+        "script_slices_wall_us": {},
+        "timer_node_timeouts": null,
+        "wall_us": {
+          "max": 106801,
+          "n": 1200,
+          "p50": 6852,
+          "p95": 11033,
+          "p99": 18320,
+          "p99.9": 34469
+        }
+      },
+      {
+        "calling_thread_scheduled_ms": 4989.925813,
+        "contact_ticks_observed": 498,
+        "elapsed_ms": 8376.039,
+        "end_pos": "(-0.72, 0.018, -3.319996)",
+        "engine_periodic_physics_us": {
+          "max": 38497.0,
+          "n": 20,
+          "p50": 7147.0,
+          "p95": 38497.0,
+          "p99": 38497.0,
+          "p99.9": null
+        },
+        "engine_periodic_process_us": {
+          "max": 23548.0,
+          "n": 20,
+          "p50": 8801.0,
+          "p95": 23548.0,
+          "p99": 23548.0,
+          "p99.9": null
+        },
+        "frames_gt_16_67_33_33_50_ms": [
+          6,
+          1,
+          1
+        ],
+        "godot_static_bytes": 717150610.0,
+        "godot_static_delta_bytes": 43512.0,
+        "node_add_remove": null,
+        "phase": "desk_contact",
+        "registered_timer_nodes": null,
+        "render_cpu_ms": {},
+        "render_gpu_ms": {},
+        "reported_vram_bytes": null,
+        "rss_kib": 812480,
+        "script_slices_wall_us": {},
+        "timer_node_timeouts": null,
+        "wall_us": {
+          "max": 50927,
+          "n": 1200,
+          "p50": 6857,
+          "p95": 9675,
+          "p99": 13775,
+          "p99.9": 25606
+        }
+      },
+      {
+        "calling_thread_scheduled_ms": 7533.113498,
+        "contact_ticks_observed": 516,
+        "elapsed_ms": 9040.12,
+        "end_pos": "(2.42, 0.0395, -8.2)",
+        "engine_periodic_physics_us": {
+          "max": 32124.0,
+          "n": 20,
+          "p50": 2928.0,
+          "p95": 32124.0,
+          "p99": 32124.0,
+          "p99.9": null
+        },
+        "engine_periodic_process_us": {
+          "max": 145151.0,
+          "n": 20,
+          "p50": 17977.0,
+          "p95": 145151.0,
+          "p99": 145151.0,
+          "p99.9": null
+        },
+        "frames_gt_16_67_33_33_50_ms": [
+          14,
+          4,
+          4
+        ],
+        "godot_static_bytes": 717933656.0,
+        "godot_static_delta_bytes": 254506.0,
+        "node_add_remove": null,
+        "phase": "service_weather",
+        "registered_timer_nodes": null,
+        "render_cpu_ms": {},
+        "render_gpu_ms": {},
+        "reported_vram_bytes": null,
+        "rss_kib": 813032,
+        "script_slices_wall_us": {},
+        "timer_node_timeouts": null,
+        "wall_us": {
+          "max": 153775,
+          "n": 1200,
+          "p50": 6903,
+          "p95": 10934,
+          "p99": 17926,
+          "p99.9": 147542
+        }
+      }
+    ],
+    "entry": {
+      "backend": "headless",
+      "engine": "4.7.2-stable (official)",
+      "low_processor": false,
+      "max_fps": 0,
+      "msaa": 1,
+      "physics_separate_thread_setting": false,
+      "physics_tps": 60,
+      "renderer": "gl_compatibility",
+      "us": 3684842,
+      "viewport": "(960, 540)",
+      "vsync": 1
+    },
+    "first_dispatch": [
+      {
+        "feature": "checkin_fixture_including_alignment_us",
+        "us": 1634
+      },
+      {
+        "feature": "breaker:first_sync_dispatch",
+        "ok": true,
+        "us": 1651
+      },
+      {
+        "feature": "rain:first_sync_dispatch",
+        "us": 179,
+        "weather_plan": {
+          "end": 486.083475748698,
+          "kind": "storm",
+          "start": 185.020833333333,
+          "strikes": [
+            211.714340209961,
+            292.446095784505,
+            356.722249348958,
+            397.99570719401,
+            444.955093383789
+          ]
+        }
+      }
+    ],
+    "service": {
+      "actual_shots": 7,
+      "crew_seconds": 23.0579690000086,
+      "rain": 1.0
+    }
+  }
+}

@@ -12,6 +12,7 @@ var region_gain:=0.
 var daylight:=.8
 var traffic_gain:=.65
 var home_focus:=true
+var guard_sleep_when_quiet:=false
 
 func setup(owner,mix)->void:
  game=owner;local_mix=mix
@@ -33,6 +34,7 @@ func _process(dt:float)->void:
  var is_audible:=_awake()
  if is_instance_valid(game) and game.sound.muted:
   _stop()
+  if guard_sleep_when_quiet:set_process(false)
   return
  region_gain=move_toward(region_gain,1. if is_audible else 0.,dt*(1.9 if is_audible else 2.5))
  if is_audible and is_instance_valid(game.strategy):
@@ -49,6 +51,7 @@ func _process(dt:float)->void:
  traffic_gain=lerpf(traffic_gain,density,1.-exp(-dt*3.0))
  _listen(0,region_gain*traffic_gain*sqrt(daylight))
  _listen(1,region_gain*traffic_gain*sqrt(1.-daylight))
+ if guard_sleep_when_quiet and region_gain<=0.:set_process(false)
 
 func _listen(i:int,gain:float)->void:
  var voice:=beds[i]

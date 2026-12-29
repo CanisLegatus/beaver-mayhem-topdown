@@ -120,6 +120,7 @@ var world_process_before_home:=Node.PROCESS_MODE_INHERIT
 var render_before_home:=SubViewport.UPDATE_WHEN_VISIBLE
 # The guard has its own fully opaque native 3D viewport. Keep the existing
 # city scene and assets resident, but never render or step them behind the job.
+var guard_outside_callbacks:Array=[]
 var guard_world_owner:WeakRef
 var guard_world_held:=false
 var guard_world_ref:WeakRef
@@ -925,6 +926,13 @@ func begin_guard_world_isolation(owner:Node)->void:
  guard_world_owner=weakref(owner)
  if guard_world_held:return
  guard_world_held=true
+ sound.guard_city_audio(true)
+ # Do not keep polling the street badge or the festival's normally ALWAYS
+ # presentation during an isolated shift. Signals and the actual job remain live.
+ if is_instance_valid(work_board) and is_instance_valid(work_board.badge):work_board.badge.hide()
+ for layer in [work_board,world.get_node_or_null("SquareFestival") if is_instance_valid(world) else null]:
+  if is_instance_valid(layer) and layer.is_processing():
+   guard_outside_callbacks.append(weakref(layer));layer.set_process(false)
  guard_world_saved_render=display.viewport.render_target_update_mode
  guard_picture_saved_visible=display.picture.visible
  guard_world_ref=weakref(world) if is_instance_valid(world) else null
@@ -939,6 +947,11 @@ func begin_guard_world_isolation(owner:Node)->void:
 func end_guard_world_isolation()->void:
  if not guard_world_held:return
  guard_world_held=false;guard_world_owner=null
+ if is_instance_valid(sound):sound.guard_city_audio(false)
+ for ref in guard_outside_callbacks:
+  var layer=ref.get_ref()
+  if is_instance_valid(layer):layer.set_process(true)
+ guard_outside_callbacks.clear()
  var dormant=guard_world_ref.get_ref() if guard_world_ref!=null else null
  guard_world_ref=null
  if is_instance_valid(dormant) and dormant==world:

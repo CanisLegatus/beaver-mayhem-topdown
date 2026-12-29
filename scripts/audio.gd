@@ -51,6 +51,9 @@ var radio_level:=100:
   if changed:_save_preferences()
 
 var street
+var district_sound
+var city_horizon
+var guard_city_audio_state:Array=[]
 
 var bank={}
 var music_player:AudioStreamPlayer
@@ -107,10 +110,28 @@ func attach_street(owner)->void:
  street=preload("res://scripts/systems/street_mix.gd").new()
  add_child(street)
  street.setup(game)
- preload("res://scripts/systems/district_soundscapes.gd").install(game,self)
+ district_sound=preload("res://scripts/systems/district_soundscapes.gd").install(game,self)
  var bed:=preload("res://scripts/systems/outdoor_bed.gd").new()
  add_child(bed)
  bed.setup(game,street)
+ city_horizon=bed
+
+# These city controllers are siblings of World, not part of the guard sound mix.
+# Keep the normal horizon release; never mute a bus shared with local guard SFX.
+func guard_city_audio(held:bool)->void:
+ if held:
+  if not guard_city_audio_state.is_empty():return
+  for layer in [street,district_sound,city_horizon]:
+   guard_city_audio_state.append(layer.is_processing())
+  street.stop_street();district_sound._silence()
+  street.set_process(false);district_sound.set_process(false)
+  city_horizon.guard_sleep_when_quiet=true
+  if city_horizon.region_gain<=0.:city_horizon.set_process(false)
+ elif guard_city_audio_state.size()==3:
+  city_horizon.guard_sleep_when_quiet=false
+  var layers:Array=[street,district_sound,city_horizon]
+  for i in layers.size():layers[i].set_process(guard_city_audio_state[i])
+  guard_city_audio_state.clear()
 
 func _process(dt:float)->void:
  if not is_instance_valid(game):return

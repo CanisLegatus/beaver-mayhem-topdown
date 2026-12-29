@@ -97,6 +97,8 @@ var new_button:Button
 var hint_button:Button
 var morning_left:=-1.0
 var receipt_sent:=false
+var guard_receipt_panel:Panel
+var guard_receipt_note:Label
 var guard_overlay:Panel
 var guard_overlay_kind:=""
 var deal_animation_left:=0.0
@@ -252,6 +254,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    _set_notice("Пройдите в сторожку и отметьтесь на терминале.",GOLD)
   elif night.has("checkin"):_mount_checkin()
   if tea.coffee.active() and not night.finished:_switch_guard_view("coffee",false)
+  if night.has(Payroll.KEY):_prepare_guard_receipt()
   _refresh_watch()
   if night.finished:_begin_morning()
 
@@ -300,7 +303,9 @@ func guard_overlay_open()->bool:return is_instance_valid(guard_overlay)
 func close_guard_overlay()->bool:
  if not is_instance_valid(guard_overlay):return false
  var was_receipt:=guard_overlay_kind=="receipt"
- remove_child(guard_overlay);guard_overlay.queue_free();guard_overlay=null;guard_overlay_kind=""
+ if was_receipt and guard_overlay==guard_receipt_panel:guard_overlay.hide()
+ else:remove_child(guard_overlay);guard_overlay.queue_free()
+ guard_overlay=null;guard_overlay_kind=""
  if was_receipt:_set_notice("Расчёт получен. Выход через калитку.",AQUA)
  _refresh_watch()
  return true
@@ -367,14 +372,25 @@ func leave_shift()->bool:
  dispatch.call("exit_shift")
  return true
 
+func _prepare_guard_receipt()->void:
+ if is_instance_valid(guard_receipt_panel):return
+ _make_guard_overlay("receipt",Rect2(210,38,540,464),GOLD)
+ guard_receipt_panel=guard_overlay
+ _guard_overlay_label("РАСЧЁТ ЗА СМЕНУ",Rect2(24,12,492,36),26,GOLD)
+ guard_receipt_note=_guard_overlay_label(Payroll.receipt(night),Rect2(24,54,492,340),17,PAPER)
+ guard_receipt_note.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+ guard_receipt_note.add_theme_constant_override("line_spacing",1)
+ _guard_overlay_button("Закрыть ведомость",Rect2(247,402,269,48),close_guard_overlay)
+ guard_receipt_panel.hide();guard_overlay=null;guard_overlay_kind=""
+
 func _show_guard_receipt()->void:
  if guard_overlay_open():close_guard_overlay()
- _make_guard_overlay("receipt",Rect2(210,38,540,464),GOLD)
- _guard_overlay_label("РАСЧЁТ ЗА СМЕНУ",Rect2(24,12,492,36),26,GOLD)
- var note:=_guard_overlay_label(Payroll.receipt(night),Rect2(24,54,492,340),17,PAPER)
- note.vertical_alignment=VERTICAL_ALIGNMENT_TOP
- note.add_theme_constant_override("line_spacing",1)
- _guard_overlay_button("Закрыть ведомость",Rect2(247,402,269,48),close_guard_overlay)
+ _prepare_guard_receipt()
+ guard_overlay=guard_receipt_panel;guard_overlay_kind="receipt"
+ var words:=Payroll.receipt(night)
+ if guard_receipt_note.text!=words:guard_receipt_note.text=words
+ move_child(guard_overlay,get_child_count()-1)
+ guard_overlay.show()
  _set_notice("Утренний расчёт получен.",AQUA)
  _refresh_watch()
 

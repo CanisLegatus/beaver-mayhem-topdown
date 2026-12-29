@@ -5,6 +5,7 @@ const Survey=preload("res://scripts/jobs/survey_shift.gd")
 const Picker=preload("res://scripts/jobs/picker_shift.gd")
 const Match=preload("res://scripts/jobs/postal_match.gd")
 const Radio=preload("res://scripts/jobs/radio_model.gd")
+const GuardNight=preload("res://scripts/jobs/guard_night.gd")
 
 static func accepts(id:String,s:Dictionary)->bool:
  if not _int(s.get("n"),0,9999) or not _int(s.get("errors")):return false
@@ -313,4 +314,4 @@ static func _guard(s:Dictionary)->bool:
  # Keep the optional card-complete daytime board; only the morning pays.
  if not s.get("night") is Dictionary:return false
  var n:Dictionary=s.night
- return _int(n.get("schema"),1,2) and (n.schema==1 or _array(n.get("raids"),0,6)) and _int(n.get("seed"),0,9999) and _text(n.get("stage"),12) and _text(n.get("last"),12)
+ return _int(n.get("schema"),1,2) and (n.schema==1 or _array(n.get("raids"),0,GuardNight.MAX_VISITS)) and _int(n.get("seed"),0,9999) and _text(n.get("stage"),12) and _text(n.get("last"),12)

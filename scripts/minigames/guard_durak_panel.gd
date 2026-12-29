@@ -16,6 +16,17 @@ const GOLD := Color("#ffcf77")
 const GREEN := Color("#496650")
 const DARK := Color("#14241e")
 
+# Shared immutable theme resources; controls retain their own selection, focus,
+# accessibility and signals. Construct once per shift, release with the panel.
+var _hand_buttons: Array[Button] = []
+var _hand_state: Array[int] = []
+var _hand_starts: Array[Dictionary] = []
+var _card_normal: Array[StyleBoxFlat] = []
+var _card_disabled: Array[StyleBoxFlat] = []
+var _card_hover: StyleBoxFlat
+var _card_pressed: StyleBoxFlat
+var _action_styles: Array[StyleBoxFlat] = []
+
 var rules := Rules.new()
 var _foolfish := Foolfish.new()
 var _started := false
@@ -49,7 +60,9 @@ func has_live_deal() -> bool:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_prepare_styles()
 	_build()
+	_prepare_hand()
 	hide()
 	visibility_changed.connect(_watch_visibility)
 
@@ -132,6 +145,18 @@ func _style(bg: Color, edge: Color, radius: int, margin := 5) -> StyleBoxFlat:
 		s.set_content_margin(side, margin)
 	return s
 
+func _prepare_styles() -> void:
+	for accent: Color in [Color("#a38967"), Color("#efad42")]:
+		_card_normal.append(_style(IVORY, accent, 5))
+		for bg: Color in [Color("#d6c6a9"), Color("#c5b08b")]:
+			_card_disabled.append(_style(bg, accent, 5))
+	_card_hover = _style(Color("#fff3d3"), GOLD, 5)
+	_card_pressed = _style(Color("#f4ca7a"), GOLD, 5)
+	for strong: bool in [false, true]:
+		_action_styles.append(_style(GOLD if strong else GREEN, Color("#94794f"), 6, 9))
+		_action_styles.append(_style(Color("#ffe7a7") if strong else Color("#547c61"), GOLD, 6, 9))
+		_action_styles.append(_style(Color("#dbb052") if strong else Color("#344d3a"), GOLD, 6, 9))
+
 func _label(words: String, color: Color, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = words
@@ -147,15 +172,15 @@ func _button(words: String, callback: Callable, strong := false) -> Button:
 	btn.add_theme_color_override("font_color", INK if strong else IVORY)
 	btn.add_theme_color_override("font_hover_color", INK if strong else IVORY)
 	btn.add_theme_color_override("font_pressed_color", INK if strong else IVORY)
-	btn.add_theme_stylebox_override("normal", _style(GOLD if strong else GREEN, Color("#94794f"), 6, 9))
-	btn.add_theme_stylebox_override("hover", _style(Color("#ffe7a7") if strong else Color("#547c61"), GOLD, 6, 9))
-	btn.add_theme_stylebox_override("pressed", _style(Color("#dbb052") if strong else Color("#344d3a"), GOLD, 6, 9))
+	var base := 3 if strong else 0
+	btn.add_theme_stylebox_override("normal", _action_styles[base])
+	btn.add_theme_stylebox_override("hover", _action_styles[base + 1])
+	btn.add_theme_stylebox_override("pressed", _action_styles[base + 2])
 	_connect_activation(btn, callback)
 	return btn
 
-func _connect_activation(button: Button, callback: Callable) -> void:
+func _connect_activation(button: Button, callback: Callable, starts: Dictionary = {}) -> void:
 	button.pressed.connect(callback)
-	var starts := {}
 	button.gui_input.connect(func(event: InputEvent) -> void:
 		if Input.emulate_mouse_from_touch or button.disabled:
 			return
@@ -268,22 +293,71 @@ func _card(card: int, actionable: bool, selected: bool, callback: Callable) -> B
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(state, color)
 	b.add_theme_color_override("font_disabled_color", color.darkened(0.10))
-	var accent := Color("#efad42") if Rules.suit(card) == rules.trump() else Color("#a38967")
-	b.add_theme_stylebox_override("normal", _style(IVORY, accent, 5))
-	b.add_theme_stylebox_override("hover", _style(Color("#fff3d3"), GOLD, 5))
-	b.add_theme_stylebox_override("pressed", _style(Color("#f4ca7a"), GOLD, 5))
-	b.add_theme_stylebox_override("disabled", _style(Color("#c5b08b") if selected else Color("#d6c6a9"), accent, 5))
-	if selected:
-		b.add_theme_stylebox_override("normal", _style(Color("#f4ca7a"), GOLD, 5))
+	var trump := int(Rules.suit(card) == rules.trump())
+	b.add_theme_stylebox_override("normal", _card_pressed if selected else _card_normal[trump])
+	b.add_theme_stylebox_override("hover", _card_hover)
+	b.add_theme_stylebox_override("pressed", _card_pressed)
+	b.add_theme_stylebox_override("disabled", _card_disabled[2 * trump + int(selected)])
 	if actionable:
 		_connect_activation(b, callback)
 	return b
+
+# Every card has a stable button AND callback. Only cards in the human hand
+# are visible and active. Hidden nodes don't contribute to HFlow layout.
+func _prepare_hand() -> void:
+	for id in 36:
+		var b := _card(id, false, false, Callable())
+		var starts := {}
+		_connect_activation(b, _choose_card.bind(id), starts)
+		b.hide()
+		_cards.add_child(b)
+		b.get_combined_minimum_size()
+		_hand_buttons.append(b)
+		_hand_starts.append(starts)
+		_hand_state.append(4 * int(Rules.suit(id) == rules.trump()))
+
+func _show_hand(hand: Array, moves: Array[Dictionary]) -> void:
+	var visible_ids := 0
+	var legal_ids := 0
+	for m in moves:
+		if int(m.card) >= 0:
+			legal_ids |= 1 << int(m.card)
+	for index in hand.size():
+		var id: int = hand[index]
+		visible_ids |= 1 << id
+		var b := _hand_buttons[id]
+		var trump := int(Rules.suit(id) == rules.trump())
+		var selected := int(id == _selected)
+		var allowed := int((legal_ids & (1 << id)) != 0)
+		var state := 4 * trump + 2 * selected + allowed
+		if _hand_state[id] != state:
+			var previous := _hand_state[id]
+			if (previous & 1) != allowed:
+				b.disabled = allowed == 0
+			if (previous >> 1) != (state >> 1):
+				b.begin_bulk_theme_override()
+				b.add_theme_stylebox_override("normal", _card_pressed if selected else _card_normal[trump])
+				b.add_theme_stylebox_override("disabled", _card_disabled[2 * trump + selected])
+				b.end_bulk_theme_override()
+			_hand_state[id] = state
+		if not b.visible: b.show()
+		if b.get_index() != index: _cards.move_child(b, index)
+	for id in 36:
+		# The old hand was replaced on refresh: a touch which starts before a
+		# state transition must not commit an action in the new state.
+		_hand_starts[id].clear()
+		var b := _hand_buttons[id]
+		if b.has_focus(): b.release_focus()
+		if b.visible and (visible_ids & (1 << id)) == 0:
+			b.hide()
+			b.disabled = true
+			_hand_state[id] = _hand_state[id] & ~1
 
 func _refresh() -> void:
 	if not _started:
 		if _stakes != null:
 			_clear(_center)
-			_clear(_cards)
+			_show_hand([], [])
 			_clear(_actions)
 			_header.text = "Кошелёк: $%d" % int(_stakes.balance.call())
 			if not _clock.is_empty():
@@ -302,7 +376,6 @@ func _refresh() -> void:
 	_update_header()
 	var scroll_before := _scroll.scroll_vertical
 	_clear(_center)
-	_clear(_cards)
 	_clear(_actions)
 	var moves: Array[Dictionary] = []
 	if not _presenting_move:
@@ -327,13 +400,7 @@ func _refresh() -> void:
 		if (Rules.suit(a) == rules.trump()) != (Rules.suit(b) == rules.trump()):
 			return Rules.suit(b) == rules.trump()
 		return a < b)
-	for c: int in hand:
-		var allowed := false
-		for m in moves:
-			if m.card == c:
-				allowed = true
-				break
-		_cards.add_child(_card(c, allowed, c == _selected, _choose_card.bind(c)))
+	_show_hand(hand, moves)
 	if _presenting_move:
 		_status.text = "Жучка двигает карту…"
 		_note.text = rules.last

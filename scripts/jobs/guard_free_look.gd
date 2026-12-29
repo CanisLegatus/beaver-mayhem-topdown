@@ -339,38 +339,44 @@ func step(dt:float)->void:
  var moved:=hud_pose.origin.distance_squared_to(pose.origin)>.000009 or hud_pose.basis.z.dot(pose.basis.z)<.99999
  if hud_refresh_age>=.09 or (moved and hud_refresh_age>=.030):refresh()
 
-func _targets()->Dictionary:
- var result:Dictionary={
-  "desk":[t.board_world(Vector3(0.,.85,0.)),.24],
-  "kettle":[Tea.KETTLE+Vector3.UP*.15,.095],
-  "cup":[Tea.CUP+Vector3.UP*.05,.075],
-  "dog_cards":[DurakTray.SURFACE,.175],
-  "dog":[t.cozy.dog.global_position+Vector3(0.,.29,-.10),.24],
-  "lever":[t.cozy.off_marker.global_position,.13],
-  "clock":[t.alarm_face.global_position,.065],
- }
- if t.dog_view:result.erase("desk")
- if t.checkin_waiting() or (t.has_method("checkout_waiting") and t.checkout_waiting()):result["checkin"]=[t.CHECKIN_TARGET,.23]
- if is_instance_valid(walk) and walk.active:
-  result.erase("desk")
+const SUPPLY_TARGETS:={
+ "door":[Props.DOOR_FACE,.46],
+ "phone":[Props.PHONE_AT+Vector3.UP*.080,.117],
+ "water":[Props.JUG_AT+Vector3.UP*.225,.135],
+ "tea":[Props.CAB_AT+Vector3(.038,.27,.15),.175],
+ "ammo":[Props.AMMO_AT+Vector3(0,.044,.138),.16],
+ "food":[Props.FOOD_AT+Vector3(.07,.063,.065),.091],
+ "radio":[Props.RADIO_FACE,.095],
+}
+
+func _targets(picking:=false)->Dictionary:
+ var moving:bool=is_instance_valid(walk) and walk.active
+ var omit_interior:bool=picking and moving and walk.outdoor
+ var result:Dictionary={}
+ # The gameplay picker never selects interior props from the yard. Keep
+ # the full geometry map available to inspection tools, and preserve
+ # insertion order for overlapping targets (first equal score wins).
+ if not omit_interior:
+  if not moving and not t.dog_view:result["desk"]=[t.board_world(Vector3(0.,.85,0.)),.24]
+  result["kettle"]=[Tea.KETTLE+Vector3.UP*.15,.095]
+  result["cup"]=[Tea.CUP+Vector3.UP*.05,.075]
+  result["dog_cards"]=[DurakTray.SURFACE,.175]
+  result["dog"]=[t.cozy.dog.global_position+Vector3(0.,.29,-.10),.24]
+  result["lever"]=[t.cozy.off_marker.global_position,.13]
+  result["clock"]=[t.alarm_face.global_position,.065]
+  if t.checkin_waiting() or (t.has_method("checkout_waiting") and t.checkout_waiting()):result["checkin"]=[t.CHECKIN_TARGET,.23]
+ if moving:
   if walk.can_sit():result["chair"]=[walk.CHAIR+Vector3.UP*.15,.66]
   if walk.gate_action_visible():result["gate"]=[walk.GATE_TARGET,.68]
-  if is_instance_valid(t.breaker_bank):t.breaker_bank.add_targets(result,walk.body.position)
+  if is_instance_valid(t.breaker_bank) and (not picking or walk.outdoor):t.breaker_bank.add_targets(result,walk.body.position)
   if is_instance_valid(t.cozy.portals):
    for key:String in ["front_door","window_left","window_right"]:
     if t.cozy.portals.near(key,walk.body.position):
      result[key]=[t.cozy.portals.target_point(key),.32 if key!="front_door" else .42]
- if not t.power_available:result["diagnostic"]=[t.diagnostic.global_position,.125]
+ if not omit_interior and not t.power_available:result["diagnostic"]=[t.diagnostic.global_position,.125]
  if is_instance_valid(t.supply):
-  result.merge({
-   "door":[Props.DOOR_FACE,.46],
-   "phone":[Props.PHONE_AT+Vector3.UP*.080,.117],
-   "water":[Props.JUG_AT+Vector3.UP*.225,.135],
-   "tea":[Props.CAB_AT+Vector3(.038,.27,.15),.175],
-   "ammo":[Props.AMMO_AT+Vector3(0,.044,.138),.16],
-   "food":[Props.FOOD_AT+Vector3(.07,.063,.065),.091],
-   "radio":[Props.RADIO_FACE,.095],
-  })
+  if omit_interior:result["door"]=SUPPLY_TARGETS.door
+  else:result.merge(SUPPLY_TARGETS)
  return result
 
 # Physical rectangle in the moving leaf's local coordinates. The extra margin
@@ -391,24 +397,20 @@ func _pick_prop()->String:
  var aim:Vector3=-t.camera.global_basis.z
  var best:=""
  var best_score:=1.0
- var targets:=_targets()
+ var targets:=_targets(true)
+ var moving:bool=is_instance_valid(walk) and walk.active
+ var foot:Vector3=walk.body.position if moving else Vector3.ZERO
  for key:String in targets:
   var row:Array=targets[key]
   var toward:Vector3=row[0]-eye
-  if is_instance_valid(walk) and walk.active:
-   if is_instance_valid(t.breaker_bank) and t.breaker_bank.valid_key(key):
-    if not walk.outdoor or not t.breaker_bank.near(walk.body.position):continue
-   elif key=="gate":
-    if not walk.gate_action_visible():continue
-   elif key=="chair":
-    if not walk.can_sit():continue
-   elif key=="door":
+  if moving:
+   # These keys only enter the map after their exact per-target reach
+   # check in _targets. Do not query their props again for every candidate.
+   if key=="door":
     if not walk.near_door():continue
-   elif is_instance_valid(t.cozy.portals) and t.cozy.portals.valid_key(key):
-    if not t.cozy.portals.near(key,walk.body.position):continue
-   else:
-    if walk.outdoor or walk.horizontal(row[0],walk.body.position)>1.16 or toward.length()>1.9:continue
-    if key=="desk" and not walk.can_sit():continue
+   elif key not in ["chair","gate","front_door","window_left","window_right"] and not key.begins_with("breaker_"):
+    var delta:Vector3=row[0]-foot
+    if delta.x*delta.x+delta.z*delta.z>1.16*1.16 or toward.length_squared()>1.9*1.9:continue
   var projected:=toward.dot(aim)
   if projected<=.05:continue
   # The table stays selectable when Zhuchka sits behind it or is in the yard.
