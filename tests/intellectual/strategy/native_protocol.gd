@@ -1,0 +1,15 @@
+extends SceneTree
+const P=preload("res://scripts/intellectual/strategy/provider.gd")
+const E=preload("res://scripts/intellectual/strategy/native_engine.gd")
+func _initialize()->void:
+ var s:=P.new_game("shogi","standard",0);var v:=P.view(s)
+ print(E.sfen(v))
+ assert(E.sfen(v)=="lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1")
+ assert(E.resolve_move(v,"7g7f").size()>0)
+ var x:=P.new_game("xiangqi","wxf",0);var q:=P.view(x)
+ print(E.fen(q))
+ assert(E.fen(q)=="rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1")
+ assert(E.resolve_move(q,"a3a4").size()>0)
+ assert(E.resolve_move(q,"a3a9").is_empty())
+ print("USI/UCI coordinate fixtures passed")
+ quit()

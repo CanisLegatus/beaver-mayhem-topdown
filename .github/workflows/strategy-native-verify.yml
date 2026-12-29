@@ -1,0 +1,43 @@
+name: Strategy native engines (preview only)
+on:
+  push:
+    branches: [preview/intellectual-strategy]
+    paths:
+      - '.github/workflows/strategy-native-verify.yml'
+      - 'docs/intellectual/strategy_native_build.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/preview/intellectual-strategy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, android]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Android NDK
+        if: matrix.platform == 'android'
+        run: |
+          sdkmanager "ndk;28.2.13676358"
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - name: Build exact GPL sources, without restricted network weights
+        run: bash docs/intellectual/strategy_native_build.sh "${{ matrix.platform }}" "$RUNNER_TEMP/strategy-native"
+      - name: Desktop USI and UCI protocol handshake
+        if: matrix.platform == 'linux'
+        run: |
+          cd "$RUNNER_TEMP/strategy-native/linux-x86_64"
+          printf 'usi\nisready\nquit\n' | timeout 20 ./yaneuraou | tee usi.txt
+          grep -q usiok usi.txt
+          grep -q readyok usi.txt
+          printf 'uci\nsetoption name UCI_Variant value xiangqi\nsetoption name Use NNUE value false\nisready\nquit\n' | timeout 20 ./fairy_stockfish | tee uci.txt
+          grep -q uciok uci.txt
+          grep -q readyok uci.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strategy-native-${{ matrix.platform }}
+          path: ${{ runner.temp }}/strategy-native
+          retention-days: 7
