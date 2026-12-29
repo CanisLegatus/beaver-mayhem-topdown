@@ -1,11 +1,12 @@
 extends RefCounted
 ## Pure serializable patience rules. Arrays are bottom to top; the last card is exposed.
+const Deck=preload("res://scripts/cards/shared/deck.gd")
 const TITLES = {"pyramid":"Пирамида","tripeaks":"Три пика","scorpion":"Скорпион","forty_thieves":"Сорок разбойников","canfield":"Кэнфилд","golf":"Гольф"}
 const SUMMARY = {"pyramid":"Снимайте свободные карты парами на тринадцать.","tripeaks":"Разберите три перекрывающихся пика соседними рангами.","scorpion":"Переносите даже неупорядоченные хвосты, чтобы собрать масти.","forty_thieves":"Две колоды, десять столбцов, только одиночные ходы.","canfield":"Освободите резерв и выстройте четыре масти от случайной стартовой карты.","golf":"Сыграйте лунку: каждая оставшаяся карта стоит одно очко."}
 static func games()->Array:
 	var out=[]
 	for g in TITLES:
-		out.append({"id":g,"title":TITLES[g],"variants":[{"id":"classic","title":"Классический"}],"players":1,"deck_sizes":[104 if g=="forty_thieves" else 52],"description":SUMMARY[g],"difficulty":4 if g in ["scorpion","forty_thieves","canfield"] else 2,"minutes":20 if g in ["scorpion","forty_thieves","canfield"] else 7,"luck":3})
+		out.append({"id":g,"title":TITLES[g],"variants":[{"id":"classic","title":{"pyramid":"Один проход, до вершины","golf":"Король завершает цепь"}.get(g,"Классический")}],"players":1,"deck_sizes":[104 if g=="forty_thieves" else 52],"description":SUMMARY[g],"difficulty":4 if g in ["scorpion","forty_thieves","canfield"] else 2,"minutes":20 if g in ["scorpion","forty_thieves","canfield"] else 7,"luck":3})
 	return out
 static func _t(i:int)->String: return "t%d"%i
 static func _f(i:int)->String: return "f%d"%i
@@ -45,8 +46,7 @@ static func new_game(id:String,variant:String,seed:int,options:Dictionary={})->D
 	var st={"game":id,"variant":"classic","seed":seed,"mode":mode,"turn":0,"status":"playing","v":1,"moves":0,"base":1,"z":{"stock":[],"waste":[],"out":[]},"h":{},"undo":[]}
 	var rng=RandomNumberGenerator.new()
 	rng.seed=seed
-	var deck=range(104 if id=="forty_thieves" else 52)
-	_shuffle(deck,rng)
+	var deck:Array=Deck.shuffled(104 if id=="forty_thieves" else 52,seed)
 	var z:Dictionary=st.z
 	for i in _n(id):
 		var k=_t(i)
@@ -84,7 +84,8 @@ static func _active(st:Dictionary)->Array:
 				var c=_top(z[k])
 				if _r(c)==13:a.append(_a("take",k,"out",1,c))
 				for m in range(j+1,exposed.size()):
-					if _r(c)+_r(_top(z[exposed[m]]))==13:a.append(_a("pair",k,exposed[m],1,c))
+					if _r(c)+_r(_top(z[exposed[m]]))==13:
+						a.append(_a("pair",k,exposed[m],1,c));a.append(_a("pair",exposed[m],k,1,_top(z[exposed[m]])))
 		else:
 			var r=_r(_top(z.waste))
 			for k in exposed:
@@ -120,8 +121,7 @@ static func _active(st:Dictionary)->Array:
 					var fits=false
 					if d<0:
 						fits=g=="forty_thieves" or (g=="canfield" and z.reserve.is_empty()) or (g=="scorpion" and _r(c)==13)
-						if table and j==0 and g!="canfield":fits=false # equivalent relocation of an entire column, legal but can change stock placement (Scorpion)
-						if table and j==0:fits=g=="forty_thieves" or (g=="canfield" and z.reserve.is_empty()) or (g=="scorpion" and _r(c)==13)
+						
 					elif g=="canfield":fits=_s(d)%2!=_s(c)%2 and _r(d)==_r(c)%13+1
 					else:fits=_s(d)==_s(c) and _r(d)==_r(c)+1
 					if fits:a.append(_a("move",src,dst,count,c))
@@ -147,16 +147,17 @@ static func _settle(st:Dictionary):
 		for i in 7:
 			var k=_t(i)
 			var p:Array=z[k]
-			if p.size()-int(st.h[k])<13:continue
-			var start=p.size()-13
-			var ok=true
-			for j in 13:
-				if _r(p[start+j])!=13-j or _s(p[start+j])!=_s(p[start]):ok=false;break
-			if ok:
+			while p.size()-int(st.h[k])>=13:
+				var start=p.size()-13
+				var ok=true
+				for j in 13:
+					if _r(p[start+j])!=13-j or _s(p[start+j])!=_s(p[start]):ok=false;break
+				if not ok:break
 				var dst=_f(_s(p[start]))
 				z[dst]=p.slice(start)
 				p.resize(start)
 				st.h[k]=maxi(0,mini(int(st.h[k]),p.size()-1))
+
 	var won=true
 	if g in ["scorpion","canfield","forty_thieves"]:
 		for i in _nf(g):
@@ -165,7 +166,28 @@ static func _settle(st:Dictionary):
 		for i in _n(g):
 			if not z[_t(i)].is_empty():won=false;break
 	if won:st.status="won"
-	elif _active(st).is_empty():st.status="lost"
+	elif _active(st).is_empty() or (g=="canfield" and _dry_cycle(st)):st.status="lost"
+
+## A stock-only cycle is a proof only if all exposed non-draw actions are vacuous.
+## This does not classify unexplored positions as lost. <= 2 complete passes.
+static func _dry_cycle(st:Dictionary)->bool:
+	var probe={"game":st.game,"z":st.z.duplicate(true),"h":st.h,"base":st.base}
+	var seen={}
+	for i in 45:
+		var sig=JSON.stringify([probe.z.stock,probe.z.waste])
+		if seen.has(sig):return true
+		seen[sig]=true
+		var stock_action={}
+		for a in _active(probe):
+			if a.type in ["draw","recycle"]:stock_action=a
+			elif not (a.from.begins_with("t") and a.to.begins_with("t") and probe.z[a.to].is_empty() and int(a.count)==probe.z[a.from].size() and probe.z.reserve.is_empty()):return false
+		if stock_action.is_empty():return true
+		if stock_action.type=="recycle":
+			while not probe.z.waste.is_empty():probe.z.stock.append(probe.z.waste.pop_back())
+		else:
+			for n in int(stock_action.count):probe.z.waste.append(probe.z.stock.pop_back())
+	return false
+
 static func apply_action(state:Dictionary,action:Dictionary)->Dictionary:
 	var id=action.get("id","")
 	var move={}
@@ -176,12 +198,13 @@ static func apply_action(state:Dictionary,action:Dictionary)->Dictionary:
 			move=a
 			break
 	if move.is_empty():return {"ok":false,"state":state,"error":"illegal_action"}
-	var st=state.duplicate(true)
+	var st=state.duplicate(false)
+	st.z=state.z.duplicate(true);st.h=state.h.duplicate();st.undo=state.undo.duplicate()
 	var z:Dictionary=st.z
 	if move.type=="undo":
 		var old=st.undo.pop_back()
 		for k in old.z:z[k]=old.z[k]
-		st.h=old.h;st.status=old.status;st.moves=int(st.moves)-1
+		st.h=old.h;st.status=old.status;st.moves=old.get("moves",int(st.moves)-1)
 	else:
 		match move.type:
 			"take","draw","deal","move":
@@ -198,7 +221,7 @@ static func apply_action(state:Dictionary,action:Dictionary)->Dictionary:
 				while not z.waste.is_empty():z.stock.append(z.waste.pop_back())
 			"pair":z.out.append(z[move.from].pop_back());z.out.append(z[move.to].pop_back())
 		_settle(st)
-		var delta={"z":{},"h":state.h,"status":state.status}
+		var delta={"z":{},"h":state.h,"status":state.status,"moves":state.moves}
 		for k in z:
 			if z[k]!=state.z[k]:delta.z[k]=state.z[k]
 		st.undo.append(delta)
@@ -206,18 +229,43 @@ static func apply_action(state:Dictionary,action:Dictionary)->Dictionary:
 		st.moves=int(st.moves)+1
 	return {"ok":true,"state":st,"error":""}
 static func validate(state:Dictionary)->bool:
-	if not TITLES.has(state.get("game","")) or typeof(state.get("z"))!=TYPE_DICTIONARY:return false
+	if not TITLES.has(state.get("game","")) or state.get("variant")!="classic" or state.get("v")!=1:return false
+	if state.get("status","") not in ["playing","won","lost"] or state.get("turn")!=0:return false
+	if typeof(state.get("seed")) not in [TYPE_INT,TYPE_FLOAT] or typeof(state.get("moves")) not in [TYPE_INT,TYPE_FLOAT] or state.moves<0:return false
+	if typeof(state.get("z"))!=TYPE_DICTIONARY or typeof(state.get("h"))!=TYPE_DICTIONARY or typeof(state.get("undo"))!=TYPE_ARRAY or state.undo.size()>256:return false
+	for delta in state.undo:
+		if typeof(delta)!=TYPE_DICTIONARY or typeof(delta.get("z"))!=TYPE_DICTIONARY or typeof(delta.get("h"))!=TYPE_DICTIONARY or delta.get("status") not in ["playing","won","lost"]:return false
 	var seen={}
-	var n=104 if state.game=="forty_thieves" else 52
-	for k in state.z:
-		if typeof(state.z[k])!=TYPE_ARRAY:return false
+	var g:String=state.game
+	var n=104 if g=="forty_thieves" else 52
+	var keys=["stock","waste","out"]
+	if g=="canfield":keys.append("reserve")
+	for i in _n(g):keys.append(_t(i))
+	for i in _nf(g):keys.append(_f(i))
+	if state.z.size()!=keys.size():return false
+	for k in keys:
+		if typeof(state.z.get(k))!=TYPE_ARRAY:return false
 		for c in state.z[k]:
 			if typeof(c) not in [TYPE_INT,TYPE_FLOAT] or float(c)!=int(c) or int(c)<0 or int(c)>=n or seen.has(int(c)):return false
 			seen[int(c)]=true
-	for i in _n(state.game):
+	if seen.size()!=n or int(state.get("base",0)) not in range(1,14):return false
+	if state.h.size()!=_n(g):return false
+	for i in _n(g):
 		var k=_t(i)
-		if not state.z.has(k) or not state.h.has(k) or int(state.h[k])<0 or int(state.h[k])>state.z[k].size():return false
-	return seen.size()==n
+		if typeof(state.h.get(k)) not in [TYPE_INT,TYPE_FLOAT] or int(state.h[k])<0 or int(state.h[k])>state.z[k].size():return false
+		if g!="scorpion" and int(state.h[k])!=0:return false
+		if g in ["pyramid","tripeaks"] and state.z[k].size()>1:return false
+	for i in _nf(g):
+		var f:Array=state.z[_f(i)]
+		if f.size()>13:return false
+		if g=="scorpion" and f.size() not in [0,13]:return false
+		for j in f.size():
+			var rank=13-j if g=="scorpion" else ((int(state.base)-1+j)%13)+1
+			if _r(f[j])!=rank or _s(f[j])!=_s(f[0]):return false
+	if g=="scorpion" and state.z.stock.size() not in [0,3]:return false
+	if g=="canfield" and state.z.reserve.size()>13:return false
+	if g!="pyramid" and not state.z.out.is_empty():return false
+	return true
 static func suggest(state:Dictionary,seat:int=0)->Dictionary:
 	if state.get("status","")!="playing" or seat!=0:return {}
 	var a=_active(state)
@@ -246,5 +294,15 @@ static func view(st:Dictionary,seat:int=0)->Dictionary:
 		zones.append(zone)
 	var left=0
 	for i in _n(g):left+=st.z[_t(i)].size()
-	return {"game":g,"variant":st.variant,"status":st.status,"turn":0,"zones":zones,"actions":legal_actions(st,seat),"message":SUMMARY[g],"score":left if g=="golf" else ({"cards_left":left,"moves":st.moves})}
+	var actions=legal_actions(st,seat)
+	for a in actions:
+		var face=Deck.face(int(a.card))
+		if a.type=="pair":a.label="%s + %s"%( [face,Deck.face(_top(st.z[a.to]))] )
+		elif a.type=="move":a.label="%s%s → %s"%[face," +%d"%(int(a.count)-1) if int(a.count)>1 else "",_zone_name(a.to)]
+		elif a.type=="take":a.label="Снять "+face
+	return {"game":g,"variant":st.variant,"status":st.status,"turn":0,"zones":zones,"actions":actions,"message":SUMMARY[g],"score":left if g=="golf" else ({"cards_left":left,"moves":st.moves})}
+static func _zone_name(k:String)->String:
+	if k.begins_with("t"):return "столбец %d"%(int(k.substr(1))+1)
+	if k.begins_with("f"):return "база %d"%(int(k.substr(1))+1)
+	return {"stock":"запас","waste":"сброс","reserve":"резерв","out":"снятые"}.get(k,k)
 
