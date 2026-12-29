@@ -63,6 +63,9 @@ func _test()->void:
  var powered_wet:=0
  var powered_wet_tail:=0
  var wet_beam:=0
+ var wet_mixed_beam:=0
+ var wet_storm_beam:=0
+ var wet_tail_beam:=0
  var indoor_incident:=0
  var battery_frames:=0
  var battery=t.supply.props.shelves.get("battery")
@@ -96,7 +99,11 @@ func _test()->void:
    if not w.drops.visible and not w.splash.visible:powered_wet_tail+=1
   if is_instance_valid(t.get("flashlight")) and t.flashlight.visible and w.drops.visible:
    wet_beam+=1
-   check(t.power_grid.mask()==0 and not t.flashlight_on,"wet beam without live toggle")
+   if t.power_grid.mask()==t.power_grid.ALL_MASK:wet_mixed_beam+=1
+   if w.lightning.visible:wet_storm_beam+=1
+   check(t.flashlight_model.visible and not t.flashlight_on and t.flashlight.shadow_enabled,"wet real hand and shadowed beam without live toggle")
+  if is_instance_valid(t.get("flashlight")) and t.flashlight.visible and w.wet.visible and not w.drops.visible:
+   wet_tail_beam+=1
   if animals.actors[0].node.visible and animals.actors[0].cover[0].layers==t.cozy.INTERIOR_LIGHT_LAYER:
    indoor_incident+=1
    check(t.power_grid.mask()==t.power_grid.ALL_MASK,"intruder and billing collector room lighting")
@@ -111,7 +118,7 @@ func _test()->void:
  check(not t.has_meta("guard_warming"),"loading completes")
  check(blackout_rain_frames>=2 and blackout_flash_frames>=1 and wet_tail_frames>=1,"blackout rain, first flash and wet tail actually submitted")
  check(powered_wet>=1 and powered_wet_tail>=1,"powered wet variants without flash and rain")
- if is_instance_valid(t.get("flashlight")):check(wet_beam>=1,"actual flashlight submitted in wet blackout")
+ if is_instance_valid(t.get("flashlight")):check(wet_beam>=10 and wet_mixed_beam>=5 and wet_storm_beam>=2 and wet_tail_beam>=2,"actual flashlight submitted across mixed and blackout rain, flash and wet tail")
  if is_instance_valid(battery):
   check(battery.get_children().map(func(cell):return cell.visible)==battery_before,"all battery count visuals restored")
   if battery_before.count(true)<3:check(battery_frames>=1,"all three battery models submitted")
@@ -127,7 +134,7 @@ func _test()->void:
  check([animals.actors[0].node.transform,animals.actors[0].helmet.visible,animals.actors[8].node.transform]==orig_actor,"actual animal visual states restored")
  check([t.sky.cloud_cover,t.sky.formation,t.sky.gradient.get_shader_parameter("strike_flash")]==orig_sky,"actual sky state restored")
  check(not animals.fight.visible and not animals.team.effects[0].sprite.visible and animals.team.effects[0].sprite.texture==animals.team.smoke_texture,"incident visual states restored")
- print("R29 gap powered wet=",powered_wet," powered wet tail=",powered_wet_tail," wet beam=",wet_beam," interior incident=",indoor_incident," battery=",battery_frames)
+ print("R29 gap powered wet=",powered_wet," powered wet tail=",powered_wet_tail," wet beam=",wet_beam," mixed=",wet_mixed_beam," storm=",wet_storm_beam," tail=",wet_tail_beam," interior incident=",indoor_incident," battery=",battery_frames)
  print("WEATHER WARM blackout rain=",blackout_rain_frames," blackout flash=",blackout_flash_frames," wet tail=",wet_tail_frames)
  print("WEATHER WARM passes=",weather_frames," animal=",animal_frames," service=",team_frames," seed=",seed_value)
  g.queue_free();await process_frame;await process_frame

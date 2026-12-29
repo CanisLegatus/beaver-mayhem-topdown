@@ -117,13 +117,15 @@ func _count_passes()->int:
  var beam:=is_instance_valid(table.get("flashlight"))
  if grid!=null:
   total+=11 # all-powered bearings, 6 night bearings, refresh, restore
-  if beam:total+=2
+  if beam:total+=16 # 4 dry poses per grid state, at entry and midnight
  var weather=table.weather
  if is_instance_valid(weather) and is_instance_valid(weather.drops):
   total+=6
   if weather.plan.kind=="storm":total+=2
   if grid!=null:total+=1
-  if beam:total+=1
+  if beam:
+   total+=10 # 4 wet poses per grid state, plus 2 wet-only tails
+   if weather.plan.kind=="storm":total+=2 # 2 live flash combinations
  var group=table.raccoons
  if is_instance_valid(group) and not group.actors.is_empty():
   total+=1
@@ -369,6 +371,9 @@ func _warm_practicals_and_weather()->void:
   table.camera.transform=Transform3D(Basis.looking_at(direction),eye)
   table.camera.fov=65.
   await _render_frame()
+ if is_instance_valid(table.get("flashlight")):
+  _status(1,"Подготовка фонаря")
+  await _warm_flashlight_grid_views()
  await _warm_weather()
  await _warm_powered_night_walk()
  if is_instance_valid(rear):rear.visible=rear_visible
@@ -404,30 +409,56 @@ func _warm_powered_night_walk()->void:
   table.camera.transform=Transform3D(Basis.looking_at(pair[1]),pair[0])
   table.camera.fov=65.
   await _render_frame()
- # Compile the actual camera-mounted flashlight, including its shadow
- # variant, against the same blackout room and street. Not a game toggle:
- # no charge, inventory operation, switch sound or user mode is touched.
  if is_instance_valid(table.get("flashlight")):
-  var flash:SpotLight3D=table.get("flashlight")
-  var held:Node3D=table.get("flashlight_model")
-  var old_visible:=flash.visible
-  var old_held:=held.visible if is_instance_valid(held) else false
-  var mask:int=table.power_grid.mask()
-  table.power_grid.state.mask=0
-  table._sync_breaker_bank(true)
-  flash.show()
-  if is_instance_valid(held):held.show()
-  for pair:Array in [[eye,Vector3(.3,-.12,-1.)],[Vector3(-.2,1.56,.10),Vector3(-.45,-.08,.88)]]:
-   table.camera.transform=Transform3D(Basis.looking_at(pair[1]),pair[0])
-   table.camera.fov=65.
-   await _render_frame()
-  flash.visible=old_visible
-  if is_instance_valid(held):held.visible=old_held
-  table.power_grid.state.mask=mask
-  table._sync_breaker_bank(true)
+  _status(1,"Подготовка ночного фонаря")
+  await _warm_flashlight_grid_views()
  # Recreate the real current exposure/sky before restoring grid state.
  table._refresh_environment()
  await _render_frame()
+
+# The lamp is a real shadowed SpotLight3D mounted to the actual camera. The
+# held asset is already resident but hidden. Use representative player poses
+# in *both* grid states: the prior blackout-only samples missed the mixed
+# practical + flashlight pass, and the rear exterior alone missed front-yard
+# materials. This is render-only; never play a toggle cue or spend charge.
+func _flashlight_poses()->Array[Transform3D]:
+ var walker=table.head_look.get("walk") if is_instance_valid(table.head_look) else null
+ var eye:=Vector3(-1.05,1.56,-2.74)
+ if is_instance_valid(walker):eye=walker.STAND+Vector3.UP*walker.EYE_HEIGHT
+ return [
+  Transform3D(Basis.looking_at(Vector3(.30,-.12,-1.)),eye),
+  table.table_transform,
+  Transform3D(Basis.looking_at(Vector3(0.,-.24,-1.)),Vector3(0.,1.56,-6.0)),
+  Transform3D(Basis.looking_at(Vector3(.65,-.25,.75)),Vector3(-2.2,1.56,1.4)),
+ ]
+
+func _warm_flashlight_views(poses:Array[Transform3D])->void:
+ var flash:SpotLight3D=table.get("flashlight")
+ var held:Node3D=table.get("flashlight_model")
+ var shelf:Node3D=table.supply.props.flashlight_shelf
+ var old_flash:=flash.visible
+ var old_held:=held.visible if is_instance_valid(held) else false
+ var old_shelf:=shelf.visible if is_instance_valid(shelf) else false
+ # Match production's mutually exclusive hand/shelf visual transition.
+ # No gameplay mode, input callback, audio or inventory changes.
+ table._set_flashlight_visual(true)
+ for pose:Transform3D in poses:
+  table.camera.transform=pose
+  table.camera.fov=56. if pose==table.table_transform else 65.
+  await _render_frame()
+ flash.visible=old_flash
+ if is_instance_valid(held):held.visible=old_held
+ if is_instance_valid(shelf):shelf.visible=old_shelf
+
+func _warm_flashlight_grid_views()->void:
+ var grid=table.get("power_grid")
+ if grid==null:return
+ var mask:int=grid.mask()
+ for sample:int in [grid.ALL_MASK,0]:
+  grid.state.mask=sample;table._sync_breaker_bank(true)
+  await _warm_flashlight_views(_flashlight_poses())
+ grid.state.mask=mask
+ table._sync_breaker_bank(true)
 
 func _warm_supply_actions(p)->void:
  var old_amount:float=p.water_amount
@@ -524,18 +555,31 @@ func _warm_weather()->void:
   weather.wet_mat.set_shader_parameter("flash",.65)
   if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",.65)
   await _render_frame()
- # The actual rechargeable beam can be used in rain during a blackout.
- # The beam/held mesh remain off in gameplay; no battery or toggle is used.
+ # Render the actual beam in ordinary rain for each representative
+ # player pose, with the powered practicals both off and on. Storm flashes
+ # add directional light independently of the mains.
  if is_instance_valid(table.get("flashlight")):
-  var beam:SpotLight3D=table.get("flashlight")
-  var held:Node3D=table.get("flashlight_model")
-  _show(beam)
-  if is_instance_valid(held):_show(held)
   weather.lightning.hide();weather.lightning.light_energy=0.
   for mat:ShaderMaterial in [weather.rain_mat,weather.splash_mat,weather.wet_mat]:mat.set_shader_parameter("flash",0.)
   if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",0.)
-  await _render_frame()
-  _undo_visuals()
+  for sample:int in [0,old_mask]:
+   if grid!=null:
+    grid.state.mask=sample;table._sync_breaker_bank(true)
+   weather.wet_mat.set_shader_parameter("lamp_power",1. if sample!=0 else 0.)
+   await _warm_flashlight_views(_flashlight_poses())
+  if weather.plan.kind=="storm":
+   weather.lightning.show();weather.lightning.light_energy=.65*1.10
+   for mat:ShaderMaterial in [weather.rain_mat,weather.splash_mat,weather.wet_mat]:mat.set_shader_parameter("flash",.65)
+   if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",.65)
+   for sample:int in [0,old_mask]:
+    if grid!=null:
+     grid.state.mask=sample;table._sync_breaker_bank(true)
+    weather.wet_mat.set_shader_parameter("lamp_power",1. if sample!=0 else 0.)
+    var views:Array[Transform3D]=[_flashlight_poses()[2]]
+    await _warm_flashlight_views(views)
+  if grid!=null:
+   grid.state.mask=0;table._sync_breaker_bank(true)
+  weather.wet_mat.set_shader_parameter("lamp_power",0.)
  # Wet-only tail naturally occurs after the falling rain has stopped.
  weather.drops.hide();weather.splash.hide();weather.lightning.hide();weather.lightning.light_energy=0.
  weather.wet_mat.set_shader_parameter("rain_amount",0.)
@@ -543,11 +587,17 @@ func _warm_weather()->void:
  if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",0.)
  table.camera.transform=Transform3D(Basis.looking_at(Vector3(.65,-.25,.75)),Vector3(-2.2,1.56,1.4))
  await _render_frame()
+ if is_instance_valid(table.get("flashlight")):
+  var tail_views:Array[Transform3D]=[_flashlight_poses()[3]]
+  await _warm_flashlight_views(tail_views)
  if grid!=null:
   grid.state.mask=old_mask
   table._sync_breaker_bank(true)
   weather.wet_mat.set_shader_parameter("lamp_power",1.)
   await _render_frame()
+ if is_instance_valid(table.get("flashlight")):
+  var tail_views:Array[Transform3D]=[_flashlight_poses()[3]]
+  await _warm_flashlight_views(tail_views)
  weather.end_render_warmup(saved)
  table._refresh_environment()
  if is_instance_valid(sky):sky.refresh_clouds_now()

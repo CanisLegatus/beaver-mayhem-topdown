@@ -10,6 +10,7 @@ const CHECKIN_TARGET:=CHECKIN_ORIGIN+Vector3(0.,.125,.11)
 var checkin_terminal:Node3D
 var checkin_clock:Label3D
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
+const GuardRadial=preload("res://scripts/jobs/guard_radial_hud.gd")
 const GuardRadio=preload("res://scripts/jobs/guard_radio_wave.gd")
 const GuardRaccoons=preload("res://scripts/jobs/guard_raccoons.gd")
 const GuardChatter=preload("res://scripts/jobs/guard_radio_chatter.gd")
@@ -57,6 +58,7 @@ var camera:Camera3D
 var flashlight:SpotLight3D
 var flashlight_model:Node3D
 var flashlight_button:Button
+var flashlight_charge:Label
 var flashlight_on:=false
 var table_hit:TextureRect
 var frame_plate:ColorRect
@@ -1830,17 +1832,34 @@ func _setup_flashlight()->void:
  if ResourceLoader.exists(path):
   flashlight_model=(load(path) as PackedScene).instantiate()
   camera.add_child(flashlight_model);flashlight_model.position=Vector3(.195,-.165,-.35);flashlight_model.rotation.x=-.055;flashlight_model.hide()
- flashlight_button=_button("Фонарь",Rect2(795,282,141,39),toggle_flashlight)
+ flashlight_button=_button("Фонарь",GuardRadial.FLASHLIGHT,toggle_flashlight)
  flashlight_button.name="GuardFlashlight"
+ flashlight_charge=GuardRadial.flashlight_circle(flashlight_button)
  _refresh_flashlight_button()
 
 func _refresh_flashlight_button()->void:
  if not is_instance_valid(flashlight_button):return
  var active:bool=not night.finished and not checkin_waiting() and not _guard_asleep()
- flashlight_button.visible=active and not guard_overlay_open() and not coffee_view and not coffee_discard_view and not (is_instance_valid(durak_panel) and durak_panel.visible)
+ var cards_focused:bool=is_instance_valid(head_look) and head_look.flashlight_card_focus()
+ # Keep the light and charge state intact when the card button disappears.
+ # Stock and diagnostic interactions retain the chip, but the diagnostic
+ # start button has an adjacent lower-left safe slot.
+ flashlight_button.visible=active and not guard_overlay_open() and not coffee_view and not coffee_discard_view and not cards_focused
+ var area:=GuardRadial.FLASHLIGHT_DIAGNOSTIC if diagnostic_view else GuardRadial.FLASHLIGHT
+ if flashlight_button.position!=area.position:flashlight_button.position=area.position
  flashlight_button.disabled=not active or view_in_motion or float(supply_stock.get("battery_seconds",60.))<=0.
- var label:="%s · %d%%"%["Свет ВКЛ" if flashlight_on else "Фонарь",ceili(float(supply_stock.get("battery_seconds",0.))*100./60.)]
- if flashlight_button.text!=label:flashlight_button.text=label
+ var percent:=ceili(clampf(float(supply_stock.get("battery_seconds",0.)),0.,60.)*100./60.)
+ var charge:="%d%%"%percent
+ if flashlight_charge.text!=charge:flashlight_charge.text=charge
+ var label:="%s · %s"%["Свет ВКЛ" if flashlight_on else "Фонарь",charge]
+ if flashlight_button.tooltip_text!=label:flashlight_button.tooltip_text=label
+ GuardRadial.flashlight_state(flashlight_button,flashlight_on)
+
+func _set_flashlight_visual(enabled:bool)->void:
+ if is_instance_valid(flashlight):flashlight.visible=enabled
+ if is_instance_valid(flashlight_model):flashlight_model.visible=enabled
+ if is_instance_valid(supply) and is_instance_valid(supply.props) and is_instance_valid(supply.props.flashlight_shelf):
+  supply.props.flashlight_shelf.visible=not enabled
 
 func toggle_flashlight()->void:
  if flashlight_on:
@@ -1852,18 +1871,14 @@ func toggle_flashlight()->void:
   salt.blend=0.;salt.lower_left=0.;salt.animator.play("rest")
   # Release the previous visible hand item immediately for exclusivity.
   salt.model.hide()
- flashlight_on=true;flashlight.show()
- if is_instance_valid(flashlight_model):flashlight_model.show()
- if is_instance_valid(supply.props.flashlight_shelf):supply.props.flashlight_shelf.hide()
+ flashlight_on=true;_set_flashlight_visual(true)
  supply.props.play_interaction("button",camera.global_position,-10.)
  _refresh_flashlight_button()
  if is_instance_valid(head_look):head_look.refresh()
 
 func release_flashlight()->void:
  if not flashlight_on:return
- flashlight_on=false;flashlight.hide()
- if is_instance_valid(flashlight_model):flashlight_model.hide()
- if is_instance_valid(supply.props.flashlight_shelf):supply.props.flashlight_shelf.show()
+ flashlight_on=false;_set_flashlight_visual(false)
  supply.sync()
  _refresh_flashlight_button()
 

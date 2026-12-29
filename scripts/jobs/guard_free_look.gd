@@ -518,6 +518,12 @@ const PORTAL_CONTEXT:=["front_door","window_left","window_right"]
 const NO_CHECKIN_CONTEXT:=["phone","diagnostic","cup","kettle","dog_cards","desk"]
 const CHECKOUT_CONTEXT:=["checkin","gate","door","front_door","window_left","window_right","stand","chair"]
 
+func flashlight_card_focus()->bool:
+ if is_instance_valid(t.durak_panel) and t.durak_panel.visible:return true
+ # A running FreeCell deal uses the physical card surface. Leave the HUD
+ # out of its touch region until the player turns their head away or stands.
+ return t.is_at_table() and not looking and not t.salt.aimed and t.state.get("dealt",true) and not t.state.done
+
 func refresh()->void:
  if not is_instance_valid(primary):return
  hud_refresh_age=0.;hud_pose=t.camera.global_transform;hud_refresh_count+=1

@@ -63,6 +63,9 @@ func _test()->void:
  var old_size:Vector2i=t.viewport.size;var old_msaa:int=t.viewport.msaa_3d
  var powered_frames:=0
  var flashlight_frames:=0
+ var mixed_frames:=0
+ var blackout_frames:=0
+ var flash_sightlines:Dictionary={}
  var directions:= {}
  if DisplayServer.get_name()=="headless":
   var warm:=Warm.new();t.add_child(warm);warm.start(t,true)
@@ -75,13 +78,18 @@ func _test()->void:
     ck(t.cozy.ceiling_fill.visible and t.shed_light.visible and t.yard.lamp.visible,"real powered fixture set")
    if is_instance_valid(t.get("flashlight")) and t.flashlight.visible:
     flashlight_frames+=1
-    ck(t.power_grid.mask()==0 and t.flashlight.shadow_enabled and not t.flashlight_on,"actual blackout beam warm, not gameplay toggle")
+    if t.power_grid.mask()==0:blackout_frames+=1
+    if t.power_grid.mask()==t.power_grid.ALL_MASK:mixed_frames+=1
+    flash_sightlines[str(t.camera.transform.origin)]=true
+    ck(t.flashlight.shadow_enabled and not t.flashlight_on,"actual shadowed beam, not gameplay toggle")
+    ck(t.flashlight_model.visible and not t.supply.props.flashlight_shelf.visible,"real hand asset in place of shelf")
+    ck(t.camera.is_position_in_frustum(t.flashlight_model.global_position),"actual held asset in active camera frustum")
   ck(powered_frames>=6 and directions.size()>=6,"six different genuine nighttime powered sightlines")
-  if is_instance_valid(t.get("flashlight")):ck(flashlight_frames>=2 and not t.flashlight.visible and not t.flashlight_on,"both beam passes restore off")
+  if is_instance_valid(t.get("flashlight")):ck(flashlight_frames>=16 and mixed_frames>=8 and blackout_frames>=8 and flash_sightlines.size()>=4 and not t.flashlight.visible and not t.flashlight_on,"mixed and blackout real beam passes cover standing, seated and both yards; restore off")
   ck(t.night==original and t.power_grid.state==orig_grid and t.supply_stock==orig_stock,"all durable state restored")
   ck([t.sky.clock_seconds,t.sky.solar_vector,t.sky.lunar_vector,t.sky.cloud_cover,t.sky.formation]==orig_sky and t.local_darkness==orig_exposure,"exact astronomy/exposure restored")
   ck(t.viewport.size==old_size and t.viewport.msaa_3d==old_msaa and t.sunlight.shadow_enabled==old_shadow,"quality unchanged")
- print("R29 NIGHT WARM powered=",powered_frames," distinct=",directions.size()," beam=",flashlight_frames)
+ print("R29 NIGHT WARM powered=",powered_frames," distinct=",directions.size()," beam=",flashlight_frames," mixed=",mixed_frames," blackout=",blackout_frames," poses=",flash_sightlines.size())
  var reference:=""
  for arg:String in OS.get_cmdline_user_args():
   if arg.begins_with("--reference="):reference=arg.trim_prefix("--reference=")

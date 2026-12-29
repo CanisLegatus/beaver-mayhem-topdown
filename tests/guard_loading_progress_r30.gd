@@ -40,7 +40,7 @@ func exercise(t,kind:String,incident:bool)->void:
  check(loading.get_node("GuardLoadingArt").material.shader==Warm.LoadingMotion and loading.get_node("GameTitle") is Label and loading.get_node("ShiftTitle") is Label,"art, localized single canvas shader and separate titles")
  check(loading.note is Label and loading.percent.text=="0%" and loading.bar.value==0.,"real start at zero")
  check(loading.position==t.frame_plate.position and loading.size==t.frame_plate.size,"complete native picture covered")
- var expected:=45+(8 if kind=="rain" else (10 if kind=="storm" else 0))+(3 if incident else 0)
+ var expected:=59+(17 if kind=="rain" else (21 if kind=="storm" else 0))+(3 if incident else 0)
  check(loading.planned_passes==expected,"exact precomputed pass count "+str(loading.planned_passes)+" expected "+str(expected))
  # Resize the actual frame during the locked interval. On a headless target
  # this still checks the exact rectangle and restores original native size.
