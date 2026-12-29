@@ -13,6 +13,9 @@ echo "QA profile: $qa_mode"
 package='org.canislegatus.beavermayhem.world30.metropolis.v4'
 apk='beaver-mayhem-metropolis-v4-arm64.apk'
 stockfish_source='stockfish-19-source.tar.gz'
+strategy_source='strategy-native-source.zip'
+# Do not mix provenance from previous output directories.
+[[ ! -e "$out/$strategy_source" ]] || { echo 'Use a fresh output directory for strategy source.' >&2; exit 1; }
 : "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GODOT_TEMPLATES_HOME:?}"
 tool="$ANDROID_HOME/build-tools/35.0.1"
 ndk="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
@@ -403,7 +406,24 @@ python3 "$project/tools/chess/package-android-engine.py" "$tmp/unsigned.apk" "$t
 bash "$project/tools/go/build-katago-android.sh" "$tmp/katago-android" "$ndk"
 python3 "$project/tools/go/package-katago-android.py" "$tmp/chess.apk" "$tmp/engines.apk" "$tmp/katago-android"
 python3 "$project/tools/release/package-foolfish.py" "$tmp/engines.apk" "$tmp/durak.apk" "$BEAVER_FOOLFISH_BIN_DIR/arm64-v8a/libdurak_foolfish.so" "$project/native/foolfish/LICENSE-Foolfish"
-python3 "$project/tools/release/world30-apk-asset.py" prepare "$tmp/durak.apk" "$project/assets/world30/world.bmw" "$tmp/stored.apk" --companion "$project/assets/world30/neighborhood-streets.bms" --companion "$project/assets/world30/neighborhood-curbs.bmj"
+# The two new board-game workers are Android package-owned executable PIEs,
+# just like Stockfish and KataGo. Prefer a verified cached artifact for this
+# internal release; every future runner can reproduce it from pinned GPL sources.
+strategy_android="$tmp/strategy-android"
+cached_strategy="${BEAVER_STRATEGY_NATIVE_ANDROID_ARTIFACT:-}"
+if [[ -n "$cached_strategy" && -f "$cached_strategy/SHA256SUMS" ]] &&
+  [[ "$(sha256sum "$cached_strategy/SHA256SUMS" | cut -d' ' -f1)" == 2f00b73bd8b149a588f735a2683d5f4999837ffbab0bd04247de706e1e1764f0 ]] &&
+  cmp -s "$cached_strategy/reproduce-build.sh" "$project/docs/intellectual/strategy_native_build.sh" &&
+  (cd "$cached_strategy" && sha256sum -c SHA256SUMS); then
+  strategy_android="$cached_strategy"
+  echo "Using immutable checked strategy native artifact."
+else
+  ANDROID_NDK_ROOT="$ndk" bash "$project/docs/intellectual/strategy_native_build.sh" android "$strategy_android"
+fi
+python3 "$project/tools/strategy/package-strategy-android.py" "$tmp/durak.apk" "$tmp/strategy.apk" "$strategy_android" \
+  --source-output "$out/$strategy_source"
+test -s "$out/$strategy_source"
+python3 "$project/tools/release/world30-apk-asset.py" prepare "$tmp/strategy.apk" "$project/assets/world30/world.bmw" "$tmp/stored.apk" --companion "$project/assets/world30/neighborhood-streets.bms" --companion "$project/assets/world30/neighborhood-curbs.bmj"
 "$tool/zipalign" -P 16 -f 4 "$tmp/stored.apk" "$tmp/aligned.apk"
 "$tool/apksigner" sign --ks "$tmp/key.p12" --ks-key-alias "$(cat "$tmp/alias")" \
   --ks-pass "file:$tmp/password" --key-pass "file:$tmp/key_password" --v4-signing-enabled false --out "$out/$apk" "$tmp/aligned.apk"
@@ -436,18 +456,20 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
             raise SystemExit(f"Release identity missing from packed project: {value}")
 PYTHON
 grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
+grep -Fq 'android.permission.VIBRATE' <<< "$badging"
 if grep -Fq 'android.permission.INTERNET' <<< "$badging"; then echo "Unexpected Android network permission." >&2; exit 1; fi
 unzip -Z1 "$out/$apk" > "$tmp/entries"
-for entry in lib/arm64-v8a/libdurak_foolfish.so lib/arm64-v8a/libgo_katago.so lib/arm64-v8a/libchess_stockfish.so   province_topology.gdc bus_service.gdc metro_orbit.gdc go-katago/main.txt.gz go-katago/human.bin.gz; do
+for entry in lib/arm64-v8a/libdurak_foolfish.so lib/arm64-v8a/libgo_katago.so lib/arm64-v8a/libchess_stockfish.so lib/arm64-v8a/libstrategy_yaneuraou.so lib/arm64-v8a/libstrategy_fairy_stockfish.so province_topology.gdc bus_service.gdc metro_orbit.gdc go-katago/main.txt.gz go-katago/human.bin.gz; do
   grep -Fq "$entry" "$tmp/entries"
 done
 if grep -Eq 'flight_recorder|world_10x_(game|kernel|probe)|/tests/|/tools/bake_world30|/tools/world30_writer|/tools/world30_table_builder|/tools/release/' "$tmp/entries"; then echo "Diagnostic/test content unexpectedly included." >&2; exit 1; fi
 unzip -p "$out/$apk" lib/arm64-v8a/libdurak_foolfish.so > "$tmp/foolfish-from-apk.so"
 cmp "$tmp/foolfish-from-apk.so" "$BEAVER_FOOLFISH_BIN_DIR/arm64-v8a/libdurak_foolfish.so"
 python3 "$project/tools/release/check-metropolis-contents.py" --apk-built --root "$project" "$out/$apk"
+python3 "$project/tools/release/verify-expansion-apk.py" "$out/$apk" "$project" "$strategy_android" "$out/$strategy_source"
 if [[ "${BEAVER_GUARD_SHIFT_LAB:-0}" == 1 ]]; then
   python3 "$project/tools/release/check-guard-recordings.py" "$project" "$out/$apk"
   python3 "$project/tools/release/check-guard-body-art.py" "$project" "$out/$apk" "$project/tools/release/guard-body-art-accepted.json"
 fi
 cp "$tmp/RELEASE.json" "$out/RELEASE.json"
-(cd "$out" && sha256sum "$apk" "$stockfish_source" RELEASE.json QA_MODE.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+(cd "$out" && sha256sum "$apk" "$stockfish_source" "$strategy_source" RELEASE.json QA_MODE.txt > SHA256SUMS && sha256sum -c SHA256SUMS)

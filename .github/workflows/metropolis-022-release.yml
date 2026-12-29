@@ -12,6 +12,7 @@ on:
         default: smoke
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: beaver-metropolis-022-${{ inputs.qa_mode || 'smoke' }}
   cancel-in-progress: true
@@ -54,6 +55,20 @@ jobs:
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
       - name: Build pinned FoolFish for Linux verification and Android ARM64
         run: bash tools/release/build-foolfish.sh "$RUNNER_TEMP/beaver-foolfish"
+      - name: Reuse checked native strategy artifact (optional)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/beaver-strategy-native"
+          mkdir -p "$work"
+          if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18188350756/zip" > "$work/strategy.zip" &&
+            printf '%s  %s\n' 3bb25620ce66d904c46ba32ee9a2c499bfbd64d2ec6cb45e53418a494dcf9e3d "$work/strategy.zip" | sha256sum -c &&
+            unzip -q "$work/strategy.zip" -d "$work/stage"; then
+            echo "BEAVER_STRATEGY_NATIVE_ANDROID_ARTIFACT=$work/stage" >> "$GITHUB_ENV"
+          else
+            echo "Reusable native artifact unavailable; the pinned source build is used."
+          fi
       - name: Build and verify signed Metropolis ARM64 APK
         env:
           BEAVER_QA_MODE: ${{ inputs.qa_mode || 'smoke' }}
@@ -107,6 +122,6 @@ jobs:
           if [[ "$(cat SIGNING.txt)" == standalone ]]; then
             notes+=$'\n\nSigned as a standalone edition. A later Metropolis build signed with a different key cannot update this installation in place.'
           fi
-          gh release create "$tag" beaver-mayhem-metropolis-v4-arm64.apk stockfish-19-source.tar.gz RELEASE.json QA_MODE.txt SHA256SUMS \
+          gh release create "$tag" beaver-mayhem-metropolis-v4-arm64.apk stockfish-19-source.tar.gz strategy-native-source.zip RELEASE.json QA_MODE.txt SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$title" \
             --generate-notes --notes "$notes"

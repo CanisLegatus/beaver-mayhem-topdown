@@ -89,6 +89,6 @@ jobs:
           if [[ "$(cat SIGNING.txt)" == standalone ]]; then
             notes+=$'\n\nSigned as a standalone edition. A later Metropolis build signed with a different key cannot update this installation in place.'
           fi
-          gh release create "$tag" beaver-mayhem-metropolis-v4-arm64.apk stockfish-19-source.tar.gz SHA256SUMS \
+          gh release create "$tag" beaver-mayhem-metropolis-v4-arm64.apk stockfish-19-source.tar.gz strategy-native-source.zip RELEASE.json QA_MODE.txt SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title 'Beaver Mayhem: Metropolis V4' \
             --notes "$notes"

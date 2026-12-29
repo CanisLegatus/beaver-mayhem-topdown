@@ -57,7 +57,8 @@ RETIRED_RESOURCES = (
     'assets/jobs/guard/keeper-exterior-r10_trim.png',
     'scripts/jobs/guard_hut_exterior_r10.gd',
 )
-ENGINES = ('lib/arm64-v8a/libdurak_foolfish.so', 'lib/arm64-v8a/libgo_katago.so', 'lib/arm64-v8a/libchess_stockfish.so')
+ENGINES = ('lib/arm64-v8a/libdurak_foolfish.so', 'lib/arm64-v8a/libgo_katago.so', 'lib/arm64-v8a/libchess_stockfish.so',
+           'lib/arm64-v8a/libstrategy_yaneuraou.so', 'lib/arm64-v8a/libstrategy_fairy_stockfish.so')
 CONSISTS = ('zap', 'kedr', 'r3', 'neutral', 'oss')
 PARTS = ('', 'Pioneer', 'Service', 'Door', 'Gangway')
 HAMLETS = ('wilddam', 'wildroad', 'wildspit', 'wildquarry', 'wildmarket', 'wildpine',
@@ -601,7 +602,7 @@ def main():
             if len(find(path.relative_to(root).as_posix())) != 1:
                 raise SystemExit(f'Missing new runtime asset {path.relative_to(root)}')
         if opts.apk_built and any(n not in entries for n in ENGINES):
-            raise SystemExit('Missing package-owned ARM64 FoolFish/Stockfish/KataGo executable')
+            raise SystemExit('Missing package-owned ARM64 FoolFish/Stockfish/KataGo/YaneuraOu/Fairy-Stockfish executable')
         print(f'METROPOLIS_CONTENTS_OK world_packs={len(WORLD_PACKS)} metro_resources={len(consists)}'
               f' frontier_pa={2 * len(HAMLETS)} organ_audio=4 apk_native_engines={opts.apk_built}')
 
