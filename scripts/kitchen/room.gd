@@ -148,6 +148,10 @@ var _int_last:=Vector2.ZERO
 var _int_recipe_parked:=false
 var _int_stake:=0
 var _int_help_open:=false
+var _int_setup_open:=false
+var _int_setup_variant:=""
+var _int_setup_players:=2
+var _int_setup_difficulty:=2
 const INT_RECIPE_HOME:=Vector3(1.82,.88,.51)
 const INT_RECIPE_SPOTS=[Vector3(3.23,1.067,-1.34),Vector3(2.62,1.067,-.55),Vector3(3.25,1.067,-.97),Vector3(-.72,1.007,-2.16),Vector3(-1.48,1.007,-2.14)]
 
@@ -256,6 +260,7 @@ func _int_ready(_id:String)->void:
    var clearance:float=stage.support_height("table")+.001-bottom
    if absf(clearance)<.1:a.global_position.y+=clearance
    a.set_meta("kitchen_contact",true)
+ if _int_viewing and not intellectual.glancing:_int_reframe_table()
  if _int_restore_running:
   _int_restore_running=false
   _int_restore_next.call_deferred()
@@ -282,8 +287,38 @@ func _int_view_table()->void:
  var aspect=maxf(1.,float(sub.size.x)/maxf(1.,float(sub.size.y)))
  var height=clampf(maxf(float(extent[1]),float(extent[0])/aspect)*.88+.20,.49,1.15)
  var pose:=Transform3D(Basis.IDENTITY,target+Vector3(0,height,.46)).looking_at(target,Vector3.UP)
+ if not _int_reframe_table():_int_camera_pose(pose)
+
+func _int_camera_pose(pose:Transform3D)->void:
+ if is_instance_valid(_int_camera_tween):_int_camera_tween.kill()
  _int_camera_tween=create_tween()
- _int_camera_tween.tween_property(cam,"global_transform",pose,.27).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ _int_camera_tween.tween_property(stage.camera,"global_transform",pose,.27).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func _int_reframe_table()->bool:
+ if not _int_viewing or not is_instance_valid(intellectual) or intellectual.glancing or intellectual.current_spot.is_empty() or is_instance_valid(intellectual.reading_node):return false
+ if not is_instance_valid(intellectual.host) or not is_instance_valid(intellectual.host.surface):return false
+ var boxes:Array[AABB]=[]
+ for node in intellectual.host.surface.find_children("*","VisualInstance3D",true,false):
+  if node is VisualInstance3D and node.is_visible_in_tree() and node.has_method("get_aabb"):
+   var raw:AABB=node.get_aabb()
+   if raw.size.length_squared()>.000001:boxes.append(node.global_transform*raw)
+ if boxes.is_empty():return false
+ var bound:=boxes[0]
+ for box:AABB in boxes:bound=bound.merge(box)
+ var center:=bound.get_center()
+ var direction:=Vector3(0,1,.28).normalized()
+ var basis:=Basis.looking_at(-direction,Vector3.UP)
+ var cam:Camera3D=stage.camera
+ var tangent:=tan(deg_to_rad(cam.fov*.5))
+ var aspect:=float(sub.size.x)/maxf(1.,float(sub.size.y))
+ var tan_x:=tangent*aspect if cam.keep_aspect==Camera3D.KEEP_HEIGHT else tangent
+ var tan_y:=tangent if cam.keep_aspect==Camera3D.KEEP_HEIGHT else tangent/aspect
+ var distance:=.25
+ for i in 8:
+  var p:=basis.inverse()*(bound.get_endpoint(i)-center)
+  distance=maxf(distance,p.z+maxf(absf(p.x)/(tan_x*.94),absf(p.y)/(tan_y*.80))+.035)
+ _int_camera_pose(Transform3D(basis,center+direction*distance))
+ return true
 
 func _int_unlean()->void:
  if not _int_viewing:return
@@ -292,14 +327,14 @@ func _int_unlean()->void:
  _int_viewing=false
 
 func _int_focus_changed(value:bool)->void:
- if not value:_int_help_open=false
+ if not value:_int_help_open=false;_int_setup_open=false
  _int_cancel_pointer();_set_stick(Vector2.ZERO);look_delta=Vector2.ZERO
  if value:_int_view_table()
  elif not is_instance_valid(intellectual) or not is_instance_valid(intellectual.reading_node):_int_unlean()
  _actions()
 
 func _int_leave()->void:
- _int_help_open=false
+ _int_help_open=false;_int_setup_open=false
  if not is_instance_valid(intellectual):return
  if is_instance_valid(intellectual.reading_node):intellectual.close_book()
  elif is_instance_valid(intellectual.host):
@@ -387,6 +422,57 @@ func _int_help_menu(host:Node)->void:
    _button(more_list,"Пауза автопоказа" if bool(host.get("_solution_auto")) else "Показать решение",_int_help_invoke.bind(host,"toggle_solution_playback"))
   else:_button(more_list,"Найти решение",_int_help_invoke.bind(host,"request_solution"))
 
+func _int_setup_capable(host:Node)->bool:
+ if not is_instance_valid(host) or host.record.get("practice",false):return false
+ var state:Variant=host.record.get("state")
+ return state is Dictionary and String(host.record.game) in ["domino","shogi","dai_shogi","xiangqi"] and (int(host.record.get("escrow",0))==0 or bool(host.record.get("settled",true)))
+
+func _int_setup_show()->void:
+ _actions();more_panel.show();_position_more()
+
+func _int_open_setup(host:Node)->void:
+ if not _int_setup_capable(host):return
+ _int_setup_open=true;_int_setup_variant="";_int_help_open=false;_int_stake=0
+ _int_setup_players=clampi(int(host.record.state.get("n",2)),2,4)
+ _int_setup_difficulty=clampi(int(host.record.state.get("difficulty",2)),1,3 if host.record.game=="domino" else 4)
+ _int_setup_show()
+
+func _int_setup_menu(host:Node)->void:
+ if not _int_setup_open:
+  _button(more_list,"Новая партия…",_int_open_setup.bind(host));return
+ _button(more_list,"Назад",func():
+  if _int_setup_variant.is_empty():_int_setup_open=false
+  else:_int_setup_variant=""
+  _int_setup_show())
+ var domino:bool=host.record.game=="domino"
+ if _int_setup_variant.is_empty():
+  for row:Dictionary in host.descriptor.get("variants",[]):
+   _button(more_list,String(row.get("title","")),func():
+    _int_setup_variant=String(row.id)
+    if domino and _int_setup_variant in ["kozel","sea_kozel","osel"] and _int_setup_players==3:_int_setup_players=4
+    _int_setup_show())
+  return
+ if domino:
+  _button(more_list,"Участников · "+str(_int_setup_players),func():
+   var counts:=[2,4] if _int_setup_variant in ["kozel","sea_kozel","osel"] else [2,3,4]
+   _int_setup_players=counts[(counts.find(_int_setup_players)+1)%counts.size()];_int_setup_show())
+ var levels:=["Новичок","Обычный","Сильный","Эксперт"]
+ _button(more_list,"Сложность · "+levels[_int_setup_difficulty-1],func():
+  _int_setup_difficulty=_int_setup_difficulty%(3 if domino else 4)+1;_int_setup_show())
+ if domino:
+  _button(more_list,"Ставка · $"+str(_int_stake),func():
+   var stakes=[0,5,10,25,50]
+   _int_stake=stakes[(stakes.find(_int_stake)+1)%stakes.size()];_int_setup_show())
+ _button(more_list,"Начать новую партию",func():
+  var options:={"difficulty":_int_setup_difficulty}
+  if domino:options.players=_int_setup_players
+  if host.begin(_int_setup_variant,options,_int_stake if domino else 0):
+   _int_setup_open=false;_int_setup_variant="";_actions()
+  else:_say("Начать партию нельзя: проверьте средства или дождитесь расчёта."))
+ if String(host.record.state.get("status","playing"))=="playing":
+  var label:=_label(more_list,"Начало заменит прежнюю партию.",12)
+  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
 func _int_play_actions()->void:
  exact_row.hide()
  panel_rect.visible=not is_instance_valid(intellectual.reading_node)
@@ -407,6 +493,10 @@ func _int_play_actions()->void:
  if _int_inventory!=null and _int_inventory.has_method("owns_book"):
   var book_item:=String(IntellectualRegistry.row(intellectual.store.instances[intellectual.current_id].game).get("book_id",""))
   if _int_inventory.owns_book(book_item):_action("Книга",open_intellectual_book.bind(book_item),10)
+ if _int_setup_capable(host):
+  _int_setup_menu(host)
+  if _int_setup_open:_pack_touch_actions();return
+ else:_int_setup_open=false
  if _int_help_capable(host):
   _int_help_menu(host)
   if _int_help_open:_pack_touch_actions();return
@@ -418,16 +508,11 @@ func _int_play_actions()->void:
   if _int_commands.size()>5:_button(more_list,"Следующие",func():_int_command_page=(_int_command_page+1)%ceili(_int_commands.size()/5.);_actions())
  var rec:Dictionary=intellectual.store.instances.get(intellectual.current_id,{})
  var state:Variant=rec.get("state")
- if not rec.get("practice",false) and state is Dictionary and (state.get("status")!="playing" or int(rec.get("moves",0))==0) and (int(rec.get("escrow",0))==0 or bool(rec.get("settled",true))):
-  if rec.game=="domino":
-   _button(more_list,"Ставка · $"+str(_int_stake),func():
-    var stakes=[0,5,10,25,50]
-    _int_stake=stakes[(stakes.find(_int_stake)+1)%stakes.size()];_actions())
+ if rec.game not in ["domino","shogi","dai_shogi","xiangqi"] and not rec.get("practice",false) and state is Dictionary and (state.get("status")!="playing" or int(rec.get("moves",0))==0) and (int(rec.get("escrow",0))==0 or bool(rec.get("settled",true))):
   for row:Dictionary in host.descriptor.get("variants",[]):
-   if rec.game=="domino" or row.id!=rec.get("variant","") or state.get("status")!="playing":
+   if row.id!=rec.get("variant","") or state.get("status")!="playing":
     _button(more_list,"Новая · "+String(row.get("title","")),func():
-     var stake:=_int_stake if rec.game=="domino" else 0
-     if not host.begin(String(row.id),{},stake):_say("Начать партию нельзя: проверьте средства или дождитесь расчёта."))
+     if not host.begin(String(row.id),{},0):_say("Начать партию нельзя: дождитесь расчёта."))
  _pack_touch_actions()
 
 func _int_point_blocked(point:Vector3,radius:float)->bool:
