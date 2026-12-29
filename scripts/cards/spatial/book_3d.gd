@@ -1,5 +1,6 @@
 extends Node3D
 ## A real opened book. +Y up, +Z toward reader. Only four page textures exist.
+signal exercise_requested(exercise:Dictionary)
 signal changed
 signal inspection_changed(inspecting:bool)
 const Book=preload("res://scripts/cards/library/book_data.gd")
@@ -192,6 +193,7 @@ func _build():
 	if _legacy:ink.imprint=str(_legacy_style.get("mark","BEAVER MAYHEM"))
 	else:
 		var cover_path="res://assets/cards/book_covers/%s.svg"%book_id
+		if not ResourceLoader.exists(cover_path):cover_path="res://assets/books/intellectual/covers/%s.svg"%book_id
 		if ResourceLoader.exists(cover_path):ink.cover=load(cover_path)
 	_ink_view.add_child(ink);ink.size=Vector2(Ink.W,Ink.H)
 	var front=_block(_cover_hinge,Vector3(x,.007,z),Vector3(x*.5,.0035,0),leather)
@@ -398,7 +400,10 @@ func choose_screen(screen:Vector2)->bool:
 			else:_save()
 			return true
 		for link in _slots[int(p.x>0)].page.links:
-			if link.rect.has_point(pixel):goto_chapter(link.target);return true
+			if link.rect.has_point(pixel):
+				if link.has("exercise"):exercise_requested.emit(link.exercise.duplicate(true))
+				else:goto_chapter(link.target)
+				return true
 		if pixel.y<88:
 			if pixel.x>Page.W*.58:
 				var marks:Array=_record().get("marks",[])

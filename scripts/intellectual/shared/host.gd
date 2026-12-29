@@ -31,6 +31,7 @@ var _ready_session:=false
 var _tick_acc:=0.
 var _ai_retry:=0.
 var _current_hint:Variant=null
+var _queued_action:Dictionary={}
 func setup(data:Dictionary,id:String,world_anchor:Node3D,world_camera:Camera3D,size:Vector2,wallet_callbacks:Array=[])->void:
  store=data;instance_id=id;anchor=world_anchor;camera=world_camera;extent=size;wallet=wallet_callbacks
 func _ready()->void:
@@ -52,7 +53,7 @@ func _resume()->void:
  if record.get("state")==null:
   var variants:Array=descriptor.get("variants",[])
   if variants.is_empty():notice.emit("Нет доступных разновидностей.");return
-  begin(String(variants[0].get("id","default")))
+  begin(String(record.get("initial_variant",variants[0].get("id","default"))),record.get("initial_options",{}))
  else:
   var ticket:int=broker.launch(Work,"resume",[provider,record.state,int(record.get("seat",0))],"int.resume")
   if ticket<0:notice.emit("Вычислитель занят. Закройте другую игру.");return
@@ -75,7 +76,11 @@ func begin(variant:String,options:Dictionary={},stake:int=0)->bool:
  pending={"ticket":ticket,"revision":record.revision,"kind":"create","variant":variant,"seed":seed,"options":o,"stake":stake}
  return true
 func action_requested(action:Dictionary)->bool:
- if not focused or not _ready_session or busy() or _closed:return false
+ if not focused or not _ready_session or _closed or not Values.valid(action):return false
+ if busy():
+  if pending.get("kind")=="apply" and pending.get("action",{}).get("type")=="tick" and _queued_action.is_empty():
+   _queued_action=action.duplicate(true);return true
+  return false
  return _queue_action(action)
 func _queue_action(action:Dictionary)->bool:
  if not Values.valid(action):return false
@@ -157,6 +162,9 @@ func _process(dt:float)->void:
  if String(observation.get("status","playing")) in ["won","lost","draw","solved","finished","complete"]:return
  if focused:record.elapsed=float(record.get("elapsed",0.))+dt
  if busy() or broker.busy() or not focused:return
+ if not _queued_action.is_empty():
+  var action:=_queued_action;_queued_action={}
+  _queue_action(action);return
  if bool(observation.get("running",false)):
   _tick_acc+=dt
   var interval:=clampf(float(observation.get("tick_interval",.1)),.025,5.)
@@ -176,7 +184,7 @@ func set_focus(value:bool)->void:
  focused=value
  if is_instance_valid(surface) and surface.has_method("set_focus"):surface.set_focus(value)
 func pointer_press(px:Vector2)->bool:
- return focused and not busy() and is_instance_valid(surface) and surface.has_method("pointer_press") and bool(surface.pointer_press(px))
+ return focused and (not busy() or (pending.get("kind")=="apply" and pending.get("action",{}).get("type")=="tick")) and is_instance_valid(surface) and surface.has_method("pointer_press") and bool(surface.pointer_press(px))
 func pointer_drag(px:Vector2,delta:Vector2)->bool:
  return focused and is_instance_valid(surface) and surface.has_method("pointer_drag") and bool(surface.pointer_drag(px,delta))
 func pointer_release(px:Vector2,duration_ms:int)->bool:

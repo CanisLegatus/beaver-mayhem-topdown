@@ -376,6 +376,7 @@ func _targets(picking:=false)->Dictionary:
   result["cup"]=[Tea.CUP+Vector3.UP*.05,.075]
   result["dog_cards"]=[DurakTray.SURFACE,.175]
   if is_instance_valid(t.card_library):result["card_library"]=[t.CARD_LIBRARY_TARGET,.27]
+  if is_instance_valid(t.intellectual_venue):result.merge(t.intellectual_venue.targets())
   result["dog"]=[t.cozy.dog.global_position+Vector3(0.,.29,-.10),.24]
   result["lever"]=[t.cozy.off_marker.global_position,.13]
   result["clock"]=[t.alarm_face.global_position,.065]
@@ -466,6 +467,10 @@ func _activate()->void:
   return
  if tool=="deal":
   t._new_deal();return
+ if tool.begins_with("int_slot_") and is_instance_valid(t.intellectual_venue):
+  if t.checkin_waiting():t._checkin_required();return
+  if t.intellectual_venue.has_carry():t.intellectual_venue.return_to_cabinet();refresh();return
+  t.intellectual_venue.select_slot(tool);refresh();return
  if tool=="card_library":
   t.open_card_games("library");return
  if tool=="phone" and t.has_method("shift_phone_ringing") and t.shift_phone_ringing():
@@ -500,6 +505,8 @@ func _activate()->void:
 
 func _alternate()->void:
  if t.tea.phase=="sip":return
+ if secondary.text=="Разложить игру" and is_instance_valid(t.intellectual_venue):
+  t.intellectual_venue.open_carried();return
  if tool=="dog_cards" and secondary.text=="Другие игры":
   t.open_card_games("multi");return
  if is_instance_valid(walk) and not walk.active and secondary.text=="Встать":walk.stand_up();return
@@ -538,6 +545,7 @@ const CHECKOUT_CONTEXT:=["checkin","gate","door","front_door","window_left","win
 
 func flashlight_card_focus()->bool:
  if is_instance_valid(t.card_game_host):return true
+ if is_instance_valid(t.intellectual_venue) and is_instance_valid(t.intellectual_venue.host):return true
  if is_instance_valid(t.durak_panel) and t.durak_panel.visible:return true
  # A running FreeCell deal uses the physical card surface. Leave the HUD
  # out of its touch region until the player turns their head away or stands.
@@ -593,6 +601,8 @@ func refresh()->void:
  # two complete per-refresh dictionaries on every camera drag.
  var caption:Variant=CONTEXT_TEXT.get(tool)
  var alternate:Variant=null
+ if tool.begins_with("int_slot_") and is_instance_valid(t.intellectual_venue):
+  caption="Убрать игру" if t.intellectual_venue.has_carry() else "Взять: "+t.intellectual_venue.title_for(tool)
  var breaker:bool=is_instance_valid(t.breaker_bank) and t.breaker_bank.valid_key(tool)
  if breaker:
   caption=t.breaker_bank.caption(tool)
@@ -620,6 +630,7 @@ func refresh()->void:
     var knocking:bool=t.night.get("delivery",{}).get("phase")=="knock"
     if moving and not walk.outdoor:alternate="Принять заказ" if knocking else "Выглянуть"
     elif not moving and is_instance_valid(t.supply) and knocking:alternate="Принять заказ"
+ if active and t.is_at_table() and is_instance_valid(t.intellectual_venue) and t.intellectual_venue.has_carry():alternate="Разложить игру"
  # Preserve seated stand fallback even when a wider door target swallowed
  # the empty part of the view. This is decided before check-in overrides.
  if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing() and alternate==null and caption!=null and tool!="stand":

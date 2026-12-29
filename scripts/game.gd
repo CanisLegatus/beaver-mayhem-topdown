@@ -2086,14 +2086,14 @@ func _mount_book(script:GDScript,id:String,pages:Array[String])->void:
  book_reader.setup(id,ReadingCatalog.ITEMS[id].title,pages,inventory.book_page(id),work_board.book_reading())
  book_reader.effects_muted=sound.muted
  var source_book=id if id.begins_with("b.") else "b."+id
- if not ReadingCatalog.is_card(id):social_sources.reader_shown(source_book,pages.size(),inventory.book_page(id))
+ if not ReadingCatalog.is_rich(id):social_sources.reader_shown(source_book,pages.size(),inventory.book_page(id))
  book_reader.progress_changed.connect(work_board.book_write_reading)
  book_reader.changed.connect(func(page:int):
   inventory.mark_book(id,page)
-  if not ReadingCatalog.is_card(id) and is_instance_valid(book_reader) and book_reader._reading:social_sources.spread_committed(source_book,page))
+  if not ReadingCatalog.is_rich(id) and is_instance_valid(book_reader) and book_reader._reading:social_sources.spread_committed(source_book,page))
  book_reader.closed.connect(_close_book.bind(id),CONNECT_DEFERRED)
  view.panel.add_child(book_reader)
- if not ReadingCatalog.is_card(id) and optional_social_quiz.by_book.has(source_book):
+ if not ReadingCatalog.is_rich(id) and optional_social_quiz.by_book.has(source_book):
   var quiz_ui=preload("res://scripts/social_dialogue/quiz_control.gd").new()
   quiz_ui.name="OptionalQuestions";book_reader.add_child(quiz_ui)
   var revealed_last:=func()->bool:return is_instance_valid(book_reader) and book_reader._reading and social_sources.can_confirm_finished(source_book)

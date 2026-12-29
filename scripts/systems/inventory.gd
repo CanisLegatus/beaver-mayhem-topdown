@@ -1,4 +1,5 @@
 extends RefCounted
+const IntellectualStore=preload("res://scripts/intellectual/shared/store.gd")
 const Books=preload("res://scripts/books/catalog.gd")
 const ITEMS={
  "heal":{"name":"Full healing","description":"Restore all HP. Use when injured.","price":24,"limit":5,"shop":"tavern"},
@@ -24,6 +25,7 @@ func equip_weapon(index:int,slot:int)->bool:
  return ok
 var counts={"heal":0,"speed":0,"resurrection":0}
 var book_marks:Dictionary={}
+var intellectual_games:Dictionary=IntellectualStore.fresh()
 var _reading_progress:Dictionary={}
 var armor=0
 var boost=0.0
@@ -73,8 +75,9 @@ func owns_book(id:String)->bool:return book_marks.has(id)
 func book_page(id:String)->int:return int(book_marks.get(id,0))
 func mark_book(id:String,page:int)->void:
  if owns_book(id):book_marks[id]=maxi(0,page)
-func snapshot():return {"reading_progress":_reading_progress.duplicate(true),"counts":counts.duplicate(),"weapons":weapons.duplicate(),"books":book_marks.duplicate(),"armor":armor,"boost":boost,"reviving":reviving}
+func snapshot():return {"intellectual_games":intellectual_games.duplicate(true),"reading_progress":_reading_progress.duplicate(true),"counts":counts.duplicate(),"weapons":weapons.duplicate(),"books":book_marks.duplicate(),"armor":armor,"boost":boost,"reviving":reviving}
 func restore(data):
+ intellectual_games=IntellectualStore.restore(data.get("intellectual_games",{}))
  var owned:Variant=data.get("weapons",null)
  if owned is Dictionary:
   for key in weapons:weapons[key]=clampi(int(owned.get(key,0)),0,1)
@@ -105,7 +108,7 @@ func set_card_book_progress(value:Variant)->void:
  if not incoming is Dictionary:return
  var old:Dictionary=_reading_progress.get("books",{})
  for id in incoming:
-  if not (id in Books.CARD_IDS or Books.ITEMS.has(id) or id in Books.JOB_READ_IDS):continue
+  if not (id in Books.CARD_IDS or id in Books.INTELLECTUAL_IDS or Books.ITEMS.has(id) or id in Books.JOB_READ_IDS):continue
   var r:Variant=incoming[id]
   if not r is Dictionary:continue
   var chapter:=str(r.get("chapter","")).left(128)

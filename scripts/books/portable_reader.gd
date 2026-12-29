@@ -1,5 +1,6 @@
 extends Control
 ## Global inventory entry for the same rich physical book used in guard rooms.
+signal exercise_requested(exercise:Dictionary)
 signal changed(page:int)
 signal closed(page:int)
 signal revealed
@@ -52,12 +53,13 @@ func _ready()->void:
   var light:=DirectionalLight3D.new();light.rotation_degrees=setting[0];light.light_color=setting[1];light.light_energy=setting[2];space.add_child(light)
  camera=Camera3D.new();camera.position=Vector3(0,0,.68);camera.current=true;camera.fov=49.;space.add_child(camera)
  book=BookModel.new();space.add_child(book);book.rotation.x=PI*.5;book.effects_muted=effects_muted
- var ok:bool=book.setup(Catalog.card_id(item_id),progress,camera,Vector2(.58,.42)) if Catalog.is_card(item_id) else book.setup_legacy(item_id,title_text,manuscript,mark,progress,camera,Vector2(.58,.42),Catalog.ITEMS.get(item_id,_legacy_style))
+ var ok:bool=book.setup(Catalog.rich_id(item_id),progress,camera,Vector2(.58,.42)) if Catalog.is_rich(item_id) else book.setup_legacy(item_id,title_text,manuscript,mark,progress,camera,Vector2(.58,.42),Catalog.ITEMS.get(item_id,_legacy_style))
  if not ok:
   _closing=true
   closed.emit.call_deferred(page_index)
   return
  book.changed.connect(_record)
+ book.exercise_requested.connect(func(exercise):exercise_requested.emit(exercise))
  book.inspection_changed.connect(_inspection)
  book.begin_inspection();resized.connect(_fit)
  _fit(true);_fit.call_deferred(true)

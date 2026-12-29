@@ -23,6 +23,7 @@ var game
 var guard_room=""
 var guard_stock:=GuardSupply.fresh()
 var card_games:=CardStore.fresh()
+var _intellectual_fixture:Dictionary=preload("res://scripts/intellectual/shared/store.gd").fresh()
 var _reading_migrated:=false
 var hiring:Array=C.HIRING
 var badge:Button
@@ -714,3 +715,11 @@ func book_write_reading(value:Dictionary)->void:
  bag.set_card_book_progress(value)
  card_games.reading=bag.card_book_progress()
  _reading_migrated=true
+
+func intellectual_store()->Dictionary:
+ var bag=_book_bag()
+ return _intellectual_fixture if bag==null else bag.intellectual_games
+
+func intellectual_book_take(id:String)->bool:
+ var bag=_book_bag()
+ return bag!=null and bag.take_book(id)

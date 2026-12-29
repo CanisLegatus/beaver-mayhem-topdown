@@ -5,6 +5,7 @@ static func read(id: String) -> Dictionary:
 	if id.is_empty() or not id.is_valid_identifier():
 		return {}
 	var path := BASE + id + ".json"
+	if not FileAccess.file_exists(path):path = "res://assets/books/intellectual/" + id + ".json"
 	if not FileAccess.file_exists(path):
 		return {}
 	var obj: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))

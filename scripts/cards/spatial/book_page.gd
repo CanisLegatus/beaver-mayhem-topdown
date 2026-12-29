@@ -50,6 +50,10 @@ static func paginate(book:Dictionary,index:Array,px:int)->Array:
 						backs.append(int(c[i])<0 or zone.get("face_down",[]).any(func(n):return int(n)==i))
 					rows.append({"kind":"cards","cards":cards,"backs":backs,"height":108})
 			for line in _wrap(str(ex.caption),font,px-2,W-M*2):rows.append({"kind":"text","text":line,"px":px-2,"height":step})
+		var exercise:Variant=record.content.get("exercise")
+		if exercise is Dictionary and not str(exercise.get("game","")).is_empty():
+			for line in _wrap("› "+str(exercise.get("title","Практическое задание")),font,px,W-M*2):
+				rows.append({"kind":"exercise","text":line,"exercise":exercise,"px":px,"height":step})
 		var picture=str(record.content.get("illustration",""))
 		if not picture.is_empty() and ResourceLoader.exists(picture):
 			rows.append({"kind":"image","path":picture,"height":436})
@@ -98,6 +102,7 @@ func paint(p:Dictionary,n:int,total:int,book_title:String,px:int,has_mark:bool)-
 				picture.position=Vector2(M,y+10);picture.size=Vector2(W-M*2,416);picture.modulate=Color("#f0e2bf");picture.mouse_filter=MOUSE_FILTER_IGNORE
 				add_child(picture)
 		elif row.kind=="link":links.append({"rect":Rect2(M,y,W-M*2,row.height),"target":row.target})
+		elif row.kind=="exercise":links.append({"rect":Rect2(M,y,W-M*2,row.height),"exercise":row.exercise})
 		y+=row.height
 	queue_redraw()
 func _body_start()->int:return 96+_wrap(str(data.get("title","")),ThemeDB.fallback_font,font_px+5,W-M*2).size()*(font_px+11)
@@ -115,7 +120,7 @@ func _draw():
 		draw_string(f,Vector2(M,y+font_px),line,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px+5,INK);y+=font_px+11
 	for row in data.rows:
 		if row.kind not in ["cards","image"]:
-			var c=ACC if row.kind in ["link","heading"] else INK
+			var c=ACC if row.kind in ["link","heading","exercise"] else INK
 			draw_string(f,Vector2(M,y+int(row.px)),row.text,HORIZONTAL_ALIGNMENT_LEFT,-1,row.px,c)
 		y+=row.height
 	draw_line(Vector2(M,958),Vector2(W-M,958),Color("#b09e7c"))
