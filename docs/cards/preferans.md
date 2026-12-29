@@ -15,6 +15,7 @@
 ## Воспроизведение
 
 - godot --headless --path . --script tests/cards/preferans/run.gd
+- godot --headless --path . --script tests/cards/preferans/edges.gd (все 26 контрактов, мизер, распасы, обязательства, помощь, защита закрытых карт)
 - godot --headless --path . --script tests/cards/preferans/teaching.gd
 - godot --headless --path . --script tests/cards/preferans/capture.gd (проверяет инстанцирование реального стола без обещания изображений)
 - xvfb-run -a godot --rendering-method gl_compatibility --resolution 1152x648 --path . --script tests/cards/preferans/capture.gd -- /tmp/preferans.png
