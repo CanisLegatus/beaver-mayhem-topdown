@@ -76,6 +76,8 @@ func _run()->void:
 	await _swipe(p,p+Vector2(0,-.10))
 	ck(state.moves==1 and state.robots[state.target_robot]!=rr,"physical robot slides to obstacle")
 	await _frame("ricochet")
+	cam.position=Vector3(0,.63,.57);cam.look_at(Vector3.ZERO);await _frame("ricochet-oblique")
+	cam.position=Vector3(0,.84,.075);cam.look_at(Vector3.ZERO)
 	await _scene("einstein","easy",2)
 	await _tap(Vector2(.06+.6/5.*1.5,.16+.58/3.*.5))
 	await _tap(Vector2(.06+.6*.5/4,.83))
@@ -83,6 +85,7 @@ func _run()->void:
 	await _tap(Vector2(.06+.6*1.5/4,.83),550)
 	ck(((int(state.notes[0][0])>>1)&1)==0,"long physical tap toggles note")
 	await _frame("einstein")
+	cam.position=Vector3(0,.63,.57);cam.look_at(Vector3.ZERO);await _frame("einstein-oblique")
 	print("LOGIC physical ",checks," failures ",bad," graphical=",DisplayServer.get_name())
 	quit(0 if bad.is_empty() else 1)
 

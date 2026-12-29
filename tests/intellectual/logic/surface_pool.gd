@@ -46,6 +46,11 @@ func _run()->void:
 		ck(surface.mastermind_pegs[j].material_override==surface._mat(surface.COLORS[j],.42),"Mastermind exact placed color")
 	s=mount("ricochet","12x12",17);made=surface.created_parts
 	var robots=surface.robot_nodes.duplicate();var label_nodes=surface.robot_labels.duplicate()
+	var step=minf(surface.extent.x*.91/12.,surface.extent.y*.85/12.)
+	for j in 4:
+		var box:AABB=robots[j].mesh.get_aabb()
+		ck(box.size.x<step*.7 and box.size.z<step*.7 and box.size.y<step*.46,"Robot mesh fits physical cell")
+		ck(robots[j].mesh.get_surface_count()==5 and robots[j].material_override==null,"Robot model preserves enamel/rubber/metal/lenses")
 	for j in 12:
 		if s.status!="playing":break
 		var actions=P.legal_actions(s,0)
@@ -61,12 +66,16 @@ func _run()->void:
 		ck(label_nodes[j].position.distance_to(surface._pos(pos,label_nodes[j].position.y))<.001,"Robot physical number follows body")
 	ck(surface.created_parts==made,"Ricochet no mesh allocation on movement")
 	s=mount("einstein","hard",3);made=surface.created_parts
-	var grids=surface.ei_bg.duplicate();var tiles=surface.ei_tiles.duplicate();var labels=surface.ei_labels.duplicate()
+	var grids=surface.ei_bg.duplicate();var tiles=surface.ei_tiles.duplicate();var labels=surface.ei_labels.duplicate();var icons=surface.ei_icons.duplicate();var tabs=surface.ei_tabs.duplicate()
+	for i in icons.size():ck(not icons[i].visible and not tabs[i].visible,"Unassigned cells empty")
 	for i in 5:
 		s=P.apply_action(s,{"type":"assign","category":0,"house":i,"value":i}).state
 		surface.show_view(P.view(s,0),true)
 		ck(surface.ei_tiles[i]==tiles[i] and tiles[i].visible,"Einstein existing tile")
+		ck(icons[i].visible and tabs[i].visible and icons[i]==surface.ei_icons[i],"Physical card emblem and tab visible with stable identity")
+		ck(icons[i].position.y>tiles[i].position.y+tiles[i].mesh.get_aabb().size.y,"Raised emblem above actual card")
 	surface.selected_cell=Vector2i(1,2);surface.clue_page=1;surface.show_view(P.view(s,0),false,true)
+	ck(surface.ei_palette_icons[0].mesh==surface._icon_mesh(1),"Palette updates visible category model")
 	ck(surface.ei_bg==grids and surface.ei_labels==labels and surface.created_parts==made,"Einstein local selection/page only updates in place")
 	s=mount("sprouts","normal",7)
 	var first=s.duplicate(true)

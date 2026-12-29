@@ -17,3 +17,15 @@ Acceptance from Godot project root:
     godot --headless --path . --script tests/intellectual/twisty/books_test.gd
 
 Capture requires actual display; set INTELLECTUAL_SCREENSHOTS to an existing directory and run tests/intellectual/twisty/capture.gd without --headless. Real photographs must not be substituted by SVG diagrams. Android frame rate not measured in fixture.
+
+## Visual and performance refinement
+
+Cube and Square-1 now use dark beveled plastic bodies with physical extruded corner-rounded colored inlays, integrated into one mesh/material surface per piece. A shared 64×64 subtle mipmapped roughness map supplies PBR micro-variation; no textures or materials are allocated per sticker. Ghost's original convex cut shapes now use softened face edges and a restrained mineral-grey finish. All Ghost vertices remain in their exact physical cut slabs. The 4D display has an aluminum chassis, eight numbered cell bays, an optical head, lens, condition lights, and a mathematical projected lattice, using the same 216 oriented sticker instances. No additional rules or alternate game states. Projection is uniformly scaled for readable framing, and the hologram does not cast solid shadows. Table-mounted objects touch the real surface via transformed mesh bounds; hand-held instances keep their inspection position.
+
+Host may call `surface.set_session_metrics(elapsed_seconds, moves, best)` every .25s. `best` may be a numeric time or a dictionary with best_seconds. The physical timer displays elapsed and move count together with recent notation and best time. Tap or swipe its mesh to page through the full action history in groups of three; this does not emit a puzzle action. When the rule state changes, the display returns to the newest group.
+
+Optimization keeps the exact historical scramble generator and saved data contract: cache the invariant lattice move list for each scramble; validate each cuboid on its integer grid with packed occupancy, signed-axis mask and determinant parity instead of per-piece string keys; decode and verify one action ID instead of constructing all action dictionaries for each apply. Same 108 seeds and up to 864 actions compared as complete state dictionaries against the old provider. The acceptance test tests the reference SHA-256 digest under Godot 4.8 and also prints the median/P95 for 30 complete Work.create / Work.apply samples on 7×7 (5 excluded warmups). Two local same-run comparisons P50 create roughly 36–38ms → 23–24ms; apply roughly 27–29ms → 22–27ms. No phone measurements; cloud CPU timing is noisy and not a mobile FPS claim.
+
+    godot --headless --path . --script tests/intellectual/twisty/polish_contract.gd
+
+Capture still uses the real Godot viewport; the final frame set includes separate physical timer, all eight marked cells and the projected lattice with the device below it. Software GL used llvmpipe, not physical Android.

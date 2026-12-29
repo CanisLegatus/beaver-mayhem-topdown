@@ -189,18 +189,25 @@ func _process(dt:float)->void:
  _ai_retry=maxf(0.,_ai_retry-dt)
  if String(observation.get("status","playing")) in ["won","lost","draw","solved","finished","complete"]:return
  if focused:record.elapsed=float(record.get("elapsed",0.))+dt
+ var running:=bool(observation.get("running",false))
+ var interval:=clampf(float(observation.get("tick_interval",.1)),.025,5.)
+ if running and focused:
+  # Account for the time while a bounded worker is running; schedule a
+  # deterministic batch instead of paying a full save validation per clock.
+  # At overload the simulator visibly runs slower, never invents or drops
+  # state transitions, and queued human pause/actions take priority.
+  _tick_acc=minf(_tick_acc+dt,interval*64.)
+ elif not running:_tick_acc=0.
  if busy() or broker.busy() or not focused:return
  if not _queued_action.is_empty():
   var action:=_queued_action;_queued_action={}
   _queue_action(action);return
- if bool(observation.get("running",false)):
-  _tick_acc+=dt
-  var interval:=clampf(float(observation.get("tick_interval",.1)),.025,5.)
+ if running:
   if _tick_acc>=interval:
-   _tick_acc=fmod(_tick_acc,interval)
-   _queue_action({"type":"tick","count":clampi(int(observation.get("tick_batch",1)),1,64)})
+   var base_batch:=clampi(int(observation.get("tick_batch",1)),1,64)
+   var due:=clampi(floori(_tick_acc/interval),1,maxi(1,64/base_batch))
+   if _queue_action({"type":"tick","count":due*base_batch}):_tick_acc-=due*interval
   return
- _tick_acc=0.
  if _ai_retry>0. or int(descriptor.get("players",1))<2 or not provider.has_method("ai_action"):return
  var turn:Variant=observation.get("turn",record.get("seat",0))
  if not turn is int or int(turn)==int(record.get("seat",0)):return

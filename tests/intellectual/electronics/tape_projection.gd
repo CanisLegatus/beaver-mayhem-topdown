@@ -1,0 +1,25 @@
+extends SceneTree
+const P=preload("res://scripts/intellectual/electronics/provider.gd")
+const T=preload("res://scripts/intellectual/electronics/turing.gd")
+func _initialize()->void:call_deferred("_test")
+func act(s:Dictionary,a:Dictionary)->Dictionary:
+ var r=P.apply_action(s,a);assert(r.ok,str(a));return r.state
+func _test()->void:
+ var s=P.new_game("turing_machine","binary_increment",17)
+ for i in 16384:s.tape[str(i)]=str(i%2)
+ var copy=s.duplicate(true)
+ var v=P.view(s);assert(v.tape.size()<=7 and v.tape_size==16384 and s==copy)
+ s=act(s,{"type":"inspect_tape","center":16380});v=P.view(s)
+ assert(v.tape["16377"]=="1" and v.tape["16383"]=="1" and not v.tape.has("16384") and v.tape.size()==7)
+ s=act(s,{"type":"run"});s=act(s,{"type":"tick","count":64});v=P.view(s)
+ assert(s.head==64 and v.tape_view_center==16380 and s.tape.size()==16384)
+ s=act(s,{"type":"inspect_tape","follow":true});v=P.view(s)
+ assert(not v.has("tape_view_center") and v.tape.has("64"))
+ s=act(s,{"type":"pause"});s=act(s,{"type":"write","cell":16383,"symbol":"_"});assert(s.tape.size()==16383)
+ s=act(s,{"type":"write","cell":-900000,"symbol":"1"})
+ s=act(s,{"type":"inspect_tape","center":-900000});v=P.view(s);assert(v.tape["-900000"]=="1")
+ s=act(s,{"type":"save_program","name":"big"});v=P.view(s)
+ assert(v.programs.big==true and s.programs.big.tape.size()==16384)
+ s=bytes_to_var(var_to_bytes(s));assert(P.validate(s));s=act(s,{"type":"load_program","name":"big"});assert(s.tape.size()==16384)
+ print("Projected tape, far positive/negative cell, run/follow, full program save/restore passed")
+ quit()

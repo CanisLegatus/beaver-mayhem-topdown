@@ -26,6 +26,7 @@ static func legal_actions(s:Dictionary,seat:int=0)->Array:
  return _legal_actions_valid(s)
 static func _legal_actions_valid(s:Dictionary)->Array:
  var names=["pause","frequency","tick"]+(["input","pulse"] if s.game=="digital_electronics" else []) if s.running else ["run","step","frequency"]
+ if s.game=="turing_machine":names.append("inspect_tape")
  if not s.running:
   names+=["place","remove","move","wire","bus","unwire","input","pulse","parameter","memory","probe","clear_trace","save_chip","place_chip","save_circuit","load_circuit","delete_circuit","clear","lab"] if s.game=="digital_electronics" else ["alphabet","states","rule","remove_rule","write","head","reset","undo","break_state","break_cell","save_program","load_program","delete_program","demo","set_state"]
  return names.map(func(t):return {"type":t,"parameterized":true})
@@ -47,7 +48,7 @@ static func apply_action(state:Dictionary,action:Dictionary)->Dictionary:
   "step","tick":
    var count=clampi(int(action.get("count",1)),1,64)
    if s.game=="digital_electronics":Digital.advance_owned(s,count)
-   else:s=Turing.advance(s,count,type=="tick")
+   else:Turing.advance_owned(s,count,type=="tick")
   _:
    if s.game=="digital_electronics":
     if not _digital(s,type,action):return _bad(state,"Недопустимый вывод, деталь или параметр")
@@ -131,6 +132,9 @@ static func _digital(s:Dictionary,t:String,a:Dictionary)->bool:
  return true
 static func _turing(s:Dictionary,t:String,a:Dictionary)->bool:
  match t:
+  "inspect_tape":
+   if bool(a.get("follow",false)):s.erase("tape_view_center")
+   else:s.tape_view_center=clampi(int(a.get("center",s.head)),-1000001,1000001)
   "alphabet":
    var alphabet:Variant=a.get("symbols",[]);var blank=str(a.get("blank","_"))
    if not alphabet is Array or blank not in alphabet :return false
@@ -193,7 +197,27 @@ static func _turing(s:Dictionary,t:String,a:Dictionary)->bool:
  return true
 static func view(s:Dictionary,seat:int=0)->Dictionary:
  if seat!=0 or not validate(s):return {}
- var v=s.duplicate(true)
+ return view_validated(s,seat)
+static func view_validated(s:Dictionary,seat:int=0)->Dictionary:
+ if seat!=0:return {}
+ var v={}
+ # Never send whole stored file snapshots or a 16K-cell sparse tape to the
+ # renderer. The canonical state remains complete for saves and undo.
+ for k in s:
+  if k in ["saves","chips","programs"]:
+   v[k]={}
+   for name in s[k]:v[k][name]=true
+  elif k=="tape":
+   v.tape={}
+   var center=int(s.get("tape_view_center",s.head))
+   for i in range(-3,4):
+    var cell=str(center+i)
+    if s.tape.has(cell):v.tape[cell]=s.tape[cell]
+   v.tape_size=s.tape.size()
+  elif k=="history":v.history=s.history.slice(maxi(0,s.history.size()-9)).duplicate(true)
+  elif k=="trace":v.trace=s.trace.slice(maxi(0,s.trace.size()-96)).duplicate(true)
+  elif k=="events":continue
+  else:v[k]=s[k].duplicate(true) if s[k] is Dictionary or s[k] is Array else s[k]
  v.actions=_legal_actions_valid(s);v.tick_interval=1.0/float(s.frequency);v.tick_batch=1
  if s.game=="digital_electronics":
   v.types=Digital.TYPES.duplicate();v.pin_specs={}
