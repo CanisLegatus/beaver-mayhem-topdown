@@ -86,16 +86,16 @@ static func _mesh(face:int) -> ArrayMesh:
 	_init_materials()
 	if _cache.has(face):return _cache[face]
 	var mesh:=ArrayMesh.new()
-	var upper:=_ring(.002,.012)
-	var outer_u:=_ring(0,.010)
-	var outer_l:=_ring(0,.002)
-	var lower:=_ring(.002,0.)
+	var upper:=_ring(.001,.005)
+	var outer_u:=_ring(0,.004)
+	var outer_l:=_ring(0,.001)
+	var lower:=_ring(.001,0.)
 	var n:=upper.size()
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(n):
 		var j:=(i+1)%n
-		_triangle(st,Vector3(0,.012,0),upper[i],upper[j],Vector3.UP,face)
+		_triangle(st,Vector3(0,.005,0),upper[i],upper[j],Vector3.UP,face)
 		_triangle(st,Vector3.ZERO,lower[j],lower[i],Vector3.DOWN,BACK,true)
 	st.index()
 	st.commit(mesh)

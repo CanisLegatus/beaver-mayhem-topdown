@@ -10,9 +10,9 @@ func _test()->void:
 		for k in range(verts[Mesh.ARRAY_VERTEX].size()):
 			var p:Vector3=verts[Mesh.ARRAY_VERTEX][k]
 			var uv:Vector2=verts[Mesh.ARRAY_TEX_UV][k]*2048.
-			var tile:int=face if p.y>0.006 else 52
+			var tile:int=face if p.y>0.0025 else 52
 			assert(floori(uv.x/192.)==tile%8 and floori(uv.y/256.)==floori(tile/8.))
-			assert(verts[Mesh.ARRAY_NORMAL][k].y>0.99 if p.y>0.006 else verts[Mesh.ARRAY_NORMAL][k].y<-.99)
+			assert(verts[Mesh.ARRAY_NORMAL][k].y>0.99 if p.y>0.0025 else verts[Mesh.ARRAY_NORMAL][k].y<-.99)
 	var deck=Node3D.new()
 	root.add_child(deck)
 	for id in range(104):
@@ -20,8 +20,9 @@ func _test()->void:
 		deck.add_child(c)
 		var m:MeshInstance3D=c.get_child(0)
 		var aabb=m.get_aabb()
-		assert(absf(aabb.size.x-1.)<.001 and absf(aabb.size.z-1.4)<.001 and absf(aabb.size.y-.012)<.001)
+		assert(absf(aabb.size.x-1.)<.001 and absf(aabb.size.z-1.4)<.001 and absf(aabb.size.y-.005)<.001)
 		assert(aabb.position.y>=-.00001)
+		assert(aabb.size.y*.079 < .00055)
 		assert(m.mesh.get_surface_count()==2)
 		assert(m.mesh.surface_get_material(0)==Card._print)
 		if id>=52: assert(m.mesh==Card._cache[id%52])
