@@ -10,6 +10,7 @@ const PULSE:=.67
 const GAP:=.29
 const INTRO:=.72
 var state:Dictionary
+var awake_time:=AWAKE_TIME
 var sequence:=PackedInt32Array()
 var reading:=false
 var step:=0
@@ -27,6 +28,9 @@ var sleep_start_closure:=0.0
 var yawn_pending:=false
 
 func setup(n:Dictionary)->void:
+ # Keep the relative fatigue rhythm on 24-minute paid shifts; old saves
+ # and the quarry retain their original pacing.
+ awake_time=AWAKE_TIME*1.5 if n.get("checkin",{}).get("duration")==1440. else AWAKE_TIME
  var v:Variant=n.get("attention",{})
  state=v if v is Dictionary else {}
  n.attention=state
@@ -54,7 +58,7 @@ func advance(dt:float)->float:
   if not sleeping():
    state.energy=.49;closure=0.0;warning_elapsed=-1.0;warning_wait=0.0
   return dt-asleep+asleep*SLEEP_SKIP/SLEEP_SECONDS
- state.energy=maxf(0.0,state.energy-dt/AWAKE_TIME)
+ state.energy=maxf(0.0,state.energy-dt/awake_time)
  if state.energy<=0.0:
   sleep_start_closure=closure
   state.sleep_left=SLEEP_SECONDS

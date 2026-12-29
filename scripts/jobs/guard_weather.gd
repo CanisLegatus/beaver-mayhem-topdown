@@ -130,7 +130,7 @@ static func step_mask_db(rain_amount:float,rumble_amount:float)->float:
 func setup(n:Dictionary,high:bool,quarry:=false)->void:
  state=n
  guard_yard_surface=not quarry
- plan=forecast(int(n.get("seed",0)),clampf(float(n.get("checkin",{}).get("duration",Watch.DURATION)),720.,Watch.DURATION))
+ plan=forecast(int(n.get("seed",0)),Watch.duration(n))
  if guard_yard_surface:set_process(false)
  if plan.kind=="clear":return
  wind_profile=wind_for_seed(int(n.get("seed",0)),plan.kind=="storm")

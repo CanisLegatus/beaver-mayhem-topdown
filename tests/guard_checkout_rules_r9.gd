@@ -40,7 +40,7 @@ func _test()->void:
  var s:=N.create_shift(42,123)
  var n:Dictionary=s.night
  var l:Dictionary=n[L.KEY]
- check(C.valid(s) and n.checkin.duration==960. and s.cols.all(func(col):return col.is_empty()) and N.pay(s)==50,"empty shift and base payroll")
+ check(C.valid(s) and n.checkin.duration==N.SHIFT_DURATION and s.cols.all(func(col):return col.is_empty()) and N.pay(s)==50,"empty shift and base payroll")
  check(N.valid(n) and N.tick(n,15.).is_empty() and n.seconds==0.,"before check-in no events or clock")
  check(Gate.begin(n.checkin,func():return 0,func(_delta):return false),"physical gate backend starts once")
  check(not Gate.begin(n.checkin,func():return 0,func(_delta):return false),"no restart")
@@ -80,10 +80,10 @@ func _test()->void:
  R.step(n)
  check(n.radio.started and n.radio.done and n.radio.actors.is_empty(),"radio wave cannot enter occupied front yard")
  n.front_guard=false
- N.tick(n,N.DURATION-n.seconds-.5)
+ N.tick(n,N.duration(n)-n.seconds-.5)
  check(not n.finished and N.clock(n)=="08:58","night-weighted clock: not complete half a second early")
  var morning:=N.tick(n,.5)
- check(n.finished and n.seconds==960. and N.clock(n)=="09:00" and morning==["morning"] and N.valid(n,true),"precise active 16 min boundary")
- check(N.tick(n,9.).is_empty() and n.seconds==960. and N.valid(n,true),"no work events after time")
+ check(n.finished and n.seconds==N.SHIFT_DURATION and N.clock(n)=="09:00" and morning==["morning"] and N.valid(n,true),"precise active 24 min boundary")
+ check(N.tick(n,9.).is_empty() and n.seconds==N.SHIFT_DURATION and N.valid(n,true),"no work events after time")
  print("Guard shift R9 rules ",checks-failures,"/",checks)
  quit(0 if failures==0 else 1)

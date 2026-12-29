@@ -8,12 +8,12 @@ const LEAD_MIN:=16
 const LEAD_MAX:=28
 const RADIO_ROLL:=22
 
-static func plan(seed_value:int,raids:Array,force:=false,wanted_override:=0)->Dictionary:
+static func plan(seed_value:int,raids:Array,force:=false,wanted_override:=0,span:=Watch.DURATION)->Dictionary:
  var rng:=RandomNumberGenerator.new()
  rng.seed=hash(["guard-radio-thrashers-v1",seed_value])
  if rng.randi_range(0,99)>=RADIO_ROLL and not force:return {}
  var rooms:Array[int]=[]
- for at:int in range(84,int(Watch.DURATION)-65,4):
+ for at:int in range(84,int(span)-65,4):
   var clear:=true
   for row:Array in raids:
    var tail:=float(row[0]+row[1]+row[2])+Watch.LENGTH.escaped+4.0
@@ -27,12 +27,12 @@ static func plan(seed_value:int,raids:Array,force:=false,wanted_override:=0)->Di
   "wanted":wanted,"warned":false,"started":false,"done":false,"lost":0,"actors":[],
   "dog_id":-1,"dog_due":0.0,"dog_used":false}
 
-static func valid(raw:Variant,clock:float)->bool:
+static func valid(raw:Variant,clock:float,span:=Watch.SHIFT_DURATION)->bool:
  if raw is Dictionary and raw.is_empty():return true
  if not raw is Dictionary or raw.get("schema")!=1 or raw.get("wanted") not in [1,2,3,5]:return false
  for k:String in ["begin","warn_at","dog_due"]:
-  if not raw.get(k) is float or not is_finite(raw[k]) or raw[k]<0. or raw[k]>Watch.DURATION:return false
- if raw.begin<84. or raw.begin>Watch.DURATION-64. or raw.begin-raw.warn_at<LEAD_MIN or raw.begin-raw.warn_at>LEAD_MAX:return false
+  if not raw.get(k) is float or not is_finite(raw[k]) or raw[k]<0. or raw[k]>span:return false
+ if raw.begin<84. or raw.begin>span-64. or raw.begin-raw.warn_at<LEAD_MIN or raw.begin-raw.warn_at>LEAD_MAX:return false
  for k:String in ["warned","started","done","dog_used"]:
   if not raw.get(k) is bool:return false
  if not raw.get("lost") is int or raw.lost<0 or raw.lost>raw.wanted:return false
@@ -58,11 +58,11 @@ static func attach(n:Dictionary)->void:
  if not n.has("radio"):
   if n.has("radio_quota"):
    var quota:int=int(n.radio_quota) if n.radio_quota is int else 0
-   n.radio=plan(n.seed,n.get("raids",[]),true,quota) if n.schema==2 and quota in [1,2,3,5] else {}
+   n.radio=plan(n.seed,n.get("raids",[]),true,quota,Watch.duration(n)) if n.schema==2 and quota in [1,2,3,5] else {}
   else:
-   n.radio=plan(n.seed,n.get("raids",[])) if n.schema==2 else {}
+   n.radio=plan(n.seed,n.get("raids",[]),false,0,Watch.duration(n)) if n.schema==2 else {}
   if not n.radio.is_empty() and n.seconds>n.radio.warn_at:n.radio={}
- elif not valid(n.radio,n.seconds):
+ elif not valid(n.radio,n.seconds,Watch.duration(n)):
   # Leave a corrupted event inert, never reroll a new paid guard shift.
   n.radio={}
 
@@ -78,6 +78,7 @@ static func _cast(n:Dictionary,r:Dictionary)->void:
   var approach:=rng.randi_range(4,5) if pace==0 else rng.randi_range(8,11) if pace==1 else rng.randi_range(14,17)
   var escape:=rng.randi_range(4,5) if pace==0 else rng.randi_range(6,7) if pace==1 else rng.randi_range(7,8)
   var watch:=Watch.create(posmod(n.seed*7+193*i,10000))
+  if Watch.duration(n)!=Watch.DURATION:watch.span=Watch.duration(n)
   watch.raids=[[int(r.begin),approach,escape,side,side,rng.randi_range(-100,100),rng.randi_range(-80,80)]]
   watch.seconds=r.begin
   watch.stage="approach";watch.started=r.begin

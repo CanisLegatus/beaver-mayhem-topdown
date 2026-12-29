@@ -1290,7 +1290,7 @@ func _search_with_zhuchka(slow:bool)->void:
  # but does not touch raid state or preempt a visit that starts afterwards.
  var satiety:=float(supply_stock.satiety)
  night.dogs=GuardSupply.dog_cooldown(satiety)
- night.dog_search_until=minf(float(night.seconds)+8.0,GuardNight.DURATION)
+ night.dog_search_until=minf(float(night.seconds)+8.0,GuardNight.duration(night))
  night.dog_search_slow=slow
  supply_stock.satiety=maxf(0.,satiety-GuardSupply.CHASE_COST)
  _set_notice("Жучка вышла проверить двор.",AQUA)
@@ -1732,7 +1732,7 @@ func _process(dt:float)->void:
  var had_morning:bool=night.finished
  var was_asleep:=_guard_asleep()
  var adapted:=attention.advance(dt) if not had_morning else dt
- # Sleeping still costs awareness, not real minutes of the 16-minute contract.
+ # Sleeping still costs awareness, not real minutes of the active contract.
  var tick_time:=dt if night.has(Payroll.KEY) else adapted
  if not had_morning:
   _advance_guard_power(tick_time)

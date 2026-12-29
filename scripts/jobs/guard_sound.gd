@@ -456,7 +456,7 @@ func _process(dt:float)->void:
   if night.get("stage")=="approach" and int(night.get("index",-1))==foot_repeat_index:cue("warning")
  var weather:Variant=table.get("weather")
  var rain:float=weather.rain if is_instance_valid(weather) else 0.
- var duration:=clampf(float(night.get("checkin",{}).get("duration",GuardNight.DURATION)),720.,GuardNight.DURATION)
+ var duration:=GuardNight.duration(night)
  var mix:=phase_mix(float(night.get("seconds",0.)),duration,rain,int(night.get("seed",0)),int(night.get("clock_profile",0)))
  # Preserve audible morning outdoors until the actual alarm/summary.
  for i in beds.size():

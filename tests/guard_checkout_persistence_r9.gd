@@ -50,7 +50,7 @@ func _run():
  check(n.lost==1,"one simulated real theft")
  Night.tick(n,200.-n.seconds)
  check(Night.free_shot(n,true) and not Night.free_shot(n,true),"one interception; no repeated premium")
- Night.tick(n,Night.DURATION-n.seconds-.08)
+ Night.tick(n,Night.duration(n)-n.seconds-.08)
  await create_timer(.15).timeout
  check(n.finished and table.checkout_waiting() and g.money==cash and int(b.completed.get("guard",0))==0,"timer does not pay after campaign resume")
  b.guard_action("checkout")

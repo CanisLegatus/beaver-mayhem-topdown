@@ -3,7 +3,7 @@ const Night=preload("res://scripts/jobs/guard_night.gd")
 const Policy=preload("res://scripts/jobs/resume_policy.gd")
 func _initialize()->void:
  var ok:=0
- for count in [6,7,9,20,21]:
+ for count in [6,7,20,24,25]:
   var shift:=Night.create_shift(0,1953)
   var rows:Array=[]
   for i in count:rows.append([67+i*Night.MIN_SPACING,3,5,4,3,-28,-55])

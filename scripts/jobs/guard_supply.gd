@@ -1,6 +1,6 @@
 extends RefCounted
 const Payroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
-const SHIFT_ORDER_LIMIT:=1200.0
+const SHIFT_ORDER_LIMIT:=1680.0 # 24-minute watch plus maximum delivery lead and service tail
 ## Campaign stores survive shifts. Deliveries and in-progress chases belong to the saved watch.
 const UNITS := ["water", "tea", "coffee", "food", "ammo", "battery"]
 const TITLES := {"water":"Вода · 5 л","tea":"Чай","coffee":"Дрип-кофе","food":"Корм «Собачка»","ammo":"Патроны","battery":"Аккумулятор"}

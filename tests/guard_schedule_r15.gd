@@ -22,7 +22,7 @@ func _initialize()->void:
   var visitors:=plan.size()+radio_people
   ck(Watch.valid(n),"new paid save valid")
   ck(visitors==budget.total and radio_people==budget.radio,"shared exact visitor budget")
-  ck(visitors>=[2,5,9,13][profile] and visitors<=[4,8,12,16][profile],"hidden intensity range")
+  ck(visitors>=[3,8,14,20][profile] and visitors<=[6,12,18,24][profile],"hidden intensity range")
   ck(plan==Watch.build_plan(seed_value,true),"seeded plan stable")
   counts[visitors]=int(counts.get(visitors,0))+1
   total_people+=visitors
@@ -46,15 +46,15 @@ func _initialize()->void:
   ck(saved.radio==n.radio and saved.raids==n.raids,"save/reload keeps entire schedule")
   n.checkin.phase="active"
   var missed:=n.duplicate(true)
-  Watch.tick(missed,Watch.DURATION)
+  Watch.tick(missed,Watch.duration(n))
   ck(missed.finished and missed.lost==mini(plan.size(),Watch.LOT) and Watch.valid(missed,true),"empty yard never loses more bags than solo visits")
   var guarded:=n.duplicate(true)
   guarded.front_guard=true
-  Watch.tick(guarded,Watch.DURATION)
+  Watch.tick(guarded,Watch.duration(n))
   ck(guarded.finished and guarded.lost==0 and Watch.valid(guarded,true),"presence deters all scheduled visitors")
  for i in 4:
   ck(absf(float(profiles[i])/10000.-[.30,.50,.17,.03][i])<.025,"intensity frequency")
- ck(total_people/10000.>6. and total_people/10000.<7.,"mean visitors near six and a half")
+ ck(total_people/10000.>9. and total_people/10000.<11.,"mean visitors near ten, same per-minute intensity")
  ck(radio_count>=1000 and radio_count<=2300 and wave_sizes.size()==4,"rare radio events with all four sizes")
  ck(Chatter.EXCHANGES.size()==30,"thirty fictional exchanges")
  var dialog:Dictionary=Watch.create_shift(0,0).night

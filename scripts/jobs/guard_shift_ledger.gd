@@ -26,7 +26,11 @@ static func valid(n:Dictionary)->bool:
   if not value is int or value<0 or value>LIMIT:return false
   wins+=value
  if wins!=ledger.credited or ledger.deal<ledger.credited or ledger.deal>ledger.credited+1:return false
- if ledger.rifle+ledger.dog>11:return false # 6 regular arrivals and one wave of up to 5.
+ var radio:Variant=n.get("radio",{})
+ var quota:Variant=n.get("radio_quota",radio.get("wanted",0) if radio is Dictionary else 0)
+ var planned:int=n.get("raids",[]).size()+clampi(int(quota) if quota is int else 0,0,5)
+ # Legacy fixtures allowed 11; paid schedules now have up to 24 actual visitors.
+ if ledger.rifle+ledger.dog>maxi(11,planned):return false
  if not ledger.get("delay") is float or not is_finite(ledger.delay) or ledger.delay<0. or ledger.delay>30.:return false
  if ledger.get("checkout","") not in ["active","awaiting","dialing","ringing","answered","receipt"]:return false
  var phase:String=ledger.checkout

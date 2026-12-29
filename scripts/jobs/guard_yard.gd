@@ -568,7 +568,7 @@ func _start_flee(n:Dictionary,id:int,toward:Vector3,exit:Vector3,exit_bend:float
 
 func observe(n:Dictionary,dt:float)->void:
  var seconds:float=n.get("seconds",0.0)
- watch_duration=clampf(float(n.get("checkin",{}).get("duration",Watch.DURATION)),720.,Watch.DURATION)
+ watch_duration=Watch.duration(n)
  watch_clock_profile=int(n.get("clock_profile",0))
  var sun_fraction:=civil_fraction(seconds)
  residential_windows.observe(sun_fraction,1.-darkness_at_fraction(sun_fraction))

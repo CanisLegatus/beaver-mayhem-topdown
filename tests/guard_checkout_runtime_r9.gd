@@ -1,6 +1,6 @@
 extends "res://tests/guard_checkin_runtime.gd"
 ## Public jobs menu, live HUD and the real control regions. Skip waiting the
-## full 16 minutes and decouple the former check-in walk smoke from this test.
+## full 24 minutes and decouple the former check-in walk smoke from this test.
 const CardRules=preload("res://scripts/jobs/freecell.gd")
 const Payroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
@@ -66,9 +66,9 @@ func _test()->void:
  at_fixture(Vector3(-1.55,.032,-3.18),table.CHECKIN_TARGET)
  lab.guard_stock.pest_debt=8 # Unpaid P.E.S.T. remainder from the successful service.
  night.raids=[];night.index=0;night.radio={}
- Watch.tick(night,Watch.DURATION-night.seconds-.35)
+ Watch.tick(night,Watch.duration(night)-night.seconds-.35)
  await wait(.5)
- check(night.finished and night.seconds==960. and table.checkout_waiting() and lab.screen.test_guard_wallet==starting_wallet,"16 minutes alone pay nothing and preserve room")
+ check(night.finished and night.seconds==Watch.SHIFT_DURATION and table.checkout_waiting() and lab.screen.test_guard_wallet==starting_wallet,"24 minutes alone pay nothing and preserve room")
  check(head.primary.text=="Завершить смену" and head.tool=="checkin" and head.primary.visible,"same terminal now offers checkout")
  await native_frame("guard-r9-checkout")
  await button(head.primary)

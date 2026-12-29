@@ -329,6 +329,7 @@ check_fixed guard_shift_weather_warm_r22 "$tmp/extended-guard_shift_weather_warm
 check_fixed guard_cloud_transition_r26 "$tmp/extended-guard_cloud_transition_r26.log" 60
 check_fixed guard_schedule_resume_r25 "$tmp/extended-guard_schedule_resume_r25.log" 60
 check_fixed guard_loading_progress_r30 "$tmp/guard-loading-r30.log" 60
+check_fixed guard_shift_duration_r34 "$tmp/guard-shift-duration-r34.log" 60
 
 else
   # Internal tester releases: short real-entry smoke and recent regression
@@ -354,6 +355,8 @@ else
   smoke_check guard_repair_return_r29 60
   smoke_check guard_shift_weather_warm_r22 30
   smoke_check guard_supply wall
+  smoke_check guard_shift_duration_r34 60
+  smoke_check guard_checkout_runtime_r9 60
 fi
 # Both profiles retain the native engine, actual packed boot/save, content,
 # signing, archive and architecture verification below.
