@@ -16,6 +16,7 @@ var _pressed=""
 var _selected=-1
 var _selected_rot=0
 var _selected_layer=0
+var _target_z=-.12
 var _preview:Node3D
 var _dragging=false
 var _last_world:=Vector3.ZERO
@@ -49,12 +50,15 @@ func _material(kind:String,color:Color)->Material:
 		var shader=Shader.new();shader.code="""shader_type spatial;
 		uniform vec4 tone:source_color=vec4(.45,.24,.13,1.);
 		varying vec3 wood;
+		float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+		float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 		void vertex(){wood=VERTEX;}
 		void fragment(){
-			float w=wood.x*95.0+sin(wood.z*23.0+wood.y*16.0)*1.7+sin(wood.z*47.0)*.35;
-			float band=sin(w)*.5+.5;
-			float fine=sin(wood.x*1550.0+sin(wood.z*36.0)*4.0)*.5+.5;
-			ALBEDO=tone.rgb*(.82+.18*band+.035*fine);ROUGHNESS=.79+.08*fine;
+			vec2 p=wood.xz;
+			float warp=noise(p*vec2(14.,8.));
+			float band=noise(vec2(p.x*220.+warp*2.7,p.y*11.));
+			float fine=noise(vec2(p.x*970.+warp*4.,p.y*37.));
+			ALBEDO=tone.rgb*(.58+.22*band+.07*fine);ROUGHNESS=.78+.10*fine;
 		}"""
 		var m=ShaderMaterial.new();m.shader=shader;m.set_shader_parameter("tone",color);_materials[key]=m;return m
 	var mat=StandardMaterial3D.new();mat.albedo_color=color;mat.roughness=.37 if kind=="metal" else .85;mat.metallic=.63 if kind=="metal" else 0.
@@ -120,11 +124,14 @@ func _number(parent:Node3D,num:int,cell:float,_y:float):
 		uniform vec4 tone:source_color=vec4(.76,.60,.39,1.);
 		varying vec3 model_pos;
 		varying vec3 model_normal;
+		float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+		float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 		void vertex(){model_pos=VERTEX;model_normal=NORMAL;}
 		void fragment(){
 			vec2 local=model_pos.xz/width+vec2(.5);
-			float a=sin(model_pos.x*135.+sin(model_pos.z*32.)*1.6)*.5+.5;
-			vec3 wood=tone.rgb*(.85+.14*a);
+			float warp=noise(model_pos.xz*vec2(15.,8.));
+			float a=noise(vec2(model_pos.x*220.+warp*3.,model_pos.z*15.));
+			vec3 wood=tone.rgb*(.59+.24*a);
 			float letter=texture(ink,(stamp+local)/5.).a*smoothstep(.35,.8,model_normal.y);
 			ALBEDO=mix(wood,vec3(.11,.065,.028),letter);
 			ROUGHNESS=.79;
@@ -136,9 +143,9 @@ func _node(id:String,at:Vector3)->Node3D:
 	var n=Node3D.new();_world.add_child(n);n.position=at;n.set_meta("pick",id);_moving_parts[id]=n;return n
 func _pickbox(parent:Node3D,id:String,dim:Vector3,offset:Vector3=Vector3.ZERO):
 	parent.set_meta("pick",id);parent.set_meta("box",AABB(offset-dim*.5,dim))
-func _board(w:float,d:float,rails:bool=true,gate:float=0.):
+func _board(w:float,d:float,rails:bool=true,gate:float=0.,deck:bool=true):
 	_shape(_world,Vector3(w+.035,.026,d+.035),Vector3(0,-.013,0),Color("#70472c"))
-	_shape(_world,Vector3(w,.008,d),Vector3(0,.001,0),Color("#bd986b"))
+	if deck:_shape(_world,Vector3(w,.008,d),Vector3(0,.001,0),Color("#bd986b"))
 	if rails:
 		for side in [-1,1]:
 			_shape(_world,Vector3(.013,.023,d+.022),Vector3(side*(w*.5+.006),.012,0),Color("#5e3826"))
@@ -190,18 +197,44 @@ func _klotski():
 		var dim=Vector3(b.w*_board_cell-.003,.023,b.h*_board_cell-.003)
 		_shape(node,dim,Vector3.ZERO,COLORS[0] if i==0 else (Color("#b49665") if b.w*b.h==2 else Color("#d0b281")))
 		_pickbox(node,"block:%d"%i,dim+Vector3(0,.012,0))
+func _peg_deck(span:int,triangle:bool):
+	var surf=SurfaceTool.new();surf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half=_board_cell*.5;var top=.011
+	if triangle:
+		# Triangle uses a circular ring board around each actual playable hole.
+		for p in observation.holes:
+			var at=_center(float(p[0])+(4-float(p[1]))*.5,float(p[1]),span,span)
+			_ring(_world,_board_cell*.45,_board_cell*.16,.011,Vector3(at.x,.006,at.z),Color("#a97c4a"))
+		return
+	for y in span:
+		for x in span:
+			var center=_center(x,y,span,span);center.y=top
+			if not [x,y] in observation.holes:
+				var a=center+Vector3(-half,0,-half);var b=center+Vector3(half,0,-half)
+				var c=center+Vector3(half,0,half);var d=center+Vector3(-half,0,half)
+				for v in [a,b,c,a,c,d]:surf.add_vertex(v)
+				continue
+			for i in 32:
+				var t=i*TAU/32.;var u=(i+1)*TAU/32.
+				var a=Vector3(cos(t),0,sin(t));var b=Vector3(cos(u),0,sin(u))
+				var outer_a=center+a*half/maxf(absf(a.x),absf(a.z))
+				var outer_b=center+b*half/maxf(absf(b.x),absf(b.z))
+				var inner_a=center+a*_board_cell*.16;var inner_b=center+b*_board_cell*.16
+				for v in [inner_a,outer_a,outer_b,inner_a,outer_b,inner_b,inner_a,inner_b,inner_b-Vector3(0,.01,0),inner_a,inner_b-Vector3(0,.01,0),inner_a-Vector3(0,.01,0)]:surf.add_vertex(v)
+	surf.generate_normals()
+	var node=MeshInstance3D.new();node.mesh=surf.commit();node.material_override=_material("wood",Color("#a97c4a"));_world.add_child(node)
 func _peg():
 	var triangle=observation.variant=="triangle";var span=5 if triangle else 7
-	_board_cell=minf(extent.x,extent.y)*.8/span;_board(_board_cell*span,_board_cell*span,false)
+	_board_cell=minf(extent.x,extent.y)*.8/span;_board(_board_cell*span,_board_cell*span,false,0.,false);_peg_deck(span,triangle)
 	var tray=_shape(_world,Vector3(_board_cell*span,.017,.041),Vector3(0,.009,_board_cell*span*.5+.027),Color("#956a3d"))
 	for i in observation.holes.size():
 		var p=observation.holes[i];var x=float(p[0]);var y=float(p[1])
 		if triangle:x+=(4-y)*.5
-		var at=_center(x,y,span,span);at.y=.004
+		var at=_center(x,y,span,span);at.y=.011
 		_ring(_world,_board_cell*.29,_board_cell*.16,.008,at,Color("#6a4b31"))
-		_cyl(_world,_board_cell*.155,.002,Vector3(at.x,.001,at.z),Color("#211b16"),"flat")
+		_cyl(_world,_board_cell*.155,.002,Vector3(at.x,.002,at.z),Color("#211b16"),"flat")
 		if observation.pegs[i]:
-			var peg=_node("peg:%d"%i,Vector3(at.x,.023,at.z))
+			var peg=_node("peg:%d"%i,Vector3(at.x,.03,at.z))
 			_cyl(peg,_board_cell*.13,.034,Vector3.ZERO,Color("#704921"))
 			_cyl(peg,_board_cell*.20,.012,Vector3(0,.018,0),Color("#d4ae75"))
 			_pickbox(peg,"peg:%d"%i,Vector3(_board_cell*.42,.056,_board_cell*.42))
@@ -224,32 +257,54 @@ func _hanoi():
 			_ring(node,r,.008,.015,Vector3.ZERO,COLORS[(int(disk)-1)%COLORS.size()])
 			_pickbox(node,"disk:%d"%disk,Vector3(r*2,.018,r*2));node.set_meta("rod",rod);y+=.016
 		_pickbox(tower,"rod:%d"%rod,Vector3(stride*.7,.19,stride*.7),Vector3(0,.07,0))
-func _cell3(p:Array,step:float)->Vector3:return Vector3((float(p[0])-1.5)*step,.025+(float(p[1])+.5)*step,(float(p[2])-1.)*step-.06)
+func _cell3(p:Array,step:float)->Vector3:return Vector3((float(p[0])-1.5)*step,.025+(float(p[1])+.5)*step,(float(p[2])-1.)*step+_target_z)
+func _goal_wire(offset:int,start_y:int,layers:int):
+	var minimum=_cell3([offset,start_y,0],_board_cell)-Vector3.ONE*_board_cell*.5
+	var maximum=minimum+Vector3(3,layers,3)*_board_cell
+	var mesh=ImmediateMesh.new()
+	var mat=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.albedo_color=Color(.37,.45,.37,.45);mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES,mat)
+	for axis in 3:
+		for a in [0,1]:
+			for b in [0,1]:
+				var v=minimum;var w=maximum
+				var j=(axis+1)%3;var k=(axis+2)%3
+				v[j]=lerpf(minimum[j],maximum[j],float(a));w[j]=v[j]
+				v[k]=lerpf(minimum[k],maximum[k],float(b));w[k]=v[k]
+				mesh.surface_add_vertex(v);mesh.surface_add_vertex(w)
+	mesh.surface_end()
+	var node=MeshInstance3D.new();node.mesh=mesh;node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;_world.add_child(node)
 func _soma():
-	_board(extent.x*.93,extent.y*.91,false);_board_cell=minf(extent.x,extent.y)*.13
+	_board(extent.x*.96,extent.y*.94,false);_board_cell=minf(extent.x,extent.y)*.095;_target_z=-extent.y*.24
+	if observation.variant=="stair":
+		_goal_wire(0,0,2);_goal_wire(1,2,1)
+	else:_goal_wire(0,0,3)
 	for q in observation.target:
 		if int(q[1])!=_selected_layer:continue
 		var at=_cell3(q,_board_cell);at.y=.007
 		_shape(_world,Vector3(_board_cell*.92,.003,_board_cell*.92),at,Color("#a3a68a"),"flat")
 	for i in 7:
 		var piece=observation.pieces[i]
-		var at=Vector3((i-3)*extent.x*.125,.023,extent.y*.34)
+		var row=i/4;var col=i%4
+		var at=Vector3((float(col)-1.5 if row==0 else float(col)-1.)*extent.x*.233,.024,extent.y*(.11+float(row)*.235))
 		var node=_node("piece:%d"%i,Vector3.ZERO if piece.placed else at);var cs=[]
 		if piece.placed:cs=Rules.cells(i,int(piece.rot),piece.at)
 		else:cs=Rules.orientations(i)[_selected_rot if i==_selected else 0]
-		var scale=_board_cell if piece.placed else _board_cell*.47
+		var scale=_board_cell
+		var xmax=0;var zmax=0
+		for q in cs:xmax=maxi(xmax,q[0]);zmax=maxi(zmax,q[2])
 		for q in cs:
-			var pos=_cell3(q,scale) if piece.placed else Vector3(q[0]*scale,q[1]*scale,q[2]*scale)-Vector3(scale*.5,0.,scale*.5)
+			var pos=_cell3(q,scale) if piece.placed else Vector3(q[0]*scale,q[1]*scale+scale*.5,q[2]*scale)-Vector3(scale*xmax*.5,0.,scale*zmax*.5)
 			_shape(node,Vector3.ONE*scale*.974,pos,COLORS[i])
 			# Actual per-piece bounding shape is the union of cube collision boxes.
 			var bit=_node("cell:%d:%s"%[i,str(q)],node.position+pos);_pickbox(bit,"piece:%d"%i,Vector3.ONE*scale)
-		if not piece.placed:_pickbox(node,"piece:%d"%i,Vector3(scale*3,.085,scale*3))
+		
 	for layer in 3:
-		var at=Vector3(extent.x*.42,.013,(-1+layer)*.06);var control=_node("layer:%d"%layer,at)
+		var at=Vector3(extent.x*.42,.013,_target_z+(-1+layer)*.06);var control=_node("layer:%d"%layer,at)
 		_shape(control,Vector3(.035,.015,.045),Vector3.ZERO,Color("#d8ad67") if layer==_selected_layer else Color("#825837"))
 		_number(control,layer+1,.04,.008);_pickbox(control,"layer:%d"%layer,Vector3(.041,.025,.048))
 	for axis in 3:
-		var at=Vector3(-extent.x*.43,.012,(-1+axis)*.06);var control=_node("rotate:%d"%axis,at)
+		var at=Vector3(-extent.x*.43,.012,_target_z+(-1+axis)*.06);var control=_node("rotate:%d"%axis,at)
 		_ring(control,.018,.006,.007,Vector3.ZERO,Color("#a38347"),"metal")
 		_number(control,axis+1,.037,.005);_pickbox(control,"rotate:%d"%axis,Vector3(.048,.025,.048))
 func _ray(px:Vector2)->Array:
@@ -379,7 +434,7 @@ func pointer_release(px:Vector2,duration_ms:int)->bool:
 				else:
 					var at=_floor(px,.025+(_selected_layer+.5)*_board_cell)
 					if at.is_finite():
-						var x=roundi(at.x/_board_cell+1.5);var z=roundi((at.z+.06)/_board_cell+1.)
+						var x=roundi(at.x/_board_cell+1.5);var z=roundi((at.z-_target_z)/_board_cell+1.)
 						_apply("place",[_selected,_selected_rot,x,_selected_layer,z])
 	return true
 

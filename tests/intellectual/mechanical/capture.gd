@@ -6,9 +6,9 @@ func _initialize():run.call_deferred()
 func run():
 	root.size=Vector2i(1280,900)
 	var room=Node3D.new();root.add_child(room)
-	var cam=Camera3D.new();room.add_child(cam);cam.position=Vector3(0,.84,.73);cam.look_at(Vector3(0,.015,0));cam.current=true;cam.fov=52
-	var env=WorldEnvironment.new();env.environment=Environment.new();env.environment.background_mode=Environment.BG_COLOR;env.environment.background_color=Color("#282a25");env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.environment.ambient_light_color=Color("#e4d8c6");env.environment.ambient_light_energy=.75;room.add_child(env)
-	var key=DirectionalLight3D.new();room.add_child(key);key.rotation_degrees=Vector3(-66,-30,0);key.light_energy=1.1;key.shadow_enabled=true
+	var cam=Camera3D.new();room.add_child(cam);cam.position=Vector3(0,.76,.58);cam.look_at(Vector3(0,.015,0));cam.current=true;cam.fov=52
+	var env=WorldEnvironment.new();env.environment=Environment.new();env.environment.background_mode=Environment.BG_COLOR;env.environment.background_color=Color("#282a25");env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.environment.ambient_light_color=Color("#e4d8c6");env.environment.ambient_light_energy=.48;room.add_child(env)
+	var key=DirectionalLight3D.new();room.add_child(key);key.rotation_degrees=Vector3(-66,-30,0);key.light_energy=.78;key.shadow_enabled=true
 	var table=MeshInstance3D.new();var mesh=BoxMesh.new();mesh.size=Vector3(1.05,.08,.92);table.mesh=mesh;var mat=StandardMaterial3D.new();mat.albedo_color=Color("#4a382c");mat.roughness=.91;table.material_override=mat;room.add_child(table);table.position.y=-.068
 	var out=OS.get_environment("CARD_CAPTURE_DIR")
 	if out.is_empty():out=OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)

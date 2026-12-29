@@ -19,3 +19,5 @@ Tests (Godot 4.8):
 `CARD_CAPTURE_DIR=... godot --rendering-method gl_compatibility --audio-driver Dummy --path . -s tests/intellectual/mechanical/capture.gd`
 Observed rule suite 2407/2407 (all 17 combinations), including exact solve path and all 7 proper polycube families; physical pointer/JSON suite 25/25. Graphical capture fixture compiled; actual screenshots require graphics runner (no X display in local workspace). Physical Android performance unmeasured; heavy solver should execute on host worker, not render thread.
 
+
+Additional 30/30 edge checks verify impossible parity, line-slide accounting, illegal collisions and a second distinct cube assembly produced by proper rotation of the solution. Real ten-image Godot 4.8 Xorg/llvmpipe capture was reviewed; materials changed to nonperiodic directional wood grain, Peg top was rebuilt as a genuinely perforated mesh, Klotski gate cut out, Soma pieces spaced in a same-scale two-row tray with a volumetric goal guide.
