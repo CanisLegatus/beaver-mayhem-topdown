@@ -585,8 +585,13 @@ func refresh()->void:
  t.salt.toggle.visible=active and (not blocked or peek_weapon)
  t.salt.toggle.disabled=t.view_in_motion or t.tea.phase=="sip"
  Radial.update_weapon_icon(rifle_icon,battle)
- Radial.position_circle(primary,Radial.BATTLE_ACTION if battle else Radial.ACTION)
- var label_rect:Rect2=Radial.BATTLE_CAPTION if battle else Radial.CAPTION
+ # The shared close-up nearly fills the screen with the felt. Keep both
+ # direct actions in the right gutter, clear of the rightmost card and
+ # the footer. Glancing away restores the ordinary full radial layout.
+ var solo_closeup:bool=active and modal and t.solo_interactive() and t.card_spatial_focused and not battle
+ Radial.position_circle(primary,Rect2(887,414,68,68) if solo_closeup else Radial.BATTLE_ACTION if battle else Radial.ACTION)
+ Radial.position_circle(t.salt.toggle,Rect2(897,345,58,58) if solo_closeup else Radial.RIFLE)
+ var label_rect:Rect2=Rect2(878,483,77,16) if solo_closeup else Radial.BATTLE_CAPTION if battle else Radial.CAPTION
  if not action_caption.get_rect().is_equal_approx(label_rect):
   action_caption.position=label_rect.position;action_caption.size=label_rect.size
  t.salt.fire.visible=battle and active and not blocked
