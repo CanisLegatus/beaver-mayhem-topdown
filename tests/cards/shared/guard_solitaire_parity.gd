@@ -9,6 +9,22 @@ func _wait_solo()->bool:
   await process_frame
  return false
 
+func _card_hud_clear()->bool:
+ var hit_rect:Rect2=table.table_hit.get_global_rect()
+ var sx:=hit_rect.size/Vector2(table.viewport.size)
+ var controls:Array=[head.primary.get_global_rect(),table.salt.toggle.get_global_rect()]
+ for node:Node3D in table.card_spatial_surface._active.values():
+  var box:Rect2
+  var first:=true
+  for x:float in [-.5,.5]:
+   for z:float in [-.7,.7]:
+    var at:Vector2=hit_rect.position+table.camera.unproject_position(node.to_global(Vector3(x,0,z)))*sx
+    if first:box=Rect2(at,Vector2.ZERO);first=false
+    else:box=box.expand(at)
+  for rect:Rect2 in controls:
+   if box.intersects(rect):return false
+ return true
+
 func _test()->void:
  Input.emulate_mouse_from_touch=false;root.size=Vector2i(960,540)
  for arg:String in OS.get_cmdline_user_args():
@@ -45,6 +61,15 @@ func _test()->void:
  check(original.moves==1,"one validated move")
  check(head.primary.visible and head.primary.text=="Встать","radial stand visible while cards are active")
  check(table.salt.toggle.visible,"radial rifle visible while cards are active")
+ check(_card_hud_clear(),"direct actions do not cover the physical Klondike cards")
+ check(head.action_caption.visible and not head.action_caption.get_global_rect().intersects(host.panel._footer.get_global_rect()),"stand caption is clear of the footer")
+ var spider=load("res://scripts/cards/classic/provider.gd")
+ var spider_view:Dictionary=spider.view(spider.new_game("spider","1suit",827,{"mode":"random"}),0)
+ var actual_view:Dictionary=host.session.observe(0)
+ table.card_spatial_surface.show_view(spider_view,false);await wait(.5)
+ check(_card_hud_clear(),"direct actions clear ten-column Spider too")
+ table.card_spatial_surface.show_view(actual_view,false);await wait(.5)
+ initial_nodes=table.card_spatial_surface._active.duplicate()
  await native_frame("01-new-solo")
  await button(table.salt.toggle);await wait(1.0)
  check(table.salt.aimed and table.salt.fire.visible and not table.guard_overlay_open(),"existing draw opens actual combat HUD directly")
