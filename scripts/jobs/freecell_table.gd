@@ -2010,6 +2010,9 @@ func open_card_games(kind:String)->void:
  var extents:=_mount_cards_spatial(kind)
  card_game_host.attach_spatial(card_spatial_surface,card_spatial_book,camera,extents[0],extents[1])
  guard_overlay.add_child(card_game_host);card_game_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ # Mount already frames the initial catalog or resumed deck. Only animate
+ # later page changes; otherwise a second tween blocks the first HUD tap.
+ card_spatial_page=String(card_game_host.get("_page"))
  card_game_host.closed.connect(close_guard_overlay)
  card_game_host.legacy_durak_requested.connect(func():close_guard_overlay();open_durak_from_stand())
  card_game_host.solo_win.connect(func(_game:String,_variant:String,_mode:String,_id:int):

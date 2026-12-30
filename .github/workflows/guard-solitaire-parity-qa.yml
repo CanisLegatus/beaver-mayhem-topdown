@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [parity, guard_regression]
+        suite: [parity, guard_regression, parity_graphics]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -57,6 +57,11 @@ jobs:
           case "$SUITE" in
             parity)
               test_run tests/cards/shared/guard_solitaire_parity.gd
+              ;;
+            parity_graphics)
+              export XDG_DATA_HOME="$base/data" XDG_CONFIG_HOME="$base/config" XDG_CACHE_HOME="$base/cache"
+              timeout 720 xvfb-run -a --server-args="-screen 0 1280x800x24" godot --rendering-method gl_compatibility --resolution 1152x648 --path . --script tests/cards/shared/guard_solitaire_parity.gd -- "capture=$base/shots" 2>&1 | tee "$base/parity_graphics.log"
+              code=$?; if [[ "$code" != 0 ]] || grep -Eq '^FAIL|SCRIPT ERROR|Parse Error' "$base/parity_graphics.log"; then overall=1; fi
               ;;
             integration)
               for p in shared/core shared/value_guard shared/all_modules electronics/all_books shared/portable_venue_test shared/portable_venue_kitchen; do test_run "tests/intellectual/$p.gd"; done

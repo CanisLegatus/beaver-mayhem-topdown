@@ -191,7 +191,7 @@ func _test()->void:
  await spatial_swipe(Vector2(0.,172.),Vector2(25.,260.));await wait(.65)
  check(host._page=="game" and host.session.data.state==saved.state,"second down-swipe returns to same party")
  await button(find_button(host.panel,"К смене"));await wait(.20)
- check(not table.guard_overlay_open() and table.card_games.slots["guard:solo"].session.state==saved.state and table.cards.visible and not table.card_spatial_surface.visible,"return restores live world, legacy mesh and session")
+ check(not table.guard_overlay_open() and table.card_games.slots["guard:solo"].session.state==saved.state and not table.cards.visible and table.solo_parked() and table.card_parked_solo_surface.visible,"return restores live world and preserves the physical new solitaire")
  table._new_deal();await wait(.18)
  check(table.card_game_host.session.data.state==saved.state,"work desk resumes same saved session")
  table.close_guard_overlay();await wait(.18)
