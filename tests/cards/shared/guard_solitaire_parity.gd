@@ -59,12 +59,16 @@ func _test()->void:
  await button(table.salt.toggle);await wait(.6)
  check(not table.salt.aimed,"holster")
  # Explicitly resume from the chair (no reset of the old session).
- table._switch_guard_view("desk",false);table._refresh_watch()
+ table._refresh_watch()
+ check(head.primary.visible and head.primary.text=="Продолжить пасьянс","seated HUD continuation after holster")
  await button(head.primary)
  if not await _wait_solo():printerr("FAIL resume after firearm");quit(1);return
  check(table.card_game_host.session.data.state==original.state,"resume exact deal after draw and fire")
  check(table.card_game_host.session.data.moves==original.moves,"same move count")
- await button(head.primary);await wait(1.15)
+ await wait(.45)
+ check(head.primary.visible and head.primary.text=="Встать" and not head.primary.disabled,"stand available after resumed camera settles")
+ await button(head.primary);await wait(1.20)
+ print("STAND TRACE active=",walker.active," overlay=",table.guard_overlay_kind," parked=",table.solo_parked()," camera_motion=",table.view_in_motion," tool=",head.tool)
  check(walker.active and not table.guard_overlay_open() and table.solo_parked(),"actual stand leaves parked cards and movement active")
  check(table.card_parked_solo_surface==initial_surface and initial_surface.visible,"stand preserves physical surface")
  await native_frame("03-standing-board")
