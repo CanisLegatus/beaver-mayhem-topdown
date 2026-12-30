@@ -12,7 +12,7 @@ func _wait_solo()->bool:
 func _card_hud_clear()->bool:
  var hit_rect:Rect2=table.table_hit.get_global_rect()
  var sx:=hit_rect.size/Vector2(table.viewport.size)
- var controls:Array=[head.primary.get_global_rect(),table.salt.toggle.get_global_rect()]
+ var controls:Array=[head.primary.get_global_rect(),table.salt.toggle.get_global_rect(),head.action_caption.get_global_rect()]
  for node:Node3D in table.card_spatial_surface._active.values():
   var box:Rect2
   var first:=true
@@ -62,7 +62,8 @@ func _test()->void:
  check(head.primary.visible and head.primary.text=="Встать","radial stand visible while cards are active")
  check(table.salt.toggle.visible,"radial rifle visible while cards are active")
  check(_card_hud_clear(),"direct actions do not cover the physical Klondike cards")
- check(head.action_caption.visible and not head.action_caption.get_global_rect().intersects(host.panel._footer.get_global_rect()),"stand caption is clear of the footer")
+ print("SOLO HUD ",head.action_caption.get_global_rect()," footer=",host.panel._footer.get_global_rect()," rifle=",table.salt.toggle.get_global_rect()," stand=",head.primary.get_global_rect())
+ check(head.action_caption.visible and not head.action_caption.get_global_rect().intersects(host.panel._footer.get_global_rect()) and not head.action_caption.get_global_rect().intersects(head.primary.get_global_rect()) and not head.action_caption.get_global_rect().intersects(table.salt.toggle.get_global_rect()),"stand caption clear of buttons and footer")
  var spider=load("res://scripts/cards/classic/provider.gd")
  var spider_view:Dictionary=spider.view(spider.new_game("spider","1suit",827,{"mode":"random"}),0)
  var actual_view:Dictionary=host.session.observe(0)

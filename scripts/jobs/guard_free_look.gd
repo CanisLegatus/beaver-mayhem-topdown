@@ -590,8 +590,8 @@ func refresh()->void:
  # the footer. Glancing away restores the ordinary full radial layout.
  var solo_closeup:bool=active and modal and t.solo_interactive() and t.card_spatial_focused and not battle
  Radial.position_circle(primary,Rect2(887,414,68,68) if solo_closeup else Radial.BATTLE_ACTION if battle else Radial.ACTION)
- Radial.position_circle(t.salt.toggle,Rect2(897,345,58,58) if solo_closeup else Radial.RIFLE)
- var label_rect:Rect2=Rect2(878,483,77,16) if solo_closeup else Radial.BATTLE_CAPTION if battle else Radial.CAPTION
+ Radial.position_circle(t.salt.toggle,Rect2(897,326,58,58) if solo_closeup else Radial.RIFLE)
+ var label_rect:Rect2=Rect2(878,389,77,22) if solo_closeup else Radial.BATTLE_CAPTION if battle else Radial.CAPTION
  if not action_caption.get_rect().is_equal_approx(label_rect):
   action_caption.position=label_rect.position;action_caption.size=label_rect.size
  t.salt.fire.visible=battle and active and not blocked
