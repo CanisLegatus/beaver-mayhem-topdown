@@ -1,0 +1,111 @@
+name: Guard solitaire parity
+on:
+  push:
+    branches: ['preview/qa-solitaire-parity']
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [parity, guard_regression]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/beaver-godot"
+          mkdir -p "$work"
+          cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Clean import
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/intellectual"/{data,config,cache,shots}
+          export XDG_DATA_HOME="$RUNNER_TEMP/intellectual/data" XDG_CONFIG_HOME="$RUNNER_TEMP/intellectual/config" XDG_CACHE_HOME="$RUNNER_TEMP/intellectual/cache"
+          godot --headless --path . -e --import > "$RUNNER_TEMP/intellectual/import.log" 2>&1 || { cat "$RUNNER_TEMP/intellectual/import.log"; exit 1; }
+          if grep -Eq 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/intellectual/import.log"; then cat "$RUNNER_TEMP/intellectual/import.log"; exit 1; fi
+      - name: Execute suites
+        env:
+          SUITE: ${{ matrix.suite }}
+        shell: bash
+        run: |
+          set +e
+          set -uo pipefail
+          base="$RUNNER_TEMP/intellectual"
+          overall=0
+          test_run() {
+            local path="$1"
+            local name="${path//\//-}"
+            local location="$base/$name"
+            mkdir -p "$location"/{data,config,cache}
+            XDG_DATA_HOME="$location/data" XDG_CONFIG_HOME="$location/config" XDG_CACHE_HOME="$location/cache" timeout 480 godot --headless --path . --script "$path" 2>&1 | tee "$base/$name.log"
+            code=$?
+            if [[ "$code" != 0 ]] || grep -Eq '^FAIL|SCRIPT ERROR|Parse Error' "$base/$name.log"; then echo "$name FAIL"; overall=1; else echo "$name PASS"; fi
+          }
+          case "$SUITE" in
+            parity)
+              test_run tests/cards/shared/guard_solitaire_parity.gd
+              ;;
+            integration)
+              for p in shared/core shared/value_guard shared/all_modules electronics/all_books shared/portable_venue_test shared/portable_venue_kitchen; do test_run "tests/intellectual/$p.gd"; done
+              ;;
+            guard_regression)
+              for p in shared/guard_entry shared/spatial_host library/portable_books spatial/book_ink_gestures; do test_run "tests/cards/$p.gd"; done
+              ;;
+            guard_intellectual)
+              test_run tests/intellectual/shared/guard_entry.gd
+              test_run tests/intellectual/shared/cabinet_smoke.gd
+              test_run tests/intellectual/kitchen/entry.gd
+              ;;
+            guard_graphics)
+              export XDG_DATA_HOME="$base/data" XDG_CONFIG_HOME="$base/config" XDG_CACHE_HOME="$base/cache"
+              mkdir -p "$base/shots"
+              timeout 720 xvfb-run -a --server-args="-screen 0 1280x800x24" godot --rendering-method gl_compatibility --resolution 1152x648 --path . --script tests/intellectual/shared/guard_entry.gd -- "capture=$base/shots" 2>&1 | tee "$base/guard_graphics.log"
+              code=$?; if [[ "$code" != 0 ]] || grep -Eq '^FAIL|SCRIPT ERROR|Parse Error' "$base/guard_graphics.log"; then overall=1; fi
+              ;;
+            kitchen_graphics)
+              export XDG_DATA_HOME="$base/data" XDG_CONFIG_HOME="$base/config" XDG_CACHE_HOME="$base/cache" KITCHEN_CAPTURE_DIR="$base/shots"
+              mkdir -p "$base/shots"
+              timeout 720 xvfb-run -a --server-args="-screen 0 1280x800x24" godot --rendering-method gl_compatibility --resolution 1152x648 --path . --script tests/intellectual/kitchen/entry.gd 2>&1 | tee "$base/kitchen_graphics.log"
+              code=$?; if [[ "$code" != 0 ]] || grep -Eq '^FAIL|SCRIPT ERROR|Parse Error' "$base/kitchen_graphics.log"; then overall=1; fi
+              ;;
+            twisty)
+              for p in run geometry_test surface_test books_test gesture_test polish_contract education_test held_timer_test; do test_run "tests/intellectual/twisty/$p.gd"; done
+              ;;
+            mechanical)
+              for p in run edges surface teaching_trace rapid_refresh solution_api soma_branch_trace; do test_run "tests/intellectual/mechanical/$p.gd"; done
+              ;;
+            strategy)
+              for p in smoke rules perft exercises surface_smoke soak adjudication native_protocol teaching_replay wxf_diagrams_probe wxf_casebook; do test_run "tests/intellectual/strategy/$p.gd"; done
+              ;;
+            logic)
+              for p in run edges surface_pool book_answers full_solutions; do test_run "tests/intellectual/logic/$p.gd"; done
+              ;;
+            electronics)
+              for p in run edge_cases surface tape_projection profile_scheduler curriculum; do test_run "tests/intellectual/electronics/$p.gd"; done
+              ;;
+            robot_domino)
+              for p in rules physical circuit missions perf adaptive domino_exercises difficulty; do test_run "tests/intellectual/robot_domino/$p.gd"; done
+              ;;
+          esac
+          exit "$overall"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: intellectual-${{ matrix.suite }}
+          path: |
+            ${{ runner.temp }}/intellectual/*.log
+            ${{ runner.temp }}/intellectual/shots/*.png
+          if-no-files-found: warn
