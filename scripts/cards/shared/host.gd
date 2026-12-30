@@ -24,6 +24,8 @@ var table_kind:="solo"
 var wallet:Array=[]
 var legacy_freecell:=false
 var legacy_durak:=false
+# Guard opts in: closing the controls does not collect the physical solo deck.
+var keep_spatial_on_close:=false
 var session:RefCounted
 var record:Dictionary={}
 var catalog:Control
@@ -399,10 +401,13 @@ func _save()->void:
 func _invalidate_pending()->void:
  view_epoch+=1;_auto_queue.clear();fish.cancel()
  if not pending.is_empty():broker.invalidate();pending={}
-func suspend()->void:
- _invalidate_pending();_save();_physical_cleanup()
+func suspend(keep_spatial:=false)->void:
+ _invalidate_pending();_save()
+ # Detach our reference before cleanup/exit so the world owns the parked deck.
+ if keep_spatial:_surface=null
+ _physical_cleanup()
 func _close()->void:
- suspend();closed.emit()
+ suspend(keep_spatial_on_close and _page=="game" and session!=null);closed.emit()
 func _exit_tree()->void:
  _physical_cleanup()
  if is_instance_valid(broker) and not pending.is_empty():_invalidate_pending()

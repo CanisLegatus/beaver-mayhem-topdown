@@ -354,7 +354,8 @@ func sit()->void:
  t.camera_tween.tween_callback(func():
   t.view_in_motion=false
   t._switch_guard_view("desk",false)
-  _set_outdoor(false);t._refresh_watch())
+  _set_outdoor(false);t._refresh_watch()
+  t._resume_parked_solo_from_chair())
 
 func suspend()->void:
  if not active:return

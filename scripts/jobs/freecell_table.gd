@@ -116,6 +116,8 @@ var card_book_board:Node
 var intellectual_venue:Node
 var card_library:Node3D
 var card_spatial_surface:Node3D
+# The solo board stays on the desk when its interactive host is dismissed.
+var card_parked_solo_surface:Node3D
 var card_spatial_book:Node3D
 var card_spatial_leaf:Node3D
 var card_spatial_mat_nodes:Array[MeshInstance3D]=[]
@@ -245,6 +247,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
   if cozy.dog.has_signal(&"cue_contact"):
    cozy.dog.connect(&"cue_contact",_durak_paw_contact)
  _redraw_cards(false)
+ if not night.is_empty():_restore_parked_solo()
  if night.is_empty():
   _set_notice("Тап по карте, затем по месту назначения. Один палец — два касания.",AQUA)
  else:
@@ -349,8 +352,12 @@ func close_guard_overlay()->bool:
  if not is_instance_valid(guard_overlay):return false
  if is_instance_valid(intellectual_venue) and (is_instance_valid(intellectual_venue.host) or is_instance_valid(intellectual_venue.book_reader) or intellectual_venue.book_only):intellectual_venue.close()
  if is_instance_valid(card_game_host):
-  card_game_host.suspend();card_game_host=null
-  _release_cards_spatial()
+  var parked_view:Dictionary={}
+  if card_spatial_kind=="solo" and card_game_host.session!=null and card_games.slots.has("guard:solo"):
+   parked_view=card_game_host.session.observe(int(card_game_host.session.data.human_seat));parked_view.seat=card_game_host.session.data.human_seat
+  card_game_host.suspend(not parked_view.is_empty());card_game_host=null
+  _release_cards_spatial(not parked_view.is_empty())
+  if not parked_view.is_empty():_park_solo(parked_view)
  var was_receipt:=guard_overlay_kind=="receipt"
  if was_receipt and guard_overlay==guard_receipt_panel:guard_overlay.hide()
  else:remove_child(guard_overlay);guard_overlay.queue_free()
@@ -821,7 +828,7 @@ func _redraw_cards(animate:bool)->void:
  for id in range(16):
   var slot:MeshInstance3D=slots[id]
   var valid:=selected.x>=0 and Rules.error(state,selected.x,selected.y,id).is_empty()
-  var show_slot:bool=state.get("dealt",true) and (id!=11 or Rules.free_cells(state)==4)
+  var show_slot:bool=state.get("dealt",true) and (id!=11 or Rules.free_cells(state)==4) and not solo_parked() and card_spatial_kind!="solo"
   slot.visible=show_slot
   var stamp:Label3D=slot.get_meta("stamp")
   stamp.visible=show_slot
@@ -914,7 +921,7 @@ func _table_input(event:InputEvent)->void:
 
 func _activate(pos:Vector2i)->void:
  if _checkin_required():return
- if busy or state.done or deal_animation_left>0. or guard_overlay_open() or (not night.is_empty() and (not is_at_table() or night.finished)):return
+ if solo_parked() or busy or state.done or deal_animation_left>0. or guard_overlay_open() or (not night.is_empty() and (not is_at_table() or night.finished)):return
  if pos.x<0:
   selected=Vector2i(-1,-1);hint_to=-1;_redraw_cards(false);return
  if selected.x>=0 and selected.x!=pos.x:
@@ -950,7 +957,7 @@ func _extend()->void:
 
 func _undo()->void:
  if _checkin_required():return
- if busy or deal_animation_left>0. or guard_overlay_open() or (not night.is_empty() and (state.done or night.finished)):return
+ if solo_parked() or busy or deal_animation_left>0. or guard_overlay_open() or (not night.is_empty() and (state.done or night.finished)):return
  if Rules.undo(state):
   selected=Vector2i(-1,-1);hint_to=-1;_redraw_cards(true);_set_notice("Предыдущий ход отменён.",AQUA)
 
@@ -1216,7 +1223,7 @@ func _coffee_controls()->void:
   if notice.text=="Центр — точно. Серый — сойдёт.":_set_notice("",AQUA)
 
 func can_deal_guard()->bool:
- return night.has(Payroll.KEY) and not night.finished and not checkin_waiting() and not _guard_asleep() and not view_in_motion and is_at_table() and not guard_overlay_open() and (not state.get("dealt",true) or state.done)
+ return night.has(Payroll.KEY) and not night.finished and not checkin_waiting() and not _guard_asleep() and not view_in_motion and is_at_table() and not guard_overlay_open() and (card_games.slots.has("guard:solo") or not state.get("dealt",true) or state.done)
 
 func _choose_guard_deal(level:int)->bool:
  if not can_deal_guard() or level not in [0,1,2]:return false
@@ -1413,6 +1420,7 @@ func _audible_watch_warning()->bool:
 
 func _refresh_watch()->void:
  if night.is_empty() or not is_instance_valid(view_button):return
+ _sync_parked_solo()
  # The radial HUD owns its controls. Do not transiently show legacy buttons
  # then hide them again in the same frame (visibility/layout/redraw signals).
  var modern:=is_instance_valid(head_look)
@@ -1459,7 +1467,7 @@ func _refresh_watch()->void:
  dog_button.disabled=night.finished
  var lamp_caption:="Освещение со щита"
  if lamp_button.text!=lamp_caption:lamp_button.text=lamp_caption
- var card_controls:bool=not guard_overlay_open() and at_table and (not night.has(Payroll.KEY) or state.get("dealt",true))
+ var card_controls:bool=not solo_parked() and not guard_overlay_open() and at_table and (not night.has(Payroll.KEY) or state.get("dealt",true))
  if modern:card_controls=card_controls and not head_look.looking and not salt.aimed
  undo_button.visible=card_controls;stack_button.visible=card_controls
  if not modern:
@@ -1969,6 +1977,7 @@ func open_card_games(kind:String)->void:
  if kind not in ["solo","multi","library"] or night.is_empty() or night.finished or _guard_asleep() or guard_overlay_open() or view_in_motion or salt.aimed:return
  if kind!="library" and _checkin_required():return
  if kind=="solo" and not is_at_table():return
+ if kind=="solo" and _desk_occupied_by_intellectual():return
  if kind=="multi":
   if is_instance_valid(raccoons) and raccoons.busy():
    _set_notice("Жучка занята енотами.",GOLD);return
@@ -1996,6 +2005,7 @@ func open_card_games(kind:String)->void:
    Payroll.note_wallet(night,"cards_cash",delta)
    return true]
  card_game_host.setup(card_games,"guard",kind,funds,false,kind=="multi")
+ card_game_host.keep_spatial_on_close=kind=="solo"
  if is_instance_valid(card_book_board):card_game_host.set_book_take(Callable(card_book_board,"book_take"),Callable(card_book_board,"book_owned"),Callable(card_book_board,"book_reading"),Callable(card_book_board,"book_write_reading"))
  var extents:=_mount_cards_spatial(kind)
  card_game_host.attach_spatial(card_spatial_surface,card_spatial_book,camera,extents[0],extents[1])
@@ -2009,7 +2019,63 @@ func open_card_games(kind:String)->void:
 # Shared world presentation: the original desk felt and the real side-board
 # stay in the native booth SubViewport. Neither uses a second camera or a
 # green 2D board. Host supplies the rule observations, not the guard world.
+func solo_parked()->bool:return is_instance_valid(card_parked_solo_surface)
+
+func solo_interactive()->bool:
+ return card_spatial_kind=="solo" and is_instance_valid(card_game_host) and card_game_host.get("_page")=="game"
+
+func _desk_occupied_by_intellectual()->bool:
+ return is_instance_valid(intellectual_venue) and (is_instance_valid(intellectual_venue.parked_host) or (is_instance_valid(intellectual_venue.anchor) and intellectual_venue.anchor.get_parent()==space))
+
+func _sync_parked_solo()->void:
+ if not solo_parked():return
+ # A carried intellectual game can temporarily cover this work surface;
+ # don't draw two boards on top of each other. The solo record stays intact.
+ if not card_games.slots.has("guard:solo"):
+  card_parked_solo_surface.clear();card_parked_solo_surface.hide()
+  if card_parked_solo_surface!=card_spatial_surface:card_parked_solo_surface.queue_free()
+  card_parked_solo_surface=null
+  if card_spatial_kind!="solo":cards.show();_redraw_cards(false)
+  return
+ var show_parked:=not _desk_occupied_by_intellectual()
+ if card_parked_solo_surface.visible!=show_parked:card_parked_solo_surface.visible=show_parked
+ if cards.visible:cards.hide()
+ for slot in slots.values():
+  if slot.visible:slot.hide()
+  if slot.get_meta("stamp").visible:slot.get_meta("stamp").hide()
+
+func _park_solo(view:Dictionary)->void:
+ if not is_instance_valid(card_spatial_surface):return
+ card_parked_solo_surface=card_spatial_surface
+ card_parked_solo_surface.position=Vector3(0,.8035,-3.865)
+ card_parked_solo_surface.rotation.y=0.
+ # A live game already has the exact physical nodes, including its tweens.
+ # Loading a saved shift/closing a book can instead reconstruct the view.
+ if card_parked_solo_surface.get("_view").is_empty():
+  card_parked_solo_surface.setup(Vector2(1.056,.600),camera)
+  card_parked_solo_surface.show_view(view,false)
+ _sync_parked_solo()
+
+func _restore_parked_solo()->void:
+ var saved:Dictionary=card_games.slots.get("guard:solo",{})
+ if saved.is_empty():return
+ var session=preload("res://scripts/cards/shared/session.gd").new()
+ if not session.restore(saved.get("session")):return
+ var observation:Dictionary=session.observe(int(session.data.human_seat));observation.seat=session.data.human_seat
+ _park_solo(observation)
+
+func _resume_parked_solo_from_chair()->void:
+ if solo_parked() and not _desk_occupied_by_intellectual():open_card_games("solo")
+
 func _mount_cards_spatial(kind:String)->Array[Vector2]:
+ if kind=="solo" and solo_parked():
+  if is_instance_valid(card_spatial_surface) and card_spatial_surface!=card_parked_solo_surface:card_spatial_surface.queue_free()
+  card_spatial_surface=card_parked_solo_surface;card_parked_solo_surface=null
+ elif solo_parked() and card_spatial_surface==card_parked_solo_surface:
+  # Allocate a second bounded pool only when the two tables are both occupied.
+  card_spatial_surface=load("res://scripts/cards/spatial/surface_3d.gd").new()
+  card_spatial_surface.name="GuardPhysicalCardsAlternate";space.add_child(card_spatial_surface)
+  card_spatial_surface.warm(104);cozy.mark_room(card_spatial_surface)
  card_spatial_kind=kind
  card_spatial_page=""
  card_spatial_focused=true;card_spatial_departed=false;card_spatial_pointer=-2;card_spatial_resume_delay=0.
@@ -2115,8 +2181,9 @@ func _fit_shared_desk_mat()->void:
   mesh.global_transform=transform_mat*mesh.global_transform
   card_spatial_mat_nodes.append(mesh)
 
-func _release_cards_spatial()->void:
+func _release_cards_spatial(park_solo:=false)->void:
  if card_spatial_kind.is_empty():return
+ var was_solo:=card_spatial_kind=="solo"
  if card_spatial_kind=="multi" and is_instance_valid(zhuchka_link):zhuchka_link.behavior.event(&"durak_exit")
  for old:Node3D in card_spatial_hidden:
   if is_instance_valid(old):old.show()
@@ -2124,7 +2191,7 @@ func _release_cards_spatial()->void:
  for mesh in card_spatial_mat_restore:
   if is_instance_valid(mesh):mesh.global_transform=card_spatial_mat_restore[mesh]
  card_spatial_mat_restore.clear();card_spatial_mat_nodes.clear();card_spatial_physical_extent=Vector2.ZERO
- if is_instance_valid(card_spatial_surface):card_spatial_surface.clear();card_spatial_surface.hide()
+ if not park_solo and is_instance_valid(card_spatial_surface):card_spatial_surface.clear();card_spatial_surface.hide()
  for n:Node3D in [card_spatial_book,card_spatial_leaf]:
   if is_instance_valid(n):n.hide();n.queue_free()
  card_spatial_book=null;card_spatial_leaf=null
@@ -2143,6 +2210,9 @@ func _release_cards_spatial()->void:
   walker.suspended=false;walker.active=true
   head_look.wanted=camera.transform
  card_spatial_kind="";card_spatial_page="";card_spatial_restore.clear()
+ if was_solo and not park_solo:
+  cards.show();_redraw_cards(false)
+ _sync_parked_solo()
 
 # Smooth head movement, with a different threshold to enter and leave. A
 # return is allowed only after the player really looked away, so small card

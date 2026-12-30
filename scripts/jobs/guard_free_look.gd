@@ -273,7 +273,10 @@ func _draw_virtual_prop()->void:
  if t.tea.phase=="sip":return
  if t.salt.aimed:t.salt.leave();refresh();return
  if t._checkin_required() or t.night.finished or t._guard_asleep() or t.coffee_discard_view:return
- if t.has_method("guard_overlay_open") and t.guard_overlay_open():return
+ if t.has_method("guard_overlay_open") and t.guard_overlay_open():
+  if not t.solo_interactive():return
+  # Park the deal, then use the unchanged in-world draw path.
+  t.close_guard_overlay()
  if retract_peek(_draw_virtual_prop):return
  if is_instance_valid(t.supply) and t.supply.open_now():t.supply.close()
  if t.view_in_motion:
@@ -463,6 +466,7 @@ func _activate()->void:
   if is_instance_valid(walk):walk.sit()
   return
  if tool=="stand":
+  if t.solo_interactive():t.close_guard_overlay()
   if is_instance_valid(walk):walk.stand_up()
   return
  if tool=="deal":
@@ -601,7 +605,7 @@ func refresh()->void:
  if can_look and not moving and not t.dog_view and not t.night.outside and not battle:
   if tool=="" or tool=="desk" and not active:
    tool="stand" if is_instance_valid(walk) and not walk.standing() else tool
-  if active and not looking and t.is_at_table() and t.has_method("can_deal_guard") and t.can_deal_guard():tool="deal"
+  if active and t.is_at_table() and t.has_method("can_deal_guard") and t.can_deal_guard() and (not looking or (t.solo_parked() and wanted.basis.z.dot(t.table_transform.basis.z)>cos(deg_to_rad(26.)))):tool="deal"
  # Only the selected action can be displayed. Look up fixed captions and
  # resolve its live state rather than formatting every door and allocating
  # two complete per-refresh dictionaries on every camera drag.
@@ -665,6 +669,14 @@ func refresh()->void:
  if primary.visible:
   var line:=primary.text+"   /   "+secondary.text if secondary.visible else primary.text
   if action_caption.text!=line:action_caption.text=line
+ # Give the physical solo table the same direct exit controls as old FreeCell.
+ # The radial button is not a request to discard/redeal; the deal remains on felt.
+ if active and modal and t.solo_interactive() and not battle:
+  tool="stand";primary.text="Встать";primary.tooltip_text="Встать"
+  primary.visible=true;primary.disabled=t.view_in_motion or t.tea.phase=="sip"
+  secondary.visible=false;action_caption.visible=true;action_caption.text="Встать"
+  t.salt.toggle.visible=true
+ elif primary.disabled:primary.disabled=false
  var glancing:bool=is_instance_valid(t.card_game_host) and not t.card_spatial_focused
  if glancing:back.text="К смене"
  elif back.text!="‹  Обзор":back.text="‹  Обзор"
